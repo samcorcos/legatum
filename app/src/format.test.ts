@@ -968,7 +968,16 @@ it('reads the supply events: found, short and restored', () => {
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 0, used: 1 }, ctx).text).toBe('Short of Coal: 1 building or unit is idle. You have no Coal and need 1. Bring a Coal deposit inside your borders.');
   // #1656: under the Levy the report blames the Levy, not a missing deposit or Mine.
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 2, supplied: 0, used: 2 }, { ...ctx, levyUntil: () => 170 }).text).toBe('Short of Coal: 2 buildings or units are idle, because the Levy takes all your Coal until turn 170.');
-  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 0, supplied: 8, used: 8 }, ctx)).toMatchObject({ text: 'Iron supply restored: every building and unit works again', tone: 'good' });
+  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 0, supplied: 8, used: 8 }, ctx)).toMatchObject({ text: 'Iron supply restored', tone: 'good' });
+  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Oil', idle: 0, supplied: 3, used: 1 }, { ...ctx, me: -1, team: [], watching: true }).text).toBe("Ana's Oil supply is restored");
+  expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 1, supplied: 0, used: 1 }, ctx)).toMatchObject({
+    text: 'Short of Steel. Build or restore a Factory for +1 Steel.',
+    details: ['1 armoured or air unit is idle (no working Factories; need 1).'],
+    tone: 'bad',
+    icon: 'building-factory',
+  });
+  expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, ctx)).toMatchObject({ text: 'Steel supply restored', tone: 'good' });
+  expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, { ...ctx, me: -1, team: [], watching: true }).text).toBe("Ana's Steel supply is restored");
   // The last user was lost: nothing came back, so no restoration claim (with or without a Levy).
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 0, supplied: 0, used: 0 }, { ...ctx, levyUntil: () => 162 }).text).toBe('No building or unit uses Coal any more');
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 0, supplied: 2, used: 0 }, ctx).text).not.toContain('restored');

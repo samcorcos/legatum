@@ -331,20 +331,10 @@ fn validate_upgrade(
             {
                 return Err(reason);
             }
-        } else if crate::industry::supply_summary(state, player).machines_supply < 1
-            || crate::resources::aircraft_unsupplied(state, aircraft)
-                == Some(crate::resources::Resource::Oil)
-            || crate::resources::aircraft_unsupplied_steel(state, aircraft)
+        } else if let Some(reason) =
+            crate::industry::existing_machines_blocker(state, player, aircraft.id)
         {
-            return Err(
-                crate::industry::machines_shortage::<String>(state, player, None, 0)
-                    .unwrap_or_else(|| {
-                        format!(
-                            "Upgrading to {}: needs 1 Machines supply (aircraft is unsupplied)",
-                            data::unit_name(to)
-                        )
-                    }),
-            );
+            return Err(reason);
         }
     }
     if let Some(need) = crate::resources::unit_need_in(rules, to)

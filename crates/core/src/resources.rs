@@ -1194,6 +1194,10 @@ pub(crate) fn is_idle(player: &Player, user: SupplyUser) -> bool {
     record(player, user).is_some_and(|r| r.idle)
 }
 
+pub(crate) fn is_idle_for(player: &Player, user: SupplyUser, resource: Resource) -> bool {
+    record(player, user).is_some_and(|r| r.resource == resource && r.idle)
+}
+
 /// Why this building tier in `city` yields nothing this turn: the resource it is short of.
 /// A tier works only while every supplied tier below it does too (a Factory needs its Forge).
 pub fn idle_tier(player: &Player, city: CityId, tier: BuildingKind) -> Option<Resource> {
@@ -1678,11 +1682,12 @@ pub(crate) fn upgrade_blocker_with_fn(
     supply: Option<&ViewSupply>,
 ) -> Option<String> {
     let rules = state.setup.rule_experiments;
-    if rules.industry
-        && crate::industry::unit_machines_need(to)
-        && !crate::industry::unit_machines_need(unit.kind)
-    {
-        if let Some(reason) =
+    if rules.industry && crate::industry::unit_machines_need(to) {
+        if crate::industry::unit_machines_need(unit.kind) {
+            if let Some(reason) = crate::industry::existing_machines_blocker(state, p, unit.id) {
+                return Some(reason);
+            }
+        } else if let Some(reason) =
             crate::industry::machines_shortage::<String>(state, p, None, earlier(Resource::Oil))
         {
             return Some(reason);
@@ -1709,15 +1714,18 @@ pub(crate) fn upgrade_has_supply_with(
     supply: Option<&ViewSupply>,
 ) -> bool {
     let rules = state.setup.rule_experiments;
-    if rules.industry
-        && crate::industry::unit_machines_need(to)
-        && !crate::industry::unit_machines_need(unit.kind)
-    {
-        if !known_to(Resource::Oil, &state.player(p).techs) {
-            return false;
-        }
-        if crate::industry::machines_spare(state, p, None) - earlier(Resource::Oil) < 1 {
-            return false;
+    if rules.industry && crate::industry::unit_machines_need(to) {
+        if crate::industry::unit_machines_need(unit.kind) {
+            if !crate::industry::existing_machines_covered(state, p, unit.id) {
+                return false;
+            }
+        } else {
+            if !known_to(Resource::Oil, &state.player(p).techs) {
+                return false;
+            }
+            if crate::industry::machines_spare(state, p, None) - earlier(Resource::Oil) < 1 {
+                return false;
+            }
         }
         if let Some(need) = unit_upgrade_need_to_in(rules, unit, to)
             && need != Resource::Oil

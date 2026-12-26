@@ -1644,3 +1644,182 @@ fn mobilization_and_industry_respect_factory_and_machines_supply_limits() {
         "mobilization without industry must allow non-Factory supplier to queue Tank"
     );
 }
+
+#[test]
+fn ground_armour_upgrade_checks_existing_machine_allocation() {
+    let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    s.player_mut(p0).techs.extend(TechId::ALL);
+    s.player_mut(p0).techs.remove(&TechId::FusionPower);
+
+    let c1 = CityId(1);
+    let enemy = CityId(2);
+    s.cities
+        .insert(c1, bare_city(1, p0, Hex::from_offset(5, 6), true, 8));
+    s.cities
+        .insert(enemy, bare_city(2, p1, Hex::from_offset(17, 6), true, 8));
+    claim_ring(&mut s, c1);
+    claim_ring(&mut s, enemy);
+    for (x, y, r) in [
+        (4, 6, Resource::Iron),
+        (6, 6, Resource::Coal),
+        (5, 5, Resource::Oil),
+        (5, 7, Resource::Silicon),
+    ] {
+        put_deposit(&mut s, p0, c1, Hex::from_offset(x, y), r);
+    }
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
+    let early = spawn_unit(&mut s, p0, UnitKind::EarlyTank, Hex::from_offset(5, 6));
+    resources::update_supply(&mut s, &mut Vec::new());
+
+    // (a) Control: 1 Machine in use, 0 spare; EarlyTank is supplied -> upgrades cleanly to
+    // AutonomousArmour without requiring a second Machine!
+    assert_eq!(industry::supply_summary(&s, p0).machines_supply, 1);
+    assert_eq!(industry::machines_spare(&s, p0, None), 0);
+    let v_ok = player_view(&s, p0);
+    let uv_ok = v_ok.units.iter().find(|u| u.id == early).unwrap();
+    assert_eq!(uv_ok.upgrade_to, Some(UnitKind::AutonomousArmour));
+    assert_eq!(uv_ok.upgrade_supply_blocker, None);
+    assert_eq!(uv_ok.upgrade_cost, Some(260));
+    let up = vec![crate::Order::UpgradeUnit { unit: early }];
+    assert!(crate::rules::validate_orders(&s, p0, &up).is_empty());
+    let (res_ok, _) = resolve_turn(&s, &BTreeMap::from([(p0, up.clone())]));
+    assert_eq!(res_ok.units[&early].kind, UnitKind::AutonomousArmour);
+
+    // (b) Coal removed (0 working Factories -> 0 Steel -> 0 Machines): refused in view,
+    // validation, and resolution!
+    let mut no_coal = s.clone();
+    no_coal
+        .map
+        .get_mut(Hex::from_offset(6, 6))
+        .unwrap()
+        .resource = None;
+    resources::update_supply(&mut no_coal, &mut Vec::new());
+    let v_no_coal = player_view(&no_coal, p0);
+    let uv_no_coal = v_no_coal.units.iter().find(|u| u.id == early).unwrap();
+    assert!(uv_no_coal.unsupplied_steel);
+    assert!(uv_no_coal.upgrade_supply_blocker.is_some());
+    assert_eq!(uv_no_coal.upgrade_cost, None);
+    assert!(!crate::rules::validate_orders(&no_coal, p0, &up).is_empty());
+    let (res_no_coal, _) = resolve_turn(&no_coal, &BTreeMap::from([(p0, up.clone())]));
+    assert_eq!(res_no_coal.units[&early].kind, UnitKind::EarlyTank);
+
+    // (c) Oil Levy (0 Oil -> 0 Machines): refused in view, validation, and resolution!
+    let mut oil_levy = s.clone();
+    oil_levy.player_mut(p0).levy = Some(Levy {
+        until: oil_levy.turn + 30,
+        resources: vec![Resource::Oil],
+    });
+    resources::update_supply(&mut oil_levy, &mut Vec::new());
+    let v_oil = player_view(&oil_levy, p0);
+    let uv_oil = v_oil.units.iter().find(|u| u.id == early).unwrap();
+    assert_eq!(uv_oil.unsupplied, Some(Resource::Oil));
+    assert!(uv_oil.upgrade_supply_blocker.is_some());
+    assert_eq!(uv_oil.upgrade_cost, None);
+    assert!(!crate::rules::validate_orders(&oil_levy, p0, &up).is_empty());
+    let (res_oil, _) = resolve_turn(&oil_levy, &BTreeMap::from([(p0, up)]));
+    assert_eq!(res_oil.units[&early].kind, UnitKind::EarlyTank);
+}
+
+#[test]
+fn partial_restoration_preserves_remaining_shortage_and_emits_only_restored_event() {
+    let mut s = industry_sandbox([Faction::Egypt, Faction::Rome]);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    s.player_mut(p0).techs.extend(TechId::ALL);
+    s.player_mut(p0).techs.remove(&TechId::FusionPower);
+
+    let c1 = CityId(1);
+    let enemy = CityId(2);
+    s.cities
+        .insert(c1, bare_city(1, p0, Hex::from_offset(5, 6), true, 8));
+    s.cities
+        .insert(enemy, bare_city(2, p1, Hex::from_offset(17, 6), true, 8));
+    claim_ring(&mut s, c1);
+    claim_ring(&mut s, enemy);
+    for (x, y, r) in [
+        (4, 6, Resource::Iron),
+        (6, 6, Resource::Coal),
+        (5, 5, Resource::Oil),
+        (5, 7, Resource::Silicon),
+    ] {
+        put_deposit(&mut s, p0, c1, Hex::from_offset(x, y), r);
+    }
+    economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
+    let tank = spawn_unit(
+        &mut s,
+        p0,
+        UnitKind::AutonomousArmour,
+        Hex::from_offset(5, 6),
+    );
+    resources::update_supply(&mut s, &mut Vec::new());
+
+    // Drop BOTH Coal (Steel) and Oil (Oil Levy).
+    s.map.get_mut(Hex::from_offset(6, 6)).unwrap().resource = None;
+    s.player_mut(p0).levy = Some(Levy {
+        until: s.turn + 30,
+        resources: vec![Resource::Oil],
+    });
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert_eq!(
+        resources::unit_unsupplied(&s, &s.units[&tank]),
+        Some(Resource::Oil)
+    );
+    assert!(resources::unit_unsupplied_steel(&s, &s.units[&tank]));
+
+    // Direction A: restore ONLY Coal -> SteelShortage { idle: 0 } fires, yet unit still suffers
+    // Oil unsupplied penalty!
+    let mut coal_back = s.clone();
+    put_deposit(
+        &mut coal_back,
+        p0,
+        c1,
+        Hex::from_offset(6, 6),
+        Resource::Coal,
+    );
+    let mut ev_coal = Vec::new();
+    resources::update_supply(&mut coal_back, &mut ev_coal);
+    assert!(ev_coal.iter().any(|e| matches!(
+        e,
+        crate::Event::SteelShortage {
+            player,
+            idle: 0,
+            supplied: 1,
+            used: 1,
+        } if *player == p0
+    )));
+    let uv_a = player_view(&coal_back, p0)
+        .units
+        .into_iter()
+        .find(|u| u.id == tank)
+        .unwrap();
+    assert_eq!(uv_a.unsupplied, Some(Resource::Oil));
+    assert!(!uv_a.unsupplied_steel);
+    assert!(uv_a.unsupplied_loss.is_some_and(|l| l > 0));
+
+    // Direction B: lift ONLY Oil Levy while Coal is still missing -> Oil SupplyShortage { idle: 0 }
+    // fires, yet unit still suffers Steel unsupplied penalty!
+    let mut oil_back = s.clone();
+    oil_back.player_mut(p0).levy = None;
+    let mut ev_oil = Vec::new();
+    resources::update_supply(&mut oil_back, &mut ev_oil);
+    assert!(ev_oil.iter().any(|e| matches!(
+        e,
+        crate::Event::SupplyShortage {
+            player,
+            resource: Resource::Oil,
+            idle: 0,
+            supplied: 3,
+            used: 1,
+        } if *player == p0
+    )));
+    let uv_b = player_view(&oil_back, p0)
+        .units
+        .into_iter()
+        .find(|u| u.id == tank)
+        .unwrap();
+    assert_eq!(uv_b.unsupplied, None);
+    assert!(uv_b.unsupplied_steel);
+    assert!(uv_b.unsupplied_loss.is_some_and(|l| l > 0));
+}

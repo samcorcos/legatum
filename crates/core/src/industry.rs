@@ -190,6 +190,70 @@ pub fn machines_spare(state: &GameState, player: PlayerId, except: Option<CityId
     summary.machines_spare() + returned
 }
 
+/// Whether an existing `Machines`-using unit or aircraft (`unit_id`) currently holds a covered
+/// `Machines` allocation so it may upgrade into another `Machines`-using form without requiring
+/// a second Machine (false when Oil is unrevealed, `machines_supply < 1`, or the unit is
+/// currently idle for Oil or Steel).
+pub fn existing_machines_covered(state: &GameState, player: PlayerId, unit_id: UnitId) -> bool {
+    let p = state.player(player);
+    if !resources::known_to(Resource::Oil, &p.techs) {
+        return false;
+    }
+    if supply_summary(state, player).machines_supply < 1 {
+        return false;
+    }
+    let oil_idle = resources::is_idle_for(
+        p,
+        resources::SupplyUser::Unit { unit: unit_id },
+        Resource::Oil,
+    ) || resources::is_idle(p, resources::SupplyUser::Machines { unit: unit_id });
+    let steel_idle = p.steel_idle.binary_search(&unit_id).is_ok();
+    !oil_idle && !steel_idle
+}
+
+/// Refusal when an existing `Machines`-using unit or aircraft (`unit_id`) cannot upgrade into
+/// another `Machines`-using form because its current Machine allocation is uncovered.
+pub fn existing_machines_blocker(
+    state: &GameState,
+    player: PlayerId,
+    unit_id: UnitId,
+) -> Option<String> {
+    if existing_machines_covered(state, player, unit_id) {
+        return None;
+    }
+    let p = state.player(player);
+    if !resources::known_to(Resource::Oil, &p.techs) {
+        return Some("Needs Machines: Combustion reveals Oil on the map".into());
+    }
+    let summary = supply_summary(state, player);
+    let oil_supply = resources::supplied(state, player, Resource::Oil);
+    if summary.steel_supply < 1 || p.steel_idle.binary_search(&unit_id).is_ok() {
+        Some(if summary.steel_supply == 0 {
+            "Needs 1 Machines: build a working Factory for Steel.".into()
+        } else {
+            "No Machines to spare: build another working Factory.".into()
+        })
+    } else if oil_supply == 0 {
+        if let Some(text) = resources::levy_text(state, player, Resource::Oil) {
+            Some(format!("Needs 1 Machines: {text}"))
+        } else {
+            Some(format!(
+                "Needs 1 Machines: you have no Oil yet. {}",
+                resources::fix_clause(
+                    Resource::Oil,
+                    resources::supplied_ignoring_levy(state, player, Resource::Oil) > 0,
+                    resources::mine_supply_gain(
+                        p.faction,
+                        state.setup.rule_experiments.faction_rules_off,
+                    ),
+                )
+            ))
+        }
+    } else {
+        Some("Needs 1 Machines: this unit is unsupplied.".into())
+    }
+}
+
 /// Supply refusal when `player` cannot spare `1 + earlier` `Machines` supply (excluding any
 /// reservation held by `except`).
 pub fn machines_shortage<R: Reason>(

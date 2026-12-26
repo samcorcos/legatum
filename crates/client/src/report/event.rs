@@ -2179,8 +2179,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         Event::SteelShortage {
             player,
             idle,
-            supplied,
             used,
+            ..
         } => {
             if *idle == 0 && *used == 0 {
                 line(Economy, "No unit uses Steel any more")
@@ -2188,25 +2188,14 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                     .weight(0)
                     .tone(Tone::Neutral)
             } else if *idle == 0 {
-                line(
-                    Economy,
-                    "Steel supply restored: every armoured and air unit works again",
-                )
-                .players([*player])
-                .weight(if mine(*player) { 2 } else { 0 })
-                .tone(ctx.tone_for(*player, true))
+                line(Economy, "Steel supply restored")
+                    .players([*player])
+                    .weight(if mine(*player) { 2 } else { 0 })
+                    .tone(ctx.tone_for(*player, true))
             } else {
-                let unit_word = if *idle == 1 { "unit is" } else { "units are" };
-                let have = match *supplied {
-                    0 => "no working Factories".to_string(),
-                    1 => "1 working Factory".to_string(),
-                    n => format!("{n} working Factories"),
-                };
                 line(
                     Economy,
-                    format!(
-                        "Short of Steel: {idle} armoured or air {unit_word} idle. You have {have} and need {used}. Build or restore a working Factory for +1 Steel."
-                    ),
+                    "Short of Steel. Build or restore a Factory for +1 Steel.",
                 )
                 .players([*player])
                 .weight(if mine(*player) { 2 } else { 0 })
@@ -2521,11 +2510,9 @@ fn shortage_line(
         return base(format!("No building or unit uses {name} any more"));
     }
     if idle == 0 {
-        return base(format!(
-            "{name} supply restored: every building and unit works again"
-        ))
-        .weight(news)
-        .tone(ctx.tone_for(player, true));
+        return base(format!("{name} supply restored"))
+            .weight(news)
+            .tone(ctx.tone_for(player, true));
     }
     let names: &[String] = ctx
         .after
