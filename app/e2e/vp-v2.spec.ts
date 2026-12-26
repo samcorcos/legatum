@@ -229,6 +229,7 @@ for (const size of SIZES) {
           // One-step goals (Athens's Share the Learning in progressFixture) show plain words, never a 0/1 bar (#2428 / #3158).
           const myGoalCell = sheet.locator('.sl-row[data-row="goal"] td.mine, .sl-row[data-row="held-goal"] td.mine');
           if (scenario.oneStepGoal) {
+            await expect(myGoalCell.locator('.sl-public')).toBeVisible();
             await expect(myGoalCell.locator('.sl-public')).toHaveText('The Learning is not shared yet');
             await expect(myGoalCell.locator('[role="progressbar"]')).toHaveCount(0);
           } else {
