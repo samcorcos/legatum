@@ -1742,6 +1742,10 @@ pub struct PlayerView {
     pub turn_limit: Option<u32>,
     pub me: PlayerId,
     pub team: TeamId,
+    /// True for an omniscient spectator view (`observer_view` / `observer_view_for`), where
+    /// `me` and `team` stay anchored on a perspective seat rather than an active seated player.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub observer: bool,
     pub width: i32,
     pub height: i32,
     /// Row-major, same indexing as the map.
@@ -2039,6 +2043,7 @@ impl PlayerView {
             turn_limit: self.turn_limit,
             me: self.me,
             team: self.team,
+            observer: self.observer,
             width: self.width,
             height: self.height,
             tiles: self.tiles.clone(),
@@ -3497,6 +3502,7 @@ fn build_player_view(
             turn_limit: state.setup.turn_limit,
             me,
             team,
+            observer: false,
             width: state.map.width,
             height: state.map.height,
             tiles,
@@ -3736,6 +3742,7 @@ fn build_player_view(
         turn_limit: state.setup.turn_limit,
         me,
         team,
+        observer: false,
         width: state.map.width,
         height: state.map.height,
         tiles,
@@ -3992,6 +3999,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
     let mut diplomacy = (*view.diplomacy).clone();
     diplomacy.met = teams.into_iter().filter(|&t| t != view.team).collect();
     view.diplomacy = diplomacy.into();
+    view.observer = true;
     view
 }
 

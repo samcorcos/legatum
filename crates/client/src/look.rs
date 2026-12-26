@@ -1562,13 +1562,15 @@ pub fn unit_look(view: &PlayerView, unit: UnitId) -> Option<UnitLook> {
             .iter()
             .find(|c| c.pos == u.pos)
             .map_or("this city", |c| c.name.as_str());
+        let people = if against == view.me {
+            "you".into()
+        } else {
+            with_the(&empire(view, against))
+        };
         lines.push(with_icon(
             "mark-lock",
             Tone::Plain,
-            format!(
-                "Stays as {city}'s garrison until Peace with {}.",
-                with_the(&empire(view, against))
-            ),
+            format!("Stays as {city}'s garrison until Peace with {people}."),
         ));
     }
     Some(UnitLook {
@@ -1592,4 +1594,79 @@ pub fn unit_look(view: &PlayerView, unit: UnitId) -> Option<UnitLook> {
         rank: facts.rank,
         lines,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::{city, game_with, hex, unit, view_of};
+    use legatum_core::diplomacy::RelationState;
+
+    /// A rival unit locked in a city captured from the viewer says lowercase `"you"`, while
+    /// third-party locks name a met empire with `"the"` or `"an unknown empire"` when unmet
+    /// (TS `forecastWarnings.ts::occupationTileLine`, #2104).
+    #[test]
+    fn unit_look_occupation_lock_says_you_when_locked_against_viewer() {
+        let mut state = game_with(
+            &[0, 1, 2],
+            &[Faction::India, Faction::Rome, Faction::Mongols],
+            RelationState::War,
+        );
+        let at = hex(3, 2);
+        let c = city(&mut state, 1, at);
+        state.cities.get_mut(&c).unwrap().name = "Yaroslavl".into();
+        let u = unit(&mut state, 1, UnitKind::Spearman, at);
+        // Place a viewer unit beside Yaroslavl so the enemy garrison is in sight.
+        unit(&mut state, 0, UnitKind::Scout, hex(2, 2));
+        let mut view = view_of(state, 0);
+        view.diplomacy.met = vec![TeamId(0), TeamId(1), TeamId(2)];
+
+        // Locked against viewer -> lowercase "you", never the viewer's faction name ("India").
+        view.units
+            .iter_mut()
+            .find(|x| x.id == u)
+            .unwrap()
+            .occupation_lock = Some(PlayerId(0));
+        let against_me = unit_look(&view, u).unwrap();
+        assert!(
+            against_me
+                .lines
+                .iter()
+                .any(|l| l.text == "Stays as Yaroslavl's garrison until Peace with you."),
+            "{:?}",
+            against_me.lines
+        );
+
+        // Locked against a met third party -> "the Mongols".
+        view.units
+            .iter_mut()
+            .find(|x| x.id == u)
+            .unwrap()
+            .occupation_lock = Some(PlayerId(2));
+        let against_met = unit_look(&view, u).unwrap();
+        assert!(
+            against_met
+                .lines
+                .iter()
+                .any(|l| l.text == "Stays as Yaroslavl's garrison until Peace with the Mongols."),
+            "{:?}",
+            against_met.lines
+        );
+
+        // Locked against an unmet third party -> "an unknown empire".
+        view.diplomacy.met = vec![TeamId(0), TeamId(1)];
+        view.diplomacy
+            .relations
+            .retain(|r| r.a != TeamId(2) && r.b != TeamId(2));
+        let against_unmet = unit_look(&view, u).unwrap();
+        assert!(
+            against_unmet
+                .lines
+                .iter()
+                .any(|l| l.text
+                    == "Stays as Yaroslavl's garrison until Peace with an unknown empire."),
+            "{:?}",
+            against_unmet.lines
+        );
+    }
 }

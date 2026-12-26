@@ -266,6 +266,7 @@ impl ViewBuilder {
                 turn_limit: Some(300),
                 me: ME,
                 team: TeamId(0),
+                observer: false,
                 width,
                 height,
                 tiles: vec![tile; (width * height) as usize].into(),

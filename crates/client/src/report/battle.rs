@@ -2,7 +2,7 @@
 //! `app/src/format.ts`, with `siege.ts::allocateCityDamage` and `cityHits`).
 
 use super::names::{cap, count, list, lower, plural_unit, unit_item, with_article, with_the};
-use super::{Category, Ctx, ReportLine, Tone, line};
+use super::{Category, Ctx, ReportLine, Tone, line, literal_line};
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{Attacker, Defender};
 use legatum_core::{CityId, Event, Hex, PlayerId, UnitId, UnitKind};
@@ -335,7 +335,7 @@ fn target_name(ctx: &Ctx, b: &Battle) -> String {
 /// name. Two units with one name are told apart by their owners.
 fn sides(ctx: &Ctx, b: &Battle, attacker: UnitId) -> (String, String) {
     let short = |owner: PlayerId, name: &str| {
-        format!("{} {name}", if owner == ctx.me() { "your" } else { "the" })
+        format!("{} {name}", if ctx.is_me(owner) { "your" } else { "the" })
     };
     let atk = ctx.unit_name(attacker, b.attacker_owner, None);
     let def = match *b.defender {
@@ -448,7 +448,7 @@ fn battle_tone(ctx: &Ctx, b: &Battle) -> Tone {
 /// TS `cityShotLine`: a city's automatic shot.
 fn city_shot(ctx: &Ctx, b: &Battle, city: CityId) -> ReportLine {
     let name = ctx.city(city);
-    let shooter = if b.attacker_owner == ctx.me() {
+    let shooter = if ctx.is_me(b.attacker_owner) {
         name
     } else {
         format!("{} city {name}", ctx.whose(b.attacker_owner))
@@ -950,7 +950,7 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
             };
             format!(
                 "{}{} {} a combined assault by {force}; {split}",
-                if owner == ctx.me() { "Your city " } else { "" },
+                if ctx.is_me(owner) { "Your city " } else { "" },
                 ctx.city(city),
                 if hp_after <= 0 {
                     "fell to 0 health under".into()
@@ -983,27 +983,29 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
     let theirs = group.iter().any(|b| !ctx.mine(b.attacker_owner));
     let loss = b.defender_unit().is_some() && hp_after <= 0 && ctx.mine(owner) && theirs;
     let ours = ctx.mine(b.attacker_owner);
-    line(
-        if loss {
-            Category::Losses
-        } else {
-            Category::Combat
-        },
-        text,
-    )
-    .at(b.at)
-    .players([b.attacker_owner, owner])
-    .weight(2)
-    .icon(match b.defender_unit() {
-        None if hp_after <= 0 => "emblem-captured",
-        None => "fortify",
-        Some(_) => "unit-spearman",
-    })
-    .tone(group_tone(ctx, ours, !ours, owner))
-    .whole(
-        b.defender_unit()
-            .is_some_and(|(u, _)| hp_after <= 0 && fallen_name(ctx, u).is_some()),
-    )
+    let literal = b
+        .defender_unit()
+        .is_some_and(|(u, _)| hp_after <= 0 && fallen_name(ctx, u).is_some());
+    let category = if loss {
+        Category::Losses
+    } else {
+        Category::Combat
+    };
+    let row = if literal {
+        literal_line(category, text)
+    } else {
+        line(category, text)
+    };
+    row.at(b.at)
+        .players([b.attacker_owner, owner])
+        .weight(2)
+        .icon(match b.defender_unit() {
+            None if hp_after <= 0 => "emblem-captured",
+            None => "fortify",
+            Some(_) => "unit-spearman",
+        })
+        .tone(group_tone(ctx, ours, !ours, owner))
+        .whole(literal)
 }
 
 /// TS `siegeLines`: "Bern was attacked: 200 → 120 health by 3 Spearmen from Sparta", one line per own city hurt.
@@ -1067,7 +1069,7 @@ fn siege_line(ctx: &Ctx, city: CityId, owner: PlayerId, hits: &[&Battle]) -> Rep
         }
     }
     let mut kinds: Vec<(String, usize)> = Vec::new();
-    let mut players = vec![ctx.me()];
+    let mut players: Vec<PlayerId> = ctx.me().into_iter().collect();
     let mut owners: Vec<PlayerId> = Vec::new();
     for (unit, p) in attackers {
         let name = ctx
@@ -1131,7 +1133,7 @@ pub fn killer(ctx: &Ctx, b: &Battle) -> String {
             from_where(ctx, b)
         ),
         Attacker::City { city } => {
-            let whose = if b.attacker_owner == ctx.me() {
+            let whose = if ctx.is_me(b.attacker_owner) {
                 String::new()
             } else {
                 format!("{} city ", ctx.whose(b.attacker_owner))

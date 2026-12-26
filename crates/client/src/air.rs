@@ -710,7 +710,7 @@ pub fn rebase_options(view: &PlayerView, from: CityId, orders: &[Order]) -> Vec<
                 .filter(|a| a.city == c.id && !disbanded.contains(&a.id))
                 .count()
                 + queued;
-            let razed = c.razing && c.population <= 1;
+            let razed = crate::plan::is_razing_final_turn(view, c, orders);
             let blocker = if razed {
                 Some(format!("{} is razed this turn", c.name))
             } else if count >= cap {
@@ -1241,5 +1241,771 @@ mod tests {
             );
         }
         assert!(upgrade_effect(UnitKind::Bomber).starts_with("Strikes 8 tiles away, +"));
+    }
+
+    /// `rebase_options` excludes final-turn razing destinations, respecting queued `Order::Raze`
+    /// start/stop orders and queued Settler purchases (TS `airWing.ts::rebaseOptions`, `airWing.test.ts`).
+    #[test]
+    fn rebase_options_respects_queued_raze_and_settler_buys() {
+        use crate::tests::{city, game_with, hex, view_of};
+        use legatum_core::Faction;
+        use legatum_core::diplomacy::RelationState;
+
+        let mut state = game_with(
+            &[0, 1],
+            &[Faction::Switzerland, Faction::Rome],
+            RelationState::Peace,
+        );
+        let home = city(&mut state, 0, hex(1, 2));
+        let dest = city(&mut state, 0, hex(6, 2));
+        let mut view = view_of(state, 0);
+        let d = view.cities.iter_mut().find(|c| c.id == dest).unwrap();
+        d.name = "Emain Macha".into();
+        d.population = 1;
+        d.razing = false;
+
+        let opt = |v: &PlayerView, orders: &[Order]| {
+            rebase_options(v, home, orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap()
+        };
+
+        // Free hangar normally available.
+        assert!(opt(&view, &[]).available);
+        // Queued Raze start at pop 1 makes it unavailable.
+        let started = opt(
+            &view,
+            &[Order::Raze {
+                city: dest,
+                razing: true,
+            }],
+        );
+        assert!(!started.available);
+        assert_eq!(
+            started.blocker.as_deref(),
+            Some("Emain Macha is razed this turn")
+        );
+
+        // Ongoing raze at pop 1 is unavailable unless a Stop raze order is queued.
+        view.cities
+            .iter_mut()
+            .find(|c| c.id == dest)
+            .unwrap()
+            .razing = true;
+        assert!(!opt(&view, &[]).available);
+        assert!(
+            opt(
+                &view,
+                &[Order::Raze {
+                    city: dest,
+                    razing: false,
+                }]
+            )
+            .available
+        );
+
+        // Multi-turn raze (pop 2) stays available unless a queued Settler buy drops pop to 1.
+        view.cities
+            .iter_mut()
+            .find(|c| c.id == dest)
+            .unwrap()
+            .population = 2;
+        assert!(opt(&view, &[]).available);
+        let bought = opt(
+            &view,
+            &[Order::BuyItem {
+                city: dest,
+                item: legatum_core::ProductionItem::Unit {
+                    unit: UnitKind::Settler,
+                },
+            }],
+        );
+        assert!(!bought.available);
+        assert_eq!(
+            bought.blocker.as_deref(),
+            Some("Emain Macha is razed this turn")
+        );
+    }
+
+    /// Two German cities at pop 2 building Settlers 1 Production short: when the earlier city
+    /// has `no_room = true` its Settler does not complete, so the destination's price does not
+    /// rise, the destination finishes its Settler and razes away, and `rebase_options` blocks the
+    /// rebase — matching `projected_raze_lost_aircraft` and `resolve_turn`. When the earlier city
+    /// has spawn room (or the destination itself has `no_room = true`), the destination survives
+    /// and `rebase_options` allows the rebase.
+    #[test]
+    fn rebase_options_respects_settler_no_room_and_matches_core() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::state::Aircraft;
+        use legatum_core::{Faction, ProductionItem, game, player_view, resolve_turn};
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let p0 = PlayerId(0);
+
+        let build_case = |block_earlier: bool, block_dest: bool| {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Germany, Faction::Rome],
+                RelationState::Peace,
+            );
+            let _enemy_cap = city(&mut s, 1, hex(10, 8));
+            let earlier = city(&mut s, 0, hex(2, 2));
+            let dest = city(&mut s, 1, hex(8, 2));
+            let home = city(&mut s, 0, hex(2, 8));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            let fill_around = |s: &mut legatum_core::GameState, center: Hex| {
+                game::spawn_unit(s, p0, UnitKind::Settler, center);
+                for n in center.neighbors() {
+                    game::spawn_unit(s, p0, UnitKind::Settler, n);
+                }
+            };
+            if block_earlier {
+                fill_around(&mut s, hex(2, 2));
+            }
+            if block_dest {
+                fill_around(&mut s, hex(8, 2));
+            }
+
+            let initial_cost = legatum_core::economy::production_cost(&s, p0, settler);
+            {
+                let c = s.cities.get_mut(&earlier).unwrap();
+                c.population = 2;
+                c.producing = (!block_dest).then_some(settler);
+                c.production_stored = if block_dest { 0 } else { initial_cost - 1 };
+            }
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 2;
+                c.razing = true;
+                c.producing = Some(settler);
+                c.production_stored = initial_cost - 1;
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::visibility::update_explored(&mut s);
+            (s, home, earlier, dest, plane)
+        };
+
+        for (label, block_earlier, block_dest, expect_available) in [
+            ("earlier city has no_room", true, false, false),
+            ("earlier city has spawn room", false, false, true),
+            ("destination city has no_room", false, true, true),
+        ] {
+            let (s, home, earlier, dest, plane) = build_case(block_earlier, block_dest);
+            let view = player_view(&s, p0);
+            let earlier_no_room = view
+                .cities
+                .iter()
+                .find(|c| c.id == earlier)
+                .unwrap()
+                .detail
+                .as_ref()
+                .unwrap()
+                .options
+                .iter()
+                .find(|o| o.item == settler)
+                .unwrap()
+                .no_room;
+            let dest_no_room = view
+                .cities
+                .iter()
+                .find(|c| c.id == dest)
+                .unwrap()
+                .detail
+                .as_ref()
+                .unwrap()
+                .options
+                .iter()
+                .find(|o| o.item == settler)
+                .unwrap()
+                .no_room;
+            assert_eq!(earlier_no_room, block_earlier, "{label}");
+            assert_eq!(dest_no_room, block_dest, "{label}");
+
+            let opt = rebase_options(&view, home, &[])
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let rebase = vec![Order::Rebase { plane, to: dest }];
+            let projected_lost =
+                legatum_core::rules::cities::projected_raze_lost_aircraft(&s, p0, dest, &rebase);
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, rebase)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
+            assert_eq!(survived, expect_available, "{label}");
+        }
+    }
+
+    /// With `rule_experiments.settler_escalation`, an earlier Settler completion raises the
+    /// destination's Settler cost to 370 (instead of standard 170): a destination with 222 stored
+    /// Production cannot finish this turn, so both city and incoming Fighter survive and
+    /// `rebase_options` agrees with `projected_raze_lost_aircraft` and `resolve_turn`.
+    #[test]
+    fn rebase_options_respects_settler_escalation_rule_experiment() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::state::Aircraft;
+        use legatum_core::{Faction, ProductionItem, player_view, resolve_turn};
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let p0 = PlayerId(0);
+        let mut s = game_with(
+            &[0, 1],
+            &[Faction::Germany, Faction::Rome],
+            RelationState::Peace,
+        );
+        s.setup.rule_experiments.settler_escalation = true;
+        let _enemy_cap = city(&mut s, 1, hex(10, 8));
+        let earlier = city(&mut s, 0, hex(2, 2));
+        let dest = city(&mut s, 1, hex(8, 2));
+        legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+        let initial_cost = legatum_core::economy::production_cost(&s, p0, settler);
+        assert_eq!(initial_cost, 220);
+        let escalated_cost = legatum_core::economy::settler_production_cost_for(
+            &s.setup.rule_experiments,
+            Faction::Germany,
+            false,
+            2,
+        );
+        assert_eq!(escalated_cost, 370);
+
+        {
+            let c = s.cities.get_mut(&earlier).unwrap();
+            c.population = 2;
+            c.producing = Some(settler);
+            c.production_stored = initial_cost - 1;
+        }
+        {
+            let c = s.cities.get_mut(&dest).unwrap();
+            c.resistance = 0;
+            c.occupied_from = None;
+            c.population = 2;
+            c.razing = true;
+            c.producing = Some(settler);
+            // Above standard escalated price (170), well below settler_escalation price (370).
+            c.production_stored = 222;
+        }
+        let plane = s.alloc_unit_id();
+        s.aircraft.push(Aircraft {
+            id: plane,
+            kind: UnitKind::Fighter,
+            city: earlier,
+            hp: 100,
+            xp: 0,
+            promotions: Vec::new(),
+            name: None,
+            record: Default::default(),
+        });
+        legatum_core::visibility::update_explored(&mut s);
+
+        let view = player_view(&s, p0);
+        let opt = rebase_options(&view, earlier, &[])
+            .into_iter()
+            .find(|o| o.city == dest)
+            .unwrap();
+        let rebase = vec![Order::Rebase { plane, to: dest }];
+        let projected_lost =
+            legatum_core::rules::cities::projected_raze_lost_aircraft(&s, p0, dest, &rebase);
+        let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, rebase)]));
+
+        assert!(opt.available);
+        assert!(projected_lost.is_empty());
+        assert!(next.cities.contains_key(&dest));
+        assert!(next.aircraft.iter().any(|a| a.id == plane));
+    }
+
+    /// Egypt's queued Royal Tomb Build/Pause toggle flips whether a size-2 razing city finishes
+    /// its Settler this turn, and `rebase_options` matches `projected_raze_lost_aircraft` and
+    /// `resolve_turn` in both directions.
+    #[test]
+    fn rebase_options_respects_royal_tomb_build_and_pause_toggle() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::state::Aircraft;
+        use legatum_core::{Faction, ProductionItem, player_view, resolve_turn};
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let p0 = PlayerId(0);
+
+        for (start_working, order_build) in [(false, true), (true, false)] {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Egypt, Faction::Rome],
+                RelationState::Peace,
+            );
+            s.player_mut(p0).tomb_work = start_working;
+            let _enemy_cap = city(&mut s, 1, hex(10, 8));
+            let home = city(&mut s, 0, hex(2, 2));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            let cost = legatum_core::economy::production_cost(&s, p0, settler);
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 2;
+                c.producing = Some(settler);
+                // 1 short of cost: finishes when tomb is paused, waits when tomb is built.
+                c.production_stored = cost - 1;
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::visibility::update_explored(&mut s);
+
+            let plan_orders = vec![
+                Order::Action {
+                    action: legatum_core::orders::Action::Tomb { build: order_build },
+                },
+                Order::Raze {
+                    city: dest,
+                    razing: true,
+                },
+            ];
+            let view = player_view(&s, p0);
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            // Tomb Build pauses production -> Settler waits -> city & Fighter survive.
+            // Tomb Pause restores production -> Settler finishes -> pop 2->1 -> city & Fighter razed.
+            assert_eq!(
+                opt.available, order_build,
+                "start_working={start_working}, order_build={order_build}"
+            );
+            assert_eq!(
+                projected_lost.is_empty(),
+                order_build,
+                "start_working={start_working}, order_build={order_build}"
+            );
+            assert_eq!(
+                survived, order_build,
+                "start_working={start_working}, order_build={order_build}"
+            );
+        }
+    }
+
+    /// Disbanding a friendly unit standing on a surrounded razing city frees a spawn tile before
+    /// city production runs: with the disband, the Settler completes (pop 2 -> 1) and both city
+    /// and rebased Fighter are destroyed; without it, both survive. `rebase_options` must agree
+    /// with `validate_orders`, `projected_raze_lost_aircraft`, and `resolve_turn`.
+    #[test]
+    fn rebase_options_accounts_for_disband_freeing_spawn_space() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::state::Aircraft;
+        use legatum_core::{
+            Faction, ProductionItem, game, player_view, resolve_turn, validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let p0 = PlayerId(0);
+        let mut s = game_with(
+            &[0, 1],
+            &[Faction::Germany, Faction::Rome],
+            RelationState::Peace,
+        );
+        let _enemy_cap = city(&mut s, 1, hex(10, 8));
+        let home = city(&mut s, 0, hex(2, 2));
+        let dest = city(&mut s, 1, hex(8, 2));
+        legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+        let center_settler = game::spawn_unit(&mut s, p0, UnitKind::Settler, hex(8, 2));
+        for n in hex(8, 2).neighbors() {
+            game::spawn_unit(&mut s, p0, UnitKind::Settler, n);
+        }
+
+        let initial_cost = legatum_core::economy::production_cost(&s, p0, settler);
+        assert_eq!(initial_cost, 470);
+        {
+            let c = s.cities.get_mut(&dest).unwrap();
+            c.resistance = 0;
+            c.occupied_from = None;
+            c.population = 2;
+            c.razing = true;
+            c.producing = Some(settler);
+            c.production_stored = initial_cost - 1;
+        }
+        let plane = s.alloc_unit_id();
+        s.aircraft.push(Aircraft {
+            id: plane,
+            kind: UnitKind::Fighter,
+            city: home,
+            hp: 100,
+            xp: 0,
+            promotions: Vec::new(),
+            name: None,
+            record: Default::default(),
+        });
+        legatum_core::visibility::update_explored(&mut s);
+
+        let view = player_view(&s, p0);
+        assert!(
+            view.cities
+                .iter()
+                .find(|c| c.id == dest)
+                .unwrap()
+                .detail
+                .as_ref()
+                .unwrap()
+                .options
+                .iter()
+                .find(|o| o.item == settler)
+                .unwrap()
+                .no_room,
+            "pre-disband view must report no_room"
+        );
+
+        for (label, plan_orders, expect_available) in [
+            (
+                "1a: disband center Settler frees spawn room",
+                vec![Order::DisbandUnit {
+                    unit: center_settler,
+                }],
+                false,
+            ),
+            ("1b: without disband, spawn room stays full", vec![], true),
+        ] {
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            assert!(
+                validate_orders(&s, p0, &turn_orders).is_empty(),
+                "{label}: orders must validate"
+            );
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
+            assert_eq!(survived, expect_available, "{label}");
+        }
+    }
+
+    /// Disbanding an Oil-using unit before `SetProduction` frees Oil so Russia's captured razing
+    /// city can start and finish a banked Early Tank this turn, losing a citizen to Mass
+    /// Conscription and destroying both city and incoming Fighter; without the disband, the
+    /// production switch is blocked by Oil shortage and both survive.
+    #[test]
+    fn rebase_options_accounts_for_disband_freeing_strategic_resource() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::resources::Resource;
+        use legatum_core::state::{Aircraft, BankedProduction};
+        use legatum_core::{
+            Faction, ProductionItem, TechId, game, player_view, resolve_turn, validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let early_tank = ProductionItem::Unit {
+            unit: UnitKind::EarlyTank,
+        };
+        let p0 = PlayerId(0);
+        let mut s = game_with(
+            &[0, 1],
+            &[Faction::Russia, Faction::Rome],
+            RelationState::Peace,
+        );
+        s.player_mut(p0).techs.insert(TechId::Combustion);
+        s.player_mut(p0).techs.insert(TechId::AirPower);
+        let _enemy_cap = city(&mut s, 1, hex(10, 8));
+        let home = city(&mut s, 0, hex(2, 2));
+        let dest = city(&mut s, 1, hex(8, 2));
+        legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+        // One improved Oil deposit supplies exactly 3 Oil (2 base + 1 well).
+        let oil_tile = hex(3, 2);
+        {
+            let t = s.map.get_mut(oil_tile).unwrap();
+            t.owner = Some(p0);
+            t.city = Some(home);
+            t.resource = Some(Resource::Oil);
+            t.improved = true;
+        }
+        let tank1 = game::spawn_unit(&mut s, p0, UnitKind::EarlyTank, hex(2, 3));
+        let _tank2 = game::spawn_unit(&mut s, p0, UnitKind::EarlyTank, hex(3, 3));
+        let plane = s.alloc_unit_id();
+        s.aircraft.push(Aircraft {
+            id: plane,
+            kind: UnitKind::Fighter,
+            city: home,
+            hp: 100,
+            xp: 0,
+            promotions: Vec::new(),
+            name: None,
+            record: Default::default(),
+        });
+
+        let tank_cost = legatum_core::economy::production_cost(&s, p0, early_tank);
+        assert_eq!(tank_cost, 220);
+        {
+            let c = s.cities.get_mut(&dest).unwrap();
+            c.resistance = 0;
+            c.occupied_from = None;
+            c.population = 2;
+            c.razing = true;
+            c.producing = None;
+            c.production_stored = 0;
+            c.production_banked.push(BankedProduction {
+                item: early_tank,
+                progress: tank_cost - 1,
+            });
+        }
+        legatum_core::visibility::update_explored(&mut s);
+
+        let view = player_view(&s, p0);
+        let oil_view = view
+            .supply
+            .iter()
+            .find(|r| r.resource == Resource::Oil)
+            .expect("Oil supply view");
+        assert_eq!(oil_view.spare, 0, "all 3 Oil must be allocated");
+        assert!(
+            view.cities
+                .iter()
+                .find(|c| c.id == dest)
+                .unwrap()
+                .detail
+                .as_ref()
+                .unwrap()
+                .options
+                .iter()
+                .find(|o| o.item == early_tank)
+                .unwrap()
+                .resource_blocker
+                .is_some(),
+            "pre-disband view must report Oil resource_blocker"
+        );
+
+        // 2a: disband an Early Tank -> frees 1 Oil -> SetProduction succeeds -> conscription razes city & plane.
+        let with_disband = vec![
+            Order::DisbandUnit { unit: tank1 },
+            Order::SetProduction {
+                city: dest,
+                item: early_tank,
+            },
+        ];
+        let mut with_disband_turn = with_disband.clone();
+        with_disband_turn.push(Order::Rebase { plane, to: dest });
+        assert!(
+            validate_orders(&s, p0, &with_disband_turn).is_empty(),
+            "2a: orders must validate"
+        );
+        let opt_with = rebase_options(&view, home, &with_disband)
+            .into_iter()
+            .find(|o| o.city == dest)
+            .unwrap();
+        let projected_with = legatum_core::rules::cities::projected_raze_lost_aircraft(
+            &s,
+            p0,
+            dest,
+            &with_disband_turn,
+        );
+        let (next_with, _) = resolve_turn(&s, &BTreeMap::from([(p0, with_disband_turn)]));
+        assert!(!opt_with.available, "2a: rebase must be blocked");
+        assert_eq!(projected_with, vec![plane], "2a: core predicts plane lost");
+        assert!(
+            !next_with.cities.contains_key(&dest)
+                && !next_with.aircraft.iter().any(|a| a.id == plane),
+            "2a: city and Fighter must be destroyed"
+        );
+
+        // 2b: without disband, Oil stays at 0 -> SetProduction is rejected -> city & Fighter survive.
+        let without_disband = vec![Order::SetProduction {
+            city: dest,
+            item: early_tank,
+        }];
+        let mut without_disband_turn = without_disband.clone();
+        without_disband_turn.push(Order::Rebase { plane, to: dest });
+        let opt_without = rebase_options(&view, home, &without_disband)
+            .into_iter()
+            .find(|o| o.city == dest)
+            .unwrap();
+        let projected_without = legatum_core::rules::cities::projected_raze_lost_aircraft(
+            &s,
+            p0,
+            dest,
+            &without_disband_turn,
+        );
+        let (next_without, _) = resolve_turn(&s, &BTreeMap::from([(p0, without_disband_turn)]));
+        assert!(opt_without.available, "2b: rebase must remain available");
+        assert!(
+            projected_without.is_empty(),
+            "2b: core predicts no lost plane"
+        );
+        assert!(
+            next_without.cities.contains_key(&dest)
+                && next_without.aircraft.iter().any(|a| a.id == plane),
+            "2b: city and Fighter must survive"
+        );
+    }
+
+    /// Disbanding a distant Settler lowers Settler escalation cost (170 -> 120) so a razing city
+    /// at 150/170 (+3/turn) finishes its Settler this turn and destroys the city and incoming
+    /// Fighter; pairing that disband with a Settler purchase elsewhere (or omitting the disband)
+    /// keeps the cost at 170 so both survive.
+    #[test]
+    fn rebase_options_accounts_for_disband_lowering_settler_escalation_cost() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::state::Aircraft;
+        use legatum_core::{
+            Faction, ProductionItem, game, player_view, resolve_turn, validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let p0 = PlayerId(0);
+        let mut s = game_with(
+            &[0, 1],
+            &[Faction::Germany, Faction::Rome],
+            RelationState::Peace,
+        );
+        s.player_mut(p0).gold = 5000;
+        let _enemy_cap = city(&mut s, 1, hex(10, 8));
+        let home = city(&mut s, 0, hex(2, 2));
+        let dest = city(&mut s, 1, hex(8, 2));
+        legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+        let distant_settler = game::spawn_unit(&mut s, p0, UnitKind::Settler, hex(2, 6));
+        assert_eq!(legatum_core::economy::production_cost(&s, p0, settler), 170);
+        {
+            let c = s.cities.get_mut(&home).unwrap();
+            c.population = 3;
+        }
+        {
+            let c = s.cities.get_mut(&dest).unwrap();
+            c.resistance = 0;
+            c.occupied_from = None;
+            c.population = 2;
+            c.razing = true;
+            c.producing = Some(settler);
+            c.production_stored = 150;
+        }
+        let plane = s.alloc_unit_id();
+        s.aircraft.push(Aircraft {
+            id: plane,
+            kind: UnitKind::Fighter,
+            city: home,
+            hp: 100,
+            xp: 0,
+            promotions: Vec::new(),
+            name: None,
+            record: Default::default(),
+        });
+        legatum_core::visibility::update_explored(&mut s);
+
+        let view = player_view(&s, p0);
+        for (label, plan_orders, expect_available) in [
+            (
+                "3a: disband distant Settler drops cost 170 -> 120",
+                vec![Order::DisbandUnit {
+                    unit: distant_settler,
+                }],
+                false,
+            ),
+            (
+                "3b: disband + Settler buy at home keeps cost at 170",
+                vec![
+                    Order::DisbandUnit {
+                        unit: distant_settler,
+                    },
+                    Order::BuyItem {
+                        city: home,
+                        item: settler,
+                    },
+                ],
+                true,
+            ),
+            ("3c: without disband, cost stays 170", vec![], true),
+        ] {
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            assert!(
+                validate_orders(&s, p0, &turn_orders).is_empty(),
+                "{label}: orders must validate"
+            );
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
+            assert_eq!(survived, expect_available, "{label}");
+        }
     }
 }

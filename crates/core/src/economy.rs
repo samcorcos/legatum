@@ -1864,7 +1864,7 @@ fn first_settler_discount(item: ProductionItem, trained: i32, cost: i32) -> i32 
 /// Authoritative Production cost of a Settler given `rules`, `faction`, whether the empire
 /// knows `TechId::MilitaryScience`, and `scale = (cities + live_settlers).saturating_sub(1)`.
 /// `production_cost` for a Settler.
-fn settler_production_cost_for(
+pub fn settler_production_cost_for(
     rules: &crate::experiments::RuleExperiments,
     faction: Faction,
     has_military_science: bool,
