@@ -3,7 +3,11 @@
 let settleKeyPages: [TourPage] = [
     TourPage("settle-campaign-card", save: "siege-constantinople.current.legatum", map: true,
              open: { await $0.showSettleCampaignCard() },
-             shown: { $0.snapshot?.lens?.settle == true && $0.snapshot?.campaign?.member == true }),
+             shown: {
+                 $0.snapshot?.lens?.settle == true
+                     && $0.snapshot?.campaign?.member == true
+                     && $0.snapshot?.selected?.promotion?.open != true
+             }),
     TourPage("settle-campaign-offer", save: "lists-long.current.legatum", map: true,
              open: { await $0.showSettleCampaignOffer() },
              shown: { $0.snapshot?.lens?.settle == true && $0.snapshot?.campaignOffer != nil }),
@@ -21,11 +25,13 @@ let settleKeyPages: [TourPage] = [
 @MainActor
 private extension NativeGame {
     func showSettleCampaignCard() async {
+        // Select unit 32 (Marksman, 0 XP) rather than unit 25 (Soldier with a pending promotion), so TurnFoot renders
+        // CampaignCardView instead of UnitOrderPromotionTray.
         setLens("settle")
-        selectUnit(25)
-        await wait { self.snapshot?.lens?.settle == true && self.snapshot?.selected?.id == 25 }
+        selectUnit(32)
+        await wait { self.snapshot?.lens?.settle == true && self.snapshot?.selected?.id == 32 }
         setCampaign([25, 32], city: 5)
-        await wait { self.snapshot?.campaign?.member == true }
+        await wait { self.snapshot?.campaign?.member == true && self.snapshot?.selected?.promotion?.open != true }
     }
 
     func showSettleCampaignOffer() async {

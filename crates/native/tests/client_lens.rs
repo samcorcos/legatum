@@ -106,16 +106,22 @@ const LOOK_CARDS: &str = include_str!("../../wasm/tests/fixtures/saves/look-card
 
 #[test]
 fn settle_lens_stays_on_for_campaign_offer_promotion_forecast_and_look_surfaces() {
-    // Campaign member card (siege-constantinople: units 25, 32 against Constantinople, city 5).
+    // Campaign member card (siege-constantinople: units 25, 32 against Constantinople, city 5; select unit 32 which
+    // has no pending promotion so CampaignCardView is not shadowed by UnitOrderPromotionTray).
     let mut siege = load(SIEGE);
     call(&mut siege, json!({ "m": "set_lens", "lens": "settle" }));
     call(
         &mut siege,
         json!({ "m": "set_campaign", "units": [25, 32], "city": 5 }),
     );
-    let s = call(&mut siege, json!({ "m": "select_unit", "unit": 25 }));
+    let s = call(&mut siege, json!({ "m": "select_unit", "unit": 32 }));
     assert_eq!(s["lens"]["lens"], "settle");
     assert_eq!(s["campaign"]["member"], true);
+    assert_ne!(
+        s["selected"]["promotion"]["open"],
+        json!(true),
+        "a pending promotion would shadow CampaignCardView"
+    );
     assert!(!siege.marks().settle.is_empty());
 
     // Forecast strip (siege-constantinople: unit 16 tapping (15, 17)).
