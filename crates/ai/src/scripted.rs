@@ -818,7 +818,6 @@ impl ScriptedBrain {
                 .filter(|c| c.fitted_plan)
                 .map(|c| crate::search::SearchConfig {
                     candidates: 0,
-                    openings: false,
                     postures: false,
                     triggers: false,
                     stances: false,
@@ -1892,11 +1891,6 @@ pub(crate) struct Planner<'a> {
     /// Technologies the pending faction goal's buildings need (`goal_techs`).
     pub goal_techs: std::cell::OnceCell<legatum_core::kind_set::KindSet<legatum_core::TechId>>,
     pub strike_plan: std::cell::OnceCell<Option<crate::opportunity::Strike>>,
-    pub opening: Option<crate::openings::OpeningPlan<'a>>,
-    pub primitives: Option<crate::openings::PrimitivePlan<'a>>,
-    pub strike_target: Option<legatum_core::TeamId>,
-    pub strike_city: Option<legatum_core::CityId>,
-    pub primitive_march: Option<crate::openings::CoalitionMarch>,
     pub ctx: Ctx<'a>,
     pub opponents: Option<&'a crate::opponents::OpponentAssessments>,
     pub knobs: Knobs,
@@ -2136,11 +2130,6 @@ impl<'a> Planner<'a> {
             strike_plan: Default::default(),
             ctx,
             opponents: None,
-            opening: None,
-            primitives: None,
-            strike_target: None,
-            strike_city: None,
-            primitive_march: None,
             work_plan: Default::default(),
             first_threat: None,
             difficulty: AiDifficulty::Normal,
@@ -2559,15 +2548,6 @@ impl<'a> Planner<'a> {
         if self.faction == Faction::Switzerland {
             let defense = 100;
             return defense.max(deficit).max(defender);
-        }
-        if let Some(o) = self.opening.filter(|_| !self.rushing()) {
-            return o.policy.numbers.gold_save.max(deficit).max(defender);
-        }
-        if let Some(reserve) = self.primitive_gold_reserve() {
-            return reserve.max(deficit).max(defender);
-        }
-        if let Some(o) = self.opening {
-            return o.policy.numbers.gold_save.max(deficit).max(defender);
         }
         // Solvent empires invest their income. A reserve pays an actual deficit, not a
         // growing arbitrary tax on every city; it must not strand a dying empire's gold.

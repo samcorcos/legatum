@@ -4244,7 +4244,6 @@ impl Planner<'_> {
                 .zip(&beyond)
                 .map(|(((c, r), m), b)| crate::search::SearchOption {
                     kind: c.kind.clone(),
-                    opening: None,
                     posture: None,
                     value: c.value,
                     mean: *m,
@@ -4329,7 +4328,6 @@ impl Planner<'_> {
                 .zip(&means)
                 .map(|(((i, p), r), m)| crate::search::SearchOption {
                     kind: pool[*i].kind.clone(),
-                    opening: None,
                     posture: Some(p.map_or("personality".to_string(), |p| format!("{p:?}"))),
                     value: pool[*i].value,
                     mean: *m,
@@ -4397,7 +4395,6 @@ impl Planner<'_> {
                 .zip(&means)
                 .map(|((p, r), m)| crate::search::SearchOption {
                     kind: plan.clone(),
-                    opening: None,
                     posture: Some(p.map_or("personality".to_string(), |p| format!("{p:?}"))),
                     value: 0,
                     mean: *m,
@@ -4579,7 +4576,6 @@ impl Planner<'_> {
                 .zip(&means)
                 .map(|((s, r), m)| crate::search::SearchOption {
                     kind: plan.clone().unwrap_or(PlanKind::Economy),
-                    opening: None,
                     posture: Some(s.map_or("default".to_string(), |s| format!("stance:{s:?}"))),
                     value: 0,
                     mean: *m,

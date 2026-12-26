@@ -154,12 +154,10 @@ movement flags are exported through `crates/ai/tests/ui_rules.rs` to
 
 **Germany rework (2026-11-05 decision; Industry Food updated 2026-11-15, rules 43).** `BuildingKind::Forge` is Germany's Ruhr Foundry. It replaces the Forge at Iron Working, costs the same 320 Production, needs a Workshop, population 4 and one Iron, and yields +6 Production instead of a Forge's +3. Each Production building's own stat line costs a German city 1 Food, including Workshop, Ruhr Foundry, Factory and the Production wonders (Venetian Arsenal, Highland Park Ford Plant, Fab 18; the Pyramids until rules 83). Upgraded tiers retain earlier tiers, so Workshop plus Foundry costs 2 Food; the Foundry no longer has its own Food stat. The faction-wide drawback has its own `FactionRule` switch and follows captured cities while German. `BuildingKind::Factory` is an ordinary +5 Production Factory for Germany again; it keeps the Foundry's Iron need and adds Coal. Every German strategic deposit supplies double the ordinary amount (4, or 6 improved; `resources::deposit_supply`), with its own switch. German units have ordinary movement. The 10% first-building-of-each-kind discount was removed after its 2026-11-05 ablation measured −0.38 pp [−1.34, +0.57]. Industry projects remain (since 2026-11-22 every empire has Gold and Science projects; Germany's better rate is the strength). The Foundry is the building counted by the live Ruhr Foundries goal (every city, at least 4 cities; `goals::factory_cities`).
 
-An opening AI may plan a direct attack under a same-turn declaration, but a confirmed multi-step route stops at the last tile passable under the current border state (`crates/ai/src/openings.rs:OpeningBrain::orders`; `crates/core/src/rules/units.rs:check_known_path`).
-
 Bundle D originally set Germany's and Mongols's goals to 3 VP. The Germany redesign tunes its goal back to 2 VP; since 2026-10-06 every faction's goal is worth exactly 2 VP (`data::FACTION_GOAL_VP`; `goals.rs::spec_for`). The old +5 Sparta Settler surcharge was removed in the iron-price redesign. The Swiss and India redesigns above are the default rules.
 The Celts redesign is a default rule too. The Rust AI attacks cities as the Celts like any faction
 (the early returns for Celts in `military.rs::targets,campaign_target_for,campaign,open_front,
-seize_open_city,rush_siege,occupy_rush_city`, `city_assault.rs::coordinate_city_assaults`,
+seize_open_city`, `city_assault.rs::coordinate_city_assaults`,
 `plan.rs::campaign_candidates,contain_war`, `campaign.rs`, `victory.rs` and `threat.rs` were deleted on
 2026-10-23) and prices every capture as the sack it is (§10, "The Celtic sack, priced");
 Goal conditions live in `crates/core/src/goals.rs::reached`.

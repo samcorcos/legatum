@@ -590,7 +590,7 @@ impl Planner<'_> {
                 u.military
                     && u.kind != UnitKind::Scout
                     && u.pos.distance(city.pos) <= 4
-                    && (self.rushing() || !self.ctx.own_cities.iter().any(|c| c.pos == u.pos))
+                    && !self.ctx.own_cities.iter().any(|c| c.pos == u.pos)
             })
             .map(|u| u.id)
             .collect();
@@ -819,7 +819,7 @@ impl Planner<'_> {
         // A prospective strike may nominate a city before diplomacy has actually opened
         // the war. Commitment begins only from the next observed wartime view.
         let target = self
-            .opening_strike_city()
+            .wartime_campaign_city()
             .filter(|c| v.at_war(v.me, c.owner))
             .or_else(|| {
                 self.opportunity_strike()
@@ -833,6 +833,43 @@ impl Planner<'_> {
         if let Some(city) = v.cities.iter().find(|c| c.id == id) {
             self.begin_campaign(city);
         }
+    }
+
+    /// Nearest reachable rival city for non-plan-routed seats (Easy/Normal), treating
+    /// firing walled cities as `WALLED_DETOUR` hexes farther.
+    fn wartime_campaign_city(&self) -> Option<&legatum_core::view::CityView> {
+        const WALLED_DETOUR: i32 = 6;
+        let v = self.view();
+        v.cities
+            .iter()
+            .filter(|c| {
+                !v.same_team(v.me, c.owner)
+                    && self.assessed_campaign_allowed(c)
+                    && !c.owner.is_barbarian()
+                    && (self.faction != legatum_core::Faction::Sparta || !c.walls)
+                    && v.players.iter().any(|p| p.id == c.owner && p.alive)
+            })
+            .filter_map(|c| {
+                let distance = self
+                    .ctx
+                    .own_cities
+                    .iter()
+                    .filter(|h| self.ctx.reachable(h.pos, c.pos))
+                    .map(|h| h.pos.distance(c.pos))
+                    .min()?;
+                let walled = if legatum_core::city_fires(c) {
+                    WALLED_DETOUR
+                } else {
+                    0
+                };
+                Some((
+                    (distance + walled) * 10 - self.assessed_target_value(c),
+                    c.id,
+                    c,
+                ))
+            })
+            .min_by_key(|(distance, id, _)| (*distance, *id))
+            .map(|(_, _, c)| c)
     }
 
     /// Commit the local force to `city`, unless the same failed plan would just restart or

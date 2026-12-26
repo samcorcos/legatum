@@ -1243,13 +1243,7 @@ impl Planner<'_> {
             self.buy_byz_capital_defense();
             self.tag_buys("byz_capital_defense");
         }
-        if self.opening.is_none() && self.primitive_gold_reserve().is_none()
-            || self
-                .opening
-                .is_some_and(|o| o.policy.opening == crate::openings::Opening::GreedyExpand)
-        {
-            self.buy_emergency_defender();
-        }
+        self.buy_emergency_defender();
         self.tag_buys("emergency");
         if self.hard_defense() {
             // Rescue every threatened front before optional faction/title spending.
@@ -1275,41 +1269,12 @@ impl Planner<'_> {
         self.plan_emergency_production();
         self.tag_buys("emergency_production");
         let mut defensive_buys = self.purchase_orders();
-        // An opening owns its initial investment sequence; once completed or abandoned,
-        // retain the normal public-VP endgame planner rather than plateauing at its quota.
-        if !self.rushing() && self.opening.is_none_or(|o| o.next_build.is_none()) {
-            self.pass("faction_goal");
-            self.plan_faction_goal();
-            self.tag_buys("faction_goal");
-            self.pass("victory");
-            self.plan_victory();
-            self.tag_buys("victory");
-        }
-        let primitive_buy = self.plan_primitive_buy();
-        self.tag_buys("primitive");
-        if !primitive_buy && self.opening.is_some() {
-            self.plan_opening_buy();
-            self.tag_buys("opening");
-        }
-        self.pass("rush_army");
-        self.fund_rush_army();
-        self.tag_buys("rush_army");
-        // A purchased Settler consumes population before construction is validated.
-        // Discard incompatible opening construction orders after choosing purchases.
-        let settler_purchases: Vec<_> = self
-            .orders
-            .iter()
-            .filter_map(|o| match o {
-                Order::BuyItem {
-                    city,
-                    item:
-                        ProductionItem::Unit {
-                            unit: UnitKind::Settler,
-                        },
-                } if self.opening.is_some() => Some(*city),
-                _ => None,
-            })
-            .collect();
+        self.pass("faction_goal");
+        self.plan_faction_goal();
+        self.tag_buys("faction_goal");
+        self.pass("victory");
+        self.plan_victory();
+        self.tag_buys("victory");
         let ctx = &self.ctx;
         let mut tally = Tally {
             army: 0,
@@ -1352,18 +1317,16 @@ impl Planner<'_> {
                 .into_iter()
                 .filter(|o| !before_threat.contains(o)),
         );
-        if !primitive_buy && self.opening.is_none() {
-            self.pass("air_guard");
-            self.plan_air_guard();
-            self.tag_buys("air_guard");
-            self.pass("air_offense_buy");
-            self.plan_air_offense_buys();
-            self.tag_buys("air_offense_buy");
-            self.pass("air_offense_prod");
-            self.plan_air_offense_production();
-            self.plan_buy(&mut tally);
-            self.tag_buys("routine");
-        }
+        self.pass("air_guard");
+        self.plan_air_guard();
+        self.tag_buys("air_guard");
+        self.pass("air_offense_buy");
+        self.plan_air_offense_buys();
+        self.tag_buys("air_offense_buy");
+        self.pass("air_offense_prod");
+        self.plan_air_offense_production();
+        self.plan_buy(&mut tally);
+        self.tag_buys("routine");
 
         self.pass("routine_production");
         self.start_settler_on_growth(&mut tally);
@@ -1487,23 +1450,12 @@ impl Planner<'_> {
                 _ => None,
             })
             .collect();
-        self.orders.retain(|order| match order {
+        self.orders.retain(|order| {
+            !matches!(order,
             Order::SetProduction {
                 city,
                 item: ProductionItem::Building { building },
-            } if bought_buildings.contains(&(*city, *building)) => false,
-            Order::SetProduction {
-                city,
-                item: ProductionItem::Building { building },
-            } if settler_purchases.contains(city) => self
-                .ctx
-                .own_cities
-                .iter()
-                .find(|c| c.id == *city)
-                .is_some_and(|c| {
-                    c.population > legatum_core::data::building_min_population(*building)
-                }),
-            _ => true,
+            } if bought_buildings.contains(&(*city, *building)))
         });
         self.drop_settler_set_after_settler_buy();
         // The reserve ledger closes the turn: troops the runway can't pay for pause in
@@ -2052,61 +2004,6 @@ impl Planner<'_> {
             .collect()
     }
 
-    /// Fund upkeep before the next troop would bankrupt the army; the opening resumes its
-    /// unfinished list. The interrupted troop keeps its progress banked (per-item banking).
-    fn fund_rush_army(&mut self) {
-        if !self.rushing()
-            || self
-                .ctx
-                .own_units
-                .iter()
-                .filter(|u| u.military && u.kind != UnitKind::Scout)
-                .count()
-                < 2
-        {
-            return;
-        }
-        let item = ProductionItem::Building {
-            building: BuildingKind::Market,
-        };
-        for city in self.ctx.own_cities.clone() {
-            let Some(d) = city.detail.as_ref() else {
-                continue;
-            };
-            if (self.faction == Faction::India && city.is_capital)
-                || (self.faction != Faction::India && !city.is_capital)
-                || d.producing == Some(item)
-                || d.buildings.contains(&BuildingKind::Market)
-                || !d
-                    .producing
-                    .or_else(|| self.opening?.next_build)
-                    .is_some_and(is_military_unit)
-            {
-                continue;
-            }
-            let Some(market) = d.options.iter().find(|o| o.item == item) else {
-                continue;
-            };
-            let income = self.view().economy.gold_per_turn.total;
-            let upkeep = data::military_upkeep(self.faction);
-            let build_turns = d.turns_to_complete.unwrap_or(0).max(0);
-            let production = market.yields.total.production.max(1);
-            let market_turns = (market.cost + production - 1) / production;
-            let needed = (-income).max(0) * build_turns + (upkeep - income).max(0) * market_turns;
-            if self.gold_left >= needed {
-                continue;
-            }
-            self.orders.retain(|order| {
-                !matches!(order,
-                Order::SetProduction { city: id, .. } if *id == city.id)
-            });
-            self.orders.push(Order::SetProduction {
-                city: city.id,
-                item,
-            });
-        }
-    }
-
     /// Greedy count of good, non-overlapping settling sites near own cities, up to `cap`.
     pub fn count_good_sites(&self, cap: i32) -> i32 {
         if cap <= 0 {
@@ -2278,13 +2175,6 @@ impl Planner<'_> {
                 extra = extra.min(AZTEC_WAR_EXTRA);
             }
             return cities + extra;
-        }
-        if let Some(o) = self.opening
-            && (o.phase == crate::openings::Phase::Conquer
-                || o.phase == crate::openings::Phase::Opening
-                    && o.policy.opening == crate::openings::Opening::Rush)
-        {
-            return cities + o.policy.numbers.war_army;
         }
         if self.strategy == Some(crate::Strategy::Rush) {
             // One home defender per city plus a funded, mixed field force. The old
@@ -2756,7 +2646,6 @@ impl Planner<'_> {
                 || d.resistance > 0
                 || !d.options.iter().any(|o| o.item == settler)
                 || self.ctx.threat[ci] > self.local_defense(c)
-                || !self.opening_admits_settler()
                 || self.count_good_sites(1) == 0
                 || self.choose_item(ci, c, tally) != Some(settler)
                 || self.orders.iter().any(|o| {
@@ -2787,7 +2676,6 @@ impl Planner<'_> {
         };
         if c.population >= 2
             || !d.unavailable.iter().any(|u| u.item == settler)
-            || !self.opening_admits_settler()
             || self.count_good_sites(1) == 0
         {
             return None;
@@ -3796,43 +3684,6 @@ impl Planner<'_> {
         {
             return self.early_choice(item, "early prize: train assault wing");
         }
-        if self.rushing()
-            && self.opening.is_some_and(|o| {
-                o.next_build.is_none() && tally.army < o.policy.numbers.war_army + 2
-            })
-            && (if self.no_gold() {
-                self.inca_net_food() > 0 || tally.army < 2
-            } else {
-                self.view().economy.gold_per_turn.total >= data::military_upkeep(self.faction)
-                    || self.gold_left >= 60 * data::military_upkeep(self.faction)
-            })
-        {
-            // Keep a funded reinforcement on the way instead of switching the only
-            // city to long-term investments while its first army is still besieging.
-            let kinds = if tally.rangers < 2 {
-                composition::ranged_then_spearman()
-            } else {
-                composition::MELEE_LADDER.to_vec()
-            };
-            if let Some(item) = kinds
-                .into_iter()
-                .filter(|unit| !self.troop_unfunded(ci, c, *unit))
-                .map(|unit| ProductionItem::Unit { unit })
-                .find(|item| {
-                    c.detail
-                        .as_ref()
-                        .is_some_and(|d| d.options.iter().any(|o| o.item == *item))
-                })
-            {
-                return self.early_choice(item, "rush: funded reinforcement");
-            }
-        }
-        // Keep the merged Rush muster/reconnaissance ordering intact.
-        if self.rushing()
-            && let Some(item) = self.primitive_priority_production(c)
-        {
-            return self.early_choice(item, "rush primitive priority");
-        }
         if self.faction == Faction::Rome
             && self.hard_defense()
             && (c.is_capital || c.population >= 3)
@@ -3873,12 +3724,6 @@ impl Planner<'_> {
         {
             return self.early_choice(item, "Roman city value: train replacement founder");
         }
-        if let Some(item) = self.opening_choice(c) {
-            return self.early_choice(item, "opening choice");
-        }
-        if let Some(item) = self.primitive_priority_production(c) {
-            return self.early_choice(item, "primitive priority");
-        }
         if let Some(item) = self.pre_settler_build(c, tally) {
             return self.early_choice(item, "pre-Settler prerequisite");
         }
@@ -3905,10 +3750,6 @@ impl Planner<'_> {
             // (`rules::cities::walls_work_blocked`); its Production would only wait.
             if d.walls_blocked && is_walls_work(opt.item) {
                 self.record_option_gate(opt.item, "Walls work waits while under attack");
-                continue;
-            }
-            if !self.opening_allows_optional_military(opt.item) {
-                self.record_option_gate(opt.item, "opening forbids optional military");
                 continue;
             }
             if let ProductionItem::Unit { unit } = opt.item
@@ -3940,8 +3781,7 @@ impl Planner<'_> {
             let value = (base_value + flower_wars - self.wonder_tile_penalty(opt))
                 * self.strategy.map_or(100, |s| s.production_weight(opt.item))
                 / 100;
-            let primitive_bonus = self.primitive_production_bonus(c, opt);
-            if value <= 0 && primitive_bonus <= 0 {
+            if value <= 0 {
                 self.record_option_gate(opt.item, "nonpositive item value before time discount");
                 continue;
             }
@@ -3978,7 +3818,6 @@ impl Planner<'_> {
             };
             let score = value.max(0) * horizon / (turns.clamp(0, 400) + horizon)
                 + banked
-                + primitive_bonus
                 + self.jitter(tag::PRODUCTION, (c.id.0 as u64) << 8 | item_key, 15);
             self.record_option(opt.item, value, score);
             if best.is_none_or(|(s, _)| score > s) {
@@ -4219,16 +4058,6 @@ impl Planner<'_> {
             {
                 return 0;
             }
-        }
-        if self.opening.is_some()
-            && opt.item
-                == (ProductionItem::Unit {
-                    unit: UnitKind::Settler,
-                })
-        {
-            // Opening Settlers are selected explicitly, never traded off against the
-            // time discount or made ahead of the policy's timing/target by routine scoring.
-            return 0;
         }
         let weight = match opt.item {
             ProductionItem::Unit {
@@ -4481,7 +4310,7 @@ impl Planner<'_> {
                         // The threat pass already interrupts a civilian for a
                         // visible approach. Do not resume it in routine
                         // scoring while that same exposure still holds.
-                        || (self.opening.is_none() && self.visible_threat_approach(c))
+                        || self.visible_threat_approach(c)
                         || self.ctx.enemy_cities.iter().any(|enemy| {
                             self.view().at_war(self.view().me, enemy.owner)
                                 && enemy.visible
@@ -6201,11 +6030,11 @@ impl Planner<'_> {
     /// garrisoned city. Under the agreement gene, it also reads the threat
     /// pass's exposure when a visible rival army approaches within four hexes.
     fn ranged_relief_needed(&self, c: &CityView) -> (bool, bool) {
-        let bombardment = self.ctx.threat_units.iter().any(|u| {
-            u.ranged > 0
-                && u.pos.distance(c.pos) <= u.range + 1
-                && (self.opening.is_none() || !u.owner.is_barbarian())
-        });
+        let bombardment = self
+            .ctx
+            .threat_units
+            .iter()
+            .any(|u| u.ranged > 0 && u.pos.distance(c.pos) <= u.range + 1);
         let shooter_here = self
             .ctx
             .own_units
@@ -6273,15 +6102,6 @@ impl Planner<'_> {
                                     && enemy.pos.distance(front.pos) <= 6
                             }))
                 });
-            if self.primitive_barbarian_guard(ci)
-                && d.producing
-                    == Some(ProductionItem::Unit {
-                        unit: UnitKind::Settler,
-                    })
-                && !exposed_capture
-            {
-                continue;
-            }
             if d.resistance > 0
                 || self.orders.iter().any(|o| {
                     matches!(o,
@@ -6296,12 +6116,7 @@ impl Planner<'_> {
                 .own_units
                 .iter()
                 .any(|u| u.ranged > 0 && u.pos.distance(c.pos) <= 1);
-            let threat = self.ctx.threat[ci]
-                - if self.opening.is_some() {
-                    self.ctx.barbarian_threat[ci]
-                } else {
-                    0
-                };
+            let threat = self.ctx.threat[ci];
             if !needs_ranged && threat <= self.local_defense(c) && !exposed_capture {
                 continue;
             }
@@ -8206,53 +8021,6 @@ mod rush_tests {
         let mut p = crate::fixture::planner(view, 1);
         p.knobs = Strategy::Rush.knobs();
         p
-    }
-
-    #[test]
-    fn opening_market_prevents_insolvency_without_delaying_a_funded_army() {
-        use crate::openings::{Opening, OpeningPlan, OpeningPolicy, Phase};
-        let mut view = ViewBuilder::new(20, 20)
-            .known_techs(&[TechId::Irrigation, TechId::Currency])
-            .city(1, ME, off(5, 5), 2)
-            .unit(1, ME, UnitKind::Spearman, off(5, 5))
-            .unit(2, ME, UnitKind::Spearman, off(5, 6))
-            .build();
-        let spearman = ProductionItem::Unit {
-            unit: UnitKind::Spearman,
-        };
-        let market = ProductionItem::Building {
-            building: BuildingKind::Market,
-        };
-        let detail = view.cities[0].detail.as_mut().unwrap();
-        detail.producing = Some(spearman);
-        detail.production_stored = 30;
-        detail.turns_to_complete = Some(5);
-        view.economy.gold_per_turn.total = 0;
-        let policy = OpeningPolicy::builtin(Opening::Rush);
-        for (gold, redirect) in [(0, true), (1000, false)] {
-            view.economy.gold = gold;
-            let mut p = Planner::new(
-                &view,
-                Knobs::for_faction(view.faction_of(ME)),
-                view.faction_of(ME),
-                7,
-            );
-            p.fund_rush_army();
-            assert!(p.orders.is_empty(), "Default keeps its investment policy");
-            p.opening = Some(OpeningPlan {
-                investment: None,
-                policy: &policy,
-                phase: Phase::Opening,
-                next_build: Some(spearman),
-            });
-            p.fund_rush_army();
-            assert_eq!(
-                p.orders
-                    .iter()
-                    .any(|o| matches!(o, Order::SetProduction { item, .. } if *item == market)),
-                redirect
-            );
-        }
     }
 
     #[test]

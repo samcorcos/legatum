@@ -22,7 +22,6 @@ pub use determinize::{calibrate_economy, chance_in, determinize};
 
 use crate::Brain;
 use crate::ScriptedBrain;
-use crate::openings::{Opening, OpeningBrain};
 use crate::plan::PlanKind;
 use legatum_core::rng::Rng;
 use legatum_core::{AiDifficulty, GameState, PlayerId, PlayerView};
@@ -46,14 +45,8 @@ pub struct SearchConfig {
     pub samples: u8,
     /// Diagnostic upper bound only: roll out from the true state (reads hidden state).
     pub omniscient: bool,
-    /// The turn-1 opening is searched too (Default, Rush, GreedyExpand, Snowball, Economic).
-    #[serde(default)]
-    pub openings: bool,
-    /// Opening rollout length in Standard turns; 0 = to the end of the game.
-    #[serde(default)]
-    pub opening_horizon: u32,
-    /// Rival policies sampled in rollouts, cycled by sample: 1 = scripted Hard only; up to 4
-    /// adds a Rush, a GreedyExpand and a Turtle-biased opponent.
+    /// Rival policies sampled in rollouts, cycled by sample: 1 = scripted Hard only; 2 adds a
+    /// Turtle-biased opponent.
     #[serde(default = "one")]
     pub opponents: u8,
     /// Information triggers reopen the plan between reviews: a rival met, enemy military
@@ -137,8 +130,6 @@ impl Default for SearchConfig {
             // 4 determinizations: +1.6 points over 2 in 1,024 paired 1v1 games (2026-10-06).
             samples: 4,
             omniscient: false,
-            openings: false,
-            opening_horizon: 0,
             opponents: 1,
             triggers: false,
             economy: false,
@@ -207,8 +198,8 @@ impl SearchConfig {
         }
     }
 
-    /// Parse `k=3,h=20,d=2,o,oh=0,v=3,t,e,p,w,g,omniscient` (`k=0`: no plan rollouts) (any subset; unknown keys are errors).
-    /// `h=end` / `oh=end` roll to the end of the game.
+    /// Parse `k=3,h=20,d=2,v=2,t,e,p,w,g,omniscient` (`k=0`: no plan rollouts) (any subset; unknown keys are errors).
+    /// `h=end` rolls to the end of the game.
     pub fn parse(spec: &str) -> Result<Self, String> {
         let mut c = Self::default();
         for part in spec.split(',').map(str::trim).filter(|p| !p.is_empty()) {
@@ -224,9 +215,7 @@ impl SearchConfig {
                 "k" => c.candidates = num()?.min(16) as u8,
                 "h" => c.horizon = num()?.min(END_CAP),
                 "d" => c.samples = num()?.clamp(1, 16) as u8,
-                "o" => c.openings = true,
-                "oh" => c.opening_horizon = num()?.min(END_CAP),
-                "v" => c.opponents = num()?.clamp(1, 4) as u8,
+                "v" => c.opponents = num()?.clamp(1, 2) as u8,
                 "t" => c.triggers = true,
                 "e" => c.economy = true,
                 "p" => c.postures = true,
@@ -247,7 +236,7 @@ impl SearchConfig {
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, o, oh, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, vf, wp, omniscient)"
+                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, vf, wp, omniscient)"
                     ));
                 }
             }
@@ -264,9 +253,6 @@ impl SearchConfig {
             }
         };
         let mut s = format!("k{}h{}d{}", self.candidates, h(self.horizon), self.samples);
-        if self.openings {
-            s += &format!("-o{}", h(self.opening_horizon));
-        }
         if self.opponents > 1 {
             s += &format!("-v{}", self.opponents);
         }
@@ -343,7 +329,7 @@ pub struct SearchEvent {
     /// Index of the analytic favourite (what plain Hard would have picked).
     pub analytic: usize,
     pub omniscient: bool,
-    /// Why the search ran: start, ended:<reason>, review, challenger, signal:<what>, opening.
+    /// Why the search ran: start, ended:<reason>, review, challenger, signal:<what>.
     #[serde(default)]
     pub trigger: String,
     /// Rollout length in turns.
@@ -354,9 +340,6 @@ pub struct SearchEvent {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchOption {
     pub kind: PlanKind,
-    /// For an opening search: the opening rolled out (`kind` is then Economy).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub opening: Option<Opening>,
     /// For a posture search: the posture rolled out under the plan `kind`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub posture: Option<String>,
@@ -437,14 +420,6 @@ fn starts(
             } | (config.rollout_policy << 4),
         )
     })
-}
-
-/// Mean of each candidate's samples.
-fn means(results: &[Vec<i32>]) -> Vec<i32> {
-    results
-        .iter()
-        .map(|r| r.iter().sum::<i32>() / r.len().max(1) as i32)
-        .collect()
 }
 
 impl SearchHook<'_> {
@@ -555,8 +530,7 @@ impl SearchHook<'_> {
     }
 }
 
-/// A rival seat's policy in a rollout: variant 0 is scripted Hard; 1 Rush, 2 GreedyExpand
-/// (full-game opening policies on Hard), 3 Hard with the Turtle bias.
+/// A rival seat's policy in a rollout: variant 0 is scripted Hard; 1 is Hard with the Turtle bias.
 /// Rival variant: the human-playbook proxy (Proxy v6), starting fresh from the rollout's view.
 const PROXY_RIVAL: u8 = 4;
 
@@ -573,16 +547,9 @@ fn rival_brain(
         b.fast = fast;
         b
     };
-    let opening = |o: Opening| {
-        let mut b = OpeningBrain::new(hard(), crate::hard_v2::policy(o));
-        b.primitives_enabled = true;
-        Box::new(b) as Box<dyn Brain>
-    };
     let brain: Box<dyn Brain> = match variant & 0xF {
-        1 => opening(Opening::Rush),
-        2 => opening(Opening::GreedyExpand),
         PROXY_RIVAL => Box::new(crate::HumanPlaybookV6Brain::default()),
-        3 => {
+        1 => {
             let mut b = ScriptedBrain::with_strategy(faction, seed, id, crate::Strategy::Turtle);
             b.difficulty = AiDifficulty::Hard;
             b.fast = fast;
@@ -850,145 +817,30 @@ impl SearchHook<'_> {
     }
 }
 
-/// Hard+Search with a searched opening: on its first turn the seat rolls out every opening
-/// policy (each handing off to Hard when it completes) and plays the best; afterwards the
-/// Hard plan layer searches its review points as usual.
+/// Hard+Search: wraps a scripted Hard brain with the configured search options (win plan,
+/// joint tactics, value function, and plan-layer lookahead at review points).
 pub struct SearchBrain {
-    inner: Inner,
+    inner: Box<ScriptedBrain>,
     config: SearchConfig,
     log: Vec<SearchEvent>,
     /// Plan-layer events already copied into `log`.
     copied: usize,
-    decided: bool,
-}
-
-enum Inner {
-    Hard(Box<ScriptedBrain>),
-    Opening(Box<OpeningBrain>),
-    /// Only while the opening is being chosen.
-    Empty,
 }
 
 impl SearchBrain {
     pub fn new(hard: ScriptedBrain, config: SearchConfig) -> Self {
         Self {
-            inner: Inner::Hard(Box::new(hard.with_search(config))),
+            inner: Box::new(hard.with_search(config)),
             config,
             log: Vec::new(),
             copied: 0,
-            decided: !config.openings,
-        }
-    }
-
-    fn hard(&self) -> &ScriptedBrain {
-        match &self.inner {
-            Inner::Hard(b) => b,
-            Inner::Opening(b) => &b.base,
-            Inner::Empty => unreachable!("opening being chosen"),
-        }
-    }
-
-    fn hard_mut(&mut self) -> &mut ScriptedBrain {
-        match &mut self.inner {
-            Inner::Hard(b) => b,
-            Inner::Opening(b) => &mut b.base,
-            Inner::Empty => unreachable!("opening being chosen"),
-        }
-    }
-
-    fn dyn_brain(&self) -> &dyn Brain {
-        match &self.inner {
-            Inner::Hard(b) => b.as_ref(),
-            Inner::Opening(b) => b.as_ref(),
-            Inner::Empty => unreachable!("opening being chosen"),
-        }
-    }
-
-    fn opening_seat(base: ScriptedBrain, opening: Opening) -> Box<dyn Brain> {
-        if opening == Opening::Default {
-            return Box::new(base);
-        }
-        let mut b = OpeningBrain::new(base, crate::hard_v2::policy(opening)).with_handoff();
-        b.primitives_enabled = true;
-        Box::new(b)
-    }
-
-    fn choose_opening(&mut self, view: &PlayerView) {
-        self.decided = true;
-        let hard = self.hard();
-        let oracle = hard.oracle.as_deref().filter(|_| self.config.omniscient);
-        let horizon = SearchConfig::turns(self.config.opening_horizon);
-        let starts = starts(&self.config, hard, oracle, view);
-        let jobs: Vec<(usize, usize)> = (0..Opening::ALL.len())
-            .flat_map(|k| (0..starts.len()).map(move |s| (k, s)))
-            .collect();
-        let results = map_jobs(&jobs, |(k, s)| {
-            let (state, seed, variant) = &starts[*s];
-            rollout_relative(
-                state.clone(),
-                view.me,
-                Self::opening_seat(
-                    hard.rollout_copy_with(self.config.rollout_policy),
-                    Opening::ALL[*k],
-                ),
-                horizon,
-                *seed,
-                *variant,
-                hard.decisions,
-            )
-        });
-        let mut per = vec![Vec::new(); Opening::ALL.len()];
-        for ((k, _), r) in jobs.iter().zip(results) {
-            per[*k].push(r);
-        }
-        let means = means(&per);
-        let default = Opening::ALL
-            .iter()
-            .position(|o| *o == Opening::Default)
-            .unwrap_or(0);
-        // Highest mean; ties keep Default, then the list order.
-        let chosen = (0..per.len())
-            .max_by_key(|i| (means[*i], *i == default, std::cmp::Reverse(*i)))
-            .expect("openings");
-        self.log.push(SearchEvent {
-            turn: view.turn,
-            chance: crate::winchance::WinFacts::of(view)
-                .with_relative(&hard.decisions)
-                .chance(),
-            options: Opening::ALL
-                .iter()
-                .zip(&per)
-                .zip(&means)
-                .map(|((o, r), m)| SearchOption {
-                    kind: PlanKind::Economy,
-                    opening: Some(*o),
-                    posture: None,
-                    value: 0,
-                    mean: *m,
-                    samples: r.clone(),
-                    beyond: 0,
-                })
-                .collect(),
-            chosen,
-            analytic: default,
-            omniscient: oracle.is_some(),
-            trigger: "opening".into(),
-            horizon,
-        });
-        let opening = Opening::ALL[chosen];
-        if opening != Opening::Default
-            && let Inner::Hard(base) = std::mem::replace(&mut self.inner, Inner::Empty)
-        {
-            let mut b = OpeningBrain::new(*base, crate::hard_v2::policy(opening)).with_handoff();
-            b.primitives_enabled = true;
-            self.inner = Inner::Opening(Box::new(b));
         }
     }
 }
 
 impl Brain for SearchBrain {
     fn goal_action_context(&self) -> (crate::DecisionParams, bool) {
-        let h = self.hard();
+        let h = self.inner.as_ref();
         if h.difficulty == AiDifficulty::Hard
             && matches!(
                 h.faction,
@@ -1002,53 +854,41 @@ impl Brain for SearchBrain {
     }
 
     fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<legatum_core::Order>) {
-        self.hard().add_air_orders(view, orders);
+        self.inner.add_air_orders(view, orders);
     }
 
     fn opponent_memory(&self) -> Option<crate::OpponentMemory> {
-        self.dyn_brain().opponent_memory()
+        self.inner.opponent_memory()
     }
     fn restore_opponent_memory(&mut self, memory: crate::OpponentMemory) {
-        self.hard_mut().restore_opponent_memory(memory);
+        self.inner.restore_opponent_memory(memory);
     }
     fn strategy_switches(&self) -> &[crate::opponents::StrategySwitch] {
-        self.dyn_brain().strategy_switches()
+        self.inner.strategy_switches()
     }
     fn threat_log(&self) -> &[crate::threat::ThreatEvent] {
-        self.dyn_brain().threat_log()
+        self.inner.threat_log()
     }
     fn campaign_events(&self) -> &[crate::campaign::CampaignEvent] {
-        self.dyn_brain().campaign_events()
+        self.inner.campaign_events()
     }
     fn plan_events(&self) -> &[crate::plan::PlanEvent] {
-        self.hard().plan_events()
+        self.inner.plan_events()
     }
     fn war_diagnosis(&self, view: &PlayerView) -> Vec<String> {
-        self.dyn_brain().war_diagnosis(view)
+        self.inner.war_diagnosis(view)
     }
     fn blocked_expenses(&self) -> u32 {
-        self.hard().blocked_expenses()
+        self.inner.blocked_expenses()
     }
     fn search_events(&self) -> &[SearchEvent] {
         &self.log
-    }
-    fn opening_handoff(&self) -> Option<crate::openings::OpeningHandoff> {
-        self.dyn_brain().opening_handoff()
-    }
-    fn primitive_coalition_march(&self) -> Option<&crate::openings::CoalitionMarch> {
-        self.dyn_brain().primitive_coalition_march()
-    }
-    fn opening_phase_switches(&self) -> &[crate::openings::PhaseSwitch] {
-        self.dyn_brain().opening_phase_switches()
-    }
-    fn opening(&self) -> Option<Opening> {
-        self.dyn_brain().opening()
     }
     fn wants_true_state(&self) -> bool {
         self.config.omniscient
     }
     fn observe_true_state(&mut self, state: std::sync::Arc<GameState>) {
-        self.hard_mut().observe_true_state(state);
+        self.inner.observe_true_state(state);
     }
     fn suggest_deal_gold(
         &self,
@@ -1059,7 +899,7 @@ impl Brain for SearchBrain {
         max_payer_gold: i32,
         max_receiver_gold: i32,
     ) -> crate::DealSuggestion {
-        self.dyn_brain().suggest_deal_gold(
+        self.inner.suggest_deal_gold(
             view,
             from_team,
             kind,
@@ -1078,7 +918,7 @@ impl Brain for SearchBrain {
         max_payer_gold: i32,
         max_receiver_gold: i32,
     ) -> crate::DealSuggestion {
-        self.dyn_brain().suggest_deal_gold_with_resources(
+        self.inner.suggest_deal_gold_with_resources(
             view,
             from_team,
             kind,
@@ -1089,15 +929,8 @@ impl Brain for SearchBrain {
         )
     }
     fn plan(&mut self, view: &PlayerView) -> Vec<legatum_core::Order> {
-        if !self.decided && !view.finished {
-            self.choose_opening(view);
-        }
-        let orders = match &mut self.inner {
-            Inner::Hard(b) => b.plan(view),
-            Inner::Opening(b) => b.plan(view),
-            Inner::Empty => unreachable!("opening chosen"),
-        };
-        let events = &self.hard().search_log;
+        let orders = self.inner.plan(view);
+        let events = &self.inner.search_log;
         if events.len() > self.copied {
             let new = events[self.copied..].to_vec();
             self.copied = events.len();
@@ -1109,15 +942,8 @@ impl Brain for SearchBrain {
         &mut self,
         view: &PlayerView,
     ) -> (Vec<legatum_core::Order>, Option<crate::OrderTrace>) {
-        if !self.decided && !view.finished {
-            self.choose_opening(view);
-        }
-        let (orders, trace) = match &mut self.inner {
-            Inner::Hard(b) => b.orders_with_decision_trace(view),
-            Inner::Opening(b) => b.orders_with_decision_trace(view),
-            Inner::Empty => unreachable!("opening chosen"),
-        };
-        let events = &self.hard().search_log;
+        let (orders, trace) = self.inner.orders_with_decision_trace(view);
+        let events = &self.inner.search_log;
         if events.len() > self.copied {
             let new = events[self.copied..].to_vec();
             self.copied = events.len();

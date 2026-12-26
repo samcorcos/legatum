@@ -1688,9 +1688,6 @@ impl Planner<'_> {
         if kind == TreatyKind::Alliance && self.containment_target() == Some(other) {
             return Err(TreatyVeto::Private);
         }
-        if kind == TreatyKind::Peace && self.primitive_persist_siege(other) {
-            return Err(TreatyVeto::Private);
-        }
         let v = self.view();
         if self.strategy == Some(crate::Strategy::Rush) {
             // Preserve the opening attack window: no Alliance with an observed neighbour.
@@ -2021,8 +2018,6 @@ impl Planner<'_> {
             && !self.severe_war_reversal(against)
         {
             Some("diplomatic target")
-        } else if self.primitive_persist_siege(against) {
-            Some("persistent siege")
         } else {
             Some("other treaty veto")
         };
@@ -2818,9 +2813,6 @@ impl Planner<'_> {
         }
         if self.hard_defense() && self.diplomatic_target() == Some(against) && !acute_danger {
             return (false, "diplomatic target");
-        }
-        if self.primitive_persist_siege(against) {
-            return (false, "persist siege");
         }
         let v = self.view();
         let age = v

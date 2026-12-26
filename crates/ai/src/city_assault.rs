@@ -96,7 +96,7 @@ impl Planner<'_> {
                 .into_iter()
                 .filter(|u| u.pos.distance(target.pos) <= STRIKE_RADIUS + 1)
                 .filter(|u| self.ctx.reachable(u.pos, target.pos))
-                .filter(|u| self.rushing() || !self.ctx.own_cities.iter().any(|c| c.pos == u.pos))
+                .filter(|u| !self.ctx.own_cities.iter().any(|c| c.pos == u.pos))
                 .collect();
             // The Keshig is the melee wing here, as the Horseman it replaces: it can take the city.
             near.sort_by_key(|u| {

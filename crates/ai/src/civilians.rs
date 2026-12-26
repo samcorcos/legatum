@@ -1636,7 +1636,6 @@ impl Planner<'_> {
         };
         let first_city = ctx.own_cities.is_empty();
         let mut best: Option<(i32, Hex)> = None;
-        let mut distant_capital: Option<(i32, Hex)> = None;
         let mut fallback: Option<(i32, Hex)> = None;
         let remembered_risk = self.remembered_border_risks();
         let timed_out = self.settlement_timed_out(s);
@@ -1832,12 +1831,9 @@ impl Planner<'_> {
                 }
                 continue;
             }
-            let mut value = if first_city && self.rushing() {
-                self.rush_capital_production(h, turns) + site.score / 8
-            } else {
-                self.india_site_value(h, site.score) * self.settlement_productivity(h) / 100
-                    - turns * self.decisions.settler_travel_penalty
-            };
+            let mut value = self.india_site_value(h, site.score) * self.settlement_productivity(h)
+                / 100
+                - turns * self.decisions.settler_travel_penalty;
             if roman_founder && s.kind != UnitKind::Settler {
                 // Each travel turn keeps a proven founder in the field, unable to
                 // replace itself with a city's production. Prefer a nearby legal
@@ -1873,20 +1869,13 @@ impl Planner<'_> {
                 value = value * self.decisions.settler_commit_percent / 100
                     + self.decisions.settler_commit_bonus;
             }
-            // Rush prefers to found within two turns, but a cityless settler
-            // must keep traveling when every safe legal site is farther away.
-            let candidate = if first_city && self.rushing() && turns > 2 {
-                &mut distant_capital
-            } else {
-                &mut best
-            };
             if let Some(label) = label {
                 settler_note(s.id, || {
                     format!("{label} value {value} (score {})", site.score)
                 });
             }
-            if candidate.is_none_or(|(b, _)| value > b) {
-                *candidate = Some((value, h));
+            if best.is_none_or(|(b, _)| value > b) {
+                best = Some((value, h));
             }
             if self.decision_trace.is_some() {
                 let mut row = crate::DecisionOption::new(
@@ -1912,11 +1901,11 @@ impl Planner<'_> {
         }
         settler_note(s.id, || {
             format!(
-                "timeout {timeout_best:?} best {best:?} distant {distant_capital:?} fallback {fallback:?} risky {risky:?} at_war {at_war}"
+                "timeout {timeout_best:?} best {best:?} fallback {fallback:?} risky {risky:?} at_war {at_war}"
             )
         });
         // The planner takes its best site, even if its score is negative.
-        let preferred_choice = timeout_best.or(best).or(distant_capital);
+        let preferred_choice = timeout_best.or(best);
         // Gene `fallback_risk`: the far fallback is checked for the trip risk the preferred
         // sites were dropped for; a fallback no safer than the least risky of them loses to it.
         let fallback = match (preferred_choice, fallback, dropped_for_risk) {
@@ -2169,7 +2158,6 @@ impl Planner<'_> {
             }
             if let Some(t) = self
                 .busy_leader_scout_target(s)
-                .or_else(|| self.primitive_scout_target(s))
                 .or_else(|| self.choose_frontier(s, &targets))
             {
                 targets.push(t);

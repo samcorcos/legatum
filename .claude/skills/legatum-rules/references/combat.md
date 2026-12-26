@@ -407,9 +407,7 @@ MeleeOnly / None) makes a garrison of a city that cannot be broken this turn saf
 reaches the garrison. `purchase_defense.rs::city_risk_with` applies hits to the city first and
 models a ranged garrison's own shot; `production.rs::buy_emergency_defender` can buy Archers
 or Crossbowmen and prefers a shooter while the city has over half its HP, a melee garrison below.
-Threatened cities with over half HP prefer a ranged garrison (`military.rs::prefers_ranged_garrison`, used by `defend_cities` and `garrison_cities`). Rush sieges bombard
-garrisoned cities and send the capturer only when the volley exposes the garrison and the melee
-forecast beats it. `targets()` keeps its force heuristic (garrison + city/4). Active proxies
+Threatened cities with over half HP prefer a ranged garrison (`military.rs::prefers_ranged_garrison`, used by `defend_cities` and `garrison_cities`). `targets()` keeps its force heuristic (garrison + city/4). Active proxies
 (v6/v7/v8 in `proxy_playbook/`) are rule-aware (exposure, volley scoring, capture finishing,
 rotation); v2–v5 are retired.
 
@@ -418,9 +416,9 @@ rotation); v2–v5 are retired.
 rival with a city within 8 hexes is at war with us, has declared any war, or masses 2+ military
 within 6 hexes (`development.rs::aggressive_neighbour`, used in `production.rs` Walls score,
 `infrastructure_bonus`, and Masonry research), and for Hard when a watched or top
-threat (§10, `threat.rs`) can reach the city. Rush targets prefer unwalled cities: a walled
-city counts 6 hexes farther (`openings.rs::WALLED_DETOUR`, `opening_strike_city`, which also drops
-a pre-war target that has since built Walls), and scripted campaigns weight walled targets 1.5x
+threat (§10, `threat.rs`) can reach the city. Easy/Normal wartime campaign targets prefer
+unwalled cities: a walled city counts 6 hexes farther (`campaign.rs::wartime_campaign_city`,
+`WALLED_DETOUR`), and scripted campaigns weight walled targets 1.5x
 (`military.rs::campaign_target_for`). AI exposure estimates also use the shared LOS function for
 city and ranged-unit fire lanes (`crates/ai/src/tactics.rs::exposure_key,enemy_exposure_key`).
 Confirmed scripted routes stop before a newly visible hostile unit or city instead of submitting
