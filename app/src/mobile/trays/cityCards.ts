@@ -419,7 +419,7 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
   if (card.fig) tiles.push({ key: 'rate', icon: card.fig.icon === 'grow' ? 'grow' : card.fig.icon, yieldIcon: card.fig.icon === 'grow' ? undefined : card.fig.icon, value: card.fig.value, word: card.fig.icon === 'grow' ? 'turns to grow' : 'a turn', tip: `${card.name}: ${card.rate}.` });
   else if (card.rate) tiles.push({ key: 'rate', icon: 'turns', value: card.rate, word: '', tip: `${card.name}: ${card.rate}.` });
   if (card.cost !== null) {
-    const stored = o && o.production_stored > 0 ? ` ${o.production_stored} of it is ${o.production_banked > 0 ? 'kept' : 'stored'}.` : '';
+    const stored = o && o.production_stored > 0 ? ` ${costInFactionYield(faction ?? 'India', o.production_stored)} ${o.production_banked > 0 ? 'kept' : 'so far'}.` : '';
     tiles.push({ key: 'cost', icon: 'cost', yieldIcon: card.costUnit === 'Food' ? 'food' : 'production', value: String(card.cost), word: card.costUnit, tip: `Costs ${card.cost} ${card.costUnit}.${stored}` });
   }
   if (card.turns !== null) tiles.push({ key: 'turns', icon: 'turns', value: String(card.turns), word: card.turns === 1 ? 'turn' : 'turns', tip: `Done in ${card.turns} turn${card.turns === 1 ? '' : 's'} if started now, at today's yields.` });

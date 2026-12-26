@@ -76,7 +76,7 @@ export function tileAim(view: PlayerView, city: CityView, place: Place, orders: 
       sub: held?.item.kind === 'Wonder' && kept > 0 ? `${paid(kept)} of ${paid(held.cost)} kept on ${tileWhere(view, city, held.item.tile)}`
         : `${verb} in ${city.name} · ${sites.length} ${sites.length === 1 ? 'tile' : 'tiles'} to choose from` };
   }
-  const givesUp = givesUpText(site.wonder?.lost);
+  const givesUp = givesUpText(site.wonder && nileYields(faction, site.wonder.lost));
   return { title: `${name}: ${tileWhere(view, city, at)}`, price: null, confirm: verb, ready: !view.finished, short: false,
     sub: site === held && kept > 0 ? `${paid(kept)} of ${paid(site.cost)} kept here · ${givesUp}`
       : `${upperFirst(givesUp)} · tap the tile again to ${verb.toLowerCase()}` };

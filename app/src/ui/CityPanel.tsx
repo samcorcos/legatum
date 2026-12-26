@@ -104,8 +104,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     : item.kind === 'Wonder'
       ? `${baseItemName(item, faction)} · ${wonderWhere(item.tile)}`
     : baseItemName(item, faction);
-  /** A tile-placed item's place in brackets, "Farm, Wheat (1 tile W)", for a line whose dots part one item from the next. */
-  const keptName = (item: ProductionItem): string => item.kind === 'Wonder' ? `${baseItemName(item, faction)} (${wonderWhere(item.tile)})`
+  /** A tile-placed item's place in brackets, "Farm, Wheat (1 tile W)": inside a sentence, or where dots part one item from the next. */
+  const placedName = (item: ProductionItem): string => item.kind === 'Wonder' ? `${baseItemName(item, faction)} (${wonderWhere(item.tile)})`
     : item.kind === 'Improvement' ? `${improvementName(item.improvement, view.tiles[tileIndex(item.tile, view.width, view.height)]?.resource)} (${improvementWhere(item, city.pos)})`
     : baseItemName(item, faction);
   /** Upgrade Walls adds +10% to the era-scaled Walls bar (up to +50%), or repairs at the cap. */
@@ -595,7 +595,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const next = queueAfterBuild(queue, producing, item);
     // Misclick guard: replacing the current build names both, with Undo (G17).
     if (producing && !sameItem(producing, item)) {
-      answerDecision(`${city.name} now builds ${itemName(item, faction)} instead of ${itemName(producing, faction)}.`, (o) => setProductionQueue(o, city.id, next), undefined, 'queue');
+      answerDecision(`${city.name} now builds ${placedName(item)} instead of ${placedName(producing)}.`, (o) => setProductionQueue(o, city.id, next), undefined, 'queue');
       return true;
     }
     changeQueue(next);
@@ -603,24 +603,24 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   };
   /** Buying names the city, with Undo (G17): a buy in the wrong city is easy to miss before End Turn. */
   const buy = (item: ProductionItem, price: number | null) => answerDecision(
-    `Buying ${itemName(item, faction)} in ${city.name}${price === null ? '' : ` for ${thousands(price)} Gold`}.`, (ord) => toggleBuy(ord, city.id, item), undefined, 'purchase');
+    `Buying ${placedName(item)} in ${city.name}${price === null ? '' : ` for ${thousands(price)} Gold`}.`, (ord) => toggleBuy(ord, city.id, item), undefined, 'purchase');
   /** A greyed-out item never adds an order; clicking it says why, on the card (never a silent bounce). */
   const refuse = (u: UnavailableOption) => {
     const why = whyUnavailable(u);
     feel.invalid();
-    setNotice({ city: city.id, key: itemKey(u.item), tone: 'bad', text: `Can't build ${itemName(u.item, faction)} yet: ${lowerFirst(why.short)}.${why.growth ? ` ${why.growth}.` : ''}` });
+    setNotice({ city: city.id, key: itemKey(u.item), tone: 'bad', text: `Can't build ${placedName(u.item)} yet: ${lowerFirst(why.short)}.${why.growth ? ` ${why.growth}.` : ''}` });
   };
   // A queued purchase is said under "Now producing": it lands only when the turn ends, so the panel names what the Gold buys.
   const pendingBuy = (orders ?? []).find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const pendingBuyPrice = pendingBuy ? purchases.options.get(itemKey(pendingBuy.item))?.cost ?? null : null;
-  const pendingBuyText = pendingBuy ? `Buying ${itemName(pendingBuy.item, faction)}${pendingBuyPrice === null ? '' : ` for ${thousands(pendingBuyPrice)} Gold`}. It arrives when the turn ends.` : null;
+  const pendingBuyText = pendingBuy ? `Buying ${placedName(pendingBuy.item)}${pendingBuyPrice === null ? '' : ` for ${thousands(pendingBuyPrice)} Gold`}. It arrives when the turn ends.` : null;
   // A newer form receives the active unit's progress; other switches keep it with the old item.
   const oldItem = d.producing;
   // Said only when progress moves somewhere: an old build's banks, or a new one resuming or carrying some.
   const switchNote = buildChanged && ((oldItem && oldItem.kind !== 'Project' && d.production_stored > 0) || (option?.production_stored ?? 0) > 0) ? upperFirst([
-    pendingCarry > 0 && oldItem && producing ? `${pendingCarry} ${costYield(faction ?? 'India')} from ${theName(itemName(oldItem, faction))} carries to ${theName(itemName(producing, faction))}`
-      : oldItem && oldItem.kind !== 'Project' && d.production_stored > 0 ? `${city.name} keeps the ${d.production_stored} ${costYield(faction ?? 'India')} already put into ${theName(itemName(oldItem, faction))}` : null,
-    !producing ? 'choose a new build' : producing.kind !== 'Project' && option ? `${itemName(producing, faction)} ${option.production_banked > 0 ? 'resumes' : 'starts'} at ${option.production_stored}/${option.cost}` : null,
+    pendingCarry > 0 && oldItem && producing ? `${pendingCarry} ${costYield(faction ?? 'India')} from ${theName(placedName(oldItem))} carries to ${theName(placedName(producing))}`
+      : oldItem && oldItem.kind !== 'Project' && d.production_stored > 0 ? `${city.name} keeps the ${d.production_stored} ${costYield(faction ?? 'India')} already put into ${theName(placedName(oldItem))}` : null,
+    !producing ? 'choose a new build' : producing.kind !== 'Project' && option ? `${placedName(producing)} ${option.production_banked > 0 ? 'resumes' : 'starts'} at ${option.production_stored}/${option.cost}` : null,
   ].filter(Boolean).join('; ')) : '';
   // No build because the city can't make what it banked (e.g. a Settler after the city shrank to 1).
   const parked = !producing && !waitingQueue ? banks.find((b) => unavailable.some((u) => sameItem(u.item, b.item))) : undefined;
@@ -630,7 +630,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     if (!u) return null;
     const why = whyUnavailable(u);
     const until = why.growth?.startsWith(`${city.name} grows to`) ? why.growth : `${city.name} can build it again (${lowerFirst(why.short)}${why.growth ? `; ${why.growth}` : ''})`;
-    return `${city.name} keeps the ${parked.progress} ${costYield(faction ?? 'India')} already put into ${theName(itemName(parked.item, faction))} until ${until}.`;
+    return `${city.name} keeps the ${parked.progress} ${costYield(faction ?? 'India')} already put into ${theName(placedName(parked.item))} until ${until}.`;
   })();
   // The Kept line skips what another line already states (the resumed build, the parked item).
   const shownBanks = banks.filter((b) => !(buildChanged && sameItem(b.item, producing)) && b !== parked);
@@ -799,7 +799,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const gains = [gainYields, supplyGain].filter(Boolean).join(' and ');
     const repair = !!preview?.repair;
     const upgradeGain = imp && preview?.upgrade ? nileYields(owner?.faction, preview.upgrade.gain) : null;
-    const effect = site && o.wonder && !unplaced ? `Replaces ${yieldsText(o.wonder.lost)} on this tile${view.tiles[tileIndex(site.tile, view.width, view.height)]?.improvement ? ' and removes its improvement' : ''}.` : imp && preview && info ? [
+    const effect = site && o.wonder && !unplaced ? `Replaces ${yieldsText(nileYields(owner?.faction, o.wonder.lost))} on this tile${view.tiles[tileIndex(site.tile, view.width, view.height)]?.improvement ? ' and removes its improvement' : ''}.` : imp && preview && info ? [
       terrainChange ? `This tile: ${terrainChange}` : gains ? (repair ? `${gains} when repaired (half cost)` : `${gains} when built`) : null,
       ...(preview.upgrade && upgradeGain && YIELD_KEYS.some((k) => upgradeGain[k]) ? [`Later: ${preview.upgrade.name} with ${TECH_NAME[preview.upgrade.tech]}, ${yieldsText(upgradeGain)}`] : []),
     ].filter(Boolean).join(' · ') : null;
@@ -1096,7 +1096,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     // One click to stop the active build (user, 2026-11-01): the next queued item that can start takes over, or the city goes idle.
     const headItem = producing ?? queue[0];
     if (!headItem) return null;
-    const name = itemName(headItem, owner?.faction);
+    const name = placedName(headItem);
     const rest = queue.slice(1);
     const blockedWhy = (item: ProductionItem): string | null => {
       const o = d.options.find((x) => sameItem(x.item, item));
@@ -1110,12 +1110,12 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const next = firstItem ?? null;
     const rest0 = rest[0];
     const carry = carryTo(next ? d.options.find((o) => sameItem(o.item, next)) : null);
-    const nextName = next ? itemName(next, owner?.faction) : null;
+    const nextName = next ? placedName(next) : null;
     const progressRule = carry > 0 && nextName
-      ? `${nextName} starts with ${carry} Production from this build`
+      ? `${nextName} starts with ${carry} ${costYield(faction ?? 'India')} from this build`
       : `its progress is kept${nextName ? `, and ${nextName} starts` : ''}`;
-    const blockedNote = first > 0 && rest0 ? ` (${itemName(rest0, owner?.faction)} cannot start: ${blockedWhy(rest0)})` : '';
-    const waitingNote = !next && rest0 ? `. Nothing queued can start yet: ${itemName(rest0, owner?.faction)} ${blockedWhy(rest0)}` : '';
+    const blockedNote = first > 0 && rest0 ? ` (${placedName(rest0)} cannot start: ${blockedWhy(rest0)})` : '';
+    const waitingNote = !next && rest0 ? `. Nothing queued can start yet: ${placedName(rest0)} ${blockedWhy(rest0)}` : '';
     const stopName = buildChanged ? `Cancel pending build of ${name}` : `Stop building ${name}`;
     const tip = buildChanged ? stopName : `${stopName}: ${progressRule}${blockedNote}${waitingNote}`;
     return <Tip content={tip} placement="top" className="cp-now-stop-tip"><button className="queue-remove cp-now-stop" data-testid="production-stop" aria-label={stopName}
@@ -1144,7 +1144,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             <span className="cp-now-item"><ItemArt item={queue[0]} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(queue[0])}</span></span>
             <span className={`cp-now-tag${headStarts ? ' starts' : ''}`}>{waitingTag(d) ?? 'waiting'}</span>
           </> : null}{stopBuild}</span>}
-          turns={<span className={`cp-now-turns${tombStopped ? ' wrap' : ''}`}>
+          turns={<span className={`cp-now-turns${tombStopped || egyptBuilding ? ' wrap' : ''}`}>
             {tombStopped ? (producing ? <>{storedProduction}/{buildChanged ? option?.cost ?? '—' : d.production_cost ?? option?.cost ?? '—'} so far · {tombFinishes ? '1 turn' : 'waits for the tomb'}</> : 'Nothing queued') : <>
             {producing && pendingQueue && <><span className="pending-dot" aria-hidden="true" /><span className="pending-label" title="Pending until Ready">pending</span>{' '}</>}
             {buildChanged
@@ -1154,7 +1154,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
               : d.producing?.kind === 'Project' ? projectRate(d.producing, yields)
               : d.producing
                 ? <>{d.production_stored}/{d.production_cost} so far · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {wallsBlocked ? 'Blocked' : d.production_stall ? 'Stalled' : `${buildTurns ?? '—'} turn${buildTurns === 1 ? '' : 's'}`}</>
-                : raceLost ? (d.production_stored > 0 ? `Stopped · ${d.production_stored} Production stored for the next build` : 'Stopped · choose a new build')
+                : raceLost ? (d.production_stored > 0 ? `Stopped · ${d.production_stored} ${costYield(faction ?? 'India')} stored for the next build` : 'Stopped · choose a new build')
                 : waitingCap !== null ? `${d.production_stored}/${waitingCap} kept` : `${d.production_stored}/${d.idle_production_cap} stored`}
             </>}
           </span>}
@@ -1165,12 +1165,12 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {productionErrs.map((m, i) => <div key={i} className="order-error production-refused" role="alert" data-testid="production-refused"><Amounts text={`${refusalLine(m)} Choose another build.`} /></div>)}
         {switchNote && <div className="production-switch" data-testid="production-switch" role="status"><Amounts text={`${switchNote}.`} /></div>}
         {pendingBuy && <div className="production-switch" data-testid="pending-purchase" role="status"><Amounts text={pendingBuyText!} />{' '}<button className="btn quiet" disabled={view.finished} onClick={() => editOrders((ord) => toggleBuy(ord, city.id, pendingBuy.item))}>Cancel</button></div>}
-        {egyptBuilding && !tombStopped && <div className="production-switch" data-testid="egypt-construction" role="status">{nileSurplus > 0 ? `${city.name}'s ${nileSurplus} surplus Food goes into the ${producing ? itemName(producing, owner?.faction) : 'build'} this turn${growth?.state === 'growing' ? '' : `, so ${city.name} doesn't grow`}.` : `${city.name} has no surplus Food to build with this turn.`}{growOption && nileSurplus > 0 && <>{' '}<button className="btn quiet" data-testid="egypt-grow-instead" disabled={view.finished} onClick={() => buildNow(growOption.item)}>Grow instead →</button></>}</div>}
+        {egyptBuilding && !tombStopped && <div className="production-switch" data-testid="egypt-construction" role="status">{nileSurplus > 0 ? `${city.name}'s ${nileSurplus} surplus Food goes into the ${producing ? placedName(producing) : 'build'} this turn${growth?.state === 'growing' ? '' : `, so ${city.name} doesn't grow`}.` : `${city.name} has no surplus Food to build with this turn.`}{growOption && nileSurplus > 0 && <>{' '}<button className="btn quiet" data-testid="egypt-grow-instead" disabled={view.finished} onClick={() => buildNow(growOption.item)}>Grow instead →</button></>}</div>}
         {isGrow(producing) && queue[1] && !tombStopped && <div className="production-switch" data-testid="egypt-grow-queue" role="status">{`Grow once, then start the next item (${itemName(queue[1], owner?.faction)}).`}</div>}
         {parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}
         {productionWarning && <Tip as="div" className={headStarts && productionWarning.endsWith('starts by itself when the turn ends.') ? 'production-switch' : 'production-warning'} content={FORECAST_ASSUMPTIONS}><Amounts text={productionWarning} /></Tip>}
         {shownBanks.length > 0 && <Tip as="div" className="cp-banked" content="Your city keeps this progress for later. Switch an active unit to a newer form to carry its progress over.">
-          <span data-testid="city-banked"><span className="lbl">Kept</span> {shownBanks.map((b) => `${keptName(b.item)}\u00a0${b.progress}/${costOf(b.item) ?? '?'}`).join(' · ')}</span>
+          <span data-testid="city-banked"><span className="lbl">Kept</span> {shownBanks.map((b) => `${placedName(b.item)}\u00a0${b.progress}/${costOf(b.item) ?? '?'}`).join(' · ')}</span>
         </Tip>}
       </div>
   </>;

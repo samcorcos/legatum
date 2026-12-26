@@ -4288,7 +4288,7 @@ dialog.gameover::backdrop {
 .city-panel .cp-now-name { font-size: 20px; }
 .cp-now-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
 .cp-now-turns { flex-shrink: 0; white-space: nowrap; }
-/* Egypt's Royal Tomb: "12/50 stored · waits for the tomb" may wrap rather than clip. */
+/* Egypt's longer lines, "12/50 so far · waits for the tomb" and "+12 from Food/turn · 130 turns", may wrap rather than clip. */
 .cp-now-turns.wrap { flex-shrink: 1; white-space: normal; min-width: 0; }
 .cp-now-blocked { margin-top: 4px; color: var(--bad); font: 600 12px/1.35 var(--sans); }
 .cp-now-blocked .ui-mark { margin-right: 4px; vertical-align: -1px; }
