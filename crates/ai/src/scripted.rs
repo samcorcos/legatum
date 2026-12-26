@@ -985,6 +985,7 @@ impl ScriptedBrain {
         p.choose_rome_opening();
         p.choose_rome_second_war();
         p.note_operation_took();
+        p.maybe_start_strike_prepare();
         p
     }
 

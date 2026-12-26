@@ -106,6 +106,10 @@ pub struct CampaignMemory {
     /// log can be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<crate::operation::Operation>,
+    /// Turn until which peace-time `Strike::Prepare` (`strike_prepare.rs`) will not auto-restart
+    /// after an abort or expiry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strike_prepare_cooldown_until: Option<u32>,
 }
 
 /// Observer-only version of the campaign's visible capture gate. It uses exactly the

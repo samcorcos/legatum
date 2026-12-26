@@ -91,6 +91,7 @@ pub mod search;
 mod siege_buy;
 mod site_strategy;
 mod strategy;
+mod strike_prepare;
 mod supply;
 mod supply_value;
 mod tactics;

@@ -130,6 +130,10 @@ struct Cli {
     #[arg(long, default_value_t = false)]
     include_buy_strike: bool,
 
+    /// Also enumerate `Strike::Prepare` (`PrepareStrike`) timing-attack buildup candidates on peace-time targets.
+    #[arg(long, default_value_t = false)]
+    include_prepare_strike: bool,
+
     /// Natural-end turn cap (default 500, matching standard Legatum turn limit).
     #[arg(long, default_value_t = 500)]
     turn_cap: u32,
@@ -159,6 +163,11 @@ enum CandidateSpec {
         target: CityId,
         buy: bool,
     },
+    PrepareStrike {
+        against: TeamId,
+        target: CityId,
+        buy: bool,
+    },
     Defend {
         city: CityId,
     },
@@ -170,6 +179,7 @@ impl CandidateSpec {
         match self {
             Self::Continue => "continue",
             Self::Strike { .. } => "strike",
+            Self::PrepareStrike { .. } => "prepare_strike",
             Self::Defend { .. } => "defend",
             Self::Expand => "expand",
         }
@@ -178,21 +188,21 @@ impl CandidateSpec {
     fn target_id(&self) -> i32 {
         match self {
             Self::Continue | Self::Expand => -1,
-            Self::Strike { target, .. } => target.0 as i32,
+            Self::Strike { target, .. } | Self::PrepareStrike { target, .. } => target.0 as i32,
             Self::Defend { city } => city.0 as i32,
         }
     }
 
     fn op_buy(&self) -> u8 {
         match self {
-            Self::Strike { buy: true, .. } => 1,
+            Self::Strike { buy: true, .. } | Self::PrepareStrike { buy: true, .. } => 1,
             _ => 0,
         }
     }
 
     fn strike_target(&self) -> Option<CityId> {
         match self {
-            Self::Strike { target, .. } => Some(*target),
+            Self::Strike { target, .. } | Self::PrepareStrike { target, .. } => Some(*target),
             _ => None,
         }
     }
@@ -210,6 +220,18 @@ impl CandidateSpec {
                     target: *target,
                     buy: *buy,
                 },
+                turn,
+                op_turns,
+                strike_radius,
+            )),
+            Self::PrepareStrike {
+                against,
+                target,
+                buy,
+            } => Some(Operation::new_prepare(
+                *against,
+                *target,
+                *buy,
                 turn,
                 op_turns,
                 strike_radius,
@@ -532,6 +554,7 @@ struct EnumConfig {
     strike_range: i32,
     strike_radius: i32,
     include_buy_strike: bool,
+    include_prepare_strike: bool,
 }
 
 /// Enumerate all feasible competing operations strictly from `PlayerView` (zero hidden state).
@@ -597,6 +620,13 @@ fn enumerate_candidates(view: &PlayerView, cfg: EnumConfig) -> Vec<CandidateWith
         });
         if cfg.include_buy_strike && view.economy.gold >= 120 {
             specs.push(CandidateSpec::Strike {
+                against,
+                target,
+                buy: true,
+            });
+        }
+        if cfg.include_prepare_strike && !view.teams_at_war(view.team, against) {
+            specs.push(CandidateSpec::PrepareStrike {
                 against,
                 target,
                 buy: true,
@@ -700,7 +730,8 @@ fn extract_features(
 
     match spec {
         CandidateSpec::Continue => {}
-        CandidateSpec::Strike { target, buy, .. } => {
+        CandidateSpec::Strike { target, buy, .. }
+        | CandidateSpec::PrepareStrike { target, buy, .. } => {
             out[0] = 1000; // f_op_is_strike
             out[3] = if *buy { 1000 } else { 0 }; // f_op_buy
             out[9] = active_wars_feat; // f_strike_active_wars
@@ -1781,6 +1812,7 @@ fn run_self_test() -> Result<(), String> {
         strike_range: 16,
         strike_radius: 18,
         include_buy_strike: false,
+        include_prepare_strike: false,
     };
 
     let mut test_positions = Vec::new();
@@ -2012,6 +2044,7 @@ fn main() {
         strike_range: cli.strike_range,
         strike_radius: cli.strike_radius,
         include_buy_strike: cli.include_buy_strike,
+        include_prepare_strike: cli.include_prepare_strike,
     };
 
     let t0 = Instant::now();

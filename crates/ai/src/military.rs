@@ -1984,7 +1984,7 @@ impl Planner<'_> {
 
     /// An upgrade that uses supply (Phalangite to Pikeman, 1 Iron) is worth the supply it takes
     /// from the Forges waiting for it (`supply_value::unit_outbids_industry`).
-    fn upgrade_supply_worth(&self, u: &UnitView) -> bool {
+    pub(crate) fn upgrade_supply_worth(&self, u: &UnitView) -> bool {
         let (Some(iron), Some(to)) = (u.upgrade_need, data::unit_stats(u.kind).upgrades_to) else {
             return true;
         };
@@ -2001,7 +2001,7 @@ impl Planner<'_> {
     /// Whether the upgrade is a better unit. Always along an ordinary line; the Keshig's upgrade
     /// (an ordinary Knight) gives up its bow, so it must gain more than that is worth
     /// (`composition::worth`).
-    fn upgrade_gains(&self, u: &UnitView) -> bool {
+    pub(crate) fn upgrade_gains(&self, u: &UnitView) -> bool {
         if !crate::composition::dual(u.kind, u.ranged) {
             return true;
         }
