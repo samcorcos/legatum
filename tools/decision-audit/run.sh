@@ -46,16 +46,7 @@ tmp="$(mktemp -d)"
 cleanup() { [ -d "$tmp/eng" ] && git -C "$root" worktree remove --force "$tmp/eng" >/dev/null 2>&1; rm -rf "$tmp"; }
 trap cleanup EXIT
 python3 "$root/tools/decision-audit/build_tape.py" "$tmp/in" "${saves[@]}" > /dev/null
-cp "$tmp/in/tape-info.json" "$out/"
 for f in "${ship[@]+"${ship[@]}"}"; do cp "$f" "$tmp/in/"; done
-mem=""
-initial=""
-[ ! -f "$tmp/in/initial-state.json" ] || initial=" --initial-state audit-in/initial-state.json"
-for m in "$tmp/in"/memory-T*.json; do
-  [ -e "$m" ] || continue
-  t="$(basename "$m" .json)"; t="${t#memory-T}"
-  mem="$mem --memory $t=audit-in/$(basename "$m")"
-done
 if [ -z "$engine" ]; then
   engine="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["saves"][-1]["engine_commit"])' "$tmp/in/tape-info.json")"
 fi
@@ -73,15 +64,46 @@ else
   python3 "$root/tools/decision-audit/patch_recording_engine.py" "$tmp/eng"
   src="$tmp/eng"
 fi
-rm -rf "$src/audit-in"; cp -R "$tmp/in" "$src/audit-in"
-cmd="tools/sim/build-slot.sh -- cargo build --release -q -p legatum-sim --example decision_audit && \"\${CARGO_TARGET_DIR:-target}\"/release/examples/decision_audit --tape audit-in/tape.json --out audit-out$initial$mem $*"
-echo "decision-audit: engine $engine; $cmd"
+mkdir -p "$tmp/run/audit-out"
+ln -s "$tmp/in" "$tmp/run/audit-in"
+run_args=(--tape audit-in/tape.json --out audit-out)
+if [ -f "$tmp/in/initial-state.json" ]; then
+  run_args+=(--initial-state audit-in/initial-state.json)
+fi
+for m in "$tmp/in"/memory-T*.json; do
+  [ -e "$m" ] || continue
+  t="$(basename "$m" .json)"; t="${t#memory-T}"
+  run_args+=(--memory "$t=audit-in/$(basename "$m")")
+done
 # A recorded engine builds in its own worktree's target: the caller's CARGO_TARGET_DIR holds crates
 # of the same name and version built from other code, which cargo would reuse.
 keep_target=(); [ "$engine" = here ] || keep_target=(-u CARGO_TARGET_DIR)
-(cd "$src" && env ${keep_target[@]+"${keep_target[@]}"} CARGO_BUILD_JOBS=4 bash -euo pipefail -c "$cmd")
-cp "$src/audit-out/"* "$out/"
-rm -rf "$src/audit-out"
-[ "$engine" = here ] && rm -rf "$root/audit-in"
+target_dir="$src/target"
+if [ "$engine" = here ] && [ -n "${CARGO_TARGET_DIR:-}" ]; then
+  case "$CARGO_TARGET_DIR" in
+    /*) target_dir="$CARGO_TARGET_DIR" ;;
+    *) target_dir="$src/$CARGO_TARGET_DIR" ;;
+  esac
+fi
+echo "decision-audit: engine $engine; building decision_audit in $src"
+(cd "$src" && env ${keep_target[@]+"${keep_target[@]}"} CARGO_BUILD_JOBS=4 \
+  "$root/tools/sim/build-slot.sh" -- cargo build --release -q -p legatum-sim --example decision_audit)
+bin="$target_dir/release/examples/decision_audit"
+(cd "$tmp/run" && "$bin" "${run_args[@]}" ${1+"$@"})
+gen=()
+for entry in "$tmp/run/audit-out"/*; do
+  [ -e "$entry" ] || continue
+  gen+=("$entry")
+done
+[ ! -e "$out/tape-info.json" ] || die "refusing to overwrite existing output: $out/tape-info.json"
+[ ! -e "$out/report.md" ] || die "refusing to overwrite existing output: $out/report.md"
+for entry in ${gen[@]+"${gen[@]}"}; do
+  base="$(basename "$entry")"
+  [ ! -e "$out/$base" ] || die "refusing to overwrite existing output: $out/$base"
+done
+cp "$tmp/in/tape-info.json" "$out/tape-info.json"
+for entry in ${gen[@]+"${gen[@]}"}; do
+  cp -R "$entry" "$out/$(basename "$entry")"
+done
 python3 "$root/tools/decision-audit/report.py" "$out" > "$out/report.md" || echo "decision-audit: report.py failed; raw data in $out" >&2
 echo "decision-audit: results in $out (report.md)"
