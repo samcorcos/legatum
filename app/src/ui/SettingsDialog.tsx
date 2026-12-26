@@ -1,36 +1,22 @@
-import { useId, useLayoutEffect, useRef } from 'react';
+import { useId, useRef } from 'react';
 import { AdvisorSettings } from './Advisor';
 import { HapticsSettings } from './HapticsSettings';
 import { SoundSettings } from './SoundSettings';
 import { CombatFxSettings } from './CombatFxSettings';
 import { DisplaySettings } from './DisplaySettings';
 import { CampaignSettings } from './Campaigns';
+import { useModalDialog } from './useModalDialog';
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const titleId = useId();
-  useLayoutEffect(() => {
-    const el = dialog.current;
-    if (!el) return;
-    el.showModal();
-    closeButton.current?.focus({ preventScroll: true });
-    return () => el.close();
-  }, []);
+  const { dialogProps } = useModalDialog({ onClose, initialFocus: closeButton, backdrop: 'click' });
   return (
     <dialog
-      ref={dialog}
+      {...dialogProps}
       className="modal settings-modal"
       data-game-overlay=""
       aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-      // A click on the backdrop lands on the dialog element itself.
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
     >
       <header className="settings-head">
         <h2 id={titleId}>Settings</h2>

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { endTurn } from '../gameOutcome';
 import { isReadOnlyObserver, useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
@@ -11,7 +11,8 @@ import { actionLabel, actionLines, allianceCosts, callHeadline, callLines, callO
 import { CostChip, GainChip, diplomacySpends } from './CostChip';
 import { pendingDecisions } from '../turnFlow';
 import { topDismissible } from '../gameplayKeys';
-import { closeTips, Tip } from './Tip';
+import { Tip } from './Tip';
+import { useModalDialog } from './useModalDialog';
 import { BreakdownTable, Icon, Kbd } from './bits';
 import { useCoarsePointer } from './useCoarsePointer';
 import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive, upkeepWaiver } from '../empires';
@@ -464,9 +465,7 @@ export function DiplomacyPanel() {
   const humans = useGame((s) => s.humans);
   const reportHistory = useGame((s) => s.reportHistory);
   const seat = useGame((s) => s.seat);
-  const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
-  const closing = useRef(false);
   const relationRef = useRef<HTMLHeadingElement>(null);
   const openRowRef = useRef<HTMLLIElement>(null);
   const awaitingReply = useGame((s) => { const v = s.views?.[s.seat]; return !!v && (incomingOffers(v).length > 0 || incomingCalls(v).length > 0); });
@@ -481,42 +480,12 @@ export function DiplomacyPanel() {
   }
   const setTab = (next: DiplomacyTab) => setTabState({ tab: next, open, selected });
   const visible = open && !!view;
+  const close = () => useGame.getState().set({ diplomacyOpen: false });
+  const { dialogProps } = useModalDialog({ open: visible, onClose: close, initialFocus: closeButton, restoreFocus: true, backdrop: 'pointerdown', windowEscape: true, trapKeys: true });
   useEffect(() => {
     if (!visible) return;
     window.addEventListener('keydown', answerKey, true);
     return () => window.removeEventListener('keydown', answerKey, true);
-  }, [visible]);
-  useLayoutEffect(() => {
-    const el = dialog.current;
-    if (!visible || !el) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeTips();
-    if (typeof el.showModal === 'function') {
-      if (!el.open) el.showModal();
-    } else {
-      el.setAttribute('open', '');
-    }
-    closeButton.current?.focus({ preventScroll: true });
-    return () => {
-      closing.current = true;
-      if (typeof el.close === 'function') {
-        if (el.open) el.close();
-      } else {
-        el.removeAttribute('open');
-      }
-      closing.current = false;
-      if (opener?.isConnected) opener.focus({ preventScroll: true });
-    };
-  }, [visible]);
-  useEffect(() => {
-    if (!visible) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || dialog.current?.contains(e.target as Node)) return;
-      e.preventDefault();
-      useGame.getState().set({ diplomacyOpen: false });
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
   }, [visible]);
   // Opened for one empire (its VP-track row or a city card): keep that empire's row visible in the list.
   // An offer awaiting a reply keeps the inbox at top of the main stage; it is the decision.
@@ -524,7 +493,6 @@ export function DiplomacyPanel() {
     if (visible && selected !== null && !awaitingReply) scrollToTopWithin(openRowRef.current ?? relationRef.current);
   }, [visible, selected, awaitingReply]);
   if (!visible || !view) return null;
-  const close = () => useGame.getState().set({ diplomacyOpen: false });
   const d = view.diplomacy;
   // An empire not met yet is hidden, as in the rivals table: one line counts them.
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
@@ -567,29 +535,7 @@ export function DiplomacyPanel() {
         ...(resources?.length ? { resources } : {}),
       },
     });
-  return <dialog ref={dialog} className="diplomacy-panel diplomacy-takeover paper-grain" aria-label="Diplomacy" data-game-overlay data-dismissible="diplomacy" data-testid="diplomacy-takeover"
-    onCancel={(e) => { e.preventDefault(); close(); }}
-    onClose={(e) => { if (!closing.current && !e.currentTarget.open) close(); }}
-    onPointerDown={(e) => {
-      if (e.target !== e.currentTarget) return;
-      const r = e.currentTarget.getBoundingClientRect();
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
-    }}
-    onKeyDown={(e) => {
-      e.stopPropagation();
-      if (e.key === 'Escape') { e.preventDefault(); close(); return; }
-      if (e.key !== 'Tab') return;
-      const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled), summary, [tabindex="0"]')]
-        .filter((el) => {
-          if (el.closest('[hidden], [inert]')) return false;
-          // Inside a closed section only its own summary shows, and only when no section around that one is closed.
-          const shut = el.closest('details:not([open])');
-          return !shut || (el.tagName === 'SUMMARY' && el.parentElement === shut && !shut.parentElement?.closest('details:not([open])'));
-        });
-      const first = stops[0], last = stops.at(-1);
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-    }}>
+  return <dialog {...dialogProps} className="diplomacy-panel diplomacy-takeover paper-grain" aria-label="Diplomacy" data-game-overlay data-dismissible="diplomacy" data-testid="diplomacy-takeover">
     <header className="diplo-head">
       <div className="diplo-head-title">
         <h2>Diplomacy</h2>

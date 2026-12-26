@@ -10,7 +10,8 @@ import { Star } from '../brand/ornaments';
 import { YieldIcon, Icon, signed } from './bits';
 import { thousands } from '../score';
 import { ItemArt } from './ItemArt';
-import { closeTips, Tip } from './Tip';
+import { Tip } from './Tip';
+import { useModalDialog } from './useModalDialog';
 import type { CityBuildFocus, Faction } from '../types';
 import { costYield, isNoGoldPlayer } from '../data';
 import { setCityAutomation } from '../automation';
@@ -98,7 +99,6 @@ export function CitiesOverview() {
   const [sort, setSort] = useState<CitySort>(loadSort);
   const [selected, setSelected] = useState<number[]>([]);
   const editOrders = useGame((s) => s.editOrders);
-  const dialog = useRef<HTMLDialogElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const shown = open && !!view;
   const noGold = !!view && isNoGoldPlayer(view);
@@ -106,19 +106,15 @@ export function CitiesOverview() {
   const rows = useMemo(() => (view ? sortRows(cityRows(view, orders ?? []), effectiveSort) : []), [view, orders, effectiveSort]);
   useEffect(() => setSelected([]), [view?.me]);
   const chosen = selected.filter((id) => rows.some((row) => row.id === id));
-  useEffect(() => {
-    const el = dialog.current;
-    if (!el || !shown) return;
-    closeTips();
-    if (!el.open) el.showModal();
-    closeButton.current?.focus();
-    return () => { if (el.open) el.close(); };
-  }, [shown]);
+  const close = () => set({ citiesOpen: false });
+  const { dialogProps } = useModalDialog({
+    open: shown, onClose: close, initialFocus: closeButton, backdrop: 'pointerdown',
+    trapKeys: { onKeyDown: (e) => { if ((e.key === 'c' || e.key === 'C') && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); close(); return true; } } },
+  });
   if (!shown || !view) return null;
   const readOnly = view.finished || !humans.includes(view.me) || !view.players.find((p) => p.id === view.me)?.is_human;
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const visibleColumns = noGold ? COLUMNS.filter((c) => c.key !== 'gold') : COLUMNS;
-  const close = () => set({ citiesOpen: false });
   const tomb = tombOnAfterOrders(view, orders ?? []);
   const tombNow = view.actions?.tomb;
   const idle = tomb ? 0 : rows.filter((r) => r.idle).length;
@@ -130,23 +126,7 @@ export function CitiesOverview() {
   };
   const apply = (next: CityBuildFocus | null) => editOrders((list) => chosen.reduce((orders, id) => setCityAutomation(orders, id, next), list));
   return (
-    <dialog ref={dialog} className="co-sheet paper-grain" aria-labelledby="co-title" data-dismissible="cities" data-testid="cities-overview"
-      onCancel={(e) => { e.preventDefault(); close(); }}
-      onPointerDown={(e) => {
-        if (e.target !== e.currentTarget) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
-      }}
-      onKeyDown={(e) => {
-        // Keep game shortcuts out of the sheet, but retain native control keys; Tab loops inside it.
-        e.stopPropagation();
-        if (e.key === 'Escape' || ((e.key === 'c' || e.key === 'C') && !e.metaKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); close(); return; }
-        if (e.key !== 'Tab') return;
-        const stops = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), select:not(:disabled)')];
-        const first = stops[0], last = stops.at(-1);
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
-        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
-      }}>
+    <dialog {...dialogProps} className="co-sheet paper-grain" aria-labelledby="co-title" data-dismissible="cities" data-testid="cities-overview">
       <header className="co-head">
         <div className="co-brand">
           <span className="co-kick"><Star size={8} /> Your empire · turn {endTurn(view)}</span>

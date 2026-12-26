@@ -1,11 +1,11 @@
 // The Pay plate: the trade of an Age card spelled out before it is paid. Left is what leaves your empire, right is what
 // you get; one line names the exposure, one says what waiting costs. Confirming queues the payment as this turn's order
 // (core `Action::PayAgeCard`), the way the faction goals' one-time actions are queued; it happens when the turn ends.
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useGame } from '../../store';
-import { closeTips } from '../Tip';
 import { Kbd } from '../bits';
 import { useCoarsePointer } from '../useCoarsePointer';
+import { useModalDialog } from '../useModalDialog';
 import { counted } from '../../plural';
 import { ageCards, priceWords, riskLine, type AgeCard } from '../../ageCards';
 import type { PlayerView, UnitId } from '../../types';
@@ -84,26 +84,16 @@ export function AgePayDialog() {
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
   const orders = useGame((s) => s.orders[s.seat]);
   const errors = useGame((s) => s.errors[s.seat]);
-  const dialog = useRef<HTMLDialogElement>(null);
   const primary = useRef<HTMLButtonElement>(null);
   const title = useId(), description = useId();
   const card = useMemo(() => (view && era !== null ? ageCards(view, orders ?? [], errors ?? []).find((c) => c.era === era) ?? null : null), [view, era, orders, errors]);
   // The plate is for a card that can be paid now: once it is ordered, scored or out of reach, it closes.
   const up = !!view && !view.finished && !!card && card.paid && card.status === 'ready';
   useEffect(() => { if (era !== null && !up) close(); }, [era, up, close]);
-  useLayoutEffect(() => {
-    const el = dialog.current;
-    if (!up || !el) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeTips();
-    el.showModal();
-    primary.current?.focus({ preventScroll: true });
-    return () => { el.close(); if (opener?.isConnected) opener.focus({ preventScroll: true }); };
-  }, [up, era]);
+  const { dialogProps } = useModalDialog({ open: up, onClose: close, reopenKey: era, initialFocus: primary, restoreFocus: true });
   if (!up || !view || !card) return null;
   const confirm = (units: UnitId[]) => confirmAgePay(card, units);
-  return <dialog ref={dialog} className="modal age-pay" aria-labelledby={title} aria-describedby={description} data-testid="age-pay" data-era={card.era}
-    onCancel={(e) => { e.preventDefault(); close(); }}>
+  return <dialog {...dialogProps} className="modal age-pay" aria-labelledby={title} aria-describedby={description} data-testid="age-pay" data-era={card.era}>
     <button type="button" className="btn quiet agp-close" onClick={close} aria-label="Close" title="Close (Esc)">×</button>
     <PayPlate key={card.era} view={view} card={card} titleId={title} descriptionId={description} onConfirm={confirm} onClose={close} primaryRef={primary} />
   </dialog>;

@@ -5,7 +5,7 @@
 // ordered (and the map marks it), and the order stays pending, undoable, until the turn ends.
 // Rules live in the core (`rules::actions`); every number here comes from the view, and the
 // wording of the goal from `FACTION_GOAL`.
-import { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { FACTION_GOAL, FACTION_INFO, RULES, SWARM_GOAL, factionGoalRule, factionGoalTerms, factionGoalVp, itemName } from '../data';
 import { empireIfMet, empireOfPlayer, unmetPlayer } from '../empires';
 import { empireHolds } from '../resources';
@@ -26,6 +26,7 @@ import { RingMedallion } from './ringMedallion';
 import { closeTips, Tip } from './Tip';
 import { VpSeal } from './vpParts';
 import { useCoarsePointer } from './useCoarsePointer';
+import { useModalDialog } from './useModalDialog';
 import './EndTurnConfirmation.css';
 import './goalActions.css';
 
@@ -215,7 +216,6 @@ export function GoalActionDialog() {
   const unitId = useGame((s) => s.goalDialogUnit);
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
   const set = useGame((s) => s.set);
-  const dialog = useRef<HTMLDialogElement>(null);
   const first = useRef<HTMLButtonElement>(null);
   const chip = useId(), title = useId(), description = useId();
   const touch = useCoarsePointer();
@@ -224,19 +224,13 @@ export function GoalActionDialog() {
   const entry = view && kind === 'RetireVeteran' && unitId !== null ? retireEntry(view, unitId) : undefined;
   const available = !!view && !!kind && goalDialogAvailable(view, kind, unitId);
   const up = !!kind && available;
-  useLayoutEffect(() => {
-    const el = dialog.current;
-    if (!up || !el) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    closeTips();
-    el.showModal();
-    first.current?.focus({ preventScroll: true });
-    // showModal() scrolls its own first focus into view: on a phone that opens a tall confirm at its buttons, below the question.
-    el.scrollTop = 0;
-    return () => { el.close(); if (opener?.isConnected) opener.focus({ preventScroll: true }); };
-  }, [up, kind, unitId]);
-  if (!up || !view || !me || !kind) return null;
   const close = () => set({ goalDialog: null, goalDialogUnit: null });
+  const { dialogProps } = useModalDialog({
+    open: up, onClose: close, reopenKey: `${kind ?? ''}:${unitId ?? ''}`, initialFocus: first, restoreFocus: true,
+    // showModal() scrolls its own first focus into view: on a phone that opens a tall confirm at its buttons, below the question.
+    onOpen: (el) => { el.scrollTop = 0; },
+  });
+  if (!up || !view || !me || !kind) return null;
   const goal = kind === 'Swarm' ? SWARM_GOAL : FACTION_GOAL[me.faction];
   const vp = factionGoalVp(me.faction);
   const swarm = view.actions?.swarm, broadcast = view.actions?.broadcast, wild = view.actions?.wild, sakoku = view.actions?.sakoku, tomb = view.actions?.tomb, se = view.actions?.scorched_earth;
@@ -266,8 +260,7 @@ export function GoalActionDialog() {
   const receivers = (broadcast?.receivers ?? []).map((id) => ({ id, p: view.players.find((p) => p.id === id)! })).filter((r) => r.p);
   const heading = goalDialogHeading(view, kind);
   const buttonLabel = goalDialogButton(view, me.faction, kind);
-  return <dialog ref={dialog} className="modal end-turn-confirmation war-prompt goal-dialog" aria-labelledby={title} aria-describedby={description} data-goal-dialog={kind}
-    onCancel={(e) => { e.preventDefault(); close(); }}
+  return <dialog {...dialogProps} className="modal end-turn-confirmation war-prompt goal-dialog" aria-labelledby={title} aria-describedby={description} data-goal-dialog={kind}
     onKeyDown={(e) => { if (e.key.toLowerCase() === 'c' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) { e.preventDefault(); close(); } }}>
     <div className="war-prompt-grid">
       <div className="war-prompt-hero" aria-hidden="true">
