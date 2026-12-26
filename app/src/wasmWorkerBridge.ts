@@ -30,6 +30,10 @@ export interface WorkerEndTurnResponse {
   viewsJson: string[];
   /** Same seat order as viewsJson. Null means unavailable, distinct from an empty shot list. */
   cityFireJson?: (string | null)[];
+  /** Precomputed compact seated post-game reports in the same order as viewsJson (when finished). */
+  gameReportsJson?: (string | null)[];
+  /** Precomputed compact neutral post-game report (when finished). */
+  neutralGameReportJson?: string | null;
   archiveJson?: string | null;
   publicArchiveJson?: string | null;
 }

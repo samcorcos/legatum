@@ -30,6 +30,7 @@ mod civilians;
 mod composition;
 mod cover_fallen;
 mod decisive_buy;
+mod defend_op;
 mod economic_automation;
 mod exploration;
 mod funding;

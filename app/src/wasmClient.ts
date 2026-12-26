@@ -11,7 +11,13 @@
 import { engineWork, type TurnFrameTime } from './frameTelemetry';
 import { perfNow, recordWasmLoadMs, recordWasmResource } from './perfTelemetry';
 import type { EndTurnAsyncOptions, EndTurnAsyncResult, GameClient } from './client';
-import { registerLiveView, type LiveViewEngine } from './settlement';
+import {
+  registerLiveObserverView,
+  registerLiveView,
+  registerPrecomputedReport,
+  type LiveReportEngine,
+  type LiveViewEngine,
+} from './settlement';
 import { nativeEngineAvailable, nativeEngineModule } from './platform/nativeEngine';
 import type { TrainingEngine, TrainingFinish, TrainingProgress } from './training';
 import type { SettlementScore, SettlementSite, SiteBlocker } from './types';
@@ -49,6 +55,7 @@ interface WasmGame {
   forecast(p: number, unit: number, q: number, r: number, mode: AttackMode, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
   assault(p: number, unit: number, q: number, r: number, mode: AttackMode, alongsideJson: string, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
   combined_forecast?(p: number, q: number, r: number, attacksJson: string, departingJson?: string, pendingPromotionsJson?: string, pendingWarsJson?: string): string | null | undefined;
+  player_game_report?(player: number, neutral: boolean, compact: boolean): string;
   player_settlement_sites?(player: number, unit: number, reserved: string): string;
   player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string): string;
   player_site_blocker?(player: number, q: number, r: number): string;
@@ -80,6 +87,7 @@ interface WasmGameClass {
   new (setupJson: string): WasmGame;
   standard_setup(seed: string, f1: string, f2: string, n1: string, n2: string): string;
   load(json: string): WasmGame;
+  client_call?(view: string, request: string): string;
   settlement_sites(view: string, unit: number, reserved: string): string;
   settlement_site(view: string, unit: number, q: number, r: number, reserved: string): string;
   site_blocker(view: string, q: number, r: number): string;
@@ -109,6 +117,13 @@ let packagePromise: Promise<WasmModule> | null = null;
 let loadedModule: WasmModule | null = null;
 /** Cheap synchronous previews may use the module after the game client has loaded it. */
 export function loadedWasmModule(): WasmModule | null { return loadedModule; }
+/** Call shared Rust client logic (`crates/client`) via the loaded WASM or native engine. */
+export function clientCall<T>(view: object, request: object): T | null {
+  const call = loadedModule?.Game.client_call
+    ?? (globalThis as { __legatumClientCall?: (view: string, request: string) => string }).__legatumClientCall;
+  if (!call) return null;
+  return JSON.parse(call(JSON.stringify(view), JSON.stringify(request))) as T;
+}
 /**
  * The game engine: native code in the iPhone app (platform/nativeEngine.ts, so the game runs with Lockdown Mode on),
  * the WebAssembly package everywhere else.
@@ -264,6 +279,12 @@ export class WasmClient implements GameClient, TrainingEngine {
     return this.saveCache.kind;
   }
 
+  /** True while main-thread `this.g` would synchronously run `Game.load(pendingSave)`. */
+  private get isMainDeferred(): boolean {
+    return this.syncState.phase === 'main-deferred' ||
+      (this.syncState.phase === 'worker-syncing' && this.syncState.pendingSave !== null);
+  }
+
   private get currentGame(): WasmGame | null {
     switch (this.syncState.phase) {
       case 'uninitialized':
@@ -384,6 +405,10 @@ export class WasmClient implements GameClient, TrainingEngine {
   private createLiveViewEngine(view: PlayerView, fireJson?: string | null): LiveViewEngine {
     const proto = this.currentGame ?? (this.Game.prototype as Partial<WasmGame> | undefined);
     const engine: LiveViewEngine = {};
+    if (typeof proto?.player_game_report === 'function') {
+      engine.player_game_report = (player, neutral, compact) =>
+        this.g.player_game_report!(player, neutral, compact);
+    }
     if (typeof proto?.player_settlement_sites === 'function') {
       engine.player_settlement_sites = (player, unit, reserved) =>
         this.g.player_settlement_sites!(player, unit, reserved);
@@ -531,7 +556,10 @@ export class WasmClient implements GameClient, TrainingEngine {
   observerView(): PlayerView {
     const g = this.g;
     if (typeof g.observer_view === 'function') {
-      return JSON.parse(g.observer_view()) as PlayerView;
+      const gen = this.generation;
+      const v = JSON.parse(g.observer_view()) as PlayerView;
+      registerLiveObserverView(v, v.me, g, () => this.currentGame === g && this.generation === gen);
+      return v;
     }
     return this.view(0);
   }
@@ -539,7 +567,10 @@ export class WasmClient implements GameClient, TrainingEngine {
   observerViewFor(player: number): PlayerView {
     const g = this.g;
     if (typeof g.observer_view_for === 'function') {
-      return JSON.parse(g.observer_view_for(player)) as PlayerView;
+      const gen = this.generation;
+      const v = JSON.parse(g.observer_view_for(player)) as PlayerView;
+      registerLiveObserverView(v, v.me, g, () => this.currentGame === g && this.generation === gen);
+      return v;
     }
     return this.observerView();
   }
@@ -767,12 +798,44 @@ export class WasmClient implements GameClient, TrainingEngine {
     this.saveCache = { kind: 'saved', json: res.save };
     this.lastArchive = res.archiveJson ?? null;
     this.lastPublicArchive = res.publicArchiveJson ?? null;
+    const isCurrent = () => this.generation === nextGen;
+    const isReportReady = () => !this.isMainDeferred;
+    const bindPrecomputedReports = (v: PlayerView, seatedIndex: number, expectedPlayer: number) => {
+      const seated = expectedPlayer === v.me && Array.isArray(res.gameReportsJson)
+        ? res.gameReportsJson[seatedIndex]
+        : null;
+      if (typeof seated === 'string' && seated.length > 0 && seated !== 'null') {
+        registerPrecomputedReport(v, false, seated, isCurrent);
+      }
+      if (
+        typeof res.neutralGameReportJson === 'string' &&
+        res.neutralGameReportJson.length > 0 &&
+        res.neutralGameReportJson !== 'null'
+      ) {
+        registerPrecomputedReport(v, true, res.neutralGameReportJson, isCurrent);
+      }
+    };
     if (!options.observerView) {
       for (const [i, v] of views.entries()) {
         const fire = req.viewsFor[i] === v.me && Array.isArray(res.cityFireJson) ? res.cityFireJson[i] : null;
         const liveEngine = this.createLiveViewEngine(v, fire);
         this.liveViews.set(v, { generation: nextGen, player: v.me });
-        registerLiveView(v, v.me, liveEngine, () => this.generation === nextGen);
+        registerLiveView(v, v.me, liveEngine, isCurrent, isReportReady);
+        bindPrecomputedReports(v, i, req.viewsFor[i]);
+      }
+    } else {
+      const proto = this.currentGame ?? (this.Game.prototype as Partial<WasmGame> | undefined);
+      const reportEngine: LiveReportEngine | null = typeof proto?.player_game_report === 'function'
+        ? {
+            player_game_report: (player, neutral, compact) =>
+              this.g.player_game_report!(player, neutral, compact),
+          }
+        : null;
+      for (const [i, v] of views.entries()) {
+        if (reportEngine) {
+          registerLiveObserverView(v, v.me, reportEngine, isCurrent, isReportReady);
+        }
+        bindPrecomputedReports(v, i, 0);
       }
     }
     return {

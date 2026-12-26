@@ -378,6 +378,7 @@ pub(crate) fn air_orders_with_prizes(
     )
 }
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn air_orders_with_offense(
     view: &PlayerView,
@@ -389,6 +390,33 @@ pub(crate) fn air_orders_with_offense(
     prize_guard: bool,
     forward_rebase: bool,
     policy: FrontPolicy,
+) -> Vec<Order> {
+    air_orders_with_offense_and_floor(
+        view,
+        fighters_strike,
+        marginal_strikes,
+        ground_orders,
+        defense,
+        rebase,
+        prize_guard,
+        forward_rebase,
+        policy,
+        0,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn air_orders_with_offense_and_floor(
+    view: &PlayerView,
+    fighters_strike: bool,
+    marginal_strikes: bool,
+    ground_orders: &[Order],
+    defense: i32,
+    rebase: bool,
+    prize_guard: bool,
+    forward_rebase: bool,
+    policy: FrontPolicy,
+    gold_floor: i32,
 ) -> Vec<Order> {
     let front = (policy.rebase || policy.hold != 0 || policy.upgrade)
         .then(|| front::front(view, policy.by_era))
@@ -481,6 +509,7 @@ pub(crate) fn air_orders_with_offense(
             view,
             plane,
             gold_left,
+            if no_gold { 0 } else { gold_floor.max(0) },
             net_gold,
             spare.as_mut(),
             prefer_bomber,
@@ -810,10 +839,12 @@ fn age_card_gold(view: &PlayerView, era: u8) -> i32 {
 /// Gold this turn. This is the hangar counterpart of the ground planner's hold_or_upgrade.
 /// The new aircraft needs a spare of its resource only when it differs from the old one's (a
 /// Biplane and a Fighter both use Oil; a Stealth aircraft Silicon).
+#[allow(clippy::too_many_arguments)]
 fn hold_or_upgrade(
     view: &PlayerView,
     plane: &legatum_core::view::AircraftView,
     gold_left: i32,
+    gold_floor: i32,
     net_gold: i32,
     spare: Option<&mut BTreeMap<legatum_core::resources::Resource, i32>>,
     prefer_bomber: bool,
@@ -842,6 +873,7 @@ fn hold_or_upgrade(
     // `to_guard`: a Biplane cannot stop a Bomber and a Fighter can, so against known enemy
     // aircraft the upgrade is taken as soon as the Gold is there.
     if gold_left >= cost
+        && (gold_floor <= 0 || gold_left - cost >= gold_floor)
         && (to_guard
             || crate::funding::runway_of(gold_left - cost, net_gold)
                 .is_none_or(|r| r >= crate::funding::RUNWAY_FLOOR))

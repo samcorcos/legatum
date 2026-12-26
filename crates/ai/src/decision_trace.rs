@@ -326,7 +326,7 @@ fn reconcile_plan(
             let target_city = committed_campaign.map(|(id, _)| *id).or_else(|| {
                 committed_operation.and_then(|(kind, _)| match kind {
                     OperationKind::Strike { target, .. } => Some(*target),
-                    OperationKind::Pin { .. } => None,
+                    OperationKind::Defend { .. } | OperationKind::Pin { .. } => None,
                 })
             });
             let target_pos = target_city
