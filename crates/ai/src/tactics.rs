@@ -405,7 +405,12 @@ impl Planner<'_> {
         self.defensive_exchange(u, pos, false)
     }
 
-    fn defensive_exchange(&self, u: &UnitView, pos: Hex, counterfire_arrival: bool) -> bool {
+    pub(crate) fn defensive_exchange(
+        &self,
+        u: &UnitView,
+        pos: Hex,
+        counterfire_arrival: bool,
+    ) -> bool {
         if self.exposure_at(pos) == 0 {
             return true;
         }

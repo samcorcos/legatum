@@ -895,13 +895,21 @@ impl Planner<'_> {
             if op.running() {
                 return;
             }
-            if op
-                .log
-                .end_turn
-                .is_some_and(|t| v.turn < t.saturating_add(FRONT_COOLDOWN))
+            if matches!(op.kind, OperationKind::Strike { .. })
+                && op
+                    .log
+                    .end_turn
+                    .is_some_and(|t| v.turn < t.saturating_add(FRONT_COOLDOWN))
             {
                 return;
             }
+        }
+        if self
+            .campaigns
+            .last_strike_end_turn
+            .is_some_and(|t| v.turn < t.saturating_add(FRONT_COOLDOWN))
+        {
+            return;
         }
         let Some((against, target)) = self.second_front_target() else {
             return;

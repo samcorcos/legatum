@@ -106,6 +106,14 @@ pub struct CampaignMemory {
     /// log can be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operation: Option<crate::operation::Operation>,
+    /// Turn the last `OperationKind::Strike` ended, so second-front `Strike` cooldowns stay
+    /// isolated from `OperationKind::Defend` (absent in older saves).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_strike_end_turn: Option<u32>,
+    /// Per-city cooldown turn (`turn < until`) before an expired auto-`Defend` may restart
+    /// on the same city unless the city is forecast to fall within 2 turns.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub defend_cooldowns: std::collections::BTreeMap<CityId, u32>,
 }
 
 /// Observer-only version of the campaign's visible capture gate. It uses exactly the

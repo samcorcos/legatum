@@ -554,7 +554,11 @@ impl Planner<'_> {
     /// The city has no body and falls this resolution turn without one. Only a
     /// recruit that keeps it standing through the forecast qualifies for the
     /// cheapest-body exception.
-    fn purchase_rescue(&self, city: &CityView, available: i32) -> Option<(UnitKind, i32)> {
+    pub(crate) fn purchase_rescue(
+        &self,
+        city: &CityView,
+        available: i32,
+    ) -> Option<(UnitKind, i32)> {
         let before = self.defense_risk(city, None);
         if self
             .ctx
@@ -1252,6 +1256,9 @@ impl Planner<'_> {
             self.buy_ready_defenders();
             self.tag_buys("ready_defenders");
         }
+        // Committed `OperationKind::Defend`: set urgent Walls or fast defender production first.
+        self.pass("defend_production");
+        self.defend_city_production();
         // Gene `door_defense`: close each visible front's gap before optional refits.
         self.pass("door");
         self.plan_door_defense();
@@ -1379,13 +1386,16 @@ impl Planner<'_> {
         }
         for (ci, c) in cities {
             let d = c.detail.as_ref().expect("own city detail");
-            let abandon_wonder = d.producing.is_some_and(data::is_great_work_item)
+            let defend_city = self.defend_controls_production(c.id);
+            let abandon_wonder = !defend_city
+                && d.producing.is_some_and(data::is_great_work_item)
                 && !self.work_plan().is_some_and(|plan| {
                     plan.host == c.id && matches!(d.producing,
                         Some(ProductionItem::Building { building } | ProductionItem::Wonder { building, .. })
                         if building == plan.building)
                 });
-            let reconsider = self.decisions.modernization_value > 0
+            let reconsider = !defend_city
+                && self.decisions.modernization_value > 0
                 && matches!(d.producing, Some(ProductionItem::Unit { unit }) if composition::is_combat(unit))
                 && !self.door_cities.contains(&c.id);
             let mut city_tally = tally;
@@ -1393,7 +1403,8 @@ impl Planner<'_> {
                 city_tally.army -= 1;
                 city_tally.rangers -= i32::from(composition::is_ranged_line(unit));
             }
-            let egypt_stalled = self.faction == Faction::Egypt
+            let egypt_stalled = !defend_city
+                && self.faction == Faction::Egypt
                 && self.difficulty == AiDifficulty::Hard
                 && self.decisions.egypt_food_buildings > 0
                 && self.view().rule_experiments.egypt_construction()
@@ -1630,6 +1641,7 @@ impl Planner<'_> {
                 if busy
                     || d.resistance > 0
                     || self.ctx.threat[ci] > 0
+                    || self.defend_controls_production(c.id)
                     || has_order(&self.orders, c.id)
                     || !crate::air::city_has_hangar_space(v, c)
                 {
@@ -1667,6 +1679,7 @@ impl Planner<'_> {
             .enumerate()
             .filter(|(ci, c)| {
                 self.ctx.threat[*ci] <= 0
+                    && !self.defend_controls_production(c.id)
                     && c.detail.as_ref().is_some_and(|d| {
                         matches!(d.producing, Some(ProductionItem::Unit { unit })
                             if data::is_fighter(unit)
@@ -1897,6 +1910,7 @@ impl Planner<'_> {
                 if busy
                     || d.resistance > 0
                     || self.ctx.threat[ci] > 0
+                    || self.defend_controls_production(c.id)
                     || has_order(&self.orders, c.id)
                     || !crate::air::city_has_hangar_space(v, c)
                 {
@@ -2596,6 +2610,7 @@ impl Planner<'_> {
             if !filler
                 || !d.turns_to_complete.is_some_and(|t| t > 1)
                 || d.resistance > 0
+                || self.defend_controls_production(c.id)
                 || !d.options.iter().any(|o| o.item == settler)
                 || self.ctx.threat[ci] > self.local_defense(c)
                 || self.count_good_sites(1) == 0
@@ -6050,6 +6065,7 @@ impl Planner<'_> {
                             }))
                 });
             if d.resistance > 0
+                || self.defend_controls_production(c.id)
                 || self.orders.iter().any(|o| {
                     matches!(o,
                 Order::BuyItem { city, item } if *city == c.id && is_military_unit(*item))
@@ -6191,6 +6207,8 @@ impl Planner<'_> {
                 continue;
             }
             if let Some(opt) = best {
+                self.orders
+                    .retain(|o| !matches!(o, Order::SetProduction { city, .. } if *city == c.id));
                 self.orders.push(Order::SetProduction {
                     city: c.id,
                     item: opt.item,

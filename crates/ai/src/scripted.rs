@@ -897,7 +897,9 @@ impl ScriptedBrain {
         p.pass("age_cards");
         p.plan_age_cards();
         p.pass("execute_hold");
-        p.execute_hold();
+        if p.active_defend_operation().is_none() {
+            p.execute_hold();
+        }
         p.pass("cities");
         p.plan_city_purchase();
         p.operation_buys();
@@ -918,6 +920,8 @@ impl ScriptedBrain {
         p.tag_buys("after_cities");
         p.pass("dedupe_first_steps");
         p.dedupe_first_steps();
+        p.pass("defend_support");
+        p.defend_city_support_orders();
         p.supported_defence_orders();
         p.pass("guard_capital");
         p.guard_capital();
@@ -977,6 +981,8 @@ impl ScriptedBrain {
         p.spare_own_camp_guards();
         p.prepare_hard_defense();
         p.note_city_sightings();
+        p.review_operation();
+        p.start_defend_operation();
         p.start_second_front();
         p.review_operation();
         p.update_roster();
