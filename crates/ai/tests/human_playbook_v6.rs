@@ -20,7 +20,7 @@ fn scenario() -> GameState {
         30,
         24,
         Terrain::Grassland,
-        &[Faction::India, Faction::Switzerland],
+        &[Faction::India, Faction::Sparta],
     );
     found_cities(
         &mut s,
@@ -169,7 +169,7 @@ fn a_settler_reveals_a_site_when_every_known_tile_is_too_close_to_home() {
         30,
         24,
         Terrain::Grassland,
-        &[Faction::Switzerland, Faction::Byzantium],
+        &[Faction::Mongols, Faction::Sparta],
     );
     found_cities(&mut s, &[(ME, at(5, 8)), (ENEMY, at(25, 18))]);
     let settler = spawn_unit(&mut s, ME, UnitKind::Settler, at(6, 8));

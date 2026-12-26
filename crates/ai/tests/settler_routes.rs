@@ -2,8 +2,8 @@
 mod common;
 
 use common::{
-    ArchivedTurn, assert_valid, fail_all_sites_except, flat_game_with, found_cities, load_gz,
-    resolve_player, roundtrip, unit_orders, war_all,
+    ArchivedTurn, assert_valid, fail_all_sites_except, flat_game_with, found_cities, found_city_at,
+    load_gz, resolve_player, roundtrip, unit_orders, war_all,
 };
 use legatum_ai::{Brain, ScriptedBrain};
 use legatum_core::game::spawn_unit;
@@ -238,7 +238,7 @@ fn corridor() -> (GameState, UnitId) {
         24,
         16,
         map,
-        &[Faction::Switzerland, Faction::Byzantium],
+        &[Faction::Switzerland, Faction::Aztecs],
         |setup| setup.barbarians = false,
     );
     found_cities(
@@ -286,25 +286,22 @@ fn blocked_safe_detour_stops_without_losing_its_destination() {
         24,
         16,
         Map::new(24, 16, Terrain::Grassland),
-        &[Faction::Switzerland, Faction::Byzantium, Faction::India],
+        &[Faction::Switzerland, Faction::Aztecs, Faction::Switzerland],
         |setup| {
             setup.barbarians = false;
             setup.players[2].team = setup.players[0].team;
         },
     );
     war_all(&mut state);
-    // The ally keeps a city far away so the full resolver does not eliminate it.
     found_cities(
         &mut state,
-        &[
-            (ME, Hex::new(1, 6)),
-            (OTHER, Hex::new(17, 6)),
-            (ally, Hex::new(2, 14)),
-        ],
+        &[(ME, Hex::new(1, 6)), (OTHER, Hex::new(17, 6))],
     );
     let settler = spawn_unit(&mut state, ME, UnitKind::Settler, Hex::new(5, 6));
     let defender = spawn_unit(&mut state, OTHER, UnitKind::Spearman, Hex::new(8, 6));
     let blocker = spawn_unit(&mut state, ally, UnitKind::Settler, Hex::new(4, 8));
+    // The ally keeps a city far away so the full resolver does not eliminate it.
+    found_city_at(&mut state, ally, Hex::new(2, 14));
     state.turn = 20;
     state.units.get_mut(&settler).unwrap().goto = Some(GOAL);
     state.units.get_mut(&settler).unwrap().moves_left = 1;

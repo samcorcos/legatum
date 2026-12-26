@@ -275,7 +275,7 @@ pub fn resolve_clean(
 pub fn assert_roundtrip_orders(
     state: &GameState,
     player: PlayerId,
-    decide: impl Fn(&PlayerView) -> Vec<Order>,
+    mut decide: impl FnMut(&PlayerView) -> Vec<Order>,
 ) -> Vec<Order> {
     let orders = decide(&player_view(state, player));
     assert_valid(state, player, &orders);

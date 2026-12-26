@@ -43,11 +43,10 @@ fn scenario() -> GameState {
 
 fn decide(state: &mut GameState, difficulty: AiDifficulty) -> Vec<Order> {
     update_explored(state);
+    let mut brain =
+        ScriptedBrain::with_difficulty(state.player(ME).faction, state.setup.seed, ME, difficulty);
     // Recreating the brain or serializing a save cannot erase the tactical response.
-    assert_roundtrip_orders(state, ME, |view| {
-        ScriptedBrain::with_difficulty(view.faction_of(ME), state.setup.seed, ME, difficulty)
-            .orders(view)
-    })
+    assert_roundtrip_orders(state, ME, |view| brain.orders(view))
 }
 
 fn play(state: &GameState, ours: Vec<Order>, theirs: Vec<Order>) -> (GameState, Vec<Event>) {

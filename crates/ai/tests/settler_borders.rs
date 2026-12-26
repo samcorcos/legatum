@@ -20,7 +20,7 @@ fn scenario() -> (GameState, UnitId, Hex) {
         24,
         16,
         Terrain::Grassland,
-        &[Faction::Switzerland, Faction::Byzantium],
+        &[Faction::Switzerland, Faction::Germany],
     );
     found_cities(
         &mut state,

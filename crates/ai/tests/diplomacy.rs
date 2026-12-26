@@ -969,8 +969,8 @@ fn hard_answers_both_calls_from_one_ally() {
         Terrain::Grassland,
         &[
             Faction::India,
-            Faction::Sparta,
-            Faction::Athens,
+            Faction::Switzerland,
+            Faction::India,
             Faction::Byzantium,
         ],
     );
