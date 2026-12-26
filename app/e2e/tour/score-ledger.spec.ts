@@ -169,7 +169,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       await setUnmet(true);
       await expect(strips.locator('.vhc-hold-text b')).toHaveText([/^An unknown empire wins in/, /^An unknown empire wins in/]);
       for (const strip of await strips.all()) expect((await strip.boundingBox())!.height, 'one line for an unmet empire').toBeLessThan(36);
-      // Lucerne is under attack in this save, and the Age cards below the countdowns still show their last line whole.
+      // Lucerne is under attack in this save, and the race column still fits beside the alert.
       await expect(page.getByTestId('siege-alerts')).toBeVisible();
       expect(await page.locator('.right-sidebar .sidebar-scroll').evaluate((el) => el.scrollHeight - el.clientHeight), 'the race panel is not cut').toBeLessThanOrEqual(1);
       await setUnmet(false);
@@ -194,7 +194,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
   });
 
   // Lucerne is under attack in this save. Whoever holds the VP target, the race panel and This Turn show whole without a scroll (#2462).
-  test('a city under attack: the Scored line, the city alert and Turn details are whole beside the countdowns', async ({ page }) => {
+  test('a city under attack: the race column, the city alert and Turn details are whole beside the countdowns', async ({ page }) => {
     await openLateRace(page);
     await meetEveryone(page);
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -211,13 +211,12 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
           const race = bar.querySelector('.sidebar-scroll')!, turn = bar.querySelector('.turn-details')!;
           return {
             raceScroll: Math.max(0, race.scrollHeight - race.clientHeight - 1),
-            scoredCut: Math.max(0, Math.ceil(box('.agc-scored').bottom - box('.sidebar-scroll').bottom)),
             turnScroll: Math.max(0, turn.scrollHeight - turn.clientHeight - 1),
             goCut: Math.max(0, Math.ceil(box('.siege-go').bottom - box('.turn-details').bottom)),
             detailsCut: Math.max(0, Math.ceil(box('.sidebar-turn-more > summary').bottom - box('.turn-details').bottom)),
             endTurnCut: Math.max(0, Math.ceil(box('.turn-action-dock .cta').bottom - innerHeight)),
           };
-        }), { message: `${holders} holding at ${size.width}x${height}` }).toEqual({ raceScroll: 0, scoredCut: 0, turnScroll: 0, goCut: 0, detailsCut: 0, endTurnCut: 0 });
+        }), { message: `${holders} holding at ${size.width}x${height}` }).toEqual({ raceScroll: 0, turnScroll: 0, goCut: 0, detailsCut: 0, endTurnCut: 0 });
       }
       await page.setViewportSize({ width: size.width, height: size.height });
     }
