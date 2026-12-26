@@ -2,7 +2,7 @@
 // `Game.player_game_report` when backed by a live engine, else narrow `PostGameInput` via `Game.client_call`),
 // plus chart metadata and tiny presentation helpers (`seriesOf`, `drawnLength`, `eraAt`, `timelineByEra`).
 import { ERA_NAMES } from './data';
-import { liveEngineFor } from './settlement';
+import { liveReportEngineFor } from './settlement';
 import { playerInk } from './theme';
 import type { Chronicle, Faction, GameHistory, PlayerId, PlayerView, TeamId } from './types';
 import { clientCall } from './wasmClient';
@@ -142,7 +142,7 @@ export function hasPostGame(view: PlayerView | null | undefined): boolean {
 export function postGame(view: PlayerView, { neutral = false }: { neutral?: boolean } = {}): PostGame | null {
   if (!hasPostGame(view)) return null;
   const h = view.history!;
-  const live = liveEngineFor(view);
+  const live = liveReportEngineFor(view);
   let raw: RustGameReport | null;
   if (live?.engine.player_game_report) {
     raw = JSON.parse(live.engine.player_game_report(live.player, neutral, true)) as RustGameReport | null;

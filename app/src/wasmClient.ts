@@ -11,7 +11,7 @@
 import { engineWork, type TurnFrameTime } from './frameTelemetry';
 import { perfNow, recordWasmLoadMs, recordWasmResource } from './perfTelemetry';
 import type { EndTurnAsyncOptions, EndTurnAsyncResult, GameClient } from './client';
-import { registerLiveView, type LiveViewEngine } from './settlement';
+import { registerLiveObserverView, registerLiveView, type LiveReportEngine, type LiveViewEngine } from './settlement';
 import { nativeEngineAvailable, nativeEngineModule } from './platform/nativeEngine';
 import type { TrainingEngine, TrainingFinish, TrainingProgress } from './training';
 import type { SettlementScore, SettlementSite, SiteBlocker } from './types';
@@ -546,7 +546,7 @@ export class WasmClient implements GameClient, TrainingEngine {
     if (typeof g.observer_view === 'function') {
       const gen = this.generation;
       const v = JSON.parse(g.observer_view()) as PlayerView;
-      registerLiveView(v, v.me, g, () => this.currentGame === g && this.generation === gen);
+      registerLiveObserverView(v, v.me, g, () => this.currentGame === g && this.generation === gen);
       return v;
     }
     return this.view(0);
@@ -557,7 +557,7 @@ export class WasmClient implements GameClient, TrainingEngine {
     if (typeof g.observer_view_for === 'function') {
       const gen = this.generation;
       const v = JSON.parse(g.observer_view_for(player)) as PlayerView;
-      registerLiveView(v, v.me, g, () => this.currentGame === g && this.generation === gen);
+      registerLiveObserverView(v, v.me, g, () => this.currentGame === g && this.generation === gen);
       return v;
     }
     return this.observerView();
@@ -794,9 +794,15 @@ export class WasmClient implements GameClient, TrainingEngine {
         registerLiveView(v, v.me, liveEngine, () => this.generation === nextGen);
       }
     } else {
-      for (const v of views) {
-        const liveEngine = this.createLiveViewEngine(v, null);
-        registerLiveView(v, v.me, liveEngine, () => this.generation === nextGen);
+      const proto = this.currentGame ?? (this.Game.prototype as Partial<WasmGame> | undefined);
+      if (typeof proto?.player_game_report === 'function') {
+        const reportEngine: LiveReportEngine = {
+          player_game_report: (player, neutral, compact) =>
+            this.g.player_game_report!(player, neutral, compact),
+        };
+        for (const v of views) {
+          registerLiveObserverView(v, v.me, reportEngine, () => this.generation === nextGen);
+        }
       }
     }
     return {

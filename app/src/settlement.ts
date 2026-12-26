@@ -10,9 +10,13 @@ import type { Faction, Hex, Order, PlayerView, SettlementScore, SettlementSite, 
 
 export const terrainYields = (faction: Faction, terrain: Terrain): Yields => ({ ...terrainYieldsFor(faction, terrain) });
 
-/** Instance methods on a live `WasmGame` that reuse Rust's cached `PlayerView` (`forecast_view`). */
-export interface LiveViewEngine {
+/** Instance method on a live `WasmGame` that builds a post-game report directly from `GameState`. */
+export interface LiveReportEngine {
   player_game_report?(player: number, neutral: boolean, compact: boolean): string;
+}
+
+/** Instance methods on a live `WasmGame` that reuse Rust's cached `PlayerView` (`forecast_view`). */
+export interface LiveViewEngine extends LiveReportEngine {
   player_settlement_sites?(player: number, unit: number, reserved: string): string;
   player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string): string;
   player_site_blockers?(player: number): string;
@@ -24,6 +28,7 @@ interface LiveViewBinding {
   player: number;
   engine: LiveViewEngine;
   isCurrent: () => boolean;
+  observer?: boolean;
 }
 
 const liveViews = new WeakMap<PlayerView, LiveViewBinding>();
@@ -36,7 +41,28 @@ export function registerLiveView(view: PlayerView, player: number, engine: LiveV
   liveViews.set(view, { player, engine, isCurrent });
 }
 
+/**
+ * Associate an observer `PlayerView` with a report-only live engine handle. Kept out of `liveEngineFor` so
+ * player-scoped queries (settlement, reach, city fire) never treat an observer view as a seated player view.
+ */
+export function registerLiveObserverView(
+  view: PlayerView,
+  player: number,
+  engine: LiveReportEngine,
+  isCurrent: () => boolean,
+) {
+  liveViews.set(view, { player, engine, isCurrent, observer: true });
+}
+
 export function liveEngineFor(view: PlayerView): { player: number; engine: LiveViewEngine } | null {
+  const binding = liveViews.get(view);
+  return binding && !binding.observer && binding.isCurrent()
+    ? { player: binding.player, engine: binding.engine }
+    : null;
+}
+
+/** Live engine handle for `postGame()` on both seated player views and live observer views. */
+export function liveReportEngineFor(view: PlayerView): { player: number; engine: LiveReportEngine } | null {
   const binding = liveViews.get(view);
   return binding && binding.isCurrent() ? { player: binding.player, engine: binding.engine } : null;
 }

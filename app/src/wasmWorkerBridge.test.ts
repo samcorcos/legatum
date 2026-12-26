@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { liveEngineFor } from './settlement';
+import { liveEngineFor, liveReportEngineFor } from './settlement';
 import { WasmClient } from './wasmClient';
 import { createWorkerDispatcher, type WorkerWasmGame, type WorkerWasmModule } from './wasmWorker';
 import {
@@ -1329,6 +1329,42 @@ describe('worker city fire snapshot', () => {
     const { views } = await client.endTurnAsync({}, { observerView: true });
     expect(calls).toEqual([]);
     expect(liveEngineFor(views[0])).toBeNull();
+    client.dispose();
+  });
+
+  it('exposes report-only live engine for observer views without leaking into liveEngineFor', async () => {
+    const main = makeFakeGameClass();
+    const worker = makeFakeGameClass();
+    const report = vi.fn((p: number, neutral: boolean, compact: boolean) =>
+      JSON.stringify({ player: p, neutral, compact }));
+    Object.assign(main.FakeGame.prototype, {
+      player_city_fire_on_unit: vi.fn(() => '[]'),
+      player_game_report: report,
+    });
+    const bridge = new WasmWorkerBridge(() => makeMockWorker({ Game: worker.FakeGame as never }));
+    const client = new WasmClient(main.FakeGame as never, bridge);
+    client.load('{"turn":1}');
+
+    const syncObserver = client.observerView();
+    expect(liveEngineFor(syncObserver)).toBeNull();
+    expect(liveReportEngineFor(syncObserver)?.engine.player_game_report?.(0, true, true)).toBe(
+      JSON.stringify({ player: 0, neutral: true, compact: true }),
+    );
+
+    const { views } = await client.endTurnAsync({}, { observerView: true });
+    expect(liveEngineFor(views[0])).toBeNull();
+    // Main-thread reload stays deferred until the report query is actually invoked.
+    expect(main.counts.loads).toBe(1);
+    const reportHandle = liveReportEngineFor(views[0]);
+    expect(reportHandle).not.toBeNull();
+    expect(reportHandle!.engine.player_game_report!(reportHandle!.player, false, true)).toBe(
+      JSON.stringify({ player: 0, neutral: false, compact: true }),
+    );
+    expect(main.counts.loads).toBe(2);
+    expect(report).toHaveBeenCalledTimes(2);
+
+    await client.endTurnAsync({}, { observerView: true });
+    expect(liveReportEngineFor(views[0])).toBeNull();
     client.dispose();
   });
 
