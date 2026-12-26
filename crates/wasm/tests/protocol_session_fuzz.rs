@@ -2,10 +2,12 @@
 //! (excluding `client.rs`). Deterministic, seeded, and fast in both debug and release builds.
 
 use flate2::{Compression, write::GzEncoder};
+use legatum_ai::AiParams;
 use legatum_core::rng::Rng;
 use legatum_core::{
     Faction, GameSetup, Hex, PlayerId, Terrain, UnitKind,
     game::{blank_game, spawn_unit},
+    player_view,
     rules::cities::found_city,
     state::Map,
 };
@@ -15,7 +17,7 @@ use legatum_wasm::{
     host::net::{MAX_GUEST_MESSAGE, NetHost, PRE_JOIN_TIMEOUT_MS, SILENCE_TIMEOUT_MS},
     json as game_json, replay_tape_json, rusher,
     scenario::{self, EncodedMemory, EncodedState, ScenarioFile},
-    session::{BrainKind, OrderMap, Session},
+    session::{BrainKind, OrderMap, Session, make_brain, make_tuned_brain},
     standard_setup_json,
     tape::Tape,
     visible_events_json,
@@ -243,32 +245,6 @@ fn combat_projection_extreme_numeric_inputs_never_overflow_or_panic() {
         json!({"op": "splitCounterattackLoss", "defender": i32::MAX, "attacker": i32::MIN, "attacker_hp": i32::MIN, "attackers": i32::MAX}),
         json!({"op": "splitCounterattackLoss", "defender": 100, "attacker": 10, "attacker_hp": 10, "attackers": 0}),
         json!({"op": "splitCounterattackLoss", "defender": 100, "attacker": 10, "attacker_hp": 10, "attackers": i32::MIN}),
-        json!({
-            "op": "cityFireOutcome",
-            "faction": "Rome",
-            "kind": "Spearman",
-            "forecast": {
-                "attacker": 1,
-                "attacker_strength": {"total": i32::MAX, "parts": []},
-                "defender_strength": {"total": i32::MIN, "parts": []},
-                "attacker_hp": i32::MIN,
-                "defender_hp": i32::MAX,
-                "ranged": false,
-                "expected_damage_to_defender": 0,
-                "expected_damage_to_attacker": 0,
-                "win_chance": 0,
-                "loss_chance": 0,
-                "defender_is_city": true,
-                "city_hp_percent": i32::MAX,
-                "walls": {"hp": i32::MAX, "max_hp": 100, "percent": 0, "expected_damage": 0, "break_chance": 0},
-                "city_strike": {
-                    "city_strength": {"total": i32::MAX, "parts": []},
-                    "attacker_defense": {"total": i32::MIN, "parts": []},
-                    "expected_damage": 0,
-                    "kill_chance": 0
-                }
-            }
-        }),
     ];
 
     for query in &extreme_queries {
@@ -281,6 +257,92 @@ fn combat_projection_extreme_numeric_inputs_never_overflow_or_panic() {
                 "combat_projection triggered an internal panic (would abort WASM!) on {text}: {err}"
             );
         }
+    }
+
+    // Complete valid base payload for `cityFireOutcome`: control succeeds, zero-percent wall
+    // succeeds (core clamps divisor), and varying one field at a time hits each exact range check.
+    let base_city_fire = json!({
+        "op": "cityFireOutcome",
+        "faction": "Rome",
+        "kind": "Spearman",
+        "forecast": {
+            "attacker_strength": {"total": 30, "parts": []},
+            "defender_strength": {"total": 20, "parts": []},
+            "win_chance": 0,
+            "loss_chance": 0,
+            "expected_damage_to_attacker": 10,
+            "expected_damage_to_defender": 20,
+            "attacker_hp": 100,
+            "defender_hp": 100,
+            "ranged": false,
+            "city_hp_percent": 100,
+            "walls": {
+                "tier": 1,
+                "covered": 0,
+                "percent": 50,
+                "hp": 100,
+                "max_hp": 100,
+                "expected_damage": 10,
+                "break_chance": 0
+            },
+            "city_strike": {
+                "city": 1,
+                "city_strength": {"total": 25, "parts": []},
+                "attacker_defense": {"total": 20, "parts": []},
+                "damage": 15
+            }
+        }
+    });
+    assert!(
+        Game::combat_projection(&base_city_fire.to_string()).is_ok(),
+        "valid base cityFireOutcome must succeed"
+    );
+    let mut zero_wall_pct = base_city_fire.clone();
+    zero_wall_pct["forecast"]["walls"]["percent"] = json!(0);
+    assert!(
+        Game::combat_projection(&zero_wall_pct.to_string()).is_ok(),
+        "well-formed zero-percent wall must succeed"
+    );
+
+    type CityFireMutator = fn(&mut Value);
+    let city_fire_extremes: [(&str, CityFireMutator); 9] = [
+        ("attacker_hp", |v| {
+            v["forecast"]["attacker_hp"] = json!(i32::MIN);
+        }),
+        ("defender_hp", |v| {
+            v["forecast"]["defender_hp"] = json!(i32::MAX);
+        }),
+        ("attacker_strength", |v| {
+            v["forecast"]["attacker_strength"]["total"] = json!(i32::MAX);
+        }),
+        ("defender_strength", |v| {
+            v["forecast"]["defender_strength"]["total"] = json!(i32::MIN);
+        }),
+        ("city_hp_percent", |v| {
+            v["forecast"]["city_hp_percent"] = json!(i32::MAX);
+        }),
+        ("walls.hp", |v| {
+            v["forecast"]["walls"]["hp"] = json!(i32::MAX);
+        }),
+        ("walls.percent", |v| {
+            v["forecast"]["walls"]["percent"] = json!(i32::MAX);
+        }),
+        ("city_strength", |v| {
+            v["forecast"]["city_strike"]["city_strength"]["total"] = json!(i32::MAX);
+        }),
+        ("attacker_defense", |v| {
+            v["forecast"]["city_strike"]["attacker_defense"]["total"] = json!(i32::MIN);
+        }),
+    ];
+    for (field, mutate) in city_fire_extremes {
+        let mut q = base_city_fire.clone();
+        mutate(&mut q);
+        let err = Game::combat_projection(&q.to_string())
+            .expect_err(&format!("cityFireOutcome accepted extreme {field}"));
+        assert!(
+            !err.starts_with("internal error:") && err.contains(&format!("{field} out of range")),
+            "expected specific range error for {field}, got: {err}"
+        );
     }
 
     // Valid combat projections continue to return Ok, including the app's `i32::MAX` sentinel
@@ -437,6 +499,82 @@ fn hostile_player_view_json_rejected_cleanly_by_all_stateless_entrypoints() {
 }
 
 #[test]
+fn known_threats_and_units_can_reach_bound_hostile_unit_movement_and_range() {
+    let mut setup = GameSetup::all_ai(106);
+    setup.players.truncate(2);
+    setup.width = 24;
+    setup.height = 18;
+    let mut state = blank_game(
+        &setup,
+        Map::new(setup.width, setup.height, Terrain::Grassland),
+    );
+    state.diplomacy = None;
+    let my_pos = Hex::from_offset(5, 5);
+    let enemy_pos = Hex::from_offset(6, 5);
+    spawn_unit(&mut state, PlayerId(0), UnitKind::Spearman, my_pos);
+    let enemy_id = spawn_unit(&mut state, PlayerId(1), UnitKind::Spearman, enemy_pos);
+    legatum_core::visibility::update_explored(&mut state);
+
+    let view = player_view(&state, PlayerId(0));
+    let valid_view_val: Value = serde_json::to_value(&view).unwrap();
+    let valid_view_json = valid_view_val.to_string();
+    let enemy_idx = valid_view_val["units"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|u| u["id"] == json!(enemy_id.0))
+        .expect("visible hostile military unit present in view");
+    let enemy_ids_json = format!("[{}]", enemy_id.0);
+
+    // Valid control passes both `known_threats` and `units_can_reach` and sees the threat.
+    let threats: Vec<u32> =
+        serde_json::from_str(&Game::known_threats(&valid_view_json).unwrap()).unwrap();
+    assert!(
+        threats.iter().any(|&t| t > 0),
+        "valid hostile unit must produce non-zero threat"
+    );
+    let reach: Vec<u32> = serde_json::from_str(
+        &Game::units_can_reach(&valid_view_json, &enemy_ids_json, my_pos.q, my_pos.r).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(reach, vec![enemy_id.0]);
+
+    // Extreme movement/range fields must return clean out-of-range errors, never internal panics.
+    type UnitMutator = fn(&mut Value);
+    let cases: [(&str, UnitMutator); 7] = [
+        ("unit.max_moves", |u| u["max_moves"] = json!(i32::MAX)),
+        ("unit.max_moves", |u| u["max_moves"] = json!(-1)),
+        ("unit.moves_left", |u| u["moves_left"] = json!(i32::MAX)),
+        ("unit.moves_left", |u| u["moves_left"] = json!(-1)),
+        ("unit.range", |u| {
+            u["ranged"] = json!(20);
+            u["range"] = json!(i32::MAX);
+        }),
+        ("unit.range", |u| u["range"] = json!(-1)),
+        ("unit.hp", |u| u["hp"] = json!(i32::MAX)),
+    ];
+    for (field, mutate) in cases {
+        let mut bad = valid_view_val.clone();
+        mutate(&mut bad["units"][enemy_idx]);
+        let bad_json = bad.to_string();
+        for (op, res) in [
+            ("known_threats", Game::known_threats(&bad_json)),
+            (
+                "units_can_reach",
+                Game::units_can_reach(&bad_json, &enemy_ids_json, my_pos.q, my_pos.r),
+            ),
+        ] {
+            let err = res.expect_err(&format!("{op} accepted extreme {field}"));
+            assert!(
+                !err.starts_with("internal error:")
+                    && err.contains(&format!("{field} out of range")),
+                "{op} failed with unexpected error for {field}: {err}"
+            );
+        }
+    }
+}
+
+#[test]
 fn scenario_gzip_bomb_and_invalid_rusher_ids_never_oom_or_panic() {
     // 65 MiB of zeros compresses to ~65 KiB gzip — must hit the 64 MiB decompressed cap cleanly.
     let bomb = gzip_base64(&vec![0u8; game_json::MAX_SAVE_BYTES + 1024]);
@@ -560,9 +698,15 @@ fn recording_overflows_ungeneratable_setups_and_huge_population_never_panic() {
     let snap = snapshot(1, &state);
     assert_eq!(snap.players[0].population, i32::MAX);
 
-    // 4. Session::stand_in_orders with invalid player ID must return empty, never panic.
+    // 4. Session::stand_in_orders, make_brain, and make_tuned_brain with unknown or barbarian
+    // player IDs must never panic.
     assert!(session.stand_in_orders(PlayerId(99)).is_empty());
     assert!(session.stand_in_orders(PlayerId::BARBARIAN).is_empty());
+    let params = AiParams::default();
+    for bad_player in [PlayerId(99), PlayerId::BARBARIAN] {
+        let _ = make_brain(BrainKind::Scripted, &session.state, bad_player);
+        let _ = make_tuned_brain(&session.state, bad_player, &params);
+    }
 
     // 5. Stand-in recording with invalid turns is safely ignored.
     let mut rec2 = session.history.clone().unwrap();
@@ -634,6 +778,21 @@ fn net_host_non_finite_and_backwards_clocks_cannot_bypass_timeouts_or_break_time
     assert!(
         out.iter().any(|o| o.conn == g2 && o.close),
         "non-finite/backwards timestamps must not disable silence timeout"
+    );
+
+    // Unknown connection ID with a huge finite timestamp (1e15 - 1) must NOT pin the shared
+    // clock above subsequent normal ticks and disable a newly connected guest's pre-join deadline.
+    let mut fresh = NetHost::new(None).unwrap();
+    fresh.new_game(&small_setup_json(202)).unwrap();
+    let _ = fresh.drain(0.0);
+    fresh.receive(999_999, r#"{"type":"ping"}"#, 1e15 - 1.0);
+    let guest = fresh.connect(false, 1_000.0).unwrap();
+    let _ = fresh.drain(1_000.0);
+    fresh.tick(1_000.0 + PRE_JOIN_TIMEOUT_MS + 1.0);
+    let out = fresh.drain(1_000.0 + PRE_JOIN_TIMEOUT_MS + 1.0);
+    assert!(
+        out.iter().any(|o| o.conn == guest && o.close),
+        "unknown-connection timestamp near MAX_CLOCK_MS must not pin the clock"
     );
 }
 

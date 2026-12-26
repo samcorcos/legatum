@@ -96,9 +96,9 @@ impl NetHost {
         if !local && self.links.values().filter(|l| !l.local).count() >= MAX_GUESTS {
             return Err("The game is full".into());
         }
-        let now = self.clock(now);
         let (sender, receiver) = outbox::channel();
         let id = guarded(|| self.host.connect(sender, local))?;
+        let now = self.clock(now);
         self.links.insert(
             id,
             Link {
@@ -114,11 +114,13 @@ impl NetHost {
 
     /// One text message from a connection. A bad message is answered with an `error`.
     pub fn receive(&mut self, conn: ConnectionId, text: &str, now: f64) {
-        let now = self.clock(now);
-        let Some(link) = self.links.get_mut(&conn) else {
+        if !self.links.contains_key(&conn) {
             return;
-        };
-        link.last_seen = now;
+        }
+        let now = self.clock(now);
+        if let Some(link) = self.links.get_mut(&conn) {
+            link.last_seen = now;
+        }
         self.host.set_clock(now);
         self.host.tick_turn_timer(now);
         let result = if text.len() > MAX_GUEST_MESSAGE {

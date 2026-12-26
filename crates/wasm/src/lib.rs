@@ -476,6 +476,23 @@ fn parse_view(view_json: &str) -> Result<PlayerView, String> {
     {
         return Err("view references unknown player".into());
     }
+    for u in &view.units {
+        check_i32_range("unit.max_moves", u.max_moves, 0, 100)?;
+        check_i32_range("unit.moves_left", u.moves_left, 0, 100)?;
+        check_i32_range("unit.range", u.range, 0, 128)?;
+        check_i32_range("unit.hp", u.hp, 0, 10_000)?;
+        check_i32_range("unit.fortify", u.fortify, 0, 100)?;
+        check_i32_range("unit.strength", u.strength, 0, 100_000)?;
+        check_i32_range("unit.ranged", u.ranged, 0, 100_000)?;
+    }
+    for c in &view.cities {
+        check_i32_range("city.population", c.population, 0, 100_000)?;
+        check_i32_range("city.hp", c.hp, 0, 100_000)?;
+        check_i32_range("city.max_hp", c.max_hp, 0, 100_000)?;
+        check_i32_range("city.strength", c.strength, 0, 100_000)?;
+        check_i32_range("city.walls_hp", c.walls_hp, 0, 100_000)?;
+        check_i32_range("city.walls_max_hp", c.walls_max_hp, 0, 100_000)?;
+    }
     Ok(view)
 }
 

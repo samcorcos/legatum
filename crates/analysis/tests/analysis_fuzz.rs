@@ -109,8 +109,9 @@ fn invalid_and_ungeneratable_setups_return_err_instead_of_panicking() {
 }
 
 #[test]
-fn huge_stats_population_overflow_aggregate_overflow_and_narrative_edge_cases() {
-    // 1. Huge city populations summing past i32::MAX must saturate in Detector::observe.
+fn high_stats_aggregate_overflow_and_narrative_edge_cases() {
+    // 1. Multi-city high populations round-trip cleanly through analyze_recording.
+    // (Direct `i32::MAX - 10` saturating overflow is covered in `detector::tests`.)
     let mut setup = small_setup(7006, false);
     setup.players[0].faction = Faction::Switzerland;
     let mut state = blank_game(
@@ -181,31 +182,26 @@ fn huge_stats_population_overflow_aggregate_overflow_and_narrative_edge_cases() 
 }
 
 #[test]
-fn detector_handles_extreme_population_sum_via_analyze_tape_without_overflow() {
-    // Craft a state with two cities of i32::MAX - 1 population and verify no debug panic.
-    let setup = small_setup(7007, false);
-    let mut state = blank_game(
-        &setup,
-        Map::new(setup.width, setup.height, Terrain::Grassland),
-    );
-    for (owner, col, row) in [
-        (PlayerId(0), 3, 3),
-        (PlayerId(0), 12, 3),
-        (PlayerId(1), 16, 10),
-    ] {
-        let settler = spawn_unit(
-            &mut state,
-            owner,
-            UnitKind::Settler,
-            Hex::from_offset(col, row),
-        );
-        let cid = found_city(&mut state, settler, &mut vec![]).unwrap();
-        if owner == PlayerId(0) {
-            state.cities.get_mut(&cid).unwrap().population = i32::MAX - 10;
-        }
+fn analyze_tape_replays_valid_tape_and_rejects_divergent_hashes() {
+    let mut session = Session::new(&small_setup(7007, false), |_| BrainKind::Scripted);
+    for _ in 0..2 {
+        let orders = session.ai_orders();
+        session.step(&orders);
     }
-    // Check that Behavior::ALL & Counts::percent cover zero and non-zero denominators.
+    let valid_tape = session.history.unwrap().tape;
+    let report = analyze_tape(&valid_tape, "valid-tape", Config::default()).unwrap();
+    assert_eq!(report.turns.len(), 2);
     assert_eq!(Behavior::ALL.len(), 10);
-    let snap = legatum_wasm::history::snapshot(1, &state);
-    assert_eq!(snap.players[0].population, i32::MAX);
+
+    // Divergent initial hash fails cleanly.
+    let mut bad_init = valid_tape.clone();
+    bad_init.initial_hash ^= 1;
+    let err = analyze_tape(&bad_init, "bad-init", Config::default()).unwrap_err();
+    assert!(err.contains("divergent"), "unexpected error: {err}");
+
+    // Divergent turn hash fails cleanly.
+    let mut bad_turn = valid_tape;
+    bad_turn.turns[0].hash = "0".into();
+    let err = analyze_tape(&bad_turn, "bad-turn", Config::default()).unwrap_err();
+    assert!(err.contains("divergent"), "unexpected error: {err}");
 }

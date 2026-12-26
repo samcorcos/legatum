@@ -295,3 +295,42 @@ fn dangling_symlink_into_legatum_checkout_and_huge_index_line_are_rejected() {
     assert!(archive2.write(&rec_b).is_err());
     assert_eq!(read(&path_a).unwrap(), rec_a);
 }
+
+#[test]
+fn oversized_metadata_write_is_rejected_before_committing_and_store_stays_usable() {
+    let root = tempfile::tempdir().unwrap();
+    let store = root.path().join("archive-store-oversized");
+    let archive = Archive::open(store.clone()).unwrap();
+
+    // Create a recording with a 1 MiB seat name, stop it as abandoned so finished_at is set,
+    // and verify the writer rejects it before creating the archive file or appending to index.jsonl.
+    let mut setup = GameSetup::all_ai(9007);
+    setup.players.truncate(2);
+    setup.width = 24;
+    setup.height = 18;
+    setup.players[0].name = "A".repeat(1024 * 1024);
+    let state = legatum_core::new_game(&setup);
+    let mut oversized = Recording::new(&state);
+    oversized.stop("abandoned");
+    oversized
+        .validate()
+        .expect("oversized seat recording validates");
+
+    let rel = Archive::relative_path(&oversized).unwrap();
+    let err = archive
+        .write(&oversized)
+        .expect_err("writer must reject metadata whose serialized index line exceeds 1 MiB");
+    assert!(err.contains("1 MiB"), "unexpected error: {err}");
+    assert!(
+        !store.join(&rel).exists(),
+        "rejected oversized archive must not be committed to disk"
+    );
+
+    // Reopen the store from scratch and confirm an ordinary second game writes and reads cleanly.
+    let reopened = Archive::open(store).unwrap();
+    let (normal, _) = finished_recording(9008, 1);
+    let written = reopened
+        .write(&normal)
+        .expect("reopened store must remain usable after rejected oversized write");
+    assert_eq!(read(&written).unwrap(), normal);
+}

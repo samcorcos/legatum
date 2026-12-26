@@ -689,3 +689,55 @@ fn key_events(events: &[Event]) -> String {
             .join(", ")
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use legatum_core::{
+        GameSetup, Terrain,
+        game::{blank_game, spawn_unit},
+        rules::cities::found_city,
+        state::Map,
+    };
+
+    #[test]
+    fn detector_observe_saturates_extreme_city_population_sum_without_overflow() {
+        let mut setup = GameSetup::all_ai(7101);
+        setup.players.truncate(2);
+        setup.width = 20;
+        setup.height = 14;
+        let mut before = blank_game(
+            &setup,
+            Map::new(setup.width, setup.height, Terrain::Grassland),
+        );
+        let mut p0_cities = Vec::new();
+        for (owner, col, row) in [
+            (PlayerId(0), 3, 3),
+            (PlayerId(0), 12, 3),
+            (PlayerId(1), 16, 10),
+        ] {
+            let settler = spawn_unit(
+                &mut before,
+                owner,
+                UnitKind::Settler,
+                Hex::from_offset(col, row),
+            );
+            let cid = found_city(&mut before, settler, &mut vec![]).unwrap();
+            if owner == PlayerId(0) {
+                p0_cities.push(cid);
+            }
+        }
+        legatum_core::visibility::update_explored(&mut before);
+
+        let mut after = before.clone();
+        for cid in p0_cities {
+            after.cities.get_mut(&cid).unwrap().population = i32::MAX - 10;
+        }
+
+        let mut detector = Detector::new("extreme-pop", &before, Config::default());
+        detector.observe(&before, &OrderMap::new(), &after, &[]);
+        let report = detector.finish(&after);
+        assert_eq!(report.turns.len(), 1);
+        assert_eq!(report.turns[0].players[0].population, i32::MAX);
+    }
+}

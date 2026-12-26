@@ -264,6 +264,16 @@ impl Archive {
     /// Retrying after file rename or index append is safe; final files are immutable.
     pub fn write(&self, recording: &Recording) -> Result<PathBuf, String> {
         let bytes = encode(recording)?;
+        let index_line = if recording.metadata.finished_at.is_some() {
+            let mut line = serde_json::to_vec(&recording.metadata).map_err(|e| e.to_string())?;
+            line.push(b'\n');
+            if line.len() as u64 > MAX_INDEX_LINE_BYTES {
+                return Err("archive metadata exceeds 1 MiB index line limit".into());
+            }
+            Some(line)
+        } else {
+            None
+        };
         let mut index = self.index.lock().map_err(|_| "archive lock poisoned")?;
         let lock_path = self.safe_path(Path::new("archive.lock"))?;
         let lock = OpenOptions::new()
@@ -309,11 +319,8 @@ impl Archive {
             return Ok(path);
         }
         atomic_write(&path, &bytes).map_err(|e| e.to_string())?;
-        if recording.metadata.finished_at.is_some() {
+        if let Some(line) = index_line {
             if !index.ids.contains(&recording.metadata.game_id) {
-                let mut line =
-                    serde_json::to_vec(&recording.metadata).map_err(|e| e.to_string())?;
-                line.push(b'\n');
                 file.seek(SeekFrom::End(0)).map_err(|e| e.to_string())?;
                 file.write_all(&line).map_err(|e| e.to_string())?;
                 file.sync_all().map_err(|e| e.to_string())?;
