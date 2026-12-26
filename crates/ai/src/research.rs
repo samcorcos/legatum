@@ -658,8 +658,10 @@ impl Planner<'_> {
         let human_early_prior = if self.difficulty == legatum_core::AiDifficulty::Hard
             && self.view().research.known.len() < 6
             && self.view().turn <= 55
+            && self.view().research.known.contains(&TechId::Irrigation)
+            && self.view().research.known.contains(&TechId::BronzeWorking)
         {
-            crate::human_prior::early_tech_bonus(self.faction, tech)
+            crate::human_prior::currency_followup_bonus(self.faction, tech)
         } else {
             0
         };

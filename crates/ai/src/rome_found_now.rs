@@ -86,7 +86,12 @@ impl Planner<'_> {
                 })
                 .count();
             let about_to_fall = !city.walls && city.hp <= 60 && u.pos.distance(city.pos) <= 2;
-            if (own_cities >= 3 && (own_cities >= 6 || free_melee < 5))
+            let melee_threshold = if own_cities < 5 && u.hp == data::UNIT_HP {
+                4
+            } else {
+                5
+            };
+            if (own_cities >= 3 && (own_cities >= 6 || free_melee < melee_threshold))
                 && (u.pos.distance(city.pos) <= 3 || (self.rome_finish() && !city.walls))
                 || about_to_fall
             {
@@ -314,7 +319,11 @@ impl Planner<'_> {
             // when founding city 2 at peace, 2-3 soldiers at 2+ cities, and up to 4 when a city
             // is actively threatened during war).
             let min_army = if at_war_any {
-                planned_cities.clamp(2, 3)
+                if !any_city_threatened && planned_cities < 5 {
+                    2
+                } else {
+                    planned_cities.clamp(2, 3)
+                }
             } else if !any_city_threatened && planned_cities < 6 {
                 1
             } else {

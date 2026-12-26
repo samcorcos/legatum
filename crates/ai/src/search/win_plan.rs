@@ -466,8 +466,12 @@ fn tech_intrinsic_value(
 ) -> i64 {
     let mut val = 40i64; // Base era-step floor.
     let faction = view.faction_of(view.me);
-    if view.research.known.len() < 6 && view.turn <= 55 {
-        val += i64::from(crate::human_prior::early_tech_bonus(faction, tech)) * 3;
+    if view.research.known.len() < 6
+        && view.turn <= 55
+        && view.research.known.contains(&TechId::Irrigation)
+        && view.research.known.contains(&TechId::BronzeWorking)
+    {
+        val += i64::from(crate::human_prior::currency_followup_bonus(faction, tech)) * 3;
     }
     let city_mult = i64::from(base.own_cities.clamp(1, 6));
     let mil_urgent = ctx.active_wars > 0 || ctx.threatened_cities > 0 || base.values[6] < -100;
@@ -518,7 +522,7 @@ fn tech_intrinsic_value(
                     let delta_bps = (i64::from(proj.win_prob_bps()) - base_prob).max(0);
                     let mut b = delta_bps * 18 * city_mult
                         + if !inca_no_gold && d_gold > 0 {
-                            i64::from(d_gold) * 24 * city_mult
+                            i64::from(d_gold) * 18 * city_mult
                         } else {
                             0
                         };
@@ -926,8 +930,12 @@ fn refine_gold_spending(
             if gain < if is_mover { 6 } else { 3 } {
                 continue;
             }
-            // Don't pause a moving unit if an enemy unit is adjacent (it may be retreating or screening).
-            if is_mover && hostile_hexes.iter().any(|h| h.distance(u.pos) <= 2) {
+            // Never pause a moving unit when any city is threatened or a hostile unit/city is
+            // within 5 hexes (preserves emergency defense and active siege tempo).
+            if is_mover
+                && (ctx.threatened_cities > 0
+                    || hostile_hexes.iter().any(|h| h.distance(u.pos) <= 5))
+            {
                 continue;
             }
             let mut score = i64::from(gain) * 1000 / i64::from(cost.max(1));

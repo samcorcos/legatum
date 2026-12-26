@@ -1027,6 +1027,20 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Rome, "rome_barb_hunt_min_win", 60),
     (Faction::Rome, "rome_colonia_holdback", 1),
     (Faction::Rome, "rome_camp_cities", 1),
+    // Hard Mongols (#3236): align with winning human Mongol tempo (1st war T20 vs AI T64;
+    // 3.67 captures <=T100 vs AI 0.45; 242g early buys vs AI 110g) — strictly Hard-only.
+    (Faction::Mongols, "early_campaign_value", 160),
+    (Faction::Mongols, "chain_press", 1),
+    (Faction::Mongols, "open_followup", 1),
+    (Faction::Mongols, "walled_prize", 1),
+    (Faction::Mongols, "storm_forecast", 2),
+    (Faction::Mongols, "war_siege", 220),
+    (Faction::Mongols, "engaged_assault_keep", 1),
+    (Faction::Mongols, "campaign_march_patience", 12),
+    (Faction::Mongols, "era_entry_percent", 45),
+    (Faction::Mongols, "air_tech", 400),
+    (Faction::Mongols, "recover_hp", 45),
+    (Faction::Mongols, "surplus_purchase_percent", 220),
     // Hard India (#1151/#2276): tight core, deferred Currency/Diwan push, frontier Walls,
     // modern Hard preservation/surplus-buy/peace-credibility/air/era/closeout & post-core conquest.
     (Faction::India, "air_tech", 400),
