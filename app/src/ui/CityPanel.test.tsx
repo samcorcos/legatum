@@ -89,7 +89,10 @@ it('shows Raze toggle countdown, confirms turning it on, allows stopping, and ex
   expect(useGame.getState().orders[0]).toEqual([]);
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).not.toContain('1 VP');
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+30 Gold total');
-  act(() => [...container.querySelectorAll('button')].find((b) => b.textContent === 'Confirm Raze')!.click());
+  // Nothing else to lose: the city is named once, with no list. Return keeps the city.
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain(`Raze ${city.name}? It loses 1 population a turn and is destroyed in 3 turns.`);
+  expect(document.activeElement).toBe(container.querySelector('[data-testid="raze-keep"]'));
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid="raze-confirm-go"]')!.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: true }]);
   act(() => [...container.querySelectorAll('button')].find((b) => b.textContent?.includes('Undo'))!.click());
   // When already actively razing, Stop razing queues { razing: false } and shows countdown status.
@@ -149,7 +152,7 @@ it('shows Raze toggle countdown, confirms turning it on, allows stopping, and ex
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('1 turn to destroy');
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
-  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('Destroys it at the end of this turn');
+  expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('It is destroyed at the end of this turn.');
   expect(container.querySelector('[data-testid="raze-confirm"]')!.textContent).toContain('+10 Gold total');
 });
 
@@ -1543,9 +1546,10 @@ it('the Raze confirm of a city holding a world wonder lists what burns, with the
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="city-raze"] button')!.click());
   const confirm = container.querySelector('[data-testid="raze-confirm"]')!;
   expect([...confirm.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['the Marib Dam (−1 VP)', '2 buildings: Granary, Workshop']);
-  const confirmButton = [...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Confirm Raze')!;
+  const confirmButton = confirm.querySelector('[data-testid="raze-confirm-go"]')!;
+  expect(confirmButton.textContent).toBe(`Raze ${city.name}`);
   expect(confirmButton.className).toContain('danger');
-  expect(confirmButton.className).not.toBe([...confirm.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!.className);
+  expect(confirmButton.className).not.toBe(confirm.querySelector('[data-testid="raze-keep"]')!.className);
 });
 
 it('stops the active build in one click, starting the next queued item', async () => {

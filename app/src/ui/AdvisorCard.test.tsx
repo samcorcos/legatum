@@ -167,6 +167,45 @@ it('keeps the usual gap around the Build ring', () => {
   expect(ring.classList.contains('advisor-ring--inset')).toBe(false);
 });
 
+it('leaves the scroll to the player once a phone\'s build has had its ring (issue 2131)', () => {
+  vi.useFakeTimers();
+  try {
+    render(<div className="game mobile-game"><div className="city-panel"><div className="production-choice" data-item="b:Granary"><button className="prod">Build Granary</button></div></div></div>);
+    const button = screen.getByText('Build Granary');
+    const scroll = button.scrollIntoView = vi.fn();
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(12, 406, 366, 60));
+    // Not in view yet: it is brought there.
+    const hit = vi.spyOn(document, 'elementFromPoint').mockReturnValue(null);
+    render(<AdvisorRing target={{ kind: 'control', name: 'build', value: 'b:Granary' }} still />);
+    act(() => { vi.advanceTimersByTime(1500); });
+    expect(scroll).toHaveBeenCalled();
+    hit.mockReturnValue(button);
+    act(() => { vi.advanceTimersByTime(100); });
+    expect(screen.getByTestId('advisor-ring')).toBeTruthy();
+    // The player opens Raze further down, and the build leaves the view.
+    scroll.mockClear();
+    hit.mockReturnValue(null);
+    act(() => { vi.advanceTimersByTime(4000); });
+    expect(screen.queryByTestId('advisor-ring')).toBeNull();
+    expect(scroll).not.toHaveBeenCalled();
+  } finally { vi.useRealTimers(); }
+});
+
+it('opens the phone sheet that holds a control, also when the sheet comes after the first tries', () => {
+  vi.useFakeTimers();
+  try {
+    render(<div className="game mobile-game" />);
+    render(<AdvisorRing target={{ kind: 'control', name: 'automate' }} still />);
+    act(() => { vi.advanceTimersByTime(700); });
+    const host = document.createElement('div'), open = vi.fn();
+    host.setAttribute('data-advisor-expand', '');
+    host.addEventListener('advisor-expand', open);
+    document.querySelector('.mobile-game')!.append(host);
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(open).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});
+
 it('draws the ring on an Improve button\'s edge, so it stays off the heading above (issue 2522)', () => {
   render(<div className="unit-panel"><div className="improve-row"><button className="act">Upgrade to Stealth Fighter</button></div></div>);
   const button = screen.getByText('Upgrade to Stealth Fighter');
