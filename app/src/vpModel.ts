@@ -408,7 +408,7 @@ export function heldPlace(view: PlayerView, of: PlayerId, faction: Faction): { p
     if (city) return { pos: city.pos, seen: city.visible, city: city.name };
     // No city holds it, but its tile still stands and nobody owns it.
     const i = hall ? -1 : view.tiles.findIndex((t) => t.explored && t.owner == null && t.landmark?.building === 'YamRelayStation' && t.landmark.of === of);
-    return i < 0 ? undefined : { pos: hexAt(i, view.width), seen: view.tiles[i].visible };
+    return i < 0 ? undefined : { pos: hexAt(i, view.width), seen: !!view.tiles[i]?.visible };
   }
   if (faction === 'India') {
     const diwan = view.imperial_diwans?.find((d) => d.of === of);
