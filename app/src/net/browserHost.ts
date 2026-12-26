@@ -398,11 +398,17 @@ export class BrowserHost {
       }
     }
     const save = this.engine.take_save();
-    if (save !== undefined && save !== null) this.options.onSave?.(save);
+    if (save !== undefined && save !== null) {
+      this.options.onSave?.(save);
+      if (this.stopped) return;
+    }
     // A build that uploads games takes the copies without typed names (hosting.ts sets `publicRecordings`): the
     // upload server refuses any other, so an online game's record would otherwise never arrive.
     const recordings = this.options.publicRecordings && this.engine.take_public_recordings ? this.engine.take_public_recordings() : this.engine.take_recordings();
-    for (const json of JSON.parse(recordings) as string[]) this.options.onRecording?.(json);
+    for (const json of JSON.parse(recordings) as string[]) {
+      this.options.onRecording?.(json);
+      if (this.stopped) return;
+    }
     this.push();
   }
 
@@ -456,11 +462,20 @@ export class BrowserHost {
     const key = this.key;
     const url = `${wsBase(this.relay)}/rooms/${encodeURIComponent(key.room)}/host?key=${encodeURIComponent(key.host_key)}`;
     this.options.onTunnel?.(reconnecting ? 'reconnecting' : 'connecting', key);
+    if (this.stopped) return;
     let ws: TunnelSocket;
     try {
       ws = (this.options.socket ?? ((u: string) => new WebSocket(u) as unknown as TunnelSocket))(url);
     } catch {
-      this.scheduleReconnect(false, backoff);
+      if (!this.stopped) this.scheduleReconnect(false, backoff);
+      return;
+    }
+    if (this.stopped) {
+      try {
+        ws.close(1000, 'host left');
+      } catch {
+        // already closed
+      }
       return;
     }
     ws.binaryType = 'arraybuffer';
@@ -473,7 +488,7 @@ export class BrowserHost {
       }, PING_MS);
       this._phase = { kind: 'open', ws, pingTimer };
       this.push(true);
-      this.options.onTunnel?.('open', key);
+      if (this._phase.kind === 'open' && this._phase.ws === ws) this.options.onTunnel?.('open', key);
     };
     ws.onmessage = (ev) => {
       if (this.activeWs() !== ws || this.stopped) return;
@@ -492,7 +507,10 @@ export class BrowserHost {
       if (prev.kind === 'open') this.timers.stop(prev.pingTimer);
       this._phase = { kind: 'idle' };
       // The relay closes every guest with the tunnel; they reconnect by themselves.
-      for (const guest of [...this.guests.keys()]) this.dropGuest(guest);
+      for (const guest of [...this.guests.keys()]) {
+        if (this.stopped) return;
+        this.dropGuest(guest);
+      }
       if (!this.stopped) this.scheduleReconnect(neverOpened, nextBackoff);
     };
   }
@@ -506,16 +524,21 @@ export class BrowserHost {
       void (async () => {
         // A browser cannot see why an upgrade failed: ask the room. 404 = the relay forgot it, so open a new one.
         if (neverOpened && (await this.roomGone())) {
-          if (this.stopped) return;
+          if (this.stopped || this._phase.kind !== 'reconnecting' || this._phase.timer !== timer) return;
           try {
             this.key = await this.announce();
           } catch (e) {
-            if (e instanceof RelayRefusal && !this.stopped) this.options.onRefused?.(e);
-            if (!this.stopped) this.scheduleReconnect(true, nextBackoff);
+            if (this.stopped || this._phase.kind !== 'reconnecting' || this._phase.timer !== timer) return;
+            if (e instanceof RelayRefusal) this.options.onRefused?.(e);
+            if (!this.stopped && this._phase.kind === 'reconnecting' && this._phase.timer === timer) {
+              this.scheduleReconnect(true, nextBackoff);
+            }
             return;
           }
         }
-        if (!this.stopped) this.connect(true, nextBackoff);
+        if (!this.stopped && this._phase.kind === 'reconnecting' && this._phase.timer === timer) {
+          this.connect(true, nextBackoff);
+        }
       })();
     }, delay);
     this._phase = { kind: 'reconnecting', timer, backoff: nextBackoff, neverOpened };

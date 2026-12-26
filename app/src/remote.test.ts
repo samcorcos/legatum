@@ -1020,5 +1020,69 @@ describe('online game status', () => {
       expect(client.phase).toBe('open');
       expect(client.setReady(true)).toBe(true);
     });
+
+    it('cancels the turn-view watchdog on explicit seat_taken so a delayed close cannot steal the seat back', () => {
+      const { client, sockets } = setup();
+      client.connect();
+      sockets[0].open();
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
+      sockets[0].push({ type: 'view', view: view(4) });
+      sockets[0].push({ type: 'turn', turn: 5, events: [], hash: 'h', finished: false, winner: null });
+      expect(client.phase).toBe('turn-pending-view');
+
+      // Another window takes the seat while the view is still missing, before the watchdog fires.
+      sockets[0].push({ type: 'error', code: 'seat_taken', message: 'Another window took this seat.' });
+      expect(client.phase).toBe('taken');
+      expect(client.state).toBe('taken');
+
+      // Advance past the turn-view timeout and past normal reconnect delays before the delayed close arrives.
+      vi.advanceTimersByTime(TURN_VIEW_TIMEOUT_MS + 60_000);
+      expect(sockets).toHaveLength(1);
+      expect(client.phase).toBe('taken');
+      expect(client.state).toBe('taken');
+
+      // Delayed close from the old socket is ignored and schedules no reconnect.
+      sockets[0].drop(1000);
+      vi.advanceTimersByTime(60_000);
+      expect(sockets).toHaveLength(1);
+      expect(client.phase).toBe('taken');
+      expect(client.state).toBe('taken');
+
+      // Manual rejoin opens a new socket cleanly.
+      client.rejoin();
+      expect(sockets).toHaveLength(2);
+      sockets[1].open();
+      expect(sockets[1].sent[0]).toEqual({ type: 'join', seat: 1, name: 'Ben', token: 'seat-token' });
+    });
+
+    it('does not schedule a 30s retry when a 4029 error listener calls disconnect()', () => {
+      const { client, sockets } = joined();
+      client.on({
+        error: (_msg, code) => {
+          if (code === 'too_fast') client.disconnect();
+        },
+      });
+      sockets[0].drop(4029, 'too many messages');
+      expect(client.phase).toBe('closed');
+      expect(client.state).toBe('closed');
+      vi.advanceTimersByTime(120_000);
+      expect(sockets).toHaveLength(1);
+      expect(client.phase).toBe('closed');
+    });
+
+    it('does not open a socket when a connecting callback synchronously calls disconnect()', () => {
+      const { client, sockets } = setup();
+      client.on({
+        connection: (state) => {
+          if (state === 'connecting') client.disconnect();
+        },
+      });
+      client.connect();
+      expect(client.phase).toBe('closed');
+      expect(client.state).toBe('closed');
+      expect(sockets).toHaveLength(0);
+      vi.advanceTimersByTime(60_000);
+      expect(sockets).toHaveLength(0);
+    });
   });
 });

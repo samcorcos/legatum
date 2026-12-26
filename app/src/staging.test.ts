@@ -546,6 +546,121 @@ describe('staging credential persistence', () => {
       vi.useRealTimers();
     }
   });
+
+  it('ignores duplicate take() calls while claiming or seated and clears claiming on confirmation or rejection', () => {
+    const claimingEvents: boolean[] = [];
+    const socket = new FakeSocket('ws://h/ws');
+    const client = new StagingClient({ claiming: (v) => claimingEvents.push(v) }, socket.url, () => socket);
+    client.connect();
+    socket.open();
+
+    expect(client.take(1, 'Alice')).toBe(true);
+    expect(client.take(1, 'Alice')).toBe(false);
+    expect(client.take(2, 'Alice')).toBe(false);
+    expect(socket.sent.filter((m) => m.type === 'staging_take')).toHaveLength(1);
+    expect(claimingEvents).toEqual([true]);
+
+    // Confirmed: seated and claiming cleared; further take() while seated is also ignored.
+    socket.push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'secret' });
+    expect(client.seatPhase).toBe('seated');
+    expect(claimingEvents).toEqual([true, false]);
+    expect(client.take(2, 'Alice')).toBe(false);
+    expect(socket.sent.filter((m) => m.type === 'staging_take')).toHaveLength(1);
+    expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'secret' });
+
+    // Leave, then claim again and get rejected: claiming clears so retry works.
+    expect(client.leave()).toBe(true);
+    socket.push({ type: 'staging_left', room_id: 'r1' });
+    expect(client.take(2, 'Alice')).toBe(true);
+    expect(client.seatPhase).toBe('claiming');
+    socket.push({ type: 'error', code: 'seat_occupied', message: 'Taken' });
+    expect(client.seatPhase).toBe('watching');
+    expect(claimingEvents).toEqual([true, false, true, false]);
+    expect(client.take(2, 'Alice')).toBe(true);
+    expect(socket.sent.filter((m) => m.type === 'staging_take')).toHaveLength(3);
+    client.disconnect();
+  });
+
+  it('does not install a reconnect timer when an onclose listener calls disconnect() or connect()', () => {
+    vi.useFakeTimers();
+    try {
+      // Case 1: connection(false) callback calls disconnect().
+      const sockets1: FakeSocket[] = [];
+      let stopOnDrop = false;
+      const client1 = new StagingClient({
+        connection: (connected) => {
+          if (!connected && stopOnDrop) {
+            stopOnDrop = false;
+            client1.disconnect();
+          }
+        },
+      }, 'ws://h/ws', (url) => {
+        const s = new FakeSocket(url);
+        sockets1.push(s);
+        return s;
+      });
+      client1.connect();
+      sockets1[0].open();
+      stopOnDrop = true;
+      sockets1[0].drop();
+      expect(client1.socketPhase).toBe('stopped');
+      vi.advanceTimersByTime(60_000);
+      expect(sockets1).toHaveLength(1);
+      expect(sockets1[0].types().filter((t) => t === 'ping')).toHaveLength(0);
+
+      // Case 2: leaving(false) callback calls disconnect().
+      const sockets2: FakeSocket[] = [];
+      let stopOnLeaving = false;
+      const client2 = new StagingClient({
+        leaving: (leaving) => {
+          if (!leaving && stopOnLeaving) {
+            stopOnLeaving = false;
+            client2.disconnect();
+          }
+        },
+      }, 'ws://h/ws', (url) => {
+        const s = new FakeSocket(url);
+        sockets2.push(s);
+        return s;
+      });
+      client2.connect();
+      sockets2[0].open();
+      stopOnLeaving = true;
+      sockets2[0].drop();
+      expect(client2.socketPhase).toBe('stopped');
+      vi.advanceTimersByTime(60_000);
+      expect(sockets2).toHaveLength(1);
+
+      // Case 3: connection(false) callback starts a replacement connection.
+      const sockets3: FakeSocket[] = [];
+      let reconnectImmediately = false;
+      const client3 = new StagingClient({
+        connection: (connected) => {
+          if (!connected && reconnectImmediately) {
+            reconnectImmediately = false;
+            client3.connect();
+          }
+        },
+      }, 'ws://h/ws', (url) => {
+        const s = new FakeSocket(url);
+        sockets3.push(s);
+        return s;
+      });
+      client3.connect();
+      sockets3[0].open();
+      reconnectImmediately = true;
+      sockets3[0].drop();
+      expect(sockets3).toHaveLength(2);
+      expect(client3.socketPhase).toBe('connecting');
+      sockets3[1].open();
+      expect(client3.socketPhase).toBe('open');
+      vi.advanceTimersByTime(10_000);
+      expect(sockets3).toHaveLength(2); // Old onclose did not overwrite the replacement connection.
+      client3.disconnect();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 it('waits for the timer setting to be acknowledged and hydrates it for guests', () => {

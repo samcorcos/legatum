@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { hostingHere } from '../remote';
+import { fetchStatus, hostingHere } from '../remote';
+import { setOnlineApi } from '../platform/online';
+import { useGame } from '../store';
 import type { HostEngine } from './browserHost';
 
 const createdEngines: { freed: boolean; joinCode?: string | null }[] = [];
@@ -44,7 +46,7 @@ vi.mock('../wasmClient', () => ({
 vi.mock('../platform/archive', () => ({ recordGameHistory: vi.fn(async () => {}) }));
 vi.mock('../platform/gameUpload', () => ({ uploadsGames: () => false }));
 
-import { hostedRoomId, hostingRecord, startHosting, stopHosting } from './hosting';
+import { hostedJoinCode, hostedRoomId, hostingRecord, startHosting, stopHosting } from './hosting';
 
 class StubWebSocket {
   binaryType = '';
@@ -75,6 +77,8 @@ describe('hosting lifecycle', () => {
 
   afterEach(() => {
     stopHosting();
+    setOnlineApi();
+    useGame.setState(useGame.getInitialState(), true);
     vi.unstubAllGlobals();
   });
 
@@ -156,5 +160,66 @@ describe('hosting lifecycle', () => {
     await expect(first).rejects.toThrow(/replaced/i);
     expect(createdEngines).toHaveLength(1);
     expect(hostedRoomId()).toBe('room-winner');
+  });
+
+  it('coalesces two overlapping boot() resumes on a saved locked room with one live endpoint and intact session data', async () => {
+    const gate = { resolve: () => {} };
+    wasmQueue.push(gate);
+    const lockedAnnounce = { ...announce, locked: true };
+    const savedRecord = { relay: 'https://relay.test', announce: lockedAnnounce, room: { room: 'room-locked', host_key: 'secret-key' } };
+    sessionStorage.setItem('legatum.online.hosting', JSON.stringify(savedRecord));
+    sessionStorage.setItem('legatum.online.save', 'saved-locked-game');
+    sessionStorage.setItem('legatum.online.joincode', 'WOLF42');
+
+    let infoResolves: Array<() => void> = [];
+    setOnlineApi({
+      info: () => new Promise((resolve) => {
+        infoResolves.push(() => resolve({ relay: 'https://relay.test', build: 'test', rules_version: 1, protocol: 1 }));
+      }),
+    });
+
+    // Simulate React StrictMode double-mount calling boot() twice before either completes.
+    const boot1 = useGame.getState().boot();
+    const boot2 = useGame.getState().boot();
+    await vi.waitFor(() => expect(infoResolves).toHaveLength(2));
+    infoResolves[0]();
+    infoResolves[1]();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Release the single coalesced WASM load.
+    gate.resolve();
+    await Promise.all([boot1, boot2]);
+
+    // Exactly one live engine/endpoint exists and all session data remains intact.
+    expect(createdEngines).toHaveLength(1);
+    expect(createdEngines[0].freed).toBe(false);
+    expect(createdEngines[0].joinCode).toBe('WOLF42');
+    expect(hostingHere()).toBe(true);
+    expect(hostedRoomId()).toBe('room-locked');
+    expect(hostedJoinCode()).toBe('WOLF42');
+    expect(hostingRecord()).toEqual(savedRecord);
+    expect(sessionStorage.getItem('legatum.online.save')).toBe('saved-locked-game');
+    expect(sessionStorage.getItem('legatum.online.joincode')).toBe('WOLF42');
+    const status = await fetchStatus();
+    expect(status?.is_local).toBe(true);
+  });
+
+  it('returns the already-running host when a duplicate resume arrives right after startup finishes', async () => {
+    const lockedAnnounce = { ...announce, locked: true };
+    const savedRecord = { relay: 'https://relay.test', announce: lockedAnnounce, room: { room: 'room-locked', host_key: 'secret-key' } };
+    sessionStorage.setItem('legatum.online.hosting', JSON.stringify(savedRecord));
+    sessionStorage.setItem('legatum.online.save', 'saved-locked-game');
+    sessionStorage.setItem('legatum.online.joincode', 'WOLF42');
+
+    const first = await startHosting('https://relay.test', lockedAnnounce, savedRecord);
+    const second = await startHosting('https://relay.test', lockedAnnounce, savedRecord);
+
+    expect(second).toBe(first);
+    expect(createdEngines).toHaveLength(1);
+    expect(createdEngines[0].freed).toBe(false);
+    expect(hostingHere()).toBe(true);
+    expect(hostedJoinCode()).toBe('WOLF42');
+    expect(sessionStorage.getItem('legatum.online.save')).toBe('saved-locked-game');
   });
 });

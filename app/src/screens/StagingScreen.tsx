@@ -1,6 +1,6 @@
 // A network player's view of the host's staging room: take an open seat, pick your name and
 // faction in that seat's own row, Ready up from the dock, and wait for the host to start.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../store';
 import { Icon } from '../ui/bits';
 import { JoinCodeField } from '../ui/JoinCodeField';
@@ -15,6 +15,7 @@ import { Settings } from './lobby/Settings';
 export type StagingUiPhase =
   | { kind: 'waiting-room' }
   | { kind: 'unseated' }
+  | { kind: 'claiming'; seat: number }
   | { kind: 'seated'; seat: number; ready: boolean; allReady: boolean }
   | { kind: 'leaving'; seat: number; ready: boolean; allReady: boolean };
 
@@ -29,9 +30,17 @@ export function StagingScreen() {
   const g = useGame.getState;
   // The name typed on the Multiplayer menu is the name this player sits down with.
   const [name, setName] = useState(() => savedPlayerName()?.slice(0, 24) || 'Player');
+  // Track an active seat claim initiated from this screen so a rapid double-click before the
+  // server's snapshot arrives cannot send a second tokenless take and lose the credential.
+  const [claimingSeat, setClaimingSeat] = useState<number | null>(null);
+  const claimingRef = useRef<number | null>(null);
   useEffect(() => {
     if (mySeat !== null && staging?.occupants[mySeat]) setName(staging.occupants[mySeat]!.name);
   }, [mySeat, staging?.room_id]);
+  useEffect(() => {
+    claimingRef.current = null;
+    setClaimingSeat(null);
+  }, [staging?.room_id]);
 
   useEffect(() => {
     useGame.getState().enterStaging();
@@ -44,11 +53,21 @@ export function StagingScreen() {
   };
 
   const me = staging && mySeat !== null ? staging.occupants[mySeat] ?? null : null;
+  const isClaiming = claimingSeat !== null && mySeat === claimingSeat && !me && !error;
+  useEffect(() => {
+    if (claimingSeat !== null && !isClaiming) {
+      claimingRef.current = null;
+      setClaimingSeat(null);
+    }
+  }, [claimingSeat, isClaiming]);
+
   const phase: StagingUiPhase = !staging
     ? { kind: 'waiting-room' }
     : mySeat !== null && me
       ? { kind: leaving ? 'leaving' : 'seated', seat: mySeat, ready: me.ready, allReady: everyoneReady(staging) }
-      : { kind: 'unseated' };
+      : isClaiming
+        ? { kind: 'claiming', seat: claimingSeat }
+        : { kind: 'unseated' };
 
   if (phase.kind === 'waiting-room' || !staging) {
     return (
@@ -67,6 +86,13 @@ export function StagingScreen() {
   const actionBlocked = !connected || leaving;
   const leaveReason = !connected ? connectionFirst('leave')
     : leaving ? 'Leaving your seat…' : null;
+
+  const takeSeat = (seat: number) => {
+    if (claimingRef.current !== null && g().stagingSeat === claimingRef.current) return;
+    claimingRef.current = seat;
+    setClaimingSeat(seat);
+    g().takeStagingSeat(seat, name.trim() || 'Player');
+  };
 
   const renderOpen = (seat: number) => {
     const o = staging.occupants[seat];
@@ -98,10 +124,10 @@ export function StagingScreen() {
     return (
       <button
         className="btn primary take-seat"
-        disabled={seatedSeat !== null || actionBlocked || (locked && !codeText)}
-        onClick={() => g().takeStagingSeat(seat, name.trim() || 'Player')}
+        disabled={phase.kind !== 'unseated' || actionBlocked || (locked && !codeText)}
+        onClick={() => takeSeat(seat)}
       >
-        Take seat
+        {phase.kind === 'claiming' && phase.seat === seat ? 'Taking seat…' : 'Take seat'}
       </button>
     );
   };
@@ -113,11 +139,13 @@ export function StagingScreen() {
         <div className="lobby-dock-note">
           {phase.kind === 'unseated'
             ? 'Take an open seat to play.'
-            : phase.allReady
-              ? 'Everyone is Ready. Waiting for the host to start…'
-              : phase.ready
-                ? 'Waiting for the other players to be Ready.'
-                : 'Choose your faction in your row, then press Ready.'}
+            : phase.kind === 'claiming'
+              ? 'Taking your seat…'
+              : phase.allReady
+                ? 'Everyone is Ready. Waiting for the host to start…'
+                : phase.ready
+                  ? 'Waiting for the other players to be Ready.'
+                  : 'Choose your faction in your row, then press Ready.'}
         </div>
         {leaveReason && <div id="leave-seat-reason">{leaveReason}</div>}
       </div>
@@ -141,7 +169,7 @@ export function StagingScreen() {
 
   return (
     <LobbyFrame title="Game room" subtitle={`${host ? `Hosted by ${host}` : 'You joined this game'}. The host sets the map and starts the game.`} onBack={back} error={error} dock={dock}>
-      {locked && phase.kind === 'unseated' && <JoinCodeField />}
+      {locked && (phase.kind === 'unseated' || phase.kind === 'claiming') && <JoinCodeField />}
       <div className="lobby-body">
         <SeatsTable
           lobby={lobby}

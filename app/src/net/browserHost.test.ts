@@ -466,3 +466,54 @@ it('LoopbackSocket stops delivering remaining messages if onmessage calls close(
   expect(closed).toHaveBeenCalledTimes(1);
   host.stop();
 });
+
+it('does not open a tunnel or leave timers alive when onTunnel("connecting") calls stop()', async () => {
+  let host!: BrowserHost;
+  host = new BrowserHost(options({
+    onTunnel: (state) => {
+      if (state === 'connecting') host.stop();
+    },
+  }));
+  await host.start();
+  expect(host.tunnelPhase).toBe('closed');
+  expect(engine.freed).toBe(true);
+  expect(tunnels).toHaveLength(0);
+  expect(timers.every((t) => t.dead)).toBe(true);
+});
+
+it('does not open a replacement tunnel or ping when onTunnel("reconnecting") or onTunnel("open") calls stop()', async () => {
+  // Stop from onTunnel('open'): pingTimer and tickTimer must be stopped and no reconnect scheduled.
+  let host1!: BrowserHost;
+  host1 = new BrowserHost(options({
+    onTunnel: (state) => {
+      if (state === 'open') host1.stop();
+    },
+  }));
+  await host1.start();
+  tunnels[0].open();
+  expect(host1.tunnelPhase).toBe('closed');
+  expect(engine.freed).toBe(true);
+  expect(timers.every((t) => t.dead)).toBe(true);
+  expect(tunnels).toHaveLength(1);
+  // Even if the stopped socket's onclose fires later, no reconnect timer is scheduled.
+  tunnels[0].drop();
+  expect(timers.every((t) => t.dead)).toBe(true);
+
+  // Stop from onTunnel('reconnecting'): reconnect timer must be cleared and no new tunnel opened.
+  engine = new FakeEngine();
+  tunnels = [];
+  timers = [];
+  let host2!: BrowserHost;
+  host2 = new BrowserHost(options({
+    onTunnel: (state) => {
+      if (state === 'reconnecting') host2.stop();
+    },
+  }));
+  await host2.start();
+  tunnels[0].open();
+  tunnels[0].drop();
+  expect(host2.tunnelPhase).toBe('closed');
+  expect(engine.freed).toBe(true);
+  expect(timers.every((t) => t.dead)).toBe(true);
+  expect(tunnels).toHaveLength(1);
+});

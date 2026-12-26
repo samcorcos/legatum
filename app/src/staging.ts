@@ -243,6 +243,7 @@ export class StagingSettingsWriter {
 
 export interface StagingEvents {
   connection(connected: boolean): void;
+  claiming(claiming: boolean): void;
   leaving(leaving: boolean): void;
   left(): void;
   state(state: StagingState): void;
@@ -272,6 +273,7 @@ const OPEN = 1;
 export class StagingClient {
   private _socketPhase: StagingSocketPhase = { kind: 'stopped' };
   private _seatPhase: StagingSeatPhase = { kind: 'watching' };
+  private socketGen = 0;
   private _name = '';
   private pendingUpdate: { name?: string; faction?: Faction | 'Random' } | null = null;
   private readonly room: string;
@@ -311,6 +313,7 @@ export class StagingClient {
   }
 
   private clearSocketPhase(): SocketLike | null {
+    this.socketGen++;
     const prev = this._socketPhase;
     this._socketPhase = { kind: 'stopped' };
     if (prev.kind === 'reconnecting') {
@@ -327,24 +330,31 @@ export class StagingClient {
 
   connect() {
     const old = this.clearSocketPhase();
+    const gen = this.socketGen;
     old?.close();
     this.events.connection?.(false);
+    if (this.socketGen !== gen) return;
     const sock = this.factory(this.url);
+    if (this.socketGen !== gen) {
+      sock.close();
+      return;
+    }
     this._socketPhase = { kind: 'connecting', socket: sock };
     sock.onopen = () => {
       if (this._socketPhase.kind !== 'connecting' || this._socketPhase.socket !== sock) return;
+      const openGen = this.socketGen;
       /** Keeps a guest who is only watching or waiting from looking gone to the host. */
       const pingTimer = setInterval(() => this.send({ type: 'ping' }), 20_000);
       this._socketPhase = { kind: 'open', socket: sock, pingTimer };
       this.send({ type: 'staging_watch', ...(this.host ? { host: true } : {}) });
-      if (this._seatPhase.kind !== 'watching') {
+      if (this.socketGen === openGen && this._seatPhase.kind !== 'watching') {
         this.send(this.takeMessage(this._seatPhase.seat, this._seatPhase.name, this._seatPhase.token));
       }
-      if (this.pendingUpdate) {
+      if (this.socketGen === openGen && this.pendingUpdate) {
         this.send({ type: 'staging_update', ...this.pendingUpdate });
         this.pendingUpdate = null;
       }
-      this.events.connection?.(true);
+      if (this.socketGen === openGen) this.events.connection?.(true);
     };
     sock.onmessage = (ev) => {
       if (this.activeSocket() === sock) this.receive(String(ev.data));
@@ -353,14 +363,17 @@ export class StagingClient {
     sock.onclose = () => {
       if (this.activeSocket() !== sock) return;
       this.clearSocketPhase();
+      const closeGen = this.socketGen;
       if (this._seatPhase.kind === 'leaving' || this._seatPhase.kind === 'seated') {
         const { seat, name, token, roomId } = this._seatPhase;
         this._seatPhase = { kind: 'claiming', seat, name, token, roomId };
       }
       this.events.connection?.(false);
+      if (this.socketGen !== closeGen) return;
       this.events.leaving?.(false);
+      if (this.socketGen !== closeGen) return;
       const timer = setTimeout(() => {
-        if (this._socketPhase.kind !== 'reconnecting' || this._socketPhase.timer !== timer) return;
+        if (this.socketGen !== closeGen || this._socketPhase.kind !== 'reconnecting' || this._socketPhase.timer !== timer) return;
         this._socketPhase = { kind: 'stopped' };
         this.connect();
       }, 1000);
@@ -370,24 +383,26 @@ export class StagingClient {
 
   disconnect() {
     const old = this.clearSocketPhase();
+    const gen = this.socketGen;
     this.pendingUpdate = null;
     if (this._seatPhase.kind === 'leaving') {
       const { seat, name, token, roomId } = this._seatPhase;
       this._seatPhase = { kind: 'claiming', seat, name, token, roomId };
     }
     old?.close();
-    this.events.connection?.(false);
-    this.events.leaving?.(false);
+    if (this.socketGen === gen) this.events.connection?.(false);
+    if (this.socketGen === gen) this.events.leaving?.(false);
   }
 
-  take(seat: number, name: string) {
-    if (this._seatPhase.kind === 'leaving') return;
-    const sameSeat = this._seatPhase.kind !== 'watching' && this._seatPhase.seat === seat ? this._seatPhase : null;
-    const token = sameSeat?.token;
-    const roomId = sameSeat?.roomId;
+  take(seat: number, name: string): boolean {
+    // Reject duplicate claims while already claiming, seated, or leaving so a double-click
+    // cannot send a second tokenless take and invalidate the first claim's credential.
+    if (this._seatPhase.kind !== 'watching') return false;
     this._name = name;
-    this._seatPhase = { kind: 'claiming', seat, name, token, roomId };
-    this.send(this.takeMessage(seat, name, token));
+    this._seatPhase = { kind: 'claiming', seat, name };
+    this.events.claiming?.(true);
+    this.send(this.takeMessage(seat, name));
+    return true;
   }
 
   /** A seat claim; the typed join code rides along (the host ignores it on a rejoin with the seat's own credential). */
@@ -441,10 +456,12 @@ export class StagingClient {
   }
 
   private forget() {
+    const wasClaiming = this._seatPhase.kind === 'claiming';
     const roomId = this._seatPhase.kind === 'watching' ? undefined : this._seatPhase.roomId;
     if (roomId !== undefined && rememberedSeatFor(this.room)?.roomId === roomId) rememberSeat(null);
     this._seatPhase = { kind: 'watching' };
     this.pendingUpdate = null;
+    if (wasClaiming) this.events.claiming?.(false);
     this.events.leaving?.(false);
   }
 
@@ -470,11 +487,13 @@ export class StagingClient {
         break;
       }
       case 'staging_taken': {
+        const wasClaiming = this._seatPhase.kind === 'claiming';
         const name = this.name;
         this._seatPhase = this._seatPhase.kind === 'leaving'
           ? { kind: 'leaving', seat: msg.seat, name, token: msg.token, roomId: msg.room_id }
           : { kind: 'seated', seat: msg.seat, name, token: msg.token, roomId: msg.room_id };
         this.remember();
+        if (wasClaiming) this.events.claiming?.(false);
         break;
       }
       case 'staging_left':
@@ -519,7 +538,8 @@ export class StagingClient {
           msg.code === 'join_code_needed' || msg.code === 'wrong_join_code' ||
           msg.code === 'join_code_busy' || msg.code === 'too_many_codes' ||
           msg.code === 'seat_occupied' || msg.code === 'seat_reserved' ||
-          msg.code === 'seat_expired' || msg.code === 'not_open'
+          msg.code === 'seat_expired' || msg.code === 'not_open' ||
+          (this._seatPhase.kind === 'claiming' && !this._seatPhase.token)
         ) {
           // The claim failed: forget seat, roomId, pendingUpdate, and any stale room credential.
           this.forget();

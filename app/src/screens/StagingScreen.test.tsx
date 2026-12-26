@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { newLobby, setSlot } from '../lobby';
+import { rememberedSeat } from '../remote';
 import { configFromLobby, type StagingState } from '../staging';
 import { useGame } from '../store';
 import { FakeSocket } from '../test/fakeSocket';
@@ -115,4 +116,74 @@ it('calls exitStaging() on unmount cleanup so the staging socket is closed', () 
   act(() => root.unmount());
   expect(Socket.all[0].readyState).toBe(3);
   expect(useGame.getState()).toMatchObject({ staging: null, stagingSeat: null, stagingConnected: false, stagingLeaving: false });
+});
+
+it('guards double-clicking Take seat before the first reply so credentials are retained and Ready/Leave work', () => {
+  const room = makeRoom(false);
+  act(() => root.render(<StagingScreen />));
+  const sock = Socket.all[0];
+  act(() => {
+    sock.open();
+    sock.push({ type: 'staging', state: room });
+  });
+
+  const takeBtns = [...host.querySelectorAll<HTMLButtonElement>('button.take-seat')];
+  expect(takeBtns.length).toBeGreaterThan(0);
+
+  // Two rapid clicks before the first server reply (both synchronous and after re-render).
+  act(() => {
+    takeBtns[0].click();
+    takeBtns[0].click();
+  });
+  expect([...host.querySelectorAll<HTMLButtonElement>('button.take-seat')].every((b) => b.disabled)).toBe(true);
+  act(() => {
+    host.querySelector<HTMLButtonElement>('button.take-seat')?.click();
+  });
+
+  // Exactly one staging_take was sent.
+  const takes = sock.sent.filter((m) => m.type === 'staging_take');
+  expect(takes).toHaveLength(1);
+  expect(takes[0]).toMatchObject({ type: 'staging_take', seat: 1 });
+
+  // Server confirms the claim and sends the updated occupant snapshot.
+  const seatedRoom = makeRoom(true);
+  act(() => {
+    sock.push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'seat-secret' });
+    sock.push({ type: 'staging', state: seatedRoom });
+  });
+
+  expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'seat-secret' });
+  expect(button('Ready')!.disabled).toBe(false);
+  expect(button('Leave seat')!.disabled).toBe(false);
+
+  // Ready and Leave seat both work cleanly.
+  act(() => button('Ready')!.click());
+  expect(sock.sent.at(-1)).toEqual({ type: 'staging_ready', ready: true });
+
+  act(() => button('Leave seat')!.click());
+  expect(sock.sent.at(-1)).toEqual({ type: 'staging_leave' });
+  act(() => sock.push({ type: 'staging_left', room_id: 'r1' }));
+  expect(useGame.getState().stagingSeat).toBeNull();
+  expect(rememberedSeat()).toBeNull();
+});
+
+it('clears the claiming guard when the server rejects a seat take so the guest can retry', () => {
+  const room = makeRoom(false);
+  act(() => root.render(<StagingScreen />));
+  const sock = Socket.all[0];
+  act(() => {
+    sock.open();
+    sock.push({ type: 'staging', state: room });
+  });
+
+  act(() => host.querySelector<HTMLButtonElement>('button.take-seat')!.click());
+  expect([...host.querySelectorAll<HTMLButtonElement>('button.take-seat')].every((b) => b.disabled)).toBe(true);
+
+  act(() => sock.push({ type: 'error', code: 'seat_occupied', message: 'Already taken' }));
+  const takeBtns = [...host.querySelectorAll<HTMLButtonElement>('button.take-seat')];
+  expect(takeBtns.every((b) => !b.disabled)).toBe(true);
+
+  // Retry sends a second claim cleanly now that the first was rejected.
+  act(() => takeBtns[1].click());
+  expect(sock.sent.filter((m) => m.type === 'staging_take')).toHaveLength(2);
 });

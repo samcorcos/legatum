@@ -405,8 +405,8 @@ export class RemoteClient implements GameClient {
   private razeLosses = new Map<string, number[]>();
   private razeReq = new Map<number, string>();
   private nextReq = 1;
-  /** Only an explicit `seat_taken` error identifies a displaced socket. */
-  private takeoverSocket: SocketLike | null = null;
+  /** Monotonic lifecycle generation to detect synchronous disconnect/restart inside callbacks. */
+  private gen = 0;
   /** The one pause-and-retry after the relay closed this socket for sending too fast has been used. */
   private rateRetried = false;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
@@ -504,6 +504,7 @@ export class RemoteClient implements GameClient {
   }
 
   private detachAll() {
+    this.gen++;
     this.stopPing();
     const old = this.socket;
     this.clearPhaseTimer(this._phase);
@@ -513,7 +514,6 @@ export class RemoteClient implements GameClient {
 
   private restart(takeSeat: boolean) {
     this.detachAll();
-    this.takeoverSocket = null;
     this.rateRetried = false;
     this.open(takeSeat, 0);
   }
@@ -546,7 +546,6 @@ export class RemoteClient implements GameClient {
   /** Stop reconnecting; an explicit leave retains the credential for a manual rejoin. */
   disconnect(leave = true) {
     this.detachAll();
-    this.takeoverSocket = null;
     this.setState('closed');
     if (leave) {
       const saved = rememberedSeat();
@@ -563,15 +562,22 @@ export class RemoteClient implements GameClient {
 
   private open(takeSeat = false, attempts = 0) {
     this.clearPhaseTimer(this._phase);
+    const gen = ++this.gen;
     this.sentOrders = null;
     this.setState(attempts === 0 ? 'connecting' : 'reconnecting');
+    if (this.gen !== gen) return;
     let sock: SocketLike;
     try {
       sock = this.factory(this.url);
     } catch (e) {
+      if (this.gen !== gen) return;
       this._phase = { kind: 'closed' };
       this.listeners.error?.(String(e));
-      this.scheduleReconnect(attempts);
+      if (this.gen === gen) this.scheduleReconnect(attempts);
+      return;
+    }
+    if (this.gen !== gen) {
+      sock.close();
       return;
     }
     this._phase = takeSeat
@@ -588,9 +594,10 @@ export class RemoteClient implements GameClient {
           // Close cleanly instead of leaving a zombie connecting/reconnecting socket.
           this.stopPing();
           this._phase = { kind: 'closed' };
+          const closeGen = ++this.gen;
           sock.close();
           this.listeners.error?.('The seat claim was interrupted. Join again to retry.');
-          if (this._phase.kind === 'closed') this.setState('closed');
+          if (this.gen === closeGen) this.setState('closed');
         }
       }
     };
@@ -605,29 +612,23 @@ export class RemoteClient implements GameClient {
       this.clearPhaseTimer(prev);
       this.stopPing();
       this._phase = { kind: 'closed' };
-      if (this.takeoverSocket === sock) {
-        this.takeoverSocket = null;
-        // Reconnecting after an explicit takeover would steal the seat back and cause ping-pong.
-        this._phase = { kind: 'taken' };
-        this.setState('taken');
-        return;
-      }
+      const closeGen = ++this.gen;
       const { code, reason } = ev as { code?: number; reason?: string };
       if (code === CLOSE_TOO_MANY_FROM_ADDRESS && /too many connections/i.test(reason ?? '')) {
         // Retrying cannot help until one of this connection's other windows leaves.
         this.listeners.error?.(MSG_TOO_MANY_WINDOWS, 'too_many_connections');
-        if (this._phase.kind === 'closed') this.setState('closed');
+        if (this.gen === closeGen) this.setState('closed');
         return;
       }
       if (code === CLOSE_TOO_FAST) {
         if (this.rateRetried) {
           this.listeners.error?.(MSG_STILL_TOO_FAST, 'too_fast');
-          if (this._phase.kind === 'closed') this.setState('closed');
+          if (this.gen === closeGen) this.setState('closed');
           return;
         }
         this.rateRetried = true;
         this.listeners.error?.(MSG_TOO_FAST, 'too_fast');
-        if (this._phase.kind === 'closed') this.scheduleReconnect(currentAttempts, TOO_FAST_PAUSE_MS, 'rate-limited');
+        if (this.gen === closeGen) this.scheduleReconnect(currentAttempts, TOO_FAST_PAUSE_MS, 'rate-limited');
         return;
       }
       this.scheduleReconnect(currentAttempts);
@@ -640,9 +641,10 @@ export class RemoteClient implements GameClient {
   }
 
   private scheduleReconnect(prevAttempts: number, delayMs?: number, kind: 'reconnecting' | 'rate-limited' = 'reconnecting') {
+    const gen = ++this.gen;
     const attempts = prevAttempts + 1;
     const timer = this.timers.set(() => {
-      if (this._phase.kind !== kind || this._phase.timer !== timer) return;
+      if (this.gen !== gen || this._phase.kind !== kind || this._phase.timer !== timer) return;
       this._phase = { kind: 'closed' };
       this.open(false, attempts);
     }, delayMs ?? this.backoffMs(attempts));
@@ -740,12 +742,13 @@ export class RemoteClient implements GameClient {
         if (resync || resetOrders) this.errors = [];
         if (resetOrders && !turn) this.lastTurn = null;
         if (!resync) this._phase = { kind: 'open', socket: sock };
+        const viewGen = this.gen;
         this.listeners.view?.(msg.view, turn, resetOrders, meta);
-        if (resync && this.socket === sock) {
+        if (resync && this.gen === viewGen && this.socket === sock) {
           this._phase = { kind: 'open', socket: sock };
           // The UI now shows exactly the pending list that Ready will use.
           this.setState('open');
-          this.pushOrders();
+          if (this.gen === viewGen && this.socket === sock) this.pushOrders();
         }
         break;
       }
@@ -761,8 +764,9 @@ export class RemoteClient implements GameClient {
           // close the stalled socket and resync via reconnect.
           this.stopPing();
           this._phase = { kind: 'closed' };
+          const watchdogGen = ++this.gen;
           sock.close();
-          this.scheduleReconnect(0);
+          if (this.gen === watchdogGen) this.scheduleReconnect(0);
         }, TURN_VIEW_TIMEOUT_MS);
         this._phase = { kind: 'turn-pending-view', socket: sock, pendingTurn, timer };
         break;
@@ -821,7 +825,18 @@ export class RemoteClient implements GameClient {
       }
       case 'error': {
         this.validatingOrders = [];
-        if (sock && msg.code === 'seat_taken') this.takeoverSocket = sock;
+        if (msg.code === 'seat_taken') {
+          // Enter terminal taken immediately and cancel any pending turn-view watchdog so a
+          // delayed socket close can never schedule a reconnect and steal the seat back.
+          this.stopPing();
+          this.clearPhaseTimer(this._phase);
+          this._phase = { kind: 'taken' };
+          this.gen++;
+          sock.close();
+          this.setState('taken');
+          this.listeners.error?.(msg.message, msg.code);
+          break;
+        }
         // The seat is no longer this guest's: the host removed them, opened the seat since, or resumed the game
         // from a save (new credentials). The host's own tab keeps its seat, which it can reclaim.
         const seatLost = msg.code === 'removed' || (msg.code === 'invalid_seat_credential' && this.room !== '');
@@ -830,6 +845,7 @@ export class RemoteClient implements GameClient {
           this.stopPing();
           this.clearPhaseTimer(this._phase);
           this._phase = { kind: 'closed' };
+          this.gen++;
           if (seatLost) {
             forgetKeptSeat(this.room, this.token);
             this.token = null;
