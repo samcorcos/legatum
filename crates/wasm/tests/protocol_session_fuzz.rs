@@ -5,7 +5,7 @@ use flate2::{Compression, write::GzEncoder};
 use legatum_ai::AiParams;
 use legatum_core::rng::Rng;
 use legatum_core::{
-    Faction, GameSetup, Hex, PlayerId, Terrain, UnitKind,
+    Faction, GameSetup, Hex, Order, PlayerId, Terrain, UnitKind,
     game::{blank_game, spawn_unit},
     player_view,
     rules::cities::found_city,
@@ -23,6 +23,7 @@ use legatum_wasm::{
     visible_events_json,
 };
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -539,13 +540,41 @@ fn known_threats_and_units_can_reach_bound_hostile_unit_movement_and_range() {
     .unwrap();
     assert_eq!(reach, vec![enemy_id.0]);
 
+    // Values up to core save-validation's 1,000 bound (e.g., synthetic scenario values 101 / 1,000)
+    // must be accepted cleanly without overflowing reach math.
+    for (field, val) in [
+        ("moves_left", 101),
+        ("fortify", 101),
+        ("max_moves", 101),
+        ("moves_left", 1_000),
+        ("fortify", 1_000),
+        ("max_moves", 1_000),
+    ] {
+        let mut compat = valid_view_val.clone();
+        compat["units"][enemy_idx][field] = json!(val);
+        let compat_json = compat.to_string();
+        assert!(
+            Game::known_threats(&compat_json).is_ok(),
+            "known_threats must accept {field}={val} matching core validation"
+        );
+        assert!(
+            Game::units_can_reach(&compat_json, &enemy_ids_json, my_pos.q, my_pos.r).is_ok(),
+            "units_can_reach must accept {field}={val} matching core validation"
+        );
+    }
+
     // Extreme movement/range fields must return clean out-of-range errors, never internal panics.
     type UnitMutator = fn(&mut Value);
-    let cases: [(&str, UnitMutator); 7] = [
+    let cases: [(&str, UnitMutator); 12] = [
         ("unit.max_moves", |u| u["max_moves"] = json!(i32::MAX)),
+        ("unit.max_moves", |u| u["max_moves"] = json!(10_000)),
         ("unit.max_moves", |u| u["max_moves"] = json!(-1)),
         ("unit.moves_left", |u| u["moves_left"] = json!(i32::MAX)),
+        ("unit.moves_left", |u| u["moves_left"] = json!(10_000)),
         ("unit.moves_left", |u| u["moves_left"] = json!(-1)),
+        ("unit.fortify", |u| u["fortify"] = json!(i32::MAX)),
+        ("unit.fortify", |u| u["fortify"] = json!(10_000)),
+        ("unit.fortify", |u| u["fortify"] = json!(-1)),
         ("unit.range", |u| {
             u["ranged"] = json!(20);
             u["range"] = json!(i32::MAX);
@@ -569,6 +598,98 @@ fn known_threats_and_units_can_reach_bound_hostile_unit_movement_and_range() {
                 !err.starts_with("internal error:")
                     && err.contains(&format!("{field} out of range")),
                 "{op} failed with unexpected error for {field}: {err}"
+            );
+        }
+    }
+}
+
+#[test]
+fn wounded_frontier_city_with_negative_strength_passes_view_entrypoints_while_extremes_fail() {
+    let mut setup = GameSetup::all_ai(107);
+    setup.players.truncate(2);
+    setup.width = 24;
+    setup.height = 18;
+    setup.rule_experiments.frontier_cities = true;
+
+    let mut state = blank_game(
+        &setup,
+        Map::new(setup.width, setup.height, Terrain::Grassland),
+    );
+    state.diplomacy = None;
+    let city_pos = Hex::from_offset(5, 5);
+    let archer_pos = Hex::from_offset(7, 5);
+    assert_eq!(city_pos.distance(archer_pos), 2);
+
+    let settler = spawn_unit(&mut state, PlayerId(0), UnitKind::Settler, city_pos);
+    let city_id = found_city(&mut state, settler, &mut vec![]).unwrap();
+    let archer_id = spawn_unit(&mut state, PlayerId(1), UnitKind::Archer, archer_pos);
+    legatum_core::visibility::update_explored(&mut state);
+
+    let before_game = Game::from_save_json(&game_json::state_to_value(&state).to_string()).unwrap();
+    let before_view_json = before_game.view_json(0).unwrap();
+
+    let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
+    orders.insert(
+        PlayerId(1),
+        vec![Order::RangedAttack {
+            unit: archer_id,
+            target: city_pos,
+        }],
+    );
+    let (after_state, _) = legatum_core::resolve_turn(&state, &orders);
+    let after_game =
+        Game::from_save_json(&game_json::state_to_value(&after_state).to_string()).unwrap();
+    let after_view_json = after_game.view_json(0).unwrap();
+
+    let after_view_val: Value = serde_json::from_str(&after_view_json).unwrap();
+    let city_idx = after_view_val["cities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .position(|c| c["id"] == json!(city_id.0))
+        .expect("wounded frontier city present in view");
+    let strength = after_view_val["cities"][city_idx]["strength"]
+        .as_i64()
+        .expect("city strength is integer");
+    assert!(
+        strength < 0,
+        "expected wounded unwalled frontier_cities Ancient city to have negative strength, got {strength}"
+    );
+
+    let archer_ids_json = format!("[{}]", archer_id.0);
+    assert!(
+        Game::known_threats(&after_view_json).is_ok(),
+        "known_threats must accept core-generated wounded frontier city with negative strength"
+    );
+    assert!(
+        Game::units_can_reach(&after_view_json, &archer_ids_json, city_pos.q, city_pos.r).is_ok(),
+        "units_can_reach must accept core-generated wounded frontier city with negative strength"
+    );
+    assert!(
+        visible_events_json("[]", &before_view_json, &after_view_json).is_ok(),
+        "visible_events_json must accept core-generated wounded frontier city with negative strength"
+    );
+
+    // Extreme signed city.strength values must still be rejected cleanly.
+    for extreme in [i32::MIN, i32::MAX, -1_000_000, 1_000_000] {
+        let mut bad = after_view_val.clone();
+        bad["cities"][city_idx]["strength"] = json!(extreme);
+        let bad_json = bad.to_string();
+        for (op, res) in [
+            ("known_threats", Game::known_threats(&bad_json)),
+            (
+                "units_can_reach",
+                Game::units_can_reach(&bad_json, &archer_ids_json, city_pos.q, city_pos.r),
+            ),
+            (
+                "visible_events_json",
+                visible_events_json("[]", &before_view_json, &bad_json),
+            ),
+        ] {
+            let err = res.expect_err(&format!("{op} accepted extreme city.strength={extreme}"));
+            assert!(
+                !err.starts_with("internal error:") && err.contains("city.strength out of range"),
+                "{op} failed with unexpected error for city.strength={extreme}: {err}"
             );
         }
     }
