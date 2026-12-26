@@ -34,7 +34,7 @@ use legatum_core::kind_set::KindSet;
 use legatum_core::rng::Rng;
 use legatum_core::rules::units::order_unit;
 use legatum_core::rules::{is_military, play_tactical_turn};
-use legatum_core::state::Map;
+use legatum_core::state::{AirRecon, Aircraft, Map};
 use legatum_core::view::UnitView;
 use legatum_core::{
     AiDifficulty, CityId, GameState, Hex, Order, PlayerId, PlayerView, TechId, Terrain, UnitId,
@@ -71,6 +71,26 @@ const MAX_FOE_MODE_DROP: i64 = 60;
 /// Maximum age (in turns) of remembered fog threats included in the arena.
 const MAX_THREAT_AGE: u32 = 2;
 
+/// Sentinel unit ID base encoding the bounded theater air-policy slot in `jta` candidates.
+const AIR_POLICY_SENTINEL_BASE: u32 = u32::MAX - 16;
+
+fn air_policy_slot(idx: usize) -> Order {
+    Order::SkipUnit {
+        unit: UnitId(AIR_POLICY_SENTINEL_BASE + idx as u32),
+    }
+}
+
+fn decode_air_policy_slot(order: &Order) -> Option<usize> {
+    match *order {
+        Order::SkipUnit { unit }
+            if unit.0 >= AIR_POLICY_SENTINEL_BASE && unit.0 < AIR_POLICY_SENTINEL_BASE + 8 =>
+        {
+            Some((unit.0 - AIR_POLICY_SENTINEL_BASE) as usize)
+        }
+        _ => None,
+    }
+}
+
 /// Search depth & coverage profile derived from `SearchConfig::joint_tactics_depth`.
 ///
 /// Depth `0` preserves the exact shipped Fast defaults (2-turn horizon, 2 theaters,
@@ -87,6 +107,7 @@ const MAX_THREAT_AGE: u32 = 2;
 struct TacticsProfile {
     deep: bool,
     v2: bool,
+    air: bool,
     horizon: u32,
     max_theaters: usize,
     max_theater_units: usize,
@@ -99,11 +120,21 @@ struct TacticsProfile {
 }
 
 impl TacticsProfile {
+    #[cfg(test)]
     fn from_depth(depth: u8) -> Self {
+        Self::from_depth_and_air(depth, false)
+    }
+
+    fn from_config(config: &SearchConfig) -> Self {
+        Self::from_depth_and_air(config.joint_tactics_depth, config.joint_tactics_air)
+    }
+
+    fn from_depth_and_air(depth: u8, joint_tactics_air: bool) -> Self {
         match depth {
             0 => Self {
                 deep: false,
                 v2: false,
+                air: false,
                 horizon: HORIZON,
                 max_theaters: MAX_THEATERS,
                 max_theater_units: MAX_THEATER_UNITS,
@@ -117,6 +148,7 @@ impl TacticsProfile {
             1 => Self {
                 deep: true,
                 v2: false,
+                air: joint_tactics_air,
                 horizon: 3,
                 max_theaters: 3,
                 max_theater_units: 10,
@@ -130,6 +162,7 @@ impl TacticsProfile {
             2 => Self {
                 deep: true,
                 v2: false,
+                air: joint_tactics_air,
                 horizon: 4,
                 max_theaters: 3,
                 max_theater_units: 12,
@@ -143,6 +176,7 @@ impl TacticsProfile {
             _ => Self {
                 deep: true,
                 v2: true,
+                air: joint_tactics_air,
                 horizon: 4,
                 max_theaters: 3,
                 max_theater_units: 14,
@@ -528,21 +562,273 @@ impl Arena {
         if matches!(o, Order::UpgradeUnit { .. }) {
             return None;
         }
+        if let Order::AirStrike { plane, target } = *o {
+            return self
+                .state
+                .aircraft
+                .iter()
+                .any(|a| a.id == plane)
+                .then(|| self.to_arena(target))
+                .flatten()
+                .map(|at| Order::AirStrike { plane, target: at });
+        }
         self.order_in(o)
+    }
+
+    /// Enrich an already-built `Arena` with `PlayerView`-only aircraft in strike/guard range of
+    /// `theater` (own `view.aircraft` + visible enemy `view.air_sightings`, plus off-window base
+    /// cities for exact strike/guard range math and `AirRecon` entries matching `view` sight).
+    /// Excludes planes whose `scripted_air` strikes outside `self.window` before inserting into
+    /// `self.state.aircraft` so they never act as phantom idle Fighter guards here, inserts
+    /// already-committed `jta` strikers from earlier theaters whose targets fall inside
+    /// `self.window` (not returned in `own_planes`) so `base_other` replays their damage, and
+    /// inserts Fighters held by earlier theaters (`held_planes`, not already committed to an air
+    /// order) as fixed passive CAP defenders (not returned in `own_planes`, so this theater cannot
+    /// issue new orders for them).
+    ///
+    /// Explicit per-theater approximation: if separate theater arenas have competing enemy strikes
+    /// inside a held Fighter's guard radius, each arena independently sees that held Fighter
+    /// available, whereas core resolves at most 1 interception per Fighter per turn in ascending
+    /// striker aircraft-ID order (`crates/core/src/rules/air.rs`).
+    ///
+    /// Returns the sorted list of own non-protected, controllable aircraft IDs in range.
+    fn enrich_for_air(
+        &mut self,
+        view: &PlayerView,
+        theater: &Theater,
+        scripted_air: &[Order],
+        committed_orders: &[Order],
+        protected_units: &BTreeSet<UnitId>,
+        used_and_held: (&BTreeSet<UnitId>, &BTreeSet<UnitId>),
+    ) -> Vec<UnitId> {
+        let (used_planes, held_planes) = used_and_held;
+        let me = view.me;
+        let enemy_team = view.team_of(theater.enemy);
+        let is_hostile = |owner: PlayerId| {
+            owner != me
+                && !owner.is_barbarian()
+                && view.team_of(owner) == enemy_team
+                && view.at_war(me, owner)
+        };
+
+        // Never hijack aircraft that scripted `air.rs` assigned to Rebase, AirRecon, or Upgrade,
+        // nor planes assigned to strike a target OUTSIDE this arena window (excluding them before
+        // inserting into `self.state.aircraft` ensures a Fighter striking elsewhere never acts as
+        // a phantom idle CAP guard inside this theater).
+        let non_theater_planes: BTreeSet<UnitId> = scripted_air
+            .iter()
+            .filter_map(|o| match *o {
+                Order::Rebase { plane, .. }
+                | Order::AirRecon { plane, .. }
+                | Order::UpgradeAircraft { plane, .. } => Some(plane),
+                Order::AirStrike { plane, target } if !self.window.holds(target) => Some(plane),
+                _ => None,
+            })
+            .collect();
+
+        // Any own aircraft already committed to an air order in `committed_orders`.
+        let committed_air_planes: BTreeSet<UnitId> = committed_orders
+            .iter()
+            .filter_map(|o| match *o {
+                Order::AirStrike { plane, .. }
+                | Order::Rebase { plane, .. }
+                | Order::AirRecon { plane, .. }
+                | Order::UpgradeAircraft { plane, .. } => Some(plane),
+                _ => None,
+            })
+            .collect();
+
+        // Already-committed `jta` strikes from earlier theaters whose targets fall inside this
+        // theater's window: copy those planes into `self.state.aircraft` as fixed external actors
+        // so `base_other` replays their exact damage in this theater's rollouts.
+        let external_in_window_strikers: BTreeSet<UnitId> = committed_orders
+            .iter()
+            .filter_map(|o| match *o {
+                Order::AirStrike { plane, target }
+                    if used_planes.contains(&plane) && self.window.holds(target) =>
+                {
+                    Some(plane)
+                }
+                _ => None,
+            })
+            .collect();
+
+        let ensure_base_city = |state: &mut GameState, window: Window, cid: CityId| -> bool {
+            if state.cities.contains_key(&cid) {
+                return true;
+            }
+            let Some(cv) = view.cities.iter().find(|c| c.id == cid) else {
+                return false;
+            };
+            let mut city = determinize::city_from_view(cv, view.turn, me);
+            window.shift_city(&mut city);
+            city.hp = data::CITY_HP;
+            state.cities.insert(city.id, city);
+            state.next_city_id = state.next_city_id.max(cid.0 + 1);
+            true
+        };
+
+        let window_radius = self.window.w.max(self.window.h) / 2;
+        let mut own_planes = Vec::new();
+        for a in view.aircraft.iter().filter(|a| a.owner == me) {
+            let is_external_striker = external_in_window_strikers.contains(&a.id);
+            let is_passive_held_guard = !is_external_striker
+                && held_planes.contains(&a.id)
+                && data::is_fighter(a.kind)
+                && !committed_air_planes.contains(&a.id)
+                && view
+                    .cities
+                    .iter()
+                    .find(|c| c.id == a.city)
+                    .is_some_and(|base| {
+                        let guard_rad = data::fighter_guard_radius(a.kind);
+                        let reach = data::unit_stats(a.kind).range.max(guard_rad);
+                        data::has_unlimited_air_range(a.kind)
+                            || base.pos.distance(theater.center)
+                                <= (reach + 3).max(guard_rad + window_radius)
+                    });
+            if !is_external_striker && !is_passive_held_guard {
+                if protected_units.contains(&a.id)
+                    || used_planes.contains(&a.id)
+                    || non_theater_planes.contains(&a.id)
+                {
+                    continue;
+                }
+                let Some(base) = view.cities.iter().find(|c| c.id == a.city) else {
+                    continue;
+                };
+                let reach = data::unit_stats(a.kind)
+                    .range
+                    .max(data::fighter_guard_radius(a.kind));
+                if !data::has_unlimited_air_range(a.kind)
+                    && base.pos.distance(theater.center) > reach + 3
+                {
+                    continue;
+                }
+            }
+            if !ensure_base_city(&mut self.state, self.window, a.city) {
+                continue;
+            }
+            self.state.aircraft.push(Aircraft {
+                id: a.id,
+                kind: a.kind,
+                city: a.city,
+                hp: a.hp,
+                xp: a.xp,
+                promotions: a.promotions.clone(),
+                name: None,
+                record: Default::default(),
+            });
+            self.state.next_unit_id = self.state.next_unit_id.max(a.id.0 + 1);
+            if !is_external_striker && !is_passive_held_guard {
+                own_planes.push(a.id);
+            }
+        }
+        own_planes.sort_unstable();
+
+        // Strictly PlayerView-only visible enemy aircraft (`view.air_sightings`).
+        let mut hostile_air_owners: BTreeSet<PlayerId> = BTreeSet::new();
+        for s in view.air_sightings.iter().filter(|a| is_hostile(a.owner)) {
+            let Some(base) = view.cities.iter().find(|c| c.id == s.city) else {
+                continue;
+            };
+            let reach = data::unit_stats(s.kind)
+                .range
+                .max(data::fighter_guard_radius(s.kind));
+            if !data::has_unlimited_air_range(s.kind)
+                && base.pos.distance(theater.center) > reach + 3
+            {
+                continue;
+            }
+            if !ensure_base_city(&mut self.state, self.window, s.city) {
+                continue;
+            }
+            let id = self.state.alloc_unit_id();
+            self.state.aircraft.push(Aircraft {
+                id,
+                kind: s.kind,
+                city: s.city,
+                hp: data::UNIT_HP,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            hostile_air_owners.insert(s.owner);
+        }
+
+        // Sync arena sight for Turn-1 air strike validation (`battle::check_visible`) strictly
+        // to tiles already visible in `real_view` (or our units/cities for visible hostile air).
+        if !self.state.aircraft.is_empty() {
+            let recon_turn = self.state.turn.saturating_sub(1);
+            if !own_planes.is_empty() || !external_in_window_strikers.is_empty() {
+                let mut seen_targets: BTreeSet<Hex> = BTreeSet::new();
+                for u in view.units.iter().filter(|u| {
+                    is_hostile(u.owner)
+                        && self.window.holds(u.pos)
+                        && view.tile(u.pos).is_some_and(|t| t.visible)
+                }) {
+                    if let Some(at) = self.to_arena(u.pos) {
+                        seen_targets.insert(at);
+                    }
+                }
+                for c in view.cities.iter().filter(|c| {
+                    is_hostile(c.owner)
+                        && c.visible
+                        && self.window.holds(c.pos)
+                        && view.tile(c.pos).is_some_and(|t| t.visible)
+                }) {
+                    if let Some(at) = self.to_arena(c.pos) {
+                        seen_targets.insert(at);
+                    }
+                }
+                for target in seen_targets {
+                    self.state.air_recons.push(AirRecon {
+                        owner: me,
+                        target,
+                        turn: recon_turn,
+                    });
+                }
+            }
+            for owner in hostile_air_owners {
+                if let Some(center) = self.to_arena(theater.center) {
+                    self.state.air_recons.push(AirRecon {
+                        owner,
+                        target: center,
+                        turn: recon_turn,
+                    });
+                }
+            }
+        }
+
+        own_planes
     }
 
     /// Whether an arena order can stand in the real game. The arena turns closed neutral land
     /// into Ocean and gives every unit its moves back, so a shot can look clear there that the
     /// core refuses: fired from closed foreign land, across a neutral Forest or Mountains, or by
     /// a unit with no moves left this turn. Shots are checked on the real view.
+    #[cfg(test)]
     fn shot_ok(&self, view: &PlayerView, o: &Order) -> bool {
+        self.shot_ok_for(view, o, false)
+    }
+
+    /// `shot_ok` with optional `require_visible`: under `profile.air`, `enrich_for_air` adds
+    /// radius-2 `AirRecon` entries around visible enemies, which can reveal adjacent
+    /// `observed_threats` inside the arena; requiring `view.tile(real_target).visible` prevents
+    /// emitting illegal ranged shots into real-game fog.
+    fn shot_ok_for(&self, view: &PlayerView, o: &Order, require_visible: bool) -> bool {
         let Order::RangedAttack { unit, target } = *o else {
             return true;
         };
+        let real_target = self.to_real(target);
+        if require_visible && !view.tile(real_target).is_some_and(|t| t.visible) {
+            return false;
+        }
         view.units
             .iter()
             .find(|u| u.id == unit)
-            .is_none_or(|u| u.moves_left > 0 && ranged_shot_clear(view, u, self.to_real(target)))
+            .is_none_or(|u| u.moves_left > 0 && ranged_shot_clear(view, u, real_target))
     }
 }
 
@@ -1879,6 +2165,43 @@ fn score_arena(
         }
     }
 
+    // 3. Aircraft losses & interception damage (`jta` only).
+    if profile.air && !start.aircraft.is_empty() {
+        for sa in &start.aircraft {
+            let Some(owner) = start.cities.get(&sa.city).map(|c| c.owner) else {
+                continue;
+            };
+            let a_faction = start.player(owner).faction;
+            let stats = data::unit_stats_for(a_faction, sa.kind);
+            let a_level = legatum_core::rules::promotion::level_for_rules(
+                start.setup.rule_experiments.faction_rules_off,
+                a_faction,
+                sa.xp,
+            );
+            let cost = preservation.effective_cost(stats.cost, a_level);
+            let end_a = end.aircraft.iter().find(|a| a.id == sa.id);
+            if owner == me {
+                match end_a {
+                    None => total -= (cost + 25) * preservation.own_loss_pct / 100,
+                    Some(ea) => {
+                        let hp_lost = i64::from((sa.hp - ea.hp).max(0));
+                        total -= (cost * hp_lost * 75 / (i64::from(data::UNIT_HP) * 100))
+                            * preservation.own_loss_pct
+                            / 100;
+                    }
+                }
+            } else {
+                match end_a {
+                    None => total += cost + 25,
+                    Some(ea) => {
+                        let hp_lost = i64::from((sa.hp - ea.hp).max(0));
+                        total += cost * hp_lost * 75 / (i64::from(data::UNIT_HP) * 100);
+                    }
+                }
+            }
+        }
+    }
+
     if let Some(base_feats) = value_ctx {
         total += super::value_fn::tactical_calibration_bonus(
             base_feats,
@@ -1892,6 +2215,174 @@ fn score_arena(
     }
 
     total
+}
+
+/// Fast deterministic air-strike / fighter-guard policy directly on `&GameState` (zero
+/// `PlayerView` allocation) for `jta` opponent modeling and Turn 2..H continuations.
+///
+/// - Fighters hold on guard whenever a hostile bomber is in range of an own city/unit in the arena.
+/// - Bombers never waste strikes on an empty 0-HP city; they focus `target_city` while `hp > 0`
+///   (or garrisoned) when `!focus_threats`, otherwise strike highest-threat / killable units.
+fn fast_air_orders_state(
+    state: &GameState,
+    owner: PlayerId,
+    target_city: Option<CityId>,
+    focus_threats: bool,
+) -> Vec<Order> {
+    if state.aircraft.is_empty() {
+        return Vec::new();
+    }
+    let my_planes: Vec<&Aircraft> = state
+        .aircraft
+        .iter()
+        .filter(|a| state.cities.get(&a.city).is_some_and(|c| c.owner == owner))
+        .collect();
+    if my_planes.is_empty() {
+        return Vec::new();
+    }
+
+    // Check if hostile bombers can strike our arena cities/units (if so, our fighters guard).
+    let enemy_bomber_threat = state.aircraft.iter().any(|a| {
+        data::is_bomber(a.kind)
+            && state.cities.get(&a.city).is_some_and(|base| {
+                state.at_war(owner, base.owner) && {
+                    let r = data::unit_stats(a.kind).range;
+                    data::has_unlimited_air_range(a.kind)
+                        || state.cities.values().any(|c| {
+                            c.owner == owner
+                                && state.map.contains(c.pos)
+                                && base.pos.distance(c.pos) <= r
+                        })
+                        || state.units.values().any(|u| {
+                            u.owner == owner
+                                && is_combat_unit(u.kind)
+                                && base.pos.distance(u.pos) <= r
+                        })
+                }
+            })
+    });
+
+    // Enemy guarding fighters & AirDefence cities (avoid feeding non-stealth bombers blindly).
+    let enemy_fighters: Vec<(Hex, i32, bool)> = state
+        .aircraft
+        .iter()
+        .filter(|a| data::is_fighter(a.kind))
+        .filter_map(|a| {
+            let base = state.cities.get(&a.city)?;
+            state.at_war(owner, base.owner).then_some((
+                base.pos,
+                data::fighter_guard_radius(a.kind),
+                a.kind == UnitKind::StealthFighter,
+            ))
+        })
+        .collect();
+
+    let foes: Vec<(UnitId, Hex, i32, i32)> = state
+        .units
+        .values()
+        .filter(|u| {
+            state.at_war(owner, u.owner) && is_combat_unit(u.kind) && state.map.contains(u.pos)
+        })
+        .map(|u| {
+            let f = state.player(u.owner).faction;
+            let st = data::unit_stats_for(f, u.kind);
+            let prio = st.strength.max(st.ranged) * 3
+                + if st.ranged > 0 { 40 } else { 0 }
+                + if data::has_siege(u.kind, u.siege) {
+                    60
+                } else {
+                    0
+                }
+                + (100 - u.hp);
+            (u.id, u.pos, u.hp, prio)
+        })
+        .collect();
+
+    let enemy_city = target_city
+        .and_then(|cid| state.cities.get(&cid))
+        .filter(|c| state.at_war(owner, c.owner) && state.map.contains(c.pos))
+        .map(|c| {
+            let guarded = state
+                .units
+                .values()
+                .any(|u| u.pos == c.pos && state.at_war(owner, u.owner) && is_combat_unit(u.kind));
+            (c.pos, c.hp, guarded)
+        });
+
+    let mut out = Vec::new();
+    for a in my_planes {
+        if a.hp < 35 {
+            continue;
+        }
+        let Some(base) = state.cities.get(&a.city) else {
+            continue;
+        };
+        if data::is_fighter(a.kind) && enemy_bomber_threat {
+            continue;
+        }
+        let range = data::unit_stats(a.kind).range;
+        let unlimited = data::has_unlimited_air_range(a.kind);
+        let in_range = |h: Hex| {
+            let d = base.pos.distance(h);
+            d >= 1 && (unlimited || d <= range)
+        };
+        let intercepted = |h: Hex| {
+            let stealth = a.kind == UnitKind::StealthBomber;
+            let ad = !stealth
+                && state.cities.values().any(|c| {
+                    c.pos == h
+                        && state.at_war(owner, c.owner)
+                        && data::has_building(&c.buildings, legatum_core::BuildingKind::AirDefence)
+                });
+            let fg = enemy_fighters
+                .iter()
+                .any(|&(fpos, rad, is_sf)| (!stealth || is_sf) && fpos.distance(h) <= rad);
+            ad || fg
+        };
+
+        // Focus target city when `!focus_threats`, city has HP > 0 (or live garrison), and safe.
+        if !focus_threats
+            && let Some((cpos, chp, guarded)) = enemy_city
+            && (chp > 0 || guarded)
+            && in_range(cpos)
+            && (!intercepted(cpos) || a.hp >= 75)
+        {
+            out.push(Order::AirStrike {
+                plane: a.id,
+                target: cpos,
+            });
+            continue;
+        }
+
+        // Otherwise strike best live enemy unit in range (preferring unintercepted targets).
+        if let Some(&(_, pos, _, _)) = foes
+            .iter()
+            .filter(|&&(_, pos, _, _)| in_range(pos))
+            .max_by_key(|&&(id, pos, hp, prio)| {
+                (!intercepted(pos), hp <= 45, prio, std::cmp::Reverse(id))
+            })
+            && (!intercepted(pos) || a.hp >= 75)
+        {
+            out.push(Order::AirStrike {
+                plane: a.id,
+                target: pos,
+            });
+            continue;
+        }
+
+        // Last resort: strike target city if hp > 0 or guarded.
+        if let Some((cpos, chp, guarded)) = enemy_city
+            && (chp > 0 || guarded)
+            && in_range(cpos)
+            && (!intercepted(cpos) || a.hp >= 75)
+        {
+            out.push(Order::AirStrike {
+                plane: a.id,
+                target: cpos,
+            });
+        }
+    }
+    out
 }
 
 /// Turn 2..H continuation mode for a `jtd >= 3` (`profile.v2`) foe mode index.
@@ -1966,24 +2457,37 @@ fn precompute_foes(
             p.id,
             AiDifficulty::Hard,
         );
-        hard.insert(p.id, b.tactical_orders(&view, foe_target));
-        let sortie_orders = if profile.v2 {
+        let mut hard_orders = b.tactical_orders(&view, foe_target);
+        let mut sortie_orders = if profile.v2 {
             fast_tactical_orders_state_v2(arena, p.id, foe_target, ContinuationMode::Standard)
         } else {
             fast_tactical_orders_state(arena, p.id, foe_target)
         };
+        if profile.air && !arena.aircraft.is_empty() {
+            let foe_air_std = fast_air_orders_state(arena, p.id, foe_target, false);
+            hard_orders.extend(foe_air_std.iter().cloned());
+            sortie_orders.extend(foe_air_std);
+        }
+        hard.insert(p.id, hard_orders);
         sortie.insert(p.id, sortie_orders);
         if profile.deep {
-            counter_focus.insert(
-                p.id,
-                fast_tactical_orders_state_deep(arena, p.id, foe_target, true),
-            );
+            let mut cf = fast_tactical_orders_state_deep(arena, p.id, foe_target, true);
+            if profile.air && !arena.aircraft.is_empty() {
+                cf.extend(fast_air_orders_state(arena, p.id, foe_target, true));
+            }
+            counter_focus.insert(p.id, cf);
         }
         if profile.v2 {
-            siege_rush.insert(
-                p.id,
-                fast_tactical_orders_state_v2(arena, p.id, foe_target, v2_mode3),
-            );
+            let mut sr = fast_tactical_orders_state_v2(arena, p.id, foe_target, v2_mode3);
+            if profile.air && !arena.aircraft.is_empty() {
+                sr.extend(fast_air_orders_state(
+                    arena,
+                    p.id,
+                    foe_target,
+                    theater.kind != TheaterKind::Defend,
+                ));
+            }
+            siege_rush.insert(p.id, sr);
         }
     }
     PrecomputedFoes {
@@ -2223,6 +2727,8 @@ struct Rollouts<'a> {
     preservation: PreservationWeights,
     profile: TacticsProfile,
     peace_teams: &'a BTreeSet<legatum_core::TeamId>,
+    /// Concrete arena `Order::AirStrike` lists indexed by `decode_air_policy_slot` (`jta` only).
+    air_policies: &'a [Vec<Order>],
     /// Per candidate (`unit_orders`), its scores so far.
     known: Vec<(Vec<Order>, Vec<KnownScore>)>,
 }
@@ -2259,7 +2765,15 @@ impl Rollouts<'_> {
         };
         self.my_orders.clear();
         self.my_orders.extend_from_slice(self.base_other);
-        self.my_orders.extend_from_slice(unit_orders);
+        for o in unit_orders {
+            if let Some(p_idx) = decode_air_policy_slot(o) {
+                if let Some(air_os) = self.air_policies.get(p_idx) {
+                    self.my_orders.extend_from_slice(air_os);
+                }
+            } else {
+                self.my_orders.push(o.clone());
+            }
+        }
         let my_target = match theater.kind {
             TheaterKind::Attack => theater.city,
             _ => None,
@@ -2277,25 +2791,38 @@ impl Rollouts<'_> {
                     orders.insert(*pid, fo.clone());
                 }
             } else if self.profile.v2 {
-                orders.insert(
-                    me,
-                    fast_tactical_orders_state_v2(s, me, my_target, ContinuationMode::Standard),
-                );
+                let mut my_cont =
+                    fast_tactical_orders_state_v2(s, me, my_target, ContinuationMode::Standard);
+                if self.profile.air && !s.aircraft.is_empty() {
+                    my_cont.extend(fast_air_orders_state(s, me, my_target, false));
+                }
+                orders.insert(me, my_cont);
                 let foe_cont = v2_foe_cont_mode(theater.kind, foe_mode);
                 for p in s.players.iter().filter(|p| p.alive && p.id != me) {
-                    orders.insert(
-                        p.id,
-                        fast_tactical_orders_state_v2(s, p.id, foe_target, foe_cont),
-                    );
+                    let mut fc = fast_tactical_orders_state_v2(s, p.id, foe_target, foe_cont);
+                    if self.profile.air && !s.aircraft.is_empty() {
+                        fc.extend(fast_air_orders_state(
+                            s,
+                            p.id,
+                            foe_target,
+                            foe_cont == ContinuationMode::AntiSiege,
+                        ));
+                    }
+                    orders.insert(p.id, fc);
                 }
             } else if self.profile.deep {
-                orders.insert(me, fast_tactical_orders_state_deep(s, me, my_target, false));
+                let mut my_cont = fast_tactical_orders_state_deep(s, me, my_target, false);
+                if self.profile.air && !s.aircraft.is_empty() {
+                    my_cont.extend(fast_air_orders_state(s, me, my_target, false));
+                }
+                orders.insert(me, my_cont);
                 let foe_focus = foe_mode == 2;
                 for p in s.players.iter().filter(|p| p.alive && p.id != me) {
-                    orders.insert(
-                        p.id,
-                        fast_tactical_orders_state_deep(s, p.id, foe_target, foe_focus),
-                    );
+                    let mut fc = fast_tactical_orders_state_deep(s, p.id, foe_target, foe_focus);
+                    if self.profile.air && !s.aircraft.is_empty() {
+                        fc.extend(fast_air_orders_state(s, p.id, foe_target, foe_focus));
+                    }
+                    orders.insert(p.id, fc);
                 }
             } else {
                 orders.insert(me, fast_tactical_orders_state(s, me, my_target));
@@ -3857,15 +4384,274 @@ fn peace_teams_for_turn(
         .collect()
 }
 
+/// Build up to 5 deduplicated arena `AirStrike` policies for `own_planes` in `theater`:
+/// - Index 0 (`"air_scripted"`): exact `scripted_air` baseline for `own_planes`.
+/// - `"air_bombers"`: Bombers/non-guard aircraft strike (city on Attack while `hp > 0` or
+///   garrisoned, else spillover-aware highest threat) while all Fighters remain on CAP guard.
+/// - `"air_city"`: all eligible planes focus enemy target city while `hp > 0` or garrisoned
+///   (never empty 0-HP city), falling back to highest threat.
+/// - `"air_threat"`: all eligible planes focus highest-threat / killable live enemy units
+///   (spillover-aware, no 0-HP overkill).
+/// - `"air_guard"`: hold all `own_planes` (Fighters stay on guard to intercept visible enemy
+///   bombers; Bombers hold rather than flying into AirDefence/Fighter traps or empty 0-HP overkill).
+///
+/// Trade-offs like Fighter interception, Air Defence loss, and wounded HP are priced directly by
+/// `jtd=3`'s 4-turn minimax arena rollouts (`play_tactical_turn`) rather than pre-clamping with
+/// `air.rs` passivity heuristics (which empirically erased the combined-arms gain).
+fn build_theater_air_policies(
+    arena: &Arena,
+    view: &PlayerView,
+    theater: &Theater,
+    own_planes: &[UnitId],
+    scripted_air: &[Order],
+    peace_teams: &BTreeSet<legatum_core::TeamId>,
+) -> Vec<(&'static str, Vec<Order>)> {
+    if own_planes.is_empty() {
+        return Vec::new();
+    }
+    let me = view.me;
+    let enemy_team = view.team_of(theater.enemy);
+    let is_hostile = |owner: PlayerId| {
+        owner != me
+            && !owner.is_barbarian()
+            && view.team_of(owner) == enemy_team
+            && view.at_war(me, owner)
+            && !peace_teams.contains(&view.team_of(owner))
+    };
+
+    // Policy 0: exact scripted baseline for `own_planes` inside this arena.
+    let mut scripted_in_arena = Vec::new();
+    for &pid in own_planes {
+        if let Some(Order::AirStrike { target, .. }) = scripted_air
+            .iter()
+            .find(|o| matches!(o, Order::AirStrike { plane, .. } if *plane == pid))
+            && let Some(at) = arena.to_arena(*target)
+        {
+            scripted_in_arena.push(Order::AirStrike {
+                plane: pid,
+                target: at,
+            });
+        }
+    }
+
+    let mut policies: Vec<(&'static str, Vec<Order>)> = vec![("air_scripted", scripted_in_arena)];
+    let mut push_unique = |name: &'static str, os: Vec<Order>| {
+        if !policies.iter().any(|(_, existing)| *existing == os) {
+            policies.push((name, os));
+        }
+    };
+
+    // Visible enemy combat units inside this arena (strictly verified on `view`).
+    let visible_foes: Vec<(UnitId, Hex, i32, i32)> = view
+        .units
+        .iter()
+        .filter(|u| {
+            is_hostile(u.owner)
+                && is_combat_unit(u.kind)
+                && arena.window.holds(u.pos)
+                && view.tile(u.pos).is_some_and(|t| t.visible)
+        })
+        .filter_map(|u| {
+            let at = arena.to_arena(u.pos)?;
+            let prio = threat_score(u, theater);
+            Some((u.id, at, u.hp, prio))
+        })
+        .collect();
+
+    // Visible enemy target city (only strike if hp > 0 or garrisoned; never empty 0-HP city).
+    let enemy_city_target: Option<(Hex, i32, bool)> = if theater.kind == TheaterKind::Attack {
+        theater.city.and_then(|cid| {
+            let c = view.cities.iter().find(|c| {
+                c.id == cid
+                    && is_hostile(c.owner)
+                    && c.visible
+                    && arena.window.holds(c.pos)
+                    && view.tile(c.pos).is_some_and(|t| t.visible)
+            })?;
+            let at = arena.to_arena(c.pos)?;
+            let guarded = visible_foes.iter().any(|&(_, fpos, _, _)| fpos == at);
+            Some((at, c.hp, guarded))
+        })
+    } else {
+        None
+    };
+
+    let plane_is_guard = |pid: UnitId| -> bool {
+        arena
+            .state
+            .aircraft
+            .iter()
+            .find(|a| a.id == pid)
+            .is_some_and(|a| crate::air::front::is_guard(a.kind))
+    };
+
+    let plane_in_range = |pid: UnitId, target_arena: Hex| -> bool {
+        let Some(a) = arena.state.aircraft.iter().find(|a| a.id == pid) else {
+            return false;
+        };
+        let Some(base) = arena.state.cities.get(&a.city) else {
+            return false;
+        };
+        let stats = data::unit_stats(a.kind);
+        if stats.ranged <= 0 {
+            return false;
+        }
+        let d = base.pos.distance(target_arena);
+        d >= 1 && (data::has_unlimited_air_range(a.kind) || d <= stats.range)
+    };
+
+    // Policy 1: Bombers strike, Fighters guard (non-guard aircraft strike city or top threat
+    // while every Fighter stays on CAP guard to intercept enemy Bombers).
+    let has_guard = own_planes.iter().any(|&pid| plane_is_guard(pid));
+    let has_non_guard = own_planes.iter().any(|&pid| !plane_is_guard(pid));
+    if has_guard && has_non_guard {
+        let mut rem_hp: BTreeMap<UnitId, i32> = visible_foes
+            .iter()
+            .map(|&(id, _, hp, _)| (id, hp))
+            .collect();
+        let mut bombers_only = Vec::new();
+        for &pid in own_planes {
+            if plane_is_guard(pid) {
+                continue;
+            }
+            if let Some((cpos, chp, guarded)) = enemy_city_target
+                && (chp > 0 || guarded)
+                && plane_in_range(pid, cpos)
+            {
+                bombers_only.push(Order::AirStrike {
+                    plane: pid,
+                    target: cpos,
+                });
+                continue;
+            }
+            let best = visible_foes
+                .iter()
+                .filter(|&&(id, fpos, _, _)| {
+                    rem_hp.get(&id).copied().unwrap_or(0) > 0 && plane_in_range(pid, fpos)
+                })
+                .max_by_key(|&&(id, _, _, prio)| {
+                    let hp = rem_hp[&id];
+                    (hp <= 45, prio, std::cmp::Reverse(id))
+                })
+                .or_else(|| {
+                    visible_foes
+                        .iter()
+                        .filter(|&&(_, fpos, _, _)| plane_in_range(pid, fpos))
+                        .max_by_key(|&&(id, _, _, prio)| (prio, std::cmp::Reverse(id)))
+                });
+            if let Some(&(tid, fpos, _, _)) = best {
+                bombers_only.push(Order::AirStrike {
+                    plane: pid,
+                    target: fpos,
+                });
+                if let Some(hp) = rem_hp.get_mut(&tid) {
+                    *hp = (*hp - 40).max(0);
+                }
+            }
+        }
+        push_unique("air_bombers", bombers_only);
+    }
+
+    // Policy 2: Focus enemy city while hp > 0 or garrisoned (fall back to top threat if empty 0-HP).
+    if let Some((cpos, chp, guarded)) = enemy_city_target
+        && (chp > 0 || guarded)
+    {
+        let mut focus_city = Vec::new();
+        for &pid in own_planes {
+            if plane_in_range(pid, cpos) {
+                focus_city.push(Order::AirStrike {
+                    plane: pid,
+                    target: cpos,
+                });
+            } else if let Some(&(_, fpos, _, _)) = visible_foes
+                .iter()
+                .filter(|&&(_, fpos, _, _)| plane_in_range(pid, fpos))
+                .max_by_key(|&&(id, _, hp, prio)| (hp <= 45, prio, std::cmp::Reverse(id)))
+            {
+                focus_city.push(Order::AirStrike {
+                    plane: pid,
+                    target: fpos,
+                });
+            }
+        }
+        push_unique("air_city", focus_city);
+    }
+
+    // Policy 3: Focus highest-threat / killable live enemy unit (spillover-aware, no 0-HP overkill).
+    if !visible_foes.is_empty() {
+        let mut rem_hp: BTreeMap<UnitId, i32> = visible_foes
+            .iter()
+            .map(|&(id, _, hp, _)| (id, hp))
+            .collect();
+        let mut focus_threat = Vec::new();
+        for &pid in own_planes {
+            let best = visible_foes
+                .iter()
+                .filter(|&&(id, fpos, _, _)| {
+                    rem_hp.get(&id).copied().unwrap_or(0) > 0 && plane_in_range(pid, fpos)
+                })
+                .max_by_key(|&&(id, _, _, prio)| {
+                    let hp = rem_hp[&id];
+                    (hp <= 45, prio, std::cmp::Reverse(id))
+                })
+                .or_else(|| {
+                    visible_foes
+                        .iter()
+                        .filter(|&&(_, fpos, _, _)| plane_in_range(pid, fpos))
+                        .max_by_key(|&&(id, _, _, prio)| (prio, std::cmp::Reverse(id)))
+                });
+            if let Some(&(tid, fpos, _, _)) = best {
+                focus_threat.push(Order::AirStrike {
+                    plane: pid,
+                    target: fpos,
+                });
+                if let Some(hp) = rem_hp.get_mut(&tid) {
+                    *hp = (*hp - 40).max(0);
+                }
+            }
+        }
+        push_unique("air_threat", focus_threat);
+    }
+
+    // Policy 4: Hold / Guard (Fighters intercept visible enemy bombers; Bombers rest / avoid traps).
+    push_unique("air_guard", Vec::new());
+
+    policies
+}
+
 /// Entry point: search all active combat theaters and return the improved order set + optional log.
 pub(crate) fn choose(
     brain: &ScriptedBrain,
     config: &SearchConfig,
     view: &PlayerView,
-    mut scripted: Vec<Order>,
+    scripted: Vec<Order>,
     allocation: &crate::OperationAllocation,
 ) -> (Vec<Order>, Option<SearchEvent>) {
-    let profile = TacticsProfile::from_depth(config.joint_tactics_depth);
+    let mut held_planes = BTreeSet::new();
+    choose_with_air(
+        brain,
+        config,
+        view,
+        scripted,
+        allocation,
+        &[],
+        &mut held_planes,
+    )
+}
+
+/// Air-aware entry point (`jta`): coordinates own aircraft in range of active theaters alongside
+/// ground units, recording any explicitly held planes in `held_planes` so `extend_air` preserves
+/// guard holds and empty 0-HP overkill suppressions.
+pub(crate) fn choose_with_air(
+    brain: &ScriptedBrain,
+    config: &SearchConfig,
+    view: &PlayerView,
+    mut scripted: Vec<Order>,
+    allocation: &crate::OperationAllocation,
+    scripted_air: &[Order],
+    held_planes: &mut BTreeSet<UnitId>,
+) -> (Vec<Order>, Option<SearchEvent>) {
+    let profile = TacticsProfile::from_config(config);
     // Compute peace_teams BEFORE find_theaters so Attack theaters against a Peace-turn rival are
     // skipped before Field-clash deduplication, theater capping, and unit assignment.
     let peace_teams = peace_teams_for_turn(view, &scripted, profile);
@@ -3964,6 +4750,7 @@ pub(crate) fn choose(
 
     let mut summary_options: Vec<SearchOption> = Vec::new();
     let mut any_changed = false;
+    let mut used_planes: BTreeSet<UnitId> = BTreeSet::new();
 
     for (t_idx, theater) in theaters.iter().enumerate() {
         let base_seed = Rng::derive(
@@ -3977,8 +4764,43 @@ pub(crate) fn choose(
         )
         .next_u64();
 
-        let arena = Arena::from_view(view, theater, base_seed, profile.arena_window);
+        let mut arena = Arena::from_view(view, theater, base_seed, profile.arena_window);
         let center_arena = arena.to_arena(theater.center).unwrap_or(Hex::new(0, 0));
+
+        // Optional `jta` air enrichment (strictly PlayerView-only).
+        let mut own_theater_planes: Vec<UnitId> = Vec::new();
+        let mut air_policy_defs: Vec<(&'static str, Vec<Order>)> = Vec::new();
+        let mut single_scripted_air: Vec<Order> = Vec::new();
+        if profile.air {
+            own_theater_planes = arena.enrich_for_air(
+                view,
+                theater,
+                scripted_air,
+                &scripted,
+                &allocation.protected_units,
+                (&used_planes, held_planes),
+            );
+            if !own_theater_planes.is_empty() {
+                air_policy_defs = build_theater_air_policies(
+                    &arena,
+                    view,
+                    theater,
+                    &own_theater_planes,
+                    scripted_air,
+                    &peace_teams,
+                );
+                if air_policy_defs.len() <= 1 {
+                    if let Some((_, fixed_air)) = air_policy_defs.pop() {
+                        single_scripted_air = fixed_air;
+                    }
+                    air_policy_defs.clear();
+                }
+            }
+        }
+        let air_policy_orders: Vec<Vec<Order>> =
+            air_policy_defs.iter().map(|(_, os)| os.clone()).collect();
+        let has_air_slot = !air_policy_orders.is_empty();
+
         let public = legatum_core::tactical_public_view(&arena.state);
         let arena_view = legatum_core::tactical_view(&arena.state, view.me, &public);
         let foes = precompute_foes(&arena.state, &public, view.me, theater, base_seed, profile);
@@ -4001,13 +4823,19 @@ pub(crate) fn choose(
             .collect();
 
         let theater_set: BTreeSet<UnitId> = theater.units.iter().copied().collect();
-        let base_other: Vec<Order> = scripted
+        let mut base_other: Vec<Order> = scripted
             .iter()
-            .filter(|o| order_unit(o).is_some_and(|u| !theater_set.contains(&u)))
+            .filter(|o| {
+                matches!(o, Order::AirStrike { .. })
+                    || order_unit(o).is_some_and(|u| !theater_set.contains(&u))
+            })
             .filter_map(|o| arena.fight_order_in(o))
             .collect();
+        if !single_scripted_air.is_empty() {
+            base_other.extend(single_scripted_air.iter().cloned());
+        }
 
-        let hard_unit_orders: Vec<Order> = theater
+        let mut hard_unit_orders: Vec<Order> = theater
             .units
             .iter()
             .map(|&uid| {
@@ -4018,6 +4846,9 @@ pub(crate) fn choose(
                     .unwrap_or(Order::SkipUnit { unit: uid })
             })
             .collect();
+        if has_air_slot {
+            hard_unit_orders.push(air_policy_slot(0));
+        }
 
         let peace_city_hexes_arena: BTreeSet<Hex> = if profile.deep && !peace_teams.is_empty() {
             arena_view
@@ -4047,6 +4878,7 @@ pub(crate) fn choose(
             preservation,
             profile,
             peace_teams: &peace_teams,
+            air_policies: &air_policy_orders,
             known: Vec::new(),
         };
 
@@ -4068,26 +4900,39 @@ pub(crate) fn choose(
             &arena_view,
             view,
             theater,
-            &hard_unit_orders,
+            &hard_unit_orders[..theater.units.len()],
             &pinned_units,
             &theater_fixed,
             profile,
             &peace_city_hexes_arena,
         ) {
             // A shot the real game refuses keeps that unit's Hard order instead.
-            let cand: Vec<Order> = cand
+            let mut cand: Vec<Order> = cand
                 .into_iter()
-                .zip(&hard_unit_orders)
+                .zip(&hard_unit_orders[..theater.units.len()])
                 .map(|(o, hard_o)| {
-                    if arena.shot_ok(view, &o) {
+                    if arena.shot_ok_for(view, &o, profile.air) {
                         o
                     } else {
                         hard_o.clone()
                     }
                 })
                 .collect();
+            if has_air_slot {
+                cand.push(air_policy_slot(0));
+            }
             if restarts.is_empty() || !restarts.iter().any(|(_, r)| *r == cand) {
                 restarts.push((name, cand));
+            }
+        }
+        // Seed each distinct non-scripted theater air policy as a Stage-1 restart (`jta` only).
+        if has_air_slot {
+            for (p_idx, &(p_name, _)) in air_policy_defs.iter().enumerate().skip(1) {
+                let mut cand = hard_unit_orders.clone();
+                cand[theater.units.len()] = air_policy_slot(p_idx);
+                if !restarts.iter().any(|(_, r)| *r == cand) {
+                    restarts.push((p_name, cand));
+                }
             }
         }
         let mut hard_modes = [0i64; 4];
@@ -4127,10 +4972,10 @@ pub(crate) fn choose(
         }
 
         // Stage 2: Per-unit coordinate descent (up to profile.descent_passes) on screen_samples.
-        let portfolios: Vec<Vec<Order>> = theater
+        let mut portfolios: Vec<Vec<Order>> = theater
             .units
             .iter()
-            .zip(&hard_unit_orders)
+            .zip(&hard_unit_orders[..theater.units.len()])
             .map(|(&uid, hard_o)| {
                 if theater_fixed.contains(&uid) {
                     return vec![hard_o.clone()];
@@ -4149,10 +4994,15 @@ pub(crate) fn choose(
                 );
                 // The Hard order stays first; other options must stand in the real game.
                 let mut first = true;
-                opts.retain(|o| std::mem::take(&mut first) || arena.shot_ok(view, o));
+                opts.retain(|o| {
+                    std::mem::take(&mut first) || arena.shot_ok_for(view, o, profile.air)
+                });
                 opts
             })
             .collect();
+        if has_air_slot {
+            portfolios.push((0..air_policy_orders.len()).map(air_policy_slot).collect());
+        }
 
         let mut run_descent = |rollouts: &mut Rollouts<'_>,
                                orders: &mut Vec<Order>,
@@ -4415,17 +5265,67 @@ pub(crate) fn choose(
 
         if adopted {
             any_changed = true;
-            for (uid, (new_arena_order, orig_arena_order)) in theater
-                .units
-                .iter()
-                .zip(best_orders.iter().zip(&hard_unit_orders))
-            {
+            for (uid, (new_arena_order, orig_arena_order)) in theater.units.iter().zip(
+                best_orders[..theater.units.len()]
+                    .iter()
+                    .zip(&hard_unit_orders[..theater.units.len()]),
+            ) {
                 if theater_fixed.contains(uid) || new_arena_order == orig_arena_order {
                     continue;
                 }
                 let real_order = arena.order_out(new_arena_order);
                 scripted.retain(|o| order_unit(o) != Some(*uid));
                 scripted.push(real_order);
+            }
+            if has_air_slot
+                && let Some(chosen_p) = decode_air_policy_slot(&best_orders[theater.units.len()])
+                && let Some(air_os) = air_policy_orders.get(chosen_p)
+            {
+                let mut struck_here = BTreeSet::new();
+                for o in air_os {
+                    if let Order::AirStrike { plane, target } = *o {
+                        scripted.retain(
+                            |ex| !matches!(ex, Order::AirStrike { plane: p, .. } if *p == plane),
+                        );
+                        scripted.push(Order::AirStrike {
+                            plane,
+                            target: arena.to_real(target),
+                        });
+                        struck_here.insert(plane);
+                        used_planes.insert(plane);
+                    }
+                }
+                for &pid in &own_theater_planes {
+                    if struck_here.contains(&pid) {
+                        continue;
+                    }
+                    let is_guard_plane = arena
+                        .state
+                        .aircraft
+                        .iter()
+                        .find(|a| a.id == pid)
+                        .is_some_and(|a| crate::air::front::is_guard(a.kind));
+                    if chosen_p != 0 || is_guard_plane {
+                        used_planes.insert(pid);
+                        scripted.retain(
+                            |ex| !matches!(ex, Order::AirStrike { plane: p, .. } if *p == pid),
+                        );
+                        held_planes.insert(pid);
+                    }
+                }
+            } else if !single_scripted_air.is_empty() {
+                for o in &single_scripted_air {
+                    if let Order::AirStrike { plane, target } = *o {
+                        scripted.retain(
+                            |ex| !matches!(ex, Order::AirStrike { plane: p, .. } if *p == plane),
+                        );
+                        scripted.push(Order::AirStrike {
+                            plane,
+                            target: arena.to_real(target),
+                        });
+                        used_planes.insert(plane);
+                    }
+                }
             }
         }
 
@@ -7452,5 +8352,1379 @@ mod tests {
         assert_eq!(final_name, "safe_line");
         assert_eq!(final_sc, safe_score);
         assert_eq!(gain, 120);
+    }
+
+    #[test]
+    fn jta_parse_label_and_rollout_continuation_reset() {
+        use super::super::RolloutContinuation;
+
+        let cfg = SearchConfig::parse("k=0,jt,jtd=3,jta,vf,wp").expect("valid jta config");
+        assert!(cfg.joint_tactics);
+        assert_eq!(cfg.joint_tactics_depth, 3);
+        assert!(cfg.joint_tactics_air);
+        assert!(cfg.label().contains("-jta"), "label={}", cfg.label());
+        assert!(TacticsProfile::from_config(&cfg).air);
+
+        let no_jta = SearchConfig::parse("k=0,jt,jtd=3,vf,wp").expect("valid jtd=3 config");
+        assert!(!no_jta.joint_tactics_air);
+        assert!(!no_jta.label().contains("-jta"));
+        assert!(!TacticsProfile::from_config(&no_jta).air);
+
+        // jta requires both jt and jtd>=1 (never silently ignored).
+        assert!(SearchConfig::parse("k=0,jta").is_err());
+        assert!(SearchConfig::parse("k=0,jt,jta").is_err());
+        assert!(SearchConfig::parse("k=0,jt,jtd=0,jta").is_err());
+
+        // Rollout continuations always reset joint_tactics_air to false.
+        for rc in [
+            RolloutContinuation::LegacyPlain,
+            RolloutContinuation::MacroRefined,
+            RolloutContinuation::FullNonRecursive,
+        ] {
+            if let Some(cont) = rc.continuation_search_config(cfg) {
+                assert!(
+                    !cont.joint_tactics_air,
+                    "continuation {rc:?} must reset joint_tactics_air to false"
+                );
+            }
+        }
+    }
+
+    fn real_jta_air_state() -> (GameState, CityId, CityId) {
+        use legatum_core::game::spawn_unit;
+        use legatum_core::rules::cities::found_city;
+        use legatum_core::{Faction, GameSetup};
+
+        let mut setup = GameSetup::all_ai(888);
+        setup.players.truncate(2);
+        setup.players[0].faction = Faction::India;
+        setup.players[1].faction = Faction::India;
+        setup.legacy_all_war = true;
+        setup.barbarians = false;
+        setup.width = 20;
+        setup.height = 12;
+
+        let mut state = blank_game(&setup, Map::new(20, 12, Terrain::Plains));
+        state.turn = 140;
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        for t in [TechId::Flight, TechId::AirPower, TechId::Combustion] {
+            state.player_mut(p0).techs.insert(t);
+            state.player_mut(p1).techs.insert(t);
+        }
+        for i in 0..state.map.len() {
+            state.player_mut(p0).explored.set(i);
+            state.player_mut(p1).explored.set(i);
+        }
+
+        let s0 = spawn_unit(&mut state, p0, UnitKind::Settler, off(5, 6));
+        found_city(&mut state, s0, &mut Vec::new()).expect("found own city");
+        let own_cid = state
+            .cities
+            .values()
+            .find(|c| c.owner == p0)
+            .expect("own city")
+            .id;
+        state.cities.get_mut(&own_cid).unwrap().population = 4;
+
+        let s1 = spawn_unit(&mut state, p1, UnitKind::Settler, off(11, 6));
+        found_city(&mut state, s1, &mut Vec::new()).expect("found enemy city");
+        let enemy_cid = state
+            .cities
+            .values()
+            .find(|c| c.owner == p1)
+            .expect("enemy city")
+            .id;
+        state.cities.get_mut(&enemy_cid).unwrap().population = 4;
+
+        (state, own_cid, enemy_cid)
+    }
+
+    #[test]
+    fn jta_true_avoids_0hp_empty_city_overkill_and_redirects_bomber_to_threat() {
+        use legatum_core::game::spawn_unit;
+
+        let (mut state, own_cid, enemy_cid) = real_jta_air_state();
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let enemy_pos = state.cities[&enemy_cid].pos;
+        state.cities.get_mut(&enemy_cid).unwrap().hp = 0;
+
+        // Own Infantry adjacent ready to capture the empty 0-HP city, plus an enemy Infantry
+        // beside it that threatens our capturer. Own Bomber sits in `own_cid` (6 hexes away).
+        let u1 = spawn_unit(&mut state, p0, UnitKind::Infantry, off(10, 6));
+        let u2 = spawn_unit(&mut state, p0, UnitKind::Infantry, off(10, 5));
+        let foe_pos = off(11, 5);
+        spawn_unit(&mut state, p1, UnitKind::Infantry, foe_pos);
+        legatum_core::rules::air::base_new(&mut state, own_cid, UnitKind::Bomber);
+        let bomber_id = state.aircraft[0].id;
+
+        let view = legatum_core::player_view(&state, p0);
+        let brain = ScriptedBrain::with_difficulty(Faction::India, 55, p0, AiDifficulty::Hard);
+        let scripted = vec![
+            Order::MoveUnit {
+                unit: u1,
+                to: enemy_pos,
+            },
+            Order::SkipUnit { unit: u2 },
+        ];
+        // Scripted air foolishly strikes the empty 0-HP city (pop-kill overkill!).
+        let scripted_air = vec![Order::AirStrike {
+            plane: bomber_id,
+            target: enemy_pos,
+        }];
+
+        // 1. jta=false never emits AirStrike or touches held_planes.
+        let cfg_off = SearchConfig::parse("k=0,jt,jtd=3").unwrap();
+        let mut held_off = BTreeSet::new();
+        let (out_off, _) = choose_with_air(
+            &brain,
+            &cfg_off,
+            &view,
+            scripted.clone(),
+            &crate::OperationAllocation::default(),
+            &scripted_air,
+            &mut held_off,
+        );
+        assert!(!out_off.iter().any(|o| matches!(o, Order::AirStrike { .. })));
+        assert!(held_off.is_empty());
+
+        // 2. jta=true redirects the Bomber from the empty 0-HP city onto the live enemy threat!
+        let cfg_on = SearchConfig::parse("k=0,jt,jtd=3,jta").unwrap();
+        let mut held_on = BTreeSet::new();
+        let (out_on_1, _) = choose_with_air(
+            &brain,
+            &cfg_on,
+            &view,
+            scripted.clone(),
+            &crate::OperationAllocation::default(),
+            &scripted_air,
+            &mut held_on,
+        );
+        let mut held_on_2 = BTreeSet::new();
+        let (out_on_2, _) = choose_with_air(
+            &brain,
+            &cfg_on,
+            &view,
+            scripted,
+            &crate::OperationAllocation::default(),
+            &scripted_air,
+            &mut held_on_2,
+        );
+        assert_eq!(out_on_1, out_on_2, "jta must be deterministic");
+        assert_eq!(held_on, held_on_2);
+        assert!(
+            out_on_1.contains(&Order::AirStrike {
+                plane: bomber_id,
+                target: foe_pos,
+            }),
+            "jta=true must redirect Bomber away from empty 0-HP city onto live threat {foe_pos:?}, got {out_on_1:?}, held={held_on:?}"
+        );
+    }
+
+    #[test]
+    fn jta_true_holds_fighter_on_guard_against_visible_enemy_bomber() {
+        use legatum_core::game::spawn_unit;
+
+        let (mut state, own_cid, enemy_cid) = real_jta_air_state();
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let own_pos = state.cities[&own_cid].pos;
+        state.cities.get_mut(&own_cid).unwrap().hp = 25;
+
+        // Wounded own Infantry defends low-HP `own_cid`, enemy Infantry threatens to capture it,
+        // AND visible enemy Bomber sits in `enemy_cid` (6 hexes away, visible via forward Scout).
+        // If our Fighter strikes ground instead of guarding, the enemy Bomber breaches `own_cid`
+        // to 0 HP and the enemy Infantry captures the city; holding our Fighter on guard intercepts
+        // the Bomber and saves the city!
+        let gar = spawn_unit(&mut state, p0, UnitKind::Infantry, own_pos);
+        state.units.get_mut(&gar).unwrap().hp = 35;
+        spawn_unit(&mut state, p0, UnitKind::Scout, off(10, 6));
+        let enemy_attacker_pos = off(6, 6);
+        spawn_unit(&mut state, p1, UnitKind::Infantry, enemy_attacker_pos);
+        legatum_core::rules::air::base_new(&mut state, own_cid, UnitKind::Fighter);
+        let own_fighter = state.aircraft[0].id;
+        legatum_core::rules::air::base_new(&mut state, enemy_cid, UnitKind::Bomber);
+
+        let view = legatum_core::player_view(&state, p0);
+        assert!(
+            view.air_sightings
+                .iter()
+                .any(|s| s.owner == p1 && s.kind == UnitKind::Bomber),
+            "test setup requires visible enemy Bomber in view.air_sightings"
+        );
+
+        let brain = ScriptedBrain::with_difficulty(Faction::India, 77, p0, AiDifficulty::Hard);
+        let scripted = vec![Order::SkipUnit { unit: gar }];
+        // Scripted air foolishly orders our Fighter to strike the ground Infantry instead of
+        // guarding against the visible enemy Bomber!
+        let scripted_air = vec![Order::AirStrike {
+            plane: own_fighter,
+            target: enemy_attacker_pos,
+        }];
+        let cfg_on = SearchConfig::parse("k=0,jt,jtd=3,jta").unwrap();
+        let mut held = BTreeSet::new();
+        let (out_on, _) = choose_with_air(
+            &brain,
+            &cfg_on,
+            &view,
+            scripted,
+            &crate::OperationAllocation::default(),
+            &scripted_air,
+            &mut held,
+        );
+        assert!(
+            held.contains(&own_fighter)
+                && !out_on
+                    .iter()
+                    .any(|o| matches!(o, Order::AirStrike { plane, .. } if *plane == own_fighter)),
+            "jta=true must hold Fighter on guard against visible enemy Bomber, got out={out_on:?}, held={held:?}"
+        );
+    }
+
+    #[test]
+    fn jta_true_is_fog_safe_and_ignores_unseen_enemy_aircraft() {
+        use legatum_core::game::spawn_unit;
+
+        let (mut state, own_cid, enemy_cid) = real_jta_air_state();
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let own_pos = state.cities[&own_cid].pos;
+        spawn_unit(&mut state, p0, UnitKind::Infantry, own_pos);
+        spawn_unit(&mut state, p1, UnitKind::Infantry, off(6, 6));
+        // Enemy Bomber in fogged `enemy_cid` (NO Scout near `enemy_cid` -> NOT in air_sightings!).
+        legatum_core::rules::air::base_new(&mut state, enemy_cid, UnitKind::Bomber);
+
+        let view = legatum_core::player_view(&state, p0);
+        assert!(
+            view.air_sightings.is_empty(),
+            "fogged enemy hangar must not leak into view.air_sightings"
+        );
+
+        let theaters = find_theaters(&view, TacticsProfile::from_depth(3), &BTreeSet::new());
+        let mut arena = Arena::from_view(&view, &theaters[0], 1, 6);
+        let own_planes = arena.enrich_for_air(
+            &view,
+            &theaters[0],
+            &[],
+            &[],
+            &BTreeSet::new(),
+            (&BTreeSet::new(), &BTreeSet::new()),
+        );
+        assert!(own_planes.is_empty());
+        assert!(
+            arena.state.aircraft.is_empty(),
+            "Arena must contain zero enemy aircraft when view.air_sightings is empty (zero fog cheating)"
+        );
+    }
+
+    #[test]
+    fn jta_offers_bombers_only_cap_policy_and_replays_cross_theater_strikes() {
+        use legatum_core::game::spawn_unit;
+
+        let (mut state, own_cid, enemy_cid) = real_jta_air_state();
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let enemy_pos = state.cities[&enemy_cid].pos;
+        state.cities.get_mut(&enemy_cid).unwrap().hp = 60;
+
+        spawn_unit(&mut state, p0, UnitKind::Infantry, off(10, 6));
+        spawn_unit(&mut state, p0, UnitKind::Infantry, off(10, 5));
+        // Distance 4 from `own_cid` (within BOTH Fighter range 5 and Bomber range 6).
+        let foe_pos = off(9, 6);
+        spawn_unit(&mut state, p1, UnitKind::Infantry, foe_pos);
+        legatum_core::rules::air::base_new(&mut state, own_cid, UnitKind::Fighter);
+        legatum_core::rules::air::base_new(&mut state, own_cid, UnitKind::Bomber);
+        let fighter_id = state.aircraft[0].id;
+        let bomber_id = state.aircraft[1].id;
+
+        // 1. With Fighter + Bomber, `air_bombers` strikes with Bomber while keeping Fighter on CAP,
+        //    and `air_city`/`air_threat` allow full combined-arms strikes priced by minimax rollouts.
+        let view = legatum_core::player_view(&state, p0);
+        let theaters = find_theaters(&view, TacticsProfile::from_depth(3), &BTreeSet::new());
+        let mut arena = Arena::from_view(&view, &theaters[0], 1, 6);
+        let own_planes = arena.enrich_for_air(
+            &view,
+            &theaters[0],
+            &[],
+            &[],
+            &BTreeSet::new(),
+            (&BTreeSet::new(), &BTreeSet::new()),
+        );
+        let policies = build_theater_air_policies(
+            &arena,
+            &view,
+            &theaters[0],
+            &own_planes,
+            &[],
+            &BTreeSet::new(),
+        );
+        let bombers_only = policies
+            .iter()
+            .find(|(name, _)| *name == "air_bombers")
+            .expect("must offer air_bombers (Bombers strike, Fighters guard) policy");
+        assert!(
+            bombers_only
+                .1
+                .iter()
+                .any(|o| matches!(o, Order::AirStrike { plane, .. } if *plane == bomber_id)),
+            "air_bombers must strike with Bomber: {:?}",
+            bombers_only.1
+        );
+        assert!(
+            !bombers_only
+                .1
+                .iter()
+                .any(|o| matches!(o, Order::AirStrike { plane, .. } if *plane == fighter_id)),
+            "air_bombers must keep Fighter on CAP guard: {:?}",
+            bombers_only.1
+        );
+
+        // 2. Cross-theater replay: an already-committed jta strike from an earlier theater whose
+        //    target lies inside this arena is copied into `arena.state.aircraft` (NOT returned in
+        //    `own_planes`) and translated by `fight_order_in` so `base_other` replays its damage.
+        let mut used = BTreeSet::new();
+        used.insert(bomber_id);
+        let committed_strike = Order::AirStrike {
+            plane: bomber_id,
+            target: enemy_pos,
+        };
+        let mut arena2 = Arena::from_view(&view, &theaters[0], 1, 6);
+        let own2 = arena2.enrich_for_air(
+            &view,
+            &theaters[0],
+            &[],
+            std::slice::from_ref(&committed_strike),
+            &BTreeSet::new(),
+            (&used, &BTreeSet::new()),
+        );
+        assert!(
+            !own2.contains(&bomber_id) && own2.contains(&fighter_id),
+            "already-used bomber must not be re-offered as controllable: {own2:?}"
+        );
+        assert!(
+            arena2.state.aircraft.iter().any(|a| a.id == bomber_id),
+            "already-used bomber striking inside window must be present in arena.state.aircraft"
+        );
+        assert!(
+            matches!(
+                arena2.fight_order_in(&committed_strike),
+                Some(Order::AirStrike { plane, .. }) if plane == bomber_id
+            ),
+            "fight_order_in must translate cross-theater committed AirStrike for base_other replay"
+        );
+
+        // 3. Slot-0 (`air_scripted`) pinning: when ground orders change and slot 0 wins, the
+        //    scored `scripted_air` strike is pinned into returned orders so `air.rs` cannot replan
+        //    it differently after ground changes.
+        let (mut state3, own_c3, enemy_c3) = real_jta_air_state();
+        let enemy_pos3 = state3.cities[&enemy_c3].pos;
+        state3.cities.get_mut(&enemy_c3).unwrap().hp = 25;
+        let u1 = spawn_unit(&mut state3, p0, UnitKind::Infantry, off(10, 6));
+        let u2 = spawn_unit(&mut state3, p0, UnitKind::Infantry, off(10, 5));
+        legatum_core::rules::air::base_new(&mut state3, own_c3, UnitKind::Bomber);
+        let b3 = state3.aircraft[0].id;
+        let view3 = legatum_core::player_view(&state3, p0);
+        let brain3 = ScriptedBrain::with_difficulty(Faction::India, 33, p0, AiDifficulty::Hard);
+        let scripted3 = vec![Order::SkipUnit { unit: u1 }, Order::SkipUnit { unit: u2 }];
+        let scripted_air3 = vec![Order::AirStrike {
+            plane: b3,
+            target: enemy_pos3,
+        }];
+        let cfg3 = SearchConfig::parse("k=0,jt,jtd=3,jta").unwrap();
+        let mut held3 = BTreeSet::new();
+        let (out3, _) = choose_with_air(
+            &brain3,
+            &cfg3,
+            &view3,
+            scripted3,
+            &crate::OperationAllocation::default(),
+            &scripted_air3,
+            &mut held3,
+        );
+        assert!(
+            out3.contains(&Order::AirStrike {
+                plane: b3,
+                target: enemy_pos3,
+            }),
+            "when ground orders change and slot 0 air_scripted wins, scored AirStrike must be pinned in returned orders: {out3:?}"
+        );
+        assert!(
+            out3.iter()
+                .any(|o| matches!(o, Order::MoveUnit { unit, to } if (*unit == u1 || *unit == u2) && *to == enemy_pos3)),
+            "ground unit must advance to capture the breached city: {out3:?}"
+        );
+
+        // 4. Cross-theater held Fighter passive CAP interception:
+        //    Two theaters A (off(5,6)) and B (off(10,6)) separated by 5 hexes, with own Fighter
+        //    based at B (distance 5 from A -> within A's inclusion range, guard radius 3 covering
+        //    B) and a visible non-stealth enemy Bomber targeting B.
+        //    - When Theater A holds the Fighter, Theater B's arena still includes it as a fixed
+        //      passive defender (offering NO new orders for it) and resolves 1 interception.
+        //    - Reversing theater order (Theater B holds the Fighter based at A/in guard radius)
+        //      produces the same passive interception and zero new orders.
+        //    - With 2 incoming enemy Bombers in core `play_tactical_turn`, only 1 interception
+        //      occurs in ascending striker aircraft-ID order.
+        {
+            use legatum_core::rules::cities::found_city;
+            use legatum_core::{Faction, GameSetup};
+
+            let mut setup4 = GameSetup::all_ai(991);
+            setup4.players.truncate(2);
+            setup4.players[0].faction = Faction::India;
+            setup4.players[1].faction = Faction::India;
+            setup4.legacy_all_war = true;
+            setup4.barbarians = false;
+            setup4.width = 20;
+            setup4.height = 12;
+
+            let mut state4 = blank_game(&setup4, Map::new(20, 12, Terrain::Plains));
+            state4.turn = 140;
+            for t in [TechId::Flight, TechId::AirPower, TechId::Combustion] {
+                state4.player_mut(p0).techs.insert(t);
+                state4.player_mut(p1).techs.insert(t);
+            }
+            for i in 0..state4.map.len() {
+                state4.player_mut(p0).explored.set(i);
+                state4.player_mut(p1).explored.set(i);
+            }
+            // Theater A at off(5,6), Theater B at off(10,6) (5 hexes apart).
+            let sa = spawn_unit(&mut state4, p0, UnitKind::Settler, off(5, 6));
+            found_city(&mut state4, sa, &mut Vec::new()).expect("found city A");
+            let cid_a = state4
+                .cities
+                .values()
+                .find(|c| c.pos == off(5, 6))
+                .unwrap()
+                .id;
+            let sb = spawn_unit(&mut state4, p0, UnitKind::Settler, off(10, 6));
+            found_city(&mut state4, sb, &mut Vec::new()).expect("found city B");
+            let cid_b = state4
+                .cities
+                .values()
+                .find(|c| c.pos == off(10, 6))
+                .unwrap()
+                .id;
+            // Enemy base at off(10, 1) (distance 5 from B, within Bomber range 6).
+            let se = spawn_unit(&mut state4, p1, UnitKind::Settler, off(10, 1));
+            found_city(&mut state4, se, &mut Vec::new()).expect("found enemy air base");
+            let cid_e = state4
+                .cities
+                .values()
+                .find(|c| c.pos == off(10, 1))
+                .unwrap()
+                .id;
+
+            // Active Defend theaters at both A and B + Scout keeping `cid_e` visible.
+            spawn_unit(&mut state4, p0, UnitKind::Infantry, off(5, 6));
+            spawn_unit(&mut state4, p1, UnitKind::Infantry, off(4, 6));
+            spawn_unit(&mut state4, p0, UnitKind::Infantry, off(10, 6));
+            spawn_unit(&mut state4, p1, UnitKind::Infantry, off(11, 6));
+            spawn_unit(&mut state4, p0, UnitKind::Scout, off(10, 2));
+
+            // Own Fighter based at B (distance 5 from A -> inside A's reach+3 inclusion range,
+            // distance 0 from B -> covers B with guard radius 3).
+            legatum_core::rules::air::base_new(&mut state4, cid_b, UnitKind::Fighter);
+            let held_f = state4.aircraft[0].id;
+            legatum_core::rules::air::base_new(&mut state4, cid_e, UnitKind::Bomber);
+            let eb1 = state4.aircraft[1].id;
+
+            let view4 = legatum_core::player_view(&state4, p0);
+            let theaters4 = find_theaters(&view4, TacticsProfile::from_depth(3), &BTreeSet::new());
+            let theater_a = theaters4
+                .iter()
+                .find(|t| t.city == Some(cid_a))
+                .expect("theater A");
+            let theater_b = theaters4
+                .iter()
+                .find(|t| t.city == Some(cid_b))
+                .expect("theater B");
+
+            // Confirm Fighter at B is in Theater A's inclusion range.
+            let mut arena_a_check = Arena::from_view(&view4, theater_a, 1, 6);
+            let own_a = arena_a_check.enrich_for_air(
+                &view4,
+                theater_a,
+                &[],
+                &[],
+                &BTreeSet::new(),
+                (&BTreeSet::new(), &BTreeSet::new()),
+            );
+            assert!(
+                own_a.contains(&held_f),
+                "Fighter based at B (5 hexes from A) must be in Theater A's inclusion range"
+            );
+
+            // Theater A adopts a hold on `held_f` -> enrich Theater B with `used={held_f}, held={held_f}`.
+            let mut used_f = BTreeSet::new();
+            used_f.insert(held_f);
+            let mut held_f_set = BTreeSet::new();
+            held_f_set.insert(held_f);
+
+            let check_passive_cap = |target_theater: &Theater, target_cid: CityId| {
+                let mut arena_t = Arena::from_view(&view4, target_theater, 1, 6);
+                let own_t = arena_t.enrich_for_air(
+                    &view4,
+                    target_theater,
+                    &[],
+                    &[],
+                    &BTreeSet::new(),
+                    (&used_f, &held_f_set),
+                );
+                assert!(
+                    !own_t.contains(&held_f),
+                    "held Fighter must NOT be re-offered as controllable in subsequent theater: {own_t:?}"
+                );
+                assert!(
+                    arena_t.state.aircraft.iter().any(|a| a.id == held_f),
+                    "held Fighter must be present as fixed passive interceptor in subsequent theater"
+                );
+                // Execute Turn 1 with visible enemy Bomber striking `target_cid` and NO order for `held_f`.
+                let arena_eb = arena_t
+                    .state
+                    .aircraft
+                    .iter()
+                    .find(|a| {
+                        arena_t
+                            .state
+                            .cities
+                            .get(&a.city)
+                            .is_some_and(|c| c.owner == p1)
+                    })
+                    .expect("enemy bomber in arena")
+                    .id;
+                let target_arena = arena_t.state.cities[&target_cid].pos;
+                let city_hp_before = arena_t.state.cities[&target_cid].hp;
+                let mut orders_map = BTreeMap::new();
+                orders_map.insert(
+                    p1,
+                    vec![Order::AirStrike {
+                        plane: arena_eb,
+                        target: target_arena,
+                    }],
+                );
+                let mut sim = arena_t.state.clone();
+                play_tactical_turn(&mut sim, &orders_map);
+                let fighter_fought = sim
+                    .aircraft
+                    .iter()
+                    .find(|a| a.id == held_f)
+                    .is_none_or(|a| a.hp < data::UNIT_HP);
+                let bomber_fought = sim
+                    .aircraft
+                    .iter()
+                    .find(|a| a.id == arena_eb)
+                    .is_none_or(|a| a.hp < data::UNIT_HP);
+                assert!(
+                    fighter_fought && bomber_fought,
+                    "held Fighter must passively intercept enemy Bomber in subsequent theater"
+                );
+                assert_eq!(
+                    sim.cities[&target_cid].hp, city_hp_before,
+                    "intercepted enemy Bomber must deal zero damage to city"
+                );
+            };
+            check_passive_cap(theater_b, cid_b);
+
+            // Reversed order: place Fighter at A (distance 0 from A -> covers A; distance 5 from B
+            // -> within B's inclusion range), hold in B, verify A resolves 1 passive interception
+            // and offers no new orders.
+            let mut state4_rev = state4.clone();
+            // Enemy base at off(5, 1) (distance 5 from A, within Bomber range 6).
+            let se_a = spawn_unit(&mut state4_rev, p1, UnitKind::Settler, off(5, 1));
+            found_city(&mut state4_rev, se_a, &mut Vec::new()).expect("found enemy base near A");
+            let cid_ea = state4_rev
+                .cities
+                .values()
+                .find(|c| c.pos == off(5, 1))
+                .unwrap()
+                .id;
+            spawn_unit(&mut state4_rev, p0, UnitKind::Scout, off(5, 2));
+            // Move Fighter to A (distance 0 from A -> covers A; distance 5 from B -> in B's range).
+            state4_rev
+                .aircraft
+                .iter_mut()
+                .find(|a| a.id == held_f)
+                .unwrap()
+                .city = cid_a;
+            legatum_core::rules::air::base_new(&mut state4_rev, cid_ea, UnitKind::Bomber);
+            let view4_rev = legatum_core::player_view(&state4_rev, p0);
+            let theaters_rev =
+                find_theaters(&view4_rev, TacticsProfile::from_depth(3), &BTreeSet::new());
+            let theater_a_rev = theaters_rev
+                .iter()
+                .find(|t| t.city == Some(cid_a))
+                .expect("theater A rev");
+            let mut arena_rev = Arena::from_view(&view4_rev, theater_a_rev, 1, 6);
+            let own_rev = arena_rev.enrich_for_air(
+                &view4_rev,
+                theater_a_rev,
+                &[],
+                &[],
+                &BTreeSet::new(),
+                (&used_f, &held_f_set),
+            );
+            assert!(!own_rev.contains(&held_f));
+            let arena_eb_rev = arena_rev
+                .state
+                .aircraft
+                .iter()
+                .find(|a| a.city == cid_ea)
+                .expect("enemy bomber targeting A")
+                .id;
+            let a_hp_before = arena_rev.state.cities[&cid_a].hp;
+            let mut orders_rev = BTreeMap::new();
+            orders_rev.insert(
+                p1,
+                vec![Order::AirStrike {
+                    plane: arena_eb_rev,
+                    target: arena_rev.state.cities[&cid_a].pos,
+                }],
+            );
+            let mut sim_rev = arena_rev.state.clone();
+            play_tactical_turn(&mut sim_rev, &orders_rev);
+            assert!(
+                sim_rev
+                    .aircraft
+                    .iter()
+                    .find(|a| a.id == held_f)
+                    .is_none_or(|a| a.hp < data::UNIT_HP)
+                    && sim_rev
+                        .aircraft
+                        .iter()
+                        .find(|a| a.id == arena_eb_rev)
+                        .is_none_or(|a| a.hp < data::UNIT_HP),
+                "reversed theater order must also resolve passive Fighter interception"
+            );
+            assert_eq!(
+                sim_rev.cities[&cid_a].hp, a_hp_before,
+                "reversed theater interception must protect city A from enemy Bomber"
+            );
+
+            // Core 2-bomber single-interception invariant: with 2 incoming enemy Bombers (eb1 < eb2)
+            // targeting B (submitted in reverse order eb2, eb1), core resolves ONLY 1 interception
+            // against lower-ID `eb1` in ascending striker aircraft-ID order while `eb2` lands!
+            let mut state_core = state4.clone();
+            legatum_core::rules::air::base_new(&mut state_core, cid_e, UnitKind::Bomber);
+            let eb2 = state_core.aircraft.last().unwrap().id;
+            assert!(eb1 < eb2);
+            let b_pos = state_core.cities[&cid_b].pos;
+            let b_hp_before = state_core.cities[&cid_b].hp;
+            let mut core_orders = BTreeMap::new();
+            core_orders.insert(
+                p1,
+                vec![
+                    Order::AirStrike {
+                        plane: eb2,
+                        target: b_pos,
+                    },
+                    Order::AirStrike {
+                        plane: eb1,
+                        target: b_pos,
+                    },
+                ],
+            );
+            play_tactical_turn(&mut state_core, &core_orders);
+            let eb1_intercepted = state_core
+                .aircraft
+                .iter()
+                .find(|a| a.id == eb1)
+                .is_none_or(|a| a.hp < data::UNIT_HP);
+            let eb2_unintercepted = state_core
+                .aircraft
+                .iter()
+                .find(|a| a.id == eb2)
+                .is_some_and(|a| a.hp == data::UNIT_HP);
+            let fighter_engaged = state_core
+                .aircraft
+                .iter()
+                .find(|a| a.id == held_f)
+                .is_none_or(|a| a.hp < data::UNIT_HP);
+            assert!(
+                eb1_intercepted && eb2_unintercepted && fighter_engaged,
+                "core must intercept ONLY lower-ID eb1 in ascending aircraft-ID order while eb2 lands unintercepted"
+            );
+            assert!(
+                state_core.cities[&cid_b].hp < b_hp_before,
+                "unintercepted second bomber eb2 must land its strike on city B"
+            );
+        }
+    }
+
+    #[test]
+    fn jta_air_rs_excludes_held_and_preordered_planes_from_committed_drawing_drawn_by_and_rebase() {
+        use legatum_core::game::spawn_unit;
+        use legatum_core::rules::cities::found_city;
+
+        // Part A: `coverage::rebase` & `front_rebase` exclude both held and pre-ordered planes so
+        // they never steal destination hangar slots.
+        let (mut state, own_cid, enemy_cid) = real_jta_air_state();
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let enemy_pos = state.cities[&enemy_cid].pos;
+
+        let s_rear = spawn_unit(&mut state, p0, UnitKind::Settler, off(1, 6));
+        found_city(&mut state, s_rear, &mut Vec::new()).expect("found rear city");
+        let rear_cid = state
+            .cities
+            .values()
+            .find(|c| c.owner == p0 && c.id != own_cid)
+            .expect("rear city")
+            .id;
+
+        // Visible enemy Bomber at enemy_cid creates an active air front at `own_cid`.
+        spawn_unit(&mut state, p0, UnitKind::Scout, off(10, 6));
+        legatum_core::rules::air::base_new(&mut state, enemy_cid, UnitKind::Bomber);
+
+        // Fill `own_cid` to `AIR_BASE_CAP - 1` with Biplanes (leaving exactly 1 free slot).
+        for _ in 0..(data::AIR_BASE_CAP - 1) {
+            legatum_core::rules::air::base_new(&mut state, own_cid, UnitKind::Biplane);
+        }
+        // Two Fighters in `rear_cid`: F1 (lower id) is held/pre-ordered; F2 (higher id) is free.
+        legatum_core::rules::air::base_new(&mut state, rear_cid, UnitKind::Fighter);
+        legatum_core::rules::air::base_new(&mut state, rear_cid, UnitKind::Fighter);
+        let f1 = state.aircraft[state.aircraft.len() - 2].id;
+        let f2 = state.aircraft[state.aircraft.len() - 1].id;
+
+        let view = legatum_core::player_view(&state, p0);
+        let mut held = BTreeSet::new();
+        held.insert(f1);
+        let fp = crate::air::FrontPolicy {
+            rebase: true,
+            hold: 1,
+            by_era: 2,
+            ..crate::air::FrontPolicy::default()
+        };
+        let out = crate::air::air_orders_with_offense_floor_and_held(
+            &view,
+            true,
+            true,
+            &[],
+            100,
+            true,
+            true,
+            true,
+            fp.clone(),
+            0,
+            Some(&held),
+        );
+        assert!(
+            !out.iter().any(|o| matches!(
+                o,
+                Order::Rebase { plane, .. } | Order::AirStrike { plane, .. } if *plane == f1
+            )),
+            "held Fighter F1 must not be rebased or tasked by air.rs: {out:?}"
+        );
+        assert!(
+            out.iter().any(
+                |o| matches!(o, Order::Rebase { plane, to } if *plane == f2 && *to == own_cid)
+            ),
+            "free Fighter F2 must get the sole front hangar slot (F1 must not steal it): {out:?}"
+        );
+
+        let out_pre = crate::air::air_orders_with_offense_floor_and_held(
+            &view,
+            true,
+            true,
+            &[Order::AirStrike {
+                plane: f1,
+                target: enemy_pos,
+            }],
+            100,
+            true,
+            true,
+            true,
+            fp,
+            0,
+            None,
+        );
+        assert!(
+            !out_pre
+                .iter()
+                .any(|o| matches!(o, Order::Rebase { plane, .. } if *plane == f1)),
+            "pre-ordered Fighter F1 must not be rebased by coverage::rebase: {out_pre:?}"
+        );
+        assert!(
+            out_pre.iter().any(
+                |o| matches!(o, Order::Rebase { plane, to } if *plane == f2 && *to == own_cid)
+            ),
+            "free Fighter F2 must still receive the sole front hangar slot when F1 is pre-ordered: {out_pre:?}"
+        );
+
+        // Part A2: Main `coverage::rebase` loop (non-guard Bombers with `FrontPolicy::default()`
+        // so `front_rebase` does NOT run) excludes held and pre-ordered planes so they never
+        // steal the sole free hangar slot.
+        let (mut state_a2, own_a2, enemy_a2) = real_jta_air_state();
+        let enemy_a2_pos = state_a2.cities[&enemy_a2].pos;
+        let s_rear_a2 = spawn_unit(&mut state_a2, p0, UnitKind::Settler, off(1, 6));
+        found_city(&mut state_a2, s_rear_a2, &mut Vec::new()).expect("found rear city");
+        let rear_a2 = state_a2
+            .cities
+            .values()
+            .find(|c| c.owner == p0 && c.id != own_a2)
+            .expect("rear city")
+            .id;
+        spawn_unit(&mut state_a2, p0, UnitKind::Scout, off(10, 6));
+        for _ in 0..(data::AIR_BASE_CAP - 1) {
+            legatum_core::rules::air::base_new(&mut state_a2, own_a2, UnitKind::Biplane);
+        }
+        // Two Bombers in `rear_a2` (distance 10 from `enemy_a2`, out of Bomber range 6; rebasing
+        // to `own_a2` puts them at distance 6 in strike range).
+        legatum_core::rules::air::base_new(&mut state_a2, rear_a2, UnitKind::Bomber);
+        legatum_core::rules::air::base_new(&mut state_a2, rear_a2, UnitKind::Bomber);
+        let rb1 = state_a2.aircraft[state_a2.aircraft.len() - 2].id;
+        let rb2 = state_a2.aircraft[state_a2.aircraft.len() - 1].id;
+        let view_a2 = legatum_core::player_view(&state_a2, p0);
+        // Non-vacuous control: nothing held -> lower-ID Bomber rb1 takes the sole slot in own_a2.
+        let out_a2_ctrl = crate::air::air_orders_with_offense_floor_and_held(
+            &view_a2,
+            true,
+            true,
+            &[],
+            0,
+            true,
+            false,
+            true,
+            crate::air::FrontPolicy::default(),
+            0,
+            None,
+        );
+        assert!(
+            out_a2_ctrl.contains(&Order::Rebase {
+                plane: rb1,
+                to: own_a2,
+            }) && !out_a2_ctrl
+                .iter()
+                .any(|o| matches!(o, Order::Rebase { plane, .. } if *plane == rb2)),
+            "non-vacuous control: unheld rb1 must take sole front slot in coverage::rebase: {out_a2_ctrl:?}"
+        );
+        // Holding rb1 lets rb2 take the sole slot in own_a2.
+        let mut held_rb1 = BTreeSet::new();
+        held_rb1.insert(rb1);
+        let out_a2_held = crate::air::air_orders_with_offense_floor_and_held(
+            &view_a2,
+            true,
+            true,
+            &[],
+            0,
+            true,
+            false,
+            true,
+            crate::air::FrontPolicy::default(),
+            0,
+            Some(&held_rb1),
+        );
+        assert!(
+            !out_a2_held
+                .iter()
+                .any(|o| matches!(o, Order::Rebase { plane, .. } if *plane == rb1))
+                && out_a2_held.contains(&Order::Rebase {
+                    plane: rb2,
+                    to: own_a2,
+                }),
+            "held Bomber rb1 must be skipped in coverage::rebase so rb2 takes own_a2: {out_a2_held:?}"
+        );
+        // Pre-ordering rb1 in ground_orders also lets rb2 take the sole slot in own_a2.
+        let out_a2_pre = crate::air::air_orders_with_offense_floor_and_held(
+            &view_a2,
+            true,
+            true,
+            &[Order::AirStrike {
+                plane: rb1,
+                target: enemy_a2_pos,
+            }],
+            0,
+            true,
+            false,
+            true,
+            crate::air::FrontPolicy::default(),
+            0,
+            None,
+        );
+        assert!(
+            !out_a2_pre
+                .iter()
+                .any(|o| matches!(o, Order::Rebase { plane, .. } if *plane == rb1))
+                && out_a2_pre.contains(&Order::Rebase {
+                    plane: rb2,
+                    to: own_a2,
+                }),
+            "pre-ordered Bomber rb1 must be skipped in coverage::rebase so rb2 takes own_a2: {out_a2_pre:?}"
+        );
+
+        // Part B: Held Bomber does NOT pollute `committed` for a free Bomber.
+        let (mut state_b, own_b, enemy_b) = real_jta_air_state();
+        // Put AirDefence on enemy_b so Bombers focus the two ground units below.
+        state_b
+            .cities
+            .get_mut(&enemy_b)
+            .unwrap()
+            .buildings
+            .insert(legatum_core::BuildingKind::AirDefence);
+        spawn_unit(&mut state_b, p0, UnitKind::Scout, off(9, 6));
+        let low_pos = off(10, 6);
+        let low_foe = spawn_unit(&mut state_b, p1, UnitKind::Tank, low_pos);
+        state_b.units.get_mut(&low_foe).unwrap().hp = 40;
+        let hi_pos = off(10, 5);
+        spawn_unit(&mut state_b, p1, UnitKind::Infantry, hi_pos);
+        legatum_core::rules::air::base_new(&mut state_b, own_b, UnitKind::Bomber);
+        legatum_core::rules::air::base_new(&mut state_b, own_b, UnitKind::Bomber);
+        let b1 = state_b.aircraft[0].id;
+        let b2 = state_b.aircraft[1].id;
+        let view_b = legatum_core::player_view(&state_b, p0);
+        // Non-vacuous control: without `held_b`, b1 strikes `low_pos` and commits enough damage
+        // to make b2 switch to `hi_pos`.
+        let out_b_ctrl = crate::air::air_orders_with_offense_floor_and_held(
+            &view_b,
+            true,
+            true,
+            &[],
+            0,
+            false,
+            false,
+            false,
+            crate::air::FrontPolicy::default(),
+            0,
+            None,
+        );
+        assert!(
+            out_b_ctrl.contains(&Order::AirStrike {
+                plane: b1,
+                target: low_pos,
+            }) && out_b_ctrl.contains(&Order::AirStrike {
+                plane: b2,
+                target: hi_pos,
+            }),
+            "non-vacuous control: unheld b1 must take low_pos so b2 spills to hi_pos: {out_b_ctrl:?}"
+        );
+        let mut held_b = BTreeSet::new();
+        held_b.insert(b1);
+        let out_b = crate::air::air_orders_with_offense_floor_and_held(
+            &view_b,
+            true,
+            true,
+            &[],
+            0,
+            false,
+            false,
+            false,
+            crate::air::FrontPolicy::default(),
+            0,
+            Some(&held_b),
+        );
+        assert!(
+            !out_b
+                .iter()
+                .any(|o| matches!(o, Order::AirStrike { plane, .. } if *plane == b1)),
+            "held Bomber b1 must not strike: {out_b:?}"
+        );
+        assert!(
+            out_b.contains(&Order::AirStrike {
+                plane: b2,
+                target: low_pos,
+            }),
+            "free Bomber b2 must still finish low-HP Tank (held b1 must not pollute committed): {out_b:?}"
+        );
+
+        // Part C: `drawing` excludes held/pre-ordered follower Bombers, AND `drawn_by` honors
+        // aircraft-ID resolution order (a higher-ID pre-ordered JetBomber cannot mark Air Defence
+        // as drawn for a lower-ID free JetBomber, whereas a lower-ID pre-ordered JetBomber DOES
+        // mark Air Defence as drawn for a higher-ID free JetBomber).
+        // Use level-2 JetBombers so `air_defence.loss_chance < 100` and `consider` genuinely
+        // evaluates `drawing()`.
+        let (mut state_c, own_c, enemy_c) = real_jta_air_state();
+        state_c.player_mut(p0).techs.insert(TechId::JetEngines);
+        let enemy_c_pos = state_c.cities[&enemy_c].pos;
+        state_c
+            .cities
+            .get_mut(&enemy_c)
+            .unwrap()
+            .buildings
+            .insert(legatum_core::BuildingKind::AirDefence);
+        spawn_unit(&mut state_c, p0, UnitKind::Scout, off(10, 6));
+        legatum_core::rules::air::base_new(&mut state_c, own_c, UnitKind::JetBomber);
+        legatum_core::rules::air::base_new(&mut state_c, own_c, UnitKind::JetBomber);
+        let lo_b = state_c.aircraft[0].id;
+        let hi_b = state_c.aircraft[1].id;
+        assert!(lo_b < hi_b);
+        let mut view_c = legatum_core::player_view(&state_c, p0);
+        for a in &mut view_c.aircraft {
+            a.level = 2;
+        }
+
+        // Non-vacuous control: with nothing held, `lo_b` draws Air Defence because `hi_b` follows,
+        // and BOTH `lo_b` and `hi_b` strike `enemy_c_pos`!
+        let out_c_ctrl = crate::air::air_orders_with_offense_floor_and_held(
+            &view_c,
+            true,
+            true,
+            &[],
+            0,
+            false,
+            false,
+            false,
+            crate::air::FrontPolicy::default(),
+            0,
+            None,
+        );
+        assert!(
+            out_c_ctrl.contains(&Order::AirStrike {
+                plane: lo_b,
+                target: enemy_c_pos,
+            }) && out_c_ctrl.contains(&Order::AirStrike {
+                plane: hi_b,
+                target: enemy_c_pos,
+            }),
+            "non-vacuous control: with nothing held, both level-2 JetBombers must strike past Air Defence: {out_c_ctrl:?}"
+        );
+
+        // C1: `hi_b` is held -> `lo_b` is effectively a lone JetBomber facing Air Defence, so
+        // `drawing` must count 0 unexcluded followers and emit NO strikes!
+        let mut held_hi = BTreeSet::new();
+        held_hi.insert(hi_b);
+        let out_c1 = crate::air::air_orders_with_offense_floor_and_held(
+            &view_c,
+            true,
+            true,
+            &[],
+            0,
+            false,
+            false,
+            false,
+            crate::air::FrontPolicy::default(),
+            0,
+            Some(&held_hi),
+        );
+        assert!(
+            !out_c1.iter().any(|o| matches!(o, Order::AirStrike { .. })),
+            "lone free JetBomber lo_b must not draw Air Defence when follower hi_b is held: {out_c1:?}"
+        );
+
+        // C2: `hi_b` (HIGHER ID) is pre-ordered to strike `enemy_c_pos` -> because core resolves
+        // strikes in aircraft ID order, `lo_b` strikes BEFORE `hi_b`, so Air Defence is NOT yet
+        // drawn for `lo_b` (and `hi_b` is excluded from `drawing` followers).
+        let out_c2 = crate::air::air_orders_with_offense_floor_and_held(
+            &view_c,
+            true,
+            true,
+            &[Order::AirStrike {
+                plane: hi_b,
+                target: enemy_c_pos,
+            }],
+            0,
+            false,
+            false,
+            false,
+            crate::air::FrontPolicy::default(),
+            0,
+            None,
+        );
+        assert!(
+            !out_c2.iter().any(
+                |o| matches!(o, Order::AirStrike { plane, target } if *plane == lo_b && *target == enemy_c_pos)
+            ),
+            "higher-ID pre-ordered hi_b must NOT mark Air Defence as already drawn for lower-ID lo_b: {out_c2:?}"
+        );
+
+        // C3: `lo_b` (LOWER ID) is pre-ordered to strike `enemy_c_pos` -> `lo_b` draws Air Defence
+        // BEFORE `hi_b` resolves, so `hi_b` lands cleanly past Air Defence!
+        let out_c3 = crate::air::air_orders_with_offense_floor_and_held(
+            &view_c,
+            true,
+            true,
+            &[Order::AirStrike {
+                plane: lo_b,
+                target: enemy_c_pos,
+            }],
+            0,
+            false,
+            false,
+            false,
+            crate::air::FrontPolicy::default(),
+            0,
+            None,
+        );
+        assert!(
+            out_c3.contains(&Order::AirStrike {
+                plane: hi_b,
+                target: enemy_c_pos,
+            }),
+            "lower-ID pre-ordered lo_b MUST mark Air Defence drawn so higher-ID hi_b strikes cleanly: {out_c3:?}"
+        );
+
+        // C4: Mixed aircraft-ID displaced pre-ordered strike (`L < M < H`):
+        // Pre-order `M` alone at a walled Air-Defence city whose HP equals one unopposed `M` hit;
+        // keep `L` and `H` free (all level-2 JetBombers, using a second own base for the 3rd plane).
+        // `L` draws Air Defence because `H` follows, displacing `M` so `M` now lands unopposed ->
+        // `M`'s damage is credited ONCE into `committed`, so `H` emits NO wasted strike!
+        let (mut state_c4, own_c4, enemy_c4) = real_jta_air_state();
+        state_c4.player_mut(p0).techs.insert(TechId::JetEngines);
+        let enemy_c4_pos = state_c4.cities[&enemy_c4].pos;
+        let s_own2 = spawn_unit(&mut state_c4, p0, UnitKind::Settler, off(5, 3));
+        found_city(&mut state_c4, s_own2, &mut Vec::new()).expect("found second air base");
+        let own_c4_b = state_c4
+            .cities
+            .values()
+            .find(|c| c.owner == p0 && c.id != own_c4)
+            .expect("second air base")
+            .id;
+        {
+            let ec = state_c4.cities.get_mut(&enemy_c4).unwrap();
+            ec.buildings.insert(legatum_core::BuildingKind::AirDefence);
+            ec.buildings.insert(legatum_core::BuildingKind::Walls);
+        }
+        spawn_unit(&mut state_c4, p0, UnitKind::Scout, off(10, 6));
+        legatum_core::rules::air::base_new(&mut state_c4, own_c4, UnitKind::JetBomber);
+        legatum_core::rules::air::base_new(&mut state_c4, own_c4, UnitKind::JetBomber);
+        legatum_core::rules::air::base_new(&mut state_c4, own_c4_b, UnitKind::JetBomber);
+        let l_b = state_c4.aircraft[0].id;
+        let m_b = state_c4.aircraft[1].id;
+        let h_b = state_c4.aircraft[2].id;
+        assert!(l_b < m_b && m_b < h_b);
+
+        let mut view_c4 = legatum_core::player_view(&state_c4, p0);
+        for a in &mut view_c4.aircraft {
+            a.level = 2;
+        }
+        let m_unopposed_dmg =
+            legatum_core::forecast::forecast_air_strike(&view_c4, m_b, enemy_c4_pos)
+                .expect("M forecast")
+                .expected_damage_to_defender;
+        assert!(
+            m_unopposed_dmg >= data::CITY_HP,
+            "one unopposed level-2 JetBomber hit must finish enemy_c4: {m_unopposed_dmg}"
+        );
+
+        // Non-vacuous control: when `M` is held (not pre-ordered), `L` draws Air Defence because
+        // `H` follows, and `H` strikes `enemy_c4` (since `committed` is 0).
+        let mut held_m = BTreeSet::new();
+        held_m.insert(m_b);
+        let out_c4_ctrl = crate::air::air_orders_with_offense_floor_and_held(
+            &view_c4,
+            true,
+            true,
+            &[],
+            0,
+            false,
+            false,
+            false,
+            crate::air::FrontPolicy::default(),
+            0,
+            Some(&held_m),
+        );
+        assert!(
+            out_c4_ctrl.contains(&Order::AirStrike {
+                plane: l_b,
+                target: enemy_c4_pos,
+            }) && out_c4_ctrl.contains(&Order::AirStrike {
+                plane: h_b,
+                target: enemy_c4_pos,
+            }),
+            "non-vacuous control: without M's pre-ordered damage, both L and H must strike: {out_c4_ctrl:?}"
+        );
+
+        // Displaced pre-ordered M: `M` is pre-ordered at `enemy_c4_pos`, `L` and `H` are free.
+        // `L` draws Air Defence because `H` follows -> displacing `M` so `M` now lands unopposed ->
+        // `M`'s damage is credited once into `committed` -> `remaining == 0` -> `H` emits NO strike!
+        let out_c4 = crate::air::air_orders_with_offense_floor_and_held(
+            &view_c4,
+            true,
+            true,
+            &[Order::AirStrike {
+                plane: m_b,
+                target: enemy_c4_pos,
+            }],
+            0,
+            false,
+            false,
+            false,
+            crate::air::FrontPolicy::default(),
+            0,
+            None,
+        );
+        assert!(
+            out_c4.contains(&Order::AirStrike {
+                plane: l_b,
+                target: enemy_c4_pos,
+            }),
+            "L must draw Air Defence because free follower H exists: {out_c4:?}"
+        );
+        assert!(
+            !out_c4
+                .iter()
+                .any(|o| matches!(o, Order::AirStrike { plane, .. } if *plane == h_b)),
+            "displaced pre-ordered M's damage must be credited once into committed so H emits NO strike: {out_c4:?}"
+        );
+
+        // Part D: `prize_guard_value` sees chained `ground_orders + orders`: when lower-ID Fighter
+        // `pf1` is pre-ordered to strike in `ground_orders`, it no longer counts as covering the
+        // capital, so higher-ID Fighter `pf2` must stay on guard instead of striking.
+        let (mut state_d, own_d, enemy_d) = real_jta_air_state();
+        spawn_unit(&mut state_d, p0, UnitKind::Scout, off(10, 6));
+        let foe_d_pos = off(8, 6);
+        spawn_unit(&mut state_d, p1, UnitKind::Infantry, foe_d_pos);
+        // Sighted enemy Bomber proves Flight is known, activating `prize_guard_value` (300) on our
+        // capital `own_d` (distance 6 from `enemy_d`, within Bomber range).
+        legatum_core::rules::air::base_new(&mut state_d, enemy_d, UnitKind::Bomber);
+        legatum_core::rules::air::base_new(&mut state_d, own_d, UnitKind::Fighter);
+        legatum_core::rules::air::base_new(&mut state_d, own_d, UnitKind::Fighter);
+        let pf1 = state_d.aircraft[1].id;
+        let pf2 = state_d.aircraft[2].id;
+        let view_d = legatum_core::player_view(&state_d, p0);
+        // Non-vacuous control: with neither Fighter pre-ordered, `pf1` guards the capital (value <=
+        // 300), so `pf2` sees the capital already covered by `pf1` and strikes `foe_d_pos`!
+        let out_d_ctrl = crate::air::air_orders_with_offense_floor_and_held(
+            &view_d,
+            true,
+            true,
+            &[],
+            0,
+            false,
+            true,
+            false,
+            crate::air::FrontPolicy::default(),
+            0,
+            None,
+        );
+        assert!(
+            !out_d_ctrl
+                .iter()
+                .any(|o| matches!(o, Order::AirStrike { plane, .. } if *plane == pf1))
+                && out_d_ctrl.contains(&Order::AirStrike {
+                    plane: pf2,
+                    target: foe_d_pos,
+                }),
+            "non-vacuous control: pf1 guards capital so pf2 strikes foe_d_pos: {out_d_ctrl:?}"
+        );
+        // When `pf1` is pre-ordered to strike in `ground_orders`, `prize_guard_value` must see
+        // `pf1` is busy and keep `pf2` on CAP guard over the capital!
+        let out_d_pre = crate::air::air_orders_with_offense_floor_and_held(
+            &view_d,
+            true,
+            true,
+            &[Order::AirStrike {
+                plane: pf1,
+                target: foe_d_pos,
+            }],
+            0,
+            false,
+            true,
+            false,
+            crate::air::FrontPolicy::default(),
+            0,
+            None,
+        );
+        assert!(
+            !out_d_pre
+                .iter()
+                .any(|o| matches!(o, Order::AirStrike { plane, .. } if *plane == pf2)),
+            "with pf1 pre-ordered in ground_orders, prize_guard_value must hold pf2 on capital guard: {out_d_pre:?}"
+        );
+    }
+
+    #[test]
+    fn jta_shot_ok_for_blocks_ranged_shots_into_fogged_observed_threats() {
+        use legatum_core::game::spawn_unit;
+
+        let (mut state, own_cid, _enemy_cid) = real_jta_air_state();
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let own_pos = state.cities[&own_cid].pos;
+        // RocketArtillery has range 3 so distance-3 `fog_foe_pos` is strictly in range and clear
+        // of terrain blockers; ONLY the `require_visible` gate should reject it!
+        let r_art = spawn_unit(&mut state, p0, UnitKind::RocketArtillery, own_pos);
+        // Visible foe 2 tiles east (puts an AirRecon at off(7,6) with radius 2 in the arena!).
+        let vis_foe_pos = off(7, 6);
+        spawn_unit(&mut state, p1, UnitKind::Infantry, vis_foe_pos);
+        // Remembered-but-currently-fogged foe at off(8,6) (distance 3: within RocketArtillery
+        // range 3 and within AirRecon radius 2 of off(7,6), but NOT visible in real `view`!).
+        let fog_foe_pos = off(8, 6);
+        let fog_foe = spawn_unit(&mut state, p1, UnitKind::Infantry, fog_foe_pos);
+        legatum_core::rules::air::base_new(&mut state, own_cid, UnitKind::Bomber);
+
+        let mut view = legatum_core::player_view(&state, p0);
+        // Hide off(8,6) in fog and expose `fog_foe` only as an `observed_threats` entry.
+        let (fc, fr) = fog_foe_pos.to_offset();
+        view.tiles[(fr * view.width + fc) as usize].visible = false;
+        view.units.retain(|u| u.id != fog_foe);
+        view.observed_threats
+            .push(legatum_core::state::ThreatObservation {
+                unit: fog_foe,
+                owner: p1,
+                kind: UnitKind::Infantry,
+                pos: fog_foe_pos,
+                seen_turn: view.turn,
+            });
+
+        let theaters = find_theaters(&view, TacticsProfile::from_depth(3), &BTreeSet::new());
+        let mut arena = Arena::from_view(&view, &theaters[0], 1, 6);
+        let _ = arena.enrich_for_air(
+            &view,
+            &theaters[0],
+            &[],
+            &[],
+            &BTreeSet::new(),
+            (&BTreeSet::new(), &BTreeSet::new()),
+        );
+        let fog_shot = Order::RangedAttack {
+            unit: r_art,
+            target: arena.to_arena(fog_foe_pos).unwrap(),
+        };
+        assert!(
+            arena.shot_ok_for(&view, &fog_shot, false),
+            "non-vacuous precondition: RocketArtillery range 3 + clear LOS must pass when require_visible=false"
+        );
+        assert!(
+            !arena.shot_ok_for(&view, &fog_shot, true),
+            "under profile.air (require_visible=true), shot_ok_for must reject ranged attacks targeting fogged tiles"
+        );
+        let vis_shot = Order::RangedAttack {
+            unit: r_art,
+            target: arena.to_arena(vis_foe_pos).unwrap(),
+        };
+        assert!(
+            arena.shot_ok_for(&view, &vis_shot, true),
+            "shot_ok_for must allow ranged attacks targeting visible tiles"
+        );
+    }
+
+    #[test]
+    fn jta_save_reload_opponent_memory_determinism() {
+        use crate::Brain;
+        use legatum_core::game::spawn_unit;
+
+        let (mut state, own_cid, enemy_cid) = real_jta_air_state();
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let own_pos = state.cities[&own_cid].pos;
+        state.cities.get_mut(&own_cid).unwrap().hp = 25;
+        let gar = spawn_unit(&mut state, p0, UnitKind::Infantry, own_pos);
+        state.units.get_mut(&gar).unwrap().hp = 35;
+        spawn_unit(&mut state, p0, UnitKind::Scout, off(10, 6));
+        spawn_unit(&mut state, p1, UnitKind::Infantry, off(6, 6));
+        legatum_core::rules::air::base_new(&mut state, own_cid, UnitKind::Fighter);
+        legatum_core::rules::air::base_new(&mut state, own_cid, UnitKind::Bomber);
+        legatum_core::rules::air::base_new(&mut state, enemy_cid, UnitKind::Bomber);
+
+        let view = legatum_core::player_view(&state, p0);
+        let cfg = SearchConfig::parse("k=0,jt,jtd=3,jta,vf,wp").unwrap();
+
+        let mut live = ScriptedBrain::with_difficulty(Faction::India, 91, p0, AiDifficulty::Hard)
+            .with_search(cfg);
+        let live_orders = live.plan(&view);
+
+        // Save/reload round-trip: fresh brain with restored opponent_memory produces identical
+        // orders on the same turn (no stale `jta_held_planes` leakage across reload/replan).
+        let saved_mem = live.opponent_memory().expect("hard opponent memory");
+        let mut reloaded =
+            ScriptedBrain::with_difficulty(Faction::India, 91, p0, AiDifficulty::Hard)
+                .with_search(cfg);
+        reloaded.restore_opponent_memory(saved_mem);
+        let reloaded_orders = reloaded.plan(&view);
+
+        assert_eq!(
+            live_orders, reloaded_orders,
+            "jta orders must be bit-identical across save/reload opponent_memory restore"
+        );
     }
 }

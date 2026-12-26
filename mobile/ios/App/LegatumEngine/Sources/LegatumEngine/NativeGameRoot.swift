@@ -159,6 +159,13 @@ struct TitleView: View {
                     .buttonStyle(AtlasButtonStyle(filled: true))
                     .disabled(waiting)
                 } else if let save = game.saved {
+                    if !save.hasOtherPlayers, let held = account.state?.held_offer {
+                        Text(held)
+                            .font(Atlas.body(14))
+                            .foregroundColor(Atlas.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     // A game with other players carries on online: hosting it opens Multiplayer with it chosen.
                     Button {
                         if save.hasOtherPlayers { game.hostAutosave(save) } else { game.continueGame() }

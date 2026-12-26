@@ -30,6 +30,9 @@ void legatum_map_pan(LegatumMap *map, float dx, float dy);
 void legatum_map_touch(LegatumMap *map);
 // Reduce Motion (nonzero: on): a turn's fights show their outcome at once, with no motion.
 void legatum_map_set_still(LegatumMap *map, int32_t still);
+// Hide the advisor's ring on the map (nonzero: hidden) whenever the screens hide its tip (turn summary, Lens sheet,
+// World map, tile look, Guide, or another sheet), so the tip and both rings show and hide together.
+void legatum_map_set_advisor_hidden(LegatumMap *map, int32_t hidden);
 // The screens' panels cover the top `top` and the bottom `foot` pixels of the map: the camera brings a fight into the
 // part between them. Call when that changes.
 void legatum_map_cover(LegatumMap *map, float top, float foot);

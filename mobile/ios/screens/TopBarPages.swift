@@ -9,11 +9,12 @@ let topBarPages: [TourPage] = [
              shown: { $0.snapshot?.world?.alarms.isEmpty == false && $0.snapshot?.selected == nil }),
     TourPage("top-bar-widest", save: "lists-long.current.legatum", open: { await $0.showWidestTopBars() },
              shown: { _ in TopBarCases.made }),
-    // The sheets the two medallions over the map open.
+    // The sheets the two medallions over the map open: advisor tip and rings hide while open.
     TourPage("lens", save: "p893-zoom-scout-t34.current.legatum", map: true, open: { await $0.showMapTool(.lens) },
-             shown: { $0.snapshot?.lens?.settle == true && $0.snapshot?.selected == nil }),
+             shown: { $0.mapTool == .lens && $0.snapshot?.lens?.settle == true && $0.snapshot?.selected == nil && $0.advice == nil && $0.ringed == nil }),
     TourPage("world-map", save: "p893-unseen-attacker-2119.current.legatum", map: true,
-             open: { await $0.showMapTool(.world) }, shown: { $0.snapshot?.world != nil && $0.snapshot?.selected == nil }),
+             open: { await $0.showMapTool(.world) },
+             shown: { $0.mapTool == .world && $0.snapshot?.world != nil && $0.snapshot?.selected == nil && $0.advice == nil && $0.ringed == nil }),
     TourPage("gold", save: "p892-blue-rects-t117.current.legatum", open: { $0.openGold() },
              shown: { $0.snapshot?.top?.goldPage != nil }),
     TourPage("this-turn", save: "lists-long.current.legatum", open: { $0.openThisTurn() },
@@ -50,8 +51,8 @@ extension NativeGame {
     func showMapTool(_ tool: MapTool) async {
         deselect()
         if tool == .lens { setLens("settle") }
-        await wait { self.snapshot?.selected == nil }
-        ScreenTourScene.show(GameView(game: self, mapTool: tool))
+        await wait { self.snapshot?.selected == nil && (tool != .lens || self.snapshot?.lens?.settle == true) }
+        mapTool = tool
     }
 
     /// The unit in hand is one that needs orders.
