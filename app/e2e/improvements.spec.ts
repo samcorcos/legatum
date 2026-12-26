@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { improvementCity, UPGRADE_TECHS } from '../src/test/improvementsFixture';
 import { endPlanning } from './turnActions';
@@ -23,11 +23,7 @@ async function shot(page: Page, size: string, name: string) {
 }
 
 async function open(page: Page, fixture: ReturnType<typeof improvementCity>) {
-  await seedGame(page, coreFixture(fixture), { turn: 12 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('12');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, coreFixture(fixture), { turn: 12 });
   await page.evaluate(() => {
     const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
     const city = v.cities.find((c) => c.owner === v.me)!;

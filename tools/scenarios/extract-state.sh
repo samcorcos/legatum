@@ -6,8 +6,8 @@
 #   tools/scenarios/extract-state.sh SAVE --out DIR (--turns 150,160 | --every 3 --from 150 --to 200) [--engine COMMIT] [--audit-plans]
 #
 # The engine commit comes from the save's own metadata, or pass --engine (a commit of this repository whose
-# rules played the game; the log says how many replayed turns differed). It builds on the cloud box, in a
-# temporary worktree. DIR gets T<turn>.json for each turn and summary.jsonl: one line per turn with the
+# rules played the game; the log says how many replayed turns differed). It builds locally in a temporary
+# worktree. DIR gets T<turn>.json for each turn and summary.jsonl: one line per turn with the
 # cities, units, wars, the coalition target and who is alive, so you can choose the turn to cut.
 # Selected turns also include T<turn>-p<id>.view.json; events.jsonl records every event.
 # --audit-plans adds original-brain order comparisons and pre-plan memory in plans.jsonl.
@@ -48,8 +48,11 @@ git -C "$root" worktree add --detach "$tmp/eng" "$engine" >/dev/null
 cp "$root/tools/scenarios/state_extract.rs" "$tmp/eng/crates/wasm/examples/war_extract.rs"
 cp "$save" "$tmp/eng/save.legatum"
 echo "extract-state.sh: replaying on engine $engine, dumping turns $turns"
-"$root/tools/cloud/remote.sh" "$tmp/eng" --with-uncommitted --label "extract-state" --artifact-dir "$tmp/out" --artifact states -- \
-  bash -euo pipefail -c "tools/sim/build-slot.sh -- cargo build --release -q -p legatum-wasm --example war_extract && target/release/examples/war_extract save.legatum states $turns $audit_plans" | tee "$tmp/log"
-cp "$tmp/out/states/"* "$out/"
+(
+  cd "$tmp/eng"
+  env -u CARGO_TARGET_DIR "$root/tools/sim/build-slot.sh" -- cargo build --release -q -p legatum-wasm --example war_extract
+  target/release/examples/war_extract save.legatum states "$turns" ${audit_plans:+"$audit_plans"}
+) | tee "$tmp/log"
+cp "$tmp/eng/states/"* "$out/"
 grep -q ' 0 hash mismatches' "$tmp/log" || die "the replay differs from the save (see the line above): $engine is not the engine this game was played on. Try --engine with another commit near the save's date."
 echo "extract-state.sh: states in $out (summary.jsonl lists every turn)"

@@ -362,6 +362,35 @@ it('clicking a faction tile picks it and the stage stays open; Close, Return and
   expect(trigger.getAttribute('aria-label')).toMatch(/Mongols/);
 });
 
+it('faction picker restores focus to its seat button even when activated without focusing it', () => {
+  const other = document.body.appendChild(document.createElement('button'));
+  other.textContent = 'Other';
+  try {
+    render(createElement(PickerHarness, { initial: 'India', onChange: vi.fn() }));
+    const trigger = container.querySelector<HTMLButtonElement>('.faction-current')!;
+    const dialog = container.querySelector('dialog')!;
+    const closeBtn = () => container.querySelector<HTMLButtonElement>('.fs-close')!;
+
+    for (const dismiss of [
+      () => act(() => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); }),
+      () => key(dialog, 'Enter'),
+      () => click(closeBtn()),
+    ]) {
+      focus(other);
+      expect(document.activeElement).toBe(other);
+      // Programmatic .click() without moving focus first (models WebKit/Safari button clicks).
+      act(() => trigger.click());
+      expect(dialog.open).toBe(true);
+      expect(document.activeElement?.getAttribute('aria-selected')).toBe('true');
+      dismiss();
+      expect(dialog.open).toBe(false);
+      expect(document.activeElement).toBe(trigger);
+    }
+  } finally {
+    other.remove();
+  }
+});
+
 it('hovering a faction tile never changes the sheet or the choice', () => {
   vi.useFakeTimers();
   const onChange = vi.fn();

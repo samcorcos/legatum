@@ -6,7 +6,7 @@ import path from 'node:path';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame, openSaveFile, seedGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
 import { spawnUnit } from '../src/test/fixtureEngine';
@@ -58,11 +58,9 @@ async function hoverForecast(page: Page, id: number, shown: ReturnType<Page['loc
   }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
 }
 
+test.describe('Walls', () => {
 test.beforeEach(async ({ page }) => {
-  await seedGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'] });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
+  await openGame(page, coreFixture(setup.fixture), { turn: 2, names: ['Explorer'] });
   await mkdir(shots, { recursive: true });
 });
 
@@ -186,9 +184,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
     // The same board with the Spearman at 20 health: Berea's shot destroys it.
     const weak = structuredClone(setup.fixture);
     weak.units.find((u) => u.id === setup.nearWalled)!.hp = 20;
-    await page.addInitScript((game) => {
-      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Explorer'], savedAt: new Date().toISOString(), game }));
-    }, coreFixture(weak));
+    await seedGame(page, coreFixture(weak), { turn: 2, names: ['Explorer'], hints: 'keep' });
     await page.reload();
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText('2');
@@ -244,9 +240,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
       const own = board.cities.find((c) => c.id === setup.own)!;
       spawnUnit(board, berea.owner, 'Spearman', neighbors(own.pos).find((h) => !board.units.some((u) => hexEq(u.pos, h))
         && board.terrain[toOffset(h)[1] * board.width + toOffset(h)[0]] === 'Plains')!, false);
-      await page.addInitScript((game) => {
-        localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Explorer'], savedAt: new Date().toISOString(), game }));
-      }, coreFixture(board));
+      await seedGame(page, coreFixture(board), { turn: 2, names: ['Explorer'], hints: 'keep' });
       await page.reload();
       await page.getByRole('button', { name: /^Continue/ }).click();
       await expect(page.getByTestId('turn-number')).toHaveText('2');
@@ -295,9 +289,7 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
       const weak = structuredClone(setup.fixture);
       const u = spawnUnit(weak, 0, 'Spearman', fromOffset(8, 6), false);
       u.hp = 20;
-      await page.addInitScript((game) => {
-        localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Explorer'], savedAt: new Date().toISOString(), game }));
-      }, coreFixture(weak));
+      await seedGame(page, coreFixture(weak), { turn: 2, names: ['Explorer'], hints: 'keep' });
       await page.reload();
       await page.getByRole('button', { name: /^Continue/ }).click();
       await expect(page.getByTestId('turn-number')).toHaveText('2');
@@ -321,6 +313,121 @@ for (const [name, width, height] of [['1440', 1440, 900], ['1000', 1000, 600]] a
       await expect(card).not.toContainText(/reaches|attacks then|turn path/);
       expect((await card.innerText()).match(/destroys this unit/g)?.length).toBe(1);
       await page.screenshot({ path: path.join(shots, `doomed-later-attack-preview-${name}.png`) });
+    });
+  }
+});
+});
+
+// One build, one name (#2152) and the tile card's Walls row (#2148), on the Swiss turn-203 save.
+test.describe('walls one name', () => {
+  const nameShots = path.resolve('../.progress/ui/walls-one-name');
+
+  async function openSwiss(page: Page) {
+    await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz', { waitTurn: 203, timeout: 90_000 });
+    await mkdir(nameShots, { recursive: true });
+  }
+
+  const bern = (page: Page) => page.evaluate(() => {
+    const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
+    const city = v.cities.find((c) => c.owner === v.me && c.name === 'Bern');
+    return city ? { id: city.id, producing: city.detail?.producing?.kind === 'Building' && city.detail.producing.building === 'UpgradeWalls' } : null;
+  });
+
+  const buildUpgrade = (page: Page, id: number) => page.evaluate((id) => {
+    const s = (window as unknown as GameWindow).legatum.getState();
+    s.editOrders((orders) => [...orders.filter((o) => !(o.type === 'SetProduction' && o.city === id)), { type: 'SetProduction', city: id, item: { kind: 'Building', building: 'UpgradeWalls' } }]);
+  }, id);
+
+  for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }] as const) {
+    test.describe(`phone ${size.width}x${size.height}`, () => {
+      test.use({ viewport: size, hasTouch: true, isMobile: true });
+
+      test('the Swiss Walls upgrade has one name on the strip card, the now row and the detail', async ({ page }) => {
+        await openSwiss(page);
+        const city = await bern(page);
+        expect(city, 'Bern, the Swiss city queueing a Walls upgrade').not.toBeNull();
+        await selectCity(page, city!.id);
+        const tray = page.getByTestId('city-tray');
+        await expect(tray).toBeVisible();
+        await expect(tray).not.toContainText('Upgrade Walls');
+        const card = page.locator('[data-testid="build-card"][data-item*="UpgradeWalls"]');
+        await expect(page.getByTestId('city-now')).toContainText('Upgrade Alpine Redoubt');
+        await page.evaluate(() => document.fonts.ready);
+        await page.waitForTimeout(300);
+        for (const line of await page.locator('[data-testid="city-now"] .m-now-name > *').all())
+          expect(await line.evaluate((el) => {
+            const range = document.createRange(); range.selectNodeContents(el);
+            return range.getBoundingClientRect().width <= el.getBoundingClientRect().width;
+          }), await line.textContent() ?? '').toBe(true);
+        await expect(card).toHaveCount(0);
+        await page.screenshot({ path: `${nameShots}/tray-${size.width}.png` });
+        await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().editOrders((orders) => [
+          ...orders.filter((o) => !((o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === id)),
+          { type: 'SetProductionQueue', city: id, queue: [{ kind: 'Building', building: 'UpgradeWalls' }, { kind: 'Building', building: 'UpgradeWalls' }] },
+        ]), city!.id);
+        const nextLine = page.getByTestId('city-now-next');
+        await expect(nextLine).toContainText(/then Upgrade Alpine Redoubt$|1 more queued$/);
+        await page.waitForTimeout(100);
+        expect(await nextLine.evaluate((el) => {
+          const range = document.createRange(); range.selectNodeContents(el);
+          return range.getBoundingClientRect().width <= el.getBoundingClientRect().width;
+        }), await nextLine.textContent() ?? '').toBe(true);
+        await expect(card).toHaveCount(0);
+        await page.screenshot({ path: `${nameShots}/tray-two-upgrades-${size.width}.png` });
+        await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().editOrders((orders) => [
+          ...orders.filter((o) => !((o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === id)),
+          { type: 'SetProductionQueue', city: id, queue: [{ kind: 'Building', building: 'Forge' }, { kind: 'Building', building: 'UpgradeWalls' }] },
+        ]), city!.id);
+        await expect(card.locator('b')).toHaveText('Upgrade Alpine Redoubt');
+        expect(await card.locator('b').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+        await expect(tray).not.toContainText('Upgrade Walls');
+        await expect(page.getByTestId('city-now-next')).not.toContainText('Alpine Redoubt');
+        await card.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${nameShots}/tray-queued-${size.width}.png` });
+        await card.first().click();
+        const detail = page.locator('.m-build');
+        await expect(detail.first()).toBeVisible();
+        await expect(detail.first()).toContainText('Upgrade Alpine Redoubt');
+        await expect(detail.first()).not.toContainText('Upgrade Walls');
+        const title = detail.first().locator('.m-th h2');
+        expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1 && parseFloat(getComputedStyle(el).fontSize) >= 12)).toBe(true);
+        await expect(page.getByTestId('build-effect')).toContainText('Alpine Redoubt health');
+        await page.screenshot({ path: `${nameShots}/detail-${size.width}.png` });
+        await page.getByTestId('build-detail-back').click();
+        await page.getByTestId('city-tray-page').click();
+        await expect(page.getByTestId('city-defence-line')).toHaveText(/^Alpine Redoubt \d+$/);
+        await page.getByTestId('city-defence-line').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `${nameShots}/page-defence-${size.width}.png` });
+      });
+    });
+  }
+
+  for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }] as const) {
+    test.describe(`desktop ${size.width}x${size.height}`, () => {
+      test.use({ viewport: size });
+
+      test('the city panel names the Swiss upgrade once, and the tile card names the Alpine Redoubt', async ({ page }) => {
+        await openSwiss(page);
+        const city = await bern(page);
+        expect(city).not.toBeNull();
+        await selectCity(page, city!.id);
+        if (!city!.producing) await buildUpgrade(page, city!.id);
+        const panel = page.locator('.city-panel');
+        await expect(panel).toContainText('Upgrade Alpine Redoubt');
+        await expect(panel).not.toContainText('Upgrade Walls');
+        await expect(panel).toContainText(/Upgrade Alpine Redoubt (starts|resumes) at \d+\/\d+/);
+        await expect(page.getByTestId('city-walls-label')).toHaveText('Alpine Redoubt');
+        await page.screenshot({ path: `${nameShots}/panel-${size.width}.png` });
+        const at = await page.evaluate((id) => {
+          const w = window as unknown as GameWindow, s = w.legatum.getState(), v = s.views![s.seat];
+          return w.legatumMap.toScreen(v.cities.find((c) => c.id === id)!.pos);
+        }, city!.id);
+        await page.mouse.move(at.x, at.y);
+        const walls = page.getByTestId('tile-walls');
+        await expect(walls).toHaveText(/^Alpine Redoubt [IVX]+ · \d+ of \d+/);
+        expect(await walls.evaluate((el) => el.getBoundingClientRect().height < parseFloat(getComputedStyle(el).lineHeight) * 1.5 + 4)).toBe(true);
+        await page.screenshot({ path: `${nameShots}/tile-${size.width}.png` });
+      });
     });
   }
 });

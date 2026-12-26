@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Paired faction census helpers: load cloud runs, win share per seat, paired difference by seed.
+"""Paired faction census helpers: load sim runs, win share per seat, paired difference by seed.
 
 Used by ablate_report.py. Standard library only.
 
 - load(run): {seed: game} from every sim report under <run>/slice-*/out/*.json(.gz) (the layout
-  `tools/cloud/run-batch.sh` downloads). Each player record gains `won`: its id is among the
+  `tools/sim/ablate.sh` writes). Each player record gains `won`: its id is among the
   game's `winner_players`.
 - rate(games, faction): (win share per seat of the faction, as a fraction; seats).
 - paired(control, games, faction): (difference in percentage points, (low, high) 95% bootstrap

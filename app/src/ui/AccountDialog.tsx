@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { calendarLabel } from '../data';
 import { refreshCloudSaves } from '../platform/accounts';
@@ -18,6 +18,7 @@ import { PRIVACY_URL } from '../platform/gameUpload';
 import type { SaveFile } from '../store';
 import { Icon } from './index';
 import { useCoarsePointer } from './useCoarsePointer';
+import { useModalDialog } from './useModalDialog';
 import './EndTurnConfirmation.css';
 import './AccountDialog.css';
 
@@ -30,18 +31,10 @@ export function AccountDialog({
 }) {
   const flow = useAccountFlow({ onClose, onHostSave });
   const { session, cloudSaves, loadingSaves, phase, canClose, email, setEmail, code, setCode, importable } = flow;
-  const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const deleteButton = useRef<HTMLButtonElement>(null);
-
-  useLayoutEffect(() => {
-    const el = dialog.current;
-    if (!el) return;
-    el.showModal();
-    return () => el.close();
-  }, []);
-
   const back = () => { if (canClose) onClose(); };
+  const { ref: dialog, dialogProps } = useModalDialog({ onClose: back, onNativeClose: 'reopen' });
   const sendCode = async (e: React.FormEvent) => { e.preventDefault(); await flow.sendCode(); };
   const submitCode = async (e: React.FormEvent) => { e.preventDefault(); await flow.submitCode(); };
   const resumeCloudSave = flow.resume;
@@ -87,17 +80,11 @@ export function AccountDialog({
 
   return (
     <dialog
-      ref={dialog}
+      {...dialogProps}
       className="modal end-turn-confirmation account-dialog"
       data-testid="account-dialog"
       data-game-overlay=""
       aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault();
-        back();
-      }}
-      // A second Escape closes the window without asking (Chrome): show it again, without its entrance, so it is never gone while the app thinks it is open.
-      onClose={(e) => { if (!e.currentTarget.open) { e.currentTarget.style.animation = 'none'; e.currentTarget.showModal(); back(); } }}
     >
       {isSignedOutPhase || !session ? (
         <>

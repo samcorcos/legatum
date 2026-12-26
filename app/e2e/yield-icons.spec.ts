@@ -3,7 +3,7 @@
 // Set YIELD_SHOTS=<dir> to also write screenshots (the same capture runs on master for before/after).
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { seedGame } from './autosave';
+import { openGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
@@ -17,11 +17,7 @@ const before = process.env.YIELD_BEFORE === '1';
 async function start(page: Page, edit: (f: ReturnType<typeof researchFixture>) => void) {
   const state = researchFixture('India');
   edit(state);
-  await seedGame(page, coreFixture(state), { turn: 2 });
-  await page.goto('/?client=wasm');
-  await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, coreFixture(state), { turn: 2 });
 }
 
 const known = (f: ReturnType<typeof researchFixture>) => { f.players[0].techs = [...f.players[0].techs, 'Writing', 'Currency']; };

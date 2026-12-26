@@ -1,7 +1,8 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { calendarLabel } from '../data';
 import { earlierTurnForecast, earlierTurns, leavingTurn, NO_EARLIER_TURN, openEarlierTurn, ordersGiven, type AutosaveTurn } from '../earlierTurns';
 import { useGame } from '../store';
+import { useModalDialog } from './useModalDialog';
 import './EndTurnConfirmation.css';
 import './ReplaceGameDialog.css';
 import './EarlierTurnDialog.css';
@@ -21,7 +22,6 @@ const OPEN_ERROR_PROBLEM = 'Could not open that turn. Try again or choose anothe
  * being left. Choosing one opens it at its start; the turns after it are discarded (store.ts rewindTo).
  */
 export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: string; /** The turn being left: shown turns are earlier. */ current: number; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const mountedRef = useRef(true);
   const onCloseRef = useRef(onClose);
@@ -33,6 +33,8 @@ export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: st
   const displayCurrent = state.phase === 'opening' ? state.fromTurn : current;
   const leaving = useGame((s) => leavingTurn(s.views?.[s.seat], displayCurrent));
   const orders = useGame(ordersGiven);
+  const opening = state.phase === 'opening';
+  const { dialogProps } = useModalDialog({ onClose: () => { if (!opening) onClose(); }, initialFocus: back, onNativeClose: 'reopen' });
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -40,13 +42,6 @@ export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: st
       activeOpenRef.current = null;
       openSeqRef.current += 1;
     };
-  }, []);
-  useLayoutEffect(() => {
-    const el = dialog.current;
-    if (!el) return;
-    el.showModal();
-    back.current?.focus({ preventScroll: true });
-    return () => el.close();
   }, []);
   useEffect(() => {
     const activeOpen = activeOpenRef.current;
@@ -74,7 +69,6 @@ export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: st
     })();
     return () => { live = false; };
   }, [campaign, current]);
-  const opening = state.phase === 'opening';
   const turns = state.phase === 'ready' || state.phase === 'opening' ? state.turns : null;
   const chosen = state.phase === 'ready' || state.phase === 'opening' ? state.chosen : null;
   const pick = turns?.find((t) => t.id === chosen) ?? null;
@@ -97,10 +91,7 @@ export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: st
       setState({ phase: 'ready', turns: currentTurns, chosen: currentChosen, problem: OPEN_ERROR_PROBLEM });
     }
   };
-  return <dialog ref={dialog} className="modal end-turn-confirmation replace-game earlier-turn" data-testid="earlier-turn" data-phase={state.phase} data-game-overlay="" aria-labelledby={title}
-    onCancel={(e) => { e.preventDefault(); if (!opening) onClose(); }}
-    // A second Escape closes the window without asking (Chrome): show it again while the turn opens.
-    onClose={(e) => { if (!e.currentTarget.open) { e.currentTarget.style.animation = 'none'; e.currentTarget.showModal(); if (!opening) onClose(); } }}>
+  return <dialog {...dialogProps} className="modal end-turn-confirmation replace-game earlier-turn" data-testid="earlier-turn" data-phase={state.phase} data-game-overlay="" aria-labelledby={title}>
     <h2 id={title}>Load an earlier turn</h2>
     {state.phase === 'loading' ? <p>Looking for saved turns…</p>
       : state.phase === 'empty' ? <p>{NO_EARLIER_TURN}</p>

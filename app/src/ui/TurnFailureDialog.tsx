@@ -1,8 +1,9 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useGame } from '../store';
 import { Icon } from './bits';
 import { exportRetainedHistories } from '../platform/archive';
 import { saveGameToFile } from './GameMenu';
+import { useModalDialog } from './useModalDialog';
 import './EndTurnConfirmation.css';
 import './ReplaceGameDialog.css';
 
@@ -32,17 +33,10 @@ export function TurnFailureDialog() {
   const failure = useGame((s) => s.turnFailure);
   const set = useGame((s) => s.set);
   const endWithoutOrders = useGame((s) => s.endTurnWithoutOrders);
-  const dialog = useRef<HTMLDialogElement>(null);
   const [note, setNote] = useState<string | null>(null);
   const title = useId();
   const description = useId();
-  const open = !!failure;
-  useLayoutEffect(() => {
-    const el = dialog.current;
-    if (!el || !open) return;
-    el.showModal();
-    return () => el.close();
-  }, [open]);
+  const { dialogProps } = useModalDialog({ open: !!failure, onClose: () => set({ turnFailure: null }) });
   // A note from an earlier state (Saved.) must not carry into the next failure.
   useEffect(() => setNote(null), [failure]);
   if (!failure) return null;
@@ -50,8 +44,7 @@ export function TurnFailureDialog() {
     const ok = await saveAndReport();
     setNote(ok ? 'Saved. Your game file and its history are in your downloads.' : 'Could not save the file.');
   };
-  return <dialog ref={dialog} className="modal end-turn-confirmation replace-game" data-testid="turn-failure" aria-labelledby={title} aria-describedby={description}
-    onCancel={(e) => { e.preventDefault(); set({ turnFailure: null }); }}>
+  return <dialog {...dialogProps} className="modal end-turn-confirmation replace-game" data-testid="turn-failure" aria-labelledby={title} aria-describedby={description}>
     <button className="icon-btn end-turn-close" onClick={() => set({ turnFailure: null })} aria-label="Close" title="Close (Esc)"><Icon name="ui-cross" size={14} /></button>
     <h2 id={title}>This turn will not finish</h2>
     <p id={description}>

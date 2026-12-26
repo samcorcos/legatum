@@ -1,9 +1,12 @@
 //! Real planning and resolution; archive provenance is in fixtures/settler-cleared-goto.md.
+mod common;
+
+use common::{
+    ArchivedTurn, assert_valid, fail_all_sites_except, flat_game_with, found_cities, found_city_at,
+    load_gz, resolve_player, roundtrip, unit_orders, war_all,
+};
 use legatum_ai::{Brain, ScriptedBrain};
-use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::rng::{Rng, purpose};
-use legatum_core::rules::cities::found_city;
-use legatum_core::rules::units::order_unit;
+use legatum_core::game::spawn_unit;
 use legatum_core::state::Map;
 use legatum_core::visibility::{reveal_map, update_explored};
 use legatum_core::*;
@@ -13,16 +16,10 @@ use std::collections::{BTreeMap, BTreeSet};
 type Orders = BTreeMap<PlayerId, Vec<Order>>;
 
 #[derive(Deserialize)]
-struct Frame {
-    turn: u32,
-    orders: Orders,
-}
-
-#[derive(Deserialize)]
 struct Case {
     player: PlayerId,
     state: GameState,
-    turns: Vec<Frame>,
+    turns: Vec<ArchivedTurn>,
 }
 
 fn cases() -> Vec<Case> {
@@ -30,10 +27,7 @@ fn cases() -> Vec<Case> {
     struct Fixture {
         cases: Vec<Case>,
     }
-    let fixture: Fixture = serde_json::from_reader(flate2::read::GzDecoder::new(
-        &include_bytes!("fixtures/settler-cleared-goto.json.gz")[..],
-    ))
-    .unwrap();
+    let fixture: Fixture = load_gz(include_bytes!("fixtures/settler-cleared-goto.json.gz"));
     // Pin the decoded current-state hashes for these three recorded starts. Rules 53
     // adds a saved Walls level, which changes the JSON text behind the state hash.
     let repinned = [
@@ -51,13 +45,7 @@ fn cases() -> Vec<Case> {
 }
 
 fn brain(state: &GameState, player: PlayerId) -> ScriptedBrain {
-    let seed = Rng::derive(state.setup.seed, &[purpose::AI, player.0 as u64]).next_u64();
-    ScriptedBrain::with_difficulty(
-        state.player(player).faction,
-        seed,
-        player,
-        AiDifficulty::Normal,
-    )
+    common::brain(state, player, AiDifficulty::Normal)
 }
 
 /// `brain` with the Settler-destination genes (`border_explained`, `fallback_risk`, default 1 since
@@ -125,14 +113,13 @@ fn archived_settler_makes_legal_progress_through_t128_even_with_a_fresh_brain_ev
     let mut positions = BTreeSet::from([start]);
     let mut failures = 0;
     for frame in case.turns {
-        let loaded: GameState =
-            serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+        let loaded = roundtrip(&state);
         let generated = persistent.orders(&player_view(&state, case.player));
         assert_eq!(
             generated,
             brain(&loaded, case.player).orders(&player_view(&loaded, case.player))
         );
-        assert!(validate_orders(&state, case.player, &generated).is_empty());
+        assert_valid(&state, case.player, &generated);
         let mut orders = frame.orders;
         orders.insert(case.player, generated);
         let (next, events) = resolve_turn(&state, &orders);
@@ -161,11 +148,7 @@ fn archived_settler_makes_legal_progress_through_t128_even_with_a_fresh_brain_ev
 fn archived_detour_avoids_repeating_a_three_tile_loop() {
     // Historical seed 990146, master 4827ca7, pre-order T150. Five recorded turns
     // reproduce U72's 20,11 -> 19,11 -> 18,11 -> 20,11 circuit.
-    let saved: serde_json::Value = serde_json::from_reader(flate2::read::GzDecoder::new(
-        &include_bytes!("fixtures/settler-detour-loop.json.gz")[..],
-    ))
-    .unwrap();
-    let case: Case = serde_json::from_value(saved).unwrap();
+    let case: Case = load_gz(include_bytes!("fixtures/settler-detour-loop.json.gz"));
     // The fixture was recut under the current state shape.
     let settler = UnitId(72);
     // The archived goal was (2, 12). Current site scoring and public fogged borders can
@@ -198,8 +181,7 @@ fn archived_detour_avoids_repeating_a_three_tile_loop() {
     let mut persistent = route_brain(&state, case.player);
     let mut visited = BTreeSet::from([state.units[&settler].pos]);
     for frame in case.turns {
-        let loaded: GameState =
-            serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+        let loaded = roundtrip(&state);
         // A save round trip changes nothing: a fresh brain orders the same from the state and
         // from its reloaded copy. The persistent brain's memory may legitimately differ from a
         // fresh one (under World Ages, rules 50, it picks the Pyramids (now the Marib Dam) on T153 where a fresh brain picks Walls), so
@@ -209,7 +191,7 @@ fn archived_detour_avoids_repeating_a_three_tile_loop() {
             route_brain(&loaded, case.player).orders(&player_view(&loaded, case.player))
         );
         let generated = persistent.orders(&player_view(&state, case.player));
-        assert!(validate_orders(&state, case.player, &generated).is_empty());
+        assert_valid(&state, case.player, &generated);
         assert!(
             generated.iter().any(|o| matches!(o,
                 Order::MoveUnitPath { unit, .. } | Order::MoveUnit { unit, .. } | Order::SkipUnit { unit }
@@ -241,14 +223,7 @@ const FALLBACK: Hex = Hex::new(5, 11);
 const CHOKE: Hex = Hex::new(8, 6);
 
 fn corridor() -> (GameState, UnitId) {
-    let mut setup = GameSetup::all_ai(7);
-    // Scripted route scenarios: no barbarian camps wandering in.
-    setup.barbarians = false;
-    setup.width = 24;
-    setup.height = 16;
-    setup.players.truncate(2);
-    setup.players[0].faction = Faction::Switzerland;
-    let mut map = Map::new(setup.width, setup.height, Terrain::Mountains);
+    let mut map = Map::new(24, 16, Terrain::Mountains);
     for h in (1..=11)
         .map(|q| Hex::new(q, 6))
         .chain((6..=11).map(|r| Hex::new(5, r)))
@@ -257,11 +232,19 @@ fn corridor() -> (GameState, UnitId) {
     {
         map.get_mut(h).unwrap().terrain = Terrain::Grassland;
     }
-    let mut state = blank_game(&setup, map);
-    for (owner, pos) in [(ME, Hex::new(1, 6)), (OTHER, Hex::new(17, 6))] {
-        let unit = spawn_unit(&mut state, owner, UnitKind::Settler, pos);
-        found_city(&mut state, unit, &mut Vec::new()).unwrap();
-    }
+    // Scripted route scenarios: no barbarian camps wandering in.
+    let mut state = flat_game_with(
+        7,
+        24,
+        16,
+        map,
+        &[Faction::Switzerland, Faction::Aztecs],
+        |setup| setup.barbarians = false,
+    );
+    found_cities(
+        &mut state,
+        &[(ME, Hex::new(1, 6)), (OTHER, Hex::new(17, 6))],
+    );
     let settler = spawn_unit(&mut state, ME, UnitKind::Settler, Hex::new(5, 6));
     // Production completes with no movement remaining, as in the archived T115.
     state.units.get_mut(&settler).unwrap().moves_left = 0;
@@ -279,12 +262,7 @@ fn corridor() -> (GameState, UnitId) {
     state.players[0].explored = explored;
     state.players[0].tile_memory[choke_index] = None;
     state.players[0].tile_memory[swapped_index] = None;
-    for i in 0..state.map.len() {
-        let h = state.map.hex_at(i);
-        if h != GOAL && h != FALLBACK {
-            state.players[0].failed_city_sites.insert(h);
-        }
-    }
+    fail_all_sites_except(&mut state, ME, &[GOAL, FALLBACK]);
     state.map.get_mut(CHOKE).unwrap().owner = Some(OTHER);
     update_explored(&mut state);
     let view = player_view(&state, ME);
@@ -294,50 +272,41 @@ fn corridor() -> (GameState, UnitId) {
 }
 
 fn settler_orders(state: &GameState, planner: &mut ScriptedBrain, settler: UnitId) -> Vec<Order> {
-    let orders: Vec<_> = planner
-        .orders(&player_view(state, ME))
-        .into_iter()
-        .filter(|o| order_unit(o) == Some(settler))
-        .collect();
-    assert!(validate_orders(state, ME, &orders).is_empty(), "{orders:?}");
+    let orders = unit_orders(planner.orders(&player_view(state, ME)), settler);
+    assert_valid(state, ME, &orders);
     orders
 }
 
 #[test]
 fn blocked_safe_detour_stops_without_losing_its_destination() {
     let ally = PlayerId(2);
-    let mut setup = GameSetup::all_ai(7);
     // Scripted route scenarios: no barbarian camps wandering in.
-    setup.barbarians = false;
-    setup.width = 24;
-    setup.height = 16;
-    setup.players.truncate(3);
-    setup.players[0].faction = Faction::Switzerland;
-    setup.players[2].team = setup.players[0].team;
-    let mut state = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
-    for relation in &mut state.diplomacy.as_mut().unwrap().relations {
-        relation.state = legatum_core::diplomacy::RelationState::War;
-    }
-    for (owner, pos) in [(ME, Hex::new(1, 6)), (OTHER, Hex::new(17, 6))] {
-        let unit = spawn_unit(&mut state, owner, UnitKind::Settler, pos);
-        found_city(&mut state, unit, &mut Vec::new()).unwrap();
-    }
+    let mut state = flat_game_with(
+        7,
+        24,
+        16,
+        Map::new(24, 16, Terrain::Grassland),
+        &[Faction::Switzerland, Faction::Aztecs, Faction::Switzerland],
+        |setup| {
+            setup.barbarians = false;
+            setup.players[2].team = setup.players[0].team;
+        },
+    );
+    war_all(&mut state);
+    found_cities(
+        &mut state,
+        &[(ME, Hex::new(1, 6)), (OTHER, Hex::new(17, 6))],
+    );
     let settler = spawn_unit(&mut state, ME, UnitKind::Settler, Hex::new(5, 6));
     let defender = spawn_unit(&mut state, OTHER, UnitKind::Spearman, Hex::new(8, 6));
     let blocker = spawn_unit(&mut state, ally, UnitKind::Settler, Hex::new(4, 8));
     // The ally keeps a city far away so the full resolver does not eliminate it.
-    let keep = spawn_unit(&mut state, ally, UnitKind::Settler, Hex::new(2, 14));
-    found_city(&mut state, keep, &mut Vec::new()).unwrap();
+    found_city_at(&mut state, ally, Hex::new(2, 14));
     state.turn = 20;
     state.units.get_mut(&settler).unwrap().goto = Some(GOAL);
     state.units.get_mut(&settler).unwrap().moves_left = 1;
     reveal_map(&mut state, ME, Hex::new(5, 6), 40);
-    for i in 0..state.map.len() {
-        let h = state.map.hex_at(i);
-        if h != GOAL {
-            state.players[0].failed_city_sites.insert(h);
-        }
-    }
+    fail_all_sites_except(&mut state, ME, &[GOAL]);
     // The soldier was observed before leaving sight; its known reach still matters.
     state.players[0]
         .observed_threats
@@ -377,7 +346,7 @@ fn blocked_safe_detour_stops_without_losing_its_destination() {
     assert!(!next.units[&settler].path.is_empty());
 
     // Save/load and a fresh planner must keep the policy: hold or choose a safe route.
-    let loaded: GameState = serde_json::from_slice(&serde_json::to_vec(&next).unwrap()).unwrap();
+    let loaded = roundtrip(&next);
     let replanned = settler_orders(&loaded, &mut brain(&loaded, ME), settler);
     assert_eq!(
         replanned,
@@ -389,7 +358,7 @@ fn blocked_safe_detour_stops_without_losing_its_destination() {
             if *to == GOAL && path.iter().all(|h| h.distance(Hex::new(8, 6)) > 2)),
         "{replanned:?}"
     );
-    let (next, events) = resolve_turn(&loaded, &Orders::from([(ME, replanned)]));
+    let (next, events) = resolve_player(&loaded, ME, replanned);
     assert!(
         events
             .iter()
@@ -412,17 +381,17 @@ fn public_border_advice_founds_the_reachable_fallback_after_restarts() {
                 to: FALLBACK
             }]
         );
-        state = resolve_turn(&state, &Orders::from([(ME, first)])).0;
+        state = resolve_player(&state, ME, first).0;
         for _ in 0..16 {
             if !state.units.contains_key(&settler) {
                 break;
             }
             if restart {
-                state = serde_json::from_slice(&serde_json::to_vec(&state).unwrap()).unwrap();
+                state = roundtrip(&state);
                 planner = brain(&state, ME);
             }
             let orders = settler_orders(&state, &mut planner, settler);
-            state = resolve_turn(&state, &Orders::from([(ME, orders)])).0;
+            state = resolve_player(&state, ME, orders).0;
         }
         assert!(
             state.cities_of(ME).any(|c| c.pos == FALLBACK),
