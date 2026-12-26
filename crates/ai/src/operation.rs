@@ -176,13 +176,36 @@ impl Operation {
 }
 
 impl Planner<'_> {
-    /// The running operation, when gene `operations` honours it.
+    /// The running operation, when gene `operations`, `runaway_coalition`, or an active
+    /// opt-in `op_ranker` honours it.
     pub(crate) fn operation(&self) -> Option<&Operation> {
         self.campaigns.operation.as_ref().filter(|op| {
             // Gene `runaway_coalition` bits 2 and 16 commit second-front strikes (`runaway.rs`).
-            (self.decisions.operations > 0 || self.decisions.runaway_coalition & 18 != 0)
+            (self.decisions.operations > 0
+                || self.decisions.runaway_coalition & 18 != 0
+                || self.op_ranker.is_some_and(|c| !c.weights.is_zero()))
                 && op.running()
         })
+    }
+
+    /// Opt-in Phase 2 operation ranker (`op_ranker.rs`): when configured with non-zero weights
+    /// and no operation is already running, evaluate all fog-safe candidates and commit the
+    /// winner if it clears `min_margin_bps` above `Continue`.
+    pub(crate) fn start_ranked_operation(&mut self) {
+        let Some(cfg) = self.op_ranker else {
+            return;
+        };
+        if self.difficulty != legatum_core::AiDifficulty::Hard || cfg.weights.is_zero() {
+            return;
+        }
+        if let Some(op) = crate::op_ranker::choose_ranked_operation_with_config(
+            self.view(),
+            &self.campaigns,
+            &self.decisions,
+            &cfg,
+        ) {
+            self.campaigns.operation = Some(op);
+        }
     }
 
     /// The running strike's (team, city), if any.
