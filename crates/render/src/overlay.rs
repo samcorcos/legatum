@@ -376,11 +376,58 @@ pub struct Overlay {
 }
 
 type BadgeKey = (u8, bool, bool, i32, i32, Option<(i32, i32)>);
-type CachedCampaignArrow = (CampaignArrow, Option<(Arc<[Painted]>, [f32; 2])>);
+type CachedCampaignArrow = (CampaignArrow, Option<(Arc<CampaignParts>, [f32; 2])>);
 
 struct Painted {
     pixels: Arc<Pixmap>,
     origin: (f64, f64),
+}
+
+/// One tile of an oversized campaign arrow: `pixels` holds the owned non-overlapping interior
+/// surrounded by a 1 px painted neighbor gutter (clear on outer arrow edges), and `bounds` gives
+/// the owned interior `[px0, py0, px1, py1]` in painted pixels relative to the arrow's origin.
+struct CampaignTile {
+    pixels: Arc<Pixmap>,
+    bounds: [f64; 4],
+}
+
+/// Painted campaign arrow: either the ordinary single-canvas sprite or seamlessly joined tiles
+/// with 1 px painted gutters, inset UVs, and optional uniform downscale (`scale_factor <= 1.0`).
+enum CampaignParts {
+    Single(Painted),
+    Tiled {
+        tiles: Vec<CampaignTile>,
+        scale_factor: f64,
+    },
+}
+
+impl CampaignParts {
+    fn push_quads(&self, at: [f32; 2], zoom: f32, quads: &mut Vec<SpriteQuad>) {
+        match self {
+            CampaignParts::Single(p) => quads.push(quad(p, at, zoom)),
+            CampaignParts::Tiled {
+                tiles,
+                scale_factor,
+            } => {
+                let px_per_world = zoom as f64 * *scale_factor;
+                for tile in tiles {
+                    let [bx0, by0, bx1, by1] = tile.bounds;
+                    let x0 = at[0] + (bx0 / px_per_world) as f32;
+                    let y0 = at[1] + (by0 / px_per_world) as f32;
+                    let x1 = at[0] + (bx1 / px_per_world) as f32;
+                    let y1 = at[1] + (by1 / px_per_world) as f32;
+                    let (tw, th) = (tile.pixels.width() as f32, tile.pixels.height() as f32);
+                    quads.push(SpriteQuad {
+                        pixels: tile.pixels.clone(),
+                        rect: [x0, y0, x1, y1],
+                        uv: [1.0 / tw, 1.0 / th, (tw - 1.0) / tw, (th - 1.0) / th],
+                        alpha: 1.0,
+                        turn: None,
+                    });
+                }
+            }
+        }
+    }
 }
 
 impl Overlay {
@@ -648,15 +695,13 @@ impl Overlay {
                         prev.swap_remove(pos).1
                     } else {
                         paint_campaign_arrow(c, face, zoom as f64 / self.dpr, self.dpr)
-                            .map(|(parts, at)| (Arc::<[Painted]>::from(parts), at))
+                            .map(|(parts, at)| (Arc::new(parts), at))
                     };
                     next.push((c.clone(), painted.clone()));
                     painted
                 };
                 if let Some((parts, at)) = painted {
-                    for p in parts.iter() {
-                        quads.push(quad(p, at, zoom));
-                    }
+                    parts.push_quads(at, zoom, &mut quads);
                 }
             }
             self.campaign_arrows = next;
@@ -1371,24 +1416,30 @@ mod campaign {
     pub const MARKER: Ink = Ink::hex(0x9a3322);
 }
 
-/// Tile size (device px) used when an oversized campaign arrow exceeds `Pen`'s single-canvas
-/// budget. Keeps each scratch canvas <= 16 MiB and each emitted texture <= 2050 px per side.
+/// Tile interior size (device px) used when an oversized campaign arrow exceeds `Pen`'s
+/// single-canvas budget. With a 1 px painted neighbor gutter on each side, each scratch canvas
+/// and emitted texture stays <= 2050 px per side (~16.8 MiB).
 const CAMPAIGN_TILE_DIM: u32 = 2048;
-/// Maximum virtual canvas span (device px per axis) tiled for one campaign arrow; covers large
-/// maps well beyond supported zooms while still bounding pathological stress zooms via `Pen::new`.
+/// Maximum virtual canvas span (device px per axis) tiled for one campaign arrow before uniformly
+/// downscaling rasterization so the full uncropped world path renders within bounded memory.
 const MAX_CAMPAIGN_SPAN: u64 = 65_536;
+/// Maximum estimated output pixels across all tiles of one campaign arrow (matches `Pen`'s
+/// 256 MiB pixel budget), keeping extreme high-DPR or stress-zoom diagonals bounded without
+/// truncating the path.
+const MAX_CAMPAIGN_OUTPUT_PIXELS: u64 = ink::MAX_PEN_PIXELS;
 
 /// `drawCampaignArrow`: a broad hatched arrow from the army's centre to its city, stopping short of the city, the
 /// campaign's name along it and its stage on a paper tag by its middle. Painted in CSS px about the army's centre
-/// for `css` CSS px per world px; returns one or more bounded paintings (tiled when the padded canvas would exceed
-/// `Pen`'s single-canvas limit, preserving exact scale, origin, and pattern phase) and the world point their origin
-/// goes on. None at the walls (the army within 1.6 tiles of the city) or with no army.
+/// for `css` CSS px per world px; returns either a single painting or seamlessly joined tiles (with 1 px painted
+/// neighbor gutters, inset UVs, and uniform downscaling past `MAX_CAMPAIGN_SPAN` / `MAX_CAMPAIGN_OUTPUT_PIXELS`
+/// so the full path is never truncated) and the world point their origin goes on. None at the walls (the army
+/// within 1.6 tiles of the city) or with no army.
 fn paint_campaign_arrow(
     c: &CampaignArrow,
     face: Option<&ink::Face>,
     css: f64,
     dpr: f64,
-) -> Option<(Vec<Painted>, [f32; 2])> {
+) -> Option<(CampaignParts, [f32; 2])> {
     paint_campaign_arrow_with_tile_dim(c, face, css, dpr, None)
 }
 
@@ -1398,7 +1449,7 @@ fn paint_campaign_arrow_with_tile_dim(
     css: f64,
     dpr: f64,
     force_tile_dim: Option<u32>,
-) -> Option<(Vec<Painted>, [f32; 2])> {
+) -> Option<(CampaignParts, [f32; 2])> {
     use tiny_skia::{Paint, PathBuilder, Pattern, PixmapPaint, SpreadMode, Stroke, Transform};
     if c.from.is_empty() {
         return None;
@@ -1453,7 +1504,15 @@ fn paint_campaign_arrow_with_tile_dim(
     let lo = |v: &[f64]| v.iter().copied().fold(f64::INFINITY, f64::min);
     let hi = |v: &[f64]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let (x0, y0, x1, y1) = (lo(&xs) - pad, lo(&ys) - pad, hi(&xs) + pad, hi(&ys) + pad);
-    let (ox, oy, full_w, full_h, safe_dpr) = Pen::canvas_layout(x0, y0, x1, y1, dpr);
+    if !x0.is_finite() || !y0.is_finite() || !x1.is_finite() || !y1.is_finite() {
+        return None;
+    }
+    let (_, _, raw_w, raw_h, safe_dpr) = Pen::canvas_layout(x0, y0, x1, y1, dpr);
+    let span_x = x1.max(0.0) - x0.min(0.0);
+    let span_y = y1.max(0.0) - y0.min(0.0);
+    if !span_x.is_finite() || !span_y.is_finite() {
+        return None;
+    }
 
     let body_path = {
         let mut pb = PathBuilder::new();
@@ -1477,9 +1536,174 @@ fn paint_campaign_arrow_with_tile_dim(
         line_cap: tiny_skia::LineCap::Butt,
         ..Default::default()
     };
+    let label_face = face.filter(|_| !far);
+    let label_spec = label_face.and_then(|face| {
+        // The name rides the middle of the band, kept upright, letter-spaced.
+        let mut angle = (neck.1 - a.1).atan2(neck.0 - a.0);
+        if !(-std::f64::consts::FRAC_PI_2..=std::f64::consts::FRAC_PI_2).contains(&angle) {
+            angle += std::f64::consts::PI;
+        }
+        let px = (band * 0.55).clamp(9.0, 13.0);
+        let spacing = (px * 0.2 * 10.0).round() / 10.0;
+        let text = c.label.to_uppercase();
+        let chars: Vec<String> = text.chars().map(String::from).collect();
+        // A canvas's letterSpacing follows every letter, the last included.
+        let width: f64 = chars.iter().map(|ch| face.width(ch, px) + spacing).sum();
+        if width + band * 2.0 >= (neck.0 - a.0).hypot(neck.1 - a.1) {
+            return None;
+        }
+        let radius = (width * 0.5 + 4.0).hypot(px + 2.0) + 2.0;
+        Some((chars, px, spacing, width, angle.to_degrees() as f32, radius))
+    });
+
+    let fits_single = force_tile_dim.is_none()
+        && -x0 * safe_dpr <= 1e9
+        && -y0 * safe_dpr <= 1e9
+        && raw_w <= u64::from(ink::MAX_PEN_DIM)
+        && raw_h <= u64::from(ink::MAX_PEN_DIM)
+        && raw_w.saturating_mul(raw_h) <= ink::MAX_PEN_PIXELS;
+
+    // Conservative CSS bounding boxes for tiled culling and output-budget estimation.
+    let mut boxes: Vec<[f64; 4]> = Vec::new();
+    let tile_dim = force_tile_dim
+        .unwrap_or(CAMPAIGN_TILE_DIM)
+        .clamp(1, ink::MAX_PEN_DIM);
+    let scale_factor = if fits_single {
+        1.0
+    } else {
+        boxes.reserve(35);
+        let stroke_pad = (band + 6.0) * 0.5 + 2.0;
+        let blossom = |u: f64, v: f64| -> (f64, f64) {
+            let ou = 1.0 - u;
+            let ov = 1.0 - v;
+            let w0 = ou * ov;
+            let w1 = ou * v + u * ov;
+            let w2 = u * v;
+            (
+                w0 * a.0 + w1 * ctl.0 + w2 * neck.0,
+                w0 * a.1 + w1 * ctl.1 + w2 * neck.1,
+            )
+        };
+        const SUBDIVISIONS: usize = 32;
+        for i in 0..SUBDIVISIONS {
+            let t0 = i as f64 / SUBDIVISIONS as f64;
+            let t1 = (i + 1) as f64 / SUBDIVISIONS as f64;
+            let p0 = blossom(t0, t0);
+            let p1 = blossom(t0, t1);
+            let p2 = blossom(t1, t1);
+            boxes.push([
+                p0.0.min(p1.0).min(p2.0) - stroke_pad,
+                p0.1.min(p1.1).min(p2.1) - stroke_pad,
+                p0.0.max(p1.0).max(p2.0) + stroke_pad,
+                p0.1.max(p1.1).max(p2.1) + stroke_pad,
+            ]);
+        }
+        let tip_x0 = paper_tip_verts
+            .iter()
+            .map(|p| p.0)
+            .fold(f64::INFINITY, f64::min);
+        let tip_y0 = paper_tip_verts
+            .iter()
+            .map(|p| p.1)
+            .fold(f64::INFINITY, f64::min);
+        let tip_x1 = paper_tip_verts
+            .iter()
+            .map(|p| p.0)
+            .fold(f64::NEG_INFINITY, f64::max);
+        let tip_y1 = paper_tip_verts
+            .iter()
+            .map(|p| p.1)
+            .fold(f64::NEG_INFINITY, f64::max);
+        boxes.push([tip_x0 - 2.0, tip_y0 - 2.0, tip_x1 + 2.0, tip_y1 + 2.0]);
+        if let Some((_, _, _, _, _, r)) = &label_spec {
+            boxes.push([m.0 - r, m.1 - r, m.0 + r, m.1 + r]);
+        }
+        if label_face.is_some() {
+            boxes.push([
+                tag_c.0 - tag_w / 2.0 - 4.0,
+                tag_c.1 - 15.0,
+                tag_c.0 + tag_w / 2.0 + 4.0,
+                tag_c.1 + 15.0,
+            ]);
+        }
+
+        let max_span_px = (span_x * safe_dpr).max(span_y * safe_dpr);
+        let mut sf = if max_span_px > (MAX_CAMPAIGN_SPAN - 2) as f64 {
+            (MAX_CAMPAIGN_SPAN - 2) as f64 / max_span_px
+        } else {
+            1.0
+        };
+        if force_tile_dim.is_none() {
+            let step = u64::from(tile_dim);
+            let estimate_pixels = |factor: f64| -> u64 {
+                let (eox, eoy, ew, eh, edpr) =
+                    Pen::canvas_layout(x0, y0, x1, y1, safe_dpr * factor);
+                let mut total = 0u64;
+                let mut ty0 = 0u64;
+                while ty0 < eh {
+                    let th = (eh - ty0).min(step);
+                    let ty1 = ty0 + th;
+                    let cy0 = (ty0 as f64 - 1.0 - eoy) / edpr;
+                    let cy1 = (ty1 as f64 + 1.0 - eoy) / edpr;
+                    let mut tx0 = 0u64;
+                    while tx0 < ew {
+                        let tw = (ew - tx0).min(step);
+                        let tx1 = tx0 + tw;
+                        let cx0 = (tx0 as f64 - 1.0 - eox) / edpr;
+                        let cx1 = (tx1 as f64 + 1.0 - eox) / edpr;
+                        let mut ux0 = f64::INFINITY;
+                        let mut uy0 = f64::INFINITY;
+                        let mut ux1 = f64::NEG_INFINITY;
+                        let mut uy1 = f64::NEG_INFINITY;
+                        for b in &boxes {
+                            if cx0 <= b[2] && cx1 >= b[0] && cy0 <= b[3] && cy1 >= b[1] {
+                                ux0 = ux0.min(b[0].max(cx0));
+                                uy0 = uy0.min(b[1].max(cy0));
+                                ux1 = ux1.max(b[2].min(cx1));
+                                uy1 = uy1.max(b[3].min(cy1));
+                            }
+                        }
+                        if ux0 <= ux1 && uy0 <= uy1 {
+                            let bw = (((ux1 - ux0) * edpr).ceil() as u64).min(tw) + 2;
+                            let bh = (((uy1 - uy0) * edpr).ceil() as u64).min(th) + 2;
+                            total = total.saturating_add(bw.saturating_mul(bh));
+                        }
+                        tx0 += step;
+                    }
+                    ty0 += step;
+                }
+                total
+            };
+            for _ in 0..6 {
+                let est = estimate_pixels(sf);
+                if est <= MAX_CAMPAIGN_OUTPUT_PIXELS {
+                    break;
+                }
+                let shrink = (MAX_CAMPAIGN_OUTPUT_PIXELS as f64 / est as f64)
+                    .sqrt()
+                    .min(0.95);
+                sf *= shrink;
+                if safe_dpr * sf <= 1e-4 {
+                    break;
+                }
+            }
+        }
+        sf
+    };
+
+    let paint_dpr = safe_dpr * scale_factor;
+    if !paint_dpr.is_finite() || paint_dpr <= 0.0 {
+        return None;
+    }
+
     // The hatched band tile: the ink crossed with darker diagonal strokes (`hatchPattern`).
     let size = (band * 0.42).round().max(5.0);
-    let cell = ((size * safe_dpr).round() as u32).max(2);
+    let cell = ((size * paint_dpr).round() as u32).max(2);
+    let hatch_scale = if scale_factor == 1.0 {
+        1.0 / paint_dpr as f32
+    } else {
+        (size / cell as f64) as f32
+    };
     let hatch_tile = tiny_skia::Pixmap::new(cell, cell).map(|mut tile| {
         tile.fill(campaign::INK.color());
         let s = cell as f32;
@@ -1500,41 +1724,29 @@ fn paint_campaign_arrow_with_tile_dim(
         }
         tile
     });
-    let label_face = face.filter(|_| !far);
-    let label_line = label_face.and_then(|face| {
-        // The name rides the middle of the band, kept upright, letter-spaced.
-        let mut angle = (neck.1 - a.1).atan2(neck.0 - a.0);
-        if !(-std::f64::consts::FRAC_PI_2..=std::f64::consts::FRAC_PI_2).contains(&angle) {
-            angle += std::f64::consts::PI;
-        }
-        let px = (band * 0.55).clamp(9.0, 13.0);
-        let spacing = (px * 0.2 * 10.0).round() / 10.0;
-        let text = c.label.to_uppercase();
-        let chars: Vec<String> = text.chars().map(String::from).collect();
-        // A canvas's letterSpacing follows every letter, the last included.
-        let width: f64 = chars.iter().map(|ch| face.width(ch, px) + spacing).sum();
-        if width + band * 2.0 >= (neck.0 - a.0).hypot(neck.1 - a.1) {
-            return None;
-        }
-        let mut line = Pen::new(-width / 2.0 - 2.0, -px, width / 2.0 + 2.0, px, safe_dpr);
-        let mut x = -width / 2.0;
-        for ch in &chars {
-            line.text(
-                face,
-                ch,
-                x,
-                1.0,
-                px,
-                Align::Left,
-                Baseline::Middle,
-                campaign::LETTER,
-                None,
-            );
-            x += face.width(ch, px) + spacing;
-        }
-        let radius = (width * 0.5 + 4.0).hypot(px + 2.0) + 2.0;
-        Some((line, angle.to_degrees() as f32, radius))
-    });
+    let label_line =
+        label_face
+            .zip(label_spec.as_ref())
+            .map(|(face, (chars, px, spacing, width, deg, _))| {
+                let mut line =
+                    Pen::new(-width / 2.0 - 2.0, -*px, width / 2.0 + 2.0, *px, paint_dpr);
+                let mut x = -width / 2.0;
+                for ch in chars {
+                    line.text(
+                        face,
+                        ch,
+                        x,
+                        1.0,
+                        *px,
+                        Align::Left,
+                        Baseline::Middle,
+                        campaign::LETTER,
+                        None,
+                    );
+                    x += face.width(ch, *px) + *spacing;
+                }
+                (line, *deg)
+            });
 
     let paint_into = |pen: &mut Pen| {
         let ts = pen.ts();
@@ -1555,7 +1767,7 @@ fn paint_campaign_arrow_with_tile_dim(
                     SpreadMode::Repeat,
                     tiny_skia::FilterQuality::Nearest,
                     0.92,
-                    Transform::from_scale(1.0 / safe_dpr as f32, 1.0 / safe_dpr as f32),
+                    Transform::from_scale(hatch_scale, hatch_scale),
                 ),
                 ..Paint::default()
             };
@@ -1563,12 +1775,12 @@ fn paint_campaign_arrow_with_tile_dim(
         }
         pen.fill(tip_ink.clone(), campaign::INK);
         if let Some(face) = label_face {
-            if let Some((line, deg, _)) = &label_line {
+            if let Some((line, deg)) = &label_line {
                 let (lx, ly) = (line.origin.0 as f32, line.origin.1 as f32);
                 let place = ts
                     .pre_translate(m.0 as f32, m.1 as f32)
                     .pre_concat(Transform::from_rotate(*deg))
-                    .pre_scale(1.0 / safe_dpr as f32, 1.0 / safe_dpr as f32)
+                    .pre_scale(1.0 / paint_dpr as f32, 1.0 / paint_dpr as f32)
                     .pre_translate(-lx, -ly);
                 pen.pm
                     .draw_pixmap(0, 0, line.pm.as_ref(), &PixmapPaint::default(), place, None);
@@ -1595,111 +1807,59 @@ fn paint_campaign_arrow_with_tile_dim(
         }
     };
 
-    let fits_single = force_tile_dim.is_none()
-        && full_w <= u64::from(ink::MAX_PEN_DIM)
-        && full_h <= u64::from(ink::MAX_PEN_DIM)
-        && full_w.saturating_mul(full_h) <= ink::MAX_PEN_PIXELS;
-    if fits_single || full_w > MAX_CAMPAIGN_SPAN || full_h > MAX_CAMPAIGN_SPAN {
+    if fits_single {
         let mut pen = Pen::new(x0, y0, x1, y1, dpr);
         paint_into(&mut pen);
         let (pixels, origin) = pen.finish();
-        return Some((vec![Painted { pixels, origin }], army));
+        return Some((CampaignParts::Single(Painted { pixels, origin }), army));
     }
 
-    // Oversized arrow: partition the exact virtual canvas `[0, full_w) x [0, full_h)` into
-    // bounded tiles with identical origin/scale/pattern alignment, skipping tiles that cannot
-    // intersect any primitive's conservative CSS bounding box.
-    let tile_dim = force_tile_dim
-        .unwrap_or(CAMPAIGN_TILE_DIM)
-        .clamp(1, ink::MAX_PEN_DIM);
-    let mut boxes: Vec<[f64; 4]> = Vec::with_capacity(35);
-    let stroke_pad = (band + 6.0) * 0.5 + 2.0;
-    let blossom = |u: f64, v: f64| -> (f64, f64) {
-        let ou = 1.0 - u;
-        let ov = 1.0 - v;
-        let w0 = ou * ov;
-        let w1 = ou * v + u * ov;
-        let w2 = u * v;
-        (
-            w0 * a.0 + w1 * ctl.0 + w2 * neck.0,
-            w0 * a.1 + w1 * ctl.1 + w2 * neck.1,
-        )
-    };
-    const SUBDIVISIONS: usize = 32;
-    for i in 0..SUBDIVISIONS {
-        let t0 = i as f64 / SUBDIVISIONS as f64;
-        let t1 = (i + 1) as f64 / SUBDIVISIONS as f64;
-        let p0 = blossom(t0, t0);
-        let p1 = blossom(t0, t1);
-        let p2 = blossom(t1, t1);
-        boxes.push([
-            p0.0.min(p1.0).min(p2.0) - stroke_pad,
-            p0.1.min(p1.1).min(p2.1) - stroke_pad,
-            p0.0.max(p1.0).max(p2.0) + stroke_pad,
-            p0.1.max(p1.1).max(p2.1) + stroke_pad,
-        ]);
-    }
-    let tip_x0 = paper_tip_verts
-        .iter()
-        .map(|p| p.0)
-        .fold(f64::INFINITY, f64::min);
-    let tip_y0 = paper_tip_verts
-        .iter()
-        .map(|p| p.1)
-        .fold(f64::INFINITY, f64::min);
-    let tip_x1 = paper_tip_verts
-        .iter()
-        .map(|p| p.0)
-        .fold(f64::NEG_INFINITY, f64::max);
-    let tip_y1 = paper_tip_verts
-        .iter()
-        .map(|p| p.1)
-        .fold(f64::NEG_INFINITY, f64::max);
-    boxes.push([tip_x0 - 2.0, tip_y0 - 2.0, tip_x1 + 2.0, tip_y1 + 2.0]);
-    if let Some((_, _, r)) = &label_line {
-        boxes.push([m.0 - r, m.1 - r, m.0 + r, m.1 + r]);
-    }
-    if label_face.is_some() {
-        boxes.push([
-            tag_c.0 - tag_w / 2.0 - 4.0,
-            tag_c.1 - 15.0,
-            tag_c.0 + tag_w / 2.0 + 4.0,
-            tag_c.1 + 15.0,
-        ]);
-    }
-
+    // Oversized arrow: partition the virtual canvas `[0, full_w) x [0, full_h)` into strictly
+    // non-overlapping tile interiors `[tx0..tx1) x [ty0..ty1)`, painting each tile into a
+    // `(tw + 2) x (th + 2)` scratch canvas so internal joins keep exact neighboring texels for
+    // linear filtering while outer edges keep a clear transparent rim.
+    let (ox, oy, full_w, full_h, paint_dpr) = Pen::canvas_layout(x0, y0, x1, y1, paint_dpr);
     let step = u64::from(tile_dim);
-    let mut parts = Vec::new();
+    let mut raw_tiles: Vec<(Pixmap, [i64; 4])> = Vec::new();
     let mut scratch: Option<Pixmap> = None;
     let mut ty0 = 0u64;
     while ty0 < full_h {
         let th = (full_h - ty0).min(step) as u32;
-        let cy0 = (ty0 as f64 - oy) / safe_dpr;
-        let cy1 = ((ty0 + u64::from(th)) as f64 - oy) / safe_dpr;
+        let ty1 = ty0 + u64::from(th);
+        let cy0 = (ty0 as f64 - 1.0 - oy) / paint_dpr;
+        let cy1 = (ty1 as f64 + 1.0 - oy) / paint_dpr;
         let mut tx0 = 0u64;
         while tx0 < full_w {
             let tw = (full_w - tx0).min(step) as u32;
-            let cx0 = (tx0 as f64 - ox) / safe_dpr;
-            let cx1 = ((tx0 + u64::from(tw)) as f64 - ox) / safe_dpr;
+            let tx1 = tx0 + u64::from(tw);
+            let cx0 = (tx0 as f64 - 1.0 - ox) / paint_dpr;
+            let cx1 = (tx1 as f64 + 1.0 - ox) / paint_dpr;
             let hits = boxes
                 .iter()
                 .any(|b| cx0 <= b[2] && cx1 >= b[0] && cy0 <= b[3] && cy1 >= b[1]);
             if hits {
+                let sw = tw + 2;
+                let sh = th + 2;
                 let pm = match scratch.take() {
-                    Some(mut pm) if pm.width() == tw && pm.height() == th => {
+                    Some(mut pm) if pm.width() == sw && pm.height() == sh => {
                         pm.data_mut().fill(0);
                         pm
                     }
-                    _ => Pixmap::new(tw, th).expect("campaign tile"),
+                    _ => Pixmap::new(sw, sh).expect("campaign tile"),
                 };
                 let mut pen = Pen {
                     pm,
-                    origin: (ox - tx0 as f64, oy - ty0 as f64),
-                    dpr: safe_dpr,
+                    origin: (ox - tx0 as f64 + 1.0, oy - ty0 as f64 + 1.0),
+                    dpr: paint_dpr,
                 };
                 paint_into(&mut pen);
-                if let Some((pixels, origin)) = pen.finish_tile() {
-                    parts.push(Painted { pixels, origin });
+                let clear_edges = [tx0 == 0, ty0 == 0, tx1 == full_w, ty1 == full_h];
+                if let Some((pixels, (ix0, iy0, ix1, iy1))) = pen.finish_tile(clear_edges) {
+                    let vx0 = tx0 as i64 + i64::from(ix0 - 1);
+                    let vy0 = ty0 as i64 + i64::from(iy0 - 1);
+                    let vx1 = tx0 as i64 + i64::from(ix1 - 1);
+                    let vy1 = ty0 as i64 + i64::from(iy1 - 1);
+                    raw_tiles.push((pixels, [vx0, vy0, vx1, vy1]));
                 }
                 scratch = Some(pen.pm);
             }
@@ -1707,7 +1867,117 @@ fn paint_campaign_arrow_with_tile_dim(
         }
         ty0 += step;
     }
-    (!parts.is_empty()).then_some((parts, army))
+    sync_tile_gutters(&mut raw_tiles);
+    let tiles: Vec<CampaignTile> = raw_tiles
+        .into_iter()
+        .map(|(pixels, [vx0, vy0, vx1, vy1])| CampaignTile {
+            pixels: Arc::new(pixels),
+            bounds: [
+                vx0 as f64 - ox,
+                vy0 as f64 - oy,
+                vx1 as f64 - ox,
+                vy1 as f64 - oy,
+            ],
+        })
+        .collect();
+    (!tiles.is_empty()).then_some((
+        CampaignParts::Tiled {
+            tiles,
+            scale_factor,
+        },
+        army,
+    ))
+}
+
+/// Populate every tile's 1 px outer gutter strictly from the owned interiors of adjacent tiles
+/// (or transparent `[0, 0, 0, 0]` where no tile owns that virtual pixel). This guarantees that
+/// bilinear filtering across any internal tile join—including antialiased quadratic Bézier edges
+/// where `tiny-skia`'s viewport clipper can otherwise differ slightly between adjacent scratch
+/// buffers—samples the exact same neighboring texels from both sides of the seam.
+fn sync_tile_gutters(tiles: &mut [(Pixmap, [i64; 4])]) {
+    for i in 0..tiles.len() {
+        let (before, rest) = tiles.split_at_mut(i);
+        let ((dst_pm, a), after) = rest.split_first_mut().expect("valid index");
+        let [ax0, ay0, ax1, ay1] = *a;
+        let pw = dst_pm.width() as usize;
+        let ph = dst_pm.height() as usize;
+        let dst = dst_pm.data_mut();
+        // Clear all four 1 px gutter edges first so unowned exterior/trimmed edges are transparent.
+        dst[0..4 * pw].fill(0);
+        dst[4 * ((ph - 1) * pw)..4 * (ph * pw)].fill(0);
+        for py in 1..ph - 1 {
+            let l = 4 * (py * pw);
+            dst[l..l + 4].fill(0);
+            let r = 4 * (py * pw + (pw - 1));
+            dst[r..r + 4].fill(0);
+        }
+        for (src_pm, b) in before.iter().chain(after.iter()) {
+            let [bx0, by0, bx1, by1] = *b;
+            if ax0 > bx1 || ax1 < bx0 || ay0 > by1 || ay1 < by0 {
+                continue;
+            }
+            let sw = src_pm.width() as usize;
+            let src = src_pm.data();
+            // Top gutter row (includes top-left and top-right corners).
+            let top_vy = ay0 - 1;
+            if top_vy >= by0 && top_vy < by1 {
+                let x_lo = (ax0 - 1).max(bx0);
+                let x_hi = (ax1 + 1).min(bx1);
+                if x_lo < x_hi {
+                    let count = (x_hi - x_lo) as usize;
+                    let sy = (top_vy - by0 + 1) as usize;
+                    let sx = (x_lo - bx0 + 1) as usize;
+                    let dx = (x_lo - (ax0 - 1)) as usize;
+                    let s0 = 4 * (sy * sw + sx);
+                    let d0 = 4 * dx;
+                    dst[d0..d0 + 4 * count].copy_from_slice(&src[s0..s0 + 4 * count]);
+                }
+            }
+            // Bottom gutter row (includes bottom-left and bottom-right corners).
+            let bot_vy = ay1;
+            if bot_vy >= by0 && bot_vy < by1 {
+                let x_lo = (ax0 - 1).max(bx0);
+                let x_hi = (ax1 + 1).min(bx1);
+                if x_lo < x_hi {
+                    let count = (x_hi - x_lo) as usize;
+                    let sy = (bot_vy - by0 + 1) as usize;
+                    let sx = (x_lo - bx0 + 1) as usize;
+                    let dx = (x_lo - (ax0 - 1)) as usize;
+                    let s0 = 4 * (sy * sw + sx);
+                    let d0 = 4 * ((ph - 1) * pw + dx);
+                    dst[d0..d0 + 4 * count].copy_from_slice(&src[s0..s0 + 4 * count]);
+                }
+            }
+            // Left gutter column (interior rows).
+            let left_vx = ax0 - 1;
+            if left_vx >= bx0 && left_vx < bx1 {
+                let y_lo = ay0.max(by0);
+                let y_hi = ay1.min(by1);
+                let sx = (left_vx - bx0 + 1) as usize;
+                for vy in y_lo..y_hi {
+                    let sy = (vy - by0 + 1) as usize;
+                    let dy = (vy - (ay0 - 1)) as usize;
+                    let s0 = 4 * (sy * sw + sx);
+                    let d0 = 4 * (dy * pw);
+                    dst[d0..d0 + 4].copy_from_slice(&src[s0..s0 + 4]);
+                }
+            }
+            // Right gutter column (interior rows).
+            let right_vx = ax1;
+            if right_vx >= bx0 && right_vx < bx1 {
+                let y_lo = ay0.max(by0);
+                let y_hi = ay1.min(by1);
+                let sx = (right_vx - bx0 + 1) as usize;
+                for vy in y_lo..y_hi {
+                    let sy = (vy - by0 + 1) as usize;
+                    let dy = (vy - (ay0 - 1)) as usize;
+                    let s0 = 4 * (sy * sw + sx);
+                    let d0 = 4 * (dy * pw + (pw - 1));
+                    dst[d0..d0 + 4].copy_from_slice(&src[s0..s0 + 4]);
+                }
+            }
+        }
+    }
 }
 
 /// `drawAirLabels`' plate, centred on the origin: ink text on vellum with a rim in the ring's colour.
@@ -1747,6 +2017,7 @@ fn quad(p: &Painted, at: [f32; 2], zoom: f32) -> SpriteQuad {
     SpriteQuad {
         pixels: p.pixels.clone(),
         rect: [x0, y0, x0 + w / zoom, y0 + h / zoom],
+        uv: [0.0, 0.0, 1.0, 1.0],
         alpha: 1.0,
         turn: None,
     }
@@ -2739,8 +3010,9 @@ mod tests {
         let (parts, at) =
             paint_campaign_arrow(&arrow(Hex::from_offset(8, 8)), face, 1.0, 1.0).expect("an arrow");
         assert_eq!(at, geom::hex_center(Hex::from_offset(8, 8)));
-        assert_eq!(parts.len(), 1);
-        let p = &parts[0];
+        let CampaignParts::Single(p) = parts else {
+            panic!("expected single-canvas campaign arrow");
+        };
         // It reaches east, toward the city, well past the army.
         let w = p.pixels.width() as f64;
         assert!(
@@ -2751,13 +3023,96 @@ mod tests {
         assert!(paint_campaign_arrow(&arrow(Hex::from_offset(14, 8)), face, 1.0, 1.0).is_none());
     }
 
+    /// Software equivalent of `gpu.rs` (`FilterMode::Linear`, `AddressMode::Repeat`,
+    /// `PREMULTIPLIED_ALPHA_BLENDING`, top-left fill convention) for fractional-pan seam tests.
+    fn composite_quads_bilinear(
+        quads: &[SpriteQuad],
+        camera: &Camera,
+        w: u32,
+        h: u32,
+    ) -> Vec<[u8; 4]> {
+        let bg = crate::palette::BACKGROUND;
+        let mut out = Vec::with_capacity((w * h) as usize);
+        for sy in 0..h {
+            for sx in 0..w {
+                let mut dst = [
+                    bg[0] as f64 / 255.0,
+                    bg[1] as f64 / 255.0,
+                    bg[2] as f64 / 255.0,
+                    1.0,
+                ];
+                let world =
+                    camera.screen_to_world(sx as f32 + 0.5, sy as f32 + 0.5, w as f32, h as f32);
+                for q in quads {
+                    if world[0] < q.rect[0]
+                        || world[0] >= q.rect[2]
+                        || world[1] < q.rect[1]
+                        || world[1] >= q.rect[3]
+                    {
+                        continue;
+                    }
+                    let fx = (world[0] - q.rect[0]) as f64 / (q.rect[2] - q.rect[0]) as f64;
+                    let fy = (world[1] - q.rect[1]) as f64 / (q.rect[3] - q.rect[1]) as f64;
+                    let u = q.uv[0] as f64 + fx * (q.uv[2] - q.uv[0]) as f64;
+                    let v = q.uv[1] as f64 + fy * (q.uv[3] - q.uv[1]) as f64;
+                    let pw = q.pixels.width() as i64;
+                    let ph = q.pixels.height() as i64;
+                    let tx = u * pw as f64 - 0.5;
+                    let ty = v * ph as f64 - 0.5;
+                    let x0 = tx.floor() as i64;
+                    let y0 = ty.floor() as i64;
+                    let ax = tx - x0 as f64;
+                    let ay = ty - y0 as f64;
+                    let sample = |ix: i64, iy: i64| -> [f64; 4] {
+                        let cx = ix.rem_euclid(pw) as usize;
+                        let cy = iy.rem_euclid(ph) as usize;
+                        let i = 4 * (cy * pw as usize + cx);
+                        let d = q.pixels.data();
+                        [
+                            d[i] as f64 / 255.0,
+                            d[i + 1] as f64 / 255.0,
+                            d[i + 2] as f64 / 255.0,
+                            d[i + 3] as f64 / 255.0,
+                        ]
+                    };
+                    let p00 = sample(x0, y0);
+                    let p10 = sample(x0 + 1, y0);
+                    let p01 = sample(x0, y0 + 1);
+                    let p11 = sample(x0 + 1, y0 + 1);
+                    let alpha = q.alpha.clamp(0.0, 1.0) as f64;
+                    let mut src = [0.0f64; 4];
+                    for c in 0..4 {
+                        let top = p00[c] * (1.0 - ax) + p10[c] * ax;
+                        let bot = p01[c] * (1.0 - ax) + p11[c] * ax;
+                        src[c] = (top * (1.0 - ay) + bot * ay) * alpha;
+                    }
+                    let inv = 1.0 - src[3];
+                    for c in 0..4 {
+                        dst[c] = (src[c] + dst[c] * inv).clamp(0.0, 1.0);
+                    }
+                }
+                out.push([
+                    (dst[0] * 255.0).round() as u8,
+                    (dst[1] * 255.0).round() as u8,
+                    (dst[2] * 255.0).round() as u8,
+                    (dst[3] * 255.0).round() as u8,
+                ]);
+            }
+        }
+        out
+    }
+
     /// Tiled campaign arrow painting preserves exact hatch pattern phase, arrowhead, label, tag,
-    /// and non-overlapping interior pixel coverage against single-canvas painting in both
+    /// non-overlapping interior pixel coverage, painted internal gutters, transparent outer rims,
+    /// and seamless fractional-pan bilinear compositing against single-canvas painting in both
     /// directions.
     #[test]
     fn tiled_campaign_arrow_matches_single_canvas_pattern_and_coverage() {
         let art = test_art();
         let face = art.pieces.faces.as_ref().map(|f| &f.sans);
+        let dpr = 2.0;
+        let css = 1.8;
+        let zoom = (css * dpr) as f32;
         for (from, to) in [
             (Hex::from_offset(2, 2), Hex::from_offset(14, 9)),
             (Hex::from_offset(14, 9), Hex::from_offset(2, 2)),
@@ -2768,58 +3123,50 @@ mod tests {
                 label: "Campaign against Surat".into(),
                 tag: "Marching".into(),
             };
-            let (single, at_s) =
-                paint_campaign_arrow_with_tile_dim(&arrow, face, 1.8, 2.0, None).unwrap();
-            let (tiled, at_t) =
-                paint_campaign_arrow_with_tile_dim(&arrow, face, 1.8, 2.0, Some(256)).unwrap();
+            let (single_parts, at_s) =
+                paint_campaign_arrow_with_tile_dim(&arrow, face, css, dpr, None).unwrap();
+            let (tiled_parts, at_t) =
+                paint_campaign_arrow_with_tile_dim(&arrow, face, css, dpr, Some(256)).unwrap();
             assert_eq!(at_s, at_t);
-            assert_eq!(single.len(), 1);
+            let CampaignParts::Single(ref_p) = &single_parts else {
+                panic!("expected single-canvas reference");
+            };
+            let CampaignParts::Tiled {
+                tiles,
+                scale_factor,
+            } = &tiled_parts
+            else {
+                panic!("expected tiled arrow");
+            };
+            assert_eq!(*scale_factor, 1.0);
             assert!(
-                tiled.len() > 2,
+                tiles.len() > 2,
                 "expected multiple tiles, got {}",
-                tiled.len()
+                tiles.len()
             );
 
-            let ref_p = &single[0];
             let rw = ref_p.pixels.width() as i64;
             let rh = ref_p.pixels.height() as i64;
             let mut stitched = vec![0u8; (rw * rh * 4) as usize];
             let mut written = vec![false; (rw * rh) as usize];
-            for part in &tiled {
-                let pw = part.pixels.width() as i64;
-                let ph = part.pixels.height() as i64;
-                // Every tile must carry a 1 px transparent rim on all four sides.
-                let data = part.pixels.data();
-                for x in 0..pw as usize {
-                    assert_eq!(data[4 * x + 3], 0, "top rim not transparent");
-                    assert_eq!(
-                        data[4 * ((ph as usize - 1) * pw as usize + x) + 3],
-                        0,
-                        "bottom rim not transparent"
-                    );
-                }
-                for y in 0..ph as usize {
-                    assert_eq!(
-                        data[4 * (y * pw as usize) + 3],
-                        0,
-                        "left rim not transparent"
-                    );
-                    assert_eq!(
-                        data[4 * (y * pw as usize + (pw as usize - 1)) + 3],
-                        0,
-                        "right rim not transparent"
-                    );
-                }
-                let dx = (ref_p.origin.0 - part.origin.0).round() as i64;
-                let dy = (ref_p.origin.1 - part.origin.1).round() as i64;
+            for tile in tiles {
+                let pw = tile.pixels.width() as i64;
+                let ph = tile.pixels.height() as i64;
+                let data = tile.pixels.data();
+                // Owned interior width/height must match `pixels - 2`.
+                assert_eq!((tile.bounds[2] - tile.bounds[0]).round() as i64, pw - 2);
+                assert_eq!((tile.bounds[3] - tile.bounds[1]).round() as i64, ph - 2);
+                // Owned interior origin in `ref_p` coordinates:
+                let dx = (ref_p.origin.0 + tile.bounds[0] - 1.0).round() as i64;
+                let dy = (ref_p.origin.1 + tile.bounds[1] - 1.0).round() as i64;
                 for y in 1..ph - 1 {
                     for x in 1..pw - 1 {
                         let px = &data[4 * (y * pw + x) as usize..4 * (y * pw + x) as usize + 4];
+                        let rx = x + dx;
+                        let ry = y + dy;
                         if px[3] == 0 {
                             continue;
                         }
-                        let rx = x + dx;
-                        let ry = y + dy;
                         assert!(
                             (0..rw).contains(&rx) && (0..rh).contains(&ry),
                             "tile pixel ({rx},{ry}) outside single canvas ({rw}x{rh})"
@@ -2831,11 +3178,30 @@ mod tests {
                     }
                 }
             }
+            // Stitched outer rim must be completely transparent.
+            for x in 0..rw as usize {
+                assert_eq!(stitched[4 * x + 3], 0, "stitched top outer rim not clear");
+                assert_eq!(
+                    stitched[4 * ((rh as usize - 1) * rw as usize + x) + 3],
+                    0,
+                    "stitched bottom outer rim not clear"
+                );
+            }
+            for y in 0..rh as usize {
+                assert_eq!(
+                    stitched[4 * (y * rw as usize) + 3],
+                    0,
+                    "stitched left outer rim not clear"
+                );
+                assert_eq!(
+                    stitched[4 * (y * rw as usize + (rw as usize - 1)) + 3],
+                    0,
+                    "stitched right outer rim not clear"
+                );
+            }
+
             // Every pixel strictly inside the hatched band (all 3x3 neighbors at alpha == 253) must
             // match bit-for-bit across all tile seams (zero pattern phase drift, zero seams).
-            // Silhouette/overlap edge pixels may differ by <= 1/16 px AA coverage where tiny-skia's
-            // EdgeClipper chops a quadratic Bézier at a tile boundary; verify every diff lies on an
-            // anti-aliased edge (has a different pixel in its 3x3 neighborhood).
             let ref_data = ref_p.pixels.data();
             let rw_u = rw as usize;
             let rh_u = rh as usize;
@@ -2891,6 +3257,62 @@ mod tests {
                 edge_diffs * 100 < rw_u * rh_u,
                 "too many AA edge diffs: {edge_diffs} / {}",
                 rw_u * rh_u
+            );
+
+            // Fractional-pan bilinear + premultiplied compositing across an internal vertical tile
+            // join must match the single-canvas arrow seamlessly (zero seam at half-pixel offset).
+            let mut single_quads = Vec::new();
+            single_parts.push_quads(at_s, zoom, &mut single_quads);
+            let mut tiled_quads = Vec::new();
+            tiled_parts.push_quads(at_t, zoom, &mut tiled_quads);
+            let seam = tiled_quads
+                .iter()
+                .find_map(|a| {
+                    tiled_quads.iter().find_map(|b| {
+                        let same_x = (a.rect[2] - b.rect[0]).abs() < 1e-4;
+                        let y_lo = a.rect[1].max(b.rect[1]);
+                        let y_hi = a.rect[3].min(b.rect[3]);
+                        (same_x && y_hi - y_lo > 20.0 / zoom)
+                            .then_some((a.rect[2], (y_lo + y_hi) * 0.5))
+                    })
+                })
+                .expect("expected an internal vertical tile seam");
+            // Center the camera half a device pixel off the seam so bilinear filtering straddles
+            // the internal boundary at screen column x = 32.
+            let cam = Camera {
+                center: [seam.0 + 0.5 / zoom, seam.1 + 0.35 / zoom],
+                zoom,
+            };
+            let ref_img = composite_quads_bilinear(&single_quads, &cam, 64, 64);
+            let til_img = composite_quads_bilinear(&tiled_quads, &cam, 64, 64);
+            // Every pixel strictly inside the hatched ink band across the seam (including x = 32)
+            // must match the single-canvas reference within <= 2 channel levels (zero transparency
+            // seam under linear filtering + premultiplied blending).
+            let is_band_ink = |p: [u8; 4]| p[3] == 255 && p[0] > 100 && p[1] < 100 && p[2] < 80;
+            let mut seam_col_checked = 0usize;
+            for y in 1..63usize {
+                for x in 30..=34usize {
+                    let idx = y * 64 + x;
+                    let r = ref_img[idx];
+                    let t = til_img[idx];
+                    let interior = (0..=2).all(|dy| {
+                        (0..=2).all(|dx| is_band_ink(ref_img[(y + dy - 1) * 64 + (x + dx - 1)]))
+                    });
+                    if interior {
+                        if x == 32 {
+                            seam_col_checked += 1;
+                        }
+                        let max_d = (0..4).map(|c| r[c].abs_diff(t[c])).max().unwrap_or(0);
+                        assert!(
+                            max_d <= 2,
+                            "fractional-pan seam diff at ({x},{y}): ref={r:?} tiled={t:?} (diff={max_d})"
+                        );
+                    }
+                }
+            }
+            assert!(
+                seam_col_checked >= 15,
+                "expected to test >= 15 hatched-band pixels on seam column x=32, got {seam_col_checked}"
             );
         }
     }

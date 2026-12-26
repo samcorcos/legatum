@@ -718,42 +718,82 @@ impl Pen {
         )
     }
 
-    /// Like [`Pen::finish`], but returns `None` when no pixel is painted, keeps `self.pm`
-    /// reusable, and always adds a 1 px clear rim on all four sides (even when painted pixels
-    /// touch `x == 0` or `y == 0`), so tiled sprites never wrap under the GPU's repeating sampler.
-    pub(crate) fn finish_tile(&self) -> Option<(Arc<Pixmap>, (f64, f64))> {
+    /// Finish a `(tile_w + 2) x (tile_h + 2)` scratch tile whose owned non-overlapping interior
+    /// is `[1..w - 1) x [1..h - 1)` and whose 1 px outer ring holds painted neighboring texels for
+    /// seamless bilinear filtering across internal tile joins.
+    ///
+    /// Clears any border in `clear_edges` (`[left, top, right, bottom]`, set on exterior edges of
+    /// the full virtual canvas) so the full sprite always keeps a transparent outer rim. Trims
+    /// away empty margins while keeping a 1 px gutter around the returned owned interior
+    /// `(ix0, iy0, ix1, iy1)` (in scratch-pixmap coordinates, within `1..w - 1` and `1..h - 1`),
+    /// returning `None` when no owned pixel can sample a non-zero texel. Keeps `self.pm` reusable.
+    pub(crate) fn finish_tile(
+        &mut self,
+        clear_edges: [bool; 4],
+    ) -> Option<(Pixmap, (u32, u32, u32, u32))> {
         let (w, h) = (self.pm.width() as usize, self.pm.height() as usize);
+        if w < 3 || h < 3 {
+            return None;
+        }
+        {
+            let data = self.pm.data_mut();
+            if clear_edges[0] {
+                for y in 0..h {
+                    let i = 4 * (y * w);
+                    data[i..i + 4].fill(0);
+                }
+            }
+            if clear_edges[1] {
+                data[0..4 * w].fill(0);
+            }
+            if clear_edges[2] {
+                for y in 0..h {
+                    let i = 4 * (y * w + (w - 1));
+                    data[i..i + 4].fill(0);
+                }
+            }
+            if clear_edges[3] {
+                data[4 * ((h - 1) * w)..4 * (h * w)].fill(0);
+            }
+        }
         let data = self.pm.data();
-        let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0usize, 0usize);
+        let (mut nz_x0, mut nz_y0, mut nz_x1, mut nz_y1) = (w, h, 0usize, 0usize);
         for (y, row) in data.chunks_exact(4 * w).enumerate() {
             let pixels = row.as_chunks::<4>().0;
             let Some(first) = pixels.iter().position(|p| p[3] != 0) else {
                 continue;
             };
             let last = pixels.iter().rposition(|p| p[3] != 0).unwrap_or(first);
-            x0 = x0.min(first);
-            x1 = x1.max(last + 1);
-            y0 = y0.min(y);
-            y1 = y + 1;
+            nz_x0 = nz_x0.min(first);
+            nz_x1 = nz_x1.max(last + 1);
+            nz_y0 = nz_y0.min(y);
+            nz_y1 = y + 1;
         }
-        if x0 >= x1 {
+        if nz_x0 >= nz_x1 {
             return None;
         }
-        let (cw, ch) = (x1 - x0 + 2, y1 - y0 + 2);
-        let mut out = Pixmap::new(cw as u32, ch as u32).expect("piece");
-        let od = out.data_mut();
-        for y in y0..y1 {
-            let src = &data[4 * (y * w + x0)..4 * (y * w + x1)];
-            let at = 4 * ((y - y0 + 1) * cw + 1);
-            od[at..at + src.len()].copy_from_slice(src);
+        // Keep every owned interior pixel within 1 px of any non-zero texel so both internal
+        // tile joins and the outer 0.5 px bilinear AA fringe match a single continuous canvas.
+        let ix0 = nz_x0.saturating_sub(1).max(1);
+        let iy0 = nz_y0.saturating_sub(1).max(1);
+        let ix1 = (nz_x1 + 1).min(w - 1);
+        let iy1 = (nz_y1 + 1).min(h - 1);
+        if ix0 >= ix1 || iy0 >= iy1 {
+            return None;
         }
-        Some((
-            Arc::new(out),
-            (
-                self.origin.0 - x0 as f64 + 1.0,
-                self.origin.1 - y0 as f64 + 1.0,
-            ),
-        ))
+        let out_w = (ix1 - ix0) + 2;
+        let out_h = (iy1 - iy0) + 2;
+        let mut out = Pixmap::new(out_w as u32, out_h as u32).expect("piece");
+        let od = out.data_mut();
+        let src_x0 = ix0 - 1;
+        let src_y0 = iy0 - 1;
+        for y in 0..out_h {
+            let sy = src_y0 + y;
+            let src = &data[4 * (sy * w + src_x0)..4 * (sy * w + src_x0 + out_w)];
+            let dst = &mut od[4 * (y * out_w)..4 * ((y + 1) * out_w)];
+            dst.copy_from_slice(src);
+        }
+        Some((out, (ix0 as u32, iy0 as u32, ix1 as u32, iy1 as u32)))
     }
 }
 

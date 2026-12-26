@@ -36,7 +36,7 @@ use legatum_render::overlay::{
 };
 use legatum_render::pieces::{Focus, PieceFx, Placed, Seats, SpriteQuad};
 use legatum_render::terrain::TerrainPainter;
-use legatum_render::{Camera, Chunks, Effects, Mesh, Pieces, build, build_with, geom};
+use legatum_render::{Camera, Chunks, Effects, Headless, Mesh, Pieces, build, build_with, geom};
 use serde_json::json;
 
 const VIEWPORTS: [(f32, f32); 11] = [
@@ -128,6 +128,17 @@ fn assert_finite_quads(quads: &[SpriteQuad], ctx: &str) {
             q.rect
         );
         assert!(
+            q.uv.iter().all(|v| v.is_finite())
+                && q.uv[0] >= 0.0
+                && q.uv[0] <= q.uv[2]
+                && q.uv[2] <= 1.0
+                && q.uv[1] >= 0.0
+                && q.uv[1] <= q.uv[3]
+                && q.uv[3] <= 1.0,
+            "{ctx}: invalid quad[{i}].uv = {:?}",
+            q.uv
+        );
+        assert!(
             q.alpha.is_finite() && (0.0..=1.0).contains(&q.alpha),
             "{ctx}: invalid quad[{i}].alpha = {}",
             q.alpha
@@ -200,6 +211,11 @@ fn hash_quads(quads: &[SpriteQuad]) -> u64 {
     for q in quads {
         for v in q.rect {
             h.f32(v);
+        }
+        if q.uv != [0.0, 0.0, 1.0, 1.0] {
+            for v in q.uv {
+                h.f32(v);
+            }
         }
         h.f32(q.alpha);
         if let Some((pt, ang)) = q.turn {
@@ -1478,27 +1494,26 @@ fn campaign_arrow_oversized_tiled_matches_endpoints_all_reproducers() {
             }
         }
 
-        // Verify no two tile interiors overlap in world space.
+        // Verify every tile has properly inset 1 px gutter UVs and no two tile quads overlap.
         let px_world = 1.0 / c.zoom;
+        for (i, q) in quads.iter().enumerate() {
+            let (tw, th) = (q.pixels.width() as f32, q.pixels.height() as f32);
+            let expect_uv = [1.0 / tw, 1.0 / th, (tw - 1.0) / tw, (th - 1.0) / th];
+            assert_eq!(
+                q.uv, expect_uv,
+                "{}: tile[{i}] UV not inset by 1 px",
+                c.name
+            );
+        }
         for i in 0..quads.len() {
-            let a = [
-                quads[i].rect[0] + px_world,
-                quads[i].rect[1] + px_world,
-                quads[i].rect[2] - px_world,
-                quads[i].rect[3] - px_world,
-            ];
+            let a = quads[i].rect;
             for (j, qb) in quads.iter().enumerate().skip(i + 1) {
-                let b = [
-                    qb.rect[0] + px_world,
-                    qb.rect[1] + px_world,
-                    qb.rect[2] - px_world,
-                    qb.rect[3] - px_world,
-                ];
-                let overlap_x = a[0] < b[2] - 0.1 * px_world && a[2] > b[0] + 0.1 * px_world;
-                let overlap_y = a[1] < b[3] - 0.1 * px_world && a[3] > b[1] + 0.1 * px_world;
+                let b = qb.rect;
+                let overlap_x = a[0] < b[2] - 0.01 * px_world && a[2] > b[0] + 0.01 * px_world;
+                let overlap_y = a[1] < b[3] - 0.01 * px_world && a[3] > b[1] + 0.01 * px_world;
                 assert!(
                     !(overlap_x && overlap_y),
-                    "{}: tile[{i}] interior {a:?} overlaps tile[{j}] interior {b:?}",
+                    "{}: tile[{i}] rect {a:?} overlaps tile[{j}] rect {b:?}",
                     c.name
                 );
             }
@@ -1552,30 +1567,51 @@ fn campaign_arrow_oversized_tiled_matches_endpoints_all_reproducers() {
             );
         }
 
-        // Verify actual non-zero painted pixels at all four outer edges of the stitched bounds.
+        // Verify clear 1 px outer rim and actual non-zero painted pixels at all four outer edges
+        // (with the 1 px outer transparent rim + 1 px gutter, painted pixels begin at col 1 or 2).
         assert!(
-            has_opaque_in_col(&quads[left_idx].pixels, 1),
-            "{}: missing painted pixels at leftmost edge",
+            !has_opaque_in_col(&quads[left_idx].pixels, 0),
+            "{}: leftmost outer rim not clear",
             c.name
         );
         assert!(
-            has_opaque_in_col(
-                &quads[right_idx].pixels,
-                quads[right_idx].pixels.width() - 2
-            ),
+            has_opaque_in_col(&quads[left_idx].pixels, 1)
+                || has_opaque_in_col(&quads[left_idx].pixels, 2),
+            "{}: missing painted pixels at leftmost edge",
+            c.name
+        );
+        let rw = quads[right_idx].pixels.width();
+        assert!(
+            !has_opaque_in_col(&quads[right_idx].pixels, rw - 1),
+            "{}: rightmost outer rim not clear",
+            c.name
+        );
+        assert!(
+            has_opaque_in_col(&quads[right_idx].pixels, rw - 2)
+                || has_opaque_in_col(&quads[right_idx].pixels, rw - 3),
             "{}: missing painted pixels at rightmost edge",
             c.name
         );
         assert!(
-            has_opaque_in_row(&quads[top_idx].pixels, 1),
-            "{}: missing painted pixels at topmost edge",
+            !has_opaque_in_row(&quads[top_idx].pixels, 0),
+            "{}: topmost outer rim not clear",
             c.name
         );
         assert!(
-            has_opaque_in_row(
-                &quads[bottom_idx].pixels,
-                quads[bottom_idx].pixels.height() - 2
-            ),
+            has_opaque_in_row(&quads[top_idx].pixels, 1)
+                || has_opaque_in_row(&quads[top_idx].pixels, 2),
+            "{}: missing painted pixels at topmost edge",
+            c.name
+        );
+        let bh = quads[bottom_idx].pixels.height();
+        assert!(
+            !has_opaque_in_row(&quads[bottom_idx].pixels, bh - 1),
+            "{}: bottommost outer rim not clear",
+            c.name
+        );
+        assert!(
+            has_opaque_in_row(&quads[bottom_idx].pixels, bh - 2)
+                || has_opaque_in_row(&quads[bottom_idx].pixels, bh - 3),
             "{}: missing painted pixels at bottommost edge",
             c.name
         );
@@ -1608,6 +1644,484 @@ fn campaign_arrow_oversized_tiled_matches_endpoints_all_reproducers() {
             assert!(
                 w.upgrade().is_none(),
                 "{}: tile[{i}] leaked after clearing marks",
+                c.name
+            );
+        }
+    }
+}
+
+/// Software equivalent of `gpu.rs` (`FilterMode::Linear`, `AddressMode::Repeat`,
+/// `PREMULTIPLIED_ALPHA_BLENDING`, top-left fill convention) for compositing `SpriteQuad`s over a
+/// sub-window `[wx0, wy0, wx1, wy1]` of a `(w, h)` viewport.
+fn composite_quads_window(
+    quads: &[SpriteQuad],
+    camera: &Camera,
+    viewport: (u32, u32),
+    win: [u32; 4],
+) -> Vec<[u8; 4]> {
+    let (w, h) = viewport;
+    let [wx0, wy0, wx1, wy1] = win;
+    let bg = legatum_render::palette::BACKGROUND;
+    let mut out = Vec::with_capacity(((wx1 - wx0) * (wy1 - wy0)) as usize);
+    for sy in wy0..wy1 {
+        for sx in wx0..wx1 {
+            let mut dst = [
+                bg[0] as f64 / 255.0,
+                bg[1] as f64 / 255.0,
+                bg[2] as f64 / 255.0,
+                1.0,
+            ];
+            let world =
+                camera.screen_to_world(sx as f32 + 0.5, sy as f32 + 0.5, w as f32, h as f32);
+            for q in quads {
+                if world[0] < q.rect[0]
+                    || world[0] >= q.rect[2]
+                    || world[1] < q.rect[1]
+                    || world[1] >= q.rect[3]
+                {
+                    continue;
+                }
+                let fx = (world[0] - q.rect[0]) as f64 / (q.rect[2] - q.rect[0]) as f64;
+                let fy = (world[1] - q.rect[1]) as f64 / (q.rect[3] - q.rect[1]) as f64;
+                let u = q.uv[0] as f64 + fx * (q.uv[2] - q.uv[0]) as f64;
+                let v = q.uv[1] as f64 + fy * (q.uv[3] - q.uv[1]) as f64;
+                let pw = q.pixels.width() as i64;
+                let ph = q.pixels.height() as i64;
+                let tx = u * pw as f64 - 0.5;
+                let ty = v * ph as f64 - 0.5;
+                let x0 = tx.floor() as i64;
+                let y0 = ty.floor() as i64;
+                let ax = tx - x0 as f64;
+                let ay = ty - y0 as f64;
+                let sample = |ix: i64, iy: i64| -> [f64; 4] {
+                    let cx = ix.rem_euclid(pw) as usize;
+                    let cy = iy.rem_euclid(ph) as usize;
+                    let i = 4 * (cy * pw as usize + cx);
+                    let d = q.pixels.data();
+                    [
+                        d[i] as f64 / 255.0,
+                        d[i + 1] as f64 / 255.0,
+                        d[i + 2] as f64 / 255.0,
+                        d[i + 3] as f64 / 255.0,
+                    ]
+                };
+                let p00 = sample(x0, y0);
+                let p10 = sample(x0 + 1, y0);
+                let p01 = sample(x0, y0 + 1);
+                let p11 = sample(x0 + 1, y0 + 1);
+                let alpha = q.alpha.clamp(0.0, 1.0) as f64;
+                let mut src = [0.0f64; 4];
+                for c in 0..4 {
+                    let top = p00[c] * (1.0 - ax) + p10[c] * ax;
+                    let bot = p01[c] * (1.0 - ax) + p11[c] * ax;
+                    src[c] = (top * (1.0 - ay) + bot * ay) * alpha;
+                }
+                let inv = 1.0 - src[3];
+                for c in 0..4 {
+                    dst[c] = (src[c] + dst[c] * inv).clamp(0.0, 1.0);
+                }
+            }
+            out.push([
+                (dst[0] * 255.0).round() as u8,
+                (dst[1] * 255.0).round() as u8,
+                (dst[2] * 255.0).round() as u8,
+                (dst[3] * 255.0).round() as u8,
+            ]);
+        }
+    }
+    out
+}
+
+/// Stitch the owned non-overlapping interiors (`[1..w-1) x [1..h-1)`) of tiled `SpriteQuad`s
+/// covering a `crop_px x crop_px` device-pixel window around `center` into a single seamless
+/// reference `SpriteQuad` (with `uv = [0, 0, 1, 1]`), snapped to the exact tile pixel grid so
+/// bilinear texel centers align identically with the tiles.
+fn stitch_reference_crop(
+    quads: &[SpriteQuad],
+    center: [f32; 2],
+    zoom: f32,
+    crop_px: u32,
+) -> SpriteQuad {
+    let anchor = quads
+        .iter()
+        .find(|q| {
+            center[0] >= q.rect[0] - 64.0 / zoom
+                && center[0] <= q.rect[2] + 64.0 / zoom
+                && center[1] >= q.rect[1] - 64.0 / zoom
+                && center[1] <= q.rect[3] + 64.0 / zoom
+        })
+        .unwrap_or(&quads[0]);
+    let half = (crop_px / 2) as f32 / zoom;
+    let snap = |origin: f32, target: f32| -> f32 {
+        let idx = ((target - origin) * zoom).floor();
+        origin + idx / zoom
+    };
+    let rx0 = snap(anchor.rect[0], center[0] - half);
+    let ry0 = snap(anchor.rect[1], center[1] - half);
+    let mut pm = tiny_skia::Pixmap::new(crop_px, crop_px).expect("crop pixmap");
+    let data = pm.data_mut();
+    let cw = crop_px as usize;
+    for q in quads {
+        let inner_w = (q.pixels.width() - 2) as usize;
+        let inner_h = (q.pixels.height() - 2) as usize;
+        let qdata = q.pixels.data();
+        let qw = q.pixels.width() as usize;
+        for py in 0..crop_px as usize {
+            let wy = ry0 + (py as f32 + 0.5) / zoom;
+            if wy < q.rect[1] || wy >= q.rect[3] {
+                continue;
+            }
+            let ty = (((wy - q.rect[1]) / (q.rect[3] - q.rect[1])) * inner_h as f32)
+                .floor()
+                .clamp(0.0, (inner_h - 1) as f32) as usize
+                + 1;
+            for px in 0..crop_px as usize {
+                let wx = rx0 + (px as f32 + 0.5) / zoom;
+                if wx < q.rect[0] || wx >= q.rect[2] {
+                    continue;
+                }
+                let tx = (((wx - q.rect[0]) / (q.rect[2] - q.rect[0])) * inner_w as f32)
+                    .floor()
+                    .clamp(0.0, (inner_w - 1) as f32) as usize
+                    + 1;
+                let si = 4 * (ty * qw + tx);
+                let di = 4 * (py * cw + px);
+                data[di..di + 4].copy_from_slice(&qdata[si..si + 4]);
+            }
+        }
+    }
+    let world_span = crop_px as f32 / zoom;
+    SpriteQuad {
+        pixels: Arc::new(pm),
+        rect: [rx0, ry0, rx0 + world_span, ry0 + world_span],
+        uv: [0.0, 0.0, 1.0, 1.0],
+        alpha: 1.0,
+        turn: None,
+    }
+}
+
+/// Regression (Review 8091440039, Blocker 1): fractional pans across internal tile joins of a
+/// tiled campaign arrow must produce zero 1-pixel transparency seam after linear filtering and
+/// premultiplied source-over compositing, both in software filtering and on the real wgpu
+/// `Headless` renderer when an adapter is available.
+#[test]
+fn campaign_arrow_tiled_fractional_pan_has_no_seam() {
+    let astra_cam = Camera {
+        center: [1106.3551, 1025.0588],
+        zoom: 4.25,
+    };
+    let (vw, vh) = (1000u32, 600u32);
+    let art = common::art();
+    let mut gpu = Headless::new();
+
+    for (label, use_art, from, to, fixed_cam) in [
+        ("no-fonts forward", false, (2, 1), (33, 37), Some(astra_cam)),
+        ("no-fonts reverse", false, (33, 37), (2, 1), None),
+        (
+            "with-fonts forward",
+            true,
+            (2, 1),
+            (33, 37),
+            Some(astra_cam),
+        ),
+    ] {
+        let mut ov = Overlay::new(use_art.then(|| art.clone()), 2.0);
+        ov.set(Marks {
+            campaign_arrows: vec![CampaignArrow {
+                from: vec![Hex::from_offset(from.0, from.1)],
+                to: Hex::from_offset(to.0, to.1),
+                label: "March".into(),
+                tag: "Marching".into(),
+            }],
+            ..Marks::default()
+        });
+        let (_mesh, quads) = ov.build(astra_cam.zoom);
+        assert!(quads.len() > 1, "{label}: expected tiled campaign arrow");
+        assert_finite_quads(&quads, label);
+
+        // For reverse (which bends to the opposite side of the chord), locate an internal vertical
+        // tile join where the solid hatched band crosses the seam and center half a pixel off it.
+        let cam = fixed_cam.unwrap_or_else(|| {
+            let z = astra_cam.zoom;
+            let (seam_x, seam_y) = quads
+                .iter()
+                .find_map(|a| {
+                    quads.iter().find_map(|b| {
+                        if (a.rect[2] - b.rect[0]).abs() > 1e-4 {
+                            return None;
+                        }
+                        let y_lo = a.rect[1].max(b.rect[1]);
+                        let y_hi = a.rect[3].min(b.rect[3]);
+                        if y_hi - y_lo < 40.0 / z {
+                            return None;
+                        }
+                        // Scan along the right interior column of `a` for solid hatched ink.
+                        let aw = a.pixels.width() as usize;
+                        let ah = a.pixels.height() as usize;
+                        let inner_h = ah - 2;
+                        let data = a.pixels.data();
+                        for row in 1..=inner_h {
+                            let idx = 4 * (row * aw + (aw - 2));
+                            if data[idx + 3] == 253 && data[idx] > 100 && data[idx + 1] < 80 {
+                                let wy = a.rect[1] + (row as f32 - 0.5) / z;
+                                if wy > y_lo + 10.0 / z && wy < y_hi - 10.0 / z {
+                                    return Some((a.rect[2], wy));
+                                }
+                            }
+                        }
+                        None
+                    })
+                })
+                .expect("expected internal vertical seam crossing reverse arrow band");
+            Camera {
+                center: [seam_x + 0.5 / z, seam_y + 0.35 / z],
+                zoom: z,
+            }
+        });
+
+        // Build a pixel-grid-aligned single-canvas reference crop centered on the seam.
+        let ref_quad = stitch_reference_crop(&quads, cam.center, cam.zoom, 128);
+
+        // 1. Exact GPU-equivalent bilinear UV sampling + premultiplied source-over across the
+        //    64x64 center window (screen x=468..532, y=268..332, containing seam col x=500).
+        let win = [468u32, 268u32, 532u32, 332u32];
+        let [wx0, wy0, wx1, wy1] = win;
+        let tiled_sw = composite_quads_window(&quads, &cam, (vw, vh), win);
+        let ref_sw = composite_quads_window(std::slice::from_ref(&ref_quad), &cam, (vw, vh), win);
+
+        let mut max_diff_sw = 0u8;
+        let mut worst_sw = (0u32, 0u32, [0u8; 4], [0u8; 4]);
+        for sy in wy0..wy1 {
+            for sx in wx0..wx1 {
+                let idx = ((sy - wy0) * (wx1 - wx0) + (sx - wx0)) as usize;
+                let a = tiled_sw[idx];
+                let b = ref_sw[idx];
+                let d = (0..4).map(|c| a[c].abs_diff(b[c])).max().unwrap_or(0);
+                if d > max_diff_sw {
+                    max_diff_sw = d;
+                    worst_sw = (sx, sy, a, b);
+                }
+            }
+        }
+        assert!(
+            max_diff_sw <= 2,
+            "{label} (software bilinear): seam diff {max_diff_sw} at ({},{}) tiled={:?} ref={:?}",
+            worst_sw.0,
+            worst_sw.1,
+            worst_sw.2,
+            worst_sw.3
+        );
+        // Verify pixel (500, 300) is solid dark ink/hatch (no background bleed from a seam).
+        let center_idx = ((300 - wy0) * (wx1 - wx0) + (500 - wx0)) as usize;
+        let p500 = tiled_sw[center_idx];
+        assert!(
+            p500[3] == 255 && p500[1] < 85 && p500[2] < 65,
+            "{label}: pixel (500,300) looks seam-blended: {p500:?}"
+        );
+
+        // 2. End-to-end wgpu `Headless` render check (linear sampler + 4x MSAA + premultiplied
+        //    blend) whenever a GPU/software adapter is available.
+        if let Some(gpu) = gpu.as_mut() {
+            let empty = Mesh::default();
+            gpu.set_overlay(&empty, &quads);
+            let tiled_gpu = gpu.render(&empty, &cam, vw, vh);
+            gpu.set_overlay(&empty, &[ref_quad]);
+            let ref_gpu = gpu.render(&empty, &cam, vw, vh);
+
+            let mut max_diff_gpu = 0u8;
+            let mut worst_gpu = (0u32, 0u32, [0u8; 4], [0u8; 4]);
+            for sy in wy0..wy1 {
+                for sx in wx0..wx1 {
+                    let i = 4 * (sy as usize * vw as usize + sx as usize);
+                    let a = [
+                        tiled_gpu[i],
+                        tiled_gpu[i + 1],
+                        tiled_gpu[i + 2],
+                        tiled_gpu[i + 3],
+                    ];
+                    let b = [ref_gpu[i], ref_gpu[i + 1], ref_gpu[i + 2], ref_gpu[i + 3]];
+                    let d = (0..4).map(|c| a[c].abs_diff(b[c])).max().unwrap_or(0);
+                    if d > max_diff_gpu {
+                        max_diff_gpu = d;
+                        worst_gpu = (sx, sy, a, b);
+                    }
+                }
+            }
+            assert!(
+                max_diff_gpu <= 2,
+                "{label} (wgpu Headless): seam diff {max_diff_gpu} at ({},{}) tiled={:?} ref={:?}",
+                worst_gpu.0,
+                worst_gpu.1,
+                worst_gpu.2,
+                worst_gpu.3
+            );
+        }
+    }
+}
+
+/// Regression (Review 8091440039, Blocker 2): campaign arrows whose virtual canvas exceeds
+/// `MAX_CAMPAIGN_SPAN` (65,536 px) or the output pixel budget (such as high-DPR displays at
+/// DPR 8 / CSS zoom 2.4 -> device zoom 19.2, or extreme stress zoom 200.0) must downscale
+/// rasterization uniformly and keep the full uncropped world path from army to city in both
+/// directions within strictly bounded output memory.
+#[test]
+fn campaign_arrow_span_limit_transition_never_truncates() {
+    const MAX_OUTPUT_BYTES: usize = 64 * 1024 * 1024 * 4;
+
+    struct Case {
+        name: &'static str,
+        dpr: f64,
+        zoom: f32,
+        from: (i32, i32),
+        to: (i32, i32),
+        expect_max_x: Option<f32>,
+    }
+
+    let cases = [
+        // Just below 65,536 px span (62,134 px at DPR 7.5, CSS 2.4 -> device 18.0).
+        Case {
+            name: "below span limit forward (2,2)->(58,2) @ dpr=7.5 zoom=18.0",
+            dpr: 7.5,
+            zoom: 18.0,
+            from: (2, 2),
+            to: (58, 2),
+            expect_max_x: Some(3592.62),
+        },
+        // Exact Review 8091440039 Blocker 2 reproducer: DPR 8, CSS 2.4 -> device 19.2 (~66,276 px).
+        Case {
+            name: "above span limit forward (2,2)->(58,2) @ dpr=8 zoom=19.2",
+            dpr: 8.0,
+            zoom: 19.2,
+            from: (2, 2),
+            to: (58, 2),
+            expect_max_x: Some(3592.62),
+        },
+        Case {
+            name: "above span limit reverse (58,2)->(2,2) @ dpr=8 zoom=19.2",
+            dpr: 8.0,
+            zoom: 19.2,
+            from: (58, 2),
+            to: (2, 2),
+            // Reverse starts at the army hex (58,2) inset 0.45*HEX_SIZE (vs 0.7*HEX_SIZE at city).
+            expect_max_x: Some(3600.46),
+        },
+        // Full Large diagonal at DPR 8, CSS 2.4 -> exercises both span and output-pixel budgets.
+        Case {
+            name: "high-dpr diagonal forward (1,1)->(58,58) @ dpr=8 zoom=19.2",
+            dpr: 8.0,
+            zoom: 19.2,
+            from: (1, 1),
+            to: (58, 58),
+            expect_max_x: None,
+        },
+        Case {
+            name: "high-dpr diagonal reverse (58,58)->(1,1) @ dpr=8 zoom=19.2",
+            dpr: 8.0,
+            zoom: 19.2,
+            from: (58, 58),
+            to: (1, 1),
+            expect_max_x: None,
+        },
+        // Pathological stress zoom (zoom = 200.0 at DPR 2.0): still uncropped and bounded.
+        Case {
+            name: "stress zoom forward (2,2)->(58,2) @ dpr=2 zoom=200",
+            dpr: 2.0,
+            zoom: 200.0,
+            from: (2, 2),
+            to: (58, 2),
+            expect_max_x: None,
+        },
+        Case {
+            name: "stress zoom reverse (58,2)->(2,2) @ dpr=2 zoom=200",
+            dpr: 2.0,
+            zoom: 200.0,
+            from: (58, 2),
+            to: (2, 2),
+            expect_max_x: None,
+        },
+    ];
+
+    for c in &cases {
+        let from_hex = Hex::from_offset(c.from.0, c.from.1);
+        let to_hex = Hex::from_offset(c.to.0, c.to.1);
+        let mut ov = Overlay::new(None, c.dpr);
+        ov.set(Marks {
+            campaign_arrows: vec![CampaignArrow {
+                from: vec![from_hex],
+                to: to_hex,
+                label: "March".into(),
+                tag: "Marching".into(),
+            }],
+            ..Marks::default()
+        });
+        let (_mesh, quads) = ov.build(c.zoom);
+        assert!(!quads.is_empty(), "{}: expected non-empty quads", c.name);
+        assert_finite_quads(&quads, c.name);
+
+        let mut min_x = f32::INFINITY;
+        let mut min_y = f32::INFINITY;
+        let mut max_x = f32::NEG_INFINITY;
+        let mut max_y = f32::NEG_INFINITY;
+        let mut total_bytes = 0usize;
+        for (i, q) in quads.iter().enumerate() {
+            assert!(
+                q.pixels.width() <= 2050 && q.pixels.height() <= 2050,
+                "{}: tile[{i}] exceeded bounded tile dim ({}x{})",
+                c.name,
+                q.pixels.width(),
+                q.pixels.height()
+            );
+            total_bytes += q.pixels.data().len();
+            min_x = min_x.min(q.rect[0]);
+            min_y = min_y.min(q.rect[1]);
+            max_x = max_x.max(q.rect[2]);
+            max_y = max_y.max(q.rect[3]);
+        }
+        assert!(
+            total_bytes <= MAX_OUTPUT_BYTES,
+            "{}: total output memory {total_bytes} bytes exceeded {MAX_OUTPUT_BYTES} bytes",
+            c.name
+        );
+
+        // Verify both endpoints (army start `a` and city tip `b`) are covered in world space
+        // with actual painted pixels near both ends.
+        let army = geom::hex_center(from_hex);
+        let city = geom::hex_center(to_hex);
+        let dx = (city[0] - army[0]) as f64;
+        let dy = (city[1] - army[1]) as f64;
+        let len = dx.hypot(dy);
+        let (ux, uy) = (dx / len, dy / len);
+        let start_pt = [
+            army[0] + (ux * geom::HEX_SIZE as f64 * 0.45) as f32,
+            army[1] + (uy * geom::HEX_SIZE as f64 * 0.45) as f32,
+        ];
+        let tip_pt = [
+            city[0] - (ux * geom::HEX_SIZE as f64 * 0.7) as f32,
+            city[1] - (uy * geom::HEX_SIZE as f64 * 0.7) as f32,
+        ];
+        for (end_label, pt) in [("start", start_pt), ("tip", tip_pt)] {
+            assert!(
+                pt[0] >= min_x && pt[0] <= max_x && pt[1] >= min_y && pt[1] <= max_y,
+                "{}: {end_label} endpoint {pt:?} fell outside bounds [{min_x:.2}, {min_y:.2}, {max_x:.2}, {max_y:.2}]",
+                c.name
+            );
+            let covering = quads.iter().find(|q| {
+                pt[0] >= q.rect[0] && pt[0] <= q.rect[2] && pt[1] >= q.rect[1] && pt[1] <= q.rect[3]
+            });
+            let q = covering.unwrap_or_else(|| {
+                panic!("{}: no tile covers {end_label} endpoint {pt:?}", c.name)
+            });
+            let has_painted = q.pixels.data().as_chunks::<4>().0.iter().any(|p| p[3] > 0);
+            assert!(
+                has_painted,
+                "{}: tile covering {end_label} endpoint has no painted pixels",
+                c.name
+            );
+        }
+        if let Some(ex) = c.expect_max_x {
+            assert!(
+                (max_x - ex).abs() < 1.0,
+                "{}: max_x {max_x:.2} missed expected uncropped {ex:.2}",
                 c.name
             );
         }

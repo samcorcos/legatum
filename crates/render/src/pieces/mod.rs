@@ -236,11 +236,15 @@ fn kin(piece: &Piece) -> Option<Piece> {
     }
 }
 
-/// A piece on screen for the GPU: its pixels over a world rectangle `[x0, y0, x1, y1]`, at an opacity.
+/// A piece on screen for the GPU: its pixels over a world rectangle `[x0, y0, x1, y1]`,
+/// sampling normalized texture coordinates `[u0, v0, u1, v1]`, at an opacity.
 #[derive(Clone)]
 pub struct SpriteQuad {
     pub pixels: Arc<Pixmap>,
     pub rect: [f32; 4],
+    /// Normalized UV rectangle `[u0, v0, u1, v1]` within `pixels` (`[0.0, 0.0, 1.0, 1.0]` for
+    /// single-canvas sprites; inset by 1 texel for seamlessly tiled sprites with a painted gutter).
+    pub uv: [f32; 4],
     pub alpha: f32,
     /// Turned by this many radians about a world point.
     pub turn: Option<([f32; 2], f32)>,
@@ -586,6 +590,7 @@ impl Pieces {
             layer.push(SpriteQuad {
                 pixels: painted.pixels.clone(),
                 rect: [a[0], a[1], b[0], b[1]],
+                uv: [0.0, 0.0, 1.0, 1.0],
                 alpha: p.alpha,
                 turn: topple.filter(|t| t.0 != 0.0).map(|(turn, foot)| {
                     let feet = camera.screen_to_world(ax as f32, (ay + foot * d) as f32, w, h);
