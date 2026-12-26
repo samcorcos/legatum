@@ -795,12 +795,15 @@ impl ScriptedBrain {
     /// Install an enforceable `OperationAllocation` (gold floor, protected units, reserved
     /// production cities, and research priority) honored end-to-end across all passes.
     ///
-    /// Live play currently derives the turn's merged `gold_floor` automatically from
-    /// `city_buy_savings` and `operation_reserve` (and protects active `Operation` roster units
-    /// when `decisions.operations > 0`); explicit `set_allocation` is currently wired from tests
-    /// and prepared for Step 1d live-operation ownership. Stale entries (dead units, lost cities,
-    /// already-known `research_priority`, and expired `expires_turn`) are pruned automatically at
-    /// the start of every turn in `plan_staged_with_allocation`.
+    /// Live play derives the turn's merged `gold_floor` automatically from `city_buy_savings`
+    /// and `operation_reserve` (including an active `Defend` operation's outstanding emergency
+    /// defender reserve, net of any emergency purchase already made this turn), protects active
+    /// `Operation` roster units in `protected_units` when `decisions.operations > 0` (live
+    /// auto-`Defend` roster locking into `protected_units` is deferred to the follow-up
+    /// integration PR), and guards `Defend` city production via `defend_controls_production`.
+    /// Stale entries (dead units, lost cities, already-known `research_priority`, and expired
+    /// `expires_turn`) are pruned automatically at the start of every turn in
+    /// `plan_staged_with_allocation`.
     pub fn set_allocation(&mut self, allocation: crate::OperationAllocation) {
         self.allocation = allocation;
         self.last_turn_allocation = None;
@@ -1719,16 +1722,7 @@ impl ScriptedBrain {
             .into_iter()
             .chain(p.posture_event.take())
             .chain(p.stance_event.take());
-        // Keep `#3280`'s `decisions.operations > 0` boundary for live auto-`Defend` so downstream
-        // `OperationAllocation` gold-floor enforcement stays bit-identical until a dedicated
-        // follow-up PR wires live `Defend` into `OperationAllocation`.
-        let op_gold_floor = if p.active_defend_operation().is_some() && p.decisions.operations == 0
-        {
-            0
-        } else {
-            p.operation_reserve()
-        };
-        let turn_gold_floor = p.city_buy_savings.max(op_gold_floor);
+        let turn_gold_floor = p.city_buy_savings.max(p.operation_reserve());
         let mut allocation = self.allocation.with_min_gold_floor(turn_gold_floor);
         allocation
             .protected_units
@@ -2142,6 +2136,9 @@ pub(crate) struct Planner<'a> {
     pub city_buy_savings: i32,
     /// Gold kept toward an open Tribute card (`age_cards.rs`).
     pub age_card_savings: i32,
+    /// Gold already spent on emergency defense purchases for the active `Defend` city this turn,
+    /// deducted from `defend_city_reserve` so an emergency buy is not double-reserved.
+    pub(crate) defend_turn_spent: i32,
     /// Forward-stamped enemy-city fire exposure per tile index (computed once on first read).
     pub(crate) city_exposure_grid: std::cell::OnceCell<Vec<(i32, i32)>>,
     /// Forward-stamped enemy-unit exposure per tile index (computed once on first read).
@@ -2442,6 +2439,7 @@ impl<'a> Planner<'a> {
             air_front_known: Default::default(),
             city_buy_savings: 0,
             age_card_savings: 0,
+            defend_turn_spent: 0,
             city_exposure_grid: Default::default(),
             enemy_exposure_grid: Default::default(),
             remembered_reach_grid: Default::default(),

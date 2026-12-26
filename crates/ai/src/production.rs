@@ -6643,6 +6643,12 @@ impl Planner<'_> {
                 if let Some((_, cost, item)) = best {
                     self.orders.push(Order::BuyItem { city: c.id, item });
                     self.gold_left -= cost;
+                    if self
+                        .active_defend_operation()
+                        .is_some_and(|(cid, _, _)| cid == c.id)
+                    {
+                        self.defend_turn_spent += cost;
+                    }
                     return true;
                 }
             }
@@ -6701,6 +6707,12 @@ impl Planner<'_> {
                 if let Some((_, std::cmp::Reverse(cost), item)) = shooter {
                     self.orders.push(Order::BuyItem { city: c.id, item });
                     self.gold_left -= cost;
+                    if self
+                        .active_defend_operation()
+                        .is_some_and(|(cid, _, _)| cid == c.id)
+                    {
+                        self.defend_turn_spent += cost;
+                    }
                     return true;
                 }
             }

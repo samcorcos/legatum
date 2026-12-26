@@ -327,13 +327,15 @@ impl<'a> Planner<'a> {
         }
     }
 
-    /// Bounded emergency Gold reserve for a running `Defend` operation so routine economic buys
-    /// do not drain the treasury needed for an emergency defender purchase.
+    /// Bounded outstanding emergency Gold reserve for a running `Defend` operation so routine
+    /// economic buys and post-plan air upgrades do not drain the treasury needed for an
+    /// emergency defender purchase, deducting any emergency defense purchase already made this
+    /// turn so remaining Gold is not double-reserved.
     pub(crate) fn defend_city_reserve(&self, city_id: CityId, explicit_reserve: i32) -> i32 {
         if self.no_gold() {
             return 0;
         }
-        let gold = self.view().economy.gold.max(0);
+        let gold = self.gold_left.max(0);
         if gold == 0 {
             return 0;
         }
@@ -347,7 +349,7 @@ impl<'a> Planner<'a> {
             return 0;
         };
         if explicit_reserve > 0 {
-            return explicit_reserve.min(gold);
+            return (explicit_reserve - self.defend_turn_spent).max(0).min(gold);
         }
         let foes = self.defend_visible_foes(city, DEFEND_TRIGGER_RADIUS);
         let risk = self.defense_risk(city, None);
@@ -392,7 +394,9 @@ impl<'a> Planner<'a> {
             })
             .min()
             .unwrap_or(0);
-        cheapest_defender.min(gold)
+        (cheapest_defender - self.defend_turn_spent)
+            .max(0)
+            .min(gold)
     }
 
     /// Populate and refresh the defensive roster for `OperationKind::Defend`.
@@ -659,11 +663,12 @@ impl<'a> Planner<'a> {
             }
         }
 
-        if bought > 0
-            && let Some(op) = self.campaigns.operation.as_mut()
-        {
-            op.log.bought += bought;
-            op.log.gold_spent += spent;
+        if bought > 0 {
+            self.defend_turn_spent += spent;
+            if let Some(op) = self.campaigns.operation.as_mut() {
+                op.log.bought += bought;
+                op.log.gold_spent += spent;
+            }
         }
     }
 
@@ -3116,6 +3121,166 @@ mod tests {
             )),
             "healthy 200-HP city facing <3 attackers with 0% capture risk must not pin adjacent melee into passive support: {:?}",
             p.orders
+        );
+    }
+
+    #[test]
+    fn defend_default_genes_carry_outstanding_reserve_through_air_and_release_frees_savings() {
+        use crate::{Brain, ScriptedBrain};
+        use legatum_core::economy::BuyBlock;
+        use legatum_core::view::AircraftUpgradeOption;
+
+        let build_view = |turn: u32, gold: i32, with_foes: bool, defender_cost: i32| {
+            let mut b = ViewBuilder::new(24, 16)
+                .faction(Faction::Athens)
+                .gold(gold)
+                .city(1, ME, off(8, 6), 3)
+                .city(2, ME, off(2, 6), 4);
+            if with_foes {
+                b = b
+                    .unit(10, ENEMY, UnitKind::Spearman, off(10, 6))
+                    .unit(11, ENEMY, UnitKind::Spearman, off(10, 7))
+                    .unit(12, ENEMY, UnitKind::Archer, off(11, 6));
+            }
+            let mut v = at_war_view(b.build());
+            v.turn = turn;
+            v.economy.gold_per_turn.total = 35;
+            for city in &mut v.cities {
+                if let Some(d) = city.detail.as_mut() {
+                    for opt in &mut d.options {
+                        if matches!(opt.item, ProductionItem::Unit { unit } if composition::is_combat(unit))
+                        {
+                            opt.buy_cost = Some(defender_cost);
+                            opt.buy_block =
+                                (gold < defender_cost).then_some(BuyBlock::NotEnoughGold);
+                        } else {
+                            opt.buy_cost = None;
+                        }
+                    }
+                }
+            }
+            let mut biplane = ViewBuilder::new(24, 16)
+                .city(2, ME, off(2, 6), 4)
+                .aircraft(300, UnitKind::Biplane, 2)
+                .build()
+                .aircraft[0]
+                .clone();
+            biplane.id = UnitId(300);
+            biplane.city = CityId(2);
+            biplane.upgrade_cost = Some(100);
+            biplane.upgrade_options = vec![AircraftUpgradeOption {
+                via: UnitKind::Fighter,
+                to: UnitKind::Fighter,
+                cost: 100,
+            }];
+            v.aircraft.push(biplane);
+            v
+        };
+
+        // Default shipped Hard genes: `operations == 0`, `defend_operation == 1`.
+        let mut brain = ScriptedBrain::with_difficulty(
+            Faction::Athens,
+            1,
+            ME,
+            legatum_core::AiDifficulty::Hard,
+        );
+        assert_eq!(brain.decisions.operations, 0);
+        assert_eq!(brain.decisions.defend_operation, 1);
+
+        // (a) Threatened city saving for a 300g defender with 250g in hand and a competing 100g
+        //     aircraft upgrade: Defend activates and carries its 250g outstanding reserve through
+        //     the merged turn OperationAllocation so `extend_air` cannot spend it.
+        let saving_view = build_view(20, 250, true, 300);
+        let saving_orders = brain.orders(&saving_view);
+        assert!(
+            matches!(
+                brain.campaigns.operation.as_ref().filter(|op| op.running()),
+                Some(op) if matches!(op.kind, OperationKind::Defend { city: CityId(1), .. })
+            ),
+            "default-gene Hard must activate auto-Defend on rushed city"
+        );
+        assert!(
+            !saving_orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeAircraft { .. })),
+            "merged turn gold_floor must block competing 100g air upgrade while saving for 300g defender: {saving_orders:?}"
+        );
+        assert_eq!(
+            crate::air::planned_gold_spent(&saving_view, &saving_orders),
+            0,
+            "full pipeline must preserve the 250g defender savings: {saving_orders:?}"
+        );
+
+        // Split `Brain::plan` + `Brain::add_air_orders` path must enforce the exact same floor.
+        let mut split_brain = ScriptedBrain::with_difficulty(
+            Faction::Athens,
+            1,
+            ME,
+            legatum_core::AiDifficulty::Hard,
+        );
+        let mut split_orders = split_brain.plan(&saving_view);
+        split_brain.add_air_orders(&saving_view, &mut split_orders);
+        assert!(
+            !split_orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeAircraft { .. })),
+            "split plan + add_air_orders must also honor Defend's cached gold_floor: {split_orders:?}"
+        );
+
+        // (b) When Defend ALREADY bought its 300g emergency defender this turn (450g treasury ->
+        //     150g left), the outstanding reserve drops to 0 so the remaining 150g is NOT
+        //     double-reserved and the 100g aircraft upgrade executes cleanly.
+        let mut buy_brain = ScriptedBrain::with_difficulty(
+            Faction::Athens,
+            1,
+            ME,
+            legatum_core::AiDifficulty::Hard,
+        );
+        let buy_view = build_view(20, 450, true, 300);
+        let buy_orders = buy_brain.orders(&buy_view);
+        assert!(
+            buy_orders.iter().any(|o| matches!(
+                o,
+                Order::BuyItem {
+                    city: CityId(1),
+                    item: ProductionItem::Unit { unit }
+                } if composition::is_combat(*unit)
+            )),
+            "Defend must buy the 300g emergency defender when affordable: {buy_orders:?}"
+        );
+        assert!(
+            buy_orders.iter().any(|o| matches!(
+                o,
+                Order::UpgradeAircraft {
+                    plane: UnitId(300),
+                    ..
+                }
+            )),
+            "already-made 300g emergency buy must not double-reserve remaining 150g against 100g air upgrade: {buy_orders:?}"
+        );
+
+        // (c) On the next turn after the threat clears, Defend releases (`PlanEnded`), freeing the
+        //     250g savings so the competing 100g aircraft upgrade executes immediately.
+        let cleared_view = build_view(21, 250, false, 300);
+        let cleared_orders = brain.orders(&cleared_view);
+        assert!(
+            brain
+                .campaigns
+                .operation
+                .as_ref()
+                .is_some_and(|op| !op.running() && op.outcome == OperationOutcome::PlanEnded),
+            "Defend must release once visible foes clear: {:?}",
+            brain.campaigns.operation
+        );
+        assert!(
+            cleared_orders.iter().any(|o| matches!(
+                o,
+                Order::UpgradeAircraft {
+                    plane: UnitId(300),
+                    ..
+                }
+            )),
+            "releasing Defend must free the 250g savings for the 100g aircraft upgrade: {cleared_orders:?}"
         );
     }
 }
