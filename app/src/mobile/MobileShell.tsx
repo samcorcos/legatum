@@ -2,6 +2,7 @@
 // command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
+import type { AircraftView, CityView, UnitView } from '../types';
 import { useActivePlayClock, useCelebration, useLoadFromFile, useStoryHolds, useStoryWaits } from './shared';
 import { NamePlate } from './moments/NamePlate';
 import { PayLayer } from './moments/PayPlate';
@@ -28,7 +29,7 @@ import { LiveFeedbackChip } from './shell/LiveFeedbackChip';
 import { MapTools } from './shell/MapTools';
 import { Notices } from './shell/Notices';
 import { RailReadouts } from './shell/Readouts';
-import { useForecastAim } from '../map/forecastAim';
+import { useForecastAim, type ForecastAim } from '../map/forecastAim';
 import { AirTray } from './trays/AirTray';
 import { CitySurface } from './trays/CityTray';
 import { CityLookTray } from './trays/CityLookTray';
@@ -39,12 +40,77 @@ import { CampaignPlates } from './campaigns/Campaigns';
 import './kit/mobile.css';
 import './shell/shared.css';
 
+/** Local sheet/card ownership inside MobileShell: mutually exclusive by construction. */
+export type MobileSheet =
+  | { kind: 'none' }
+  | { kind: 'menu' }
+  | { kind: 'turn'; focus: 'players' | null }
+  | { kind: 'unit-card'; unitId: number };
+
+/** The one bottom surface resolved for the current frame (02-spec.md, law 2). */
+export type MobileBottomSurface =
+  | { kind: 'race'; under?: 'Menu' | 'Cities' | 'Turn report' | 'This turn' }
+  | { kind: 'menu' }
+  | { kind: 'list' }
+  | { kind: 'turn'; focus: 'players' | null }
+  | { kind: 'card'; unit: UnitView }
+  | { kind: 'promote'; unit: UnitView; air: false }
+  | { kind: 'promote'; unit: AircraftView; air: true }
+  | { kind: 'forecast'; aim: ForecastAim }
+  | { kind: 'tray'; unit: UnitView }
+  | { kind: 'air'; plane: AircraftView }
+  | { kind: 'city'; city: CityView }
+  | { kind: 'look'; city: CityView }
+  | { kind: 'command' };
+
+export interface MobileSurfaceInput {
+  sheet: MobileSheet;
+  racing: boolean;
+  listOpen: boolean;
+  waiting: boolean;
+  watching: boolean;
+  aiming: boolean;
+  unit?: UnitView;
+  promotingUnit: boolean;
+  aim: ForecastAim | null;
+  plane?: AircraftView;
+  promotingPlane: boolean;
+  ownCity?: CityView;
+  city?: CityView;
+}
+
+/** Pure bottom-surface arbitration: celebration/story holds yield Turn cleanly, and stale selections fall back to command. */
+export function resolveMobileSurface(i: MobileSurfaceInput): MobileBottomSurface {
+  const turnActive = i.sheet.kind === 'turn' && !i.waiting;
+  if (i.racing) {
+    const under = i.sheet.kind === 'menu' ? 'Menu'
+      : i.listOpen ? 'Cities'
+      : turnActive ? (i.watching ? 'Turn report' : 'This turn')
+      : undefined;
+    return { kind: 'race', under };
+  }
+  if (i.sheet.kind === 'menu') return { kind: 'menu' };
+  if (i.listOpen) return { kind: 'list' };
+  if (turnActive) return { kind: 'turn', focus: i.sheet.focus };
+  if (i.unit) {
+    if (i.sheet.kind === 'unit-card' && i.sheet.unitId === i.unit.id && !i.aiming) return { kind: 'card', unit: i.unit };
+    if (i.promotingUnit) return { kind: 'promote', unit: i.unit, air: false };
+    if (i.aim) return { kind: 'forecast', aim: i.aim };
+    return { kind: 'tray', unit: i.unit };
+  }
+  if (i.plane) {
+    if (i.promotingPlane) return { kind: 'promote', unit: i.plane, air: true };
+    return { kind: 'air', plane: i.plane };
+  }
+  if (i.ownCity) return { kind: 'city', city: i.ownCity };
+  if (i.city) return { kind: 'look', city: i.city };
+  return { kind: 'command' };
+}
+
 export default function MobileShell() {
   const view = useGame((s) => s.views?.[s.seat]);
   const selection = useGame((s) => s.selection);
-  const [turnOpen, setTurnOpen] = useState(false);
-  const [more, setMore] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [sheet, setSheet] = useState<MobileSheet>({ kind: 'none' });
   const loadFile = useLoadFromFile();
   const [menuDialog, setMenuDialog] = useState<MenuDialog | null>(null);
   const aiming = useGame((s) => s.mode !== 'normal');
@@ -60,10 +126,9 @@ export default function MobileShell() {
   useActivePlayClock();
   const { active, reduced } = useCelebration();
   // `players`: the away plaque opens This turn scrolled to the away seat's row.
-  const [turnFocus, setTurnFocus] = useState<'players' | null>(null);
   const openTurn = useCallback((focus: 'players' | null = null) => {
     useGame.getState().select(null); useGame.getState().set(focus ? { citiesOpen: false, reportOpen: false } : { citiesOpen: false });
-    setMenuOpen(false); setTurnFocus(focus); setTurnOpen(true);
+    setSheet({ kind: 'turn', focus });
   }, []);
   // Someone watching AI empires gets the latest report, whichever turn they last stepped back to. Playback pauses, so it
   // holds still while they read (the sheet covers Pause).
@@ -75,21 +140,23 @@ export default function MobileShell() {
     s.select(null);
     if (s.reportOpen) s.set({ reportOpen: false, reportArrow: null });
     if (s.citiesOpen) s.set({ citiesOpen: false });
-    setTurnOpen(false);
-    setMenuOpen(true);
+    setSheet({ kind: 'menu' });
   }, []);
-  const closeMenu = useCallback(() => setMenuOpen(false), []);
-  const openMenuDialog = useCallback((which: MenuDialog) => { setMenuOpen(false); setMenuDialog(which); }, []);
-  const closeTurn = useCallback(() => setTurnOpen(false), []);
+  const closeMenu = useCallback(() => setSheet((s) => (s.kind === 'menu' ? { kind: 'none' } : s)), []);
+  const openMenuDialog = useCallback((which: MenuDialog) => { setSheet((s) => (s.kind === 'menu' ? { kind: 'none' } : s)); setMenuDialog(which); }, []);
+  const closeTurn = useCallback(() => setSheet((s) => (s.kind === 'turn' ? { kind: 'none' } : s)), []);
+  const closeUnitCard = useCallback(() => setSheet((s) => (s.kind === 'unit-card' ? { kind: 'none' } : s)), []);
   // The menu's Cities row opens the Cities and Army list (pages/EmpireListPage.tsx), never the desktop table.
   const listOpen = useGame((s) => s.citiesOpen);
   const closeList = useCallback(() => useGame.getState().set({ citiesOpen: false }), []);
+  // The sheet waits behind the turn's story and any card that asks for a choice: it would cover their buttons.
+  const waiting = useStoryHolds();
+  // A celebration/story hold puts away an open This turn sheet so it is never left stuck when the hold ends.
+  useEffect(() => { if (waiting && sheet.kind === 'turn') setSheet({ kind: 'none' }); }, [waiting, sheet.kind]);
   // Ready that asks first (pending decisions, or a player away: turnReady.ts::requestReady) opens This turn with its
   // end-turn button armed and the reason above it; no review dialog (sheets/ThisTurnSheet.tsx).
   const reviewing = useGame((s) => !!s.endTurnConfirmation);
-  useEffect(() => { if (reviewing) openTurn(); }, [reviewing, openTurn]);
-  // The sheet waits behind the turn's story and any card that asks for a choice: it would cover their buttons.
-  const waiting = useStoryHolds();
+  useEffect(() => { if (reviewing && !waiting) openTurn(); }, [reviewing, waiting, openTurn]);
   // Opening the turn report from anywhere (a notice's details, the advisor) opens This turn on its report. One that is
   // due waits until the turn's story ends, as in a short desktop window: the sheet would cover the place a strip shows (#2535).
   const reportShown = useGame((s) => s.reportOpen && !!s.report);
@@ -105,16 +172,17 @@ export default function MobileShell() {
   // While your fights play, a This turn that has to wait (an alarm or the story comes first) leaves the dock in place;
   // the medallion then skips to what it waits for (#2241).
   const fightsHoldTurn = useStoryWaits() && waiting;
-  // Selecting anything puts away This turn and a unit's full card: the selection owns the bottom surface.
+  // Selecting anything puts away This turn, Menu, and a unit's full card: the selection owns the bottom surface.
   useEffect(() => {
-    setMore(false);
-    if (!selection) return;
-    setTurnOpen(false);
-    setMenuOpen(false);
+    if (!selection) {
+      setSheet((s) => (s.kind === 'unit-card' ? { kind: 'none' } : s));
+      return;
+    }
+    setSheet({ kind: 'none' });
     if (useGame.getState().reportOpen) useGame.getState().set({ reportOpen: false, reportArrow: null });
   }, [selection?.kind, selection?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // An order from the full card that waits for a tile (Move, Ranged attack) hands the foot back to the tray's one aiming line.
-  useEffect(() => { if (aiming) setMore(false); }, [aiming]);
+  useEffect(() => { if (aiming) setSheet((s) => (s.kind === 'unit-card' ? { kind: 'none' } : s)); }, [aiming]);
   // What floats just above the foot (the advisor's line, the map tools) needs the bottom surface's height, and what
   // makes room for the advisor's line (the map tools above it, a unit's tray around it) needs the line's height.
   const root = useRef<HTMLDivElement>(null);
@@ -183,24 +251,42 @@ export default function MobileShell() {
   const city = view && selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : undefined;
   const ownCity = city && city.owner === view?.me && city.detail && !readOnly ? city : undefined;
   if (!view) return null;
-  const bottom = racing ? 'race' : menuOpen ? 'menu' : listOpen ? 'list' : turnOpen && !fightsHoldTurn ? 'turn' : unit ? (more ? 'card' : promoting ? 'promote' : aim ? 'forecast' : 'tray')
-    : plane ? (promotingPlane ? 'promote' : 'air') : ownCity ? 'city' : city ? 'look' : 'command';
+  const surface = resolveMobileSurface({
+    sheet,
+    racing,
+    listOpen,
+    waiting,
+    watching,
+    aiming,
+    unit,
+    promotingUnit: promoting,
+    aim,
+    plane,
+    promotingPlane,
+    ownCity,
+    city,
+  });
+  const bottom = surface.kind;
+  const menuOpen = sheet.kind === 'menu';
   return (
     <div ref={root} className="m-shell" data-bottom={bottom} onPointerDownCapture={pressed}>
       <Hud menu={<MenuMedallion open={menuOpen} onOpen={menuOpen ? closeMenu : openMenu} />} extras={<>{!godView && <RailReadouts view={view} />}<AwayPlaque onOpen={openPlayers} /></>} />
-      {bottom === 'command' && (watching ? <PlaybackBar onOpenTurn={openReport} /> : <CommandCluster onOpenTurn={() => { if (fightsHoldTurn) useGame.getState().skipFights(); openTurn(); }} />)}
-      {bottom === 'tray' && unit && <UnitTray key={unit.id} unit={unit} view={view} onMore={() => setMore(true)} />}
-      {bottom === 'promote' && unit && <PromotionTray key={unit.id} unit={unit} view={view} />}
-      {bottom === 'promote' && plane && <PromotionTray key={plane.id} unit={plane} view={view} air />}
-      {bottom === 'forecast' && aim && <ForecastStrip key={`${aim.target.q},${aim.target.r}`} aim={aim} view={view} />}
-      {bottom === 'air' && plane && <AirTray key={plane.id} plane={plane} view={view} />}
-      {bottom === 'card' && unit && <UnitPage key={unit.id} unit={unit} view={view} onClose={() => setMore(false)} />}
-      {bottom === 'city' && ownCity && <CitySurface key={ownCity.id} city={ownCity} view={view} />}
-      {bottom === 'look' && city && <CityLookTray key={city.id} city={city} view={view} />}
-      {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} focus={turnFocus} />}
-      {bottom === 'race' && <RaceLayer view={view} under={menuOpen ? 'Menu' : listOpen ? 'Cities' : turnOpen ? (watching ? 'Turn report' : 'This turn') : undefined} />}
-      {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} onLoadFile={loadFile.pick} />}
-      {bottom === 'list' && <EmpireListPage view={view} onClose={closeList} />}
+      {surface.kind === 'command' && (watching ? <PlaybackBar onOpenTurn={openReport} /> : <CommandCluster onOpenTurn={() => {
+        if (fightsHoldTurn) { useGame.getState().skipFights(); return; }
+        openTurn();
+      }} />)}
+      {surface.kind === 'tray' && <UnitTray key={surface.unit.id} unit={surface.unit} view={view} onMore={() => setSheet({ kind: 'unit-card', unitId: surface.unit.id })} />}
+      {surface.kind === 'promote' && !surface.air && <PromotionTray key={surface.unit.id} unit={surface.unit} view={view} />}
+      {surface.kind === 'promote' && surface.air && <PromotionTray key={surface.unit.id} unit={surface.unit} view={view} air />}
+      {surface.kind === 'forecast' && <ForecastStrip key={`${surface.aim.target.q},${surface.aim.target.r}`} aim={surface.aim} view={view} />}
+      {surface.kind === 'air' && <AirTray key={surface.plane.id} plane={surface.plane} view={view} />}
+      {surface.kind === 'card' && <UnitPage key={surface.unit.id} unit={surface.unit} view={view} onClose={closeUnitCard} />}
+      {surface.kind === 'city' && <CitySurface key={surface.city.id} city={surface.city} view={view} />}
+      {surface.kind === 'look' && <CityLookTray key={surface.city.id} city={surface.city} view={view} />}
+      {surface.kind === 'turn' && <ThisTurnSheet onClose={closeTurn} focus={surface.focus} />}
+      {surface.kind === 'race' && <RaceLayer view={view} under={surface.under} />}
+      {surface.kind === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} onLoadFile={loadFile.pick} />}
+      {surface.kind === 'list' && <EmpireListPage view={view} onClose={closeList} />}
       {/* Research is a page over everything (pages/research/ResearchPage.tsx); the desktop research screen is not mounted. */}
       {research && <ResearchPage />}
       {/* Free technologies to choose, in the Research page's language (pages/research/FreeTechPage.tsx). */}
