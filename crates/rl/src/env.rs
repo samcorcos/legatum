@@ -37,9 +37,9 @@ pub const NUM_PLAYERS: usize = 6;
 /// Upper bound on parallel environments per `VectorEnv` instance (guards FFI allocations).
 pub const MAX_ENVS: usize = 4096;
 
-/// Minimum non-zero map width supported for 6-player RL environments (prevents mapgen DoS).
+/// Minimum non-zero map width supported for 6-player RL environments (prevents excessive mapgen retries).
 pub const MIN_WIDTH: i32 = 24;
-/// Minimum non-zero map height supported for 6-player RL environments (prevents mapgen DoS).
+/// Minimum non-zero map height supported for 6-player RL environments (prevents excessive mapgen retries).
 pub const MIN_HEIGHT: i32 = 16;
 
 /// Seat controlled by external neural action buffer (`actions_ptr`).
@@ -285,7 +285,7 @@ pub struct VectorEnv {
 
 impl VectorEnv {
     /// Fallibly create `num_envs` parallel 6-player environments with strict bounds and
-    /// overflow-checked allocations (used by the C ABI so hostile parameters return `Err`
+    /// overflow-checked allocations (used by the C ABI so invalid parameters return `Err`
     /// cleanly instead of panicking or aborting on OOM).
     pub fn try_new(
         num_envs: usize,
@@ -491,8 +491,8 @@ impl VectorEnv {
     }
 
     /// True if `[ptr, ptr + byte_len)` overlaps `self` or any internal zero-copy buffer.
-    /// Used by the C ABI to prevent aliasing UB when hostile callers pass internal pointers
-    /// back into mutating FFI entrypoints.
+    /// Used by the C ABI boundary validation to prevent aliasing UB if callers pass internal
+    /// pointers back into mutating FFI entrypoints.
     pub(crate) fn overlaps_any_buffer(&self, ptr: usize, byte_len: usize) -> bool {
         let self_addr = (self as *const Self) as usize;
         range_overlaps(self_addr, std::mem::size_of::<Self>(), ptr, byte_len)

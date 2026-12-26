@@ -1,12 +1,16 @@
-//! Adversarial FFI, fog-isolation (Pillar 6), action-mask soundness, and determinism
+//! Boundary-validation FFI, fog-isolation (Pillar 6), action-mask soundness, and determinism
 //! stress suite for `legatum-rl`.
 
 use legatum_core::diplomacy::RelationState;
 use legatum_core::game;
 use legatum_core::landmarks::Landmark;
+use legatum_core::orders::Order;
+use legatum_core::resources::{self, Resource};
 use legatum_core::rules;
 use legatum_core::state::{CityMemory, TileMemory};
-use legatum_core::types::{BuildingKind, PlayerId, ProductionItem, TeamId, Terrain, UnitKind};
+use legatum_core::types::{
+    BuildingKind, Faction, PlayerId, ProductionItem, TeamId, TechId, Terrain, UnitKind,
+};
 use legatum_core::visibility;
 use legatum_core::wonders::Wonder;
 use legatum_rl::action::{
@@ -99,11 +103,11 @@ fn assert_vec_env_invariants(env: &VectorEnv, label: &str) {
 }
 
 #[test]
-fn ffi_hostile_null_misaligned_bounds_overflow_and_lifecycle() {
+fn ffi_boundary_validation_null_misaligned_bounds_overflow_and_lifecycle() {
     assert_eq!(ffi::legatum_vec_mask_len(), MASK_LEN);
 
     unsafe {
-        // 1. Hostile creation parameters must return null cleanly without panicking/aborting.
+        // 1. Out-of-range creation parameters must return null cleanly without panicking/aborting.
         for &(n, w, h) in &[
             (0usize, 48i32, 32i32),
             (MAX_ENVS + 1, 48, 32),
@@ -173,9 +177,9 @@ fn ffi_hostile_null_misaligned_bounds_overflow_and_lifecycle() {
             assert!(ffi::legatum_vec_last_turns_ptr(h).is_null());
         }
 
-        // Forged aligned pointer to legatum_vec_free must be ignored safely.
-        let forged_aligned = (std::mem::align_of::<VectorEnv>() * 16) as *mut VectorEnv;
-        ffi::legatum_vec_free(forged_aligned);
+        // Unregistered aligned handle passed to legatum_vec_free must be ignored safely.
+        let unregistered_aligned = (std::mem::align_of::<VectorEnv>() * 16) as *mut VectorEnv;
+        ffi::legatum_vec_free(unregistered_aligned);
 
         // 3. Valid edge-case constructions (default 0x0, extreme seeds, compact 24x16).
         for &(seed, w, h, limit) in &[
@@ -194,7 +198,7 @@ fn ffi_hostile_null_misaligned_bounds_overflow_and_lifecycle() {
             ffi::legatum_vec_free(p);
         }
 
-        // 4. Hostile step, set_seat_modes, and obs_shape calls against a live VectorEnv.
+        // 4. Invalid step, set_seat_modes, and obs_shape calls against a live VectorEnv.
         let env = ffi::legatum_vec_new(2, 12345, 48, 32, 20);
         assert!(!env.is_null());
         let expected_act_len = 2 * NUM_PLAYERS * ACTION_DIM;
@@ -523,7 +527,7 @@ fn encoder_and_action_handle_invalid_player_ids_and_extreme_values() {
 }
 
 #[test]
-fn closed_border_hostile_and_allied_city_unit_masks_match_core_rules() {
+fn closed_border_barbarian_and_allied_city_unit_masks_match_core_rules() {
     // Regression: a barbarian standing on a Peace neighbor's closed-border tile must NOT be
     // marked as a legal move destination by unit_mask (core rejects entering closed borders).
     let setup = six_player_setup(101, 48, 32, Some(100));
@@ -547,7 +551,7 @@ fn closed_border_hostile_and_allied_city_unit_masks_match_core_rules() {
     let unit_pos = state.units[&unit_id].pos;
 
     // Pick a passable neighbor of p0's military unit, assign it to p1 (closed borders), and
-    // place a hostile barbarian unit on it.
+    // place a barbarian unit on it.
     let (dir, neighbor_hex) = (0..6)
         .map(|d| (d, unit_pos.neighbor(d)))
         .find(|&(_, h)| state.tile_move_cost_for(p0, h).is_some() && state.city_at(h).is_none())
@@ -729,8 +733,8 @@ fn exhaustive_masked_legal_bits_validate_cleanly_across_rollouts() {
 }
 
 #[test]
-fn hostile_illegal_action_id_fuzzing_is_safe_and_deterministic() {
-    let hostile_values: [i32; 14] = [
+fn out_of_range_action_id_fuzzing_is_safe_and_deterministic() {
+    let invalid_values: [i32; 14] = [
         i32::MIN,
         -1_000_000,
         -2,
@@ -754,22 +758,22 @@ fn hostile_illegal_action_id_fuzzing_is_safe_and_deterministic() {
 
     for step_idx in 0..15 {
         for (i, slot) in actions.iter_mut().enumerate() {
-            *slot = hostile_values[(i + step_idx * 7) % hostile_values.len()];
+            *slot = invalid_values[(i + step_idx * 7) % invalid_values.len()];
         }
-        env_a.step(Some(&actions)).expect("hostile step a");
-        env_b.step(Some(&actions)).expect("hostile step b");
-        assert_vec_env_invariants(&env_a, "hostile-fuzz");
+        env_a.step(Some(&actions)).expect("out-of-range step a");
+        env_b.step(Some(&actions)).expect("out-of-range step b");
+        assert_vec_env_invariants(&env_a, "out-of-range-fuzz");
     }
 
     assert_f32_bits_eq(
         env_a.spatial_slice(),
         env_b.spatial_slice(),
-        "hostile fuzz spatial determinism",
+        "out-of-range fuzz spatial determinism",
     );
     assert_f32_bits_eq(
         env_a.global_slice(),
         env_b.global_slice(),
-        "hostile fuzz global determinism",
+        "out-of-range fuzz global determinism",
     );
     assert_eq!(env_a.masks_slice(), env_b.masks_slice());
     assert_eq!(env_a.city_tiles_slice(), env_b.city_tiles_slice());
@@ -778,18 +782,18 @@ fn hostile_illegal_action_id_fuzzing_is_safe_and_deterministic() {
         assert_eq!(env_a.env_state(i).hash(), env_b.env_state(i).hash());
     }
 
-    // Also test hostile action IDs across the C ABI boundary directly.
+    // Also test out-of-range action IDs across the C ABI boundary directly.
     unsafe {
         let ptr = ffi::legatum_vec_new(1, 555, 48, 32, 15);
         assert!(!ptr.is_null());
         let len = NUM_PLAYERS * ACTION_DIM;
-        let hostile_c: Vec<i32> = (0..len)
-            .map(|i| hostile_values[i % hostile_values.len()])
+        let invalid_c: Vec<i32> = (0..len)
+            .map(|i| invalid_values[i % invalid_values.len()])
             .collect();
         for _ in 0..10 {
-            assert_eq!(ffi::legatum_vec_step(ptr, hostile_c.as_ptr(), len), 0);
+            assert_eq!(ffi::legatum_vec_step(ptr, invalid_c.as_ptr(), len), 0);
         }
-        assert_vec_env_invariants(&*ptr, "hostile-c-abi");
+        assert_vec_env_invariants(&*ptr, "out-of-range-c-abi");
         ffi::legatum_vec_free(ptr);
     }
 }
@@ -908,4 +912,509 @@ fn vec_env_determinism_reset_seat_mode_refresh_and_rayon_counts() {
         errs.is_empty(),
         "duplicate rival team diplomacy orders must be deduplicated: {errs:?}"
     );
+}
+
+fn setup_iron_supply_state(
+    seed: u64,
+    add_second_city: bool,
+) -> (
+    legatum_core::state::GameState,
+    PlayerId,
+    legatum_core::types::CityId,
+    Option<legatum_core::types::CityId>,
+) {
+    let mut setup = six_player_setup(seed, 48, 32, Some(100));
+    // Athens has standard gold purchases, standard building rules, and 1x deposit supply.
+    setup.players[0].faction = Faction::Athens;
+    let mut state = game::new_game(&setup);
+    let p0 = PlayerId(0);
+
+    // Unlock Classical/Medieval Iron items (Phalangite, Pikeman, CompositeArcher, Forge).
+    {
+        let player = state.player_mut(p0);
+        for tech in [
+            TechId::Masonry,
+            TechId::BronzeWorking,
+            TechId::IronWorking,
+            TechId::Mathematics,
+            TechId::Engineering,
+            TechId::Feudalism,
+        ] {
+            player.techs.insert(tech);
+        }
+        player.gold = 5_000;
+    }
+
+    let city_a = state.capital_of(p0).expect("p0 capital").id;
+    let city_a_pos = state.cities[&city_a].pos;
+    state.cities.get_mut(&city_a).expect("city_a").producing = None;
+
+    // Clear all owned Iron deposits, then place exactly one unmined non-center Iron tile
+    // (supplies SUPPLY_PER_DEPOSIT = 2 Iron).
+    for tile in &mut state.map.tiles {
+        if tile.owner == Some(p0) && tile.resource == Some(Resource::Iron) {
+            tile.resource = None;
+        }
+    }
+    let deposit_hex = (0..6)
+        .map(|d| city_a_pos.neighbor(d))
+        .find(|&h| state.map.get(h).is_some_and(|t| t.terrain.is_land()))
+        .expect("land neighbor for Iron deposit");
+    let deposit_idx = state.map.index(deposit_hex).expect("deposit idx");
+    {
+        let tile = &mut state.map.tiles[deposit_idx];
+        tile.owner = Some(p0);
+        tile.city = Some(city_a);
+        tile.resource = Some(Resource::Iron);
+        tile.improved = false;
+        tile.terrain_improvement = None;
+        tile.pillaged = false;
+    }
+
+    let city_b = if add_second_city {
+        let pos_b = (0..state.map.tiles.len())
+            .map(|i| state.map.hex_at(i))
+            .find(|&h| {
+                h.distance(city_a_pos) >= 5
+                    && state.tile_move_cost_for(p0, h).is_some()
+                    && state.city_at(h).is_none()
+                    && state.units.values().all(|u| u.pos != h)
+                    && (0..6).any(|d| state.tile_move_cost_for(p0, h.neighbor(d)).is_some())
+            })
+            .expect("second city site");
+        let mut c2 = state.cities[&city_a].clone();
+        let id2 = state.alloc_city_id();
+        c2.id = id2;
+        c2.name = "City B".into();
+        c2.pos = pos_b;
+        c2.is_capital = false;
+        c2.original_capital = false;
+        c2.producing = None;
+        c2.production_queue.clear();
+        state.cities.insert(id2, c2);
+        let idx_b = state.map.index(pos_b).expect("pos_b idx");
+        state.map.tiles[idx_b].owner = Some(p0);
+        state.map.tiles[idx_b].city = Some(id2);
+        state.map.tiles[idx_b].resource = None;
+        Some(id2)
+    } else {
+        None
+    };
+
+    assert_eq!(resources::supplied(&state, p0, Resource::Iron), 2);
+    (state, p0, city_a, city_b)
+}
+
+fn block_city_military_spawn(
+    state: &mut legatum_core::state::GameState,
+    p0: PlayerId,
+    city_pos: legatum_core::hex::Hex,
+) {
+    let mut ring = vec![city_pos];
+    ring.extend((0..6).map(|d| city_pos.neighbor(d)));
+    for h in ring {
+        if state.tile_move_cost_for(p0, h).is_some() && !state.units.values().any(|u| u.pos == h) {
+            game::spawn_unit(state, p0, UnitKind::Spearman, h);
+        }
+    }
+}
+
+fn make_forge_only_buyable_building(
+    state: &mut legatum_core::state::GameState,
+    cid: legatum_core::types::CityId,
+) {
+    {
+        let c = state.cities.get_mut(&cid).expect("city");
+        c.population = 5;
+        c.buildings.insert(BuildingKind::Workshop);
+    }
+    for &b in &BuildingKind::ALL {
+        if b == BuildingKind::Forge
+            || matches!(
+                b,
+                BuildingKind::Walls
+                    | BuildingKind::UpgradeWalls
+                    | BuildingKind::Castle
+                    | BuildingKind::StarFort
+            )
+        {
+            continue;
+        }
+        let item = ProductionItem::Building { building: b };
+        if legatum_core::economy::can_produce(state, &state.cities[&cid], item) {
+            state
+                .cities
+                .get_mut(&cid)
+                .expect("city")
+                .buildings
+                .insert(b);
+        }
+    }
+}
+
+#[test]
+fn city_reserved_supply_reuse_and_exhaustion_match_core_validation() {
+    let (mut state, p0, city_a, _) = setup_iron_supply_state(1001, false);
+    let city_a_pos = state.cities[&city_a].pos;
+
+    // Consume 1 of the 2 Iron with an existing Phalangite -> 1 Iron remains before reservations.
+    let spawn_hex = (0..state.map.tiles.len())
+        .map(|i| state.map.hex_at(i))
+        .find(|&h| {
+            h.distance(city_a_pos) >= 3
+                && state.tile_move_cost_for(p0, h).is_some()
+                && !state.units.values().any(|u| u.pos == h)
+        })
+        .expect("far passable hex");
+    game::spawn_unit(&mut state, p0, UnitKind::Phalangite, spawn_hex);
+    assert_eq!(resources::spare(&state, p0, Resource::Iron, None), 1);
+
+    let pikeman = ProductionItem::Unit {
+        unit: UnitKind::Pikeman,
+    };
+    let phalangite = ProductionItem::Unit {
+        unit: UnitKind::Phalangite,
+    };
+    let composite = ProductionItem::Unit {
+        unit: UnitKind::CompositeArcher,
+    };
+    let forge = ProductionItem::Building {
+        building: BuildingKind::Forge,
+    };
+
+    // 1a. Single-city BuyItem reusing its own already-reserved Iron supply (spare(None) == 0,
+    // spare(Some(city_a)) == 1). Core allows this; decoder must emit BuyItem and pass validation.
+    state.cities.get_mut(&city_a).expect("city_a").producing = Some(pikeman);
+    assert_eq!(resources::spare(&state, p0, Resource::Iron, None), 0);
+    assert_eq!(
+        resources::spare(&state, p0, Resource::Iron, Some(city_a)),
+        1
+    );
+    let masks = compute_action_masks(&state, p0);
+    assert_eq!(
+        masks.cities[0][7], 1,
+        "buying actively-produced Pikeman reusing city's own reserved Iron must be legal"
+    );
+    let mut act = PlayerAction::default();
+    act.cities[0] = 7;
+    let orders = decode_orders(&state, p0, &act);
+    assert!(
+        orders.contains(&Order::BuyItem {
+            city: city_a,
+            item: pikeman,
+        }),
+        "decoder must emit BuyItem reusing city's own reserved Iron, got: {orders:?}"
+    );
+    let errs = rules::validate_orders(&state, p0, &orders);
+    assert!(errs.is_empty(), "core validation errors: {errs:?}");
+
+    // 1b. Single-city SetProduction switching from one Iron build (Phalangite) to another Iron
+    // build (Pikeman / CompositeArcher) with 0 unreserved Iron left.
+    state.cities.get_mut(&city_a).expect("city_a").producing = Some(phalangite);
+    for (choice, expected_item) in [(1, pikeman), (2, composite)] {
+        let mut switch_act = PlayerAction::default();
+        switch_act.cities[0] = choice;
+        let switch_orders = decode_orders(&state, p0, &switch_act);
+        assert!(
+            switch_orders.contains(&Order::SetProduction {
+                city: city_a,
+                item: expected_item,
+            }),
+            "choice {choice} must switch using city's own Iron reservation, got: {switch_orders:?}"
+        );
+        let switch_errs = rules::validate_orders(&state, p0, &switch_orders);
+        assert!(
+            switch_errs.is_empty(),
+            "choice {choice} validation errors: {switch_errs:?}"
+        );
+    }
+
+    // 1c. Single-city BuyItem reusing its own reserved Iron on an actively-produced Forge.
+    let mut bldg_state = state.clone();
+    make_forge_only_buyable_building(&mut bldg_state, city_a);
+    bldg_state
+        .cities
+        .get_mut(&city_a)
+        .expect("city_a")
+        .producing = Some(forge);
+    block_city_military_spawn(&mut bldg_state, p0, city_a_pos);
+    assert_eq!(resources::spare(&bldg_state, p0, Resource::Iron, None), 0);
+    let bldg_masks = compute_action_masks(&bldg_state, p0);
+    assert_eq!(
+        bldg_masks.cities[0][7], 1,
+        "buying actively-produced Forge reusing city's own reserved Iron must be legal"
+    );
+    let mut bldg_act = PlayerAction::default();
+    bldg_act.cities[0] = 7;
+    let bldg_orders = decode_orders(&bldg_state, p0, &bldg_act);
+    assert!(
+        bldg_orders.contains(&Order::BuyItem {
+            city: city_a,
+            item: forge,
+        }),
+        "decoder must emit BuyItem(Forge) reusing city's own Iron reservation, got: {bldg_orders:?}"
+    );
+    assert!(rules::validate_orders(&bldg_state, p0, &bldg_orders).is_empty());
+
+    // 1d. Exhausted Iron (0 spare, no city reservation): city_mask & decode_orders must NOT emit
+    // Iron-requiring SetProduction orders (Pikeman, CompositeArcher, Forge).
+    let spawn_hex_2 = (0..state.map.tiles.len())
+        .map(|i| state.map.hex_at(i))
+        .find(|&h| {
+            h != spawn_hex
+                && h.distance(city_a_pos) >= 3
+                && state.tile_move_cost_for(p0, h).is_some()
+                && !state.units.values().any(|u| u.pos == h)
+        })
+        .expect("second far passable hex");
+    game::spawn_unit(&mut state, p0, UnitKind::Phalangite, spawn_hex_2);
+    {
+        let c = state.cities.get_mut(&city_a).expect("city_a");
+        c.producing = None;
+        c.population = 5;
+        c.buildings.insert(BuildingKind::Workshop);
+    }
+    assert_eq!(resources::spare(&state, p0, Resource::Iron, None), 0);
+    assert_eq!(
+        resources::spare(&state, p0, Resource::Iron, Some(city_a)),
+        0
+    );
+    let exhausted_masks = compute_action_masks(&state, p0);
+    for choice in 0..CITY_ACTIONS {
+        if exhausted_masks.cities[0][choice] == 1 {
+            let mut a = PlayerAction::default();
+            a.cities[0] = choice as i32;
+            let ords = decode_orders(&state, p0, &a);
+            let errs = rules::validate_orders(&state, p0, &ords);
+            assert!(
+                errs.is_empty(),
+                "exhausted-Iron choice {choice} failed core validation: {errs:?} (orders={ords:?})"
+            );
+        }
+    }
+}
+
+#[test]
+fn two_city_strategic_supply_contention_and_release_match_core_validation() {
+    let (mut state, p0, city_a, city_b_opt) = setup_iron_supply_state(2002, true);
+    let city_b = city_b_opt.expect("city_b");
+    let city_a_pos = state.cities[&city_a].pos;
+    let city_b_pos = state.cities[&city_b].pos;
+
+    let pikeman = ProductionItem::Unit {
+        unit: UnitKind::Pikeman,
+    };
+    let scout = ProductionItem::Unit {
+        unit: UnitKind::Scout,
+    };
+    let forge = ProductionItem::Building {
+        building: BuildingKind::Forge,
+    };
+
+    // Spawn 1 existing Phalangite -> exactly 1 spare Iron left across both cities.
+    let far_hex = (0..state.map.tiles.len())
+        .map(|i| state.map.hex_at(i))
+        .find(|&h| {
+            h.distance(city_a_pos) >= 3
+                && h.distance(city_b_pos) >= 3
+                && state.tile_move_cost_for(p0, h).is_some()
+                && !state.units.values().any(|u| u.pos == h)
+        })
+        .expect("far hex for Phalangite");
+    let phal_id = game::spawn_unit(&mut state, p0, UnitKind::Phalangite, far_hex);
+    assert_eq!(resources::spare(&state, p0, Resource::Iron, None), 1);
+
+    // 2a. Two-city simultaneous BuyItem contention with 1 spare Iron.
+    {
+        let mut act = PlayerAction::default();
+        act.cities[0] = 7;
+        act.cities[1] = 7;
+        let orders = decode_orders(&state, p0, &act);
+        assert!(
+            orders.contains(&Order::BuyItem {
+                city: city_a,
+                item: pikeman,
+            }),
+            "city_a should buy Pikeman with the 1 spare Iron, got: {orders:?}"
+        );
+        assert!(
+            !orders.contains(&Order::BuyItem {
+                city: city_b,
+                item: pikeman,
+            }),
+            "city_b must not also buy Iron-requiring Pikeman once supply is spent: {orders:?}"
+        );
+        let errs = rules::validate_orders(&state, p0, &orders);
+        assert!(errs.is_empty(), "two-city buy validation errors: {errs:?}");
+    }
+
+    // 2b. Two-city simultaneous SetProduction contention with 1 spare Iron.
+    {
+        let mut act = PlayerAction::default();
+        act.cities[0] = 1;
+        act.cities[1] = 1;
+        let orders = decode_orders(&state, p0, &act);
+        assert!(
+            orders.contains(&Order::SetProduction {
+                city: city_a,
+                item: pikeman,
+            }),
+            "city_a should start Pikeman, got: {orders:?}"
+        );
+        assert!(
+            !orders.contains(&Order::SetProduction {
+                city: city_b,
+                item: pikeman,
+            }),
+            "city_b must fall back to non-Iron melee when 1 spare Iron is taken: {orders:?}"
+        );
+        let errs = rules::validate_orders(&state, p0, &orders);
+        assert!(
+            errs.is_empty(),
+            "two-city SetProduction validation errors: {errs:?}"
+        );
+    }
+
+    // 2c. Mixed SetProduction + BuyItem contention (both orders) with 1 spare Iron.
+    for (c0, c1) in [(1, 7), (7, 1)] {
+        let mut act = PlayerAction::default();
+        act.cities[0] = c0;
+        act.cities[1] = c1;
+        let orders = decode_orders(&state, p0, &act);
+        let errs = rules::validate_orders(&state, p0, &orders);
+        assert!(
+            errs.is_empty(),
+            "mixed ({c0}, {c1}) city orders failed validation: {errs:?} (orders={orders:?})"
+        );
+    }
+
+    // 2d. City A switches away from Pikeman to Scout, freeing its Iron reservation so City B
+    // can start or buy Pikeman in the same turn.
+    {
+        let mut rel_state = state.clone();
+        rel_state.cities.get_mut(&city_a).expect("city_a").producing = Some(pikeman);
+        rel_state.cities.get_mut(&city_b).expect("city_b").producing = None;
+        assert_eq!(resources::spare(&rel_state, p0, Resource::Iron, None), 0);
+
+        // City A -> Scout (4), City B -> BuyItem (7)
+        let mut buy_act = PlayerAction::default();
+        buy_act.cities[0] = 4;
+        buy_act.cities[1] = 7;
+        let buy_orders = decode_orders(&rel_state, p0, &buy_act);
+        assert!(buy_orders.contains(&Order::SetProduction {
+            city: city_a,
+            item: scout,
+        }));
+        assert!(
+            buy_orders.contains(&Order::BuyItem {
+                city: city_b,
+                item: pikeman,
+            }),
+            "city_b should buy Pikeman using Iron freed by city_a switching to Scout: {buy_orders:?}"
+        );
+        assert!(rules::validate_orders(&rel_state, p0, &buy_orders).is_empty());
+
+        // City A -> Scout (4), City B -> SetProduction melee (1)
+        let mut prod_act = PlayerAction::default();
+        prod_act.cities[0] = 4;
+        prod_act.cities[1] = 1;
+        let prod_orders = decode_orders(&rel_state, p0, &prod_act);
+        assert!(
+            prod_orders.contains(&Order::SetProduction {
+                city: city_b,
+                item: pikeman,
+            }),
+            "city_b should start Pikeman using Iron freed by city_a: {prod_orders:?}"
+        );
+        assert!(rules::validate_orders(&rel_state, p0, &prod_orders).is_empty());
+    }
+
+    // 2e. Two cities BOTH producing Pikeman (total supply = 2, spare(None) = 0):
+    // Core allows city_a to buy Pikeman (keeps city_a.producing == Pikeman while adding 1 in_use),
+    // which drops spare(Some(city_b)) to 0, so city_b must NOT also buy Pikeman.
+    {
+        let mut both_unit_state = state.clone();
+        both_unit_state.units.remove(&phal_id);
+        both_unit_state
+            .cities
+            .get_mut(&city_a)
+            .expect("city_a")
+            .producing = Some(pikeman);
+        both_unit_state
+            .cities
+            .get_mut(&city_b)
+            .expect("city_b")
+            .producing = Some(pikeman);
+        assert_eq!(
+            resources::spare(&both_unit_state, p0, Resource::Iron, None),
+            0
+        );
+
+        let mut act = PlayerAction::default();
+        act.cities[0] = 7;
+        act.cities[1] = 7;
+        let orders = decode_orders(&both_unit_state, p0, &act);
+        assert!(orders.contains(&Order::BuyItem {
+            city: city_a,
+            item: pikeman,
+        }));
+        assert!(
+            !orders.contains(&Order::BuyItem {
+                city: city_b,
+                item: pikeman,
+            }),
+            "city_b cannot also buy Pikeman because city_a's unit buy retains city_a's reservation: {orders:?}"
+        );
+        let errs = rules::validate_orders(&both_unit_state, p0, &orders);
+        assert!(
+            errs.is_empty(),
+            "two-city reserved unit buy validation errors: {errs:?}"
+        );
+    }
+
+    // 2f. Two cities BOTH producing Forge (total supply = 2, spare(None) = 0):
+    // Unlike unit purchases, buying an actively-produced building clears city_a.producing while
+    // installing the building (0 net spare change), so BOTH cities can legally buy Forge.
+    {
+        let mut both_bldg_state = state.clone();
+        both_bldg_state.units.remove(&phal_id);
+        for cid in [city_a, city_b] {
+            make_forge_only_buyable_building(&mut both_bldg_state, cid);
+            both_bldg_state
+                .cities
+                .get_mut(&cid)
+                .expect("city")
+                .producing = Some(forge);
+        }
+        block_city_military_spawn(&mut both_bldg_state, p0, city_a_pos);
+        block_city_military_spawn(&mut both_bldg_state, p0, city_b_pos);
+        assert_eq!(
+            resources::spare(&both_bldg_state, p0, Resource::Iron, None),
+            0
+        );
+
+        let mut act = PlayerAction::default();
+        act.cities[0] = 7;
+        act.cities[1] = 7;
+        let orders = decode_orders(&both_bldg_state, p0, &act);
+        assert!(
+            orders.contains(&Order::BuyItem {
+                city: city_a,
+                item: forge,
+            }),
+            "city_a should buy Forge: {orders:?}"
+        );
+        assert!(
+            orders.contains(&Order::BuyItem {
+                city: city_b,
+                item: forge,
+            }),
+            "city_b should also buy Forge: {orders:?}"
+        );
+        let errs = rules::validate_orders(&both_bldg_state, p0, &orders);
+        assert!(
+            errs.is_empty(),
+            "two-city reserved building buy validation errors: {errs:?}"
+        );
+    }
 }
