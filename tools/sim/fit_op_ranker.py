@@ -9,22 +9,27 @@ Capabilities:
    connected components over `(game_id, map_seed)` (never splitting seats from the same game
    or two saves of the same map seed across train/val or bootstrap clusters).
 2. Validates dataset integrity: rejects windows without exact 1 `continue` row, rejects
-   incomplete rows (`finished_rate < 1.0`) by default, and excludes refused operations
-   (`op_took < 1.0`) from tested opportunities.
+   missing/incomplete rate rows (`finished_rate < 1.0` or missing `finished_rate`/`op_took`)
+   by default, preserves missingness (`None`) under `--allow-incomplete`, and excludes
+   refused operations (`op_took < 1.0`) from tested opportunities.
 3. Computes the unbiased G2 Opportunity Ceiling metric:
    - Requires >= 2 confirmation salts (>= 4 total salts) for split-salt estimation.
    - Subtracts the mirrored confirmation rate (`conf_delta_win <= -threshold`) from the
      positive confirmation rate (`conf_delta_win >= +threshold`) so pure noise centers at 0%.
+   - Tracks and reports per-slice exclusions (`excluded_windows`, `missing_split_windows`,
+     `incomplete_windows`, `missing_op_took_windows`, `refused_only_windows`).
    - Uses a one-sided `g2_go_met` verdict (`True` / `None` "not confirmed") per slice
-     (`all`, `strike`, `defend`): `True` when 95% cluster CI lower bound >= 30%, else `None`
-     (since `pos - neg` is conservative under finite-salt selection, never emits an
-     uncalibrated automatic `False`).
+     (`all`, `strike`, `defend`): `True` only when non-exploratory, zero tested windows in
+     the slice are missing required discovery/confirmation splits, and 95% cluster CI lower
+     bound >= 30%; else `None` (never emits an uncalibrated automatic `False`).
 4. Fits a compact, readable additive integer ranker (`i32` fixed-point weights matching
    `Candidate.terms` / `value_fn.rs`, `1000 = 1.0`) via L2-regularized pairwise logistic
    ranking loss weighted by `DeltaW(state, op_a) - DeltaW(state, op_b)`.
 5. Evaluates strictly out-of-fold using exact `i64` sum-then-divide integer scoring
-   matching `crates/ai/src/search/value_fn.rs`, and reports `neural_challenger_warranted`
-   only when >= 2 confirmation salts are available (never falling back to biased oracle regret).
+   matching `crates/ai/src/search/value_fn.rs`, and confirms `neural_challenger_warranted`
+   only when non-exploratory, zero tested windows are missing splits, >= 2 confirmation
+   salts are available, and paired cluster CI bounds are available with `ci_low >= +3 pp`
+   (keeping point estimates descriptive while withholding confirmation otherwise).
 """
 
 from __future__ import annotations
@@ -72,6 +77,7 @@ G2_DELTA_THRESHOLD = 0.10
 G2_GO_WINDOW_FRACTION = 0.30
 MIN_G2_CONF_SALTS = 2
 MIN_G2_TOTAL_SALTS = MIN_G2_CONF_SALTS * 2
+MIN_CI_CLUSTERS = 2
 NEURAL_REGRET_THRESHOLD = 0.03
 
 
@@ -95,8 +101,8 @@ class CandidateRow:
     conf_delta_win: float | None
     t20_captured: float
     t20_retained: float
-    finished_rate: float = 1.0
-    op_took: float = 1.0
+    finished_rate: float | None = 1.0
+    op_took: float | None = 1.0
 
     @property
     def conf_salts(self) -> int:
@@ -113,11 +119,28 @@ class CandidateRow:
         )
 
     @property
+    def is_complete(self) -> bool:
+        return (
+            self.finished_rate is not None
+            and math.isfinite(self.finished_rate)
+            and self.finished_rate >= 1.0 - 1e-9
+        )
+
+    @property
     def is_tested_alternative(self) -> bool:
         return (
             self.op_kind != "continue"
+            and self.op_took is not None
             and math.isfinite(self.op_took)
             and self.op_took >= 1.0 - 1e-9
+        )
+
+    @property
+    def is_exploratory_alternative(self) -> bool:
+        """Non-continue alternative that was not explicitly refused (includes missing op_took)."""
+        return self.op_kind != "continue" and (
+            self.op_took is None
+            or (math.isfinite(self.op_took) and self.op_took >= 1.0 - 1e-9)
         )
 
 
@@ -148,13 +171,23 @@ class OpportunityWindow:
 
     @property
     def alternatives(self) -> list[CandidateRow]:
-        """Tested non-continue alternatives (refused operations with op_took < 1.0 excluded)."""
+        """Verified tested non-continue alternatives (missing or refused op_took excluded)."""
         return [c for c in self.candidates if c.is_tested_alternative]
 
     @property
     def tested_candidates(self) -> list[CandidateRow]:
-        """The unique continue baseline plus all tested alternatives."""
+        """The unique continue baseline plus all verified tested alternatives."""
         return [self.continue_row, *self.alternatives]
+
+    def alternatives_for(self, *, allow_incomplete: bool = False) -> list[CandidateRow]:
+        """Non-continue alternatives for strict or exploratory analysis."""
+        if not allow_incomplete:
+            return self.alternatives
+        return [c for c in self.candidates if c.is_exploratory_alternative]
+
+    def candidates_for(self, *, allow_incomplete: bool = False) -> list[CandidateRow]:
+        """The unique continue baseline plus alternatives selected for the analysis mode."""
+        return [self.continue_row, *self.alternatives_for(allow_incomplete=allow_incomplete)]
 
     @property
     def has_split_salt_confirmation(self) -> bool:
@@ -194,11 +227,13 @@ def _parse_unit_rate(
     label: str,
     *,
     allow_missing: bool,
-    default_if_missing: float,
-) -> float:
-    if raw is None or (isinstance(raw, str) and not raw.strip()):
+) -> float | None:
+    if raw is None or (
+        isinstance(raw, str)
+        and (not raw.strip() or raw.strip().lower() in ("none", "null"))
+    ):
         if allow_missing:
-            return default_if_missing
+            return None
         raise ValueError(
             f"Missing required rate column {label!r} (pass --allow-incomplete for legacy exploratory data)"
         )
@@ -225,14 +260,11 @@ def _row_from_mapping(
         mapping.get("finished_rate"),
         "finished_rate",
         allow_missing=allow_incomplete,
-        default_if_missing=1.0,
     )
-    default_took = 0.0 if op_kind == "continue" else 1.0
     op_took = _parse_unit_rate(
         mapping.get("op_took"),
         "op_took",
         allow_missing=allow_incomplete,
-        default_if_missing=default_took,
     )
     return CandidateRow(
         game_id=str(mapping["game_id"]),
@@ -261,8 +293,10 @@ def _row_from_mapping(
 def validate_windows(
     windows: Sequence[OpportunityWindow], *, allow_incomplete: bool = False
 ) -> None:
-    """Validate every window has exact 1 continue row and (unless allowed) finished_rate == 1.0."""
+    """Validate every window has exact 1 continue row and (unless allowed) complete valid rates."""
     incomplete_count = 0
+    missing_finished_count = 0
+    missing_op_took_count = 0
     min_finished = 1.0
     for w in windows:
         n_cont = sum(1 for c in w.candidates if c.op_kind == "continue")
@@ -271,18 +305,74 @@ def validate_windows(
                 f"Window {w.window_key} must have exactly 1 'continue' row (found {n_cont})"
             )
         for c in w.candidates:
-            if not math.isfinite(c.finished_rate) or c.finished_rate < -1e-9 or c.finished_rate > 1.0 + 1e-9:
-                raise ValueError(f"Window {w.window_key} has invalid finished_rate={c.finished_rate!r}")
-            if not math.isfinite(c.op_took) or c.op_took < -1e-9 or c.op_took > 1.0 + 1e-9:
-                raise ValueError(f"Window {w.window_key} has invalid op_took={c.op_took!r}")
-            if c.finished_rate < 1.0 - 1e-9:
-                incomplete_count += 1
-                min_finished = min(min_finished, c.finished_rate)
-    if not allow_incomplete and incomplete_count > 0:
-        raise ValueError(
-            f"Rejected {incomplete_count} incomplete row(s) with finished_rate < 1.0 "
-            f"(min={min_finished:.4f}); re-run with a higher --turn-cap or pass --allow-incomplete"
-        )
+            if c.finished_rate is None:
+                missing_finished_count += 1
+            else:
+                if (
+                    not math.isfinite(c.finished_rate)
+                    or c.finished_rate < -1e-9
+                    or c.finished_rate > 1.0 + 1e-9
+                ):
+                    raise ValueError(
+                        f"Window {w.window_key} has invalid finished_rate={c.finished_rate!r}"
+                    )
+                if c.finished_rate < 1.0 - 1e-9:
+                    incomplete_count += 1
+                    min_finished = min(min_finished, c.finished_rate)
+            if c.op_took is None:
+                missing_op_took_count += 1
+            else:
+                if (
+                    not math.isfinite(c.op_took)
+                    or c.op_took < -1e-9
+                    or c.op_took > 1.0 + 1e-9
+                ):
+                    raise ValueError(
+                        f"Window {w.window_key} has invalid op_took={c.op_took!r}"
+                    )
+    if not allow_incomplete:
+        if missing_finished_count > 0:
+            raise ValueError(
+                f"Rejected {missing_finished_count} row(s) with missing finished_rate "
+                f"(pass --allow-incomplete for legacy exploratory data)"
+            )
+        if missing_op_took_count > 0:
+            raise ValueError(
+                f"Rejected {missing_op_took_count} row(s) with missing op_took "
+                f"(pass --allow-incomplete for legacy exploratory data)"
+            )
+        if incomplete_count > 0:
+            raise ValueError(
+                f"Rejected {incomplete_count} incomplete row(s) with finished_rate < 1.0 "
+                f"(min={min_finished:.4f}); re-run with a higher --turn-cap or pass --allow-incomplete"
+            )
+
+
+def _dataset_rate_completeness(
+    windows: Sequence[OpportunityWindow], *, allow_incomplete: bool
+) -> dict[str, int | bool]:
+    incomplete_windows = 0
+    missing_finished_windows = 0
+    missing_op_took_windows = 0
+    for w in windows:
+        if any(c.finished_rate is None for c in w.candidates):
+            missing_finished_windows += 1
+        if any(not c.is_complete for c in w.candidates):
+            incomplete_windows += 1
+        if any(c.op_took is None for c in w.candidates):
+            missing_op_took_windows += 1
+    exploratory = bool(
+        allow_incomplete
+        or incomplete_windows > 0
+        or missing_finished_windows > 0
+        or missing_op_took_windows > 0
+    )
+    return {
+        "exploratory": exploratory,
+        "incomplete_windows": incomplete_windows,
+        "missing_finished_windows": missing_finished_windows,
+        "missing_op_took_windows": missing_op_took_windows,
+    }
 
 
 def build_cluster_map(
@@ -478,7 +568,7 @@ def cluster_ci_95(
     g_count = len(cluster_ids)
     estimate = sum(val for _, val in observations) / n_win
 
-    if g_count < 2:
+    if g_count < MIN_CI_CLUSTERS:
         return ClusterCI(estimate, None, None, None, n_win, g_count)
 
     # Analytical cluster-robust SE for ratio estimator sum(y) / sum(n_g).
@@ -519,11 +609,15 @@ def cluster_ci_95(
 
 
 def _filter_alternatives(
-    window: OpportunityWindow, op_kind_filter: str | None
+    window: OpportunityWindow,
+    op_kind_filter: str | None,
+    *,
+    allow_incomplete: bool = False,
 ) -> list[CandidateRow]:
+    alts = window.alternatives_for(allow_incomplete=allow_incomplete)
     if op_kind_filter is None:
-        return window.alternatives
-    return [c for c in window.alternatives if c.op_kind == op_kind_filter]
+        return alts
+    return [c for c in alts if c.op_kind == op_kind_filter]
 
 
 def compute_g2_opportunity_ceiling(
@@ -543,7 +637,9 @@ def compute_g2_opportunity_ceiling(
         3. Mirrored hit = 1 iff `best.disc_delta_win >= threshold` AND `best.conf_delta_win <= -threshold`.
         4. Unbiased G2 hit = `pos_hit - neg_hit` (centers at exactly 0% under pure noise).
         5. Unbiased confirmed lift = `best.conf_delta_win` if `best.disc_delta_win > 0` else `0.0`.
-        6. `g2_go_met` requires valid CI (`ci_low is not None`) AND `ci_low >= G2_GO_WINDOW_FRACTION`.
+        6. `g2_go_met` requires non-exploratory complete rates, zero tested windows missing
+           required discovery/confirmation splits, valid cluster CI (`ci_low is not None` and
+           `n_games >= MIN_CI_CLUSTERS`), AND `ci_low >= G2_GO_WINDOW_FRACTION`.
     - Naive in-sample oracle (for comparison only — subject to winner's-curse selection bias):
         1. Naive hit = 1 iff `max_{op} delta_win >= threshold`.
         2. Naive oracle lift = `max(0.0, max_{op} delta_win)`.
@@ -559,10 +655,32 @@ def compute_g2_opportunity_ceiling(
     naive_lifts: list[tuple[str, float]] = []
     min_conf_salts: int | None = None
 
+    tested_windows = 0
+    missing_split_windows = 0
+    incomplete_windows = 0
+    missing_op_took_windows = 0
+    refused_only_windows = 0
+
     for w in windows:
-        alts = _filter_alternatives(w, op_kind_filter)
-        if not alts:
+        raw_slice_alts = [
+            c
+            for c in w.candidates
+            if c.op_kind != "continue"
+            and (op_kind_filter is None or c.op_kind == op_kind_filter)
+        ]
+        if not raw_slice_alts:
             continue
+        alts = _filter_alternatives(w, op_kind_filter, allow_incomplete=allow_incomplete)
+        if not alts:
+            refused_only_windows += 1
+            continue
+
+        tested_windows += 1
+        if (not w.continue_row.is_complete) or any(not c.is_complete for c in alts):
+            incomplete_windows += 1
+        if (w.continue_row.op_took is None) or any(c.op_took is None for c in alts):
+            missing_op_took_windows += 1
+
         cid = cluster_map[w.game_group]
 
         best_overall = max(
@@ -609,6 +727,8 @@ def compute_g2_opportunity_ceiling(
             raw_hits.append((cid, pos_hit))
             mirrored_hits.append((cid, neg_hit))
             confirmed_lifts.append((cid, lift))
+        else:
+            missing_split_windows += 1
 
     conf_hit_ci = cluster_ci_95(unbiased_hits, n_boot=n_boot)
     raw_hit_ci = cluster_ci_95(raw_hits, n_boot=n_boot)
@@ -617,16 +737,51 @@ def compute_g2_opportunity_ceiling(
     naive_hit_ci = cluster_ci_95(naive_hits, n_boot=n_boot)
     naive_lift_ci = cluster_ci_95(naive_lifts, n_boot=n_boot)
 
+    exploratory = bool(
+        allow_incomplete or incomplete_windows > 0 or missing_op_took_windows > 0
+    )
+    withheld_reasons: list[str] = []
+    if allow_incomplete:
+        withheld_reasons.append("exploratory_allow_incomplete")
+    if incomplete_windows > 0:
+        withheld_reasons.append(f"incomplete_windows({incomplete_windows})")
+    if missing_op_took_windows > 0:
+        withheld_reasons.append(f"missing_op_took_windows({missing_op_took_windows})")
+    if missing_split_windows > 0:
+        withheld_reasons.append(f"missing_split_windows({missing_split_windows})")
+    if not unbiased_hits:
+        withheld_reasons.append("no_split_salt_confirmation")
+    elif (
+        conf_hit_ci.n_games < MIN_CI_CLUSTERS
+        or conf_hit_ci.ci_low is None
+        or conf_hit_ci.ci_high is None
+    ):
+        withheld_reasons.append(f"unavailable_ci(n_clusters={conf_hit_ci.n_games})")
+
     g2_go_met: bool | None = None
-    if unbiased_hits and conf_hit_ci.ci_low is not None:
-        if conf_hit_ci.ci_low >= G2_GO_WINDOW_FRACTION:
-            g2_go_met = True
+    if (
+        not withheld_reasons
+        and unbiased_hits
+        and conf_hit_ci.ci_low is not None
+        and conf_hit_ci.ci_low >= G2_GO_WINDOW_FRACTION
+    ):
+        g2_go_met = True
 
     return {
         "op_kind_filter": op_kind_filter or "all",
         "threshold": threshold,
         "has_split_salt_confirmation": bool(unbiased_hits),
         "min_conf_salts": min_conf_salts,
+        "total_windows": len(windows),
+        "tested_windows": tested_windows,
+        "eligible_windows": len(unbiased_hits),
+        "excluded_windows": missing_split_windows,
+        "missing_split_windows": missing_split_windows,
+        "incomplete_windows": incomplete_windows,
+        "missing_op_took_windows": missing_op_took_windows,
+        "refused_only_windows": refused_only_windows,
+        "exploratory": exploratory,
+        "confirmation_withheld_reasons": withheld_reasons,
         "confirmed_hit_rate": conf_hit_ci,
         "raw_confirmed_hit_rate": raw_hit_ci,
         "mirrored_hit_rate": mirrored_hit_ci,
@@ -669,12 +824,15 @@ def solve_linear(a: list[list[float]], b: list[float]) -> list[float]:
 
 
 def extract_pairwise_examples(
-    windows: Sequence[OpportunityWindow], min_gap: float = 1e-6
+    windows: Sequence[OpportunityWindow],
+    min_gap: float = 1e-6,
+    *,
+    allow_incomplete: bool = False,
 ) -> list[tuple[list[float], float]]:
     """Build weighted within-window pairwise comparisons (x_better - x_worse, gap) over tested ops."""
     pairs: list[tuple[list[float], float]] = []
     for w in windows:
-        cands = w.tested_candidates
+        cands = w.candidates_for(allow_incomplete=allow_incomplete)
         n = len(cands)
         for i in range(n):
             for j in range(i + 1, n):
@@ -698,6 +856,8 @@ def fit_pairwise_ranker(
     n_features: int,
     l2: float = 10.0,
     max_iter: int = 35,
+    *,
+    allow_incomplete: bool = False,
 ) -> list[float]:
     """Fit L2-regularized pairwise logistic ranker via damped Newton-Raphson (IRLS).
 
@@ -705,7 +865,7 @@ def fit_pairwise_ranker(
         sum_{(a > b)} (DeltaW_a - DeltaW_b) * log(1 + exp(-w . (x_a - x_b))) + 0.5 * l2 * ||w||^2
     """
     w = [0.0] * n_features
-    pairs = extract_pairwise_examples(windows)
+    pairs = extract_pairwise_examples(windows, allow_incomplete=allow_incomplete)
     if not pairs:
         return w
 
@@ -788,12 +948,15 @@ def score_candidate_i32(features: Sequence[int], weights_i32: Sequence[int]) -> 
 
 
 def select_candidate_i32(
-    window: OpportunityWindow, weights_i32: Sequence[int]
+    window: OpportunityWindow,
+    weights_i32: Sequence[int],
+    *,
+    allow_incomplete: bool = False,
 ) -> CandidateRow:
     """Select the highest-scoring tested candidate in a window (ties prefer incumbent `continue`)."""
     best = window.continue_row
     best_score = score_candidate_i32(best.features, weights_i32)
-    for c in window.alternatives:
+    for c in window.alternatives_for(allow_incomplete=allow_incomplete):
         s = score_candidate_i32(c.features, weights_i32)
         if s > best_score:
             best = c
@@ -805,6 +968,8 @@ def _evaluate_window_predictions(
     window_weights: Sequence[tuple[OpportunityWindow, Sequence[int]]],
     cluster_map: dict[tuple[str, int], str],
     n_boot: int = 2000,
+    *,
+    allow_incomplete: bool = False,
 ) -> dict[str, object]:
     """Shared evaluation loop for both in-sample and out-of-fold quantized i32 predictions."""
     correct_pairs = 0.0
@@ -820,7 +985,7 @@ def _evaluate_window_predictions(
 
     for w, weights_i32 in window_weights:
         cid = cluster_map[w.game_group]
-        cands = w.tested_candidates
+        cands = w.candidates_for(allow_incomplete=allow_incomplete)
         scores = [score_candidate_i32(c.features, weights_i32) for c in cands]
 
         for i in range(len(cands)):
@@ -839,7 +1004,7 @@ def _evaluate_window_predictions(
                     correct_pairs += 0.5
                     weighted_correct += 0.5 * w_pair
 
-        chosen = select_candidate_i32(w, weights_i32)
+        chosen = select_candidate_i32(w, weights_i32, allow_incomplete=allow_incomplete)
         oracle_best = max(c.delta_win for c in cands)
         lift_obs.append((cid, chosen.delta_win))
         oracle_regret_obs.append((cid, oracle_best - chosen.delta_win))
@@ -853,7 +1018,7 @@ def _evaluate_window_predictions(
         )
 
         # Paired confirmed regret on the exact same eligible split-salt windows & confirmation salts.
-        alts = w.alternatives
+        alts = w.alternatives_for(allow_incomplete=allow_incomplete)
         if alts and all(c.has_min_g2_confirmation for c in alts):
             best_disc = max(
                 alts,
@@ -901,7 +1066,10 @@ def evaluate_ranker_on_windows(
     validate_windows(windows, allow_incomplete=allow_incomplete)
     cluster_map = build_cluster_map(windows)
     metrics = _evaluate_window_predictions(
-        [(w, weights_i32) for w in windows], cluster_map, n_boot=n_boot
+        [(w, weights_i32) for w in windows],
+        cluster_map,
+        n_boot=n_boot,
+        allow_incomplete=allow_incomplete,
     )
     return {
         "pairwise_accuracy": metrics["pairwise_accuracy"],
@@ -929,12 +1097,22 @@ def cross_validate_ranker(
     cluster_map = build_cluster_map(windows)
     oof_predictions: list[tuple[OpportunityWindow, list[int]]] = []
     for train_w, val_w in folds:
-        w_float = fit_pairwise_ranker(train_w, n_features=n_features, l2=l2)
+        w_float = fit_pairwise_ranker(
+            train_w,
+            n_features=n_features,
+            l2=l2,
+            allow_incomplete=allow_incomplete,
+        )
         w_i32 = quantize_weights(w_float)
         for w in val_w:
             oof_predictions.append((w, w_i32))
 
-    metrics = _evaluate_window_predictions(oof_predictions, cluster_map, n_boot=n_boot)
+    metrics = _evaluate_window_predictions(
+        oof_predictions,
+        cluster_map,
+        n_boot=n_boot,
+        allow_incomplete=allow_incomplete,
+    )
     return {
         "n_folds": len(folds),
         "group_by": "connected_game_seed",
@@ -1009,6 +1187,7 @@ def analyze_dataset(
 ) -> dict[str, object]:
     """Run full unbiased G2 Opportunity Ceiling + leak-free G3 Additive Ranker analysis."""
     validate_windows(windows, allow_incomplete=allow_incomplete)
+    rate_status = _dataset_rate_completeness(windows, allow_incomplete=allow_incomplete)
     cluster_map = build_cluster_map(windows)
     n_clusters = len(set(cluster_map.values()))
 
@@ -1041,12 +1220,16 @@ def analyze_dataset(
         allow_incomplete=allow_incomplete,
     )
 
-    # Gate overall G2 GO on the CI lower bound for ALL, STRIKE, and DEFEND separately.
-    g2_go_met = _combine_g2_go_flags(
-        (
-            g2_all["g2_go_met"],  # type: ignore[arg-type]
-            g2_strike["g2_go_met"],  # type: ignore[arg-type]
-            g2_defend["g2_go_met"],  # type: ignore[arg-type]
+    # Gate overall G2 GO on non-exploratory complete data + CI lower bound for ALL, STRIKE, and DEFEND.
+    g2_go_met = (
+        None
+        if rate_status["exploratory"]
+        else _combine_g2_go_flags(
+            (
+                g2_all["g2_go_met"],  # type: ignore[arg-type]
+                g2_strike["g2_go_met"],  # type: ignore[arg-type]
+                g2_defend["g2_go_met"],  # type: ignore[arg-type]
+            )
         )
     )
 
@@ -1059,7 +1242,12 @@ def analyze_dataset(
         allow_incomplete=allow_incomplete,
     )
 
-    full_w_float = fit_pairwise_ranker(windows, n_features=len(feature_names), l2=l2)
+    full_w_float = fit_pairwise_ranker(
+        windows,
+        n_features=len(feature_names),
+        l2=l2,
+        allow_incomplete=allow_incomplete,
+    )
     full_w_i32 = quantize_weights(full_w_float)
     full_eval = evaluate_ranker_on_windows(
         windows, full_w_i32, n_boot=n_boot, allow_incomplete=allow_incomplete
@@ -1067,17 +1255,51 @@ def analyze_dataset(
 
     paired_regret_ci: ClusterCI = cv["held_out_paired_confirmed_regret"]  # type: ignore[assignment]
 
+    neural_withheld_reasons: list[str] = []
+    if allow_incomplete:
+        neural_withheld_reasons.append("exploratory_allow_incomplete")
+    if rate_status["incomplete_windows"]:
+        neural_withheld_reasons.append(
+            f"incomplete_windows({rate_status['incomplete_windows']})"
+        )
+    if rate_status["missing_op_took_windows"]:
+        neural_withheld_reasons.append(
+            f"missing_op_took_windows({rate_status['missing_op_took_windows']})"
+        )
+    if g2_all["missing_split_windows"]:
+        neural_withheld_reasons.append(
+            f"missing_split_windows({g2_all['missing_split_windows']})"
+        )
+    if not g2_all["has_split_salt_confirmation"] or paired_regret_ci.n_windows == 0:
+        neural_withheld_reasons.append("no_split_salt_confirmation")
+    elif (
+        paired_regret_ci.n_games < MIN_CI_CLUSTERS
+        or paired_regret_ci.ci_low is None
+        or paired_regret_ci.ci_high is None
+    ):
+        neural_withheld_reasons.append(
+            f"unavailable_paired_ci(n_clusters={paired_regret_ci.n_games})"
+        )
+
     confirmed_regret: float | None = None
     neural_warranted: bool | None = None
     if g2_all["has_split_salt_confirmation"] and paired_regret_ci.n_windows > 0:
         confirmed_regret = max(0.0, paired_regret_ci.estimate)
-        if confirmed_regret >= NEURAL_REGRET_THRESHOLD:
+        if (
+            not neural_withheld_reasons
+            and paired_regret_ci.ci_low is not None
+            and paired_regret_ci.ci_low >= NEURAL_REGRET_THRESHOLD
+        ):
             neural_warranted = True
 
     return {
         "n_windows": len(windows),
         "n_games": n_clusters,
         "n_clusters": n_clusters,
+        "exploratory": rate_status["exploratory"],
+        "incomplete_windows": rate_status["incomplete_windows"],
+        "missing_finished_windows": rate_status["missing_finished_windows"],
+        "missing_op_took_windows": rate_status["missing_op_took_windows"],
         "feature_names": list(feature_names),
         "g2_go_met": g2_go_met,
         "g2": {
@@ -1094,12 +1316,17 @@ def analyze_dataset(
         },
         "remaining_confirmed_regret": confirmed_regret,
         "neural_challenger_warranted": neural_warranted,
+        "neural_confirmation_withheld_reasons": neural_withheld_reasons,
     }
 
 
-def _fmt_verdict(flag: bool | None) -> str:
+def _fmt_verdict(
+    flag: bool | None, withheld_reasons: Sequence[str] | None = None
+) -> str:
     if flag is True:
         return "CONFIRMED GO (True)"
+    if withheld_reasons:
+        return f"NOT CONFIRMED (None; withheld: {', '.join(withheld_reasons)})"
     return "NOT CONFIRMED (None; inspect rates & CIs)"
 
 
@@ -1174,6 +1401,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         f"Loaded {report['n_windows']} opportunity windows across "
         f"{report['n_clusters']} connected (game_id, map_seed) clusters"
     )
+    if report["exploratory"]:
+        print(
+            "NOTE: Exploratory mode (--allow-incomplete or incomplete/missing rates: "
+            f"incomplete_windows={report['incomplete_windows']}, "
+            f"missing_finished_windows={report['missing_finished_windows']}, "
+            f"missing_op_took_windows={report['missing_op_took_windows']}) "
+            "— confirmed verdicts withheld."
+        )
 
     print(
         "\n=== G2 Opportunity Ceiling (Unbiased pos-neg, Threshold >= +{:.0f} pp, >= {} conf salts) ===".format(
@@ -1188,24 +1423,41 @@ def main(argv: Sequence[str] | None = None) -> int:
         ("Expand (Economy)", "expand"),
     ):
         g2 = g2_map[key]
+        print(
+            f"  {label:<17} Split Coverage        : "
+            f"{g2['eligible_windows']}/{g2['tested_windows']} tested windows "
+            f"(excluded={g2['excluded_windows']}, missing_split={g2['missing_split_windows']}, "
+            f"incomplete={g2['incomplete_windows']}, missing_op_took={g2['missing_op_took_windows']}, "
+            f"refused_only={g2['refused_only_windows']})"
+        )
         if g2["has_split_salt_confirmation"]:
             print(
-                f"  {label:<17} Unbiased G2 Hit Rate  : {_fmt_ci_pct(g2['confirmed_hit_rate'], signed=True)}"  # type: ignore[arg-type]
+                f"  {'':<17} Unbiased G2 Hit Rate  : {_fmt_ci_pct(g2['confirmed_hit_rate'], signed=True)}"  # type: ignore[arg-type]
             )
             print(
                 f"  {'':<17} Confirmed Mean Lift   : {_fmt_ci_pct(g2['confirmed_lift'], signed=True)}"  # type: ignore[arg-type]
             )
             print(
-                f"  {'':<17} G2 Gate (CI_lo>=30%)  : {_fmt_verdict(g2['g2_go_met'])}"  # type: ignore[arg-type]
+                f"  {'':<17} G2 Gate (CI_lo>=30%)  : {_fmt_verdict(g2['g2_go_met'], g2['confirmation_withheld_reasons'])}"  # type: ignore[arg-type]
             )
         print(
-            f"  {label:<17} Naive Oracle Hit Rate : {_fmt_ci_pct(g2['naive_hit_rate'])}"  # type: ignore[arg-type]
+            f"  {'':<17} Naive Oracle Hit Rate : {_fmt_ci_pct(g2['naive_hit_rate'])}"  # type: ignore[arg-type]
         )
         print(
             f"  {'':<17} Naive Oracle Lift     : {_fmt_ci_pct(g2['naive_lift'], signed=True)}"  # type: ignore[arg-type]
         )
+    overall_reasons = (
+        ["exploratory"]
+        if report["exploratory"]
+        else [
+            f"{k}:{','.join(g2_map[k]['confirmation_withheld_reasons'])}"  # type: ignore[arg-type]
+            for k in ("all", "strike", "defend")
+            if g2_map[k]["confirmation_withheld_reasons"]
+        ]
+    )
     print(
-        f"  Overall G2 GO (all & strike & defend CI_lo >= 30%): {_fmt_verdict(report['g2_go_met'])}"  # type: ignore[arg-type]
+        f"  Overall G2 GO (all & strike & defend CI_lo >= 30%): "
+        f"{_fmt_verdict(report['g2_go_met'], overall_reasons)}"  # type: ignore[arg-type]
     )
 
     cv: dict[str, object] = report["cv"]  # type: ignore[assignment]
@@ -1225,16 +1477,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(
         f"  Remaining Oracle Regret     : {_fmt_ci_pct(cv['held_out_oracle_regret'])}"  # type: ignore[arg-type]
     )
+    paired_regret_ci: ClusterCI = cv["held_out_paired_confirmed_regret"]  # type: ignore[assignment]
     if report["remaining_confirmed_regret"] is not None:
         print(
-            f"  Remaining Confirmed Regret  : {report['remaining_confirmed_regret'] * 100.0:.2f} pp"
+            f"  Remaining Confirmed Regret  : {report['remaining_confirmed_regret'] * 100.0:.2f} pp "
+            f"(paired: {_fmt_ci_pct(paired_regret_ci, signed=True)})"
         )
     neural = report["neural_challenger_warranted"]
-    neural_str = (
-        "CONFIRMED (>= +3 pp confirmed regret headroom)"
-        if neural is True
-        else "NOT CONFIRMED (None; inspect confirmed regret & CIs)"
-    )
+    neural_reasons: list[str] = report["neural_confirmation_withheld_reasons"]  # type: ignore[assignment]
+    if neural is True:
+        neural_str = "CONFIRMED (95% cluster CI_lo >= +3.0 pp confirmed regret headroom)"
+    elif neural_reasons:
+        neural_str = f"NOT CONFIRMED (None; withheld: {', '.join(neural_reasons)})"
+    else:
+        neural_str = "NOT CONFIRMED (None; inspect confirmed regret & CIs)"
     print(f"  Neural Challenger Warranted : {neural_str}")
 
     full_fit: dict[str, object] = report["full_fit"]  # type: ignore[assignment]

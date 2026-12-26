@@ -102,7 +102,7 @@ struct Cli {
     #[arg(long, default_value = "20,40,60,80,100")]
     turns: String,
 
-    /// Alive seats to sample: "all", "human" (tape human seat), or comma-separated seat indices ("0,1").
+    /// Alive seats to sample: "all", "human" (pre-normalization human tape seats; rejected on self-play or AI-only tapes), or comma-separated seat indices ("0,1").
     #[arg(long, default_value = "all")]
     seats: String,
 
@@ -414,12 +414,21 @@ fn parse_seat_filter(spec: &str) -> Result<SeatFilter, String> {
     Ok(SeatFilter::List(ids))
 }
 
-fn seat_selected(filter: &SeatFilter, pid: PlayerId, human_seat: Option<PlayerId>) -> bool {
+fn seat_selected(filter: &SeatFilter, pid: PlayerId, human_seats: &[PlayerId]) -> bool {
     match filter {
         SeatFilter::All => true,
-        SeatFilter::Human => human_seat.is_none_or(|h| h == pid),
+        SeatFilter::Human => human_seats.contains(&pid),
         SeatFilter::List(ids) => ids.contains(&pid.0),
     }
+}
+
+fn human_seat_ids(state: &GameState) -> Vec<PlayerId> {
+    state
+        .players
+        .iter()
+        .filter(|p| p.is_human)
+        .map(|p| p.id)
+        .collect()
 }
 
 fn is_land_combat(u: &UnitView) -> bool {
@@ -958,7 +967,13 @@ fn collect_selfplay_positions(
     sample_turns: &[u32],
     seat_filter: &SeatFilter,
     enum_cfg: EnumConfig,
-) -> Vec<BranchPosition> {
+) -> Result<Vec<BranchPosition>, String> {
+    if matches!(seat_filter, SeatFilter::Human) {
+        return Err(
+            "--seats human cannot be used with self-play games because self-play has zero human seats"
+                .to_string(),
+        );
+    }
     let setup = setup_selfplay(seed, players);
     let max_turn = *sample_turns.last().unwrap_or(&100);
     let mut session = Session::new(&setup, |_| BrainKind::Scripted);
@@ -982,7 +997,7 @@ fn collect_selfplay_positions(
                 .collect();
 
             for p in session.state.players.iter().filter(|p| p.alive) {
-                if !seat_selected(seat_filter, p.id, None) {
+                if !seat_selected(seat_filter, p.id, &[]) {
                     continue;
                 }
                 let view = player_view(&session.state, p.id);
@@ -1008,7 +1023,7 @@ fn collect_selfplay_positions(
         session.step(&orders);
     }
 
-    positions
+    Ok(positions)
 }
 
 fn load_tape_flexible(path: &Path) -> Result<Tape, String> {
@@ -1049,7 +1064,7 @@ fn normalize_all_hard(state: &mut GameState) {
 struct TapeSampleCtx<'a> {
     game_id: &'a str,
     map_seed: u64,
-    human_seat: Option<PlayerId>,
+    human_seats: &'a [PlayerId],
     seat_filter: &'a SeatFilter,
     enum_cfg: EnumConfig,
 }
@@ -1068,7 +1083,7 @@ fn push_tape_turn_positions(
     normalize_all_hard(&mut branch_state);
 
     for p in branch_state.players.iter().filter(|p| p.alive) {
-        if !seat_selected(ctx.seat_filter, p.id, ctx.human_seat) {
+        if !seat_selected(ctx.seat_filter, p.id, ctx.human_seats) {
             continue;
         }
         let view = player_view(&branch_state, p.id);
@@ -1101,21 +1116,8 @@ fn collect_tape_positions(
     enum_cfg: EnumConfig,
 ) -> Result<Vec<BranchPosition>, String> {
     let tape = load_tape_flexible(path)?;
-    let human_seat = tape
-        .setup
-        .players
-        .iter()
-        .position(|p| p.is_human)
-        .map(|i| PlayerId(i as u8));
     let map_seed = tape.setup.seed;
     let max_turn = *sample_turns.last().unwrap_or(&100);
-    let sample_ctx = TapeSampleCtx {
-        game_id: &game_id,
-        map_seed,
-        human_seat,
-        seat_filter,
-        enum_cfg,
-    };
 
     let mut state = tape.initial_state();
     let actual_initial_hash = state.hash();
@@ -1126,6 +1128,22 @@ fn collect_tape_positions(
             tape.initial_hash
         ));
     }
+
+    let human_seats = human_seat_ids(&state);
+    if matches!(seat_filter, SeatFilter::Human) && human_seats.is_empty() {
+        return Err(format!(
+            "tape {} has zero human seats; cannot use --seats human on an AI-only tape",
+            path.display()
+        ));
+    }
+
+    let sample_ctx = TapeSampleCtx {
+        game_id: &game_id,
+        map_seed,
+        human_seats: &human_seats,
+        seat_filter,
+        enum_cfg,
+    };
 
     let mut brains: BTreeMap<PlayerId, (Box<dyn Brain>, legatum_core::ViewCache)> = state
         .players
@@ -1575,6 +1593,128 @@ fn assign_tape_game_ids(paths: &[PathBuf]) -> Vec<String> {
         .collect()
 }
 
+fn record_test_tape(seed: u64, players: usize, human_indices: &[usize], turns: u32) -> Tape {
+    let mut setup = setup_selfplay(seed, players);
+    for &idx in human_indices {
+        setup.players[idx].is_human = true;
+    }
+    let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+    while !session.state.finished && session.state.turn <= turns {
+        let orders = session.ai_orders();
+        session.step(&orders);
+    }
+    session
+        .history
+        .as_ref()
+        .expect("Session records history by default")
+        .tape
+        .clone()
+}
+
+fn verify_human_seat_filtering(enum_cfg: EnumConfig) -> Result<(), String> {
+    // Direct seat_selected checks: 0, 1, and multiple humans.
+    for pid in 0..6u8 {
+        if seat_selected(&SeatFilter::Human, PlayerId(pid), &[]) {
+            return Err(format!(
+                "SeatFilter::Human unexpectedly selected seat {pid} when human_seats is empty"
+            ));
+        }
+    }
+    for pid in 0..6u8 {
+        let selected = seat_selected(&SeatFilter::Human, PlayerId(pid), &[PlayerId(2)]);
+        if selected != (pid == 2) {
+            return Err(format!(
+                "SeatFilter::Human single-human mismatch on seat {pid}: got {selected}"
+            ));
+        }
+    }
+    for pid in 0..6u8 {
+        let selected = seat_selected(
+            &SeatFilter::Human,
+            PlayerId(pid),
+            &[PlayerId(1), PlayerId(4)],
+        );
+        if selected != (pid == 1 || pid == 4) {
+            return Err(format!(
+                "SeatFilter::Human multi-human mismatch on seat {pid}: got {selected}"
+            ));
+        }
+    }
+
+    // Self-play with SeatFilter::Human must be rejected.
+    if collect_selfplay_positions(9001, 6, &[1], &SeatFilter::Human, enum_cfg).is_ok() {
+        return Err("self-play with --seats human was not rejected".into());
+    }
+
+    let tmp_dir = std::env::temp_dir().join(format!(
+        "op_opp_human_seats_{}_{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos())
+    ));
+    std::fs::create_dir_all(&tmp_dir).map_err(|e| format!("mkdir temp dir: {e}"))?;
+
+    let result = (|| -> Result<(), String> {
+        // 0 humans (AI-only tape) -> rejected.
+        let ai_only_tape = record_test_tape(9010, 6, &[], 2);
+        let ai_only_path = tmp_dir.join("ai_only.tape.json");
+        std::fs::write(&ai_only_path, ai_only_tape.to_json()).map_err(|e| e.to_string())?;
+        if collect_tape_positions(
+            &ai_only_path,
+            "ai_only".to_string(),
+            &[1],
+            &SeatFilter::Human,
+            enum_cfg,
+        )
+        .is_ok()
+        {
+            return Err("AI-only tape with --seats human was not rejected".into());
+        }
+
+        // 1 human (non-zero seat 2) -> exact match on PlayerId(2) only.
+        let one_human_tape = record_test_tape(9011, 6, &[2], 2);
+        let one_human_path = tmp_dir.join("one_human.tape.json");
+        std::fs::write(&one_human_path, one_human_tape.to_json()).map_err(|e| e.to_string())?;
+        let one_pos = collect_tape_positions(
+            &one_human_path,
+            "one_human".to_string(),
+            &[1],
+            &SeatFilter::Human,
+            enum_cfg,
+        )?;
+        let one_seats: Vec<PlayerId> = one_pos.iter().map(|p| p.seat).collect();
+        if one_seats != vec![PlayerId(2)] {
+            return Err(format!(
+                "1-human tape expected [PlayerId(2)], got {one_seats:?}"
+            ));
+        }
+
+        // Multiple humans (seats 1 and 4) -> all human seats selected, zero AI seats.
+        let multi_human_tape = record_test_tape(9012, 6, &[1, 4], 2);
+        let multi_human_path = tmp_dir.join("multi_human.tape.json");
+        std::fs::write(&multi_human_path, multi_human_tape.to_json()).map_err(|e| e.to_string())?;
+        let multi_pos = collect_tape_positions(
+            &multi_human_path,
+            "multi_human".to_string(),
+            &[1],
+            &SeatFilter::Human,
+            enum_cfg,
+        )?;
+        let multi_seats: Vec<PlayerId> = multi_pos.iter().map(|p| p.seat).collect();
+        if multi_seats != vec![PlayerId(1), PlayerId(4)] {
+            return Err(format!(
+                "multi-human tape expected [PlayerId(1), PlayerId(4)], got {multi_seats:?}"
+            ));
+        }
+
+        Ok(())
+    })();
+
+    let _ = std::fs::remove_dir_all(&tmp_dir);
+    result
+}
+
 /// Built-in 6-player self-test verifying:
 /// 1. Exact uninterrupted 6-player `Session` parity on `Continue` (`salt=0`):
 ///    matching per-turn `OrderMap`s across all 6 seats, matching `OpponentMemory` for all 6 seats,
@@ -1797,6 +1937,13 @@ fn run_self_test() -> Result<(), String> {
         "  [PASS] 6p tape replay parity: OpponentMemory warmup matched all 6 seats + corrupted hashes rejected"
     );
 
+    // 2b. Verify SeatFilter::Human rejects 0-human inputs (self-play & AI-only tape) and selects
+    // exact pre-normalization human seat IDs for 1-human and multi-human tapes.
+    verify_human_seat_filtering(enum_cfg)?;
+    eprintln!(
+        "  [PASS] SeatFilter::Human filtering: 0 humans rejected (self-play + AI-only tape), 1 human & multi-human exact match"
+    );
+
     // 3. Run paired natural-end smoke across 2 seats (verifies deduplicated Continue + finished_rate).
     let rows = evaluate_positions(&test_positions, 2, 20, 18, 500);
     let continue_rows: Vec<&OutputRow> = rows.iter().filter(|r| r.op_kind == "continue").collect();
@@ -1853,6 +2000,12 @@ fn main() {
     });
     let salts = cli.seeds.max(1);
     let num_games = cli.games.unwrap_or(if cli.tape.is_empty() { 4 } else { 0 });
+    if matches!(seat_filter, SeatFilter::Human) && num_games > 0 {
+        eprintln!(
+            "Error: --seats human cannot be used with self-play games (--games {num_games}) because self-play has zero human seats; pass --tape with human seat(s) and --games 0 (or use --seats all / --seats 0,1)."
+        );
+        std::process::exit(2);
+    }
     let enum_cfg = EnumConfig {
         max_strikes: cli.max_strikes,
         max_defends: cli.max_defends,
@@ -1872,12 +2025,19 @@ fn main() {
 
     // Phase A: collect branch positions in parallel across self-play seeds + optional local tapes.
     let selfplay_seeds: Vec<u64> = (0..num_games).map(|i| cli.start_seed + i as u64).collect();
-    let mut positions: Vec<BranchPosition> = selfplay_seeds
+    let selfplay_results: Result<Vec<Vec<BranchPosition>>, String> = selfplay_seeds
         .par_iter()
-        .flat_map(|&seed| {
+        .map(|&seed| {
             collect_selfplay_positions(seed, cli.players, &sample_turns, &seat_filter, enum_cfg)
         })
         .collect();
+    let mut positions: Vec<BranchPosition> = match selfplay_results {
+        Ok(batches) => batches.into_iter().flatten().collect(),
+        Err(e) => {
+            eprintln!("Error collecting self-play positions: {e}");
+            std::process::exit(2);
+        }
+    };
 
     let tape_game_ids = assign_tape_game_ids(&cli.tape);
     for (tape_path, game_id) in cli.tape.iter().zip(tape_game_ids) {
@@ -1953,4 +2113,22 @@ fn main() {
         cli.out.display(),
         t0.elapsed().as_secs_f64()
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn seat_filter_human_zero_one_and_multiple_humans() {
+        let enum_cfg = EnumConfig {
+            max_strikes: 2,
+            max_defends: 1,
+            strike_range: 16,
+            strike_radius: 18,
+            include_buy_strike: false,
+        };
+        verify_human_seat_filtering(enum_cfg)
+            .expect("SeatFilter::Human zero/one/multi-human verification failed");
+    }
 }

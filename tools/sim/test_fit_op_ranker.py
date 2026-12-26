@@ -17,6 +17,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fit_op_ranker as fpr  # noqa: E402
 
 
+_UNSET: object = object()
+
+
 def _make_row(
     *,
     game_id: str,
@@ -28,14 +31,17 @@ def _make_row(
     features: tuple[int, ...],
     incumbent_won: float,
     cand_won: float,
-    disc_delta_win: float | None = None,
+    disc_delta_win: float | None | object = _UNSET,
     conf_delta_win: float | None = None,
     salts: int = 4,
-    finished_rate: float = 1.0,
-    op_took: float | None = None,
+    finished_rate: float | None = 1.0,
+    op_took: float | None | object = _UNSET,
 ) -> fpr.CandidateRow:
     delta = cand_won - incumbent_won
-    took = (0.0 if op_kind == "continue" else 1.0) if op_took is None else op_took
+    disc: float | None = delta if disc_delta_win is _UNSET else disc_delta_win  # type: ignore[assignment]
+    took: float | None = (
+        (0.0 if op_kind == "continue" else 1.0) if op_took is _UNSET else op_took  # type: ignore[assignment]
+    )
     return fpr.CandidateRow(
         game_id=game_id,
         map_seed=map_seed,
@@ -51,7 +57,7 @@ def _make_row(
         incumbent_won=incumbent_won,
         cand_won=cand_won,
         delta_win=delta,
-        disc_delta_win=delta if disc_delta_win is None else disc_delta_win,
+        disc_delta_win=disc,
         conf_delta_win=conf_delta_win,
         t20_captured=0.0,
         t20_retained=0.0,
@@ -104,12 +110,12 @@ def _write_csv(path: Path, feature_names: list[str], windows: list[fpr.Opportuni
                         f"{c.incumbent_won:.6f}",
                         f"{c.cand_won:.6f}",
                         f"{c.delta_win:.6f}",
-                        f"{c.disc_delta_win:.6f}",
+                        "" if c.disc_delta_win is None else f"{c.disc_delta_win:.6f}",
                         "" if c.conf_delta_win is None else f"{c.conf_delta_win:.6f}",
-                        f"{c.finished_rate:.6f}",
+                        "" if c.finished_rate is None else f"{c.finished_rate:.6f}",
                         f"{c.t20_captured:.6f}",
                         f"{c.t20_retained:.6f}",
-                        f"{c.op_took:.6f}",
+                        "" if c.op_took is None else f"{c.op_took:.6f}",
                     ]
                 )
 
@@ -1033,7 +1039,8 @@ class TestFitOpRanker(unittest.TestCase):
             self.assertFalse(g2_nd["has_split_salt_confirmation"])
             self.assertIsNone(g2_nd["g2_go_met"])
 
-            # Missing finished_rate / op_took rejected by default, allowed with --allow-incomplete.
+            # Missing finished_rate / op_took rejected by default, allowed with --allow-incomplete
+            # while preserving None missingness (never coerced to 1.0 / accepted).
             p_miss = Path(tmp) / "miss.csv"
             with p_miss.open("w", encoding="utf-8", newline="") as fh:
                 w = csv.writer(fh)
@@ -1044,6 +1051,13 @@ class TestFitOpRanker(unittest.TestCase):
                 fpr.load_dataset(p_miss)
             _, wins_legacy = fpr.load_dataset(p_miss, allow_incomplete=True)
             self.assertEqual(len(wins_legacy), 1)
+            for row in wins_legacy[0].candidates:
+                self.assertIsNone(row.finished_rate)
+                self.assertIsNone(row.op_took)
+                self.assertFalse(row.is_complete)
+                self.assertFalse(row.is_tested_alternative)
+            with self.assertRaises(ValueError):
+                fpr.validate_windows(wins_legacy, allow_incomplete=False)
 
             # NaN in finished_rate, op_took, or disc_delta_win always rejected.
             for idx, (disc_v, fin_v, took_v) in enumerate(
@@ -1057,6 +1071,402 @@ class TestFitOpRanker(unittest.TestCase):
                     w.writerow(["g0", 10, "selfplay", 40, 0, "Rome", "strike", 1, 0, 4, 1000, 0.2, 0.7, 0.5, disc_v, 0.5, fin_v, 0.0, 0.0, took_v])
                 with self.assertRaises(ValueError):
                     fpr.load_dataset(p_nan)
+
+    def test_legacy_allow_incomplete_preserves_missingness_and_withholds_verdicts_cli_and_json(
+        self,
+    ) -> None:
+        # ChatGPT repro: 10 independent games, NO finished_rate or op_took anywhere,
+        # strike & defend both +0.50 in both halves. Under --allow-incomplete, missingness is
+        # preserved, descriptive point estimates remain visible, and all confirmed verdicts
+        # (g2_go_met, neural_challenger_warranted) stay None in both CLI and JSON output.
+        feature_names = ["f_op_is_strike", "f_op_is_defend"]
+        windows: list[fpr.OpportunityWindow] = []
+        for g in range(10):
+            rc = _make_row(
+                game_id=f"leg_{g}",
+                map_seed=31000 + g,
+                turn=40,
+                seat=0,
+                op_kind="continue",
+                target_id=-1,
+                features=(0, 0),
+                incumbent_won=0.20,
+                cand_won=0.20,
+                disc_delta_win=0.0,
+                conf_delta_win=0.0,
+                salts=4,
+                finished_rate=None,
+                op_took=None,
+            )
+            rs = _make_row(
+                game_id=f"leg_{g}",
+                map_seed=31000 + g,
+                turn=40,
+                seat=0,
+                op_kind="strike",
+                target_id=1,
+                features=(1000, 0),
+                incumbent_won=0.20,
+                cand_won=0.70,
+                disc_delta_win=0.50,
+                conf_delta_win=0.50,
+                salts=4,
+                finished_rate=None,
+                op_took=None,
+            )
+            rd = _make_row(
+                game_id=f"leg_{g}",
+                map_seed=31000 + g,
+                turn=40,
+                seat=0,
+                op_kind="defend",
+                target_id=2,
+                features=(0, 1000),
+                incumbent_won=0.20,
+                cand_won=0.70,
+                disc_delta_win=0.50,
+                conf_delta_win=0.50,
+                salts=4,
+                finished_rate=None,
+                op_took=None,
+            )
+            windows.append(
+                fpr.OpportunityWindow(f"leg_{g}", 31000 + g, 40, 0, (rc, rd, rs))
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = Path(tmp) / "legacy.csv"
+            json_out = Path(tmp) / "legacy_report.json"
+            _write_csv(csv_path, feature_names, windows)
+
+            # Strict load must reject missing finished_rate / op_took.
+            with self.assertRaises(ValueError):
+                fpr.load_dataset(csv_path)
+
+            # Exploratory load preserves None on every row.
+            _, loaded = fpr.load_dataset(csv_path, allow_incomplete=True)
+            self.assertEqual(len(loaded), 10)
+            for w in loaded:
+                for row in w.candidates:
+                    self.assertIsNone(row.finished_rate)
+                    self.assertIsNone(row.op_took)
+                    self.assertFalse(row.is_complete)
+                    self.assertFalse(row.is_tested_alternative)
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc_code = fpr.main(
+                    [
+                        str(csv_path),
+                        "--allow-incomplete",
+                        "--folds",
+                        "5",
+                        "--boot",
+                        "200",
+                        "--json-out",
+                        str(json_out),
+                    ]
+                )
+            self.assertEqual(rc_code, 0)
+            out_text = buf.getvalue()
+            self.assertIn("Exploratory mode", out_text)
+            self.assertIn("incomplete=10", out_text)
+            self.assertIn("missing_op_took=10", out_text)
+            self.assertIn("NOT CONFIRMED", out_text)
+            self.assertNotIn("CONFIRMED GO", out_text)
+
+            saved = json.loads(json_out.read_text(encoding="utf-8"))
+            self.assertTrue(saved["exploratory"])
+            self.assertEqual(saved["incomplete_windows"], 10)
+            self.assertEqual(saved["missing_finished_windows"], 10)
+            self.assertEqual(saved["missing_op_took_windows"], 10)
+            self.assertIsNone(saved["g2_go_met"])
+            self.assertIsNone(saved["neural_challenger_warranted"])
+            for key in ("all", "strike", "defend"):
+                s = saved["g2"][key]
+                self.assertAlmostEqual(s["confirmed_hit_rate"]["estimate"], 1.0, places=6)
+                self.assertEqual(s["incomplete_windows"], 10)
+                self.assertEqual(s["missing_op_took_windows"], 10)
+                self.assertTrue(s["exploratory"])
+                self.assertIsNone(s["g2_go_met"])
+
+    def test_mixed_completeness_missing_splits_withholds_g2_go_cli_and_json(
+        self,
+    ) -> None:
+        # ChatGPT repro on the default strict path: 2 complete split-salt windows (+0.50 in both
+        # halves for strike & defend) + 8 tested windows missing discovery values.
+        # Descriptive estimates stay visible for the 2 retained windows, exclusions are reported
+        # per slice, and confirmed verdicts (g2_go_met, neural_challenger_warranted) stay None.
+        feature_names = ["f_op_is_strike", "f_op_is_defend"]
+        windows: list[fpr.OpportunityWindow] = []
+        for g in range(10):
+            has_disc = g < 2
+            rc = _make_row(
+                game_id=f"mix_{g}",
+                map_seed=32000 + g,
+                turn=40,
+                seat=0,
+                op_kind="continue",
+                target_id=-1,
+                features=(0, 0),
+                incumbent_won=0.20,
+                cand_won=0.20,
+                disc_delta_win=0.0 if has_disc else None,
+                conf_delta_win=0.0,
+                salts=4,
+            )
+            rs = _make_row(
+                game_id=f"mix_{g}",
+                map_seed=32000 + g,
+                turn=40,
+                seat=0,
+                op_kind="strike",
+                target_id=1,
+                features=(1000, 0),
+                incumbent_won=0.20,
+                cand_won=0.70,
+                disc_delta_win=0.50 if has_disc else None,
+                conf_delta_win=0.50,
+                salts=4,
+            )
+            rd = _make_row(
+                game_id=f"mix_{g}",
+                map_seed=32000 + g,
+                turn=40,
+                seat=0,
+                op_kind="defend",
+                target_id=2,
+                features=(0, 1000),
+                incumbent_won=0.20,
+                cand_won=0.70,
+                disc_delta_win=0.50 if has_disc else None,
+                conf_delta_win=0.50,
+                salts=4,
+            )
+            windows.append(
+                fpr.OpportunityWindow(f"mix_{g}", 32000 + g, 40, 0, (rc, rd, rs))
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = Path(tmp) / "mixed.csv"
+            json_out = Path(tmp) / "mixed_report.json"
+            _write_csv(csv_path, feature_names, windows)
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc_code = fpr.main(
+                    [
+                        str(csv_path),
+                        "--folds",
+                        "5",
+                        "--boot",
+                        "200",
+                        "--json-out",
+                        str(json_out),
+                    ]
+                )
+            self.assertEqual(rc_code, 0)
+            out_text = buf.getvalue()
+            self.assertIn("2/10 tested windows", out_text)
+            self.assertIn("excluded=8, missing_split=8", out_text)
+            self.assertIn("missing_split_windows(8)", out_text)
+            self.assertNotIn("CONFIRMED GO", out_text)
+
+            saved = json.loads(json_out.read_text(encoding="utf-8"))
+            self.assertFalse(saved["exploratory"])
+            self.assertIsNone(saved["g2_go_met"])
+            self.assertIsNone(saved["neural_challenger_warranted"])
+            for key in ("all", "strike", "defend"):
+                s = saved["g2"][key]
+                self.assertEqual(s["tested_windows"], 10)
+                self.assertEqual(s["eligible_windows"], 2)
+                self.assertEqual(s["excluded_windows"], 8)
+                self.assertEqual(s["missing_split_windows"], 8)
+                self.assertEqual(s["incomplete_windows"], 0)
+                self.assertEqual(s["missing_op_took_windows"], 0)
+                self.assertAlmostEqual(s["confirmed_hit_rate"]["estimate"], 1.0, places=6)
+                self.assertIn("missing_split_windows(8)", s["confirmation_withheld_reasons"])
+                self.assertIsNone(s["g2_go_met"])
+
+    def test_one_eligible_cluster_withholds_neural_challenger_confirmation(self) -> None:
+        # Case A (ChatGPT exact repro): 1 eligible cluster with +0.50 paired confirmed regret
+        # and 9 clusters without discovery. Point estimate stays descriptive (~0.50), CI bounds
+        # are None, and neural_challenger_warranted must stay None in both Python and CLI/JSON.
+        feature_names = ["f_x1", "f_x2"]
+        combos = [(0, 0, -0.20), (1000, 0, 0.50), (0, 1000, 0.50), (1000, 1000, -0.20)]
+        windows: list[fpr.OpportunityWindow] = []
+        for g in range(10):
+            has_disc = g == 0
+            rc = _make_row(
+                game_id=f"one_{g}",
+                map_seed=33000 + g,
+                turn=40,
+                seat=0,
+                op_kind="continue",
+                target_id=-1,
+                features=(500, 500),
+                incumbent_won=0.25,
+                cand_won=0.25,
+                disc_delta_win=0.0 if has_disc else None,
+                conf_delta_win=0.0,
+                salts=4,
+            )
+            cands = [rc]
+            for idx, (x1, x2, dw) in enumerate(combos):
+                cands.append(
+                    _make_row(
+                        game_id=f"one_{g}",
+                        map_seed=33000 + g,
+                        turn=40,
+                        seat=0,
+                        op_kind="strike",
+                        target_id=idx + 1,
+                        features=(x1, x2),
+                        incumbent_won=0.25,
+                        cand_won=0.25 + dw,
+                        disc_delta_win=dw if has_disc else None,
+                        conf_delta_win=dw,
+                        salts=4,
+                    )
+                )
+            windows.append(
+                fpr.OpportunityWindow(f"one_{g}", 33000 + g, 40, 0, tuple(cands))
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            csv_path = Path(tmp) / "one_cluster.csv"
+            json_out = Path(tmp) / "one_cluster.json"
+            _write_csv(csv_path, feature_names, windows)
+
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                rc_code = fpr.main(
+                    [
+                        str(csv_path),
+                        "--folds",
+                        "5",
+                        "--l2",
+                        "1.0",
+                        "--boot",
+                        "200",
+                        "--json-out",
+                        str(json_out),
+                    ]
+                )
+            self.assertEqual(rc_code, 0)
+            out_text = buf.getvalue()
+            self.assertIn("95% cluster CI: unavailable", out_text)
+            self.assertIn("NOT CONFIRMED", out_text)
+
+            saved = json.loads(json_out.read_text(encoding="utf-8"))
+            paired = saved["cv"]["held_out_paired_confirmed_regret"]
+            self.assertEqual(paired["n_games"], 1)
+            self.assertIsNone(paired["ci_low"])
+            self.assertIsNone(paired["ci_high"])
+            self.assertIsNotNone(saved["remaining_confirmed_regret"])
+            self.assertGreaterEqual(saved["remaining_confirmed_regret"], 0.49)
+            self.assertIsNone(saved["neural_challenger_warranted"])
+
+        # Case B (isolated 1-eligible-cluster with ZERO missing splits): cluster 0 has valid
+        # splits and high XOR regret; clusters 1..3 have only refused alternatives (op_took=0.0).
+        # Even with missing_split_windows == 0, unavailable paired CI withholds confirmation.
+        iso_windows: list[fpr.OpportunityWindow] = []
+        for g in range(4):
+            rc = _make_row(
+                game_id=f"iso_{g}",
+                map_seed=34000 + g,
+                turn=40,
+                seat=0,
+                op_kind="continue",
+                target_id=-1,
+                features=(500, 500),
+                incumbent_won=0.25,
+                cand_won=0.25,
+                disc_delta_win=0.0,
+                conf_delta_win=0.0,
+                salts=4,
+            )
+            cands = [rc]
+            for idx, (x1, x2, dw) in enumerate(combos):
+                cands.append(
+                    _make_row(
+                        game_id=f"iso_{g}",
+                        map_seed=34000 + g,
+                        turn=40,
+                        seat=0,
+                        op_kind="strike",
+                        target_id=idx + 1,
+                        features=(x1, x2),
+                        incumbent_won=0.25,
+                        cand_won=0.25 + dw,
+                        disc_delta_win=dw,
+                        conf_delta_win=dw,
+                        salts=4,
+                        op_took=1.0 if g == 0 else 0.0,
+                    )
+                )
+            iso_windows.append(
+                fpr.OpportunityWindow(f"iso_{g}", 34000 + g, 40, 0, tuple(cands))
+            )
+
+        iso_rep = fpr.analyze_dataset(
+            feature_names, iso_windows, n_folds=4, l2=1.0, n_boot=200
+        )
+        self.assertEqual(iso_rep["g2"]["all"]["missing_split_windows"], 0)
+        self.assertEqual(iso_rep["cv"]["held_out_paired_confirmed_regret"].n_games, 1)
+        self.assertIsNone(iso_rep["cv"]["held_out_paired_confirmed_regret"].ci_low)
+        self.assertIsNone(iso_rep["cv"]["held_out_paired_confirmed_regret"].ci_high)
+        self.assertGreaterEqual(iso_rep["remaining_confirmed_regret"], 0.49)
+        self.assertIsNone(iso_rep["neural_challenger_warranted"])
+        self.assertIn(
+            "unavailable_paired_ci(n_clusters=1)",
+            iso_rep["neural_confirmation_withheld_reasons"],
+        )
+
+        # Case C: n_boot=0 (CI bounds unavailable even with multiple clusters) also withholds.
+        noboot_windows: list[fpr.OpportunityWindow] = []
+        for g in range(6):
+            rc = _make_row(
+                game_id=f"nb_{g}",
+                map_seed=35000 + g,
+                turn=40,
+                seat=0,
+                op_kind="continue",
+                target_id=-1,
+                features=(500, 500),
+                incumbent_won=0.25,
+                cand_won=0.25,
+                disc_delta_win=0.0,
+                conf_delta_win=0.0,
+                salts=4,
+            )
+            cands = [rc]
+            for idx, (x1, x2, dw) in enumerate(combos):
+                cands.append(
+                    _make_row(
+                        game_id=f"nb_{g}",
+                        map_seed=35000 + g,
+                        turn=40,
+                        seat=0,
+                        op_kind="strike",
+                        target_id=idx + 1,
+                        features=(x1, x2),
+                        incumbent_won=0.25,
+                        cand_won=0.25 + dw,
+                        disc_delta_win=dw,
+                        conf_delta_win=dw,
+                        salts=4,
+                    )
+                )
+            noboot_windows.append(
+                fpr.OpportunityWindow(f"nb_{g}", 35000 + g, 40, 0, tuple(cands))
+            )
+        nb_rep = fpr.analyze_dataset(
+            feature_names, noboot_windows, n_folds=3, l2=1.0, n_boot=0
+        )
+        self.assertGreaterEqual(nb_rep["remaining_confirmed_regret"], 0.49)
+        self.assertIsNone(nb_rep["cv"]["held_out_paired_confirmed_regret"].ci_low)
+        self.assertIsNone(nb_rep["neural_challenger_warranted"])
 
 
 if __name__ == "__main__":
