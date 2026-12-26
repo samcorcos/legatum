@@ -151,7 +151,7 @@ fn an_army_within_its_march_is_a_front_and_a_far_one_is_not() {
 }
 
 #[test]
-fn late_invasion_prepares_for_a_visible_peace_army_without_spending_in_the_old_policy() {
+fn late_invasion_prepares_for_a_visible_peace_army_but_not_before_turn_120() {
     let mut v = view(2600, &army(3, Hex::new(9, 6)));
     v.turn = 151;
     v.diplomacy.legacy = false;

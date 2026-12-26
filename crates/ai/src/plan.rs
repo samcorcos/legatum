@@ -118,12 +118,12 @@ mod supply_race_cap_tests {
         let capped = alesia(&planner);
         // Only Hard caps the supply term.
         planner.difficulty = AiDifficulty::Normal;
-        let old = alesia(&planner);
+        let uncapped = alesia(&planner);
         let term =
             |c: &Candidate, name: &str| c.terms.iter().find(|(label, _)| label == name).unwrap().1;
-        let old_supply = term(&old, "supply");
-        let new_supply = term(&capped, "supply");
-        let race = old
+        let uncapped_supply = term(&uncapped, "supply");
+        let capped_supply = term(&capped, "supply");
+        let race = uncapped
             .terms
             .iter()
             .filter(|(name, _)| {
@@ -133,9 +133,12 @@ mod supply_race_cap_tests {
             .map(|(_, value)| *value)
             .max()
             .unwrap();
-        assert!(old_supply > race, "{old:?}");
-        assert_eq!(new_supply, race.max(0), "{capped:?}");
-        assert_eq!(old.value - capped.value, old_supply - new_supply);
+        assert!(uncapped_supply > race, "{uncapped:?}");
+        assert_eq!(capped_supply, race.max(0), "{capped:?}");
+        assert_eq!(
+            uncapped.value - capped.value,
+            uncapped_supply - capped_supply
+        );
     }
 
     #[test]
@@ -150,7 +153,7 @@ mod supply_race_cap_tests {
         let mut brain =
             ScriptedBrain::with_difficulty(Faction::Athens, seed, view.me, AiDifficulty::Hard);
         brain.restore_opponent_memory(memory);
-        // `reachable_wars` also keeps this campaign off Alesia; off here so the supply cap is what is tested.
+        // `reachable_wars` also keeps this campaign off Alesia; off here so it cannot hide a broken supply cap.
         brain.decisions.reachable_wars = 0;
         brain.orders(&view);
         assert!(!matches!(

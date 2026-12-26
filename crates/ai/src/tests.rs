@@ -1498,7 +1498,7 @@ fn movement_repaths_when_a_friend_arrives_before_the_next_round() {
 }
 
 #[test]
-fn yielding_rechecks_the_occupancy_of_the_yielding_units_start() {
+fn two_units_swap_through_a_gap_without_cancellation() {
     let gap = off(6, 6);
     let (a, b, exit) = (gap.neighbor(0), gap.neighbor(2), gap.neighbor(4));
     let mut builder = ViewBuilder::new(12, 12).patch(gap, 8, Terrain::Mountains);
