@@ -44,11 +44,18 @@ pub struct StartError {
     pub message: String,
 }
 
+/// Largest finite timestamp accepted by [`NetHost`]'s monotonic clock (well below `2^53` ms
+/// so adding timeouts never loses 1 ms precision or overflows to infinity).
+const MAX_CLOCK_MS: f64 = 1e15;
+
 pub struct NetHost {
     host: Host,
     links: BTreeMap<ConnectionId, Link>,
     /// Connections ended by `tick`, reported by the next `drain`.
     closed: Vec<ConnectionId>,
+    /// Last accepted finite monotonic timestamp, preventing non-finite or backwards clocks from
+    /// disabling pre-join, silence, or turn timers.
+    last_clock: Option<f64>,
 }
 
 impl NetHost {
@@ -63,7 +70,25 @@ impl NetHost {
             host: guarded(|| Host::new(save, checkpoint_turns))?,
             links: BTreeMap::new(),
             closed: Vec::new(),
+            last_clock: None,
         })
+    }
+
+    fn clock(&mut self, now: f64) -> f64 {
+        let valid = now.is_finite() && now.abs() < MAX_CLOCK_MS;
+        match (self.last_clock, valid) {
+            (Some(prev), true) => {
+                let next = prev.max(now);
+                self.last_clock = Some(next);
+                next
+            }
+            (None, true) => {
+                self.last_clock = Some(now);
+                now
+            }
+            (Some(prev), false) => prev,
+            (None, false) => 0.0,
+        }
     }
 
     /// Admits a connection. Guests are limited to [`MAX_GUESTS`], all connections to 32.
@@ -73,6 +98,7 @@ impl NetHost {
         }
         let (sender, receiver) = outbox::channel();
         let id = guarded(|| self.host.connect(sender, local))?;
+        let now = self.clock(now);
         self.links.insert(
             id,
             Link {
@@ -88,10 +114,13 @@ impl NetHost {
 
     /// One text message from a connection. A bad message is answered with an `error`.
     pub fn receive(&mut self, conn: ConnectionId, text: &str, now: f64) {
-        let Some(link) = self.links.get_mut(&conn) else {
+        if !self.links.contains_key(&conn) {
             return;
-        };
-        link.last_seen = now;
+        }
+        let now = self.clock(now);
+        if let Some(link) = self.links.get_mut(&conn) {
+            link.last_seen = now;
+        }
         self.host.set_clock(now);
         self.host.tick_turn_timer(now);
         let result = if text.len() > MAX_GUEST_MESSAGE {
@@ -125,6 +154,7 @@ impl NetHost {
 
     /// Ends connections past their join deadline or silent for too long.
     pub fn tick(&mut self, now: f64) {
+        let now = self.clock(now);
         self.host.tick_turn_timer(now);
         self.track_admission(now);
         let expired: Vec<_> = self
@@ -146,6 +176,7 @@ impl NetHost {
     /// Everything to write now, connection by connection. Closing a connection can change
     /// what others see (seats, the room), so this repeats until nothing is left.
     pub fn drain(&mut self, now: f64) -> Vec<Outgoing> {
+        let now = self.clock(now);
         let mut out: Vec<Outgoing> = std::mem::take(&mut self.closed)
             .into_iter()
             .map(|conn| Outgoing {

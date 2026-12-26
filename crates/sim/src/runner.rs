@@ -122,7 +122,8 @@ pub struct Tuning {
     /// Optional fitted Phase 2 operation ranker config (`--op-ranker-weights`) applied to Hard
     /// search seats whose `SearchConfig::op_ranker` (`opr`) is enabled.
     pub op_ranker: Option<legatum_ai::op_ranker::OpRankerConfig>,
-    /// Only one search seat per game (seat = game index mod players), against plain Hard.
+    /// Only one search seat per game (rotating across eligible scripted Hard seats), against
+    /// plain Hard.
     pub search_rotation: bool,
     /// 1v1 schedule over every ordered faction pair (`--duel-matrix`): game i plays cell
     /// (i / 2) mod 64 on seed first + i / 2, side A in seat i mod 2.
@@ -160,14 +161,188 @@ pub fn duel_cell(index: usize) -> (legatum_core::Faction, legatum_core::Faction,
     (all[cell / all.len()], all[cell % all.len()], index % 2)
 }
 
+/// Whether `seat` is a scripted Hard seat without a strategy bias or proxy override that can run
+/// `--search`. Reused by preflight validation (`validate_search_schedule`) and execution
+/// (`play_with_brains`).
+fn seat_is_search_eligible(
+    setup: &GameSetup,
+    mode: BrainMode,
+    strategies: &[Option<Strategy>; 8],
+    proxy_seat: Option<u8>,
+    seat: usize,
+) -> bool {
+    let Some(player) = setup.players.get(seat) else {
+        return false;
+    };
+    let id = legatum_core::PlayerId(seat as u8);
+    let is_scripted = proxy_seat != Some(id.0) && mode.brain_for(id) == BrainKind::Scripted;
+    is_scripted && strategies[seat].is_none() && player.difficulty == AiDifficulty::Hard
+}
+
+/// Scripted Hard seats without a strategy bias or proxy override that can run `--search`.
+fn eligible_search_seats(
+    setup: &GameSetup,
+    mode: BrainMode,
+    strategies: &[Option<Strategy>; 8],
+    proxy_seat: Option<u8>,
+) -> Vec<usize> {
+    (0..setup.players.len())
+        .filter(|&seat| seat_is_search_eligible(setup, mode, strategies, proxy_seat, seat))
+        .collect()
+}
+
+/// Number of distinct seat/orientation slots in a schedule that can vary seat eligibility.
+fn search_schedule_orientations(opts: &RunOpts) -> usize {
+    if opts.proxy.is_some_and(|p| p.rotate) {
+        8
+    } else if opts.tuning.duel_matrix || opts.lobby.mirror || opts.strategy_matchups {
+        2
+    } else {
+        1
+    }
+}
+
+struct GamePlan {
+    seed: u64,
+    opts: RunOpts,
+    setup: GameSetup,
+    proxy: Option<(u8, u32)>,
+    mirrored: bool,
+    policies: SeatPolicies,
+    rotated_search_seat: Option<usize>,
+}
+
+/// Resolve the exact setup, proxy, mirroring, and seat policies for game `index`. Shared between
+/// preflight schedule validation (`validate_search_schedule`) and execution
+/// (`run_game_archived_with_trace`).
+fn resolve_game_plan(index: usize, first_seed: u64, opts: &RunOpts) -> GamePlan {
+    let (seed, opts) = scheduled_game(index, first_seed, *opts);
+    let policy_index = if opts.lobby.mirror { index / 2 } else { index };
+    let mut setup = setup_for_game(seed, policy_index, &opts);
+    let proxy =
+        opts.proxy
+            .map(|p| (p.seat_for(index), p.version))
+            .or(match opts.tuning.duel_opponent {
+                Some(DuelOpponent::Proxy(version)) if opts.tuning.duel_matrix => {
+                    Some(((1 - index % 2) as u8, version))
+                }
+                _ => None,
+            });
+    let mirrored = opts.lobby.mirror && index % 2 == 1;
+    let mut unmirrored_strategies = opts.strategies;
+    if mirrored {
+        unmirrored_strategies[..opts.lobby.players].reverse();
+    }
+    let unmirrored_proxy_seat = proxy.map(|(seat, _)| {
+        if mirrored && (seat as usize) < opts.lobby.players {
+            (opts.lobby.players - 1 - seat as usize) as u8
+        } else {
+            seat
+        }
+    });
+    let eligible_search = eligible_search_seats(
+        &setup,
+        opts.brain,
+        &unmirrored_strategies,
+        unmirrored_proxy_seat,
+    );
+    let (mut policies, mut rotated_search_seat) = opts
+        .tuning
+        .seats_with_search(policy_index, &eligible_search);
+    if mirrored {
+        // Reverse difficulty alongside policies so Hard+search / legacy-hard seats stay paired
+        // with their difficulty while map, factions, and start positions remain fixed.
+        let n = opts.lobby.players.min(setup.players.len());
+        for i in 0..n / 2 {
+            let j = n - 1 - i;
+            let tmp = setup.players[i].difficulty;
+            setup.players[i].difficulty = setup.players[j].difficulty;
+            setup.players[j].difficulty = tmp;
+        }
+        policies.params[..opts.lobby.players].reverse();
+        policies.legacy_hard[..opts.lobby.players].reverse();
+        policies.search[..opts.lobby.players].reverse();
+        policies.op_ranker[..opts.lobby.players].reverse();
+        rotated_search_seat = rotated_search_seat.map(|seat| {
+            if seat < opts.lobby.players {
+                opts.lobby.players - 1 - seat
+            } else {
+                seat
+            }
+        });
+    }
+    GamePlan {
+        seed,
+        opts,
+        setup,
+        proxy,
+        mirrored,
+        policies,
+        rotated_search_seat,
+    }
+}
+
+/// Reject `--search-rotation` schedules that lack an eligible scripted Hard search seat in any
+/// scheduled orientation (or where `--duel-matrix` side A is not an eligible scripted Hard seat)
+/// rather than silently dropping search or assigning it to the opponent.
+pub fn validate_search_schedule(opts: &RunOpts) -> Result<(), String> {
+    if !opts.tuning.search_rotation {
+        return Ok(());
+    }
+    for index in 0..search_schedule_orientations(opts) {
+        let plan = resolve_game_plan(index, 0, opts);
+        let proxy_seat = plan.proxy.map(|(seat, _)| seat);
+        let active_seat = plan.rotated_search_seat.filter(|&seat| {
+            seat_is_search_eligible(
+                &plan.setup,
+                plan.opts.brain,
+                &plan.opts.strategies,
+                proxy_seat,
+                seat,
+            )
+        });
+        if plan.opts.tuning.duel_matrix {
+            let side_a = duel_cell(index).2;
+            if active_seat != Some(side_a) {
+                return Err(format!(
+                    "--search-rotation with --duel-matrix requires side A (seat {side_a} on orientation {index}) to be an eligible scripted Hard seat (check --difficulty, --difficulty-rotation, --brain, and --strategies)"
+                ));
+            }
+        } else if active_seat.is_none() {
+            return Err(
+                "--search-rotation requires at least one eligible scripted Hard seat in every scheduled orientation (check --difficulty, --difficulty-rotation, --brain, and --strategies)"
+                    .into(),
+            );
+        }
+    }
+    Ok(())
+}
+
 impl Tuning {
-    /// Parameters for each seat of game `index`; None means the built-in AI.
-    fn seats(&self, index: usize, players: usize) -> SeatPolicies {
+    /// Parameters for each seat of game `index`, plus the chosen rotated search seat (if any).
+    /// None means the built-in AI.
+    fn seats_with_search(
+        &self,
+        index: usize,
+        eligible_search: &[usize],
+    ) -> (SeatPolicies, Option<usize>) {
+        let rotated_search_seat = if self.search_rotation {
+            if self.duel_matrix {
+                let side_a = duel_cell(index).2;
+                eligible_search.contains(&side_a).then_some(side_a)
+            } else if !eligible_search.is_empty() {
+                Some(eligible_search[index % eligible_search.len()])
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let search: [Option<legatum_ai::search::SearchConfig>; 8] = std::array::from_fn(|seat| {
             self.search
-                .filter(|_| !self.search_rotation || seat == index % players)
+                .filter(|_| !self.search_rotation || rotated_search_seat == Some(seat))
         });
-        SeatPolicies {
+        let policies = SeatPolicies {
             legacy_hard: self.legacy_hard,
             params: std::array::from_fn(|seat| match self.opponent {
                 Some(opp) if (seat + index) % 2 == 1 => Some(opp),
@@ -178,7 +353,8 @@ impl Tuning {
                 self.op_ranker
                     .filter(|_| search[seat].is_some_and(|cfg| cfg.op_ranker))
             }),
-        }
+        };
+        (policies, rotated_search_seat)
     }
 }
 
@@ -451,12 +627,10 @@ fn play_with_brains(
         || search.iter().any(Option::is_some)
         || s.state.players.iter().any(|p| tuned(p.id).is_some());
     // Hard+Search applies to scripted Hard seats, including parameterized ones.
+    let proxy_seat = proxy.map(|(seat, _)| seat);
     let search_seat = |p: legatum_core::PlayerId| {
-        search[p.0 as usize].filter(|_| {
-            brain_kind(p) == BrainKind::Scripted
-                && strategies[p.0 as usize].is_none()
-                && setup.players[p.0 as usize].difficulty == AiDifficulty::Hard
-        })
+        search[p.0 as usize]
+            .filter(|_| seat_is_search_eligible(setup, mode, &strategies, proxy_seat, p.0 as usize))
     };
     let mut biased_brains: BTreeMap<_, Box<dyn Brain>> = if custom {
         s.state
@@ -955,24 +1129,15 @@ pub fn run_game_archived_with_trace(
     archive: Option<&legatum_archive::Archive>,
     trace_dir: Option<&Path>,
 ) -> (GameRecord, Option<Tape>, Option<String>) {
-    let (seed, opts) = scheduled_game(index, first_seed, *opts);
-    let policy_index = if opts.lobby.mirror { index / 2 } else { index };
-    let setup = setup_for_game(seed, policy_index, &opts);
-    let mut policies = opts.tuning.seats(policy_index, opts.lobby.players);
-    let mirrored = opts.lobby.mirror && index % 2 == 1;
-    if mirrored {
-        policies.params[..opts.lobby.players].reverse();
-        policies.legacy_hard[..opts.lobby.players].reverse();
-    }
-    let proxy =
-        opts.proxy
-            .map(|p| (p.seat_for(index), p.version))
-            .or(match opts.tuning.duel_opponent {
-                Some(DuelOpponent::Proxy(version)) if opts.tuning.duel_matrix => {
-                    Some(((1 - index % 2) as u8, version))
-                }
-                _ => None,
-            });
+    let GamePlan {
+        seed,
+        opts,
+        setup,
+        proxy,
+        mirrored,
+        policies,
+        ..
+    } = resolve_game_plan(index, first_seed, opts);
     let start = Instant::now();
     let trace_path = trace_dir.map(|dir| dir.join(format!("game-{index:05}-seed-{seed}.jsonl")));
     let first = caught(|| {
@@ -1595,6 +1760,251 @@ mod tests {
             (record.players[1].faction, record.players[0].faction),
             (legatum_core::Faction::ALL[0], legatum_core::Faction::ALL[1])
         );
+    }
+
+    #[test]
+    fn mirrored_search_rotation_reverses_search_seat_on_second_orientation() {
+        let mut opts = standard_opts();
+        opts.lobby.players = 2;
+        opts.lobby.map_size = crate::lobby::MapSize::Small;
+        opts.lobby.mirror = true;
+        opts.tuning = super::Tuning {
+            difficulty: Some(legatum_core::AiDifficulty::Hard),
+            search: Some(legatum_ai::search::SearchConfig::parse("k=2,h=4,d=1").unwrap()),
+            search_rotation: true,
+            ..Default::default()
+        };
+        opts.safety_cap = Some(2);
+        let (a, _) = super::run_game(0, 7777, &opts);
+        let (b, _) = super::run_game(1, 7777, &opts);
+        assert_eq!(a.panic, None);
+        assert_eq!(b.panic, None);
+        assert!(!a.mirrored && b.mirrored);
+        assert!(a.players[0].brain.starts_with("scripted+search:"));
+        assert_eq!(a.players[1].brain, "scripted");
+        assert_eq!(b.players[0].brain, "scripted");
+        assert!(b.players[1].brain.starts_with("scripted+search:"));
+    }
+
+    #[test]
+    fn mirrored_difficulty_rotation_keeps_search_paired_with_hard_seat() {
+        let named = |name: &str| {
+            let mut params = legatum_ai::AiParams::builtin();
+            params.name = name.into();
+            Some(&*Box::leak(Box::new(params)))
+        };
+        let cand = named("cand");
+        let opp = named("opp");
+        for (offset, unmirrored_diffs, unmirrored_hard_seat) in [
+            (
+                1u8,
+                [
+                    legatum_core::AiDifficulty::Normal,
+                    legatum_core::AiDifficulty::Hard,
+                ],
+                1usize,
+            ),
+            (
+                2u8,
+                [
+                    legatum_core::AiDifficulty::Hard,
+                    legatum_core::AiDifficulty::Easy,
+                ],
+                0usize,
+            ),
+        ] {
+            let mut opts = standard_opts();
+            opts.lobby.players = 2;
+            opts.lobby.map_size = crate::lobby::MapSize::Small;
+            opts.lobby.mirror = true;
+            opts.difficulty_rotation = Some(offset);
+            opts.tuning = super::Tuning {
+                params: cand,
+                opponent: opp,
+                search: Some(legatum_ai::search::SearchConfig::parse("k=2,h=4,d=1").unwrap()),
+                search_rotation: true,
+                ..Default::default()
+            };
+            opts.record = true;
+            opts.safety_cap = Some(1);
+            assert!(super::validate_search_schedule(&opts).is_ok());
+
+            // Exercise two full pairs (indices 0, 1 -> seed 552001; indices 2, 3 -> seed 552002).
+            for pair in 0..2 {
+                let (a, at) = super::run_game(pair * 2, 552001, &opts);
+                let (b, bt) = super::run_game(pair * 2 + 1, 552001, &opts);
+                assert_eq!(a.seed, (552001 + pair as u64).to_string());
+                assert_eq!(b.seed, a.seed);
+                assert_eq!(a.panic, None);
+                assert_eq!(b.panic, None);
+                assert!(!a.mirrored && b.mirrored);
+                // Same factions stay on each seat, while (difficulty, search, params) mirror cleanly.
+                assert_eq!(a.players[0].faction, b.players[0].faction);
+                assert_eq!(a.players[1].faction, b.players[1].faction);
+                assert_eq!(a.players[0].difficulty, unmirrored_diffs[0]);
+                assert_eq!(a.players[1].difficulty, unmirrored_diffs[1]);
+                assert_eq!(b.players[0].difficulty, unmirrored_diffs[1]);
+                assert_eq!(b.players[1].difficulty, unmirrored_diffs[0]);
+
+                let mirrored_hard_seat = 1 - unmirrored_hard_seat;
+                assert!(
+                    a.players[unmirrored_hard_seat]
+                        .brain
+                        .starts_with("scripted+search:"),
+                    "offset {offset} pair {pair} unmirrored: {:?}",
+                    a.players
+                );
+                assert!(
+                    a.players[1 - unmirrored_hard_seat]
+                        .brain
+                        .starts_with("scripted@"),
+                    "offset {offset} pair {pair} unmirrored non-search: {:?}",
+                    a.players
+                );
+                assert!(
+                    b.players[mirrored_hard_seat]
+                        .brain
+                        .starts_with("scripted+search:"),
+                    "offset {offset} pair {pair} mirrored: {:?}",
+                    b.players
+                );
+                assert!(
+                    b.players[1 - mirrored_hard_seat]
+                        .brain
+                        .starts_with("scripted@"),
+                    "offset {offset} pair {pair} mirrored non-search: {:?}",
+                    b.players
+                );
+                for tape in [at.unwrap(), bt.unwrap()] {
+                    assert_eq!(super::check_tape(&tape.to_json()), Ok(1));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn search_rotation_rejects_schedules_with_zero_eligible_hard_seats() {
+        let search = Some(legatum_ai::search::SearchConfig::parse("k=2,h=4,d=1").unwrap());
+
+        // 2 players at difficulty-rotation 0 gives [Easy, Normal] -> 0 Hard seats.
+        let mut opts = standard_opts();
+        opts.lobby.players = 2;
+        opts.difficulty_rotation = Some(0);
+        opts.tuning = super::Tuning {
+            search,
+            search_rotation: true,
+            ..Default::default()
+        };
+        assert!(super::validate_search_schedule(&opts).is_err());
+
+        // Default Normal difficulty (no Hard seats) -> rejected.
+        let mut normal = standard_opts();
+        normal.tuning = super::Tuning {
+            search,
+            search_rotation: true,
+            ..Default::default()
+        };
+        assert!(super::validate_search_schedule(&normal).is_err());
+
+        // Random brain -> no scripted seats -> rejected.
+        let mut random = standard_opts();
+        random.brain = super::BrainMode::Random;
+        random.tuning = super::Tuning {
+            difficulty: Some(legatum_core::AiDifficulty::Hard),
+            search,
+            search_rotation: true,
+            ..Default::default()
+        };
+        assert!(super::validate_search_schedule(&random).is_err());
+
+        // Strategy biases on every seat -> no un-biased scripted Hard seats -> rejected.
+        let mut biased = standard_opts();
+        biased.strategies = [Some(legatum_ai::Strategy::Rush); 8];
+        biased.tuning = super::Tuning {
+            difficulty: Some(legatum_core::AiDifficulty::Hard),
+            search,
+            search_rotation: true,
+            ..Default::default()
+        };
+        assert!(super::validate_search_schedule(&biased).is_err());
+
+        // 3+ players at difficulty-rotation 0 includes seat 2 (Hard) -> accepted.
+        opts.lobby.players = 3;
+        assert!(super::validate_search_schedule(&opts).is_ok());
+
+        // Duel-matrix + difficulty-rotation 2: seat 0 is Hard, seat 1 is Easy.
+        // Game 1 moves side A to seat 1 -> rejected both with and without a proxy opponent.
+        for duel_opponent in [None, Some(super::DuelOpponent::Proxy(7))] {
+            let mut duel_rot = standard_opts();
+            duel_rot.lobby.players = 2;
+            duel_rot.difficulty_rotation = Some(2);
+            duel_rot.tuning = super::Tuning {
+                search,
+                search_rotation: true,
+                duel_matrix: true,
+                duel_opponent,
+                ..Default::default()
+            };
+            let err = super::validate_search_schedule(&duel_rot).unwrap_err();
+            assert!(
+                err.contains("side A") && err.contains("seat 1"),
+                "duel_opponent={duel_opponent:?}: {err}"
+            );
+            // Even in direct plan resolution, game 1 must never give search to seat 0 (side B).
+            let plan1 = super::resolve_game_plan(1, 552001, &duel_rot);
+            assert_eq!(plan1.rotated_search_seat, None);
+            assert!(plan1.policies.search.iter().all(Option::is_none));
+        }
+
+        // Duel-matrix + mixed brain + Hard: seat 1 is Random -> rejected both with and without proxy.
+        for duel_opponent in [None, Some(super::DuelOpponent::Proxy(7))] {
+            let mut duel_mixed = standard_opts();
+            duel_mixed.lobby.players = 2;
+            duel_mixed.brain = super::BrainMode::Mixed;
+            duel_mixed.tuning = super::Tuning {
+                difficulty: Some(legatum_core::AiDifficulty::Hard),
+                search,
+                search_rotation: true,
+                duel_matrix: true,
+                duel_opponent,
+                ..Default::default()
+            };
+            let err = super::validate_search_schedule(&duel_mixed).unwrap_err();
+            assert!(
+                err.contains("side A") && err.contains("seat 1"),
+                "mixed duel_opponent={duel_opponent:?}: {err}"
+            );
+        }
+
+        // Uniform Hard duel-matrix (both with and without proxy) passes and moves search with side A.
+        for duel_opponent in [None, Some(super::DuelOpponent::Proxy(7))] {
+            let mut duel_ok = standard_opts();
+            duel_ok.lobby.players = 2;
+            duel_ok.lobby.map_size = crate::lobby::MapSize::Small;
+            duel_ok.safety_cap = Some(1);
+            duel_ok.tuning = super::Tuning {
+                difficulty: Some(legatum_core::AiDifficulty::Hard),
+                search,
+                search_rotation: true,
+                duel_matrix: true,
+                duel_opponent,
+                ..Default::default()
+            };
+            assert!(super::validate_search_schedule(&duel_ok).is_ok());
+            let (g0, _) = super::run_game(0, 552001, &duel_ok);
+            let (g1, _) = super::run_game(1, 552001, &duel_ok);
+            assert_eq!(g0.panic, None);
+            assert_eq!(g1.panic, None);
+            assert!(g0.players[0].brain.starts_with("scripted+search:"));
+            assert!(g1.players[1].brain.starts_with("scripted+search:"));
+            let expected_b = if duel_opponent.is_some() {
+                "proxy"
+            } else {
+                "scripted"
+            };
+            assert_eq!(g0.players[1].brain, expected_b);
+            assert_eq!(g1.players[0].brain, expected_b);
+        }
     }
 
     #[test]
