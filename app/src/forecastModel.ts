@@ -9,6 +9,7 @@ import { attacksInMelee, itemName } from './data';
 import { capitalMark } from './capitalMark';
 import { cityFireStatus } from './format';
 import { defenderAt, exactOdds, damage } from './combat';
+import { peakAttackCost } from './path';
 import { attackAftermath } from './aftermath';
 import { assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, forecastWinLabel, homecoming, homecomingLine } from './ui/forecastWarnings';
 
@@ -345,7 +346,9 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     ? exactOdds(f.attacker_strength.total, f.defender_strength.total - fortified, Math.max(1, f.attacker_hp - (fire?.fire ?? 0)), f.defender_hp, false).win
     : null;
   // A unit its own fight destroys (or that is skipped after lethal earlier waves) never advances, so it has no aftermath.
-  const aftermath = ranged || loss >= 100 || skippedAfterLethal ? null : attackAftermath(view, unit, target, f, hpAfter, win > 0 || (unfortified ?? 0) > 0, unfortified);
+  const peak = !ranged && peakAttackCost(view, unit.kind, target) !== null
+    ? 'Your unit attacks from the next tile and stays there even if it wins.' : null;
+  const aftermath = ranged || peak || loss >= 100 || skippedAfterLethal ? null : attackAftermath(view, unit, target, f, hpAfter, win > 0 || (unfortified ?? 0) > 0, unfortified);
   // Occupation lock experiment: a capture that can happen this turn also locks the capturing unit and freezes the city.
   // Taking an empire's last city eliminates it, which lifts the occupation lock at once: only one of the two rows applies.
   const rebelWarning = city && assault?.can_capture && assault.capture_chance > 0 ? lastCityWarning(view, city) : null;
@@ -399,7 +402,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     defMax, defAfter, pooledCity, sharedCounter, combinedDefDelta, interceptedWithCombined, wallsLoss, wallsTakeAll, headline,
     // The headline already names the loss: the red risk row would only repeat it.
     risk: headline.kind === 'loss' ? null : risk,
-    hpAfter, aftermath, lockWarning, rebelWarning,
+    hpAfter, peak, aftermath, lockWarning, rebelWarning,
     // A Celtic capture burns the city (the core sends `sack_gold` exactly then): the words say "sack".
     sacked: f.sack_gold != null,
     // A city you founded comes home with its full population when you retake it (#2105).
@@ -595,7 +598,7 @@ export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastMo
   const cityHeld = !!m.city && !(m.defUnit && m.defUnit.military);
   const walls = cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0 ? { hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0 } : null;
   return {
-    mark: m.headline.kind, title: m.headline.title, tone: m.tone, line: airDefence ?? sack ?? home, verb,
+    mark: m.headline.kind, title: m.headline.title, tone: m.tone, line: airDefence ?? sack ?? home ?? m.peak, verb,
     you: { name: m.unitLabel, hp: f.attacker_hp, after: lost ? 0 : m.hpAfter, max: 100, lost, walls: null },
     // A unit the attack destroys is lost; a city keeps its tile at 0 health (or is captured: the title says which).
     them: { name: m.defName, hp: f.defender_hp, after: m.defAfter, max: m.defMax, lost: !cityHeld && m.win >= 100, walls },

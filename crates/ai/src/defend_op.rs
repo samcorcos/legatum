@@ -137,7 +137,7 @@ impl<'a> Planner<'a> {
                         .cities
                         .iter()
                         .any(|c| c.pos == e.pos && v.same_team(e.owner, c.owner))
-                    && self.ctx.reachable(e.pos, city.pos)
+                    && self.ctx.enemy_reachable(e, city.pos)
             })
             .collect()
     }

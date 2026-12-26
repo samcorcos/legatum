@@ -1030,7 +1030,10 @@ pub fn fight_card(
         )
     });
     let taken_now = win >= 100 && win_label.contains("capture");
+    let peak = (!ranged && view.can_attack_peak(unit.owner, unit.kind, target))
+        .then_some("Your unit attacks from the next tile and stays there even if it wins.");
     let line = match (city, f.sack_gold) {
+        _ if peak.is_some() => peak.map(String::from),
         (Some(_), Some(gold)) if taken_now => Some(if gold > 0 {
             format!("The city burns: +{gold} Gold.")
         } else {
@@ -1258,6 +1261,9 @@ pub fn fight_card(
                 "yield-gold",
             );
         }
+    }
+    if let Some(text) = peak {
+        note("peak", text.into(), Tone::Plain, "mark-move");
     }
     let rides_off = !ranged
         && defender

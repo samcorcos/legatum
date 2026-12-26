@@ -3,6 +3,8 @@
 Part of the Legatum rules reference (index: `index.md`). Answers: What does each faction do differently (rules, goals, special units)?
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
+**Switzerland — Alpine Passes (#3353).** Swiss units cross Mountains at Hills movement cost. The Gold rules and Alpine Redoubt are unchanged. See `movement.md` and `combat.md` for routes and combat. No starting bias.
+
 **Special units (designer, 2026-11-14: "every civ has a special unit"; `RULES_VERSION` 34; `data::special_unit`, `unit_stats_made_by_rules`, `unit_name_for`, `combat.rs`, `resources.rs`).** Every faction fields one unit that replaces a plain unit for its people only; each has a `FactionRule` ablation switch (`aztecs_eagle_warrior`, `celts_gaesatae`, `athens_peltast`, `india_war_elephant`, `swiss_reislaufer`, `germany_panzer`, `egypt_chariot_archer`, `rome_legionary`, `russia_cossack`, `inca_warakaq`, `sparta_phalanx`, `mongols_keshig`, `byzantium_tagmatic`). The numbers are design numbers and ride the era curve like every faction edge; every one shows as a line of the unit's strength breakdown or its stat line. A special unit upgrades like the plain unit it replaces, into the plain next unit of the line (a Spearman-line piece into the Phalangite, a Reisläufer into the Musketman): the Panzer, a Tank, upgrades into an ordinary Main Battle Tank (rules 35), which loses its extra move. The Mongols' Keshig, the Aztecs' Eagle Warrior, the Celtic Gaesatae, the Peltast, the War Elephant and the Tagmatic Soldier are all before the Modern era and need nothing from it; no special unit exists in the Modern era.
 | Faction | Unit (replaces) | What changes |
 | --- | --- | --- |

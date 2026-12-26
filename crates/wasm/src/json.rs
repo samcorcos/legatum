@@ -590,7 +590,8 @@ mod tests {
         // Rules 168: Mounted Tier 3 Pursuit raised from +15% to +25% attack against wounded units (#3242). Save shape unchanged.
         // Rules 169: a founded city or a Code of Laws claim takes over an unclaimed Station (#3231). Save shape unchanged.
         // Rules 170: Act III National Mobilization — Campaign "Maintain this force" replacement feeding (#3333).
-        assert_eq!(legatum_core::RULES_VERSION, 170);
+        // Rules 171: Swiss Alpine Passes (#3353).
+        assert_eq!(legatum_core::RULES_VERSION, 171);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);

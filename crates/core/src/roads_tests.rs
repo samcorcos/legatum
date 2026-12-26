@@ -247,3 +247,51 @@ fn hall_roads_and_roadworks_share_one_road_network() {
         );
     }
 }
+
+#[test]
+fn alpine_roads_are_private_shortcuts_and_capture_requires_a_usable_detour() {
+    let mut s = test_game(&[(Faction::Switzerland, 0), (Faction::Athens, 1)]);
+    let home = found(&mut s, P0, at(3, 8));
+    let far = at(9, 8);
+    let other = found(&mut s, P0, far);
+    give_roadworks(&mut s, home);
+    for r in 0..s.map.height {
+        s.map.get_mut(at(6, r)).unwrap().terrain = Terrain::Mountains;
+    }
+    let from = s.cities[&home].pos;
+    let end = s.map.index(far).unwrap();
+    roads::extend_roadworks(&mut s);
+    assert!(s.map.is_road(far));
+    let peak = at(6, 8);
+    assert_eq!(s.tile_move_cost_for(P0, peak), Some(1));
+    assert_eq!(s.tile_move_cost_for(P1, peak), None);
+    assert_eq!(roads::network_steps_for_tests(&s.map, from)[end], -1);
+    // A Station cannot treat the Swiss crossing as an ordinary connection.
+    assert_eq!(roads::connect(&mut s.map, from, &[far]), 0);
+    s.cities.get_mut(&other).unwrap().owner = P1;
+    s.map.get_mut(at(6, 4)).unwrap().terrain = Terrain::Grassland;
+    roads::extend_roadworks(&mut s);
+    assert!(s.map.is_road(at(6, 4)));
+    assert!(roads::network_steps_for_tests(&s.map, from)[end] > 0);
+}
+
+#[test]
+fn alpine_roadworks_do_not_cross_for_a_teammate_or_when_disabled() {
+    let mut s = test_game(&[(Faction::Switzerland, 0), (Faction::Athens, 0)]);
+    let home = found(&mut s, P0, at(3, 8));
+    let far = found(&mut s, P1, at(9, 8));
+    give_roadworks(&mut s, home);
+    for r in 0..s.map.height {
+        s.map.get_mut(at(6, r)).unwrap().terrain = Terrain::Mountains;
+    }
+    roads::extend_roadworks(&mut s);
+    assert!(!s.map.is_road(at(9, 8)));
+    s.cities.get_mut(&far).unwrap().owner = P0;
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(crate::experiments::FactionRule::SwissAlpinePasses);
+    roads::extend_roadworks(&mut s);
+    assert!(!s.map.is_road(at(9, 8)));
+    assert_eq!(s.tile_move_cost_for(P0, at(6, 8)), None);
+}

@@ -513,6 +513,7 @@ fn observe_events(
         .unwrap_or_default();
     for (index, event) in events.iter().enumerate() {
         telemetry.observe_event(turn, event);
+        telemetry.alpine.observe(state, event);
         match event {
             Event::CityCaptured { from, .. }
                 if !from.is_barbarian()

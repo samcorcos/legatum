@@ -205,10 +205,10 @@ impl Planner<'_> {
         });
         self.assault_groups.push(group);
         let view = self.view();
-        let (map, packed) = view.tiles.terrain_map_and_packed(view.width, view.height);
+        let map = view.tiles.terrain_map(view.width, view.height);
         let mut conflict_ctx = ConflictCtx::new(self, map);
         let conflict =
-            self.movement_conflict(map, packed, &mut conflict_ctx, &movers, &paths, &priority);
+            self.movement_conflict(map, &mut conflict_ctx, &movers, &paths, &priority);
         self.assault_groups.pop();
         self.assault_attacks = attacks;
         conflict
@@ -258,11 +258,11 @@ impl Planner<'_> {
         });
         let priority: Vec<_> = priority.into_iter().map(|u| u.id).collect();
         let view = self.view();
-        let (map, packed) = view.tiles.terrain_map_and_packed(view.width, view.height);
+        let map = view.tiles.terrain_map(view.width, view.height);
         let mut conflict_ctx = ConflictCtx::new(self, map);
         let mut tried: BTreeSet<_> = movers.iter().map(|(&id, &to)| (id, to)).collect();
         while let Some(id) =
-            self.movement_conflict(map, packed, &mut conflict_ctx, &movers, &paths, &priority)
+            self.movement_conflict(map, &mut conflict_ctx, &movers, &paths, &priority)
         {
             let u = self.ctx.own_units.iter().find(|u| u.id == id).unwrap();
             // A yield can close the chosen route. Try other known, safer arrivals before
@@ -292,17 +292,8 @@ impl Planner<'_> {
                 tried.insert((id, to));
                 if u.kind == legatum_core::UnitKind::Settler {
                     let declared = &conflict_ctx.declared;
-                    let can_embark = view.can_embark_coast(u.owner);
                     let route = find_path(map, u.pos, to, |h| {
-                        let base = if can_embark
-                            && map
-                                .get(h)
-                                .is_some_and(|t| t.terrain == legatum_core::Terrain::Coast)
-                        {
-                            Some(1)
-                        } else {
-                            map.move_cost(h)
-                        };
+                        let base = view.tile_move_cost_for(u.owner, h);
                         base.filter(|_| {
                             view.index(h).is_some_and(|i| {
                                 !view.tile(h).is_some_and(|tile| {
@@ -373,7 +364,6 @@ impl Planner<'_> {
     fn movement_conflict(
         &self,
         map: &Map,
-        packed: &[u16],
         ctx: &mut ConflictCtx<'_>,
         movers: &BTreeMap<UnitId, Hex>,
         paths: &BTreeMap<UnitId, Vec<Hex>>,
@@ -403,6 +393,7 @@ impl Planner<'_> {
                     u.military
                         && legatum_core::data::attacks_in_melee(u.kind)
                         && u.pos.distance(*goto) == 1
+                        && view.tile_move_cost_for(u.owner, *goto).is_some()
                         && !view.cities.iter().any(|c| c.pos == *goto && c.hp > 0)
                         && map
                             .index(*goto)
@@ -545,6 +536,9 @@ impl Planner<'_> {
                 let risky = |i: usize| i != pos_idx && (round_flags[i] & R_LEAVING) != 0;
                 let reserved = |i: usize| reserved_soft.contains(&i);
                 let can_embark = view.can_embark_coast(u.owner);
+                // Use the resolver's attack-only endpoint without opening intermediate peaks.
+                let (route_tiles, _) = view.packed_route_tiles(u.owner, u.kind, goto);
+                let packed = route_tiles.as_ref();
                 struct ConflictCost<'a> {
                     packed: &'a [u16],
                     hostile_flags: &'a [u8],
@@ -880,12 +874,11 @@ mod tests {
             1,
         );
         let movers = BTreeMap::from([(UnitId(1), off(9, 4)), (UnitId(2), off(8, 4))]);
-        let (map, packed) = view.tiles.terrain_map_and_packed(view.width, view.height);
+        let map = view.tiles.terrain_map(view.width, view.height);
         let mut conflict_ctx = ConflictCtx::new(&planner, map);
         assert_eq!(
             planner.movement_conflict(
                 map,
-                packed,
                 &mut conflict_ctx,
                 &movers,
                 &BTreeMap::new(),

@@ -49,6 +49,12 @@ pub fn reach_tiles(view: &PlayerView, unit: &UnitView, moves_left: Option<i32>) 
                 continue;
             }
             let Some(step) = cost.cost(nb, Some(here)) else {
+                if view.can_attack_peak(unit.owner, unit.kind, nb)
+                    && let Some(step) = view.mountain_attack_cost(unit, here, nb)
+                    && legatum_core::rules::movement::can_step(mv, unit.max_moves, step)
+                {
+                    out.insert(n);
+                }
                 continue;
             };
             // The core's rule: one step is always allowed at full moves; otherwise moves >= cost.

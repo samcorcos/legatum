@@ -1,7 +1,7 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
 import { thousands } from '../score';
-import { improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
+import { canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
 import { empireTitle, headNameIfMet } from '../empires';
@@ -12,7 +12,7 @@ import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWi
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
-import { distance, hexEq, tileIndex } from '../hex';
+import { distance, hexEq, neighbors, tileIndex } from '../hex';
 import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
 import { aimSteps } from './advisorAim';
@@ -20,7 +20,7 @@ import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -373,6 +373,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const moveQueued = openingScout && ctx.orders.some((o) =>
       (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unit.id);
     return moveQueued && riversAvailable ? riversLesson(v, unit, ctx.touch) : null;
+  }
+  if (selected && !openingScout && available('alpinePasses') && !unit.occupation_lock && canCrossMountains(v)) {
+    const peak = neighbors(unit.pos).find((h) => v.tiles[tileIndex(h, v.width, v.height)]?.terrain === 'Mountains');
+    if (peak) return lesson('alpinePasses', 'Cross the Mountains',
+      'Swiss units cross Mountains like Hills. Enemy armies can attack from the next tile, but only Swiss units can enter and capture a Settler there.',
+      [{ instruction: ctx.touch ? 'Press and hold the Mountain to see the movement cost.' : 'Hover over the Mountain to see the movement cost.', target: { kind: 'tile', hex: peak } }], 0);
   }
   const unitSteps = (instruction: string, name: 'explore' | 'heal' | 'autoFire', key: string): AdvisorStep[] => [
     { instruction: `${click} your ${itemName({ kind: 'Unit', unit: unit.kind }, faction)}.`, target: { kind: 'tile', hex: unit.pos } },

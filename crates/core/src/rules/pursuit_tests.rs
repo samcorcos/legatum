@@ -1130,7 +1130,7 @@ fn harrying_stops_beside_friendly_city_with_hp() {
 
 #[test]
 fn harrying_stops_naturally_when_path_is_blocked() {
-    let mut s = game(&[0, 1]);
+    let mut s = game_with_mountain_walls(&[0, 1]);
     let start = hex(1, 5);
     let tiles = lay_road(&mut s, start, 0, 5);
     let target_start = tiles[2];

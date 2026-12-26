@@ -2281,7 +2281,7 @@ impl Planner<'_> {
                         && !e.owner.is_barbarian()
                         && v.team_of(e.owner) == team
                         && e.pos.distance(c.pos) <= 5
-                        && self.ctx.reachable(e.pos, c.pos)
+                        && self.ctx.enemy_reachable(e, c.pos)
                 };
                 let pressure: i32 = self
                     .ctx
@@ -2354,7 +2354,7 @@ impl Planner<'_> {
                     e.military
                         && !e.owner.is_barbarian()
                         && e.pos.distance(c.pos) <= 5
-                        && self.ctx.reachable(e.pos, c.pos)
+                        && self.ctx.enemy_reachable(e, c.pos)
                 };
                 let pressure: i32 = self
                     .ctx
@@ -2409,7 +2409,7 @@ impl Planner<'_> {
                             e.military
                                 && !e.owner.is_barbarian()
                                 && e.pos.distance(c.pos) <= 5
-                                && self.ctx.reachable(e.pos, c.pos)
+                                && self.ctx.enemy_reachable(e, c.pos)
                         })
                         .map(|e| crate::analysis::threat_power(v, e))
                         .sum();
@@ -2586,7 +2586,7 @@ impl Planner<'_> {
                     && !e.owner.is_barbarian()
                     && v.team_of(e.owner) == against
                     && c.pos.distance(e.pos) <= 8
-                    && self.ctx.reachable(e.pos, c.pos)
+                    && self.ctx.enemy_reachable(e, c.pos)
             }) {
                 advancing_count += 1;
                 advancing_power += crate::analysis::threat_power(v, e);

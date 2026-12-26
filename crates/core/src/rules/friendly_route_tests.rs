@@ -173,7 +173,7 @@ fn a_row_attacking_one_city_takes_distinct_approach_tiles() {
 
 /// A one-tile corridor along row 4 (mountains elsewhere, 12 columns).
 fn corridor() -> GameState {
-    let mut s = game(&[0, 1]);
+    let mut s = game_with_mountain_walls(&[0, 1]);
     for col in 0..12 {
         for row in 0..10 {
             if row != 4 {
@@ -310,7 +310,7 @@ fn nothing_ends_a_turn_on_a_friend_in_a_crowded_pass() {
 /// - a lower-id friend's declared step reserved a tile two steps ahead, which forced the same
 ///   detour in round one.
 fn pass_with_long_way_round() -> (GameState, Hex) {
-    let mut s = game(&[0, 1]);
+    let mut s = game_with_mountain_walls(&[0, 1]);
     for col in 0..12 {
         for row in 0..10 {
             set_terrain(&mut s, hex(col, row), Terrain::Mountains);

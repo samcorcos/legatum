@@ -834,7 +834,9 @@ fn check_known_path(
         if prev.distance(h) != 1 || !seen.insert(h) {
             return Err("route must step between neighbouring tiles without loops".into());
         }
-        if view.tile_move_cost_for(view.me, h).is_none() {
+        if view.tile_move_cost_for(view.me, h).is_none()
+            && !(h == to && view.can_attack_peak(view.me, kind, to))
+        {
             return Err("route must use explored, passable terrain".into());
         }
         if !view.can_step_borders(view.me, kind, prev, h) {
@@ -853,13 +855,31 @@ fn check_known_path(
     Ok(())
 }
 
+/// A lone Settler cannot be taken without entering its tile. A military escort
+/// is still a valid attack target, so the preview must not refuse that fight.
+pub fn shelter_notice(view: &PlayerView, to: Hex) -> Option<&'static str> {
+    (view
+        .tile(to)
+        .is_some_and(|t| t.visible && t.terrain == Some(Terrain::Mountains))
+        && !view.can_cross_mountains(view.me)
+        && view
+            .units
+            .iter()
+            .any(|u| u.pos == to && u.kind == UnitKind::Settler && view.at_war(view.me, u.owner))
+        && !view.units.iter().any(|u| u.pos == to && u.military))
+    .then_some("The Settler is sheltered in the Mountains. Only Swiss units can capture it there.")
+}
+
 fn check_known_move(view: &PlayerView, kind: UnitKind, from: Hex, to: Hex) -> Result<(), String> {
     let tile = view.tile(to).ok_or("destination is off the map")?;
     if tile.terrain.is_none() {
         // An unknown destination is an exploration order, never a terrain probe.
         return Ok(());
     }
-    if view.tile_move_cost_for(view.me, to).is_none() {
+    if view.tile_move_cost_for(view.me, to).is_none() && !view.can_attack_peak(view.me, kind, to) {
+        if let Some(reason) = shelter_notice(view, to) {
+            return Err(reason.into());
+        }
         return Err("destination is impassable".into());
     }
     // find_path uses Map only for coordinates/dimensions. Every movement cost comes
@@ -937,7 +957,6 @@ fn check_known_path_fast(
         return false;
     }
     let p = state.player(player);
-    let can_embark = state.can_embark_coast(player);
     let check_enemies = p.faction != Faction::Mongols;
     let mut prev = from;
     for (step_idx, &h) in path.iter().enumerate() {
@@ -951,9 +970,7 @@ fn check_known_path_fast(
             return false;
         }
         let tile = &state.map.tiles[hi];
-        let passable =
-            tile.terrain.move_cost().is_some() || (can_embark && tile.terrain == Terrain::Coast);
-        if !passable {
+        if state.tile_move_cost_at_for(player, hi).is_none() {
             return false;
         }
         if !state.passage_allowed(player, kind, tile.owner) {
@@ -993,25 +1010,34 @@ fn check_move(
     owner: PlayerId,
     from: Hex,
     to: Hex,
+    target: Option<UnitId>,
     terrain_regions: &mut Option<path::TerrainRegions>,
 ) -> Result<(), String> {
     if !state.map.contains(to) {
         return Err("destination is off the map".into());
     }
-    if state.tile_move_cost_for(owner, to).is_none() {
+    let attack_peak = state
+        .map
+        .get(to)
+        .is_some_and(|t| t.terrain == Terrain::Mountains)
+        && target
+            .and_then(|id| state.units.get(&id))
+            .is_some_and(|u| is_military(u.kind));
+    if state.tile_move_cost_for(owner, to).is_none() && !attack_peak {
         return Err("destination is impassable".into());
     }
     if from == to || (from.distance(to) == 1 && state.map.contains(from)) {
         return Ok(());
     }
     let can_embark = state.can_embark_coast(owner);
-    if state.map.len() <= 256 {
+    // TerrainRegions is shared by all players and deliberately excludes peaks.
+    if state.map.len() <= 256 || attack_peak || state.can_cross_mountains(owner) {
+        let end = state.map.index(to).expect("on map");
         let reachable = path::find_path_by_index(&state.map, from, to, |_, bi| {
-            let t = state.map.tiles[bi].terrain;
-            if can_embark && t == Terrain::Coast {
-                Some(1)
+            if attack_peak && bi == end {
+                Some(crate::data::mountain_cost(state.map.tiles[bi].is_road()))
             } else {
-                t.move_cost()
+                state.tile_move_cost_at_for(owner, bi)
             }
         })
         .is_some();
@@ -1426,17 +1452,17 @@ pub fn apply_unit_orders(
                     }
                 }
                 Order::MoveUnit { to, .. } => {
-                    match check_move(state, player, pos, *to, &mut terrain_regions) {
+                    let target = explicit_attack_target(
+                        state,
+                        player,
+                        kind,
+                        pos,
+                        *to,
+                        &declared,
+                        &mut vision,
+                    );
+                    match check_move(state, player, pos, *to, target, &mut terrain_regions) {
                         Ok(()) => {
-                            let target = explicit_attack_target(
-                                state,
-                                player,
-                                kind,
-                                pos,
-                                *to,
-                                &declared,
-                                &mut vision,
-                            );
                             plan.note_attack(state, id, *to, target, &declared);
                             let u = state.units.get_mut(&id).expect("unit");
                             u.attack_target = target;

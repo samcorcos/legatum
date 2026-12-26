@@ -7387,7 +7387,7 @@ impl Planner<'_> {
                 e.military
                     && e.kind != UnitKind::Scout
                     && e.pos.distance(c.pos) <= radius
-                    && self.ctx.reachable(e.pos, c.pos)
+                    && self.ctx.enemy_reachable(e, c.pos)
             };
             let near_enemy = self.ctx.threat_units.iter().any(|e| approaching(e));
             let held = self

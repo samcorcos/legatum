@@ -3,6 +3,8 @@
 Part of the Legatum rules reference (index: `index.md`). Answers: Which simulator-only rule experiments exist (research cost, faction-rule ablation) and how are they switched on?
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
+**Swiss Alpine Passes (#3353).** `--rule-off swiss_alpine_passes` removes Swiss mountain access for units and Roadworks (`data::alpine_passes`). Simulation reports count ridge entries, peak battles and sheltered Settler turns under `telemetry.alpine`.
+
 **Research-cost experiment (off by default):** `--rules-experiment tech-cost-percent=N` in the simulator (and, since 2026-12-18, every Blitz game sets 50: `blitz::TECH_COST_PERCENT`, `setup.md`)
 sets research costs to N% after diffusion and optional city-research adjustments. Valid values are 1–100; unset preserves ordinary costs. See
 `crates/core/src/experiments.rs::RuleExperiments::tech_cost_percent` and `economy.rs::tech_cost`.

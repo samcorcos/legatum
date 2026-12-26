@@ -62,7 +62,7 @@ impl LazyRegionMap {
         if existing != 0 {
             return existing;
         }
-        let (packed, _) = prospective.tiles.packed_tiles();
+        let (packed, _) = prospective.packed_tiles_for(prospective.me);
         let owners = prospective.tiles.packed_owners();
         if !self.passable(packed, owners, start) {
             self.regions[start] = Self::BLOCKED;

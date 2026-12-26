@@ -517,6 +517,9 @@ pub fn route_moves_left(view: &PlayerView, unit: &UnitView, path: &[Hex]) -> i32
     let mut left = unit.max_moves;
     let mut prev = unit.pos;
     for &h in path {
+        if view.can_attack_peak(unit.owner, unit.kind, h) {
+            return 0;
+        }
         let c = cost.cost(h, Some(prev)).unwrap_or(1);
         if left <= 0 || (left < unit.max_moves && left < c) {
             return 0;

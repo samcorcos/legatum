@@ -1269,6 +1269,7 @@ mod tests {
     #[test]
     fn move_validation_does_not_reveal_unknown_terrain_or_connectivity() {
         let mut s = game(&[0, 1]);
+        s.player_mut(PlayerId(0)).faction = Faction::Athens;
         let spearman = unit(&mut s, 0, UnitKind::Spearman, hex(1, 4));
         let target = hex(9, 4);
         let order = Order::MoveUnit {
@@ -1324,6 +1325,7 @@ mod tests {
     #[test]
     fn validate_rejects_bad_unit_orders() {
         let mut s = game(&[0, 1]);
+        s.player_mut(PlayerId(0)).faction = Faction::Athens;
         let spearman = unit(&mut s, 0, UnitKind::Spearman, hex(2, 2));
         let enemy = unit(&mut s, 1, UnitKind::Spearman, hex(9, 8));
         let archer = unit(&mut s, 0, UnitKind::Archer, hex(5, 5));

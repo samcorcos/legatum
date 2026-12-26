@@ -63,7 +63,7 @@ fn step_field(
                 let passable = if tile.terrain == Some(Terrain::Coast) {
                     can_embark
                 } else {
-                    tile.move_cost().is_some()
+                    view.tile_move_cost_at_for(unit.owner, i).is_some()
                 };
                 if steps.contains_key(&i) || !tile.explored || !passable {
                     continue;

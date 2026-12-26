@@ -322,7 +322,7 @@ impl Planner<'_> {
             return false;
         }
         let earlier = crate::purchase_defense::city_attacks(v, city, &|e, h| {
-            self.ctx.reachable(e.pos, h) && crate::door::strike_turns(e, h) < turns
+            self.ctx.enemy_reachable(e, h) && crate::door::strike_turns(e, h) < turns
         });
         if crate::purchase_defense::city_risk_with(v, city, None, &earlier).falls {
             return false;
@@ -335,7 +335,7 @@ impl Planner<'_> {
                 e.military
                     && !e.owner.is_barbarian()
                     && v.at_war(v.me, e.owner)
-                    && self.ctx.reachable(e.pos, city.pos)
+                    && self.ctx.enemy_reachable(e, city.pos)
             })
             .map(|e| crate::door::strike_turns(e, city.pos))
             .filter(|&arrival| arrival >= turns && arrival <= crate::door::DOOR_TURNS)
@@ -344,7 +344,7 @@ impl Planner<'_> {
             return false;
         };
         let approaching = crate::purchase_defense::city_attacks(v, city, &|e, h| {
-            self.ctx.reachable(e.pos, h) && crate::door::strike_turns(e, h) <= arrival
+            self.ctx.enemy_reachable(e, h) && crate::door::strike_turns(e, h) <= arrival
         });
         let before = crate::purchase_defense::city_risk_with(v, city, None, &approaching);
         if !before.falls {

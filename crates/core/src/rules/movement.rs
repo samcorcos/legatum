@@ -134,14 +134,10 @@ fn exits_from(state: &GameState, owner: PlayerId, open: impl Fn(Hex) -> bool) ->
             city_bits.set(ci);
         }
     }
-    let can_embark = state.can_embark_coast(owner);
     path::exit_distances_on_grid(
         state.map.width,
         state.map.height,
-        |i| {
-            (can_embark && state.map.tiles[i].terrain == Terrain::Coast)
-                || state.map.move_cost_at(i).is_some()
-        },
+        |i| state.tile_move_cost_at_for(owner, i).is_some(),
         |i| open(state.map.hex_at(i)),
         |i| city_bits.get(i),
     )
@@ -169,6 +165,8 @@ struct Intent {
     to: Hex,
     cost: i32,
     step: Step,
+    /// The attack is legal, but its destination cannot be occupied by this unit.
+    attack_only: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -451,7 +449,7 @@ pub(crate) fn resolve_movement_with_standby_dirty(
     };
     let mut stopped = BTreeSet::new();
     let mut round = 0u64;
-    let mut pursuit = start_pursuits(state, awaiting_war, &turn_start, &mut stopped);
+    let mut pursuit = start_pursuits(state, awaiting_war, &turn_start, &mut stopped, events);
     // A move onto a city of a team declared on this turn holds until War opens its borders.
     for id in awaiting_war {
         if state
@@ -667,6 +665,24 @@ fn next_target_on(state: &GameState, player: PlayerId, at: Hex) -> Option<UnitId
         .map(|u| u.id)
 }
 
+fn inaccessible_peak(state: &GameState, owner: PlayerId, at: Hex) -> bool {
+    state
+        .map
+        .get(at)
+        .is_some_and(|t| t.terrain == Terrain::Mountains)
+        && !state.can_cross_mountains(owner)
+}
+
+/// Only a hostile military unit can make an otherwise impassable peak a legal endpoint.
+fn peak_attack(state: &GameState, occ: &Occupancy, u: &Unit, at: Hex) -> bool {
+    inaccessible_peak(state, u.owner, at)
+        && is_military(u.kind)
+        && occ
+            .at(at)
+            .military
+            .is_some_and(|id| hostile(state, u.owner, state.units[&id].owner))
+}
+
 /// True if `id` can reach `at` this turn from its turn-start position and moves, routing
 /// around hostile/neutral units and cities (the target tile `at` itself is allowed).
 fn can_reach_at_turn_start(state: &GameState, occ: &Occupancy, id: UnitId, at: Hex) -> bool {
@@ -703,6 +719,14 @@ fn can_reach_at_turn_start(state: &GameState, occ: &Occupancy, id: UnitId, at: H
             !state.same_team(owner, uo) && !state.allied(owner, uo)
         })
     };
+    let attack_only = peak_attack(state, occ, u, at);
+    let cost = |a, b| {
+        if attack_only && b == at {
+            state.mountain_attack_cost(u, a, b)
+        } else {
+            state.unit_edge_cost(u, a, b)
+        }
+    };
     let Some(route) = path::find_path_by_step(&state.map, u.pos, at, |a, b| {
         if avoid(b) {
             return None;
@@ -710,13 +734,13 @@ fn can_reach_at_turn_start(state: &GameState, occ: &Occupancy, id: UnitId, at: H
         if !path::border_step(&state.map, a, b, open, exits.as_deref()) {
             return None;
         }
-        state.unit_edge_cost(u, a, b)
+        cost(a, b)
     }) else {
         return false;
     };
     path::path_turns_by_step(
         &route,
-        |a, b| state.unit_edge_cost(u, a, b).unwrap_or(1),
+        |a, b| cost(a, b).expect("path cost"),
         (u.pos, u.moves_left, max_moves),
         |_| false,
         |_| false,
@@ -743,6 +767,7 @@ fn start_pursuits(
     awaiting_war: &BTreeSet<UnitId>,
     turn_start: &TurnStart<'_>,
     stopped: &mut BTreeSet<UnitId>,
+    events: &mut Vec<Event>,
 ) -> Pursuit {
     let mut p = Pursuit::default();
     let ids: Vec<UnitId> = state
@@ -756,6 +781,21 @@ fn start_pursuits(
     for id in ids {
         let u = &state.units[&id];
         let (owner, target) = (u.owner, u.attack_target.expect("target"));
+        // Ranged fire can clear a peak before melee. Neither a surviving Settler
+        // nor the empty tile inherits the attack if the victor cannot move in.
+        if !state.units.contains_key(&target)
+            && let Some(at) = u.goto.filter(|&h| inaccessible_peak(state, owner, h))
+        {
+            events.push(Event::MoveBlocked {
+                unit: id,
+                owner,
+                at: u.pos,
+                toward: at,
+                reason: "The defender fell. Only Swiss units can enter Mountains.".into(),
+            });
+            void_pursuit(state, id);
+            continue;
+        }
         let target = if state.units.contains_key(&target) {
             target
         } else if let Some(next) = u.goto.and_then(|at| next_target_on(state, owner, at)) {
@@ -861,7 +901,11 @@ fn aim_pursuits(state: &mut GameState, p: &Pursuit, stopped: &mut BTreeSet<UnitI
         {
             None => void_pursuit(state, id),
             Some(at) if team_sees(state, &mut sight, owner, Some(u_pos), at) => {
-                aim_at(state, id, at)
+                if !is_military(state.units[&target].kind) && inaccessible_peak(state, owner, at) {
+                    stopped.insert(id);
+                } else {
+                    aim_at(state, id, at);
+                }
             }
             Some(_) => {
                 stopped.insert(id);
@@ -965,6 +1009,20 @@ fn finish_pursuits(
         }
         // One turn, one attack (G18): the order never carries over to another turn.
         end_pursuit(state, id);
+        if fought.is_none()
+            && !is_military(state.units[&target].kind)
+            && inaccessible_peak(state, owner, target_pos)
+        {
+            events.push(Event::MoveBlocked {
+                unit: id,
+                owner,
+                at,
+                toward: target_pos,
+                reason: "The Settler took shelter in the Mountains. Only Swiss units can enter."
+                    .into(),
+            });
+            continue;
+        }
         if fought.is_none()
             && p.sheltered.contains(&id)
             && state
@@ -1163,7 +1221,10 @@ fn attacking_in_place(
 /// shown is the route resolution plans.
 fn sure_to_clear(state: &GameState, occ: &Occupancy, id: UnitId) -> bool {
     let u = &state.units[&id];
-    if !is_military(u.kind) || !data::attacks_in_melee(u.kind) {
+    if !is_military(u.kind)
+        || !data::attacks_in_melee(u.kind)
+        || u.goto.is_some_and(|h| inaccessible_peak(state, u.owner, h))
+    {
         return false;
     }
     let Some(o) = u.goto.map(|g| occ.at(g)).filter(|o| !o.is_empty()) else {
@@ -1574,6 +1635,7 @@ fn next_step(
     unit: UnitId,
     goto: Hex,
     harrying: bool,
+    attack_only: bool,
 ) -> Option<StepRoute> {
     let u = &state.units[&unit];
     let owner = u.owner;
@@ -1672,6 +1734,10 @@ fn next_step(
     };
     let can_embark = state.can_embark_coast(owner);
     struct NextStepCost<'a> {
+        state: &'a GameState,
+        unit: &'a Unit,
+        cross_mountains: bool,
+        attack_peak: Option<usize>,
         flags: &'a [u8],
         exits: Option<&'a [i32]>,
         tile_info: &'a [u16],
@@ -1694,6 +1760,21 @@ fn next_step(
             }
             let base = i32::from(tb >> TILE_COST_SHIFT);
             if base == 0 {
+                // Impassable terrain is cached for all players. Price only Swiss
+                // crossings and a hostile peak at the very end of an attack route.
+                let map = &self.state.map;
+                if self.attack_peak == Some(bi) {
+                    return self.state.mountain_attack_cost(
+                        self.unit,
+                        map.hex_at(ai),
+                        map.hex_at(bi),
+                    );
+                }
+                if self.cross_mountains && map.tiles[bi].terrain == Terrain::Mountains {
+                    return self
+                        .state
+                        .unit_edge_cost(self.unit, map.hex_at(ai), map.hex_at(bi));
+                }
                 return None;
             }
             let ta = self.tile_info[ai];
@@ -1716,6 +1797,14 @@ fn next_step(
         }
     }
     let step_cost = NextStepCost {
+        state,
+        unit: u,
+        cross_mountains: state.can_cross_mountains(owner),
+        attack_peak: if attack_only {
+            state.map.index(goto)
+        } else {
+            None
+        },
         flags,
         exits,
         tile_info,
@@ -1815,10 +1904,8 @@ fn next_step(
         (moves_left, max_moves),
         |i| reserved_soft.contains(&i),
     );
-    // A blocked confirmation becomes an ordinary goto, including across save/load.
-    state.units.get_mut(&unit).expect("mover").path.clear();
     let closer = pos.distance(goto);
-    if attacking
+    let held = attacking
         && route
             .as_ref()
             .and_then(|r| r.first())
@@ -1828,8 +1915,10 @@ fn next_step(
                 && state.map.index(nb).is_some_and(|ni| {
                     flags[ni] & BIT_HOSTILE != 0 && step_cost.edge_cost(start_idx, ni, d).is_some()
                 })
-        })
-    {
+        });
+    // A blocked confirmation becomes an ordinary goto, including across save/load.
+    state.units.get_mut(&unit).expect("mover").path.clear();
+    if held {
         if !routing.held.contains(&unit) {
             routing.held.push(unit);
         }
@@ -2292,6 +2381,7 @@ fn movement_round_cached(
         let u = &state.units[&id];
         let goto = u.goto.expect("mover has a goto");
         let res_slot = rs.reserved_slot_index((u.owner, is_military(u.kind)));
+        let attack_only = peak_attack(state, occ, u, goto);
         let route = if let Some(path) = paths.get(&id) {
             // Own traffic can wait for a round without moving. Advance the route cursor
             // by position, not round number, so waiting cannot skip an exploration step.
@@ -2321,6 +2411,7 @@ fn movement_round_cached(
                 id,
                 goto,
                 harrying,
+                attack_only,
             )
         };
         let u = &state.units[&id];
@@ -2411,11 +2502,18 @@ fn movement_round_cached(
             stopped.insert(id);
             continue;
         }
-        let cost = hop_cost.unwrap_or_else(|| {
+        let attack_only = attack_only && to == goto;
+        let cost = if attack_only {
             state
-                .unit_edge_cost(u, u.pos, to)
-                .expect("path steps are passable")
-        });
+                .mountain_attack_cost(u, u.pos, to)
+                .expect("attacking a peak")
+        } else {
+            hop_cost.unwrap_or_else(|| {
+                state
+                    .unit_edge_cost(u, u.pos, to)
+                    .expect("path steps are passable")
+            })
+        };
         let normal_step = can_step(u.moves_left, max_moves, cost);
         if !normal_step && !harrying {
             stopped.insert(id);
@@ -2580,6 +2678,7 @@ fn movement_round_cached(
                 to,
                 cost,
                 step,
+                attack_only,
             },
         );
         let target = at(goto);
@@ -2697,6 +2796,7 @@ fn movement_round_cached(
                 to: c.pos,
                 cost: 0,
                 step: Step::Move,
+                attack_only: false,
             },
         );
     }
@@ -2764,7 +2864,12 @@ fn movement_round_cached(
     // 3. Engagements, all planned from the snapshot.
     let claimants = &mut rs.claimants;
     claimants.clear();
-    claimants.extend(intents.values().map(|i| (i.to, i.military, i.unit)));
+    claimants.extend(
+        intents
+            .values()
+            .filter(|i| !i.attack_only)
+            .map(|i| (i.to, i.military, i.unit)),
+    );
     if claimants.len() > 1 {
         claimants.sort_by_key(|&(h, m, _)| (h, m));
     }
@@ -3255,7 +3360,7 @@ fn movement_round_cached(
         // Candidate -> the friendly unit it depends on leaving its target.
         ok.clear();
         for i in intents.values().filter(|i| i.military == military) {
-            if !alive(state, i.unit) {
+            if i.attack_only || !alive(state, i.unit) {
                 continue;
             }
             if !pinned.is_empty() && pinned.contains(&i.unit) {
@@ -3682,6 +3787,17 @@ fn movement_round_cached(
     Some(seen)
 }
 
+/// The shared test game uses Swiss seats. These fixtures need impassable ridges.
+#[cfg(test)]
+fn game_with_mountain_walls(teams: &[u8]) -> GameState {
+    let mut s = super::test_support::game(teams);
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(crate::experiments::FactionRule::SwissAlpinePasses);
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::test_support::*;
@@ -3783,7 +3899,7 @@ mod tests {
 
     #[test]
     fn movement_costs_follow_terrain() {
-        let mut s = game(&[0, 1]);
+        let mut s = game_with_mountain_walls(&[0, 1]);
         // Spearman (2 moves): grass (1) then forest (2) is not affordable with 1 left.
         let u = unit(&mut s, 0, UnitKind::Spearman, hex(2, 2));
         set_terrain(&mut s, hex(4, 2), Terrain::Forest);
@@ -4730,3 +4846,7 @@ mod ranged_capture_tests;
 #[cfg(test)]
 #[path = "standby_tests.rs"]
 mod standby_tests;
+
+#[cfg(test)]
+#[path = "alpine_movement_tests.rs"]
+mod alpine_movement_tests;

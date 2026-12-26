@@ -3,7 +3,7 @@
 import type { BattleForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { directionTo, distance, hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from './diplomacy';
-import { COAST_MOVES, RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, unitTileMoveCost } from './data';
+import { COAST_MOVES, RAILWAY_MOVES, ROAD_MOVES, attacksInMelee, canEmbarkCoast, chariotStepCost, itemName, canCrossMountains, tileMoveCost, unitTileMoveCost, UNIT_STATS } from './data';
 import type { MoveBonus } from './moveWords';
 import { empireOfPlayer } from './empires';
 import { enemyReach } from './enemyReach';
@@ -151,8 +151,25 @@ export function hasUnbridgedRiver(view: PlayerView, a: Hex, b: Hex): boolean {
   return !(ta?.road && tb?.road);
 }
 
+/** Mirrors core shelter_notice. A military escort can still be attacked. */
+export function shelterNotice(view: PlayerView, h: Hex): string | null {
+  const tile = view.tiles[tileIndex(h, view.width, view.height)];
+  return tile?.terrain === 'Mountains' && tile.visible && !canCrossMountains(view)
+    && view.units.some((u) => u.kind === 'Settler' && hexEq(u.pos, h) && atWar(view, u.owner))
+    && !view.units.some((u) => u.military && hexEq(u.pos, h))
+    ? 'The Settler is sheltered in the Mountains. Only Swiss units can capture it there.' : null;
+}
+
+/** Price the final melee attack only. It never makes a peak available as a waypoint. */
+export function peakAttackCost(view: PlayerView, kind: UnitView['kind'], h: Hex, from?: Hex): number | null {
+  const tile = view.tiles[tileIndex(h, view.width, view.height)];
+  if (tile?.terrain !== 'Mountains' || !tile.visible || !UNIT_STATS[kind].military || canCrossMountains(view)
+    || !view.units.some((u) => u.military && hexEq(u.pos, h) && atWar(view, u.owner))) return null;
+  return tileMoveCost('Hills', tile.road)! + (from && hasUnbridgedRiver(view, from, h) ? 1 : 0);
+}
+
 /** Movement over explored tiles of a view, for `mover` when given (core `GameState::unit_step_cost_from`). */
-function viewCost(view: PlayerView, mover?: Mover): CostFn {
+function viewCost(view: PlayerView, mover?: Mover, target?: Hex): CostFn {
   const chariot = !!mover && isChariotArcher(view, mover);
   const ignoresRough = !!mover && ignoresRoughTerrain(view, mover);
   return (h, from) => {
@@ -161,7 +178,7 @@ function viewCost(view: PlayerView, mover?: Mover): CostFn {
     const t = view.tiles[i];
     if (!t.explored || neutralBlocker(view, h)) return null;
     const cost = unitTileMoveCost(view, t.terrain, t.road, mover?.owner);
-    if (cost === null) return null;
+    if (cost === null) return mover && target && hexEq(h, target) ? peakAttackCost(view, mover.kind, h, from) : null;
     if (t.terrain === 'Coast') return 1;
     if (from) {
       const fi = tileIndex(from, view.width, view.height);
@@ -408,6 +425,7 @@ export interface RouteOptions {
 export function suresToClear(view: PlayerView, forecast: (unit: number, at: Hex) => BattleForecast | null) {
   return (friend: UnitView, target: Hex): boolean => {
     if (friend.owner !== view.me || !friend.military || !attacksInMelee(friend.kind) || distance(friend.pos, target) !== 1) return false;
+    if (peakAttackCost(view, friend.kind, target) !== null) return false;
     if ((view.cities ?? []).some((c) => hexEq(c.pos, target) && c.hp > 0)) return false;
     if (!(view.units ?? []).some((v) => hexEq(v.pos, target) && v.military && atWar(view, v.owner))) return false;
     try {
@@ -439,7 +457,7 @@ function attacksInPlace(view: PlayerView, u: Pick<UnitView, 'pos' | 'military'>,
 export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order[] = [], unitId?: number, options: RouteOptions = {}): RoutePreview {
   const units = view.units ?? [];
   const mover = units.find((u) => u.owner === view.me && (unitId === undefined ? hexEq(u.pos, from) : u.id === unitId));
-  const terrain = viewCost(view, mover);
+  const terrain = viewCost(view, mover, to);
   const kind = mover?.kind ?? 'Spearman';
   const destinationCity = (view.cities ?? []).find((city) => hexEq(city.pos, to));
   if (mover && destinationCity && !canEnter(view, kind, destinationCity.owner, true)) return { path: null, risk: null };
@@ -480,7 +498,7 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
       else parked.add(index(u.pos));
       continue;
     }
-    const route = order?.type === 'MoveUnitPath' ? order.path : autoPath ?? (!order && u.path?.length ? u.path : find(u.pos, target, terrain));
+    const route = order?.type === 'MoveUnitPath' ? order.path : autoPath ?? (!order && u.path?.length ? u.path : find(u.pos, target, viewCost(view, u, target)));
     if (!route?.length || attacksInPlace(view, u, target)) {
       // A friend sure to clear its tile is a free tile for this route (issue 892).
       if (route?.length && options.clears?.(u, target)) continue;
@@ -686,7 +704,7 @@ export function planTurns(view: PlayerView, path: Hex[], from: Hex, maxMoves: nu
   const roads = viewRoads(view);
   const coast = viewCoast(view, mover?.owner);
   const bonus = roadMoves(view);
-  return pathTurns(path, viewCost(view, mover), maxMoves, maxMoves + turnStartBonus(from, roads, bonus, coast), from, roads, bonus, crossable, coast);
+  return pathTurns(path, viewCost(view, mover, path.at(-1)), maxMoves, maxMoves + turnStartBonus(from, roads, bonus, coast), from, roads, bonus, crossable, coast);
 }
 
 /** Moves `unit` has in the turn being planned: full moves plus the road/Coast start-of-turn bonus (core `reset_turn`). The view's `moves_left` is what last turn left over. */
@@ -717,7 +735,7 @@ export function roadBonusText(view: PlayerView): string {
 export function roadBonusNote(view: PlayerView, steps: PathStep[], from: Hex, maxMoves: number, mover?: Mover): string | null {
   const roads = viewRoads(view);
   if (!roads || !steps.length) return null;
-  const without = pathTurns(steps.map((s) => s.hex), viewCost(view, mover), maxMoves, maxMoves, from, roads, 0);
+  const without = pathTurns(steps.map((s) => s.hex), viewCost(view, mover, steps.at(-1)?.hex), maxMoves, maxMoves, from, roads, 0);
   if ((without.at(-1)?.turn ?? 1) <= (steps.at(-1)?.turn ?? 1)) return null;
   return `Includes ${roadBonusText(view)} from starting on a road.`;
 }
@@ -758,10 +776,11 @@ export function joinRoute(from: Hex, route: readonly Hex[], leg: readonly Hex[])
  * may always take one step). Zero when the path runs into a later turn.
  */
 export function routeMovesLeft(view: PlayerView, unit: Pick<UnitView, 'kind' | 'max_moves'> & { pos?: Hex; owner?: number }, path: readonly Hex[]): number {
-  const cost = viewCost(view, unit as Mover);
+  const cost = viewCost(view, unit as Mover, path.at(-1));
   let left = unit.max_moves;
   let prev = unit.pos;
   for (const h of path) {
+    if (peakAttackCost(view, unit.kind, h, prev) !== null) return 0;
     const c = cost(h, prev) ?? 1;
     if (left <= 0 || (left < unit.max_moves && left < c)) return 0;
     left = Math.max(0, left - c);

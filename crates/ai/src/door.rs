@@ -130,7 +130,7 @@ impl Planner<'_> {
                 .own_cities
                 .iter()
                 .enumerate()
-                .filter(|(_, c)| self.ctx.reachable(e.pos, c.pos))
+                .filter(|(_, c)| self.ctx.enemy_reachable(e, c.pos))
                 .map(|(i, c)| (i, e.pos.distance(c.pos), strike_turns(e, c.pos)))
                 .filter(|(_, _, turns)| *turns <= DOOR_TURNS)
                 .collect();

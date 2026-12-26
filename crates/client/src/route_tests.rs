@@ -326,3 +326,33 @@ fn an_exact_route_is_kept_and_checked() {
         preview_route_with(&view, &[], me, TO(), &RouteOptions::player())
     );
 }
+
+#[test]
+fn peak_melee_is_a_destination_only_and_never_promises_a_free_tile() {
+    let mut s = game_with(
+        &[0, 1],
+        &[Faction::Germany, Faction::Switzerland],
+        RelationState::War,
+    );
+    let at = hex(4, 5);
+    let peak = hex(5, 5);
+    let me = unit(&mut s, 0, UnitKind::Horseman, at);
+    for row in 0..10 {
+        terrain(&mut s, hex(5, row), Terrain::Mountains);
+    }
+    unit(&mut s, 1, UnitKind::Settler, peak);
+    let v = seen(s.clone(), 0);
+    assert!(preview_route(&v, &[], me, peak).path.is_none());
+    assert!(rules::units::shelter_notice(&v, peak).is_some());
+    let archer = unit(&mut s, 1, UnitKind::Archer, peak);
+    s.units.get_mut(&archer).unwrap().hp = 1;
+    let v = seen(s, 0);
+    assert!(rules::units::shelter_notice(&v, peak).is_none());
+    let attacker = unit_view(&v, me);
+    assert!(preview_route(&v, &[], me, peak).attack_in_place);
+    assert!(!sure_to_clear(&v, &v, attacker, peak));
+    assert!(preview_route(&v, &[], me, hex(6, 5)).path.is_none());
+    let reach = crate::reach::reach_tiles(&v, attacker, None);
+    assert!(reach.contains(&v.index(peak).unwrap()));
+    assert!(!reach.contains(&v.index(hex(6, 5)).unwrap()));
+}

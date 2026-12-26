@@ -178,6 +178,9 @@ pub struct SharedTileViews(
     /// Compact L1 tile-owner table (`packed_owners`: `PACKED_NO_OWNER` or `owner.0 as u16`).
     #[serde(skip)]
     Arc<std::sync::OnceLock<Vec<u16>>>,
+    /// Lazy Swiss cost table, shared even when several Swiss players are visible.
+    #[serde(skip)]
+    Arc<std::sync::OnceLock<Vec<u16>>>,
 );
 
 impl PartialEq for SharedTileViews {
@@ -240,6 +243,7 @@ impl SharedTileViews {
             Arc::new(std::sync::OnceLock::new()),
             Arc::new(lock),
             Arc::new(std::sync::OnceLock::new()),
+            Default::default(),
         )
     }
 
@@ -252,6 +256,7 @@ impl SharedTileViews {
         self.1 = Default::default();
         self.2 = Default::default();
         self.3 = Default::default();
+        self.4 = Default::default();
         Arc::make_mut(&mut self.0)
     }
 }
@@ -292,6 +297,7 @@ impl From<Vec<TileView>> for SharedTileViews {
     fn from(tiles: Vec<TileView>) -> Self {
         Self(
             Arc::new(tiles),
+            Default::default(),
             Default::default(),
             Default::default(),
             Default::default(),
@@ -2099,10 +2105,77 @@ impl PlayerView {
         owner == self.me && self.research.known.contains(&crate::data::EMBARK_TECH)
     }
 
+    pub fn packed_tiles_for(&self, owner: PlayerId) -> (&[u16], bool) {
+        let (ordinary, roads) = self.tiles.packed_tiles();
+        if !self.can_cross_mountains(owner) {
+            return (ordinary, roads);
+        }
+        let packed = self.tiles.4.get_or_init(|| {
+            let mut costs = ordinary.to_vec();
+            for (p, t) in costs.iter_mut().zip(self.tiles.iter()) {
+                if t.terrain == Some(Terrain::Mountains) {
+                    *p |= (crate::data::mountain_cost(t.road != 0) as u16) << PACKED_COST_SHIFT;
+                }
+            }
+            costs
+        });
+        (packed, roads)
+    }
+
+    /// Movement costs for a route ending at `to`. A hostile peak may be the
+    /// final combat step, never a shortcut on a route to somewhere else.
+    pub fn packed_route_tiles(
+        &self,
+        owner: PlayerId,
+        kind: UnitKind,
+        to: Hex,
+    ) -> (std::borrow::Cow<'_, [u16]>, bool) {
+        let (packed, roads) = self.packed_tiles_for(owner);
+        let mut route = std::borrow::Cow::Borrowed(packed);
+        if self.can_attack_peak(owner, kind, to) {
+            let i = self.index(to).expect("visible peak");
+            route.to_mut()[i] |=
+                (crate::data::mountain_cost(self.tiles[i].road != 0) as u16) << PACKED_COST_SHIFT;
+        }
+        (route, roads)
+    }
+
+    pub fn can_attack_peak(&self, owner: PlayerId, kind: UnitKind, to: Hex) -> bool {
+        self.tile(to)
+            .is_some_and(|t| t.terrain == Some(Terrain::Mountains) && t.visible)
+            && !self.can_cross_mountains(owner)
+            && crate::rules::is_military(kind)
+            && self.units.iter().any(|u| {
+                u.pos == to && crate::rules::is_military(u.kind) && self.at_war(owner, u.owner)
+            })
+    }
+
+    pub fn can_cross_mountains(&self, owner: PlayerId) -> bool {
+        !owner.is_barbarian()
+            && crate::data::alpine_passes(
+                self.rule_experiments.faction_rules_off,
+                self.faction_of(owner),
+            )
+    }
+
+    /// Price only the final combat edge. Callers must verify a hostile military target.
+    pub fn mountain_attack_cost(&self, u: &UnitView, from: Hex, to: Hex) -> Option<i32> {
+        let t = self.tile(to)?;
+        if t.terrain != Some(Terrain::Mountains) || self.can_cross_mountains(u.owner) {
+            return None;
+        }
+        let base = crate::data::mountain_cost(t.road != 0);
+        let bridge = t.road != 0 && self.tile(from).is_some_and(|s| s.road != 0);
+        Some(base + i32::from(!bridge && self.has_river_between(from, to)))
+    }
+
     /// Movement cost for `owner` entering explored tile `index` (Coast costs 1 when embarked).
     #[inline]
     pub fn tile_move_cost_at_for(&self, owner: PlayerId, index: usize) -> Option<i32> {
         let t = &self.tiles[index];
+        if t.terrain == Some(Terrain::Mountains) && self.can_cross_mountains(owner) {
+            return Some(crate::data::mountain_cost(t.road != 0));
+        }
         if t.terrain == Some(Terrain::Coast) && self.can_embark_coast(owner) {
             return Some(1);
         }
@@ -2142,6 +2215,8 @@ impl PlayerView {
             |i| {
                 (can_embark && map.tiles[i].terrain == Terrain::Coast)
                     || map.move_cost_at(i).is_some()
+                    || (map.tiles[i].terrain == Terrain::Mountains
+                        && self.can_cross_mountains(owner))
             },
             |i| open(map.hex_at(i)),
             |i| city_bits.get(i),
@@ -2193,7 +2268,8 @@ impl PlayerView {
             return Some(Vec::new());
         }
         let to_idx = self.index(to)?;
-        let (packed, has_roads) = self.tiles.packed_tiles();
+        let (route, has_roads) = self.packed_route_tiles(entry.player, entry.kind, to);
+        let packed = route.as_ref();
         let owners = self.tiles.packed_owners();
         let can_embark = self.can_embark_coast(entry.player);
         let p_to = packed[to_idx];
@@ -2339,7 +2415,7 @@ impl PlayerView {
         if regions.get(to_idx).copied() != Some(region_id) {
             return None;
         }
-        let (packed, has_roads) = self.tiles.packed_tiles();
+        let (packed, has_roads) = self.packed_tiles_for(self.me);
         struct RegionEdgeCost<'a> {
             regions: &'a [u32],
             region_id: u32,
@@ -2454,11 +2530,7 @@ impl PlayerView {
     /// and disembarkation) cost 1 move.
     pub fn unit_step_cost_from(&self, u: &UnitView, from: Hex, to: Hex) -> Option<i32> {
         let t_to = self.tile(to)?;
-        let base = if t_to.terrain == Some(Terrain::Coast) && self.can_embark_coast(u.owner) {
-            1
-        } else {
-            t_to.move_cost()?
-        };
+        let base = self.tile_move_cost_for(u.owner, to)?;
         let t_from = self.tile(from);
         if t_to.terrain == Some(Terrain::Coast)
             || t_from.is_some_and(|t| t.terrain == Some(Terrain::Coast))

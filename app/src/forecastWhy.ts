@@ -92,6 +92,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (city && melee && city.owner !== unit.owner && !sacks) note('upkeep', captureUpkeepForecast(view), 'bad', 'yield-gold');
   if (city && f.sack_gold !== undefined) note('sack', `It burns: +${f.sack_gold} Gold (${RULES.celtsSackGoldPerPopulation} for each population).`, 'good', 'yield-gold');
   const outrider = !o.ranged && !!m.defUnit && outriderBlocks(unit.kind as UnitKind, m.defUnit.kind as UnitKind, distance(unit.pos, target));
+  if (m.peak) note('peak', m.peak, 'plain', 'mark-move');
   if (outrider) note('outrider', `If the ${m.defName} moves this turn, it gets away.`, 'bad', 'mark-move');
   if (m.defUnit?.military && outclasses(m.defUnit.kind as UnitKind, view.players.find((p) => p.id === m.defOwner)?.faction, unit.kind as UnitKind, faction, f.defender_strength.total, f.attacker_strength.total))
     note('era', forecastEraHeadline(m.defUnit.kind as UnitKind, defFaction, unit.kind as UnitKind, f.defender_strength.total, f.attacker_strength.total), 'bad', 'ui-alert');

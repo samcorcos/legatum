@@ -46,7 +46,7 @@ pub(crate) fn declaration_arrival_turns(
         let cost = if tile.terrain.is_none() {
             Some(1)
         } else {
-            tile.move_cost()
+            v.tile_move_cost_at_for(u.owner, goal)
         }?;
         if !can_enter_tile(tile.owner) || !can_step(u.max_moves, u.max_moves, cost) {
             return None;
@@ -76,7 +76,7 @@ pub(crate) fn declaration_arrival_turns(
         };
     }
     let table = crate::analysis::neighbor_table(v.width, v.height);
-    let (packed, _) = v.tiles.packed_tiles();
+    let (packed, _) = v.packed_tiles_for(u.owner);
     let w = v.width;
     let h = v.height;
     let n = v.tiles.len();
@@ -203,7 +203,7 @@ fn declaration_reach(
                 continue;
             }
             let t = &v.tiles[i];
-            if t.terrain.and_then(|terrain| terrain.move_cost()).is_some()
+            if v.tile_move_cost_at_for(u.owner, i).is_some()
                 && (t.owner.is_some_and(|owner| v.team_of(owner) == mine)
                     || entry.can_enter(v, t.owner))
             {
@@ -803,7 +803,7 @@ impl Planner<'_> {
             .collect();
         let reachable = |u: &UnitView, h| {
             routes.get(&u.id).map_or_else(
-                || self.ctx.reachable(u.pos, h),
+                || self.ctx.enemy_reachable(u, h),
                 |r| v.index(h).is_some_and(|i| r[i]),
             )
         };
@@ -978,7 +978,7 @@ impl Planner<'_> {
                         && (v.at_war(v.me, u.owner)
                             || crate::opportunity::legal_declaration(v, v.team_of(u.owner))))
                 && u.pos.distance(tile) <= u.max_moves
-                && self.ctx.reachable(u.pos, tile)
+                && self.ctx.enemy_reachable(u, tile)
         })
     }
 
@@ -1190,7 +1190,7 @@ impl Planner<'_> {
                             || crate::opportunity::legal_declaration(v, v.team_of(u.owner))
                     }
                     && u.pos.distance(tile) <= self.turn_moves(u) + 1
-                    && self.ctx.reachable(u.pos, tile)
+                    && self.ctx.enemy_reachable(u, tile)
             })
             .count()
     }
@@ -1259,7 +1259,7 @@ impl Planner<'_> {
                         || crate::opportunity::legal_declaration(v, v.team_of(u.owner))
                 }
                 && anchors.iter().any(|a| {
-                    a.distance(u.pos) <= SECOND_TROOP_RADIUS && self.ctx.reachable(u.pos, *a)
+                    a.distance(u.pos) <= SECOND_TROOP_RADIUS && self.ctx.enemy_reachable(u, *a)
                 })
         });
         if !army_near {
@@ -1617,6 +1617,33 @@ mod tests {
         let mut p = Planner::new(v, Knobs::for_faction(v.faction_of(ME)), v.faction_of(ME), 1);
         p.difficulty = AiDifficulty::Hard;
         p
+    }
+
+    #[test]
+    fn alpine_rival_threatens_a_city_across_a_ridge() {
+        use crate::fixture::off;
+        use legatum_core::{Faction, Terrain};
+        let city = off(3, 5);
+        let mut b = ViewBuilder::new(12, 10)
+            .faction(Faction::Rome)
+            .city(1, ME, city, 3)
+            .unit(5, ENEMY, UnitKind::Horseman, off(7, 5));
+        for row in 0..10 {
+            b = b.terrain(off(5, row), Terrain::Mountains);
+        }
+        let mut v = b.build();
+        for faction in [Faction::Switzerland, Faction::Rome] {
+            v.players[ENEMY.0 as usize].faction = faction;
+            let mut p = planner(&v);
+            let e = p.ctx.enemy_units[0];
+            assert!(!p.ctx.reachable(e.pos, city));
+            assert_eq!(
+                declaration_arrival_turns(&v, e, city, 3).is_some(),
+                faction == Faction::Switzerland
+            );
+            p.prepare_hard_defense();
+            assert_eq!(p.ctx.threat[0] > 0, faction == Faction::Switzerland);
+        }
     }
 
     #[test]

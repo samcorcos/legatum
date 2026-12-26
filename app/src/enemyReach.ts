@@ -10,7 +10,7 @@
 import type { Hex, PlayerView, UnitView } from './types';
 import { neighbors, tileIndex } from './hex';
 import { isThreat } from './diplomacy';
-import { COAST_MOVES, tileMoveCost } from './data';
+import { COAST_MOVES, unitTileMoveCost } from './data';
 
 /** Steps from `unit` to every explored, passable tile within `limit` steps (breadth-first; terrain cost is ignored: a round is one step). */
 function stepField(view: PlayerView, unit: UnitView, limit: number, canEmbark: boolean): Map<number, number> {
@@ -25,7 +25,7 @@ function stepField(view: PlayerView, unit: UnitView, limit: number, canEmbark: b
       for (const h of neighbors(from)) {
         const i = tileIndex(h, view.width, view.height);
         const tile = view.tiles[i];
-        const passable = tile?.terrain === 'Coast' ? canEmbark : tileMoveCost(tile?.terrain, tile?.road) !== null;
+        const passable = tile?.terrain === 'Coast' ? canEmbark : unitTileMoveCost(view, tile?.terrain, tile?.road, unit.owner) !== null;
         if (i < 0 || steps.has(i) || !tile?.explored || !passable) continue;
         steps.set(i, step);
         next.push(h);

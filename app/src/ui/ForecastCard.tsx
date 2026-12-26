@@ -243,6 +243,7 @@ export function ForecastCard({
       {n.hold && <div className="forecast-vp" data-testid="forecast-hold">{n.hold.text}</div>}
       {n.homecoming && <div className="forecast-vp" data-testid="forecast-homecoming">{n.homecoming.text}</div>}
       {n.upkeep && <div className="forecast-risk" data-testid="capture-city-upkeep"><Amounts text={n.upkeep.text} /></div>}
+      {n.peak && <div className="forecast-shield" data-testid="forecast-peak">{n.peak.text}</div>}
       {n.outrider && <div className="forecast-risk forecast-outrider" data-testid="forecast-outrider">{n.outrider.text}</div>}
       {m.aftermath?.severe && <AftermathLine m={m} />}
       {n.era &&

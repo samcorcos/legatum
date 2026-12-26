@@ -7,7 +7,7 @@ use crate::rules::test_support::*;
 /// tiles beside the attacker at the same distance are Mountains, so the only other way in
 /// starts with a step away from the city.
 fn boxed_in(blocker: Option<u8>) -> (GameState, UnitId, Hex) {
-    let mut s = game(&[0, 1, 2]);
+    let mut s = game_with_mountain_walls(&[0, 1, 2]);
     let neutral = s
         .diplomacy
         .as_mut()

@@ -11,7 +11,7 @@ import { hasRangedShot, rangedEnemyAt, shootsOnTap } from './rangedTargets';
 import { cityFireIsLethal, lethalCityName, upgradeSaves } from './cityFire';
 import { feel } from './feel';
 import { attacksInMelee, canAutoExplore } from './data';
-import { joinRoute, previewPath, suresToClear } from './path';
+import { joinRoute, previewPath, shelterNotice, suresToClear } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
@@ -208,6 +208,8 @@ export function moveSelected(to: Hex, waypoint = false) {
     return;
   }
   if (lockedRefusal(u)) return;
+  const shelter = shelterNotice(view, to);
+  if (shelter) return refuse(shelter);
   const peace = u.military ? peacefulAt(view, to) : null;
   if (peace) {
     // Never a silent bounce: attacking a team at Peace is a decision, asked for explicitly.
