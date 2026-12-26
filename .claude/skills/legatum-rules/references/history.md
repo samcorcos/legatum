@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 168 (2026-12-25).** A city that takes an unclaimed Yam Relay Station's tile when it is founded, or with its Code of Laws claim, holds the Station (`landmarks::attach_city`, #3231; `factions.md` "The Open Road"). Save shape is unchanged.
+
 **Rules 167 (2026-12-25).** A Jet Fighter's strike design strength 58 became 52 (84 to 75), so a level-3 one no longer destroys full-health level-1 Mechanised Infantry in one strike; its strength in a duel stays 84 (`air.md` "Jet Fighter strikes", #2292). Save shape is unchanged.
 
 **Rules 164 (2026-12-20).** Air balance (`air.md` "Guard radius" and "Bomber strikes on units"): a Fighter or Biplane guards as far as it strikes (`data::fighter_guard_radius`: Biplane 3, Fighter 5, Jet Fighter 6, Stealth Fighter 7; `FIGHTER_RANGE` and `BIPLANE_GUARD_RANGE` removed); Bomber strike design strength 64 became 61, 57 and 62 (Bomber, Jet Bomber, Stealth Bomber) so a level-3 Bomber no longer destroys a full-health level-1 same-era melee-line unit in one strike while a level-4 one does; `siege_city_bonus` design 20 became 23, 27 and 22 so strikes on city health are unchanged. Save shape is unchanged.
