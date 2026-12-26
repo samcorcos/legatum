@@ -68,7 +68,6 @@ impl Planner<'_> {
             || (self.faction == Faction::Egypt
                 && crate::goal_tomb::tomb_guard_site(
                     self.view(),
-                    self.decisions.goal_open_end > 0,
                     self.difficulty == legatum_core::AiDifficulty::Hard,
                 ) == Some(c.id))
     }

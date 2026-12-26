@@ -670,9 +670,6 @@ fn a_game_with_no_limit_has_no_last_turn_to_miss() {
     }
     v.turn_limit = None;
     assert!(planner(&v).hall_wanted());
-    let mut fiction = planner(&v);
-    fiction.decisions.goal_open_end = 0;
-    assert!(!fiction.hall_wanted(), "the gene at 0 keeps the old end");
     // A real turn limit still ends the game: 50 turns do not fit 40 turns from the end.
     let mut limited = v.clone();
     limited.turn_limit = Some(840);

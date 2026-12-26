@@ -344,7 +344,6 @@ pub trait Brain: Send {
         goal_actions::with_goal_actions_for_difficulty(
             &view,
             &mut orders,
-            decisions.goal_open_end > 0,
             &decisions,
             hard,
             &protected,

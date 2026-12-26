@@ -547,8 +547,7 @@ impl Planner<'_> {
             return None;
         }
         let v = self.view();
-        let open_end = self.decisions.goal_open_end > 0;
-        let time_to_hold = crate::goal_actions::hold_fits_limit(v, open_end);
+        let time_to_hold = crate::goal_actions::hold_fits_limit(v);
         let goal_vp = if self.difficulty == legatum_core::AiDifficulty::Hard && time_to_hold {
             if self.faction == legatum_core::Faction::Athens
                 && v.actions
