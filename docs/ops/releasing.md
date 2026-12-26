@@ -111,8 +111,13 @@ as before.
 
 Every web build, and CI's app build, also runs `tools/release/check-dist-refs.mjs`: it fails if the JS, CSS or HTML
 points to a file the build does not contain (a link to a folder, such as `/`, counts when the folder has an `index.html`).
-A file that only a kept older build's scripts or styles name, and that the live site had already lost, is listed as
-a warning (`unavailable` in `asset-history.json`) and does not stop the build.
+A file that only a kept older build's scripts or styles name, and that the live site had already lost and no
+fallback supplied, is listed as a warning (`unavailable` in `asset-history.json`) and does not stop the build.
+
+To bring such files back, `carry-assets.mjs --fallback https://<deployment>.legatum-game.pages.dev` asks an older
+deployment for what a kept build needs and the live site has lost (only with `--from`; repeatable, asked in order). It
+never replaces a file, and a fallback that fails only warns. `scripts/build-web.sh` pins two until 2027-01-18 (issue
+2764).
 
 ## The iPhone test build (TestFlight)
 

@@ -6,12 +6,15 @@
 // chunks lazily by their old names; without this step those addresses answer 404 and the player sees broken images
 // (2026-11-22: the WebP switch renamed every picture, and an open game lost its late-era art and city sprites).
 //
-// Usage: node tools/release/carry-assets.mjs <dist> [--from <site>] [--crawl <site>]... [--from-dir <dir>]... [--keep-days N]
+// Usage: node tools/release/carry-assets.mjs <dist> [--from <site>] [--fallback <site>]... [--crawl <site>]...
+//          [--from-dir <dir>]... [--keep-days N]
 //   --from <site>    the live site. Its asset-history.json lists every file it serves and the day each was last
 //                    used by a deployed build; each file used within --keep-days (default 3, covering open tabs)
 //                    plus every file referenced by a kept <dist>/v/<id>/index.html page (written by keep-builds.mjs)
 //                    that this build lacks is downloaded into <dist>/assets. A site with no history yet is crawled
 //                    instead (see --crawl).
+//   --fallback <site> an older deployment to ask for a file that a kept v/<id>/ page needs and the live site has already
+//                    lost. It never replaces a file, and one that cannot be reached is a warning, not a failed deploy.
 //   --crawl <site>   also carry every file a deployment's pages point to, found by reading its index.html, scripts
 //                    and styles (for example an older deployment's own address, https://<id>.<project>.pages.dev).
 //   --from-dir <dir> also copy the images and fonts of another local build (<dir>/assets), for a build that is gone
@@ -27,12 +30,14 @@ const args = process.argv.slice(2);
 const dist = resolve(args.shift() ?? '');
 let from = null;
 const crawls = [];
+const fallbacks = [];
 const dirs = [];
 let keepDays = 3;
 while (args.length) {
   const a = args.shift();
   if (a === '--from') from = args.shift();
   else if (a === '--crawl') crawls.push(args.shift());
+  else if (a === '--fallback') fallbacks.push(args.shift());
   else if (a === '--from-dir') dirs.push(resolve(args.shift()));
   else if (a === '--keep-days') keepDays = Number(args.shift());
   else { console.error(`carry-assets: unknown argument ${a}`); process.exit(2); }
@@ -93,7 +98,46 @@ async function crawl(base) {
   return seen;
 }
 
-async function download(base, names) {
+/** A file from the live site, or null when it is not there (Pages can answer a lost address with a page). */
+async function fetchLive(base, name) {
+  const got = await get(base + name);
+  return !got || got.type.startsWith('text/html') ? null : got.buffer;
+}
+
+const TYPES = {
+  js: /javascript/, mjs: /javascript/, css: /^text\/css/, wasm: /^application\/wasm/,
+  png: /^image\//, webp: /^image\//, jpg: /^image\//, jpeg: /^image\//, svg: /^image\//, gif: /^image\//,
+  woff: /font/, woff2: /font/, ttf: /font/, otf: /font/,
+};
+const restored = { files: 0, bytes: 0 };
+
+/** A file the live site has lost, from the first --fallback deployment that has it, or null. */
+async function fetchLost(name) {
+  for (const source of [...fallbacks]) {
+    let got;
+    try {
+      got = await get(site(source) + name);
+    } catch (e) {
+      // Restoring old files is a bonus: a source that fails is dropped for this run and the deploy goes on.
+      if (fallbacks.includes(source)) {
+        fallbacks.splice(fallbacks.indexOf(source), 1);
+        console.warn(`carry-assets: stopped asking ${source} for lost files: ${e.message}`);
+      }
+      continue;
+    }
+    if (!got || got.type.startsWith('text/html')) continue;
+    if (!(TYPES[extname(name).slice(1).toLowerCase()] ?? /./).test(got.type)) {
+      console.warn(`carry-assets: ${source} sent ${name} as "${got.type}"; not used`);
+      continue;
+    }
+    restored.files++;
+    restored.bytes += got.buffer.length;
+    return got.buffer;
+  }
+  return null;
+}
+
+async function download(base, names, lost = async () => null) {
   let carried = 0;
   const failed = [];
   const list = [...names];
@@ -102,9 +146,9 @@ async function download(base, names) {
       const name = list.shift();
       const target = join(dist, name);
       if (existsSync(target)) continue;
-      const got = await get(base + name);
-      if (!got || got.type.startsWith('text/html')) { failed.push(name); continue; }
-      writeFileSync(target, got.buffer);
+      const body = await fetchLive(base, name) ?? await lost(name);
+      if (!body) { failed.push(name); continue; }
+      writeFileSync(target, body);
       carried++;
     }
   }));
@@ -153,17 +197,17 @@ async function crawlKeptBuilds(base, prior) {
     if (existsSync(target)) {
       text = readFileSync(target, 'utf8');
     } else {
-      const got = await get(base + ref);
-      if (!got || got.type.startsWith('text/html')) { failed.push(ref); continue; }
-      writeFileSync(target, got.buffer);
+      const body = await fetchLive(base, ref) ?? await fetchLost(ref);
+      if (!body) { failed.push(ref); continue; }
+      writeFileSync(target, body);
       carried++;
-      text = got.buffer.toString('utf8');
+      text = body.toString('utf8');
     }
     if (!history.has(ref)) history.set(ref, prior?.[ref] ?? today);
     enqueueRefs(text, extname(ref), 'assets/', ownFiles.includes(ref.slice(7)) ? null : ref);
   }
 
-  const dl = await download(base, assetQueue);
+  const dl = await download(base, assetQueue, fetchLost);
   carried += dl.carried;
   failed.push(...dl.failed);
   const failedSet = new Set(dl.failed);
@@ -204,6 +248,7 @@ if (from) {
     crawls.unshift(from);
   }
   const kept = await crawlKeptBuilds(base, prior);
+  if (restored.files) console.log(`carry-assets: ${restored.files} lost files restored from a fallback (${restored.bytes} bytes)`);
   if (kept.carried || kept.failed.length) {
     console.log(`carry-assets: ${kept.carried} additional files carried for kept v/<id>/ builds (${kept.referenced} referenced)`);
     if (kept.failed.length) console.warn(`carry-assets: ${kept.failed.length} files referenced by kept builds were missing on ${from}, e.g. ${kept.failed[0]}`);

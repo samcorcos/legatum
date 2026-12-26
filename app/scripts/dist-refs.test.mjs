@@ -126,6 +126,78 @@ describe('carry-assets', () => {
     }
   });
 
+  describe('--fallback', () => {
+    const preload = 'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./screen.css"])))=>i.map(i=>d[i]);';
+    const type = { js: 'application/javascript', css: 'text/css; charset=utf-8', webp: 'image/webp' };
+    /** A deployment serving `files`; `hits` lists what it was asked for. A number is sent as that HTTP status. */
+    async function deployment(files) {
+      const hits = [];
+      const server = createServer((q, r) => {
+        hits.push(q.url.slice(1));
+        const f = files[q.url.slice(1)] ?? (files['*'] || 404);
+        if (typeof f === 'number') { r.statusCode = f; return r.end(); }
+        r.setHeader('content-type', f.type ?? type[q.url.split('.').pop()] ?? 'application/json');
+        r.end(f.body ?? f);
+      });
+      await new Promise(ok => server.listen(0, '127.0.0.1', ok));
+      return { hits, url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
+    }
+    /** Build with one kept page (old.js -> screen.css -> paper.webp) whose styles the live site has lost. */
+    async function carry(fallback, own = {}) {
+      const live = await deployment({ 'asset-history.json': '{"files":{}}', 'assets/old.js': preload });
+      const old = await Promise.all([fallback].flat().map(deployment));
+      const dist = site({ 'index.html': '<script src="./assets/current.js"></script>', 'assets/current.js': 'export {}', ...own });
+      mkdirSync(join(dist, 'v/old'), { recursive: true });
+      writeFileSync(join(dist, 'v/old/index.html'), '<base href="../../"><script src="./assets/old.js"></script>');
+      try {
+        const out = await promisify(execFile)(process.execPath,
+          [join(tools, 'carry-assets.mjs'), dist, '--from', live.url, ...old.flatMap(o => ['--fallback', o.url])],
+          { env: { ...process.env, NO_PROXY: '127.0.0.1', no_proxy: '127.0.0.1' } });
+        const read = (f) => existsSync(join(dist, 'assets', f)) ? readFileSync(join(dist, 'assets', f), 'utf8') : null;
+        return { ...out, hits: old.flatMap(o => o.hits), css: read('screen.css'), art: read('paper.webp'), checked: check(dist),
+          history: JSON.parse(readFileSync(join(dist, 'asset-history.json'), 'utf8')) };
+      } finally {
+        live.close(); old.forEach(o => o.close());
+        rmSync(dist, { recursive: true, force: true });
+      }
+    }
+    const css = 'div{background:url(./paper.webp)}';
+
+    it('restores a lost style and the art it names, and asks for nothing the live site has', async () => {
+      const r = await carry({ 'assets/old.js': 'wrong', 'assets/screen.css': css, 'assets/paper.webp': 'paper' });
+      expect([r.css, r.art]).toEqual([css, 'paper']);
+      expect(r.hits).toEqual(['assets/screen.css', 'assets/paper.webp']);
+      expect(r.stdout).toContain(`2 lost files restored from a fallback (${css.length + 5} bytes)`);
+      expect(r.history.unavailable).toEqual([]);
+      expect(Object.keys(r.history.files)).toContain('assets/screen.css');
+      expect(r.checked.stderr).toBe('');
+    });
+
+    it('asks the next fallback for what the first one lacks', async () => {
+      const r = await carry([{ 'assets/paper.webp': 'first' }, { 'assets/screen.css': css, 'assets/paper.webp': 'second' }]);
+      expect([r.css, r.art]).toEqual([css, 'first']);
+    });
+
+    it('never replaces a file of this build', async () => {
+      const r = await carry({ 'assets/screen.css': css }, { 'assets/screen.css': 'mine' });
+      expect(r.css).toBe('mine');
+      expect(r.hits).toEqual([]);
+    });
+
+    it.each([
+      ['refuses the deployment', { '*': 403 }, 'HTTP 403'],
+      ['has lost the file too', {}, 'screen.css'],
+      ['answers with a page', { 'assets/screen.css': { type: 'text/html', body: '<p>' } }, 'screen.css'],
+      ['sends another type of file', { 'assets/screen.css': { type: 'image/webp', body: 'x' } }, 'as "image/webp"'],
+    ])('only warns when it %s', async (_, files, warning) => {
+      const r = await carry(files);
+      expect(r.css).toBeNull();
+      expect(r.stderr).toContain(warning);
+      expect(r.history.unavailable).toEqual([['assets/old.js', 'assets/screen.css']]);
+      expect(r.checked.status).toBe(0);
+    });
+  });
+
   it('copies another build\'s images and fonts without replacing this build\'s files, and records them', () => {
     const dist = site({ 'index.html': '<p>', 'assets/tank-NEW.webp': 'new' });
     const old = site({ 'index.html': '<p>', 'assets/tank-OLD.png': 'old', 'assets/tank-NEW.webp': 'other', 'assets/index-OLD.js': 'js' });
