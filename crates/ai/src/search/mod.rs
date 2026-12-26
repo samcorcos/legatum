@@ -33,6 +33,77 @@ const STREAM: u64 = 0x5EA4_C402;
 /// Rollouts "to the end" stop here at the latest (Standard turns past the start).
 const END_CAP: u32 = 400;
 
+/// Explicit non-recursive continuation policy used inside lookahead rollouts.
+///
+/// Rollout continuations NEVER recurse: outer plan/posture/stance/trigger rollouts are always
+/// stripped inside [`RolloutContinuation::continuation_search_config`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RolloutContinuation {
+    /// Legacy default: plain scripted Hard inside rollouts, preserving only `fitted_plan` weights
+    /// when set on the outer config (`jt`/`vf`/`wp` off) and plain Hard rivals.
+    #[default]
+    LegacyPlain,
+    /// Non-recursive macro continuation: preserves outer `fitted_plan`, `value_fn`, and `win_plan`
+    /// refinements inside rollouts (both for the searching seat and non-proxy scripted rivals)
+    /// while keeping nested rollouts and `joint_tactics` off.
+    MacroRefined,
+    /// Full non-recursive fast-stack continuation: preserves outer `fitted_plan`, `value_fn`,
+    /// `win_plan`, and bounded `joint_tactics` inside rollouts while strictly forbidding nested
+    /// plan/posture/stance/trigger rollouts.
+    FullNonRecursive,
+}
+
+impl RolloutContinuation {
+    pub(crate) fn is_default(&self) -> bool {
+        matches!(self, Self::LegacyPlain)
+    }
+
+    /// Build the strictly non-recursive `SearchConfig` used by rollout copies (and by non-proxy
+    /// scripted rivals when non-legacy). Returns `None` when plain `ScriptedBrain` suffices.
+    pub fn continuation_search_config(self, outer: SearchConfig) -> Option<SearchConfig> {
+        let base = SearchConfig {
+            candidates: 0,
+            postures: false,
+            triggers: false,
+            stances: false,
+            composites: 0,
+            collapse: false,
+            omniscient: false,
+            rollout_continuation: Self::LegacyPlain,
+            ..outer
+        };
+        match self {
+            Self::LegacyPlain => outer.fitted_plan.then_some(SearchConfig {
+                joint_tactics: false,
+                joint_tactics_budget: 0,
+                value_fn: false,
+                win_plan: false,
+                ..base
+            }),
+            Self::MacroRefined => (outer.fitted_plan || outer.value_fn || outer.win_plan)
+                .then_some(SearchConfig {
+                    joint_tactics: false,
+                    joint_tactics_budget: 0,
+                    ..base
+                }),
+            Self::FullNonRecursive => {
+                (outer.fitted_plan || outer.value_fn || outer.win_plan || outer.joint_tactics)
+                    .then_some(base)
+            }
+        }
+    }
+
+    /// Non-recursive continuation config applied to non-proxy scripted rivals in rollouts.
+    /// `LegacyPlain` returns `None` so legacy rollouts remain 100% bit-identical.
+    pub(crate) fn rival_search_config(self, outer: SearchConfig) -> Option<SearchConfig> {
+        match self {
+            Self::LegacyPlain => None,
+            Self::MacroRefined | Self::FullNonRecursive => self.continuation_search_config(outer),
+        }
+    }
+}
+
 /// How hard a Hard+Search seat looks ahead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SearchConfig {
@@ -108,6 +179,13 @@ pub struct SearchConfig {
     /// 12 paired out-of-sample rollouts = 24 evals per theater on top when a candidate beats Hard).
     #[serde(default)]
     pub joint_tactics_budget: u16,
+    /// `jtd=`: opt-in deeper tactical search profile for `joint_tactics` (0 = shipped default:
+    /// 2-turn horizon, 2 theaters, 7 units/theater, bit-identical to `experimental_full()`;
+    /// 1 = 3-turn horizon, 3 theaters, 10 units/theater, coordinated all-in siege & spillover
+    /// focus-fire restarts, richer move portfolios, and 3-policy foe modeling;
+    /// 2 = 4-turn horizon, 3 theaters, 12 units/theater, 600-sample budget).
+    #[serde(default)]
+    pub joint_tactics_depth: u8,
     /// `vf`: Layer 3 Calibrated Position Value Function (tactical leaf calibration + fast
     /// O(cities*K) macro production scoring, strictly PlayerView-only).
     #[serde(default)]
@@ -116,6 +194,11 @@ pub struct SearchConfig {
     /// value-guided tech queue, surplus gold upgrades/buys, and diplomacy restraint).
     #[serde(default)]
     pub win_plan: bool,
+    /// `rc=`: explicit non-recursive rollout continuation policy (`plain` [default], `macro`,
+    /// `full`). Controls whether rollout seats keep `vf`/`wp` (and optionally `jt`) while
+    /// strictly disabling nested lookahead rollouts.
+    #[serde(default, skip_serializing_if = "RolloutContinuation::is_default")]
+    pub rollout_continuation: RolloutContinuation,
 }
 
 fn one() -> u8 {
@@ -146,8 +229,10 @@ impl Default for SearchConfig {
             collapse: false,
             joint_tactics: false,
             joint_tactics_budget: 0,
+            joint_tactics_depth: 0,
             value_fn: false,
             win_plan: false,
+            rollout_continuation: RolloutContinuation::LegacyPlain,
         }
     }
 }
@@ -231,15 +316,31 @@ impl SearchConfig {
                 "y" => c.collapse = true,
                 "jt" => c.joint_tactics = true,
                 "jtb" => c.joint_tactics_budget = num()?.min(u16::MAX as u32) as u16,
+                "jtd" => c.joint_tactics_depth = num()?.min(2) as u8,
                 "vf" => c.value_fn = true,
                 "wp" => c.win_plan = true,
+                "rc" => {
+                    c.rollout_continuation = match value {
+                        "plain" | "0" => RolloutContinuation::LegacyPlain,
+                        "macro" | "1" => RolloutContinuation::MacroRefined,
+                        "full" | "2" => RolloutContinuation::FullNonRecursive,
+                        _ => {
+                            return Err(format!(
+                                "unknown rollout continuation '{part}' (expected rc=plain|macro|full)"
+                            ));
+                        }
+                    };
+                }
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, vf, wp, omniscient)"
+                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, jtd, vf, wp, rc, omniscient)"
                     ));
                 }
             }
+        }
+        if c.joint_tactics_depth > 0 && !c.joint_tactics {
+            return Err("jtd requires jt".to_string());
         }
         Ok(c)
     }
@@ -294,7 +395,12 @@ impl SearchConfig {
         }
         if self.joint_tactics {
             s += "-jt";
-            if self.joint_tactics_budget > 0 {
+            if self.joint_tactics_depth > 0 {
+                s += &format!("d{}", self.joint_tactics_depth);
+                if self.joint_tactics_budget > 0 {
+                    s += &format!("-jtb{}", self.joint_tactics_budget);
+                }
+            } else if self.joint_tactics_budget > 0 {
                 s += &format!("{}", self.joint_tactics_budget);
             }
         }
@@ -303,6 +409,11 @@ impl SearchConfig {
         }
         if self.win_plan {
             s += "-wp";
+        }
+        match self.rollout_continuation {
+            RolloutContinuation::LegacyPlain => {}
+            RolloutContinuation::MacroRefined => s += "-rcmacro",
+            RolloutContinuation::FullNonRecursive => s += "-rcfull",
         }
         if self.omniscient {
             s += "-omniscient";
@@ -427,6 +538,10 @@ impl SearchHook<'_> {
     pub(crate) fn evaluate(&self, view: &PlayerView, pool: &[PlanKind]) -> (Vec<Vec<i32>>, u32) {
         let horizon = SearchConfig::turns(self.config.horizon);
         let starts = starts(&self.config, self.brain, self.oracle, view);
+        let rival_search = self
+            .config
+            .rollout_continuation
+            .rival_search_config(self.config);
         let jobs: Vec<(usize, usize)> = (0..pool.len())
             .flat_map(|k| (0..starts.len()).map(move |s| (k, s)))
             .collect();
@@ -444,6 +559,7 @@ impl SearchHook<'_> {
                 horizon,
                 *seed,
                 *variant,
+                rival_search,
                 self.brain.decisions,
             )
         });
@@ -465,6 +581,10 @@ impl SearchHook<'_> {
     ) -> (Vec<Vec<i32>>, u32) {
         let horizon = SearchConfig::turns(self.config.horizon);
         let starts = starts(&self.config, self.brain, self.oracle, view);
+        let rival_search = self
+            .config
+            .rollout_continuation
+            .rival_search_config(self.config);
         let jobs: Vec<(usize, usize)> = (0..pool.len())
             .flat_map(|k| (0..starts.len()).map(move |s| (k, s)))
             .collect();
@@ -483,6 +603,7 @@ impl SearchHook<'_> {
                 horizon,
                 *seed,
                 *variant,
+                rival_search,
                 self.brain.decisions,
             )
         });
@@ -501,6 +622,10 @@ impl SearchHook<'_> {
     ) -> (Vec<Vec<i32>>, u32) {
         let horizon = SearchConfig::turns(self.config.horizon);
         let starts = starts(&self.config, self.brain, self.oracle, view);
+        let rival_search = self
+            .config
+            .rollout_continuation
+            .rival_search_config(self.config);
         let jobs: Vec<(usize, usize)> = (0..postures.len())
             .flat_map(|k| (0..starts.len()).map(move |s| (k, s)))
             .collect();
@@ -519,6 +644,7 @@ impl SearchHook<'_> {
                 horizon,
                 *seed,
                 *variant,
+                rival_search,
                 self.brain.decisions,
             )
         });
@@ -540,11 +666,13 @@ fn rival_brain(
     id: PlayerId,
     variant: u8,
     start: u32,
+    rival_search: Option<SearchConfig>,
 ) -> Box<dyn Brain> {
     let fast = variant >> 4;
     let hard = || {
         let mut b = ScriptedBrain::with_difficulty(faction, seed, id, AiDifficulty::Hard);
         b.fast = fast;
+        b.search = rival_search;
         b
     };
     let brain: Box<dyn Brain> = match variant & 0xF {
@@ -553,6 +681,7 @@ fn rival_brain(
             let mut b = ScriptedBrain::with_strategy(faction, seed, id, crate::Strategy::Turtle);
             b.difficulty = AiDifficulty::Hard;
             b.fast = fast;
+            b.search = rival_search;
             Box::new(b)
         }
         _ => Box::new(hard()),
@@ -634,6 +763,7 @@ pub fn rollout(
     rollout_with(state, me, seat, horizon, seed, variant, chance_in)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn rollout_relative(
     state: GameState,
     me: PlayerId,
@@ -641,21 +771,43 @@ fn rollout_relative(
     horizon: u32,
     seed: u64,
     variant: u8,
+    rival_search: Option<SearchConfig>,
     decisions: crate::DecisionParams,
 ) -> i32 {
-    rollout_with(state, me, seat, horizon, seed, variant, move |state, me| {
-        determinize::chance_in_with(state, me, &decisions)
-    })
+    rollout_with_continuation(
+        state,
+        me,
+        seat,
+        horizon,
+        seed,
+        variant,
+        rival_search,
+        move |state, me| determinize::chance_in_with(state, me, &decisions),
+    )
 }
 
 /// `rollout`, scored by `eval` at the end.
 pub fn rollout_with(
+    state: GameState,
+    me: PlayerId,
+    seat: Box<dyn Brain>,
+    horizon: u32,
+    seed: u64,
+    variant: u8,
+    eval: impl Fn(&GameState, PlayerId) -> i32,
+) -> i32 {
+    rollout_with_continuation(state, me, seat, horizon, seed, variant, None, eval)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn rollout_with_continuation(
     mut state: GameState,
     me: PlayerId,
     seat: Box<dyn Brain>,
     horizon: u32,
     seed: u64,
     variant: u8,
+    rival_search: Option<SearchConfig>,
     eval: impl Fn(&GameState, PlayerId) -> i32,
 ) -> i32 {
     let start = state.turn;
@@ -665,7 +817,10 @@ pub fn rollout_with(
         .filter(|p| p.alive && p.id != me)
         .map(|p| {
             let s = Rng::derive(seed, &[STREAM, p.id.0 as u64]).next_u64();
-            (p.id, rival_brain(p.faction, s, p.id, variant, start))
+            (
+                p.id,
+                rival_brain(p.faction, s, p.id, variant, start, rival_search),
+            )
         })
         .collect();
     brains.insert(me, seat);
@@ -786,6 +941,10 @@ impl SearchHook<'_> {
     ) -> (Vec<Vec<i32>>, u32) {
         let horizon = SearchConfig::turns(self.config.stance_horizon.max(1));
         let starts = starts(&self.config, self.brain, self.oracle, view);
+        let rival_search = self
+            .config
+            .rollout_continuation
+            .rival_search_config(self.config);
         let jobs: Vec<(usize, usize)> = (0..stances.len())
             .flat_map(|k| (0..starts.len()).map(move |s| (k, s)))
             .collect();
@@ -799,13 +958,14 @@ impl SearchHook<'_> {
             }
             brain.campaigns.plan.stance = stances[*k];
             let (state, seed, variant) = &starts[*s];
-            rollout_with(
+            rollout_with_continuation(
                 state.clone(),
                 view.me,
                 rollout_seat(brain, self.config.rollout_policy, view.turn),
                 horizon,
                 *seed,
                 *variant,
+                rival_search,
                 material,
             )
         });
@@ -839,6 +999,10 @@ impl SearchBrain {
 }
 
 impl Brain for SearchBrain {
+    fn plan_profile(&self) -> Option<crate::BrainProfile> {
+        self.inner.plan_profile()
+    }
+
     fn goal_action_context(&self) -> (crate::DecisionParams, bool) {
         let h = self.inner.as_ref();
         if h.difficulty == AiDifficulty::Hard

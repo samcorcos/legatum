@@ -908,6 +908,7 @@ mod tests {
             deadline: None,
             expected_value: 100,
             target_was_unwalled: false,
+            target_owner: None,
         });
         let army = p.ctx.own_units.clone();
         p.coordinate_city_assaults(&army);
@@ -922,6 +923,7 @@ mod tests {
             deadline: None,
             expected_value: 100,
             target_was_unwalled: false,
+            target_owner: None,
         });
         p.finish_fallen_cities(&army);
         assert!(

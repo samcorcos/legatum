@@ -23,6 +23,8 @@ export default function DeskShell() {
     if (!rail) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open], [data-game-overlay], .lr-popover')) return;
+      // An inline question (a seat's Remove or Open seat) takes the key first.
+      if (e.target instanceof Element && e.target.closest('[role="alertdialog"]')) return;
       e.preventDefault(); e.stopPropagation(); setRail(null);
     };
     window.addEventListener('keydown', onKey, true);

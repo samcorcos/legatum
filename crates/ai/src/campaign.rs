@@ -16,6 +16,10 @@ pub struct Campaign {
     /// Expected VP swing in hundredths, net of expected unit losses at Production value.
     pub expected_value: i32,
     pub target_was_unwalled: bool,
+    /// Previous owner of `target`, carried into `CampaignMemory::captured_from` when
+    /// the campaign ends in `CampaignEnd::Captured`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_owner: Option<legatum_core::PlayerId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -104,6 +108,10 @@ pub struct CampaignMemory {
     pub paused: Option<PausedCampaign>,
     /// Captors still hold a damaged city while resistance and the war persist.
     pub held_capture: Option<(CityId, Vec<UnitId>)>,
+    /// Previous owner of `held_capture`, binding post-capture follow-through to the same
+    /// opponent team (`plan.rs::can_press_capture_followup`). `None` keeps the hold active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub captured_from: Option<legatum_core::PlayerId>,
     pub events: Vec<CampaignEvent>,
     /// Hard's goal-driven plan (`plan.rs`).
     pub plan: crate::plan::PlanMemory,
@@ -674,6 +682,7 @@ impl Planner<'_> {
         let v = self.view();
         if reason == CampaignEnd::Captured {
             self.campaigns.held_capture = Some((campaign.target, campaign.committed.clone()));
+            self.campaigns.captured_from = campaign.target_owner;
         }
         if matches!(
             reason,
@@ -718,6 +727,7 @@ impl Planner<'_> {
             });
             if !hold {
                 self.campaigns.held_capture = None;
+                self.campaigns.captured_from = None;
             }
         }
         // A running operation's strike is its own campaign: only its abort conditions end it.
@@ -736,6 +746,9 @@ impl Planner<'_> {
                 Some(c) if c.owner == v.me => Some(CampaignEnd::Captured),
                 Some(c) if !v.at_war(v.me, c.owner) => Some(CampaignEnd::Peace),
                 Some(c) => {
+                    if !c.owner.is_barbarian() {
+                        active.target_owner = Some(c.owner);
+                    }
                     active
                         .committed
                         .retain(|id| self.ctx.own_units.iter().any(|u| u.id == *id));
@@ -964,6 +977,7 @@ impl Planner<'_> {
             deadline: self.campaign_deadline(),
             expected_value,
             target_was_unwalled: !city.walls,
+            target_owner: Some(city.owner),
         };
         self.campaigns.events.push(CampaignEvent {
             turn: v.turn,
@@ -1051,6 +1065,7 @@ impl Planner<'_> {
             committed,
             deadline: self.campaign_deadline(),
             target_was_unwalled: !city.walls,
+            target_owner: Some(city.owner),
         };
         self.campaigns.events.push(CampaignEvent {
             turn: observed.turn,

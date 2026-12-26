@@ -1,6 +1,9 @@
 // Choosing a map size snaps the number of empires into that size's recommended range; a new
 // Single Player lobby starts at Standard's default of 6 (you and 5 AIs).
+import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { newestAutosave } from './autosave';
+import { openRivals } from './rivalsDrawer';
 import { FACTIONS, FACTION_INFO } from '../src/data';
 
 test('lobby: size changes reset untouched seats to 4, 6 or 8 empires, and the warning clears', async ({ page }) => {
@@ -222,3 +225,83 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     expect(issues).toEqual([]);
   });
 }
+
+test.describe('lobby AI difficulty and training migration', () => {
+  test.use({ viewport: { width: 1000, height: 600 } });
+
+  const level = (page: Page) => page.getByRole('radiogroup', { name: 'AI level', exact: true });
+
+  async function openLobby(page: Page, url: string) {
+    await page.goto(url);
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    await expect(page.getByRole('heading', { name: 'Single Player', exact: true })).toBeVisible();
+  }
+
+  async function expectPlayerLevels(page: Page) {
+    await expect(level(page).getByRole('radio')).toHaveText([/^Easy/, /^Normal/, /^Hard/]);
+    await expect(page.getByTestId('ai-level-note')).toHaveCount(0);
+    await expect(page.getByRole('combobox', { name: /^Seat \d+ AI level$/ })).toHaveCount(0);
+    await expect(level(page).getByRole('radio', { name: /Training/ })).toHaveCount(0);
+  }
+
+  test('an 8.9.11 Hard profile starts a game with every AI on Hard', async ({ page }) => {
+    await page.addInitScript(() => {
+      const oldGame = { setup: { players: [{ is_human: true }, { is_human: false, difficulty: 'Hard' }, { is_human: false, difficulty: 'Hard' }] } };
+      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', savedAt: '2026-10-25T12:00:00.000Z', turn: 20, names: ['Player 1'], game: JSON.stringify(oldGame) }));
+    });
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
+    await expect(level(page).getByRole('radio', { name: /^Hard\s+Ruthless/ })).toBeChecked();
+    await expect(page.getByRole('combobox', { name: /^Seat \d+ AI level$/ })).toHaveCount(0);
+
+    await page.getByRole('button', { name: /^Start game/ }).click();
+    await page.getByTestId('replace-game').getByRole('button', { name: 'Start new game' }).click();
+    await expect(page.getByTestId('turn-number')).toHaveText('1');
+    const difficulties = await page.evaluate(() => {
+      const s = (window as unknown as { legatum: { getState(): { seat: number; views: { players: { is_human: boolean; difficulty?: string }[] }[] } } }).legatum.getState();
+      return s.views[s.seat].players.filter((player) => !player.is_human).map((player) => player.difficulty);
+    });
+    expect(difficulties).toEqual(['Hard', 'Hard', 'Hard']);
+    await openRivals(page);
+    const rivals = page.getByTestId('leader-ribbon-popover');
+    await expect(rivals.locator('.rv-row')).toHaveCount(2);
+    await expect(rivals.getByTestId('rivals-unmet-fold')).toContainText('3 empires');
+    await expect(rivals.locator('.rv-row:not(.mine):not(.rv-unmet-fold)')).toHaveCount(0);
+    await rivals.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
+    await expect(page.locator('.empire-pick-level')).toHaveCount(0);
+    await expect(page.getByTestId('unmet-empires')).toContainText('3 empires not met yet');
+    await page.getByRole('button', { name: 'Close diplomacy' }).click();
+    await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
+    const ledger = page.getByTestId('objective-sheet');
+    await expect(ledger).toBeVisible();
+    await expect(ledger.locator('.sl-ai-level')).toHaveText(['Not met yet', 'Not met yet', 'Not met yet']);
+  });
+
+  test('the lobby offers the player levels only, even with the developer switch in the URL', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('legatum.dev.training', '1'));
+    await openLobby(page, '/?client=wasm&training=1');
+    await expectPlayerLevels(page);
+  });
+
+  for (const stored of ['Training', 'HardSearch', 'HardExperimental']) {
+    test(`a remembered ${stored} level opens as Hard and starts a game without the search flag`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(String(e)));
+      await page.addInitScript((level) => {
+        if (!sessionStorage.getItem('seeded')) localStorage.setItem('legatum.lobby.difficulty', JSON.stringify({ level, seats: { 'solo:2': level } }));
+        sessionStorage.setItem('seeded', '1');
+      }, stored);
+      await openLobby(page, '/?client=wasm');
+      await expectPlayerLevels(page);
+      await expect(level(page).getByRole('radio', { name: /^Hard/ })).toBeChecked();
+      await expect(page.getByRole('combobox', { name: /^Seat \d+ AI level$/ })).toHaveCount(0);
+      await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
+      await page.getByRole('button', { name: /^Start game/ }).click();
+      await expect(page.getByTestId('turn-number')).toHaveText('1');
+      const saved = (await newestAutosave(page))!;
+      expect(JSON.parse(saved.game).setup.players.filter((p: { search?: boolean }) => p.search)).toHaveLength(0);
+      expect(errors).toEqual([]);
+    });
+  }
+});

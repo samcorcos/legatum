@@ -3066,6 +3066,7 @@ mod tests {
                 deadline: None,
                 expected_value: 100,
                 target_was_unwalled: true,
+                target_owner: None,
             });
             p.campaigns.plan.active = Some(Plan {
                 kind: PlanKind::Peace { with: rival },
@@ -3735,6 +3736,7 @@ mod tests {
                     deadline: None,
                     expected_value: 100,
                     target_was_unwalled: true,
+                    target_owner: None,
                 });
             }
             p.inherited_front_cost(TeamId(2))

@@ -28,6 +28,28 @@ export function NamingCeremony({ card, dismiss }: { card: NamingCard; dismiss():
   const primary = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => { if (!editing) primary.current?.focus({ preventScroll: true }); else input.current?.select(); }, [editing]);
+  // Protect rename mode even if focus leaves the <form>: Esc cancels editing instead of dismissing the ceremony,
+  // and stray Return outside the form does not leak through to the game underneath.
+  useEffect(() => {
+    if (!editing) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        setDraft(name);
+        setEditing(false);
+        return;
+      }
+      if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('[data-naming-rename]'))) {
+        e.preventDefault();
+        e.stopPropagation();
+        input.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', key, true);
+    return () => window.removeEventListener('keydown', key, true);
+  }, [editing, name]);
   const unitName = itemName({ kind: 'Unit', unit: card.kind }, card.faction);
   const battles = card.record.battles ?? 0, kills = card.record.kills ?? 0, cities = card.record.cities ?? 0;
   // An aircraft never takes a city, so its record has no cities row.

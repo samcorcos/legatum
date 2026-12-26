@@ -23,7 +23,7 @@ export interface SeatRow {
   /** The connection in a word or two: online, open, not connected; your own as the top bar says it (reconnecting, seat lost, seat taken, disconnected). */
   conn: string;
   orders: number;
-  /** The host may let another device take this seat (the player is away and the seat still held for them). */
+  /** The host may let another player take this seat (the player is away and the seat still held for them). */
   canOpen: boolean;
   /** The host may take this player out of the seat. */
   canRemove: boolean;

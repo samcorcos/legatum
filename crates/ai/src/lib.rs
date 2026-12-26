@@ -200,7 +200,30 @@ pub struct OpponentMemory {
     pub allocation: OperationAllocation,
 }
 
+/// Configuration identity of a brain (model/parameter schema revision, difficulty, active
+/// search profile, and parameter fingerprint). Used to validate that a background-planned
+/// session matches the live session before adopting its preplanned turn.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct BrainProfile {
+    /// Schema/model revision of the AI parameter set (`PARAMS_SCHEMA` for scripted brains).
+    pub model_revision: u32,
+    /// Configured difficulty, when applicable.
+    pub difficulty: Option<legatum_core::AiDifficulty>,
+    /// Active lookahead / search configuration, if any (`Fast` vs `Live` vs none).
+    pub search: Option<search::SearchConfig>,
+    /// Deterministic fingerprint of the active personality knobs and decision parameters.
+    pub params_fingerprint: u64,
+}
+
 pub trait Brain: Send {
+    /// Configuration identity of this brain for background-plan adoption validation.
+    /// Returns `None` for brains whose configuration/state cannot be validated for off-thread
+    /// adoption (e.g. stateful proxy or random brains); `Session::adopt_planned` refuses any
+    /// session containing a seat that returns `None`.
+    fn plan_profile(&self) -> Option<BrainProfile> {
+        None
+    }
+
     /// None for brains that do not maintain the opponent-assessment layer.
     fn opponent_memory(&self) -> Option<OpponentMemory> {
         None

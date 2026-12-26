@@ -1760,7 +1760,7 @@ impl Planner<'_> {
     /// least exposed first; failing that, a step away from `city` (rough terrain can make
     /// leaving the whole ring impossible in one turn: step toward its edge instead of dying
     /// in place).
-    fn out_of_city_range(&self, u: &UnitView, city: Option<&CityView>) -> Option<Hex> {
+    pub(crate) fn out_of_city_range(&self, u: &UnitView, city: Option<&CityView>) -> Option<Hex> {
         u.pos
             .within_iter(u.max_moves)
             .filter(|h| {

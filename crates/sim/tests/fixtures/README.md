@@ -2408,13 +2408,3 @@ move validation, `fixed_units` across all 13 factions, and `continue` on 1-optio
 the 160-turn scripted Hard digest (`scripted_hard_city_fire_tape`) in `pins.json` moved
 (`6604756481447848253` to `13213902307999598592`); all three 80-turn `default_ai_tapes` digests
 and all 12 Easy/Normal determinism fixture pins stayed byte-identical.
-
-## Unified `OperationAllocation::gold_floor` replacing `byz_city_buy_reserve` (2026-12-26)
-
-Step 1c (Refs #3236) replaces `WinPlanMemory::byz_city_buy_reserve` (which previously guarded
-only `win_plan`'s economic building buys) and the flat `80g` upgrade reserve with the unified
-`OperationAllocation::gold_floor`, threaded out of `plan_staged` into `win_plan` unit upgrades
-and post-plan `extend_air` aircraft upgrades (matching `Planner::gold_reserve()`). Only the
-160-turn scripted Hard digest (`scripted_hard_city_fire_tape`) in `pins.json` moved
-(`6627864493421328703` to `7114110844146402008`); all three 80-turn `default_ai_tapes` digests
-and all 12 determinism fixture tapes stayed byte-identical.

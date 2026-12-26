@@ -1092,11 +1092,17 @@ impl Online {
         )
     }
 
+    fn advance_now(&mut self, now: f64) {
+        if now.is_finite() {
+            self.now = self.now.max(now);
+        }
+    }
+
     /// Answer one request with the view after it.
     pub fn call(&mut self, request: &str, now: f64) -> Result<OnlineView, String> {
         let request: OnlineRequest =
             serde_json::from_str(request).map_err(|e| format!("bad request: {e}"))?;
-        self.now = self.now.max(now);
+        self.advance_now(now);
         self.handle(request);
         self.pump();
         Ok(self.view())
@@ -1681,7 +1687,7 @@ impl Online {
 
     /// One message on the wanted socket (`gen`): text for a guest, a binary frame for the host's tunnel.
     pub fn receive(&mut self, r#gen: u32, bytes: &[u8], now: f64) {
-        self.now = self.now.max(now);
+        self.advance_now(now);
         if self.socket.as_ref().map(|s| s.r#gen) != Some(r#gen) {
             return;
         }
@@ -2181,7 +2187,7 @@ impl Online {
                 } else {
                     match (&occupant_name, connected) {
                         (Some(n), true) => n.clone(),
-                        (Some(n), false) => format!("{n} · reserved"),
+                        (Some(n), false) => format!("{n} · not connected"),
                         (None, _) => "Waiting for a player".into(),
                     }
                 };
@@ -2356,8 +2362,11 @@ pub unsafe extern "C" fn legatum_online_new(config: *const c_char) -> *mut Onlin
     let Ok(text) = unsafe { CStr::from_ptr(config) }.to_str() else {
         return std::ptr::null_mut();
     };
-    match serde_json::from_str::<Config>(text) {
-        Ok(config) => Box::into_raw(Box::new(Online::new(config))),
+    match guarded(|| {
+        let config: Config = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        Ok(Online::new(config))
+    }) {
+        Ok(online) => Box::into_raw(Box::new(online)),
         Err(_) => std::ptr::null_mut(),
     }
 }
@@ -2437,7 +2446,7 @@ pub unsafe extern "C" fn legatum_online_choose_save(
         }
         // SAFETY: as the caller promised.
         let (online, bytes) = unsafe { (&mut *online, std::slice::from_raw_parts(text, len)) };
-        online.now = online.now.max(now_ms);
+        online.advance_now(now_ms);
         match std::str::from_utf8(bytes) {
             Ok(text) => online.choose_save(text),
             Err(_) => online.problem = Some(legatum_client::savefile::NOT_A_SAVE_MESSAGE.into()),

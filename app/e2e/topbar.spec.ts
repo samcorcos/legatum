@@ -4,6 +4,7 @@
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
+import { openGame } from './autosave';
 import { improvementCity } from '../src/test/improvementsFixture';
 import { coreFixture } from '../src/test/coreFixture';
 import { withWorldAges } from '../src/test/vpV2Fixture';
@@ -16,19 +17,7 @@ async function crowdedTopBar(page: Page, touch: boolean) {
   fixture.players[0].gold = 12345;
   fixture.players[0].research = null;
   fixture.players[0].research_queue = [];
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn: 12,
-      names: ['Explorer'], savedAt: new Date().toISOString(), game,
-    }));
-  }, coreFixture(fixture));
-  await page.goto('/?client=wasm');
-  const start = async (name: RegExp) => { const b = page.getByRole('button', { name }); if (touch) await b.tap(); else await b.click(); };
-  await start(/^Continue/);
-  await expect(page.getByTestId('turn-number')).toHaveText('12');
-  await expect(page.locator('.loading-screen')).toHaveCount(0);
+  await openGame(page, coreFixture(fixture), { turn: 12, names: ['Explorer'], tap: touch });
   // The widest chips: Iron short (wants 12 of 10 supplied, 2 idle) and Coal with room to spare, staged in the view (render only).
   await stageSupply(page);
   await expect(page.getByTestId('supply-Iron')).toHaveText('0/10');

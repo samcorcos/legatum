@@ -7579,6 +7579,7 @@ mod bombardment_purchase_tests {
             deadline: None,
             expected_value: 0,
             target_was_unwalled: true,
+            target_owner: None,
         });
         assert!(sparta.roadworks_value(own_city) >= sparta_value + 300);
     }

@@ -584,6 +584,7 @@ mod tests {
             deadline: None,
             expected_value: 0,
             target_was_unwalled: false,
+            target_owner: None,
         });
         p.plan_siege_buys();
         let bought: Vec<UnitId> = p
@@ -631,6 +632,7 @@ mod tests {
             deadline: None,
             expected_value: 0,
             target_was_unwalled: false,
+            target_owner: None,
         });
     }
 
@@ -776,6 +778,7 @@ mod tests {
             deadline: None,
             expected_value: 0,
             target_was_unwalled: false,
+            target_owner: None,
         });
         p.plan_siege_buys();
         assert!(p.orders.is_empty(), "{:?}", p.orders);

@@ -4,13 +4,15 @@
 // Run alone: `npx playwright test e2e/tour/celts-barb-peace`.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
+import { disableHints } from '../autosave';
 import { endPlanning } from '../turnActions';
 import { coreFixture } from '../../src/test/coreFixture';
+import { wildCalledState, wildCoreSave, wildState } from '../../src/test/goalActionsFixture';
 import { siegeFixture } from '../../src/test/siegeFixture';
 import { BARBARIAN, newBarbarians, refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
 import { neighbors, tileIndex, hexEq } from '../../src/hex';
 import type { Faction } from '../../src/types';
-import { SIZES, aim, closeReportIfOpen, dismissCelebrations, hexPoint, loadFixture, openReport, posOf, primaries, selectThing, shot, type GameWindow } from './helpers';
+import { SIZES, aim, closeReportIfOpen, dismissCelebrations, hexPoint, ledgerGoal, loadFixture, openReport, parkMouse, posOf, primaries, selectThing, shot, type GameWindow } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -199,5 +201,116 @@ for (const size of SIZES) test.describe(`celts barbarian peace ${size.name}`, ()
     await shot(page, size, 'lb-09-added-back');
   });
 
+  test('the Celts sheet shows the price, and the Guide explains it', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
+    const stage = page.locator('dialog[data-testid="faction-stage"][open]');
+    await stage.locator('[role=option][data-faction="Celts"]').click();
+    await parkMouse(page);
+    await shot(page, size, '01-celts-sheet');
+    const price = stage.getByText(/Each barbarian camp within/).first();
+    await expect(price).toBeVisible();
+    await price.scrollIntoViewIfNeeded();
+    await parkMouse(page);
+    await shot(page, size, '02-celts-sheet-price-row');
+    await price.hover();
+    await page.waitForTimeout(600);
+    await shot(page, size, '03-celts-sheet-price-hover');
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^How to Play/ }).click();
+    const guide = page.getByRole('dialog', { name: 'How to Play', exact: true });
+    for (const [chapter, text, name] of [[/Simultaneous combat/, /^Feeding the warbands\./, '05-guide-feeding-the-warbands'], [/The victory race/, /^Raise the Warbands \(Celts\)/, '06-guide-race-raise-the-warbands']] as const) {
+      await guide.getByRole('button', { name: chapter }).click();
+      const para = guide.locator('.guide-page p', { hasText: text }).first();
+      await para.scrollIntoViewIfNeeded();
+      await expect(para).toBeVisible();
+      await parkMouse(page);
+      await shot(page, size, name);
+    }
+  });
 
+  test('a Celtic Gold breakdown lists the warbands', async ({ page }) => {
+    test.setTimeout(120_000);
+    const s = wildCalledState();
+    await loadFixture(page, coreFixture(s), s.turn);
+    const gold = page.locator('.gold-stat').first();
+    await gold.click();
+    await page.waitForTimeout(700);
+    await expect(page.locator('.tip-pinned, .tip-card, [role=dialog], [role=tooltip]').filter({ hasText: 'Gold per turn' }).first()).toBeVisible();
+    expect.soft(await page.getByText(/Feeding the warbands/).count(), 'the Gold breakdown names the warband upkeep').toBeGreaterThan(0);
+    await shot(page, size, '07-gold-breakdown-warbands');
+    await page.keyboard.press('Escape');
+    await parkMouse(page);
+    const line = await ledgerGoal(page, { mine: true });
+    await line.hover();
+    await page.waitForTimeout(600);
+    await shot(page, size, '08-ledger-goal-line');
+  });
+
+  test('the Raise the Warbands confirm', async ({ page }) => {
+    test.setTimeout(120_000);
+    await loadFixture(page, wildCoreSave(), 100);
+    const row = page.locator('[data-goal-action="CallTheWild"]');
+    await row.scrollIntoViewIfNeeded();
+    await row.getByRole('button', { name: /^Raise the Warbands/ }).click();
+    const d = page.locator('dialog[data-goal-dialog="CallTheWild"][open]');
+    await expect(d).toBeVisible();
+    await parkMouse(page);
+    await shot(page, size, '09-raise-confirm');
+  });
+
+  test('a fresh Celtic game: turn 1 leads with the ordinary turn, the goal waits in the sidebar', async ({ page }) => {
+    test.setTimeout(120_000);
+    await disableHints(page);
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
+    await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
+    const stage = page.locator('dialog[data-testid="faction-stage"][open]');
+    await stage.locator('[role=option][data-faction="Celts"]').click();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /^Start game/ }).click();
+    await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
+    await expect(page.locator('.loading-screen')).toHaveCount(0);
+    const cta = page.locator('.right-sidebar .cta');
+    await expect(cta).not.toContainText('Raise the Warbands');
+    await page.mouse.move(5, size.height / 2);
+    await shot(page, size, '01-fresh-celts-turn1-dock');
+    const row = page.locator('[data-goal-action="CallTheWild"]');
+    if (await row.count()) {
+      await row.scrollIntoViewIfNeeded();
+      await page.mouse.move(5, size.height / 2);
+      await shot(page, size, '02-fresh-celts-turn1-goal-row');
+    }
+  });
+
+  for (const short of [10, 3] as const) test(`Celts ${short} VP short: the dock ${short === 3 ? 'offers' : 'does not offer'} the warbands`, async ({ page }) => {
+    const state = wildState();
+    await loadFixture(page, coreFixture(state), state.turn);
+    await page.evaluate((short) => {
+      const g = (window as unknown as GameWindow).legatum;
+      const s = g.getState();
+      const views = s.views!.map((v) => ({ ...v, standings: v.standings.map((t) => t.team === v.team ? { ...t, vp: t.target - short } : t) }));
+      g.setState({ views });
+    }, short);
+    const cta = page.locator('.right-sidebar .cta');
+    if (short === 3) {
+      await expect(cta).toContainText('Raise the Warbands');
+      await expect(cta).not.toHaveClass(/stepped/);
+    } else await expect(cta).not.toContainText('Raise the Warbands');
+    await page.mouse.move(5, size.height / 2);
+    await shot(page, size, `0${short === 3 ? 4 : 3}-celts-${short}-short-dock`);
+    const row = page.locator('[data-goal-action="CallTheWild"]');
+    await expect(row.locator('.goal-action-btn')).toBeEnabled();
+    await row.scrollIntoViewIfNeeded();
+    await page.mouse.move(5, size.height / 2);
+    await shot(page, size, `0${short === 3 ? 4 : 3}b-celts-${short}-short-goal-row`);
+    if (short === 3) {
+      await cta.click();
+      await expect(page.locator('dialog[data-goal-dialog="CallTheWild"][open]')).toBeVisible();
+      await shot(page, size, '05-celts-near-victory-confirm');
+    }
+  });
 });

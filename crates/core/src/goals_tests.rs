@@ -402,6 +402,75 @@ fn a_station_on_unclaimed_land_names_its_tile_from_a_city() {
     );
 }
 
+/// P0's Station, built in a city that is then razed around it: its tile stands, owned by nobody.
+fn unclaimed_station(s: &mut GameState) -> crate::Hex {
+    let a = found(s, P0, at(3, 3));
+    raise_hall(s, a);
+    let ProductionItem::Wonder { tile, .. } = hall_at(s, a) else {
+        unreachable!()
+    };
+    s.cities.remove(&a);
+    for t in &mut s.map.tiles {
+        if t.city == Some(a) {
+            t.city = None;
+            t.owner = None;
+        }
+    }
+    assert!(courier_halls(s).is_empty());
+    tile
+}
+
+/// `city` holds P0's Station on `tile`, and every reader of the goal agrees.
+fn assert_station_joined(s: &GameState, city: CityId, tile: crate::Hex) {
+    let c = &s.cities[&city];
+    assert_eq!(s.map.get(tile).unwrap().city, Some(city));
+    assert_eq!(hall_holder(s, P0), Some(c.owner));
+    assert_eq!(hall_city(s, P0).map(|c| c.id), Some(city));
+    let label = view(s, P0).unwrap().label;
+    assert!(label.ends_with(&format!("in {}", c.name)), "{label}");
+    let halls = courier_halls(s);
+    assert_eq!(halls.len(), 1);
+    assert_eq!(
+        (halls[0].holder, halls[0].city, halls[0].tile),
+        (c.owner, city, Some(tile))
+    );
+}
+
+#[test]
+fn a_city_founded_beside_an_unclaimed_station_holds_it() {
+    for founder in [P0, P1] {
+        let mut s = test_game(&[(Faction::Mongols, 0), (Faction::India, 1)]);
+        let tile = unclaimed_station(&mut s);
+        let city = found(&mut s, founder, tile.neighbors()[0]);
+        assert_station_joined(&s, city, tile);
+    }
+}
+
+#[test]
+fn a_city_founded_on_an_unclaimed_station_holds_it() {
+    let mut s = test_game(&[(Faction::Mongols, 0), (Faction::India, 1)]);
+    let tile = unclaimed_station(&mut s);
+    let city = found(&mut s, P1, tile);
+    assert_station_joined(&s, city, tile);
+}
+
+#[test]
+fn a_code_of_laws_claim_on_an_unclaimed_station_holds_it() {
+    let mut s = test_game(&[(Faction::Mongols, 0), (Faction::India, 1)]);
+    let tile = unclaimed_station(&mut s);
+    let pos = at(6, 3);
+    assert_eq!(pos.distance(tile), 2);
+    // The Station's tile is the only one left to claim in ring two.
+    for h in pos.within(2) {
+        if h.distance(pos) == 2 && h != tile {
+            s.map.get_mut(h).unwrap().owner = Some(P0);
+        }
+    }
+    s.player_mut(P1).techs.insert(TechId::CodeOfLaws);
+    let city = found(&mut s, P1, pos);
+    assert_station_joined(&s, city, tile);
+}
+
 #[test]
 fn the_hall_scores_for_the_owner_of_its_city_and_moves_with_it() {
     let mut s = test_game(&[(Faction::Mongols, 0), (Faction::India, 1)]);
