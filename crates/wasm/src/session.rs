@@ -303,9 +303,9 @@ impl Session {
 
     /// Override the `SearchConfig` used by every non-training `Hard` scripted AI seat (opt-in for
     /// real-WASM challenger benchmarking). Leaves Easy, Normal, training, human, and stand-in seats
-    /// untouched, restores each Hard seat's pre-plan `OpponentMemory` snapshot (never leaking
-    /// partial-turn post-plan memory into `save_json` / `plan_source`), and resets `ai_plan` to
-    /// `Idle` so subsequent `plan_ahead` / `adopt_planned` calls observe the updated
+    /// on their existing brain kinds, restores every AI seat's pre-plan `OpponentMemory` snapshot
+    /// (never leaking partial-turn post-plan memory into `save_json` / `plan_source`), and resets
+    /// `ai_plan` to `Idle` so subsequent `plan_ahead` / `adopt_planned` calls observe the updated
     /// `live_profiles()`. Not persisted by `save_json` / `from_save_json` (reloaded saves run
     /// shipped Hard and safely refuse mismatched `adopt_planned`).
     pub fn set_hard_search_config(&mut self, config: legatum_ai::search::SearchConfig) {
@@ -313,6 +313,9 @@ impl Session {
         self.hard_search_override = Some(config);
         for (&player, (kind, brain)) in &mut self.brains {
             if !is_hard_search_seat(&self.state, player, *kind) {
+                if let Some(mem) = pre_plan.remove(&player) {
+                    brain.restore_opponent_memory(mem);
+                }
                 continue;
             }
             let base = ScriptedBrain::with_difficulty(
@@ -2149,5 +2152,38 @@ mod tests {
         session.step(&got_orders);
         control.step(&want_orders);
         assert_eq!(session.state_hash(), control.state_hash());
+
+        // Mixed-difficulty lobby (Normal seat 0 + Hard seat 1): partial `plan_ahead()` plans
+        // Normal seat 0 first, mutating its `OpponentMemory`; `set_hard_search_spec` must still
+        // restore seat 0's pre-plan memory when resetting `ai_plan` to `Idle`.
+        let mut mixed_state = neighboring_hard_session().state;
+        mixed_state.setup.players[0].difficulty = AiDifficulty::Normal;
+        let mut mixed = Session::from_state(mixed_state, |_| BrainKind::Scripted);
+        mixed.history = None;
+        let mixed_pre_save = mixed.save_json();
+        let b0 = mixed.brain(PlayerId(0)).unwrap();
+        let mixed_pre_mem0 = b0.opponent_memory().unwrap();
+        let mixed_profile0 = b0.plan_profile().unwrap();
+        assert_eq!(mixed_profile0.search, None);
+
+        assert_eq!(mixed.plan_ahead(), 1);
+        assert!(matches!(mixed.ai_plan, AiPlanState::Partial { .. }));
+        let b0 = mixed.brain(PlayerId(0)).unwrap();
+        assert_ne!(
+            b0.opponent_memory().unwrap(),
+            mixed_pre_mem0,
+            "mixed fixture must mutate Normal seat 0 OpponentMemory during partial plan_ahead"
+        );
+
+        mixed.set_hard_search_spec(spec).unwrap();
+        assert!(matches!(mixed.ai_plan, AiPlanState::Idle));
+        let b0 = mixed.brain(PlayerId(0)).unwrap();
+        assert_eq!(b0.plan_profile().unwrap(), mixed_profile0);
+        assert_eq!(
+            b0.opponent_memory().unwrap(),
+            mixed_pre_mem0,
+            "set_hard_search_spec must restore Normal seat 0 pre-plan memory on Idle reset"
+        );
+        assert_eq!(mixed.save_json(), mixed_pre_save);
     }
 }
