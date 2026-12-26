@@ -1256,6 +1256,7 @@ mod tests {
             &[Faction::Switzerland, Faction::Rome],
             RelationState::Peace,
         );
+        state.player_mut(PlayerId(0)).gold = 1000;
         let home = city(&mut state, 0, hex(1, 2));
         let dest = city(&mut state, 0, hex(6, 2));
         let mut view = view_of(state, 0);
@@ -1992,6 +1993,419 @@ mod tests {
             assert!(
                 validate_orders(&s, p0, &turn_orders).is_empty(),
                 "{label}: orders must validate"
+            );
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
+            assert_eq!(survived, expect_available, "{label}");
+        }
+    }
+
+    /// Buying an explored unowned Oil tile supplies Oil immediately in Phase 1 so Russia's
+    /// captured razing destination can start (`SetProduction` or `SetProductionQueue`) or buy
+    /// (`BuyItem`) an Early Tank, losing a citizen to Mass Conscription and burning this turn;
+    /// reversing the order (`SetProduction` before `BuyTile`) or omitting `BuyTile` keeps Oil at
+    /// 0, rejects the build/buy, and spares both city and incoming Fighter. Also verifies the
+    /// `#3297` idle production prompt (`pending_decisions`) skips the city when `BuyTile` +
+    /// `BuyItem` burns it and still prompts when `BuyTile` is omitted.
+    #[test]
+    fn rebase_options_and_idle_prompt_account_for_buy_tile_strategic_supply() {
+        use crate::plan::{Decision, pending_decisions};
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::resources::Resource;
+        use legatum_core::state::{Aircraft, BankedProduction};
+        use legatum_core::{
+            Faction, ProductionItem, TechId, game, player_view, resolve_turn, validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let early_tank = ProductionItem::Unit {
+            unit: UnitKind::EarlyTank,
+        };
+        let p0 = PlayerId(0);
+        let mut s = game_with(
+            &[0, 1],
+            &[Faction::Russia, Faction::Rome],
+            RelationState::Peace,
+        );
+        s.player_mut(p0).techs.insert(TechId::Combustion);
+        s.player_mut(p0).techs.insert(TechId::AirPower);
+        s.player_mut(p0).gold = 5000;
+        let _enemy_cap = city(&mut s, 1, hex(10, 8));
+        let home = city(&mut s, 0, hex(2, 2));
+        let dest = city(&mut s, 1, hex(8, 2));
+        legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+        // One improved Oil deposit supplies 3 Oil (2 base + 1 well); 2 Early Tanks + 1 Fighter
+        // consume all 3/3 Oil.
+        let owned_oil = hex(3, 2);
+        {
+            let t = s.map.get_mut(owned_oil).unwrap();
+            t.owner = Some(p0);
+            t.city = Some(home);
+            t.resource = Some(Resource::Oil);
+            t.improved = true;
+        }
+        // Explored unowned Oil deposit beside home's borders at offset (4, 2).
+        let buy_oil = hex(4, 2);
+        {
+            let t = s.map.get_mut(buy_oil).unwrap();
+            t.owner = None;
+            t.city = None;
+            t.resource = Some(Resource::Oil);
+            t.improved = false;
+        }
+        let _tank1 = game::spawn_unit(&mut s, p0, UnitKind::EarlyTank, hex(2, 3));
+        let _tank2 = game::spawn_unit(&mut s, p0, UnitKind::EarlyTank, hex(3, 3));
+        let plane = s.alloc_unit_id();
+        s.aircraft.push(Aircraft {
+            id: plane,
+            kind: UnitKind::Fighter,
+            city: home,
+            hp: 100,
+            xp: 0,
+            promotions: Vec::new(),
+            name: None,
+            record: Default::default(),
+        });
+
+        let tank_cost = legatum_core::economy::production_cost(&s, p0, early_tank);
+        assert_eq!(tank_cost, 220);
+        {
+            let c = s.cities.get_mut(&dest).unwrap();
+            c.resistance = 0;
+            c.occupied_from = None;
+            c.population = 2;
+            c.razing = true;
+            c.producing = None;
+            c.production_stored = 0;
+            c.production_banked.push(BankedProduction {
+                item: early_tank,
+                progress: tank_cost - 1,
+            });
+        }
+        legatum_core::visibility::update_explored(&mut s);
+
+        let view = player_view(&s, p0);
+        let oil_view = view
+            .supply
+            .iter()
+            .find(|r| r.resource == Resource::Oil)
+            .expect("Oil supply view");
+        assert_eq!(oil_view.spare, 0, "all 3 Oil must be allocated");
+        assert!(
+            view.cities
+                .iter()
+                .find(|c| c.id == home)
+                .unwrap()
+                .detail
+                .as_ref()
+                .unwrap()
+                .buyable_tiles
+                .iter()
+                .any(|bt| bt.tile == buy_oil),
+            "Oil tile at (4, 2) must be buyable by home"
+        );
+
+        let buy_tile = Order::BuyTile {
+            city: home,
+            tile: buy_oil,
+        };
+        let set_prod = Order::SetProduction {
+            city: dest,
+            item: early_tank,
+        };
+        let set_queue = Order::SetProductionQueue {
+            city: dest,
+            queue: vec![early_tank],
+        };
+
+        for (label, plan_orders, expect_valid, expect_available) in [
+            (
+                "1a: BuyTile(Oil) + SetProduction(EarlyTank) burns city and Fighter",
+                vec![buy_tile.clone(), set_prod.clone()],
+                true,
+                false,
+            ),
+            (
+                "1b: BuyTile(Oil) + SetProductionQueue([EarlyTank]) burns city and Fighter",
+                vec![buy_tile.clone(), set_queue],
+                true,
+                false,
+            ),
+            (
+                "1c: reversed SetProduction before BuyTile fails validation and spares Fighter",
+                vec![set_prod.clone(), buy_tile.clone()],
+                false,
+                true,
+            ),
+            (
+                "1d: no-BuyTile control rejects SetProduction and spares Fighter",
+                vec![set_prod],
+                false,
+                true,
+            ),
+        ] {
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert_eq!(
+                errs.is_empty(),
+                expect_valid,
+                "{label}: validate_orders = {errs:?}"
+            );
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
+            assert_eq!(survived, expect_available, "{label}");
+        }
+
+        // Idle prompt variant (#3297): BuyTile(Oil) + BuyItem(EarlyTank) validates and burns
+        // dest (pop 2 -> 1 -> 0), so pending_decisions must skip dest; without BuyTile, BuyItem
+        // fails validation, dest survives, and pending_decisions must still prompt for dest.
+        let has_dest_prompt = |orders: &[Order]| {
+            pending_decisions(&view, orders)
+                .iter()
+                .any(|d| matches!(d, Decision::City { id, .. } if *id == dest))
+        };
+        let buy_tank = Order::BuyItem {
+            city: dest,
+            item: early_tank,
+        };
+        for (label, plan_orders, expect_valid, expect_dest_survives) in [
+            (
+                "1e: BuyTile(Oil) + BuyItem(EarlyTank) burns dest and skips idle prompt",
+                vec![buy_tile, buy_tank.clone()],
+                true,
+                false,
+            ),
+            (
+                "1f: BuyItem(EarlyTank) without BuyTile fails and keeps idle prompt",
+                vec![buy_tank],
+                false,
+                true,
+            ),
+        ] {
+            let errs = validate_orders(&s, p0, &plan_orders);
+            assert_eq!(
+                errs.is_empty(),
+                expect_valid,
+                "{label}: validate_orders = {errs:?}"
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, plan_orders.clone())]));
+            assert_eq!(
+                next.cities.contains_key(&dest),
+                expect_dest_survives,
+                "{label}: core city survival"
+            );
+            assert_eq!(
+                has_dest_prompt(&plan_orders),
+                expect_dest_survives,
+                "{label}: idle city prompt"
+            );
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            assert_eq!(
+                opt.available, expect_dest_survives,
+                "{label}: rebase availability"
+            );
+        }
+    }
+
+    /// Purchasing a Workshop in a razing pop-2 German city can push a Settler over the finish
+    /// line this turn via (a) Workshop's +2 Production bonus, (b) banked Workshop progress
+    /// transferring to the active Settler, or (c) clearing an active Workshop and advancing the
+    /// queue to a banked Settler. Verifies `rebase_options` against `validate_orders`,
+    /// `projected_raze_lost_aircraft`, and `resolve_turn` with and without `BuyItem(Workshop)`,
+    /// plus an insufficient-gold control.
+    #[test]
+    fn rebase_options_accounts_for_buy_item_building_bonus_bank_and_queue_advance() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::state::{Aircraft, BankedProduction};
+        use legatum_core::{
+            BuildingKind, Faction, ProductionItem, TechId, player_view, resolve_turn,
+            validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let workshop = ProductionItem::Building {
+            building: BuildingKind::Workshop,
+        };
+        let p0 = PlayerId(0);
+
+        enum Case {
+            SettlerYieldDelta,
+            SettlerBankedWorkshop,
+            WorkshopQueuedSettler,
+        }
+
+        let build = |case: Case, gold: i32| {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Germany, Faction::Rome],
+                RelationState::Peace,
+            );
+            s.player_mut(p0).techs.insert(TechId::BronzeWorking);
+            s.player_mut(p0).gold = gold;
+            let _enemy_cap = city(&mut s, 1, hex(10, 8));
+            let home = city(&mut s, 0, hex(2, 2));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            assert_eq!(legatum_core::economy::production_cost(&s, p0, settler), 120);
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 2;
+                c.razing = true;
+                match case {
+                    Case::SettlerYieldDelta => {
+                        c.producing = Some(settler);
+                        c.production_stored = 116;
+                    }
+                    Case::SettlerBankedWorkshop => {
+                        c.producing = Some(settler);
+                        c.production_stored = 90;
+                        c.production_banked.push(BankedProduction {
+                            item: workshop,
+                            progress: 29,
+                        });
+                    }
+                    Case::WorkshopQueuedSettler => {
+                        c.producing = Some(workshop);
+                        c.production_stored = 0;
+                        c.production_queue = vec![settler];
+                        c.production_banked.push(BankedProduction {
+                            item: settler,
+                            progress: 119,
+                        });
+                    }
+                }
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::visibility::update_explored(&mut s);
+            (s, home, dest, plane)
+        };
+
+        for (label, case, gold, with_buy, expect_valid, expect_available) in [
+            (
+                "2a: active Settler 116/120 + BuyItem(Workshop) (+2 Prod) burns city & Fighter",
+                Case::SettlerYieldDelta,
+                5000,
+                true,
+                true,
+                false,
+            ),
+            (
+                "2a control: active Settler 116/120 without BuyItem(Workshop) survives",
+                Case::SettlerYieldDelta,
+                5000,
+                false,
+                true,
+                true,
+            ),
+            (
+                "2a unaffordable: BuyItem(Workshop) with 0 Gold fails validation and spares Fighter",
+                Case::SettlerYieldDelta,
+                0,
+                true,
+                false,
+                true,
+            ),
+            (
+                "2b: active Settler 90/120 + 29 banked Workshop + BuyItem(Workshop) burns city & Fighter",
+                Case::SettlerBankedWorkshop,
+                5000,
+                true,
+                true,
+                false,
+            ),
+            (
+                "2b control: active Settler 90/120 + 29 banked Workshop without BuyItem survives",
+                Case::SettlerBankedWorkshop,
+                5000,
+                false,
+                true,
+                true,
+            ),
+            (
+                "2c: active Workshop + queued Settler (119 banked) + BuyItem(Workshop) advances queue and burns",
+                Case::WorkshopQueuedSettler,
+                5000,
+                true,
+                true,
+                false,
+            ),
+            (
+                "2c control: active Workshop + queued Settler without BuyItem survives",
+                Case::WorkshopQueuedSettler,
+                5000,
+                false,
+                true,
+                true,
+            ),
+        ] {
+            let (s, home, dest, plane) = build(case, gold);
+            let view = player_view(&s, p0);
+            let plan_orders = if with_buy {
+                vec![Order::BuyItem {
+                    city: dest,
+                    item: workshop,
+                }]
+            } else {
+                Vec::new()
+            };
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert_eq!(
+                errs.is_empty(),
+                expect_valid,
+                "{label}: validate_orders = {errs:?}"
             );
             let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
                 &s,

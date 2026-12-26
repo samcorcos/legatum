@@ -12,10 +12,18 @@
 use crate::diplomacy::verb_for;
 use crate::doomed::{city_fire_is_lethal, has_ranged_shot, upgrade_saves};
 use crate::pickers::unit_name;
+use legatum_core::data;
+use legatum_core::economy::{self, BuyBlock};
+use legatum_core::experiments::FactionRule;
+use legatum_core::improvements;
+use legatum_core::kind_set::KindSet;
 use legatum_core::resources::{self, Resource};
-use legatum_core::view::{CityView, PlayerView, ProductionOption, ResearchView, UnitView};
+use legatum_core::view::{
+    CityView, PlayerView, ProductionOption, ResearchView, TileView, UnitView,
+};
 use legatum_core::{
-    CityId, Faction, Hex, Order, PlayerId, ProductionItem, StandingOrder, TechId, UnitId, UnitKind,
+    BuildingKind, CityId, Faction, Hex, ImprovementKind, Order, PlayerId, ProductionItem,
+    ScienceConversion, StandingOrder, TechId, UnitId, UnitKind, Yields,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -550,21 +558,30 @@ fn spawn_tile_view(
         .find(|&h| can_spawn_at_view(view, units, h, kind))
 }
 
+/// Mirrors `legatum_core::resources::tile_occupied_by_enemy` / `economy::denied_near` over a `PlayerView`.
+fn tile_occupied_by_enemy_view(view: &PlayerView, at: Hex) -> bool {
+    view.barbarian_camps.iter().any(|c| c.pos == at)
+        || view.units.iter().any(|u| {
+            u.pos == at
+                && (u.owner.is_barbarian() || (u.military && crate::rel::at_war(view, u.owner)))
+        })
+}
+
 /// Apply pre-city unit-phase orders (`DisbandUnit`, `UpgradeUnit`, `UpgradeSiege`) to strategic
-/// supply and collect the validly disbanded friendly units (mirrors
-/// `legatum_core::rules::project_unit_orders_before_cities`).
+/// supply and treasury, returning validly disbanded friendly ground units, disbanded friendly
+/// aircraft, and remaining gold (mirrors `legatum_core::rules::project_unit_orders_before_cities`).
 fn project_pre_city_unit_orders(
     view: &PlayerView,
     orders: &[Order],
     has_supply: bool,
     revealed: &[bool; Resource::ALL.len()],
     spare: &mut [i32; Resource::ALL.len()],
-) -> BTreeSet<UnitId> {
+) -> (BTreeSet<UnitId>, BTreeSet<UnitId>, i32) {
     let mut acted: BTreeSet<UnitId> = BTreeSet::new();
     let mut disbanded_units: BTreeSet<UnitId> = BTreeSet::new();
     let mut disbanded_aircraft: BTreeSet<UnitId> = BTreeSet::new();
-    let mut upgrade_unit_candidates: Vec<&UnitView> = Vec::new();
-    let mut upgrade_siege_candidates: Vec<&UnitView> = Vec::new();
+    let mut upgrade_unit_candidates: Vec<(&UnitView, i32)> = Vec::new();
+    let mut upgrade_siege_candidates: Vec<(&UnitView, i32)> = Vec::new();
     let mut gold = view.economy.gold;
 
     for order in orders {
@@ -629,7 +646,7 @@ fn project_pre_city_unit_orders(
                     && gold >= cost
                 {
                     gold -= cost;
-                    upgrade_unit_candidates.push(u);
+                    upgrade_unit_candidates.push((u, cost));
                 }
             }
             Order::UpgradeSiege { .. } => {
@@ -639,7 +656,7 @@ fn project_pre_city_unit_orders(
                     && gold >= offer.price.total
                 {
                     gold -= offer.price.total;
-                    upgrade_siege_candidates.push(u);
+                    upgrade_siege_candidates.push((u, offer.price.total));
                 }
             }
             _ => {}
@@ -649,7 +666,7 @@ fn project_pre_city_unit_orders(
     if has_supply {
         let pre_unit_spare = *spare;
         let mut taken = [0i32; Resource::ALL.len()];
-        for u in upgrade_unit_candidates {
+        for (u, cost) in upgrade_unit_candidates {
             let Some(to) = u.upgrade_to else {
                 continue;
             };
@@ -657,6 +674,7 @@ fn project_pre_city_unit_orders(
                 resources::unit_need(to).filter(|r| resources::unit_need(u.kind) != Some(*r));
             if let Some(r) = need {
                 if !revealed[r as usize] || pre_unit_spare[r as usize] - taken[r as usize] < 1 {
+                    gold += cost;
                     continue;
                 }
                 taken[r as usize] += 1;
@@ -668,15 +686,16 @@ fn project_pre_city_unit_orders(
                 spare[new_r as usize] -= 1;
             }
             if u.siege
-                && legatum_core::data::built_in_siege(to)
+                && data::built_in_siege(to)
                 && let Some(r) = resources::siege_need()
             {
                 spare[r as usize] += 1;
             }
         }
-        for _u in upgrade_siege_candidates {
+        for (_u, cost) in upgrade_siege_candidates {
             if let Some(r) = resources::siege_need() {
                 if !revealed[r as usize] || pre_unit_spare[r as usize] - taken[r as usize] < 1 {
+                    gold += cost;
                     continue;
                 }
                 taken[r as usize] += 1;
@@ -708,14 +727,497 @@ fn project_pre_city_unit_orders(
         }
     }
 
-    disbanded_units
+    (disbanded_units, disbanded_aircraft, gold)
+}
+
+struct SimCity<'a> {
+    view: &'a CityView,
+    population: i32,
+    producing: Option<ProductionItem>,
+    production_queue: Vec<ProductionItem>,
+    production_stored: i32,
+    production_banked: BTreeMap<ProductionItem, i32>,
+    buildings: Vec<BuildingKind>,
+    territory: Vec<Hex>,
+    yields_dirty: bool,
+}
+
+impl<'a> SimCity<'a> {
+    fn take_banked(&mut self, item: ProductionItem) -> i32 {
+        self.production_banked.remove(&item).unwrap_or(0)
+    }
+
+    fn bank(&mut self, item: ProductionItem, progress: i32) {
+        if progress <= 0 {
+            return;
+        }
+        let entry = self.production_banked.entry(item).or_insert(0);
+        *entry = legatum_core::validation::add_stored(*entry, progress);
+    }
+
+    fn carries_to(&self, item: ProductionItem) -> bool {
+        matches!(
+            (self.producing, item),
+            (
+                Some(ProductionItem::Unit { unit: old }),
+                ProductionItem::Unit { unit: new }
+            ) if data::is_newer_form(old, new)
+        )
+    }
+
+    /// Mirrors `legatum_core::state::City::switch_production_for`.
+    fn switch_production_for(&mut self, next: Option<ProductionItem>, egypt: bool) {
+        if self.producing == next {
+            return;
+        }
+        let upgrade = next.is_some_and(|item| self.carries_to(item));
+        let previous = std::mem::replace(&mut self.producing, next);
+        let mut carried = self.production_stored;
+        if !upgrade
+            && let Some(
+                old @ (ProductionItem::Unit { .. }
+                | ProductionItem::Building { .. }
+                | ProductionItem::Wonder { .. }
+                | ProductionItem::Improvement { .. }),
+            ) = previous
+        {
+            self.bank(old, carried);
+            carried = 0;
+        }
+        if egypt && matches!(next, Some(ProductionItem::Building { .. })) {
+            carried = 0;
+        }
+        self.production_stored = carried.saturating_add(match next {
+            Some(
+                item @ (ProductionItem::Unit { .. }
+                | ProductionItem::Building { .. }
+                | ProductionItem::Wonder { .. }
+                | ProductionItem::Improvement { .. }),
+            ) => self.take_banked(item),
+            _ => 0,
+        });
+    }
+
+    fn install_building(&mut self, building: BuildingKind) {
+        self.buildings
+            .retain(|b| data::building_family(*b) != data::building_family(building));
+        self.buildings.push(building);
+    }
+
+    fn is_idle_tier(&self, tier: BuildingKind) -> bool {
+        let Some(d) = self.view.detail.as_ref() else {
+            return false;
+        };
+        let mut at = Some(tier);
+        while let Some(building) = at {
+            if d.idle_buildings.iter().any(|ib| ib.building == building) {
+                return true;
+            }
+            at = data::building_predecessor(building);
+        }
+        false
+    }
+}
+
+#[derive(Default)]
+struct SimMapEdits {
+    improved_tiles: BTreeMap<Hex, (ImprovementKind, bool)>,
+    new_landmarks: BTreeSet<Hex>,
+}
+
+/// Recompute a city's per-turn Production for `item` after Phase 1 purchases (`BuyItem` of a
+/// building/improvement/wonder, `BuyTile`, or population change), mirroring
+/// `legatum_core::economy::yields_base` + `yields_for_item` using core's pure yield helpers.
+fn sim_city_production(
+    view: &PlayerView,
+    sim: &SimCity<'_>,
+    item: ProductionItem,
+    faction: Faction,
+    known_techs: &KindSet<TechId>,
+    tomb_stopped: bool,
+    edits: &SimMapEdits,
+) -> i32 {
+    let c = sim.view;
+    let Some(d) = c.detail.as_ref() else {
+        return 0;
+    };
+    if d.resistance > 0 || c.occupation_lock.is_some() {
+        return 0;
+    }
+    let knows = |tech: TechId| known_techs.contains(&tech);
+    let center_tile = view.tile(c.pos);
+    let center_terrain = center_tile
+        .and_then(|t| t.terrain)
+        .map(|tr| data::terrain_yields(faction, tr))
+        .unwrap_or(Yields::ZERO);
+    let mut total = data::CITY_CENTER_YIELDS + center_terrain;
+    if center_tile.is_some_and(TileView::has_river) {
+        total.food += legatum_core::rivers::RIVER_CITY_FOOD;
+    }
+    if let Some(tile) = center_tile
+        && tile.landmark.is_none()
+        && !edits.new_landmarks.contains(&c.pos)
+        && let Some(r) = tile.resource
+    {
+        total += improvements::resource_yields(r, knows);
+    }
+
+    for &h in &sim.territory {
+        if h == c.pos || h.distance(c.pos) > data::CITY_WORK_RADIUS {
+            continue;
+        }
+        let Some(tile) = view.tile(h) else {
+            continue;
+        };
+        if tile.blocked || tile_occupied_by_enemy_view(view, h) {
+            continue;
+        }
+        if tile.landmark.is_some() || edits.new_landmarks.contains(&h) {
+            continue;
+        }
+        if let Some(terrain) = tile.terrain {
+            total += data::terrain_yields(faction, terrain);
+            if tile.has_river() && terrain.is_land() && terrain.move_cost().is_some() {
+                total.food += legatum_core::rivers::RIVER_TILE_FOOD;
+            }
+        }
+        if let Some(&(kind, is_res)) = edits.improved_tiles.get(&h) {
+            if is_res {
+                if let Some(r) = tile.resource {
+                    total += improvements::resource_yields(r, knows);
+                }
+            } else {
+                total += improvements::terrain_yields(kind, knows);
+            }
+        } else if let Some(imp) = tile.improvement
+            && !imp.pillaged
+        {
+            if let Some(r) = tile.resource
+                && imp.kind == improvements::kind_for(r)
+            {
+                total += improvements::resource_yields(r, knows);
+            } else {
+                total += improvements::terrain_yields(imp.kind, knows);
+            }
+        }
+    }
+
+    let production_floor = (data::CITY_MIN_PRODUCTION - total.production).max(0);
+    total.production += production_floor;
+    total.science += sim.population / 2;
+    if c.is_capital {
+        total += Yields::new(0, 2, 0, data::CAPITAL_BASE_SCIENCE);
+    }
+
+    for &b in &sim.buildings {
+        let mut tier = Some(b);
+        while let Some(building) = tier {
+            if !sim.is_idle_tier(building) {
+                total += view
+                    .rule_experiments
+                    .building_stats_for(faction, building)
+                    .yields;
+            }
+            tier = data::building_predecessor(building);
+        }
+    }
+
+    let rules = view.rule_experiments;
+    if faction == Faction::Germany && !rules.rule_off(FactionRule::GermanyIndustryFood) {
+        let mut count = 0;
+        for &built in &sim.buildings {
+            let mut tier = Some(built);
+            while let Some(building) = tier {
+                if data::is_production_building(building) {
+                    count += 1;
+                }
+                tier = data::building_predecessor(building);
+            }
+        }
+        total.food -= count;
+    }
+
+    if knows(TechId::Irrigation) {
+        total.food += data::IRRIGATION_FOOD;
+    }
+    if knows(TechId::FusionPower) {
+        total.production += 5;
+    }
+    if knows(TechId::Philosophy) {
+        total.science += 1;
+    }
+    if knows(TechId::CropRotation) && data::has_building(&sim.buildings, BuildingKind::Granary) {
+        total.food += 1;
+    }
+    if knows(TechId::Guilds) && data::has_building(&sim.buildings, BuildingKind::Workshop) {
+        total.production += 1;
+    }
+    if knows(TechId::AssemblyLine)
+        && data::has_building(&sim.buildings, BuildingKind::Factory)
+        && !sim.is_idle_tier(BuildingKind::Factory)
+    {
+        total.production += 2;
+    }
+    if knows(TechId::PrintingPress) && data::has_building(&sim.buildings, BuildingKind::Market) {
+        total.gold += 1;
+    }
+    if knows(TechId::PrintingPress) && data::has_building(&sim.buildings, BuildingKind::Library) {
+        total.science += 1;
+    }
+    if knows(TechId::Electricity) && data::has_building(&sim.buildings, BuildingKind::University) {
+        total.science += 1;
+    }
+
+    if faction == Faction::India {
+        if !rules.rule_off(FactionRule::IndiaFood) {
+            total.food += data::INDIA_NETWORK_FOOD;
+        }
+        let neighbors = view
+            .cities
+            .iter()
+            .filter(|other| {
+                other.owner == view.me
+                    && other.id != c.id
+                    && other.pos.distance(c.pos) <= data::INDIA_NETWORK_RADIUS
+            })
+            .count() as i32;
+        if neighbors > 0 && !rules.rule_off(FactionRule::IndiaNetwork) {
+            let percent = neighbors * data::INDIA_NETWORK_PERCENT_PER_CITY;
+            total.food += (total.food * percent + 50) / 100;
+            total.production += (total.production * percent + 50) / 100;
+        }
+        if let Some(capital) = view
+            .cities
+            .iter()
+            .find(|x| x.owner == view.me && x.is_capital)
+            .filter(|_| !rules.rule_off(FactionRule::IndiaCorruption))
+        {
+            let beyond = (capital.pos.distance(c.pos) - data::INDIA_CAPITAL_RADIUS).max(0);
+            if beyond > 0 {
+                let loss = data::india_distance_loss_percent(beyond);
+                total = total.percent(100 - loss);
+            }
+        }
+        total.production = total.production.max(data::CITY_MIN_PRODUCTION);
+    }
+
+    if knows(TechId::RecursiveAi) {
+        total.production += total.production * 20 / 100;
+    }
+
+    let base = total;
+    for &h in &sim.territory {
+        if let Some(wonder) = view.tile(h).and_then(|t| t.wonder) {
+            total += wonder.bonus(base);
+        }
+    }
+
+    if faction == Faction::Egypt && rules.egypt_nile() {
+        if total.food > 0 {
+            let pct = rules.egypt_nile_food_percent();
+            total.food += (i64::from(total.food) * i64::from(pct - 100) / 100) as i32;
+        }
+        total.production = 0;
+        if economy::egypt_nile_builds(Some(item)) {
+            let surplus = total.food - data::FOOD_PER_POP * sim.population;
+            if surplus > 0 {
+                let pct = rules.egypt_nile_build_percent();
+                total.production += (i64::from(surplus) * i64::from(pct) / 100) as i32;
+            }
+        }
+    }
+    if faction == Faction::Inca && rules.inca_mita() && total.production > 0 {
+        total.production += (i64::from(total.production)
+            * i64::from(data::INCA_MITA_PRODUCTION_PERCENT)
+            / 100) as i32;
+    }
+    let decadence = view
+        .players
+        .iter()
+        .find(|p| p.id == view.me)
+        .map_or(0, |p| p.decadence_percent);
+    if decadence > 0 {
+        total = total - economy::decadence_cut(total, decadence);
+    }
+    if legatum_core::eras::all_researched(known_techs)
+        && view.research.science_conversion == ScienceConversion::Production
+    {
+        total.production += total.science / 2;
+    }
+    if tomb_stopped {
+        total.production = 0;
+    }
+    total.production
+}
+
+/// Whether `item` is permanently invalid for `sim` (mirrors `economy::production_blocker`).
+fn sim_item_invalid(
+    sim: &SimCity<'_>,
+    buildings: &[BuildingKind],
+    item: ProductionItem,
+    edits: &SimMapEdits,
+) -> bool {
+    let Some(d) = sim.view.detail.as_ref() else {
+        return true;
+    };
+    let opt = d.options.iter().find(|o| o.item == item);
+    let base_allowed = opt.is_some()
+        || (matches!(
+            item,
+            ProductionItem::Unit {
+                unit: UnitKind::Settler
+            }
+        ) && sim.population >= data::SETTLER_MIN_POP
+            && d.unavailable.iter().any(|u| u.item == item))
+        || (matches!(
+            item,
+            ProductionItem::Building { .. } | ProductionItem::Wonder { .. }
+        ) && d.unavailable.iter().any(|u| {
+            u.item == item
+                && u.prerequisite_building
+                    .is_some_and(|req| data::has_building(buildings, req))
+        }))
+        || matches!(
+            item,
+            ProductionItem::Improvement { tile, .. }
+                if sim.territory.contains(&tile)
+                    && !d.territory.contains(&tile)
+                    && tile != sim.view.pos
+                    && tile.distance(sim.view.pos) <= data::CITY_WORK_RADIUS
+        );
+    if !base_allowed {
+        return true;
+    }
+    match item {
+        ProductionItem::Building {
+            building: BuildingKind::UpgradeWalls,
+        } => false,
+        ProductionItem::Building { building } => {
+            data::has_building(buildings, building)
+                || data::building_min_population(building) > sim.population
+        }
+        ProductionItem::Wonder { building, tile } => {
+            data::has_building(buildings, building)
+                || data::building_min_population(building) > sim.population
+                || edits.new_landmarks.contains(&tile)
+        }
+        ProductionItem::Unit { unit } => {
+            let consumes_pop = opt.map_or(unit == UnitKind::Settler, |o| o.consumes_population);
+            consumes_pop && sim.population < data::SETTLER_MIN_POP
+        }
+        ProductionItem::Improvement { improvement, tile } => {
+            edits.new_landmarks.contains(&tile)
+                || edits
+                    .improved_tiles
+                    .get(&tile)
+                    .is_some_and(|&(k, _)| k == improvement)
+        }
+        ProductionItem::Project { .. } => false,
+    }
+}
+
+/// Whether `item` is temporarily placement-blocked for `sim` (mirrors `economy::placement_blocker`).
+fn sim_placement_blocked(
+    view: &PlayerView,
+    units: &[(PlayerId, Hex, bool)],
+    aircraft_counts: &BTreeMap<CityId, usize>,
+    air_cap: usize,
+    sim: &SimCity<'_>,
+    item: ProductionItem,
+) -> bool {
+    let ProductionItem::Unit { unit } = item else {
+        return false;
+    };
+    if data::is_aircraft(unit) {
+        return aircraft_counts.get(&sim.view.id).copied().unwrap_or(0) >= air_cap;
+    }
+    if view.tiles.is_empty() {
+        return sim
+            .view
+            .detail
+            .as_ref()
+            .and_then(|d| d.options.iter().find(|o| o.item == item))
+            .is_some_and(|o| o.no_room);
+    }
+    spawn_tile_view(view, units, sim.view.pos, unit).is_none()
+}
+
+/// Whether starting `item` in `sim` is blocked by strategic supply or an idle lower building tier
+/// (mirrors `legatum_core::resources::start_blocker`).
+fn sim_start_supply_blocked(
+    view: &PlayerView,
+    sim: &SimCity<'_>,
+    item: ProductionItem,
+    has_supply: bool,
+    revealed: &[bool; Resource::ALL.len()],
+    spare: &[i32; Resource::ALL.len()],
+) -> bool {
+    let Some(new_need) = item_supply_need(view, item) else {
+        return false;
+    };
+    if let ProductionItem::Building { building } = item
+        && let Some(below) = data::building_predecessor(building)
+        && sim.is_idle_tier(below)
+    {
+        return true;
+    }
+    if !has_supply {
+        return false;
+    }
+    let old_need = sim.producing.and_then(|prev| item_supply_need(view, prev));
+    let returned = i32::from(old_need == Some(new_need));
+    !revealed[new_need as usize] || spare[new_need as usize] + returned < 1
+}
+
+/// Mirrors `legatum_core::rules::cities::advance_queue`.
+#[allow(clippy::too_many_arguments)]
+fn advance_sim_queue(
+    view: &PlayerView,
+    sim: &mut SimCity<'_>,
+    faction: Faction,
+    units: &[(PlayerId, Hex, bool)],
+    aircraft_counts: &BTreeMap<CityId, usize>,
+    air_cap: usize,
+    has_supply: bool,
+    revealed: &[bool; Resource::ALL.len()],
+    spare: &mut [i32; Resource::ALL.len()],
+    edits: &SimMapEdits,
+) {
+    let mut skipped = Vec::new();
+    let count = sim.production_queue.len();
+    for _ in 0..count {
+        if sim.producing.is_some() {
+            break;
+        }
+        let item = sim.production_queue.remove(0);
+        if sim_item_invalid(sim, &sim.buildings, item, edits) {
+            continue;
+        }
+        if sim_placement_blocked(view, units, aircraft_counts, air_cap, sim, item)
+            || sim_start_supply_blocked(view, sim, item, has_supply, revealed, spare)
+        {
+            skipped.push(item);
+            continue;
+        }
+        if has_supply && let Some(r) = item_supply_need(view, item) {
+            spare[r as usize] -= 1;
+        }
+        let egypt = matches!(item, ProductionItem::Building { .. })
+            && faction == Faction::Egypt
+            && view.rule_experiments.egypt_construction();
+        sim.switch_production_for(Some(item), egypt);
+    }
+    skipped.append(&mut sim.production_queue);
+    sim.production_queue = skipped;
 }
 
 /// TS `projectedPopulationForRaze` (`app/src/razeLosses.ts`): projected population entering this
 /// turn's raze tick, accounting for pre-city disbands/upgrades (freed spawn tiles, strategic
-/// supply, and lower live Settler count), queued city orders (`SetProduction`,
-/// `SetProductionQueue`, `BuyItem`), and completing population-consuming production in city-id
-/// order (matching `legatum_core::rules::cities::projected_raze_lost_aircraft`).
+/// supply, treasury, and lower live Settler count), queued city orders (`SetProduction`,
+/// `SetProductionQueue`, `BuyItem`, `BuyTile` — including strategic supply gains, building/tile
+/// production bonuses, banked progress transfer, and queue advancement), and completing
+/// population-consuming production in city-id order (matching
+/// `legatum_core::rules::cities::projected_raze_lost_aircraft`).
 fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[Order]) -> i32 {
     if city.owner != view.me {
         return city.population;
@@ -724,14 +1226,41 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
     let has_supply = !view.supply.is_empty();
     let mut revealed = [false; Resource::ALL.len()];
     let mut spare = [0i32; Resource::ALL.len()];
+    let mut levied = [false; Resource::ALL.len()];
     for sv in view.supply.iter() {
         let idx = sv.resource as usize;
         revealed[idx] = sv.revealed;
         spare[idx] = sv.spare;
+        levied[idx] = sv
+            .supplied
+            .parts
+            .iter()
+            .any(|(label, _)| label.starts_with("Given up for the Levy"));
     }
 
-    let disbanded_units =
+    let (disbanded_units, disbanded_aircraft, mut gold) =
         project_pre_city_unit_orders(view, orders, has_supply, &revealed, &mut spare);
+
+    let faction = view
+        .players
+        .iter()
+        .find(|p| p.id == view.me)
+        .map_or(Faction::Switzerland, |p| p.faction);
+    let known_techs: KindSet<TechId> = view.research.known.iter().copied().collect();
+    let air_cap = data::air_base_cap(&known_techs);
+    let has_military_science = known_techs.contains(&TechId::MilitaryScience);
+    let gold_percent = if faction == Faction::Switzerland
+        && !view.rule_experiments.rule_off(FactionRule::SwissCheapBuys)
+    {
+        data::SWISS_BUY_PERCENT
+    } else {
+        data::BUY_COST_PERCENT
+    };
+    let discount_percent = if known_techs.contains(&TechId::Banking) {
+        data::BANKING_BUY_DISCOUNT_PERCENT
+    } else {
+        0
+    };
 
     let mut units: Vec<(PlayerId, Hex, bool)> = view
         .units
@@ -739,6 +1268,12 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
         .filter(|u| !disbanded_units.contains(&u.id))
         .map(|u| (u.owner, u.pos, u.military))
         .collect();
+    let mut aircraft_counts: BTreeMap<CityId, usize> = BTreeMap::new();
+    for a in &view.aircraft {
+        if !disbanded_aircraft.contains(&a.id) {
+            *aircraft_counts.entry(a.city).or_insert(0) += 1;
+        }
+    }
     let initial_live_settlers = view
         .units
         .iter()
@@ -752,24 +1287,63 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
         })
         .count() as i32;
 
-    struct SimCity<'a> {
-        view: &'a CityView,
-        population: i32,
-        producing: Option<ProductionItem>,
-    }
-
     let mut own_cities: Vec<&CityView> =
         view.cities.iter().filter(|c| c.owner == view.me).collect();
     own_cities.sort_by_key(|c| c.id);
+    let own_city_count = own_cities.len() as i32;
+    let settler_cost = |settlers: i32| {
+        let scale = (own_city_count + settlers - 1).max(0);
+        economy::settler_production_cost_for(
+            &view.rule_experiments,
+            faction,
+            has_military_science,
+            scale,
+        )
+    };
+
     let mut sim_cities: BTreeMap<CityId, SimCity<'_>> = own_cities
         .iter()
         .map(|&c| {
+            let mut production_banked: BTreeMap<ProductionItem, i32> = c
+                .detail
+                .as_ref()
+                .map(|d| {
+                    d.production_banked
+                        .iter()
+                        .map(|b| (b.item, b.progress))
+                        .collect()
+                })
+                .unwrap_or_default();
+            if let Some(d) = c.detail.as_ref() {
+                for opt in &d.options {
+                    if opt.production_banked > 0 {
+                        production_banked
+                            .entry(opt.item)
+                            .or_insert(opt.production_banked);
+                    }
+                }
+            }
             (
                 c.id,
                 SimCity {
                     view: c,
                     population: c.population,
                     producing: c.detail.as_ref().and_then(|d| d.producing),
+                    production_queue: c
+                        .detail
+                        .as_ref()
+                        .map_or_else(Vec::new, |d| d.production_queue.clone()),
+                    production_stored: c.detail.as_ref().map_or(0, |d| d.production_stored),
+                    production_banked,
+                    buildings: c
+                        .detail
+                        .as_ref()
+                        .map_or_else(Vec::new, |d| d.buildings.clone()),
+                    territory: c
+                        .detail
+                        .as_ref()
+                        .map_or_else(Vec::new, |d| d.territory.clone()),
+                    yields_dirty: false,
                 },
             )
         })
@@ -777,78 +1351,123 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
 
     // Phase 1 city orders in list order (mirrors `validate_city_orders_with_evacuations`).
     let mut bought: BTreeSet<CityId> = BTreeSet::new();
-    let try_switch_production =
-        |sim: &mut SimCity<'_>, item: ProductionItem, spare: &mut [i32; Resource::ALL.len()]| {
-            if sim.producing == Some(item) {
-                return;
-            }
-            let Some(opt) = sim
-                .view
-                .detail
-                .as_ref()
-                .and_then(|d| d.options.iter().find(|o| o.item == item))
-            else {
-                return;
-            };
-            if opt.consumes_population && sim.population < 2 {
-                return;
-            }
-            if matches!(item, ProductionItem::Building { .. })
-                && opt
-                    .resource_blocker
-                    .as_deref()
-                    .is_some_and(|r| r.contains("is idle"))
-            {
-                return;
-            }
-            let old_need = sim.producing.and_then(|prev| item_supply_need(view, prev));
-            let new_need = item_supply_need(view, item);
-            if has_supply {
-                if let Some(r) = new_need {
-                    let returned = i32::from(old_need == Some(r));
-                    if !revealed[r as usize] || spare[r as usize] + returned < 1 {
-                        return;
-                    }
-                }
-                if let Some(old_r) = old_need {
-                    spare[old_r as usize] += 1;
-                }
-                if let Some(new_r) = new_need {
-                    spare[new_r as usize] -= 1;
-                }
-            }
-            sim.producing = Some(item);
-        };
+    let mut claimed_tiles: BTreeSet<Hex> = BTreeSet::new();
+    let mut edits = SimMapEdits::default();
+    let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
 
     for order in orders {
         match order {
             Order::SetProduction { city: cid, item } => {
-                if let Some(sim) = sim_cities.get_mut(cid) {
-                    try_switch_production(sim, *item, &mut spare);
+                let Some(sim) = sim_cities.get_mut(cid) else {
+                    continue;
+                };
+                if sim_item_invalid(sim, &sim.buildings, *item, &edits) {
+                    continue;
                 }
-            }
-            Order::SetProductionQueue { city: cid, queue } => {
-                if let Some(sim) = sim_cities.get_mut(cid) {
-                    if let Some(&head) = queue.first() {
-                        try_switch_production(sim, head, &mut spare);
-                    } else {
-                        if has_supply
-                            && let Some(old_r) =
-                                sim.producing.and_then(|prev| item_supply_need(view, prev))
+                if sim.producing != Some(*item) {
+                    if sim_start_supply_blocked(view, sim, *item, has_supply, &revealed, &spare) {
+                        continue;
+                    }
+                    if has_supply {
+                        if let Some(old_r) =
+                            sim.producing.and_then(|prev| item_supply_need(view, prev))
                         {
                             spare[old_r as usize] += 1;
                         }
-                        sim.producing = None;
+                        if let Some(new_r) = item_supply_need(view, *item) {
+                            spare[new_r as usize] -= 1;
+                        }
+                    }
+                    let egypt = matches!(item, ProductionItem::Building { .. })
+                        && faction == Faction::Egypt
+                        && view.rule_experiments.egypt_construction();
+                    sim.switch_production_for(Some(*item), egypt);
+                }
+                sim.production_queue.clear();
+            }
+            Order::SetProductionQueue { city: cid, queue } => {
+                let Some(sim) = sim_cities.get_mut(cid) else {
+                    continue;
+                };
+                if queue.len() > 50 {
+                    continue;
+                }
+                let mut projected_buildings = sim.buildings.clone();
+                let mut valid = true;
+                for (index, &item) in queue.iter().enumerate() {
+                    let continuing = index == 0 && sim.producing == Some(item);
+                    if sim_item_invalid(sim, &projected_buildings, item, &edits) {
+                        valid = false;
+                        break;
+                    }
+                    if index == 0
+                        && !continuing
+                        && sim_start_supply_blocked(view, sim, item, has_supply, &revealed, &spare)
+                    {
+                        valid = false;
+                        break;
+                    }
+                    if let ProductionItem::Building { building }
+                    | ProductionItem::Wonder { building, .. } = item
+                        && building != BuildingKind::UpgradeWalls
+                    {
+                        projected_buildings.retain(|b| {
+                            data::building_family(*b) != data::building_family(building)
+                        });
+                        projected_buildings.push(building);
                     }
                 }
+                if !valid {
+                    continue;
+                }
+                let next = queue.first().copied();
+                if sim.producing != next {
+                    if has_supply {
+                        if let Some(old_r) =
+                            sim.producing.and_then(|prev| item_supply_need(view, prev))
+                        {
+                            spare[old_r as usize] += 1;
+                        }
+                        if let Some(new_r) = next.and_then(|item| item_supply_need(view, item)) {
+                            spare[new_r as usize] -= 1;
+                        }
+                    }
+                    let egypt = next.is_some_and(|item| {
+                        matches!(item, ProductionItem::Building { .. })
+                            && faction == Faction::Egypt
+                            && view.rule_experiments.egypt_construction()
+                    });
+                    sim.switch_production_for(next, egypt);
+                }
+                sim.production_queue = queue.iter().skip(1).copied().collect();
             }
             Order::BuyItem { city: cid, item } => {
+                if no_gold
+                    || matches!(item, ProductionItem::Project { .. })
+                    || economy::is_unbuyable(*item)
+                {
+                    continue;
+                }
+                if faction == Faction::Egypt
+                    && view.rule_experiments.egypt_construction()
+                    && matches!(item, ProductionItem::Building { .. })
+                {
+                    continue;
+                }
                 let Some(sim) = sim_cities.get_mut(cid) else {
                     continue;
                 };
                 if bought.contains(cid)
                     || sim.view.occupation_lock.is_some()
                     || sim.view.detail.as_ref().is_some_and(|d| d.resistance > 0)
+                {
+                    continue;
+                }
+                if *item
+                    == (ProductionItem::Building {
+                        building: BuildingKind::UpgradeWalls,
+                    })
+                    && sim.view.detail.as_ref().is_some_and(|d| d.walls_blocked)
                 {
                     continue;
                 }
@@ -863,8 +1482,35 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
                         unit: UnitKind::Settler
                     }
                 );
+                if let Some(o) = opt {
+                    if matches!(
+                        o.buy_block,
+                        Some(
+                            BuyBlock::AlreadyBought
+                                | BuyBlock::Resistance
+                                | BuyBlock::NotBuyable
+                                | BuyBlock::WallsNeedProduction
+                                | BuyBlock::EgyptBuildingsNeedFood
+                                | BuyBlock::UnderThreat
+                        )
+                    ) {
+                        continue;
+                    }
+                } else if !(is_settler
+                    && sim.population >= data::SETTLER_MIN_POP
+                    && sim
+                        .view
+                        .detail
+                        .as_ref()
+                        .is_some_and(|d| d.unavailable.iter().any(|u| u.item == *item)))
+                {
+                    continue;
+                }
+                if sim_item_invalid(sim, &sim.buildings, *item, &edits) {
+                    continue;
+                }
                 let consumes_pop = opt.map_or(is_settler, |x| x.consumes_population);
-                if consumes_pop && sim.population < 2 {
+                if consumes_pop && sim.population < data::SETTLER_MIN_POP {
                     continue;
                 }
                 let need = item_supply_need(view, *item);
@@ -874,53 +1520,203 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
                         continue;
                     }
                 }
-                let spawned = if let ProductionItem::Unit { unit } = *item
-                    && !legatum_core::data::is_aircraft(unit)
-                    && !view.tiles.is_empty()
-                {
-                    let Some(h) = spawn_tile_view(view, &units, sim.view.pos, unit) else {
+                let buy_cost = if let Some(o) = opt {
+                    let cost = if is_settler && live_settlers != initial_live_settlers {
+                        Some(economy::buy_gold_price(
+                            settler_cost(live_settlers),
+                            gold_percent,
+                            discount_percent,
+                        ))
+                    } else {
+                        o.buy_cost
+                    };
+                    let Some(cost) = cost else {
                         continue;
                     };
-                    Some((h, legatum_core::data::unit_stats(unit).military))
+                    if gold < cost {
+                        continue;
+                    }
+                    Some(cost)
                 } else {
                     None
                 };
+                let spawned = if let ProductionItem::Unit { unit } = *item {
+                    if data::is_aircraft(unit) {
+                        if aircraft_counts.get(cid).copied().unwrap_or(0) >= air_cap {
+                            continue;
+                        }
+                        None
+                    } else if !view.tiles.is_empty() {
+                        let Some(h) = spawn_tile_view(view, &units, sim.view.pos, unit) else {
+                            continue;
+                        };
+                        Some((h, data::unit_stats(unit).military))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                if let Some(cost) = buy_cost {
+                    gold -= cost;
+                }
                 bought.insert(*cid);
+                if let ProductionItem::Unit { unit } = *item
+                    && data::is_aircraft(unit)
+                {
+                    *aircraft_counts.entry(*cid).or_insert(0) += 1;
+                }
                 if let Some((h, military)) = spawned {
                     units.push((view.me, h, military));
                 }
-                if consumes_pop && sim.population >= 2 {
+                if consumes_pop && sim.population >= data::SETTLER_MIN_POP {
                     sim.population -= 1;
+                    sim.yields_dirty = true;
                 }
                 if is_settler {
                     live_settlers += 1;
                 }
-                let clears_active = matches!(
+                match *item {
+                    ProductionItem::Building {
+                        building: BuildingKind::UpgradeWalls,
+                    } => {}
+                    ProductionItem::Building { building } => {
+                        sim.install_building(building);
+                        sim.yields_dirty = true;
+                    }
+                    ProductionItem::Wonder { building, tile } => {
+                        sim.install_building(building);
+                        edits.new_landmarks.insert(tile);
+                        sim.yields_dirty = true;
+                    }
+                    ProductionItem::Improvement { improvement, tile } => {
+                        let res = view
+                            .tile(tile)
+                            .and_then(|t| t.resource)
+                            .filter(|r| improvements::kind_for(*r) == improvement);
+                        let is_res = res.is_some();
+                        if has_supply
+                            && let Some(r) = res.filter(|r| resources::is_strategic(*r))
+                            && revealed[r as usize]
+                            && !levied[r as usize]
+                            && !tile_occupied_by_enemy_view(view, tile)
+                        {
+                            let was_mined = view
+                                .tile(tile)
+                                .and_then(|t| t.improvement)
+                                .is_some_and(|imp| !imp.pillaged && imp.kind == improvement)
+                                || edits.improved_tiles.get(&tile).is_some_and(|&(_, was)| was);
+                            if !was_mined {
+                                spare[r as usize] += resources::mine_supply_gain(
+                                    faction,
+                                    view.rule_experiments.faction_rules_off,
+                                );
+                            }
+                        }
+                        edits.improved_tiles.insert(tile, (improvement, is_res));
+                        sim.yields_dirty = true;
+                    }
+                    _ => {}
+                }
+                let is_non_unit = matches!(
                     item,
                     ProductionItem::Building { .. }
                         | ProductionItem::Wonder { .. }
                         | ProductionItem::Improvement { .. }
-                ) && sim.producing == Some(*item);
+                );
+                let was_active = is_non_unit && sim.producing == Some(*item);
                 if has_supply
                     && let Some(r) = need
-                    && !clears_active
+                    && !was_active
                 {
                     spare[r as usize] -= 1;
                 }
-                if clears_active {
-                    sim.producing = None;
+                if is_non_unit {
+                    if was_active {
+                        sim.producing = None;
+                        advance_sim_queue(
+                            view,
+                            sim,
+                            faction,
+                            &units,
+                            &aircraft_counts,
+                            air_cap,
+                            has_supply,
+                            &revealed,
+                            &mut spare,
+                            &edits,
+                        );
+                    } else {
+                        let banked = sim.take_banked(*item);
+                        sim.production_stored =
+                            legatum_core::validation::add_stored(sim.production_stored, banked);
+                    }
+                    if *item
+                        == (ProductionItem::Building {
+                            building: BuildingKind::UpgradeWalls,
+                        })
+                    {
+                        if !was_active
+                            && let Some(first) =
+                                sim.production_queue.iter().position(|q| *q == *item)
+                        {
+                            sim.production_queue.remove(first);
+                        }
+                    } else {
+                        sim.production_queue.retain(|q| *q != *item);
+                    }
                 }
             }
             Order::BuyTile { city: cid, tile } => {
-                if let Some(sim) = sim_cities.get(cid)
-                    && !bought.contains(cid)
-                    && sim
+                if no_gold || claimed_tiles.contains(tile) {
+                    continue;
+                }
+                let Some(sim) = sim_cities.get_mut(cid) else {
+                    continue;
+                };
+                if bought.contains(cid)
+                    || sim.view.occupation_lock.is_some()
+                    || sim
                         .view
                         .detail
                         .as_ref()
-                        .is_some_and(|d| d.buyable_tiles.iter().any(|t| t.tile == *tile))
+                        .is_some_and(|d| d.resistance > 0 || d.buy_tile_blocker.is_some())
                 {
-                    bought.insert(*cid);
+                    continue;
+                }
+                let Some(bt) = sim
+                    .view
+                    .detail
+                    .as_ref()
+                    .and_then(|d| d.buyable_tiles.iter().find(|t| t.tile == *tile))
+                else {
+                    continue;
+                };
+                if gold < bt.price {
+                    continue;
+                }
+                gold -= bt.price;
+                bought.insert(*cid);
+                claimed_tiles.insert(*tile);
+                if !sim.territory.contains(tile) {
+                    sim.territory.push(*tile);
+                }
+                sim.yields_dirty = true;
+                if has_supply
+                    && let Some(t) = view.tile(*tile)
+                    && let Some(r) = t.resource.filter(|r| resources::is_strategic(*r))
+                    && revealed[r as usize]
+                    && !levied[r as usize]
+                    && !tile_occupied_by_enemy_view(view, *tile)
+                {
+                    let mined = t
+                        .improvement
+                        .is_some_and(|imp| !imp.pillaged && imp.kind == improvements::kind_for(r));
+                    spare[r as usize] += resources::deposit_supply(
+                        faction,
+                        view.rule_experiments.faction_rules_off,
+                        mined,
+                    );
                 }
             }
             _ => {}
@@ -930,22 +1726,6 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
     // Phase 6 production in CityId order up to `city.id`.
     let tomb_stopped = crate::empire_lists::tomb_on(view, orders);
     let tomb_working = view.actions.tomb.as_ref().is_some_and(|t| t.working);
-    let faction = view
-        .players
-        .iter()
-        .find(|p| p.id == view.me)
-        .map_or(Faction::Switzerland, |p| p.faction);
-    let has_military_science = view.research.known.contains(&TechId::MilitaryScience);
-    let own_city_count = own_cities.len() as i32;
-    let settler_cost = |settlers: i32| {
-        let scale = (own_city_count + settlers - 1).max(0);
-        legatum_core::economy::settler_production_cost_for(
-            &view.rule_experiments,
-            faction,
-            has_military_science,
-            scale,
-        )
-    };
 
     for c in &own_cities {
         if c.id > city.id {
@@ -955,7 +1735,27 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
         let Some(d) = c.detail.as_ref() else {
             continue;
         };
-        if d.resistance > 0 || c.occupation_lock.is_some() || sim.population < 2 {
+        if d.resistance > 0 || c.occupation_lock.is_some() {
+            continue;
+        }
+        if sim.producing.is_none()
+            && !sim.production_queue.is_empty()
+            && !d.wonder_lost.as_ref().is_some_and(|w| w.turn == view.turn)
+        {
+            advance_sim_queue(
+                view,
+                sim,
+                faction,
+                &units,
+                &aircraft_counts,
+                air_cap,
+                has_supply,
+                &revealed,
+                &mut spare,
+                &edits,
+            );
+        }
+        if sim.population < data::SETTLER_MIN_POP {
             continue;
         }
         let Some(producing) = sim.producing else {
@@ -970,7 +1770,7 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
         let ProductionItem::Unit { unit } = producing else {
             continue;
         };
-        let spawn_hex = if view.tiles.is_empty() || legatum_core::data::is_aircraft(unit) {
+        let spawn_hex = if view.tiles.is_empty() || data::is_aircraft(unit) {
             (!opt.no_room).then_some(c.pos)
         } else {
             spawn_tile_view(view, &units, c.pos, unit)
@@ -979,20 +1779,28 @@ fn projected_population_for_raze(view: &PlayerView, city: &CityView, orders: &[O
             continue;
         };
         let tomb_toggled = tomb_stopped != tomb_working;
-        let prod = option_production(opt, tomb_stopped, tomb_toggled);
+        let prod = if sim.yields_dirty && !view.tiles.is_empty() {
+            sim_city_production(
+                view,
+                sim,
+                producing,
+                faction,
+                &known_techs,
+                tomb_stopped,
+                &edits,
+            )
+        } else {
+            option_production(opt, tomb_stopped, tomb_toggled)
+        };
         let is_settler = unit == UnitKind::Settler;
         let cost = if is_settler && live_settlers != initial_live_settlers {
             settler_cost(live_settlers)
         } else {
             opt.cost
         };
-        if opt.production_stored.saturating_add(prod) >= cost {
+        if sim.production_stored.saturating_add(prod) >= cost {
             sim.population -= 1;
-            units.push((
-                view.me,
-                spawn_hex,
-                legatum_core::data::unit_stats(unit).military,
-            ));
+            units.push((view.me, spawn_hex, data::unit_stats(unit).military));
             if is_settler {
                 live_settlers += 1;
             }
@@ -1150,6 +1958,7 @@ mod tests {
             &[Faction::Switzerland, Faction::Rome],
             RelationState::Peace,
         );
+        state.player_mut(PlayerId(0)).gold = 1000;
         let c = city(&mut state, 0, hex(2, 2));
         let mut view = view_of(state, 0);
         let has_city = |v: &PlayerView, orders: &[Order]| {
