@@ -216,6 +216,13 @@ impl Operation {
     pub fn running(&self) -> bool {
         self.outcome == OperationOutcome::Running
     }
+
+    /// True when this operation originated from peace-time `Phase::Prepare`
+    /// (`Operation::new_prepare`). Stays true after launching into `Strike`/`Storm` and on end.
+    #[inline]
+    pub fn from_prepare(&self) -> bool {
+        self.prepare_until > 0
+    }
 }
 
 impl Planner<'_> {
@@ -247,10 +254,17 @@ impl Planner<'_> {
     }
 
     /// A running bought strike keeps the treasury for its own purchases (`gold_reserve`);
-    /// a `Phase::Prepare` strike keeps only a bounded buildup floor (`strike_prepare_reserve`).
+    /// a `Phase::Prepare` strike (and any `Prepare`-originated strike after launch) keeps only
+    /// a bounded buildup / reinforcement floor (`strike_prepare_reserve`).
     pub(crate) fn operation_reserve(&self) -> i32 {
         match self.operation() {
             Some(op) if op.phase == Phase::Prepare => self.strike_prepare_reserve(),
+            Some(op)
+                if op.from_prepare()
+                    && matches!(op.kind, OperationKind::Strike { buy: true, .. }) =>
+            {
+                self.strike_prepare_post_launch_reserve(op)
+            }
             Some(op) if matches!(op.kind, OperationKind::Strike { buy: true, .. }) => {
                 self.view().economy.gold.max(0)
             }
@@ -260,15 +274,41 @@ impl Planner<'_> {
 
     pub(crate) fn end_operation(&mut self, outcome: OperationOutcome) {
         let turn = self.view().turn;
+        let from_prepare = self
+            .campaigns
+            .operation
+            .as_ref()
+            .is_some_and(Operation::from_prepare);
         if let Some(op) = self.campaigns.operation.as_mut() {
             op.outcome = outcome;
             op.log.end_turn = Some(turn);
+        }
+        // Apply cooldown on every terminal outcome of a Prepare-originated operation
+        // (`Expired`, `Peace`, `Captured`, `RosterLost`, `TargetTaken`, `PlanEnded`, etc.),
+        // matching `start_second_front`'s `end_turn + COOLDOWN` guard.
+        if from_prepare && outcome != OperationOutcome::Running {
+            let until = turn.saturating_add(crate::strike_prepare::PREPARE_COOLDOWN_TURNS);
+            self.campaigns.strike_prepare_cooldown_until = Some(
+                self.campaigns
+                    .strike_prepare_cooldown_until
+                    .map_or(until, |prev| prev.max(until)),
+            );
         }
     }
 
     /// Before the plan is chosen: check the budget and the abort conditions. Only these end
     /// an operation; the plan layer cannot.
     pub(crate) fn review_operation(&mut self) {
+        if self.campaigns.strike_prepare_aborted_target.is_some()
+            && self
+                .campaigns
+                .strike_prepare_cooldown_until
+                .is_none_or(|until| self.view().turn >= until)
+            && !self.endangered()
+            && !self.any_home_city_at_risk()
+        {
+            self.campaigns.strike_prepare_aborted_target = None;
+        }
         let Some(op) = self.operation().cloned() else {
             return;
         };
@@ -478,6 +518,10 @@ impl Planner<'_> {
             self.strike_prepare_buys();
             return;
         }
+        if op.from_prepare() && matches!(op.kind, OperationKind::Strike { buy: true, .. }) {
+            self.strike_prepare_post_launch_buys(&op);
+            return;
+        }
         let OperationKind::Strike {
             target, buy: true, ..
         } = op.kind
@@ -574,8 +618,12 @@ impl Planner<'_> {
             .filter_map(|id| self.ctx.own_units.iter().find(|u| u.id == *id).copied())
             .collect();
         if units.is_empty() && op.started {
-            let can_buy =
-                matches!(op.kind, OperationKind::Strike { buy: true, .. }) && self.gold_left > 0;
+            let can_buy = if op.from_prepare() {
+                matches!(op.kind, OperationKind::Strike { buy: true, .. })
+                    && self.strike_prepare_post_launch_can_buy(&op, city)
+            } else {
+                matches!(op.kind, OperationKind::Strike { buy: true, .. }) && self.gold_left > 0
+            };
             if !can_buy {
                 self.end_operation(OperationOutcome::RosterLost);
                 return;

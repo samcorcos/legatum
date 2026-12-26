@@ -130,7 +130,10 @@ struct Cli {
     #[arg(long, default_value_t = false)]
     include_buy_strike: bool,
 
-    /// Also enumerate `Strike::Prepare` (`PrepareStrike`) timing-attack buildup candidates on peace-time targets.
+    /// Also enumerate `Strike::Prepare` (`PrepareStrike`) timing-attack buildup candidates on
+    /// peace-time targets. Note: `PrepareStrike` uses `buy: true` (bounded by the Prepare Gold
+    /// floor), so pair with `--include-buy-strike` when isolating Prepare buildup vs cold bought
+    /// `Strike` (comparing against default `buy: false` cold `Strike` confounds buildup + buys).
     #[arg(long, default_value_t = false)]
     include_prepare_strike: bool,
 
@@ -625,6 +628,8 @@ fn enumerate_candidates(view: &PlayerView, cfg: EnumConfig) -> Vec<CandidateWith
                 buy: true,
             });
         }
+        // `PrepareStrike` uses `buy: true` (bounded by the Prepare Gold floor). Pair with
+        // `--include-buy-strike` when isolating Prepare buildup vs cold bought `Strike`.
         if cfg.include_prepare_strike && !view.teams_at_war(view.team, against) {
             specs.push(CandidateSpec::PrepareStrike {
                 against,

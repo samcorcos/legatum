@@ -1009,8 +1009,11 @@ impl Planner<'_> {
                 }
                 Order::DeclareWar { against, breach } if !handled.contains(&against) => {
                     // `Strike::Prepare` (`strike_prepare.rs`): keep Peace while the roster
-                    // upgrades, equips Siege, and stages outside borders.
-                    if self.operation_preparing_against(against) {
+                    // upgrades, equips Siege, and stages outside borders, or while an aborted
+                    // Prepare's cooldown / home-danger guard is still active for `against`.
+                    if self.operation_preparing_against(against)
+                        || self.strike_prepare_blocks_war_against(against)
+                    {
                         continue;
                     }
                     // An open city can wall itself before a five-regiment field army

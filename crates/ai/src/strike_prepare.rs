@@ -34,6 +34,8 @@ const PREPARE_OP_TURNS: u32 = 24;
 const PREPARE_RADIUS: i32 = 16;
 /// Maximum unit purchases permitted during `Phase::Prepare` (1-2 missing melee/siege units).
 const PREPARE_MAX_BUYS: u8 = 2;
+/// Maximum total purchases (Prepare + post-launch reinforcements) for a Prepare-originated strike.
+const PREPARE_TOTAL_MAX_BUYS: u32 = 4;
 /// Bounded Gold reserve cap in turns of gross income (with a modest absolute floor).
 const PREPARE_GOLD_CAP_TURNS: i32 = 12;
 const PREPARE_GOLD_MIN_CAP: i32 = 300;
@@ -121,12 +123,41 @@ impl<'a> Planner<'a> {
         })
     }
 
-    /// Abort a Prepare operation cleanly (`PlanEnded`) and record cooldown so the empire
-    /// never loops in perpetual preparation.
+    /// Abort a Prepare operation cleanly and record both the aborted peace-time target (so
+    /// `diplomacy.rs::plan_diplomacy` cannot immediately fall through into the war we just
+    /// aborted to prevent) and cooldown (via `end_operation`) so the empire never loops.
     pub(crate) fn abort_strike_prepare(&mut self, outcome: OperationOutcome) {
-        let until = self.view().turn.saturating_add(PREPARE_COOLDOWN_TURNS);
-        self.campaigns.strike_prepare_cooldown_until = Some(until);
+        if let Some(op) = self.campaigns.operation.as_ref()
+            && op.phase == Phase::Prepare
+            && let OperationKind::Strike { against, .. } = op.kind
+            && matches!(
+                outcome,
+                OperationOutcome::PlanEnded
+                    | OperationOutcome::RosterLost
+                    | OperationOutcome::DeclarationBlocked
+            )
+        {
+            self.campaigns.strike_prepare_aborted_target = Some(against);
+        }
         self.end_operation(outcome);
+    }
+
+    /// True while a recently aborted `Phase::Prepare` operation suppresses voluntary `DeclareWar`
+    /// on `team` (during the Prepare cooldown window or while home remains endangered/at risk).
+    /// Never blocks stopping a rival victory hold.
+    pub(crate) fn strike_prepare_blocks_war_against(&self, team: TeamId) -> bool {
+        if self.campaigns.strike_prepare_aborted_target != Some(team) {
+            return false;
+        }
+        let v = self.view();
+        if crate::hold::rival_hold_of(v, team).is_some() {
+            return false;
+        }
+        let on_cooldown = self
+            .campaigns
+            .strike_prepare_cooldown_until
+            .is_some_and(|until| v.turn < until);
+        on_cooldown || self.endangered() || self.any_home_city_at_risk()
     }
 
     /// Live Hard opt-in hook (called after `choose_plan`): convert a peace-time Campaign plan
@@ -144,7 +175,14 @@ impl<'a> Planner<'a> {
         {
             return;
         }
-        if self.rome_opening_active() || self.endangered() || self.any_home_city_at_risk() {
+        if self.rome_opening_active()
+            || self.endangered()
+            || self.any_home_city_at_risk()
+            || self.saving_for_goal()
+            || v.standings
+                .iter()
+                .any(|s| s.team == v.team && s.victory_hold.is_some())
+        {
             return;
         }
 
@@ -222,6 +260,7 @@ impl<'a> Planner<'a> {
             PREPARE_RADIUS,
         );
         op.prepare_until = v.turn.saturating_add(max_prep);
+        self.campaigns.strike_prepare_aborted_target = None;
         self.campaigns.operation = Some(op);
         self.update_roster();
         self.note_operation_took();
@@ -416,11 +455,255 @@ impl<'a> Planner<'a> {
         bill.min(cap).min(spendable)
     }
 
+    /// Gold floor passed into `win_plan::refine_turn_with_ops` while `Phase::Prepare` is active
+    /// so Layer 1 surplus spending cannot spend Prepare's staged Gold floor down to 80-220g.
+    /// Returns `0` whenever `Phase::Prepare` is inactive (zero change when `sp` is off).
+    pub(crate) fn strike_prepare_win_plan_reserve(&self) -> i32 {
+        if self.no_gold()
+            || self.saving_for_goal()
+            || self.endangered()
+            || self.any_home_city_at_risk()
+        {
+            return 0;
+        }
+        let Some(op) = self.operation() else {
+            return 0;
+        };
+        if op.phase != Phase::Prepare {
+            return 0;
+        }
+        let OperationKind::Strike { target, buy, .. } = op.kind else {
+            return 0;
+        };
+        let v = self.view();
+        let Some(city) = v.cities.iter().find(|c| c.id == target) else {
+            return 0;
+        };
+        let base_floor = self.prepare_base_gold_floor();
+        let roster = self.active_prepare_units(&op.roster);
+        let target_walled = city.walls && !city.walls_breached;
+        let mut spendable = (self.gold_left - base_floor).max(0);
+        let mut spare_iron = self.prepare_iron_spare();
+        let mut bill = 0i32;
+
+        // Count only remaining Prepare upgrades/Siege equips not already ordered this turn.
+        for u in &roster {
+            let upgraded_now = self
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == u.id));
+            if !upgraded_now
+                && u.upgrade_to.is_some()
+                && u.upgrade_supply_blocker.is_none()
+                && self.upgrade_gains(u)
+                && self.upgrade_supply_worth(u)
+                && !self.bomber_oil_blocks_upgrade(u)
+            {
+                let cost = u
+                    .upgrade_cost
+                    .or_else(|| u.upgrade_breakdown.as_ref().map(|b| b.total))
+                    .unwrap_or(i32::MAX);
+                if cost <= spendable {
+                    bill = bill.saturating_add(cost);
+                    spendable -= cost;
+                }
+            }
+            let sieged_now = self
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeSiege { unit } if *unit == u.id));
+            if !sieged_now
+                && target_walled
+                && self.siege_useful()
+                && !data::has_siege(u.kind, u.siege)
+                && spare_iron > 0
+                && let Some(offer) = u.siege_offer.as_ref().filter(|o| o.blocker.is_none())
+            {
+                let price = offer.price.total.max(0);
+                if price <= spendable {
+                    bill = bill.saturating_add(price);
+                    spendable -= price;
+                    spare_iron -= 1;
+                }
+            }
+        }
+        if op.prepare_buys < PREPARE_MAX_BUYS {
+            let readiness = self.assess_prepare_readiness(&roster, city, buy, op.prepare_buys);
+            if buy || readiness.target_walled || readiness.current_power < readiness.threshold {
+                let slots = i32::from(PREPARE_MAX_BUYS.saturating_sub(op.prepare_buys));
+                if let Some(unit_cost) = self.cheapest_prepare_buy_quote(city, op.radius) {
+                    bill = bill.saturating_add(unit_cost.saturating_mul(slots));
+                }
+            }
+        }
+        if bill <= 0 {
+            return 0;
+        }
+        let gross_income = (v.economy.gold_per_turn.total + v.economy.upkeep).max(0);
+        let cap = gross_income
+            .saturating_mul(PREPARE_GOLD_CAP_TURNS)
+            .max(PREPARE_GOLD_MIN_CAP);
+        let remaining_spendable = (self.gold_left - base_floor).max(0);
+        let reserved = bill.min(cap).min(remaining_spendable);
+        if reserved > 0 {
+            base_floor.saturating_add(reserved)
+        } else {
+            0
+        }
+    }
+
+    /// Bounded post-launch Gold reserve for a Prepare-originated `buy: true` strike (at most
+    /// one era-current reinforcement quote above `prepare_base_gold_floor()`, never locking 100%
+    /// of treasury).
+    pub(crate) fn strike_prepare_post_launch_reserve(&self, op: &Operation) -> i32 {
+        if self.no_gold()
+            || self.saving_for_goal()
+            || self.endangered()
+            || self.any_home_city_at_risk()
+            || op.log.bought >= PREPARE_TOTAL_MAX_BUYS
+        {
+            return 0;
+        }
+        let OperationKind::Strike { target, .. } = op.kind else {
+            return 0;
+        };
+        let v = self.view();
+        let Some(city) = v.cities.iter().find(|c| c.id == target) else {
+            return 0;
+        };
+        let Some(unit_cost) = self.cheapest_prepare_buy_quote(city, op.radius) else {
+            return 0;
+        };
+        let gross_income = (v.economy.gold_per_turn.total + v.economy.upkeep).max(0);
+        let cap = gross_income
+            .saturating_mul(PREPARE_GOLD_CAP_TURNS)
+            .max(PREPARE_GOLD_MIN_CAP);
+        let base_floor = self.prepare_base_gold_floor();
+        let spendable = (v.economy.gold - base_floor).max(0);
+        unit_cost.min(cap).min(spendable)
+    }
+
+    /// Whether a launched Prepare-originated `buy: true` strike can still afford a bounded
+    /// era-current reinforcement above `prepare_base_gold_floor()`.
+    pub(crate) fn strike_prepare_post_launch_can_buy(
+        &self,
+        op: &Operation,
+        city: &CityView,
+    ) -> bool {
+        if self.no_gold()
+            || self.saving_for_goal()
+            || self.endangered()
+            || self.any_home_city_at_risk()
+            || op.log.bought >= PREPARE_TOTAL_MAX_BUYS
+        {
+            return false;
+        }
+        let base_floor = self.prepare_base_gold_floor();
+        self.cheapest_prepare_buy_quote(city, op.radius)
+            .is_some_and(|cost| self.gold_left - cost >= base_floor)
+    }
+
+    /// Bounded post-launch reinforcement purchases for a Prepare-originated `buy: true` strike:
+    /// buys at most 1 era-current combat unit per turn (capped at `PREPARE_TOTAL_MAX_BUYS` total)
+    /// while strictly respecting `prepare_base_gold_floor()`, `saving_for_goal()`, and upkeep.
+    pub(crate) fn strike_prepare_post_launch_buys(&mut self, op: &Operation) {
+        if self.no_gold()
+            || self.saving_for_goal()
+            || self.endangered()
+            || self.any_home_city_at_risk()
+            || op.log.bought >= PREPARE_TOTAL_MAX_BUYS
+        {
+            return;
+        }
+        let OperationKind::Strike { target, .. } = op.kind else {
+            return;
+        };
+        let v = self.view();
+        let Some(city) = v.cities.iter().find(|c| c.id == target) else {
+            return;
+        };
+        let base_floor = self.prepare_base_gold_floor();
+        let upkeep = self.marginal_military_upkeep();
+        let own_era = v.era_of(v.me);
+
+        let mut homes: Vec<&CityView> = self
+            .ctx
+            .own_cities
+            .iter()
+            .copied()
+            .filter(|c| c.pos.distance(city.pos) <= op.radius)
+            .filter(|c| c.detail.as_ref().is_some_and(|d| d.resistance == 0))
+            .collect();
+        homes.sort_by_key(|c| (c.pos.distance(city.pos), c.id));
+
+        for home in homes {
+            if self
+                .orders
+                .iter()
+                .any(|o| matches!(o, Order::BuyItem { city: c, .. } if *c == home.id))
+            {
+                continue;
+            }
+            let d = home.detail.as_ref().expect("own city detail");
+            let best = d
+                .options
+                .iter()
+                .filter_map(|o| {
+                    let ProductionItem::Unit { unit } = o.item else {
+                        return None;
+                    };
+                    let cost = o.buy_cost.filter(|c| *c > 0)?;
+                    if o.buy_block.is_some()
+                        || unit == UnitKind::Scout
+                        || data::is_aircraft(unit)
+                        || self.gold_left - cost < base_floor
+                    {
+                        return None;
+                    }
+                    let stats = v.rule_experiments.unit_stats_for(self.faction, unit);
+                    if !stats.military || data::unit_era_tier(unit) + 1 < own_era {
+                        return None;
+                    }
+                    if data::pays_upkeep(unit)
+                        && v.economy.gold_per_turn.total - self.gpt_committed < upkeep
+                    {
+                        return None;
+                    }
+                    Some((
+                        stats.strength.max(stats.ranged),
+                        std::cmp::Reverse(cost),
+                        unit,
+                        o.item,
+                        cost,
+                    ))
+                })
+                .max_by_key(|(power, rev_cost, unit, _, _)| (*power, *rev_cost, *unit));
+
+            let Some((_, _, _, item, cost)) = best else {
+                continue;
+            };
+            self.gold_left -= cost;
+            self.orders.push(Order::BuyItem {
+                city: home.id,
+                item,
+            });
+            if let Some(m) = self.campaigns.operation.as_mut() {
+                m.log.bought += 1;
+                m.log.gold_spent += cost;
+            }
+            break;
+        }
+    }
+
     /// Targeted preparation purchases (called from `operation_buys` during `Phase::Prepare`):
     /// buys 1-2 missing melee/siege units in the nearest non-resistant own city once home
     /// upgrade Gold and emergency home defense are protected.
     pub(crate) fn strike_prepare_buys(&mut self) {
-        if self.no_gold() || self.endangered() || self.any_home_city_at_risk() {
+        if self.no_gold()
+            || self.saving_for_goal()
+            || self.endangered()
+            || self.any_home_city_at_risk()
+        {
             return;
         }
         let Some(op) = self.operation().cloned() else {
@@ -615,6 +898,7 @@ impl<'a> Planner<'a> {
                     }
                 }
             } else {
+                self.campaigns.strike_prepare_aborted_target = None;
                 if let Some(m) = self.campaigns.operation.as_mut() {
                     m.phase = Phase::Strike;
                     m.blocked_turns = 0;
@@ -884,7 +1168,7 @@ impl<'a> Planner<'a> {
         out
     }
 
-    fn any_home_city_at_risk(&self) -> bool {
+    pub(crate) fn any_home_city_at_risk(&self) -> bool {
         self.ctx
             .own_cities
             .iter()
@@ -1870,6 +2154,7 @@ mod tests {
         let mut json = serde_json::to_value(&m1).unwrap();
         if let Some(camp) = json.get_mut("campaigns").and_then(|c| c.as_object_mut()) {
             camp.remove("strike_prepare_cooldown_until");
+            camp.remove("strike_prepare_aborted_target");
             if let Some(op) = camp.get_mut("operation").and_then(|o| o.as_object_mut()) {
                 op.remove("prepare_until");
                 op.remove("prepare_buys");
@@ -1882,9 +2167,543 @@ mod tests {
         let restored: OpponentMemory =
             serde_json::from_value(json).expect("legacy save must deserialize cleanly");
         assert_eq!(restored.campaigns.strike_prepare_cooldown_until, None);
+        assert_eq!(restored.campaigns.strike_prepare_aborted_target, None);
         assert_eq!(
             restored.campaigns.operation.as_ref().unwrap().prepare_until,
             0
+        );
+    }
+
+    #[test]
+    fn abort_guard_blocks_voluntary_declare_war_when_planner_wants_war() {
+        // Control vs guarded regression test (MUST FIX #1):
+        // Build an endangered position where the planner genuinely wants to declare war on ENEMY
+        // so the control (no Prepare abort) actually emits `Order::DeclareWar { against }`, while
+        // aborting Prepare for home danger suppresses that exact `DeclareWar`!
+        let mut v = peace_timing_view(400, false);
+        v.turn = 120; // Past FIRST_THIRD_TURNS so `musters_campaigns()` does not hold war.
+        let against = v.team_of(ENEMY);
+
+        // Give ME overwhelming force right beside ENEMY and a second own city so Campaign(ENEMY)
+        // is a live, chosen plan even while city 1 is threatened by a third-party raider.
+        let mut city3 = v.cities[0].clone();
+        city3.id = CityId(3);
+        city3.pos = off(10, 8);
+        city3.is_capital = false;
+        city3.original_capital = false;
+        v.cities.push(city3);
+        v.players[ME.0 as usize].cities = 2;
+
+        for (id, pos) in [
+            (UnitId(1), off(11, 6)),
+            (UnitId(2), off(11, 5)),
+            (UnitId(3), off(11, 7)),
+        ] {
+            let u = v.units.iter_mut().find(|u| u.id == id).unwrap();
+            u.kind = UnitKind::Knight;
+            u.strength = data::unit_stats(UnitKind::Knight).strength;
+            u.ranged = 0;
+            u.pos = pos;
+            u.hp = 100;
+            u.upgrade_to = None;
+            u.upgrade_cost = None;
+            u.upgrade_breakdown = None;
+        }
+        // Add a live third-party war enemy threatening home city 1 so `endangered()` is true!
+        let raider_owner = PlayerId(3);
+        let raider_team = v.team_of(raider_owner);
+        if let Some(p) = v.players.iter_mut().find(|p| p.id == raider_owner) {
+            p.alive = true;
+            p.cities = 1;
+            p.army = 200;
+        }
+        if !v.standings.iter().any(|s| s.team == raider_team) {
+            let mut standings = v.standings.to_vec();
+            standings.push(legatum_core::view::TeamStanding {
+                team: raider_team,
+                members: vec![raider_owner],
+                vp: 1,
+                target: 10,
+                victory_hold: None,
+            });
+            v.standings = standings.into();
+        }
+        v.diplomacy.relations.push(Relation {
+            a: v.team,
+            b: raider_team,
+            state: RelationState::War,
+            effective_turn: 115,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: Some(7),
+            declarers: vec![raider_team],
+        });
+        for (idx, pos) in [(40, off(6, 5)), (41, off(5, 5)), (42, off(4, 6))] {
+            let mut raider = ViewBuilder::new(30, 16)
+                .unit(idx, raider_owner, UnitKind::Knight, pos)
+                .build()
+                .units
+                .remove(0);
+            raider.owner = raider_owner;
+            v.units.push(raider);
+        }
+        v.cities.iter_mut().find(|c| c.id == CityId(1)).unwrap().hp = 80;
+
+        let active_plan = crate::plan::Plan {
+            kind: PlanKind::Campaign {
+                against,
+                target: CityId(2),
+            },
+            start_turn: v.turn,
+            review_turn: v.turn + 6,
+            reserve: 0,
+            value: 500,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        };
+
+        // Control: no Prepare abort -> active routed plan is Campaign(ENEMY) while `endangered()`
+        // is true, proving `plan_diplomacy()` genuinely emits `Order::DeclareWar { against }`.
+        let mut control = Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::Athens),
+            Faction::Athens,
+            42,
+        );
+        control.difficulty = AiDifficulty::Hard;
+        control.decisions.strike_prepare = 1;
+        control.plan_routing = true;
+        control.campaigns.plan.active = Some(active_plan.clone());
+        assert!(
+            control.endangered(),
+            "fixture must have endangered() == true"
+        );
+        control.plan_diplomacy();
+        assert!(
+            control.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against: a, .. } if *a == against
+            )),
+            "control without Prepare abort must actually want DeclareWar on ENEMY: {:?}",
+            control.orders
+        );
+
+        // Guarded: active Phase::Prepare aborts for `endangered()` BEFORE `plan_diplomacy` runs;
+        // even with the exact same active Campaign plan, `strike_prepare_blocks_war_against` MUST
+        // suppress the voluntary `DeclareWar` on `against`!
+        let mut guarded = Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::Athens),
+            Faction::Athens,
+            42,
+        );
+        guarded.difficulty = AiDifficulty::Hard;
+        guarded.decisions.strike_prepare = 1;
+        guarded.plan_routing = true;
+        guarded.campaigns.plan.active = Some(active_plan);
+        guarded.campaigns.operation = Some(Operation::new_prepare(
+            against,
+            CityId(2),
+            true,
+            v.turn,
+            24,
+            18,
+        ));
+        guarded.review_operation();
+        assert_eq!(
+            guarded.campaigns.operation.as_ref().unwrap().outcome,
+            OperationOutcome::PlanEnded
+        );
+        assert_eq!(
+            guarded.campaigns.strike_prepare_aborted_target,
+            Some(against)
+        );
+        assert_eq!(
+            guarded.campaigns.strike_prepare_cooldown_until,
+            Some(v.turn + PREPARE_COOLDOWN_TURNS)
+        );
+        guarded.plan_diplomacy();
+        assert!(
+            !guarded.orders.iter().any(|o| matches!(
+                o,
+                Order::DeclareWar { against: a, .. } if *a == against
+            )),
+            "aborting Prepare for home danger must suppress voluntary DeclareWar on the aborted target: {:?}",
+            guarded.orders
+        );
+    }
+
+    #[test]
+    fn search_brain_with_win_plan_keeps_prepare_launch_declare_war_intact() {
+        // Exact Opus 5.6 fixture (MUST FIX #2):
+        // Full `SearchBrain` (`k=0,jt,vf,wp,sp`) on a Prepare -> Strike launch turn where
+        // `win_plan::refine_diplomacy` sees `active_wars >= 1` (`overextended`) and ring 3->1/2
+        // launch moves do NOT attack an enemy tile (`has_same_turn_attack_against == false`).
+        let target = off(14, 6);
+        let mut v = peace_timing_view(200, false);
+        for (id, pos) in [
+            (UnitId(1), off(11, 6)),
+            (UnitId(2), off(11, 5)),
+            (UnitId(3), off(11, 7)),
+        ] {
+            let u = v.units.iter_mut().find(|u| u.id == id).unwrap();
+            u.kind = UnitKind::Pikeman;
+            u.strength = data::unit_stats(UnitKind::Pikeman).strength;
+            u.ranged = 0;
+            u.pos = pos;
+            u.hp = 100;
+            u.upgrade_to = None;
+            u.upgrade_cost = None;
+            u.upgrade_breakdown = None;
+        }
+
+        // Add an active distant war with PlayerId(3) AND make ENEMY's global army larger than ME's
+        // so `win_plan::refine_diplomacy` triggers `overextended` (`active_wars >= 1 && own_army * 100 < target_army * 130`).
+        let third = PlayerId(3);
+        let third_team = v.team_of(third);
+        if let Some(p) = v.players.iter_mut().find(|p| p.id == third) {
+            p.alive = true;
+            p.cities = 1;
+            p.army = 100;
+        }
+        if !v.standings.iter().any(|s| s.team == third_team) {
+            let mut standings = v.standings.to_vec();
+            standings.push(legatum_core::view::TeamStanding {
+                team: third_team,
+                members: vec![third],
+                vp: 1,
+                target: 10,
+                victory_hold: None,
+            });
+            v.standings = standings.into();
+        }
+        v.diplomacy.relations.push(Relation {
+            a: v.team,
+            b: third_team,
+            state: RelationState::War,
+            effective_turn: 30,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: Some(9),
+            declarers: vec![third_team],
+        });
+        // Distant enemy unit for ENEMY to inflate ENEMY's global army without changing local Bern readiness.
+        let mut far_enemy = ViewBuilder::new(30, 16)
+            .unit(50, ENEMY, UnitKind::Knight, off(27, 13))
+            .build()
+            .units
+            .remove(0);
+        far_enemy.owner = ENEMY;
+        v.units.push(far_enemy);
+        for (id, pos) in [(51, off(27, 12)), (52, off(28, 13)), (53, off(28, 12))] {
+            let mut u = ViewBuilder::new(30, 16)
+                .unit(id, ENEMY, UnitKind::Knight, pos)
+                .build()
+                .units
+                .remove(0);
+            u.owner = ENEMY;
+            v.units.push(u);
+        }
+
+        let prior = crate::search::prior_map(&v, 99);
+        let state = crate::search::determinize(&v, &prior, 99);
+        let view = legatum_core::player_view(&state, ME);
+        let against = view.team_of(ENEMY);
+
+        // Control: verify bare `win_plan::refine_turn` WITHOUT committed-strike exemption WOULD
+        // strip `DeclareWar` paired with a ring-2 move!
+        let bare_orders = vec![
+            Order::DeclareWar {
+                against,
+                breach: false,
+            },
+            Order::MoveUnit {
+                unit: UnitId(1),
+                to: off(12, 6),
+            },
+        ];
+        let mut bare_mem = crate::search::win_plan::WinPlanMemory::default();
+        let stripped = crate::search::win_plan::refine_turn(&mut bare_mem, &view, bare_orders);
+        assert!(
+            !stripped
+                .iter()
+                .any(|o| matches!(o, Order::DeclareWar { against: a, .. } if *a == against)),
+            "control fixture must trigger win_plan::refine_diplomacy overextended veto: {stripped:?}"
+        );
+
+        // Now run full `SearchBrain` (`k=0,jt,vf,wp,sp`) on that exact Prepare launch turn!
+        let mut hard = ScriptedBrain::with_difficulty(Faction::Athens, 42, ME, AiDifficulty::Hard);
+        hard.set_operation(Operation::new_prepare(
+            against,
+            CityId(2),
+            false,
+            view.turn,
+            24,
+            18,
+        ));
+        let cfg = SearchConfig::parse("k=0,jt,vf,wp,sp").unwrap();
+        let mut brain = crate::search::SearchBrain::new(hard, cfg);
+        let orders = brain.plan(&view);
+
+        assert!(
+            orders.contains(&Order::DeclareWar {
+                against,
+                breach: false
+            }),
+            "SearchBrain (k=0,jt,vf,wp,sp) must preserve Prepare launch DeclareWar alongside Phase::Strike: {orders:?}"
+        );
+        let op = brain
+            .opponent_memory()
+            .unwrap()
+            .campaigns
+            .operation
+            .unwrap();
+        assert_eq!(op.phase, Phase::Strike);
+
+        let invalid = legatum_core::rules::validate_orders(&state, ME, &orders);
+        assert!(
+            invalid.is_empty(),
+            "SearchBrain launch orders must be 100% legal in core: {invalid:?}"
+        );
+        let (next, _) =
+            legatum_core::resolve_turn(&state, &std::collections::BTreeMap::from([(ME, orders)]));
+        assert!(
+            next.teams_at_war(next.team_of(ME), against),
+            "engine must enter War on SearchBrain Prepare launch turn (no peace-state desync)"
+        );
+        let moved_closer = [UnitId(1), UnitId(2), UnitId(3)]
+            .into_iter()
+            .filter(|id| {
+                state.units.get(id).unwrap().pos.distance(target)
+                    > next.units.get(id).unwrap().pos.distance(target)
+            })
+            .count();
+        assert!(
+            moved_closer >= 1,
+            "staged units must advance across border on launch turn"
+        );
+    }
+
+    #[test]
+    fn all_terminal_outcomes_of_prepare_originated_op_set_cooldown() {
+        // SHOULD FIX #1: Expired, Peace, Captured, RosterLost after launch, and TargetTaken during
+        // Prepare MUST all set `strike_prepare_cooldown_until = Some(turn + PREPARE_COOLDOWN_TURNS)`.
+        let v = peace_timing_view(300, false);
+        let against = v.team_of(ENEMY);
+
+        for (label, phase, outcome) in [
+            (
+                "post-launch Expired",
+                Phase::Strike,
+                OperationOutcome::Expired,
+            ),
+            ("post-launch Peace", Phase::Strike, OperationOutcome::Peace),
+            (
+                "post-launch Captured",
+                Phase::Storm,
+                OperationOutcome::Captured,
+            ),
+            (
+                "post-launch RosterLost",
+                Phase::Strike,
+                OperationOutcome::RosterLost,
+            ),
+            (
+                "Prepare TargetTaken",
+                Phase::Prepare,
+                OperationOutcome::TargetTaken,
+            ),
+        ] {
+            let mut p = Planner::new(
+                &v,
+                crate::Knobs::for_faction(Faction::Athens),
+                Faction::Athens,
+                7,
+            );
+            p.difficulty = AiDifficulty::Hard;
+            p.decisions.strike_prepare = 1;
+            let mut op = Operation::new_prepare(against, CityId(2), true, v.turn - 4, 24, 18);
+            op.phase = phase;
+            p.campaigns.operation = Some(op);
+
+            p.end_operation(outcome);
+            assert_eq!(
+                p.campaigns.strike_prepare_cooldown_until,
+                Some(v.turn + PREPARE_COOLDOWN_TURNS),
+                "{label} must set strike_prepare_cooldown_until"
+            );
+            assert_eq!(p.campaigns.operation.as_ref().unwrap().outcome, outcome);
+        }
+
+        // Non-Prepare operation ending must NOT touch `strike_prepare_cooldown_until`.
+        let mut p_plain = Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::Athens),
+            Faction::Athens,
+            7,
+        );
+        p_plain.difficulty = AiDifficulty::Hard;
+        p_plain.campaigns.operation = Some(Operation::new(
+            OperationKind::Strike {
+                against,
+                target: CityId(2),
+                buy: false,
+            },
+            v.turn - 4,
+            24,
+            18,
+        ));
+        p_plain.end_operation(OperationOutcome::Expired);
+        assert_eq!(p_plain.campaigns.strike_prepare_cooldown_until, None);
+    }
+
+    #[test]
+    fn trigger1_and_post_launch_buys_respect_saving_for_goal_and_bounded_gold_floor() {
+        // SHOULD FIX #2 (part A): Trigger 1 respects `saving_for_goal()` (Swiss hoard).
+        let mut v_swiss = peace_timing_view(4970, true);
+        v_swiss.players[ME.0 as usize].faction = Faction::Switzerland;
+        v_swiss.players[ME.0 as usize].faction_goal_done = false;
+        v_swiss.economy.gold = 4970;
+        v_swiss.economy.gold_per_turn.total = 40;
+        let against = v_swiss.team_of(ENEMY);
+
+        let mut p_swiss = Planner::new(
+            &v_swiss,
+            crate::Knobs::for_faction(Faction::Switzerland),
+            Faction::Switzerland,
+            7,
+        );
+        p_swiss.difficulty = AiDifficulty::Hard;
+        p_swiss.decisions.strike_prepare = 1;
+        p_swiss.plan_routing = true;
+        p_swiss.campaigns.plan.forced = Some(crate::search::ForcedPlan {
+            kind: PlanKind::Campaign {
+                against,
+                target: CityId(2),
+            },
+            until: v_swiss.turn + 5,
+        });
+        p_swiss.choose_plan();
+        assert!(p_swiss.saving_for_goal());
+        p_swiss.maybe_start_strike_prepare();
+        assert!(
+            p_swiss.campaigns.operation.is_none(),
+            "Trigger 1 must not start Prepare when saving_for_goal() is active"
+        );
+
+        // SHOULD FIX #2 (part B): Launched Prepare-originated `buy: true` strike must NOT drain
+        // 100% of treasury or lock 100% of gold in `operation_reserve()`.
+        let mut v_rich = peace_timing_view(2000, false);
+        v_rich.economy.gold = 2000;
+        let mut p_rich = Planner::new(
+            &v_rich,
+            crate::Knobs::for_faction(Faction::Athens),
+            Faction::Athens,
+            7,
+        );
+        p_rich.difficulty = AiDifficulty::Hard;
+        p_rich.decisions.strike_prepare = 1;
+        let mut op = Operation::new_prepare(against, CityId(2), true, v_rich.turn - 2, 24, 18);
+        op.phase = Phase::Strike;
+        p_rich.campaigns.operation = Some(op);
+
+        let reserve = p_rich.operation_reserve();
+        assert!(
+            reserve < v_rich.economy.gold,
+            "post-launch Prepare strike must bound operation_reserve ({reserve}) well below full treasury ({})",
+            v_rich.economy.gold
+        );
+        p_rich.operation_buys();
+        let buys_issued = p_rich
+            .orders
+            .iter()
+            .filter(|o| matches!(o, Order::BuyItem { .. }))
+            .count();
+        assert!(
+            buys_issued <= 1,
+            "post-launch Prepare strike should buy at most 1 reinforcement per turn, got {buys_issued}"
+        );
+        assert!(
+            p_rich.gold_left >= p_rich.prepare_base_gold_floor(),
+            "post-launch Prepare buy must never dip below prepare_base_gold_floor"
+        );
+    }
+
+    #[test]
+    fn win_plan_respects_prepare_staged_gold_reserve() {
+        // SHOULD FIX #3: `win_plan::refine_turn_with_ops` must not spend Prepare's staged Gold
+        // down to 80-220g when `Phase::Prepare` is active.
+        let mut v = peace_timing_view(420, true);
+        // Add a non-roster idle Spearman far from the target city with an affordable 80g upgrade
+        // that `win_plan::refine_gold_spending` Part A would otherwise greedily upgrade!
+        let mut far = ViewBuilder::new(30, 16)
+            .unit(9, ME, UnitKind::Spearman, off(1, 1))
+            .build()
+            .units
+            .remove(0);
+        far.owner = ME;
+        far.upgrade_to = Some(UnitKind::Pikeman);
+        far.upgrade_cost = Some(80);
+        far.upgrade_breakdown = Some(
+            Breakdown {
+                total: 80,
+                parts: vec![("Upgrade".into(), 80)],
+            }
+            .into(),
+        );
+        v.units.push(far);
+        let against = v.team_of(ENEMY);
+
+        // Control: bare `refine_turn` (prepare_reserve = 0) DOES upgrade unit 9 via win_plan!
+        let mut mem_ctrl = crate::search::win_plan::WinPlanMemory::default();
+        let ctrl_orders = crate::search::win_plan::refine_turn(&mut mem_ctrl, &v, Vec::new());
+        assert!(
+            ctrl_orders.contains(&Order::UpgradeUnit { unit: UnitId(9) }),
+            "control win_plan without Prepare reserve must spend Gold on idle unit 9: {ctrl_orders:?}"
+        );
+
+        // Guarded: with `prepare_reserve = 400`, `win_plan::refine_turn_with_ops` preserves the
+        // staged Gold floor and does NOT upgrade unit 9 (`420 - 80 = 340 < 400`).
+        let mut mem_guard = crate::search::win_plan::WinPlanMemory::default();
+        let guarded_orders = crate::search::win_plan::refine_turn_with_ops(
+            &mut mem_guard,
+            &v,
+            Vec::new(),
+            400,
+            None,
+        );
+        assert!(
+            !guarded_orders.contains(&Order::UpgradeUnit { unit: UnitId(9) }),
+            "win_plan must not spend Prepare's staged Gold floor: {guarded_orders:?}"
+        );
+
+        // Also verify Planner::strike_prepare_win_plan_reserve() produces a non-zero reserve
+        // during Phase::Prepare and 0 when Phase::Prepare is inactive.
+        let mut p = Planner::new(
+            &v,
+            crate::Knobs::for_faction(Faction::Athens),
+            Faction::Athens,
+            7,
+        );
+        p.difficulty = AiDifficulty::Hard;
+        p.decisions.strike_prepare = 1;
+        assert_eq!(p.strike_prepare_win_plan_reserve(), 0);
+        p.campaigns.operation = Some(Operation::new_prepare(
+            against,
+            CityId(2),
+            true,
+            v.turn,
+            24,
+            18,
+        ));
+        p.update_roster();
+        let wp_res = p.strike_prepare_win_plan_reserve();
+        assert!(
+            wp_res >= 300,
+            "active Phase::Prepare must produce a positive win_plan Gold floor, got {wp_res}"
         );
     }
 }

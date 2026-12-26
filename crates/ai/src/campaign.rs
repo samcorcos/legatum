@@ -110,6 +110,11 @@ pub struct CampaignMemory {
     /// after an abort or expiry.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strike_prepare_cooldown_until: Option<u32>,
+    /// Team whose peace-time `Strike::Prepare` operation was aborted; suppresses voluntary
+    /// `DeclareWar` on that team during the Prepare cooldown (or while home remains endangered)
+    /// so an abort cannot immediately fall through into the war it just prevented.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strike_prepare_aborted_target: Option<TeamId>,
 }
 
 /// Observer-only version of the campaign's visible capture gate. It uses exactly the
