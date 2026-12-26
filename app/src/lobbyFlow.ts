@@ -30,8 +30,8 @@ export interface Replacing { label: string; turn: number }
 /** Internal host-room draft lifecycle: restoring, active editing, starting, or closing. */
 export type LobbyDraftState =
   | { kind: 'restoring'; roomId: string }
-  | { kind: 'editing'; lobby: Lobby; writeSettings: boolean }
-  | { kind: 'starting'; lobby: Lobby; writeSettings: boolean }
+  | { kind: 'editing'; lobby: Lobby; writeSettings: boolean; restoredRoomId?: string }
+  | { kind: 'starting'; lobby: Lobby; writeSettings: boolean; restoredRoomId?: string }
   | { kind: 'closing'; lobby: Lobby | null; roomId: string | undefined };
 
 /** Observable host-room phase derived from draft + live staging sync state. */
@@ -120,8 +120,8 @@ export function useLobbyFlow() {
       ? { kind: 'restoring', roomId: restoringRoomId }
       : { kind: 'editing', lobby: hostNamed(newLobby(mode, randomSeed()), mode), writeSettings: true };
   });
-  const restoringRoomId = draft.kind === 'restoring' ? draft.roomId : undefined;
-  const room = mode === 'host' && (draft.kind === 'restoring' || draft.kind === 'closing' || stagingEnabled(status));
+  const restoringRoomId = draft.kind === 'restoring' ? draft.roomId : draft.kind === 'editing' || draft.kind === 'starting' ? draft.restoredRoomId : undefined;
+  const room = mode === 'host' && (draft.kind === 'restoring' || draft.kind === 'closing' || !!restoringRoomId || stagingEnabled(status));
   const lobby = draft.kind === 'restoring' ? null : draft.lobby;
   const writeSettings = draft.kind === 'editing' || draft.kind === 'starting' ? draft.writeSettings : false;
 
@@ -135,6 +135,7 @@ export function useLobbyFlow() {
       kind: 'editing',
       lobby: next,
       writeSettings: draft.writeSettings || JSON.stringify(configFromLobby(next)) !== JSON.stringify(configFromLobby(draft.lobby)),
+      restoredRoomId: draft.restoredRoomId,
     });
   };
   const { staging, synced, stop } = useStagingHost(room, lobby, writeSettings);
@@ -150,7 +151,7 @@ export function useLobbyFlow() {
     if (resolution.kind === 'restored') {
       // Wait for the host-only snapshot. Posting public settings or new defaults would
       // replace the seed; copying guests' choices into config would reset their Ready flags.
-      setDraft({ kind: 'editing', lobby: resolution.lobby, writeSettings: false });
+      setDraft({ kind: 'editing', lobby: resolution.lobby, writeSettings: false, restoredRoomId: draft.roomId });
     } else if (resolution.kind === 'reset') {
       forgetHostRoom(draft.roomId);
       // Discard the client's in-memory credential too, before claiming a new host seat.
@@ -206,10 +207,10 @@ export function useLobbyFlow() {
     if (draft.kind !== 'editing' || blockers.length || busy) return;
     const current = draft.lobby;
     if (room) {
-      setDraft({ kind: 'starting', lobby: current, writeSettings: draft.writeSettings });
+      setDraft({ kind: 'starting', lobby: current, writeSettings: draft.writeSettings, restoredRoomId: draft.restoredRoomId });
       set({ busy: 'Starting…', error: null });
       startStaging().catch((e) => {
-        setDraft((d) => (d.kind === 'starting' ? { kind: 'editing', lobby: d.lobby, writeSettings: d.writeSettings } : d));
+        setDraft((d) => (d.kind === 'starting' ? { kind: 'editing', lobby: d.lobby, writeSettings: d.writeSettings, restoredRoomId: d.restoredRoomId } : d));
         set({ busy: null, error: `Could not start: ${e instanceof Error ? e.message : String(e)}` });
       });
       return;
