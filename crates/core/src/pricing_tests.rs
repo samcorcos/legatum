@@ -61,6 +61,30 @@ fn walls_price_experiment_reaches_production_and_city_quotes() {
 }
 
 #[test]
+fn a_peoples_own_cost_is_one_labelled_line_in_the_buy_quote() {
+    // The Lyceum (Athens' Library) costs less than the listed Library.
+    let mut s = test_game(&[(Faction::Athens, 0), (Faction::Byzantium, 1)]);
+    let city = found(&mut s, P0, at(3, 3));
+    s.player_mut(P0).techs.extend(TechId::ALL);
+    let library = ProductionItem::Building {
+        building: BuildingKind::Library,
+    };
+    let listed = data::item_cost(library);
+    let own = economy::production_cost(&s, P0, library);
+    assert_ne!(listed, own);
+    let quote = economy::buy_quote(&s, &s.cities[&city], library).unwrap();
+    let parts = vec![
+        ("Listed cost".to_string(), listed),
+        ("Your people's price".to_string(), own - listed),
+    ];
+    assert_eq!(quote.production.parts, parts);
+    assert_eq!(
+        crate::research::cost_breakdown(&s, P0, library).parts,
+        parts
+    );
+}
+
+#[test]
 fn every_buildable_buys_at_its_faction_percent_of_the_production_cost() {
     for faction in Faction::ALL {
         let mut s = test_game(&[(faction, 0), (Faction::Byzantium, 1)]);
