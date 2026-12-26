@@ -581,11 +581,13 @@ fn orders_with_prospective_raze(city: CityId, orders: &[Order]) -> Vec<Order> {
 }
 
 /// Whether `city` in `sim` will complete a population-consuming production item this turn
-/// (before `process_razing` runs), reducing its population by 1.
+/// (before `process_razing` runs), reducing its population by 1, given the city's pre-phase
+/// Production snapshot `production`.
 fn completes_pop_consuming_build_this_turn(
     sim: &GameState,
     player: PlayerId,
     city: CityId,
+    production: i32,
 ) -> bool {
     let Some(c) = sim.cities.get(&city) else {
         return false;
@@ -607,11 +609,10 @@ fn completes_pop_consuming_build_this_turn(
     {
         return false;
     }
-    let y = economy::city_yields(sim, c);
     // While the royal tomb is built the city makes no Production, but a build already paid for
     // still completes.
     let cost = economy::city_production_cost(sim, c, item);
-    c.production_stored.saturating_add(y.total.production) >= cost
+    c.production_stored.saturating_add(production) >= cost
 }
 
 /// Aircraft based in `city` that would be destroyed this turn if `player` enabled razing on `city`
@@ -654,7 +655,9 @@ pub fn projected_raze_lost_aircraft(
             a.city = to;
         }
     }
-    // Phase 6 production resolves in deterministic CityId order; an earlier Settler
+    // Phase 6 production resolves in deterministic CityId order using the pre-growth yield
+    // snapshot, running the exact same active-build validation, queue advancement, and
+    // blocked-head deferral (`prepare_city_production`) as `produce`. An earlier Settler
     // completion spawns a live Settler (raising `settler_scale_count` = cities + live Settlers
     // and incrementing `settlers_trained`), so `economy::city_production_cost` prices later
     // Settlers with exact scaling and faction modifiers (e.g. Sparta's premium).
@@ -664,21 +667,46 @@ pub fn projected_raze_lost_aircraft(
         .filter(|c| c.owner == player)
         .map(|c| c.id)
         .collect();
+    let pre_phase_production: BTreeMap<CityId, i32> = own_cids
+        .iter()
+        .map(|&cid| {
+            (
+                cid,
+                economy::city_totals(&sim, &sim.cities[&cid]).production,
+            )
+        })
+        .collect();
     for cid in own_cids {
-        if completes_pop_consuming_build_this_turn(&sim, player, cid) {
-            let is_settler = sim.cities[&cid].producing
-                == Some(ProductionItem::Unit {
-                    unit: UnitKind::Settler,
-                });
+        let Some(c) = sim.cities.get(&cid) else {
+            continue;
+        };
+        if c.resistance > 0
+            || super::occupation::city_freeze(&sim, c).is_some()
+            || c.producing
+                .is_some_and(|item| egypt_building(&sim, c, item))
+        {
+            continue;
+        }
+        prepare_city_production(&mut sim, cid, &mut Vec::new());
+        let production = pre_phase_production.get(&cid).copied().unwrap_or(0);
+        if completes_pop_consuming_build_this_turn(&sim, player, cid, production) {
+            let item = sim.cities[&cid].producing.expect("checked");
             let pos = sim.cities[&cid].pos;
             if let Some(c) = sim.cities.get_mut(&cid) {
                 c.population -= 1;
             }
-            if is_settler {
-                if let Some(tile) = spawn_tile(&sim, player, pos, UnitKind::Settler) {
-                    game::spawn_unit(&mut sim, player, UnitKind::Settler, tile);
+            if let ProductionItem::Unit { unit } = item {
+                if unit == UnitKind::Settler {
+                    if let Some(tile) = spawn_tile(&sim, player, pos, UnitKind::Settler) {
+                        game::spawn_unit(&mut sim, player, UnitKind::Settler, tile);
+                    }
+                    sim.player_mut(player).settlers_trained += 1;
+                } else if economy::russia_conscription_applies(&sim, player, item) {
+                    if let Some(tile) = spawn_tile(&sim, player, pos, unit) {
+                        game::spawn_unit(&mut sim, player, unit, tile);
+                    }
+                    shrink_territory(&mut sim, cid, &mut Vec::new());
                 }
-                sim.player_mut(player).settlers_trained += 1;
             }
         }
     }
@@ -2121,7 +2149,10 @@ fn prune_stale_banks(state: &mut GameState, id: CityId) {
     }
 }
 
-pub(crate) fn produce(state: &mut GameState, id: CityId, production: i32, events: &mut Vec<Event>) {
+/// Advance a city's queue, drop any active build that became permanently invalid (restoring the
+/// next queued item's banked progress), and defer a placement-blocked head when later queue items
+/// can proceed. Shared by `produce` and `projected_raze_lost_aircraft`.
+fn prepare_city_production(state: &mut GameState, id: CityId, events: &mut Vec<Event>) {
     // A city that lost a wonder race this turn holds its Production for its owner's choice
     // instead of starting its queue; from its next production phase the queue resumes.
     let stopped = match state.cities[&id].wonder_lost {
@@ -2135,8 +2166,9 @@ pub(crate) fn produce(state: &mut GameState, id: CityId, production: i32, events
     if !stopped {
         advance_queue(state, id, events);
     }
-    // The current build can become impossible (a Settler's city dropped below population 2).
-    // Its progress stays banked with it, and the city asks for a new choice.
+    // The current build can become impossible (a Settler's city dropped below population 2,
+    // or conscription released an improvement's tile). Its progress stays banked with it,
+    // and the city advances its queue or asks for a new choice.
     while let Some(item) = state.cities[&id].producing {
         let c = &state.cities[&id];
         let Some(reason) = economy::production_blocker(state, c, item, false) else {
@@ -2161,6 +2193,10 @@ pub(crate) fn produce(state: &mut GameState, id: CityId, production: i32, events
         advance_queue(state, id, events);
     }
     defer_blocked_head(state, id, events);
+}
+
+pub(crate) fn produce(state: &mut GameState, id: CityId, production: i32, events: &mut Vec<Event>) {
+    prepare_city_production(state, id, events);
     let cap = bank_cap(state, &state.cities[&id]);
     let c = state.cities.get_mut(&id).expect("city exists");
     let Some(item) = c.producing else {

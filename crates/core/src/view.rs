@@ -922,7 +922,9 @@ pub struct CityDetail {
     /// are worked (`yields.worked`, plus the centre); the rest only block rivals.
     pub territory: Vec<Hex>,
     /// Tiles claimed by population growth, in claim order (purchased tiles and the founding ring
-    /// are excluded). Owner-only (within `CityDetail`); empty in decision and tactical views.
+    /// are excluded). Present only when `CityDetail` is populated in full views (the city's owner
+    /// in a seated player view, or every city in an omniscient observer view); empty in decision
+    /// and tactical views.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub grown_tiles: Vec<Hex>,
     /// The tile the city claims when it next grows (`rules::cities::next_claim`), or None

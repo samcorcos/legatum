@@ -2633,7 +2633,7 @@ mod tests {
                 s.player_mut(p0).techs.insert(t.id);
             }
             s.player_mut(p0).gold = 5000;
-            let _enemy_cap = city(&mut s, 1, hex(10, 8));
+            let enemy_cap = city(&mut s, 1, hex(10, 8));
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
@@ -2703,13 +2703,15 @@ mod tests {
             });
             legatum_core::visibility::update_explored(&mut s);
             check_state(&s).expect("fixture must satisfy check_state");
-            (s, home, dest, plane)
+            (s, enemy_cap, home, dest, plane)
         };
 
-        // Views differing only in `grown_tiles` must serialize differently, while foreign cities
-        // never expose `CityDetail` / `grown_tiles`.
-        let (s_desert_bought, _, _, _) = build(true);
-        let (s_hill_bought, _, _, _) = build(false);
+        // Views differing only in `grown_tiles` must serialize differently; a seated rival view
+        // seeing a foreign city with nonempty `grown_tiles` omits `CityDetail` / `grown_tiles`
+        // (while omniscient `observer_view` intentionally exposes full `CityDetail` for every
+        // owner), and `tactical_view` omits `grown_tiles` for all cities.
+        let (s_desert_bought, enemy_cap, _, _, _) = build(true);
+        let (s_hill_bought, _, _, _, _) = build(false);
         let v_desert_bought = player_view(&s_desert_bought, p0);
         let v_hill_bought = player_view(&s_hill_bought, p0);
         assert_ne!(
@@ -2717,14 +2719,47 @@ mod tests {
             serde_json::to_string(&v_hill_bought).unwrap(),
             "PlayerView must distinguish grown_tiles for own cities"
         );
-        assert!(
-            v_desert_bought
+        {
+            let mut s_privacy = s_desert_bought.clone();
+            let enemy_grown = hex(8, 8);
+            {
+                let t = s_privacy.map.get_mut(enemy_grown).unwrap();
+                t.owner = Some(PlayerId(1));
+                t.city = Some(enemy_cap);
+            }
+            {
+                let c = s_privacy.cities.get_mut(&enemy_cap).unwrap();
+                c.population = 2;
+                c.tiles_claimed = 1;
+                c.grown_tiles = vec![enemy_grown];
+            }
+            legatum_core::game::spawn_unit(&mut s_privacy, p0, UnitKind::Scout, hex(9, 8));
+            legatum_core::visibility::update_explored(&mut s_privacy);
+            check_state(&s_privacy).expect("privacy fixture must satisfy check_state");
+            assert!(
+                !s_privacy.cities[&enemy_cap].grown_tiles.is_empty(),
+                "rival city must have nonempty grown_tiles on GameState"
+            );
+            let seated_view = player_view(&s_privacy, p0);
+            let visible_rival = seated_view
                 .cities
                 .iter()
-                .filter(|c| c.owner != p0)
-                .all(|c| c.detail.is_none()),
-            "foreign cities must never expose CityDetail / grown_tiles"
-        );
+                .find(|c| c.id == enemy_cap)
+                .expect("rival city must be visible to seated player");
+            assert!(
+                visible_rival.detail.is_none(),
+                "seated rival view must omit CityDetail / grown_tiles for visible foreign cities"
+            );
+            let tac_pub = legatum_core::view::tactical_public_view(&s_privacy);
+            let tac_view = legatum_core::view::tactical_view(&s_privacy, p0, &tac_pub);
+            assert!(
+                tac_view
+                    .cities
+                    .iter()
+                    .all(|c| c.detail.as_ref().is_none_or(|d| d.grown_tiles.is_empty())),
+                "tactical_view must leave grown_tiles empty"
+            );
+        }
 
         for (label, desert_purchased, buy_item, expect_available) in [
             (
@@ -2758,7 +2793,7 @@ mod tests {
                 true,
             ),
         ] {
-            let (s, home, dest, plane) = build(desert_purchased);
+            let (s, _, home, dest, plane) = build(desert_purchased);
             let view = player_view(&s, p0);
             let plan_orders: Vec<Order> = buy_item
                 .map(|item| Order::BuyItem { city: home, item })
@@ -2791,6 +2826,345 @@ mod tests {
             assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
             assert_eq!(survived, expect_available, "{label}");
             assert!(!has_dest_prompt, "{label}: dest is actively producing");
+        }
+    }
+
+    /// Russian Mass Conscription (`BuyItem` of Spearman) in a razing destination releases the
+    /// most recently grown tile. When that tile holds the active Mine improvement (either queued
+    /// via `SetProductionQueue([Mine(6,2), Settler])` or already active with Settler queued and
+    /// 107/108 banked), Phase 6 rejects the now-invalid Mine and advances to the Settler
+    /// (restoring its 107 banked progress), completing it, burning the city, and destroying the
+    /// incoming Fighter. Reversing `grown_tiles` order (so Desert is released instead) or
+    /// omitting the purchase keeps the Mine valid and saves both. Matches `check_state`,
+    /// `validate_orders`, `rebase_options`, `projected_raze_lost_aircraft`, and `resolve_turn`.
+    #[test]
+    fn rebase_options_accounts_for_conscription_releasing_active_mine_site() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::resources::Resource;
+        use legatum_core::state::{Aircraft, BankedProduction};
+        use legatum_core::types::ImprovementKind;
+        use legatum_core::validation::check_state;
+        use legatum_core::{
+            Faction, ProductionItem, Terrain, player_view, resolve_turn, validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let spearman = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let hill = hex(6, 2);
+        let desert = hex(10, 2);
+        let mine = ProductionItem::Improvement {
+            improvement: ImprovementKind::Mine,
+            tile: hill,
+        };
+        let p0 = PlayerId(0);
+
+        #[derive(Clone, Copy)]
+        enum Variant {
+            QueueMineThenSettler,
+            MineAlreadyActive,
+        }
+
+        let build = |variant: Variant, reverse_grown: bool| {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Russia, Faction::Rome],
+                RelationState::Peace,
+            );
+            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                s.player_mut(p0).techs.insert(t.id);
+            }
+            s.player_mut(p0).gold = 5000;
+            let _enemy_cap = city(&mut s, 1, hex(10, 8));
+            let home = city(&mut s, 0, hex(2, 2));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            {
+                let t = s.map.get_mut(hex(3, 2)).unwrap();
+                t.owner = Some(p0);
+                t.city = Some(home);
+                t.resource = Some(Resource::Oil);
+                t.improved = false;
+            }
+            for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
+                let t = s.map.get_mut(at).unwrap();
+                t.terrain = terrain;
+                t.owner = Some(p0);
+                t.city = Some(dest);
+            }
+            assert_eq!(legatum_core::economy::production_cost(&s, p0, settler), 108);
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 3;
+                c.razing = true;
+                c.tiles_claimed = 2;
+                c.grown_tiles = if reverse_grown {
+                    vec![hill, desert]
+                } else {
+                    vec![desert, hill]
+                };
+                match variant {
+                    Variant::QueueMineThenSettler => {
+                        c.producing = Some(settler);
+                        c.production_stored = 107;
+                    }
+                    Variant::MineAlreadyActive => {
+                        c.producing = Some(mine);
+                        c.production_stored = 0;
+                        c.production_queue = vec![settler];
+                        c.production_banked.push(BankedProduction {
+                            item: settler,
+                            progress: 107,
+                        });
+                    }
+                }
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::visibility::update_explored(&mut s);
+            check_state(&s).expect("fixture must satisfy check_state");
+            (s, home, dest, plane)
+        };
+
+        for (label, variant, reverse_grown, with_buy, expect_available) in [
+            (
+                "Variant A: SetProductionQueue([Mine(6,2), Settler]) + BuyItem(Spearman) releases Hill -> Settler burns",
+                Variant::QueueMineThenSettler,
+                false,
+                true,
+                false,
+            ),
+            (
+                "Variant B: active Mine(6,2) + queued Settler + BuyItem(Spearman) releases Hill -> Settler burns",
+                Variant::MineAlreadyActive,
+                false,
+                true,
+                false,
+            ),
+            (
+                "Control A1: reversed grown_tiles [Hill, Desert] releases Desert -> Mine stays valid -> safe",
+                Variant::QueueMineThenSettler,
+                true,
+                true,
+                true,
+            ),
+            (
+                "Control B1: reversed grown_tiles [Hill, Desert] releases Desert -> active Mine stays valid -> safe",
+                Variant::MineAlreadyActive,
+                true,
+                true,
+                true,
+            ),
+            (
+                "Control A2: no BuyItem -> Mine stays active -> safe",
+                Variant::QueueMineThenSettler,
+                false,
+                false,
+                true,
+            ),
+            (
+                "Control B2: no BuyItem -> active Mine stays valid -> safe",
+                Variant::MineAlreadyActive,
+                false,
+                false,
+                true,
+            ),
+        ] {
+            let (s, home, dest, plane) = build(variant, reverse_grown);
+            let view = player_view(&s, p0);
+            let mut plan_orders = Vec::new();
+            if matches!(variant, Variant::QueueMineThenSettler) {
+                plan_orders.push(Order::SetProductionQueue {
+                    city: dest,
+                    queue: vec![mine, settler],
+                });
+            }
+            if with_buy {
+                plan_orders.push(Order::BuyItem {
+                    city: dest,
+                    item: spearman,
+                });
+            }
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
+
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
+            assert_eq!(survived, expect_available, "{label}");
+        }
+    }
+
+    /// A queued `Order::SetScienceConversion` after completing the tech tree changes each city's
+    /// Production this turn (+50% of city Science when switching to Production, or losing that
+    /// bonus when switching away to Gold). With a pop-2 razing destination's Settler at 98/108
+    /// (9 Production on Gold conversion, 10 on Production conversion), switching Gold ->
+    /// Production completes the Settler and destroys the incoming Fighter, while switching
+    /// Production -> Gold drops Production from 10 to 9 and makes the rebase safe. Matches
+    /// `check_state`, `validate_orders`, `rebase_options`, `projected_raze_lost_aircraft`, and
+    /// `resolve_turn`.
+    #[test]
+    fn rebase_options_accounts_for_queued_science_conversion() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::resources::Resource;
+        use legatum_core::state::Aircraft;
+        use legatum_core::types::ScienceConversion;
+        use legatum_core::validation::check_state;
+        use legatum_core::{Faction, ProductionItem, player_view, resolve_turn, validate_orders};
+        use std::collections::BTreeMap;
+
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let p0 = PlayerId(0);
+
+        let build = |initial_conversion: ScienceConversion| {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Russia, Faction::Rome],
+                RelationState::Peace,
+            );
+            for t in legatum_core::eras::TECHS.iter() {
+                s.player_mut(p0).techs.insert(t.id);
+            }
+            s.player_mut(p0).gold = 5000;
+            s.player_mut(p0).science_conversion = initial_conversion;
+            let _enemy_cap = city(&mut s, 1, hex(10, 8));
+            let home = city(&mut s, 0, hex(2, 2));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            {
+                let t = s.map.get_mut(hex(3, 2)).unwrap();
+                t.owner = Some(p0);
+                t.city = Some(home);
+                t.resource = Some(Resource::Oil);
+                t.improved = false;
+            }
+            assert_eq!(legatum_core::economy::production_cost(&s, p0, settler), 108);
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 2;
+                c.razing = true;
+                c.producing = Some(settler);
+                c.production_stored = 98;
+            }
+            let expected_prod = match initial_conversion {
+                ScienceConversion::Production => 10,
+                _ => 9,
+            };
+            assert_eq!(
+                legatum_core::economy::city_totals(&s, &s.cities[&dest]).production,
+                expected_prod,
+                "dest Production must match initial science_conversion"
+            );
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::visibility::update_explored(&mut s);
+            check_state(&s).expect("fixture must satisfy check_state");
+            (s, home, dest, plane)
+        };
+
+        for (label, initial, switch_to, expect_available) in [
+            (
+                "Gold -> Production raises dest Production 9 -> 10 (98+10=108) -> Settler burns",
+                ScienceConversion::Gold,
+                Some(ScienceConversion::Production),
+                false,
+            ),
+            (
+                "Control: Gold without conversion order stays at 9 (98+9=107) -> safe",
+                ScienceConversion::Gold,
+                None,
+                true,
+            ),
+            (
+                "Inverse: Production -> Gold lowers dest Production 10 -> 9 (98+9=107) -> safe",
+                ScienceConversion::Production,
+                Some(ScienceConversion::Gold),
+                true,
+            ),
+            (
+                "Inverse control: Production without conversion order stays at 10 (98+10=108) -> burns",
+                ScienceConversion::Production,
+                None,
+                false,
+            ),
+        ] {
+            let (s, home, dest, plane) = build(initial);
+            let view = player_view(&s, p0);
+            let plan_orders: Vec<Order> = switch_to
+                .map(|to| Order::SetScienceConversion { to })
+                .into_iter()
+                .collect();
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
+
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let survived =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_available, "{label}");
+            assert_eq!(projected_lost.is_empty(), expect_available, "{label}");
+            assert_eq!(survived, expect_available, "{label}");
         }
     }
 }
