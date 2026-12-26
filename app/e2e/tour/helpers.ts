@@ -234,7 +234,7 @@ export async function openReport(page: Page) {
   const report = page.getByRole('complementary', { name: 'Turn report' });
   const talks = page.getByTestId('peace-talks');
   const fightSkip = page.getByTestId('fight-strip').locator('.fight-strip-skip');
-  const activeStory = page.locator('.moment-lane .moment-card, .moment-lane .era-takeover, .moment-lane .moment-film, .moment-lane[data-settling="true"]');
+  const activeStory = page.locator('.moment-lane .moment-card, .moment-lane .era-takeover, .moment-lane .moment-film, .moment-lane[data-settling="true"], .moment-lane > .sr-only[role=status]:not(:empty)');
   const dismissPeaceTalks = async () => {
     if (!await talks.isVisible()) return false;
     await talks.getByRole('button', { name: 'Decide later' }).click({ timeout: 2_000 }).catch(() => undefined);

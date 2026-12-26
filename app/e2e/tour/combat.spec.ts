@@ -162,6 +162,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await endPlanning(page);
     await expect(page.getByTestId('turn-number')).toHaveText('3');
     await dismissCelebrations(page);
+    // This fixture queues an incoming Peace offer once the turn story finishes; dismiss it explicitly before openReport
+    // installs its handler so a late Peace Talks dialog can never cover the turn report shot.
+    const peaceTalks = page.locator('.peace-talks');
+    await expect(peaceTalks).toBeVisible({ timeout: 20_000 });
+    await peaceTalks.getByRole('button', { name: 'Decide later' }).click({ timeout: 5_000 });
+    await expect(peaceTalks).toHaveCount(0);
     const report = await openReport(page);
     await expect(report).toContainText('reached');
     await expect(report).toContainText('first and');
