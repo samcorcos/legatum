@@ -7,7 +7,7 @@ description: This skill should be used when supervising or running Legatum's par
 
 Maintained by the `legatum-ops-supervisor` agent; the lead may edit it too. Keep this file to current rules, one line each with date and who; put incidents and detail in `references/`. Delete anything proven wrong.
 
-**Where work happens now (2026-11-22).** All coding happens in Claude cloud sessions; GitHub `samcorcos/legatum` `master` is the source of truth (branch, PR, CI via `tools/ci/local-ci.sh`, merge on GitHub). The game is web-only; playtests are Cloudflare Pages previews. Mac-side operations (Codex/Astra lanes, the battery rule, the watchdog daemon, the build box from the Mac) are maintainer-only: see `docs/ops/maintainer.md` and `references/mac-era-operations.md`.
+**Where work happens now (updated 2026-12-25, #3161).** GitHub `samcorcos/legatum` `master` is the source of truth (branch, PR, CI via `.github/workflows/ci.yml` or `tools/ci/local-ci.sh`, peer review and merge on GitHub per `docs/ops/multi-agent.md`). The game is web-only; playtests are Cloudflare Pages previews. AWS `cloud-box`/`cloud-sims` and the Mac-era Codex/Astra queue & ops scripts (formerly under `tools/{cloud,astra,ops}`) are retired; see `docs/design/decisions/2026-12/26-retire-aws-mac-tooling.md`.
 
 ## Principle
 
@@ -36,13 +36,13 @@ Maintained by the `legatum-ops-supervisor` agent; the lead may edit it too. Keep
 - After any session restart (or a context reset), re-arm every background watcher and wait loop at once (they don't survive a restart; on 2026-11-24 a dead download watcher left the anim pilot silently idle for hours) and re-post the current state to the checklist.
 - Product performance (sim speed, AI thinking time, app size and load, CI and test time, flakiness, dead code) belongs to `legatum-perf-supervisor` and its nightly ledger; the ops check tracks turn size, game length, AI quality, rework and system health (user, 2026-10-06; split 2026-11-21).
 
-## Cloud compute (AWS)
+## Compute & simulations
 
-- Spot Graviton batches run sim binaries only (`tools/cloud/run-batch.sh`); always pass `--max-hours` with headroom, and after every batch `tools/cloud/status.sh` must say no servers are running, else `tools/cloud/kill-all.sh` (user, 2026-10-06).
-- Never run `terraform apply` or any AWS write yourself; the lead asks the user first. Only the launcher scripts start servers (user, 2026-10-06).
-- Cost tracks benchmark volume, so the lever is gate size, not cleanup (2026-11-01 audit).
-- Build a narrow Rust harness for a subsystem study; never write a second rules implementation (user, 2026-10-10).
+- **AWS cloud-box and spot batches retired (2026-12-25, #3161):** we no longer use AWS for builds or simulations; the former cloud scripts under `tools/` have been deleted. Never run `terraform apply` or any cloud infrastructure write without explicit maintainer approval.
 - **GitHub Actions AI benchmark matrix (user, 2026-12-05):** for large paired `legatum-sim` proofs (`N = 300+` held-out or `--all-factions --players 8`), dispatch `.github/workflows/ai-bench.yml` (`gh workflow run ai-bench.yml`) to fan out across up to 20 free 4-vCPU `ubuntu-24.04-arm` runners (~6–8 min) instead of grinding sequentially on a 2-core agent VM; see `.claude/skills/legatum-ai-bench/SKILL.md`.
+- **Prepaid Google Colab compute (2026-12-26):** GPU training and heavy self-play sweeps run on prepaid Colab units; see `.claude/skills/legatum-colab-gpu/SKILL.md` and `docs/design/decisions/2026-12/26-colab-compute-preapproved.md`.
+- **Narrow Rust harnesses:** build a narrow Rust harness for a subsystem study; never write a second rules implementation (user, 2026-10-10).
+- Gate size still matters: run the smallest cohort that answers the question.
 
 ## Decided and rejected
 
@@ -56,5 +56,5 @@ Maintained by the `legatum-ops-supervisor` agent; the lead may edit it too. Keep
 | File | Open it when |
 | --- | --- |
 | `references/budgets-and-decisions.md` | You need the incidents and numbers behind the budget, concurrency and 2026-10-04 audit decisions |
-| `references/mac-era-operations.md` | You are doing maintainer work on the Mac (Codex lanes, runner, slot pool, sccache, watchdog, battery, disk) or diagnosing an old incident; historical for cloud sessions |
-| `references/cloud-batches.md` | You run or cost AWS sim batches or the build box |
+| `references/mac-era-operations.md` | Historical reference for retired Mac-era operations (Codex lanes, runner, slot pool, watchdog, battery) when diagnosing old history |
+| `references/cloud-batches.md` | Historical reference for retired AWS sim batches and build box (superseded 2026-12-25 by GitHub Actions `ai-bench.yml` and prepaid Colab) |
