@@ -762,6 +762,157 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     // Cancelling Tank still keeps the original Silicon refusal intact.
     expect(liveResourceBlocker(v3, c2v3, c2ArmourOpt, pendingSupply(v3, [], []))).toContain('Silicon');
   });
+
+  it('projects Haber-Bosch Steel diversion, synthetic Niter on BuyItem, and TS/Rust Oil-vs-Steel alert parity (#3347)', () => {
+    const buildAmmoniaFixture = (factories: number, oilDeposits: number) => {
+      const setup = makeStandardSetup('700004', 'Athens', 'India', 'P0', 'P1');
+      setup.width = setup.height = 22;
+      setup.players = setup.players.slice(0, 3).map((p) => ({ ...p, is_human: true }));
+      setup.rule_experiments = { ...setup.rule_experiments, industry: true };
+      const initial = createState(setup);
+      initial.units = [];
+      initial.nextUnitId = 0;
+      initial.terrain.fill('Grassland');
+      initial.resource!.fill(null);
+      initial.improved!.fill(0);
+      initial.ruin.fill(0);
+      initial.owner.fill(-1);
+      initial.tileCity.fill(-1);
+      for (const p of initial.players) {
+        p.gold = 20000;
+        p.techs = [...TECHS];
+        p.explored.fill(1);
+      }
+      const cols = factories >= 3 ? [3, 10, 17] : [4, 13];
+      initial.cities = cols.map((col, i): MCity => ({
+        id: i + 1, owner: 0, founder: 0, name: `City ${i + 1}`, pos: fromOffset(col, 4),
+        population: 10, food: 0, prod: 0, producing: null, bought: null,
+        buildings: i < factories ? ['Workshop', 'Forge', 'Factory'] : ['Granary', 'Mill'],
+        hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: i === 0, foundedTurn: 1, resistance: 0,
+      }));
+      initial.nextCityId = cols.length + 1;
+      for (const c of initial.cities) {
+        for (const h of [c.pos, ...neighbors(c.pos)]) {
+          initial.owner[idxOf(initial, h)] = c.owner;
+          initial.tileCity[idxOf(initial, h)] = c.id;
+        }
+      }
+      const c1Ring = neighbors(initial.cities[0]!.pos);
+      const c2Ring = neighbors(initial.cities[1]!.pos);
+      // Enough Iron for up to 3 Forges (1 mined Iron deposit = 3 Iron).
+      initial.resource![idxOf(initial, c1Ring[0]!)] = 'Iron';
+      initial.improved![idxOf(initial, c1Ring[0]!)] = 1;
+      for (let i = 0; i < oilDeposits; i++) {
+        initial.resource![idxOf(initial, c1Ring[1 + i]!)] = 'Oil';
+      }
+      // Improved grassland Farm in City 2 so Fertilizer Works is buildable there (0 Niter at turn start).
+      initial.improved![idxOf(initial, c2Ring[0]!)] = 1;
+      const wasm = makeCore();
+      wasm.load(coreFixture(initial));
+      return wasm;
+    };
+
+    const tank: ProductionItem = { kind: 'Unit', unit: 'Tank' };
+    const plant: ProductionItem = { kind: 'Building', building: 'HaberBoschPlant' };
+    const works: ProductionItem = { kind: 'Building', building: 'FertilizerWorks' };
+
+    // 1. Haber-Bosch conversion vs Tank (both orders, replacement, and cancellation) + Fertilizer Works.
+    const ammonia = buildAmmoniaFixture(1, 1);
+    const v = ammonia.view(0);
+    expect(v.industry!.steel_supply).toBe(1);
+    expect(v.industry!.machines_supply).toBe(1);
+    expect(v.supply!.find((s) => s.resource === 'Oil')!.spare).toBe(2);
+    expect(v.supply!.find((s) => s.resource === 'Niter')!.spare).toBe(0);
+    const c1 = v.cities.find((c) => c.id === 1)!;
+    const c2 = v.cities.find((c) => c.id === 2)!;
+    const c1TankOpt = c1.detail!.options.find((o) => sameItem(o.item, tank))!;
+    const c1PlantOpt = c1.detail!.options.find((o) => sameItem(o.item, plant))!;
+    const c2WorksOpt = c2.detail!.options.find((o) => sameItem(o.item, works))!;
+
+    // 1a. Queue SetProduction(HaberBoschPlant) -> BuyItem(Tank) blocked in both engine & remote;
+    // Machines & Steel chips drop to 0 supply/spare; replacing Plant with SetProduction(Tank) IS allowed.
+    const queuePlant: Order[] = [{ type: 'SetProduction', city: 1, item: plant }];
+    expect(ammonia.validate(0, [...queuePlant, { type: 'BuyItem', city: 1, item: tank }]).some((e) => e.index === 1)).toBe(true);
+    expect(purchasePreviews(ammonia, c1, v, queuePlant, []).options.get(itemKey(tank))?.reason).toBeTruthy();
+    expect(purchasePreviews(remote(), c1, v, queuePlant, []).options.get(itemKey(tank))?.reason).toContain('Machines');
+    expect(liveResourceBlocker(v, c1, c1TankOpt, pendingSupply(v, queuePlant, []))).toBeNull();
+    const indPlant = industryChips(v, queuePlant, []);
+    expect(indPlant.steel.supply).toBe(0);
+    expect(indPlant.steel.spare).toBe(0);
+    expect(indPlant.machines.supply).toBe(0);
+    expect(indPlant.machines.spare).toBe(0);
+    // Cancelling Plant restores BuyItem(Tank) and 1 spare Machine.
+    expect(purchasePreviews(remote(), c1, v, [], []).options.get(itemKey(tank))?.reason).toBeNull();
+    expect(industryChips(v, [], []).machines.spare).toBe(1);
+
+    // 1b. Reverse order: SetProduction(Tank) -> BuyItem(HaberBoschPlant) blocked in both engine & remote,
+    // while replacing Tank with SetProduction(HaberBoschPlant) IS allowed, and selected BuyItem(Plant) stays cancellable.
+    const queueTank: Order[] = [{ type: 'SetProduction', city: 1, item: tank }];
+    expect(ammonia.validate(0, [...queueTank, { type: 'BuyItem', city: 1, item: plant }]).some((e) => e.index === 1)).toBe(true);
+    expect(purchasePreviews(ammonia, c1, v, queueTank, []).options.get(itemKey(plant))?.reason).toBeTruthy();
+    expect(purchasePreviews(remote(), c1, v, queueTank, []).options.get(itemKey(plant))?.reason).toContain('Steel');
+    expect(liveResourceBlocker(v, c1, c1PlantOpt, pendingSupply(v, queueTank, []))).toBeNull();
+    const buyPlantOnly: Order[] = [{ type: 'BuyItem', city: 1, item: plant }];
+    expect(purchasePreviews(remote(), c1, v, buyPlantOnly, []).options.get(itemKey(plant))).toMatchObject({ selected: true, reason: null });
+
+    // 1c. Building Plant produces NO Niter (Works blocked), while Buying Plant immediately yields +2 Niter (Works allowed)
+    // in engine, TS, and Rust client_call.
+    const niterView = v.supply!.find((s) => s.resource === 'Niter')!;
+    expect(ammonia.validate(0, [...queuePlant, { type: 'SetProduction', city: 2, item: works }]).some((e) => e.index === 1)).toBe(true);
+    expect(liveResourceBlocker(v, c2, c2WorksOpt, pendingSupply(v, queuePlant, []))).toBeTruthy();
+    expect(supplyChip(v, niterView, queuePlant, []).spare).toBe(0);
+    expect(clientCall<{ chip: { resource: string }; spare: number }[]>(v, { m: 'supply', orders: queuePlant, errors: [] }).find((t) => t.chip.resource === 'Niter')!.spare).toBe(0);
+
+    expect(ammonia.validate(0, [...buyPlantOnly, { type: 'SetProduction', city: 2, item: works }])).toEqual([]);
+    expect(liveResourceBlocker(v, c2, c2WorksOpt, pendingSupply(v, buyPlantOnly, []))).toBeNull();
+    expect(supplyChip(v, niterView, buyPlantOnly, []).spare).toBe(2);
+    expect(clientCall<{ chip: { resource: string }; spare: number }[]>(v, { m: 'supply', orders: buyPlantOnly, errors: [] }).find((t) => t.chip.resource === 'Niter')!.spare).toBe(2);
+
+    // 2. Oil-limited vs Steel-limited Oil.short parity between TS supplyChip and Rust client_call.
+    // 2a. Oil-limited: 3 working Factories (3 Steel), 2 Oil, queue 2 Tank buys in distinct cities -> Oil.short === true on both!
+    const oilLimited = buildAmmoniaFixture(3, 1);
+    const vOil = oilLimited.view(0);
+    expect(vOil.industry!.steel_supply).toBe(3);
+    expect(vOil.supply!.find((s) => s.resource === 'Oil')!.spare).toBe(2);
+    const buyTwoTanks: Order[] = [
+      { type: 'BuyItem', city: 1, item: tank },
+      { type: 'BuyItem', city: 2, item: tank },
+    ];
+    expect(oilLimited.validate(0, buyTwoTanks)).toEqual([]);
+    const oilSupplyView = vOil.supply!.find((s) => s.resource === 'Oil')!;
+    const tsOilLimited = supplyChip(vOil, oilSupplyView, buyTwoTanks, []);
+    const rustOilLimited = clientCall<{ chip: { resource: string; short: boolean }; spare: number }[]>(vOil, { m: 'supply', orders: buyTwoTanks, errors: [] })
+      .find((t) => t.chip.resource === 'Oil')!;
+    expect(tsOilLimited.spare).toBe(0);
+    expect(rustOilLimited.spare).toBe(0);
+    expect(tsOilLimited.short).toBe(true);
+    expect(rustOilLimited.chip.short).toBe(true);
+    expect(industryChips(vOil, buyTwoTanks, []).machines.short).toBe(true);
+
+    // 2b. Steel-limited: 1 working Factory (1 Steel), 2 Oil, queue 1 Tank buy -> Oil.short === false on both, Machines.short === true!
+    const buyOneTank: Order[] = [{ type: 'BuyItem', city: 1, item: tank }];
+    const tsSteelLimited = supplyChip(v, v.supply!.find((s) => s.resource === 'Oil')!, buyOneTank, []);
+    const rustSteelLimited = clientCall<{ chip: { resource: string; short: boolean }; spare: number }[]>(v, { m: 'supply', orders: buyOneTank, errors: [] })
+      .find((t) => t.chip.resource === 'Oil')!;
+    expect(tsSteelLimited.spare).toBe(1);
+    expect(rustSteelLimited.spare).toBe(1);
+    expect(tsSteelLimited.short).toBe(false);
+    expect(rustSteelLimited.chip.short).toBe(false);
+    expect(industryChips(v, buyOneTank, []).machines.short).toBe(true);
+
+    // 2c. Equal-limited (2 Steel, 2 Oil, 2 Tank buys -> core checks Steel before Oil) -> Oil.short === false on both!
+    const equalLimited = buildAmmoniaFixture(2, 1);
+    const vEq = equalLimited.view(0);
+    expect(vEq.industry!.steel_supply).toBe(2);
+    expect(vEq.supply!.find((s) => s.resource === 'Oil')!.spare).toBe(2);
+    const tsEq = supplyChip(vEq, vEq.supply!.find((s) => s.resource === 'Oil')!, buyTwoTanks, []);
+    const rustEq = clientCall<{ chip: { resource: string; short: boolean }; spare: number }[]>(vEq, { m: 'supply', orders: buyTwoTanks, errors: [] })
+      .find((t) => t.chip.resource === 'Oil')!;
+    expect(tsEq.spare).toBe(0);
+    expect(rustEq.spare).toBe(0);
+    expect(tsEq.short).toBe(false);
+    expect(rustEq.chip.short).toBe(false);
+  });
 });
 
 it('a buy price is explained as a sentence, with thousands grouped (#2459)', () => {

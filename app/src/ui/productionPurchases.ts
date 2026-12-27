@@ -204,6 +204,8 @@ export interface PendingSupplyItem {
 export interface PendingSupply {
   /** Net change to committed supply per resource (> 0 reduces spare, < 0 frees spare). */
   net: Map<Resource, number>;
+  /** Extra domestic supply created immediately this turn (e.g. +2 Niter from buying a Haber–Bosch Plant). */
+  supplyAdded: Map<Resource, number>;
   /** Count of orders committing supply this turn (for hover summary). */
   queued: Map<Resource, number>;
   /** Count of existing-user releases this turn (disbands and upgrade switches, not cancelled builds). */
@@ -214,6 +216,10 @@ export interface PendingSupply {
   replacedCities: Set<number>;
   /** Effective active build per owned city after valid SetProduction/SetProductionQueue orders. */
   effectiveProducing: Map<number, ProductionItem | null>;
+  /** Net change to Steel supply from Haber–Bosch Plant conversions/cancellations this turn. */
+  steelSupplyDelta: number;
+  /** Owned cities buying a Haber–Bosch Plant this turn (immediately diverting Steel and producing Niter). */
+  boughtPlantCities: Set<number>;
   /** Net change to committed Machines in Industry mode (> 0 reduces spare, < 0 frees spare). */
   machinesDelta: number;
   /** Count of orders committing Machines this turn. */
@@ -228,6 +234,11 @@ export interface PendingSupply {
   effectiveSupply: (s: SupplyView) => SupplyView;
 }
 
+const isPlant = (item: ProductionItem | null | undefined): boolean =>
+  item?.kind === 'Building' && item.building === 'HaberBoschPlant';
+
+const NITER_PER_PLANT = 2;
+
 /**
  * Strategic supply committed or freed by this turn's valid queued orders (builds, purchases,
  * upgrades, Siege, and disbands), so the top-bar supply chips and city/unit pickers stay in sync.
@@ -240,11 +251,15 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   const cities = view.cities ?? [];
   const units = view.units ?? [];
   const faction = (view.players ?? []).find((p) => p.id === view.me)?.faction;
+  const niterLevied = Boolean((view.players ?? []).find((p) => p.id === view.me)?.levy?.resources.includes('Niter'));
   const net = new Map<Resource, number>();
+  const supplyAdded = new Map<Resource, number>();
   const queued = new Map<Resource, number>();
   const freed = new Map<Resource, number>();
   const entries: PendingSupplyItem[] = [];
   const replacedCities = new Set<number>();
+  let steelSupplyDelta = 0;
+  const boughtPlantCities = new Set<number>();
   let machinesDelta = 0;
   let machinesQueued = 0;
   let machinesFreed = 0;
@@ -402,6 +417,14 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
         machinesQueued += 1;
         machinesEntries.push({ label, count: 1, targets });
       }
+      if (industry && isPlant(order.item) && c) {
+        boughtPlantCities.add(c.id);
+        const workingFactory = view.industry?.factory_cities?.includes(c.id) ?? Boolean(c.detail?.buildings?.includes('Factory'));
+        const alreadyBuilt = Boolean(c.detail?.buildings?.includes('HaberBoschPlant'));
+        if (workingFactory && !alreadyBuilt && !niterLevied) {
+          add(supplyAdded, 'Niter', NITER_PER_PLANT);
+        }
+      }
     } else if (order.type === 'UpgradeAircraft') {
       const plane = view.aircraft?.find((a) => a.id === order.plane && a.owner === view.me);
       if (!plane) continue;
@@ -430,18 +453,41 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
     }
   }
 
+  // 4. Haber–Bosch Plant Steel diversion across all working Factory cities (core `industry::steel_diverted`).
+  if (industry) {
+    const factoryIds = new Set(view.industry?.factory_cities ?? []);
+    for (const c of cities) {
+      if (c.owner !== view.me || !c.detail) continue;
+      const workingFactory = view.industry ? factoryIds.has(c.id) : Boolean(c.detail.buildings?.includes('Factory'));
+      if (!workingFactory) continue;
+      const hasBuiltPlant = Boolean(c.detail.buildings?.includes('HaberBoschPlant'));
+      const startDiverted = hasBuiltPlant || isPlant(c.detail.producing);
+      const endDiverted = hasBuiltPlant || boughtPlantCities.has(c.id) || isPlant(spend.effectiveProducing.get(c.id));
+      if (!startDiverted && endDiverted) steelSupplyDelta -= 1;
+      else if (startDiverted && !endDiverted) steelSupplyDelta += 1;
+    }
+  }
+
   const effectiveSupply = (s: SupplyView): SupplyView => {
     const delta = net.get(s.resource) ?? 0;
-    return delta === 0 ? s : { ...s, spare: s.spare - delta };
+    const added = supplyAdded.get(s.resource) ?? 0;
+    if (delta === 0 && added === 0) return s;
+    const supplied = added
+      ? { total: s.supplied.total + added, parts: [...s.supplied.parts, ['Queued: Synthetic ammonia (Haber–Bosch)', added] as [string, number]] }
+      : s.supplied;
+    return { ...s, supplied, spare: s.spare + added - delta };
   };
 
   return {
     net,
+    supplyAdded,
     queued,
     freed,
     entries,
     replacedCities,
     effectiveProducing: spend.effectiveProducing,
+    steelSupplyDelta,
+    boughtPlantCities,
     machinesDelta,
     machinesQueued,
     machinesFreed,
@@ -455,14 +501,20 @@ type SupplyCheckMode =
   | { kind: 'build' }
   | { kind: 'buy'; selectedOwnBuy: boolean; fallbackBlocker: string | null };
 
+const PLANT_STEEL_BLOCKER = 'This Factory’s Steel is needed for existing or reserved Machines';
+
 /**
- * Shared live strategic-supply and Industry Machines availability check for both city builds
+ * Shared live strategic-supply and Industry Machines/Steel availability check for both city builds
  * (`core::resources::start_check_with_supply`) and remote purchases (`buy_check_with_supply`).
  *
  * Engine reservation-credit exceptions:
- * - Builds always get `city`'s active build credit (`except = Some(city.id)`).
+ * - Builds always get `city`'s active build credit (`except = Some(city.id)`), releasing both an
+ *   active Machines training slot and an unfinished Haber–Bosch Plant Steel diversion.
  * - In Industry mode, buying a Machines unit does not cancel `city.producing`, so it gets NO
- *   own-build credit for either Machines or Silicon (`core::resources::buy_check_with_supply`).
+ *   own-build credit for Machines, diverted Steel, or Silicon (`core::resources::buy_check_with_supply`).
+ * - Buying a Haber–Bosch Plant does not replace `city.producing` (`plant_check(replacing = false)`),
+ *   so it does not release an active Machines build in `city`, though it avoids double-diverting
+ *   Steel if `city` is already constructing the Plant.
  * - Non-Machines buys reuse `city`'s active build reservation only when buying the exact same item.
  * - An already-selected `BuyItem` gets its own buy credit back so it remains cancellable.
  */
@@ -487,15 +539,42 @@ function liveSupplyBlocker(
   }
 
   const industry = isIndustryMode(view);
+  const startItem = city.detail?.producing ?? null;
+  const curItem = pending.effectiveProducing.get(city.id) ?? null;
+  const hasBuiltPlant = Boolean(city.detail?.buildings?.includes('HaberBoschPlant'));
+  const ownBuyCredit = mode.kind === 'buy' && mode.selectedOwnBuy ? 1 : 0;
+
+  // Haber–Bosch Plant conversion check (core `industry::plant_check(state, city, replacing)`).
+  if (industry && isPlant(option.item)) {
+    const iv = view.industry;
+    if (!iv) return baseBlocker;
+    const replacing = mode.kind === 'build';
+    const startReleased = replacing && startItem && itemMachinesNeed(startItem) ? 1 : 0;
+    const curReleased = replacing && curItem && itemMachinesNeed(curItem) ? 1 : 0;
+    const startDiverted = hasBuiltPlant || isPlant(startItem);
+    const curDiverted = hasBuiltPlant || isPlant(curItem) || (pending.boughtPlantCities.has(city.id) && ownBuyCredit === 0);
+    const plantChanged = pending.steelSupplyDelta !== 0
+      || pending.machinesDelta !== 0
+      || startReleased !== curReleased
+      || startDiverted !== curDiverted
+      || ownBuyCredit > 0;
+    if (!plantChanged) return baseBlocker;
+    const ownBuySteelRelease = ownBuyCredit > 0 && !hasBuiltPlant && !isPlant(curItem) ? 1 : 0;
+    const projectedSteelSupply = iv.steel_supply + pending.steelSupplyDelta + ownBuySteelRelease;
+    const projectedMachinesCommitted = iv.machines_used + (iv.machines_reserved ?? 0) + pending.machinesDelta;
+    const diverted = curDiverted ? 0 : 1;
+    if (projectedSteelSupply - diverted < projectedMachinesCommitted - curReleased) {
+      return baseBlocker ?? PLANT_STEEL_BLOCKER;
+    }
+    return null;
+  }
+
   const isMachines = industry && itemMachinesNeed(option.item);
   const needs = optionNeeds(view, option, option.item);
   // Under Industry, Machines supply governs Steel+Oil jointly; non-Oil primary needs (Silicon)
   // are checked independently, matching core `start_check_with_supply` / `buy_check_with_supply`.
   const checkedNeeds = isMachines ? needs.filter((r) => r !== 'Oil') : needs;
   if (!isMachines && !checkedNeeds.length) return baseBlocker;
-
-  const startItem = city.detail?.producing ?? null;
-  const curItem = pending.effectiveProducing.get(city.id) ?? null;
 
   const buildCreditFor = (need: Resource): number => {
     if (mode.kind === 'build') return itemNeedsFor(view, curItem).includes(need) ? 1 : 0;
@@ -510,16 +589,20 @@ function liveSupplyBlocker(
 
   const startMachinesCredit = mode.kind === 'build' && startItem && itemMachinesNeed(startItem) ? 1 : 0;
   const curMachinesCredit = mode.kind === 'build' && curItem && itemMachinesNeed(curItem) ? 1 : 0;
-  const ownBuyCredit = mode.kind === 'buy' && mode.selectedOwnBuy ? 1 : 0;
+  const startSteelRelease = mode.kind === 'build' && isPlant(startItem) && !hasBuiltPlant ? 1 : 0;
+  const curSteelRelease = mode.kind === 'build' && isPlant(curItem) && !hasBuiltPlant && !pending.boughtPlantCities.has(city.id) ? 1 : 0;
 
   const machinesChanged = isMachines && (
     pending.machinesDelta !== 0
+    || pending.steelSupplyDelta !== 0
     || startMachinesCredit !== curMachinesCredit
+    || startSteelRelease !== curSteelRelease
     || ownBuyCredit > 0
     || (pending.net.get('Oil') ?? 0) !== 0
   );
   const needsChanged = checkedNeeds.some((need) =>
     (pending.net.get(need) ?? 0) !== 0
+    || (pending.supplyAdded.get(need) ?? 0) !== 0
     || startBuildCreditFor(need) !== buildCreditFor(need)
     || ownBuyCredit > 0,
   );
@@ -535,29 +618,37 @@ function liveSupplyBlocker(
         ? baseBlocker
         : 'Needs Machines: Combustion reveals Oil on the map';
     }
+    const oilDelta = pending.net.get('Oil') ?? 0;
+    const availOil = (oilView?.spare ?? 0) - oilDelta + curMachinesCredit + ownBuyCredit;
     if (iv) {
-      const startMachinesSpare = iv.machines_supply - iv.machines_used - (iv.machines_reserved ?? 0);
-      const machinesAvail = startMachinesSpare - pending.machinesDelta + curMachinesCredit + ownBuyCredit;
+      const projectedSteelSupply = Math.max(0, iv.steel_supply + pending.steelSupplyDelta + curSteelRelease);
+      const projectedMachinesCommitted = iv.machines_used + (iv.machines_reserved ?? 0) + pending.machinesDelta;
+      const availSteel = projectedSteelSupply - projectedMachinesCommitted + curMachinesCredit + ownBuyCredit;
+      const machinesAvail = Math.min(availSteel, availOil);
       if (machinesAvail <= 0) {
-        return baseBlocker?.includes('Machines')
+        // Match core `industry::machines_shortage`: Steel is checked before Oil so Oil chips are
+        // blamed only when Oil (not Steel) is the binding bottleneck.
+        if (availSteel <= 0) {
+          return baseBlocker?.includes('Machines') && !baseBlocker.includes('Oil')
+            ? baseBlocker
+            : 'No Machines to spare after your queued orders: build another working Factory.';
+        }
+        return baseBlocker?.includes('Machines') && baseBlocker.includes('Oil')
           ? baseBlocker
-          : 'No Machines to spare after your queued orders.';
+          : 'No Machines to spare after your queued orders: no Oil to spare.';
       }
-    } else if (oilView) {
-      const oilDelta = pending.net.get('Oil') ?? 0;
-      const oilAvail = oilView.spare - oilDelta + curMachinesCredit + ownBuyCredit;
-      if (oilAvail <= 0) {
-        return baseBlocker?.includes('Machines')
-          ? baseBlocker
-          : 'No Machines to spare after your queued orders.';
-      }
+    } else if (oilView && availOil <= 0) {
+      return baseBlocker?.includes('Machines') && baseBlocker.includes('Oil')
+        ? baseBlocker
+        : 'No Machines to spare after your queued orders: no Oil to spare.';
     }
   }
 
   for (const need of checkedNeeds) {
     const s = view.supply?.find((entry) => entry.resource === need);
     const delta = pending.net.get(need) ?? 0;
-    const avail = (s?.spare ?? 0) - delta + buildCreditFor(need) + ownBuyCredit;
+    const added = pending.supplyAdded.get(need) ?? 0;
+    const avail = (s?.spare ?? 0) + added - delta + buildCreditFor(need) + ownBuyCredit;
     if (!s?.revealed || avail <= 0) {
       const resName = RESOURCE_INFO[need].name;
       if (baseBlocker && !baseBlocker.includes('Machines') && baseBlocker.includes(resName)) {

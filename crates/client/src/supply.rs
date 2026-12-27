@@ -1089,25 +1089,40 @@ fn option_needs_for_view(
     out
 }
 
+const PLANT_ITEM: ProductionItem = ProductionItem::Building {
+    building: BuildingKind::HaberBoschPlant,
+};
+
 /// Strategic supply committed or freed by this turn's valid queued orders (TS `pendingSupply`).
 #[derive(Clone, Debug, Default)]
 pub struct PendingSupply {
     pub net: BTreeMap<Resource, i32>,
+    pub added_supply: BTreeMap<Resource, i32>,
     pub queued: BTreeMap<Resource, i32>,
     pub freed: BTreeMap<Resource, i32>,
     pub entries: Vec<(Resource, UsedEntry)>,
     pub replaced_cities: BTreeSet<CityId>,
     pub effective_producing: BTreeMap<CityId, Option<ProductionItem>>,
+    pub steel_supply_delta: i32,
+    pub machines_delta: i32,
+    pub bought_plant_cities: BTreeSet<CityId>,
 }
 
 impl PendingSupply {
     pub fn effective_view(&self, s: &SupplyView) -> SupplyView {
         let delta = self.net.get(&s.resource).copied().unwrap_or(0);
-        if delta == 0 {
+        let added = self.added_supply.get(&s.resource).copied().unwrap_or(0);
+        if delta == 0 && added == 0 {
             s.clone()
         } else {
             let mut out = s.clone();
-            out.spare -= delta;
+            if added != 0 {
+                out.supplied.total += added;
+                out.supplied
+                    .parts
+                    .push(("Queued: Synthetic ammonia (Haber–Bosch)".into(), added));
+            }
+            out.spare += added - delta;
             out
         }
     }
@@ -1120,6 +1135,13 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
     }
     let rejected: BTreeSet<usize> = errors.iter().map(|e| e.index).collect();
     let faction = me_faction(view);
+    let industry = is_industry(view);
+    let niter_levied = view
+        .players
+        .iter()
+        .find(|p| p.id == view.me)
+        .and_then(|p| p.levy.as_ref())
+        .is_some_and(|l| l.resources.contains(&Resource::Niter));
 
     // 1. Replay valid SetProduction / SetProductionQueue for owned cities.
     for c in &view.cities {
@@ -1183,6 +1205,14 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                 ));
             }
         }
+        if industry {
+            if start_item.is_some_and(legatum_core::industry::item_machines_need) {
+                out.machines_delta -= 1;
+            }
+            if end_item.is_some_and(legatum_core::industry::item_machines_need) {
+                out.machines_delta += 1;
+            }
+        }
     }
 
     // 2. Unit & aircraft disbands freeing existing supply (first action per unit wins).
@@ -1219,6 +1249,9 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                         idle: None,
                     },
                 ));
+            }
+            if industry && legatum_core::industry::unit_machines_need(u.kind) {
+                out.machines_delta -= 1;
             }
             if u.siege && data::SIEGE_USES_IRON {
                 *out.net.entry(Resource::Iron).or_default() -= 1;
@@ -1265,6 +1298,9 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                         },
                     ));
                 }
+            }
+            if industry && legatum_core::industry::unit_machines_need(a.kind) {
+                out.machines_delta -= 1;
             }
         }
     }
@@ -1371,6 +1407,12 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     ));
                 }
                 if let Some(to_kind) = to {
+                    if industry
+                        && legatum_core::industry::unit_machines_need(to_kind)
+                        && !legatum_core::industry::unit_machines_need(u.kind)
+                    {
+                        out.machines_delta += 1;
+                    }
                     let old_needs = unit_needs_for_view(view, u.kind);
                     let new_needs = unit_needs_for_view(view, to_kind);
                     for old_need in old_needs {
@@ -1438,6 +1480,33 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     .cities
                     .iter()
                     .find(|c| c.id == *city && c.owner == view.me);
+                if industry && legatum_core::industry::item_machines_need(*item) {
+                    out.machines_delta += 1;
+                }
+                if industry
+                    && *item == PLANT_ITEM
+                    && let Some(city_v) = c
+                {
+                    out.bought_plant_cities.insert(city_v.id);
+                    let working_factory = view
+                        .industry
+                        .as_ref()
+                        .map(|iv| iv.factory_cities.contains(&city_v.id))
+                        .unwrap_or_else(|| {
+                            city_v
+                                .detail
+                                .as_ref()
+                                .is_some_and(|d| d.buildings.contains(&BuildingKind::Factory))
+                        });
+                    let already_built = city_v
+                        .detail
+                        .as_ref()
+                        .is_some_and(|d| d.buildings.contains(&BuildingKind::HaberBoschPlant));
+                    if working_factory && !already_built && !niter_levied {
+                        *out.added_supply.entry(Resource::Niter).or_default() +=
+                            legatum_core::industry::NITER_PER_PLANT;
+                    }
+                }
                 let option = c
                     .and_then(|city_v| city_v.detail.as_ref())
                     .and_then(|d| d.options.iter().find(|o| o.item == *item));
@@ -1544,6 +1613,34 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             _ => {}
         }
     }
+    if industry {
+        for c in &view.cities {
+            if c.owner != view.me {
+                continue;
+            }
+            let Some(d) = &c.detail else {
+                continue;
+            };
+            let working_factory = view
+                .industry
+                .as_ref()
+                .map(|iv| iv.factory_cities.contains(&c.id))
+                .unwrap_or_else(|| d.buildings.contains(&BuildingKind::Factory));
+            if !working_factory {
+                continue;
+            }
+            let has_built_plant = d.buildings.contains(&BuildingKind::HaberBoschPlant);
+            let start_diverted = has_built_plant || d.producing == Some(PLANT_ITEM);
+            let end_diverted = has_built_plant
+                || out.bought_plant_cities.contains(&c.id)
+                || out.effective_producing.get(&c.id).copied().flatten() == Some(PLANT_ITEM);
+            if !start_diverted && end_diverted {
+                out.steel_supply_delta -= legatum_core::industry::STEEL_PER_FACTORY;
+            } else if start_diverted && !end_diverted {
+                out.steel_supply_delta += legatum_core::industry::STEEL_PER_FACTORY;
+            }
+        }
+    }
     out
 }
 
@@ -1589,6 +1686,10 @@ pub fn supply_chip_with_orders(
         .as_ref()
         .and_then(|p| p.net.get(&s.resource).copied())
         .unwrap_or(0);
+    let added = pending
+        .as_ref()
+        .and_then(|p| p.added_supply.get(&s.resource).copied())
+        .unwrap_or(0);
     let queued = pending
         .as_ref()
         .and_then(|p| p.queued.get(&s.resource).copied())
@@ -1597,6 +1698,7 @@ pub fn supply_chip_with_orders(
         .as_ref()
         .and_then(|p| p.freed.get(&s.resource).copied())
         .unwrap_or(0);
+    let industry = is_industry(view);
     let blocked_build = view.cities.iter().any(|c| {
         c.owner == view.me
             && c.detail.as_ref().is_some_and(|d| {
@@ -1606,15 +1708,57 @@ pub fn supply_chip_with_orders(
                             blocker_blames_resource(b, o.supply_need, s.resource)
                         });
                     };
-                    if p.effective_producing.get(&c.id).copied().flatten() == Some(o.item) {
+                    let cur_item = p.effective_producing.get(&c.id).copied().flatten();
+                    if cur_item == Some(o.item) {
                         return false;
                     }
                     if let Some(b) = &o.resource_blocker
                         && (b.starts_with("This city's ")
                             || b.starts_with("Needs a working Factory")
-                            || b.contains("Machines"))
+                            || b.contains("Combustion reveals Oil"))
                     {
                         return blocker_blames_resource(b, o.supply_need, s.resource);
+                    }
+                    let is_machines =
+                        industry && legatum_core::industry::item_machines_need(o.item);
+                    if is_machines && s.resource == Resource::Oil {
+                        let start_machines = i32::from(
+                            d.producing
+                                .is_some_and(legatum_core::industry::item_machines_need),
+                        );
+                        let cur_machines = i32::from(
+                            cur_item.is_some_and(legatum_core::industry::item_machines_need),
+                        );
+                        let has_built_plant = d.buildings.contains(&BuildingKind::HaberBoschPlant);
+                        let start_steel_rel =
+                            i32::from(d.producing == Some(PLANT_ITEM) && !has_built_plant);
+                        let cur_steel_rel = i32::from(
+                            cur_item == Some(PLANT_ITEM)
+                                && !has_built_plant
+                                && !p.bought_plant_cities.contains(&c.id),
+                        );
+                        if p.machines_delta == 0
+                            && p.steel_supply_delta == 0
+                            && delta == 0
+                            && start_machines == cur_machines
+                            && start_steel_rel == cur_steel_rel
+                        {
+                            return o.resource_blocker.as_deref().is_some_and(|b| {
+                                blocker_blames_resource(b, o.supply_need, s.resource)
+                            });
+                        }
+                        if let Some(iv) = &view.industry {
+                            let avail_steel =
+                                (iv.steel_supply + p.steel_supply_delta + cur_steel_rel).max(0)
+                                    - (iv.machines_used + iv.machines_reserved + p.machines_delta)
+                                    + cur_machines;
+                            // Match core `industry::machines_shortage`: Steel is checked before Oil,
+                            // so Oil is blamed only when Steel is spare and Oil is the binding limit.
+                            if avail_steel <= 0 {
+                                return false;
+                            }
+                        }
+                        return effective.spare + cur_machines <= 0;
                     }
                     let needs = option_needs_for_view(view, Some(o), o.item);
                     if !needs.contains(&s.resource) {
@@ -1624,14 +1768,9 @@ pub fn supply_chip_with_orders(
                     }
                     let start_own =
                         i32::from(item_needs_for_view(view, d.producing).contains(&s.resource));
-                    let cur_own = i32::from(
-                        item_needs_for_view(
-                            view,
-                            p.effective_producing.get(&c.id).copied().flatten(),
-                        )
-                        .contains(&s.resource),
-                    );
-                    if delta == 0 && start_own == cur_own {
+                    let cur_own =
+                        i32::from(item_needs_for_view(view, cur_item).contains(&s.resource));
+                    if delta == 0 && added == 0 && start_own == cur_own {
                         return o.resource_blocker.as_deref().is_some_and(|b| {
                             blocker_blames_resource(b, o.supply_need, s.resource)
                         });
