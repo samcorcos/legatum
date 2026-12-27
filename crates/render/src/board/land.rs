@@ -596,7 +596,9 @@ impl Land {
                     true => self.crag(sight, x, y),
                     false => 0.,
                 };
-                z = SEA + (z - SEA) * smooth(-1.5, 7. - 3.6 * crag, inland);
+                // A river comes down to the sea over a longer way, or the drop at its mouth would shade its own water.
+                let eased = 8. * (1. - smooth(-0.4, 7.2, river));
+                z = SEA + (z - SEA) * smooth(-1.5, 7. - 3.6 * crag + eased, inland);
                 if crag > 0. {
                     // Boulders along the waterline, and a few that stand out in the surf.
                     let lump = swell(x / 4.8, y / 4.8, 91) + 0.4 * swell(x / 2.2, y / 2.2, 92);

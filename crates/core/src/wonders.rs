@@ -138,12 +138,9 @@ pub fn discover(state: &mut GameState, events: &mut Vec<Event>) {
             .iter()
             .find(|player| {
                 let sees = |from: Hex, radius: i32| {
-                    let hills = state
-                        .map
-                        .get(from)
-                        .is_some_and(|t| t.terrain == Terrain::Hills);
-                    from.distance(at) <= radius + i32::from(hills)
-                        && crate::los::visible(from, at, |h| state.map.get(h).map(|t| t.terrain))
+                    let bonus = crate::data::sight_bonus(state.map.get(from).map(|t| t.terrain));
+                    from.distance(at) <= radius + bonus
+                        && crate::los::sees(from, at, |h| state.map.get(h).map(|t| t.terrain))
                 };
                 state
                     .units_of(player.id)

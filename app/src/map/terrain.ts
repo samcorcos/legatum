@@ -112,6 +112,8 @@ const LAND_BATCH_MS = 200;
 /** Feature art strength under the Settle lens, and a little under the Yields overlay (the biome colour stays; the trees, peaks and region wash recede). */
 const ART_FADE = 0.38;
 const ART_FADE_OVERLAY = 0.72;
+/** How much of a country's wash its sea takes on the 3D table. */
+const SEA_WASH = 0.35;
 const G = COAST_GRID;
 /** Soft layer scales (canvas px per world px). */
 const SC_COLOR = 0.5;
@@ -2929,8 +2931,24 @@ export class TerrainCache {
       const col = mapBorderColor(owner);
       const area = new Path2D();
       for (const i of idx) hexPath(area, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 0.4 * K);
+      // On the 3D table the sea shows depth by how light the water is, so a full wash would make a country's shallows look deep.
+      let wash = area;
+      if (this.marksOnly) {
+        wash = new Path2D();
+        const sea = new Path2D();
+        let wet = false;
+        for (const i of idx) {
+          const water = isWater(this.tiles[i].terrain);
+          hexPath(water ? sea : wash, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 0.4 * K);
+          wet ||= water;
+        }
+        if (wet) {
+          g.fillStyle = rgba(col, spec.tint * SEA_WASH);
+          g.fill(sea);
+        }
+      }
       g.fillStyle = rgba(col, spec.tint);
-      g.fill(area);
+      g.fill(wash);
       const free = new Path2D();
       const shared = new Path2D();
       const all = new Path2D();

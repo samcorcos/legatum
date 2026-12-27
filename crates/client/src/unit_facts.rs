@@ -205,18 +205,18 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
         parts: Vec::new(),
     });
     if let Some(sight) = unit.sight.filter(|_| mine) {
-        let on_hills = view
-            .index(unit.pos)
-            .is_some_and(|i| view.tiles[i].terrain == Some(Terrain::Hills));
+        let ground = view.index(unit.pos).and_then(|i| view.tiles[i].terrain);
         tiles.push(StatTile {
             key: "sight",
             icon: "effect-insight",
             value: sight.to_string(),
             word: "sight".into(),
-            tip: if on_hills {
-                format!("Sees {sight} tiles, counting 1 for Hills.")
-            } else {
-                format!("Sees {sight} tiles. Hills add 1.")
+            tip: match ground {
+                Some(Terrain::Hills) => format!("Sees {sight} tiles, counting 1 for Hills."),
+                Some(Terrain::Mountains) => {
+                    format!("Sees {sight} tiles, counting 2 for the Mountain.")
+                }
+                _ => format!("Sees {sight} tiles. Hills add 1."),
             },
             bad: false,
             parts: Vec::new(),
@@ -566,6 +566,12 @@ mod tests {
         assert_eq!(
             tile(&unit_facts(&view, &u), "sight").tip,
             "Sees 3 tiles, counting 1 for Hills."
+        );
+        view.tiles[i].terrain = Some(Terrain::Mountains);
+        u.sight = Some(4);
+        assert_eq!(
+            tile(&unit_facts(&view, &u), "sight").tip,
+            "Sees 4 tiles, counting 2 for the Mountain."
         );
     }
 
