@@ -457,6 +457,29 @@ it('arrow panning leaves text entry alone, pans from plain buttons, and stops a 
   expect(key(map, 'ArrowDown').defaultPrevented).toBe(false);
 });
 
+it('a pan key pressed and released between two frames still moves the map one step, and a stepped one adds nothing', () => {
+  const release = (name: string) => act(() => { window.dispatchEvent(new KeyboardEvent('keyup', { key: name, bubbles: true })); });
+  const start = { ...camera() };
+  key(map, 'ArrowRight');
+  frame(performance.now());
+  const step = camera().x - start.x;
+  expect(step).toBeGreaterThan(0);
+  release('ArrowRight');
+  expect(camera().x).toBe(start.x + step);
+  // No frame at all while the key is down.
+  key(map, 'ArrowRight');
+  release('ArrowRight');
+  expect(camera().x).toBeCloseTo(start.x + 2 * step);
+  frame(performance.now());
+  expect(camera().x).toBeCloseTo(start.x + 2 * step);
+  // An overlay that opened meanwhile keeps the key from the map.
+  key(map, 'ArrowRight');
+  const menu = document.body.appendChild(document.createElement('div'));
+  menu.dataset.gameOverlay = '';
+  release('ArrowRight');
+  expect(camera().x).toBeCloseTo(start.x + 2 * step);
+});
+
 it('reacts to reduced motion by snapping camera travel, using final unit positions and a stationary ring', () => {
   const target = { q: 15, r: 12 };
   const view = useGame.getState().views![0];
@@ -1458,6 +1481,9 @@ it('pixel-mode trackpad two-finger wheel zoom updates camera synchronously witho
 
 
 
+/** Long enough for the 3D table to end its zoom. */
+const settle = () => frame(performance.now() + 1000);
+
 function zoomIn(deltaMode = 0) {
   // happy-dom's WheelEvent does not pass client coordinates to MouseEvent.
   const event = new WheelEvent('wheel', {deltaY:-2000, deltaMode, bubbles:true, cancelable:true});
@@ -1479,7 +1505,7 @@ it.each(['toggle','device loss','fallback'] as const)('keeps the last visible in
   frame(performance.now());
   expect(map.dataset.mapMode).toBe('3d');
   zoomIn();
-  frame(performance.now());
+  settle();
   expect(camera().zoom).toBe(4.8);
   expect(Number.isFinite(camera().x) && Number.isFinite(camera().y)).toBe(true);
   expect(map.hasAttribute('data-inspection')).toBe(true);
@@ -1512,7 +1538,7 @@ it('picks on the presented deep frame and cancels an inspection wheel ease on ex
   await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
   frame(performance.now());
   zoomIn();
-  frame(performance.now());
+  settle();
   expect(camera().zoom).toBe(4.8);
   mouse('pointerdown',unit.pos);
   mouse('pointerup',unit.pos);
@@ -1538,7 +1564,7 @@ it('keeps the saved turn intact and never retargets an unfinished press across a
   await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
   frame(performance.now());
   zoomIn();
-  frame(performance.now());
+  settle();
   const saved = Game.load(client!.save());
   try {
     expect(camera().zoom).toBe(4.8);

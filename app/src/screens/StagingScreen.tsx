@@ -1,6 +1,7 @@
 // A network player's view of the host's staging room: take an open seat, pick your name and
 // faction in that seat's own row, Ready up from the dock, and wait for the host to start.
 import { useEffect, useState } from 'react';
+import { warmOpeningFilm } from '../celebrate/openingFilm';
 import { useGame } from '../store';
 import { Icon } from '../ui/bits';
 import { JoinCodeField } from '../ui/JoinCodeField';
@@ -20,6 +21,7 @@ export type StagingUiPhase =
   | { kind: 'leaving'; seat: number; ready: boolean; allReady: boolean };
 
 export function StagingScreen() {
+  useEffect(warmOpeningFilm, []);
   const staging = useGame((s) => s.staging);
   const mySeat = useGame((s) => s.stagingSeat);
   const connected = useGame((s) => s.stagingConnected);

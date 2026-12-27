@@ -6,6 +6,7 @@
 
 mod bridges;
 pub mod cast;
+mod deposits;
 mod finish;
 mod gpu;
 mod ground;
@@ -23,7 +24,9 @@ pub mod peaks;
 mod plan;
 mod relief;
 pub mod scatter;
+mod spray;
 pub mod towns;
+mod wind;
 mod wonders;
 pub mod works;
 
@@ -39,6 +42,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use wgpu::{
     BindGroup, BindingResource, BufferUsages, Color, Device, LoadOp, Operations, Queue, StoreOp,
     TextureFormat, TextureUsages, TextureView,
+};
+
+/// The middle tone of the fog of war (`fog` in ground.wgsl), past the end of its floor.
+const FOG: Color = Color {
+    r: 0.85,
+    g: 0.81,
+    b: 0.73,
+    a: 0.,
 };
 
 /// Numbers in a row of [`Board::pose_units`].
@@ -57,8 +68,6 @@ struct Uniform {
     shadow_texel: f32,
     reach: [f32; 4],
     marks: [f32; 4],
-    lamp: [f32; 4],
-    planks: [f32; 4],
 }
 
 struct Light {
@@ -76,16 +85,13 @@ pub struct Board {
     ground: ground::Ground,
     models: Models,
     finish: finish::Finish,
+    spray: spray::Spray,
+    /// The waterfalls in view, for their spray.
+    falls: Vec<spray::Falls>,
     light: Light,
     view: Option<View>,
     /// Left, top, width and height of the page's marks.
     marks: [f32; 4],
-    /// Where the lamp over the table hangs, as the middle of the land it lights and how far that reaches, and where it is
-    /// going: over the known land.
-    lamp: [[f32; 4]; 2],
-    /// Where that middle was when the seat's land first came. The table's planks are laid out from there, or they would
-    /// tell how far off the map's edges lie.
-    planks: [f32; 2],
     cities: Vec<City>,
     improvements: Vec<Improvement>,
     /// What each hex is tilled for: 0 nothing, 1 a farm, 2 a watered farm, 3 grazing.
@@ -126,6 +132,7 @@ pub struct Board {
     /// Whether what stands on the land has changed since [`Self::settle`].
     unsettled: bool,
     hexes_changed: bool,
+    deposits_tried: bool,
     shown: [ground::Shown; 2],
     crowds: [Crowd; 2],
 }
@@ -219,25 +226,17 @@ impl Pose {
         })
     }
 
+    /// How far a fallen piece so high, on a base so wide, has gone down into the ground or the sea: slowly at first, so that it is
+    /// seen to lie there, and at last out of sight on a slope too. It keeps its size, or it would shrink like a toy.
+    fn sunk(&self, high: f32, base: f32) -> f32 {
+        self.fade * self.fade * (high + base / 2.)
+    }
+
     /// Which way it faces, the short way round from how it rests.
     fn turn(&self, rest: f32) -> f32 {
         use std::f32::consts::{PI, TAU};
         rest + ((self.heading - rest + PI).rem_euclid(TAU) - PI) * self.turned
     }
-}
-
-/// The lamp a frame later, on its way from the first place to the second: most of the way in two seconds, however far it is.
-/// On a stopped clock it goes at sixty frames a second.
-fn glide([from, to]: [[f32; 4]; 2], passed: f32) -> [f32; 4] {
-    let passed = if passed > 0. {
-        passed.min(0.1)
-    } else {
-        1. / 60.
-    };
-    let share = 1. - (-passed / 0.9).exp();
-    let next = std::array::from_fn(|i| from[i] + (to[i] - from[i]) * share);
-    let there = (0..4).all(|i| (to[i] - next[i]).abs() < 0.5);
-    if there { to } else { next }
 }
 
 impl Board {
@@ -279,6 +278,8 @@ impl Board {
             models: Models::new(d, &lit, &blind, &ground.layouts),
             ground,
             finish: finish::Finish::new(d, &lit, format),
+            spray: spray::Spray::new(d, &lit),
+            falls: vec![],
             light: Light {
                 lit: gpu::bind(d, &lit, &resources),
                 blind: gpu::bind(d, &blind, &[whole]),
@@ -290,8 +291,6 @@ impl Board {
             pages: Default::default(),
             view: None,
             marks: [0.; 4],
-            lamp: [[0.; 4]; 2],
-            planks: [0.; 2],
             cities: vec![],
             improvements: vec![],
             fields: vec![],
@@ -318,6 +317,7 @@ impl Board {
             bridges_changed: false,
             unsettled: false,
             hexes_changed: false,
+            deposits_tried: false,
             shown: Default::default(),
             crowds: Default::default(),
         }
@@ -337,11 +337,8 @@ impl Board {
     pub fn update(&mut self, d: &Device, json: &str) -> Result<(), String> {
         let sight = Sight::read(json)?;
         let size = sight.size;
-        self.lamp[1] = sight.middle();
         let (changed, another) = self.land.see(sight);
         if another {
-            self.lamp[0] = self.lamp[1];
-            self.planks = [self.lamp[0][0], self.lamp[0][1]];
             self.pages.clear();
             self.ground.resize(d, &self.land, size);
             (self.cities, self.improvements, self.sites) = Default::default();
@@ -407,7 +404,7 @@ impl Board {
     ) -> Result<(), &'static str> {
         let part = self.land.shores(size, place, texels)?;
         self.ground.write_shore(d, q, size, place, texels);
-        self.pages.change(part);
+        self.pages.change(seen_from(part));
         // A work stands clear of the water. None reaches out of its hex.
         let width = self.size()[0];
         let away = |tile: u32| {
@@ -513,9 +510,7 @@ impl Board {
             }
         }
         for part in self.land.settle(yards) {
-            // The paint looks at the ground a little way round it.
-            let [x0, y0, x1, y1] = part;
-            self.pages.change([x0 - 8., y0 - 8., x1 + 8., y1 + 8.]);
+            self.pages.change(seen_from(part));
         }
         let either = before.keys().chain(self.works.keys());
         let moved: Vec<u32> = either
@@ -672,12 +667,17 @@ impl Board {
             improvements
                 .iter()
                 .for_each(|i| fields[i.tile as usize] = field(i));
-            let repaint = (0..fields.len()).filter(|&i| fields[i] != self.fields[i]);
+            let repaint: Vec<_> = (0..fields.len())
+                .filter(|&i| fields[i] != self.fields[i])
+                .collect();
+            for tile in repaint {
+                // Plots and hedges run on from farm to farm, so a new field changes the farms beside it as well.
+                self.pages
+                    .change(land::around(tile as u32, self.size()[0], 90.));
+                self.replant(tile as u32, 1);
+            }
             let burnt = burnt(&improvements);
-            for tile in repaint
-                .map(|i| i as u32)
-                .chain(burnt.symmetric_difference(&self.burnt).copied())
-            {
+            for &tile in burnt.symmetric_difference(&self.burnt) {
                 self.pages.change(land::around(tile, self.size()[0], 40.));
             }
             self.burnt = burnt;
@@ -960,7 +960,7 @@ impl Board {
         self.view.as_ref()
     }
 
-    /// The height of the drawn ground. Land this seat does not know is the bare table, at 0.
+    /// The height of the drawn ground. Land this seat does not know lies under the fog of war, at 0.
     pub fn ground(&self, x: f32, y: f32) -> f32 {
         self.land.at(x, y)
     }
@@ -1017,11 +1017,6 @@ impl Board {
         self.pages.waiting()
     }
 
-    /// Whether the lamp is still on its way to land that has come to be known, so the next frame looks a little different.
-    pub fn gliding(&self) -> bool {
-        self.lamp[0] != self.lamp[1]
-    }
-
     /// Do a small part of what the next frame would have to do first, and say whether it is all done. A whole new map is too
     /// much for one frame, so the host asks until it is, before it shows the board.
     pub fn get_ready(&mut self, d: &Device, q: &Queue) -> bool {
@@ -1033,6 +1028,18 @@ impl Board {
     }
 
     fn lay(&mut self, d: &Device, q: &Queue, most: usize) {
+        if !self.deposits_tried
+            && self
+                .land
+                .sight
+                .as_ref()
+                .is_some_and(|s| s.resources.iter().any(|&(_, r)| r.mineral().is_some()))
+        {
+            self.deposits_tried = true;
+            if let Err(err) = deposits::install(d, q, &mut self.models) {
+                eprintln!("legatum-render: failed to install deposits pack: {err}");
+            }
+        }
         if std::mem::take(&mut self.unsettled) {
             self.settle();
         }
@@ -1069,6 +1076,7 @@ impl Board {
             let town = |c: &City| (c.tile as usize, [bits(c) | yard(c) << 8, large(c) << 8]);
             let towns: BTreeMap<usize, [u16; 2]> = self.cities.iter().map(town).collect();
             let built: BTreeSet<u32> = self.landmarks().into_iter().collect();
+            let worked: BTreeSet<u32> = self.improvements.iter().map(|w| w.tile).collect();
             let hex = |i: usize| match sight.tiles[i] {
                 Some((terrain, live, _)) => {
                     let ground = land::open_ground(sight, i as u32).map_or(255, |k| k as u16);
@@ -1089,8 +1097,13 @@ impl Board {
                     let [town, large] = towns.get(&i).copied().unwrap_or([0; 2]);
                     // `BURNT` in ground.wgsl.
                     let burnt = 4 * u16::from(self.burnt.contains(&(i as u32)));
-                    let seen = 1 + u16::from(live) + burnt + large;
+                    // `EDGE` there.
+                    let edge = 8 * u16::from(sight.open(i as u32).next().is_some());
                     let work = self.works.get(&(i as u32));
+                    // `BARE_SEA` there.
+                    let sea = matches!(terrain, Terrain::Coast | Terrain::Ocean);
+                    let bare = 16 * u16::from(sea && wonder == 0 && !worked.contains(&(i as u32)));
+                    let seen = 1 + u16::from(live) + burnt + edge + bare + large;
                     let yard = work.map_or(0, |w| works::worn(w.model, w.turn));
                     let roads = u16::from(self.roads[i] & 63);
                     let square = if town > 0 { plan::square_byte(i) } else { 0 };
@@ -1151,6 +1164,35 @@ impl Board {
             let work = self.works.get(&(i as u32)).zip(self.feet.as_ref());
             work.map_or(f32::MAX, |(w, feet)| feet.distance(w.model, w.turn, at))
         };
+        let known: Vec<usize> = tiles
+            .iter()
+            .map(|&t| t as usize)
+            .filter(|&i| sight.tiles[i].is_some())
+            .collect();
+        let river = |[x, y]: [f32; 2]| self.land.river_from(x, y);
+        let tile_outcrops: BTreeMap<usize, Vec<deposits::Outcrop>> = known
+            .iter()
+            .filter_map(|&i| {
+                let list = deposits::outcrops(
+                    sight,
+                    i as u32,
+                    towns.contains(&i),
+                    wonder(i),
+                    self.roads[i],
+                    |at| from_work(i, at),
+                    river,
+                );
+                (!list.is_empty()).then_some((i, list))
+            })
+            .collect();
+        let from_deposit = |i: usize, at: [f32; 2]| {
+            let [mx, my] = geom::center(i as i32 % sight.size[0], i as i32 / sight.size[0]);
+            tile_outcrops.get(&i).map_or(f32::MAX, |list| {
+                list.iter()
+                    .map(|o| (mx + at[0] - o.at[0]).hypot(my + at[1] - o.at[1]) - o.radius)
+                    .fold(f32::MAX, f32::min)
+            })
+        };
         let shown = self.shown();
         let land = scatter::Land {
             size: sight.size,
@@ -1163,7 +1205,7 @@ impl Board {
             road: &|i| self.roads[i],
             border: &|i| self.borders[i],
             works: &|i, at| {
-                let from = from_work(i, at);
+                let from = from_work(i, at).min(from_deposit(i, at));
                 // No tree stands in a field, inside a stockade or before a tomb or a ruin.
                 let site = self.sites.iter().any(|s| s.tile as usize == i);
                 let open = site || kinds.get(&i) == Some(&ImprovementKind::Farm);
@@ -1174,13 +1216,8 @@ impl Board {
                 }
             },
             mill: &|i| kinds.get(&i) == Some(&ImprovementKind::LumberMill),
-            river: &|[x, y]| self.land.river_from(x, y),
+            river: &river,
         };
-        let known: Vec<usize> = tiles
-            .iter()
-            .map(|&t| t as usize)
-            .filter(|&i| sight.tiles[i].is_some())
-            .collect();
         let foot = |at: [f32; 2]| self.land.at(at[0], at[1]);
         let mut out: BTreeMap<u32, Growth> =
             tiles.iter().map(|&t| (t, Growth::default())).collect();
@@ -1194,15 +1231,31 @@ impl Board {
             let (col, row) = (i as i32 % sight.size[0], i as i32 / sight.size[0]);
             let [mx, my] = geom::center(col, row);
             let own = out.entry(i as u32).or_default();
-            let tilled = matches!(self.fields[i], 1 | 2);
+            if let Some(list) = tile_outcrops.get(&i) {
+                own.deposits
+                    .extend(list.iter().copied().map(|o| (foot(o.at), o)));
+            }
+            let farm = |i: usize| matches!(self.fields[i], 1 | 2) && sight.tiles[i].is_some();
+            let tilled = farm(i);
             let burnt = self.burnt.contains(&(i as u32));
             if tilled {
-                let open = |b: &growth::Bush| from_work(i, [b.at[0] - mx, b.at[1] - my]) > 1.;
-                let mut bushes = growth::bushes(col, row);
+                // A hedge stops at a road, at the water and at a border's line.
+                let open = |at: [f32; 2]| {
+                    let own = [at[0] - mx, at[1] - my];
+                    from_work(i, own) > 1.
+                        && scatter::from_road(own, self.roads[i]) > scatter::ROAD + 1.5
+                        && scatter::from_border(own, self.borders[i]) > 1.
+                        && self.land.river_from(at[0], at[1]) > 2.5
+                };
+                let beside = |e: &usize| {
+                    noise::neighbor_index(i, *e, sight.size[0], sight.size[1]).is_some_and(farm)
+                };
+                let farms = (0..6).filter(beside).fold(0, |bits, e| bits | 1 << e);
+                let mut bushes = growth::bushes(col, row, farms, self.fields[i] == 2, open);
                 if burnt {
                     bushes.iter_mut().for_each(|b| b.shade *= 0.35);
                 }
-                let bushes = bushes.into_iter().filter(open);
+                let bushes = bushes.into_iter();
                 own.bushes.extend(bushes.map(|b| (foot(b.at), i as u32, b)));
             }
             let bare = tilled || burnt || wonder(i);
@@ -1223,7 +1276,6 @@ impl Board {
                     && road(at) > scatter::ROAD + 1.
             };
             let tufts = growth::tufts(sight, i as u32, clear).into_iter();
-            let river = |[x, y]: [f32; 2]| self.land.river_from(x, y);
             let reeds = growth::reeds(sight, i as u32, river).into_iter();
             let open = |t: &growth::Tuft| road([t.at[0] - mx, t.at[1] - my]) > scatter::ROAD + 1.;
             own.tufts
@@ -1254,10 +1306,10 @@ impl Board {
             geom::ROW_H * h as f32 - 10.,
         ];
         let (sees, sun) = (view.sees(), light::Sun::over(&view, bounds));
-        let passed = seconds - std::mem::replace(&mut self.drawn, seconds);
-        self.lamp[0] = glide(self.lamp, passed);
+        self.drawn = seconds;
         self.crowd(&view, density, &sees, &sun.sees());
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
+        self.spray.rise(d, q, &self.falls, seconds);
         self.hexes(d, q, &view, density, &sees, &sun.sees());
         let uniform = Uniform {
             view: view.matrix().to_cols_array(),
@@ -1274,8 +1326,6 @@ impl Board {
                 view.depth() * density,
             ],
             marks: self.marks,
-            lamp: self.lamp[0],
-            planks: [self.planks[0], self.planks[1], 0., 0.],
         };
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
         let mut encoder = d.create_command_encoder(&Default::default());
@@ -1293,12 +1343,7 @@ impl Board {
                 depth_slice: None,
                 resolve_target: Some(&targets.picture),
                 ops: Operations {
-                    load: LoadOp::Clear(Color {
-                        r: 0.05,
-                        g: 0.03,
-                        b: 0.02,
-                        a: 1.,
-                    }),
+                    load: LoadOp::Clear(FOG),
                     store: StoreOp::Discard,
                 },
             };
@@ -1333,6 +1378,9 @@ impl Board {
                 .draw(&mut pass, &self.crowds[usize::from(sun)], sun, groups);
             self.ground
                 .draw(&mut pass, &self.shown[usize::from(sun)], sun);
+            if !sun {
+                self.spray.draw(&mut pass);
+            }
             drop(pass);
             if sun {
                 self.light.casters.find(&mut encoder, &self.light.blind);
@@ -1378,7 +1426,7 @@ impl Board {
         self.pages.next(view, density, bounds, steep, bare)
     }
 
-    /// The hexes in sight, each as fine as its land and its size on the screen ask for, and the sides they show.
+    /// The hexes in sight, each as fine as its land and its size on the screen ask for, and their sides that face the unknown.
     fn hexes(
         &mut self,
         d: &Device,
@@ -1393,7 +1441,7 @@ impl Board {
         };
         let [w, h] = sight.size;
         let near = scale(view, density);
-        /// The hexes at each of three finenesses, and the cut sides of the board.
+        /// The hexes at each of three finenesses, then their sides that face the unknown.
         type Lists = ([Vec<[f32; 2]>; 3], Vec<[f32; 3]>);
         let mut lists: [Lists; 2] = Default::default();
         for i in 0..w * h {
@@ -1422,10 +1470,7 @@ impl Board {
                 Terrain::Ocean | Terrain::Coast => 2,
                 _ => finer(7., 2.),
             };
-            let next = |e| noise::neighbor_index(i as usize, e, w, h);
-            let open = |e: &usize| next(*e).is_none_or(|n| sight.tiles[n].is_none());
-            let sides: Vec<_> = (0..6)
-                .filter(open)
+            let sides: Vec<_> = (sight.open(i as u32))
                 .map(|e| [at[0], at[1], e as f32 * std::f32::consts::FRAC_PI_3])
                 .collect();
             for (list, _) in lists.iter_mut().zip(shown).filter(|(_, shown)| *shown) {
@@ -1433,11 +1478,11 @@ impl Board {
                 list.1.extend(&sides);
             }
         }
-        for (shown, (hexes, cuts)) in self.shown.iter_mut().zip(lists) {
+        for (shown, (hexes, open)) in self.shown.iter_mut().zip(lists) {
             for (rows, list) in shown.hexes.iter_mut().zip(hexes) {
                 rows.set(d, q, &list);
             }
-            shown.cuts.set(d, q, &cuts);
+            shown.open.set(d, q, &open);
         }
     }
 
@@ -1450,6 +1495,7 @@ impl Board {
         sunlit: &impl Fn([f32; 3], f32) -> bool,
     ) {
         self.ambient = 0;
+        self.falls.clear();
         self.crowds.iter_mut().for_each(Crowd::clear);
         let pieces: Vec<_> = (self.poses.iter())
             .map(|p| (self.piece(p), self.stand(p.at)))
@@ -1539,47 +1585,43 @@ impl Board {
                 (None, _) => idle.map_or(([0; 2], 0), |idle| idle.at(unit.id, self.drawn)),
             };
             let [r, g, b, _] = unit.color;
-            // A fallen piece sinks out of sight.
-            let scale = 1. - p.fade;
-            if let Some(model) = loaded.pack.models.get(piece) {
+            if let Some(model) = loaded.pack.models.get(piece).filter(|_| p.fade < 1.) {
+                let base = loaded.base.map_or(model.radius, |b| b.radius);
+                let down = p.sunk(model.high, base);
+                let at = [x, y, at[2] - down];
                 room.push(scatter::Stand {
                     at: [x, y],
-                    base: loaded.base.map_or(model.radius, |b| b.radius),
-                    high: model.high * scale,
+                    base,
+                    high: (model.high - down).max(0.),
                 });
                 let body = Stand {
-                    scale,
                     rows,
                     blend,
                     owner: [r, g, b, part],
                     ..Stand::new(at, p.turn(loaded.base.map_or(0., |b| b.rest)), true)
                 };
-                if scale > 0. {
-                    if idle.is_some() {
-                        let middle = [x, y, at[2] + model.high / 2.];
-                        if sees(middle, model.radius.hypot(model.high / 2.)) {
-                            self.ambient = 4;
-                        }
+                if idle.is_some() {
+                    let middle = [x, y, at[2] + model.high / 2.];
+                    if sees(middle, model.radius.hypot(model.high / 2.)) {
+                        self.ambient = 4;
                     }
-                    stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
                 }
+                stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
             }
             // A boat carries it out of sight.
-            let gear = unit.gear.filter(|_| piece != "ship" && scale > 0.);
+            let gear = unit.gear.filter(|_| piece != "ship" && p.fade < 1.);
             if let Some((pack, model)) = gear.and_then(|g| {
                 let (pack, loaded) = models.find(GEAR)?;
                 Some((pack, loaded.pack.models.get(g.model())?))
             }) {
                 let [x, y] = p.gear;
+                let down = p.sunk(model.high, model.radius);
                 room.push(scatter::Stand {
                     at: [x, y],
                     base: model.radius,
-                    high: model.high * scale,
+                    high: (model.high - down).max(0.),
                 });
-                let body = Stand {
-                    scale,
-                    ..Stand::new([x, y, land.at(x, y)], 0., true)
-                };
+                let body = Stand::new([x, y, land.at(x, y) - down], 0., true);
                 stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
             }
         }
@@ -1635,8 +1677,20 @@ impl Board {
                         Wonder::GreatBarrierReef => land::SEA,
                         _ => land::OPEN,
                     };
-                    let trees = Stand::new([x, y, foot], 0., live(tile));
-                    stand(pack, model, trees, [1.8 * model.high, 0.], 1.);
+                    let flows = wonders::flows(wonder);
+                    let body = Stand {
+                        rows: [if flows { wonders::WATER } else { 0 }, 0],
+                        ..Stand::new([x, y, foot], 0., live(tile))
+                    };
+                    stand(pack, model, body, [1.8 * model.high, 0.], 1.);
+                    let (middle, radius) = spray::bound([x, y, foot]);
+                    if flows && live(tile) && sees(middle, radius) {
+                        let pixels = near([x, y, foot]);
+                        self.falls.push((wonder, [x, y, foot], pixels));
+                        if self.drawn > 0. && spray::stirs(pixels) {
+                            self.ambient = 8;
+                        }
+                    }
                 }
             }
         }
@@ -1650,13 +1704,11 @@ impl Board {
             let known = land.sight.as_ref().and_then(|s| s.tile(*tile)).is_some();
             let z = if known { land.at(x, y) } else { land::OPEN };
             if let Some(model) = loaded.pack.models.get(&mark.model(known)) {
-                stand(
-                    pack,
-                    model,
-                    Stand::new([x, y, z], 0., live(*tile)),
-                    [1.8 * model.high, 0.],
-                    1.,
-                );
+                let mut here = Stand::new([x, y, z], 0., live(*tile));
+                if !known {
+                    here.rows[0] = landmarks::PLOT;
+                }
+                stand(pack, model, here, [1.8 * model.high, 0.], 1.);
             }
         }
         if let Some((pack, loaded)) = models.find("bridge") {
@@ -1703,6 +1755,16 @@ impl Board {
                 }
             }
         }
+        // What grows gives way to the wind where the seat sees it, and near enough to be seen moving.
+        let blows = self.drawn > 0.;
+        let mut grow = |pack, model: &pack::Model, mut plant: Stand, fine, share| {
+            if blows && plant.tint[3] > 0 {
+                plant.blend = wind::give(share, model.high * plant.scale, near(plant.at));
+            }
+            if stand(pack, model, plant, fine, 1.) && plant.blend[0] > 0 {
+                self.ambient = self.ambient.max(wind::RATE);
+            }
+        };
         // What grows on a hex that neither the eye nor the sun sees is left out, and the rest looks only at the pieces near it.
         let growth: Vec<_> = (self.growth.iter())
             .filter(|g| shows(g.feet.0, g.feet.1 + GROWN))
@@ -1734,7 +1796,7 @@ impl Board {
                         rows: [scatter::TREE, 0],
                         ..seen
                     };
-                    stand(pack, model, body, [20., 0.], 1.);
+                    grow(pack, model, body, [20., 0.], wind::TREE);
                 }
             }
             // A bush is the crown of an oak, its trunk under the ground.
@@ -1764,9 +1826,29 @@ impl Board {
                         scale,
                         owner: [128, 128, 128, (127. * far) as u8],
                         tint: [shade, shade, shade, seen.tint[3]],
+                        rows: [scatter::PROP, 0],
                         ..seen
                     };
-                    stand(pack, model, body, [f32::MAX, 0.], 1.);
+                    grow(pack, model, body, [f32::MAX, 0.], wind::HEDGE);
+                }
+            }
+        }
+        if let Some((pack, loaded)) = models.find(deposits::PACK_NAME) {
+            for ((z, outcrop), room) in growth
+                .iter()
+                .flat_map(|(g, r)| g.deposits.iter().map(move |o| (o, r)))
+            {
+                let Some(scale) = outcrop.clear_scale(room) else {
+                    continue;
+                };
+                if let Some(model) = loaded.pack.models.get(outcrop.model()) {
+                    let [x, y] = outcrop.at;
+                    let body = Stand {
+                        scale,
+                        rows: [scatter::PROP, 0],
+                        ..Stand::new([x, y, *z], outcrop.turn, live(outcrop.tile))
+                    };
+                    stand(pack, model, body, [0.; 2], 1.);
                 }
             }
         }
@@ -1796,12 +1878,19 @@ impl Board {
                     scale: tuft.scale * size,
                     owner: [128, 128, 128, ground],
                     tint: [r, g, b, seen.tint[3]],
+                    rows: [scatter::PROP, 0],
                     ..seen
                 };
-                stand(pack, model, body, [0.; 2], 1.);
+                grow(pack, model, body, [0.; 2], wind::GRASS);
             }
         }
     }
+}
+
+/// All the ground whose paint may change when the land in this part rises or sinks: paint looks this far round itself, from
+/// as far as a stroke strays (`raised` in ground.wgsl).
+fn seen_from([x0, y0, x1, y1]: land::Rect) -> land::Rect {
+    [x0 - 24., y0 - 24., x1 + 24., y1 + 24.]
 }
 
 /// The hexes whose row is not the same in both lists. Each list is in order of its hexes.
@@ -1827,12 +1916,13 @@ const COURT: f32 = 26.;
 /// The same for a wonder an empire built.
 const LANDMARK: f32 = 30.;
 
-/// What one hex grows, each with the height of its foot.
+/// What one hex grows (and any visible mineral outcrops on it), each with the height of its foot.
 #[derive(Clone, Default, Debug, PartialEq)]
 struct Growth {
     trees: Vec<(f32, Tree)>,
     bushes: Vec<(f32, u32, growth::Bush)>,
     tufts: Vec<(f32, growth::Tuft)>,
+    deposits: Vec<(f32, deposits::Outcrop)>,
     /// A ball round the feet of all of it: its middle, and how far off the farthest stands.
     feet: ([f32; 3], f32),
 }
@@ -1842,7 +1932,8 @@ impl Growth {
         let trees = self.trees.iter().map(|(z, t)| (t.at, *z));
         let bushes = self.bushes.iter().map(|(z, _, b)| (b.at, *z));
         let tufts = self.tufts.iter().map(|(z, t)| (t.at, *z));
-        let feet: Vec<_> = (trees.chain(bushes).chain(tufts))
+        let deposits = self.deposits.iter().map(|(z, o)| (o.at, *z));
+        let feet: Vec<_> = (trees.chain(bushes).chain(tufts).chain(deposits))
             .map(|([x, y], z)| glam::Vec3::new(x, y, z))
             .collect();
         if let Some(low) = feet.iter().copied().reduce(glam::Vec3::min) {
@@ -1911,20 +2002,40 @@ fn age(city: &City) -> usize {
 mod tests {
     use super::*;
 
+    /// Every mark that stands in the place of a town's fires tells the shader one thing only.
     #[test]
-    fn the_lamp_glides_to_new_land_and_comes_to_rest() {
-        let to = [500., -120., 300., 90.];
-        // A sharp screen, a slow one, and a stopped clock.
-        for (passed, frames) in [(1. / 60., 480), (0.05, 160), (0., 480)] {
-            let mut at = [0.; 4];
-            for n in 0..frames {
-                let next = glide([at, to], passed);
-                let step = (next[0] - at[0]) / to[0];
-                assert!((0. ..0.06).contains(&step), "frame {n} jumps by {step}");
-                at = next;
-            }
-            assert_eq!(at, to);
+    fn no_two_marks_share_a_number() {
+        let shader = include_str!("board/models.wgsl");
+        let marks = [
+            ("GIFTS", works::fires("ruin", false)),
+            ("TREE", scatter::TREE),
+            ("PILLAGED", works::PILLAGED),
+            ("PLOT", landmarks::PLOT),
+            ("PROP", scatter::PROP),
+            ("WATER", wonders::WATER),
+        ];
+        let numbers: std::collections::BTreeSet<_> = marks.iter().map(|m| m.1).collect();
+        assert_eq!(numbers.len(), marks.len());
+        for (name, number) in marks {
+            assert!(
+                shader.contains(&format!("const {name} = {number}u;")),
+                "{name}"
+            );
+            // A town that burns has 1 to 4 here.
+            assert!(!(1..=4).contains(&(number & 7)), "{name}");
         }
+    }
+
+    #[test]
+    fn a_fallen_piece_lies_a_moment_and_then_goes_under() {
+        let down = |fade| {
+            let row = [1., 0., 0., 0., 0., 0., 4., 1., 1., 0., fade, 0., 0.];
+            Pose::read(&row).unwrap().sunk(38., 14.)
+        };
+        assert_eq!(down(0.), 0.);
+        // A man's body reaches the ground at two fifths of the fade, and is a good 10 high there.
+        assert!(down(0.4) < 8.);
+        assert!(down(1.) > 38.);
     }
 
     #[test]
@@ -2128,7 +2239,7 @@ mod tests {
         let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
         let count = (SIZE[0] * SIZE[1]) as u32;
         let toss = |step: u32, salt: i64, of: u32| {
-            ((noise::rnd(i64::from(step), salt, 31) * f64::from(of)) as u32).min(of - 1)
+            ((crate::noise::rnd(i64::from(step), salt, 31) * f64::from(of)) as u32).min(of - 1)
         };
         let shore = [
             ((SIZE[0] as f32 + 0.5) * geom::HEX_W / 2.).ceil() as u32,
@@ -2199,8 +2310,8 @@ mod tests {
                 }
                 2 if cities.remove(&tile).is_none() => cities.extend([(tile, (0, 1, "Sparta", 0))]),
                 3 if works.remove(&tile).is_none() => {
-                    let kind =
-                        ["Farm", "Mine", "LumberMill", "Pasture"][toss(step, 14, 4) as usize];
+                    let kind = ["Farm", "Farm", "Farm", "Mine", "LumberMill", "Pasture"]
+                        [toss(step, 14, 6) as usize];
                     works.insert(tile, kind);
                 }
                 4 if step % 2 == 0 => borders[i] = toss(step, 15, 64) as u8,
@@ -2249,7 +2360,7 @@ mod tests {
                     .unwrap();
                 let rows: Vec<_> = (works.iter().filter(|(t, _)| on(t)))
                     .map(
-                        |(t, kind)| serde_json::json!({"tile": t, "kind": kind, "upgraded": false, "pillaged": *t % 3 == 0}),
+                        |(t, kind)| serde_json::json!({"tile": t, "kind": kind, "upgraded": *t % 2 == 0, "pillaged": *t % 3 == 0}),
                     )
                     .collect();
                 board

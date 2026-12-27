@@ -11,6 +11,12 @@ const PILLAGED = 7u;
 const TREE = 6u;
 // `works::GIFTS`: an Ancient Ruin, whose gold and lit door catch the eye until it is claimed.
 const GIFTS = 5u;
+// `wonders::WATER`: a natural wonder, whose falls and rapids move.
+const WATER = 13u;
+// `landmarks::PLOT`: a wonder on its plain plot, on land the seat does not know.
+const PLOT = 8u;
+// `scatter::PROP`: something small that belongs to the ground, and goes into the fog of war as a tree does.
+const PROP = 16u;
 
 struct Corner {
     @location(0) p: vec3f,
@@ -34,6 +40,7 @@ struct Stand {
     @location(9) owner: vec4f,
     // Multiplies its paint, half for no change. Then 1 in sight, 0 for what is only remembered.
     @location(10) tint: vec4f,
+    // What doesn't bend has the wind here (`wind::give`).
     @location(11) blend: vec4u,
 }
 struct Solid {
@@ -94,21 +101,33 @@ fn bent(h: Hold, s: Stand) -> mat3x4f {
     return m;
 }
 fn placed(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+turned(p*s.at.w,s.turn); }
-fn solid(p: vec3f, n: vec3f, c: Corner, s: Stand) -> Solid {
-    let w = placed(p,s);
+fn solid(w: vec3f, n: vec3f, c: Corner, s: Stand) -> Solid {
     return Solid(board.view*vec4(w,1.),w,vec4(turned(n,s.turn),c.n.w),c.uv,c.extra,s.owner.rgb,s.tint,s.at.xyz,0u);
 }
+// How deep in the fog of war a place on a tree or a prop is. Seen from the side, what stands up out of it is clear.
+fn fog_on_growth(p: vec3f, foot: vec3f) -> f32 {
+    let steep = smoothstep(.4,.75,normalize(board.eye-p).z);
+    return fog_on(p.xy,near(p.xy))*mix(1.-smoothstep(1.,7.,p.z-foot.z),1.,steep);
+}
 @vertex fn still(c: Corner, s: Stand) -> Solid {
-    var v = solid(c.p,c.n.xyz,c,s);
+    var v = solid(blown(placed(c.p,s),s.at.xyz,s.blend),c.n.xyz,c,s);
+    v.tint = vec4(v.tint.rgb*ruffled(s.at.xy,s.blend),v.tint.w);
     v.extra.z = max(v.extra.z,s.owner.w);
     v.fires = s.rows.x|(s.rows.y<<16u);
+    if v.fires == TREE || v.fires == PROP {
+        // What is lost in the fog goes back from the eye, so that it cuts no hole in a wonder that stands there.
+        let gone = 30.*smoothstep(.8,1.,fog_on_growth(v.p,v.foot));
+        v.clip = board.view*vec4(v.p+normalize(v.p-board.eye)*gone,1.);
+    }
     return v;
 }
 @vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {
     let m = bent(h,s);
-    return solid(vec4(c.p,1.)*m,vec4(c.n.xyz,0.)*m,c,s);
+    return solid(placed(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
 }
-@vertex fn still_sun(c: Corner, s: Stand) -> @builtin(position) vec4f { return board.sun_view*vec4(placed(c.p,s),1.); }
+@vertex fn still_sun(c: Corner, s: Stand) -> @builtin(position) vec4f {
+    return board.sun_view*vec4(blown(placed(c.p,s),s.at.xyz,s.blend),1.);
+}
 @vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
     return board.sun_view*vec4(placed(vec4(c.p,1.)*bent(h,s),s),1.);
 }
@@ -169,6 +188,23 @@ fn gilt(shine: f32, at: vec3f, foot: vec3f, paint: vec3f) -> vec3f {
     let lamp = smoothstep(.95,.99,shine);
     return smoothstep(.85,.9,shine)*(paint*(.35+.5*lamp)+vec3(1.,.86,.45)*.8*gleam*(1.-lamp));
 }
+// How white a wonder's water is, `at` across and along its way in units, `run` further down it than when the clock stood.
+fn rushing(at: vec2f, run: f32, fine: vec2f, pixel: f32) -> f32 {
+    // Threads thinner than a pixel show as their middle tone.
+    let clear = 1.-smoothstep(vec2(.5),vec2(1.3),pixel*fine);
+    let broad = mix(.5,speck(vec2(at.x*fine.x,(at.y-run)*fine.x*.11)),clear.x);
+    return mix(broad,speck(vec2(at.x*fine.y+7.,(at.y-1.6*run)*fine.y*.1)),.45*clear.y);
+}
+// The paint of a wonder's water, whose place on the sheet is its place on its own way (`STRIP` in wonder_kit.py): white
+// threads down a fall, and foam that breaks over blue in the rapids.
+fn water_paint(uv: vec2f, falls: bool, live: bool, pixel: f32) -> vec3f {
+    let at = uv*128.;
+    let run = select(0.,board.seconds,live);
+    let threads = rushing(at,7.*run,vec2(1.1,2.9),pixel);
+    let foam = rushing(at*vec2(1.,3.4),6.*run,vec2(.7,1.7),pixel);
+    let fall = mix(vec3(.27,.40,.45),vec3(.93,.96,.95),smoothstep(.28,.62,threads));
+    return select(mix(vec3(.105,.215,.245),vec3(.84,.90,.88),smoothstep(.42,.66,foam)),fall,falls);
+}
 @fragment fn solid_color(v: Solid) -> @location(0) vec4f {
     var n = normalize(v.n.xyz);
     let own = textureSample(paint,repeated,v.uv);
@@ -176,9 +212,12 @@ fn gilt(shine: f32, at: vec3f, foot: vec3f, paint: vec3f) -> vec3f {
     var c = own.rgb;
     c = mix(c,c*pow(v.owner,vec3(2.2)),v.extra.x)*v.tint.rgb*1.9921875;
     var fire = vec3(0.);
-    if v.fires == GIFTS {
+    if v.fires == WATER {
+        let wet = water_paint(v.uv,v.extra.x > .75,v.tint.w > .5,1./(v.clip.w*board.reach.w));
+        c = select(own.rgb,wet,v.extra.x > .25);
+    } else if v.fires == GIFTS {
         if v.tint.w > .5 { fire = gilt(v.extra.y,v.p-v.foot,v.foot,c); }
-    } else if v.fires != 0u && v.fires != TREE {
+    } else if v.fires != 0u && v.fires != TREE && v.fires != PLOT && v.fires != PROP {
         let black = charred(v.fires,v.p-v.foot);
         // Soot is grey, whatever it lies on.
         let soot = mix(vec3(dot(c,vec3(.3,.6,.1))),c,select(1.,.45,(v.fires&7u) == PILLAGED));
@@ -196,5 +235,12 @@ fn gilt(shine: f32, at: vec3f, foot: vec3f, paint: vec3f) -> vec3f {
     let shade = lit(c,n,v.p,v.clip.xy,mix(.86,.32,v.extra.y),mix(.03,.05,v.extra.y),max(v.n.w,0.));
     // A wood hides the marks on its ground, so its crowns take them, each where the eye would find it below.
     let mark = marks_at(mix(v.p.xy,board.eye.xy,(v.p.z-v.foot.z)/(v.p.z-board.eye.z)))*f32(v.fires == TREE);
-    return vec4(mark.rgb+(shade+fire*(1.-shade))*(1.-mark.a),1.);
+    // The fog's edge takes trees and props too, or a wood seen from above would end in the outline of its hexes. Seen from the side
+    // their crowns stand out of it: pale ones would show against the wood behind them.
+    var veil = 0.;
+    if v.fires == TREE || v.fires == PROP { veil = fog_on_growth(v.p,v.foot); }
+    if v.fires == PLOT { veil = fog_on_plot(v.p-v.foot,v.p.xy); }
+    let color = mark.rgb+(shade+fire*(1.-shade))*(1.-mark.a);
+    if veil == 0. { return vec4(color,1.); }
+    return vec4(mix(color,fog(v.p),veil),1.-veil);
 }
