@@ -36,8 +36,11 @@ const HEM_ROOM = 7;
 /** In steps of half a pixel: each size is a picture of its own, and a zoom that painted a new one every frame left thousands for the browser to clear away in one long stop. */
 export const badgeRadius = (hexPx: number) => Math.round(Math.max(8, Math.min(13, hexPx * 0.26)) * 2) / 2;
 
+/** From a head to the top of the longest cloth over it. */
+const badgeRise = (r: number) => r + HEM_ROOM - standardBox(r, 6).top;
+
 /** How far over its tile a piece reaches with its badge, on the screen. */
-export const pieceRise = (cam: Camera) => 46 * cam.zoom * Math.cos(cam.table!.lean * Math.PI / 180) + 2 * badgeRadius(HEX_SIZE * cam.zoom) + HEM_ROOM;
+export const pieceRise = (cam: Camera) => 46 * cam.zoom * Math.cos(cam.table!.lean * Math.PI / 180) + badgeRise(badgeRadius(HEX_SIZE * cam.zoom));
 
 /** Where a piece posed at a world point shows, and where its badge goes: clear of its head, and of the whole piece from straight above. */
 export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, high: number): { foot: Point; front: Point; badge: Point } {
@@ -49,21 +52,20 @@ export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, high:
 }
 
 /**
- * The badge: a small standard in its owner's color. Close up it bears the people's emblem, for the piece itself shows what it is; zoomed
- * out (`far`), where the piece is too small to tell, it bears the kind of unit. A people the viewer has not met has no emblem either.
+ * The badge: a small standard in its owner's color with the unit's own icon, never one shared by its class, so that an upgrade shows.
  */
-export function drawPieceBadge(ctx: CanvasRenderingContext2D, u: UnitView, at: Point, r: number, dpr: number, faction: Faction | undefined, far: boolean, marks: Pick<UnitStandard, 'doomed' | 'order' | 'held'> = {}): void {
+export function drawPieceBadge(ctx: CanvasRenderingContext2D, u: UnitView, at: Point, r: number, dpr: number, faction: Faction | undefined, marks: Pick<UnitStandard, 'doomed' | 'order' | 'held'> = {}): void {
   const barbarian = u.owner === 255;
   drawUnitStandard(ctx, {
-    symbol: far || !faction || barbarian ? unitIconName(u.kind as UnitKind, faction) : `faction-${faction.toLowerCase()}`,
+    symbol: unitIconName(u.kind as UnitKind, faction),
     color: barbarian ? ATLAS.barb.ink : mapPlayerColor(u.owner), barbarian, military: u.military, rank: pieceRank(u, faction), hp: u.hp, ...marks,
   }, at, r, dpr);
 }
 export const pieceRank = (u: UnitView, faction: Faction | undefined) => u.military ? rankLevel(u.level ?? 0, faction) : null;
-/** Everything the badge covers, for clicks and for what must keep clear of it. */
-export function badgeRect(at: Point, r: number, u: UnitView, faction: Faction | undefined): Rect {
-  const { half, top, bottom, side } = standardBox(r, pieceRank(u, faction)), wide = half + side / 2;
-  return { x: at.x - wide, y: at.y + top - 1, w: 2 * wide, h: bottom - top + 2 };
+/** Everything the badge covers, with the small cloths it has: for clicks and for what must keep clear of it. */
+export function badgeRect(at: Point, r: number, u: UnitView, faction: Faction | undefined, order: boolean): Rect {
+  const { half, top, bottom, side } = standardBox(r, pieceRank(u, faction)), left = half + (u.occupation_lock != null ? side : 2), right = half + (order ? side : 2);
+  return { x: at.x - left, y: at.y + top - 1, w: left + right, h: bottom - top + 2 };
 }
 
 /** Takes the flat pictures (built wonders, remembered towns) off every solid piece, which stands on the board under them. */
@@ -101,7 +103,8 @@ export function restingBadges(view: PlayerView, cam: Camera, w: number, h: numbe
     if (towns.has(key)) at.y += HEX_SIZE * CITY_UNIT_DROP;
     const spot = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner)));
     if (spot.foot.x < -100 || spot.foot.x > w + 100 || spot.foot.y < -100 || spot.foot.y > h + 200) return;
-    const badge = badgeRect(spot.badge, r, u, factions.get(u.owner)), half = PIECE_BASE * cam.zoom;
+    // Your own units always keep the room for an order, so that no plate moves when you give one.
+    const badge = badgeRect(spot.badge, r, u, factions.get(u.owner), u.owner === view.me), half = PIECE_BASE * cam.zoom;
     out.push({ pos: u.pos, held: u.id === held, badge, rect: { x: Math.min(badge.x, spot.foot.x - half), y: badge.y, w: Math.max(badge.w, 2 * half), h: spot.front.y - badge.y } });
   });
   return out;

@@ -104,7 +104,7 @@ export function drawUnitStandard(ctx: CanvasRenderingContext2D, s: UnitStandard,
     if (ic) g.drawImage(ic, -px / dpr / 2, snap(y - px / dpr / 2), px / dpr, px / dpr);
   };
   const small = (icon: string, x: number, alarm: boolean) => {
-    const tag = hung(`tag|${icon}|${alarm}`, box.side, Math.round(r * 1.05), -2.5, dpr, () => alarm ? T.red : T.vellum, (g) => {
+    const tag = hung(`${r}|tag|${icon}|${alarm}`, box.side, Math.round(r * 1.05), -2.5, dpr, () => alarm ? T.red : T.vellum, (g) => {
       symbol(g, icon, alarm ? T.light : T.ink, box.side, r * 0.88, r * 0.6);
     });
     ctx.drawImage(tag.c, snap(x - tag.ax), under - tag.ay, tag.w, tag.h);
@@ -113,7 +113,7 @@ export function drawUnitStandard(ctx: CanvasRenderingContext2D, s: UnitStandard,
   if (s.order) small(s.order.icon, at.x + box.half + box.side / 2 - 0.5, s.order.alarm);
   if (s.held) small('mark-lock', at.x - box.half - box.side / 2 + 0.5, false);
   const ink = symbolInk(s.color), cut = s.military ? r * 0.26 : 0;
-  const main = hung(`${s.symbol}|${s.color}|${s.military}|${!!s.barbarian}|${s.rank ?? 0}`, w, h, cut, dpr, (g) => {
+  const main = hung(`${r}|${s.symbol}|${s.color}|${s.military}|${!!s.barbarian}|${s.rank ?? 0}`, w, h, cut, dpr, (g) => {
     // Two soft folds.
     const fold = g.createLinearGradient(-w / 2, 0, w / 2, 0);
     for (const [stop, dark] of [[0, 0.2], [0.3, 0], [0.62, 0.05], [1, 0.24]] as const) fold.addColorStop(stop, mix(s.color, T.ink, dark));

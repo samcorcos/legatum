@@ -770,7 +770,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ...(table ? {
       unitGlint: (id: number) => {
         const u = view.units.find((x) => x.id === id);
-        return u ? { at: tableSpot(u).spot.badge, r: badgeRadius(hexPx) * 1.15 } : null;
+        if (!u) return null;
+        const { faction, spot: { badge } } = tableSpot(u), r = badgeRadius(hexPx), rank = pieceRank(u, faction), { top, bottom } = standardBox(r, rank);
+        return { at: { x: badge.x, y: badge.y + (top + bottom) / 2 }, r: (bottom - top) / 2, trace: (g: CanvasRenderingContext2D) => traceStandard(g, badge, r, rank, 0) };
       },
     } : {}),
     tokenHalf: far ? PIP_HALF : tokenHalf(hexPx),
@@ -1175,7 +1177,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const liftedHits: { hex: Hex; rect: Rect }[] = [];
   const drawnUnits: DrawnUnitBox[] = [];
   // Where each token stands (a lunge aside), for the damage figures that go with it.
-  const unitStands = new Map<number, { x: number; y: number }>();
+  const unitStands = new Map<number, { x: number; y: number; top?: number }>();
   // A held garrison stands in its city, under the banner: its padlock is drawn after the banners so it is never hidden.
   const lockMarks: { x: number; y: number; w: number }[] = [];
   // Veteran name ribbons are drawn after every token, so a neighbour's figure never cuts one in half.
@@ -1221,17 +1223,17 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const mine = u.owner === view.me, target = !!strengthCue?.targets.has(u.id);
       const focused = chosen(u) || inp.hover != null && hexEq(u.pos, inp.hover);
       const { foot, front, badge } = spot;
-      if (inp.cues?.length) unitStands.set(u.id, badge);
+      if (inp.cues?.length) unitStands.set(u.id, { ...badge, top: standardBox(r, pieceRank(u, faction)).top });
       const tile = tileIndex(u.pos, W, H);
       unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, front.y - S2(u.pos).y + 4));
       const paint = () => {
-        const doomed = mine && !!inp.doomedUnits?.has(u.id), mark = inp.pendingMarks.get(u.id), top = badge.y - r * 0.5;
+        const doomed = mine && !!inp.doomedUnits?.has(u.id), mark = inp.pendingMarks.get(u.id), top = badge.y - r * 0.5, box = standardBox(r, pieceRank(u, faction));
         // The era, under the base of the one unit the player looks at, clear of its rim.
         if (focused && u.military && !far) drawEraPlaque(ctx, unitEra(u.kind as UnitKind), foot.x, front.y + plaqueHeight(tw) / 2 + 4, tw, FONTS[look].display);
         if (chosen(u)) {
           // The mark on the ground lies still. What breathes is the badge, which nothing stands in front of.
           drawBadgePulse(ctx, badge, r, pieceRank(u, faction), pulse);
-          ring ??= { x: badge.x, y: badge.y, r: r + 8 };
+          ring ??= { x: badge.x, y: badge.y, r: Math.hypot(box.half, box.top) + 8 };
         }
         // An order it has is quiet. Red is only for one that will fail, a unit that will be lost, and one short of supply.
         const order = target ? null
@@ -1240,15 +1242,15 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           : mine && u.standing_order ? { icon: u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep', alarm: false }
           : mine && u.goto ? { icon: 'mark-move', alarm: false }
           : (mine || focused) && u.fortify > 0 ? { icon: 'fortify', alarm: false } : null;
-        drawPieceBadge(ctx, u, badge, r, dpr, faction, far, { doomed, order, held: u.occupation_lock != null });
-        unitHits.push({ id: u.id, hex: u.pos, rect: badgeRect(badge, r, u, faction) });
-        if (mine && isColoniaFounder(view, u.id)) drawColoniaSeal(ctx, badge.x, badge.y + standardBox(r, pieceRank(u, faction)).top - 6, tw, dpr);
+        drawPieceBadge(ctx, u, badge, r, dpr, faction, { doomed, order, held: u.occupation_lock != null });
+        unitHits.push({ id: u.id, hex: u.pos, rect: badgeRect(badge, r, u, faction, !!order) });
+        if (mine && isColoniaFounder(view, u.id)) drawColoniaSeal(ctx, badge.x, badge.y + box.top - 6, tw, dpr);
         if (target) {
           tableStrengthMarks.push({
             theirs: matchupStrength(u, faction, strengthCue!.sel, false),
             yours: matchupStrength(strengthCue!.sel, strengthCue!.selFaction, u, true),
             // Beside the cloth, never over its symbol.
-            x: badge.x + standardBox(r, null).half + (far ? 9 : 18),
+            x: badge.x + box.half + (far ? 9 : 18),
             y: top,
             scale: far ? 0.8 : 1,
             markOnly: far,
@@ -1371,7 +1373,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const faction = factionOf.get(g.unit.owner), { badge } = pieceSpot(cam, w, h, inp.modeledUnits?.get(g.unit.id) ?? g, pieceHeight(view, g.unit, faction));
       ctx.save();
       ctx.globalAlpha = g.alpha;
-      drawPieceBadge(ctx, g.unit, badge, badgeRadius(hexPx), dpr, faction, far);
+      drawPieceBadge(ctx, g.unit, badge, badgeRadius(hexPx), dpr, faction);
       ctx.restore();
       continue;
     }

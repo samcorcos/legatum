@@ -88,15 +88,15 @@ const meetsBanner = (banners: readonly Box[], x: number, y: number, half: number
   banners.some((b) => x + half > b.x && x - half < b.x + b.w && y + size / 2 > b.y && y - size / 2 - CUE_DRIFT < b.y + b.h);
 /**
  * Where a cue's middle is drawn (screen px, before its drift): over the unit that lost the health (`unit`: where its
- * token stands), or by a city's whole banner block (`own`: the banner on the cue's tile), or over the tile where a unit
+ * token stands, and `top`: how far over that its marks reach), or by a city's whole banner block (`own`: the banner on the cue's tile), or over the tile where a unit
  * fell (`tile`: its centre, raised behind a banner as a token is). A figure over a unit or a tile that would meet a city's banner (`banners`) goes below
  * instead, under the token there (`reach`: how far down one goes; the victor may hold the fallen's tile by now).
  * Zoomed out (`far`) a city's figure goes below its seal: above it is the row of its attackers' own figures.
  */
-export function cueSpot(text: string, size: number, hexPx: number, tile: { x: number; y: number }, unit: { x: number; y: number } | undefined, reach: number, own: Box | undefined, banners: readonly Box[], far: boolean): CueSpot {
+export function cueSpot(text: string, size: number, hexPx: number, tile: { x: number; y: number }, unit: { x: number; y: number; top?: number } | undefined, reach: number, own: Box | undefined, banners: readonly Box[], far: boolean): CueSpot {
   if (!unit && own) return { x: tile.x, y: far ? own.y + own.h + size / 2 + CUE_DRIFT : own.y - size / 2 - 5, down: far, under: null };
   const at = unit ?? tile;
-  const y = at.y - hexPx * CUE_LIFT, under = at.y + reach + size / 2 + CUE_DRIFT;
+  const y = Math.min(at.y - hexPx * CUE_LIFT, unit?.top != null ? unit.y + unit.top - size / 2 - 4 : Infinity), under = at.y + reach + size / 2 + CUE_DRIFT;
   const down = meetsBanner(banners, at.x, y, text.length * size * 0.3, size);
   return { x: at.x, y: down ? under : y, down, under };
 }

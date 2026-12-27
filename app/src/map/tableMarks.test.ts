@@ -4,7 +4,7 @@ import { hexToPixel, tileIndex } from '../hex';
 import type { Hex, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier } from './cityArt';
 import { HEX_SIZE } from './grid';
-import { badgeRadius, drawPieceBadge, pieceHeight, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, TOWN_SCALE, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { badgeRadius, badgeRect, drawPieceBadge, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, TOWN_SCALE, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
 import { drawUnitStandard, standardBox, symbolInk } from './unitStandard';
 import { tableStandIn } from './tableStandIn';
 import { drawWonderBadges, wonderBoxes } from './wonderArt';
@@ -66,7 +66,7 @@ describe('a unit\'s badge', () => {
   it('needs only a few pictures for a zoom through its whole range', () => {
     const v = view([{ pos: { q: 1, r: 1 } }]);
     vi.mocked(drawUnitStandard).mockClear();
-    for (let z = 0.3; z < 5; z += 0.002) drawPieceBadge(none, v.units[0]!, { x: 0, y: 0 }, badgeRadius(HEX_SIZE * z), 2, 'Rome', false);
+    for (let z = 0.3; z < 5; z += 0.002) drawPieceBadge(none, v.units[0]!, { x: 0, y: 0 }, badgeRadius(HEX_SIZE * z), 2, 'Rome');
     expect(new Set(drawn().map(([, , , r]) => r)).size).toBeLessThanOrEqual(11);
   });
 
@@ -90,15 +90,25 @@ describe('a unit\'s badge', () => {
     }
   });
 
-  it('bears the people\'s emblem close up, and the kind of unit where the piece is too small to tell', () => {
-    const u = view([{ pos: { q: 1, r: 1 } }]).units[0]!, at = { x: 50, y: 50 };
+  it('changes its symbol when the unit is upgraded within its class', () => {
+    const u = view([{ pos: { q: 1, r: 1 } }]).units[0]!;
     vi.mocked(drawUnitStandard).mockClear();
-    drawPieceBadge(none, u, at, 10, 1, 'Rome', false);
-    drawPieceBadge(none, u, at, 10, 1, 'Rome', true);
-    drawPieceBadge(none, u, at, 10, 1, undefined, false);
-    drawPieceBadge(none, { ...u, owner: 255 }, at, 10, 1, undefined, false);
-    expect(drawn().map(([, s]) => s.symbol)).toEqual(['faction-rome', 'unit-spearman', 'unit-spearman', 'unit-spearman']);
-    expect(drawn().map(([, s]) => s.barbarian)).toEqual([false, false, false, true]);
+    for (const kind of ['Spearman', 'Musketman', 'Archer', 'Crossbowman'] as const) drawPieceBadge(none, { ...u, kind }, { x: 50, y: 50 }, 10, 1, 'Russia');
+    expect(drawn().map(([, s]) => s.symbol)).toEqual(['unit-spearman', 'unit-musketman', 'unit-archer', 'unit-crossbowman']);
+  });
+
+  it('is clicked wherever it is drawn, small cloths too, and nowhere else', () => {
+    const u = view([{ pos: { q: 1, r: 1 } }]).units[0]!, at = { x: 50, y: 50 }, { half, side } = standardBox(8, null);
+    const bare = badgeRect(at, 8, u, 'Rome', false), ordered = badgeRect(at, 8, u, 'Rome', true), held = badgeRect(at, 8, { ...u, occupation_lock: 1 }, 'Rome', false);
+    expect(bare.x + bare.w).toBeLessThan(50 + half + 4);
+    expect(ordered.x + ordered.w).toBeGreaterThanOrEqual(50 + half + side);
+    expect(ordered.x).toBe(bare.x);
+    expect(held.x).toBeLessThanOrEqual(50 - half - side);
+  });
+
+  it('is in the room the camera leaves over a piece, with the longest cloth', () => {
+    const c = cam(50, 0, 0.62), r = badgeRadius(HEX_SIZE * 0.62), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), { foot, badge } = pieceSpot(c, W, H, at, 46);
+    expect(foot.y - (badge.y + standardBox(r, 6).top)).toBeLessThanOrEqual(pieceRise(c) + 1);
   });
 
   it('shows its symbol on the palest and the darkest cloth', () => {
