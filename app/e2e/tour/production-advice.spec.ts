@@ -25,5 +25,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await expect(page.locator('.production-choice button.prod:focus, [data-advisor-build]:focus')).toHaveCount(1);
     expect(await orders()).toEqual(before);
     await page.screenshot({ path: 'test-results/show-' + width + '.png' });
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('advisor-ring')).toHaveCount(0);
   });
 });

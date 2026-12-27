@@ -58,9 +58,15 @@ function Answer({ why, keep, pick, warning, active }: ReturnType<typeof producti
   const [ring, setRing] = useState('');
   useEffect(() => {
     if (!ring) return;
-    const timer = window.setTimeout(() => setRing(''), 3500);
-    return () => window.clearTimeout(timer);
-  }, [ring]);
+    const button = targetElement({ kind: 'control', name: 'build', value: ring });
+    if (!button || document.activeElement !== button || ring !== pick?.value) {
+      setRing('');
+      return;
+    }
+    const clear = () => setRing('');
+    button.addEventListener('blur', clear);
+    return () => button.removeEventListener('blur', clear);
+  }, [ring, pick?.value]);
   return <>
     {warning && <p>{warning}</p>}
     <p>{why}</p>
