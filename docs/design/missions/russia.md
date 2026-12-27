@@ -4,82 +4,106 @@
 
 ### Ostrog
 
-During the conquest of the Tatar khanate of Sibir, Russian forces built a fort at Tobolsk in 1587. Across Siberia the conquerors demanded annual tribute in furs and forced local people to build forts and boats. [University of California Press, The Hunt for Furs in Siberia](https://content.ucpress.edu/chapters/12780.ch02.pdf#page=3), pp. 57 and 62. The labour obligations concern the wider conquest.
+Yermak’s conquest and death, the fort of 1587 and the capture of Seid Akhmat in 1588 are in [Conquest of the Khanate of Sibir](https://en.wikipedia.org/wiki/Conquest_of_the_Khanate_of_Sibir). What an ostrog was: [Ostrog](https://en.wikipedia.org/wiki/Ostrog_(fortress)). Tribute in furs and forced labour followed across Siberia. [University of California Press, The Hunt for Furs in Siberia](https://content.ucpress.edu/chapters/12780.ch02.pdf#page=3), pp. 57 and 62.
 
-**Trade-off** Send guards from home or conscript the very settlers needed to grow.
+**Disputed or uncertain** The armour is a story that “may be true”, so the card says some said it.
 
-### The Siberian Tract
+**Trade-off** Hold a small far town behind Walls with two units while it still has to grow.
 
-Along the Moscow road near Lake Baikal, government post stations replaced older stopping places in the nineteenth century. Travellers paid for hot food, rest and a change of horses. [Taltsy Museum, Post station](https://talci-irkutsk.ru/pochtovaya-stantsiya).
+### The great Siberian road
 
-**Trade-off** Connect a small post to the capital and provision travellers instead of training defenders.
+The food, rest and horses are in [Taltsy Museum, Post station](https://talci-irkutsk.ru/pochtovaya-stantsiya). The arrival at Irkutsk on 21 January 1827, the paper she signed and the shackles are in [Maria Volkonskaya](https://en.wikipedia.org/wiki/Maria_Volkonskaya).
+
+**Disputed or uncertain** The museum describes stations near Lake Baikal in the nineteenth century, not a station she is known to have used.
+
+**Trade-off** A small far town needs a road and a Market, and spends nine turns on food when it could build.
 
 ### Trans-Siberian Railway
 
-Work on the Trans-Siberian Railway began in 1891. Some bridges and sleepers used green timber that later buckled. [CSIS, The Struggle Behind the Trans-Siberian Railway](https://reconasia.csis.org/struggle-behind-trans-siberian/). The [Library of Congress](https://blogs.loc.gov/international-collections/2021/03/a-cup-of-tea-with-trans-siberian-railway-postcards/) describes settlement along the railway.
+The attack of 11 May is in [Ōtsu incident](https://en.wikipedia.org/wiki/%C5%8Ctsu_incident), and the stop at Vladivostok from 23 May to 2 June in [Eastern journey of Nicholas II](https://en.wikipedia.org/wiki/Eastern_journey_of_Nicholas_II). The wheelbarrow and the 2.5 million who moved between 1895 and 1916 are in [Encyclopedia of Russian History, Trans-Siberian Railway](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/trans-siberian-railway).
 
-**Trade-off** Send settlers out to extend the line while keeping the junction itself growing.
+**Disputed or uncertain** Settlers had other reasons to go besides the railway.
+
+**Trade-off** Join four cities by road, farm the land and keep the far junction growing.
 
 ### A second Pacific line
 
-Prisoners of war and political prisoners did much of the forced labour on the eastern section of the Baikal-Amur railway. In 1974 Soviet leaders revived the project, fearing a border attack could cut the Trans-Siberian line. [Seventeen Moments in Soviet History, BAM](https://seventeenmoments.web.illinois.edu/1980-2/bam/). No death toll is assumed.
+The prisoners, the revival of March 1974, the fear of a Chinese attack, the spike when “less than a third” of the line worked and the declared completion of 1991 are in [Seventeen Moments in Soviet History, BAM](https://seventeenmoments.web.illinois.edu/1980-2/bam/).
 
-**Trade-off** Build a distant industrial base and defend the route by drawing recruits from the workforce or bringing them across the map.
+**Disputed or uncertain** The line was declared complete in 1991. Its longest tunnel opened only in 2003.
+
+**Trade-off** Build a Factory at the end of a very long road and raise four fresh units to guard it.
 
 ## Town and country
 
 ### Novgorod’s market
 
-Novgorod supplied Hanseatic merchants with wax for candles and pitch for ships as well as furs. Goods passed from town to town on their way west to Bruges. [Graumann and Affeldt, The Hanseatic League and Education, section I.5](https://files.eric.ed.gov/fulltext/EJ1254991.pdf#page=6).
+The fence, the night rule, the bathhouse and the demand for wax are in [Peterhof, Novgorod](https://en.wikipedia.org/wiki/Peterhof_(Novgorod)). The fine for swearing is in [Gateway to Russia, German merchants in Novgorod](https://gw2ru.com/business/3706-german-merchants-old-russia-novgorod). The wider trade is in [Graumann and Affeldt, section I.5](https://files.eric.ed.gov/fulltext/EJ1254991.pdf#page=6).
 
-**Trade-off** Grant a rival access to the trading town and give up a window for early conquest.
+**Disputed or uncertain** The rules changed over the centuries. The card does not date them.
+
+**Trade-off** Open your borders and stay out of war for 15 turns while rivals arm.
 
 ### Hare Island
 
-In 1703 Russia built a fortress of timber and earth on Hare Island in the Neva delta. The growing city of St Petersburg relied on forced labour by conscripts and convicts. [State Museum of the History of St Petersburg, Peter and Paul Fortress](https://spbmuseum.ru/themuseum/museum_complex/peterpaul_fortress/ppk.php?lang_ui=en). [Encyclopedia of Russian History, St Petersburg](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/st-petersburg) documents forced labour on the city as a whole. Death toll estimates are omitted.
+The date and the island are in [State Museum of the History of St Petersburg](https://spbmuseum.ru/themuseum/museum_complex/peterpaul_fortress/ppk.php?lang_ui=en). The conscripts are in [Encyclopedia of Russian History, Peter and Paul Fortress](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/peter-and-paul-fortress). Alexei’s flogging and death are in [Alexei Petrovich](https://en.wikipedia.org/wiki/Alexei_Petrovich,_Tsarevich_of_Russia).
 
-**Trade-off** Defend the coast with fresh infantry without drafting away the port’s growth.
+**Disputed or uncertain** How Alexei died is disputed. The card says only where.
+
+**Trade-off** Pay for stronger Walls on the coast and raise two units without stopping the port’s growth.
 
 ### The zemstvo schools
 
-Russia’s reform of 1864 introduced elected local councils in parts of European Russia. By 1912 the zemstvos had opened 40,000 primary schools and about 2,000 hospitals. [Encyclopedia of Russian History, Zemstvo](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/zemstvo).
+The councils and their schools and hospitals are in [Encyclopedia of Russian History, Zemstvo](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/zemstvo). Chekhov’s election, the three schools and the bread and salt are in the biographical sketch in [Letters of Anton Chekhov, tr. Garnett](https://www.gutenberg.org/cache/epub/6408/pg6408.txt).
 
-**Trade-off** Spare a provincial town from the levy so it can add four residents while supporting schools.
+**Disputed or uncertain** The reform covered only parts of European Russia, and the vote was weighted towards landowners.
+
+**Trade-off** Give a small border town a Mill and a University while it grows by four.
 
 ### Akademgorodok
 
-In 1957 the Soviet Union founded a town for scientists at Novosibirsk. The research institutes of Akademgorodok share a forest with a botanical garden beside the Ob reservoir. [Siberian Branch of the Russian Academy of Sciences, IWHT programme p. 9](https://www.sbras.ru/files/news/docs/iwht2019_final_program.pdf#page=9).
+The cabin, the bunkhouses and the new name are in [Pritvits, Science First Hand](https://web.archive.org/web/2023/https://scfh.ru/en/papers/the-capitals-have-been-abandoned-/) (archived copy). Lavrentyev’s part in founding the town is in [Akademgorodok](https://en.wikipedia.org/wiki/Akademgorodok). The forest site is in [Siberian Branch of the Russian Academy of Sciences, p. 9](https://www.sbras.ru/files/news/docs/iwht2019_final_program.pdf#page=9).
 
-**Trade-off** Create a scientific centre in a small remote town and connect it to two cities that could otherwise keep the investment.
+**Disputed or uncertain** The writer worked for Lavrentyev for years and remembers him warmly.
+
+**Trade-off** A small far town gets the Research Lab a bigger city could use, and must still grow by five.
 
 ## The tsar’s service
 
-### Service lands
+### Land for riders
 
-After annexing Novgorod in 1478, Moscow executed or forcibly resettled opponents and divided their estates among loyal cavalrymen. Peasant rents helped support the riders. [Encyclopedia of Russian History, Pomestie](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/pomestie).
+The estates, the purge and the terms of service are in [Encyclopedia of Russian History, Pomestie](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/pomestie). The bell is in [Encyclopedia of Russian History, Novgorod the Great](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/novgorod-great).
 
-**Trade-off** Find horses and replace the families lost to conscription.
+**Disputed or uncertain** The source calls the return of the land the ideal, so the card says meant to.
+
+**Trade-off** Raise two riders, then replace the people they cost and spend nine turns on food.
 
 ### Down the Volga
 
-Ivan IV took Kazan in 1552 and ended the Tatar khanate there. Muscovy then used the conquered city as a base for further expansion down the Volga. [Encyclopedia of Russian History, Kazan](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/kazan).
+The fortress made at Uglich is in [Sviyazhsk](https://en.wikipedia.org/wiki/Sviyazhsk). The fall of Kazan in 1552 is in [Encyclopedia of Russian History, Kazan](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/kazan).
 
-**Trade-off** Keep a staging post growing while supplying fresh archers for a campaign.
+**Disputed or uncertain** Uglich and Kazan are not disputed. Accounts differ on how much timber was cut on the spot.
+
+**Trade-off** Take a rival city from a border town that must raise two fresh units and still grow.
 
 ### The camp at Tarutino
 
-After leaving Moscow, Kutuzov swung his army round to Tarutino. The Nara River protected the front of his camp while engineers dug trenches on the wooded flank. [Military Historical Museum of Artillery, model of Tarutino](https://museum-artillery.ru/en/main-exposition/the-history-of-the-engineers-up-to-1917.html).
+The unanswered messages, the fresh troops and the camp are in [History of War, Battle of Vinkovo or Tarutino](https://www.historyofwar.org/articles/battles_vinkovo.html). The loss of the city and Napoleon’s stay from 14 September to 19 October are in [French occupation of Moscow](https://en.wikipedia.org/wiki/French_occupation_of_Moscow). The trenches and the River Nara are in [Military Historical Museum of Artillery](https://museum-artillery.ru/en/main-exposition/the-history-of-the-engineers-up-to-1917.html).
 
-**Trade-off** Pull veterans off the front to hold a fortified camp along a river.
+**Disputed or uncertain** Historians still argue over who set fire to Moscow. The card leaves the fire out.
+
+**Trade-off** Pull three veterans off the front and hold four units still for ten turns at a river town.
 
 ### Cossack host
 
-The Russian Empire granted Cossack communities land in common and exemptions from taxation. In return it expected the men to serve in mounted units. [1914-1918 Online, Cossacks, p. 1](https://encyclopedia.1914-1918-online.net/article/cossacks/?format=pdf#page=1). This describes the imperial obligation. Individual circumstances varied.
+The runaways and their raids are in [Encyclopedia of Russian History, Cossacks](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/cossacks). The land, the tax exemption and the mounted service are in [1914-1918 Online, Cossacks, p. 1](https://encyclopedia.1914-1918-online.net/article/cossacks/?format=pdf#page=1).
 
-**Trade-off** Add three residents despite the levy and keep four fresh cavalry units near the fighting.
+**Disputed or uncertain** Cossacks came from many peoples, not only from runaway peasants. The card says many of the first.
+
+**Trade-off** Raise four riders near the border, win two fights and grow by three despite the levy.
 
 ## Three weakest missions
 
-- **The Siberian Tract** counts supplies for travellers but cannot record a change of horses.
+- **The great Siberian road** counts supplies for travellers but cannot record a change of horses.
 - **A second Pacific line** asks for a defended route but cannot distinguish it from the original railway.
 - **Cossack host** depends on opponents challenging the frontier town.

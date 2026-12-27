@@ -34,7 +34,7 @@ The film festival covers the daily protests led by women. [Film Fest Gent, Plogo
 
 **Disputed or uncertain** Breton identity was one motive among several. The project fell after a change of president, who had promised to cancel it.
 
-**Trade-off** Pick a fight from a small town and stay close enough to defend it.
+**Trade-off** Pillage a rival four times from a small town, and keep four units at home to face the answer.
 
 ## Under the hills
 
@@ -44,7 +44,7 @@ The article quotes Diodorus on the wagons, the merchants and the route through G
 
 **Disputed or uncertain** St Michael’s Mount in Cornwall is a popular guess.
 
-**Trade-off** Dig mines, save Gold and open your borders to a rival you could be raiding.
+**Trade-off** Work two hills as mines and give away Gold you could spend on raiders.
 
 ### The swimming cattle
 
@@ -60,7 +60,7 @@ The university covers the quarrymen and farmers, the inn and the 58 students. [B
 
 **Disputed or uncertain** Local gentry and business people gave money too.
 
-**Trade-off** Give a small hill town the University and the miners a richer one could use.
+**Trade-off** A small hill town gets the University and three mines, and 300 Gold is given away.
 
 ### The hollow mountain
 

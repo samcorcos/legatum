@@ -10,25 +10,25 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "Tickets for grain",
-                    history: "Augustus says that when taxes fell into arrears he paid for grain and cash tickets himself. On some occasions he issued them to more than a hundred thousand people.",
+                    history: "Augustus paid for tickets that brought grain to a hundred thousand Romans or more. Yet he wrote that free grain made people too lazy to farm, and that he longed to end it. But some ambitious man would only bring it back.",
                     site: &[Capital],
                     deeds: &[Work(Food, 10), Grow(2), Treasury(150)],
                 },
                 Mission {
                     name: "Winter sailings",
-                    history: "Suetonius says that during a grain shortage a crowd pelted Claudius with bread in the Forum. To bring grain to Rome even in winter, he promised to cover merchants’ losses at sea from storms.",
+                    history: "When grain ran short, a crowd in the Forum pelted the emperor Claudius with crusts, and he barely escaped by a back door. After that, says Suetonius, he offered to pay for whatever merchants lost to storms, if they would bring grain in winter.",
                     site: &[Coastal],
                     deeds: &[Build(Market), Gift(180), Friends(1)],
                 },
                 Mission {
                     name: "The sunken ship",
-                    history: "At Ostia, Claudius sank the ship that had carried an obelisk from Egypt. It became the foundation for a harbour structure bearing a lighthouse modelled on the one at Alexandria.",
+                    history: "Claudius asked what a harbour near Ostia would cost. “You don’t want to do this,” his architects told him. He did it anyway, sank the ship that had brought an obelisk from Egypt, and set a lighthouse on top.",
                     site: &[Coastal, Distant(4)],
                     deeds: &[Link(3), Gift(400), Grow(3)],
                 },
                 Mission {
                     name: "Water on arches",
-                    history: "Claudius brought water into Rome on stone arches. At the other end of the aqueducts, the water ran into a series of decorated pools.",
+                    history: "Claudius brought water into Rome on stone arches. Some forty years later Frontinus took charge of the supply and found it was being stolen. Landowners tapped the channels for their fields, and his own workmen sold public water to shops and attic rooms.",
                     site: &[River, Provincial],
                     deeds: &[Link(4), Improve(Farm, 5), Grow(6)],
                 },
@@ -39,19 +39,19 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "Land for service",
-                    history: "Augustus paid towns for land to give his soldiers. By his own reckoning he spent more than twice as much on estates in Italy as in all the provinces together.",
+                    history: "To settle his soldiers the young Augustus turned Italians off their land, and pleased nobody. The owners had been robbed, and the soldiers thought they deserved more. Later he paid towns for the land, and boasted that no one before him ever had.",
                     site: &[Capital],
                     deeds: &[Found(1), Work(Gold, 10)],
                 },
                 Mission {
                     name: "The empty allotments",
-                    history: "Tacitus says veterans sent to Tarentum and Antium drifted back to the provinces where they had served. The two towns were still short of people.",
+                    history: "Nero sent old soldiers to fill the half-empty towns of Tarentum and Antium. Most slipped away to the provinces where they had served. They were strangers to one another, says Tacitus, not used to marrying or raising children, and left homes with no families.",
                     site: &[Small(7), Provincial],
                     deeds: &[Veterans { level: 1, units: 2 }, Grow(3), Road],
                 },
                 Mission {
-                    name: "Camulodunum",
-                    history: "At Camulodunum in Britain, Roman veterans forced families out of their houses and off their farms. Tacitus says the colony had no fortifications when the revolt began.",
+                    name: "The colony at Colchester",
+                    history: "At Camulodunum, now Colchester, Roman veterans threw Britons out of their homes and called them slaves. They had a grand temple but no walls. When Boudica’s revolt reached them, the last soldiers held out in the temple for two days.",
                     site: &[Frontier(4)],
                     deeds: &[
                         GreatDeed,
@@ -63,8 +63,8 @@ pub(super) const TREE: Tree = Tree {
                     ],
                 },
                 Mission {
-                    name: "Cash on discharge",
-                    history: "In AD 6 Augustus put 170 million sesterces of his own money into a military treasury. It paid soldiers leaving the army after at least twenty years.",
+                    name: "The soldiers’ pension",
+                    history: "In AD 6 Augustus set up a fund to pay off soldiers after twenty years. Eight years later, men on the Rhine took their general’s hand as if to kiss it. They pushed his fingers into their mouths to feel their toothless gums.",
                     site: &[Distant(5)],
                     deeds: &[
                         Veterans { level: 2, units: 3 },
@@ -82,7 +82,7 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "The square camp",
-                    history: "Josephus describes Roman soldiers levelling uneven ground to lay out a square camp. They enclosed it before engaging the enemy.",
+                    history: "Josephus led Jewish troops against Rome, surrendered, and took the family name of the emperor who freed him. Then he told readers what he had faced: an army that would not fight until it had levelled the ground and walled a square camp.",
                     site: &[Provincial],
                     deeds: &[
                         Fortify(0),
@@ -94,13 +94,13 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "A market under canvas",
-                    history: "Inside a Roman camp Josephus found space for a market, workshops and even a court where officers settled disputes. The general’s tent stood in the middle.",
+                    history: "At Numantia in Spain, Scipio found his army so slack that he threw out the traders and fortune tellers, banned beds and slept on straw himself. Two centuries later Josephus described a Roman camp as a sudden city, with a market place and workshops.",
                     site: &[Distant(5)],
                     deeds: &[Build(Market), Build(Forge), Repel(2)],
                 },
                 Mission {
                     name: "The crossing to Mona",
-                    history: "Tacitus describes Roman infantry crossing to Mona in boats built for shallow water. Where the channel deepened, cavalrymen swam beside their horses. The Romans killed defenders, stationed troops on the island and destroyed sacred groves.",
+                    history: "Roman horsemen swam beside their mounts to Mona, now Anglesey in Wales. On the shore women in black waved torches and druids cursed, and the soldiers froze with fear. They won, and were cutting down sacred groves when news came of Boudica’s revolt.",
                     site: &[Distant(6)],
                     deeds: &[
                         Conquer(1),
@@ -113,7 +113,7 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "A gate every mile",
-                    history: "The builders of Hadrian’s Wall planned a guarded gate every mile with two watchtowers between gates. Before the work was finished they had added fourteen forts.",
+                    history: "Hadrian’s plan gave his wall a small fort with a gate through it every mile. At Sewingshields the mile ended on top of a 30-metre crag. The builders put up the little fort there all the same, and seem to have left out the gate.",
                     site: &[Distant(6)],
                     deeds: &[Fortify(3), Link(3), Repel(2)],
                 },

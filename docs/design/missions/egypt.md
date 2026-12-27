@@ -18,15 +18,15 @@ The farmers from the Heliopolite nome wrote to Apollonios in 257 BC about his 10
 
 **Disputed** It is the farmers’ side. Their quarrel was also about land taken back from them.
 
-**Trade-off** A Settler and four farms go to far land while the river towns wait.
+**Trade-off** Four farms, a road and two guards go to far land while the river towns wait.
 
 ### The Mahmudiyya Canal
 
-Possibly 300,000 peasants were conscripted in 1819, with 12,000 to 100,000 casualties. [Encyclopedia.com, Mahmudiyya Canal](https://www.encyclopedia.com/humanities/encyclopedias-almanacs-transcripts-and-maps/mahmudiyya-canal). Within twenty years it had filled with sand. [Wikipedia, Mahmoudiyah Canal](https://en.wikipedia.org/wiki/Mahmoudiyah_Canal).
+Possibly 300,000 peasants were conscripted in 1819, with 12,000 to 100,000 casualties. [Encyclopedia.com, Mahmudiyya Canal](https://www.encyclopedia.com/humanities/encyclopedias-almanacs-transcripts-and-maps/mahmudiyya-canal). Within twenty years it had filled with sand. [Wikipedia, Mahmoudiyah Canal](https://en.wikipedia.org/wiki/Mahmoudiyah_Canal). The canal was built to supply food and fresh water, as the second source says.
 
 **Disputed** The death toll is very uncertain. The source says casualties, so the card does too.
 
-**Trade-off** The port must grow by five, and an Egyptian city that is growing builds nothing.
+**Trade-off** A far port must grow by five, and an Egyptian city that is growing builds nothing.
 
 ### The price of bread
 
@@ -102,7 +102,7 @@ Three groups waited to hear “de Lesseps” in Nasser’s speech, then took the
 
 **Disputed** Britain, France and Israel attacked Egypt that autumn and the canal then closed for months. The card stops before the war, and its deeds ask for no conquest.
 
-**Trade-off** Three new units and 900 Gold are held at the border while four roads must stay open.
+**Trade-off** Raise three units at the border, win three fights there and keep four roads open.
 
 ## Three weakest missions
 

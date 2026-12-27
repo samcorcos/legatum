@@ -68,7 +68,7 @@ The Greek Ministry of Culture covers the ruin of Mistras in 1825, the new Sparta
 
 **Disputed or uncertain** The street plan rests on the regional guide alone. A few people stayed at Mystras until the 1950s.
 
-**Trade-off** Pay Sparta’s higher building costs to raise a town that has fallen behind.
+**Trade-off** A small town grows by six and is joined to four cities while five units stand guard for fifteen turns.
 
 ## Exiles and envoys
 
@@ -82,7 +82,7 @@ Aristotle says the Partheniae attempted a revolution and were sent to colonise T
 
 ### One more obol
 
-Xenophon tells the story of the obol. [Xenophon, Hellenica 1.5](https://www.gutenberg.org/cache/epub/1174/pg1174.txt). Cyrus funded Sparta’s war on a large scale. [Lysander](https://en.wikipedia.org/wiki/Lysander).
+Xenophon tells the story of the obol. [Xenophon, Hellenica 1.5](https://www.gutenberg.org/cache/epub/1174/pg1174.txt). Cyrus funded Sparta’s war on a large scale. [Lysander](https://en.wikipedia.org/wiki/Lysander). An obol was a small silver coin, a sixth of a drachma. [Obol](https://en.wikipedia.org/wiki/Obol_(coin)). The rise took a sailor’s pay from three obols a day to four. [Xenophon, Hellenica 1.5, tr. Brownson](https://cts.perseids.org/read/greekLit/tlg0032/tlg001/perseus-eng2/1.5).
 
 **Disputed or uncertain** An earlier treaty let the Persian king claim the lands his ancestors had held, Greek cities included. [Thucydides 8.18](https://www.gutenberg.org/cache/epub/7142/pg7142.txt).
 

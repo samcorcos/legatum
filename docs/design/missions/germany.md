@@ -4,79 +4,103 @@
 
 ### The monks’ waterworks
 
-Cistercian monks began building the water system that helped miners extract ore in the Upper Harz. Work on the network stretched over some eight centuries. [UNESCO, Upper Harz Water Management System](https://whc.unesco.org/en/list/623).
+The ponds of about 1225 and the monastery’s wealth are in [World Heritage in the Harz, Walkenried Monastery](https://www.welterbeimharz.de/en/world-heritage-harz/upper-harz-water-management-system/walkenried-monastery). The miners’ later work is in [Walkenried Monastery, UNESCO World Heritage](https://kloster-walkenried.de/en/museum/unesco-world-heritage). The plague and the twelve monks are in [Walkenried Abbey](https://en.wikipedia.org/wiki/Walkenried_Abbey).
 
-**Trade-off** Give a mining town its own workshop but divert the tools to water engineering before opening a foundry.
+**Disputed or uncertain** The plague was one cause of the decline among several.
+
+**Trade-off** A hill town spends ten turns on science and builds a Workshop when it could train units.
 
 ### Two kinds of water
 
-By 1545 Augsburg kept spring water for drinking separate from river water for industry. In the next century the city even had a butchers’ hall cooled by water. [UNESCO, Water Management System of Augsburg](https://whc.unesco.org/en/list/1580).
+The separation by 1545 is in [UNESCO, Water Management System of Augsburg](https://whc.unesco.org/en/list/1580). Raising spring water with river water is in [Augsburg water system, Lower Waterworks](https://wassersystem-augsburg.de/en/objects/lower-waterworks). The ponds are in [Montaigne’s journal, volume 1, tr. Waters](https://www.gutenberg.org/cache/epub/70838/pg70838.txt), which spells the family Foulcres.
 
-**Trade-off** Reserve two plots for food to offset the new riverside foundry’s appetite.
+**Disputed or uncertain** The journal of 1580 was written down by Montaigne’s secretary.
+
+**Trade-off** A river town builds a Forge, then needs two farms to feed three more people.
 
 ### Völklingen ironworks
 
-A suspended conveyor installed in 1911 survives at Völklingen ironworks. Gas from the blast furnaces powered six great engines that pumped compressed air back towards the furnaces. [UNESCO, Völklingen Ironworks](https://whc.unesco.org/en/list/687) dates the conveyor and counts the surviving engines. The [ironworks museum](https://voelklinger-huette.org/de/weltkulturerbe/orte-und-schauplaetze/geblaesehalle/) describes the gas and air circuits.
+Buch’s failure and Röchling’s success are in [Völklingen Ironworks, history](https://voelklinger-huette.org/de/weltkulturerbe/geschichte/). The number of forced labourers is in [Völklingen Ironworks](https://en.wikipedia.org/wiki/V%C3%B6lklingen_Ironworks), and the trial of 1948 in [Hermann Röchling](https://en.wikipedia.org/wiki/Hermann_R%C3%B6chling).
 
-**Trade-off** Equip even the least fertile town with a foundry while raising another 400 Gold for the ironworks.
+**Disputed or uncertain** The count of forced labourers includes prisoners of war. Forced labour was also used there in the First World War.
+
+**Trade-off** Complete the great deed, and give three hills to mines in a town that must still grow by four.
 
 ### Houses by the pit
 
-At Essen’s Zollverein coal mine the railway lines, coke ovens and miners’ homes survive together. Fritz Schupp and Martin Kremmer designed Shaft XII, which began producing coal in 1932. [UNESCO, Zollverein](https://whc.unesco.org/en/list/975) lists the surviving structures. The [Zollverein Foundation](https://www.zollverein.de/zollverein-unesco-world-heritage-site/history/) gives the opening date and the spelling Kremmer, which UNESCO’s English description gets wrong.
+Haniel’s need for coke and the closing date are in [Zollverein](https://en.wikipedia.org/wiki/Zollverein_Coal_Mine_Industrial_Complex). The estates from 1856, the sheds and the gardens are in [Zollverein, A Journey Into History](https://artsandculture.google.com/story/IgWxv2rmWYesrQ). The surviving homes are in [UNESCO, Zollverein](https://whc.unesco.org/en/list/975).
 
-**Trade-off** Give two hills to mining and still find room to feed six new residents at a remote rail junction.
+**Disputed or uncertain** Some of the early company houses were later pulled down.
+
+**Trade-off** Join a far mining town to three cities and feed six more people there.
 
 ## The trading towns
 
 ### Lübeck’s hired men
 
-In 1362 Brun Warendorp commanded mercenaries for Lübeck. Within four years he sat on the city council. He later led the Hanseatic forces against the Danish king. [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/downloadPDF?url=sfz84517.pdf#page=1).
+The defeat and the execution of 1363 are in [Johann Wittenborg](https://en.wikipedia.org/wiki/Johann_Wittenborg). Warendorp’s soldiers in 1362, his council seat and his command are in [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/sfz84517.html). The year he became mayor is in [Bruno von Warendorp](https://en.wikipedia.org/wiki/Bruno_von_Warendorp).
 
-**Trade-off** Keep wages in reserve while recruiting soldiers at a market within striking distance of a rival.
+**Disputed or uncertain** The council’s sentence also named “other reasons” that are not known.
+
+**Trade-off** Raise two units and build a Market near a rival, yet keep 150 Gold unspent.
 
 ### Helsingborg holds out
 
-In 1369 Brun Warendorp commanded a squadron equipped by Riga and the Wendish towns. He died in August during the siege of Helsingborg. The town surrendered to the Hanseatic cities in September. [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/downloadPDF?url=sfz84517.pdf#page=1). The date follows the biography’s account of the siege and surrender.
+The siege, Warendorp’s death and the surrender are in [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/sfz84517.html). The first defeat is in [Johann Wittenborg](https://en.wikipedia.org/wiki/Johann_Wittenborg), and the peace in [Treaty of Stralsund](https://en.wikipedia.org/wiki/Treaty_of_Stralsund_(1370)).
 
-**Trade-off** Supply a siege from an outlying town and assemble fresh missile troops there while the field army advances.
+**Disputed or uncertain** A newer study says Warendorp died after another siege nearby, at Lindholmen. The card says only in the campaign. [Bruno von Warendorp](https://en.wikipedia.org/wiki/Bruno_von_Warendorp).
 
-### Speicherstadt
+**Trade-off** Take a rival city while a far town raises two fresh units and keeps its road open.
 
-Hamburg built its warehouse district on narrow islands in the Elbe between 1885 and 1927. The islands together stretch barely more than a kilometre. [UNESCO, Speicherstadt and Kontorhaus District](https://whc.unesco.org/en/list/1467/).
+### The warehouse islands
 
-**Trade-off** Make a river port serve two towns and hold working capital back from industrial purchases.
+The customs deal and the 20,000 are in [Speicherstadt](https://en.wikipedia.org/wiki/Speicherstadt). The dockers, the notices of November 1883 and the lack of help are in [Hamburg Historical Museums, Before the Speicherstadt](https://www.shmh.de/journal-before-the-speicherstadt/). The district is described in [UNESCO, Speicherstadt and Kontorhaus District](https://whc.unesco.org/en/list/1467/).
+
+**Disputed or uncertain** Counts of the people moved run from 20,000 to 25,000.
+
+**Trade-off** Join a river town to three cities, build the Stock Exchange and give away 500 Gold.
 
 ### The Berlin airlift
 
-During the Soviet blockade of West Berlin, the western Allies flew supplies into the city. In 1948 some 19,000 workers built a third airport at Tegel in just three months. [Allied Museum, The Berlin Airlift](https://www.alliiertenmuseum.de/en/thema/the-berlin-airlift-1948-49/).
+The 19,000 workers and the three months are in [Allied Museum, The Berlin Airlift](https://www.alliiertenmuseum.de/en/thema/the-berlin-airlift-1948-49/). The warning of 20 November, the silence and the demolition of 16 December are in [Bill Downs, CBS report from Berlin](https://www.billdownscbs.com/2017/02/1948-french-destroy-soviet-controlled.html).
 
-**Trade-off** Keep a supply partner while feeding five more people at an exposed town that must suspend its own building programme.
+**Disputed or uncertain** Tegel was already open when the towers came down.
+
+**Trade-off** Keep an open border, spend twelve turns on food and grow by five beside a rival.
 
 ## A republic of science
 
 ### Colour by hand
 
-After early trials with red ink, Gutenberg’s team printed only the text of his Bible. Buyers made their own arrangements for craftsmen to colour and bind the pages. [Gutenberg Museum, The Gutenberg Bibles](https://mainz.de/en/microsite/gutenberg-museum/Forschung_Sammlung_/Gutenberg_Bibeln).
+The trials in red and the buyers’ own craftsmen are in [Gutenberg Museum, The Gutenberg Bibles](https://mainz.de/en/microsite/gutenberg-museum/Forschung_Sammlung_/Gutenberg_Bibeln). The gaps are in [Gutenberg Bible](https://en.wikipedia.org/wiki/Gutenberg_Bible). The lawsuit is in [Gutenberg timeline, Mainz](https://www.gutenberg.de/en/zeit/zeitleiste_gutenberg).
 
-**Trade-off** Put the press to work before a small town has finished its industrial expansion.
+**Disputed or uncertain** The outcome of the lawsuit is not clearly documented, so the card says probably.
+
+**Trade-off** A small town builds a Library and spends ten turns on science instead of building.
 
 ### The fourth faculty
 
-Heidelberg opened its university in 1386 with theology, law and philosophy. Anyone wishing to study medicine had to wait another two years. [Heidelberg University, chronology](https://www.uni-heidelberg.de/en/university/history/chronology).
+The opening, the rector and the wait for medicine are in [Heidelberg University, chronology](https://www.uni-heidelberg.de/en/university/history/chronology), and his move from Paris in [Heidelberg University, history](https://www.uni-heidelberg.de/en/university/history). The expulsion and the gift are in [Jewish Encyclopedia, Heidelberg](https://jewishencyclopedia.com/articles/7480-heidelberg).
 
-**Trade-off** Give a small university town two routes for students and forgo a campaign while the faculty settles in.
+**Disputed or uncertain** None on these points. The university’s own chronology, as we read it, does not mention the expulsion.
+
+**Trade-off** A small town gets a University and two roads, and you stay out of war for 15 turns.
 
 ### A common measure
 
-Werner Siemens gave private land in Charlottenburg to the German Empire for a national institute devoted to precise measurement. In 1887 the project won parliamentary backing. [PTB, history of the institute, p. 2](https://www.ptb.de/cms/fileadmin/internet/presse_aktuelles/broschueren/geschichte_ptb/PTR_and_PTB_History_of_an_Institution.pdf#page=2).
+The street lamps, the measurements and Planck’s phrase are in [Physikalisch-Technische Bundesanstalt](https://en.wikipedia.org/wiki/Physikalisch-Technische_Bundesanstalt). The land and the founding of 1887 are in [PTB, history of the institute, p. 2](https://www.ptb.de/cms/fileadmin/internet/presse_aktuelles/broschueren/geschichte_ptb/PTR_and_PTB_History_of_an_Institution.pdf#page=2). The measurements that contradicted the law in 1900 are also in [Encyclopedia.com, Otto Lummer](https://www.encyclopedia.com/science/dictionaries-thesauruses-pictures-and-press-releases/lummer-otto-richard).
 
-**Trade-off** Build a factory away from the industrial centre and keep money for a national institute instead of buying the works.
+**Disputed or uncertain** The street lamps were one reason for the work among several.
+
+**Trade-off** A far town builds a Factory and a road while 850 Gold sits unspent.
 
 ### The testing ground
 
-In February 1948 scientists founded today’s Max Planck Society in the clubhouse of an aerodynamics testing facility. Its first president was the chemist Otto Hahn. [Max Planck Society, founding in 1948](https://www.mpg.de/195481/history-of-the-max-planck-society).
+All of this is in [Max Planck Society, history](https://www.mpg.de/195481/history-of-the-max-planck-society). The idea of changing the name came from the British scientist Henry Dale. [Kaiser Wilhelm Society](https://en.wikipedia.org/wiki/Kaiser_Wilhelm_Society).
 
-**Trade-off** Turn a minor town into a research centre large enough to draw staff from three connected cities.
+**Disputed or uncertain** Several German scientists also fought to keep the society.
+
+**Trade-off** A small town gets the Research Lab, three roads and five more people to feed.
 
 ## Three weakest missions
 

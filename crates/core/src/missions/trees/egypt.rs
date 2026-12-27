@@ -29,7 +29,7 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "The Mahmudiyya Canal",
-                    history: "To join Alexandria to the Nile, Muhammad Ali conscripted perhaps 300,000 peasants. Estimates of the casualties run from 12,000 to 100,000. Within twenty years sand had almost choked the canal.",
+                    history: "To bring Alexandria food and fresh water from the Nile, Muhammad Ali conscripted perhaps 300,000 peasants. Estimates of the casualties run from 12,000 to 100,000. Within twenty years sand had almost choked the canal.",
                     site: &[Distant(5), Coastal],
                     deeds: &[Link(3), Build(StockExchange), Grow(5)],
                 },

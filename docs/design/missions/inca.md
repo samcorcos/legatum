@@ -18,7 +18,7 @@ Local people lived there part time and were given beer, meat and maize at festiv
 
 **Disputed** None on these points.
 
-**Trade-off** A town at the end of the road must be fed until it is a real city.
+**Trade-off** Four units stand idle for twelve turns in a far town that must also be fed.
 
 ### The muleteer
 
@@ -34,7 +34,7 @@ Four Quechua communities renew the bridge over the Apurímac gorge every year. [
 
 **Disputed** National Geographic says spring; the others say June. In 2021 the bridge fell after a year missed in the pandemic, and was rewoven.
 
-**Trade-off** Late in the game a far town must grow into a city and four roads must be kept open.
+**Trade-off** A far town spends twelve turns on food, grows by five and keeps four roads open.
 
 ## The storehouse
 
@@ -52,7 +52,7 @@ Huayna Capac seized the valleys for state maize, mainly for the army. Colonial t
 
 **Disputed** The source itself says “if accurate” of the 14,000.
 
-**Trade-off** A Settler and four farms go to a far valley, not to the core.
+**Trade-off** Five farms go to a far valley, and three units take people from the fields.
 
 ### The knots remember
 

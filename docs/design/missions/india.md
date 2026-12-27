@@ -34,7 +34,7 @@ Farmers sold no milk to the dealers for fifteen days, then the milk commissioner
 
 **Disputed** The fifteen days are the cooperative’s own account, and the card says so.
 
-**Trade-off** A small town becomes the centre of a road network the capital would otherwise have.
+**Trade-off** A small far town gets a Factory and grows by five while 1,000 Gold sits unspent.
 
 ## Many voices
 
@@ -52,7 +52,7 @@ It was the Mughal capital for only some ten years. [UNESCO](https://web.archive.
 
 **Disputed** Water shortage and war in Punjab are both given as reasons for leaving. The card gives neither.
 
-**Trade-off** A Settler and a new friend are needed for a town that may never matter again.
+**Trade-off** A small far town gets the University, and a rival gets open borders.
 
 ### Savitribai’s second sari
 

@@ -45,7 +45,7 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "The priest’s bad Latin",
-                    history: "In a story from colonial Mexico, a Spanish priest tells a Nahua student that his Latin is wrong: natus should be nato. The student asks, in Latin, what case nato is. The priest knows no Latin, and the student was right.",
+                    history: "In a story told of a college for Nahua nobles, a Spanish priest tells a student that his Latin is wrong: natus should be nato. The student asks, in Latin, what case nato is. The priest knows no Latin, and the student was right.",
                     site: &[Provincial, Small(6)],
                     deeds: &[Build(University), Gift(250), Grow(3)],
                 },

@@ -28,7 +28,7 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "The silver pass",
-                    history: "On a surviving Mongol travel pass the metalworker cut the letters right through an iron disc and filled them with silver. Turn the pass over and the khan’s command appears backwards.",
+                    history: "On a surviving Mongol travel pass the silver letters run right through the iron, so on the back the khan’s command reads backwards. Whoever carried such a pass could claim horses, beds and supplies at his relay stations.",
                     site: &[Distant(6)],
                     deeds: &[
                         GreatDeed,

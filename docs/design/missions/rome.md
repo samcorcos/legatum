@@ -4,82 +4,106 @@
 
 ### Tickets for grain
 
-Augustus says that when taxes fell into arrears he paid for grain and cash tickets himself. On some occasions he issued them to more than a hundred thousand people. [Augustus, Res gestae 18](https://www.livius.org/sources/content/augustus-res-gestae). The figures are the emperor’s own.
+The tickets and the number are in [Augustus, Res gestae 18](http://classics.mit.edu/Augustus/deeds.html). His second thoughts are in [Suetonius, Augustus 42](https://www.gutenberg.org/cache/epub/6400/pg6400.txt).
 
-**Trade-off** Keep cash for grain relief while the capital feeds new mouths instead of training soldiers.
+**Disputed or uncertain** The figures are the emperor’s own.
+
+**Trade-off** The capital spends ten turns on food and keeps 150 Gold unspent instead of training units.
 
 ### Winter sailings
 
-Suetonius says that during a grain shortage a crowd pelted Claudius with bread in the Forum. To bring grain to Rome even in winter, he promised to cover merchants’ losses at sea from storms. [Suetonius, Claudius 18 to 19](https://droitromain.univ-grenoble-alpes.fr/Anglica/Suetonius5_engl.gr.htm). The bread incident is a biographer’s anecdote.
+[Suetonius, Claudius 18](https://droitromain.univ-grenoble-alpes.fr/Anglica/Suetonius5_engl.gr.htm).
 
-**Trade-off** Underwrite a trading partner at sea even though the same money could buy troops at home.
+**Disputed or uncertain** It is a biographer’s anecdote, so the card names him.
+
+**Trade-off** Build a Market, open your borders and give away 180 Gold that could buy units.
 
 ### The sunken ship
 
-At Ostia, Claudius sank the ship that had carried an obelisk from Egypt. It became the foundation for a harbour structure bearing a lighthouse modelled on the one at Alexandria. [Suetonius, Claudius 20](https://droitromain.univ-grenoble-alpes.fr/Anglica/Suetonius5_engl.gr.htm).
+The architects’ answer is in [Cassius Dio 60.11, tr. Foster](https://www.gutenberg.org/cache/epub/10883/pg10883.txt). The ship and the lighthouse are in [Suetonius, Claudius 20](https://droitromain.univ-grenoble-alpes.fr/Anglica/Suetonius5_engl.gr.htm).
 
-**Trade-off** Feed four new residents from a port where the sea limits farmland and keep its route to Rome open.
+**Disputed or uncertain** Dio wrote more than a century and a half later. Suetonius says the ship was secured with piles.
+
+**Trade-off** Join a far port to three cities and give away 400 Gold while it grows.
 
 ### Water on arches
 
-Claudius brought water into Rome on stone arches. At the other end of the aqueducts, the water ran into a series of decorated pools. [Suetonius, Claudius 20](https://droitromain.univ-grenoble-alpes.fr/Anglica/Suetonius5_engl.gr.htm).
+The arches are in [Suetonius, Claudius 20](https://droitromain.univ-grenoble-alpes.fr/Anglica/Suetonius5_engl.gr.htm). The thefts and the year Frontinus took office, AD 97, are in [De aquaeductu](https://en.wikipedia.org/wiki/De_aquaeductu). The aqueduct was finished in AD 52. [Aqua Claudia](https://en.wikipedia.org/wiki/Aqua_Claudia).
 
-**Trade-off** Bring four towns into the supply network and sustain a metropolis on a river even if Rome lies elsewhere.
+**Disputed or uncertain** Frontinus is describing abuses he says he stopped.
+
+**Trade-off** Join a river town to four cities, lay five farms and grow by six.
 
 ## The veteran colonies
 
 ### Land for service
 
-Augustus paid towns for land to give his soldiers. By his own reckoning he spent more than twice as much on estates in Italy as in all the provinces together. [Augustus, Res gestae 16](https://www.livius.org/sources/content/augustus-res-gestae). He describes particular purchases, not all Roman land transfers.
+The seizures are in [Suetonius, Augustus 13](https://www.gutenberg.org/cache/epub/6400/pg6400.txt). The payments and the boast are in [Augustus, Res gestae 16](http://classics.mit.edu/Augustus/deeds.html).
 
-**Trade-off** Give up a veteran to found a colony while the capital raises money instead of training a replacement.
+**Disputed or uncertain** The boast is the emperor’s own.
+
+**Trade-off** Send out a Settler, then have the capital raise money for ten turns.
 
 ### The empty allotments
 
-Tacitus says veterans sent to Tarentum and Antium drifted back to the provinces where they had served. The two towns were still short of people. [Tacitus, Annals 14.27](https://classics.mit.edu/Tacitus/annals.10.xiv.html).
+[Tacitus, Annals 14.27](https://classics.mit.edu/Tacitus/annals.10.xiv.html).
 
-**Trade-off** Bring two potential founders back to a small town and give them a route home.
+**Disputed or uncertain** Tacitus is comparing his own day with an ideal past.
 
-### Camulodunum
+**Trade-off** Bring two veterans back to a small town and grow it by three.
 
-At Camulodunum in Britain, Roman veterans forced families out of their houses and off their farms. Tacitus says the colony had no fortifications when the revolt began. [Tacitus, Annals 14.31](https://classics.mit.edu/Tacitus/annals.10.xiv.html). The walls answer the historical failure. The base need not be the new colony.
+### The colony at Colchester
 
-**Trade-off** Settle a prized veteran near a rival and send fresh infantry to defend the exposed border.
+[Tacitus, Annals 14.31 to 32](https://classics.mit.edu/Tacitus/annals.10.xiv.html). That Colchester stands on the site: [Colchester](https://en.wikipedia.org/wiki/Colchester).
 
-### Cash on discharge
+**Disputed or uncertain** Tacitus wrote decades later and from the Roman side. The revolt is dated AD 60 or 61.
 
-In AD 6 Augustus put 170 million sesterces of his own money into a military treasury. It paid soldiers leaving the army after at least twenty years. [Augustus, Res gestae 17](https://www.livius.org/sources/content/augustus-res-gestae).
+**Trade-off** Complete the great deed beside a rival, then pay for stronger Walls and two fresh units.
 
-**Trade-off** Gather the old guard and its replacements far from home without spending the discharge fund on recruits.
+### The soldiers’ pension
+
+The fund is in [Augustus, Res gestae 17](http://classics.mit.edu/Augustus/deeds.html). The gums, and the general Germanicus, are in [Tacitus, Annals 1.34](https://classics.mit.edu/Tacitus/annals.1.i.html).
+
+**Disputed or uncertain** Tacitus wrote about a century after the mutiny.
+
+**Trade-off** Gather three proven units and three fresh ones far from home and still hold 900 Gold.
 
 ## Under arms
 
 ### The square camp
 
-Josephus describes Roman soldiers levelling uneven ground to lay out a square camp. They enclosed it before engaging the enemy. [Josephus, Jewish War 3.5.1 to 2](https://sourcebooks.fordham.edu/ancient/josephus-warb.asp). Josephus gives an idealised account of Roman discipline.
+His own war is in [Josephus](https://en.wikipedia.org/wiki/Josephus). The camp is in [Josephus, Jewish War 3.5.1](https://sourcebooks.fordham.edu/ancient/josephus-warb.asp).
 
-**Trade-off** Hold two soldiers back at the very moment they could found towns.
+**Disputed or uncertain** Josephus admired Roman discipline and had Roman patrons.
+
+**Trade-off** Hold two units still for twelve turns behind Walls when they could be on campaign.
 
 ### A market under canvas
 
-Inside a Roman camp Josephus found space for a market, workshops and even a court where officers settled disputes. The general’s tent stood in the middle. [Josephus, Jewish War 3.5.2](https://sourcebooks.fordham.edu/ancient/josephus-warb.asp).
+Scipio is in [Appian, Wars in Spain 85](https://cts.perseids.org/read/greekLit/tlg0551/tlg007/perseus-eng2/14.85-15.93). The market is in [Josephus, Jewish War 3.5.2](https://sourcebooks.fordham.edu/ancient/josephus-warb.asp).
 
-**Trade-off** Clear a hostile camp while a distant post equips civilian traders instead of raising reinforcements.
+**Disputed or uncertain** Appian wrote nearly three centuries after Numantia.
+
+**Trade-off** A far town builds a Market and a Forge while enemies are close enough to fight.
 
 ### The crossing to Mona
 
-Tacitus describes Roman infantry crossing to Mona in boats built for shallow water. Where the channel deepened, cavalrymen swam beside their horses. The Romans killed defenders, stationed troops on the island and destroyed sacred groves. [Tacitus, Annals 14.29 to 30](https://classics.mit.edu/Tacitus/annals.10.xiv.html). His account reflects a Roman senator’s hostility to the island’s religious practices.
+[Tacitus, Annals 14.29 to 30](https://classics.mit.edu/Tacitus/annals.10.xiv.html). That Mona is Anglesey: [Roman conquest of Anglesey](https://en.wikipedia.org/wiki/Roman_conquest_of_Anglesey).
 
-**Trade-off** Bring cavalry to the far end of a supply road and still find infantry to take a city.
+**Disputed or uncertain** Tacitus shared Roman hostility to the druids. The card leaves out his charge of human sacrifice.
+
+**Trade-off** Take a rival city and bring two fresh riders to the far end of a long road.
 
 ### A gate every mile
 
-The builders of Hadrian’s Wall planned a guarded gate every mile with two watchtowers between gates. Before the work was finished they had added fourteen forts. [English Heritage, Description of Hadrian’s Wall](https://www.english-heritage.org.uk/visit/places/hadrians-wall/hadrians-wall-history-and-stories/history/description/).
+The plan is in [English Heritage, Description of Hadrian’s Wall](https://www.english-heritage.org.uk/visit/places/hadrians-wall/hadrians-wall-history-and-stories/history/description/). The crag and the missing gate are in [English Heritage, Sewingshields Wall](https://www.english-heritage.org.uk/visit/places/sewingshields-wall-hadrians-wall/history/).
 
-**Trade-off** Build a road junction where an enemy can reach it and intercept two attacks close to the fort.
+**Disputed or uncertain** A gate there may have been removed later. No trace of one was found, so the card says seem.
+
+**Trade-off** Pay for three Walls upgrades and three roads, then win two fights beside them.
 
 ## Three weakest missions
 
 - **Water on arches** uses roads for the channels that fed the city.
-- **Cash on discharge** can count a recruit who quickly gains two levels in both groups.
+- **The soldiers’ pension** can count a recruit who quickly gains two levels in both groups.
 - **A gate every mile** depends on opponents coming within range of the chosen fort.

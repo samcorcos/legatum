@@ -16,9 +16,9 @@ In a merchant partnership called an ortogh, several investors could back a singl
 
 ### The silver pass
 
-On a surviving Mongol travel pass the metalworker cut the letters right through an iron disc and filled them with silver. Turn the pass over and the khan’s command appears backwards. [Metropolitan Museum of Art, Safe Conduct Pass](https://www.metmuseum.org/art/collection/search/39624). The station and junction may be in different cities.
+On a surviving Mongol travel pass the metalworker cut the letters right through an iron disc and filled them with silver. Turn the pass over and the khan’s command appears backwards. [Metropolitan Museum of Art, Safe Conduct Pass](https://www.metmuseum.org/art/collection/search/39624). Holders of a paiza, or pass, could requisition horses, lodging and supplies from the relay stations. [Paiza, after Atwood](https://en.wikipedia.org/wiki/Paiza).
 
-**Trade-off** Give peaceful rivals passage through unwalled territory and send two escorts abroad instead of defending the road.
+**Trade-off** Complete the great deed, and hold four units still for twelve turns far from home.
 
 ### Insuring the herd
 
@@ -30,15 +30,15 @@ Mongolia tried a form of livestock insurance in which a herder’s payout depend
 
 ### The four gates
 
-William of Rubruck described a different market at each gate of Karakorum. Grain came to the east gate, sheep and goats to the west, oxen and carts to the south and horses to the north. [William of Rubruck, account of Karakorum’s four gates](https://depts.washington.edu/silkroad/texts/rubruck.html).
+William of Rubruck described a different market at each gate of Karakorum. Grain came to the east gate, sheep and goats to the west, oxen and carts to the south and horses to the north. [William of Rubruck, account of Karakorum’s four gates](https://depts.washington.edu/silkroad/texts/rubruck.html). The same translation calls him a Franciscan and a friar in its introduction.
 
-**Trade-off** Bring horses to the market instead of sending them on raids and hold cash to buy grain.
+**Trade-off** Open your borders and give away 120 Gold that could buy riders.
 
 ### The silver tree
 
 William of Rubruck saw a silver tree at the entrance to the khan’s palace in Karakorum. A craftsman from Paris had fitted pipes through four silver lions at its roots to pour mares’ milk. [William of Rubruck, description of the palace](https://depts.washington.edu/silkroad/texts/rubruck.html).
 
-**Trade-off** Put a provincial forge to work for the court and reserve silver that could buy horses.
+**Trade-off** A second city builds a Forge and spends ten turns on science instead of raising riders.
 
 ### The ring of stupas
 
@@ -48,7 +48,7 @@ In 1586 Avtai Sain Khan founded the Buddhist monastery of Erdene Zuu near the ru
 
 ### Sunlight for the ger
 
-Mongolia’s solar programme brought electricity to more than half a million nomadic herders. Families could take their power supply with them and use it to light a ger, listen to the radio or charge a phone. [World Bank, Providing Portable Solar Power to Nomadic Herders in Mongolia](https://www.worldbank.org/content/dam/Worldbank/document/mn_REAP.pdf#page=1), pp. 1 and 6.
+Mongolia’s solar programme brought electricity to more than half a million nomadic herders. Families could take their power supply with them and use it to light a ger, listen to the radio or charge a phone. [World Bank, Providing Portable Solar Power to Nomadic Herders in Mongolia](https://www.worldbank.org/content/dam/Worldbank/document/mn_REAP.pdf#page=1), pp. 1 and 6. The panels are portable and easily taken down and put up again, which suits families who move camp. [Al Jazeera, Mongolia’s nomads warm to solar power](https://www.aljazeera.com/features/2013/12/16/mongolias-nomads-warm-to-solar-power). A ger is a portable, round tent covered with skins or felt. [Yurt](https://en.wikipedia.org/wiki/Yurt).
 
 **Trade-off** Move both advanced research and manufacturing to a small remote town while expanding its workforce.
 
@@ -64,13 +64,13 @@ A cavalryman in Chinggis Khan’s army usually had three or four horses. On long
 
 Mongol forces massacred inhabitants of Bukhara and Samarkand during their conquest of Central Asia. In conquered towns they often singled out craftsmen for forced removal to the capital. [Encyclopaedia Iranica, Iran in the Islamic period, Mongol conquest](https://www.iranicaonline.org/articles/iran-ii2-islamic-period-page-3/). Chroniclers’ casualty figures exceed plausible populations. No numerical estimate is used.
 
-**Trade-off** Keep routes open for skilled work and pay for a court workshop rather than buying another wave of cavalry.
+**Trade-off** Take a rival city, then keep the capital on science for twelve turns in the middle of a war.
 
 ### The road to Urga
 
-In June 1921 Mongolian revolutionaries and the Red Army repelled Baron Ungern’s attack at Kyakhta. In July the two armies entered Urga without a fight. [Maximilian Fuhrig, Miami University, Mongolia and Russia until 1990](https://sites.miamioh.edu/havighurst/2025/12/08/mongolia-and-russia-until-1990-from-empires-to-republics/). The city changed hands without a battle. The game has no negotiated military entry.
+In June 1921 Mongolian revolutionaries and the Red Army repelled Baron Ungern’s attack at Kyakhta. In July the two armies entered Urga without a fight. [Maximilian Fuhrig, Miami University, Mongolia and Russia until 1990](https://sites.miamioh.edu/havighurst/2025/12/08/mongolia-and-russia-until-1990-from-empires-to-republics/). The city changed hands without a battle. The game has no negotiated military entry. Ungern was a White general who became an independent warlord. [Roman von Ungern-Sternberg](https://en.wikipedia.org/wiki/Roman_von_Ungern-Sternberg). Urga is the older name of today’s Ulaanbaatar. [Ulaanbaatar](https://en.wikipedia.org/wiki/Ulaanbaatar).
 
-**Trade-off** Hold a border town against attack and find enough fresh infantry to move on a rival city.
+**Trade-off** Raise three foot units near the border, pillage three times and win three fights there.
 
 ### Volunteers abroad
 
@@ -80,6 +80,6 @@ During the Second World War Mongolia helped finance Soviet military units. Sever
 
 ## Three weakest missions
 
-- **The road to Urga** requires a capture even though the historical army entered without fighting.
+- **The road to Urga** asks for raids and three fights although the army entered the city itself unopposed.
 - **Sunlight for the ger** models the production of portable systems without tracking households on the move.
-- **The silver pass** cannot require that the road leads to the relay station itself.
+- **The silver pass** uses standing guards for the relay stations, which the game does not have.

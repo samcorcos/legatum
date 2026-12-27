@@ -34,7 +34,7 @@ The magazine covers the station dig from 2004, the harbour and four rowed warshi
 
 **Disputed or uncertain** Early reports count 29 or 34 ships. The later total is 37.
 
-**Trade-off** Feed the capital and join four towns to it while rivals march on the roads.
+**Trade-off** The capital spends twelve turns on science with 1,000 Gold unspent and four roads to guard.
 
 ## Gold before iron
 
@@ -94,7 +94,7 @@ The article covers the aim, the phrase and the crates stacked in 1485. [Bibliote
 
 **Disputed or uncertain** Bessarion had begun collecting before 1453. Counts of the manuscripts vary, so the card gives none.
 
-**Trade-off** Give away Gold that could have bought a city.
+**Trade-off** Join a far city to three others and leave two units on a friend’s land for ten turns.
 
 ### Words under words
 

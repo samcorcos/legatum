@@ -2,7 +2,7 @@
 use super::prelude::*;
 
 pub(super) const TREE: Tree = Tree {
-    title: "The price of a foundry",
+    title: "Iron, trade and learning",
     ambition: "Can you feed the towns that supply your workshops and still give their inventors time to experiment?",
     branches: [
         Branch {
@@ -10,25 +10,25 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "The monks’ waterworks",
-                    history: "Cistercian monks began building the water system that helped miners extract ore in the Upper Harz. Work on the network stretched over some eight centuries.",
+                    history: "Around 1225 the monks of Walkenried dug ponds and ditches to power their mines and smelters. Theirs became one of Germany’s richest monasteries. Plague emptied the hills, and three centuries later only an abbot and twelve monks were left, but miners went on digging ditches.",
                     site: &[Highland],
                     deeds: &[Improve(Mine, 1), Work(Science, 10), Build(Workshop)],
                 },
                 Mission {
                     name: "Two kinds of water",
-                    history: "By 1545 Augsburg kept spring water for drinking separate from river water for industry. In the next century the city even had a butchers’ hall cooled by water.",
+                    history: "Augsburg’s river water drove the pumps that raised its spring water into towers, and by 1545 the city kept the two apart. In 1580 Montaigne saw the rich Fuggers’ use for theirs: fish ponds with hidden taps that drenched the ladies’ petticoats.",
                     site: &[River],
                     deeds: &[Build(Forge), Improve(Farm, 2), Grow(3)],
                 },
                 Mission {
                     name: "Völklingen ironworks",
-                    history: "A suspended conveyor installed in 1911 survives at Völklingen ironworks. Gas from the blast furnaces powered six great engines that pumped compressed air back towards the furnaces.",
+                    history: "Julius Buch’s works at Völklingen closed after six years, beaten by cheap British iron. Carl Röchling made it Germany’s biggest maker of iron girders. In the Second World War 12,393 people did forced labour there, and his heir Hermann was jailed for crimes against humanity.",
                     site: &[Provincial],
                     deeds: &[GreatDeed, Improve(Mine, 3), Grow(4)],
                 },
                 Mission {
                     name: "Houses by the pit",
-                    history: "At Essen’s Zollverein coal mine the railway lines, coke ovens and miners’ homes survive together. Fritz Schupp and Martin Kremmer designed Shaft XII, which began producing coal in 1932.",
+                    history: "Franz Haniel wanted coke to make steel, and in 1847 he founded a coal mine at Essen. The company built miners’ homes, each with a shed and a big garden to feed the family. The pit closed in 1986, but homes still stand.",
                     site: &[Distant(5)],
                     deeds: &[Link(3), Improve(Mine, 2), Grow(6)],
                 },
@@ -39,7 +39,7 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "Lübeck’s hired men",
-                    history: "In 1362 Brun Warendorp commanded mercenaries for Lübeck. Within four years he sat on the city council. He later led the Hanseatic forces against the Danish king.",
+                    history: "In 1362 the Danish king beat the Hanseatic fleet, and Lübeck beheaded the mayor who had led it. Brun Warendorp commanded the city’s hired soldiers that year. Within a few years he was mayor, with a new Danish war to run.",
                     site: &[Frontier(5)],
                     deeds: &[
                         Muster {
@@ -52,7 +52,7 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "Helsingborg holds out",
-                    history: "In 1369 Brun Warendorp commanded a squadron equipped by Riga and the Wendish towns. He died in August during the siege of Helsingborg. The town surrendered to the Hanseatic cities in September.",
+                    history: "Seven years after losing at Helsingborg had cost one mayor of Lübeck his head, another came back to besiege it. Brun Warendorp died in the campaign in August 1369. In September the castle surrendered to the merchants’ towns, and Denmark made peace the next year.",
                     site: &[Distant(5)],
                     deeds: &[
                         Conquer(1),
@@ -64,14 +64,14 @@ pub(super) const TREE: Tree = Tree {
                     ],
                 },
                 Mission {
-                    name: "Speicherstadt",
-                    history: "Hamburg built its warehouse district on narrow islands in the Elbe between 1885 and 1927. The islands together stretch barely more than a kilometre.",
+                    name: "The warehouse islands",
+                    history: "Hamburg joined the German customs union but kept a free port, where goods paid no duty. To build its warehouses the city cleared 20,000 people, many of them dockers, from these islands. It gave them no help to find new homes.",
                     site: &[River, Provincial],
                     deeds: &[Link(3), Build(StockExchange), Gift(500)],
                 },
                 Mission {
                     name: "The Berlin airlift",
-                    history: "During the Soviet blockade of West Berlin, the western Allies flew supplies into the city. In 1948 some 19,000 workers built a third airport at Tegel in just three months.",
+                    history: "When the Soviets blocked the way into West Berlin in 1948, 19,000 people built an airport at Tegel in three months. Two Soviet-run radio towers stood too close to it. The French general Ganeval warned the Soviets, got no answer and blew the towers up.",
                     site: &[Frontier(5)],
                     deeds: &[Friends(1), Work(Food, 12), Grow(5)],
                 },
@@ -82,25 +82,25 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "Colour by hand",
-                    history: "After early trials with red ink, Gutenberg’s team printed only the text of his Bible. Buyers made their own arrangements for craftsmen to colour and bind the pages.",
+                    history: "Gutenberg tried printing his Bible’s headings in red, gave up, and left gaps for each buyer to have coloured by hand. In 1455 his backer Johann Fust sued him for the money he had lent. Gutenberg probably lost the Bibles and much of his workshop.",
                     site: &[Small(6)],
                     deeds: &[Build(Library), Work(Science, 10)],
                 },
                 Mission {
                     name: "The fourth faculty",
-                    history: "Heidelberg opened its university in 1386 with theology, law and philosophy. Anyone wishing to study medicine had to wait another two years.",
+                    history: "Marsilius of Inghen left Paris to run a new university at Heidelberg. It opened in 1386 without medicine, which came two years later. In 1390 the elector drove out the town’s Jews and gave the university their houses, their manuscripts and their synagogue.",
                     site: &[Provincial, Small(7)],
                     deeds: &[Build(University), Link(2), Peace(15)],
                 },
                 Mission {
                     name: "A common measure",
-                    history: "Werner Siemens gave private land in Charlottenburg to the German Empire for a national institute devoted to precise measurement. In 1887 the project won parliamentary backing.",
+                    history: "Berlin wanted to know whether gas or electric street lamps were cheaper. An institute on land given by the industrialist Werner Siemens measured light so exactly that it overturned a law of physics. Max Planck’s “act of despair” to explain it began quantum physics.",
                     site: &[Distant(5)],
                     deeds: &[Build(Factory), Road, Treasury(850)],
                 },
                 Mission {
                     name: "The testing ground",
-                    history: "In February 1948 scientists founded today’s Max Planck Society in the clubhouse of an aerodynamics testing facility. Its first president was the chemist Otto Hahn.",
+                    history: "After the war the Americans wanted to dissolve Germany’s main research society, which had stood close to the Nazis. The British saved it by naming it after the physicist Max Planck. In 1948 it was refounded in the clubhouse of an aerodynamics testing ground.",
                     site: &[Provincial, Small(12)],
                     deeds: &[Build(ResearchLab), Link(3), Grow(5)],
                 },

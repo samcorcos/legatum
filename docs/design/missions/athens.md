@@ -26,7 +26,7 @@ The population of Greater Athens doubled between the wars. [Foundation of the He
 
 **Disputed or uncertain** A New Zealand newspaper of July 1923 also reports a family in every box. We saw it quoted in search results but could not open the page, so the card follows the photograph caption.
 
-**Trade-off** Build a factory in a small town and find food for six more citizens.
+**Trade-off** A small border town builds a Factory, then lays farms to feed six more people.
 
 ### A girl called Myrtis
 
@@ -68,7 +68,7 @@ The magazine reprints the list from Leonidas Kallivretakis’s study for the Nat
 
 **Disputed or uncertain** The toll is a live political argument in Greece. None of the 24 is listed as hurt inside the campus. One man shot nearby died in its first aid room, and one may have been beaten in Patras. The study counts 16 more dead without names.
 
-**Trade-off** Build a laboratory where an enemy can reach it, then hold the town while a friend stands by.
+**Trade-off** A town in enemy reach gets the Research Lab, grows by four and wins three fights.
 
 ## Beyond Attica
 

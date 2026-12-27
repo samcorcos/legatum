@@ -12,19 +12,19 @@ A hospice on the Gotthard Pass appears in records from 1237. Monks ran it at fir
 
 In March 1608 a horse carrying Hugh O’Neill’s money slipped into the Schöllenen Gorge by the Devil’s Bridge. The travellers recovered the horse. A search the next day failed to recover the money. [Swiss National Museum, Flight of the Earls](https://blog.nationalmuseum.ch/en/2025/08/flight-of-the-earls-through-switzerland/), quoting the travellers’ account.
 
-**Trade-off** Send fresh horses to a mountain crossing without spending the reserve on them.
+**Trade-off** Raise two riders and a road in the hills, and give away 300 Gold.
 
 ### Victims of labour
 
 Vincenzo Vela commemorated the men who died building the Gotthard railway tunnel. His relief shows workers carrying a dead colleague away, one holding a miner’s lamp over him. [Swiss National Museum, Vela’s memorial](https://blog.nationalmuseum.ch/en/2023/01/vincenzo-velas-victims-of-labour-memorial/).
 
-**Trade-off** Bring two routes to a distant factory town and support three more residents there before extending the crossing.
+**Trade-off** Join a far town to three cities, dig three mines and grow by four.
 
 ### Beneath the Alps
 
 The Gotthard Base Tunnel opened to traffic in 2016. Two separate tubes run for 57 kilometres under the Alps, cutting about 30 kilometres off the route between Uri and Ticino. [Federal Office of Transport, Gotthard Base Tunnel](https://www.bav.admin.ch/en/nrla-new-rail-link-through-the-alps).
 
-**Trade-off** Connect four towns across the mountains and help finance a foreign partner who can cross the pass.
+**Trade-off** Four roads and four mines go to a far hill town that must still feed five more people.
 
 ## The common purse
 
@@ -50,7 +50,7 @@ After fires in the Jura, La Chaux-de-Fonds and Le Locle laid out parallel strips
 
 Before the Swiss National Bank opened in 1907, politicians had to agree on a home for it. The compromise gave it two head offices, one in Bern and one in Zurich. [Swiss National Bank, institutional history](https://www.snb.ch/en/snb-explained/history).
 
-**Trade-off** Increase savings by another 900 Gold while securing a route between the two financial centres.
+**Trade-off** Complete the great deed, and keep four units still for twelve turns at a far city.
 
 ## Under the same oath
 

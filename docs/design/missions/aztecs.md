@@ -26,7 +26,7 @@ The flood of 21 September 1629 covered most of the city for some five years. [Me
 
 **Disputed** Deaths are hard to separate from flight, so the card says perhaps.
 
-**Trade-off** You grow a second city in the hills instead of the capital.
+**Trade-off** You grow and wall a second city in the hills instead of the capital.
 
 ### The last chinampas
 
@@ -34,7 +34,7 @@ Some 20,922 chinampas were counted in 2019, with 3,586 in use. [FAO Mexico](http
 
 **Disputed** Counts of wild axolotls are old and uncertain.
 
-**Trade-off** Land and turns go to small farms when they could go to armies.
+**Trade-off** Six farms and four roads go to a small far town when they could go to armies.
 
 ## Painted books
 
@@ -52,7 +52,7 @@ A priest told a student that natus should be nato. The student asked “reverend
 
 **Disputed** It is a story told by the college’s friends, so it may be polished. The college taught Nahua nobles in order to spread Christianity.
 
-**Trade-off** A small town gets the university the capital wants, and a rival must be let in.
+**Trade-off** A small town gets the University the capital wants, and 250 Gold is given away.
 
 ### The painted bill
 
