@@ -76,3 +76,10 @@ it('thins the smoke when many blows land on one hex', () => {
   const thickest = (n: number) => { const all = calls(plan({ shots: Array.from({ length: n }, (_, i) => shot('stone', { seed: 7, launch: 1000 - i })) }), 1900).filter((c) => c.name === 'drawImage' && c.args[3] > 12); return all.reduce((sum, c) => sum + c.alpha, 0) / n; };
   expect(thickest(5)).toBeLessThan(thickest(1) * 0.85);
 });
+
+it('flashes only where powder goes off, also from far away', () => {
+  // The flash is the one sprite that a hit adds to a miss.
+  const drawn = (kind: ShotKind, hit: boolean) => calls(plan({ shots: [shot(kind, { hit })] }), 1720, { far: true }).filter((c) => c.name === 'drawImage').length;
+  for (const kind of ['arrows', 'bolts'] as const) expect(drawn(kind, true), kind).toBe(drawn(kind, false));
+  expect(drawn('shell', true)).toBeGreaterThan(drawn('shell', false));
+});

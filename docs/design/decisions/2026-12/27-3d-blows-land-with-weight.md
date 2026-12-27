@@ -11,6 +11,9 @@ piece, its banner and the damage number stay in sight, and an attack on a town r
 
 **A loss is plain.** Dust goes up as the body comes down, and the dark column stands taller than after a hit. A lost machine burns.
 
+**After the art review of the arrows (same day).** Arrows and bolts fade out where they cross a town's sign, stay near a man's length close up,
+have softer shadows and throw up less earth. In water they sink at once.
+
 **Rejected.** Dark smoke over every hit: it hid the piece and made a scratch look like a loss.
 
 **What stays the same.** What is shown, and when, comes from the one plan (`app/src/map/combatFx.ts`); no turn takes longer, and the 2D map
