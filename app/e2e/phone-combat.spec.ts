@@ -62,7 +62,7 @@ const snap = async (page: Page, width: number, name: string) => {
 const filled = (page: Page) => page.locator('.m-btn.pri:visible:not(:disabled), .m-orb.pri:visible:not(:disabled), .m-next:visible:not(.quiet)').count();
 
 /** Everything the shell floats over the map, as `mobile-shell.spec.ts` measures it: the share of the screen under none of it. */
-const CHROME = '.m-fl, .m-extras .stat, .m-mini, [data-testid="advisor"], .minimap-button, .map-lenses, .m-tools > .ping-row, .map-touch-card';
+const CHROME = '.m-fl, .m-extras .stat, .m-mini, [data-testid="advisor"], .map-lenses, .m-tools > .ping-row, .map-touch-card';
 const clearMap = (page: Page) => page.evaluate((selector) => {
   const W = innerWidth, H = innerHeight, cell = 2, cols = Math.ceil(W / cell), rows = Math.ceil(H / cell);
   const covered = new Uint8Array(cols * rows);

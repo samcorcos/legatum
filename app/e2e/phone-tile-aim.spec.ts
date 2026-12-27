@@ -16,7 +16,7 @@ import { setMapSeed } from './mapSeed';
 const SIZES = [{ width: 390, height: 664, aim: 65 }, { width: 320, height: 568, aim: 57 }] as const;
 const save = (name = 'p892-race-panel-t203') => readSaveFile(`${name}.current.legatum.gz`);
 
-const CHROME = '.m-fl, .m-extras .stat, .m-mini, [data-testid="advisor"], .minimap-button, .map-lenses, .m-tools > .ping-row, .map-touch-card';
+const CHROME = '.m-fl, .m-extras .stat, .m-mini, [data-testid="advisor"], .map-lenses, .m-tools > .ping-row, .map-touch-card';
 const clearMap = (page: Page) => page.evaluate((selector) => {
   const W = innerWidth, H = innerHeight, cell = 2, cols = Math.ceil(W / cell), rows = Math.ceil(H / cell);
   const covered = new Uint8Array(cols * rows);
