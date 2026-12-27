@@ -350,6 +350,7 @@ fn fighter<'a>(view: &PlayerView, u: &'a crate::view::UnitView, at: Hex) -> comb
         homeland: crate::data::is_cossack_rules(off, made_by, u.kind)
             && view_in_or_adjacent_own_territory(view, u.owner, at),
         unsupplied: u.unsupplied,
+        unsupplied_steel: u.unsupplied_steel,
         barbarian: u.owner.is_barbarian(),
     }
 }
@@ -577,9 +578,9 @@ pub(crate) fn aircraft_strike_unit(
         upgrade_breakdown: None,
         upgrade_need: None,
         unsupplied: a.unsupplied,
-        unsupplied_loss: a
-            .unsupplied
-            .map(|_| crate::resources::unsupplied_penalty(stats.ranged)),
+        unsupplied_steel: a.unsupplied_steel,
+        unsupplied_loss: (a.unsupplied.is_some() || a.unsupplied_steel)
+            .then(|| crate::resources::unsupplied_penalty(stats.ranged)),
         upgrade_supply_blocker: None,
         upgrade_held_back: None,
         siege: false,
@@ -634,6 +635,7 @@ fn air_defence_forecast(
         phalanx: false,
         homeland: false,
         unsupplied: None,
+        unsupplied_steel: false,
         barbarian: false,
     };
     let plane_fighter = fighter(view, plane, plane.pos);

@@ -457,19 +457,43 @@ pub struct Levy {
 /// Units of empire `p` (land/sea units and hangared aircraft) that a Levy on `resources` would
 /// leave unsupplied: those that use one of the resources the empire has supply of now. A unit
 /// whose resource the empire has no deposit of is unsupplied already and gives nothing up.
+/// In `industry` mode, also counts working `Forge`/`Factory` buildings using the levied resource
+/// (and `Machines`-using units when Oil is levied) so Coal and Oil Levies genuinely shut down
+/// industry when paid.
 pub fn levy_users(state: &GameState, p: PlayerId, resources: &[Resource]) -> u32 {
     let held: Vec<Resource> = resources
         .iter()
         .copied()
         .filter(|r| supply_before_levy(state, p, *r) > 0)
         .collect();
-    // Land/sea units and hangared aircraft (`SupplyUser::Unit`), not siege loads or buildings.
-    crate::resources::current_users(state, p)
-        .into_iter()
-        .filter(|(user, r)| {
-            matches!(user, crate::resources::SupplyUser::Unit { .. }) && held.contains(r)
-        })
-        .count() as u32
+    if held.is_empty() {
+        return 0;
+    }
+    let industry = state.setup.rule_experiments.industry;
+    let mut counted_units: std::collections::BTreeSet<UnitId> = std::collections::BTreeSet::new();
+    let mut count = 0u32;
+    for (user, r) in crate::resources::current_users(state, p) {
+        match user {
+            crate::resources::SupplyUser::Unit { unit }
+            | crate::resources::SupplyUser::Machines { unit } => {
+                if held.contains(&r) && counted_units.insert(unit) {
+                    count += 1;
+                }
+            }
+            crate::resources::SupplyUser::Building { city, building }
+                if industry
+                    && matches!(building, BuildingKind::Forge | BuildingKind::Factory)
+                    && held.contains(&r)
+                    && state.cities.get(&city).is_some_and(|c| {
+                        crate::resources::building_is_working(state, c, building)
+                    }) =>
+            {
+                count += 1;
+            }
+            _ => {}
+        }
+    }
+    count
 }
 
 /// The number a card's progress counts up to (`progress`), for the card of Age `card_era`.
@@ -699,14 +723,33 @@ pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) ->
             }
             let need = LEVY_MIN_USERS[usize::from(card_vp(era) == 2)];
             let users = levy_users(state, p, &resources);
+            let industry = state.setup.rule_experiments.industry;
             (users < need).then(|| match resources.as_slice() {
-                [one] => format!(
-                    "The Levy needs {need} units that use {}; you have {users}",
-                    crate::resources::name(*one)
-                ),
-                _ => format!(
-                    "The Levy needs {need} units that use a strategic resource; you have {users}"
-                ),
+                [one] => {
+                    let noun = if !industry {
+                        "units"
+                    } else {
+                        match one {
+                            Resource::Iron => "units or working Forges",
+                            Resource::Coal => "units or working Factories",
+                            _ => "units",
+                        }
+                    };
+                    format!(
+                        "The Levy needs {need} {noun} that use {}; you have {users}",
+                        crate::resources::name(*one)
+                    )
+                }
+                _ => {
+                    let noun = if industry {
+                        "units or working Forges/Factories"
+                    } else {
+                        "units"
+                    };
+                    format!(
+                        "The Levy needs {need} {noun} that use a strategic resource; you have {users}"
+                    )
+                }
             })
         }
         Price::People { cities } => {

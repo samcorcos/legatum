@@ -847,12 +847,7 @@ impl Collector {
             let Some(city) = state.cities.get(&aircraft.city) else {
                 continue;
             };
-            if legatum_core::resources::unit_need(aircraft.kind).is_some()
-                && state.player(city.owner).supply.iter().any(|record| {
-                    record.user == legatum_core::resources::SupplyUser::Unit { unit: aircraft.id }
-                        && record.idle
-                })
-            {
+            if legatum_core::resources::aircraft_is_unsupplied(state, aircraft) {
                 *self
                     .unsupplied_aircraft_turns
                     .entry(city.owner.0)

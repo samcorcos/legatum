@@ -862,6 +862,7 @@ final class NativeGame: ObservableObject {
     /// A request no tap asked for, or one that may always go.
     private func post(_ request: [String: Any]) {
         guard !busy, snapshot != nil else { return }
+        let fallbackSelect = Feel.claimBackTap()
         _ = showWaitingMoment()
         let engine = self.engine
         unanswered += 1
@@ -869,7 +870,7 @@ final class NativeGame: ObservableObject {
             let result = engine.call(request)
             DispatchQueue.main.async { [weak self] in
                 self?.unanswered -= 1
-                self?.apply(result, haptic: true)
+                self?.apply(result, haptic: true, fallbackSelect: fallbackSelect)
             }
         }
     }
@@ -916,10 +917,11 @@ final class NativeGame: ObservableObject {
         }
     }
 
-    private func apply(_ result: Result<Snapshot, EngineError>, haptic: Bool, keepsProblem: Bool = false) {
+    private func apply(_ result: Result<Snapshot, EngineError>, haptic: Bool, keepsProblem: Bool = false,
+                       fallbackSelect: Bool = false) {
         switch result {
         case .success(let next):
-            if haptic { Feel.after(snapshot, next) }
+            if haptic { Feel.after(snapshot, next, fallbackSelect: fallbackSelect) }
             if !keepsProblem { problem = nil }
             // The last turn resolved under "End the game for everyone?": its words no longer fit.
             if next.finished, case .endGame(over: false)? = onlineAsk { onlineAsk = nil }
@@ -1535,24 +1537,39 @@ extension NativeGame {
     /// One request to the watched game (play, step, back, speed, perspective); the answer is drawn.
     func watchSend(_ request: [String: Any]) {
         guard watch != nil else { return }
+        let method = request["m"] as? String
+        if method == "back" || (method == "speed" && watch?.nextSpeed == "8×") {
+            Feel.stopTurn()
+        }
         let engine = self.engine
         EngineThread.shared.async {
             let result = engine.watchCall(request)
-            DispatchQueue.main.async { [weak self] in self?.applyWatch(result) }
+            DispatchQueue.main.async { [weak self] in self?.applyWatch(result, method: method) }
         }
     }
 
-    private func applyWatch(_ result: Result<WatchSnapshot, EngineError>) {
+    private func applyWatch(_ result: Result<WatchSnapshot, EngineError>, method: String?) {
         guard screen == .watch else { return }
         switch result {
         case .success(let next):
+            let before = watch
             problem = nil
             watch = next
+            if let feel = next.feel, !feel.isEmpty {
+                Feel.turn(feel)
+            } else if method == "back"
+                || next.speed == "8×"
+                || before?.turn != next.turn
+                || before?.map != next.map
+                || before?.finished != next.finished {
+                Feel.stopTurn()
+            }
             scheduleWatchStep(next)
         case .failure(let error):
             // A request the session could not read is a bug, not a refusal: say so, and stop playing.
             watchTimer?.cancel()
             watchTimer = nil
+            Feel.stopTurn()
             Feel.invalid()
             NSLog("Watch: %@", error.message)
             problem = "The game stopped working."
@@ -1571,6 +1588,7 @@ extension NativeGame {
 
     /// Stop watching: the game closes and the title opens.
     func stopWatching() {
+        Feel.stopTurn()
         Feel.select()
         watchTimer?.cancel()
         watchTimer = nil

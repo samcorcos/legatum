@@ -26,6 +26,7 @@ pub mod goals;
 pub mod hex;
 pub mod history;
 pub mod improvements;
+pub mod industry;
 pub mod kind_set;
 pub mod landmarks;
 pub mod los;
@@ -168,8 +169,9 @@ pub mod rules;
 /// 168: Mounted Tier 3 Pursuit raised from +15% to +25% attack against wounded units so it is no longer strictly dominated by Outflank (+15% attack; #3242). Save shape is unchanged.
 /// 169: A city that takes an unclaimed Yam Relay Station's tile by being founded, or by its Code of Laws claim, now holds the Station (`landmarks::attach_city`), as a growing or buying city already did (#3231). Save shape is unchanged.
 /// 170: Act III National Mobilization — opt-in Campaign `"Maintain this force"` replacement feeding (#3333, gated on `RuleExperiments::mobilization`, off by default in Standard and Blitz): `Order::SetCampaignMaintain { city, maintain, suppliers }` (free action, `campaigns::check_maintain` / `campaigns::apply_maintain`, gated on `RuleExperiments::mobilization` + `TechId::MassMobilisation`) snapshots a campaign's living force composition (`Campaign::maintain`, `target_composition`, `reinforcing_cities`, `explicit_suppliers`), automatically queues replacements in nearest eligible idle friendly cities (`City::campaign_reinforcement`, respecting strategic supply, Russia pop>=2, `occupation::city_freeze`, and explicit manual `SetProduction`/`SetProductionQueue` overrides including empty queues), cancels tagged builds before production if Call off or combat leaves no living members, and auto-enrolls completed replacements (`campaigns::enroll_reinforcement`) with team-visible `Event::CampaignReinforcement`. Save shape gains optional serde-default fields on `RuleExperiments`, `Campaign`, and `City` (omitted when off).
-/// 171: Swiss Alpine Passes allow mountain movement, roads and melee without occupation (#3353).
-pub const RULES_VERSION: u32 = 171;
+/// 171: Industry (Beta) opt-in mode (`industry`, `GameSetup::industry`, `RuleExperiments::industry`, #3333): uneven Coal/Oil fields, Steel/Machines industrial chain, Factory-gated Armour & Aircraft, stripped-yield Workshop line for Egypt, and contestable road production corridors (`industry` defaults off and its new setup/save/view fields are omitted when off). Also aligns `rules::validate_orders` with `resolve_units` across all modes by projecting unit disbands, upgrades, and Siege orders in list order so earlier freed strategic supply is credited.
+/// 172: Swiss Alpine Passes allow mountain movement, roads and melee without occupation (#3353).
+pub const RULES_VERSION: u32 = 172;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -235,6 +237,8 @@ pub use yields_cache::ViewCache;
 
 #[cfg(test)]
 mod aztecs_tests;
+#[cfg(test)]
+mod industry_tests;
 #[cfg(test)]
 mod pillage_tests;
 #[cfg(test)]

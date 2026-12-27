@@ -266,6 +266,25 @@ fn alpine_roads_are_private_shortcuts_and_capture_requires_a_usable_detour() {
     assert_eq!(s.tile_move_cost_for(P0, peak), Some(1));
     assert_eq!(s.tile_move_cost_for(P1, peak), None);
     assert_eq!(roads::network_steps_for_tests(&s.map, from)[end], -1);
+    // A Factory corridor must be usable by its operator, both in the forecast and at resolution.
+    let mut visible = crate::bitset::BitSet::new(s.map.len());
+    for i in 0..s.map.len() {
+        visible.set(i);
+    }
+    let mut industry = s.clone();
+    for faction in [Faction::Switzerland, Faction::Athens] {
+        industry.player_mut(P0).faction = faction;
+        let link = roads::connected_unblocked(&industry, P0, from, far);
+        assert_eq!(
+            roads::connected_unblocked_visible(&industry, P0, from, far, &visible),
+            link
+        );
+        if faction == Faction::Switzerland {
+            assert!(matches!(link, roads::RoadLinkStatus::Connected { .. }));
+        } else {
+            assert_eq!(link, roads::RoadLinkStatus::Disconnected);
+        }
+    }
     // A Station cannot treat the Swiss crossing as an ordinary connection.
     let mut station = s.clone();
     give_hall(&mut station, home);

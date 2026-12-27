@@ -1228,14 +1228,15 @@ pub fn tech_has_benefit(
         || tech_reveals_resource(tech)
         || production_items().any(|item| {
             item_requires_for_rules(rules, item) == Some(tech)
-                && available_to_faction_rules(rules.faction_rules_off, faction, item)
+                && available_to_faction_for(rules, faction, item)
                 && wonder_within_reach(rules, faction, item)
         })
 }
 
 /// A wonder that needs a building (`great_work_requirement`) is a benefit only to a faction that
 /// can build that building: Egypt, with no Workshop line, can never raise the Highland Park Ford
-/// Plant, so Assembly Line gives it nothing and it skips it.
+/// Plant, so Assembly Line gives it nothing and it skips it. In `industry` mode, Egypt can build
+/// the stripped-yield Workshop line for strategic utility, so it does not skip Assembly Line.
 fn wonder_within_reach(
     rules: crate::experiments::RuleExperiments,
     faction: Faction,
@@ -1245,8 +1246,8 @@ fn wonder_within_reach(
         return true;
     };
     great_work_requirement(building).is_none_or(|(needed, _)| {
-        available_to_faction_rules(
-            rules.faction_rules_off,
+        available_to_faction_for(
+            rules,
             faction,
             ProductionItem::Building { building: needed },
         )
@@ -1295,7 +1296,7 @@ pub fn tech_has_player_benefit(
         || tech_reveals_resource(tech)
         || production_items().any(|item| {
             item_requires_for_rules(rules, item) == Some(tech)
-                && available_to_player_rules(rules.faction_rules_off, faction, era, item)
+                && available_to_player_for(rules, faction, era, item)
                 && wonder_within_reach(rules, faction, item)
         })
 }
@@ -1336,6 +1337,18 @@ pub fn available_to_player_rules(
 ) -> bool {
     let _ = era;
     available_to_faction_rules(off, faction, item)
+}
+
+/// `available_to_player` with full `RuleExperiments` (including `industry` mode, which unlocks
+/// Egypt's stripped-yield Workshop/Forge/Factory line for strategic utility).
+pub fn available_to_player_for(
+    rules: crate::experiments::RuleExperiments,
+    faction: Faction,
+    era: u8,
+    item: ProductionItem,
+) -> bool {
+    let _ = era;
+    available_to_faction_for(rules, faction, item)
 }
 
 /// The first era (0-based, `unit_era_tier`) whose land military units have Siege built in:
@@ -1674,6 +1687,22 @@ pub fn faction_excluded_building_at_rules(
 /// item kinds, so they count; their names come from `building_name_for` / `unit_name_for`.
 pub fn available_to_faction(faction: Faction, item: ProductionItem) -> bool {
     available_to_faction_rules(FactionRuleSet::EMPTY, faction, item)
+}
+
+/// `available_to_faction` with full `RuleExperiments` (including `industry` mode, where Egypt
+/// builds the stripped-yield Workshop/Forge/Factory line for Steel/Machines strategic utility).
+pub fn available_to_faction_for(
+    rules: crate::experiments::RuleExperiments,
+    faction: Faction,
+    item: ProductionItem,
+) -> bool {
+    if rules.industry
+        && faction == Faction::Egypt
+        && matches!(item, ProductionItem::Building { building } if is_workshop_line_building(building))
+    {
+        return true;
+    }
+    available_to_faction_rules(rules.faction_rules_off, faction, item)
 }
 
 /// `available_to_faction` with the faction rules in `off` switched off (ablation).
@@ -2292,6 +2321,19 @@ pub fn player_unavailable_reason_rules(
         return Some(MONGOL_WALLS_REASON.into());
     }
     faction_unavailable_reason(item, faction)
+}
+
+/// `player_unavailable_reason` with full `RuleExperiments` (including `industry` mode).
+pub fn player_unavailable_reason_for(
+    rules: crate::experiments::RuleExperiments,
+    item: ProductionItem,
+    faction: Faction,
+    era: u8,
+) -> Option<String> {
+    if available_to_player_for(rules, faction, era, item) {
+        return None;
+    }
+    player_unavailable_reason_rules(rules.faction_rules_off, item, faction, era)
 }
 
 pub fn building_name_for(faction: Faction, kind: BuildingKind) -> &'static str {

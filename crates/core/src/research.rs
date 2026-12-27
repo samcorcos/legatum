@@ -235,8 +235,12 @@ pub(crate) fn tech_unlocks_for(
                             | ProductionItem::Wonder { building, .. } => {
                                 economy::building_blocker(state, city, building, true)
                             }
-                            ProductionItem::Unit { .. } => {
-                                if economy::consumes_population(state, city.owner, item)
+                            ProductionItem::Unit { unit } => {
+                                if let Some(reason) =
+                                    crate::industry::factory_blocker(state, city, unit)
+                                {
+                                    Some(reason.into())
+                                } else if economy::consumes_population(state, city.owner, item)
                                     && city.population < 2
                                 {
                                     Some("Needs population 2".into())

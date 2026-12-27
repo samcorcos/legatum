@@ -31,6 +31,7 @@ fn test_game(factions: &[(Faction, u8)]) -> GameState {
         ai_alliances: false,
         deals: false,
         blitz: false,
+        industry: false,
     };
     let mut s = new_game(&setup);
     s.units.clear();

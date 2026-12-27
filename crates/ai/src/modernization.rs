@@ -411,8 +411,9 @@ impl Planner<'_> {
         let to = u.upgrade_to?;
         let cost = u.upgrade_breakdown.as_ref()?.total;
         let before = self.modernization_power(u.kind, u.level, u.hp, u.unsupplied.is_some(), u.pos);
-        let still_unsupplied =
-            u.unsupplied.is_some() && resources::unit_need(to) == resources::unit_need(u.kind);
+        let rules = self.view().rule_experiments;
+        let still_unsupplied = u.unsupplied.is_some()
+            && resources::unit_need_in(rules, to) == resources::unit_need_in(rules, u.kind);
         let after = self.modernization_power(to, u.level, u.hp, still_unsupplied, u.pos);
         let gain = after - before;
         (gain > 0).then_some((gain, cost, 1))
