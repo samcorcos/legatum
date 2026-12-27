@@ -49,6 +49,7 @@ import { shotBlockReason } from '../los';
 import { useMapLens } from './useMapLens';
 import { pickerClick, pickerOpen, useAirPicker, useImproveOverlay, usePlacePicker, useQueuedBuys } from './tilePickers';
 import { pendingTomb } from '../goalCities';
+import { missionsLaid } from '../missions/model';
 import { airOrderLines, campaignArrowsFor, cityBuildsFor, cityFocusesFor, cityPlansFor, pendingMarksFor, wingMarksFor } from './orderMarks';
 import { campaignOf } from '../campaigns';
 import { CompassRose } from './CompassRose';
@@ -723,10 +724,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const pendingMarks = useMemo(() => pendingMarksFor(view, orders, orderErrors), [orders, orderErrors, view]);
   const wingMarks = useMemo(() => wingMarksFor(view, orders, orderErrors, view ? airHeld[view.me] : undefined), [orders, orderErrors, view, airHeld]);
-  // A rename or War declaration queued this turn shows on the map at once, as on its cards (#2805).
+  // A mission begun or stopped, a rename or War declaration queued this turn shows on the map at once, as on its cards (#2805).
   const drawnView = useMemo(() => {
     if (!view) return view;
-    let next = withDeclaredWars(view, orders, orderErrors);
+    let next = missionsLaid(withDeclaredWars(view, orders, orderErrors), orders);
     if (orders.some((o) => o.type === 'RenameUnit')) {
       next = { ...next, units: next.units.map((u) => { const r = u.owner === view.me ? pendingRenameOrder(orders, u.id) : undefined; return r ? { ...u, name: r.name } : u; }) };
     }

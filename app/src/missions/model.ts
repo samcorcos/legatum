@@ -39,7 +39,7 @@ export function forMission(view: Pick<PlayerView, 'missions' | 'me' | 'players'>
 /** Whether the people's own act (its old faction goal) can be ordered at all: in a missions game, only while a mission under way asks for it. */
 export const greatDeedOpen = (view: Pick<PlayerView, 'rule_experiments' | 'missions' | 'me' | 'players'>): boolean => !missionsOn(view) || !!deedMission(view);
 
-/** The World Age now, 1-based: the newest one any empire has entered. */
+/** The World Age now, 1-based: the newest one any empire has entered. The view holds back every later one. */
 export const worldAge = (view: Pick<PlayerView, 'eras'>): number => Math.max(1, ...(view.eras ?? []).map((e) => e.era));
 /** The tree is hidden until its first Age begins. */
 export const missionsOpen = (view: Pick<PlayerView, 'eras'>): boolean => worldAge(view) >= OPENS_AT;
@@ -76,6 +76,12 @@ function laid(view: PlayerView, v: MissionView, order: PursueMission): MissionVi
   const at = v.cities?.find((c) => c.city === order.city);
   return order.city === null ? { ...v, status: 'available', city: undefined, city_name: undefined, deeds: undefined, next: undefined }
     : { ...v, status: 'active', city: order.city, city_name: view.cities.find((c) => c.id === order.city)?.name, since: view.turn, deeds: at?.deeds, next: at?.next };
+}
+
+/** The view with this turn's mission orders laid over it: a city begun this turn wears its seal on the map at once. */
+export function missionsLaid(view: PlayerView, orders: readonly Order[]): PlayerView {
+  if (!view.missions || !orders.some((o) => o.type === 'PursueMission')) return view;
+  return { ...view, missions: view.missions.map((m) => { const order = m.player === view.me ? missionOrder(orders, m) : undefined; return order ? laid(view, m, order) : m; }) };
 }
 
 export function missionNode(view: PlayerView, player: PlayerId, text: MissionText, orders: readonly Order[] = []): MissionNode {

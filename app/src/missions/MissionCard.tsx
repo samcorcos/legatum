@@ -74,7 +74,7 @@ export function MissionActions({ view, node, orders, onOpen, btn = 'btn', primar
     {node.order ? <button type="button" className={btn} onClick={() => cancelMission(node)} data-testid="mission-cancel">{node.was === 'active' ? 'Cancel move' : 'Cancel'}</button>
       : <button type="button" className={btn} onClick={() => stopMission(node)} data-testid="mission-stop">Stop mission</button>}
     <button type="button" className={btn} onClick={() => pickCity(slot)} data-testid="mission-move">Move</button>
-    <button type="button" className={primary} onClick={() => showMissionCity(view, node)} data-testid="mission-show">Show {city ?? 'city'}</button>
+    <button type="button" className={primary} onClick={() => showMissionCity(view, node)} aria-label={`Show ${city ?? 'its city'} on the map`} data-testid="mission-show">Show city</button>
   </div>;
   if (node.state === 'scored') return <button type="button" className={btn} onClick={() => showMissionCity(view, node)}>Show {city ?? 'city'} on the map</button>;
   if (node.state === 'available' || node.state === 'lost') {

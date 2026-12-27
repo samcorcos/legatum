@@ -12,6 +12,10 @@
 .ch-body li > span:last-child { padding: 3px 10px 10px; font: 600 13px/1.2 var(--sans); color: var(--y-gold); }
 .ch-rule { margin: 0; font: 500 14px/1.35 var(--sans); }
 .ch-body footer { display: flex; justify-content: center; gap: 12px; margin-top: 4px; }
+/* On the dark painting the filled button is the gold one, as on the other Age screens; Continue is quiet. */
+.ch-body footer .btn { color: var(--et-paper); border-color: rgb(243 234 214 / .55); background: rgb(21 15 8 / .5); }
+.ch-body footer .btn .kbd { color: inherit; border-color: currentColor; background: transparent; }
+.ch-body footer .btn.primary { color: var(--ink); border-color: #5a4217; background: linear-gradient(180deg, #f4dc94, #d6ae52); }
 /* A scored mission's painting and history, in the VP takeover's right column. */
 .vp-mission .ms-art { aspect-ratio: 3 / 2; border-bottom: 1px solid var(--ink); }
 .vp-mission p { margin: 0; padding: 10px 14px 12px; font: 500 17px/1.32 var(--display); }

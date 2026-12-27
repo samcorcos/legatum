@@ -29,7 +29,7 @@ import { FactionSheetView, MissionsSetup } from '../ui/FactionPicker';
 import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
-import { beforeMissions, cannotBegin, cityChoices, forMission, goalRuleIn, goalVpIn, missionNode, missionRows, missionSeal, missionSummary, missionTag, missionWork, savingWarning, stateWords, treeOwners, wayFrom, winRule } from './model';
+import { beforeMissions, cannotBegin, cityChoices, forMission, goalRuleIn, goalVpIn, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionWork, savingWarning, stateWords, treeOwners, wayFrom, winRule } from './model';
 import { beginIn, withoutMission, withoutOrderAt } from './plan';
 import { MissionArt } from './parts';
 import { MissionsPage } from './MissionsPage';
@@ -47,8 +47,9 @@ const stand = (states: Record<string, [MissionStatus, Partial<MissionView>?]>, b
   })) });
 const open = (): Partial<MissionView> => ({ cities: [{ city: home, deeds: text(1, 1).deeds.map(() => deed(0, 4)) }] });
 
-const classical = (v: PlayerView): PlayerView => ({ ...v, eras: [1, 2].map((era) => ({ ...v.eras?.[0], era, entered_by: [0] })) as PlayerView['eras'] });
-const early = (v: PlayerView): PlayerView => ({ ...v, eras: v.eras!.slice(0, 1) });
+const classical = (v: PlayerView): PlayerView => ({ ...v, eras: [{ era: 2, name: 'Classical', objectives: [], entered_by: [0], scored_by: [] }] });
+/** The first turns, exactly as the engine gives them. */
+let early: PlayerView;
 
 beforeAll(async () => {
   const client = new FixtureClient();
@@ -57,7 +58,8 @@ beforeAll(async () => {
   const settler = client.view(0).units.find((u) => u.owner === 0 && u.kind === 'Settler');
   client.endTurn(settler ? { 0: [{ type: 'FoundCity', unit: settler.id }] } : {});
   // The Classical Age has begun: before it there is no tree to see.
-  view = classical(client.view(0));
+  early = client.view(0);
+  view = classical(early);
   home = view.cities.find((c) => c.owner === 0)!.id;
 });
 
@@ -97,6 +99,7 @@ describe('the model', () => {
     expect(node).toMatchObject({ state: 'active', was: 'available', done: 1, view: { city: home, next: granary } });
     expect(stateWords(node, true)).toBe('1 of 2 done');
     expect(missionSummary(v, orders)).toMatchObject({ active: [one], ready: [] });
+    expect(missionSeal(missionsLaid(v, orders), home)).toEqual({ of: 0, dashed: true });
   });
   it('the city turns to the mission’s work, its old build next; a build picked by hand comes first', () => {
     const base: PlayerView = { ...view, cities: view.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, producing: warrior, production_queue: [] } } : c)) };
@@ -401,7 +404,7 @@ describe('the screens', () => {
     expect(host.querySelector('.btn.primary')!.textContent).toBe('Keep going');
   });
   it('before the Classical Age the sidebar and the page say how to win and show no tree', async () => {
-    const v = early(view);
+    const v = early;
     load(v);
     await show(<SidebarMissions view={v} />);
     expect(host.textContent).toMatch(/Get \d+ VP and hold them for 10 turns\. Missions open in the Classical Age\./);

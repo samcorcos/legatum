@@ -207,7 +207,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   MegaprojectStarted: [['theirs', ev({ type: 'MegaprojectStarted', city: 5, owner: 2, building: 'GreatLibrary' }), 'neutral']],
   MissionBegun: [['you begin one', ev({ type: 'MissionBegun', player: 0, chapter: 1, route: 1, city: 1, name: 'Tver' }), 'neutral']],
   MissionCompleted: [['yours', ev({ type: 'MissionCompleted', player: 0, chapter: 1, route: 1, city: 1, name: 'Tver', vp: 1 }), 'good'], ['a rival’s', ev({ type: 'MissionCompleted', player: 2, chapter: 1, route: 1, city: 4, name: 'Kiev', vp: 1 }), 'neutral']],
-  MissionLost: [['yours', ev({ type: 'MissionLost', player: 0, chapter: 3, route: 1, name: 'Tver', vp: 2 }), 'bad'], ['a rival’s', ev({ type: 'MissionLost', player: 2, chapter: 3, route: 1, name: 'Kiev', vp: 2 }), 'good']],
+  MissionLost: [['yours', ev({ type: 'MissionLost', player: 0, chapter: 4, route: 1, name: 'Tver', vp: 2 }), 'bad'], ['a rival’s', ev({ type: 'MissionLost', player: 2, chapter: 4, route: 1, name: 'Kiev', vp: 2 }), 'good']],
   WonderRaceLost: [['your refund', ev({ type: 'WonderRaceLost', city: 1, owner: 0, winner: 2, building: 'MaribDam', production: 140, gold: 70 }), 'bad']],
   EraEntered: [
     ['yours', ev({ type: 'EraEntered', player: 0, era: 2, first: true }), 'good'],

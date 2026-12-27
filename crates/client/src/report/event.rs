@@ -3150,7 +3150,7 @@ fn war_text(ctx: &Ctx, r: &Relation) -> (String, Tone) {
 
 /// What an empire's goal gained or lost says; `again` is none when it was lost.
 /// What a world wonder is worth, after its name. Nothing in a missions game, where it scores nothing.
-fn worth(sign: char, vp: i32) -> String {
+fn worth(sign: char, vp: u32) -> String {
     if vp == 0 {
         String::new()
     } else {
