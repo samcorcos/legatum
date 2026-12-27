@@ -11,6 +11,7 @@ full speed, and a jump to a unit started with a jerk. Issue #3485.
 - **Zooming** holds one place of the ground under the pointer in every frame on the way, not only at the end.
 - **Held keys** take a moment to reach full speed and to stop. One key moves the view 1,200 px a second on every screen. Before, it was 14 px
   a frame, so a 120 Hz screen went twice as fast as a 60 Hz one. With animations off it still is.
+  A quick tap moves the view about 12 px, however short it is.
 - **A glide** to a unit, a city or a fight takes as long as before, but sets off softly.
 - **The player always wins.** A drag, with Option or without, stops a zoom, a turn or a glide and takes hold of the view as it was last
   drawn. An Option drag leaves the glide to a fight alone, as it leaves the fights. A click acts on the view as it is drawn, never on the one

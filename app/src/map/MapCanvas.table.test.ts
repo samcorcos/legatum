@@ -391,6 +391,16 @@ it('a held key starts and stops softly, at one speed on any screen', () => {
   expect(over).toBeGreaterThan(5); expect(over).toBeLessThan(60);
 });
 
+it.each([[0, 16], [1, 8], [0, 8]])('a short tap of a key moves the view the same little way: %i frames of it, at %i ms a frame', (drawn, ms) => {
+  const x = hook().camera.x, tick = () => { now += ms - 16; frame(); };
+  key('keydown', 'ArrowRight');
+  for (let i = 0; i < drawn; i++) tick();
+  key('keyup', 'ArrowRight');
+  for (let i = 0; i < 60; i++) tick();
+  const moved = (hook().camera.x - x) * hook().camera.zoom;
+  expect(moved).toBeGreaterThan(8); expect(moved).toBeLessThan(20);
+});
+
 it('a badge picks its own unit, whatever hex is behind it', () => {
   const p = hook().toScreen({ q: 6, r: 10 });
   vi.mocked(draw).mockReturnValue({ ...drawn, unitHits: [{ id: own.id, hex: own.pos, rect: { x: p.x - 30, y: p.y - 8, w: 16, h: 16 } }, { id: other.id, hex: other.pos, rect: { x: p.x - 8, y: p.y - 8, w: 16, h: 16 } }] } as never);
@@ -596,4 +606,19 @@ it('sleeps in 3D on dry scenes, with animations off, and while the view is hidde
     if (prevHidden) Object.defineProperty(document, 'hidden', prevHidden);
     else delete (document as unknown as { hidden?: boolean }).hidden;
   }
+});
+
+it('lifts the painted veil off new land in 2D only', () => {
+  const find = () => {
+    const view = useGame.getState().views![0], hidden = view.tiles.findIndex((t) => !t.explored);
+    act(() => useGame.setState({ views: [{ ...view, tiles: view.tiles.map((t, i) => i === hidden ? view.tiles.find((o) => o.explored)! : t) }] }));
+    vi.mocked(draw).mockClear();
+    frame(); frame();
+    return vi.mocked(draw).mock.calls.some(([, input]) => !!input.fogReveals?.length);
+  };
+  expect(find()).toBe(false);
+  act(() => { window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail: '2d' })); });
+  // What was found in 3D has aged by then.
+  now += 1000; frame(); frame();
+  expect(find()).toBe(true);
 });

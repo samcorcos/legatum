@@ -82,6 +82,9 @@ export class Zooming {
 /** How fast held keys move the view, in px a second, and how many seconds it takes most of the way to that speed and back to rest. */
 const KEY_SPEED = 1200, KEY_START = 0.06, KEY_STOP = 0.035;
 
+/** A key let go sooner than this moves the view as if it had been held as long: about 12 px. */
+export const SHORT_PRESS_MS = 14;
+
 /** The view under held keys. `held`: which way they pull, each -1, 0 or 1. */
 export class Drifting {
   private x = 0;

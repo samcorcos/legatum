@@ -5,6 +5,7 @@ import { setRendererMode } from '../perfTelemetry';
 import { setMapProjector } from './screenPos';
 import { retirePreview, swarmPreview, wildPreview } from '../goalActions';
 import { useCelebration } from '../celebrate/MomentLane';
+import { useOpeningFilmUp } from '../celebrate/openingFilm';
 import { drawCounterFlights, EFFECT_MS, FLIGHT_MS, type MapCelebration } from '../celebrate/mapEffect';
 import { inspectionFrame } from './inspectionFrame';
 import { nearestWithRoom, visibleTilePoint } from '../celebrate/visibleTile';
@@ -76,7 +77,7 @@ import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
 import { createCameraDriver, notifyMapCamera, registerMapCamera, type CameraDriverController } from './camera';
 import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, worldToScreen, type Stance, type Table } from './view';
 import { dragged, NORMAL, setStance, useStance } from './stance';
-import { Drifting, glideShare, Turning, Zooming } from './tableMotion';
+import { Drifting, glideShare, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
 import { followQueue } from './queueCamera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
@@ -367,7 +368,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const view: PlayerView | null = views ? views[seat] : null;
   // Internal opt-in only. The match, camera, animation clock and event targets
   // belong to this map for the lifetime of both surfaces.
-  const requested3d = useMapDisplay(s => s.enabled) && !shell;
+  // Nothing is drawn or loaded under the opening film, which covers the whole map and must not stutter.
+  const filmUp = useOpeningFilmUp() && !shell;
+  const filmUpRef = useRef(filmUp);
+  filmUpRef.current = filmUp;
+  const requested3d = useMapDisplay(s => s.enabled) && !shell && !filmUp;
   const failed = useMapDisplay(s => s.failed);
   const starting = useMapDisplay(s => s.starting);
   const surface = useRef<((input: RenderInput) => boolean | 'defer') | null>(null);
@@ -1443,7 +1448,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const movedSince = (c: Camera) => c.x !== lastCam.x || c.y !== lastCam.y || c.zoom !== lastCam.zoom || c.table !== lastCam.table;
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
-      if (typeof document !== 'undefined' && document.hidden) return;
+      if (filmUpRef.current || (typeof document !== 'undefined' && document.hidden)) return;
       const f = frame.current;
       if (!f.view) return;
       frameAt.current = t;
@@ -1473,7 +1478,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         fogRevealsRef.current = fogBuf.filter((r) => t - r.at < FOG_REVEAL_MS);
       }
       const activeFogs = fogRevealsRef.current;
-      const fogRevealLive = !still && activeFogs.length > 0;
+      const fogRevealLive = !still && !cam.current.table && activeFogs.length > 0;
       const fogRevealClean = lastFogBoxes.length > 0 && !fogRevealLive;
       const plan = !still ? f.anim?.plan ?? null : null;
       const fxT = plan && f.anim ? animT : -1;
@@ -1554,7 +1559,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const viewMoves = onTable && t - movedAt < VIEW_RESTS_MS;
       if (platesWait && !viewMoves) dirty.current = true;
       // A mark that lies on the leaned table has no box of its own to repaint.
-      if (onTable && (hoverDirty.current || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean)) dirty.current = true;
+      if (onTable && (hoverDirty.current || orderConfirmLive || confirmClean)) dirty.current = true;
       const hoverMoved = hoverDirty.current && !dirty.current;
       if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !ribbonLive && !celebrating && !orderConfirmLive && !confirmClean && !fogRevealLive && !fogRevealClean && !siegePulse && !smoulderTick && !idleTick) {
         // Only the terrain wants this frame: paint a stage of it and draw the map once a chunk is whole. Redrawing
@@ -1849,11 +1854,17 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const endCoast = useRef(() => {});
   useEffect(() => {
     const keys = new Set<string>();
+    // Pressed since the last step: a short press may come and go before any frame is drawn.
+    const fresh = new Set<string>();
     let keyToken = 0;
+    // When each was pressed, by the frames' clock, and those let go too soon after that to have moved anything.
+    const since = new Map<string, number>(), brief = new Set<string>();
     // On the 3D table the view starts and stops softly under the keys.
     let drift: Drifting | null = null;
     const clearKeys = () => {
       keys.clear();
+      fresh.clear();
+      brief.clear();
       keyToken = 0;
       drift = null;
     };
@@ -1862,7 +1873,17 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       clearKeys();
       if (tok) cameraDriver.cancelIf(tok);
     };
-    endCoast.current = () => { if (!keys.size) stop(); };
+    endCoast.current = () => { if ([...keys].every((k) => brief.has(k))) stop(); };
+    const step = () => {
+      fresh.clear();
+      const mid = { x: size.current.w / 2, y: size.current.h / 2 }, to = { ...mid };
+      if (keys.has('w') || keys.has('arrowup')) to.y += 14;
+      if (keys.has('s') || keys.has('arrowdown')) to.y -= 14;
+      if (keys.has('a') || keys.has('arrowleft')) to.x += 14;
+      if (keys.has('d') || keys.has('arrowright')) to.x -= 14;
+      Object.assign(cam.current, panned(cam.current, size.current, mid, to));
+      dirty.current = true;
+    };
     const panKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
     const down = (e: KeyboardEvent) => {
       if (!gameplayKeyAllowed(e)) return;
@@ -1879,33 +1900,40 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
             if (!cameraDriver.is(tok)) return;
             // Focus or an overlay may change while a pan key is still held down.
             if (!gameplayFocusAllowed(document.activeElement, 'arrowup')) { stop(); return; }
-            const c = cam.current, mid = { x: size.current.w / 2, y: size.current.h / 2 }, to = { ...mid };
+            const c = cam.current;
             if (c.table && !tableStill()) {
-              const on = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
+              const on = (a: string, b: string) => Number(keys.has(a) || keys.has(b)), mid = { x: size.current.w / 2, y: size.current.h / 2 };
               drift ??= new Drifting(last);
               const by = drift.step({ x: on('a', 'arrowleft') - on('d', 'arrowright'), y: on('w', 'arrowup') - on('s', 'arrowdown') }, now);
               Object.assign(c, aimedAt(c, size.current, { ...screenToWorld(c, size.current.w, size.current.h, mid.x, mid.y), z: 0 }, { x: mid.x + by.x, y: mid.y + by.y }));
               dirty.current = true;
+              for (const k of brief) if (now - since.get(k)! >= SHORT_PRESS_MS) { keys.delete(k); brief.delete(k); }
               if (keys.size || !drift.resting) setRaf(requestAnimationFrame(tick));
               else { clearKeys(); done(); }
               return;
             }
-            if (keys.has('w') || keys.has('arrowup')) to.y += 14;
-            if (keys.has('s') || keys.has('arrowdown')) to.y -= 14;
-            if (keys.has('a') || keys.has('arrowleft')) to.x += 14;
-            if (keys.has('d') || keys.has('arrowright')) to.x -= 14;
-            Object.assign(cam.current, panned(cam.current, size.current, mid, to));
-            dirty.current = true;
+            step();
+            for (const k of brief) keys.delete(k);
+            brief.clear();
             if (keys.size) setRaf(requestAnimationFrame(tick));
             else done();
           };
           setRaf(requestAnimationFrame(tick));
         });
       }
+      if (!keys.has(k)) { fresh.add(k); since.set(k, frameAt.current); }
+      brief.delete(k);
       keys.add(k);
     };
     const up = (e: KeyboardEvent) => {
-      keys.delete(e.key.toLowerCase());
+      const k = e.key.toLowerCase();
+      if (keys.has(k) && gameplayFocusAllowed(document.activeElement, 'arrowup')) {
+        // On the table a short press runs on for as long as it takes to be seen.
+        if (cam.current.table && !tableStill()) {
+          if (frameAt.current - since.get(k)! < SHORT_PRESS_MS) { brief.add(k); return; }
+        } else if (fresh.has(k)) step();
+      }
+      keys.delete(k);
       // The table runs out its last few pixels.
       if (!keys.size && !(drift && cam.current.table)) stop();
     };
