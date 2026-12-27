@@ -110,7 +110,7 @@ pub(super) fn from_road(at: [f32; 2], road: u8) -> f32 {
 
 /// How far a place lies from the lines along a tile's borders, counted from the tile's middle. They run inside its own
 /// sides, two of these wide.
-fn from_border(at: [f32; 2], sides: u8) -> f32 {
+pub(super) fn from_border(at: [f32; 2], sides: u8) -> f32 {
     const LINE: f32 = 2.2;
     let corner = |e: usize| {
         let a = (e as f32 - 0.5) * std::f32::consts::FRAC_PI_3;
