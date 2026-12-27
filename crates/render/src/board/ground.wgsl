@@ -607,7 +607,13 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
         let frost = smoothstep(.02,.24,grain(q,.066,scale)+.4*grain(q,.14,scale));
         let moss = smoothstep(.03,.24,grain(q.yx,.082,scale))*(1.-frost);
         let cold = toned(q,3,scale,vec3(.785,.809,.777),vec3(182.,189.,180.),1.);
-        c += g.biome.w*mix(mix(cold,vec3(204.,211.,205.)/255.,.40*frost),vec3(158.,164.,142.)/255.,.38*moss);
+        // Low drifts across the wind, here and there: a pale side to the sun, then a short blue one away from it.
+        let phase = fract(dot(q,vec2(.883,-.469))/20.+.8*grain(q,.027,scale)+.28*grain(q,.07,scale));
+        let some = .55*smoothstep(-.08,.20,grain(q.yx,.036,scale)+.4*grain(q,.09,scale));
+        let crest = smoothstep(.25,.66,phase)*(1.-smoothstep(.66,.74,phase));
+        let lee = smoothstep(.66,.78,phase)*(1.-smoothstep(.80,1.,phase));
+        let frozen = mix(mix(cold,vec3(204.,211.,205.)/255.,.40*frost),vec3(158.,164.,142.)/255.,.38*moss);
+        c += g.biome.w*mix(mix(frozen,vec3(224.,228.,222.)/255.,some*crest),vec3(146.,160.,168.)/255.,some*lee);
     }
     let facing = dot(lie.xyz,board.sun);
     let rise = smoothstep(.03,.22,steep)*g.hills*bare;
