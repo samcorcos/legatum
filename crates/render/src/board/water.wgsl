@@ -91,3 +91,27 @@ fn surf_at(p: vec2f, here: Shore, seconds: f32, zoom: f32) -> vec3f {
     let swell = sin(6.2831853*(v-.32))*smoothstep(-15.5,-8.,d)*(1.-smoothstep(-3.,-1.,d));
     return vec3(clamp(foam,0.,1.),film,swell);
 }
+
+// ---- rivers
+// Which way a river runs here. The page says so in the river's own texels, clear of the sea, where the third number is a
+// bearing and not a depth (`DRY` in shoreField.ts), so no two of them may be mixed.
+fn run_at(p: vec2f) -> vec2f {
+    let size = vec2i(textureDimensions(shore));
+    let t = clamp(vec2i(floor((p+vec2(31.176915,36.))/2.)),vec2(0),size-1);
+    let a = textureLoad(shore,t,0).z*255.*.024543693;
+    return vec2(cos(a),sin(a));
+}
+// Long streaks that slide downstream, from about -.3 to .3. Two sets take turns, each fading out before it has gone far, so
+// that a bend never tears them.
+fn stream(p: vec2f, run: vec2f, seconds: f32, zoom: f32) -> f32 {
+    var out = 0.;
+    for (var k = 0; k < 2; k++) {
+        let own = f32(k);
+        let f = fract(seconds*.42+.5*own+grain(p,.021,zoom));
+        let q = p-run*(f-.5)*6.+own*vec2(37.3,11.9);
+        var streak = 0.;
+        for (var s = -2; s <= 2; s++) { streak += grain(q+run*f32(s)*1.3,.85,zoom); }
+        out += streak*.2*(1.-abs(2.*f-1.));
+    }
+    return out;
+}

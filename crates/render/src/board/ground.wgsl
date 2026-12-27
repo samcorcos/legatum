@@ -804,6 +804,12 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         base *= 1.+c.a*.5*(.42*drift+.005*(swell.x+.54*ripple.x)+.0035*slope);
         n = normalize(mix(n,vec3(.1*vec2(.174*slope-.056*ripple.y,.272*slope+.046*ripple.y),1.),c.a));
         let here = shore_at(p);
+        // Clear of the sea a river slides by. Nearer to it the bearing gives way to the depth of the water.
+        if here.half_width > 0. && here.inland > 5. {
+            let flow = stream(p,run_at(p),live,zoom)*c.a*smoothstep(5.,7.,here.inland);
+            base *= 1.+.9*flow;
+            base = mix(base,vec3(.80,.88,.86),.5*smoothstep(.09,.2,flow));
+        }
         // No surf where a river runs out.
         let open = select(1.,smoothstep(1.,5.,from_river(here,half_river(here))),here.half_width > 0.);
         if here.inland < 3.6 && here.inland > -15.9 && open > 0. {
