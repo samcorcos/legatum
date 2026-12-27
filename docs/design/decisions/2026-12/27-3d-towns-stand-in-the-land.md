@@ -10,13 +10,13 @@ the plan in issue #3443: ground and layout together, then the Walls.
 - **Layout.** The buildings are the ones the towns already had, each now a piece of its own. A town sets them out along the roads that really enter its hex,
   round a square a little off the middle, clear of the river. No two towns are alike, and their outlines are uneven.
 - **It stays put.** A town is laid out from what the player sees of its hex: its place, size, age, Walls, roads and water. The
-  same town looks the same on every visit. A new road moves or removes the buildings standing in its way. Others change only when
-  one of the three greatest buildings has a second place on their ground and moves there. Measured on 16 dry hexes, for 12 looks
-  and every set of roads: outside a new road's way under 2% of a town changes on average, at most 16% for one road in an open town
-  and 23% in a walled one. Growing, a new age or new Walls lay a town out afresh.
-- **The price** is that full cities with many roads show fewer buildings: a walled one with two roads shows at least 72 of every 100.
-  The greatest building can be the one that goes. With up to two roads it nearly always stands, except the hamlet's farm, which is
-  too long for its ring, and the largest building of some walled Machine Age cities.
+  same town looks the same on every visit. Every building and tree has ground of its own before any road comes, and nothing else
+  is ever put there. So a new road moves or removes what stands in its way, and nothing else changes. Growing, a new age or new
+  Walls lay a town out afresh.
+- **The price** is that full walled cities with many roads show fewer buildings. Against the whole set of a look, over 16 dry
+  hexes: with one road a walled town shows 71 to 100% on average, by look, with two 63 to 100%, and the emptiest one with two
+  roads 46%. Open towns show 91% or more on average with two roads. The greatest building has two places. With one road it nearly
+  always stands, with two in about four of five walled towns. The hamlet's farm is too long for its ring and usually goes.
 - **Roads** run straight in through their gate and turn to the square inside.
 - **Walls, next.** The present ring stands until the second part replaces it with one that follows the town.
 

@@ -3,7 +3,7 @@
 //!
 //! A plan follows only from the hex, its size, its Walls, the roads into it and the water by it, all of which the seat sees. A
 //! road can come in from six sides only, so every building has its place, or a few in order, before any road does. A new road
-//! moves what stands in its way and nothing else.
+//! moves or removes what stands in its way and nothing else.
 use super::pack::Pack;
 use crate::geom::HEX_W;
 use crate::noise::rnd;
@@ -223,13 +223,6 @@ impl Mason<'_> {
         !self.places.iter().any(|o| o.meets(p, apart))
     }
 
-    /// The same town with some places free again.
-    fn without(&self, free: &[Place]) -> Self {
-        let mut places = self.places.clone();
-        places.retain(|p| !free.contains(p));
-        Mason { places, ..*self }
-    }
-
     /// The roads that would run through a lot, if they came.
     fn across(&self, p: &Place) -> u8 {
         (0..6).filter(|&e| self.runs(p, e)).map(|e| 1 << e).sum()
@@ -407,76 +400,49 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
     let free = |_: &Spot| 0.;
     // What each road that may still come through a place adds.
     let ways = |each: f32| move |s: &Spot| each * s.across.count_ones() as f32;
-    // Each building's places, the one it likes best first. Where no place is clear
-    // of every road that may come, the greatest three have others for when one does.
+    // Each building's places, the one it likes best first. No other building or tree ever has the same ground, so a road changes
+    // only what stands in its way. The greatest three choose first, and the greatest of all, a temple or a cathedral, has its
+    // other place before anything else is built.
     let great = houses.len().min(3);
     let mut spots: Vec<Vec<Place>> = Vec::new();
-    for &lot in &houses[..great] {
-        let mut own: Vec<Place> = seek(&town, lot, ALL, &free).into_iter().collect();
-        let mut run = 0;
-        while own.is_empty() || run != 0 && own.len() < 6 {
-            let Some(place) = seek(&town, lot, run, &ways(9.)) else {
-                break;
-            };
-            run |= town.across(&place);
-            own.push(place);
+    // Another place, for when a road comes through this one.
+    let other = |town: &Mason, place: &Place| {
+        let run = town.across(place);
+        let safe = || seek(town, place.lot, ALL, &free);
+        let clear = || safe().or_else(|| seek(town, place.lot, run, &ways(3.)));
+        (run > 0).then(clear).flatten()
+    };
+    for (nth, &lot) in houses[..great].iter().enumerate() {
+        let place = seek(&town, lot, ALL, &free).or_else(|| seek(&town, lot, 0, &ways(9.)));
+        town.places.extend(place);
+        let mut own: Vec<Place> = place.into_iter().collect();
+        if nth == 0 {
+            let second = place.and_then(|p| other(&town, &p));
+            town.places.extend(second);
+            own.extend(second);
         }
-        town.places.extend(&own);
         spots.push(own);
     }
-    let theirs = |k: fn(usize) -> bool| -> Vec<Place> {
-        let own = spots.iter().flat_map(|own| own.iter().enumerate());
-        own.filter(|(n, _)| k(*n)).map(|(_, p)| *p).collect()
-    };
-    let (now, later) = (theirs(|n| n == 0), theirs(|n| n > 0));
     // Most small houses stand clear of every road. The rest fill the ways that no road has taken.
     let clear = houses.len() - houses.len() / 4;
     for (nth, &lot) in houses.iter().enumerate().skip(great) {
-        let find = |town: &Mason| {
-            let safe = (nth < clear).then(|| seek(town, lot, ALL, &free)).flatten();
-            safe.or_else(|| seek(town, lot, 0, &ways(-4.)))
-        };
-        // On the ground a great building keeps for later only if there is no other.
-        let place = find(&town).or_else(|| find(&town.without(&later)));
+        let safe = (nth < clear)
+            .then(|| seek(&town, lot, ALL, &free))
+            .flatten();
+        let place = safe.or_else(|| seek(&town, lot, 0, &ways(-4.)));
         town.places.extend(place);
         spots.push(place.into_iter().collect());
     }
-    // A second place that would push away many of them is no good.
-    let small: Vec<Place> = spots[great..].iter().flatten().copied().collect();
-    let pushes = |p: &Place| small.iter().filter(|s| s.meets(p, 0.)).count();
-    for own in &mut spots[..great] {
-        let first = own.first().copied();
-        own.retain(|p| Some(*p) == first || 8 * pushes(p) <= houses.len());
-    }
-    // A house that may have to go has other places too: in the gaps left, or on the ground a great building leaves when it moves.
-    for left in [false, true] {
-        if left {
-            town = town.without(&now);
+    // Those have another place in the gaps left, if there is one.
+    for own in &mut spots {
+        if let [only] = own[..] {
+            let second = other(&town, &only);
+            town.places.extend(second);
+            own.extend(second);
         }
-        for own in &mut spots[great..] {
-            let Some(&Place { lot, .. }) = own.first() else {
-                continue;
-            };
-            let safe =
-                |p: &Place| town.across(p) == 0 && !later.iter().any(|other| other.meets(p, 0.));
-            if !own.iter().any(safe) {
-                let run = own.iter().fold(0, |run, p| run | town.across(p));
-                let other =
-                    seek(&town, lot, ALL, &free).or_else(|| seek(&town, lot, run, &ways(3.)));
-                town.places.extend(other);
-                own.extend(other);
-            }
-        }
-    }
-    let first: Vec<Place> = (spots.iter().filter_map(|own| own.first().copied())).collect();
-    // Now the roads come. What has no place left is gone, and pushes nothing else aside.
-    town.places.retain(|p| Some(p.lot) == square);
-    for own in &spots {
-        let stands = |p: &&Place| town.across(p) & site.roads == 0 && town.clear(p, 0.);
-        let place = own.iter().find(stands).copied();
-        town.places.extend(place);
     }
     // Trees stand behind the houses and in the gaps.
+    let first: Vec<Place> = (spots.iter().filter_map(|own| own.first().copied())).collect();
     for &lot in &trees {
         let own = half(lot);
         let reach = own[0].hypot(own[1]);
@@ -494,16 +460,18 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
             let open = lanes
                 .iter()
                 .all(|w| from_way(place.at, w) > LANE + 0.6 * reach);
-            (open
-                && town.across(&place) & site.roads == 0
-                && town.clear(&place, 0.1)
-                && town.room(&place))
-            .then_some(place)
+            (open && town.clear(&place, 0.1) && town.room(&place)).then_some(place)
         });
         town.places.extend(spot);
+        spots.push(spot.into_iter().collect());
     }
+    // Now the roads come. What has no place left is gone.
+    let stands = |p: &&Place| town.across(p) & site.roads == 0;
+    let left = spots.iter().filter_map(|own| own.iter().find(stands));
+    let centre = town.places.iter().filter(|p| Some(p.lot) == square);
+    let places = centre.chain(left).copied().collect();
     Plan {
-        places: town.places,
+        places,
         lanes,
         court: site.court.unwrap_or(0.),
     }
@@ -603,14 +571,14 @@ mod tests {
     }
 
     #[test]
-    fn a_new_road_moves_only_what_stands_in_its_way() {
+    fn a_new_road_changes_only_what_stands_in_its_way() {
         let dry = |_: [f32; 2]| f32::MAX;
         std::thread::scope(|all| {
-            for look in LOOKS.into_iter().step_by(2) {
+            for look in LOOKS {
                 all.spawn(move || {
                     let lots = town(look.0);
                     for (tile, walled) in
-                        [(15, false), (4, true), (6, true), (10, true), (12, true)]
+                        [(2, false), (15, false), (6, true), (27, true), (101, true)]
                     {
                         let plans: Vec<Plan> = (0..64)
                             .map(|roads| {
@@ -621,30 +589,21 @@ mod tests {
                                 of(&lots, look, &site)
                             })
                             .collect();
-                        let (mut hits, mut others, mut steps) = (0., 0., 0.);
                         for (roads, e) in (0..64).flat_map(|roads| (0..6).map(move |e| (roads, e)))
                         {
-                            if roads >> e & 1 == 1 {
-                                continue;
-                            }
                             let [a, b] = [roads, roads | 1 << e].map(|r| &plans[r].places);
-                            let houses: Vec<_> = a.iter().filter(|p| lots[p.lot].house).collect();
-                            let all = houses.len() as f32;
-                            let moved = houses.iter().filter(|p| !b.contains(p));
                             let way = stretches(square(tile), e);
-                            let (hit, other): (Vec<&Place>, Vec<_>) =
-                                moved.partition(|p| way.iter().any(|w| w.meets(p, 0.)));
-                            // Only a great building that has to move sends others away.
-                            let most = if walled { 0.25 } else { 0.2 };
-                            let told = format!("{look:?} {tile} {walled} {roads:06b} {e}");
-                            assert!(other.len() as f32 <= most * all, "{told}: {}", other.len());
-                            hits += hit.len() as f32 / all;
-                            others += other.len() as f32 / all;
-                            steps += 1.;
+                            // Trees and houses alike.
+                            for p in a.iter().filter(|p| !b.contains(p)) {
+                                let hit = way.iter().any(|w| w.meets(p, 0.));
+                                assert!(hit, "{look:?} {tile} {walled} {roads:06b} {e}: {p:?}");
+                            }
+                            // What is new was in the way itself.
+                            for p in b.iter().filter(|p| !a.contains(p)) {
+                                let moved = a.iter().any(|q| q.lot == p.lot);
+                                assert!(moved, "{look:?} {tile} {walled} {roads:06b} {e}: {p:?}");
+                            }
                         }
-                        let told = format!("{look:?} {tile} {walled}");
-                        assert!(others / steps < 0.06, "{told}: {}", others / steps);
-                        assert!(hits / steps < 0.25, "{told}: {}", hits / steps);
                     }
                 });
             }
@@ -673,7 +632,7 @@ mod tests {
             let least = reach.iter().copied().fold(f32::MAX, f32::min);
             round += least / most;
         }
-        assert!(round < 0.85 * plans.len() as f32, "{round}");
+        assert!(round < 0.9 * plans.len() as f32, "{round}");
     }
 
     #[test]
