@@ -4,6 +4,7 @@
 // docs/design/phone-native/02-spec.md "Attack and the forecast") shows around them: every number the fight turns on,
 // each with its breakdown, as rows of an icon and a figure (pillar 5). No JSX. The numbers are the shared forecast
 // model's (forecastModel.ts) and the sentences the shared warning helpers' (ui/forecastWarnings.ts).
+import { isFighter } from './airText';
 import { CITY_HEAL, outriderBlocks, siegeTier } from './combat';
 import { attacksInMelee, itemName, RULES, unitClass, unitIconName } from './data';
 import { factionIfMet } from './empires';
@@ -112,6 +113,11 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (walls && !(breakTogether && walls.tone === 'plain')) note('walls', walls.text, walls.tone === 'good' ? 'good' : 'plain', 'ui-siege');
   if (city && city.hp > 0 && city.hp < city.max_hp && m.dealt > 0) note('city-heal', `Damaging ${city.name} stops its +${CITY_HEAL} health end-of-turn heal this turn.`, 'good', 'mark-heal');
   notes.push(...airDefenceNote(f));
+  if (air && !isFighter(unit.kind as UnitKind) && (!f.air_defence || f.air_defence_teammate)) {
+    note('air-superiority', unit.kind === 'StealthBomber'
+      ? 'After dogfights, a free Stealth Fighter can stop this strike.'
+      : 'Fighters duel first. A free enemy Fighter can stop this strike.', 'plain', 'unit-fighter');
+  }
   note('counter', m.counterText, 'plain', 'fortify');
   if (m.fire && city && m.strike) note('city-fire', `City fire: ${city.name} ${f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −${m.fire.fire} health to your ${m.unitLabel}${m.strike.deadly ? ', which destroys it' : ''}.`, 'bad', 'city');
   if (m.strike && !m.fire) note('city-fire-elsewhere', m.elsewhereText ?? m.strike.text, 'plain', 'city');

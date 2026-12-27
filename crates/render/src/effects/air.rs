@@ -67,6 +67,7 @@ fn intercept_caption(x: &Intercept) -> String {
         (true, true, _) => "Both aircraft shot down".into(),
         (true, false, _) => whose(x.striker_mine, x.striker),
         (false, true, Some(f)) => whose(x.fighter_mine, f),
+        _ if x.fighter_hit => "Both Fighters engaged".into(),
         _ => "The strike did not land".into(),
     }
 }
@@ -76,7 +77,7 @@ fn intercept_bad(x: &Intercept) -> bool {
     if x.striker_down || x.fighter_down {
         (x.striker_down && x.striker_mine) || (x.fighter_down && x.fighter_mine)
     } else {
-        x.striker_mine && !x.fighter_mine
+        !x.fighter_hit && x.striker_mine && !x.fighter_mine
     }
 }
 
@@ -301,7 +302,11 @@ impl Fx<'_> {
         };
         let c = pt(c.x + side, c.y - up - (1.0 - shown) * 5.0);
         let caption = intercept_caption(x);
-        let title = "Intercepted";
+        let title = if x.fighter_hit {
+            "Dogfight"
+        } else {
+            "Intercepted"
+        };
         let Some(width) = self.art.display_width(title, size) else {
             return;
         };

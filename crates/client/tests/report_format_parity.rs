@@ -4024,6 +4024,64 @@ fn interception_report_lines_and_helper_formatters() {
         "Your Fighter from Bern intercepted Athens' air strike: the strike did not land."
     );
 
+    // Mobile fighters meet over the raid tile. An escort duel says nothing about whether the Bomber got through.
+    let mut over_bern = duel(UnitId(999), 1, 0);
+    if let Event::Battle {
+        meeting,
+        damage_to_attacker,
+        damage_to_defender,
+        ..
+    } = &mut over_bern
+    {
+        *meeting = true;
+        *damage_to_attacker = 50;
+        *damage_to_defender = 50;
+    }
+    let events = std::slice::from_ref(&over_bern);
+    let plan = legatum_client::combat_fx::build_combat_plan(events, None, &v, false).unwrap();
+    assert_eq!(plan.intercepts[0].striker, UnitKind::Fighter);
+    assert_eq!(plan.intercepts[0].meet_hex, hex(4, 4));
+    assert_eq!(
+        legatum_client::combat_fx::battle_cues(events, &v)[0].text,
+        "Dogfight"
+    );
+    let escort = format_one(&v, over_bern.clone());
+    assert_eq!(escort.tone, Tone::Neutral);
+    assert_eq!(
+        escort.text,
+        "Athens' Fighter fought your Fighter in a dogfight."
+    );
+    for (attacker_hp, defender_hp, tone) in [
+        (0, 40, Tone::Good),
+        (40, 0, Tone::Bad),
+        (0, 0, Tone::Neutral),
+    ] {
+        let mut loss = over_bern.clone();
+        if let Event::Battle {
+            attacker_hp_after,
+            defender_hp_after,
+            ..
+        } = &mut loss
+        {
+            *attacker_hp_after = attacker_hp;
+            *defender_hp_after = defender_hp;
+        }
+        let report = format_one(&v, loss);
+        assert_eq!(report.tone, tone);
+        assert!(report.text.contains("shot down"));
+    }
+    if let Event::Battle {
+        damage_to_defender, ..
+    } = &mut over_bern
+    {
+        *damage_to_defender = 0;
+    }
+    let stopped = format_one(&v, over_bern);
+    assert_eq!(
+        stopped.text,
+        "Your Fighter intercepted Athens' air strike: the strike did not land."
+    );
+
     // Public helper utilities in `report`.
     assert_eq!(UNKNOWN_EMPIRE, "an unknown empire");
     assert_eq!(cap("the Celts"), "The Celts");

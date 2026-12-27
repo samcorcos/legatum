@@ -37,7 +37,7 @@ const factionBuildingStats = RULES.factionBuildingStats as Record<Faction, Recor
 const standardBuildingStats = RULES.standardBuildingStats as Record<Faction, Record<BuildingKind, BuildingNumbers>>;
 /** What a Fighter on guard does, in the one wording every surface uses (build card, ready card, Air wing, Guide). */
 export const interceptRule = (kind: UnitKind = 'Fighter'): string =>
-  `intercepts enemy air strikes within ${RULES.unitStats[kind].range} tiles of its city, ${kind === 'StealthFighter' ? 'a Stealth Bomber\u2019s included' : 'except a Stealth Bomber\u2019s'}: the strike fails and the two aircraft trade damage`;
+  `intercepts enemy air strikes within ${RULES.unitStats[kind].range} tiles of its city, ${kind === 'StealthFighter' ? 'a Stealth Bomber\u2019s included' : 'except a Stealth Bomber\u2019s'}. Fighters duel first. Each remaining Fighter stops one Bomber without taking damage`;
 const CALENDAR_LABELS = RULES.calendarLabels as readonly string[];
 /** The display year of a turn, "1040 AD" (core `calendar::calendar_label`, exported with the rules; display only, never a rule). */
 export const calendarLabel = (turn: number): string => CALENDAR_LABELS[Math.min(Math.max(0, Math.floor(turn)), CALENDAR_LABELS.length - 1)];

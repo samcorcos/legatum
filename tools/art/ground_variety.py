@@ -6,7 +6,7 @@ from pathlib import Path
 import web_copies
 from PIL import Image, ImageEnhance, ImageStat
 
-ROOT = Path(__file__).resolve().parents[2] / 'app/public/terrain/ground'
+ROOT = Path(__file__).resolve().parents[2] / 'assets/terrain-sources/ground'
 
 
 def match_mean(image, reference):

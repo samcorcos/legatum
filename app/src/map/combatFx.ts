@@ -20,6 +20,7 @@
 //     sunburst), `flash`, `ring`, `debris`. Reuse them so every effect shares one line language (legatum-art).
 //     The 3D table plays the same plan with solid marks of its own (combatFxTable.ts).
 import type { Event, Hex, PlayerView, UnitKind, UnitView } from '../types';
+import { isDogfight, isFighter } from '../airText';
 import { attackerUnit } from '../types';
 import { distance, hexToPixel, hexEq, neighbors, tileIndex } from '../hex';
 import { unitClass, unitEraTier } from '../data';
@@ -90,6 +91,7 @@ export interface FxDeath { unit: UnitView; t: number; seed: number }
  */
 export interface FxIntercept {
   striker: Craft;
+  dogfight?: boolean;
   /** The intercepting Fighter's kind; null for a city's Air Defence (guns from the ground). */
   fighter: Craft | null;
   strikerId: number;
@@ -211,12 +213,11 @@ export function shotKindFor(kind: UnitKind | null, era: number, siege: string | 
 export const isInterception = (e: Event): boolean => e.type === 'Battle' && !e.ranged && !!e.air_strike;
 
 /**
- * Where an interception happens, as a hex: out from the Fighter's base toward the striker's base, two tiles when the
- * striker comes from far enough, else one (the strike's target is always within the Fighter's guard range, so the
- * meeting is near its base and short of the target); on the base when the striker's base is unseen or next door. The
- * map cue and the animation both use it.
+ * Mobile aircraft meet over the target. For a battery, place the encounter on the approach to the city
+ * when the attacker’s origin is visible. The map cue and animation share this position.
  */
 export function interceptionHex(e: Extract<Event, { type: 'Battle' }>): Hex {
+  if (e.meeting) return e.at;
   const from = e.attacker_at;
   if (!from || distance(from, e.at) < 2) return e.at;
   const toward = (h: Hex) => neighbors(h).reduce((best, n) => (distance(n, from) < distance(best, from) ? n : best));
@@ -238,6 +239,7 @@ export function rivalStrikeCraft(e: Extract<Event, { type: 'Battle' }>, before: 
   const fromBase = base ? contacts.find((c) => c.city === base.id) ?? (after.air_sightings ?? []).find((s) => s.owner === owner && s.city === base.id && known(s.kind)) : undefined;
   const latest = contacts[0] && contacts[0].turn >= after.turn - 1 ? contacts[0] : undefined;
   const named = known(fromBase?.kind) ?? known(latest?.kind);
+  if (isDogfight(e)) return named && isFighter(named) ? named : 'Fighter';
   if (named) return named;
   const era = Math.max(0, (after.players.find((p) => p.id === owner)?.era ?? 1) - 1);
   return [...STRIKE_CRAFT].reverse().find((k) => unitEraTier(k) <= era) ?? 'Biplane';
@@ -293,6 +295,13 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView):
   // At very high counts the 60 ms floor takes precedence over the 1.1 s target span;
   // clamping launch times to that span would make the final shots fire together.
   const shotGap = shotCount <= 6 ? STAGGER_MS : Math.max(60, Math.min(STAGGER_MS, STAGGER_CAP_MS / (shotCount - 1)));
+  // Show the dogfight before the Bomber arrives, just as the turn resolves it.
+  let airClear = 0, encounter = 0;
+  for (const e of events) {
+    if (e.type !== 'Battle' || !isInterception(e)) continue;
+    if (isDogfight(e)) airClear = encounter * INTERCEPT_GAP_MS + INTERCEPT_APPROACH_MS + INTERCEPT_EXCHANGE_MS;
+    encounter++;
+  }
   const impact = new Map<number, number>();
   const cueDelay = new Map<string, number>();
   const firstAt = (h: Hex, t: number) => { const k = key(h); if (!cueDelay.has(k) || cueDelay.get(k)! > t) cueDelay.set(k, t); };
@@ -312,7 +321,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView):
     const seed = 1 + i * 31 + (id ?? 0) * 7;
     const flight = FLIGHT_MS[kind] * (1 + rnd(seed, 2) * 0.08);
     // An air strike's aircraft crosses the map for half its pass (1.3 flights) before it is over the target and releases.
-    const launch = n * shotGap + (shotCount <= 6 ? rnd(seed, 1) * 40 : 0) + (kind === 'bombs' ? flight * 1.3 : 0);
+    const launch = n * shotGap + (shotCount <= 6 ? rnd(seed, 1) * 40 : 0) + (kind === 'bombs' ? airClear + flight * 1.3 : 0);
     const to = world(e.at);
     // An unseen shooter's fire still lands, from a little way off toward where it came from (or straight down).
     let from = fromHex ? world(fromHex) : { x: to.x - HEX_SIZE * 1.4, y: to.y - HEX_SIZE * 0.6 };
@@ -337,7 +346,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView):
     const meet = world(meetHex), base = world(e.at);
     const city = after.cities.find((c) => hexEq(c.pos, e.at)) ?? before?.cities.find((c) => hexEq(c.pos, e.at));
     // A city's Air Defence fights in a Jet Fighter's place and takes no damage (core `AIR_DEFENCE_INTERCEPTOR`).
-    const airDefence = d.unit_kind === 'JetFighter' && e.damage_to_defender === 0 && !!city && !!city.has_air_defence;
+    const airDefence = !e.meeting && d.unit_kind === 'JetFighter' && e.damage_to_defender === 0 && !!city && !!city.has_air_defence;
     // An unseen base: the striker comes in from a little way off, on the side away from the Fighter's base.
     let strikerFrom = e.attacker_at ? world(e.attacker_at) : null;
     if (!strikerFrom || Math.hypot(strikerFrom.x - meet.x, strikerFrom.y - meet.y) < HEX_SIZE) {
@@ -348,6 +357,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView):
     const t0 = intercepts.length * INTERCEPT_GAP_MS;
     const tMeet = t0 + INTERCEPT_APPROACH_MS;
     intercepts.push({
+      dogfight: isDogfight(e),
       striker: asCraft(craftOf.get(strikerId), rivalStrikeCraft(e, before, after)), fighter: airDefence ? null : asCraft(d.unit_kind, 'Fighter'),
       strikerId, fighterId: d.unit, strikerFrom, base, meet, meetHex, t0, tMeet, tOut: tMeet + INTERCEPT_EXCHANGE_MS,
       strikerHit: e.damage_to_attacker > 0, fighterHit: e.damage_to_defender > 0,

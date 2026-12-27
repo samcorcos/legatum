@@ -611,7 +611,7 @@ impl Arena {
                 && view.at_war(me, owner)
         };
 
-        // Never hijack aircraft that scripted `air.rs` assigned to Rebase, AirRecon, or Upgrade,
+        // Never hijack aircraft that scripted `air.rs` assigned to rebase, heal, scout or upgrade,
         // nor planes assigned to strike a target OUTSIDE this arena window (excluding them before
         // inserting into `self.state.aircraft` ensures a Fighter striking elsewhere never acts as
         // a phantom idle CAP guard inside this theater).
@@ -619,6 +619,7 @@ impl Arena {
             .iter()
             .filter_map(|o| match *o {
                 Order::Rebase { plane, .. }
+                | Order::AirHeal { plane }
                 | Order::AirRecon { plane, .. }
                 | Order::UpgradeAircraft { plane, .. } => Some(plane),
                 Order::AirStrike { plane, target } if !self.window.holds(target) => Some(plane),
@@ -632,6 +633,7 @@ impl Arena {
             .filter_map(|o| match *o {
                 Order::AirStrike { plane, .. }
                 | Order::Rebase { plane, .. }
+                | Order::AirHeal { plane }
                 | Order::AirRecon { plane, .. }
                 | Order::UpgradeAircraft { plane, .. } => Some(plane),
                 _ => None,
@@ -2311,6 +2313,10 @@ fn fast_air_orders_state(
 
     let mut out = Vec::new();
     for a in my_planes {
+        if data::is_fighter(a.kind) && a.hp <= crate::air::REST_BELOW_HP {
+            out.push(Order::AirHeal { plane: a.id });
+            continue;
+        }
         if a.hp < 35 {
             continue;
         }
@@ -8441,6 +8447,21 @@ mod tests {
     }
 
     #[test]
+    fn jta_damaged_fighter_rests_even_under_bomber_threat() {
+        let (mut state, own, enemy) = real_jta_air_state();
+        legatum_core::rules::air::base_new(&mut state, own, UnitKind::Fighter);
+        legatum_core::rules::air::base_new(&mut state, enemy, UnitKind::Bomber);
+        let plane = state.aircraft[0].id;
+        for hp in [50, 20] {
+            state.aircraft[0].hp = hp;
+            assert_eq!(
+                fast_air_orders_state(&state, PlayerId(0), Some(enemy), false),
+                vec![Order::AirHeal { plane }]
+            );
+        }
+    }
+
+    #[test]
     fn jta_true_avoids_0hp_empty_city_overkill_and_redirects_bomber_to_threat() {
         use legatum_core::game::spawn_unit;
 
@@ -8905,19 +8926,19 @@ mod tests {
                 );
                 let mut sim = arena_t.state.clone();
                 play_tactical_turn(&mut sim, &orders_map);
-                let fighter_fought = sim
+                let fighter_unhurt = sim
                     .aircraft
                     .iter()
                     .find(|a| a.id == held_f)
-                    .is_none_or(|a| a.hp < data::UNIT_HP);
+                    .is_some_and(|a| a.hp == data::UNIT_HP);
                 let bomber_fought = sim
                     .aircraft
                     .iter()
                     .find(|a| a.id == arena_eb)
                     .is_none_or(|a| a.hp < data::UNIT_HP);
                 assert!(
-                    fighter_fought && bomber_fought,
-                    "held Fighter must passively intercept enemy Bomber in subsequent theater"
+                    fighter_unhurt && bomber_fought,
+                    "held Fighter must intercept the Bomber without taking return fire"
                 );
                 assert_eq!(
                     sim.cities[&target_cid].hp, city_hp_before,
@@ -8988,7 +9009,7 @@ mod tests {
                     .aircraft
                     .iter()
                     .find(|a| a.id == held_f)
-                    .is_none_or(|a| a.hp < data::UNIT_HP)
+                    .is_some_and(|a| a.hp == data::UNIT_HP)
                     && sim_rev
                         .aircraft
                         .iter()
@@ -9035,13 +9056,13 @@ mod tests {
                 .iter()
                 .find(|a| a.id == eb2)
                 .is_some_and(|a| a.hp == data::UNIT_HP);
-            let fighter_engaged = state_core
+            let fighter_unhurt = state_core
                 .aircraft
                 .iter()
                 .find(|a| a.id == held_f)
-                .is_none_or(|a| a.hp < data::UNIT_HP);
+                .is_some_and(|a| a.hp == data::UNIT_HP);
             assert!(
-                eb1_intercepted && eb2_unintercepted && fighter_engaged,
+                eb1_intercepted && eb2_unintercepted && fighter_unhurt,
                 "core must intercept ONLY lower-ID eb1 in ascending aircraft-ID order while eb2 lands unintercepted"
             );
             assert!(

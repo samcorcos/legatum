@@ -273,6 +273,20 @@ describe('the Now row and the queue', () => {
     expect(queueAfterStop(city, [spearman, settler, granary])).toEqual([granary, settler]);
     expect(queueAfterStop(city, [spearman])).toEqual([]);
   });
+
+  it('does not ask a province-managed idle city to choose a build and names its Seat', () => {
+    const seat = cityWith({ province_seat: true }, { id: 1, name: 'Delhi' });
+    const member = cityWith({ province_of: 1, province_scheduled_programmes: ['Develop'] }, { id: 2, name: 'Agra' });
+    const view = {
+      ...viewWith(member),
+      rule_experiments: { provinces: true },
+      cities: [seat, member],
+      provinces: [{ seat: 1, name: 'Delhi', programme: 'Develop', members: [2], pattern: [], remaining_pattern_production: 0, estimated_turns: null, manual_overrides: [] }],
+    } as PlayerView;
+    const now = cityNow({ view, city: member, orders: [] });
+    expect(now.choose).toBe(false);
+    expect(now.provinceSeatName).toBe('Delhi');
+  });
 });
 
 describe('a bomber on the phone', () => {

@@ -4,8 +4,7 @@
 //! `app/src/map/airOverlay.ts::airRings`, over the core's rules (`data::unit_stats`, `has_unlimited_air_range`,
 //! `fighter_guard_radius`, `air_base_cap`); the core validates every order (`rules::air`).
 //!
-//! The web's Hold, Sleep and Heal are answers kept by the client, not orders: here an aircraft is `held` when the
-//! player answered "keep it as it is" this turn; asleep and healing are not ported yet.
+//! Hold is a local answer for this turn. Heal is an order because it stands Fighters down during raids.
 
 use crate::diplomacy::{relation_with, war_declaration, war_queued, war_queued_now};
 use crate::rel::{allied_owner, at_war, team_of};
@@ -32,6 +31,7 @@ pub fn air_order_plane(view: &PlayerView, order: &Order) -> Option<UnitId> {
     match order {
         Order::AirStrike { plane, .. }
         | Order::Rebase { plane, .. }
+        | Order::AirHeal { plane }
         | Order::AirRecon { plane, .. }
         | Order::UpgradeAircraft { plane, .. } => Some(*plane),
         Order::DisbandUnit { unit } if view.aircraft.iter().any(|a| a.id == *unit) => Some(*unit),
@@ -206,16 +206,16 @@ fn barbarians_spare_me(view: &PlayerView) -> bool {
     view.faction_of(view.me) == legatum_core::Faction::Celts
 }
 
-/// What one aircraft is doing this turn (TS `AirState`, less asleep and healing).
+/// What one aircraft is doing this turn (TS `AirState`, less asleep).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum AirState {
-    /// A strike, recon, rebase, upgrade or disband is queued.
+    /// A strike, heal, recon, rebase, upgrade or disband is queued.
     Ordered { order: Order },
     /// Enemies in reach and nothing decided yet.
     Ready { targets: usize },
-    /// A Fighter with nothing to strike, or kept home: it intercepts by itself.
-    Guard { targets: usize, held: bool },
+    /// A Fighter with nothing to strike, or kept home: it automatically escorts and intercepts.
+    Superiority { targets: usize, held: bool },
     /// A Bomber with no target, or held.
     Idle {
         targets: usize,
@@ -305,7 +305,7 @@ pub fn air_state(
         return AirState::Ready { targets };
     }
     if is_fighter(plane.kind) {
-        AirState::Guard { targets, held }
+        AirState::Superiority { targets, held }
     } else {
         AirState::Idle {
             targets,
@@ -551,6 +551,21 @@ fn ordered_strike_defence(
     }
 }
 
+/// Health recovered by resting this turn, capped at full health.
+pub fn heal_amount(plane: &AircraftView, orders: &[Order]) -> i32 {
+    use legatum_core::VeteranPerk::GroundCrew;
+    let crew = if crate::unit_orders::pending_promotion(orders, plane.id) == Some(GroundCrew)
+        && plane
+            .promotion_choices
+            .is_some_and(|choices| choices.contains(&GroundCrew))
+    {
+        legatum_core::rules::promotion::GROUND_CREW_HEAL
+    } else {
+        0
+    };
+    (plane.resting_heal.total + crew).min(data::UNIT_HP - plane.hp)
+}
+
 /// The order's present-tense line, naming its target: "Striking Surat this turn", "Moving to Bern this turn".
 fn ordered_line(
     view: &PlayerView,
@@ -559,11 +574,7 @@ fn ordered_line(
     order: &Order,
     fighter: bool,
 ) -> String {
-    let cut = if fighter {
-        ", so it will not intercept"
-    } else {
-        ""
-    };
+    let cut = if fighter { ", no Air Superiority" } else { "" };
     match order {
         Order::AirStrike { target, .. } => {
             // The Air Defence's part matters more than the guard a Fighter gives up; a row has no room for both.
@@ -571,7 +582,11 @@ fn ordered_line(
             let tail = if defence.is_empty() { cut } else { defence };
             format!("Striking {} this turn{tail}", target_words(view, *target))
         }
-        Order::AirRecon { .. } if fighter => "Scouting this turn; it still guards".into(),
+        Order::AirHeal { .. } => format!(
+            "Healing {} health this turn{cut}",
+            heal_amount(plane, orders)
+        ),
+        Order::AirRecon { .. } if fighter => "Scouting with Air Superiority this turn".into(),
         Order::AirRecon { .. } => "Scouting this turn".into(),
         Order::UpgradeAircraft { .. } => "Upgrading this turn".into(),
         Order::Rebase { to, .. } => {
@@ -580,7 +595,7 @@ fn ordered_line(
                 .iter()
                 .find(|c| c.id == *to)
                 .map_or("another city", |c| c.name.as_str());
-            format!("Moving to {name} this turn{cut}")
+            format!("Moving to {name} this turn")
         }
         Order::DisbandUnit { .. } => "Disbands at turn end".into(),
         _ => "Has its order this turn".into(),
@@ -607,7 +622,7 @@ pub fn air_headline(
                 format!("{} within {range} tiles", plural(*targets, "target"))
             }
             _ => format!(
-                "On guard: covers {} tiles around {}",
+                "Air Superiority within {} tiles of {}",
                 fighter_guard_radius(plane.kind),
                 city.name
             ),
@@ -738,12 +753,15 @@ pub fn upgrade_effect(to: UnitKind) -> String {
     let siege = data::siege_city_bonus(to);
     match to {
         // One distance for both: a fighter guards as far as it strikes (the test below holds it).
-        Fighter | JetFighter => format!("Guards and strikes {} tiles", strike_range(to)),
+        Fighter | JetFighter => format!(
+            "Air Superiority and strikes within {} tiles",
+            strike_range(to)
+        ),
         Bomber | JetBomber => format!(
             "Strikes {} tiles away, +{siege} against city health",
             strike_range(to)
         ),
-        StealthFighter => "Guards against Stealth Bombers".into(),
+        StealthFighter => "Intercepts Stealth Bombers".into(),
         StealthBomber => {
             "Strikes and scouts anywhere on the map; only a Stealth Fighter can stop it".into()
         }
@@ -877,7 +895,7 @@ pub fn air_rings(kinds: &[UnitKind]) -> Vec<AirRing> {
             let r = fighter_guard_radius(kind);
             rings.push(AirRing {
                 radius: r,
-                label: format!("{name} guards and strikes {r} tiles"),
+                label: format!("{name} Air Superiority and strikes within {r} tiles"),
                 guard: true,
             });
         } else if let Some(r) = reach(kind) {
@@ -937,6 +955,13 @@ pub struct AirOverlay {
     pub hover: Option<Hex>,
 }
 
+/// A plane standing down for repairs contributes no range ring until it resumes.
+pub fn healing(orders: &[Order], id: UnitId) -> bool {
+    orders
+        .iter()
+        .any(|o| matches!(o, Order::AirHeal { plane } if *plane == id))
+}
+
 /// TS `airOverlayFor`: the viewer's city `city` with aircraft in its hangar, while the game goes on. `plane` and `what`
 /// are the picker open on one of them (the web's `air` in its store).
 pub fn air_overlay(
@@ -960,7 +985,11 @@ pub fn air_overlay(
         return None;
     }
     let open = planes.iter().find(|a| Some(a.id) == plane).zip(what);
-    let kinds: Vec<UnitKind> = planes.iter().map(|a| a.kind).collect();
+    let kinds: Vec<UnitKind> = planes
+        .iter()
+        .filter(|a| !healing(orders, a.id) || open.is_some_and(|(selected, _)| selected.id == a.id))
+        .map(|a| a.kind)
+        .collect();
     Some(AirOverlay {
         center: base.pos,
         rings: air_rings(&kinds),
@@ -1111,7 +1140,11 @@ mod tests {
             got,
             vec![
                 (8, false, "Bomber strikes 8 tiles"),
-                (5, true, "Fighter guards and strikes 5 tiles"),
+                (
+                    5,
+                    true,
+                    "Fighter Air Superiority and strikes within 5 tiles"
+                ),
             ]
         );
         // A Stealth Bomber reaches the whole map: no ring.
@@ -1232,7 +1265,7 @@ mod tests {
     fn upgrade_effects_say_the_new_reach() {
         assert_eq!(
             upgrade_effect(UnitKind::Fighter),
-            "Guards and strikes 5 tiles"
+            "Air Superiority and strikes within 5 tiles"
         );
         for kind in [UnitKind::Fighter, UnitKind::JetFighter] {
             assert_eq!(

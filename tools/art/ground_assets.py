@@ -10,7 +10,7 @@ from pathlib import Path
 import web_copies
 from PIL import Image, ImageStat
 
-GROUND = Path(__file__).resolve().parents[2] / 'app/public/terrain/ground'
+GROUND = Path(__file__).resolve().parents[2] / 'assets/terrain-sources/ground'
 TARGET = {
     'grassland': (179, 191, 135),
     'plains': (216, 202, 146),

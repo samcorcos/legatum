@@ -295,6 +295,7 @@ export function ForecastCard({
       {n.walls && <div className={`forecast-shield forecast-walls${n.walls.tone === 'good' ? ' good' : ''}`} data-testid="forecast-walls">{n.walls.text}</div>}
       {n['city-heal'] && <div className="forecast-foot forecast-note" data-testid="forecast-city-heal">{n['city-heal'].text}</div>}
       {n['air-defence'] && <div className={`forecast-shield${n['air-defence'].tone === 'good' ? ' good' : ''}`} data-testid="forecast-air-defence">{n['air-defence'].text}</div>}
+      {n['air-superiority'] && <div className="forecast-foot forecast-note" data-testid="forecast-air-superiority">{n['air-superiority'].text}</div>}
       {n.counter && <div className="forecast-foot forecast-counter" data-testid="forecast-counter-split">{n.counter.text}</div>}
       {/* The city's shot changes the outcome, so it is a red risk row up top, never a footnote. */}
       {n['city-fire'] && <div className="forecast-risk bad forecast-city-fire" data-testid="forecast-city-fire" role="alert">

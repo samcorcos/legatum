@@ -311,6 +311,9 @@ pub enum Request {
         plane: UnitId,
         target: Hex,
     },
+    AirHeal {
+        plane: UnitId,
+    },
     AirRecon {
         plane: UnitId,
         target: Hex,
@@ -324,7 +327,7 @@ pub enum Request {
         #[serde(default)]
         to: Option<legatum_core::UnitKind>,
     },
-    /// Keep the aircraft as it is this turn (Stay on guard, Wait), or undo that (`on` false).
+    /// Keep the aircraft as it is this turn (Air Superiority, Wait), or undo that (`on` false).
     HoldAir {
         plane: UnitId,
         on: bool,
@@ -1264,6 +1267,7 @@ impl ClientSession {
         };
         let same_game = remote.game_id == game_id;
         if !same_game {
+            self.air = air::AirUi::default();
             // Another game: the last one's plates are not its news.
             self.moments.clear();
         }
@@ -1298,10 +1302,19 @@ impl ClientSession {
                     self.notice = None;
                 }
             }
-            None if new_turn => self.plan = Plan::default(),
             None => {}
         }
         let before = std::mem::replace(&mut self.view, view);
+        if live {
+            self.plan = if same_game && in_play(&self.view, seat) {
+                self.next_air_plan(&before)
+            } else {
+                Plan::default()
+            };
+        } else if new_turn {
+            // A reconnect may skip turns. Trust the host's orders and forget old patrols.
+            self.air = air::AirUi::default();
+        }
         // Out of the game before this view: only the game's end still speaks to the player.
         let was_out = same_game && !in_play(&before, seat);
         if !in_play(&self.view, seat) {
@@ -2199,6 +2212,7 @@ impl ClientSession {
             | Request::AimAir { .. }
             | Request::StopAim
             | Request::AirStrike { .. }
+            | Request::AirHeal { .. }
             | Request::AirRecon { .. }
             | Request::Rebase { .. }
             | Request::UpgradeAircraft { .. }
@@ -2966,7 +2980,7 @@ impl ClientSession {
         if let Advice::Running(_) = std::mem::replace(&mut self.advice, Advice::Idle) {
             // A plan still running is let go (its brain with it): End turn never waits for advice.
         }
-        self.plan = Plan::default();
+        self.plan = self.next_air_plan(&before);
         self.reset_unit_orders();
         self.selected = None;
         self.look = Default::default();
@@ -3061,6 +3075,9 @@ impl ClientSession {
         Marks {
             advisor,
             air: self.air_marks(),
+            coverage: self
+                .lens
+                .coverage(&self.view, unit.map(|u| u.id), &self.plan.orders),
             campaigns: legatum_client::campaigns::campaign_targets(&self.view, &self.plan.orders),
             camps: legatum_render::overlay::camp_marks(&self.view),
             // Aiming an aircraft is its own question: a Settle badge could cover a target's ring, and the aim bar has no

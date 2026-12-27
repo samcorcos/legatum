@@ -1359,5 +1359,87 @@ describe('turn-scoped advisor state & new-game resets', () => {
     city.detail!.disposition = 'Annexed';
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('cityAutomation');
   });
+
+  it('guides desktop idle province-managed members through Manage city manually before Build, and skips that step once overridden or on phone', async () => {
+    const client = new FixtureClient();
+    await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
+    const view = client.view(0);
+    view.rule_experiments = { ...view.rule_experiments, provinces: true };
+    const city = view.cities.find((c) => c.owner === view.me)!;
+    const seat = {
+      ...city,
+      id: 901,
+      name: 'Delhi',
+      detail: { ...city.detail!, producing: { kind: 'Unit', unit: 'Spearman' } as const, province_seat: true, province_of: null },
+    };
+    const buildOpt = city.detail!.options.find((o) => o.item.kind === 'Building' && !o.resource_blocker && o.turns >= 0)
+      ?? city.detail!.options.find((o) => !o.resource_blocker && o.turns >= 0)!;
+    city.name = 'Agra';
+    city.is_capital = false;
+    city.occupation_lock = null;
+    city.detail!.resistance = 0;
+    city.detail!.producing = null;
+    city.detail!.production_queue = [];
+    city.detail!.disposition = 'Annexed';
+    city.detail!.province_seat = false;
+    city.detail!.province_of = seat.id;
+    city.detail!.province_manual_override = false;
+    city.detail!.province_scheduled_programmes = []; // Exhausted programme -> city is idle and needs player choice.
+    view.cities = [seat, city];
+    view.provinces = [{
+      seat: seat.id,
+      name: 'Delhi',
+      programme: 'Develop',
+      members: [city.id],
+      pattern: [],
+      remaining_pattern_production: 0,
+      estimated_turns: null,
+      manual_overrides: [],
+    }];
+    const plan: Order[] = [{ type: 'SetProduction', city: city.id, item: buildOpt.item }];
+    const seen = ['welcome', 'report', 'howToWin', 'tileImprovements', 'projects', 'productionQueue', 'mapYields', 'cities', 'cityAutomation'];
+
+    // Desktop, selected while managed: step 1 points at Manage city manually (provinceOverride).
+    const managed = advisorSuggestion(
+      { view, orders: [], errors: [], selection: { kind: 'city', id: city.id }, humans: 1, touch: false, plan },
+      seen,
+      [],
+    );
+    expect(managed?.id).toBe(`city:${city.id}`);
+    expect(managed?.current).toBe(1);
+    expect(managed?.steps[1]).toEqual({
+      instruction: 'Click Manage city manually.',
+      target: { kind: 'control', name: 'provinceOverride', value: undefined },
+    });
+    expect(managed?.steps[2]?.target).toMatchObject({ kind: 'control', name: 'build' });
+
+    // Desktop, once manual override is queued: collapses directly to Build step.
+    const overridden = advisorSuggestion(
+      {
+        view,
+        orders: [{ type: 'SetCityProvinceOverride', city: city.id, manual: true }],
+        errors: [],
+        selection: { kind: 'city', id: city.id },
+        humans: 1,
+        touch: false,
+        plan,
+      },
+      seen,
+      [],
+    );
+    expect(overridden?.id).toBe(`city:${city.id}`);
+    expect(overridden?.current).toBe(1);
+    expect(overridden?.steps[1]?.target).toMatchObject({ kind: 'control', name: 'build' });
+
+    // Phone shell shows build cards directly without a Manage city manually gate.
+    const phone = advisorSuggestion(
+      { view, orders: [], errors: [], selection: { kind: 'city', id: city.id }, humans: 1, touch: true, phone: true, shell: true, plan },
+      seen,
+      [],
+    );
+    expect(phone?.id).toBe(`city:${city.id}`);
+    expect(phone?.current).toBe(1);
+    expect(phone?.steps[1]?.target).toMatchObject({ kind: 'control', name: 'build' });
+  });
 });
 

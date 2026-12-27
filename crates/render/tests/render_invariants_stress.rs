@@ -717,6 +717,7 @@ fn full_marks(view: &PlayerView) -> Marks {
         pending,
         advisor: Some(offset(2, 2)),
         air: Some(air),
+        coverage: vec![(anchor, 1), (offset(1, 0), 2)],
         campaigns: vec![offset(5, 0), offset(-4, -3)],
         camps,
         settle,

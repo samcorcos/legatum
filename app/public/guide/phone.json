@@ -527,6 +527,10 @@
      "t": "**Road corridors.** A working Factory city that is idle or running a project with spare Steel sends its Production along an open road. It speeds up a friendly city building a Workshop, Forge or Factory. An enemy military unit standing on the road cuts the link until cleared, unless another open road connects the two cities."
     },
     {
+     "k": "p",
+     "t": "**Provinces & Outposts (Beta).** Once you know Feudalism and have Roadworks (or Inca Tambos), a city can become a Provincial Seat. A Seat can manage cities within six tiles, or ten with Railways. Choose Develop, Industrialize or Fortify at the Seat. Member cities build locally to match its Pattern. Turn on Manage city manually to choose a member’s builds yourself. Freshly conquered cities choose Annex, Occupy or Raze. An Occupied outpost has no upkeep and keeps its roads and deposits active while your military unit garrisons it. You can Annex or Raze an outpost later."
+    },
+    {
      "k": "h",
      "t": "Improvements: resources and terrain"
     },
@@ -926,7 +930,7 @@
     },
     {
      "k": "p",
-     "t": "**Healing.** An aircraft that takes no order recovers 20 health at the end of the turn in its hangar, 10 more with Mass Mobilisation. A turn it strikes, scouts, moves, upgrades or intercepts, it recovers nothing. To rest it this turn, tap Wait on its page (Stay on guard for a Fighter, which still guards)."
+     "t": "**Healing.** An aircraft that takes no order recovers 20 health at the end of the turn in its hangar, 10 more with Mass Mobilisation. A turn it strikes, scouts, moves, upgrades or intercepts, it recovers nothing. Tap Heal to stand a damaged aircraft down until it reaches full health. Resume returns a Fighter to Air Superiority. A Fighter on Heal cannot escort or intercept."
     },
     {
      "k": "p",
@@ -942,7 +946,11 @@
     },
     {
      "k": "p",
-     "t": "**Fighter.** On guard it intercepts enemy air strikes within 5 tiles of its city, except a Stealth Bomber’s: the strike fails and the two aircraft trade damage. Every Fighter guards as far as it strikes. A Stealth Fighter also stops Stealth Bombers. Each Fighter intercepts one strike a turn, and a Fighter's own strike can be intercepted too. You can instead order it to strike a visible enemy unit or city within 5 tiles, with its own strength and no city bonus. A Fighter that strikes does not intercept that turn. On its page, Stay on guard keeps it guarding this turn."
+     "t": "**Air superiority.** A Fighter intercepts enemy air strikes within 5 tiles of its city, except a Stealth Bomber’s. Fighters duel first. Each remaining Fighter stops one Bomber without taking damage. Over a raid, Fighters from either side that can reach the target fight one-on-one. Both are busy for the turn, even if they survive. With equal numbers, Bombers on both sides get through unless stopped by city Air Defence. Bombers never fire back. Equal-strength Fighters each lose 50 health in a duel."
+    },
+    {
+     "k": "p",
+     "t": "**Fighter.** Every Fighter covers its strike range. You can instead strike a visible enemy unit or city within 5 tiles, with no city bonus. A Fighter that strikes gives up its patrol for the turn and can itself be intercepted. Tap Air Superiority to keep patrolling until the Fighter takes damage or receives another order."
     },
     {
      "k": "p",
@@ -950,7 +958,7 @@
     },
     {
      "k": "p",
-     "t": "**Air Defence.** Guided Missiles unlocks this city building. It meets one air strike a turn on its own city. The strike fails and the aircraft trades damage with a Jet Fighter. The Air Defence takes none and uses no hangar slot. A Stealth Bomber passes it, as it passes every Fighter but a Stealth Fighter. If several aircraft strike that city, it stops the one built first, whoever owns it. The strike forecast says when Air Defence will stop your strike, counting your own strikes. If a teammate’s aircraft built before yours can reach that city, it says Air Defence may stop your strike."
+     "t": "**Air Defence.** Guided Missiles unlocks this city building. It meets one air strike a turn on its own city. The strike fails and the aircraft takes damage from the equivalent of a Jet Fighter. The Air Defence takes none and uses no hangar slot. A Stealth Bomber passes it, as it passes every Fighter but a Stealth Fighter. If several aircraft strike that city, it stops the one built first, whoever owns it. The strike forecast says when Air Defence will stop your strike, counting your own strikes. If a teammate’s aircraft built before yours can reach that city, it says Air Defence may stop your strike."
     },
     {
      "k": "p",
@@ -1143,6 +1151,10 @@
     {
      "k": "p",
      "t": "When every member ends a turn within 3 tiles of the city, the army has gathered. It gains a **Prepared assault**: +25% strength on its attacks for its first 2 turns of fighting. Members do not wait for each other, so a scattered army fights without it. A campaign never spends Gold, upgrades or disbands a unit. Leave campaign on a member’s card takes it out. Call off, tapped twice, ends it for all. The campaign ends when the city falls or is destroyed, when its owner makes Peace with you, or when its army is gone."
+    },
+    {
+     "k": "p",
+     "t": "**Campaign Mobilization (Beta).** After researching Mass Mobilisation, you can turn on **Maintain this force** on an active campaign. It locks the army’s composition and queues replacement units from your chosen supplier cities, or the nearest idle cities automatically. Replacements under construction already count toward the campaign target. Picking any manual build in a supplying city overrides its replacement."
     },
     {
      "k": "h",

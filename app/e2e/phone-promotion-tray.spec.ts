@@ -43,7 +43,7 @@ async function unitInView(page: Page, id: number) {
 }
 
 /** Everything the shell floats over the map, measured as `mobile-shell.spec.ts` does: the share of the screen under none of it. */
-const CHROME = '.m-fl, .m-extras .stat, .m-mini, [data-testid="advisor"], .minimap-button, .map-lenses, .m-tools > .ping-row, .map-touch-card';
+const CHROME = '.m-fl, .m-extras .stat, .m-mini, [data-testid="advisor"], .map-lenses, .m-tools > .ping-row, .map-touch-card';
 const clearMap = (page: Page) => page.evaluate((selector) => {
   const W = innerWidth, H = innerHeight, cell = 2, cols = Math.ceil(W / cell), rows = Math.ceil(H / cell);
   const covered = new Uint8Array(cols * rows);

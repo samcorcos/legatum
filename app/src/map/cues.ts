@@ -1,5 +1,6 @@
 // Battle result cues: after a turn resolves, the units and cities that fought show what it cost
 // ("−24", "Destroyed") for a few seconds, so the outcome reads on the map, not only in the report.
+import { isDogfight } from '../airText';
 import { attackerUnit, type Event, type Hex, type PlayerView } from '../types';
 import { hexEq } from '../hex';
 import { CUE_MIN_MS, interceptionHex, isInterception, type FxBeat } from './combatFx';
@@ -44,11 +45,11 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
     inAir.add(e.defender.unit);
     const hex = interceptionHex(e);
     const fighterLost = e.defender_hp_after <= 0 && e.damage_to_defender > 0;
-    const text = e.attacker_hp_after <= 0 || fighterLost ? 'Shot down' : 'Intercepted';
+    const text = e.attacker_hp_after <= 0 || fighterLost ? 'Shot down' : isDogfight(e) ? 'Dogfight' : 'Intercepted';
     // The bad news is the side that lost an aircraft, or the striker whose strike did not land.
     const mine = e.attacker_hp_after <= 0 ? team.has(e.attacker_owner) : fighterLost ? team.has(e.defender.owner) : team.has(e.attacker_owner);
     const at = cues.findIndex((c) => hexEq(c.hex, hex));
-    const cue: MapCue = { hex, unit: null, text, tone: mine ? 'bad' : 'good', alpha: 1, rise: 0, air: true };
+    const cue: MapCue = { hex, unit: null, text, tone: text === 'Dogfight' || (fighterLost && e.attacker_hp_after <= 0) ? 'neutral' : mine ? 'bad' : 'good', alpha: 1, rise: 0, air: true };
     if (at >= 0) cues[at] = cue; else cues.push(cue);
   }
   for (const e of events) {

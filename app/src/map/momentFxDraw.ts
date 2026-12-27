@@ -41,6 +41,8 @@ export interface MomentView {
   factionOf(owner: number): Faction | undefined;
   /** Where a unit is drawn (world px, after any march or playback), and the counter's half size on screen. */
   unitAt(id: number): Pt | null;
+  /** On the 3D table, the unit's badge centre and glint radius in screen px; omitted in 2D. */
+  unitGlint?(id: number): { at: Pt; r: number } | null;
   tokenHalf: number;
   /** Where a city's world wonder stands as a landmark (landmarks.ts), once built. */
   landmarkAt(city: number, building: string): Pt | null;
@@ -388,14 +390,16 @@ function drawSeal(ctx: CanvasRenderingContext2D, x: FxSeal, t: number, v: Moment
   ctx.globalAlpha = 1;
 }
 
-/** A promotion or upgrade: a soft band of light passes once across the counter. */
+/** A promotion or upgrade: a soft band of light passes once across the counter (in 3D, across its badge). */
 function drawGlint(ctx: CanvasRenderingContext2D, g: FxGlint, t: number, v: MomentView) {
   const dt = t - g.t;
   if (dt < 0 || dt > GLINT_MS) return;
-  const w = v.unitAt(g.unit);
-  if (!w) return;
-  const c = v.toScreen(w);
-  const r = v.tokenHalf * 1.15;
+  const glint = v.unitGlint ? v.unitGlint(g.unit) : (() => {
+    const w = v.unitAt(g.unit);
+    return w ? { at: v.toScreen(w), r: v.tokenHalf * 1.15 } : null;
+  })();
+  if (!glint) return;
+  const { at: c, r } = glint;
   const k = dt / GLINT_MS;
   ctx.save();
   ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.clip();

@@ -726,9 +726,18 @@ pub fn choose_city_build_for_programme(
     city: &City,
     programme: ProvinceProgramme,
 ) -> Option<ProductionItem> {
+    choose_city_build_for_programme_inner(state, city, programme, true)
+}
+
+fn choose_city_build_for_programme_inner(
+    state: &GameState,
+    city: &City,
+    programme: ProvinceProgramme,
+    check_override: bool,
+) -> Option<ProductionItem> {
     if !enabled(state)
         || city.disposition != CityDisposition::Annexed
-        || city.province_manual_override
+        || (check_override && city.province_manual_override)
         || city.resistance > 0
         || city.razing
         || occupation::city_freeze(state, city).is_some()
@@ -893,14 +902,14 @@ pub(crate) fn schedule_member_builds_except(state: &mut GameState, skip_cities: 
 }
 
 /// Standing programmes under which core's provincial scheduler will select a legal paid build
-/// for `city` when `city` is currently idle (`producing.is_none()`, empty queue, not manually
-/// overridden, no `wonder_lost`). Fog-safe: reads only `city`, its own Seat, and `city`'s own
-/// visible worked territory.
+/// for `city` when `city` is currently idle (`producing.is_none()`, empty queue, no `wonder_lost`).
+/// Evaluates regardless of `city.province_manual_override` so callers can preview what the
+/// province would schedule if the player returns a manual city to provincial management.
+/// Fog-safe: reads only `city`, its own Seat, and `city`'s own visible worked territory.
 pub fn scheduled_programmes_for_city(state: &GameState, city: &City) -> Vec<ProvinceProgramme> {
     if !enabled(state)
         || city.producing.is_some()
         || !city.production_queue.is_empty()
-        || city.province_manual_override
         || city.wonder_lost.is_some()
         || governing_seat(state, city).is_none()
     {
@@ -912,7 +921,7 @@ pub fn scheduled_programmes_for_city(state: &GameState, city: &City) -> Vec<Prov
         ProvinceProgramme::Fortify,
     ]
     .into_iter()
-    .filter(|&prog| choose_city_build_for_programme(state, city, prog).is_some())
+    .filter(|&prog| choose_city_build_for_programme_inner(state, city, prog, false).is_some())
     .collect()
 }
 

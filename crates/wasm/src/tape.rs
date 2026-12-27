@@ -130,6 +130,7 @@ impl Tape {
                                     | "AirStrike"
                                     | "Rebase"
                                     | "AirRecon"
+                                    | "AirHeal"
                                     | "Action"
                                     | "UpgradeAircraft"
                                     | "SetScienceConversion"
@@ -602,6 +603,7 @@ mod tests {
                 plane: UnitId(26),
                 to: None,
             },
+            Order::AirHeal { plane: UnitId(28) },
             Order::AirRecon {
                 plane: UnitId(27),
                 target: Hex::new(3, -2),
@@ -637,7 +639,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 43;
+    const ORDER_VARIANTS: usize = 44;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -670,6 +672,7 @@ mod tests {
             Order::UpgradeAircraft { .. } => 26,
             Order::Action { .. } => 27,
             Order::AirRecon { .. } => 28,
+            Order::AirHeal { .. } => 43,
             Order::BuyTile { .. } => 29,
             Order::GiveGold { .. } => 30,
             Order::SetResearchGoal { .. } => 31,

@@ -3896,10 +3896,46 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
         let replacing_automatic_tail = changing
             && detail.production_queue.len() == 1
             && detail.auto_queued == detail.production_queue.first().copied();
-        // A city frozen by the occupation lock builds nothing, so it is never a choice to make.
+        // A city frozen by the occupation lock, an unannexed outpost (Pending / Occupied), or an
+        // Annexed member managed by a Provincial Seat (without manual override) builds under its
+        // own rule or cannot build at all, so city automation never overrides or stalls Ready.
+        let province_managed_member = view.rule_experiments.provinces
+            && detail.disposition == legatum_core::CityDisposition::Annexed
+            && !orders
+                .iter()
+                .rev()
+                .find_map(|o| match *o {
+                    Order::SetProvinceSeat { city: id, active } if id == city.id => Some(active),
+                    _ => None,
+                })
+                .unwrap_or(detail.province_seat)
+            && detail.province_of.is_some_and(|seat_id| {
+                !orders
+                    .iter()
+                    .rev()
+                    .find_map(|o| match *o {
+                        Order::SetProvinceSeat { city: id, active } if id == seat_id => {
+                            Some(!active)
+                        }
+                        _ => None,
+                    })
+                    .unwrap_or(false)
+            })
+            && !orders
+                .iter()
+                .rev()
+                .find_map(|o| match *o {
+                    Order::SetCityProvinceOverride { city: id, manual } if id == city.id => {
+                        Some(manual)
+                    }
+                    _ => None,
+                })
+                .unwrap_or(detail.province_manual_override);
         // Skip cities currently building a campaign reinforcement so automated queueing never
         // strips `City::campaign_reinforcement` before the replacement completes and enrolls.
-        if detail.resistance > 0
+        if detail.disposition != legatum_core::CityDisposition::Annexed
+            || province_managed_member
+            || detail.resistance > 0
             || city.occupation_lock.is_some()
             || detail.campaign_reinforcement.is_some()
             || (!detail.production_queue.is_empty() && !replacing_automatic_tail)

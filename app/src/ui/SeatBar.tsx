@@ -222,7 +222,12 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       // The label already says to fix it; the sub says what is wrong, in one sentence.
       sub: (next.kind === 'unit' ? next.fix ?? (next.healed ? `${itemName({ kind: 'Unit', unit: view.units.find((u) => u.id === next.id)?.kind ?? 'Spearman' }, view.players.find((p) => p.id === view.me)?.faction)}: healed to full, needs orders` : next.released ? `${itemName({ kind: 'Unit', unit: view.units.find((u) => u.id === next.id)?.kind ?? 'Spearman' }, view.players.find((p) => p.id === view.me)?.faction)}: ${next.released} is secure, needs orders` : undefined) : next.label) ?? 'Next decision', onClick: goToPending, kind: 'todo' };
   } else if (nextCity) {
-    cta = {
+    cta = next?.kind === 'city' && next.disposition ? {
+      label: 'Decide conquered city',
+      sub: `${nextCity.name} · Annex, Occupy, or Raze`,
+      onClick: goToPending,
+      kind: 'todo',
+    } : {
       label: 'Choose production',
       sub: automationNeedsChoice ? `${nextCity.name} · ${AUTOMATION_NO_CHOICE}`
         : next?.kind === 'city' && next.refused ? `${nextCity.name} · ${next.refused}`

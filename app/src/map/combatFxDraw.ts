@@ -464,14 +464,14 @@ export function interceptCaption(x: FxIntercept): string {
   if (x.strikerDown && x.fighterDown) return 'Both aircraft shot down';
   if (x.strikerDown) return `${whose(x.strikerMine, UNIT_NAME[x.striker])} shot down`;
   if (x.fighterDown) return `${whose(x.fighterMine, UNIT_NAME[x.fighter!])} shot down`;
-  return 'The strike did not land';
+  return x.dogfight ? 'Both Fighters engaged' : 'The strike did not land';
 }
 
 /** Bad news for the viewer: one of its aircraft lost, or its strike met with nothing to show for it. */
 export function interceptBad(x: FxIntercept): boolean {
   if (x.strikerDown && x.strikerMine || x.fighterDown && x.fighterMine) return true;
   if (x.strikerDown || x.fighterDown) return false;
-  return x.strikerMine && !x.fighterMine;
+  return !x.dogfight && x.strikerMine && !x.fighterMine;
 }
 
 /** How far above the meeting the Fighter flies while it is on the striker's tail (hexes). */
@@ -497,7 +497,8 @@ export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
   ctx.font = `600 ${size}px ${FONTS.atlas.display}`;
-  const w1 = ctx.measureText('Intercepted').width;
+  const title = x.dogfight ? 'Dogfight' : 'Intercepted';
+  const w1 = ctx.measureText(title).width;
   ctx.font = `500 ${sub}px ${FONTS.atlas.display}`;
   const w2 = ctx.measureText(caption).width;
   // What came of it, once the exchange is over: until then the slip says only that the strike was met, and is no bigger.
@@ -510,7 +511,7 @@ export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept
   ctx.strokeRect(cx - tw / 2 - padX + 0.5, top + 0.5, tw + padX * 2 - 1, hgt - 1);
   ctx.fillStyle = INK;
   ctx.font = `600 ${size}px ${FONTS.atlas.display}`;
-  ctx.fillText('Intercepted', cx, cy);
+  ctx.fillText(title, cx, cy);
   // The words wait until the slip has room for them.
   ctx.globalAlpha = alpha * Math.max(0, told * 4 - 3);
   ctx.fillStyle = interceptBad(x) ? RED : x.strikerDown || x.fighterDown ? GOOD : INK2;

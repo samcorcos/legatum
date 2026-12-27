@@ -12,8 +12,11 @@
 use crate::diplomacy::verb_for;
 use crate::doomed::{city_fire_is_lethal, has_ranged_shot, upgrade_saves};
 use crate::pickers::unit_name;
-use legatum_core::view::{PlayerView, ResearchView, UnitView};
-use legatum_core::{CityId, Hex, Order, ProductionItem, StandingOrder, TechId, UnitId};
+use legatum_core::view::{CityDetail, CityView, PlayerView, ResearchView, UnitView};
+use legatum_core::{
+    CityDisposition, CityDispositionChoice, CityId, Hex, Order, ProductionItem, ProvinceProgramme,
+    StandingOrder, TechId, UnitId,
+};
 use serde::{Deserialize, Serialize};
 
 /// The unit of a unit action (TS `UNIT_ACTIONS` with `orderUnit`): None for every other order.
@@ -427,20 +430,9 @@ pub enum Decision {
     },
 }
 
-/// The city's automated build focus after this turn's edit (TS `cityAutomationFocus`).
+/// Effective city automation focus (TS `cityAutomationFocus`): false for outposts and active province members.
 fn automated(view: &PlayerView, city: CityId, orders: &[Order]) -> bool {
-    match orders.iter().rev().find_map(|o| match o {
-        Order::SetCityAutomation { city: c, focus, .. } if *c == city => Some(focus.is_some()),
-        _ => None,
-    }) {
-        Some(on) => on,
-        None => view
-            .cities
-            .iter()
-            .find(|c| c.id == city)
-            .and_then(|c| c.detail.as_ref())
-            .is_some_and(|d| d.build_automation.is_some()),
-    }
+    crate::purchase::city_automated(view, orders, city)
 }
 
 /// Whether another of your cities makes or queues a world wonder: the core takes one in an empire at a time.
@@ -456,8 +448,163 @@ pub fn wonder_elsewhere(view: &PlayerView, orders: &[Order], city: CityId) -> bo
         })
 }
 
-/// The native subset of TS `pendingDecisions`: offers and calls to arms to answer, free technologies to
-/// choose, units' promotions to choose, units needing orders, idle cities and an empty research queue with no goal to fill it, in the TS order (offers first; on
+/// Queued conquest disposition choice for `city`, if any (TS `pendingDispositionOrder`).
+pub(crate) fn pending_disposition(orders: &[Order], city: CityId) -> Option<CityDispositionChoice> {
+    orders.iter().rev().find_map(|o| match *o {
+        Order::SetCityDisposition {
+            city: id,
+            disposition,
+        } if id == city => Some(disposition),
+        _ => None,
+    })
+}
+
+/// True when `city` is an unannexed outpost (`Pending` or `Occupied`), which cannot build or automate.
+pub(crate) fn is_unannexed_outpost(d: &CityDetail) -> bool {
+    matches!(
+        d.disposition,
+        CityDisposition::Pending | CityDisposition::Occupied
+    )
+}
+
+/// True when `city` has no unanswered `Pending` conquest disposition (TS `hasAnsweredDisposition`).
+pub(crate) fn has_answered_disposition(city: &CityView, orders: &[Order]) -> bool {
+    let Some(d) = city.detail.as_deref() else {
+        return true;
+    };
+    if d.disposition != CityDisposition::Pending {
+        return true;
+    }
+    if pending_disposition(orders, city.id).is_some() {
+        return true;
+    }
+    orders
+        .iter()
+        .any(|o| matches!(*o, Order::Raze { city: id, razing } if id == city.id && razing))
+}
+
+fn effective_disposition(city: &CityView, orders: &[Order]) -> CityDisposition {
+    if let Some(choice) = pending_disposition(orders, city.id) {
+        return if choice == CityDispositionChoice::Occupy {
+            CityDisposition::Occupied
+        } else {
+            CityDisposition::Annexed
+        };
+    }
+    city.detail
+        .as_deref()
+        .map_or(CityDisposition::Annexed, |d| d.disposition)
+}
+
+fn effective_province_seat(city: &CityView, orders: &[Order]) -> bool {
+    orders
+        .iter()
+        .rev()
+        .find_map(|o| match *o {
+            Order::SetProvinceSeat { city: id, active } if id == city.id => Some(active),
+            _ => None,
+        })
+        .unwrap_or_else(|| city.detail.as_deref().is_some_and(|d| d.province_seat))
+}
+
+fn effective_province_override(city: &CityView, orders: &[Order]) -> bool {
+    orders
+        .iter()
+        .rev()
+        .find_map(|o| match *o {
+            Order::SetCityProvinceOverride { city: id, manual } if id == city.id => Some(manual),
+            _ => None,
+        })
+        .unwrap_or_else(|| {
+            city.detail
+                .as_deref()
+                .is_some_and(|d| d.province_manual_override)
+        })
+}
+
+fn effective_province_programme(
+    seat: CityId,
+    view: &PlayerView,
+    orders: &[Order],
+) -> ProvinceProgramme {
+    orders
+        .iter()
+        .rev()
+        .find_map(|o| match *o {
+            Order::SetProvinceProgramme {
+                seat: id,
+                programme,
+            } if id == seat => Some(programme),
+            _ => None,
+        })
+        .or_else(|| {
+            view.provinces
+                .iter()
+                .find(|p| p.seat == seat)
+                .map(|p| p.programme)
+        })
+        .unwrap_or(ProvinceProgramme::Develop)
+}
+
+/// True when `city` is an Annexed member of a Province operating in abstracted Option B2 mode
+/// (not manually overridden, Seat not retiring; TS `isProvinceManagedMember`).
+pub(crate) fn is_province_managed_member(
+    view: &PlayerView,
+    city: &CityView,
+    orders: &[Order],
+) -> bool {
+    if !view.rule_experiments.provinces || city.owner != view.me {
+        return false;
+    }
+    let Some(d) = city.detail.as_deref() else {
+        return false;
+    };
+    if effective_disposition(city, orders) != CityDisposition::Annexed {
+        return false;
+    }
+    if effective_province_seat(city, orders) {
+        return false;
+    }
+    let Some(seat_id) = d.province_of else {
+        return false;
+    };
+    let seat_retiring = orders.iter().rev().find_map(|o| match *o {
+        Order::SetProvinceSeat { city: id, active } if id == seat_id => Some(!active),
+        _ => None,
+    });
+    if seat_retiring == Some(true) {
+        return false;
+    }
+    !effective_province_override(city, orders)
+}
+
+/// True when core's provincial scheduler has a legal paid build ready for this idle member city
+/// under its Seat's active programme and no explicit production order overrides it this turn
+/// (TS `provinceWillScheduleBuild`).
+pub(crate) fn province_will_schedule_build(
+    view: &PlayerView,
+    city: &CityView,
+    orders: &[Order],
+) -> bool {
+    if !is_province_managed_member(view, city, orders) {
+        return false;
+    }
+    if orders.iter().any(|o| is_production_order(o, city.id)) {
+        return false;
+    }
+    let Some(d) = city.detail.as_deref() else {
+        return false;
+    };
+    let Some(seat_id) = d.province_of else {
+        return false;
+    };
+    let programme = effective_province_programme(seat_id, view, orders);
+    d.province_scheduled_programmes.contains(&programme)
+}
+
+/// The native subset of TS `pendingDecisions`: offers and calls to arms to answer, pending conquest
+/// dispositions, free technologies to choose, units' promotions to choose, units needing orders,
+/// idle cities and an empty research queue with no goal to fill it, in the TS order (offers first; on
 /// turn 1 the capital's build comes before the units). Not yet here: sieges, goals, the treasury,
 /// aircraft, released garrisons, refused builds and blocked queue heads, the Royal Tomb and
 /// final-turn razes, and automation previews.
@@ -470,6 +617,28 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
     if view.finished || !alive {
         return Vec::new();
     }
+    let mut disposition_cities: Vec<&CityView> = if view.rule_experiments.provinces {
+        view.cities
+            .iter()
+            .filter(|c| {
+                c.owner == view.me
+                    && c.detail
+                        .as_deref()
+                        .is_some_and(|d| d.disposition == CityDisposition::Pending)
+                    && !has_answered_disposition(c, orders)
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    disposition_cities.sort_by_key(|c| c.id);
+    let disposition_decisions: Vec<Decision> = disposition_cities
+        .into_iter()
+        .map(|c| Decision::City {
+            id: c.id,
+            label: format!("Decide conquered city: {} (Annex, Occupy, or Raze)", c.name),
+        })
+        .collect();
     // While Egypt works on the Royal Tomb no city builds, so none asks for a build.
     let tomb = crate::empire_lists::tomb_on(view, orders);
     let mut cities: Vec<&legatum_core::view::CityView> = view
@@ -479,8 +648,10 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
             !tomb
                 && c.owner == view.me
                 && c.occupation_lock.is_none()
+                && !province_will_schedule_build(view, c, orders)
                 && c.detail.as_ref().is_some_and(|d| {
-                    !automated(view, c.id, orders)
+                    !is_unannexed_outpost(d)
+                        && !automated(view, c.id, orders)
                         && effective_production(orders, c.id, d.producing).is_none()
                 })
         })
@@ -540,6 +711,7 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
             }
         })
         .collect();
+    out.extend(disposition_decisions);
     // The free technologies persist until they are chosen (TS: after offers, sieges and goals, before units).
     if view.actions.free_techs.is_some() && crate::goals::ordered_free_techs(orders).is_none() {
         let n = crate::goals::free_tech_target(view);

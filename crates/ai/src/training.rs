@@ -513,7 +513,9 @@ fn is_attack(view: &PlayerView, o: &Order) -> bool {
 /// The order's aircraft, for the air orders `order_unit` doesn't cover.
 fn order_plane(o: &Order) -> Option<UnitId> {
     match o {
-        Order::AirStrike { plane, .. } | Order::Rebase { plane, .. } => Some(*plane),
+        Order::AirStrike { plane, .. } | Order::AirHeal { plane } | Order::Rebase { plane, .. } => {
+            Some(*plane)
+        }
         _ => None,
     }
 }

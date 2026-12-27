@@ -17,6 +17,7 @@ import { hexEq, hexCorner, hexToPixel, pixelToHex, neighbors, tileIndex } from '
 import { unmetSeats } from '../empires';
 import { healthColor, playerInk, rgba } from '../theme';
 import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, tombStatus, type GoalCityKind, type TombStatus } from '../goalCities';
+import { provinceWillScheduleBuild } from '../provinces';
 import type { PathStep } from '../path';
 import { iconEpoch, tintedIcon } from '../icons';
 import type { LookId } from '../brand/look';
@@ -733,9 +734,22 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   }
   // The table has it on its page, under the pieces.
   if (!table) drawWonderArt(ctx, view, cam, w, h, dpr, inp.lens, overlays.yields, maskTowns);
+  const hxCenter = (hx: Hex) => hexToPixel(hx, HEX_SIZE);
+  const S2 = (hx: Hex) => {
+    const p = hxCenter(hx);
+    return worldToScreen(cam, w, h, p.x, p.y);
+  };
+  const far = isFar(hexPx);
+  const tableSpot = (u: UnitView) => {
+    const faction = factionOf.get(u.owner);
+    const spot = pieceSpot(cam, w, h, inp.modeledUnits?.get(u.id) ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceHeight(view, u, faction));
+    // Zoomed out a city's own seal fills its hex, so its units sit at the seal's lower right.
+    if (far && vc.cityHexes.has(`${u.pos.q},${u.pos.r}`)) { const p = S2(u.pos); spot.badge = { x: p.x + sealRadius(hexPx) * 0.8 + 3, y: p.y + sealRadius(hexPx) * 0.7 + 3 }; }
+    return { faction, spot };
+  };
   // Improvements change the land itself: drawn on it, under every lens, overlay, unit and banner.
   const momentView: MomentView | null = moments ? {
-    toScreen: (p, rise) => worldToScreen(cam, w, h, p.x, p.y, rise), table: !!table, hexPx, zoom: z, dpr, far: isFar(hexPx), w, h, colorOf: mapBorderColor,
+    toScreen: (p, rise) => worldToScreen(cam, w, h, p.x, p.y, rise), table: !!table, hexPx, zoom: z, dpr, far, w, h, colorOf: mapBorderColor,
     eraOf: (owner) => Math.max(0, (view.players.find((p) => p.id === owner)?.era ?? 1) - 1),
     factionOf: (owner) => factionOf.get(owner),
     city: (id) => {
@@ -750,7 +764,13 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       return { population: c.population, owner: c.owner, ring, placement };
     },
     unitAt: (id) => { const u = view.units.find((x) => x.id === id); return u ? inp.unitPos.get(id) ?? hexToPixel(u.pos, HEX_SIZE) : null; },
-    tokenHalf: isFar(hexPx) ? PIP_HALF : tokenHalf(hexPx),
+    ...(table ? {
+      unitGlint: (id: number) => {
+        const u = view.units.find((x) => x.id === id);
+        return u ? { at: tableSpot(u).spot.badge, r: badgeRadius(hexPx) * 1.15 } : null;
+      },
+    } : {}),
+    tokenHalf: far ? PIP_HALF : tokenHalf(hexPx),
     landmarkAt: (city, building) => { const l = landmarksOf(view).find((x) => x.city === city && x.building === building); return l ? hexToPixel(l.hex, HEX_SIZE) : null; },
     landmarkBoxes: fixedLandmarkBoxes, solidLandmarks,
   } : null;
@@ -770,14 +790,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   if (reveal?.improves) drawRevealed(ctx, dpr, w, h, reveal.improves, view, (v) => { displacedImpCovers = drawImprovements(ctx, v, cam, w, h, dpr, look, mapCovers, solidWorks); });
   else displacedImpCovers = drawImprovements(ctx, view, cam, w, h, dpr, look, mapCovers, solidWorks);
   // Detailed towns overhang neighbouring tiles. Restore visible roofs above improvements painted in screen space.
-  if (!isFar(hexPx) && vc.besideImprovement.size) {
+  if (!far && vc.besideImprovement.size) {
     terrain.stampTowns(ctx, cam, w, h, dpr, (tile) => !solidTowns?.has(tile) && vc.besideImprovement.has(tile) && view.tiles[tile]?.visible === true);
   }
-  const hxCenter = (hx: Hex) => hexToPixel(hx, HEX_SIZE);
-  const S2 = (hx: Hex) => {
-    const p = hxCenter(hx);
-    return worldToScreen(cam, w, h, p.x, p.y);
-  };
   // The lens tints the land under the roads, so a road stays whole across tinted tiles.
   if (inp.lensTiles?.length && !table) drawLens(ctx, inp.lensTiles, cam, w, h, view.width, dpr, look);
   // Roads: above terrain, natural wonders and improvements, below towns, built wonders and their sites, yield icons,
@@ -1152,7 +1167,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     byTile.set(k, { sorted, badgeUnitId: prev ? prev.badgeUnitId : airUnit.id });
   }
   const cityTiles = vc.cityHexes;
-  const far = isFar(hexPx);
   const tw = far ? PIP_HALF : tokenHalf(hexPx);
   const unitBottoms = new Map<number, number>();
   const liftedHits: { hex: Hex; rect: Rect }[] = [];
@@ -1193,10 +1207,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const chosen = (u: UnitView) => u.id === inp.selectedUnit || u.id === selAir;
     const placed = order.flatMap((unit) => {
       const hp = fxNow ? hpAt(fxNow.plan, `u${unit.id}`, fxNow.t) : undefined, u = hp !== undefined && hp !== unit.hp ? { ...unit, hp } : unit;
-      const key = `${u.pos.q},${u.pos.r}`, faction = factionOf.get(u.owner);
-      const spot = pieceSpot(cam, w, h, inp.modeledUnits?.get(u.id) ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceHeight(view, u, faction));
-      // Zoomed out a city's own seal fills its hex, so its units sit at the seal's lower right.
-      if (far && cityTiles.has(key)) { const p = S2(u.pos); spot.badge = { x: p.x + sealRadius(hexPx) * 0.8 + 3, y: p.y + sealRadius(hexPx) * 0.7 + 3 }; }
+      const { faction, spot } = tableSpot(u);
       const { x, y } = spot.badge;
       return x < -60 || x > w + 60 || y < -60 || y > h + 60 ? [] : [{ u, faction, spot }];
     });
@@ -2079,14 +2090,46 @@ export function drawTablePage(ctx: CanvasRenderingContext2D, inp: RenderInput, s
 const q24 = (f: number) => Math.round(Math.max(0, Math.min(1, f)) * 24) / 24;
 
 /** Growth (the territory bar: each growth claims a tile) and production meters for an own city's banner, from the same forecasts as the city panel. */
-export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null, planned?: GrowthProgress): BannerMeter[] {
-  if (c.razing) {
+export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null, planned?: GrowthProgress, provinceManaged = false, pendingDisposition: 'Annex' | 'Occupy' | 'Raze' | null = null): BannerMeter[] {
+  if (c.razing || pendingDisposition === 'Raze') {
     return [{
       kind: 'production',
       fraction: 1,
-      text: `Raze ${c.population}t`,
+      text: `Raze ${Math.max(1, c.population)}t`,
       bad: true,
       icon: 'goal-new-fire',
+    }];
+  }
+  // Unannexed conquest outposts cannot produce or grow: show the queued choice (never a red Build
+  // banner while building is still impossible), quiet Outpost for Occupied, or Decide for Pending.
+  const disp = c.detail?.disposition;
+  if (disp === 'Occupied' || disp === 'Pending') {
+    if (pendingDisposition === 'Annex') {
+      return [{
+        kind: 'production',
+        fraction: 0,
+        text: 'Annex',
+        paused: true,
+        icon: 'city',
+        inkIcon: true,
+      }];
+    }
+    if (disp === 'Occupied' || pendingDisposition === 'Occupy') {
+      return [{
+        kind: 'production',
+        fraction: 0,
+        text: 'Outpost',
+        paused: true,
+        icon: 'fortify',
+        inkIcon: true,
+      }];
+    }
+    return [{
+      kind: 'production',
+      fraction: 0,
+      text: 'Decide',
+      bad: true,
+      icon: null,
     }];
   }
   const growth = planned ?? growthProgress(c);
@@ -2116,8 +2159,10 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
   } else if (production) {
     const auto = focus ? { label: 'Auto', icon: 'building-workshop' } : undefined;
     out.push(production.state === 'idle'
-      // An automated idle city chooses at Ready: it shows its focus, not the red "Build" prompt.
-      ? auto ? { kind: 'production', fraction: 0, text: 'Auto', paused: true, icon: auto.icon, inkIcon: true } : { kind: 'production', fraction: 0, text: 'Build', bad: true, icon: null }
+      // An automated or province-managed idle city chooses at Ready: never show the red "Build" prompt.
+      ? auto ? { kind: 'production', fraction: 0, text: 'Auto', paused: true, icon: auto.icon, inkIcon: true }
+        : provinceManaged ? { kind: 'production', fraction: 0, text: 'Province', paused: true, icon: 'building-workshop', inkIcon: true }
+        : { kind: 'production', fraction: 0, text: 'Build', bad: true, icon: null }
       : {
         kind: 'production', fraction: q24(production.needed > 0 ? production.stored / production.needed : 0),
         text: production.state === 'building' ? (production.turns !== null ? String(production.turns) : '–') : '–',
@@ -2186,7 +2231,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
     // shows its razing countdown so everyone with sight sees it (Pillar 5).
     const meters = c.visible && hexPx >= 20
       ? (mine
-        ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth)
+        ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth, plans?.get(c.id)?.provinceManaged ?? provinceWillScheduleBuild(view, c, []), plans?.get(c.id)?.pendingDisposition ?? null)
         : c.razing
           ? [{ kind: 'production' as const, fraction: 1, text: `Raze ${c.population}t`, bad: true, icon: 'goal-new-fire' }]
           : [])
