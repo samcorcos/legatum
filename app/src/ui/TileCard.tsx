@@ -1,4 +1,4 @@
-import { goalVpIn } from '../missions/model';
+import { goalVpIn, missionsOn } from '../missions/model';
 import type { Faction, Hex, Order, OrderError, PlayerView, UnitKind, Yields } from '../types';
 import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, unitTileMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
@@ -70,7 +70,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   if (!t?.terrain) {
     if (t?.landmark) return <div className="tilecard" ref={placed.ref} style={placed.style}>
       <div className="tilecard-head"><b>{BUILDING_NAME[t.landmark.building]}</b><span className="muted">{placeName(view, hex)}</span></div>
-      <div className="tilecard-row">{isGreatWork(t.landmark.building) ? `This wonder occupies its tile. Its builder scores +${GREAT_WORK_VP} VP while holding it.` : `This building occupies its tile.${goalVpIn(view, 'Mongols') ? ' Its points belong to whoever holds the tile.' : ''}`}</div>
+      <div className="tilecard-row">{isGreatWork(t.landmark.building) ? `This wonder occupies its tile.${missionsOn(view) ? '' : ` Its builder scores +${GREAT_WORK_VP} VP while holding it.`}` : `This building occupies its tile.${goalVpIn(view, 'Mongols') ? ' Its points belong to whoever holds the tile.' : ''}`}</div>
     </div>;
     // Rome's Colonia and Egypt's tomb are public: their tile answers the hover with whose goal it is and who scores.
     const goalHere = goalCities(view).filter((g) => hexEq(g.at, hex));
@@ -193,7 +193,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
         : <div className="tilecard-row good" role="status" data-testid="reinforcement-note"><Amounts text={reinforcement.text} /></div>)}
       {refusal && <div className="tilecard-row blocked" role="status" data-testid="tile-refusal"><Icon name="ui-alert" size={13} className="ui-mark" /> <Amounts text={refusal} /></div>}
       {note && <div className="tilecard-row" role="status" data-testid="tile-note"><Amounts text={note} /></div>}
-      {t.landmark && <div className="tilecard-row" data-testid="tile-wonder-yield"><Amounts text={isGreatWork(t.landmark.building) ? wonderTileText(t.landmark.building, ownerFaction) : `${goalVpIn(view, 'Mongols') ? 'Whoever holds the tile gets its points. ' : ''}The tile itself gives nothing.`} /></div>}
+      {t.landmark && <div className="tilecard-row" data-testid="tile-wonder-yield"><Amounts text={isGreatWork(t.landmark.building) ? wonderTileText(t.landmark.building, ownerFaction, missionsOn(view)) : `${goalVpIn(view, 'Mongols') ? 'Whoever holds the tile gets its points. ' : ''}The tile itself gives nothing.`} /></div>}
       {(resource || t.wonder) && <div className="tilecard-terrain"><b>{t.terrain}</b></div>}
       {/* A wonder's placement note already lists the yields when it gives up all of them. */}
       {!(givesUp && YIELD_KEYS.every((k) => givesUp[k] === y0[k])) && <div className="tilecard-yields">

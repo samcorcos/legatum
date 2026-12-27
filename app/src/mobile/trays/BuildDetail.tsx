@@ -10,6 +10,7 @@ import { feel } from '../../feel';
 import { tombOnAfterOrders } from '../../goalCities';
 import { useGame } from '../../store';
 import type { CityView, PlayerView } from '../../types';
+import { savingWarning } from '../../missions/model';
 import { Icon, Tip, YieldIcon } from '../../ui/index';
 import { purchasePreviews } from '../../ui/productionPurchases';
 import { LineIcon } from '../kit/lineIcons';
@@ -98,6 +99,8 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
     : `${card.kept} of ${card.cost} kept from before`;
   const after = buyable && !buyWhy && price !== null && !purchase!.selected ? `${purchase!.gold.toLocaleString('en-US')} → ${(purchase!.gold - price).toLocaleString('en-US')} Gold if you buy` : null;
 
+  const saving = buyable && !buyWhy ? savingWarning(view, orders) : null;
+
   return (
     <section className="m-fl m-tray m-build" data-testid="build-detail" data-advisor-detail="" data-item={card.key} aria-label={card.name}>
       <div className="m-th">
@@ -132,6 +135,7 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
           {purchase!.selected ? <><Icon name="ui-check" size={13} /> Buying</> : <>Buy{price !== null && <> <YieldIcon k="gold" size={13} />{price.toLocaleString('en-US')}</>}</>}
         </button>}
       </div>
+      {saving && <p className="m-build-why" data-testid="saving-warning">{saving}</p>}
       <p className={`m-build-why${(card.state === 'notyet' && !card.queueable) || card.state === 'blocked' || (card.underAttack && !tomb) ? ' bad' : ''}`} data-testid="build-why">
         {kept && <span data-testid="build-kept">{kept}{why ?? after ? ' · ' : ''}</span>}{why ?? after ?? (kept ? '' : ' ')}
         {card.all.length > 1 && !done && <button type="button" className="m-link m-all" data-testid="queue-all" disabled={act.full}

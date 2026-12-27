@@ -4,7 +4,7 @@
 // unlock forecast, never from prose here; the flavour lines live in unlockLore.ts.
 import {
   BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, NO_CLASS_BONUS, hasUnlimitedAirRange, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats, missionBuilding,
-  effectiveUnitCost, familyNames, itemName, pluralUnit, unitClass, unitEraTier, unitStatsFor,
+  effectiveUnitCost, familyNames, itemName, pluralUnit, unitClass, unitEraTier, isGreatWork, unitStatsFor,
 } from '../data';
 import { pieceComparison, type PieceComparison } from '../pieceCompare';
 import type { BuildingKind, Faction, UnitClass, UnitKind } from '../types';
@@ -171,7 +171,7 @@ function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: F
     type: 'building', kind: building, name: entry.label,
     tag: stats.warBuilding ? 'War building' : 'Building',
     flavour: PIECE_LORE[entry.label] ?? BUILDING_LORE[building],
-    why: missions && building === 'Agoge' ? 'Units trained here start one level higher, and veterans retire here for a mission.' : missionBuilding({ kind: 'Building', building }, missions)?.summary ?? BUILDING_WHY[building],
+    why: missions && building === 'Agoge' ? 'Units trained here start one level higher, and veterans retire here for a mission.' : missions && isGreatWork(building) ? 'One of your missions may ask for it.' : missionBuilding({ kind: 'Building', building }, missions)?.summary ?? BUILDING_WHY[building],
     yields,
     cityStrength: stats.cityStrength,
     upgradesFrom: family ? itemName({ kind: 'Building', building: family }, faction) : null,
@@ -180,7 +180,7 @@ function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: F
     buyCost: u?.buy_cost ?? null,
     locked: entry.locked,
     // Walls and the piece that replaces them differ in strength: the line carries the faction's own number.
-    rule: building === 'Walls' ? `+${stats.cityStrength} city strength; ${WALLS_FIRE_RULE}` : missionBuilding({ kind: 'Building', building }, missions)?.blurb ?? buildingBlurb(faction, building),
+    rule: building === 'Walls' ? `+${stats.cityStrength} city strength; ${WALLS_FIRE_RULE}` : missionBuilding({ kind: 'Building', building }, missions, faction)?.blurb ?? buildingBlurb(faction, building),
     piece: pieceComparison(faction, { kind: 'Building', building }),
   };
 }

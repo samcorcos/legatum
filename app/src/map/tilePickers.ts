@@ -14,6 +14,7 @@ import { aircraftAsUnit, aircraftNeedingOrders, airOverlayFor, pickerCandidates 
 import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
 import { heldProgress, siteOption } from '../ui/productionChoices';
 import { tilePurchasePreview } from '../ui/productionPurchases';
+import { savingWarning } from '../missions/model';
 import { promptWar } from '../commands';
 import { feel } from '../feel';
 import { warForecast } from './targetTags';
@@ -128,9 +129,10 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
   // A touch screen taps, and has no Esc.
   const touch = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
   const click = touch ? 'Tap' : 'Click', orEsc = touch ? '' : ', or press Esc to cancel';
+  const saving = view && placeSites?.kind === 'tile' ? savingWarning(view, orders) : null;
   const placeNote = !placeSites || !hover || placeRefusal ? undefined : placeHover && placeHover.price > 0
     ? placeHover.queued ? `Queued for this turn. ${click} to cancel it.`
-      : `${click} to buy for ${placeHover.price} Gold. ${placeSites.city}'s next tile costs ${placeHover.base} Gold${placeHover.ring > 1 ? `, and one ${placeHover.ring} tiles from the city costs ${tileRingPercent(placeHover.ring) - 100}% more` : ''}.`
+      : `${click} to buy for ${placeHover.price} Gold. ${placeSites.city}'s next tile costs ${placeHover.base} Gold${placeHover.ring > 1 ? `, and one ${placeHover.ring} tiles from the city costs ${tileRingPercent(placeHover.ring) - 100}% more` : ''}.${saving ? ` ${saving}` : ''}`
     : placeSites.kind === 'tile' ? `Not a tile this city can buy. ${click} a highlighted tile${orEsc}.`
     : placeSites.kind === 'improvement' ? placeHover ? `${click} to put ${theName(placeSites.name)} here.` : `${capitalise(theName(placeSites.name))} can't go here. ${click} a highlighted tile${orEsc}.`
     : placeHover

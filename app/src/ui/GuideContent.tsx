@@ -76,20 +76,23 @@ const ERA_USERS: [string, Resource | null, string][] = [
 
 /** Mission trees (Beta): how they play, in the open game's victory rules. */
 function MissionGuide() {
-  // The Ages that open each chapter are the engine's; every people's tree has the same ones.
-  const ages = useMissionTree('Rome')?.branches[0]!.missions.map((m) => ageName(m.age_name)) ?? [];
-  if (!ages.length) return null;
+  // The Ages are the engine's; every people's tree has the same ones.
+  const all = useMissionTree('Rome')?.missions ?? [];
+  if (!all.length) return null;
+  const first = ageName(all[0]!.age_name), last = ageName(all.at(-1)!.age_name), held = ageName(all.find((m) => m.held)!.age_name);
   return <section data-testid="guide-missions">
-    <h3>Missions</h3>
-    <p>Your people have a tree of 12 missions: three branches, each four missions long. The whole tree is on the Missions page from turn 1.</p>
-    <p><b>Opening.</b> Chapter 1, the top row,  opens with the {ages[0]}, and chapters 2, 3 and 4 with the {ages[1]}, the {ages[2]} and the {ages[3]}. Arrows show which missions open the next. Where the arrows into a mission are dashed, any one of them is enough.</p>
-    <p><b>Beginning.</b> Choose one of your cities that fits the mission. It is free and takes no unit or build. You can have one under way in each branch, and one in each city. A deed that counts something counts from the turn the mission begins. Gifts are Gold you send another empire, not Gold paid in a deal.</p>
-    <p><b>Moving.</b> You can move a mission to another city or stop it at any time. Its deeds start over.</p>
-    <p><b>Scoring.</b> A mission scores when all its deeds are done: 1 VP in chapters 1 and 2, 2 VP in chapter 3 and 3 VP in chapter 4. Chapters 1 and 2 are kept for good. Chapters 3 and 4 score only while you hold the city. If the mission built a Colonia, a Royal Tomb, an Imperial Diwan or a Yam Relay Station, the city to hold is the one it stands in. Units, roads, population and Gold must all be in place on the same turn.</p>
-    <p><b>Prizes.</b> Switzerland’s missions also give a prize: Gold, units or a building. You get it once, the first time you finish the mission, and you keep it if you lose the city’s VP. If the building already stands in the city, or there is no free tile for the units, you get their Production cost in Gold.</p>
-    <p><b>Deeds.</b> Open Borders or an Alliance with 2 rival teams means all of them if fewer remain. An enemy counts as destroyed only if your own units or city fought it that turn.</p>
-    <p><b>Losing the city.</b> A mission under way ends. A finished mission from chapter 3 or 4 stops scoring until you retake the city or do the mission in another.</p>
-    <p>Every empire sees which missions its rivals have begun and scored. Open a rival’s tree from its portrait on the Missions page.</p>
+    <h3>Missions · <Amount n={1} unit="VP" /> each</h3>
+    <p>Your people have two missions for each Age, from the {first} to the {last}. The Missions page shows them once the {first} begins.</p>
+    <p><b>Opening.</b> An Age’s two missions open when the Age begins, if you have finished either mission of the Age before. You can still do the one you skipped. You can score both.</p>
+    <p><b>Beginning.</b> Choose a mission, then one of your cities that fits it. It is free and takes no unit. The city starts on it at once. You can work on two missions at a time, each in its own city.</p>
+    <p><b>What the city does.</b> It builds what the mission asks for first, and its old build waits next in the queue. If you pick another build yourself, the city finishes that first and then goes back to the mission. Marching, fighting, treaties and Gold are up to you.</p>
+    <p><b>Deeds.</b> Buildings, roads and improvements the city already has count. Growth, turns, Gold saved and new units count from the turn the mission begins. Gold saved stays counted once you reach the amount, and Gold given to you never counts. Gifts are Gold you send another empire, not Gold paid in a deal.</p>
+    <p><b>Moving and stopping.</b> You can move a mission to another city or stop it at any time. Its count starts over, but what you built stays.</p>
+    <p><b>Scoring.</b> A mission scores when all its deeds are done. Missions from before the {held} are kept for good. From the {held} on, a mission scores only while you hold its city. If you lose the city, retake it or do the mission again in another. If the mission founded or built a Colonia, a Royal Tomb, an Imperial Diwan or a Yam Relay Station, the city to hold is the one it stands in.</p>
+    <p><b>Prizes.</b> Each mission also gives a prize: Gold, units or a building. You get it once, and you keep it if you lose the city. If the building already stands in the city, or there is no free tile for the units, you get their Production cost in Gold.</p>
+    <p><b>World wonders.</b> One of your missions asks for a world wonder. You can build it only in that mission’s city. Other empires can’t take it from you.</p>
+    <p><b>Fine points.</b> Open Borders or an Alliance with 2 rival teams means all of them if fewer remain. An enemy counts as destroyed only if your own units or city fought it that turn.</p>
+    <p>Every empire sees which missions its rivals have begun and scored. Open a rival’s missions from its portrait on the Missions page.</p>
   </section>;
 }
 /** A people's tree, in place of its goal. */
@@ -484,10 +487,15 @@ export function GuideContent({ section, phone = false, native = false }: { secti
         <li>Modern: Kennedy Space Center (Guided Missiles, +3 Science).</li>
         <li>Future: Fab 18 (Robotics, +4 Production).</li>
       </ul>
+      {missionGame ? <>
+        <p>The Library of Alexandria needs a Library in its city, and the Highland Park Ford Plant a Factory. For the Suez Canal, own two Banks and build it in one of them.</p>
+        <p>You build a world wonder for the mission that asks for it, in that mission’s city. It is built with Production (surplus Food for Egypt), on an owned land tile within three tiles of the city. The tile gives up its yield and improvement. A world wonder scores no VP by itself: the mission does.</p>
+      </> : <>
       <p>The Library of Alexandria needs a Library in its city, and the Highland Park Ford Plant a Factory. For the Suez Canal, own two Banks and build it in one of them. Each can be completed only once in the world. Each empire may complete at most one, and can build or queue only one at a time. All give their builder 1 VP while held. World wonders must be built with Production (surplus Food for Egypt).</p>
       <p>{native ? 'A world wonder stands on an owned land tile within three tiles of the city, but not on the city itself. Its row in the build list names the tile. Open it to choose another.' : 'When you build a world wonder, choose an owned land tile within three tiles of the city. It can’t be the city’s own tile.'}{native ? '' : shell && ` ${tap} the tile, then ${tapLower} it again to confirm.`} The tile gives up its yield and improvement, stays with the city even when population falls, and changes hands with the city on capture. The canals are built on one land tile like any wonder; they do not carry units or open sea routes.</p>
       <p>{!native && 'Every met rival building a wonder appears on its card. '}If two cities finish the same wonder on the same turn, the one with more Production left over gets it; an exact tie is a random draw. When another empire finishes first, your city stops building it and asks what to build next. Half the Production put into it (Food for Egypt) comes back as Gold (nothing for the Inca){native ? '' : ', and the turn report names the winner and the refund'}.{!native && " A met rival's card line shows its pace, so you can see a race you are losing."}</p>
       <p>Capturing a rival’s completed wonder denies their 1 VP without awarding VP to the captor. Recapturing your own wonder restores your 1 VP; a Celtic sack or a Raze destroys it. Once you finish a world wonder, you can never finish another, even if you lose it. If a city switches to another build, it keeps its wonder progress for that tile. Choose the same tile again to resume it, until someone finishes the wonder. Capturing a city clears its queue and all its kept Production.</p>
+      </>}
       <details className="guide-wonder-history"><summary>World wonders in history</summary>
         {GREAT_WORKS.map(kind => <WonderHistory key={kind} kind={kind} />)}
       </details>
@@ -514,7 +522,7 @@ export function GuideContent({ section, phone = false, native = false }: { secti
       <p>The bar never mends while the city is under attack. Once {CONSTANTINOPLE_WALLS_QUIET_TURNS} full turns pass with no hit on the city, it mends {CONSTANTINOPLE_WALLS_RECOVERY_PERCENT}% of the full bar at the end of each turn. Breached Walls of Constantinople rise again the same way, starting at {CONSTANTINOPLE_WALLS_RECOVERY_PERCENT}%. If the city is captured, they are destroyed: the captor gets no VP and no Walls, and Byzantium must build them again if it retakes the city.</p>
       <p><b>The Yam Network (Mongols):</b> follows the Yam Relay Station’s tile. {native ? 'It stands on an owned land tile within three tiles of its city. Its row in the build list names the tile. Open it to choose another. The station replaces' : 'Choose an owned land tile within three tiles of its city when queuing it; the station replaces'} that tile’s yield and improvement. It costs {BUILDING_STATS.YamRelayStation.cost} Production, or Gold. Each Mongol empire gets one and can rebuild it if destroyed. Finishing it lays roads between every city on the map and the station’s city, including enemy cities (see Roads). Whoever holds its tile scores {factionGoalVp('Mongols')} VP and opens their land at Peace to all empires’ units. Capturing the city takes the tile, points and open road; a Celtic sack destroys the station. When the holder changes, units standing on land that has just closed must move out.</p>
       </>}
-      <div className="guide-note">Your team score is the sum of its members’ {missionGame ? 'scored missions' : 'faction goals, scored Age cards'}, held rival original capitals, and held world wonders. You lose points when you lose a held {missionGame ? 'mission' : 'goal'}, capital or wonder.</div>
+      <div className="guide-note">Your team score is the sum of its members’ {missionGame ? 'scored missions and held rival original capitals. You lose points when you lose the city of a held mission or a held capital.' : 'faction goals, scored Age cards, held rival original capitals, and held world wonders. You lose points when you lose a held goal, capital or wonder.'}</div>
       <h3>When the race ends</h3>
       <p>If several teams finish holding their target on the same turn, the higher VP wins, then the higher population. An exact tie is a draw. A team still counting down when the last turn arrives does not win early. The team with the most VP at that turn wins instead, and tied leaders draw. The last surviving team also wins.</p>
     </>;

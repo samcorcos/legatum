@@ -1349,19 +1349,21 @@ export interface DeedProgress {
 export interface MissionCity {
   city: CityId;
   blocker?: string;
-  /** Where each deed would stand on the first turn; only for a city that can host it. */
+  /** Where each deed would stand on the first turn. With a blocker too, only another mission of yours stands in the way. */
   deeds?: DeedProgress[];
+  /** What the city would make first for it, by itself. */
+  next?: ProductionItem;
 }
 
 /**
- * A mission as the view shows it: all 12 of your own; for another empire only what is begun or done. Its words (name,
+ * A mission as the view shows it: all 16 of your own; for another empire only what is begun or done. Its words (name,
  * history, rules) are the engine's static catalog, `missions/catalog.ts`.
  */
 export interface MissionView {
   player: PlayerId;
-  /** 1 to 4. */
+  /** 1 to 8: one for each World Age from the Classical. */
   chapter: number;
-  /** The branch, 1 to 3. */
+  /** Which of that Age's two missions, 1 or 2. */
   route: number;
   status: MissionStatus;
   /** Why it is locked. */
@@ -1373,6 +1375,8 @@ export interface MissionView {
   since?: number;
   /** Your team's missions under way. */
   deeds?: DeedProgress[];
+  /** What its city makes next for it, by itself; your own missions under way only. */
+  next?: ProductionItem;
   /** Your own cities, for a mission you can begin or move. */
   cities?: MissionCity[];
 }

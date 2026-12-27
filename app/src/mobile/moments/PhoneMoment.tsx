@@ -199,7 +199,7 @@ function UnlockPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): 
 function VpPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void; reduced: boolean }) {
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const card = moment.vp!;
-  const painting = card.mission && missionPainting(card.mission.faction, card.mission.text.route, card.mission.text.chapter);
+  const painting = card.mission && missionPainting(card.mission.faction, card.mission.text.chapter, card.mission.text.route);
   const boxes = Array.from({ length: Math.max(card.target, card.total) }, (_, i) => (i < card.total - card.amount ? 'kept' : i < card.total ? 'won' : 'open'));
   return <Plate testId="vp-plate" label={`VP scored: +${card.amount}. ${card.how} ${card.total} of ${card.target}.`} reduced={reduced} className="scored" art={painting ? { src: painting } : eraPic(myEra(view))}
     kicker={`VP scored${card.teammate ? ` · ${card.teammate}` : ''}`} title={card.name}
@@ -223,15 +223,16 @@ function VpPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void
   </Plate>;
 }
 
-/** An Age opened a chapter of your mission tree: its three missions, and the way to them. */
+/** An Age brought two missions of your tree, and the way to them. */
 function ChapterPlate({ card, dismiss, reduced }: { card: Moment; dismiss(): void; reduced: boolean }) {
   const c = card.chapter!;
-  return <Plate testId="chapter-plate" label={`${card.kicker}. ${card.effect}`} reduced={reduced} art={eraPic(c.missions[0]!.age - 1)} kicker={card.kicker} title={`${c.tree}: chapter ${c.chapter}`}
+  return <Plate testId="chapter-plate" label={`${card.kicker}. ${card.effect}`} reduced={reduced} art={eraPic(c.missions[0]!.age - 1)} kicker={card.kicker} title="Two new missions"
     actions={<>
       <PlateLink testId="chapter-later" onClick={() => { feel.select(); dismiss(); }}>Continue</PlateLink>
       <PlateButton testId="chapter-go" onClick={() => { feel.select(); openMissions(); dismiss(); }}>See your missions</PlateButton>
     </>}>
-    <ul className="m-plate-missions">{c.missions.map((m) => <li key={m.route}><MissionArt faction={c.faction} text={m} eager seal={28} /><span><b>{m.name}</b><small>{m.vp} VP{m.held ? ' while held' : ''}</small></span></li>)}</ul>
+    {c.win && <p className="m-plate-lines one"><b>{c.win}</b></p>}
+    <ul className="m-plate-missions">{c.missions.map((m) => <li key={m.route}><MissionArt faction={c.faction} text={m} eager seal={28} /><span><b>{m.name}</b><small>{m.vp} VP + {m.prize.name}</small></span></li>)}</ul>
     <p className="m-plate-lines one">{c.rule}</p>
   </Plate>;
 }

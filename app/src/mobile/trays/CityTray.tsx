@@ -101,8 +101,9 @@ function CardButton({ card, faction, onOpen }: { card: BuildCard; faction?: Fact
  * The Now row's second line: the status, then what follows when the strip doesn't show it. Whole or not at all: when
  * "then Upgrade Alpine Redoubt" won't fit, the line says how many are queued instead (#2176).
  */
-function NowLine({ status, next }: { status: string; next: (fits: boolean) => string | null }) {
-  const full = next(true);
+function NowLine({ status, mission, next }: { status: string; mission: string | null; next: (fits: boolean) => string | null }) {
+  // A mission's name says more than the count behind it, which the strip and the city page show.
+  const full = [mission, next(true)].filter(Boolean).join(' · ') || null;
   const text = `${status}${full ? ` · ${full}` : ''}`;
   const [tooLong, setTooLong] = useState<string | null>(null);
   const ref = useRef<HTMLElement>(null);
@@ -115,7 +116,7 @@ function NowLine({ status, next }: { status: string; next: (fits: boolean) => st
     range.selectNodeContents(el);
     if (range.getBoundingClientRect().width > el.getBoundingClientRect().width + 0.5) setTooLong(text);
   });
-  const shown = tooLong === text ? next(false) : full;
+  const shown = tooLong === text ? mission ?? next(false) : full;
   return <small ref={ref} data-testid="city-now-next">{status}{shown ? ` · ${shown}` : ''}</small>;
 }
 
@@ -183,7 +184,7 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
       {line}
       {now.item && !occupied && !unannexed && <div className="m-now" data-testid="city-now">
         <ItemPicture item={now.item} faction={faction} size={28} className="round" />
-        <span className="m-now-name"><b>{now.name}</b><NowLine status={now.status} next={(fits) => nowNext(now, onStrip, fits)} /></span>
+        <span className="m-now-name"><b>{now.name}</b><NowLine status={now.status} mission={now.mission} next={(fits) => nowNext(now, onStrip, fits)} /></span>
         {now.cost !== null && <span className={`m-meter${now.waiting ? ' low' : ''}`} role="img" aria-label={`${now.stored} of ${now.cost}`}><i style={{ width: `${Math.min(100, Math.round((100 * now.stored) / Math.max(1, now.cost)))}%`, background: now.underAttack ? 'var(--muted)' : 'var(--y-production)' }} /></span>}
         {!view.finished && <button type="button" className="m-x m-qx" aria-label={`Stop building ${now.name}`} data-testid="production-stop" onClick={act.stop}><Icon name="ui-cross" size={12} /></button>}
       </div>}

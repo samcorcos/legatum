@@ -8,7 +8,7 @@
 import type { Faction, Hex, ObjectiveFamily, PlayerId, PlayerView } from './types';
 import { hexAt } from './hex';
 import { missionText } from './missions/catalog';
-import { cityOf, MISSION_ICON, missionsOn, viewOf } from './missions/model';
+import { cityOf, HELD_FROM, MISSION_ICON, missionsOn, viewOf } from './missions/model';
 import {
   BUILDING_NAME, FACTION_GOAL, FACTION_INFO, GREAT_WORK_ICON, GREAT_WORK_NAME, GREAT_WORK_RULE, GREAT_WORK_VP,
   factionGoalRule, factionGoalTerms, factionGoalVp, decadenceRules, factionObjectiveText, isGreatWork, type DecadenceRules,
@@ -258,7 +258,9 @@ export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: 
       terms: 'Held · builder only (capture denies)', live: true, held: true, owners, own: own(owners),
       facts: [{ id: player.id, value: 1, label: building ? BUILDING_NAME[building] : 'World wonder' }], unit: 'Production' };
   }));
-  const works = [baseWork, ...extraWorks];
+  // In a missions game a world wonder is a mission's work and scores nothing by itself.
+  const missionsGame = missionsOn(view);
+  const works = missionsGame ? [] : [baseWork, ...extraWorks];
   const capitalSources: Source[] = alive.flatMap((p) => (p.capitals_taken ?? []).map(([id, name]) => ({
     id: `capital-${p.id}-${id}`, kind: 'capital' as const, name, icon: 'city', vp: 1,
     rule: `${hidden(p.id) ? `${UNMET_NAME} holds` : empireHolds([empireOfPlayer(view, p.id)])} the original capital ${name}: 1 VP while holding it`,
@@ -269,7 +271,6 @@ export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: 
   // VP v2 eras: the public objectives drawn at game start. An era is a way to score for every empire that enters it.
   const myEra = mePublic?.era ?? 1;
   const progress = view.objective_progress ?? [];
-  const missionsGame = missionsOn(view);
   const eras: Source[] = (missionsGame ? [] : view.eras ?? []).map((ev) => {
     const scored = ev.scored_by.filter((x) => isAlive(x.player));
     const owners = [...new Set(scored.map((x) => x.player))];
@@ -336,7 +337,7 @@ export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: 
     // An empire not met keeps its people hidden, so its missions have no name either.
     const text = hidden(p.id) ? null : missionText(p.faction, src.chapter, src.route);
     const city = hidden(p.id) ? null : cityOf(view, viewOf(view, p.id, src));
-    const held = src.chapter >= 3;
+    const held = src.chapter >= HELD_FROM;
     return [{ id: `mission-${p.id}-${src.chapter}-${src.route}`, kind: 'mission', name: text?.name ?? 'A mission', icon: MISSION_ICON, vp,
       rule: text ? `${text.name}${city ? `, in ${city}` : ''}` : 'A mission of its own tree', terms: held ? 'Held · lost with its city' : 'Kept for good',
       live: held, held: held || undefined, owners: [p.id], own: own([p.id]), facts: [{ id: p.id, value: 1, label: city ?? '' }], unit: '' }];

@@ -1,7 +1,7 @@
 // What razing a captured city destroys, from the core's raze rule (`rules/cities.rs::apply_order`, Order::Raze): the city and every
 // building in it, the improvements and landmarks on its tiles (a world wonder or a goal building goes with its held VP), and the
 // aircraft based there. The confirm lists exactly these, so a wonder never burns unannounced.
-import { goalVpIn } from './missions/model';
+import { goalVpIn, missionsOn } from './missions/model';
 import type { GameClient } from './client';
 import { BUILDING_NAME, GREAT_WORK_VP, RULES, isGreatWork, itemName, sameItem, theName } from './data';
 import { engineWork } from './frameTelemetry';
@@ -134,7 +134,7 @@ export function razeLosses(view: PlayerView, city: CityView, orders: readonly Or
   const landmarks = view.tiles.flatMap((t) => (t.landmark && t.landmark.city === city.id ? [t.landmark] : []));
   const detail = city.detail;
   return {
-    works: landmarks.filter((l) => isGreatWork(l.building)).map((l) => ({ name: BUILDING_NAME[l.building], vp: l.of === city.owner ? GREAT_WORK_VP : 0 })),
+    works: landmarks.filter((l) => isGreatWork(l.building)).map((l) => ({ name: BUILDING_NAME[l.building], vp: l.of === city.owner && !missionsOn(view) ? GREAT_WORK_VP : 0 })),
     goals: [...landmarks.filter((l) => !isGreatWork(l.building)).map((l) => ({ name: BUILDING_NAME[l.building], vp: GOAL_BUILDING_FACTION[l.building] ? goalVpIn(view, GOAL_BUILDING_FACTION[l.building]!) : 0 })),
       // Rome's Colonia and Egypt's tomb are the city itself: razing it ends the goal and its held VP.
       ...goalCitiesAt(view, city.id).map((g) => ({ name: GOAL_CITY_TITLE[g.kind], vp: goalVpIn(view, GOAL_CITY_FACTION[g.kind]) }))],

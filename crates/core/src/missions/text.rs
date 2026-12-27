@@ -321,6 +321,9 @@ pub struct MissionText {
     /// Which of `deeds` is the people's great deed (its old faction goal), if one is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub great_deed: Option<usize>,
+    /// Which of `deeds` is a saving of Gold, if one is: the screens warn where Gold is spent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub treasury: Option<usize>,
     pub vp: u32,
     /// The World Age (1-based) that opens it.
     pub age: u8,
@@ -361,6 +364,7 @@ pub fn tree(faction: Faction) -> TreeText {
                     rival_site: sites(Whose::Theirs, m),
                     rival_deeds: deeds(Whose::Theirs, m),
                     great_deed: m.deeds.iter().position(|d| *d == Deed::GreatDeed),
+                    treasury: m.deeds.iter().position(|d| matches!(d, Deed::Treasury(_))),
                     vp: slot.vp(),
                     age: slot.age(),
                     age_name: age_name(slot.age()),

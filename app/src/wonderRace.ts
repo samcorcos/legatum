@@ -54,7 +54,9 @@ export function rivalTurnsLeft(work: GreatWorkView): number | null {
 }
 
 /** Met rivals building this wonder now, nearest to finishing first (public: `projects::great_work_views`). */
-export function rivalBuilders(view: Pick<PlayerView, 'players' | 'great_works' | 'me' | 'team' | 'diplomacy'>, building: BuildingKind): { name: string; turns: number | null }[] {
+export function rivalBuilders(view: Pick<PlayerView, 'players' | 'great_works' | 'me' | 'team' | 'diplomacy'> & Partial<Pick<PlayerView, 'rule_experiments'>>, building: BuildingKind): { name: string; turns: number | null }[] {
+  // A missions game has no race: each empire builds its own.
+  if (view.rule_experiments?.missions) return [];
   return (view.great_works ?? [])
     .filter((w) => w.building === building && w.player !== view.me)
     .flatMap((w) => {

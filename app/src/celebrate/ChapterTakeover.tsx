@@ -1,4 +1,4 @@
-// An Age that opens a chapter of your mission tree: its three missions, side by side, held until you go on. The filled
+// An Age that brings two missions of your tree: its two missions, side by side, held until you go on. The filled
 // button opens the first of them; Continue is the quiet one.
 import { useEffect, useRef } from 'react';
 import { feel } from '../feel';
@@ -19,10 +19,11 @@ export function ChapterTakeover({ moment, dismiss }: { moment: Moment; dismiss()
     <div className="ch-wash" aria-hidden="true" />
     <div className="ch-body">
       <p className="ch-kicker">{moment.kicker}</p>
-      <h2>{card.tree}: chapter {card.chapter}</h2>
+      <h2>Two new missions</h2>
+      {card.win && <p className="ch-win">{card.win}</p>}
       <ul>{card.missions.map((m) => <li key={m.route}>
         <MissionArt faction={card.faction} text={m} eager seal={64} />
-        <b>{m.name}</b><span>{m.vp} VP{m.held ? ' while held' : ''}</span>
+        <b>{m.name}</b><span>{m.vp} VP + {m.prize.name}</span>
       </li>)}</ul>
       <p className="ch-rule">{card.rule}</p>
       <footer>

@@ -113,7 +113,7 @@ export function ledgerLines(model: VpModel, e: VpEmpire): LedgerLine[] {
     if (s.owners.includes(e.id)) lines.push({ key: s.id, kind: 'work', icon: s.icon, label: 'World wonder', value: f?.label ?? s.name, vp: s.vp });
     else if (f?.label) lines.push({ key: s.id, kind: 'work', icon: s.icon, label: 'World wonder', value: `Building ${f.label}`, vp: 0 });
   }
-  if (!model.works.some((s) => s.owners.includes(e.id) || s.facts.some((f) => f.id === e.id && f.label))) lines.push({ key: 'work', kind: 'work', icon: 'vp', label: 'World wonder', value: 'None', vp: 0 });
+  if (!model.missionsOn && !model.works.some((s) => s.owners.includes(e.id) || s.facts.some((f) => f.id === e.id && f.label))) lines.push({ key: 'work', kind: 'work', icon: 'vp', label: 'World wonder', value: 'None', vp: 0 });
   const caps = model.capitals.find((c) => c.owner === e.id)?.names ?? [];
   lines.push({ key: 'caps', kind: 'capital', icon: 'city', label: 'Rival capitals', value: caps.length ? caps.join(', ') : 'None held', vp: caps.length });
   const ages = model.eras.filter((s) => s.era!.scored.includes(e.id));

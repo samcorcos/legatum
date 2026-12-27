@@ -1819,9 +1819,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             line(
                 Victory,
                 format!(
-                    "{} {verb} {} (+{vp} VP)",
+                    "{} {verb} {}{}",
                     who(*player),
-                    the_name(building_name(*building))
+                    the_name(building_name(*building)),
+                    worth('+', *vp)
                 ),
             )
             .players([*player])
@@ -1836,9 +1837,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         } => line(
             Victory,
             format!(
-                "{} lost {} (−{vp} VP)",
+                "{} lost {}{}",
                 who(*player),
-                the_name(building_name(*building))
+                the_name(building_name(*building)),
+                worth('−', *vp)
             ),
         )
         .players([*player])
@@ -3147,6 +3149,15 @@ fn war_text(ctx: &Ctx, r: &Relation) -> (String, Tone) {
 }
 
 /// What an empire's goal gained or lost says; `again` is none when it was lost.
+/// What a world wonder is worth, after its name. Nothing in a missions game, where it scores nothing.
+fn worth(sign: char, vp: i32) -> String {
+    if vp == 0 {
+        String::new()
+    } else {
+        format!(" ({sign}{vp} VP)")
+    }
+}
+
 /// Mission trees: one line for a mission begun, done or lost.
 fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     let (Event::MissionBegun {

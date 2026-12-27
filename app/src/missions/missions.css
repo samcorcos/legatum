@@ -36,21 +36,18 @@
 .ms-goal .ms-art { flex: none; width: 48px; height: 32px; border-radius: 2px; }
 .ms-goal small, .ms-goal b { display: block; }
 
-/* The tree: whole paintings on a dark ground (--mt-*), the one dark screen of the Atlas. */
-.ms-tree { --gap: 64px; --age: 84px; position: relative; isolation: isolate; display: flex; flex-direction: column; gap: var(--gap); min-height: 100%; box-sizing: border-box; padding: 0 18px 44px 14px; background: var(--mt-ground); color: var(--mt-ink); }
+/* The tree: whole paintings on a dark ground (--mt-*), the one dark screen of the Atlas. Two to an Age, under its name. */
+.ms-tree { --gap: 92px; position: relative; isolation: isolate; display: flex; flex-direction: column; gap: var(--gap); min-height: 100%; box-sizing: border-box; padding: 16px 24px 48px; background: var(--mt-ground); color: var(--mt-ink); }
 .ms-back { position: absolute; inset: auto 0 0; height: 620px; z-index: -1; background-size: cover; background-position: center; filter: grayscale(1) sepia(.5); opacity: .16; mask-image: linear-gradient(transparent, #000 60%); }
-.ms-heads, .ms-row { display: grid; grid-template-columns: [age] var(--age) [c1] minmax(0, 1fr) [c2] minmax(0, 1fr) [c3] minmax(0, 1fr); }
-.ms-heads { position: sticky; top: 0; z-index: 2; flex: none; margin: 0 -18px calc(16px - var(--gap)) -14px; padding: 9px 18px 8px 14px; background: var(--mt-ground); box-shadow: 0 1px 0 var(--mt-shut-plate); }
-.ms-heads h3 { margin: 0; text-align: center; font: 600 18px/1.2 var(--display); color: var(--mt-ink); }
-.ms-row { position: relative; flex: none; }
-.ms-age { grid-column: age; align-self: center; font: 600 13px/1.2 var(--sans); color: var(--mt-ink-2); }
-.ms-age b { display: block; font: 600 17px/1.05 var(--display); }
-.ms-age small { font-size: 12px; font-weight: 500; }
-.ms-row.open .ms-age b { color: var(--mt-ink); }
-.ms-node { --line: var(--mt-shut); position: relative; grid-row: 1; justify-self: center; display: flex; flex-direction: column; width: calc(100% - 26px); max-width: 290px; min-width: 0; padding: 0; border: 2px solid var(--line); border-radius: 3px; background: var(--mt-shut-plate); color: var(--mt-ink-2); text-align: left; font: 500 13px/1.3 var(--sans); cursor: pointer; scroll-margin: 56px 0 20px; transition: transform .15s, box-shadow .15s; }
+.ms-row { position: relative; flex: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); row-gap: 20px; width: 100%; max-width: 860px; margin: 0 auto; }
+.ms-age { grid-column: 1 / -1; margin: 0; text-align: center; font: 600 24px/1.1 var(--display); color: var(--mt-ink-2); }
+.ms-age small { margin-left: 10px; font: 500 13px/1 var(--sans); }
+.ms-row.open .ms-age { color: var(--mt-ink); }
+.ms-node { --line: var(--mt-shut); position: relative; justify-self: center; display: flex; flex-direction: column; width: calc(100% - 44px); max-width: 330px; min-width: 0; padding: 0; border: 2px solid var(--line); border-radius: 3px; background: var(--mt-shut-plate); color: var(--mt-ink-2); text-align: left; font: 500 13px/1.3 var(--sans); cursor: pointer; scroll-margin: 56px 0 20px; transition: transform .15s, box-shadow .15s; }
 .ms-node .ms-art { flex: none; aspect-ratio: 3 / 2; border-bottom: 1px solid var(--line); filter: grayscale(1) sepia(.25) brightness(.7); }
-.ms-node-text { flex: 1 1 auto; align-self: stretch; box-sizing: border-box; padding: 7px 11px 10px; }
-.ms-node-text b { display: block; font: 600 20px/1.05 var(--display); }
+.ms-node .ms-art.blank { background: var(--mt-shut); }
+.ms-node-text { flex: 1 1 auto; align-self: stretch; box-sizing: border-box; padding: 8px 13px 11px; }
+.ms-node-text b { display: block; font: 600 21px/1.05 var(--display); }
 .ms-node-text small { display: block; margin-top: 4px; font-size: 13px; line-height: 1.25; }
 .ms-node .ms-word { font-weight: 600; }
 .ms-word .ms-mark { margin-right: 4px; }
@@ -70,31 +67,38 @@
 .ms-node:hover { transform: translateY(-2px); box-shadow: 0 0 20px 2px var(--mt-glow); }
 .ms-node.on { outline: 3px solid var(--mt-ink); outline-offset: 3px; }
 .ms-node:focus-visible { outline: 3px solid var(--mt-gold-hi); outline-offset: 3px; }
-/* The finish: alone, large, and never fully grey. */
-.ms-row.last .ms-node { width: calc(100% + 110px); max-width: 420px; }
+/* The goal: the last pair, largest, and never fully grey. */
+.ms-row.last { max-width: 1000px; }
+.ms-row.last .ms-age { font-size: 32px; color: var(--mt-ink); }
+.ms-row.last .ms-node { width: calc(100% - 22px); max-width: 450px; }
 .ms-row.last .ms-node:not(.now, .scored) { --line: var(--mt-ink-2); color: var(--mt-ink); }
 .ms-row.last .ms-node:not(.now, .scored) .ms-art { filter: saturate(.55) brightness(.92); }
 .ms-row.last .ms-node-text { padding: 10px 16px 14px; }
-.ms-row.last .ms-node-text b { font-size: 28px; }
-.ms-row.last .ms-gives { font-size: 16px; }
+.ms-row.last .ms-node-text b { font-size: 26px; }
+.ms-row.last .ms-gives { font-size: 15px; }
 /* The prize, always in full colour: what you are climbing for. */
 .ms-chip { position: absolute; top: -12px; left: -12px; display: grid; place-items: center; width: 52px; height: 52px; border: 2px solid var(--line); border-radius: 50%; background: var(--mt-chip); box-shadow: 0 2px 6px var(--mt-ground); }
 .ms-row.last .ms-chip { width: 70px; height: 70px; }
 .ms-prize-art { display: block; object-fit: contain; }
-/* The lines fill the gap over their row. */
-.ms-links { position: absolute; left: var(--age); right: 0; top: calc(-1 * var(--gap)); height: var(--gap); pointer-events: none; }
+/* The lines fill the gap over their row: two into one, down to the next Age's name. */
+.ms-links { position: absolute; left: 0; right: 0; top: calc(-1 * var(--gap)); height: var(--gap); pointer-events: none; }
 .ms-links svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .ms-links path { fill: none; stroke: var(--mt-shut); stroke-width: 2.5; stroke-linejoin: round; }
 .ms-links path.open { stroke: var(--mt-ink); }
 .ms-links path.won { stroke: var(--mt-gold-hi); stroke-width: 3.5; }
-.ms-links i { position: absolute; bottom: 0; margin-left: -8px; border: 8px solid transparent; border-top: 10px solid var(--mt-shut); border-bottom: 0; }
+.ms-links i { position: absolute; left: 50%; bottom: 5px; margin-left: -8px; border: 8px solid transparent; border-top: 10px solid var(--mt-shut); border-bottom: 0; }
 .ms-links i.open { border-top-color: var(--mt-ink); }
 .ms-links i.won { border-top-color: var(--mt-gold-hi); }
-.ms-links b { position: absolute; top: 50%; transform: translate(-50%, -50%); padding: 0 7px 2px; border-radius: 9px; background: var(--mt-ground); color: var(--mt-ink); font: italic 600 16px/1.1 var(--display); }
+.ms-links b { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -54%); padding: 0 12px 3px; border-radius: 9px; background: var(--mt-ground); color: var(--mt-ink); font: italic 600 22px/1.1 var(--display); }
+.ms-links b.won { color: var(--mt-gold-hi); }
 @media (prefers-reduced-motion: reduce) { .ms-node { transition: none; } .ms-node:hover { transform: none; } }
 .ms-pips { display: flex; gap: 3px; margin-top: 6px; }
 .ms-pips i { flex: 1 1 0; height: 6px; border-radius: 1px; background: var(--panel-3); box-shadow: inset 0 0 0 1px var(--rule-2); overflow: hidden; }
 .ms-pips em { display: block; height: 100%; background: var(--y-gold); }
+/* Before the first missions open: how to win. */
+.ms-later { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
+.ms-later h2 { margin: 0; font: 600 32px/1.05 var(--display); }
+.ms-later p { max-width: 30ch; margin: 0; font: 500 21px/1.35 var(--display); }
 
 /* The card */
 .ms-card { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--ink); background: var(--tip-bg); }
@@ -115,6 +119,7 @@
 .ms-prize b { display: block; font: 600 19px/1.1 var(--display); color: var(--ink); }
 .ms-prize small { display: block; margin-top: 2px; font: 500 13px/1.3 var(--sans); color: var(--ink-2); }
 /* The dot stands before each rule in a 16 px gutter that is clipped at the left edge, so no line begins or ends with one. */
+.ms-foot > .ms-why { margin: 0 0 8px; }
 .ms-site { display: flex; flex-wrap: wrap; margin: 0 0 0 -16px; padding: 0; list-style: none; clip-path: inset(0 0 0 16px); }
 .ms-site li::before { content: '·'; display: inline-block; width: 16px; text-align: center; }
 .ms-keep { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
@@ -130,22 +135,14 @@
 .ms-acts { display: flex; gap: 8px; }
 .ms-acts > :last-child { flex: 1 1 auto; }
 .ms-why { margin: 0 0 6px; font: 500 14px/1.35 var(--sans); color: var(--ink-2); }
-.ms-why.warn { color: var(--bad); font-weight: 600; }
 .ms-locked .ms-why:last-child { margin: 0; }
-.ms-trace { display: flex; align-items: center; gap: 10px; }
-.ms-trace > span { flex: 1 1 auto; min-width: 0; font: 500 14px/1.3 var(--sans); }
-.ms-trace small { display: block; font-size: 12px; color: var(--ink-2); }
-.ms-x { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--ink); border-radius: 50%; background: var(--tip-bg); color: var(--ink); font: 500 20px/1 var(--sans); cursor: pointer; }
-.ms-x:hover { background: var(--panel-3); }
 
 /* The city picker, over the map */
 .ms-pick { display: flex; flex-direction: column; color: var(--ink); font: 500 14px/1.35 var(--sans); }
 .ms-pick.panel { position: absolute; left: 12px; top: 56px; bottom: 12px; z-index: 30; width: 312px; height: fit-content; max-height: calc(100% - 68px); border: 1px solid var(--ink); background: var(--panel); box-shadow: 0 2px 8px rgb(43 36 25 / .3); }
-.ms-pick header { flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px 8px; border-bottom: 1px solid var(--rule); }
-.ms-pick header > div { flex: 1 1 auto; min-width: 0; }
+.ms-pick header { flex: none; padding: 10px 12px 8px; border-bottom: 1px solid var(--rule); }
 .ms-pick h3 { margin: 0; font: 600 21px/1.1 var(--display); }
 .ms-pick header p { margin: 2px 0 0; font-size: 13px; color: var(--ink-2); }
-.ms-pick > .ms-why { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--rule); font-size: 13px; }
 .ms-cities { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 .ms-cities > li + li { border-top: 1px solid var(--rule); }
 .ms-cities li > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 12px; border: 0; background: none; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
@@ -155,8 +152,11 @@
 .ms-cities small { display: block; font-size: 13px; color: var(--ink-2); }
 .ms-cities li.on { background: var(--tip-bg); box-shadow: inset 0 0 0 2px var(--ink); }
 .ms-cities li.blocked b { color: var(--ink-2); }
-.ms-cities .ms-deeds { padding: 0 12px 10px; font-size: 13px; }
-.ms-start { flex: none; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+.ms-cities .ms-has { color: var(--ink); }
+.ms-has svg { color: var(--y-gold); vertical-align: -1px; }
+.ms-cities li.blocked > button { cursor: default; }
+.ms-choose { flex: none; padding: 6px 10px; border: 1px solid var(--ink); border-radius: 3px; background: var(--tip-bg); font-weight: 600; font-size: 13px; }
+.ms-cities li > button:hover .ms-choose { background: var(--ink); color: var(--panel); }
 .ms-pick footer { flex: none; padding: 10px 12px; border-top: 1px solid var(--ink); }
 .ms-pick footer button { width: 100%; }
 
@@ -174,47 +174,38 @@
 .ms-side-ready { display: flex; justify-content: space-between; width: 100%; margin-top: 6px; padding: 7px; border: 1px solid var(--rule-2); border-radius: 3px; background: none; color: var(--ink); font: 600 13px/1.2 var(--sans); cursor: pointer; }
 .ms-city-line { display: block; width: 100%; }
 
-/* The phone: the same tree in three narrow columns. The Age stands between the first two columns, over the lines. */
+/* The phone: the same tree, two missions to an Age. */
 .ms-phone .ms-todo { margin: 10px 0 0; padding: 0; border: 0; background: none; }
 .ms-phone .ms-todo h3, .ms-phone .ms-todo p { flex: 1 0 100%; }
 .ms-phone .ms-todo button { flex: 1 1 100%; min-height: 44px; font-size: 15px; }
 .ms-phone .ms-todo .ms-goal { margin: 0; }
 .ms-phone .ms-goal .ms-art { width: 60px; height: 40px; }
-.ms-phone .ms-tree { --gap: 64px; --age: 0px; min-height: 0; margin: 12px -10px 0; padding: 0 6px 24px; }
-.ms-phone .ms-heads { position: static; margin: 0 0 calc(34px - var(--gap)); padding: 8px 0 0; box-shadow: none; }
-.ms-phone .ms-heads h3 { padding: 0 3px; font-size: 15px; line-height: 1.05; align-self: end; }
-.ms-phone .ms-age { grid-column: 1 / -1; position: absolute; z-index: 1; top: calc(-1 * var(--gap) + 5px); left: 33.4%; transform: translateX(-50%); padding: 0 5px; background: var(--mt-ground); white-space: nowrap; }
-.ms-phone .ms-heads + .ms-row .ms-age { top: -26px; }
-.ms-phone .ms-age b { font-size: 14px; }
-.ms-phone .ms-age-word, .ms-phone .ms-age small { display: none; }
-.ms-phone .ms-node { width: calc(100% - 10px); height: 100%; }
-.ms-phone .ms-node-text { padding: 5px 6px 8px; }
-.ms-phone .ms-node-text b { font-size: clamp(12px, 3.75vw, 15px); line-height: 1.12; hyphens: auto; }
-.ms-phone .ms-node-text small { font-size: 12px; }
+.ms-phone .ms-tree { --gap: 74px; min-height: 0; margin: 12px -10px 0; padding: 14px 8px 28px; }
+.ms-phone .ms-row { row-gap: 16px; }
+.ms-phone .ms-age { font-size: 20px; }
+.ms-phone .ms-node { width: calc(100% - 16px); height: 100%; }
+.ms-phone .ms-node-text { padding: 6px 9px 9px; }
+.ms-phone .ms-node-text b { font-size: 17px; hyphens: auto; }
 .ms-phone .ms-node :is(.ms-in, .ms-left) { display: none; }
 .ms-phone .ms-node.on { outline: 0; }
-.ms-phone .ms-links b { top: 58%; font-size: 14px; }
-.ms-phone .ms-row.last .ms-node { width: calc(100% + 90px); }
-.ms-phone .ms-row.last .ms-node-text { padding: 8px 11px 11px; }
-.ms-phone .ms-row.last .ms-node-text b { font-size: 21px; }
+.ms-phone .ms-row.last .ms-age { font-size: 25px; }
+.ms-phone .ms-row.last .ms-node { width: calc(100% - 6px); }
+.ms-phone .ms-row.last .ms-node-text { padding: 8px 10px 11px; }
+.ms-phone .ms-row.last .ms-node-text b { font-size: 19px; }
 .ms-phone .ms-row.last .ms-gives { font-size: 14px; }
-.ms-phone .ms-chip { top: -8px; left: -6px; width: 36px; height: 36px; }
-.ms-phone .ms-chip .ms-prize-art { width: 29px; height: 29px; }
+.ms-phone .ms-chip { top: -9px; left: -7px; width: 40px; height: 40px; }
+.ms-phone .ms-chip .ms-prize-art { width: 32px; height: 32px; }
 .ms-phone .ms-row.last .ms-chip { width: 52px; height: 52px; }
 .ms-phone .ms-row.last .ms-chip .ms-prize-art { width: 42px; height: 42px; }
-.ms-phone .ms-stamp { top: 4px; right: 4px; width: 24px; height: 24px; }
-.ms-phone .ms-stamp svg { width: 15px; height: 15px; }
+.ms-phone .ms-stamp { top: 5px; right: 5px; width: 28px; height: 28px; }
 .ms-phone .ms-head { padding: 10px 0 0; flex-wrap: wrap; gap: 8px; }
 .ms-phone .ms-owners { flex: 0 1 auto; flex-wrap: wrap; }
 .ms-phone .ms-owners button { width: 44px; height: 44px; }
-@media (max-width: 359px) { .ms-phone .ms-row:not(.last) .ms-node { width: calc(100% - 6px); } .ms-phone .ms-row:not(.last) .ms-node-text { padding-inline: 4px; } }
 .ms-mpage .m-page-body { padding: 0; }
 .ms-mpage .ms-card-body { overflow: visible; }
 .ms-mpage .ms-art.big { height: auto; aspect-ratio: 3 / 2; max-height: 34vh; width: 100%; }
 .ms-mpage .ms-acts .m-btn { padding-inline: 12px; }
 .ms-mpage .m-dock > .m-btn { width: 100%; }
-.ms-pick .ms-x, .ms-mpage .ms-x { width: 44px; height: 44px; }
-.ms-pick.panel .ms-x { width: 32px; height: 32px; }
 .ms-pick.phone { max-height: 58vh; padding: 0; overflow: hidden; }
 .ms-mpage .ms-why-text { font-size: 18px; }
 .ms-pick.phone .ms-cities { overscroll-behavior: contain; }

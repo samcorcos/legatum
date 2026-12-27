@@ -7,6 +7,7 @@ import { itemKey, sameItem } from '../../data';
 import { feel } from '../../feel';
 import { hexEq } from '../../hex';
 import { answerDecision } from '../../notice';
+import { handPickNote } from '../../missions/model';
 import { effectiveProduction, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../../orders';
 import { useGame } from '../../store';
 import { pendingDecisions } from '../../turnFlow';
@@ -43,7 +44,7 @@ export function useCityOrders(city: CityView, view: PlayerView) {
   const build = (item: ProductionItem): boolean => {
     const next = queueAfterBuild(queue, producing, item);
     if (producing && !sameItem(producing, item)) {
-      answerDecision(`${city.name} now builds ${name(item)} instead of ${name(producing)}.`, (o) => setProductionQueue(o, city.id, next, standingQueue), undefined, 'queue');
+      answerDecision(`${city.name} now builds ${name(item)} instead of ${name(producing)}.${handPickNote(view, city.id, orders, item)}`, (o) => setProductionQueue(o, city.id, next, standingQueue), undefined, 'queue');
       return true;
     }
     changeQueue(next);

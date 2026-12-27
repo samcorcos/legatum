@@ -2,6 +2,7 @@
 // title: what still needs you, one row per decision, and last turn's report, one row per event. Each row is one tap
 // target that goes where it happened. The foot ends the turn early on a second tap, with no dialog.
 // Someone watching AI empires has no turn to take: for them the sheet is the Turn report alone.
+import { withoutOrderAt } from '../../missions/plan';
 import { missionsOn } from '../../missions/model';
 import { MissionRows } from './MissionRows';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -13,7 +14,7 @@ import { empireOfPlayer } from '../../empires';
 import { withLocalDiplomacy } from '../../diplomacy';
 import { feel } from '../../feel';
 import { contextFromViews, filterLines, keepTurns, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
-import { describeOrder, joinWontHappen, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
+import { describeOrder, joinWontHappen, orderUnit, setUnitOrder } from '../../orders';
 import { connectionOver, noConnectionReason } from '../../connectionWords';
 import { canResolveToEnd, isGodView, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
 import { nextStep, pendingDecisions, queueOrder } from '../../turnFlow';
@@ -304,7 +305,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
               <button type="button" className="m-x" aria-label={`Stop auto-explore for ${itemName({ kind: 'Unit', unit: u.kind }, faction)}`} disabled={busy || ready}
                 onClick={() => { useGame.getState().editOrders((o) => setUnitOrder(o, { type: 'SetAutomation', unit: u.id, automation: null })); feel.select(); }}><Icon name="ui-cross" size={12} /></button></li>)}
             {seatOrders.map((o, i) => { const text = describeOrder(o, planned, seatOrders); return <li key={i}><span><OrderText order={o} view={planned} text={text} /></span>
-              <button type="button" className="m-x" aria-label={`Cancel ${text}`} disabled={busy || ready} onClick={() => useGame.getState().editOrders((ord) => removeOrderAt(ord, i))}><Icon name="ui-cross" size={12} /></button></li>; })}
+              <button type="button" className="m-x" aria-label={`Cancel ${text}`} disabled={busy || ready} onClick={() => useGame.getState().editOrders((ord) => withoutOrderAt(ord, view, i))}><Icon name="ui-cross" size={12} /></button></li>; })}
           </ul>}
         </div>}
         {/* Actions first, the roster last (#2131). */}

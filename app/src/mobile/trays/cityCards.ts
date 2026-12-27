@@ -19,7 +19,7 @@ import { shortReason } from '../../whereToBuild';
 import type { CityView, Faction, ImprovementKind, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
 import { hallStands } from '../../ui/goalText';
 import { industryForecast, isPermanentlyUnavailable, progressWord, siteOption, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
-import { missionsOn } from '../../missions/model';
+import { missionsOn, missionTag } from '../../missions/model';
 import { liveResourceBlocker, pendingSupply } from '../../ui/productionPurchases';
 
 export type CardKind = 'unit' | 'building' | 'improvement' | 'wonder' | 'project';
@@ -309,6 +309,8 @@ export interface CityNow {
   tomb: boolean;
   /** Progress kept for builds that are neither being made nor queued (the old panel's Banked line), and why one waits. */
   banked: { item: ProductionItem; name: string; progress: number; cost: number | null; why: string | null }[];
+  /** What this work has to do with the city's mission ("For Nine Ways", "Then back to Nine Ways"). */
+  mission: string | null;
   /** A build changed this turn: what the old one keeps ("Forge keeps 30"). */
   setAside: { name: string; progress: number } | null;
 }
@@ -387,13 +389,14 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     return { item: b.item, name: itemLabel(view, city, b.item), progress: costInFactionYield(faction ?? 'India', b.progress),
       cost: listed === null ? null : costInFactionYield(faction ?? 'India', listed), why: u ? shortWhy(u.reason) : null };
   });
+  const mission = city.owner === view.me && !tomb ? missionTag(view, city.id, orders, item) : null;
   const old = d.producing;
   const setAside = changed && old && old.kind !== 'Project' && d.production_stored > 0 && !sameItem(old, item)
     ? { name: itemLabel(view, city, old), progress: costInFactionYield(faction ?? 'India', d.production_stored) } : null;
   return {
     item, name: item ? itemLabel(view, city, item) : '', next, stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, raceLost, changed,
-    choose: city.owner === view.me && !item && !automated && !occupied && !unannexed && !provinceManaged,
-    provinceSeatName, queue, rows, tomb, underAttack: walls && !tomb, level: queue[0] && isUpgradeWalls(queue[0]) ? level(1) : '', banked, setAside,
+    choose: city.owner === view.me && !item && !mission && !automated && !occupied && !unannexed && !provinceManaged,
+    provinceSeatName, queue, rows, tomb, underAttack: walls && !tomb, level: queue[0] && isUpgradeWalls(queue[0]) ? level(1) : '', banked, setAside, mission,
   };
 }
 
@@ -478,7 +481,7 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
     const gain = o?.improvement && nileYields(faction, o.improvement.gain);
     for (const k of ['food', 'production', 'gold', 'science'] as const) if (gain?.[k]) tiles.push({ key: k, icon: k, yieldIcon: k, value: `+${gain[k]}`, word: k.charAt(0).toUpperCase() + k.slice(1), tip: `+${gain[k]} ${k.charAt(0).toUpperCase() + k.slice(1)} on this tile when built.` });
   } else if (item.kind === 'Wonder') {
-    classLine = isGreatWork(item.building) ? 'World wonder · one in the world' : 'Built on a tile';
+    classLine = isGreatWork(item.building) ? missionsOn(view) ? 'World wonder · for your mission' : 'World wonder · one in the world' : 'Built on a tile';
   } else if (item.kind === 'Project') classLine = 'Project · runs until you change it';
   const wallsName = itemName({ kind: 'Building', building: 'Walls' }, faction);
   const industry = isIndustryMode(view);

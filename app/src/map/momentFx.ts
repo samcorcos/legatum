@@ -259,7 +259,7 @@ export function buildMomentPlan(events: readonly Event[], before: PlayerView | n
     };
     if (e.type === 'EraObjectiveScored') seal('vp', e.player, 1, scoreAt);
     else if (e.type === 'FactionGoalCompleted' || e.type === 'MissionCompleted') seal('vp', e.player, e.vp, scoreAt);
-    else if (e.type === 'GreatWorkCompleted') seal('vp', e.player, e.vp, scoreAt);
+    else if (e.type === 'GreatWorkCompleted' && e.vp > 0) seal('vp', e.player, e.vp, scoreAt);
     else if (e.type === 'CapitalTaken') { seal('vp', e.captor, 1, scoreAt); capitals.push({ city: e.capital, t: (seals.find((x) => x.kind === 'vp' && x.owner === e.captor)?.t ?? scoreAt) + CAPITAL_STAR_LAND }); }
     else if (e.type === 'TreatyActivated' || e.type === 'WarDeclared' || e.type === 'PeaceEstablished') {
       const kind: SealKind = e.type === 'WarDeclared' ? 'war' : e.relation.state === 'Alliance' ? 'alliance' : 'peace';

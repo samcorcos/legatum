@@ -444,23 +444,29 @@ pub fn city_blocker(state: &GameState, p: PlayerId, slot: Slot, city: CityId) ->
         return Some("Already done".into());
     }
     let faction = state.player(p).faction;
-    if let Some(conflict) = slot_city_conflict(slot, city, |s| {
+    let conflict = slot_city_conflict(slot, city, |s| {
         record(state, p, s).filter(|r| r.active).map(|r| r.city)
-    }) {
-        return Some(match conflict {
-            SlotCityConflict::AlreadyHere => "Already under way here".into(),
-            SlotCityConflict::HandsFull => {
-                format!("{MAX_UNDER_WAY} missions are under way: finish or stop one first")
-            }
+    });
+    if conflict == Some(SlotCityConflict::AlreadyHere) {
+        return Some("Already under way here".into());
+    }
+    // The city's own reason first: stopping a mission would not cure it.
+    unfit(state, p, slot, c).or_else(|| {
+        conflict.map(|conflict| match conflict {
             SlotCityConflict::CityBusy(other) => {
                 format!("Already has a mission: {}", other.mission(faction).name)
             }
-        });
-    }
+            _ => format!("{MAX_UNDER_WAY} missions are under way: finish or stop one first"),
+        })
+    })
+}
+
+/// Why the city itself cannot host the mission, whatever else is under way.
+fn unfit(state: &GameState, p: PlayerId, slot: Slot, c: &City) -> Option<String> {
     if c.resistance > 0 {
         return Some("Still resisting your rule".into());
     }
-    let mission = slot.mission(faction);
+    let mission = slot.mission(state.player(p).faction);
     if let Some(reason) = mission
         .site
         .iter()
@@ -1151,7 +1157,8 @@ pub struct MissionCity {
     /// Why it cannot begin here. Omitted when it can.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blocker: Option<String>,
-    /// Where each deed would stand on the first turn. Only for a city that can host it.
+    /// Where each deed would stand on the first turn. Also given when only another mission of
+    /// yours stands in the way.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deeds: Vec<DeedProgress>,
     /// What the city would build first for it, by itself.
@@ -1267,7 +1274,11 @@ fn host_cities(
         .map(|c| {
             let blocker = city_blocker(state, p, slot, c.id);
             let mut next = None;
-            let deeds: Vec<DeedProgress> = if blocker.is_none() {
+            // Another mission in the way does not hide where the deeds stand: stopping that one
+            // this turn frees the city.
+            let here = record(state, p, slot).is_some_and(|r| r.active && r.city == c.id);
+            let fits = blocker.is_none() || (!here && unfit(state, p, slot, c).is_none());
+            let deeds: Vec<DeedProgress> = if fits {
                 let fresh = fresh_record(state, p, c, mission);
                 if fresh.auto {
                     next = auto::next_item(state, p, &fresh, mission);

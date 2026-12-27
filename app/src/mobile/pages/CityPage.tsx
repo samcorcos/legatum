@@ -4,7 +4,7 @@
 // A build row opens the build's detail in the tray (where a costly building is compared across your cities and an
 // upgrade queues after its building). A captured city ends with Raze, which lists what it destroys before it is ordered.
 // The desktop's full city panel is not opened from here: everything it lets you do is on this page or the tray.
-import { cityMissionLines, MISSION_ICON } from '../../missions/model';
+import { cityMissionLines, MISSION_ICON, savingWarning } from '../../missions/model';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { cityAutomationFocus, setCityAutomation, storedCityAutomationFocus } from '../../automation';
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
@@ -158,6 +158,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   // Production.
   const refusedOf = (pred: (o: Order) => boolean) => errorsWhere(orders, errors, (o) => orderCity(o) === city.id && !isProductionOrder(o, city.id) && pred(o));
   const razeRefused = refusedOf((o) => o.type === 'Raze');
+  const saving = savingWarning(view, orders);
   const goldRefused = refusedOf((o) => o.type === 'BuyTile' || o.type === 'BuyItem');
   const otherRefused = refusedOf((o) => o.type !== 'Raze' && o.type !== 'BuyTile' && o.type !== 'BuyItem');
   const refusedRows = (list: string[], key: string) => list.map((m, i) => <Row key={`${key}-${i}`} testId="city-order-refused" tone="alarm" art={<Emblem tone="alarm"><Icon name="ui-alert" size={18} /></Emblem>} line={<b>Order refused</b>} sub={refusalLine(m)} />);
@@ -457,7 +458,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           {refusedRows(otherRefused, 'other')}
           {now.item ? <li data-testid="city-page-now"><div className="m-row">
             <ItemPicture item={now.item} faction={faction} size={40} className="m-row-art" />
-            <span className="m-row-text"><span className="m-row-line"><b>{now.name}</b></span><small>{now.level ? `${now.level} · ` : now.cost !== null ? `${now.stored} of ${now.cost} · ` : ''}{keepTogether(now.status)}</small></span>
+            <span className="m-row-text"><span className="m-row-line"><b>{now.name}</b></span><small>{now.level ? `${now.level} · ` : now.cost !== null ? `${now.stored} of ${now.cost} · ` : ''}{keepTogether(now.status)}{now.mission && ` · ${now.mission}`}</small></span>
             {now.cost !== null && meter(now.stored, now.cost, now.underAttack ? 'var(--muted)' : 'var(--y-production)')}
             {!done && <button type="button" className="m-x m-qx" aria-label={`Stop building ${now.name}`} onClick={act.stop}><Icon name="ui-cross" size={12} /></button>}
           </div></li>
@@ -499,6 +500,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
                 <span className="m-row-text"><span className="m-row-line"><b>Buy a tile</b></span><small>{tile.reason ? `${tile.reason} · ${gold} Gold to spend` : `From ${tile.cheapest} Gold (you have ${gold}) · pick it on the map`}</small></span>
                 {!tile.reason && <Chev />}
               </button></li>}
+            {saving && <Row testId="saving-warning" art={<Emblem><Icon name={MISSION_ICON} size={18} /></Emblem>} line={saving} />}
             {refusedRows(goldRefused, 'gold')}
           </ul>
         </>}

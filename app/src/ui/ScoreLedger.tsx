@@ -201,7 +201,7 @@ function eraStatusWord(s: Source): string {
 }
 
 function rowsOf(model: VpModel): { kept: Row[]; held: Row[]; eras: Row[] } {
-  const missionRow = (held: boolean): Row[] => (model.missionsOn ? [{ id: held ? 'missions-held' : 'missions-kept', kind: 'mission', name: 'Missions', rule: held ? 'Lost if the city is lost' : 'Kept once scored', vp: held ? 3 : 1, vpText: held ? '2 or 3 VP' : '1 VP', s: { held } as unknown as Source }] : []);
+  const missionRow = (held: boolean): Row[] => (model.missionsOn ? [{ id: held ? 'missions-held' : 'missions-kept', kind: 'mission', name: 'Missions', rule: held ? 'Lost if the city is lost' : 'Kept once scored', vp: 1, s: { held } as unknown as Source }] : []);
   const goals = !model.missionsOn;
   const kept: Row[] = [
     ...missionRow(false),
@@ -323,11 +323,11 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
   };
 
   const subs = {
-    kept: model.missionsOn ? 'The first two missions of each branch' : 'Faction goals +2 each',
-    held: model.missionsOn ? 'You lose these points if you lose the city or tile.' : 'You lose these points if you lose the city, tile or goal. Faction goals +2. World wonders and rival capitals +1.',
+    kept: model.missionsOn ? 'Classical, Medieval and Renaissance missions' : 'Faction goals +2 each',
+    held: model.missionsOn ? 'You lose these points if you lose the city.' : 'You lose these points if you lose the city, tile or goal. Faction goals +2. World wonders and rival capitals +1.',
     eras: `+1 each, +2 from the ${TWO_VP_AGE} · kept for good · pay an Age’s card any time after it begins`,
   };
-  const canLose = model.missionsOn ? 'World wonders, rival capitals and later missions can be lost.' : 'World wonders, rival capitals and goals can be lost; Age points stay earned.';
+  const canLose = model.missionsOn ? 'Rival capitals and later missions can be lost.' : 'World wonders, rival capitals and goals can be lost; Age points stay earned.';
   const head = <header className="sl-head">
     <div>
       <span className="sl-kick"><Star size={8} /> Victory points · turn {turn}</span>

@@ -15,6 +15,7 @@ interface MissionsUi {
   wanted: boolean;
   /** Choosing a city for this mission, over the map. */
   picking: Slot | null;
+  /** The city you last pointed at there that could not take it. */
   city: CityId | null;
   set(next: Partial<Omit<MissionsUi, 'set'>>): void;
 }
@@ -26,9 +27,9 @@ export function openMissions({ player = null, slot = null }: { player?: PlayerId
   useGame.getState().set({ vpExpanded: true, diplomacyOpen: false, diplomacyTeam: null });
 }
 /** Leave the page for the map, to choose the mission's city there. */
-export function pickCity(slot: Slot, city: CityId | null): void {
+export function pickCity(slot: Slot): void {
   useGame.getState().select(null);
-  useMissionsUi.setState({ player: null, slot, picking: slot, city });
+  useMissionsUi.setState({ player: null, slot, picking: slot, city: null });
   useGame.getState().set({ vpExpanded: false, diplomacyOpen: false, diplomacyTeam: null, reportOpen: false });
 }
 /** The score ledger itself: links that say "Score ledger" open that tab, not the tree. */

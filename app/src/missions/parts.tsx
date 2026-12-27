@@ -11,7 +11,7 @@ const n = (x: number) => x.toLocaleString('en-US');
 
 /** The mission's painting. Until one is made: the people's seal on parchment, so it never looks broken. */
 export function MissionArt({ faction, text, eager, seal = 40, className = '' }: { faction: Faction; text: MissionText; eager?: boolean; seal?: number; className?: string }) {
-  const src = missionPainting(faction, text.route, text.chapter);
+  const src = missionPainting(faction, text.chapter, text.route);
   return <span className={`ms-art${src ? '' : ' blank'} ${className}`} aria-hidden="true">
     {src ? <img src={src} alt="" width={768} height={512} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} />
       : <FactionSeal faction={faction} size={seal} color="var(--ink-2)" />}
@@ -41,11 +41,11 @@ export function deedCount(d: DeedProgress): string | null {
 }
 
 /** The checklist: every deed as an instruction, ticked when done, with its live number. */
-export function Deeds({ words, deeds, scored }: { words: readonly string[]; deeds?: readonly DeedProgress[]; scored?: boolean }) {
+export function Deeds({ words, deeds, scored, saving }: { words: readonly string[]; deeds?: readonly DeedProgress[]; scored?: boolean; /** Which deed saves Gold. */ saving?: number }) {
   return <ul className="ms-deeds">
     {words.map((deed, i) => {
-      const d = deeds?.[i], done = scored || !!d?.done, count = d && !done ? deedCount(d) : null;
-      return <li key={i} className={done ? 'done' : ''}>
+      const d = deeds?.[i], done = scored || !!d?.done, count = d && !done ? i === saving ? `${n(d.have)} of ${n(d.need)} Gold saved` : deedCount(d) : null;
+      return <li key={i} className={`${done ? 'done' : ''}${i === saving ? ' saving' : ''}`}>
         <span className="ms-box" role="img" aria-label={done ? 'Done' : 'Not done'}>{done && <Icon name="ui-check" size={12} />}</span>
         <span className="ms-deed">{deed}
           {d && !done && d.need > 1 && <span className="ms-bar" aria-hidden="true"><i style={{ width: `${Math.min(100, (100 * d.have) / d.need)}%` }} /></span>}

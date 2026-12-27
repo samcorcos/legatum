@@ -63,14 +63,14 @@ export function feedbackForTurn(events: readonly Event[], viewer: PlayerView, pr
       case 'MissionCompleted':
       case 'FactionGoalCompleted':
       case 'GreatWorkCompleted':
-        if (e.player === viewer.me && e.vp > 0) calls.add('again' in e && e.again ? 'vpGained' : 'greatWork');
+        if (e.player === viewer.me && (e.vp > 0 || (e.type === 'GreatWorkCompleted' && !e.again))) calls.add('again' in e && e.again ? 'vpGained' : 'greatWork');
         break;
       case 'MissionLost':
         if (e.player === viewer.me) calls.add(e.vp > 0 ? 'vpLost' : 'warning');
         break;
       case 'FactionGoalLost':
       case 'GreatWorkLost':
-        if (e.player === viewer.me) calls.add('vpLost');
+        if (e.player === viewer.me && e.vp > 0) calls.add('vpLost');
         break;
       case 'CityStarved':
         if (e.owner === viewer.me && !priorWarnings.has(`starving:${e.city}`)) calls.add('warning');

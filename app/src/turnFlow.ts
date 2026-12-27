@@ -13,6 +13,7 @@ import { citiesUnderAttack } from './siege';
 import { aircraftNeedingOrders, type Hold } from './airWing';
 import { hasUnlimitedAirRange, isFighter, strikeRange } from './airText';
 import { goalDecisionText, readyGoalAction } from './goalDecision';
+import { missionWork } from './missions/model';
 import { AUTOMATION_NO_CHOICE, cityAutomationPreview } from './automation';
 import { tombOnAfterOrders } from './goalCities';
 import { pluralName, verbFor } from './plural';
@@ -53,6 +54,8 @@ function waitingReason(city: CityView, item: ProductionItem, faction?: Faction):
  */
 function cityDecisionLabel(view: PlayerView, city: CityView, orders: Order[]): string | null {
   const waiting = productionQueue(orders, city.id, city.detail?.producing ?? null, city.detail?.production_queue)[0];
+  // Its mission gives it work by itself.
+  if (!waiting && !city.detail?.wonder_lost && missionWork(view, city.id, orders)) return null;
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
   const blocked = waiting ? waitingReason(city, waiting, faction) : null;
   if (waiting && !blocked && !city.detail?.wonder_lost) return null;

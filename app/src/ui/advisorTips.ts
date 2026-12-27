@@ -774,11 +774,11 @@ function goalTip(v: PlayerView, touch: boolean, orders: readonly Order[], shell:
 /** Mission trees: a mission can be begun and none is under way. Once one is, the sidebar's own quiet line is enough. */
 function missionTip(v: PlayerView, touch: boolean, orders: readonly Order[], shell: ShellPage = null): Tip | null {
   if (!missionsOn(v) || v.finished) return null;
-  const { ready, active, beginning } = missionSummary(v, orders);
-  if (!ready.length || active.length || beginning.length) return null;
+  const { ready, active } = missionSummary(v, orders);
+  if (!ready.length || active.length) return null;
   return { key: 'mission:begin', kind: 'mission', title: 'Begin a mission',
     why: `Missions score VP. ${ready.length === 1 ? `${ready[0]!.text.name} is open to you` : `${ready.length} are open to you`}: choose one and the city to do it in.`,
-    detail: 'You can have one under way in each branch.',
+    detail: 'The city starts on it at once. You can work on two missions at a time.',
     steps: [{ instruction: shell ? `${click(touch)} ${shell.clock ? 'the turn medallion' : `Turn ${v.turn}`} to begin a mission.` : `${click(touch)} the mission line beside the map.`, target: { kind: 'control', name: 'missions' } }] };
 }
 

@@ -94,7 +94,7 @@ export function holdAlarm(view: PlayerView, card: HoldCard, line: ReportLine, ev
 /** The VP lines this turn's events scored for a team (its members' VP), for the near-victory card. */
 function scoredLines(events: readonly Event[], after: PlayerView, team: TeamId, line: (e: Event) => ReportLine): ReportLine[] {
   const members = new Set(empireMembers(after, team).map((p) => p.id));
-  return events.filter((e) => (e.type === 'GreatWorkCompleted' && members.has(e.player))
+  return events.filter((e) => (e.type === 'GreatWorkCompleted' && e.vp > 0 && members.has(e.player))
     || (e.type === 'EraObjectiveScored' && members.has(e.player))
     || (e.type === 'MissionCompleted' && members.has(e.player))
     || (e.type === 'FactionGoalCompleted' && members.has(e.player))).map(line);

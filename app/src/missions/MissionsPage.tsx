@@ -6,20 +6,20 @@ import { hiddenEmpire } from '../offerStatus';
 import { possessiveName, upperFirst } from '../plural';
 import { withThe } from '../resources';
 import { isReadOnlyObserver, useGame } from '../store';
-import type { PlayerId, PlayerView } from '../types';
+import type { Order, PlayerId, PlayerView } from '../types';
 import { PortraitRoundel } from '../ui/premium';
 import { playerInk } from '../theme';
 import { empireOfPlayer } from '../empires';
 import { useMissionTree } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionTree, reveal, TreeTodo } from './MissionTree';
-import { isYourMove, missionRows, treeOwners, type MissionNode, type Slot } from './model';
+import { beforeMissions, isYourMove, missionRows, missionsOpen, treeOwners, type MissionNode, type Slot } from './model';
 import { useMissionsUi } from './state';
 
 /** The mission a page opens on: one you can begin, else one under way, else one that scores, else the first. */
-function firstSlot(view: PlayerView, rows: MissionNode[][]): Slot {
+function firstSlot(view: PlayerView, rows: MissionNode[][], orders: Order[]): Slot {
   const all = rows.flat();
-  const n = all.find((x) => x.order) ?? all.find((x) => x.state !== 'active' && isYourMove(view, x)) ?? all.find((x) => x.state === 'active') ?? all.find((x) => x.state === 'scored') ?? all[0]!;
+  const n = all.find((x) => x.order) ?? all.find((x) => x.state !== 'active' && isYourMove(view, x, orders)) ?? all.find((x) => x.state === 'active') ?? all.find((x) => x.state === 'scored') ?? all[0]!;
   return { chapter: n.chapter, route: n.route };
 }
 
@@ -36,7 +36,7 @@ export function useMissionPage(view: PlayerView) {
   const rows = tree ? missionRows(view, tree, player, orders) : [];
   const chosen = ui.slot;
   const node = chosen ? rows[chosen.chapter - 1]?.[chosen.route - 1] ?? null : null;
-  return { ui, owners, player, faction, tree, rows, node, mine: player === view.me, readOnly };
+  return { ui, owners, player, faction, tree, rows, node, mine: player === view.me, readOnly, orders };
 }
 
 /** Yours and every met rival's crest: whose tree to read. */
@@ -70,17 +70,25 @@ function walkTree(e: KeyboardEvent<HTMLElement>) {
 export function MissionsPage({ view, close, closeRef, ledger }: { view: PlayerView; close(): void; closeRef: RefObject<HTMLButtonElement | null>; ledger: ReactNode }) {
   const p = useMissionPage(view);
   const { ui, tree, rows } = p;
-  const slot = p.node ?? (tree ? firstSlot(view, rows) : null);
+  const slot = p.node ?? (tree ? firstSlot(view, rows, p.orders) : null);
   const node = slot ? rows[slot.chapter - 1]?.[slot.route - 1] ?? null : null;
   const select = (s: Slot) => { ui.set({ slot: s }); feel.select(); };
   const go = (s: Slot) => { select(s); reveal(s); };
   // The tree opens where you are in it.
-  const shown = !!node && ui.tab === 'missions';
+  const shown = !!node && ui.tab === 'missions' && missionsOpen(view);
   useEffect(() => { if (shown) reveal(slot!, false); }, [shown, p.player]); // eslint-disable-line react-hooks/exhaustive-deps
   const tabs = <div className="ms-tabs" role="tablist" aria-label="Victory">
     {([['missions', 'Missions'], ['ledger', 'Score ledger']] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={ui.tab === id} className={ui.tab === id ? 'on' : ''} data-testid={`missions-tab-${id}`} onClick={() => { ui.set({ tab: id }); feel.select(); }}>{label}</button>)}
   </div>;
   if (ui.tab === 'ledger') return <>{tabs}{ledger}</>;
+  if (!missionsOpen(view)) return <>
+    {tabs}
+    <div className="ms-later" data-testid="missions-later">
+      <h2 id="vh-sheet-title">Missions</h2>
+      <p>{beforeMissions(view)}</p>
+      <button ref={closeRef} type="button" className="btn primary" onClick={close}>Back to the map</button>
+    </div>
+  </>;
   return <>
     {tabs}
     <header className="ms-head">
@@ -91,12 +99,12 @@ export function MissionsPage({ view, close, closeRef, ledger }: { view: PlayerVi
       <TreeOwners view={view} owners={p.owners} player={p.player} onPick={(id) => ui.set({ player: id, slot: null })} />
       <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label="Close missions">Close <kbd className="kbd">Esc</kbd></button>
     </header>
-    {tree && p.mine && !p.readOnly && !view.finished && <TreeTodo view={view} tree={tree} rows={rows} onPick={go} />}
+    {tree && p.mine && !p.readOnly && !view.finished && <TreeTodo view={view} tree={tree} rows={rows} orders={p.orders} onPick={go} />}
     {tree && node && <div className="ms-page" data-testid="missions-page">
-      <div className="ms-scroll" onKeyDown={walkTree}><MissionTree view={view} tree={tree} rows={rows} mine={p.mine} selected={node} onSelect={select} /></div>
+      <div className="ms-scroll" onKeyDown={walkTree}><MissionTree view={view} tree={tree} rows={rows} orders={p.orders} mine={p.mine} selected={node} onSelect={select} /></div>
       <aside className="ms-card" aria-label={node.text.name} data-testid="mission-card" key={`${p.player}-${node.chapter}-${node.route}`}>
-        <MissionCardBody view={view} node={node} tree={tree} mine={p.mine} />
-        {p.mine && !p.readOnly && <footer className="ms-foot"><MissionActions view={view} node={node} onOpen={go} /></footer>}
+        <MissionCardBody view={view} node={node} tree={tree} mine={p.mine} orders={p.orders} />
+        {p.mine && !p.readOnly && <footer className="ms-foot"><MissionActions view={view} node={node} orders={p.orders} onOpen={go} /></footer>}
       </aside>
     </div>}
   </>;

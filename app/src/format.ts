@@ -1759,7 +1759,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         at: ctx.cityPos(e.city),
         players: [e.owner],
         weight: 2,
-        details: ['Only one empire can complete this world wonder. Its builder scores +1 VP while holding it.'],
+        details: ctx.missions ? [] : ['Only one empire can complete this world wonder. Its builder scores +1 VP while holding it.'],
       });
     case 'WonderRaceLost':
       // One wording with the city's decision and the moment card (`wonderRace.ts`).
@@ -1925,11 +1925,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.player], weight: 1, tone: toneFor(e.player),
       });
     case 'GreatWorkCompleted':
-      return line('victory', `${who(ctx, e.player)} ${e.again ? 'retook' : e.player === ctx.me ? 'hold' : verbFor(who(ctx, e.player), 'hold')} ${theName(BUILDING_NAME[e.building])} (+${e.vp} VP)`, {
+      return line('victory', `${who(ctx, e.player)} ${e.again ? 'retook' : e.player === ctx.me ? 'hold' : verbFor(who(ctx, e.player), 'hold')} ${theName(BUILDING_NAME[e.building])}${e.vp ? ` (+${e.vp} VP)` : ''}`, {
         players: [e.player], weight: 2, tone: toneFor(e.player),
       });
     case 'GreatWorkLost':
-      return line('victory', `${who(ctx, e.player)} lost ${theName(BUILDING_NAME[e.building])} (−${e.vp} VP)`, {
+      return line('victory', `${who(ctx, e.player)} lost ${theName(BUILDING_NAME[e.building])}${e.vp ? ` (−${e.vp} VP)` : ''}`, {
         players: [e.player], weight: 2, tone: mine(e.player) ? 'bad' : 'good',
       });
     case 'MissionBegun': {

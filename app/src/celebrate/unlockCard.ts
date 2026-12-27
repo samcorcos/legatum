@@ -80,10 +80,10 @@ export function unlockSentence(item: ProductionItem, faction: Faction, missions 
 const WONDER_YIELDS = [['food', 'Food'], ['production', 'Production'], ['gold', 'Gold'], ['science', 'Science']] as const;
 
 /** A world wonder's card line, built from its stat line and requirement: "Build it on a chosen tile: +1 Food in its city, and its builder scores +1 VP while holding it. Needs a Library in the same city." */
-export function wonderSentence(building: BuildingKind, faction: Faction): string {
+export function wonderSentence(building: BuildingKind, faction: Faction, missions = false): string {
   const yields = buildingCardStats(faction, building).yields as Partial<Record<(typeof WONDER_YIELDS)[number][0], number>>;
   const gain = nileWonder(faction, building) ? '0 Production' : WONDER_YIELDS.filter(([k]) => (yields[k] ?? 0) > 0).map(([k, name]) => `+${yields[k]} ${name}`).join(', ');
-  const base = `Build it on a chosen tile: ${gain ? `${gain} in its city, and ` : ''}its builder scores +${GREAT_WORK_VP} VP while holding it.`;
+  const base = missions ? `Build it for a mission, on a chosen tile: ${gain} in its city.` : `Build it on a chosen tile: ${gain ? `${gain} in its city, and ` : ''}its builder scores +${GREAT_WORK_VP} VP while holding it.`;
   const req = greatWorkRequirement(building);
   if (!req) return base;
   const [needs, count] = req;
@@ -115,7 +115,7 @@ function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, 
     return `Build ${withArticle(name)} in any city: ${gain}`;
   }
   if (item.kind === 'Unit') return `Train ${withArticle(name)} in any city: ${stripReplacement(firstSentence(description))}`;
-  if (isGreatWork(item.building)) return wonderSentence(item.building, faction);
+  if (isGreatWork(item.building)) return wonderSentence(item.building, faction, missions);
   const stats = BUILDING_STATS[item.building];
   // An upgrade's description is built from its fields ("+3 Production. Upgrades your Workshop. Needs 4 population."), so its first sentence is the gain.
   const upgrade = stats.predecessor;

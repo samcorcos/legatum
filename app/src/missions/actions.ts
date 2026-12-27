@@ -1,22 +1,23 @@
-// The three things you can do to a mission: begin or move it, stop it, and take back this turn's order. Each is one
-// order (free, any number a turn) with its line and Undo over the map, whichever screen gave it.
+// The three things you can do to a mission: begin or move it, stop it, and take back this turn's order. All are free and
+// count from the click; each gives its orders together (plan.ts) with one line and Undo over the map.
+import { itemName } from '../data';
 import { answerDecision } from '../notice';
 import { feel } from '../feel';
 import { useGame } from '../store';
-import type { CityId } from '../types';
-import { withMission, withoutMission, type MissionNode } from './model';
+import type { Faction } from '../types';
+import type { CityChoice, MissionNode } from './model';
+import { beginIn, stopIn, withoutMission } from './plan';
 
-export function beginMission(node: MissionNode, city: CityId, cityName: string): boolean {
-  // Choosing the city it is already in takes back a Move.
-  if (node.state === 'active' && node.view?.city === city) { cancelMission(node); return true; }
-  const done = answerDecision(`${node.text.name} ${node.state === 'active' ? 'moves to' : 'begins in'} ${cityName}`, (orders) => withMission(orders, node, city));
+export function beginMission(node: MissionNode, city: CityChoice, faction: Faction | undefined): boolean {
+  const first = city.next ? `, starting with ${itemName(city.next, faction)}` : '';
+  const done = answerDecision(`${city.name} works on ${node.text.name}${first}.`, (orders, view) => beginIn(orders, view, node, city.city));
   if (done) feel.queue();
   return done;
 }
 export function stopMission(node: MissionNode): void {
-  if (answerDecision(`${node.text.name} stops at turn end`, (orders) => withMission(orders, node, null))) feel.queue();
+  if (answerDecision(`${node.text.name} stopped.`, (orders, view) => stopIn(orders, view, node))) feel.queue();
 }
 export function cancelMission(node: MissionNode): void {
-  useGame.getState().editOrders((orders) => withoutMission(orders, node));
+  useGame.getState().editOrders((orders, view) => withoutMission(orders, view, node));
   feel.select();
 }

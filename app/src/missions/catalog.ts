@@ -13,12 +13,9 @@ export interface MissionText {
   route: number;
   name: string;
   history: string;
-  /** Why you want it, in one sentence, and what it hands over. Absent in a tree without goals. */
-  why?: string;
-  prize?: PrizeText;
-  /** The missions that open it; with `either`, any one of them. */
-  needs: { chapter: number; route: number }[];
-  either: boolean;
+  /** Why you want it, in one sentence, and what it hands over. */
+  why: string;
+  prize: PrizeText;
   /** Each rule about its city, in lower case: "at least 5 tiles from your capital". */
   site: string[];
   /** Each deed as a full instruction, in the order of `MissionView.deeds`. */
@@ -28,6 +25,8 @@ export interface MissionText {
   rival_deeds: string[];
   /** Which of `deeds` is the people's great deed (its old faction goal); absent when none is. */
   great_deed?: number;
+  /** Which of `deeds` is a saving of Gold; absent when none is. */
+  treasury?: number;
   vp: number;
   /** The World Age (1-based) that opens it. */
   age: number;
@@ -35,11 +34,11 @@ export interface MissionText {
   /** It scores only while its city is held. */
   held: boolean;
 }
-export interface MissionBranch { name: string; missions: MissionText[] }
-export interface MissionTreeText { faction: Faction; title: string; ambition: string; branches: MissionBranch[] }
+export interface MissionTreeText { faction: Faction; title: string; ambition: string; /** Two for each Age, in order. */ missions: MissionText[] }
 
-export const CHAPTERS = [1, 2, 3, 4] as const;
-export const ROUTES = [1, 2, 3] as const;
+/** One chapter for each World Age from the Classical; two missions in each, either of which opens the next. */
+export const CHAPTERS = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+export const ROUTES = [1, 2] as const;
 
 let trees: Map<Faction, MissionTreeText> | null = null;
 
@@ -68,13 +67,13 @@ export function useMissionTree(faction: Faction | undefined): MissionTreeText | 
 
 export const missionTree = (faction: Faction | undefined): MissionTreeText | null => (faction ? missionTrees()?.get(faction) ?? null : null);
 export function missionText(faction: Faction | undefined, chapter: number, route: number): MissionText | null {
-  return missionTree(faction)?.branches[route - 1]?.missions.find((m) => m.chapter === chapter) ?? null;
+  return missionTree(faction)?.missions.find((m) => m.chapter === chapter && m.route === route) ?? null;
 }
 
 /** What a completed mission really gave: its prize, or the Gold paid when that could not be handed over. */
 export function prizeGiven(text: MissionText | null, prize: MissionPrize | undefined): string | null {
   if (!prize || !text) return null;
-  return prize.kind === 'Gold' ? `${prize.amount.toLocaleString('en-US')} Gold` : text.prize?.name ?? null;
+  return prize.kind === 'Gold' ? `${prize.amount.toLocaleString('en-US')} Gold` : text.prize.name;
 }
 
 // The addresses only: a painting is fetched when its <img loading="lazy"> comes near the screen. `import.meta.glob` is
@@ -83,6 +82,6 @@ const paintings: Record<string, string> = import.meta.env
   ? import.meta.glob<string>('../assets/missions/*.webp', { eager: true, query: '?url', import: 'default' }) : {};
 
 /** The mission's painting, or null while none is made: the screens then draw the people's seal on parchment. */
-export function missionPainting(faction: Faction, route: number, chapter: number): string | null {
-  return paintings[`../assets/missions/${faction.toLowerCase()}-${route}-${chapter}.webp`] ?? null;
+export function missionPainting(faction: Faction, chapter: number, route: number): string | null {
+  return paintings[`../assets/missions/${faction.toLowerCase()}-${chapter}-${route}.webp`] ?? null;
 }

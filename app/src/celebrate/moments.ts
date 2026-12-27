@@ -16,7 +16,7 @@ import { unlockCardFor, type UnlockCard } from './unlockCard';
 import { eraUpCardFor, type EraUpCard } from './eraUp';
 import { scoreCheckFor, type ScoreCheckCard } from './scoreCheckCards';
 import { missionText, missionTree, prizeGiven, type MissionText } from '../missions/catalog';
-import { chapterRule, goalVpIn, missionsOn, openMissions } from '../missions/model';
+import { goalVpIn, missionsOn, viewOf, winRule } from '../missions/model';
 import { eraName } from '../ui/eraResearch';
 import { cardTitle, howSentence } from './ageCardText';
 import { KEPT, heldWith, ownHeldWith, vpCardFor, type VpCard, type VpGain } from './vpCards';
@@ -38,8 +38,8 @@ export const RAIDER_SACK_KICKER = 'A city sacked';
 export type Emblem = 'camp' | 'hall' | 'ruin' | 'captured' | 'founded' | 'growth' | 'milestone' | 'greatwork' | 'tech' | 'tomb';
 /** One thing a reward gave you: a yield or item icon (`yield-gold`, `unit-scout`) and its text ("+50 Gold"). */
 export interface Gain { icon: string; text: string }
-/** The chapter an Age opens in your people's mission tree. */
-export interface ChapterCard { faction: Faction; tree: string; chapter: number; ageName: string; missions: MissionText[]; rule: string }
+/** The two missions an Age brings in your people's tree. `win`: the first pair repeats how the game is won (#3566). */
+export interface ChapterCard { faction: Faction; tree: string; ageName: string; missions: MissionText[]; rule: string; win?: string }
 export interface Moment {
   id: string; eventIndex: number; tier: Tier; owner: PlayerId; faction: Faction;
   /** About an empire this seat has not met: the card wears a "?" in place of its crest and never names it. */
@@ -62,7 +62,7 @@ export interface Moment {
   eraUp?: EraUpCard;
   /** A World Age has begun: the score check every player gets (`ScoreCheck`), held like the era-up. */
   scoreCheck?: ScoreCheckCard;
-  /** Mission trees: an Age opened a chapter of your own tree (its three missions). Waits for you. */
+  /** Mission trees: an Age opened a chapter of your own tree (its two missions). Waits for you. */
   chapter?: ChapterCard;
   /** First contact with another empire: the full-screen meeting (`MeetingTakeover`), held like the era-up. */
   meeting?: MeetingCard;
@@ -519,12 +519,16 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         break;
       }
       case 'AgeBegan':
-        // Mission trees: no score check. The Age that opens a chapter shows its three missions; the others have only their report line.
+        // Mission trees: no score check. The Age that opens a chapter shows its two missions.
         if (missionsOn(after)) {
           const own = faction(viewer), tree = missionTree(own);
-          const missions = tree?.branches.flatMap((b) => b.missions.filter((m) => m.age === e.era)) ?? [];
-          if (own && tree && missions[0]) push(i, viewer, { tier: 'major', at: null, title: `Chapter ${missions[0].chapter}`, effect: 'A new chapter of your missions opens', kicker: `The ${ageName(eraName(e.era - 1))} begins`,
-            lore: '', details: [], deltas: [], chapter: { faction: own, tree: tree.title, chapter: missions[0].chapter, ageName: ageName(eraName(e.era - 1)), missions, rule: chapterRule(openMissions(after, missions), missions) } });
+          const missions = tree?.missions.filter((m) => m.age === e.era) ?? [];
+          // The pair is still shut while neither mission above it is done: the engine's words say which open it.
+          const shut = missions[0] && viewOf(after, viewer, missions[0])?.blocker;
+          const later = !!missions[0] && !!tree?.missions.some((m) => m.chapter > missions[0]!.chapter);
+          const rule = shut ? `${shut}.` : `Do one or both, each in its own city.${later ? ' Either one opens the next Age’s missions.' : ''}`;
+          if (own && tree && missions[0]) push(i, viewer, { tier: 'major', at: null, title: 'New missions', effect: shut ? 'Two missions wait for you' : 'Two missions open to you', kicker: `The ${ageName(eraName(e.era - 1))} begins`,
+            lore: '', details: [], deltas: [], chapter: { faction: own, tree: tree.title, ageName: ageName(eraName(e.era - 1)), missions, rule, ...(missions[0].chapter === 1 ? { win: winRule(after) } : {}) } });
           break;
         }
         // Every player tallies up when a World Age begins (user, 2026-11-22): after the opener's own era-up, before the rest of the story.
@@ -538,9 +542,9 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           const vp = events.find((x): x is Extract<Event, { type: 'GreatWorkCompleted' }> => x.type === 'GreatWorkCompleted' && !x.again && x.player === e.owner && x.building === built)?.vp;
           const gives = wonderYieldLine(built, cityName(e.city), faction(e.owner));
           push(i, e.owner, { wonder: e.owner === viewer ? built : undefined, tier: 'legendary', at: e.item.tile, kicker: 'World wonder built', place: cityName(e.city),
-            title: itemName(e.item, faction(e.owner)), effect: [vp === undefined ? null : `${signedVp(vp)} while you hold it`, gives, 'only one in the world'].filter(Boolean).join(' · '),
+            title: itemName(e.item, faction(e.owner)), effect: [vp ? `${signedVp(vp)} while you hold it` : null, gives, missionsOn(after) ? null : 'only one in the world'].filter(Boolean).join(' · '),
             lore: 'Let those who follow know what these hands have made.', details: [],
-            deltas: vp === undefined ? [] : [{ counter: 'vp', amount: vp }], emblem: 'greatwork',
+            deltas: vp ? [{ counter: 'vp', amount: vp }] : [], emblem: 'greatwork',
             gain: { name: itemName(e.item, faction(e.owner)), how: `${You(e.owner)} built ${theName(itemName(e.item, faction(e.owner)))} in ${cityName(e.city)}.`, keep: ownHeldWith(cityName(e.city)) } });
         } else if (e.item.kind === 'Building' || e.item.kind === 'Wonder') push(i, e.owner, { tier: isGreatWork(e.item.building) ? 'legendary' : 'minor', at: e.item.kind === 'Wonder' ? e.item.tile : cities.get(e.city)?.pos ?? null,
           ...wallsTitle(e.item, cities.get(e.city), faction(e.owner), cityName(e.city)), lore: 'Let those who follow know what these hands have made.', details: [], deltas: [], emblem: 'greatwork' });
@@ -815,11 +819,11 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           const vp = works.reduce((sum, w) => sum + w.vp, 0);
           const who = gain ? e.to : e.from;
           push(i, who, { tier: gain ? 'legendary' : 'major', at: city?.pos ?? null, title: names.join(' and '), kicker: gain ? 'World wonder regained' : 'World wonder lost', place: cityName(e.city),
-            effect: gain ? `${signedVp(vp)} · regained from ${nameOf(e.from)}` : `${signedVp(-vp)} · taken by ${nameOf(e.to)}`,
+            effect: `${vp ? `${signedVp(gain ? vp : -vp)} · ` : ''}${gain ? `regained from ${nameOf(e.from)}` : `taken by ${nameOf(e.to)}`}`,
             lore: gain ? 'The banners changed. The wonder returns to its builder.' : 'What was built there answers to another now.',
-            details: [WONDER_ONLY_ONE, gain ? `Hold ${cityName(e.city)} to keep your builder point.` : `Retake ${cityName(e.city)} to restore your builder point.`],
-            deltas: [{ counter: 'vp', amount: gain ? vp : -vp }], loss: !gain, emblem: 'greatwork',
-            ...(gain ? { gain: { name: names.join(' and '), how: `${You(e.to)} regained ${cityName(e.city)}, where ${names.map(theName).join(' and ')} ${names.length === 1 ? 'stands' : 'stand'}.${idle(e.city)}`, keep: ownHeldWith(cityName(e.city)) } } : {}) });
+            details: !vp ? [] : [WONDER_ONLY_ONE, gain ? `Hold ${cityName(e.city)} to keep your builder point.` : `Retake ${cityName(e.city)} to restore your builder point.`],
+            deltas: vp ? [{ counter: 'vp', amount: gain ? vp : -vp }] : [], loss: !gain, emblem: 'greatwork',
+            ...(gain && vp ? { gain: { name: names.join(' and '), how: `${You(e.to)} regained ${cityName(e.city)}, where ${names.map(theName).join(' and ')} ${names.length === 1 ? 'stands' : 'stand'}.${idle(e.city)}`, keep: ownHeldWith(cityName(e.city)) } } : {}) });
           break;
         }
         if (team.has(e.to) && !team.has(e.from)) {
@@ -874,11 +878,11 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const site = sitedAt !== undefined && cities.has(sitedAt) ? sitedAt : moved && cities.has(moved.city) ? moved.city : undefined;
         push(i, e.player, { tier: gain ? 'legendary' : 'major', at: razed ? cities.get(razed.city)?.pos ?? razed.at : capital(e.player), title: BUILDING_NAME[e.building],
           kicker: gain ? 'World wonder regained' : razed ? 'World wonder destroyed' : 'World wonder lost', place: razed ? cityName(razed.city) : site !== undefined ? cityName(site) : undefined,
-          effect: `${signedVp(gain ? e.vp : -e.vp)}${razed && !gain ? ' · destroyed with its city' : ''}`,
+          effect: [e.vp ? signedVp(gain ? e.vp : -e.vp) : null, razed && !gain ? 'destroyed with its city' : null].filter(Boolean).join(' · '),
           lore: gain ? 'The wonder is yours again.' : 'What was built there is gone from your hands.',
-          details: [WONDER_ONLY_ONE, ...(razed && !gain ? ['It can never be built again.'] : [])],
-          deltas: [{ counter: 'vp', amount: gain ? e.vp : -e.vp }], loss: !gain, emblem: 'greatwork',
-          ...(gain ? { gain: { name: BUILDING_NAME[e.building], how: `${You(e.player)} hold${e.player === viewer ? '' : 's'} ${theName(BUILDING_NAME[e.building])} again.`, keep: ownHeldWith(site !== undefined ? cityName(site) : 'its city') } } : {}) });
+          details: !e.vp ? [] : [WONDER_ONLY_ONE, ...(razed && !gain ? ['It can never be built again.'] : [])],
+          deltas: e.vp ? [{ counter: 'vp', amount: gain ? e.vp : -e.vp }] : [], loss: !gain, emblem: 'greatwork',
+          ...(gain && e.vp ? { gain: { name: BUILDING_NAME[e.building], how: `${You(e.player)} hold${e.player === viewer ? '' : 's'} ${theName(BUILDING_NAME[e.building])} again.`, keep: ownHeldWith(site !== undefined ? cityName(site) : 'its city') } } : {}) });
         break;
       }
       case 'CityRazed': {

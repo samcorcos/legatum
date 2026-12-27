@@ -945,10 +945,21 @@ export const MISSION_BUILDING: Partial<Record<BuildingKind, { summary: string; b
   WallsOfConstantinople: { summary: 'First capital only: Walls that grow and mend; they can count toward a mission', blurb: `Byzantium, first capital only: bigger Walls, growing each era, mending after ${RULES.constantinopleWallsQuietTurns} turns unattacked. Can count toward a mission; lost with the city.` },
   YamRelayStation: { summary: 'Links cities by road; it can count toward a mission', blurb: 'Each Mongol empire gets one. It lays roads to every city on the map, and it can count toward a mission.' },
 };
-export const missionBuilding = (item: ProductionItem, missions: boolean) => (missions && (item.kind === 'Building' || item.kind === 'Wonder') ? MISSION_BUILDING[item.building] : undefined);
+/** "+2 Gold": what a world wonder gives its city. */
+const wonderGives = (building: BuildingKind, faction?: Faction): string => nileWonder(faction, building) ? '0 Production in Egypt'
+  : Object.entries(faction ? buildingCardStats(faction, building).yields : BUILDING_STATS[building].yields).filter(([, n]) => n).map(([k, n]) => `+${n} ${k[0]!.toUpperCase()}${k.slice(1)}`).join(', ');
+/** A world wonder in a missions game: the work of a mission, with no VP and no race. */
+function missionWonder(building: BuildingKind, faction?: Faction): { summary: string; blurb: string } {
+  const gives = wonderGives(building, faction), needs = greatWorkRequirement(building);
+  const name = needs && itemName({ kind: 'Building', building: needs[0] }, faction);
+  const where = !needs ? '' : needs[1] > 1 ? ` Needs ${needs[1]} cities with ${name}, this one included.` : ` Needs ${name} in its city.`;
+  return { summary: `World wonder: ${gives}`, blurb: `Built for a mission. Its city gains ${gives}.${where}` };
+}
+export const missionBuilding = (item: ProductionItem, missions: boolean, faction?: Faction) => (!missions || (item.kind !== 'Building' && item.kind !== 'Wonder') ? undefined
+  : isGreatWork(item.building) ? missionWonder(item.building, faction) : MISSION_BUILDING[item.building]);
 
 export function itemCardText(item: ProductionItem, faction?: Faction, industry = false, missions = false): string {
-  const deed = missionBuilding(item, missions);
+  const deed = missionBuilding(item, missions, faction);
   if (deed) return deed.blurb;
   if (industry && faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) {
     return itemDescription(item, faction, true);
@@ -979,7 +990,7 @@ export function goldAsFood(faction: Faction | undefined, building: BuildingKind,
 
 /** One short description for every production kind; detail, blockers and forecasts are separate. */
 export function itemSummary(item: ProductionItem, faction?: Faction, industry = false, missions = false): string {
-  const deed = missionBuilding(item, missions);
+  const deed = missionBuilding(item, missions, faction);
   if (deed) return deed.summary;
   if (industry && faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) {
     return '0 Production (Egypt); unlocks Steel, Machines, tanks and aircraft';
@@ -997,7 +1008,7 @@ export function itemSummary(item: ProductionItem, faction?: Faction, industry = 
 }
 
 export function itemDescription(item: ProductionItem, faction?: Faction, industry = false, missions = false): string {
-  const deed = missionBuilding(item, missions);
+  const deed = missionBuilding(item, missions, faction);
   if (deed) return deed.blurb;
   if (industry && faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) {
     return '0 Production (Egypt); unlocks Steel, Machines, tanks and aircraft.';
@@ -1207,7 +1218,8 @@ export function standardBuildingStatsFor(faction: Faction, kind: BuildingKind) {
 /** The held VP of a completed world wonder (core `scoring::GREAT_WORK_VP`). */
 export const GREAT_WORK_VP = 1;
 /** A built world wonder's tile card: who scores it and what its city gets. */
-export function wonderTileText(building: BuildingKind, faction?: Faction): string {
+export function wonderTileText(building: BuildingKind, faction?: Faction, missions = false): string {
+  if (missions) return `Its city gets ${wonderGives(building, faction)}. The tile itself gives nothing.`;
   const gives = Object.entries(faction ? buildingCardStats(faction, building).yields : BUILDING_STATS[building].yields).filter(([, n]) => n).map(([k, n]) => `+${n} ${k[0].toUpperCase()}${k.slice(1)}`);
   return `Its builder scores +${GREAT_WORK_VP} VP while holding it${gives.length ? `, and its city gets ${gives.join(', ')}` : ''}. The tile itself gives nothing.`;
 }
