@@ -1,6 +1,7 @@
-//! Two small departures from pose zero, made once when a unit pack arrives. The ordinary
-//! skinning pass interpolates them for both the model and its shadow.
-use super::pack::Bend;
+//! How a piece stands. A pack's own `idle` clip plays if it has one. Any other person or rider
+//! breathes between two small departures from pose zero, made once when the pack arrives. The
+//! ordinary skinning pass interpolates either for both the model and its shadow.
+use super::{models::Clip, pack::Bend, relief};
 use crate::noise::hash3;
 use std::f32::consts::TAU;
 
@@ -52,10 +53,64 @@ pub fn prepare(name: &str, bend: &mut Bend) -> Option<[u16; 2]> {
 }
 
 /// Vary the period as well as the phase, stable across camera and roster changes.
-pub fn breath(id: u32, seconds: f32) -> u8 {
+fn breath(id: u32, seconds: f32) -> u8 {
     let phase = hash3(id as i32, 0, 1) as f32;
     let period = 3.6 + hash3(id as i32, 0, 2) as f32;
     ((0.5 + 0.5 * (TAU * (phase + seconds / period)).sin()) * 255.).round() as u8
+}
+
+/// The last rows of a pack's poses, in which it stands.
+#[derive(Clone, Copy, Debug)]
+pub enum Idle {
+    Breath([u16; 2]),
+    Own(Clip),
+}
+
+impl Idle {
+    /// The pack's own clip, once it is known to be whole and where the shader looks for it.
+    pub fn own(clip: Clip, rows: u32) -> Option<Self> {
+        let last = u32::from(clip.first) + u32::from(clip.count) == rows;
+        let whole = clip.first > 0 && (3..=255).contains(&clip.count) && clip.seconds > 0.;
+        (last && whole && clip.round).then_some(Self::Own(clip))
+    }
+
+    /// The two poses of a unit that only stands, and how far it is between them. No two neighbours keep time.
+    pub fn at(&self, id: u32, seconds: f32) -> ([u16; 2], u8) {
+        match self {
+            Self::Breath(rows) => (*rows, breath(id, seconds)),
+            Self::Own(clip) => clip.at(round(clip, id, seconds)),
+        }
+    }
+
+    /// The same for one that stands with only a share of its weight: [`super::models::Stand::blend`].
+    pub fn under(&self, id: u32, seconds: f32, weight: u8) -> [u8; 4] {
+        match self {
+            // On a stopped clock it stands in pose zero.
+            _ if seconds <= 0. => [weight, 0, 0, 0],
+            Self::Breath(_) => [weight, breath(id, seconds), 0, 1],
+            Self::Own(clip) => {
+                let share = round(clip, id, seconds).rem_euclid(1.);
+                [weight, (share * 256.) as u8, 0, clip.count as u8]
+            }
+        }
+    }
+}
+
+/// How often a unit has been through its clip.
+fn round(clip: &Clip, id: u32, seconds: f32) -> f32 {
+    let pace = 0.9 + 0.2 * hash3(id as i32, 0, 2) as f32;
+    hash3(id as i32, 0, 1) as f32 + seconds * pace / clip.seconds
+}
+
+/// How much of its standing a piece keeps at a share of a blow or a fall, so that it leaves it, and
+/// comes back to it, without a jump. An arrow is gone a sixteenth of the way through the shot.
+pub fn kept(clip: &str, share: f32) -> u8 {
+    let rest = match clip {
+        "strike" => 1. - relief::smooth(0., 0.06, share) + relief::smooth(0.9, 1., share),
+        "fall" => 1. - relief::smooth(0., 0.15, share),
+        _ => 0.,
+    };
+    (255. * rest).round() as u8
 }
 
 #[cfg(test)]
@@ -118,5 +173,129 @@ mod tests {
         }
         assert_ne!(breath(1, 1.), breath(2, 1.));
         assert_ne!(breath(1, 1.), breath(1, 2.));
+    }
+
+    /// The pieces with a clip of their own, with each hand that holds something and a bone of what it holds.
+    const OWN: [(&str, &[[usize; 2]]); 3] = [
+        ("foot", &[[15, 19], [9, 20]]),
+        ("archer", &[[9, 19], [15, 19], [15, 24]]),
+        ("rifleman", &[[9, 19], [15, 19]]),
+    ];
+
+    fn own(piece: &str) -> Option<(pack::Pack, Clip, Idle)> {
+        let pack = pack::Pack::read(&pack::files(&format!("unit-{piece}"))).unwrap();
+        let clip = pack.manifest["clips"].get("idle")?;
+        let clip: Clip = serde_json::from_value(clip.clone()).unwrap();
+        let b = pack.bend.as_ref().unwrap();
+        let rows = b.poses.len() as u32 / (b.bones * 12);
+        Some((pack, clip, Idle::own(clip, rows).expect(piece)))
+    }
+
+    #[test]
+    fn feet_stay_planted_and_hands_keep_their_hold_through_a_clip() {
+        let found: Vec<_> = (cast::PIECES.into_iter())
+            .filter(|p| own(p).is_some())
+            .collect();
+        assert_eq!(found.len(), OWN.len());
+        for (piece, held) in OWN {
+            let (pack, clip, _) = own(piece).expect(piece);
+            let b = pack.bend.as_ref().unwrap();
+            let pose = |row: u16, bone: usize| {
+                let at = (usize::from(row) * b.bones as usize + bone) * 12;
+                &b.poses[at..at + 12]
+            };
+            let place = |row: u16, at: usize| {
+                let (hold, p) = (&b.holds[at], glam::Vec3::from(pack.corners[at].position));
+                (hold.bones.into_iter().zip(hold.shares))
+                    .map(|(bone, share)| {
+                        let m = pose(row, bone.into());
+                        let axis = |i| glam::Vec4::from_slice(&m[i..]).dot(p.extend(1.));
+                        glam::vec3(axis(0), axis(4), axis(8)) * (f32::from(share) / 255.)
+                    })
+                    .sum::<glam::Vec3>()
+            };
+            let mut farthest = 0_f32;
+            for row in clip.first..clip.first + clip.count {
+                for foot in [0, 12, 18] {
+                    assert_eq!(pose(row, foot), pose(0, foot), "{piece} row {row}");
+                }
+                for &[hand, thing] in held {
+                    assert_eq!(pose(row, hand), pose(row, thing), "{piece} row {row}");
+                }
+                for (at, corner) in pack.corners.iter().enumerate() {
+                    let off = place(row, at).distance(corner.position.into());
+                    farthest = farthest.max(off);
+                    // The stone's top is at 2.77. The foot's bone never moves, but the Spearman's soles hang partly
+                    // on his shins, and give 0.275 at the strength chosen for the clips: under 0.7 pixels at the
+                    // closest zoom, 2.4. The other two give nothing.
+                    let sole = matches!(b.holds[at].bones[0], 12 | 18) && corner.position[2] < 3.6;
+                    assert!(!sole || off < 0.28, "{piece} row {row}: {off}");
+                    assert!(b.holds[at].bones[0] != 0 || off < 1e-3);
+                }
+            }
+            // Enough to see at the usual zoom, and never a bounce: the three go 2.0 to 2.65 at the chosen strength.
+            assert!((1.9..2.7).contains(&farthest), "{piece}: {farthest}");
+        }
+    }
+
+    #[test]
+    fn a_clip_meets_every_other_movement_where_it_is() {
+        // As models.wgsl reads them.
+        let shown = |blend: [u8; 4], end: u16| {
+            let [_, at, _, count] = blend.map(u16::from);
+            let step = at * count;
+            f32::from(end - count + (step >> 8)) + f32::from(step & 255) / 256.
+        };
+        for (piece, _) in OWN {
+            let (_, clip, idle) = own(piece).unwrap();
+            for tick in 1..500 {
+                let seconds = tick as f32 / 9.;
+                let ([row, next], part) = idle.at(7, seconds);
+                let alone = f32::from(row) + f32::from(part) / 255.;
+                let under = shown(idle.under(7, seconds, 255), clip.first + clip.count);
+                assert!((alone - under).abs() < 0.12, "{piece}: {alone} {under}");
+                let after = if row + 1 == clip.first + clip.count {
+                    clip.first
+                } else {
+                    row + 1
+                };
+                assert_eq!(next, after);
+            }
+            assert_ne!(idle.at(1, 1.), idle.at(2, 1.));
+            assert_eq!(idle.under(7, 0., 200), [200, 0, 0, 0]);
+        }
+        assert_eq!(Idle::Breath([5, 6]).under(7, 0., 200), [200, 0, 0, 0]);
+        assert_eq!(
+            [0., 0.06, 0.5, 0.9, 1.].map(|k| kept("strike", k)),
+            [255, 0, 0, 0, 255]
+        );
+        assert_eq!([0., 0.15, 1.].map(|k| kept("fall", k)), [255, 0, 0]);
+    }
+
+    #[test]
+    fn a_clip_the_shader_would_not_find_is_refused() {
+        let good = Clip {
+            first: 10,
+            count: 24,
+            stride: 0.,
+            round: true,
+            seconds: 7.,
+        };
+        assert!(Idle::own(good, 34).is_some());
+        assert!(Idle::own(good, 35).is_none());
+        for bad in [
+            Clip { count: 2, ..good },
+            Clip { first: 0, ..good },
+            Clip {
+                round: false,
+                ..good
+            },
+            Clip {
+                seconds: 0.,
+                ..good
+            },
+        ] {
+            assert!(Idle::own(bad, u32::from(bad.first + bad.count)).is_none());
+        }
     }
 }

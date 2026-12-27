@@ -596,7 +596,7 @@ export function GuideContent({ section, phone = false, native = false }: { secti
       {native && <p>In an online game, the host’s phone keeps the game, and it stops if the app closes. To carry on later, the host chooses Save to file in the menu, then Host a saved game on Multiplayer. Players join the newly hosted game from the game list and take their former seats.</p>}
       {!native && <p>In an online game, the host’s tab keeps the game: a reload carries on, and closing the tab ends it unless the host saved it. To carry on later, the host chooses Save to file in the menu, then Host a saved game on the Multiplayer screen. Players join the newly hosted game from the game list and take their former seats. How to Play keeps your screen and pending plans in place, but other players can still finish the turn while you read.</p>}
       {map3d && <><h3>The 3D map</h3>
-        <p>The 3D map shows the same game as a model on a table. To switch it on, choose 3D beside Map view in Settings; choose 2D to go back.</p>
+        <p>The 3D map shows the same game with solid land, towns and units. Fog covers land you have not explored. To switch it on, choose 3D beside Map view in Settings; choose 2D to go back.</p>
         <p>Your units carry banners in your empire’s color. Banners are grey for empires you haven’t met. Barbarians have dark banners with a red edge. When a unit is hurt, the bar at the top shows its health. Gold stitches show its level. The cloth on the right shows its order, or a red warning. A padlock on the left means the unit can’t leave.</p>
         <p>{touch ? 'The' : <>Hold {altKeyName()} and drag to turn or tilt the map. Drag left or right to turn it, down to look from above, or up to look from the side. The</>} buttons under the minimap {touch ? 'turn the map and tilt it' : 'do the same'}. After you turn or tilt the map, {tapLower} Reset view beside them to put it back.</p>
         <p>If the 3D map stops or can’t start, the map goes back to 2D and says so. You can try again in Settings.</p></>}
@@ -633,7 +633,7 @@ function Credits({ native }: { native?: boolean }) {
   return <>
     <h3>Artwork</h3>
     <p>Legatum’s original artwork, cinematics, writing and branding are All Rights Reserved (to the extent rights exist; see LICENSE-ART). The Niter, Oil and Silicon resource medallions were generated with an OpenAI image model, selected and resized for the game. Their prompts and provenance are in the resource art README.</p>
-    {previewEnabled && !native && <p>The soldiers on the 3D map walk with an animation by <a href="https://quaternius.com/" target="_blank" rel="noreferrer">Quaternius</a> (CC0).</p>}
+    {previewEnabled && !native && <p>On the 3D map, the way units on foot walk, and the way the Spearman, Archer and Rifleman stand, are based on animations by <a href="https://quaternius.com/" target="_blank" rel="noreferrer">Quaternius</a> (CC0). The figures and their other movements were made for Legatum.</p>}
     <h3>Music</h3>
     <p>{title.attribution}. The full piece plays on the title screen and during peaceful play; an intense excerpt plays during an empire war. <a href={title.source} target="_blank" rel="noreferrer">Source</a></p>
     <p>The peoples’ music and the war drums are from {wildfire}, edited for Legatum.</p>
