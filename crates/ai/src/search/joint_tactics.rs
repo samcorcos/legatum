@@ -10862,7 +10862,7 @@ mod tests {
                 setup.barbarians = false;
                 let mut map = Map::new(16, 12, Terrain::Plains);
                 // Give PlayerId(1) an Oil deposit so the enemy Infantry defender is supplied in core
-                // (matching the fog-safe Arena, which never imports rival supply shortages).
+                // (matching the Arena's own-supply-only scope, which leaves rival supply empty).
                 {
                     let foe_oil = map.get_mut(off(12, 6)).unwrap();
                     foe_oil.owner = Some(PlayerId(1));
@@ -10994,7 +10994,7 @@ mod tests {
             tile.resource = Some(Resource::Oil);
         }
         // Supply PlayerId(1)'s Iron so the rival Infantry defender is supplied in core
-        // (matching the fog-safe Arena, which never imports rival supply shortages).
+        // (matching the Arena's own-supply-only scope, which leaves rival supply empty).
         {
             let foe_iron = map.get_mut(off(12, 6)).unwrap();
             foe_iron.owner = Some(PlayerId(1));
@@ -11102,7 +11102,9 @@ mod tests {
         let mut view = player_view(&st, PlayerId(0));
 
         // Explicitly craft rival UnitView shortages (both raw resource and steel_idle) to verify
-        // Arena::from_view and enrich_for_air strictly filter to `u.owner == me`.
+        // Arena::from_view strictly filters to `u.owner == me` (intentional own-supply-only scope;
+        // visible rival land shortages are public in `PlayerView`, whereas hidden units and rival
+        // aircraft shortages are private).
         let mut marked_rivals = 0;
         for u in &mut view.units {
             if u.owner == PlayerId(1) {
@@ -11140,19 +11142,33 @@ mod tests {
             (&BTreeSet::new(), &BTreeSet::new()),
         );
 
-        // Own shortage imported cleanly.
+        // Own shortage imported cleanly — and NO leaked rival IDs landed in player(0)'s vectors!
+        assert_eq!(
+            arena.state.player(PlayerId(0)).supply,
+            vec![resources::SupplyRecord {
+                user: resources::SupplyUser::Unit { unit: my_knight },
+                resource: Resource::Iron,
+                since: 0,
+                idle: true,
+            }],
+            "player(0).supply must contain ONLY own Knight's idle Iron record (no leaked rival IDs)"
+        );
+        assert!(
+            arena.state.player(PlayerId(0)).steel_idle.is_empty(),
+            "player(0).steel_idle must remain empty (no leaked rival steel_idle IDs)"
+        );
         assert_eq!(
             resources::unit_unsupplied(&arena.state, &arena.state.units[&my_knight]),
             Some(Resource::Iron)
         );
-        // Rival supply and steel_idle must remain strictly empty!
+        // Rival supply and steel_idle must remain strictly empty under own-supply-only scope.
         assert!(
             arena.state.player(PlayerId(1)).supply.is_empty(),
-            "rival supply must NEVER be populated in tactical Arena"
+            "rival supply must remain empty under own-supply-only scope"
         );
         assert!(
             arena.state.player(PlayerId(1)).steel_idle.is_empty(),
-            "rival steel_idle must NEVER be populated in tactical Arena"
+            "rival steel_idle must remain empty under own-supply-only scope"
         );
         assert_eq!(
             resources::unit_unsupplied(&arena.state, &arena.state.units[&foe_knight]),
@@ -11166,5 +11182,270 @@ mod tests {
             &arena.state,
             &arena.state.units[&foe_tank]
         ));
+    }
+
+    #[test]
+    fn arena_imports_own_siege_machines_and_air_steel_shortages() {
+        use legatum_core::resources::{self, Resource, SupplyRecord, SupplyUser};
+        use legatum_core::rules::{battle, resolve_tactical_turn};
+        use legatum_core::{GameSetup, player_view};
+
+        // 1. Non-Iron unit (Spearman) with Siege attachment short ONLY of Iron -> SupplyUser::Siege.
+        {
+            let mut setup = GameSetup::all_ai(92);
+            setup.players.truncate(2);
+            setup.width = 16;
+            setup.height = 12;
+            setup.legacy_all_war = true;
+            setup.barbarians = false;
+            let map = Map::new(16, 12, Terrain::Plains);
+            let mut st = blank_game(&setup, map);
+            st.turn = 80;
+            let _my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
+            let _foe_city = place_test_city(&mut st, PlayerId(1), off(11, 6));
+            let my_spear = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(6, 6));
+            st.units.get_mut(&my_spear).unwrap().siege = true;
+            let foe_spear = place_test_unit(&mut st, PlayerId(1), UnitKind::Spearman, off(7, 6));
+
+            resources::update_supply(&mut st, &mut Vec::new());
+            assert_eq!(
+                resources::unit_unsupplied(&st, &st.units[&my_spear]),
+                Some(Resource::Iron)
+            );
+            legatum_core::visibility::update_explored(&mut st);
+            let view = player_view(&st, PlayerId(0));
+            let theater = Theater {
+                kind: TheaterKind::Field,
+                center: off(7, 6),
+                city: None,
+                enemy: PlayerId(1),
+                units: vec![my_spear],
+            };
+            let arena = Arena::from_view(&view, &theater, 1, 6);
+            assert_eq!(
+                arena.state.player(PlayerId(0)).supply,
+                vec![SupplyRecord {
+                    user: SupplyUser::Siege { unit: my_spear },
+                    resource: Resource::Iron,
+                    since: 0,
+                    idle: true,
+                }]
+            );
+            let real_plan = battle::plan_fight(
+                &st,
+                my_spear,
+                battle::Target::Unit(foe_spear),
+                battle::FightKind::Melee,
+            );
+            let arena_plan = battle::plan_fight(
+                &arena.state,
+                my_spear,
+                battle::Target::Unit(foe_spear),
+                battle::FightKind::Melee,
+            );
+            assert_eq!(
+                arena_plan.attacker_strength.total,
+                real_plan.attacker_strength.total
+            );
+            assert_eq!(arena_plan.damage_to_defender, real_plan.damage_to_defender);
+            assert_eq!(arena_plan.damage_to_attacker, real_plan.damage_to_attacker);
+        }
+
+        // 2. AutonomousArmour under `rules.industry = true` with Silicon (unit_need_in satisfied)
+        //    and NO Oil -> short ONLY on `SupplyUser::Machines` Oil!
+        {
+            let mut setup = GameSetup::all_ai(93);
+            setup.players.truncate(2);
+            setup.width = 16;
+            setup.height = 12;
+            setup.legacy_all_war = true;
+            setup.barbarians = false;
+            setup.rule_experiments.industry = true;
+            let mut map = Map::new(16, 12, Terrain::Plains);
+            for pos in [off(2, 6), off(2, 7)] {
+                let tile = map.get_mut(pos).unwrap();
+                tile.owner = Some(PlayerId(0));
+                tile.resource = Some(Resource::Silicon);
+            }
+            let mut st = blank_game(&setup, map);
+            st.turn = 140;
+            st.player_mut(PlayerId(0))
+                .techs
+                .insert(TechId::AutonomousSystems);
+            let my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
+            st.cities
+                .get_mut(&my_city)
+                .unwrap()
+                .buildings
+                .insert(legatum_core::BuildingKind::Factory);
+            let _foe_city = place_test_city(&mut st, PlayerId(1), off(11, 6));
+            let my_armour =
+                place_test_unit(&mut st, PlayerId(0), UnitKind::AutonomousArmour, off(6, 6));
+            let foe_spear = place_test_unit(&mut st, PlayerId(1), UnitKind::Spearman, off(7, 6));
+
+            resources::update_supply(&mut st, &mut Vec::new());
+            assert_eq!(
+                resources::unit_unsupplied(&st, &st.units[&my_armour]),
+                Some(Resource::Oil)
+            );
+            legatum_core::visibility::update_explored(&mut st);
+            let view = player_view(&st, PlayerId(0));
+            let theater = Theater {
+                kind: TheaterKind::Field,
+                center: off(7, 6),
+                city: None,
+                enemy: PlayerId(1),
+                units: vec![my_armour],
+            };
+            let arena = Arena::from_view(&view, &theater, 1, 6);
+            assert_eq!(
+                arena.state.player(PlayerId(0)).supply,
+                vec![SupplyRecord {
+                    user: SupplyUser::Machines { unit: my_armour },
+                    resource: Resource::Oil,
+                    since: 0,
+                    idle: true,
+                }]
+            );
+            let real_plan = battle::plan_fight(
+                &st,
+                my_armour,
+                battle::Target::Unit(foe_spear),
+                battle::FightKind::Melee,
+            );
+            let arena_plan = battle::plan_fight(
+                &arena.state,
+                my_armour,
+                battle::Target::Unit(foe_spear),
+                battle::FightKind::Melee,
+            );
+            assert_eq!(
+                arena_plan.attacker_strength.total,
+                real_plan.attacker_strength.total
+            );
+            assert_eq!(arena_plan.damage_to_defender, real_plan.damage_to_defender);
+            assert_eq!(arena_plan.damage_to_attacker, real_plan.damage_to_attacker);
+        }
+
+        // 3. Bomber under `rules.industry = true` with Oil but NO Steel -> aircraft `steel_idle`
+        //    imported via `enrich_for_air` and matches core air-strike damage to 0 HP (and deals
+        //    strictly less damage than a Factory-supplied control).
+        {
+            let run_air_steel = |with_factory: bool| {
+                let mut setup = GameSetup::all_ai(94);
+                setup.players.truncate(2);
+                setup.width = 16;
+                setup.height = 12;
+                setup.legacy_all_war = true;
+                setup.barbarians = false;
+                setup.rule_experiments.industry = true;
+                let mut map = Map::new(16, 12, Terrain::Plains);
+                for pos in [off(2, 6), off(2, 7)] {
+                    let tile = map.get_mut(pos).unwrap();
+                    tile.owner = Some(PlayerId(0));
+                    tile.resource = Some(Resource::Oil);
+                }
+                if with_factory {
+                    for (pos, res) in [(off(3, 5), Resource::Iron), (off(3, 7), Resource::Coal)] {
+                        let tile = map.get_mut(pos).unwrap();
+                        tile.owner = Some(PlayerId(0));
+                        tile.resource = Some(res);
+                    }
+                }
+                let foe_iron = map.get_mut(off(12, 6)).unwrap();
+                foe_iron.owner = Some(PlayerId(1));
+                foe_iron.resource = Some(Resource::Iron);
+                let mut st = blank_game(&setup, map);
+                st.turn = 140;
+                st.dice_seed = Some(54321);
+                st.player_mut(PlayerId(0)).techs.insert(TechId::Combustion);
+                st.player_mut(PlayerId(0)).techs.insert(TechId::Flight);
+                if with_factory {
+                    st.player_mut(PlayerId(0)).techs.insert(TechId::IronWorking);
+                    st.player_mut(PlayerId(0))
+                        .techs
+                        .insert(TechId::Industrialization);
+                }
+                st.player_mut(PlayerId(1)).techs.insert(TechId::IronWorking);
+                let my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
+                if with_factory {
+                    st.cities
+                        .get_mut(&my_city)
+                        .unwrap()
+                        .buildings
+                        .insert(legatum_core::BuildingKind::Factory);
+                }
+                let _foe_city = place_test_city(&mut st, PlayerId(1), off(11, 6));
+                let my_spotter =
+                    place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(6, 5));
+                let foe_target =
+                    place_test_unit(&mut st, PlayerId(1), UnitKind::Infantry, off(7, 5));
+                legatum_core::rules::air::base_new(&mut st, my_city, UnitKind::Bomber);
+                let aid = st.aircraft[0].id;
+
+                resources::update_supply(&mut st, &mut Vec::new());
+                assert_eq!(resources::aircraft_unsupplied(&st, &st.aircraft[0]), None);
+                assert_eq!(
+                    resources::aircraft_unsupplied_steel(&st, &st.aircraft[0]),
+                    !with_factory
+                );
+
+                legatum_core::visibility::update_explored(&mut st);
+                let view = player_view(&st, PlayerId(0));
+                let theater = Theater {
+                    kind: TheaterKind::Field,
+                    center: off(7, 5),
+                    city: None,
+                    enemy: PlayerId(1),
+                    units: vec![my_spotter],
+                };
+                let mut arena = Arena::from_view(&view, &theater, 1, 6);
+                let own_planes = arena.enrich_for_air(
+                    &view,
+                    &theater,
+                    &[],
+                    &[],
+                    &BTreeSet::new(),
+                    (&BTreeSet::new(), &BTreeSet::new()),
+                );
+                assert_eq!(own_planes, vec![aid]);
+                if with_factory {
+                    assert!(arena.state.player(PlayerId(0)).steel_idle.is_empty());
+                } else {
+                    assert_eq!(arena.state.player(PlayerId(0)).steel_idle, vec![aid]);
+                }
+                assert!(arena.state.player(PlayerId(0)).supply.is_empty());
+                arena.state.dice_seed = st.dice_seed;
+
+                let mut arena_orders = BTreeMap::new();
+                arena_orders.insert(
+                    PlayerId(0),
+                    vec![Order::AirStrike {
+                        plane: aid,
+                        target: arena.to_arena(off(7, 5)).unwrap(),
+                    }],
+                );
+                let mut real_orders = BTreeMap::new();
+                real_orders.insert(
+                    PlayerId(0),
+                    vec![Order::AirStrike {
+                        plane: aid,
+                        target: off(7, 5),
+                    }],
+                );
+                let (arena_after, _) = resolve_tactical_turn(&arena.state, &arena_orders);
+                let (real_after, _) = resolve_tactical_turn(&st, &real_orders);
+                let arena_hp = arena_after.units.get(&foe_target).map_or(0, |u| u.hp);
+                let real_hp = real_after.units.get(&foe_target).map_or(0, |u| u.hp);
+                assert_eq!(arena_hp, real_hp);
+                arena_hp
+            };
+            let hp_unsup_steel = run_air_steel(false);
+            let hp_sup_steel = run_air_steel(true);
+            assert!(
+                hp_unsup_steel > hp_sup_steel,
+                "Steel-unsupplied Bomber (rem HP {hp_unsup_steel}) must deal strictly less damage than supplied control (rem HP {hp_sup_steel})"
+            );
+        }
     }
 }
