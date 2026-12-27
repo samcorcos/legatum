@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STRENGTH_PERCENT, strengthBonus } from '../../promotion';
 import { blockedImprovements, classWords, rankLine, statTiles } from './unitFacts';
+import type { Terrain } from '../../types';
 
 const base = { hp: 100, max_moves: 2, military: true, strength: 30, ranged: 0, range: 0, sight: 2, unsupplied: null };
 
@@ -23,10 +24,11 @@ describe('statTiles', () => {
     expect(moves(2, null)).toMatchObject({ value: '2', tip: 'Moves this turn: 2.' });
   });
 
-  it('says when the sight figure already counts the Hills under the unit', () => {
-    const tip = (onHills: boolean, sight: number) => statTiles({ ...base, sight }, { moves: 2, fullStrength: 30, idleLoss: 0, level: 0, mine: true, onHills }).at(-1)!.tip;
-    expect(tip(true, 3)).toBe('Sees 3 tiles, counting 1 for Hills.');
-    expect(tip(false, 2)).toBe('Sees 2 tiles. Hills add 1.');
+  it('says when the sight figure already counts the Hills or Mountain under the unit', () => {
+    const tip = (ground: Terrain, sight: number) => statTiles({ ...base, sight }, { moves: 2, fullStrength: 30, idleLoss: 0, level: 0, mine: true, ground }).at(-1)!.tip;
+    expect(tip('Hills', 3)).toBe('Sees 3 tiles, counting 1 for Hills.');
+    expect(tip('Mountains', 4)).toBe('Sees 4 tiles, counting 2 for the Mountain.');
+    expect(tip('Plains', 2)).toBe('Sees 2 tiles. Hills add 1.');
   });
 
   it('shows strength short of supply in red, and a badly hurt unit in red', () => {

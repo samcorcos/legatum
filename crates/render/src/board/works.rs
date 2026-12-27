@@ -187,6 +187,16 @@ impl Feet {
         let nearest = self.turned(model, turn).map(near).fold(f32::MAX, f32::min);
         nearest - 0.7 * self.step
     }
+
+    /// Whether places lie more than `room` from a work. It turns the work once, for many of them.
+    pub fn clear(&self, model: &str, turn: f32, room: f32) -> impl Fn([f32; 2]) -> bool + use<> {
+        let squares: Vec<_> = self.turned(model, turn).collect();
+        let least = (room + 0.7 * self.step).powi(2);
+        move |[x, y]| {
+            let far = |[a, b]: &[f32; 2]| (x - a) * (x - a) + (y - b) * (y - b) > least;
+            squares.iter().all(far)
+        }
+    }
 }
 
 #[cfg(test)]
