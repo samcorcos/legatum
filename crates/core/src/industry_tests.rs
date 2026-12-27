@@ -2156,3 +2156,70 @@ fn mounted_upgrade_held_back_omits_false_raw_resource_blame_when_machines_short_
     assert_eq!(u4.upgrade_to, Some(UnitKind::AutonomousArmour));
     assert_eq!(u4.upgrade_held_back, None);
 }
+
+#[test]
+fn standard_mode_validation_matches_resolution_when_disband_frees_iron_for_upgrade() {
+    // Standard game (`industry = false`): two Phalangites occupy the empire's only 2 Iron while a
+    // Spearman stands in home territory with Mathematics and enough Gold.
+    let mut setup = GameSetup::standard(42, [Faction::Rome, Faction::Byzantium]);
+    setup.players.truncate(2);
+    let mut s = blank_game(&setup, Map::new(24, 14, Terrain::Grassland));
+    assert!(!s.setup.industry);
+    assert!(!s.setup.rule_experiments.industry);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    s.player_mut(p0).gold = 500;
+    s.player_mut(p0).techs.insert(TechId::IronWorking);
+    s.player_mut(p0).techs.insert(TechId::Mathematics);
+
+    let c1 = CityId(1);
+    let enemy = CityId(2);
+    s.cities
+        .insert(c1, bare_city(1, p0, Hex::from_offset(5, 6), true, 4));
+    s.cities
+        .insert(enemy, bare_city(2, p1, Hex::from_offset(17, 6), true, 4));
+    claim_ring(&mut s, c1);
+    claim_ring(&mut s, enemy);
+    // Unimproved Iron deposit grants 2 Iron supply total.
+    let iron_hex = Hex::from_offset(4, 6);
+    s.map.get_mut(iron_hex).unwrap().resource = Some(Resource::Iron);
+    s.map.get_mut(iron_hex).unwrap().improved = false;
+
+    let ph1 = spawn_unit(&mut s, p0, UnitKind::Phalangite, Hex::from_offset(4, 6));
+    let _ph2 = spawn_unit(&mut s, p0, UnitKind::Phalangite, Hex::from_offset(6, 6));
+    let spear = spawn_unit(&mut s, p0, UnitKind::Spearman, Hex::from_offset(5, 6));
+    resources::update_supply(&mut s, &mut Vec::new());
+    assert_eq!(resources::supplied(&s, p0, Resource::Iron), 2);
+    assert_eq!(resources::spare(&s, p0, Resource::Iron, None), 0);
+
+    // 1. Upgrade alone: rejected by both validation and resolution.
+    let alone = vec![crate::Order::UpgradeUnit { unit: spear }];
+    assert!(!crate::rules::validate_orders(&s, p0, &alone).is_empty());
+    let (after_alone, _) = resolve_turn(&s, &BTreeMap::from([(p0, alone)]));
+    assert_eq!(after_alone.units[&spear].kind, UnitKind::Spearman);
+
+    // 2. Upgrade before Disband: rejected by validation and fails in resolution (order-list order).
+    let up_first = vec![
+        crate::Order::UpgradeUnit { unit: spear },
+        crate::Order::DisbandUnit { unit: ph1 },
+    ];
+    let errs = crate::rules::validate_orders(&s, p0, &up_first);
+    assert_eq!(errs.len(), 1);
+    assert_eq!(errs[0].index, 0);
+    let (after_up_first, _) = resolve_turn(&s, &BTreeMap::from([(p0, up_first)]));
+    assert!(!after_up_first.units.contains_key(&ph1));
+    assert_eq!(after_up_first.units[&spear].kind, UnitKind::Spearman);
+
+    // 3. Disband before Upgrade: accepted by validation and succeeds in resolution identically.
+    let disband_first = vec![
+        crate::Order::DisbandUnit { unit: ph1 },
+        crate::Order::UpgradeUnit { unit: spear },
+    ];
+    assert!(
+        crate::rules::validate_orders(&s, p0, &disband_first).is_empty(),
+        "DisbandUnit before UpgradeUnit must validate when it frees the required Iron"
+    );
+    let (after_disband_first, _) = resolve_turn(&s, &BTreeMap::from([(p0, disband_first)]));
+    assert!(!after_disband_first.units.contains_key(&ph1));
+    assert_eq!(after_disband_first.units[&spear].kind, UnitKind::Phalangite);
+}

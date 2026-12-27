@@ -1,7 +1,7 @@
 //! Industry (Beta) (#3333): opt-in mid-to-late-game industrial logistics mode.
 //!
-//! Strictly gated behind `GameSetup::industry` / `RuleExperiments::industry` (default `false`).
-//! Standard games are 100% behaviorally identical.
+//! Strictly gated behind `GameSetup::industry` / `RuleExperiments::industry` (default `false`;
+//! all new setup/save/view fields are omitted when off).
 //!
 //! Core mechanics when `industry` is enabled:
 //! - Uneven contested borderland Coal & Oil fields (`resources::placement`).
