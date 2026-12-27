@@ -1,0 +1,18 @@
+{
+  "reference": "app/src/assets/units/jet-bomber-256.png",
+  "crop": [12, 40, 232, 176],
+  "painted_css_px": {"1.25": [55,42], "2.4": [55,42]},
+  "scale": "Painted token caps at 18 x 2.8 x 1.2 CSS px before cropping. Keep the 3D base and world scale as the camera moves so aircraft share a mount footprint.",
+  "parts_in_crop_fraction_xywh": {
+    "olive and tan fuselage on stand": [0.01,0.24,0.84,0.28],
+    "glazing at nose": [0.04,0.39,0.1,0.06],
+    "two swept wings on fuselage": [0,0,1,0.67],
+    "four dark paired pods below wings, centres": [[0.08,0.17],[0.14,0.27],[0.5,0.53],[0.68,0.61]],
+    "pod size": [0.13,0.08],
+    "swept fin on tail": [0.69,0,0.16,0.28],
+    "ivory support under belly": [0.43,0.52,0.17,0.39],
+    "stone foot": [0.35,0.86,0.33,0.14]
+  },
+  "plan": "app/src/assets/units/air/jet-bomber-plan.png",
+  "targets": "Span about 1.1 times length. Four pylons, eight engines, no gaps. Dark camouflage clear at 1.25x beside silver Jet Fighter. Preserve stone and clips."
+}
