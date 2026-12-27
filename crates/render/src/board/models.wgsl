@@ -73,11 +73,19 @@ fn pose(k: u32, s: Stand) -> mat3x4f {
     }
     let moving = between(k,s.rows,s.owner.w);
     if s.blend.x == 0u { return moving; }
-    // The last two rows are the breathing poses appended by idle::prepare.
-    let last = textureDimensions(poses).y-1u;
-    let rest = select(vec2u(last-1u,last),vec2u(0u),gun);
+    // It stands in pose zero, or in the last rows: two of breath (idle::prepare), or a clip that goes round.
+    let count = s.blend.w;
+    let end = textureDimensions(poses).y;
+    var rest = vec2u(0u);
+    var share = part;
+    if !gun && count == 1u { rest = vec2(end-2u,end-1u); }
+    if !gun && count > 1u {
+        let step = s.blend.y*count;
+        rest = end-count+vec2(step>>8u,((step>>8u)+1u)%count);
+        share = f32(step&255u)/256.;
+    }
     let weight = f32(s.blend.x)/255.;
-    return moving*(1.-weight)+between(k,rest,part)*weight;
+    return moving*(1.-weight)+between(k,rest,share)*weight;
 }
 fn bent(h: Hold, s: Stand) -> mat3x4f {
     var m = mat3x4f();

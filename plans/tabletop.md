@@ -80,7 +80,12 @@ The page combines those requests with water on its existing slow idle tick.
 
 Foot soldiers and riders breathe at slightly different rates. The renderer makes two variations of their standing pose
 when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid mounts stay still.
-A follow-up can give each class its own authored standing clip.
+
+The Spearman, Archer and Rifleman have a standing clip of their own (#3404), which replaces the breath and never adds to
+it. `tools/art/tabletop/idle.py` writes it into a pack from the pack's own joints and a CC0 idle; run it again after
+rebuilding one. A clip named `idle` must loop, hold 3 to 255 rows and be the last in `poses.f32`, where the shader looks
+for it. The renderer refuses a pack in which two clips share a row. With either kind, a march (`march::step`) and a
+strike (`idle::kept`) blend with the standing pose at both ends, and a fall (`idle::kept`) only at its start.
 
 A wonder's falling water runs down its model, and its spray (`spray.rs`) hangs over the foot of the falls; both go by the same
 clock, and only where the seat sees the hex now. Far off neither can be seen to move, so neither asks for frames.
