@@ -41,10 +41,10 @@ use wgpu::{
     TextureFormat, TextureUsages, TextureView,
 };
 
-/// The middle tone of the fog of war (`fog` in ground.wgsl), past the end of its floor.
 /// The sides a hex's road leaves by, a bit for each, and how far it strays from the middle ([`scatter::strays`]).
 type Way = (u8, [f32; 2]);
 
+/// The middle tone of the fog of war (`fog` in ground.wgsl), past the end of its floor.
 const FOG: Color = Color {
     r: 0.85,
     g: 0.81,
