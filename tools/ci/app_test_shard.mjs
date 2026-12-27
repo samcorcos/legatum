@@ -12,6 +12,18 @@ import { fileURLToPath } from 'node:url';
 
 const APP = fileURLToPath(new URL('../../app', import.meta.url));
 const EXCLUDE = new Set(['src/artDistinct.test.ts']);
+// Slowest suites placed first so snake-interleaving spreads them across distinct shards
+// instead of letting alphabetical modulo luck stack multiple 50s+ files onto one runner.
+const HEAVY_ORDER = [
+  'src/client.wasm.test.ts',
+  'src/report.wasm.test.ts',
+  'src/ui/CityPanel.test.tsx',
+  'src/screens/TitleScreen.test.tsx',
+  'src/combatFx.wasm.test.ts',
+  'src/map/surfacePrivacy.wasm.test.ts',
+  'src/music.wasm.test.ts',
+  'src/map/MapCanvas.test.ts',
+];
 
 function walk(dir, pred, out) {
   for (const ent of readdirSync(dir, { withFileTypes: true })) {
@@ -28,11 +40,20 @@ function allTestFiles() {
   const out = [];
   walk(join(APP, 'src'), (n) => /\.test\.tsx?$/.test(n), out);
   walk(join(APP, 'scripts'), (n) => /\.test\.mjs$/.test(n), out);
-  return out.sort();
+  out.sort();
+  const present = new Set(out);
+  const heavy = HEAVY_ORDER.filter((f) => present.has(f));
+  const heavySet = new Set(heavy);
+  return [...heavy, ...out.filter((f) => !heavySet.has(f))];
 }
 
 function shardFiles(files, shard, total) {
-  return files.filter((_, i) => i % total === shard - 1);
+  return files.filter((_, i) => {
+    const row = Math.floor(i / total);
+    const col = i % total;
+    const slot = row % 2 === 0 ? col : total - 1 - col;
+    return slot === shard - 1;
+  });
 }
 
 const [, , arg1, arg2] = process.argv;
