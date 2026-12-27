@@ -9,3 +9,9 @@
   the shores return when the page tells them again. A side the seat has not seen stays closed: open water there would tell it what
   lies in the next hex.
 - **A road keeps its ground:** the strip under a road round the hex stays land, or the road runs through the water.
+- **A shore on every side needs a gentle slope.** With the board's usual bank the Causeway's pool read as a crater. Its water now rises to
+  the land over twice the distance (`wonders::bay`). Ha Long Bay keeps the steeper bank, because its cliffs stand at the water.
+- **Look before you `take()`.** `open_bays` took the land's sight out with `Option::take()` before it checked that any shores had come, then
+  returned early. Everything that is hidden or stopped out of sight was drawn as seen. Three drawing tests far from the water caught it.
+- **Thin paint shows what the board thinks is under it.** Every natural wonder's hex counts as bare rock, so that borders don't tint it. When a
+  wonder's paint fades out at its edge, that rock came through as purple patches. `ground.wgsl::painted` now lays open ground there.
