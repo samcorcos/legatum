@@ -7,6 +7,11 @@ canyon red.
 **Why.** The 3D map took out 55% of the colour and then laid cream over it. Early in a game most of the map is remembered, so a new
 player's first look at the world was grey. The 2D map only lays paper over the same land and keeps about two thirds of the grass's colour.
 
+**How strong.** Five strengths were compared beside the fog of unknown land (#3401), near and far, on grass, desert, snow and sea. The paper is
+a little darker than the fog, or remembered land starts to look like thin fog. Over dark things the paper takes some of their own colour:
+plain paper turned the woods into grey stones. They stay clearly paler than woods in sight, because a wood is the plainest sign of where
+sight ends.
+
 **What stays.** Remembered land must be plain to tell from land in sight at a glance, near and far. It keeps the hatching, and nothing
 on it moves. The 2D map does not change.
 
