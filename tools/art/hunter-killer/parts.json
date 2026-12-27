@@ -9,7 +9,7 @@
   "contrast_of_painting": {
     "measure": "standard deviation of brightness (0.2126 R + 0.7152 G + 0.0722 B, sRGB values) inside the outline, model over painting",
     "metal, base left out of both": {"1.25": 0.90, "2.4": 0.99},
-    "with base (below 0.8; the stone is the shared base and is unchanged)": {"1.25": 0.66, "2.4": 0.71}
+    "with base (below 0.8, accepted for this model only in issue 3498; the stone is the shared base and is unchanged)": {"1.25": 0.66, "2.4": 0.71}
   },
   "counts": {"legs": 4, "hip pivots": 4, "knee pivots": 4, "feet": 4, "sensor lenses": 2},
   "parts": {
