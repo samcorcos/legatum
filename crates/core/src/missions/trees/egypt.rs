@@ -18,13 +18,20 @@ pub(super) const TREE: Tree = Tree {
                     name: "The farmers’ complaint",
                     history: "King Ptolemy II gave his finance minister a huge estate in the Fayum. In 257 BC farmers brought in from Heliopolis wrote to him that many mistakes had been made there, because nobody there had experience of farming.",
                     site: &[Distant(5)],
-                    deeds: &[Found(1), Improve(Farm, 4)],
+                    deeds: &[
+                        Road,
+                        Improve(Farm, 4),
+                        Garrison {
+                            units: 2,
+                            turns: 10,
+                        },
+                    ],
                 },
                 Mission {
                     name: "The Mahmudiyya Canal",
                     history: "To join Alexandria to the Nile, Muhammad Ali conscripted perhaps 300,000 peasants. Estimates of the casualties run from 12,000 to 100,000. Within twenty years sand had almost choked the canal.",
-                    site: &[Provincial, Coastal],
-                    deeds: &[Road, Grow(5)],
+                    site: &[Distant(5), Coastal],
+                    deeds: &[Link(3), Build(StockExchange), Grow(5)],
                 },
                 Mission {
                     name: "The price of bread",
@@ -39,7 +46,7 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "The first strike",
-                    history: "The men who cut the pharaohs’ tombs lived together in one village. When Ramesses III’s officials left them without grain, they walked past the guards shouting that they were hungry. It is the first strike on record.",
+                    history: "The men who cut the pharaohs’ tombs lived together in one village. When Ramesses III’s officials left them without grain, they walked past the guards shouting that they were hungry. A papyrus records it: the first strike we know of.",
                     site: &[Provincial, Small(3)],
                     deeds: &[Build(Library), Grow(2)],
                 },
@@ -51,7 +58,7 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "The hidden kings",
-                    history: "Some three thousand years ago priests gathered robbed royal mummies into one hidden shaft near Luxor. A local family found it and kept quiet for years. In 1881 a steamer took more than fifty mummies to Cairo.",
+                    history: "Robbers looted many royal tombs near Luxor. Some three thousand years ago priests moved the mummies to one hidden shaft to keep them safe. In 1881 a steamer took more than fifty of them to Cairo.",
                     site: &[Capital],
                     deeds: &[
                         GreatDeed,
@@ -114,7 +121,7 @@ pub(super) const TREE: Tree = Tree {
                             units: 3,
                         },
                         Link(4),
-                        Treasury(900),
+                        Repel(3),
                     ],
                 },
             ],

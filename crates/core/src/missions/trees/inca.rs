@@ -18,7 +18,14 @@ pub(super) const TREE: Tree = Tree {
                     name: "Huánuco Pampa",
                     history: "On a cold highland plain the Inca built a provincial capital with 497 storehouses. Most of its houses stood empty until people came to work for the state, which feasted them on beer, meat and maize.",
                     site: &[Distant(6)],
-                    deeds: &[Road, Grow(4)],
+                    deeds: &[
+                        Link(2),
+                        Garrison {
+                            units: 4,
+                            turns: 12,
+                        },
+                        Grow(2),
+                    ],
                 },
                 Mission {
                     name: "The muleteer",
@@ -36,7 +43,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "The grass bridge",
                     history: "Every June four Quechua communities twist grass into ropes, let last year’s bridge fall into the Apurímac gorge and weave a new one. Cars use a metal bridge nearby, but people still cross the grass one on foot.",
                     site: &[Distant(7)],
-                    deeds: &[Link(4), Friends(1), Grow(5)],
+                    deeds: &[Link(4), Work(Food, 12), Grow(5)],
                 },
             ],
         },
@@ -53,7 +60,14 @@ pub(super) const TREE: Tree = Tree {
                     name: "Cochabamba’s maize",
                     history: "Huayna Capac seized the Cochabamba valley to grow maize for his army. By colonial testimony 14,000 people were brought from many nations to work it. Some were resettled for good.",
                     site: &[Distant(6)],
-                    deeds: &[Found(1), Improve(Farm, 4)],
+                    deeds: &[
+                        Improve(Farm, 5),
+                        Muster {
+                            class: Melee,
+                            units: 3,
+                        },
+                        Grow(3),
+                    ],
                 },
                 Mission {
                     name: "The knots remember",

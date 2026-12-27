@@ -4,6 +4,16 @@
 use super::*;
 use crate::data::building_name_for;
 
+/// An Age in a sentence: "Classical Age", and "Machine Age" once.
+pub fn age_title(age: u8) -> String {
+    let name = age_name(age);
+    if name.ends_with(" Age") {
+        name.into()
+    } else {
+        format!("{name} Age")
+    }
+}
+
 /// "Classical", "Renaissance" and so on, for a 1-based World Age.
 pub fn age_name(age: u8) -> &'static str {
     data::era_name(age)
@@ -41,7 +51,7 @@ pub fn site(site: Site) -> String {
         Site::Capital => "your capital".into(),
         Site::Frontier(n) => format!("within {n} tiles of a rival’s land"),
         Site::Distant(n) => format!("at least {n} tiles from your capital"),
-        Site::Small(n) => format!("population {n} or less"),
+        Site::Small(n) => format!("population {n} or less when you begin"),
         Site::Coastal => "on the coast".into(),
         Site::River => "on a river".into(),
         Site::Highland => "next to Hills or Mountains".into(),
@@ -75,7 +85,7 @@ pub fn deed(faction: Faction, deed: Deed) -> String {
                 UnitClass::Air => "air",
             };
             format!(
-                "Raise {} and station {} in or next to the city",
+                "Train or buy {} and have {} in or next to the city",
                 count(
                     units,
                     &format!("new {class} unit"),
@@ -88,15 +98,10 @@ pub fn deed(faction: Faction, deed: Deed) -> String {
             "Station {} of level {level} or higher in or next to the city",
             count(units, "unit", "units")
         ),
-        Deed::Peace(n) => format!("Be at War with no empire for {n} turns in a row"),
+        Deed::Peace(n) => format!("Stay out of War for {n} turns in a row"),
         Deed::Friends(n) => format!(
-            "Have Open Borders or an Alliance with {}{}",
-            count(n, "other team", "other teams"),
-            if n > 1 {
-                ", or all of them if fewer remain"
-            } else {
-                ""
-            }
+            "Have Open Borders or an Alliance with {}",
+            count(n, "rival team", "rival teams")
         ),
         Deed::Conquer(n) => format!(
             "{} {}",
@@ -129,7 +134,9 @@ pub fn deed(faction: Faction, deed: Deed) -> String {
             "Keep {} on Open Borders or allied land for {turns} turns in a row",
             count(units, "military unit", "military units")
         ),
-        Deed::Treasury(n) => format!("Add {n} Gold to your treasury"),
+        Deed::Treasury(n) => {
+            format!("Have {n} more Gold in your treasury than when the mission began")
+        }
         Deed::Improve(kind, n) => {
             format!("Have {} on the city’s land", improvements(kind, n))
         }
@@ -150,18 +157,22 @@ pub fn deed(faction: Faction, deed: Deed) -> String {
 /// The faction goal (`goals`) as a deed.
 fn great_deed(faction: Faction) -> &'static str {
     match goals::default_rule(faction) {
-        goals::GoalRule::Hoard => "Hold 5,000 Gold",
-        goals::GoalRule::Diwan => "Build and hold the Imperial Diwan",
+        goals::GoalRule::Hoard => "Have 5,000 Gold in your treasury",
+        goals::GoalRule::Diwan => {
+            "Put a Revenue Office in every city, then build the Imperial Diwan"
+        }
         goals::GoalRule::Walls => "Raise the Walls of Constantinople in your first capital",
         goals::GoalRule::Factories => "Have a Ruhr Foundry in every city, in at least 4 cities",
-        goals::GoalRule::Wild => "Raise a warband camp on the land of every city you own",
-        goals::GoalRule::Retire => "Retire 3 veterans in a city with an Agoge",
-        goals::GoalRule::Hall => "Build and hold the Yam Relay Station",
+        goals::GoalRule::Wild => {
+            "Raise the Warbands: a warband camp on the land of every city you own"
+        }
+        goals::GoalRule::Retire => "Retire 3 veterans (level 3 or higher) in a city with an Agoge",
+        goals::GoalRule::Hall => "Build the Yam Relay Station and keep it",
         goals::GoalRule::Broadcast => "Share your learning: every rival gains free technologies",
         goals::GoalRule::Colonia => {
             "Found a Colonia Victrix: a level 3 veteran founds a city within 2 tiles of a rival’s land"
         }
-        goals::GoalRule::Tomb => "Raise the Royal Tomb: 15 turns in which no city builds or grows",
+        goals::GoalRule::Tomb => "Build the Royal Tomb: 15 turns in which no city builds or grows",
         goals::GoalRule::ImperialGranaries => "Make 100 more Food a turn than your cities eat",
         goals::GoalRule::Swarm
         | goals::GoalRule::ScorchedEarth
@@ -180,6 +191,9 @@ pub struct MissionText {
     pub site: Vec<String>,
     /// Each deed as a full instruction, in the order of `MissionView::deeds`.
     pub deeds: Vec<String>,
+    /// Which of `deeds` is the people's great deed (its old faction goal), if one is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub great_deed: Option<usize>,
     pub vp: u32,
     /// The World Age (1-based) that opens it.
     pub age: u8,
@@ -223,6 +237,7 @@ pub fn tree(faction: Faction) -> TreeText {
                             history: m.history,
                             site: m.site.iter().map(|s| site(*s)).collect(),
                             deeds: m.deeds.iter().map(|d| deed(faction, *d)).collect(),
+                            great_deed: m.deeds.iter().position(|d| *d == Deed::GreatDeed),
                             vp: slot.vp(),
                             age: slot.age(),
                             age_name: age_name(slot.age()),

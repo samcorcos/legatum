@@ -31,7 +31,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "Trans-Siberian Railway",
                     history: "Work on the Trans-Siberian Railway began in 1891. Some bridges and sleepers used green timber that later buckled.",
                     site: &[Distant(6)],
-                    deeds: &[Link(3), Found(1), Grow(3)],
+                    deeds: &[Link(4), Improve(Farm, 4), Grow(5)],
                 },
                 Mission {
                     name: "A second Pacific line",
@@ -73,7 +73,7 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "The zemstvo schools",
                     history: "Russia’s reform of 1864 introduced elected local councils in parts of European Russia. By 1912 the zemstvos had opened 40,000 primary schools and about 2,000 hospitals.",
-                    site: &[Provincial, Small(10)],
+                    site: &[Frontier(5), Small(10)],
                     deeds: &[Build(Mill), Build(University), Grow(4)],
                 },
                 Mission {

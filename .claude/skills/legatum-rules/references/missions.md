@@ -13,7 +13,7 @@ Code: `core::missions` (`mod.rs` engine, `grammar.rs` words, `trees/<people>.rs`
 **Counting.** New effort counts from the turn it begins (`fresh_record`, `count`, `progress`):
 
 - Runs (`Garrison`, `Peace`, `Abroad`) go back to 0 when a turn fails, until they reach their target; then they stay done.
-- Totals (`Work`, `Conquer`, `Found`, `Camps`, `Repel`, `Raid`, `Gift`) only go up. Barbarians count for `Repel`. Taking back your own city is not a conquest, one city counts once, and a Celtic sack counts.
+- Totals (`Work`, `Conquer`, `Found`, `Camps`, `Repel`, `Raid`, `Gift`) only go up. Barbarians count for `Repel`, and only enemies your own units or cities fought that turn (`fought`). Taking back your own city is not a conquest, one city counts once, and a Celtic sack counts.
 - The rest are read from the board at the end of each turn and must all be true on the same turn: population, buildings, Walls, roads, units standing there, friends, Gold above what you had at the start.
 - `Muster` counts units raised since the mission began. Units count in or next to the city.
 - `Friends` never asks for more teams than are left in the game. Open Borders needs deals switched on, as they are in the app.
@@ -21,6 +21,6 @@ Code: `core::missions` (`mod.rs` engine, `grammar.rs` words, `trees/<people>.rs`
 
 **Scoring.** All deeds done at the end of a turn completes the mission. Chapters 1 and 2 score for good. Chapters 3 and 4 score while you hold their city: lose it and the VP go, take it back and they return. A captor gets no VP from it. A lost one may instead be done again in another city.
 
-**Moving and losing.** Giving the order for another city starts the mission over there. Giving it with no city stops it. Losing the city before the mission is done ends it.
+**Moving and losing.** Giving the order for another city starts the mission over there. Giving it with no city stops it. A chapter 3 or 4 mission begun again elsewhere and then given up stays tied to the city it was completed in (`MissionRecord::done_in`). Losing the city before the mission is done ends it.
 
 **What rivals see.** Which mission you are on and which you have done, and its city if they have explored the city's tile. Never your progress. A teammate sees everything.

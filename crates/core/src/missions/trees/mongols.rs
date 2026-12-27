@@ -30,7 +30,13 @@ pub(super) const TREE: Tree = Tree {
                     name: "The silver pass",
                     history: "On a surviving Mongol travel pass the metalworker cut the letters right through an iron disc and filled them with silver. Turn the pass over and the khan’s command appears backwards.",
                     site: &[Distant(6)],
-                    deeds: &[GreatDeed, Road, Abroad { units: 2, turns: 9 }],
+                    deeds: &[
+                        GreatDeed,
+                        Garrison {
+                            units: 4,
+                            turns: 12,
+                        },
+                    ],
                 },
                 Mission {
                     name: "Insuring the herd",
@@ -45,22 +51,15 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "The four gates",
-                    history: "William of Rubruck described a different market at each gate of Karakorum. Grain came to the east gate, sheep and goats to the west, oxen and carts to the south and horses to the north.",
+                    history: "The friar William of Rubruck visited Karakorum, the khan’s capital, and found a different market at each gate: grain at the east, sheep and goats at the west, oxen and carts at the south, horses at the north.",
                     site: &[Capital],
-                    deeds: &[
-                        Treasury(150),
-                        Grow(2),
-                        Muster {
-                            class: Mounted,
-                            units: 2,
-                        },
-                    ],
+                    deeds: &[Friends(1), Gift(120), Grow(2)],
                 },
                 Mission {
                     name: "The silver tree",
                     history: "William of Rubruck saw a silver tree at the entrance to the khan’s palace in Karakorum. A craftsman from Paris had fitted pipes through four silver lions at its roots to pour mares’ milk.",
                     site: &[Provincial],
-                    deeds: &[Build(Forge), Work(Science, 10), Treasury(400)],
+                    deeds: &[Build(Forge), Work(Science, 10), Grow(3)],
                 },
                 Mission {
                     name: "The ring of stupas",
@@ -70,7 +69,7 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "Sunlight for the ger",
-                    history: "Mongolia’s solar programme brought electricity to more than half a million nomadic herders. Families could take their power supply with them and use it to light a ger, listen to the radio or charge a phone.",
+                    history: "Mongolia’s solar programme brought electricity to more than half a million nomadic herders. A family could pack up its panel, move on, and still light its ger, the round felt tent, or charge a phone.",
                     site: &[Distant(6), Small(12)],
                     deeds: &[Build(ResearchLab), Build(Factory), Grow(5)],
                 },
@@ -95,18 +94,18 @@ pub(super) const TREE: Tree = Tree {
                     name: "The captive craftsmen",
                     history: "Mongol forces massacred inhabitants of Bukhara and Samarkand during their conquest of Central Asia. In conquered towns they often singled out craftsmen for forced removal to the capital.",
                     site: &[Capital],
-                    deeds: &[Link(2), Work(Science, 12), Treasury(450)],
+                    deeds: &[Conquer(1), Work(Science, 12)],
                 },
                 Mission {
                     name: "The road to Urga",
-                    history: "In June 1921 Mongolian revolutionaries and the Red Army repelled Baron Ungern’s attack at Kyakhta. In July the two armies entered Urga without a fight.",
+                    history: "In June 1921 Mongolian revolutionaries and the Red Army beat back an attack by the warlord Baron Ungern at Kyakhta. In July they entered Urga, now Ulaanbaatar, without a fight.",
                     site: &[Frontier(5)],
                     deeds: &[
-                        Repel(1),
-                        Conquer(1),
+                        Repel(3),
+                        Raid(3),
                         Muster {
                             class: Melee,
-                            units: 2,
+                            units: 3,
                         },
                     ],
                 },

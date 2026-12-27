@@ -10,7 +10,7 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "Woe to the vanquished",
-                    history: "Gauls captured Rome around 387 BC. Livy says that when the Romans complained of false weights for their ransom of gold, the chief Brennus threw his sword onto the scale. The scene may be legend.",
+                    history: "Gauls captured Rome around 387 BC. Livy says that when the Romans complained of false weights for their ransom, the chief Brennus threw his sword onto the scale and said: “Woe to the vanquished.” The scene may be legend.",
                     site: &[Frontier(5)],
                     deeds: &[
                         Conquer(1),
@@ -22,7 +22,7 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "The pirate’s petition",
-                    history: "In 1593 the Irish sea captain Grace O’Malley was being ruined by the English governor of Connacht. She wrote to Queen Elizabeth, offering to attack all her enemies with sword and fire. Then she sailed to England to plead in person.",
+                    history: "In 1593 the English governor of Connacht was ruining the Irish sea captain Grace O’Malley. She wrote to Queen Elizabeth, offering to attack the queen’s enemies with sword and fire. Then she sailed to England to plead in person.",
                     site: &[Frontier(6)],
                     deeds: &[Friends(1), Raid(3)],
                 },
@@ -35,8 +35,14 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "The stones of Plogoff",
                     history: "In 1980 the French state sought approval for a nuclear power station at Plogoff in Brittany. The plans were burned at the town hall. For weeks villagers with stones faced armed police, women at the front, and the project was dropped in 1981.",
-                    site: &[Provincial, Small(10)],
-                    deeds: &[Repel(3), Raid(3)],
+                    site: &[Frontier(5), Small(10)],
+                    deeds: &[
+                        Raid(4),
+                        Garrison {
+                            units: 4,
+                            turns: 12,
+                        },
+                    ],
                 },
             ],
         },
@@ -47,7 +53,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "Tin at low tide",
                     history: "Diodorus says Britons took tin by wagon to an island called Ictis when the tide went out. Merchants shipped it to Gaul and carried it on overland. Nobody is sure which island he meant.",
                     site: &[Provincial, Highland],
-                    deeds: &[Improve(Mine, 2), Friends(1), Treasury(200)],
+                    deeds: &[Improve(Mine, 2), Gift(150)],
                 },
                 Mission {
                     name: "The swimming cattle",
@@ -59,7 +65,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "The quarrymen’s college",
                     history: "Slate quarrymen in north Wales gave more than £1,200 to found a college at Bangor. It opened in 1884 in an old coaching inn with 58 students. Some 3,000 quarrymen joined the procession.",
                     site: &[Provincial, Highland, Small(8)],
-                    deeds: &[Improve(Mine, 3), Build(University), Grow(3)],
+                    deeds: &[Improve(Mine, 3), Build(University), Gift(300)],
                 },
                 Mission {
                     name: "The hollow mountain",
@@ -74,7 +80,7 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "Little Britain",
-                    history: "Breton did not grow from the language of ancient Gaul. Settlers from Britain carried it across the sea in the early Middle Ages. Its closest relative is Cornish.",
+                    history: "Breton, the language of Brittany, came by sea. Settlers from Britain brought it in the early Middle Ages. Its closest relative is Cornish.",
                     site: &[Distant(4)],
                     deeds: &[Found(1), Grow(2)],
                 },
@@ -99,7 +105,7 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "A letter in Manx",
-                    history: "In 2009 UNESCO listed Manx, the language of the Isle of Man, as extinct. Pupils at a Manx school wrote to complain, in Manx, asking what language they were writing in. The listing was changed.",
+                    history: "In 2009 UNESCO listed Manx, the language of the Isle of Man, as extinct. Pupils at a Manx school wrote to complain, in Manx, asking what language they were writing in. The island’s government complained too, and the listing was changed.",
                     site: &[Provincial, Small(10)],
                     deeds: &[Friends(2), Grow(6), Work(Science, 10)],
                 },

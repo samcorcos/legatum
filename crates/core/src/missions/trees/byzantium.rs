@@ -50,7 +50,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "Ships under the station",
                     history: "In 2004 Istanbul began digging a railway station and found the lost harbour of the emperor Theodosius. In the mud lay 37 Byzantine ships, rowed warships among them. The station had to wait for the archaeologists.",
                     site: &[Capital],
-                    deeds: &[Link(4), Grow(4)],
+                    deeds: &[Link(4), Work(Science, 12), Treasury(1000)],
                 },
             ],
         },
@@ -65,7 +65,7 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "Ani, given and lost",
-                    history: "In 1045 the emperor invited King Gagik to Constantinople and made him give up Ani, his Armenian capital. Later the frontier militia was told to pay taxes instead of serving. In 1064 the Seljuks took the city.",
+                    history: "In 1045 the emperor invited King Gagik to Constantinople and made him give up Ani, his Armenian capital. Later the emperor made the frontier militia pay taxes instead of serving. In 1064 the Seljuks took the city.",
                     site: &[Conquered],
                     deeds: &[
                         Fortify(1),
@@ -115,7 +115,13 @@ pub(super) const TREE: Tree = Tree {
                     name: "Bessarion’s crates",
                     history: "After Constantinople fell, Cardinal Bessarion gathered Greek books so they would not be lost. In 1468 he gave them to Venice, which he called another Byzantium. Years later many were still stacked in crates.",
                     site: &[Distant(5)],
-                    deeds: &[Gift(400), Friends(2)],
+                    deeds: &[
+                        Link(3),
+                        Abroad {
+                            units: 2,
+                            turns: 10,
+                        },
+                    ],
                 },
                 Mission {
                     name: "Words under words",
