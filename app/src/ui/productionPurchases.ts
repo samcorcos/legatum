@@ -273,6 +273,35 @@ export function resolveUpgradePlan(
   };
 }
 
+/** Live upgrade target `unit` can legally upgrade into right now (tech, territory/city, Gold, and live supply/Machines), or null if blocked. */
+export function eligibleUpgradeTarget(
+  unit: UnitView,
+  view: PlayerView,
+  gold: number,
+  reserved: ReadonlyMap<Resource, number> = new Map(),
+  reservedMachines = 0,
+): UnitKind | null {
+  const plan = resolveUpgradePlan(unit, view, reserved, reservedMachines);
+  if (!plan || plan.blocker) return null;
+  const tech = UNIT_STATS[plan.to].requires;
+  if (tech && !view.research.known.includes(tech)) return null;
+  const noGold = isNoGoldPlayer(view, unit.owner);
+  const inUnannexedOutpost = view.cities.some(
+    (c) => c.owner === unit.owner
+      && c.detail?.disposition != null && c.detail.disposition !== 'Annexed'
+      && ((c.pos.q === unit.pos.q && c.pos.r === unit.pos.r)
+        || c.detail.territory.some((h) => h.q === unit.pos.q && h.r === unit.pos.r)),
+  );
+  if (inUnannexedOutpost) return null;
+  const inOwnCity = view.cities.some((c) => c.owner === unit.owner && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r);
+  const inTerritory = view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me;
+  if (!(noGold ? inOwnCity : inTerritory)) return null;
+  if (noGold) {
+    return unit.upgrade_cost === null && !unit.upgrade_supply_blocker ? null : plan.to;
+  }
+  return plan.cost !== null && gold >= plan.cost ? plan.to : null;
+}
+
 /** Core `rules/mod.rs::resolve_turn`: unit orders (including Siege and land upgrades),
  * `cities::apply_city_orders` in list order, then `air::resolve_ranged_phase` upgrades by plane id.
  * Prices come only from the core view's quotes, never from copied game rules. */

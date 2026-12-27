@@ -27,6 +27,7 @@ import { possessiveName } from './plural';
 import { withThe } from './resources';
 import { aircraftNeedingOrders, type Hold } from './airWing';
 import { cityFireIsLethal, upgradeSaves } from './cityFire';
+import { eligibleUpgradeTarget, pendingSpend } from './ui/productionPurchases';
 import { hasRangedShot } from './rangedTargets';
 import { isKnownOrderKind } from './orderDecoding';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
@@ -239,6 +240,7 @@ export function removeOrderAt(orders: Order[], index: number): Order[] {
 
 /** Resting defence never suspends the cycle; only explicit standing orders do. A unit that city fire is sure to destroy this turn is never asked, unless it can still shoot. */
 export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[] {
+  let spend: ReturnType<typeof pendingSpend> | null = null;
   return view.units
     .filter((u) => {
       if (u.owner !== view.me) return false;
@@ -250,7 +252,16 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
       // Walled-city fire destroys it before anyone moves: no order can save it, so it never asks (#1632).
       // A ranged unit with a target still asks: its shot lands together with the city's (core `resolve_ranged`).
       // So does one an upgrade saves (the upgrade lands before the shot, `cityFire.ts::upgradeSaves`).
-      if (cityFireIsLethal(view, u) && !hasRangedShot(view, u) && !upgradeSaves(view, u)) return false;
+      if (cityFireIsLethal(view, u) && !hasRangedShot(view, u)) {
+        if (orders.length > 0) {
+          spend ??= pendingSpend(view, orders, []);
+          const bal = spend.available({ type: 'UpgradeUnit', unit: u.id }, orders.length);
+          const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.supply, bal.machines);
+          if (!upgradeSaves(view, u, liveTarget)) return false;
+        } else if (!upgradeSaves(view, u)) {
+          return false;
+        }
+      }
       return u.standing_order === 'AutoFire' ? false : u.needs_orders || (!u.automation && !u.goto && !u.standing_order);
     })
     .sort((a, b) => a.id - b.id);

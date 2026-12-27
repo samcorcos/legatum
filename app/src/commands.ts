@@ -3,7 +3,7 @@ import { coarsePointer } from './ui/useCoarsePointer';
 import { pledgesWithWar } from './rivalWin';
 import { atWar, peacefulAt, peacefulRangedAt, queueDiplomacy, queuedWarTeams, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow, withQueuedWars } from './diplomacy';
 import { isReadOnlyObserver, useGame } from './store';
-import type { Hex, Order, PlayerView, TeamId, UnitView, VeteranPerk } from './types';
+import type { Hex, Order, PlayerView, TeamId, UnitKind, UnitView, VeteranPerk } from './types';
 import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
@@ -162,6 +162,16 @@ function lockedRefusal(u: UnitView): boolean {
   return true;
 }
 
+function liveUpgradeTarget(view: PlayerView, u: UnitView): UnitKind | null {
+  const s = st();
+  const orders = s.orders[s.seat] ?? [];
+  const order: Order = { type: 'UpgradeUnit', unit: u.id };
+  const at = orders.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === u.id);
+  const balance = pendingSpend(view, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
+  const check = upgradeCheck(u, view, balance.gold, balance.supply, balance.machines);
+  return check && (!check.blocker || at >= 0) && check.cost !== null ? check.to : null;
+}
+
 /**
  * Walled-city fire destroys this unit before anyone moves: no order can save it, so its card offers none (#1632)
  * and the keys queue none either. Says why, like a refused button.
@@ -170,7 +180,7 @@ function doomedRefusal(u: UnitView): boolean {
   const view = seatView();
   if (!view || !cityFireIsLethal(view, u)) return false;
   // An upgrade resolves before the shot and can raise the unit's defense enough to survive it.
-  refuse(`${lethalCityName(view, u) ?? 'City fire'} destroys this unit before anyone moves. ${upgradeSaves(view, u) ? 'Only an upgrade saves it.' : 'No order can save it.'}`);
+  refuse(`${lethalCityName(view, u) ?? 'City fire'} destroys this unit before anyone moves. ${upgradeSaves(view, u, liveUpgradeTarget(view, u)) ? 'Only an upgrade saves it.' : 'No order can save it.'}`);
   return true;
 }
 
@@ -482,7 +492,7 @@ function refuse(why: string): void {
 export function upgradeSelected() {
   const u = selectedOwnUnit();
   const v = seatView();
-  if (!u || !v || (!upgradeSaves(v, u) && doomedRefusal(u))) return;
+  if (!u || !v) return;
   // The same check as the unit panel's Upgrade row, so the U key and the button agree (and say the same reason).
   const s = st();
   const orders = s.orders[s.seat] ?? [];
@@ -490,6 +500,8 @@ export function upgradeSelected() {
   const at = orders.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === u.id);
   const balance = pendingSpend(v, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
   const check = upgradeCheck(u, v, balance.gold, balance.supply, balance.machines);
+  const liveTarget = check && (!check.blocker || at >= 0) && check.cost !== null ? check.to : null;
+  if (!upgradeSaves(v, u, liveTarget) && doomedRefusal(u)) return;
   if (!check) return;
   if (check.blocker && at < 0) { refuse(check.blocker); return; }
   if (check.cost === null && at < 0) return;

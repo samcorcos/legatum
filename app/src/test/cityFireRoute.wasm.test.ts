@@ -5,7 +5,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Event, Hex } from '../types';
+import type { Event, Hex, Order } from '../types';
 import { distance, fromOffset, neighbors } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
@@ -15,6 +15,12 @@ import { swissWarFixture } from './swissWarFixture';
 import { cityFireIsLethal, cityFireOnUnit, routeCityFireText, unitCityFireText, upgradeSaves } from '../cityFire';
 import { hasRangedShot } from '../rangedTargets';
 import type { PathStep } from '../path';
+import { upgradeSelected } from '../commands';
+import { unitsNeedingOrders } from '../orders';
+import { useGame } from '../store';
+import { discoverySuggestion } from '../ui/advisorDiscovery';
+import { strategyTip } from '../ui/advisorTips';
+import { eligibleUpgradeTarget, pendingSpend } from '../ui/productionPurchases';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
 let makeCore: () => WasmClient;
@@ -222,5 +228,136 @@ describe.skipIf(!available)('move preview city fire', () => {
     expect(me.upgrade_cost).not.toBeNull();
     expect(cityFireIsLethal(view, me)).toBe(true);
     expect(upgradeSaves(view, me)).toBe(false);
+  });
+
+  it('allows a life-saving upgrade after a queued disband frees Iron, revokes it on undo, and refuses when the upgraded unit still dies', () => {
+    const buildScenario = (hp: number) => {
+      const { s, at } = upgradeFixture();
+      s.players[1]!.techs.push('Mathematics');
+      const spear = spawnUnit(s, 1, 'Spearman', at, false);
+      spear.hp = hp;
+      spawnUnit(s, 1, 'Phalangite', fromOffset(3, 10), false);
+      const phal2 = spawnUnit(s, 1, 'Phalangite', fromOffset(4, 10), false);
+      const core = load(s);
+      const view = core.view(1);
+      const me = view.units.find((x) => x.id === spear.id)!;
+      return { core, view, me, spearId: spear.id, phal2Id: phal2.id };
+    };
+
+    // 1. 49 HP Spearman beside Agra: dies as Spearman, survives as Phalangite once Phalangite 3 is disbanded.
+    const live = buildScenario(49);
+    expect(live.me.upgrade_cost).toBeNull();
+    expect(live.me.upgrade_supply_blocker).toContain('Iron');
+    expect(cityFireIsLethal(live.view, live.me)).toBe(true);
+    expect(upgradeSaves(live.view, live.me)).toBe(false);
+
+    const disbandPhal: Order[] = [{ type: 'DisbandUnit', unit: live.phal2Id }];
+    const disbandAndUpgrade: Order[] = [...disbandPhal, { type: 'UpgradeUnit', unit: live.spearId }];
+    expect(live.core.validate(1, disbandAndUpgrade)).toEqual([]);
+
+    // Confirm WASM turn resolution keeps unit 1 alive as a Phalangite.
+    const resolved = makeCore();
+    resolved.load(live.core.save());
+    const events = resolved.endTurn({ 1: disbandAndUpgrade }).events;
+    expect(events.some((e) => e.type === 'UnitUpgraded' && e.unit === live.spearId)).toBe(true);
+    expect(events.some((e) => e.type === 'UnitDestroyed' && e.unit === live.spearId)).toBe(false);
+    expect(resolved.view(1).units.find((x) => x.id === live.spearId)?.kind).toBe('Phalangite');
+
+    const prevGame = useGame.getState();
+    try {
+      // Without disband: unit is doomed with no saving order; upgradeSelected refuses and unitsNeedingOrders skips it.
+      useGame.setState({
+        client: live.core,
+        views: [live.core.view(0), live.view],
+        humans: [1],
+        seat: 1,
+        orders: [[], []],
+        errors: [[], []],
+        selection: { kind: 'unit', id: live.spearId },
+        error: null,
+      });
+      upgradeSelected();
+      expect(useGame.getState().orders[1]).toEqual([]);
+      expect(useGame.getState().error).toBe('Agra destroys this unit before anyone moves. No order can save it.');
+      expect(unitsNeedingOrders(live.view, []).map((u) => u.id)).not.toContain(live.spearId);
+
+      // With DisbandUnit(3) queued: live target unlocks Phalangite survival, upgradeSelected queues it,
+      // unitsNeedingOrders includes it, and both advisorDiscovery and advisorTips offer the upgrade.
+      const bal = pendingSpend(live.view, disbandPhal, []).available({ type: 'UpgradeUnit', unit: live.spearId });
+      const liveTarget = eligibleUpgradeTarget(live.me, live.view, bal.gold, bal.supply, bal.machines);
+      expect(liveTarget).toBe('Phalangite');
+      expect(upgradeSaves(live.view, live.me, liveTarget)).toBe(true);
+      expect(unitsNeedingOrders(live.view, disbandPhal).map((u) => u.id)).toContain(live.spearId);
+
+      const lesson = discoverySuggestion({
+        view: live.view,
+        orders: disbandPhal,
+        errors: [],
+        selection: { kind: 'unit', id: live.spearId },
+        touch: false,
+        canSuggestDeal: false,
+        humans: 1,
+      }, [], [], {});
+      expect(lesson?.id).toBe('modernize');
+      expect(lesson?.why).toContain('Phalangite');
+
+      const tipView = {
+        ...live.view,
+        turn: Math.max(live.view.turn, 5),
+        units: live.view.units.map((u) => ({ ...u, siege_offer: null })),
+      };
+      const tip = strategyTip(
+        tipView,
+        {},
+        false,
+        { kind: 'unit', id: live.spearId },
+        disbandPhal,
+        null,
+        {},
+        [],
+        [{ type: 'UpgradeUnit', unit: live.spearId }],
+      );
+      expect(tip?.id).toBe('tip:upgrade');
+      expect(tip?.why).toContain('Phalangite');
+      // Without disband, strategyTip suppresses the doomed unit's upgrade tip.
+      expect(
+        strategyTip(tipView, {}, false, { kind: 'unit', id: live.spearId }, [], null, {}, [], [{ type: 'UpgradeUnit', unit: live.spearId }])?.id,
+      ).not.toBe('tip:upgrade');
+
+      useGame.setState({ orders: [[], disbandPhal], errors: [[], []], error: null });
+      upgradeSelected();
+      expect(useGame.getState().orders[1]).toEqual(disbandAndUpgrade);
+      expect(useGame.getState().error).toBeNull();
+
+      // Removing the disband revokes survival cleanly (no stale upgradeCache hit).
+      useGame.setState({ orders: [[], []], errors: [[], []], error: null });
+      upgradeSelected();
+      expect(useGame.getState().orders[1]).toEqual([]);
+      expect(useGame.getState().error).toBe('Agra destroys this unit before anyone moves. No order can save it.');
+      expect(unitsNeedingOrders(live.view, []).map((u) => u.id)).not.toContain(live.spearId);
+
+      // 2. Control: 5 HP Spearman still dies even after upgrading to Phalangite, so disbanding Iron keeps the refusal.
+      const fatal = buildScenario(5);
+      const disbandFatal: Order[] = [{ type: 'DisbandUnit', unit: fatal.phal2Id }];
+      const fatalBal = pendingSpend(fatal.view, disbandFatal, []).available({ type: 'UpgradeUnit', unit: fatal.spearId });
+      expect(eligibleUpgradeTarget(fatal.me, fatal.view, fatalBal.gold, fatalBal.supply, fatalBal.machines)).toBe('Phalangite');
+      expect(upgradeSaves(fatal.view, fatal.me, 'Phalangite')).toBe(false);
+      expect(unitsNeedingOrders(fatal.view, disbandFatal).map((u) => u.id)).not.toContain(fatal.spearId);
+      useGame.setState({
+        client: fatal.core,
+        views: [fatal.core.view(0), fatal.view],
+        humans: [1],
+        seat: 1,
+        orders: [[], disbandFatal],
+        errors: [[], []],
+        selection: { kind: 'unit', id: fatal.spearId },
+        error: null,
+      });
+      upgradeSelected();
+      expect(useGame.getState().orders[1]).toEqual(disbandFatal);
+      expect(useGame.getState().error).toBe('Agra destroys this unit before anyone moves. No order can save it.');
+    } finally {
+      useGame.setState(prevGame, true);
+    }
   });
 });

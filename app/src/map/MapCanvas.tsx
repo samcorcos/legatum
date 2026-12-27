@@ -40,6 +40,7 @@ import { UNFURL_MS, newlyNamed, unfurlAt } from './ribbonUnfurl';
 import type { PingMark } from './pingDraw';
 import { arrowAt, battleCues, cuesAt, replayCues, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
 import { UNIT_ACTIONS, orderUnit } from '../orders';
+import { eligibleUpgradeTarget, pendingSpend } from '../ui/productionPurchases';
 import { occupationSelectionNotice } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
 import { mapPlayerColor } from './style';
@@ -628,10 +629,17 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const ids = new Set<number>();
     if (!view) return ids;
     const failed = new Set(orderErrors?.map((e) => e.index));
+    let spend: ReturnType<typeof pendingSpend> | null = null;
     for (const u of view.units) {
       if (u.owner !== view.me || !u.military) continue;
       if (!cityFireIsLethal(view, u)) continue;
-      if (upgradeSaves(view, u) && orders.some((o, i) => o.type === 'UpgradeUnit' && o.unit === u.id && !failed.has(i))) continue;
+      const upgradeIdx = orders.findIndex((o, i) => o.type === 'UpgradeUnit' && o.unit === u.id && !failed.has(i));
+      if (upgradeIdx >= 0) {
+        spend ??= pendingSpend(view, orders, orderErrors ?? []);
+        const bal = spend.available({ type: 'UpgradeUnit', unit: u.id }, upgradeIdx);
+        const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.supply, bal.machines);
+        if (upgradeSaves(view, u, liveTarget)) continue;
+      }
       ids.add(u.id);
     }
     return ids;
