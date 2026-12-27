@@ -21,7 +21,7 @@ import { useGame } from '../store';
 import { discoverySuggestion } from '../ui/advisorDiscovery';
 import { strategyTip } from '../ui/advisorTips';
 import { siegeBlocker } from '../ui/UnitImprovements';
-import { eligibleUpgradeTarget, pendingSpend } from '../ui/productionPurchases';
+import { eligibleUpgradeTarget, pendingSpend, pendingSupply } from '../ui/productionPurchases';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
 let makeCore: () => WasmClient;
@@ -492,6 +492,59 @@ describe.skipIf(!available)('move preview city fire', () => {
         units: sameTipView.units.map((u) => (u.id === phal2.id ? { ...u, siege_offer: null } : u)),
       };
       expect(strategyTip(onlyP1View, {}, false, { kind: 'unit', id: phal1.id }, disbandP1)?.title).toBe('Get Iron to equip Siege');
+
+      // 5. Free actions (RenameUnit and PromoteUnit) before DisbandUnit or UpgradeUnit do not consume
+      // the unit's turn action in TS or Rust, while competing real actions (SkipUnit) still do.
+      const { s: freeS, at: freeAt } = upgradeFixture();
+      freeS.players[1]!.techs.push('Mathematics');
+      const vet1 = spawnUnit(freeS, 1, 'Phalangite', freeAt, false);
+      vet1.xp = 100; // level 3 veteran: eligible for both RenameUnit and PromoteUnit
+      const vet2Pos = fromOffset(3, 10);
+      const vet2 = spawnUnit(freeS, 1, 'Phalangite', vet2Pos, false);
+      freeS.owner[idxOf(freeS, vet2Pos)] = 1;
+      const spear3Pos = fromOffset(4, 10);
+      const spear3 = spawnUnit(freeS, 1, 'Spearman', spear3Pos, false);
+      spear3.xp = 100;
+      freeS.owner[idxOf(freeS, spear3Pos)] = 1;
+      const freeCore = load(freeS);
+      const freeView = freeCore.view(1);
+      const freeIron = freeView.supply!.find((x) => x.resource === 'Iron')!;
+      expect(freeIron.spare).toBe(0);
+      const vet1View = freeView.units.find((x) => x.id === vet1.id)!;
+      const spear3View = freeView.units.find((x) => x.id === spear3.id)!;
+      const vet1Perk = vet1View.promotion_choices![0]!;
+      const spear3Perk = spear3View.promotion_choices![0]!;
+      const freeSiege2: Order = { type: 'UpgradeSiege', unit: vet2.id };
+      const freeTipView = { ...freeView, turn: Math.max(freeView.turn, 5) };
+
+      for (const freeOrder of [
+        { type: 'RenameUnit', unit: vet1.id, name: 'Iron Guard' } as Order,
+        { type: 'PromoteUnit', unit: vet1.id, perk: vet1Perk } as Order,
+      ]) {
+        const disbandAfterFree: Order[] = [freeOrder, { type: 'DisbandUnit', unit: vet1.id }];
+        expect(freeCore.validate(1, disbandAfterFree)).toEqual([]);
+        expect(freeCore.validate(1, [...disbandAfterFree, freeSiege2])).toEqual([]);
+        expect(pendingSupply(freeView, disbandAfterFree, []).effectiveSupply(freeIron).spare).toBe(1);
+        expect(pendingSpend(freeView, disbandAfterFree, []).available(freeSiege2).supply.get('Iron')).toBe(-1);
+        expect(strategyTip(freeTipView, {}, false, { kind: 'unit', id: vet2.id }, disbandAfterFree)?.title).toBe('Equip Siege to break Walls');
+
+        // Free action before UpgradeUnit also reserves Iron cleanly.
+        const upgradeAfterFree: Order[] = [
+          ...disbandAfterFree,
+          freeOrder.type === 'RenameUnit'
+            ? { type: 'RenameUnit', unit: spear3.id, name: 'Vanguard' }
+            : { type: 'PromoteUnit', unit: spear3.id, perk: spear3Perk },
+          { type: 'UpgradeUnit', unit: spear3.id },
+        ];
+        expect(freeCore.validate(1, upgradeAfterFree)).toEqual([]);
+        expect(pendingSupply(freeView, upgradeAfterFree, []).effectiveSupply(freeIron).spare).toBe(0);
+        expect(pendingSpend(freeView, upgradeAfterFree, []).available(freeSiege2).supply.get('Iron')).toBe(0);
+      }
+
+      // Control: a competing real unit action (SkipUnit) ahead of DisbandUnit still claims the unit's turn action.
+      const skipThenDisband: Order[] = [{ type: 'SkipUnit', unit: vet1.id }, { type: 'DisbandUnit', unit: vet1.id }];
+      expect(pendingSupply(freeView, skipThenDisband, []).effectiveSupply(freeIron).spare).toBe(0);
+      expect(pendingSpend(freeView, skipThenDisband, []).available(freeSiege2).supply.get('Iron') ?? 0).toBe(0);
     } finally {
       useGame.setState(prevGame, true);
     }

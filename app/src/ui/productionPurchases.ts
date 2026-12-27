@@ -17,13 +17,15 @@ import { thousands } from '../score';
 export const ONE_PURCHASE = 'One purchase per city per turn; cancel the current purchase first.';
 const SPAWN_BLOCKER = 'No room for the new unit: move a unit away from the city';
 
+const actionUnit = (order: Order) => UNIT_ACTIONS.has(order.type) ? orderUnit(order) : null;
+
 function validDisbands(view: PlayerView, orders: Order[], errors: OrderError[]): Set<number> {
   const disbanded = new Set<number>();
   if (!(view.players ?? []).find((p) => p.id === view.me)?.alive) return disbanded;
   const units = view.units ?? [];
   const acted = new Set<number>();
   orders.forEach((order, index) => {
-    const unit = orderUnit(order);
+    const unit = actionUnit(order);
     if (unit === null || !units.some((u) => u.id === unit && u.owner === view.me) || acted.has(unit)) return;
     // Core reserves the action even when that first order fails. An empty online error
     // cache is not validation: ownership and action conflicts must be checked here.
@@ -344,7 +346,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   const actedPhase0 = new Set<number>();
   for (let i = 0; i < orders.length; i++) {
     const order = orders[i]!;
-    const uid = orderUnit(order);
+    const uid = actionUnit(order);
     if (uid !== null) {
       const ownUnitOrAir = units.some((u) => u.id === uid && u.owner === view.me) || disbandedAirById.has(uid);
       if (ownUnitOrAir) {
@@ -847,11 +849,11 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       // Dispatching via `setUnitOrder` removes any existing unit action for `order.unit`, so
       // quote the actual replacement queue (excluding its own displaced disband/upgrade and
       // remapping error indices) rather than letting a unit spend supply freed by its own disband.
-      if (orders.some((o) => UNIT_ACTIONS.has(o.type) && orderUnit(o) === order.unit)) {
+      if (orders.some((o) => actionUnit(o) === order.unit)) {
         const replacedOrders: Order[] = [];
         const indexMap = new Map<number, number>();
         orders.forEach((o, i) => {
-          if (UNIT_ACTIONS.has(o.type) && orderUnit(o) === order.unit) return;
+          if (actionUnit(o) === order.unit) return;
           indexMap.set(i, replacedOrders.length);
           replacedOrders.push(o);
         });
