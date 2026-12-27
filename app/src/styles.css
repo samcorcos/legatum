@@ -1142,6 +1142,8 @@ dialog.settings-modal {
   .topbar[data-compact~='art'] .supply-stat .supply-art { width: 24px; height: 24px; }
   .topbar[data-compact~='erachip'] .supply-stat b { font-size: 0; }
   .topbar[data-compact~='erachip'] .supply-stat b::after { content: attr(data-spare); font-size: 16px; }
+  .topbar[data-compact~='erachip'] .supply-stat:is(.supply-steel, .supply-machines) b { font-size: 16px; }
+  .topbar[data-compact~='erachip'] .supply-stat:is(.supply-steel, .supply-machines) b::after { content: none; }
   /* Four revealed supplies and a treasury warning can share a laptop bar without clipping research. */
   .topbar[data-compact~='erachip'] .supply-stat { padding-inline: 4px; }
   .topbar[data-compact~='erachip'] :is(.gold-stat, .science-stat, .turn) { padding-inline: 6px; }
@@ -1175,6 +1177,9 @@ dialog.settings-modal {
   .topbar[data-compact~='cities'] .tb-nav-cities .tb-label { display: none; }
 }
 .supply-stat .icon { color: var(--supply-ink, #b4533f); }
+.supply-stat.supply-steel .icon:not(.supply-alert .icon) { color: #475569; }
+.supply-stat.supply-machines .icon:not(.supply-alert .icon) { color: #9a5b13; }
+.supply-stat.supply-steel { border-left: 1px solid var(--rule); padding-left: 10px; }
 .supply-stat .supply-name { font-size: 13px; }
 /* Painted art at 24 px: Iron and Coal read apart without their names. */
 .supply-stat .supply-art { display: block; flex: none; object-fit: contain; }
@@ -1233,6 +1238,8 @@ dialog.settings-modal {
   .topbar .supply-stat:not(.supply-short) .supply-name { display: none; }
   .topbar .supply-stat b { font-size: 0; }
   .topbar .supply-stat b::after { content: attr(data-spare); font-size: 16px; }
+  .topbar .supply-stat:is(.supply-steel, .supply-machines) b { font-size: 16px; }
+  .topbar .supply-stat:is(.supply-steel, .supply-machines) b::after { content: none; }
   .topbar .supply-stat { padding-inline: 7px; gap: 4px; }
 }
 /* Four totals (Gold, Science, population, research) share a tablet-width bar:

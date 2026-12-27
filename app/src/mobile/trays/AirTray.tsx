@@ -23,6 +23,7 @@ import type { AirPick, AircraftView, CityView, Hex, PlayerView } from '../../typ
 import { unitCardUrl, unitThumbUrl } from '../../unitArt';
 import { bombardText } from '../../ui/forecastWarnings';
 import { Icon } from '../../ui/index';
+import { UNSUPPLIED_STRENGTH_PERCENT } from '../../resources';
 import { forecastWhy } from '../../forecastWhy';
 import { AirWingPage } from '../pages/AirWingPage';
 import { useConnectionOver } from '../shared';
@@ -149,7 +150,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
         {/* × for the tray sits on the first row: no title bar of its own. */}
         <li className="m-air-x"><button type="button" className="m-x" aria-label="Close aircraft" onClick={close}><Icon name="ui-cross" size={16} /></button></li>
       </ul>
-      {plane.unsupplied && <p className="m-line warn" data-testid="air-unsupplied">No {plane.unsupplied}: half strength</p>}
+      {(plane.unsupplied || plane.unsupplied_steel) && <p className="m-line warn" data-testid="air-unsupplied">{plane.unsupplied && plane.unsupplied_steel ? `No ${plane.unsupplied} or Steel: −${UNSUPPLIED_STRENGTH_PERCENT}% strength` : plane.unsupplied ? `No ${plane.unsupplied}: −${UNSUPPLIED_STRENGTH_PERCENT}% strength` : `−${UNSUPPLIED_STRENGTH_PERCENT}%: no Steel supply — needs a working Factory`}</p>}
       <div className="m-orbs">{shownOrbs.map((o) => <OrbButton key={o.key} o={o} finished={view.finished} />)}</div>
     </section>
   </>;

@@ -1,7 +1,7 @@
 /** One-time lessons for useful optional controls, independent of the Hard AI's chosen orders. */
 import { cityAutomationFocus, isExploring } from '../automation';
 import { thousands } from '../score';
-import { improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
+import { canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
 import { empireTitle, headNameIfMet } from '../empires';
@@ -10,9 +10,10 @@ import { coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from 
 import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
+import { isUnannexedOutpost } from './forecastWarnings';
 import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
-import { distance, hexEq, tileIndex } from '../hex';
+import { distance, hexEq, neighbors, tileIndex } from '../hex';
 import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
 import { aimSteps } from './advisorAim';
@@ -20,7 +21,7 @@ import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -200,7 +201,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // After the opening, offer delegation when city management becomes repetitive. A large,
   // mature empire reaches this sooner; a late-era small empire can benefit too.
   if (!ctx.placingBuild && available('cityAutomation') && ((v.turn >= 80 && cities.length >= 3) || v.research.era >= 4)) {
-    const city = cities.find((c) => c.population >= 4 && c.detail && c.detail.resistance === 0 && c.occupation_lock == null
+    const city = cities.find((c) => c.population >= 4 && c.detail && c.detail.resistance === 0 && c.occupation_lock == null && !isUnannexedOutpost(c)
       && !cityAutomationFocus(c.id, v, ctx.orders) && !cityOrder(c.id) && safe(c.pos)
       && (!ctx.selection || ctx.selection.kind === 'city' && ctx.selection.id === c.id));
     if (city) return lesson('cityAutomation', `Let ${city.name} manage its economy`,
@@ -212,7 +213,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (!ctx.placingBuild && faction === 'Egypt' && available('egyptGrow') && v.turn >= 4 && !tombOnAfterOrders(v, ctx.orders)) {
     const egyptCity = cities.find((c) => {
       const d = c.detail;
-      if (!d || c.population > 2 || d.resistance > 0 || c.occupation_lock != null) return false;
+      if (!d || c.population > 2 || d.resistance > 0 || c.occupation_lock != null || isUnannexedOutpost(c)) return false;
       if (d.attacked_last_turn || d.heal_blocked || d.walls_blocked || !safe(c.pos)) return false;
       if (cityAutomationFocus(c.id, v, ctx.orders) || cityOrder(c.id)) return false;
       if (!d.producing || isGrow(d.producing)) return false;
@@ -231,7 +232,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       ctx.selection?.kind === 'city' && ctx.selection.id === egyptCity.id ? 1 : 0);
   }
   const city = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
-  if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
+  if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !isUnannexedOutpost(city) && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
     const d = city.detail;
     const improvement = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
     // On the phone a terrain improvement with several free tiles opens the tile aim: the lesson then walks the tile too.
@@ -373,6 +374,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const moveQueued = openingScout && ctx.orders.some((o) =>
       (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unit.id);
     return moveQueued && riversAvailable ? riversLesson(v, unit, ctx.touch) : null;
+  }
+  if (selected && !openingScout && available('alpinePasses') && !unit.occupation_lock && canCrossMountains(v)) {
+    const peak = neighbors(unit.pos).find((h) => v.tiles[tileIndex(h, v.width, v.height)]?.terrain === 'Mountains');
+    if (peak) return lesson('alpinePasses', 'Cross the Mountains',
+      'Swiss units cross Mountains like Hills. Enemy armies can attack from the next tile, but only Swiss units can enter and capture a Settler there.',
+      [{ instruction: ctx.touch ? 'Press and hold the Mountain to see the movement cost.' : 'Hover over the Mountain to see the movement cost.', target: { kind: 'tile', hex: peak } }], 0);
   }
   const unitSteps = (instruction: string, name: 'explore' | 'heal' | 'autoFire', key: string): AdvisorStep[] => [
     { instruction: `${click} your ${itemName({ kind: 'Unit', unit: unit.kind }, faction)}.`, target: { kind: 'tile', hex: unit.pos } },

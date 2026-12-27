@@ -104,9 +104,9 @@ export function missingForQueue(path: ProductionItem[], buildings: readonly stri
  * follow another building of the line.
  */
 export function upgradeChain(options: readonly ProductionOption[], unavailable: readonly UnavailableOption[], faction: Faction | undefined,
-  buildings: readonly string[], queue: readonly ProductionItem[], item: ProductionItem, wallsLeft: number): { parent: ProductionItem; missing: ProductionItem[] } | null {
+  buildings: readonly string[], queue: readonly ProductionItem[], item: ProductionItem, wallsLeft: number, industry = false): { parent: ProductionItem; missing: ProductionItem[] } | null {
   const rows = withUnavailable(options.filter((o) => o.item.kind === 'Building'), (o) => o.item,
-    unavailable.filter((u) => u.item.kind === 'Building' && !isPermanentlyUnavailable(u, faction)));
+    unavailable.filter((u) => u.item.kind === 'Building' && !isPermanentlyUnavailable(u, faction, industry)));
   const node = (building: string | null | undefined) => building ? rows.find((r) => { const it = r.row ? r.row.item : r.unavailable!.item; return it.kind === 'Building' && it.building === building; }) : undefined;
   const start = rows.find((r) => r.unavailable && sameItem(r.unavailable.item, item))?.unavailable;
   const parentNode = node(start?.prerequisite_building);
@@ -122,8 +122,8 @@ export function upgradeChain(options: readonly ProductionOption[], unavailable: 
 }
 
 /** Faction exclusions use structured eligibility; reason wording can change independently. */
-export function isPermanentlyUnavailable(u: UnavailableOption, faction: Faction | undefined): boolean {
-  return faction !== undefined && !availableToPlayer(faction, u.item);
+export function isPermanentlyUnavailable(u: UnavailableOption, faction: Faction | undefined, industry = false): boolean {
+  return faction !== undefined && !availableToPlayer(faction, u.item, industry);
 }
 
 /** Greyed-out items take their usual place in a section, without reordering the choosable ones. */

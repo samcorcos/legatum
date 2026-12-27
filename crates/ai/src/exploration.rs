@@ -612,6 +612,7 @@ mod tests {
     fn retreat_from_an_army_may_step_nearer_a_camp() {
         let camp = off(10, 5);
         let mut b = ViewBuilder::new(20, 12)
+            .faction(legatum_core::Faction::Rome)
             .unexplored_from_col(17)
             .unit(1, ME, UnitKind::Scout, off(6, 5))
             .unit(2, ENEMY, UnitKind::Spearman, off(4, 5));
@@ -662,12 +663,10 @@ mod tests {
             .unit(1, ME, UnitKind::Scout, off(5, 5))
             .build();
         assert_eq!(plan(&v), (vec![], Some(ExploreStopReason::Complete)));
-        let mut b = ViewBuilder::new(16, 10).unexplored_from_col(13).unit(
-            1,
-            ME,
-            UnitKind::Scout,
-            off(5, 5),
-        );
+        let mut b = ViewBuilder::new(16, 10)
+            .faction(legatum_core::Faction::Rome)
+            .unexplored_from_col(13)
+            .unit(1, ME, UnitKind::Scout, off(5, 5));
         for row in 0..10 {
             b = b.terrain(off(8, row), Terrain::Mountains);
         }
@@ -682,6 +681,7 @@ mod tests {
     #[test]
     fn explore_waits_when_a_unit_blocks_the_only_way_on() {
         let mut b = ViewBuilder::new(16, 10)
+            .faction(legatum_core::Faction::Rome)
             .unexplored_from_col(13)
             .unit(1, ME, UnitKind::Scout, off(5, 5))
             .unit(2, ME, UnitKind::Spearman, off(8, 5));
@@ -727,12 +727,10 @@ mod tests {
 
     #[test]
     fn explore_step_accounts_for_unbridged_river_crossing_cost() {
-        let mut b = ViewBuilder::new(16, 10).unexplored_from_col(10).unit(
-            1,
-            ME,
-            UnitKind::Spearman,
-            off(5, 5),
-        );
+        let mut b = ViewBuilder::new(16, 10)
+            .faction(legatum_core::Faction::Rome)
+            .unexplored_from_col(10)
+            .unit(1, ME, UnitKind::Spearman, off(5, 5));
         // Wall off rows above and below so the Spearman (2 moves) must cross the river at col 5->6.
         for col in 0..16 {
             b = b

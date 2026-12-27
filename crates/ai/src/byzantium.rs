@@ -281,7 +281,7 @@ impl Planner<'_> {
                     && !e.owner.is_barbarian()
                     && v.at_war(v.me, e.owner)
                     && e.pos.distance(cap.pos) <= 6
-                    && self.ctx.reachable(e.pos, cap.pos)
+                    && self.ctx.enemy_reachable(e, cap.pos)
             });
         }
         false

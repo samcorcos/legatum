@@ -548,7 +548,7 @@ fn a_safe_destination_cannot_hide_an_exposed_arrival_on_expensive_terrain() {
     let start = Hex::new(6, 8);
     let end = Hex::new(11, 8);
     let mut b = ViewBuilder::new(24, 16)
-        .patch(start, 20, Terrain::Mountains)
+        .patch(start, 20, Terrain::Ocean)
         .unit(1, ME, UnitKind::Spearman, start);
     for q in 6..=11 {
         b = b.terrain(Hex::new(q, 8), Terrain::Plains);

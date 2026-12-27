@@ -1538,7 +1538,7 @@ impl Plan<'_> {
                 let d = h.distance(e.pos);
                 if e.ranged > 0 && d <= e.range {
                     e.ranged
-                } else if d <= e.max_moves && self.ctx.reachable(e.pos, h) {
+                } else if d <= e.max_moves && self.ctx.enemy_reachable(e, h) {
                     e.strength
                 } else {
                     0

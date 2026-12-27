@@ -127,9 +127,10 @@ describe('crossingFaults, hop and pathTurns (mirror core path::crossing_faults, 
 });
 
 function fixture(): MState {
-  const setup = makeStandardSetup('7', 'Switzerland', 'Switzerland', 'A', 'B');
+  // Corridor cases use Mountains as walls. Swiss units can now cross them.
+  const setup = makeStandardSetup('7', 'Germany', 'Switzerland', 'A', 'B');
   setup.width = 20; setup.height = 12;
-  setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, faction: 'Switzerland', team: i, is_human: true }));
+  setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, faction: i === 0 ? 'Germany' : 'Switzerland', team: i, is_human: true }));
   const s = createState(setup);
   for (const relation of s.diplomacy!.relations) relation.state = 'War';
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;

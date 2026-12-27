@@ -974,6 +974,11 @@ fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
                     resistance: 0,
                     razing: false,
                     campaign_reinforcement: None,
+                    province_seat: false,
+                    province_programme: None,
+                    province_pattern: Vec::new(),
+                    province_manual_override: false,
+                    disposition: legatum_core::provinces::CityDisposition::Annexed,
                 },
             );
             for h in at.within(1) {
@@ -1548,6 +1553,11 @@ fn raze_aircraft_preserves_fog_under_egypt_royal_tomb_r14() {
                         resistance: 0,
                         razing: false,
                         campaign_reinforcement: None,
+                        province_seat: false,
+                        province_programme: None,
+                        province_pattern: Vec::new(),
+                        province_manual_override: false,
+                        disposition: legatum_core::provinces::CityDisposition::Annexed,
                     },
                 );
                 for h in at.within(1) {

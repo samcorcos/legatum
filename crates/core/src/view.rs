@@ -178,6 +178,9 @@ pub struct SharedTileViews(
     /// Compact L1 tile-owner table (`packed_owners`: `PACKED_NO_OWNER` or `owner.0 as u16`).
     #[serde(skip)]
     Arc<std::sync::OnceLock<Vec<u16>>>,
+    /// Lazy Swiss cost table, shared even when several Swiss players are visible.
+    #[serde(skip)]
+    Arc<std::sync::OnceLock<Vec<u16>>>,
 );
 
 impl PartialEq for SharedTileViews {
@@ -240,6 +243,7 @@ impl SharedTileViews {
             Arc::new(std::sync::OnceLock::new()),
             Arc::new(lock),
             Arc::new(std::sync::OnceLock::new()),
+            Default::default(),
         )
     }
 
@@ -252,6 +256,7 @@ impl SharedTileViews {
         self.1 = Default::default();
         self.2 = Default::default();
         self.3 = Default::default();
+        self.4 = Default::default();
         Arc::make_mut(&mut self.0)
     }
 }
@@ -292,6 +297,7 @@ impl From<Vec<TileView>> for SharedTileViews {
     fn from(tiles: Vec<TileView>) -> Self {
         Self(
             Arc::new(tiles),
+            Default::default(),
             Default::default(),
             Default::default(),
             Default::default(),
@@ -991,6 +997,28 @@ pub struct CityDetail {
     /// growth notice can name what the new population unlocked.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub population_unlocks: Vec<PopulationUnlock>,
+    /// Provinces (#3333): conquest disposition of this city (omitted when Annexed).
+    #[serde(
+        default,
+        skip_serializing_if = "crate::provinces::CityDisposition::is_annexed"
+    )]
+    pub disposition: crate::provinces::CityDisposition,
+    /// Provinces (#3333): true when this city is an active provincial Seat.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub province_seat: bool,
+    /// Provinces (#3333): the governing provincial Seat for this member city, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub province_of: Option<CityId>,
+    /// Provinces (#3333): opt-in manual production override for a province member city.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub province_manual_override: bool,
+    /// Provinces (#3333): remaining paid Production to match the nearest Seat's Pattern.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub annex_remaining_production: Option<i32>,
+    /// Provinces (#3333): standing programmes under which core's scheduler will pick a legal paid
+    /// build on this idle member city (`provinces::scheduled_programmes_for_city`). Omitted when empty.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub province_scheduled_programmes: Vec<crate::provinces::ProvinceProgramme>,
 }
 
 /// A tile a city can buy, with its ring and price.
@@ -1774,6 +1802,10 @@ pub struct PlayerView {
     /// Only this player's open campaigns (`campaigns`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub campaigns: Vec<crate::campaigns::CampaignView>,
+    /// Provinces (#3333): this empire's provincial Seats, member cities, paid Patterns, and
+    /// catch-up Production forecasts. Empty when `provinces` is off or no Seats exist.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub provinces: Vec<crate::provinces::ProvinceView>,
     /// Explored, otherwise-foundable tiles inside the real founding gap of any city. Only the blocked tile is exposed;
     /// a city on unexplored land contributes no identity, owner or center position to the view.
     #[serde(default, skip_serializing_if = "shared_set_is_empty")]
@@ -2068,6 +2100,7 @@ impl PlayerView {
             cities: Shared::from(cities),
             failed_city_sites: BTreeSet::new(),
             campaigns: Vec::new(),
+            provinces: Vec::new(),
             city_gap_blocked: Shared::default(),
             observed_threats: Vec::new(),
             barbarian_camps: Vec::new(),
@@ -2119,10 +2152,75 @@ impl PlayerView {
         owner == self.me && self.research.known.contains(&crate::data::EMBARK_TECH)
     }
 
+    pub fn packed_tiles_for(&self, owner: PlayerId) -> (&[u16], bool) {
+        let (ordinary, roads) = self.tiles.packed_tiles();
+        if !self.can_cross_mountains(owner) {
+            return (ordinary, roads);
+        }
+        let packed = self.tiles.4.get_or_init(|| {
+            let mut costs = ordinary.to_vec();
+            for (p, t) in costs.iter_mut().zip(self.tiles.iter()) {
+                if t.terrain == Some(Terrain::Mountains) {
+                    *p |= (crate::data::mountain_cost(t.road != 0) as u16) << PACKED_COST_SHIFT;
+                }
+            }
+            costs
+        });
+        (packed, roads)
+    }
+
+    /// Movement costs for a route ending at `to`. A hostile peak may be the
+    /// final combat step, never a shortcut on a route to somewhere else.
+    pub fn packed_route_tiles(
+        &self,
+        owner: PlayerId,
+        kind: UnitKind,
+        to: Hex,
+    ) -> (std::borrow::Cow<'_, [u16]>, bool) {
+        let (packed, roads) = self.packed_tiles_for(owner);
+        let mut route = std::borrow::Cow::Borrowed(packed);
+        if self.can_attack_peak(owner, kind, to) {
+            let i = self.index(to).expect("visible peak");
+            route.to_mut()[i] |=
+                (crate::data::mountain_cost(self.tiles[i].road != 0) as u16) << PACKED_COST_SHIFT;
+        }
+        (route, roads)
+    }
+
+    pub fn can_attack_peak(&self, owner: PlayerId, kind: UnitKind, to: Hex) -> bool {
+        self.tile(to)
+            .is_some_and(|t| t.terrain == Some(Terrain::Mountains) && t.visible)
+            && !self.can_cross_mountains(owner)
+            && crate::rules::is_military(kind)
+            && self.units.iter().any(|u| {
+                u.pos == to && crate::rules::is_military(u.kind) && self.at_war(owner, u.owner)
+            })
+    }
+
+    pub fn can_cross_mountains(&self, owner: PlayerId) -> bool {
+        !owner.is_barbarian()
+            && crate::data::alpine_passes(
+                self.rule_experiments.faction_rules_off,
+                self.faction_of(owner),
+            )
+    }
+
+    /// Price only the final combat edge. Callers must verify a hostile military target.
+    pub fn mountain_attack_cost(&self, u: &UnitView, from: Hex, to: Hex) -> Option<i32> {
+        let t = self.tile(to)?;
+        if t.terrain != Some(Terrain::Mountains) || self.can_cross_mountains(u.owner) {
+            return None;
+        }
+        self.priced_step(u, from, to, crate::data::mountain_cost(t.road != 0))
+    }
+
     /// Movement cost for `owner` entering explored tile `index` (Coast costs 1 when embarked).
     #[inline]
     pub fn tile_move_cost_at_for(&self, owner: PlayerId, index: usize) -> Option<i32> {
         let t = &self.tiles[index];
+        if t.terrain == Some(Terrain::Mountains) && self.can_cross_mountains(owner) {
+            return Some(crate::data::mountain_cost(t.road != 0));
+        }
         if t.terrain == Some(Terrain::Coast) && self.can_embark_coast(owner) {
             return Some(1);
         }
@@ -2162,6 +2260,8 @@ impl PlayerView {
             |i| {
                 (can_embark && map.tiles[i].terrain == Terrain::Coast)
                     || map.move_cost_at(i).is_some()
+                    || (map.tiles[i].terrain == Terrain::Mountains
+                        && self.can_cross_mountains(owner))
             },
             |i| open(map.hex_at(i)),
             |i| city_bits.get(i),
@@ -2213,7 +2313,8 @@ impl PlayerView {
             return Some(Vec::new());
         }
         let to_idx = self.index(to)?;
-        let (packed, has_roads) = self.tiles.packed_tiles();
+        let (route, has_roads) = self.packed_route_tiles(entry.player, entry.kind, to);
+        let packed = route.as_ref();
         let owners = self.tiles.packed_owners();
         let can_embark = self.can_embark_coast(entry.player);
         let p_to = packed[to_idx];
@@ -2283,9 +2384,11 @@ impl PlayerView {
                 &edge_cost,
             )
         } else {
-            let exits = self.exit_distances_packed(entry.player, packed, |i| {
-                entry.can_enter_packed(self, owners[i])
-            });
+            let exits = self.exit_distances_packed(
+                entry.player,
+                self.packed_tiles_for(entry.player).0,
+                |i| entry.can_enter_packed(self, owners[i]),
+            );
             struct EgressMovementCost<'a> {
                 view: &'a PlayerView,
                 entry: &'a EntryTable,
@@ -2359,7 +2462,7 @@ impl PlayerView {
         if regions.get(to_idx).copied() != Some(region_id) {
             return None;
         }
-        let (packed, has_roads) = self.tiles.packed_tiles();
+        let (packed, has_roads) = self.packed_tiles_for(self.me);
         struct RegionEdgeCost<'a> {
             regions: &'a [u32],
             region_id: u32,
@@ -2426,7 +2529,7 @@ impl PlayerView {
         if entry.can_enter_packed(self, owners[ai]) {
             return false;
         }
-        let (packed, _) = self.tiles.packed_tiles();
+        let (packed, _) = self.packed_tiles_for(owner);
         let exits = self.exit_distances_packed(entry.player, packed, |i| {
             entry.can_enter_packed(self, owners[i])
         });
@@ -2473,12 +2576,11 @@ impl PlayerView {
     /// have roads), or `None` when impassable or unexplored. Shore transitions (Coast embarkation
     /// and disembarkation) cost 1 move.
     pub fn unit_step_cost_from(&self, u: &UnitView, from: Hex, to: Hex) -> Option<i32> {
+        self.priced_step(u, from, to, self.tile_move_cost_for(u.owner, to)?)
+    }
+
+    fn priced_step(&self, u: &UnitView, from: Hex, to: Hex, base: i32) -> Option<i32> {
         let t_to = self.tile(to)?;
-        let base = if t_to.terrain == Some(Terrain::Coast) && self.can_embark_coast(u.owner) {
-            1
-        } else {
-            t_to.move_cost()?
-        };
         let t_from = self.tile(from);
         if t_to.terrain == Some(Terrain::Coast)
             || t_from.is_some_and(|t| t.terrain == Some(Terrain::Coast))
@@ -2509,7 +2611,7 @@ impl PlayerView {
         } else if crate::data::ignores_rough_terrain_rules(off, faction, u.kind)
             && t_to
                 .terrain
-                .is_some_and(|t| matches!(t, Terrain::Hills | Terrain::Forest))
+                .is_some_and(|t| matches!(t, Terrain::Hills | Terrain::Forest | Terrain::Mountains))
         {
             Some(1 + river)
         } else {
@@ -3179,6 +3281,16 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         walls_repair_blocked: false,
         attacked_last_turn: false,
         population_unlocks: Vec::new(),
+        disposition: if crate::provinces::enabled(state) {
+            c.disposition
+        } else {
+            crate::provinces::CityDisposition::Annexed
+        },
+        province_seat: crate::provinces::enabled(state) && c.province_seat,
+        province_of: crate::provinces::governing_seat(state, c),
+        province_manual_override: crate::provinces::enabled(state) && c.province_manual_override,
+        annex_remaining_production: None,
+        province_scheduled_programmes: Vec::new(),
     }
 }
 
@@ -3723,6 +3835,7 @@ fn build_player_view(
             cities: cities.into(),
             failed_city_sites: Default::default(),
             campaigns: Vec::new(),
+            provinces: Vec::new(),
             city_gap_blocked,
             observed_threats: Vec::new(),
             barbarian_camps: Vec::new(),
@@ -3967,6 +4080,7 @@ fn build_player_view(
         cities: cities.into(),
         failed_city_sites: player.failed_city_sites.clone(),
         campaigns: crate::campaigns::views(state, me),
+        provinces: crate::provinces::views(state, me),
         city_gap_blocked,
         observed_threats: visibility::threat_observations(state, me, visible),
         barbarian_camps: state
@@ -4291,14 +4405,8 @@ fn unit_view(
             if upgrade_supply_blocker.is_some() || state.player(u.owner).gold < price.total {
                 return None;
             }
-            let in_upgrade_spot = if data::no_gold_rules(
-                state.setup.rule_experiments.faction_rules_off,
-                state.player(u.owner).faction,
-            ) {
-                state.cities_of(u.owner).any(|c| c.pos == u.pos)
-            } else {
-                state.map.get(u.pos).and_then(|t| t.owner) == Some(u.owner)
-            };
+            let in_upgrade_spot =
+                crate::rules::units::upgrade_location_blocker(state, u.owner, u.pos).is_none();
             in_upgrade_spot.then_some(price.total)
         })
     } else {
@@ -4574,7 +4682,10 @@ fn city_detail(
     let surplus = yields.total.food - FOOD_PER_POP * c.population;
     let production = yields.total.production;
     let idle_production_cap = crate::rules::cities::bank_cap(state, c);
-    let idle_production_waste = if c.producing.is_none() && c.resistance == 0 {
+    let idle_production_waste = if c.producing.is_none()
+        && c.resistance == 0
+        && !crate::provinces::is_unannexed_outpost(state, c)
+    {
         ((production - corridor_out).max(0) - (idle_production_cap - c.production_stored).max(0))
             .max(0)
     } else {
@@ -4859,6 +4970,7 @@ fn city_detail(
         growth_breakdown,
         turns_to_grow: if c.resistance > 0
             || c.razing
+            || crate::provinces::is_unannexed_outpost(state, c)
             || state.player(c.owner).food_tribute.is_some()
             || c.producing
                 .is_some_and(|item| crate::rules::cities::egypt_building(state, c, item))
@@ -4941,7 +5053,11 @@ fn city_detail(
         },
         buyable_tiles: buyable,
         resistance: c.resistance,
-        turns_to_starve: (!c.razing && c.resistance == 0 && surplus < 0 && c.population > 1)
+        turns_to_starve: (!c.razing
+            && c.resistance == 0
+            && !crate::provinces::is_unannexed_outpost(state, c)
+            && surplus < 0
+            && c.population > 1)
             .then(|| c.food_stored / -surplus + 1),
         turns_to_heal: (c.hp < data::CITY_HP)
             .then(|| (data::CITY_HP - c.hp + data::CITY_HEAL - 1) / data::CITY_HEAL),
@@ -4969,6 +5085,16 @@ fn city_detail(
             && c.walls_damage > 0
             && crate::rules::cities::heal_blocked_by_adjacent_enemy(state, c),
         population_unlocks,
+        disposition: if crate::provinces::enabled(state) {
+            c.disposition
+        } else {
+            crate::provinces::CityDisposition::Annexed
+        },
+        province_seat: crate::provinces::enabled(state) && c.province_seat,
+        province_of: crate::provinces::governing_seat(state, c),
+        province_manual_override: crate::provinces::enabled(state) && c.province_manual_override,
+        annex_remaining_production: crate::provinces::annex_remaining_production(state, c),
+        province_scheduled_programmes: crate::provinces::scheduled_programmes_for_city(state, c),
         yields,
     }
 }

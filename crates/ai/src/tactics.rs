@@ -666,7 +666,30 @@ impl Planner<'_> {
             return true;
         }
         let view = self.view();
-        let (packed, has_roads) = view.tiles.packed_tiles();
+        let (packed, has_roads) = view.packed_tiles_for(e.owner);
+        // An ordinary army can attack a hypothetical defender on the last peak.
+        // Earlier peaks stay closed, even on a Swiss road.
+        if view
+            .tile(to)
+            .is_some_and(|t| t.terrain == Some(Terrain::Mountains))
+            && !view.can_cross_mountains(e.owner)
+        {
+            if !composition::charges(e.kind) {
+                return false;
+            }
+            if dist == 1 {
+                return true;
+            }
+            let map = self.movement_map();
+            return find_path_by_index_within(map, e.pos, to, e.max_moves, |ai, bi| {
+                if map.hex_at(bi) == to {
+                    view.mountain_attack_cost(e, map.hex_at(ai), to)
+                } else {
+                    tile_step_cost(packed[bi])
+                }
+            })
+            .is_some();
+        }
         #[inline(always)]
         fn tile_step_cost(p: u16) -> Option<i32> {
             let c = (p >> legatum_core::view::PACKED_COST_SHIFT) as i32;
@@ -864,13 +887,15 @@ impl Planner<'_> {
                 continue;
             };
             let e_power = threat_power(v, e);
-            let e_region = self.ctx.move_region[ei];
+            let regions = self.ctx.regions_for(e.owner);
+            let e_region = regions[ei];
             legatum_core::settlement::for_each_within(w, h_dim, ei, max_reach, |i| {
                 let pos = self.ctx.hex_at(i);
                 let distance = e.pos.distance(pos);
                 let melee_reach = if e.max_moves + 1 > distance
-                    && e_region != 0
-                    && self.ctx.move_region[i] == e_region
+                    && ((e_region != 0 && regions[i] == e_region)
+                        || (v.tiles[i].terrain == Some(Terrain::Mountains)
+                            && self.threat_reaches_this_turn(e, pos)))
                 {
                     e.max_moves
                 } else {
@@ -904,7 +929,14 @@ impl Planner<'_> {
                 // A reach that cannot cover the distance adds nothing, so skip its (costly)
                 // check: `remaining` below is the same either way.
                 let distance = e.pos.distance(pos);
-                let melee_reach = if e.max_moves + 1 > distance && self.ctx.reachable(e.pos, pos) {
+                let melee_reach = if e.max_moves + 1 > distance
+                    && (self.ctx.enemy_reachable(e, pos)
+                        || (self
+                            .view()
+                            .tile(pos)
+                            .is_some_and(|t| t.terrain == Some(Terrain::Mountains))
+                            && self.threat_reaches_this_turn(e, pos)))
+                {
                     e.max_moves
                 } else {
                     0
@@ -1016,21 +1048,29 @@ impl Planner<'_> {
             return Some(Vec::new());
         }
         let view = self.view();
+        let goal_idx = view.index(to)?;
+        let attack = view.can_attack_peak(u.owner, u.kind, to)
+            && data::attacks_in_melee(u.kind)
+            && view.passage_allowed(u.owner, u.kind, view.tiles[goal_idx].owner);
+        let edge = |ai, bi| {
+            if attack && bi == goal_idx {
+                view.mountain_attack_cost(u, self.ctx.hex_at(ai), to)
+            } else {
+                self.ctx.move_cost_at(bi)
+            }
+        };
         if dist == 1 {
-            view.index(u.pos)?;
-            let goal_idx = view.index(to)?;
-            let cost = self.ctx.move_cost_at(goal_idx)?;
+            let cost = edge(view.index(u.pos)?, goal_idx)?;
             if (u.military && self.mil_dest.contains(&to)) || self.friendly_blocks(u, to) {
                 return None;
             }
             return can_step(u.max_moves, u.max_moves, cost).then(|| vec![to]);
         }
-        let goal_idx = view.index(to)?;
         let map = self.movement_map();
         // Only the shape is needed: the cost closure supplies fogged terrain/occupancy.
         // find_path_by_index_within reads only the map's geometry.
-        let path = find_path_by_index_within(map, u.pos, to, u.max_moves, |_, bi| {
-            self.ctx.move_cost_at(bi).filter(|_| {
+        let path = find_path_by_index_within(map, u.pos, to, u.max_moves, |ai, bi| {
+            edge(ai, bi).filter(|_| {
                 (bi == goal_idx || !self.ctx.hostile_at[bi])
                     && if u.military {
                         !self.ctx.friendly_military_at[bi] && !self.mil_dest.contains_index(bi)
@@ -1041,8 +1081,10 @@ impl Planner<'_> {
         })?;
         // Resolution replenishes moves before orders; moves_left describes last turn.
         let mut moves = u.max_moves;
+        let mut from = u.pos;
         for &h in &path {
-            let cost = self.ctx.move_cost(h).expect("known path");
+            let cost = edge(view.index(from)?, view.index(h)?)?;
+            from = h;
             if !can_step(moves, u.max_moves, cost) {
                 return None;
             }
@@ -1326,7 +1368,14 @@ impl Planner<'_> {
             .iter()
             .find(|c| c.pos == e.pos && c.hp > 0);
         let removed = if shield.is_some() { None } else { Some(e.id) };
-        let reply_here = self.incoming_at(u, e.pos, hp_after, removed);
+        let landing = if self.view().can_attack_peak(u.owner, u.kind, e.pos) {
+            self.known_path_this_turn(u, e.pos)
+                .and_then(|path| path.iter().rev().nth(1).copied())
+                .unwrap_or(u.pos)
+        } else {
+            e.pos
+        };
+        let reply_here = self.incoming_at(u, landing, hp_after, removed);
         let reply_pursuit = e
             .pos
             .neighbors()
@@ -1383,6 +1432,54 @@ mod bombardment_tests {
         fixture::{ENEMY, ME, ViewBuilder},
     };
     use legatum_core::{Faction, UnitId, UnitKind};
+
+    #[test]
+    fn alpine_attack_survives_order_reconciliation_without_opening_a_route() {
+        use crate::fixture::off;
+        let target = off(5, 4);
+        let mut b = ViewBuilder::new(12, 10)
+            .faction(Faction::Rome)
+            .unit(1, ME, UnitKind::Spearman, off(4, 4))
+            .unit_hp(2, ENEMY, UnitKind::Archer, target, 1);
+        for row in 0..10 {
+            b = b.terrain(off(5, row), Terrain::Mountains);
+        }
+        let v = b.build();
+        let mut p = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
+        let u = p.ctx.own_units[0];
+        assert!(!p.ctx.reachable(u.pos, off(6, 4)));
+        assert!(!p.reaches_this_turn(u, off(5, 5)));
+        p.counterattack(&[u]);
+        p.dedupe_first_steps();
+        assert_eq!(
+            p.orders,
+            vec![Order::MoveUnit {
+                unit: u.id,
+                to: target
+            }]
+        );
+    }
+
+    #[test]
+    fn alpine_archer_is_exposed_but_a_settler_can_shelter() {
+        use crate::fixture::off;
+        let peak = off(5, 4);
+        let mut view = ViewBuilder::new(12, 10)
+            .terrain(peak, Terrain::Mountains)
+            .unit(1, ME, UnitKind::Archer, peak)
+            .unit(2, ENEMY, UnitKind::Spearman, off(4, 4))
+            .build();
+        view.players[ENEMY.0 as usize].faction = Faction::Rome;
+        let p = Planner::new(
+            &view,
+            Knobs::for_faction(Faction::Switzerland),
+            Faction::Switzerland,
+            7,
+        );
+        assert!(p.threat_reaches_this_turn(p.ctx.enemy_units[0], peak));
+        assert!(p.exposure_at(peak) > 0);
+        assert!(!p.settler_capturable_this_turn(peak));
+    }
 
     #[test]
     fn spear_can_plan_a_ranged_charge_on_a_stationary_horse() {

@@ -20,7 +20,8 @@ import { Amounts } from '../../ui/Amounts';
 import { BreakdownTable, Icon, Tip, YieldIcon } from '../../ui/index';
 import { signed } from '../../ui/bits';
 import { pendingSpend } from '../../ui/productionPurchases';
-import { chipSupplies, supplyChip, SupplyIcon } from '../../ui/SupplyChips';
+import { chipSupplies, industryChips, supplyChip, SupplyIcon } from '../../ui/SupplyChips';
+import { showIndustryChips } from '../../industry';
 import { techCardUnlocks } from '../../ui/techCardUnlocks';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { compactNumber, tinyNumber } from '../kit/format';
@@ -166,19 +167,36 @@ function Research({ view }: { view: PlayerView }) {
   );
 }
 
-function SupplyRail({ view, chips, extras }: { view: PlayerView; chips: ReturnType<typeof chipSupplies>; extras?: ReactNode }) {
+function SupplyRail({ view, chips, ind, extras }: { view: PlayerView; chips: ReturnType<typeof chipSupplies>; ind: ReturnType<typeof industryChips> | null; extras?: ReactNode }) {
+  const hasCoins = chips.length > 0 || Boolean(ind);
   return (
     <div className="m-rail">
       {extras && <div className="m-extras">{extras}</div>}
-      {chips.map((s) => {
-        const { name, short, missing, tip, summary } = supplyChip(view, s);
-        return <Tip key={s.resource} rich content={tip} summary={summary} className={`m-fl m-coin${short || missing ? ' short' : ''}`}>
-          <span style={{ display: 'contents' }} role="img" aria-label={`${name}: ${Math.max(0, s.spare)} spare of ${s.supplied.total}`}>
-            <SupplyIcon resource={s.resource} size={24} />
-            <i className="m-badge" data-testid={`supply-${s.resource}`} data-spare={Math.max(0, s.spare)}>{Math.max(0, s.spare)}</i>
-          </span>
-        </Tip>;
-      })}
+      {hasCoins && <div className={`m-coins${ind ? ' has-ind' : ''}`}>
+        {chips.map((s) => {
+          const { name, short, missing, tip, summary } = supplyChip(view, s);
+          return <Tip key={s.resource} rich content={tip} summary={summary} className={`m-fl m-coin${short || missing ? ' short' : ''}`}>
+            <span style={{ display: 'contents' }} role="img" aria-label={`${name}: ${Math.max(0, s.spare)} spare of ${s.supplied.total}`}>
+              <SupplyIcon resource={s.resource} size={24} />
+              <i className="m-badge" data-testid={`supply-${s.resource}`} data-spare={Math.max(0, s.spare)}>{Math.max(0, s.spare)}</i>
+            </span>
+          </Tip>;
+        })}
+        {ind && <>
+          <Tip key="Steel" rich content={ind.steel.tip} summary={ind.steel.summary} className={`m-fl m-coin${ind.steel.short ? ' short' : ''}`}>
+            <span style={{ display: 'contents' }} role="img" aria-label={`Steel: ${ind.steel.used} used of ${ind.steel.supply} supplied`}>
+              <Icon name="building-factory" size={20} label="Steel" />
+              <i className="m-badge" data-testid="supply-Steel" data-spare={ind.steel.spare}>{ind.steel.used}/{ind.steel.supply}</i>
+            </span>
+          </Tip>
+          <Tip key="Machines" rich content={ind.machines.tip} summary={ind.machines.summary} className={`m-fl m-coin${ind.machines.short ? ' short' : ''}`}>
+            <span style={{ display: 'contents' }} role="img" aria-label={`Machines: ${ind.machines.used} used of ${ind.machines.supply} supplied`}>
+              <Icon name="yield-production" size={20} label="Machines" />
+              <i className="m-badge" data-testid="supply-Machines" data-spare={ind.machines.spare}>{ind.machines.used}/{ind.machines.supply}</i>
+            </span>
+          </Tip>
+        </>}
+      </div>}
     </div>
   );
 }
@@ -204,6 +222,7 @@ export function Hud({ menu, extras }: { menu: ReactNode; extras?: ReactNode }) {
   if (!view) return null;
   // God view is nobody's: no one empire's Gold, Research or supplies (as on the desktop bar). Research is in the menu.
   const chips = godView ? [] : chipSupplies(view);
+  const ind = !godView && showIndustryChips(view) ? industryChips(view) : null;
   return <>
     <header className="m-top" data-overlay-slot="top-bar">
       {!godView && <Treasury view={view} />}
@@ -213,7 +232,7 @@ export function Hud({ menu, extras }: { menu: ReactNode; extras?: ReactNode }) {
       {!godView && <Research view={view} />}
       <span className="m-menu-slot">{menu}</span>
     </header>
-    <SupplyRail view={view} chips={chips} extras={extras} />
-    <span style={chips.length ? undefined : { ['--m-alarm-left' as string]: '8px' }}><Alarm /></span>
+    <SupplyRail view={view} chips={chips} ind={ind} extras={extras} />
+    <span style={(chips.length || ind) ? undefined : { ['--m-alarm-left' as string]: '8px' }}><Alarm /></span>
   </>;
 }

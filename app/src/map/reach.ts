@@ -5,7 +5,7 @@ import type { PlayerView, UnitView } from '../types';
 import { atWar, borderSteps, canEnter, neutralBlocker, relationWith } from '../diplomacy';
 import { hexAt, tileIndex } from '../hex';
 import { unitTileMoveCost } from '../data';
-import { hasUnbridgedRiver, ignoresRoughTerrain, standingBonus } from '../path';
+import { peakAttackCost, hasUnbridgedRiver, ignoresRoughTerrain, standingBonus } from '../path';
 import { neighborIndex } from './grid';
 
 /** Tile indices the unit can enter this turn (its own tile excluded). */
@@ -31,7 +31,11 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
       const t = view.tiles[nb];
       if (!t.explored || neutralBlocker(view, hexAt(nb, W))) continue;
       const baseCost = unitTileMoveCost(view, t.terrain, t.road, u.owner);
-      if (baseCost === null) continue;
+      if (baseCost === null) {
+        const attack = peakAttackCost(view, u, hexAt(nb, W), hexAt(i, W));
+        if (attack !== null && (mv === u.max_moves || mv >= attack)) out.add(nb);
+        continue;
+      }
       const terrainCost = ignoresRough && (t.terrain === 'Hills' || t.terrain === 'Forest') ? 1 : baseCost;
       const shore = view.tiles[i].terrain === 'Coast' || t.terrain === 'Coast';
       const river = shore ? 0 : (hasUnbridgedRiver(view, hexAt(i, W), hexAt(nb, W)) ? 1 : 0);

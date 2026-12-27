@@ -12,6 +12,7 @@ import { tombOnAfterOrders } from '../../goalCities';
 import { tileIndex } from '../../hex';
 import { improvementName, improvementShortTitle, improvementSites, improvementWhere, isTerrainImprovement } from '../../improvements';
 import { effectiveProduction, productionQueue } from '../../orders';
+import { isIndustryMode } from '../../industry';
 import { nileYields } from '../../resources';
 import { shortReason } from '../../whereToBuild';
 import type { CityView, Faction, ImprovementKind, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
@@ -225,14 +226,15 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
       unplaced: o.item.kind === 'Wonder' && !placedSite(o),
     });
   }
+  const industry = isIndustryMode(view);
   for (const u of d.unavailable ?? []) {
-    if (isPermanentlyUnavailable(u, faction) || u.reason.startsWith('Already built') || hallStands(u.reason)) continue;
+    if (isPermanentlyUnavailable(u, faction, industry) || u.reason.startsWith('Already built') || hallStands(u.reason)) continue;
     const label = isUpgradeWalls(u.item) ? itemLabel(view, city, u.item) : itemName(u.item, faction);
     const text = unavailableText(u, city.name, city.population, null, label);
     // An upgrade whose building is already queued can wait behind it; one whose building can be built here queues
     // behind that building too (the desktop panel's "+ Queue after").
     const before = u.prerequisite_building ? queue.find((q) => q.kind === 'Building' && q.building === u.prerequisite_building) : undefined;
-    const chain = u.prerequisite_building ? upgradeChain(d.options, d.unavailable ?? [], faction, d.buildings, queue, u.item, wallsLeft) : null;
+    const chain = u.prerequisite_building ? upgradeChain(d.options, d.unavailable ?? [], faction, d.buildings, queue, u.item, wallsLeft, industry) : null;
     const n = positions(u.item);
     cards.push({
       key: itemKey(u.item), item: u.item, option: null, unavailable: u, kind: kindOf(u.item), name: label, where: null,
@@ -336,14 +338,24 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     if (isUpgradeWalls(q)) walled++;
     if (i === 0) return [];
     const o = d.options.find((x) => sameItem(x.item, q));
+    const u = !o ? (d.unavailable ?? []).find((x) => sameItem(x.item, q)) : undefined;
     // Walls can't finish under attack, so nothing from them on has a turn to give.
     const underAttack = !!d.walls_blocked && isWallsWork(q);
     done = done !== null && o && o.turns > 0 && !o.resource_blocker && !underAttack && q.kind !== 'Project' ? done + o.turns : null;
-    const when = o?.resource_blocker ? shortReason(o.resource_blocker, o.supply_need) : underAttack ? (attackSaid && isUpgradeWalls(q) && manyWalls ? '' : 'Under attack') : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
+    const unavailPrereq = u ? (u.prerequisite_building ?? (/^Needs a working Factory\b/.test(u.reason) ? 'Factory' : null)) : null;
+    const unavailNote = !u ? ''
+      : unavailPrereq && queue.slice(0, i).some((prev) => prev.kind === 'Building' && prev.building === unavailPrereq)
+        ? `After ${itemName({ kind: 'Building', building: unavailPrereq }, faction)}`
+        : shortWhy(u.reason);
+    const when = o?.resource_blocker ? shortReason(o.resource_blocker, o.supply_need)
+      : underAttack ? (attackSaid && isUpgradeWalls(q) && manyWalls ? '' : 'Under attack')
+      : u ? unavailNote
+      : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
       : done !== null ? `Done in ${done} turns` : o && o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'} once started` : '';
     if (when === 'Under attack') attackSaid = true;
     const bank = (d.production_banked ?? []).find((b) => sameItem(b.item, q));
-    const kept = bank && o && !rows0.has(itemKey(q)) ? `${costInFactionYield(faction ?? 'India', bank.progress)} of ${costInFactionYield(faction ?? 'India', o.cost)} kept` : '';
+    const bankCost = o?.cost ?? u?.cost;
+    const kept = bank && bankCost !== undefined && !rows0.has(itemKey(q)) ? `${costInFactionYield(faction ?? 'India', bank.progress)} of ${costInFactionYield(faction ?? 'India', bankCost)} kept` : '';
     rows0.add(itemKey(q));
     const note = [isUpgradeWalls(q) ? level(walled) : '', kept, when].filter(Boolean).join(' · ');
     return [{ index: i, item: q, key: `${i}-${itemKey(q)}`, name: itemLabel(view, city, q, isUpgradeWalls(q) ? walled : 1), note }];
@@ -451,8 +463,9 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
     classLine = isGreatWork(item.building) ? 'World wonder · one in the world' : 'Built on a tile';
   } else if (item.kind === 'Project') classLine = 'Project · runs until you change it';
   const wallsName = itemName({ kind: 'Building', building: 'Walls' }, faction);
+  const industry = isIndustryMode(view);
   const effect = isUpgradeWalls(item) ? (wallsRepairing(city, view.players.find((p) => p.id === city.owner)?.era ?? 1) ? `Repairs the ${wallsName} to ${city.walls_max_hp}` : `+${WALL_UPGRADE_BONUS_PERCENT}% ${wallsName} health, up to +${MAX_WALL_UPGRADES * WALL_UPGRADE_BONUS_PERCENT}%`)
-    : itemSummary(item, faction) + (item.kind === 'Unit' && unitClass(item.unit) === 'Air' && siegeBonusOf(item.unit) > 0 ? `. +${siegeBonusOf(item.unit)} against city health` : '');
+    : itemSummary(item, faction, industry) + (item.kind === 'Unit' && unitClass(item.unit) === 'Air' && siegeBonusOf(item.unit) > 0 ? `. +${siegeBonusOf(item.unit)} against city health` : '');
   return { classLine, tiles: tiles.slice(0, 5), effect };
 }
 

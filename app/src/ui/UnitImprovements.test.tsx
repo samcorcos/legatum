@@ -84,6 +84,41 @@ it('requires an own city for Inca Mit’a upgrades and allows them inside the ci
   expect(ablated?.needs.find((n) => n.label === 'in your territory')?.met).toBe(true);
 });
 
+it('names the occupied outpost restriction instead of unmet territory in the multi-requirement checklist', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Switzerland', 'Germany', 'Ada', 'Bo'));
+  const view = client.view(0);
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  city.detail!.disposition = 'Occupied';
+  const unit = view.units.find((u) => u.owner === view.me && u.kind === 'Spearman')!;
+  unit.pos = { ...city.pos };
+  unit.upgrade_need = 'Iron';
+  unit.upgrade_supply_blocker = 'Needs 1 Iron: you have none yet.';
+  unit.upgrade_breakdown = { total: 60, parts: [['Upgrade', 60]] };
+  view.research.known.push('Mathematics', 'IronWorking');
+  view.tiles[tileIndex(unit.pos, view.width, view.height)].owner = view.me;
+  view.supply = [{ resource: 'Iron', spare: 0 } as never];
+
+  const check = upgradeCheck(unit, view, 200)!;
+  expect(check.blocker).toBe('Units cannot upgrade in an occupied outpost.');
+  expect(check.needs.some((n) => n.label === 'in your territory')).toBe(false);
+  expect(check.needs.find((n) => n.label === 'outside an occupied outpost')?.met).toBe(false);
+  expect(check.needs.find((n) => n.label.includes('Iron supply'))?.met).toBe(false);
+
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  try {
+    act(() => root.render(<UnitImprovements unit={unit} view={view} gold={200} siegeGold={200} check={check} primary={null} />));
+    expect(container.textContent).toContain('outside an occupied outpost');
+    expect(container.textContent).not.toContain('in your territory');
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+});
+
 it('honors engine upgrade_supply_blocker even when upgrade_need is null (Industry Machines shortage)', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   const client = new FixtureClient();

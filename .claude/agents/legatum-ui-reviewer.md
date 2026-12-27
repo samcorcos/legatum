@@ -15,6 +15,11 @@ Never use the Claude app's built-in browser pane (mcp__Claude_Browser__* tools).
 4. `.claude/skills/legatum-rules/SKILL.md` when judging whether text or forecasts are true.
 
 ## What to review
+Follow [Web first](../../CONTRIBUTING.md#web-first). For ordinary PRs, judge the web changes including
+responsive views. Shared Rust, renderer, WASM or client paths alone never trigger native review.
+Link any deferred iPhone ticket in the report. Missing native builds, parity or screenshots do not
+block a web PASS. State which surfaces you actually checked.
+
 The branch or commit you are given (default: master). If it's a branch, focus on screens it changes, but always run the full tour before a release.
 
 ## How
@@ -22,19 +27,15 @@ The branch or commit you are given (default: master). If it's a branch, focus on
    - **1000x600**: the user's laptop window, the primary desktop size;
    - **1440x900**.
 
-   **Phone shell (user, 2026-12-16).** The game is also played on iPhone (the TestFlight app runs the phone-native shell, as every phone-width window does). On any branch that touches `app/src/mobile/`, a phone stylesheet, or a screen a phone shows, and before every release, also tour the phone shell at **390×664** and **320×568** with `hasTouch` and `isMobile`: `node tools/ui/phone-tour.mjs` (one PNG per phone state in `app/test-results/phone-tour/`), the `e2e/phone-*.spec.ts` and `e2e/mobile-shell.spec.ts` specs, plus a shot of every phone state the branch changes (map, unit tray, city, This turn and its report, research, race, diplomacy, menu, settings, moments, pregame). Judge each phone shot against `docs/design/phone-native/02-spec.md` (five laws, kit, pixel budgets) and the phone rules in `legatum-ui`, and add these checks to the rubric below:
+   **Phone-width browser views.** On any branch that touches `app/src/mobile/`, a phone stylesheet, or a screen a phone shows, and before every release, also tour the phone shell at **390×664** and **320×568** with `hasTouch` and `isMobile`: `node tools/ui/phone-tour.mjs` (one PNG per phone state in `app/test-results/phone-tour/`), the `e2e/phone-*.spec.ts` and `e2e/mobile-shell.spec.ts` specs, plus a shot of every phone state the branch changes (map, unit tray, city, This turn and its report, research, race, diplomacy, menu, settings, moments, pregame). Judge each phone shot against `docs/design/phone-native/02-spec.md` (five laws, kit, pixel budgets) and the phone rules in `legatum-ui`, and add these checks to the rubric below:
    - **Density:** would a player glance at this on a phone, and does it say something in its first second? Flag a sheet taller than its content, a control or heading before the content, one line of news in a big box, and a row that needs two taps or a sentence to read.
    - **One bottom surface, one filled button,** clear map at or above the floors in spec section 4, every tap target 44 px or more, nothing under 12 px, no sideways scroll, nothing hover-only.
    - **Desktop in disguise:** a desktop panel, table, dialog or tracked-caps heading reached from the phone shell is a **major** finding (every increment of `docs/design/phone-native/03-plan.md` is built, so it is a regression).
 
-   **Native iPhone screens (SwiftUI, `mobile/ios/`).** The web tours do not show them. On any branch that touches
-   `mobile/ios/App/LegatumEngine/` or what it draws (`crates/native`, `crates/client`, `crates/render`), look at the pictures CI
-   took of the native pages listed in `mobile/ios/screens/` at 320x568 and 390x844 (check any other page in the code, and say so): find the head commit's run (`gh run list --workflow
-   ios-testflight.yml --branch <branch>`), check that its `headSha` is the commit you review, then `gh run download <run id>
-   --name native-screens --dir <scratch folder>`. On the Mac, `mobile/ios/screens/run.sh <page>...` takes them locally
-   (`mobile/README.md`). The job runs only on a pull request labelled `screens`: if there are no pictures, start it
-   by hand (`mobile/README.md`). Never judge a native screen from its code alone. Compare against the same job's pictures from
-   another recent pull request, if there are any, to see what changed. For a `screens_of`
+   **Only in an explicitly requested iPhone session.** For native UI changes inspect the affected
+   SwiftUI pages at 320x568 and 390x844 on the reviewed commit. Use the local Simulator or request
+   screenshots manually as described in [mobile/README.md](../../mobile/README.md#screenshots-of-the-native-screens).
+   Compare with recent pictures when available. For a `screens_of`
    run, `headSha` is the branch that has the job; check the log line "Photographing <branch> at <sha>" in both `ios-engine`
    and `screens` instead. A new page with no `TourPage` line in `mobile/ios/screens/` (`Pages.swift`, or the branch's own
    file beside it), or a page the job reports FAILED, is a blocker. What the pictures do not show (the game

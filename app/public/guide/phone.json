@@ -496,6 +496,26 @@
     },
     {
      "k": "h",
+     "t": "Industry (Beta)"
+    },
+    {
+     "k": "p",
+     "t": "Industry is an optional late-game logistics mode available when starting a Standard game in the browser or on Classic screens. Coal and Oil appear in uneven borderland fields worth fighting over. Universities, Banks, Stock Exchanges and Research Labs need no strategic supply."
+    },
+    {
+     "k": "p",
+     "t": "**Steel and Machines.** Each non-resisting city of yours with a working Forge and Factory supplies 1 Steel. Once you know Combustion, each 1 Steel paired with 1 Oil supplies 1 Machines. Armour and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. Future Autonomous Armour and Stealth aircraft also use 1 Silicon. Machine Age through Modern infantry and artillery use Iron instead."
+    },
+    {
+     "k": "p",
+     "t": "**Egypt.** In Industry mode, Egypt does not skip Bronze Working or Assembly Line. Its cities still pay in Food to build Workshops, Forges and Factories. Those buildings give 0 Production, but unlock Steel, Machines, tanks and aircraft."
+    },
+    {
+     "k": "p",
+     "t": "**Road corridors.** A working Factory city that is idle or running a project with spare Steel sends its Production along an open road. It speeds up a friendly city building a Workshop, Forge or Factory. An enemy military unit standing on the road cuts the link until cleared, unless another open road connects the two cities."
+    },
+    {
+     "k": "h",
      "t": "Improvements: resources and terrain"
     },
     {
@@ -739,6 +759,10 @@
     {
      "k": "h",
      "t": "Fight on your terms"
+    },
+    {
+     "k": "p",
+     "t": "Swiss units can cross Mountains for 2 moves, or 1 on a road. Swiss Roadworks can connect Swiss cities across a range. Only Swiss units can enter, even by road. Other armies can attack a military unit on a Mountain from the tile next to it. The attack costs the same as entering Hills, but the attacker stays on its side even if it wins. A Swiss Settler there stays safe from capture unless another Swiss army reaches it. No one can found a city on a Mountain."
     },
     {
      "k": "p",
@@ -1695,6 +1719,10 @@
     {
      "k": "p",
      "t": "**Price:** Lose a city and its captor takes that city’s share of your treasury, by population (twice that for your capital)."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Swiss units cross Mountains at the same movement cost as Hills."
     },
     {
      "k": "p",

@@ -1,6 +1,7 @@
 import type { Faction, Hex, Order, OrderError, PlayerView, UnitKind, Yields } from '../types';
-import { RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, unitTileMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
+import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, unitTileMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
+import { shelterNotice } from '../path';
 import { distance, hexEq, tileIndex } from '../hex';
 import { isCalmRouteNote } from '../path';
 import { declaredWarTeams, empireIfMet, empireOfPlayer, placeName, unmetPlayer, withDeclaredWars } from '../empires';
@@ -28,6 +29,7 @@ import { capitalMark, isUnseated, replacementTileLine, unseated } from '../capit
 import { CapitalNote, ReplacementNote } from './CapitalStar';
 import { GOAL_CITY_ICON, goalCities, goalCitiesAt, goalCityLine, tombSiteAt, tombSiteLine } from '../goalCities';
 import { cityBuyTileLines } from '../buyCity';
+import { blockedCorridorsAt, cityCorridors, corridorCityName, isIndustryMode } from '../industry';
 
 /** "Mongol Scout", but a faction's own piece already carries its name ("Spartan Hoplite"). */
 const ownedName = (adjective: string, unit: string) => unit.startsWith(`${adjective} `) ? unit : `${adjective} ${unit}`;
@@ -90,6 +92,13 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
     && !view.rule_experiments?.faction_rules_off?.includes('inca_terrain_mobility')
     && (t.terrain === 'Hills' || t.terrain === 'Forest');
   const mc = incaRough ? 1 : unitTileMoveCost(view, t.terrain, t.road);
+  const movesLine = mc === null
+    ? t.terrain === 'Mountains' && alpinePassesEnabled(view)
+      ? shelterNotice(view, hex) ?? 'Only Swiss units can enter'
+      : "Land units can't enter"
+    : t.road
+      ? `Road · costs 1 move (${incaRough ? 1 : unitTileMoveCost(view, t.terrain)} off road)`
+      : `Costs ${mc} ${mc === 1 ? 'move' : 'moves'}`;
   const def = defenseBonus(t.terrain);
   const owner = t.owner !== null ? view.players.find((p) => p.id === t.owner) : null;
   // Fogged land shows its owner now, so that can be an empire you have not met: the card never says who (`unmetTeam`), until you declare War (#2805).
@@ -166,7 +175,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       {resource && !t.wonder && !t.landmark && (
         <div className={`resource-line ${isStrategic(resource) ? 'strategic' : 'bonus'}`}>
           <ul className="tilecard-benefits">
-            {resourceBenefitLines(resource, view.research.known, watching ? owner?.faction : faction, watching, owner ? empireOfPlayer(view, owner.id) : undefined).map((line) => <li key={line}><Amounts text={line} /></li>)}
+            {resourceBenefitLines(resource, view.research.known, watching ? owner?.faction : faction, watching, owner ? empireOfPlayer(view, owner.id) : undefined, isIndustryMode(view)).map((line) => <li key={line}><Amounts text={line} /></li>)}
           </ul>
           {resourceStatus && <div className={`tilecard-status ${(t.improvement?.pillaged || (isDormant(t, view.me, faction, view.research?.known) && !isStrategic(resource))) ? 'bad' : ''}`} data-testid="tile-improvement"><Amounts text={resourceStatus} /></div>}
         </div>
@@ -199,14 +208,14 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       )}
       {/* Placing a wonder: the tile is always yours, and what it costs to walk there doesn't help the choice. Its defence does. */}
       {(!givesUp || def > 0) && <div className="tilecard-row">
-        {!givesUp && (mc === null ? 'Land units can\'t enter' : t.road ? `Road · costs 1 move (${mc} off road)` : `Costs ${mc} ${mc === 1 ? 'move' : 'moves'}`)}
+        {!givesUp && movesLine}
         {!givesUp && def > 0 && ' · '}{def > 0 && tileDefenceText(def)}
       </div>}
       {!!t.river && (
         <div className="tilecard-row" data-testid="tile-river">
           {city
             ? 'River · +2 Food (fresh water) · −20% melee across'
-            : !t.landmark && mc !== null
+            : !t.landmark && t.terrain !== 'Mountains' && mc !== null
               ? 'River · +1 Food (+2 for a city) · −20% melee across · +1 move across (roads on both sides remove the extra move)'
               : 'River · −20% melee across · +1 move across (roads on both sides remove the extra move)'}
         </div>
@@ -225,6 +234,26 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       </div>}
       {barbarianHeld && <div className="tilecard-row bad" data-testid="tile-denied">Barbarians hold the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name} supply` : ''}.</div>}
       {enemyHeld && <div className="tilecard-row bad" data-testid="tile-denied">Enemy unit holds the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name} supply` : ''}.</div>}
+      {blockedCorridorsAt(view, hex).map((c) => (
+        <div key={`cut-${c.from}-${c.to}`} className="tilecard-row bad" data-testid="tile-corridor-blocked">
+          <Icon name="ui-alert" size={12} className="ui-mark" /> Supply to {corridorCityName(view, c.to)} interrupted at this pass
+        </div>
+      ))}
+      {city && city.owner === view.me && (() => {
+        const { incoming, outgoing } = cityCorridors(view, city.id);
+        return <>
+          {incoming.filter((c) => !c.blocked_at && c.production > 0).map((c) => (
+            <div key={`cin-${c.from}`} className="tilecard-row good" data-testid="tile-corridor-in">
+              <Amounts text={`+${c.production} Production by road from ${corridorCityName(view, c.from)}`} />
+            </div>
+          ))}
+          {outgoing.filter((c) => !c.blocked_at && c.production > 0).map((c) => (
+            <div key={`cout-${c.to}`} className="tilecard-row" data-testid="tile-corridor-out">
+              <Amounts text={`Sending ${c.production} Production by road to ${corridorCityName(view, c.to)}`} />
+            </div>
+          ))}
+        </>;
+      })()}
       {(camp || units.some((u) => isBarbarian(u.owner))) && faction === 'Celts' && <div className="tilecard-row good">Barbarians don't attack {watching ? 'the Celts' : 'you'}.</div>}
       {city && view.players.find((p) => p.id === view.me)?.faction === 'Celts' && owner?.id !== view.me && city.founder !== view.me && !city.original_capital && <div className="tilecard-row bad">Celts sack this city when they capture it.</div>}
       {t.ruin && <div className="tilecard-row ruin"><Icon name="ruin" size={15} color="currentColor" /> ancient ruin: unexplored</div>}

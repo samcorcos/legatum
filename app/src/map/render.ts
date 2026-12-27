@@ -50,6 +50,7 @@ import { drawYieldIcons, foldedBonuses, yieldClusterRects } from './yieldIcons';
 import { drawImprovements } from './improvementArt';
 import { drawResourceIcons, medallionTop, resourceDetail, type Cover } from './resourceIcons';
 import { drawRoads } from './roadArt';
+import { drawCorridorCutMarkers, drawCorridorLines } from './corridorOverlay';
 import { layFlat, worldToScreen, type Camera } from './view';
 export type { Camera } from './view';
 export { worldToScreen } from './view';
@@ -933,6 +934,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   }
 
   for (const c of inp.campaigns ?? []) drawCampaignArrow(ctx, S, look, c, hxCenter, (x, y) => worldToScreen(cam, w, h, x, y), hexPx);
+  // Industry (Beta) (#3333): contestable Factory-to-Factory road corridors beneath units and banners.
+  drawCorridorLines(ctx, view, inp.selectedCity, S2, hexPx, w, h, look);
 
   // Pending move lines for other units.
   for (const l of inp.pendingLines) {
@@ -1459,6 +1462,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     drawStrengthChip(ctx, m.theirs, m.yours, m.x, m.y, FONTS[look].sans, m.scale, m.markOnly, m.neutral);
   }
   for (const m of lockMarks) drawLockMark(ctx, look, m.x, m.y, m.w);
+  // Industry (Beta) (#3333): cut badges on enemy-interrupted road passes sit above occupying units.
+  drawCorridorCutMarkers(ctx, view, inp.selectedCity, S2, hexPx, w, h, look);
 
   // Air-wing furniture stays on the banner edge, after the banners.
   if (vc.ownAirByCity.size) {

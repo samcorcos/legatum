@@ -711,21 +711,25 @@ pub fn rebase_options(view: &PlayerView, from: CityId, orders: &[Order]) -> Vec<
                 .filter(|a| a.city == c.id && !disbanded.contains(&a.id))
                 .count()
                 + queued;
-            let blocker = match crate::plan::raze_forecast_with_rebase(
-                view,
-                c,
-                orders,
-                Some((from, c.id)),
-            ) {
-                crate::plan::RazeForecast::Razed => Some(format!("{} is razed this turn", c.name)),
-                crate::plan::RazeForecast::Uncertain => Some(format!(
-                    "{} may be razed this turn: a free technology could reveal a hidden resource that changes what completes",
+            let blocker = if crate::plan::effective_unannexed_outpost(view, c, orders) {
+                Some(format!(
+                    "{} is an occupied outpost and cannot base incoming aircraft",
                     c.name
-                )),
-                crate::plan::RazeForecast::Survives if count >= cap => {
-                    Some("The hangar is full".into())
+                ))
+            } else {
+                match crate::plan::raze_forecast_with_rebase(view, c, orders, Some((from, c.id))) {
+                    crate::plan::RazeForecast::Razed => {
+                        Some(format!("{} is razed this turn", c.name))
+                    }
+                    crate::plan::RazeForecast::Uncertain => Some(format!(
+                        "{} may be razed this turn: a free technology could reveal a hidden resource that changes what completes",
+                        c.name
+                    )),
+                    crate::plan::RazeForecast::Survives if count >= cap => {
+                        Some("The hangar is full".into())
+                    }
+                    crate::plan::RazeForecast::Survives => None,
                 }
-                crate::plan::RazeForecast::Survives => None,
             };
             RebaseOption {
                 city: c.id,
@@ -6918,5 +6922,145 @@ mod tests {
             assert_eq!(projected_lost.is_empty(), expect_safe, "{label}");
             assert_eq!(survived, expect_safe, "{label}");
         }
+    }
+
+    /// Provinces Beta (#3351): `rebase_options`, `projected_raze_lost_aircraft`, `validate_orders`,
+    /// and `resolve_turn` agree on `Pending`/`Occupied` outposts and `SetCityDisposition` orders
+    /// (`Occupy`, `Raze`, `Annex`).
+    #[test]
+    fn rebase_options_and_projected_raze_match_core_for_provinces_conquest_disposition() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::provinces::{CityDisposition, CityDispositionChoice};
+        use legatum_core::state::Aircraft;
+        use legatum_core::{
+            Faction, Order, PlayerId, TechId, UnitKind, player_view, resolve_turn, validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let p0 = PlayerId(0);
+        let mut s = game_with(
+            &[0, 1],
+            &[Faction::Switzerland, Faction::Rome],
+            RelationState::Peace,
+        );
+        s.setup.rule_experiments.provinces = true;
+        s.player_mut(p0).techs.insert(TechId::Flight);
+        let home = city(&mut s, 0, hex(2, 2));
+        let dest = city(&mut s, 0, hex(6, 2));
+        let _enemy = city(&mut s, 1, hex(10, 6));
+        {
+            let c = s.cities.get_mut(&dest).unwrap();
+            c.founder = PlayerId(1);
+            c.is_capital = false;
+            c.original_capital = false;
+            c.population = 1;
+            c.resistance = 0;
+            c.disposition = CityDisposition::Pending;
+        }
+        let plane = s.alloc_unit_id();
+        s.aircraft.push(Aircraft {
+            id: plane,
+            kind: UnitKind::Fighter,
+            city: home,
+            hp: 100,
+            xp: 0,
+            promotions: Vec::new(),
+            name: None,
+            record: Default::default(),
+        });
+        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        legatum_core::visibility::update_explored(&mut s);
+
+        let view = player_view(&s, p0);
+
+        // 1. Unanswered Pending (defaults to Occupied) and explicit Occupy both block rebasing.
+        for (label, plan_orders) in [
+            ("Unanswered Pending -> Occupied", vec![]),
+            (
+                "Explicit Occupy",
+                vec![Order::SetCityDisposition {
+                    city: dest,
+                    disposition: CityDispositionChoice::Occupy,
+                }],
+            ),
+        ] {
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            assert!(!opt.available, "{label}: expected unavailable, got {opt:?}");
+            assert!(
+                opt.blocker
+                    .as_deref()
+                    .is_some_and(|b| b.contains("occupied outpost")),
+                "{label}: expected occupied-outpost blocker, got {:?}",
+                opt.blocker
+            );
+            let mut turn_orders = plan_orders;
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            assert!(
+                !validate_orders(&s, p0, &turn_orders).is_empty(),
+                "{label}: core validate_orders should reject rebase into outpost"
+            );
+        }
+
+        // 2. SetCityDisposition(Raze) on pop-1 outpost blocks rebasing as final-turn raze.
+        let raze_orders = vec![Order::SetCityDisposition {
+            city: dest,
+            disposition: CityDispositionChoice::Raze,
+        }];
+        let opt_raze = rebase_options(&view, home, &raze_orders)
+            .into_iter()
+            .find(|o| o.city == dest)
+            .unwrap();
+        assert!(!opt_raze.available, "Raze pop-1 should block rebase");
+        assert!(
+            opt_raze
+                .blocker
+                .as_deref()
+                .is_some_and(|b| b.contains("is razed this turn")),
+            "Raze pop-1 blocker mismatch: {:?}",
+            opt_raze.blocker
+        );
+        let mut raze_turn = raze_orders.clone();
+        raze_turn.push(Order::Rebase { plane, to: dest });
+        assert!(
+            !validate_orders(&s, p0, &raze_turn).is_empty(),
+            "core validate_orders should reject rebase into pop-1 city set to Raze"
+        );
+        assert!(
+            legatum_core::rules::cities::projected_raze_lost_aircraft(&s, p0, dest, &raze_turn)
+                .is_empty(),
+            "rejected rebase into pop-1 razing city leaves plane at home"
+        );
+
+        // 3. SetCityDisposition(Annex) unlocks rebasing cleanly in both client and core.
+        let annex_orders = vec![Order::SetCityDisposition {
+            city: dest,
+            disposition: CityDispositionChoice::Annex,
+        }];
+        let opt_annex = rebase_options(&view, home, &annex_orders)
+            .into_iter()
+            .find(|o| o.city == dest)
+            .unwrap();
+        assert!(
+            opt_annex.available,
+            "Annexed city should allow rebase, got {opt_annex:?}"
+        );
+        let mut annex_turn = annex_orders;
+        annex_turn.push(Order::Rebase { plane, to: dest });
+        assert!(
+            validate_orders(&s, p0, &annex_turn).is_empty(),
+            "core validate_orders should allow Annex + Rebase"
+        );
+        let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, annex_turn)]));
+        assert!(next.cities.contains_key(&dest));
+        assert!(
+            next.aircraft
+                .iter()
+                .any(|a| a.id == plane && a.city == dest),
+            "plane should rebase safely into newly Annexed city"
+        );
     }
 }

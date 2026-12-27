@@ -2071,6 +2071,24 @@ mod tests {
     }
 
     #[test]
+    fn staging_industry_defaults_off_and_reaches_the_setup_when_enabled() {
+        let legacy = room_config();
+        assert!(!legacy.industry);
+        assert!(!Room::new("ind-off".into(), legacy.clone()).setup().industry);
+        assert!(
+            serde_json::to_value(&legacy)
+                .unwrap()
+                .get("industry")
+                .is_none()
+        );
+        let mut on = legacy;
+        on.industry = true;
+        let room = Room::new("ind-on".into(), on);
+        assert!(room.setup().industry);
+        assert!(room.state(false).config.industry);
+    }
+
+    #[test]
     fn staging_deals_default_off_and_reach_the_setup_when_the_host_turns_them_on() {
         let legacy = room_config();
         assert!(!legacy.deals);

@@ -1943,6 +1943,7 @@ impl Planner<'_> {
             && (self.mongol_keshig_upgrade(u) || self.modernization_upgrade_worth(u))
             && self.upgrade_gains(u)
             && self.upgrade_supply_worth(u)
+            && !self.industry_reserve_blocks_upgrade(u)
             && !self.bomber_oil_blocks_upgrade(u)
         {
             self.gold_left -= cost;
@@ -3111,6 +3112,15 @@ impl Planner<'_> {
         };
         let mut out = Vec::new();
         for e in &ctx.enemy_units {
+            if !e.military
+                && ctx
+                    .view
+                    .tile(e.pos)
+                    .is_some_and(|t| t.terrain == Some(legatum_core::Terrain::Mountains))
+                && !ctx.view.can_cross_mountains(ctx.view.me)
+            {
+                continue;
+            }
             if ctx.enemy_cities.iter().any(|c| c.pos == e.pos) {
                 continue;
             }
@@ -3199,7 +3209,14 @@ impl Planner<'_> {
         self.free(army)
             .into_iter()
             .filter(|u| u.pos.distance(target) <= STRIKE_RADIUS)
-            .filter(|u| self.ctx.reachable(u.pos, target))
+            .filter(|u| {
+                self.ctx.reachable(u.pos, target)
+                    || (self.view().can_attack_peak(u.owner, u.kind, target)
+                        && target
+                            .neighbors()
+                            .into_iter()
+                            .any(|h| self.ctx.reachable(u.pos, h)))
+            })
             .filter(|u| {
                 !immediate_group
                     || (crate::composition::charges(u.kind)
@@ -3960,10 +3977,11 @@ impl Planner<'_> {
                         inside[j] = true;
                     });
                 }
-                let o_reg = self.ctx.move_region[oi];
+                let regions = self.ctx.regions_for(o.owner);
+                let o_reg = regions[oi];
                 if o_reg != 0 && moves_r >= 0 {
                     legatum_core::settlement::for_each_within(w, h_dim, oi, moves_r, |j| {
-                        if self.ctx.move_region[j] == o_reg {
+                        if regions[j] == o_reg {
                             inside[j] = true;
                         }
                     });

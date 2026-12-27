@@ -154,7 +154,21 @@ pub struct TerrainRegions {
 
 impl TerrainRegions {
     pub fn new(map: &Map) -> Self {
-        let classes = map.tiles.iter().map(terrain_class).collect();
+        Self::for_movement(map, false)
+    }
+
+    pub(crate) fn for_movement(map: &Map, alpine: bool) -> Self {
+        let classes = map
+            .tiles
+            .iter()
+            .map(|t| {
+                if alpine && t.terrain == crate::types::Terrain::Mountains {
+                    1
+                } else {
+                    terrain_class(t)
+                }
+            })
+            .collect();
         Self {
             width: map.width,
             height: map.height,

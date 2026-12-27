@@ -173,6 +173,7 @@ faction_rules! {
     // needs population 2 to train a land military unit, so a population-1 start left only a
     // Granary or a Scout on turn 1 (`game::try_new_game`). Later cities still found at 1.
     RussiaStartPopulation => ("russia_start_population", Russia, Strength),
+    SwissAlpinePasses => ("swiss_alpine_passes", Switzerland, Strength),
 }
 
 impl FactionRule {
@@ -406,6 +407,10 @@ pub struct RuleExperiments {
     /// default in Standard and Blitz games.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mobilization: bool,
+    /// Industry (Beta) Slice 2 (#3333): Provinces, standing programmes, paid Pattern blueprint,
+    /// opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub provinces: bool,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -601,6 +606,7 @@ impl RuleExperiments {
             "score-victory" => self.score_victory = true,
             "industry" => self.industry = true,
             "mobilization" => self.mobilization = true,
+            "provinces" => self.provinces = true,
             _ => {
                 let (name, value) = flag
                     .split_once('=')

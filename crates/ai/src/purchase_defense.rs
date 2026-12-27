@@ -18,7 +18,7 @@ pub(crate) fn can_arrive(view: &PlayerView, unit: &UnitView, target: Hex) -> boo
         if view.index(unit.pos).is_none() {
             return false;
         }
-        let Some(cost) = view.tile(target).and_then(|t| t.move_cost()) else {
+        let Some(cost) = view.tile_move_cost_for(unit.owner, target) else {
             return false;
         };
         return can_step(unit.max_moves, unit.max_moves, cost);
@@ -29,7 +29,7 @@ pub(crate) fn can_arrive(view: &PlayerView, unit: &UnitView, target: Hex) -> boo
     // find_path_by_index_within reads only the map's geometry; costs come from the closure.
     let map = view.tiles.terrain_map(view.width, view.height);
     let path = find_path_by_index_within(map, unit.pos, target, unit.max_moves, |_, bi| {
-        let cost = view.tiles[bi].move_cost()?;
+        let cost = view.tile_move_cost_at_for(unit.owner, bi)?;
         if bi != goal_idx {
             let h = map.hex_at(bi);
             if view
@@ -47,10 +47,7 @@ pub(crate) fn can_arrive(view: &PlayerView, unit: &UnitView, target: Hex) -> boo
     };
     let mut moves = unit.max_moves;
     for h in path {
-        let cost = view
-            .tile(h)
-            .and_then(|t| t.move_cost())
-            .expect("known route");
+        let cost = view.tile_move_cost_for(unit.owner, h).expect("known route");
         if !can_step(moves, unit.max_moves, cost) {
             return false;
         }

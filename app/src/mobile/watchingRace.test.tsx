@@ -77,11 +77,12 @@ it('an eliminated player watching on sees the leader\'s score, not their own fal
 it('God view shows no single empire\'s Gold, Research or supplies; one empire\'s view does', () => {
   const supplied = structuredClone(view);
   supplied.supply!.find((s) => s.resource === STRATEGIC_RESOURCES[0])!.revealed = true;
+  supplied.industry = { steel_supply: 2, steel_used: 1, machines_supply: 2, machines_used: 1, factory_cities: [], active_corridors: [] };
   act(() => { useGame.setState({ views: [supplied] }); root.render(<Hud menu={null} />); });
   const own = () => ['.m-top .m-treasury', '.m-top .m-research', '.m-rail .m-coin'].map((c) => host.querySelectorAll(c).length);
   expect(own()).toEqual([0, 0, 0]);
   act(() => useGame.setState((s) => ({ observer: { ...s.observer, perspective: 0 } })));
-  expect(own()).toEqual([1, 1, 1]);
+  expect(own()).toEqual([1, 1, 3]);
   // An eliminated player watching on in God view: the same.
   act(() => useGame.setState((s) => ({ observer: { ...s.observer, active: false }, spectator: { ...s.spectator, unlocked: true, perspective: 'god' } })));
   expect(own()).toEqual([0, 0, 0]);

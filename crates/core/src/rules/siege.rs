@@ -89,6 +89,11 @@ pub(crate) fn check_with_supply_reason<R: crate::economy::Reason>(
             format!("Siege needs {}", data::tech_name(TechId::Mathematics))
         }));
     }
+    if crate::provinces::in_unannexed_outpost_territory(state, player, u.pos) {
+        return Err(R::word(|| {
+            "Siege cannot be equipped in an occupied outpost".into()
+        }));
+    }
     if state.map.get(u.pos).and_then(|t| t.owner) != Some(player) {
         return Err(R::word(|| {
             "Siege is equipped only in your own territory".into()
