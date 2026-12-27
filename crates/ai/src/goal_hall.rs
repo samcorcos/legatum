@@ -141,7 +141,8 @@ impl Planner<'_> {
         let points = goals::spec(Faction::Mongols).vp;
         let late = is_late(v, HALL_LATE_PERCENT);
         let hold = if late { 0 } else { hold_turns(v) as i32 };
-        rite_pays(v, vp + points + HALL_LEAD_VP, HALL_LATE_PERCENT)
+        (rite_pays(v, vp + points + HALL_LEAD_VP, HALL_LATE_PERCENT)
+            || self.mission_need(|d| d == legatum_core::missions::Deed::GreatDeed) > 0)
             && i64::from(v.turn) + i64::from(build) + i64::from(hold) <= i64::from(last_turn(v))
     }
 
@@ -306,7 +307,8 @@ impl Planner<'_> {
         Self::is_hall(item)
             && self.hall_plan().site == Some(city)
             && self.hall_ready()
-            && self.hall_decides_the_game()
+            && (self.hall_decides_the_game()
+                || self.mission_need(|d| d == legatum_core::missions::Deed::GreatDeed) > 0)
     }
 
     /// The Station for the goal pass, which may buy it with Gold (the pass pays reserve, upkeep and

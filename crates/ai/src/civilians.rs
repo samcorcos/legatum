@@ -2137,6 +2137,11 @@ impl Planner<'_> {
                 self.unit_order(s.id, Order::SkipUnit { unit: s.id });
             }
         }
+        // Scouts count as military abroad and can serve without diverting
+        // the siege force. Retreat and operation commitments still come first.
+        if self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Abroad { .. })) > 0 {
+            self.assign_mission_troops(&scouts, true);
+        }
         // A known leader fighting on another front is a short opportunity. Send one
         // Scout to open a legal city route before ordinary sentry posts occupy both.
         for s in &scouts {
