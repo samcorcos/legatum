@@ -2190,6 +2190,25 @@ pub fn unit_name_for(faction: Faction, kind: UnitKind) -> &'static str {
     }
 }
 
+/// A unit's name for more than one: "Riflemen", "Legionaries", "Cavalry", "Reisläufer". The app's
+/// `pluralUnit` follows the same rules, and both are tested on every unit a mission gives.
+pub fn plural_unit(name: &str) -> String {
+    let unchanged = ["Infantry", "Cavalry", "Artillery", "Armour", "s"];
+    if ["Reisläufer", "Gaesatae"].contains(&name) || unchanged.iter().any(|end| name.ends_with(end))
+    {
+        name.into()
+    } else if let Some(stem) = name.strip_suffix("man") {
+        format!("{stem}men")
+    } else if let Some(stem) = name
+        .strip_suffix('y')
+        .filter(|stem| !stem.ends_with(['a', 'e', 'i', 'o', 'u']))
+    {
+        format!("{stem}ies")
+    } else {
+        format!("{name}s")
+    }
+}
+
 /// Player-facing names; enum variants and serialized IDs remain stable.
 pub fn faction_name(faction: Faction) -> &'static str {
     match faction {

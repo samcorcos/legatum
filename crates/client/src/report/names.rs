@@ -64,31 +64,7 @@ pub fn with_article(name: &str) -> String {
     format!("{} {name}", if vowel { "an" } else { "a" })
 }
 
-/// TS `pluralUnit`.
-pub fn plural_unit(name: &str) -> String {
-    if ["Infantry", "Cavalry", "Artillery", "Armour"]
-        .iter()
-        .any(|s| name.ends_with(s))
-    {
-        return name.into();
-    }
-    if let Some(stem) = name.strip_suffix("man") {
-        return format!("{stem}men");
-    }
-    if let Some(stem) = name.strip_suffix('y')
-        && stem
-            .chars()
-            .next_back()
-            .is_some_and(|c| !"aeiou".contains(c))
-    {
-        return format!("{stem}ies");
-    }
-    if name.ends_with('s') {
-        name.into()
-    } else {
-        format!("{name}s")
-    }
-}
+pub use legatum_core::data::plural_unit;
 
 /// TS `theName`: "the Great Library", "Bletchley Park".
 pub fn the_name(name: &str) -> String {

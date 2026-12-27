@@ -22,7 +22,7 @@ pub(super) const TREE: Tree = Tree {
                 prize: Prize::Gold { amount: 250 },
             },
             Mission {
-                name: "Fill the four gates",
+                name: "Draw in the traders",
                 why: "Your riders need grain and iron. Make traders want to come to you.",
                 history: "The friar William of Rubruck visited Karakorum, the khan’s capital, and found a different market at each gate: grain at the east, sheep and goats at the west, oxen and carts at the south, horses at the north.",
                 site: &[Capital],
@@ -36,8 +36,8 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Build the horse post",
-                why: "Your orders travel no faster than a horse. So change the horse every twenty miles.",
-                history: "Mongol post stations stood roughly twenty miles apart along major trade routes. Messengers could find food, fresh horses and a place to sleep. Merchants could use the stations too.",
+                why: "Your orders travel no faster than a horse. So change the horse every 30 kilometres.",
+                history: "Mongol post stations stood roughly 30 kilometres apart along major trade routes. Messengers could find food, fresh horses and a place to sleep. Merchants could use the stations too.",
                 site: &[Distant(5)],
                 deeds: &[
                     Build(Roadworks),
@@ -82,7 +82,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Raise a ring of stupas",
                 why: "The old capital lies in ruins. Give people a new reason to come.",
-                history: "In 1586 Avtai Sain Khan founded the Buddhist monastery of Erdene Zuu near the ruins of Karakorum. A stone wall links 108 stupas around the monastery.",
+                history: "In 1586 Avtai Sain Khan founded the Buddhist monastery of Erdene Zuu near the ruins of Karakorum. A stone wall links 108 stupas, or Buddhist shrines, around the monastery.",
                 site: &[Provincial, Small(8)],
                 deeds: &[Build(University), Link(2), Grow(3)],
                 prize: Prize::Gold { amount: 700 },
@@ -107,7 +107,7 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Mint the tögrög",
+                name: "Mint your own money",
                 why: "Your markets run on foreign silver, tea and sheep. Give the country its own money.",
                 history: "Mongolians once paid with foreign coins, silver blocks, tea, furs and livestock. After the revolution a national bank opened in 1924, with 18 Russian specialists and four Mongolians. The tögrög followed in 1925, and foreign money was gone by 1929.",
                 site: &[Provincial],
@@ -117,7 +117,7 @@ pub(super) const TREE: Tree = Tree {
                 },
             },
             Mission {
-                name: "Take back Urga",
+                name: "Drive out the warlord",
                 why: "A warlord’s men hold your capital. Beat him at the border, then ride in.",
                 history: "In June 1921 Mongolian revolutionaries and the Red Army beat back an attack by the warlord Baron Ungern at Kyakhta. In July they entered Urga, now Ulaanbaatar, without a fight.",
                 site: &[Frontier(5)],
@@ -172,7 +172,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Insure the herd",
                 why: "One hard winter can ruin a family. Make the whole country carry the loss.",
-                history: "Mongolia tried a form of livestock insurance in which a herder’s payout depended on how many animals died across the district. Even a family that lost its own herd could miss the threshold.",
+                history: "Mongolia tried a form of livestock insurance in which a herder’s payout depended on how many animals died across the district. Even a family that lost its whole herd might get nothing.",
                 site: &[Provincial, Small(12)],
                 deeds: &[Build(StockExchange), Treasury(1000), Grow(4)],
                 prize: Prize::Building {
@@ -190,7 +190,7 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Power every ger",
+                name: "Power every tent",
                 why: "Herders will not move to the power line, so the power must move with them.",
                 history: "Mongolia’s solar programme brought electricity to more than half a million nomadic herders. A family could pack up its panel, move on, and still light its ger, the round felt tent, or charge a phone.",
                 site: &[Distant(5), Small(12)],

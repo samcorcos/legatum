@@ -44,7 +44,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Farm the Fayum",
                 why: "Send people who know farming to new land, and it will feed the river towns.",
-                history: "King Ptolemy II gave his finance minister a huge estate in the Fayum. In 257 BC farmers brought in from Heliopolis wrote to him that many mistakes had been made there, because nobody there had experience of farming.",
+                history: "King Ptolemy II gave his finance minister a huge estate in the Fayum, a low green basin west of the Nile. In 257 BC farmers brought in from Heliopolis wrote to him that many mistakes had been made, because nobody there had experience of farming.",
                 site: &[Distant(5)],
                 deeds: &[Road, Build(Mill), Grow(3)],
                 prize: Prize::Gold { amount: 450 },
@@ -62,7 +62,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Raise the river regiment",
                 why: "Train riders who can ruin an invader’s supplies. Then watch your own back.",
-                history: "Sultan al-Salih Ayyub bought slaves, freed them as soldiers and housed them on a Nile island. In 1250 they helped defeat a crusade. Officers then killed the new sultan and chose a woman to rule, Shajar al-Durr, once a slave herself.",
+                history: "Sultan al-Salih Ayyub bought slaves, freed them as soldiers and housed them on a Nile island. In 1250 they helped defeat a crusade. Officers then killed his heir, the new sultan, and chose a woman to rule, Shajar al-Durr, once a slave herself.",
                 site: &[Frontier(5)],
                 deeds: &[
                     Muster {
@@ -136,7 +136,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Take back the canal",
                 why: "You dug it and others own it. Seize its offices and keep the ships moving.",
-                history: "In 1956 teams listened to Nasser on the radio, waiting for the name of the man who built the Suez Canal. It was their signal to seize the canal company’s offices. Most foreign pilots left, but ships kept moving.",
+                history: "In 1956 teams listened to President Nasser on the radio, waiting for the name of the man who built the Suez Canal. It was their signal to seize the canal company’s offices. Most foreign pilots left, but ships kept moving.",
                 site: &[Distant(5)],
                 deeds: &[
                     Muster {
@@ -150,7 +150,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Lift the temples",
-                why: "The new lake will drown them. Move a mountain, stone by stone.",
+                why: "A new lake will drown them. Stop all other work until they are safe.",
                 history: "A new dam was about to drown the temples of Abu Simbel. With help from some fifty countries they were cut into blocks and rebuilt 65 metres higher. The same lake took the homes of tens of thousands of Nubians.",
                 site: &[Distant(6)],
                 deeds: &[GreatDeed, Friends(1), Grow(4)],
@@ -163,7 +163,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Keep bread cheap",
                 why: "The treasury needs Gold and the street needs bread. Find a way to have both.",
-                history: "In January 1977 the government halved subsidies on 25 goods, as the IMF advised. Crowds filled the streets for two days, and it backed down. Egyptians call bread aish, which also means life.",
+                history: "In January 1977 the government halved subsidies on 25 goods, as the International Monetary Fund advised. Crowds filled the streets for two days, and it backed down. Egyptians call bread aish, which also means life.",
                 site: &[Provincial, Small(10)],
                 deeds: &[Build(Mill), Grow(6), Treasury(800)],
                 prize: Prize::Building {
@@ -172,8 +172,8 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Cross the canal",
-                why: "A wall of sand stands on the far bank. Go through it, and take the city behind.",
-                history: "On 6 October 1973 Egyptian soldiers crossed the Suez Canal into Sinai, which Israel had held since 1967. Engineers cut the sand wall with water cannon. The idea came from Baki Zaki Youssef, who had moved sand that way at Aswan.",
+                why: "A wall of sand stands on the far bank. Cut through it, and take a city beyond.",
+                history: "On 6 October 1973 Egyptian soldiers crossed the Suez Canal into Sinai, held by Israel since 1967, and cut its sand wall with water cannon. Israeli troops crossed the other way before the ceasefire. A peace treaty in 1979 returned Sinai to Egypt.",
                 site: &[Frontier(5)],
                 deeds: &[
                     Muster {

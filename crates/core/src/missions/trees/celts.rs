@@ -4,12 +4,12 @@ use crate::types::UnitKind::{Crossbowman, Howitzer, Phalangite};
 
 pub(super) const TREE: Tree = Tree {
     title: "The edge of the map",
-    ambition: "You can burn any city you take. What will you build that is worth staying for?",
+    ambition: "You sack the cities you take. What will you build that is worth staying for?",
     missions: [
         [
             Mission {
-                name: "Make Rome pay",
-                why: "Take a great city, name your price, and put your sword on the scales.",
+                name: "Hold a city to ransom",
+                why: "Take a great city and name your price. If they argue, put your sword on the scales.",
                 history: "Gauls captured Rome around 387 BC. Livy says that when the Romans complained of false weights for their ransom, the chief Brennus threw his sword onto the scale and said: “Woe to the vanquished.” The scene may be legend.",
                 site: &[Frontier(5)],
                 deeds: &[
@@ -37,7 +37,7 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Settle Little Britain",
+                name: "Settle across the sea",
                 why: "There is good land across the water. Take your language with you and stay.",
                 history: "Breton, the language of Brittany, came by sea. Settlers from Britain brought it in the early Middle Ages. Its closest relative is Cornish.",
                 site: &[Distant(4)],
@@ -74,9 +74,9 @@ pub(super) const TREE: Tree = Tree {
                 prize: Prize::Gold { amount: 500 },
             },
             Mission {
-                name: "Print it in Irish",
+                name: "Print books in Irish",
                 why: "Your teachers were driven abroad. Print the books there and send them home.",
-                history: "Irish friars driven abroad opened a college at Louvain. In 1611 their Irish catechism was printed at Antwerp in type made for it. The letters may copy the handwriting of the friar who wrote the book.",
+                history: "Irish friars driven abroad opened a college at Louvain. In 1611 their Irish book of Catholic teaching was printed at Antwerp in type made for it. The letters may copy the handwriting of the friar who wrote the book.",
                 site: &[Distant(5)],
                 deeds: &[Build(University), Road, Grow(3)],
                 prize: Prize::Building { building: Bank },
@@ -93,8 +93,8 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Swim the cattle south",
-                why: "The grass is on your island and the buyers are 400 miles away. Start walking.",
-                history: "Drovers swam cattle from the Isle of Skye to the Scottish mainland, with each cow’s jaw tied to the tail of the one ahead. A rowing boat led the first. Some then walked 400 miles south to be fattened and sold.",
+                why: "The grass is on your island and the buyers are 640 kilometres away. Start walking.",
+                history: "Drovers swam cattle from the Isle of Skye to the Scottish mainland, with each cow’s jaw tied to the tail of the one ahead. A rowing boat led the first. Some then walked 640 kilometres south to be fattened and sold.",
                 site: &[Distant(5)],
                 deeds: &[Road, Treasury(600)],
                 prize: Prize::Building { building: Factory },
@@ -104,7 +104,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Build a quarry college",
                 why: "Your quarrymen are giving up wages so others can study. Match them.",
-                history: "Slate quarrymen in north Wales gave more than £1,200 to found a college at Bangor. It opened in 1884 in an old coaching inn with 58 students. Some 3,000 quarrymen joined the procession.",
+                history: "Slate quarrymen in north Wales gave more than £1,200 to found a college at Bangor. It opened in 1884 in an old coaching inn with 58 students. Some 3,000 quarrymen marched at the opening.",
                 site: &[Provincial, Small(8)],
                 deeds: &[Build(University), Grow(4), Work(Gold, 10)],
                 prize: Prize::Building {
@@ -135,7 +135,7 @@ pub(super) const TREE: Tree = Tree {
                 },
             },
             Mission {
-                name: "Answer the call",
+                name: "Fight on from abroad",
                 why: "Your country is falling. Take the boats and fight on from a friend’s shore.",
                 history: "In June 1940 some people on the Île de Sein, a small island off Brittany, heard General de Gaulle on the radio from London. Nearly all the men of fighting age there, 128 in all, crossed to England and joined the Free French.",
                 site: &[Coastal],
@@ -193,8 +193,8 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Make peace in Belfast",
-                why: "Nobody is winning this war. Stop, open the borders and share the power.",
-                history: "In some thirty years the Troubles in Northern Ireland killed more than 3,500 people, about half of them civilians. The Good Friday Agreement of 1998 shared power between the two sides. Voters on both sides of the Irish border approved it.",
+                why: "Neither side can win. Stop fighting, open your borders and share the power.",
+                history: "In some thirty years the Troubles in Northern Ireland killed more than 3,500 people, about half of them civilians. In the Good Friday Agreement of 1998, unionists and nationalists agreed to share power. Voters on both sides of the Irish border approved it.",
                 site: &[Provincial],
                 deeds: &[Peace(15), Friends(2), Gift(600)],
                 prize: Prize::Gold { amount: 1000 },

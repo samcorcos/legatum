@@ -60,8 +60,8 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Out-argue the priest",
-                why: "Learn the newcomers’ language better than they know it themselves.",
-                history: "In a story told of a college for Nahua nobles, a Spanish priest tells a student that his Latin is wrong: natus should be nato. The student asks, in Latin, what case nato is. The priest knows no Latin, and the student was right.",
+                why: "Open a college, and your students will know Latin better than the priests do.",
+                history: "In a story told of a college for Nahua (Aztec) nobles, a Spanish priest says a student’s Latin is wrong. The student answers with a question about Latin grammar. The priest cannot follow it, and the student was right.",
                 site: &[Provincial, Small(6)],
                 deeds: &[Road, Build(University), Grow(3)],
                 prize: Prize::Building { building: Bank },
@@ -126,7 +126,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Fight for the fields",
-                why: "The big estate has taken your village’s land. You have the papers. Now take up arms.",
+                why: "A big estate has taken your village’s land. Take up arms and win it back.",
                 history: "The village of Anenecuilco kept its old land papers in a tin box. Emiliano Zapata studied them, and a priest translated the Nahuatl words. Zapata hid the box in the church before going to war for the fields.",
                 site: &[Frontier(5), Small(8)],
                 deeds: &[
@@ -165,9 +165,9 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Save the last chinampas",
+                name: "Save the lake farms",
                 why: "Your people’s oldest farms still feed the city. Keep them from being paved over.",
-                history: "Mexico City drained its lake and pumped water from Xochimilco’s springs. In 2019 a UN study counted some 20,900 chinampas, with about 3,600 still farmed. Wild axolotls live in the canals.",
+                history: "Mexico City drained its lake and pumped water from Xochimilco’s springs. In 2019 a UN study counted some 20,900 chinampas, farm beds built up in the lake, with about 3,600 still farmed. Wild axolotls live in the canals.",
                 site: &[Distant(5), Small(10)],
                 deeds: &[Build(Supermarket), Link(2), Grow(6)],
                 prize: Prize::Gold { amount: 1000 },
@@ -193,7 +193,7 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Bring back the lake",
-                why: "It took centuries to drain. Now let the water and the birds come home.",
+                why: "It took centuries to drain. Feed the city from farms that leave room for the water.",
                 history: "The Spaniards began draining the lakes around Mexico City in 1607. In 2018 voters rejected an airport already being built on the dry bed of Lake Texcoco. A park with restored wetlands opened there in 2024.",
                 site: &[Provincial, Small(10)],
                 deeds: &[Improve(Farm, 5), Peace(20), Grow(6)],

@@ -9,7 +9,7 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Guard the steppe edge",
-                why: "Riders come off the grass to rob you. Put forts and families in their way.",
+                why: "Riders raid your farms from the open grassland. Build a town that can hold them off.",
                 history: "The princes of Kyiv, in what is now Ukraine, ruled the first Rus state. Volodymyr the Great, who reigned until 1015, lined the rivers near his capital with forts to keep out the Pechenegs, horse nomads who raided from the steppe.",
                 site: &[Distant(4), Small(4)],
                 deeds: &[
@@ -28,7 +28,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Win the fur trade",
                 why: "Your forests are full of furs. Find someone rich and cold to sell them to.",
-                history: "German merchants in Novgorod lived behind a fence, under rules that fined them for swearing in public. No Russian man could stay after dark, though Russian women could use the bathhouse. They came for furs, and for wax to light the churches of the west.",
+                history: "German merchants in Novgorod lived behind a fence, under strict rules of their own. They came for furs, and for wax to light the churches of the west.",
                 site: &[Provincial],
                 deeds: &[Build(Market), Friends(1), Treasury(200)],
                 prize: Prize::Building {
@@ -39,8 +39,8 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Plant a fort in Siberia",
-                why: "Past the mountains lies more land than anyone has counted. Claim it with one fort.",
-                history: "Yermak broke the Tatar khanate of Sibir, then drowned, some said, in armour the tsar had given him. In 1587 Russians built an ostrog, a wooden fort, at Tobolsk. The next year they invited a Tatar prince in, and took him prisoner.",
+                why: "Past the mountains lies a vast land where others already live. Hold it with one fort.",
+                history: "The Cossack leader Yermak broke the Tatar khanate of Sibir, then drowned, some said, in armour the tsar had given him. In 1587 Russians built an ostrog, a wooden fort, at Tobolsk. The next year they invited a Tatar prince in, and took him prisoner.",
                 site: &[Distant(5), Small(5)],
                 deeds: &[
                     Fortify(0),
@@ -75,7 +75,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Raise a city on a marsh",
                 why: "Nobody would choose this ground. Build here and you have your window on the west.",
-                history: "In 1703 Peter the Great set some twenty thousand conscripts to wall Hare Island with earth against the Swedes. The city of St Petersburg grew up around the fort. In 1718 Peter’s heir Alexei, whom he had disowned and had flogged, died a prisoner there.",
+                history: "In 1703 Peter the Great set some twenty thousand conscripts to wall Hare Island with earth against the Swedes. The city of St Petersburg grew up around the fort.",
                 site: &[Distant(4), Small(7)],
                 deeds: &[
                     Fortify(1),
@@ -110,14 +110,14 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Open the road to Irkutsk",
                 why: "A town weeks from anywhere is only yours if a cart can reach it.",
-                history: "Post stations sold travellers hot food and fresh horses. In the winter of 1827 Princess Maria Volkonskaya came this way to join Sergei Volkonsky, a rebel in chains at the mines. To go on from Irkutsk, she signed away her title.",
+                history: "Post stations on the road sold hot food and fresh horses. Princess Maria Volkonskaya came this way in the winter of 1827 to join the rebel prince she had married, in chains at the mines. To go on from Irkutsk, she signed away her title.",
                 site: &[Distant(5), Small(8)],
                 deeds: &[Road, Build(Market), Grow(3)],
                 prize: Prize::Building { building: Factory },
             },
             Mission {
                 name: "Outlast Napoleon",
-                why: "Give up ground but keep your army whole. An empty city feeds nobody for long.",
+                why: "Do not risk your army in one battle. Dig in, train fresh men and let hunger win.",
                 history: "In 1812 Kutuzov gave up Moscow to Napoleon to save his army. Napoleon waited there five weeks for peace, but the tsar never answered his messages. At Tarutino the Russians dug in and gathered fresh troops, and it was Napoleon who had to leave.",
                 site: &[River, Provincial],
                 deeds: &[
@@ -146,7 +146,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Cross Siberia by rail",
                 why: "One line of track turns a dozen lonely towns into a country.",
-                history: "In May 1891 a Japanese policeman slashed at Nicholas, heir to the Russian throne, with a sabre. Weeks later, at Vladivostok, Nicholas filled the first wheelbarrow for this railway. Some 2.5 million peasants short of land moved east in the years that followed.",
+                history: "In 1891, at Vladivostok, Nicholas, heir to the Russian throne, filled the first wheelbarrow for this railway. Some 2.5 million peasants short of land moved east in the years that followed.",
                 site: &[Distant(6)],
                 deeds: &[Link(3), Improve(Farm, 3), Grow(4)],
                 prize: Prize::Units {
@@ -176,8 +176,8 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Hold the ruined city",
-                why: "Do not give up another street. Stay so close that their bombers cannot fire.",
-                history: "At Stalingrad in 1942 General Chuikov kept his men so close to the Germans that German aircraft risked hitting their own side. Soldiers fought over single houses while civilians hid in the cellars. Bombing may have killed 40,000 people in the city.",
+                why: "Do not give up another street. Stay so close that their bombers cannot strike.",
+                history: "At Stalingrad in 1942 the Soviet general Chuikov kept his men so close to the Germans that German aircraft risked hitting their own side. Soldiers fought over single houses while civilians hid in the cellars. German bombing may have killed 40,000 people in the city.",
                 site: &[Frontier(5)],
                 deeds: &[Repel(4), Fortify(2), Veterans { level: 2, units: 2 }],
                 prize: Prize::Gold { amount: 1000 },
@@ -205,9 +205,9 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Build a second rail east",
+                name: "Lay a second line east",
                 why: "The old line runs too near a rival’s border. Lay another where nobody lives yet.",
-                history: "Prisoners laid the first track. In 1974, fearing China could cut the older line, Brezhnev called for young volunteers. They drove in a golden spike in 1984 with most of the railway not yet working, and it was declared finished as the Soviet Union fell.",
+                history: "In 1974, fearing that China could cut the older line, the Soviet leader Brezhnev called for young volunteers to build this one. Prisoners had laid its first track. A golden spike was driven in 1984, but most of the railway was not yet working.",
                 site: &[Distant(5)],
                 deeds: &[
                     Link(2),

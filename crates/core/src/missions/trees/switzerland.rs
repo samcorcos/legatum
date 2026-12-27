@@ -4,13 +4,13 @@ use crate::types::UnitKind::{Artillery, Pikeman, Rifleman};
 
 pub(super) const TREE: Tree = Tree {
     title: "Three valleys the whole world trusts",
-    ambition: "Hold the passes, grow rich on the traffic, and end up keeping the peace.",
+    ambition: "Can three valleys hold the passes, grow rich on the traffic and end up keeping the peace?",
     missions: [
         [
             Mission {
                 name: "Open the pass",
                 why: "Build a refuge on the pass, and the road south runs through your country.",
-                history: "A hospice on the Gotthard Pass appears in records from 1237. Monks ran it at first, but by 1433 the community of Airolo had taken charge.",
+                history: "A hospice, a shelter for travellers, on the Gotthard Pass appears in records from 1237. Monks ran it at first, but by 1433 the community of Airolo had taken charge.",
                 site: &[Small(5), Provincial],
                 deeds: &[Build(Granary), Work(Food, 10), Grow(2)],
                 prize: Prize::Building {
@@ -20,7 +20,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Win foreign trade",
                 why: "Get your coins into your neighbours’ purses, and their Gold into yours.",
-                history: "A buyer in the old Swiss Confederacy might pay with a horseman or a head. The pictures on the cavallotto and the testone gave the coins their names.",
+                history: "Some old Swiss coins were named after their pictures. The cavallotto showed a horse and rider, and the testone showed a head.",
                 site: &[Provincial, Small(5)],
                 deeds: &[Build(Market), Gift(150), Friends(1)],
                 prize: Prize::Gold { amount: 300 },
@@ -63,7 +63,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Bridge the gorge",
                 why: "Carry your road over the gorge, and the mountain towns are part of your country.",
-                history: "In March 1608 the exiled Irish earl Hugh O’Neill crossed the Alps. A horse carrying his money slipped into the Schöllenen Gorge by the Devil’s Bridge. The horse was saved. A search the next day did not find the money.",
+                history: "The road over the Gotthard crossed the Schöllenen Gorge by the Devil’s Bridge. In March 1608 a horse carrying the exiled Irish earl Hugh O’Neill’s money slipped in there. The horse was saved, but a search the next day did not find the money.",
                 site: &[Distant(4)],
                 deeds: &[
                     Road,
@@ -154,9 +154,9 @@ pub(super) const TREE: Tree = Tree {
                 },
             },
             Mission {
-                name: "Keep the world’s peace",
-                why: "You began as three valleys. Now armies stop fighting where you ask them to.",
-                history: "In 1864 a committee in Geneva persuaded governments to agree that armies must care for wounded soldiers whichever side they fought on. The treaty also gave medical services a common emblem.",
+                name: "Care for the wounded",
+                why: "Ask every army to care for the wounded, whichever side they fought on.",
+                history: "In 1864 a committee in Geneva, now the Red Cross, persuaded governments to agree that armies must care for wounded soldiers whichever side they fought on. The treaty also gave medical services a common emblem.",
                 site: &[Provincial, Small(12)],
                 deeds: &[Gift(650), Build(University), Work(Food, 12)],
                 prize: Prize::Gold { amount: 1000 },
@@ -166,7 +166,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Hold the world’s gold",
                 why: "Be so rich and so well defended that your rivals bank with you.",
-                history: "Before the Swiss National Bank opened in 1907, politicians had to agree on a home for it. The compromise gave it two head offices, one in Bern and one in Zurich.",
+                history: "In the Second World War the Swiss National Bank took in gold from both sides and kept accounts for other countries. It bought Germany’s gold until 1945. A Swiss inquiry found that much of it was looted, some from victims of the concentration camps.",
                 site: &[Distant(5)],
                 deeds: &[
                     GreatDeed,

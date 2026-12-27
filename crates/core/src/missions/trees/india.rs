@@ -18,9 +18,9 @@ pub(super) const TREE: Tree = Tree {
                 },
             },
             Mission {
-                name: "Trade war for elephants",
+                name: "Make peace for elephants",
                 why: "Show a neighbour your riders, then make peace on your own terms.",
-                history: "Seleucus, one of Alexander’s generals, crossed the Indus to fight Chandragupta. Their peace included a marriage agreement, though its terms are argued over. Seleucus gave up land for 500 elephants, and elephants helped him win at Ipsus.",
+                history: "Seleucus, one of Alexander’s generals, crossed the Indus to fight Chandragupta. Their peace included a marriage agreement, though its terms are argued over. Seleucus gave up land for 500 elephants, and elephants helped him win a great battle at Ipsus.",
                 site: &[Frontier(4)],
                 deeds: &[
                     Muster {
@@ -47,7 +47,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Feed a great school",
                 why: "Let whole villages feed your scholars, and pilgrims will cross Asia to learn.",
-                history: "The Chinese pilgrim Xuanzang studied at Nalanda in the seventh century. King Harsha gave it 100 villages, which sent rice, butter and milk every day. Xuanzang counted 10,000 students. Historians doubt there was room for so many.",
+                history: "The Chinese pilgrim Xuanzang studied at Nalanda in the seventh century. King Harsha gave it 100 villages, which sent rice, butter and milk every day. Xuanzang counted 10,000 students, though historians doubt there was room for so many.",
                 site: &[Provincial, Small(4)],
                 deeds: &[Build(University), Link(1), Grow(2)],
                 prize: Prize::Building { building: Mill },
@@ -57,7 +57,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Found a second capital",
                 why: "Build a court where every faith can argue, far from the old one.",
-                history: "Akbar built a new capital beside a holy man’s home. In its house of worship Muslims, Hindus, Jains, Zoroastrians and Jesuits argued before him. After about fourteen years the court moved away.",
+                history: "The Mughal emperor Akbar built a new capital beside a holy man’s home. In its house of worship Muslims, Hindus, Jains, Zoroastrians and Jesuits argued before him. After about fourteen years the court moved away.",
                 site: &[Distant(5), Small(6)],
                 deeds: &[Road, Fortify(1), Grow(4)],
                 prize: Prize::Building {
@@ -67,7 +67,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Raid by the rules",
                 why: "Strike from the hills and come home rich, with nothing you must be ashamed of.",
-                history: "Shivaji’s rules forbade his raiders to take cows, women or children. Soldiers were searched on the way home, and extra loot came out of their pay. Even Khafi Khan, a hostile historian, wrote that he spared mosques.",
+                history: "Shivaji, who founded the Maratha kingdom, forbade his raiders to take cows, women or children. Soldiers were searched on the way home, and extra loot came out of their pay. Even Khafi Khan, a hostile historian, wrote that he spared mosques.",
                 site: &[Highland],
                 deeds: &[Fortify(1), Raid(3)],
                 prize: Prize::Units {
@@ -128,7 +128,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Carry the vote uphill",
                 why: "Every voice counts, even in the last village before the snow.",
-                history: "Voters in Chini, high in the Himalaya, went first, in October 1951, ahead of the snow. Most Indians could not read, so every candidate had a picture for a symbol and a separate ballot box.",
+                history: "In India’s first general election the voters of Chini, high in the Himalaya, went first, in October 1951, ahead of the snow. Most Indians could not read, so every candidate had a picture for a symbol and a separate ballot box.",
                 site: &[Distant(5), Small(9)],
                 deeds: &[Road, Link(2), Grow(6)],
                 prize: Prize::Building {
@@ -136,7 +136,7 @@ pub(super) const TREE: Tree = Tree {
                 },
             },
             Mission {
-                name: "Dam the Sutlej",
+                name: "Dam the mountain river",
                 why: "Stop a mountain river, and the dry plains below will drink for good.",
                 history: "Jawaharlal Nehru called the Bhakra Dam a temple of the new India, and said it was built by the unrelenting toil of man. Its lake drowned the old town of Bilaspur. When the water falls, the tops of its temples appear.",
                 site: &[Highland, Provincial],
@@ -154,7 +154,7 @@ pub(super) const TREE: Tree = Tree {
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
-                name: "Make every tax one",
+                name: "Make one tax for all",
                 why: "Put one tax office in charge of it all, and sweep the barriers off your roads.",
                 history: "India’s states once taxed goods at their own borders, where lorries queued to be checked. One national tax began at midnight on 1 July 2017. Within three days 22 states had closed their border posts.",
                 site: &[Distant(5)],
@@ -166,7 +166,7 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Reach the Moon’s south",
+                name: "Land on the Moon",
                 why: "Your last lander crashed. Find out why, build another and go back.",
                 history: "In 2019 a software fault sent India’s lander off course, and it was lost close to the Moon. The next one had almost the same design. On 23 August 2023 it became the first to land near the lunar south pole.",
                 site: &[Provincial, Small(10)],

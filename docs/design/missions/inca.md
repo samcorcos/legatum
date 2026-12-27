@@ -30,7 +30,7 @@ The gods turned rocks into warriors, and Pachacuti set them in shrines. [World H
 
 **Trade-off** Three new units eat Food in the best years for settling, and Walls go up at the border.
 
-### Fill 497 storehouses
+### Stock the cold plain
 
 Local people lived there part time and were given beer, meat and maize at festivals. [American Museum of Natural History](https://web.archive.org/web/2024/https://www.amnh.org/explore/ology/ology-cards/216-huanuco-pampa). It had 497 storehouses and a cold climate. [Wikipedia, Huánuco Pampa](https://en.wikipedia.org/wiki/Hu%C3%A1nuco_Pampa).
 

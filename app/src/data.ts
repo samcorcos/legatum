@@ -142,7 +142,7 @@ export const siegeBonusOf = (kind: UnitKind): number => UNIT_DATA[kind].siegeBon
 
 /** The plural of a unit's display name: "2 Spearmen", "3 Infantry", "4 Combat Drones", "5 Legionaries". */
 export function pluralUnit(name: string): string {
-  if (/(Infantry|Cavalry|Artillery|Armour)$/.test(name)) return name;
+  if (/(Infantry|Cavalry|Artillery|Armour)$|^(Reisläufer|Gaesatae)$/.test(name)) return name;
   if (/man$/.test(name)) return `${name.slice(0, -3)}men`;
   if (/[^aeiou]y$/.test(name)) return `${name.slice(0, -1)}ies`;
   return name.endsWith('s') ? name : `${name}s`;

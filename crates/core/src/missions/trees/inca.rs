@@ -21,7 +21,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Freeze the harvest",
                 why: "Let the frost dry your potatoes, and one good year will feed you through ten.",
-                history: "Highland people left potatoes out in the frost, trod the water from them and dried them in the sun. Chuño keeps for years. Some found on the Peruvian coast had travelled down from the mountains.",
+                history: "Highland people left potatoes out in the frost, trod the water from them and dried them in the sun. The dried potatoes, called chuño, keep for years. Some found on the Peruvian coast had travelled down from the mountains.",
                 site: &[Highland, Small(3)],
                 deeds: &[Build(Granary), Grow(3)],
                 prize: Prize::Units {
@@ -34,7 +34,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Make the stones fight",
                 why: "The enemy is at the gate and you are few. Let them think the rocks are soldiers.",
-                history: "Legend says that when the Chanka attacked Cusco, stones rose up as soldiers and saved it. The young prince Pachacuti set them up in shrines around the city.",
+                history: "Legend says that when a rival people, the Chanka, attacked Cusco, stones rose up as soldiers and saved it. The young prince Pachacuti set them up in shrines around the city.",
                 site: &[Frontier(5)],
                 deeds: &[
                     Fortify(0),
@@ -49,7 +49,7 @@ pub(super) const TREE: Tree = Tree {
                 },
             },
             Mission {
-                name: "Fill 497 storehouses",
+                name: "Stock the cold plain",
                 why: "Stock a city on the cold plain, and an army can march past without going hungry.",
                 history: "On a cold highland plain the Inca built a provincial capital with 497 storehouses. Most of its houses stood empty until people came to work for the state, which feasted them on beer, meat and maize.",
                 site: &[Distant(5)],
@@ -71,7 +71,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Plant the army’s maize",
                 why: "Fill a warm valley with maize, and your soldiers will never turn back for food.",
-                history: "Huayna Capac seized the Cochabamba valley to grow maize for his army. By colonial testimony 14,000 people were brought from many nations to work it. Some were resettled for good.",
+                history: "Huayna Capac seized the Cochabamba valley to grow maize for his army. Spanish colonial records say 14,000 people were brought from many nations to work it. Some were resettled for good.",
                 site: &[Distant(5)],
                 deeds: &[
                     Build(Mill),

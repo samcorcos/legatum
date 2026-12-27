@@ -5,8 +5,8 @@ Files are `germany-<chapter>-<route>.webp`. The older ids and titles further dow
 | Slot | Mission | Painting |
 | --- | --- | --- |
 | 1-1 | Power the mines | existing |
-| 1-2 | Hire an army for Lübeck | existing |
-| 2-1 | Take Helsingborg castle | existing |
+| 1-2 | Guard the merchants | existing |
+| 2-1 | Take the straits castle | existing |
 | 2-2 | Open a university | existing |
 | 3-1 | Print the Bible | existing |
 | 3-2 | Bring clean water | existing |
@@ -14,11 +14,11 @@ Files are `germany-<chapter>-<route>.webp`. The older ids and titles further dow
 | 4-2 | House the miners | existing |
 | 5-1 | Open a free port | existing |
 | 5-2 | Measure the light | existing |
-| 6-1 | Raid like the Emden | existing |
+| 6-1 | Strike and be gone | existing |
 | 6-2 | Make bread from air | existing |
 | 7-1 | Keep Berlin fed | existing |
 | 7-2 | Rebuild German science | existing |
-| 8-1 | Bottle a star | existing |
+| 8-1 | Build a fusion reactor | existing |
 | 8-2 | Reunite the country | existing |
 
 ## OpenAI paintings for #3522
@@ -30,7 +30,7 @@ No national cross, coat of arms or flag. No text, numerals, emblems, gore, frame
 
 Output: 768x512 WebP, quality 82, method 6, from a 3:2 master. Style references: `germany-4-1.webp`, `germany-5-1.webp`, `germany-7-1.webp`.
 
-### germany-6-1 — Raid like the Emden
+### germany-6-1 — Strike and be gone
 Prompt:
 The light cruiser Emden off Madras at night, 22 September 1914. One clear subject, a long slim three-funnelled warship in dark silhouette on calm black-blue water in the left foreground, seen from the side and slightly behind. Two crisp white searchlight beams sweep from it to a low distant shore on the right, where a row of large round oil tanks stands lit and one burns with a tall orange flame and leaning smoke. The fire’s reflection runs in a broken gold path across the water towards the ship. Low palms and a few flat roofs in faint outline behind the tanks. Tropical night, a few stars. No people visible, no ensigns or flags of any kind, no explosions in the air. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
@@ -38,7 +38,7 @@ The light cruiser Emden off Madras at night, 22 September 1914. One clear subjec
 Prompt:
 The ammonia works at Oppau on the Rhine, about 1914. Cool clear early morning. One clear subject, a tall slender dark steel high pressure reactor column, riveted and bolted, standing upright in an open iron frame at the centre, wrapped by a few thick curving pipes, with white steam drifting off it into the sky. Two workers in plain caps and work jackets, seen from behind, look up at it from the brick yard. Behind it a long red-brick hall with arched windows and three tall chimneys. On the right, beyond a low fence, a wide field of ripe golden wheat runs to the river, with a farmer’s horse cart of plain sacks. Factory and field share the picture equally. No soldiers, no signs. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
-### germany-8-1 — Bottle a star
+### germany-8-1 — Build a fusion reactor
 Prompt:
 The Wendelstein 7-X fusion experiment at Greifswald during assembly, about 2010. A vast clean pale hall with soft daylight from above. One clear subject, a great ring-shaped machine seen from a raised gallery at three-quarter angle, half finished, its open section showing a row of large twisted silver-grey metal coils, each bent into a different curve, nested around a gleaming warped steel vessel. Two engineers in plain white coats and plain pale helmets, seen from behind and tiny beside it, stand on a platform looking into the opening. Slender copper and steel pipes, a yellow overhead crane beam in the haze. A faint warm rose glow deep inside the vessel. No screens, no signs, no labels. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 

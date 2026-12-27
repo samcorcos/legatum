@@ -5,20 +5,20 @@ Slot is <Age chapter 1-8>-<mission 1-2>. The older record under this section num
 | Slot | Mission | Painting | Episode in the older record |
 | --- | --- | --- | --- |
 | mongols-1-1 | Keep spare horses | existing | Spare mounts |
-| mongols-1-2 | Fill the four gates | existing | The four gates |
+| mongols-1-2 | Draw in the traders | existing | The four gates |
 | mongols-2-1 | Build the horse post | existing | A change of horses |
 | mongols-2-2 | Seize the craftsmen | existing | The captive craftsmen |
 | mongols-3-1 | Carry rice to the north | existing |  |
 | mongols-3-2 | Back a caravan | existing | A share in the caravan |
 | mongols-4-1 | Raise a ring of stupas | existing | The ring of stupas |
 | mongols-4-2 | Carry the khan’s pass | existing | The silver pass |
-| mongols-5-1 | Mint the tögrög | existing |  |
-| mongols-5-2 | Take back Urga | existing | The road to Urga |
+| mongols-5-1 | Mint your own money | existing |  |
+| mongols-5-2 | Drive out the warlord | existing | The road to Urga |
 | mongols-6-1 | Pay for a tank brigade | existing |  |
 | mongols-6-2 | Send volunteers west | existing | Volunteers abroad |
 | mongols-7-1 | Insure the herd | existing | Insuring the herd |
 | mongols-7-2 | Return the wild horses | existing |  |
-| mongols-8-1 | Power every ger | existing | Sunlight for the ger |
+| mongols-8-1 | Power every tent | existing | Sunlight for the ger |
 | mongols-8-2 | Keep the peace abroad | existing |  |
 
 ## OpenAI paintings for #3522
@@ -32,7 +32,7 @@ No national cross, coat of arms or flag. No text, numerals, emblems, gore, frame
 mongols-3-1 (1536, 1024)
 Northern China, circa 1293, Yuan dynasty Grand Canal. A long straight canal between stone-faced banks leads the eye from the lower foreground to a distant grey-walled city with tiled gate towers. A single broad flat-bottomed wooden grain barge with a tan slatted sail and heaped rice sacks is the main subject at centre right. On the left bank a dozen drafted labourers in worn undyed cotton jackets and straw hats, seen from behind, bend under baskets of earth on shoulder poles. One Mongol overseer on a bay horse in a dark blue deel watches at a distance. Hazy early morning, willow trees, pale gold water. No banners, no whips, no writing on sails. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
-### mongols-5-1: Mint the tögrög
+### mongols-5-1: Mint your own money
 mongols-5-1 (1536, 1024)
 Urga, Mongolia, winter 1925, inside a plain new bank office. Main subject is a sturdy wooden counter in window light with a small balance scale holding a rough boat-shaped silver ingot, beside it two dark bricks of pressed tea, a folded fox fur and a neat stack of plain silver coins with blank faces. A Mongolian herder in a deep blue padded deel and fur hat, seen from behind, stands at the counter, while a clerk in a plain grey tunic, face lowered and in shadow, reaches for the coins. Through the frosted window snow, a tethered pony and a white ger. No banknotes, no posters, no portraits. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 

@@ -22,7 +22,7 @@ Thucydides says Sparta was made of villages. [Thucydides 1.10](http://classics.m
 
 ## Medieval Age
 
-### Raise them hard
+### Raise boys as soldiers
 
 The companies at seven, the one coat after twelve, the rushes, the stealing and the whipping: [Plutarch, Lycurgus 16 to 17](http://classics.mit.edu/Plutarch/lycurgus.html).
 
@@ -40,7 +40,7 @@ Pausanias describes the terms and quotes the poem. [Pausanias 4.14](https://www.
 
 ## Renaissance Age
 
-### March the helots north
+### Arm your serfs
 
 Thucydides tells of the promise, the crowns, the killing and the 700. [Thucydides 4.80](https://www.gutenberg.org/cache/epub/7142/pg7142.txt).
 
@@ -48,7 +48,7 @@ Thucydides tells of the promise, the crowns, the killing and the 700. [Thucydide
 
 **Trade-off** Raise four soldiers and send them out to burn, while the helots at home are unwatched.
 
-### Pay for a fleet
+### Find the silver for war
 
 Xenophon tells the story of the obol. [Xenophon, Hellenica 1.5](https://www.gutenberg.org/cache/epub/1174/pg1174.txt). Cyrus funded Sparta’s war on a large scale. [Lysander](https://en.wikipedia.org/wiki/Lysander). An obol was a small silver coin, a sixth of a drachma. [Obol](https://en.wikipedia.org/wiki/Obol_%28coin%29). The rise took a sailor’s pay from three obols a day to four. [Xenophon, Hellenica 1.5, tr. Brownson](https://cts.perseids.org/read/greekLit/tlg0032/tlg001/perseus-eng2/1.5).
 
@@ -102,7 +102,7 @@ The article covers the wall at Verga, the landing of 1,500 men and the women har
 
 **Trade-off** Hold an exposed port and wait for the enemy to come ashore.
 
-### Draw Sparta again
+### Rebuild Sparta
 
 The Greek Ministry of Culture covers the ruin of Mistras in 1825, the new Sparta and the move back. [Castle Route, Mistras](https://castleroute.culture.gov.gr/en/mistras/). The founding in 1834 on part of the ancient site is in [Encyclopædia Britannica, 1911, Sparta](https://en.wikisource.org/wiki/1911_Encyclop%C3%A6dia_Britannica/Sparta). The wide streets and squares are in [The Irish Times, The stones of Mystras](https://www.irishtimes.com/culture/the-stones-of-mystras-1.1258299).
 
@@ -112,7 +112,7 @@ The Greek Ministry of Culture covers the ruin of Mistras in 1825, the new Sparta
 
 ## Modern Age
 
-### Answer the runner
+### Answer the call for help
 
 Herodotus tells of the runner and the full moon. [Herodotus 6.105 to 6.106](http://classics.mit.edu/Herodotus/history.mb.txt). John Foden and his RAF colleagues made the run in October 1982. [Spartathlon, historical information](https://spartathlon.gr/en/historical-info-eng).
 
@@ -130,7 +130,7 @@ The olive region, the old power company building, the museum and the age of the 
 
 ## Future Age
 
-### Raise the freed city
+### Help the freed city
 
 The government’s news agency covers the founding, the freed helots and the excavation from 1986. [Greek News Agenda, Ancient Messene](https://www.greeknewsagenda.gr/ancient-messene/). The walls ran for about nine kilometres. [University of Cincinnati, The City of Messene](https://classics.uc.edu/prap/messenia/mescity.html).
 
@@ -138,7 +138,7 @@ The government’s news agency covers the founding, the freed helots and the exc
 
 **Trade-off** Keep and feed a city you took, while its old owners try to win it back.
 
-### Prove Thucydides wrong
+### Build a lasting city
 
 The whole passage: [Thucydides 1.10](http://classics.mit.edu/Thucydides/pelopwar.mb.txt).
 
@@ -149,5 +149,5 @@ The whole passage: [Thucydides 1.10](http://classics.mit.edu/Thucydides/pelopwar
 ## Three weakest missions
 
 - **Move up to the castle**: walls and growth are common work, so the distance has to make it hurt.
-- **Answer the runner**: the race is a fine story, but a road and friends show only part of it.
-- **Pay for a fleet**: archers stand in for ships.
+- **Answer the call for help**: the race is a fine story, but a road and friends show only part of it.
+- **Find the silver for war**: archers stand in for ships.

@@ -10,7 +10,7 @@ A cavalryman in Chinggis Khan’s army usually had three or four horses. On long
 
 **Trade-off** Raise three riders in a second city that also has to grow.
 
-### Fill the four gates
+### Draw in the traders
 
 William of Rubruck described a different market at each gate of Karakorum. Grain came to the east gate, sheep and goats to the west, oxen and carts to the south and horses to the north. [William of Rubruck, account of Karakorum’s four gates](https://depts.washington.edu/silkroad/texts/rubruck.html). The same translation calls him a Franciscan and a friar in its introduction.
 
@@ -20,7 +20,7 @@ William of Rubruck described a different market at each gate of Karakorum. Grain
 
 ### Build the horse post
 
-Mongol post stations stood roughly twenty miles apart along major trade routes. Messengers could find food, fresh horses and a place to sleep. Merchants could use the stations too. [Columbia University, Life for Merchants](https://afe.easia.columbia.edu/mongols/history/history4_a.htm). The spacing is approximate.
+Mongol post stations stood roughly twenty miles (about 30 kilometres) apart along major trade routes. Messengers could find food, fresh horses and a place to sleep. Merchants could use the stations too. [Columbia University, Life for Merchants](https://afe.easia.columbia.edu/mongols/history/history4_a.htm). The spacing is approximate.
 
 **Trade-off** Spend on a road and riders at a remote post instead of pressing the attack.
 
@@ -62,7 +62,7 @@ On a surviving Mongol travel pass the metalworker cut the letters right through 
 
 ## Machine Age
 
-### Mint the tögrög
+### Mint your own money
 
 What people paid with before is in [Asia News Network, History of Mongolian currency](https://asianews.network/history-of-mongolian-currency). The bank’s opening on 2 June 1924 and its 22 employees are in [Bank of Mongolia, History](https://mongolbank.mn/en/p/history). The issue of 1925 and the end of foreign money by 1929 are in [Bank of Mongolia, Banknotes](https://www.mongolbank.mn/en/p/1392).
 
@@ -70,7 +70,7 @@ What people paid with before is in [Asia News Network, History of Mongolian curr
 
 **Trade-off** Hold back 900 Gold that could buy riders, in a city with no Walls to guard it.
 
-### Take back Urga
+### Drive out the warlord
 
 In June 1921 Mongolian revolutionaries and the Red Army repelled Baron Ungern’s attack at Kyakhta. In July the two armies entered Urga without a fight. [Maximilian Fuhrig, Miami University, Mongolia and Russia until 1990](https://sites.miamioh.edu/havighurst/2025/12/08/mongolia-and-russia-until-1990-from-empires-to-republics/). The city changed hands without a battle. The game has no negotiated military entry. Ungern was a White general who became an independent warlord. [Roman von Ungern-Sternberg](https://en.wikipedia.org/wiki/Roman_von_Ungern-Sternberg). Urga is the older name of today’s Ulaanbaatar. [Ulaanbaatar](https://en.wikipedia.org/wiki/Ulaanbaatar).
 
@@ -110,7 +110,7 @@ The flight of 5 June 1992 to Hustai and the years in European reserves are in [J
 
 ## Future Age
 
-### Power every ger
+### Power every tent
 
 Mongolia’s solar programme brought electricity to more than half a million nomadic herders. Families could take their power supply with them and use it to light a ger, listen to the radio or charge a phone. [World Bank, Providing Portable Solar Power to Nomadic Herders in Mongolia](https://www.worldbank.org/content/dam/Worldbank/document/mn_REAP.pdf#page=1), pp. 1 and 6. The panels are portable and easily taken down and put up again, which suits families who move camp. [Al Jazeera, Mongolia’s nomads warm to solar power](https://www.aljazeera.com/features/2013/12/16/mongolias-nomads-warm-to-solar-power). A ger is a portable, round tent covered with skins or felt. [Yurt](https://en.wikipedia.org/wiki/Yurt).
 
@@ -126,6 +126,6 @@ The two observers of 2002, the 850 troops in South Sudan and the protection of c
 
 ## Three weakest missions
 
-- **Take back Urga** asks for raids and fights although the army entered the city itself unopposed.
-- **Power every ger** builds a factory in a town and cannot follow the families who move camp.
+- **Drive out the warlord** asks for raids and fights although the army entered the city itself unopposed.
+- **Power every tent** builds a factory in a town and cannot follow the families who move camp.
 - **Return the wild horses** needs land that can take two Pastures.

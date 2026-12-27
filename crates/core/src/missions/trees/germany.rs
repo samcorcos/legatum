@@ -10,15 +10,15 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Power the mines",
                 why: "Turn mountain streams into power, and your mines can outwork any rival’s.",
-                history: "Around 1225 the monks of Walkenried dug ponds and ditches to power their mines and smelters. Theirs became one of Germany’s richest monasteries. Plague emptied the hills, and three centuries later only an abbot and twelve monks were left, but miners went on digging ditches.",
+                history: "Around 1225 the monks of Walkenried dug ponds and ditches to power their mines and smelters. Theirs became one of Germany’s richest monasteries.",
                 site: &[Highland],
                 deeds: &[Improve(Mine, 1), Work(Science, 10), Build(Workshop)],
                 prize: Prize::Building { building: Forge },
             },
             Mission {
-                name: "Hire an army for Lübeck",
+                name: "Guard the merchants",
                 why: "Your merchants need guarding. Pay soldiers now, and keep enough for the next war.",
-                history: "In 1362 the Danish king beat the Hanseatic fleet, and Lübeck beheaded the mayor who had led it. Brun Warendorp commanded the city’s hired soldiers that year. Within a few years he was mayor, with a new Danish war to run.",
+                history: "Lübeck led a league of trading towns, the Hanse. In 1362 the Danish king beat its fleet, and Lübeck beheaded the mayor who had led it. Brun Warendorp, who commanded the city’s hired soldiers that year, was mayor within a few years.",
                 site: &[Distant(4)],
                 deeds: &[
                     Muster {
@@ -36,9 +36,9 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Take Helsingborg castle",
+                name: "Take the straits castle",
                 why: "Capture the castle that beat you, and the straits are open to your merchants.",
-                history: "Seven years after losing at Helsingborg had cost one mayor of Lübeck his head, another came back to besiege it. Brun Warendorp died in the campaign in August 1369. In September the castle surrendered to the merchants’ towns, and Denmark made peace the next year.",
+                history: "In 1362 Lübeck lost to Denmark at Helsingborg and beheaded its mayor for it. Seven years later another mayor, Brun Warendorp, besieged the castle there and died during the campaign. It surrendered that September, and Denmark made peace the next year.",
                 site: &[Frontier(5)],
                 deeds: &[
                     Conquer(1),
@@ -72,7 +72,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Bring clean water",
                 why: "Let the river drive the pumps and the springs fill the cups, and your city thrives.",
-                history: "Augsburg’s river water drove the pumps that raised its spring water into towers, and by 1545 the city kept the two apart. In 1580 Montaigne saw the rich Fuggers’ use for theirs: fish ponds with hidden taps that drenched the ladies’ petticoats.",
+                history: "Augsburg used its river to drive pumps, which raised clean spring water into towers for the city. By 1545 it kept the river water and the spring water apart.",
                 site: &[River],
                 deeds: &[Build(Forge), Improve(Farm, 2), Grow(3)],
                 prize: Prize::Building { building: Bank },
@@ -90,7 +90,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "House the miners",
                 why: "Miners stay where their families can live. Give them homes, gardens and a railway.",
-                history: "Franz Haniel wanted coke to make steel, and in 1847 he founded a coal mine at Essen. The company built miners’ homes, each with a shed and a big garden to feed the family. The pit closed in 1986, but homes still stand.",
+                history: "Franz Haniel wanted coke, a fuel made from coal, to make steel, and in 1847 he founded a coal mine at Essen. The company built miners’ homes, each with a shed and a big garden. The pit closed in 1986, but homes still stand.",
                 site: &[Distant(5)],
                 deeds: &[Build(Mill), Link(2), Grow(5)],
                 prize: Prize::Gold { amount: 800 },
@@ -100,14 +100,14 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Open a free port",
                 why: "Let goods come and go without duty, and the world will store them with you.",
-                history: "Hamburg joined the German customs union but kept a free port, where goods paid no duty. To build its warehouses the city cleared 20,000 people, many of them dockers, from these islands. It gave them no help to find new homes.",
+                history: "Hamburg joined the German customs union but kept a free port, where goods paid no duty. To build its warehouses the city cleared 20,000 people, many of them dockers, from the harbour islands, and gave them no help to find new homes.",
                 site: &[River, Provincial],
                 deeds: &[Link(3), Build(StockExchange), Gift(500)],
                 prize: Prize::Gold { amount: 900 },
             },
             Mission {
                 name: "Measure the light",
-                why: "Measure better than anyone alive, and see what the numbers refuse to explain.",
+                why: "Measure better than anyone alive, and you may find what nobody can explain.",
                 history: "Berlin wanted to know whether gas or electric street lamps were cheaper. An institute on land given by the industrialist Werner Siemens measured light so exactly that it overturned a law of physics. Max Planck’s “act of desperation” to explain it began quantum physics.",
                 site: &[Distant(5)],
                 deeds: &[Build(Factory), Road, Treasury(850)],
@@ -118,9 +118,9 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Raid like the Emden",
+                name: "Strike and be gone",
                 why: "You cannot rule their seas, so strike where they feel safe and be gone by morning.",
-                history: "In 1914 the cruiser Emden hunted alone in the Indian Ocean and captured nearly two dozen ships. At Madras it lit up the oil tanks with its searchlights and shelled them. Five people were killed. An Australian cruiser wrecked it that November.",
+                history: "In 1914 the cruiser Emden hunted alone in the Indian Ocean and captured nearly two dozen ships. At Madras it shelled the oil tanks, and five people were killed. An Australian cruiser wrecked it that November.",
                 site: &[Coastal],
                 deeds: &[
                     Raid(5),
@@ -156,7 +156,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Keep Berlin fed",
                 why: "They have closed every road. Prove that a city can live on what friends fly in.",
-                history: "When the Soviets blocked the way into West Berlin in 1948, 19,000 people built an airport at Tegel in three months. Two Soviet-run radio towers stood too close to it. The French general Ganeval warned the Soviets, got no answer and blew the towers up.",
+                history: "In 1948 the Soviets blocked the way into West Berlin, and the Western Allies flew in food and coal. To land more planes, 19,000 people built an airport at Tegel in three months. The French blew up two Soviet-run radio towers that stood too close.",
                 site: &[Frontier(5)],
                 deeds: &[Friends(1), Work(Food, 12), Grow(5)],
                 prize: Prize::Gold { amount: 1000 },
@@ -174,9 +174,9 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Bottle a star",
+                name: "Build a fusion reactor",
                 why: "Hold a piece of the sun in a ring of magnets, and power need never run out.",
-                history: "To fuse atoms as the sun does, gas must be heated past 100 million degrees without touching a wall. At Greifswald it took over a million hours to build magnets that could hold one. In 2015 the first glow lasted a tenth of a second.",
+                history: "To fuse atoms as the sun does, gas must be heated past 100 million degrees without touching a wall. At Greifswald it took over a million hours to build a machine to hold it. In 2015 the first glow lasted a tenth of a second.",
                 site: &[Provincial],
                 deeds: &[Wonder(None), Friends(1)],
                 prize: Prize::Gold { amount: 1200 },
@@ -184,7 +184,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Reunite the country",
                 why: "Pull down the wall, then fill the shops and mend the roads on the other side.",
-                history: "On 9 October 1989 some 70,000 people marched through Leipzig, chanting “We are the people” and “No violence”. A month later the Berlin Wall opened. On 3 October 1990 East Germany joined the West, and there was one country again.",
+                history: "On 9 October 1989 some 70,000 people marched through Leipzig, chanting “We are the people” and “No violence”. A month later the Berlin Wall opened. On 3 October 1990 East Germany joined West Germany, and there was one country again.",
                 site: &[Distant(5)],
                 deeds: &[Build(Supermarket), Link(2), Treasury(1200)],
                 prize: Prize::Gold { amount: 1200 },

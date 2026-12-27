@@ -32,7 +32,7 @@ The dispatch records the track of 32 men and three donkeys. [Ferreira, Athens Jo
 
 ### Farm the Fayum
 
-The farmers from the Heliopolite nome wrote to Apollonios in 257 BC about his 10,000 arouras: “there are not a few mistakes”, “because there is no one with experience in agriculture”. [Zenon letters, P.Lond. 1954, tr. Thompson](https://www.attalus.org/docs/zenon_letters.html). Ptolemy II had granted the estate at Philadelphia to Apollonios. [University of Michigan, the Zenon Archive](https://apps.lib.umich.edu/files/collections/papyrus/exhibits/snapshots/Zenon%20Archive/zenon.html), seen in a search extract.
+The farmers from the Heliopolite nome wrote to Apollonios in 257 BC about his 10,000 arouras: “there are not a few mistakes”, “because there is no one with experience in agriculture”. [Zenon letters, P.Lond. 1954, tr. Thompson](https://www.attalus.org/docs/zenon_letters.html). Ptolemy II had granted the estate at Philadelphia to Apollonios. [University of Michigan, the Zenon Archive](https://apps.lib.umich.edu/files/collections/papyrus/exhibits/snapshots/Zenon%20Archive/zenon.html), seen in a search extract. The Fayum is a basin in the desert just west of the Nile. [Faiyum Oasis](https://en.wikipedia.org/wiki/Faiyum_Oasis).
 
 **Disputed** It is the farmers’ side. Their quarrel was also about land taken back from them.
 
@@ -50,7 +50,7 @@ People of all walks of life could read and copy, with ink, reed pens and paper s
 
 ### Raise the river regiment
 
-The Bahri Mamluks were slaves, freed after training, named after their barracks on the Nile; mamluks overthrew the sultan Turan Shah. [Metropolitan Museum, The Art of the Mamluk Period](https://web.archive.org/web/2023/https://www.metmuseum.org/toah/hd/maml/hd_maml.htm). Officers killed Turan Shah in May 1250 and chose Shajar al-Durr, a former slave, as sultan. [Encyclopedia.com, Women in World History](https://www.encyclopedia.com/women/encyclopedias-almanacs-transcripts-and-maps/shajar-al-durr-d-1259). The raid in the deeds is real too: the sultan’s men dragged galleys overland to cut the crusaders’ food supply. [Joinville](https://sourcebooks.fordham.edu/basis/joinville.asp).
+The Bahri Mamluks were slaves, freed after training, named after their barracks on the Nile; mamluks overthrew the sultan Turan Shah. [Metropolitan Museum, The Art of the Mamluk Period](https://web.archive.org/web/2023/https://www.metmuseum.org/toah/hd/maml/hd_maml.htm). Officers killed Turan Shah in May 1250 and chose Shajar al-Durr, a former slave, as sultan. [Encyclopedia.com, Women in World History](https://www.encyclopedia.com/women/encyclopedias-almanacs-transcripts-and-maps/shajar-al-durr-d-1259). He was al-Salih Ayyub’s son. [Al-Muazzam Turanshah](https://en.wikipedia.org/wiki/Al-Muazzam_Turanshah). The raid in the deeds is real too: the sultan’s men dragged galleys overland to cut the crusaders’ food supply. [Joinville](https://sourcebooks.fordham.edu/basis/joinville.asp).
 
 **Disputed** She ruled for a few months, then married the emir Aybak, who took the throne. Power did not pass smoothly to the Bahri regiment.
 
@@ -122,9 +122,9 @@ Subsidies on 25 goods were halved on IMF advice; protests filled 18 and 19 Janua
 
 ### Cross the canal
 
-Baki Zaki Youssef had used high pressure water cannon to move sand for the dam at Aswan, and proposed the same for the sand ramparts Israel built after taking Sinai in 1967. On 6 October 1973 the engineers broke through in less than three hours. [The National](https://www.thenationalnews.com/world/mena/baki-zaki-youssef-egyptian-military-engineer-who-became-a-hero-1.745926). The first passage was open in less than an hour, and infantry crossed in waves. [Wikipedia, Operation Badr](https://en.wikipedia.org/wiki/Operation_Badr_(1973)).
+Baki Zaki Youssef had used high pressure water cannon to move sand for the dam at Aswan, and proposed the same for the sand ramparts Israel built after taking Sinai in 1967. On 6 October 1973 the engineers broke through in less than three hours. [The National](https://www.thenationalnews.com/world/mena/baki-zaki-youssef-egyptian-military-engineer-who-became-a-hero-1.745926). The first passage was open in less than an hour, and infantry crossed in waves. [Wikipedia, Operation Badr](https://en.wikipedia.org/wiki/Operation_Badr_(1973)). At the last ceasefire Israeli troops held land on the canal’s west bank. [Yom Kippur War](https://en.wikipedia.org/wiki/Yom_Kippur_War). The treaty of 1979 returned Sinai, the last part in 1982. [History, Yom Kippur War](https://www.history.com/articles/yom-kippur-war).
 
-**Disputed** Who won the war as a whole is argued over. Israeli forces later crossed the canal the other way. The card describes the first day only and names no victor.
+**Disputed** Who won the war as a whole is argued over. The card gives both crossings and names no victor.
 
 **Trade-off** A late war for one city puts everything behind it at risk.
 

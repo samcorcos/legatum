@@ -318,6 +318,60 @@ fn every_rule_has_words() {
     }
 }
 
+/// The plural of every unit a mission gives. The app's `data.test.ts` checks `pluralUnit` on the
+/// same list, so a new prize unit needs a line in both.
+const PRIZE_PLURALS: &[(&str, &str)] = &[
+    ("Archer", "Archers"),
+    ("Arquebusier", "Arquebusiers"),
+    ("Artillery", "Artillery"),
+    ("Cataphract", "Cataphracts"),
+    ("Cavalry", "Cavalry"),
+    ("Chariot Archer", "Chariot Archers"),
+    ("Combat Drone", "Combat Drones"),
+    ("Cossack", "Cossacks"),
+    ("Crossbowman", "Crossbowmen"),
+    ("Cuirassier", "Cuirassiers"),
+    ("Eagle Warrior", "Eagle Warriors"),
+    ("Early Tank", "Early Tanks"),
+    ("Field Cannon", "Field Cannons"),
+    ("Gaesatae", "Gaesatae"),
+    ("Howitzer", "Howitzers"),
+    ("Hunter-Killer", "Hunter-Killers"),
+    ("Infantry", "Infantry"),
+    ("Keshig", "Keshigs"),
+    ("Legionary", "Legionaries"),
+    ("Mechanised Infantry", "Mechanised Infantry"),
+    ("Panzer", "Panzers"),
+    ("Pikeman", "Pikemen"),
+    ("Reisläufer", "Reisläufer"),
+    ("Rifleman", "Riflemen"),
+    ("Rocket Artillery", "Rocket Artillery"),
+    ("Spartan Hoplite", "Spartan Hoplites"),
+    ("Spearman", "Spearmen"),
+    ("Tagmatic Soldier", "Tagmatic Soldiers"),
+    ("Tank", "Tanks"),
+    ("Trench Infantry", "Trench Infantry"),
+    ("War Elephant", "War Elephants"),
+    ("Warak'aq", "Warak'aqs"),
+];
+
+#[test]
+fn every_unit_prize_has_a_correct_plural() {
+    for f in Faction::ALL {
+        for (_, m) in deeds(f) {
+            let Prize::Units { unit, .. } = m.prize else {
+                continue;
+            };
+            let one = data::unit_name_for(f, unit);
+            let many = PRIZE_PLURALS.iter().find(|(name, _)| *name == one);
+            let (_, many) = many.unwrap_or_else(|| panic!("add {one} to PRIZE_PLURALS"));
+            let prize = |count| text::prize(f, Prize::Units { unit, count });
+            assert_eq!(prize(1), format!("1 {one}"));
+            assert_eq!(prize(2), format!("2 {many}"));
+        }
+    }
+}
+
 #[test]
 fn a_tree_offers_more_than_a_win_needs() {
     assert_eq!(Slot::all().map(Slot::vp).sum::<u32>(), 16);

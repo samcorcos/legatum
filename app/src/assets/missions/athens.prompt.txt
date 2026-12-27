@@ -4,22 +4,22 @@ Files are `athens-<chapter>-<route>.webp`. The older ids and titles further down
 
 | Slot | Mission | Painting |
 | --- | --- | --- |
-| 1-1 | Turn silver into ships | existing |
+| 1-1 | Spend the silver on arms | existing |
 | 1-2 | Found the Lyceum | existing |
 | 2-1 | Raise the Long Walls | existing |
-| 2-2 | Catch the first ship | existing |
+| 2-2 | Take the rebel city | existing |
 | 3-1 | Shelter the philosophers | existing |
-| 3-2 | Guard the king’s jewel | existing |
-| 4-1 | Open the doors to all | existing |
+| 3-2 | Guard the Acropolis | existing |
+| 4-1 | Teach your rivals | existing |
 | 4-2 | Rail the way to the port | existing |
 | 5-1 | Revive the Games | existing |
 | 5-2 | Settle the refugees | existing |
 | 6-1 | Blow up the viaduct | existing |
 | 6-2 | Hide the statues | existing |
-| 7-1 | Call from the gates | existing |
+| 7-1 | Build a rebel radio | existing |
 | 7-2 | Give the dead a face | existing |
 | 8-1 | Read the bronze machine | existing |
-| 8-2 | Bring the marbles home | existing |
+| 8-2 | Ask for the marbles back | existing |
 
 ## OpenAI paintings for #3522
 
@@ -46,7 +46,7 @@ The Gorgopotamos viaduct in the mountains of central Greece, November 1942, the 
 Prompt:
 Hiding the statues, National Archaeological Museum, Athens, winter 1940 to 1941. A tall plain museum hall with dusty light falling from high windows. One clear subject, a life-size archaic Greek marble statue of a standing youth, wrapped about the hips in plain cloth and rope, hanging upright from a wooden tripod hoist as it is lowered into a large square pit dug through the floor. Four museum workers in shirtsleeves, waistcoats and caps, seen from behind and the side, steady it with ropes and chains. In the pit the marble heads and shoulders of other statues already stand half covered in sand. Broken floor slabs and heaps of earth around the edge, empty plinths along the wall. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 
-### athens-8-2 — Bring the marbles home
+### athens-8-2 — Ask for the marbles back
 Prompt:
 The top gallery of the Acropolis Museum, Athens, about 2009, golden evening. One clear subject, a long row of ancient carved marble frieze blocks of horsemen, displayed at eye level along a plain wall on the left, warm honey-coloured weathered originals alternating with stark white plaster casts so that the difference is plain at a glance. On the right a wall of clear glass from floor to ceiling, and through it the Parthenon on its rock, lit by the low sun, at the same angle as the gallery. Two visitors in simple modern clothes, one adult and one child, seen from behind, stand between the two and look out. Smooth pale floor with soft reflections. No labels, no signs. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 

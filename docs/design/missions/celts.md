@@ -6,7 +6,7 @@ No single Celtic nation existed. The tree moves between Gaul, Brittany, Cornwall
 
 ## Classical Age
 
-### Make Rome pay
+### Hold a city to ransom
 
 Livy tells of the gold, the weights and the sword. [Livy 5.48](https://cts.perseids.org/read/latinLit/phi0914/phi001/perseus-eng3/5.48.5-5.49.1). Polybius confirms that Gauls held all Rome except the Capitol. [Polybius, book 1](https://www.gutenberg.org/cache/epub/44125/pg44125.txt).
 
@@ -24,7 +24,7 @@ The article quotes Diodorus on the wagons, the merchants and the route through G
 
 ## Medieval Age
 
-### Settle Little Britain
+### Settle across the sea
 
 The linguist covers the crossing from Devon and Cornwall and says Breton does not descend from Gaulish. [Peter Trudgill, Brittany’s West Country tongue](https://www.theneweuropean.co.uk/brittanys-west-country-tongue/). The settlement is in [Encyclopædia Britannica 1911, Brittany](https://en.wikisource.org/wiki/1911_Encyclop%C3%A6dia_Britannica/Brittany).
 
@@ -50,7 +50,7 @@ The museum covers the governor, the offer in her own words and her months at cou
 
 **Trade-off** Win one rival’s trust while you burn another’s fields.
 
-### Print it in Irish
+### Print books in Irish
 
 The article covers the friars’ exile, the college, the Antwerp printer Jacobus Mesius, the approval of June 1611 and the handwriting. [De Gulden Passer 68](https://www.dbnl.org/tekst/_gul005199001_01/_gul005199001_01_0004.php).
 
@@ -70,7 +70,7 @@ The historian covers the disguise, the tollgates, the first attack in 1839 and t
 
 ### Swim the cattle south
 
-Martin Martin describes the jaws, the tails, the boat and the 400 miles, from his own travels. [Martin Martin, Description of the Western Islands of Scotland, 1703](https://www.undiscoveredscotland.co.uk/usebooks/martin-westernislands/section09.html). The later droving route is in [Dumfriesshire and Galloway Natural History and Antiquarian Society](https://dgnhas.org.uk/node/3481).
+Martin Martin describes the jaws, the tails, the boat and the 400 miles, from his own travels. [Martin Martin, Description of the Western Islands of Scotland, 1703](https://www.undiscoveredscotland.co.uk/usebooks/martin-westernislands/section09.html). The card gives the 400 miles as 640 kilometres. The later droving route is in [Dumfriesshire and Galloway Natural History and Antiquarian Society](https://dgnhas.org.uk/node/3481).
 
 **Disputed or uncertain** Martin says five cows were tied together. Later accounts give other numbers.
 
@@ -104,7 +104,7 @@ The encyclopedia covers the visitors, the writers, their books and the evacuatio
 
 **Trade-off** Raise a tiny far town that has fallen behind, and build a road to reach it.
 
-### Answer the call
+### Fight on from abroad
 
 The broadcast heard on 22 June and the 128 islanders, “nearly all the men present and of fighting age”, are in [Musée de l’Ordre de la Libération, Île de Sein](https://www.ordredelaliberation.fr/en/ile-de-sein).
 
@@ -142,7 +142,7 @@ The newspaper covers the listing, the letter in Manx and the change. [The Irish 
 
 ### Make peace in Belfast
 
-The deaths, 52% of them civilians, are in [The Troubles](https://en.wikipedia.org/wiki/The_Troubles), which cites the CAIN archive. The agreement’s text and both votes, 71 percent in Northern Ireland and over 94 percent in the Republic, are in [Encyclopedia.com, Belfast/Good Friday Agreement](https://www.encyclopedia.com/international/encyclopedias-almanacs-transcripts-and-maps/belfastgood-friday-agreement). The northern count is in [CAIN, The 1998 Referendum](https://cain.ulster.ac.uk/issues/politics/election/ref98add.htm).
+The deaths, 52% of them civilians, are in [The Troubles](https://en.wikipedia.org/wiki/The_Troubles), which cites the CAIN archive. The agreement’s text and both votes, 71 percent in Northern Ireland and over 94 percent in the Republic, are in [Encyclopedia.com, Belfast/Good Friday Agreement](https://www.encyclopedia.com/international/encyclopedias-almanacs-transcripts-and-maps/belfastgood-friday-agreement). Power sharing between unionists and nationalists is in [Northern Ireland Assembly, the 1998 Agreement](https://education.niassembly.gov.uk/post-16/snapshots-devolution/belfast-agreementgood-friday-agreement-1998). The northern count is in [CAIN, The 1998 Referendum](https://cain.ulster.ac.uk/issues/politics/election/ref98add.htm).
 
 **Disputed or uncertain** Many people in Northern Ireland do not think of themselves as Celts, and people still disagree about the causes of the conflict. The card takes no side. Some 29 percent in the north voted against.
 
@@ -152,4 +152,4 @@ The deaths, 52% of them civilians, are in [The Troubles](https://en.wikipedia.or
 
 - **Trade tin at low tide** is an ordinary first market, made awkward only by distance.
 - **Swim the cattle south**: a road and Gold are ordinary aims, although raiders seldom have much of either.
-- **Settle Little Britain**: one new city may suit a player who was expanding anyway.
+- **Settle across the sea**: one new city may suit a player who was expanding anyway.
