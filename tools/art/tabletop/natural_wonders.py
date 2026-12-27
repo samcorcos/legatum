@@ -8,12 +8,13 @@ ground textures. The 2D map's paintings (app/public/wonders) were looked at, nev
 import sys
 from bay import halong
 from canyon import canyon
+from causeway import causeway
 from falls import victoria
 from iguazu import iguazu
 from mountains import fuji, uluru
 from wonder_kit import Pack
 
-BUILT = {'VictoriaFalls': victoria, 'GrandCanyon': canyon, 'IguazuFalls': iguazu, 'Uluru': uluru, 'MountFuji': fuji, 'HaLongBay': halong}
+BUILT = {'VictoriaFalls': victoria, 'GrandCanyon': canyon, 'IguazuFalls': iguazu, 'Uluru': uluru, 'MountFuji': fuji, 'HaLongBay': halong, 'GiantsCauseway': causeway}
 if __name__ == '__main__':
     pack = Pack()
     for name in sys.argv[1:] or BUILT:

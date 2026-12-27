@@ -42,6 +42,7 @@ const YARDS = 16u;
 const BUILT = 15u;
 const ULURU = 1u;
 const CANYON = 2u;
+const CAUSEWAY = 5u;
 const BAY = 7u;
 const REEF = 8u;
 
@@ -702,7 +703,7 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
     }
     // A narrow damp edge, then sand.
     base = mix(base,vec3(.47,.42,.29)*(1.+.3*mid+.2*fine),.75*smoothstep(.12,.5,wet)*(1.-smoothstep(0.,.09,channel))*(1.-river.wet));
-    let sea = smoothstep(.62,.9,wet);
+    var sea = smoothstep(.62,.9,wet);
     if sea > 0. {
         // A river runs on past the shore and spreads out thin. The sea floor rises toward every shore.
         let out = max(-here.inland,0.);
@@ -742,7 +743,11 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
         let quiet = (1.-river.wet)*(1.-mouth);
         base = mix(base,vec3(.80,.90,.87),min(swells.x+swells.y,1.)*quiet*sea);
         base = mix(base,vec3(.052,.074,.072),shoreline*quiet*.8);
-        if wonder == REEF || wonder == BAY { base = mix(base,wondered(base,p-middle(hex),wonder,scale),sea); }
+        if wonder == REEF || wonder == BAY || wonder == CAUSEWAY {
+            base = mix(base,wondered(base,p-middle(hex),wonder,scale),sea);
+            // An isle or a headland in it is no water.
+            if wonder != REEF { sea *= 1.-smoothstep(.85,1.,textureSampleLevel(wonders,clamped,(p-middle(hex))/72.+.5,wonder-1u,0.).a); }
+        }
     }
     // The line round each hex, on land and sea.
     base *= 1.-.21*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);

@@ -1,7 +1,6 @@
 """Ha Long Bay's water on the tabletop. The board opens the bay into the shores itself (`bay` in crates/render/src/board/wonders.rs)
 and paints it as the sea it joins. This gives it only what the sea does not have: a jade tint, a pale line where the rocks
 stand in the water, and the ground of the low isle a piece stands on. The rocks stay as they were made."""
-import io
 import numpy as np
 from PIL import Image
 from wonder_kit import HIGH, PAINT, edge, field, mixed, noise, rgb, smooth, texture
@@ -11,17 +10,9 @@ DEEP = -.92
 ISLE = 1.8, -15.1
 
 
-def halong(pack):
-    x, y = field()
-    small, mid, big = (noise(x.shape, s, 100 + k) for k, s in enumerate((3.5, 12, 40)))
-    shift = DEEP - pack.mesh['HaLongBay'][0][0]['pos'][:, 2].min()
-    line = np.zeros((PAINT, PAINT))
-    for name in ('HaLongBay', 'HaLongBay-road'):
-        for v, _ in pack.mesh[name]:
-            v['pos'][:, 2] += shift
-    v, i = pack.mesh['HaLongBay'][0]
-    tri = v['pos'][np.frombuffer(i, '<u2').reshape(-1, 3)].astype(float)
-    luck = np.random.default_rng(101)
+def waterline(tri):
+    """Where these triangles cut the water's surface: a thin line of foam, and the darker water round it."""
+    line, luck = np.zeros((PAINT, PAINT)), np.random.default_rng(101)
     for _ in range(60):
         a = luck.random((2, len(tri), 1))
         a = np.where(a.sum(0) > 1, 1 - a, a)
@@ -29,8 +20,19 @@ def halong(pack):
         p = p[abs(p[:, 2]) < .8]
         at = ((p[:, :2] + 36) / 72 * PAINT).astype(int).clip(0, PAINT - 1)
         line[at[:, 1], at[:, 0]] = 1
-    soft = lambda m, r: np.asarray(Image.fromarray((m * 255).astype(np.uint8)).resize((PAINT // r,) * 2, Image.BOX).resize((PAINT,) * 2, Image.BICUBIC)) / 255.
-    foam, shade = smooth(.10, .5, soft(line, 4)), smooth(.02, .4, soft(line, 16))
+    soft = lambda r: np.asarray(Image.fromarray((line * 255).astype(np.uint8)).resize((PAINT // r,) * 2, Image.BOX).resize((PAINT,) * 2, Image.BICUBIC)) / 255.
+    return smooth(.10, .5, soft(4)), smooth(.02, .4, soft(16))
+
+
+def halong(pack):
+    x, y = field()
+    small, mid, big = (noise(x.shape, s, 100 + k) for k, s in enumerate((3.5, 12, 40)))
+    shift = DEEP - pack.mesh['HaLongBay'][0][0]['pos'][:, 2].min()
+    for name in ('HaLongBay', 'HaLongBay-road'):
+        for v, _ in pack.mesh[name]:
+            v['pos'][:, 2] += shift
+    v, i = pack.mesh['HaLongBay'][0]
+    foam, shade = waterline(v['pos'][np.frombuffer(i, '<u2').reshape(-1, 3)].astype(float))
     isle = np.hypot((x - ISLE[0]) / 1.08, y - ISLE[1]) + .5 * mid
     c = mixed(np.broadcast_to(rgb(64, 124, 112), (*x.shape, 3)), rgb(38, 86, 84), shade)
     c = mixed(c, rgb(206, 222, 208), foam * smooth(-1.2, .4, small))

@@ -159,7 +159,7 @@ impl Bay {
     }
 
     /// The shores with the bay in them.
-    fn opened(&self, tile: u32, sight: &Sight, roads: u8) -> Vec<[u8; 4]> {
+    fn opened(&self, (tile, wonder): (u32, Wonder), sight: &Sight, roads: u8) -> Vec<[u8; 4]> {
         let [w, h] = sight.size;
         let sea = std::array::from_fn(|e| {
             let near = noise::neighbor_index(tile as usize, e, w, h);
@@ -172,7 +172,7 @@ impl Bay {
             let [i, j] = [k % self.place[2], k / self.place[2]];
             let x = 2. * (self.place[0] + i) as f32 + 1. - geom::HEX_W / 2. - cx;
             let y = 2. * (self.place[1] + j) as f32 + 1. - geom::HEX_SIZE - cy;
-            let inland = wonders::bay([x, y], sea, roads);
+            let inland = wonders::bay(wonder, [x, y], sea, roads);
             let byte = (128. + 8. * inland).round().clamp(0., 255.) as u8;
             if byte < t[0] {
                 t[0] = byte;
@@ -465,23 +465,22 @@ impl Land {
         let Some(sight) = self.sight.take().filter(|_| !self.shores.texels.is_empty()) else {
             return vec![];
         };
-        let tiles: Vec<u32> = (self.wonders.all(&sight))
-            .filter(|w| w.1 == Wonder::HaLongBay)
-            .map(|w| w.0)
+        let tiles: Vec<(u32, Wonder)> = (self.wonders.all(&sight))
+            .filter(|w| wonders::bayed(w.1))
             .collect();
         let mut new = vec![];
         let gone: Vec<u32> = (self.bays.keys().copied())
-            .filter(|t| !tiles.contains(t))
+            .filter(|t| !tiles.iter().any(|w| w.0 == *t))
             .collect();
         for tile in gone {
             let bay = self.bays.remove(&tile).unwrap();
             new.push((bay.place, bay.raw));
         }
-        for tile in tiles {
+        for (tile, wonder) in tiles {
             let bay = (self.bays.entry(tile))
                 .or_insert_with(|| Bay::over(tile, sight.size[0], &self.shores));
             let roads = self.roads.get(tile as usize).copied().unwrap_or(0);
-            new.push((bay.place, bay.opened(tile, &sight, roads)));
+            new.push((bay.place, bay.opened((tile, wonder), &sight, roads)));
         }
         self.sight = Some(sight);
         new.retain(|(place, texels)| self.shores.read(*place) != *texels);
@@ -719,13 +718,14 @@ impl Land {
                 continue;
             };
             let [cx, cy] = geom::center(tile as i32 % sight.size[0], tile as i32 / sight.size[0]);
+            let roads = self.roads.get(tile as usize).copied().unwrap_or(0);
             for j in y0..y1 {
                 for i in x0..x1 {
                     let at = [i as f32 + 0.5 - MARGIN - cx, j as f32 + 0.5 - MARGIN - cy];
                     let share = wonders::share(at);
                     if share > 0. {
                         let z = &mut self.z[j * self.grid[0] + i];
-                        *z = z.max(SEA + share * self.wonders.with(wonder, at, 0));
+                        *z = z.max(SEA + share * self.wonders.with(wonder, at, roads));
                     }
                 }
             }
@@ -1365,5 +1365,29 @@ mod tests {
         land.see(gone);
         land.open_bays();
         assert!(land.shores.texels == texels);
+    }
+
+    #[test]
+    fn the_causeways_headland_stands_on_land_and_its_columns_in_the_sea() {
+        let files = super::super::pack::files("wonders");
+        let pack = super::super::pack::Pack::read(&files).unwrap();
+        let shapes = Shapes::read(&pack, &files).unwrap();
+        let mut s = sight([3, 3], |_, _| Some(Terrain::Plains));
+        s.wonders = vec![(4, Wonder::GiantsCauseway)];
+        let shape = shapes.on(&s, 4).unwrap();
+        let bay = |x: f32, y: f32| wonders::bay(Wonder::GiantsCauseway, [x, y], [false; 6], 0);
+        assert!(bay(7.2, -12.4) > 2. && bay(-8., 8.) < -2.);
+        let mut high = 0;
+        for j in -34..=34 {
+            for i in -29..=29 {
+                let at = [i as f32, j as f32];
+                // The ground of the headland rises only where the shores leave land under it.
+                if shapes.with(shape, at, 0) > 1. {
+                    high += 1;
+                    assert!(bay(at[0], at[1]) > 0., "{at:?} stands in the sea");
+                }
+            }
+        }
+        assert!(high > 400, "{high}");
     }
 }

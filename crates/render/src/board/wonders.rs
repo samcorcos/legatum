@@ -158,7 +158,7 @@ pub fn crossing(wonder: Wonder, roads: u8) -> Option<([f32; 2], f32)> {
 /// How far a piece stands above the ground of one, whose top is a model.
 pub fn sunk(wonder: Wonder) -> f32 {
     match wonder {
-        Wonder::GiantsCauseway | Wonder::HaLongBay => 1.,
+        Wonder::HaLongBay => 1.,
         _ => 0.,
     }
 }
@@ -179,14 +179,19 @@ pub fn stand(wonder: Wonder) -> [f32; 2] {
 /// How high open ground or the sea lies where the model of one stands.
 pub fn foot(wonder: Wonder) -> f32 {
     match wonder {
-        Wonder::GreatBarrierReef | Wonder::HaLongBay => SEA,
+        Wonder::GreatBarrierReef | Wonder::HaLongBay | Wonder::GiantsCauseway => SEA,
         _ => OPEN,
     }
 }
 
+/// Whether one that is not on the coast has water of its own, which joins any sea beside it.
+pub fn bayed(wonder: Wonder) -> bool {
+    matches!(wonder, Wonder::HaLongBay | Wonder::GiantsCauseway)
+}
+
 /// How far inland of a bay's shore a place lies, from its hex's middle, less than 0 in the water. The bay is open toward each
 /// side where the sea is, in the order of a hex's edges. Elsewhere it has an uneven shore, and it leaves a road its ground.
-pub fn bay(at: [f32; 2], sea: [bool; 6], roads: u8) -> f32 {
+pub fn bay(wonder: Wonder, at: [f32; 2], sea: [bool; 6], roads: u8) -> f32 {
     let side = |k: usize| {
         let (s, c) = (k as f32 * FRAC_PI_3).sin_cos();
         let (out, along) = (at[0] * c + at[1] * s, at[1] * c - at[0] * s);
@@ -205,7 +210,15 @@ pub fn bay(at: [f32; 2], sea: [bool; 6], roads: u8) -> f32 {
         let [x, y] = ring(bearing);
         4.6 - (at[0] - x).hypot(at[1] - y)
     });
-    shore.max(road)
+    // The Causeway's headland stands on land, which ends under its cliff.
+    let head = match wonder {
+        Wonder::GiantsCauseway => {
+            let [x, y] = [at[0] + 3.6, at[1] + 7.];
+            (0.858 * x - 0.513 * y).min(0.632 * x - 0.775 * y) - 0.8
+        }
+        _ => f32::MIN,
+    };
+    shore.max(road).max(head)
 }
 
 /// Whether the model of one has water that never stands still.
