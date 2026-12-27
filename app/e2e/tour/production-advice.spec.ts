@@ -1,7 +1,8 @@
 import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
+import { goalCitiesFixture } from '../../src/test/goalCitiesFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
-import { loadFixture, selectThing, type GameWindow } from './helpers';
+import { dismissCelebrations, loadFixture, selectThing, type GameWindow } from './helpers';
 
 for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]) test.describe('City question at ' + width, () => {
   const phone = width < 700;
@@ -37,5 +38,22 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await page.screenshot({ path: 'test-results/show-' + width + '.png' });
     await page.keyboard.press('Tab');
     await expect(page.getByTestId('advisor-ring')).toHaveCount(0);
+  });
+
+  test('the Royal Tomb explains why the Granary is waiting', async ({ page }) => {
+    test.setTimeout(150_000);
+    const { fixture, b } = goalCitiesFixture('egyptWork');
+    await loadFixture(page, coreFixture(fixture), fixture.turn);
+    await dismissCelebrations(page);
+    await selectThing(page, 'city', b);
+    if (phone) await page.getByTestId('city-tray-page').click();
+    const advice = page.locator('.production-advice');
+    await advice.locator('summary').first().click();
+    await expect(advice).toContainText('The Royal Tomb takes');
+    await advice.getByText('What if I keep my plan?').click();
+    await expect(advice).toContainText('Granary waits');
+    await expect(advice.getByRole('button')).toHaveCount(0);
+    await advice.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: 'test-results/tomb-' + width + '.png' });
   });
 });

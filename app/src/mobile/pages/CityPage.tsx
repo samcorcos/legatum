@@ -237,7 +237,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
         {!done && !occupied && !unannexed && !provinceMember && !razing && city.owner === view.me && <ProductionAdvice key={city.id}
           view={view} cityId={city.id} orders={orders} surplus={surplus} faction={faction} yields={planned} idle={d.idle_yields ?? d.yields} queue={act.queue}
           producing={act.producing} turns={buildTurns} warning={cityProductionWarning(city, orders, faction, view)}
-          options={tombOnAfterOrders(view, orders) || d.resistance > 0 ? [] : cards.flatMap(c => c.state === 'ready' && c.option ? [c.option] : [])} />}
+          options={d.resistance > 0 ? [] : cards.flatMap(c => c.state === 'ready' && c.option ? [c.option] : [])} />}
 
         {unannexed && <>
           <h3 className="m-sec">{disp === 'Pending' ? 'Conquest disposition' : 'Occupied outpost'}</h3>

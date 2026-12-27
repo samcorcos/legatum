@@ -1,5 +1,6 @@
 import { createPortal, flushSync } from 'react-dom';
 import { useEffect, useState } from 'react';
+import { tombOnAfterOrders } from '../goalCities';
 import { nileBuildFood } from '../cityProgress';
 import { isGrow, itemKey, itemName, sameItem } from '../data';
 import { nileYields } from '../resources';
@@ -28,6 +29,16 @@ const duration = (n: number) => n === 1 ? '1 turn' : n + ' turns';
 // yields describe the build in progress, not the income after it finishes.
 export function productionAdvice({ view, cityId, orders, surplus, faction, yields, idle, options, queue, producing, turns, warning }: Facts) {
   const egypt = faction === 'Egypt';
+  // The Nile line is gross Food converted to progress. The tomb takes it back,
+  // even when Build was just ordered. Only a fully funded build can finish.
+  if (egypt && tombOnAfterOrders(view, orders)) {
+    const next = producing ?? queue[0];
+    const keep = producing && turns === 1 && producing.kind !== 'Project'
+      ? itemName(producing, faction) + ' is already paid for and still finishes this turn.'
+      : next ? itemName(next, faction) + ' waits until you pause or finish the tomb.'
+      : 'You can leave this city idle until you pause or finish the tomb.';
+    return { tomb: true as const, why: 'The Royal Tomb takes this city’s surplus Food. No new progress goes into local builds.', keep, pick: undefined };
+  }
   const key = egypt ? 'food' : 'production';
   const unit = egypt ? 'Food' : 'Production';
   const sources = yields.sources.filter(s => s.yields[key]).map(s => s.label + ' ' + s.yields[key]);
@@ -56,7 +67,7 @@ export function productionAdvice({ view, cityId, orders, surplus, faction, yield
   // Keep the first category on a tie. A tile gain and a city forecast have different baselines.
   const pick = picks.reduce<typeof picks[number] | undefined>((best, p) =>
     !best || p.turns < best.turns || (p.turns === best.turns && p.tile === best.tile && p.gain > best.gain) ? p : best, undefined);
-  return { why, keep, pick, warning, active: !!producing || queue.length > 0, project: producing?.kind === 'Project' };
+  return { tomb: false as const, why, keep, pick, warning, active: !!producing || queue.length > 0, project: producing?.kind === 'Project' };
 }
 
 export function ProductionAdvice(props: Facts) {
@@ -67,7 +78,16 @@ export function ProductionAdvice(props: Facts) {
   </details>;
 }
 
-function Answer({ why, keep, pick, warning, active, project }: ReturnType<typeof productionAdvice>) {
+function Answer(advice: ReturnType<typeof productionAdvice>) {
+  if (advice.tomb) return <>
+    <p>{advice.why}</p>
+    <details><summary>What if I keep my plan?</summary><p>{advice.keep}</p></details>
+    <details><summary>Would switching help?</summary><p>Changing the city’s build won’t free up Food. Pause work on the Royal Tomb to use surplus Food here again.</p></details>
+  </>;
+  return <BuildAnswer {...advice} />;
+}
+
+function BuildAnswer({ why, keep, pick, warning, active, project }: Extract<ReturnType<typeof productionAdvice>, { tomb: false }>) {
   const [ring, setRing] = useState('');
   useEffect(() => {
     if (!ring) return;

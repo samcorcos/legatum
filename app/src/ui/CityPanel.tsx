@@ -1241,7 +1241,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {status}
       {!observerActive && city.owner === view.me && !unannexedOutpost && !provinceManaged && !occupiedLine && !effectiveRazing && !view.finished && <ProductionAdvice key={city.id}
         view={view} cityId={city.id} orders={orders} surplus={surplus} faction={faction} yields={yields} idle={d.idle_yields ?? d.yields} queue={queue} producing={producing}
-        turns={buildTurns} warning={productionWarning} options={tombStopped || d.resistance > 0 ? [] : [...listOptions.filter(o => o.item.kind === 'Building'), ...directImprovementOptions, ...terrainPlaceCards]} />}
+        turns={buildTurns} warning={productionWarning} options={d.resistance > 0 ? [] : [...listOptions.filter(o => o.item.kind === 'Building'), ...directImprovementOptions, ...terrainPlaceCards]} />}
       <CityDispositionSection {...provinceProps} />
       {!unannexedOutpost && !provinceManaged && !idleChoice && automationRow}
       {city.owner === view.me && based.length > 0 && <div className="city-hangar" aria-label={`City hangar: ${based.length} of ${hangarCap} slots used`} data-testid="city-hangar">

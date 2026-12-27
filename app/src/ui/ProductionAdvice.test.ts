@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { goalCitiesFixture } from '../test/goalCitiesFixture';
+import { plannedGrowth } from '../citiesOverview';
 import { viewFromFixture } from '../test/fixtureEngine';
 import { improvementCity } from '../test/improvementsFixture';
 import { expect, it } from 'vitest';
@@ -22,7 +24,7 @@ it('distinguishes a tile gain from total city production and respects the queue'
 
 it('reports a stall and skips options missing supplies', () => {
   const result = productionAdvice({ ...facts, warning: 'No room', options: [{ ...mine, resource_blocker: 'Needs Iron' }] });
-  expect(result.warning).toBe('No room');
+  expect(!result.tomb && result.warning).toBe('No room');
   expect(result.pick).toBeUndefined();
 });
 
@@ -38,7 +40,7 @@ it('skips purchases for this city and explains a waiting build', () => {
   expect(productionAdvice({ ...facts, orders: [{ ...bought, city: 2 }] }).pick).toBeDefined();
   const waiting = productionAdvice({ ...facts, queue: [{ kind: 'Unit', unit: 'Scout' }] });
   expect(waiting.keep).toContain('Scout');
-  expect(waiting.active).toBe(true);
+  expect(!waiting.tomb && waiting.active).toBe(true);
 });
 
 it('compares gains for equally quick tiles and explains Grow as an ongoing choice', () => {
@@ -63,4 +65,23 @@ it('compares a Workshop to the engine’s idle forecast and ignores a pending pu
   expect(result.pick?.text).toContain(gain + ' more Production');
   expect(result.pick?.turns).toBe(workshop.turns);
   expect(productionAdvice({ ...input, orders: [{ type: 'BuyItem', city: city.id, item: workshop.item }] }).pick).toBeUndefined();
+});
+
+it('respects active, queued and paused Royal Tomb work in Egypt', () => {
+  const view = viewFromFixture(goalCitiesFixture('egyptWork').fixture, 0);
+  const city = view.cities.find(c => c.owner === view.me && c.detail?.producing?.kind === 'Building')!;
+  const plan = plannedGrowth(view, city, []);
+  const input = { ...facts, view, cityId: city.id, faction: 'Egypt' as const, producing: plan.producing,
+    yields: plan.planned, surplus: plan.surplus, turns: plan.turns };
+  expect(plan.planned.total.production).toBe(0);
+  const answer = productionAdvice(input);
+  expect(answer.why).toContain('Royal Tomb');
+  expect(answer.keep).toContain('Granary');
+  expect(answer.pick).toBeUndefined();
+  expect(productionAdvice({ ...input, producing: null }).keep).not.toContain('Choose one');
+  expect(productionAdvice({ ...input, turns: 1 }).keep).toContain('still finishes');
+  const tomb = (build: boolean) => ({ type: 'Action' as const, action: { action: 'Tomb' as const, build } });
+  expect(productionAdvice({ ...input, orders: [tomb(false)] }).why).not.toContain('Royal Tomb');
+  const idle = viewFromFixture(goalCitiesFixture('egyptIdle').fixture, 0);
+  expect(productionAdvice({ ...input, view: idle, orders: [tomb(true)] }).why).toContain('Royal Tomb');
 });
