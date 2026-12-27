@@ -167,6 +167,28 @@ impl Planner<'_> {
                 }
             }
         }
+        // Preserve the force needed for an emergency. Otherwise give a
+        // paid mission first claim before routine sorties and field assaults.
+        let raid = self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Raid(_)));
+        if self.plays_missions()
+            && !self
+                .ctx
+                .own_cities
+                .iter()
+                .enumerate()
+                .any(|(i, c)| self.ctx.threat[i] > self.local_defense(c))
+        {
+            if raid > 0 {
+                self.pillage_standing(&army);
+            }
+            self.mission_troops(&army);
+            if self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Camps(_))) > 0 {
+                self.clear_barbarian_camps(&army);
+            }
+            if raid > 0 {
+                self.raid_enemy_resources(&army);
+            }
+        }
         self.pass("coordinate_city_assaults");
         self.coordinate_city_assaults(&army);
         // Gene `siege_stance`: shoot a city down that the shooters can zero within a few turns.
@@ -240,13 +262,6 @@ impl Planner<'_> {
         self.avoid_free_damage(&army);
         self.pass("defend_cities");
         self.defend_cities(&army);
-        let raid = self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Raid(_)));
-        if self.plays_missions() {
-            self.mission_troops(&army);
-            if raid > 0 {
-                self.raid_enemy_resources(&army);
-            }
-        }
         self.pass("seize_open_city");
         self.seize_open_city(&army);
         // Gene `war_siege`: after home defence, every war the plan fights sieges a city or
@@ -4909,6 +4924,14 @@ impl Planner<'_> {
                 .resource
                 .is_some_and(legatum_core::resources::is_strategic);
             let pillageable = t.improvement.is_some_and(|imp| !imp.pillaged);
+            if raid > 0
+                && !t
+                    .improvement
+                    .as_ref()
+                    .is_some_and(crate::missions::raid_target)
+            {
+                continue;
+            }
             if !strategic && !pillageable {
                 continue;
             }
@@ -4933,7 +4956,7 @@ impl Planner<'_> {
                 continue;
             }
             let max_dist = if raid > 0 {
-                u.max_moves * 3
+                (u.max_moves * 5).max(10)
             } else if mounted {
                 u.max_moves * 2
             } else {
@@ -4954,6 +4977,9 @@ impl Planner<'_> {
                         return false;
                     }
                     self.exposure_at(h) < u.hp
+                        && (raid == 0
+                            || (self.free_tile_for(u, h)
+                                && view.movement_path(view.me, u.kind, u.pos, h).is_some()))
                 })
                 .max_by_key(|&&(h, value)| (value - u.pos.distance(h) * 15, std::cmp::Reverse(h)))
                 .map(|&(h, _)| h);

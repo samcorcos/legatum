@@ -269,21 +269,23 @@ impl Planner<'_> {
             .collect();
         let mut colonia_claimed = false;
         let colonia_open = legatum_core::goals::known_colonia_open(v);
-        let colonia_hopeful: Option<UnitId> =
-            if self.decisions.rome_colonia_holdback > 0 && colonia_open && own_cities >= 3 {
-                self.ctx
-                    .own_units
-                    .iter()
-                    .filter(|u| {
-                        data::unit_class(u.kind) == Some(UnitClass::Melee)
-                            && u.level >= 2
-                            && !legatum_core::goals::known_colonia_founder(v, u)
-                    })
-                    .max_by_key(|u| (u.level, u.xp, std::cmp::Reverse(u.id)))
-                    .map(|u| u.id)
-            } else {
-                None
-            };
+        let colonia_hopeful: Option<UnitId> = if self.decisions.rome_colonia_holdback > 0
+            && colonia_open
+            && (own_cities >= 3 || self.plays_missions())
+        {
+            self.ctx
+                .own_units
+                .iter()
+                .filter(|u| {
+                    data::unit_class(u.kind) == Some(UnitClass::Melee)
+                        && (u.level >= 2 || (self.plays_missions() && u.level >= 1))
+                        && !legatum_core::goals::known_colonia_founder(v, u)
+                })
+                .max_by_key(|u| (u.level, u.xp, std::cmp::Reverse(u.id)))
+                .map(|u| u.id)
+        } else {
+            None
+        };
         let colonia_sites: Vec<bool> = if colonia_open && has_colonia_founder {
             (0..v.tiles.len())
                 .map(|i| {
@@ -360,7 +362,9 @@ impl Planner<'_> {
                             .filter(|&i| colonia_sites[i] && field[i] != UNREACHABLE)
                             .map(|i| (i, (field[i] + moves - 1) / moves))
                             .filter(|&(i, turns)| {
-                                turns <= MAX_TRAVEL_TURNS && free(self.ctx.hex_at(i))
+                                turns
+                                    <= MAX_TRAVEL_TURNS * if self.plays_missions() { 2 } else { 1 }
+                                    && free(self.ctx.hex_at(i))
                             })
                             .min_by_key(|&(i, turns)| {
                                 let score = self.ctx.site_score.get(i).unwrap_or(0);
@@ -376,7 +380,7 @@ impl Planner<'_> {
             }
             // Its own tile ends the walk at once; else the remembered site while it stands.
             let site = colonia_pick.or_else(|| {
-                if !ordinary_ok {
+                if !ordinary_ok || (is_colonia && self.plays_missions()) {
                     return None;
                 }
                 let held = Some(u.pos).filter(|h| usable(*h)).or_else(|| {
