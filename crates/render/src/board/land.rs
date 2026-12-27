@@ -250,12 +250,13 @@ impl Land {
             let (was, is) = (old.as_ref().and_then(|o| o.tile(i)), sight.tile(i));
             let stood = old.as_ref().and_then(|o| self.wonders.on(o, i));
             let another = stood != self.wonders.on(&sight, i);
-            if was == is && !another {
+            let mineral_changed = old.as_ref().and_then(|o| o.mineral(i)) != sight.mineral(i);
+            if was == is && !another && !mineral_changed {
                 continue;
             }
             let land = |t: Option<Known>| t.map(|(terrain, _, river)| (terrain, river));
             let new = land(was) != land(is) || another;
-            changed.push((i, new));
+            changed.push((i, new || mineral_changed));
             if !new {
                 continue;
             }
@@ -591,11 +592,55 @@ impl Land {
                     z += up * (1.6 + 9. * lump);
                     rock = rock.max(255. * smooth(0.25, 0.5, up));
                 }
-                z = SEA + (z - SEA) * smooth(-1.5, 7., inland);
+                let crag = match (-7. ..9.).contains(&inland) {
+                    true => self.crag(sight, x, y),
+                    false => 0.,
+                };
+                z = SEA + (z - SEA) * smooth(-1.5, 7. - 3.6 * crag, inland);
+                if crag > 0. {
+                    // Boulders along the waterline, and a few that stand out in the surf.
+                    let lump = swell(x / 4.8, y / 4.8, 91) + 0.4 * swell(x / 2.2, y / 2.2, 92);
+                    let line = smooth(-6., -1., inland) * (1. - smooth(2., 5.5, inland));
+                    let up = crag * line * smooth(0.04, 0.32, lump);
+                    z += 3.4 * up;
+                    rock = rock.max(127. * smooth(0.12, 0.36, up));
+                }
                 self.z[at] = z;
                 self.rock[at] = rock as u8;
             }
         }
+    }
+
+    /// How much of the land round a place on the shore is hills or mountains, which meet the sea in rock. A new hex changes
+    /// nothing further off than [`FAR`].
+    fn crag(&self, sight: &Sight, x: f32, y: f32) -> f32 {
+        let [w, h] = sight.size;
+        let (mut high, mut all) = (0., 0.);
+        let row = (y / geom::ROW_H).floor() as i32;
+        for r in (row..=row + 1).filter(|r| (0..h).contains(r)) {
+            let col = (x / geom::HEX_W - 0.5 * (r & 1) as f32).floor() as i32;
+            for c in (col..=col + 1).filter(|c| (0..w).contains(c)) {
+                let tile = (r * w + c) as u32;
+                let Some((terrain, ..)) = sight.tile(tile) else {
+                    continue;
+                };
+                let [a, b] = geom::center(c, r);
+                let far = (x - a).powi(2) + (y - b).powi(2);
+                if matches!(terrain, Terrain::Ocean | Terrain::Coast) || far > 52. * 52. {
+                    continue;
+                }
+                let share = (-0.0055 * far).exp();
+                all += share;
+                let rises = matches!(terrain, Terrain::Hills | Terrain::Mountains);
+                if rises && self.wonders.on(sight, tile).is_none() {
+                    high += share;
+                }
+            }
+        }
+        if all == 0. {
+            return 0.;
+        }
+        smooth(0.35, 0.65, high / all)
     }
 
     /// Raise what stands out of the sea on the reefs of a square.
@@ -853,6 +898,7 @@ mod tests {
             size,
             tiles,
             wonders: vec![],
+            resources: vec![],
         }
     }
 
@@ -993,6 +1039,7 @@ mod tests {
                 size,
                 tiles: tiles.to_vec(),
                 wonders: vec![],
+                resources: vec![],
             };
             land.see(packet(&tiles));
             land.shores(texels, all, shore.as_flattened()).unwrap();
@@ -1183,5 +1230,29 @@ mod tests {
         assert_eq!(land.at(0., 0.), SEA);
         assert_eq!(land.at(400., 200.), far);
         assert!(squares < 180 * 180, "{squares}");
+    }
+
+    #[test]
+    fn mineral_reveal_marks_new_land_while_fog_toggle_does_not() {
+        use super::super::packets::Resource;
+        let mut land = Land::default();
+        let make = |live: bool, resources: Vec<(u32, Resource)>| Sight {
+            format: super::super::packets::FORMAT,
+            seat: PlayerId(0),
+            size: [3, 3],
+            tiles: vec![Some((Terrain::Hills, live, 0)); 9],
+            wonders: vec![],
+            resources,
+        };
+        let _ = land.see(make(true, vec![]));
+        // Revealing a mineral deposit on an explored tile must trigger replanting (`new == true`).
+        let (changed, another) = land.see(make(true, vec![(4, Resource::Iron)]));
+        assert!(!another);
+        assert_eq!(changed, vec![(4, true)]);
+        // Toggling sight/fog without changing the mineral must not mark the tile as new land.
+        let (changed, another) = land.see(make(false, vec![(4, Resource::Iron)]));
+        assert!(!another);
+        assert!(changed.iter().all(|&(_, new)| !new));
+        assert!(changed.contains(&(4, false)));
     }
 }

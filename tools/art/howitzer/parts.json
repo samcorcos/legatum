@@ -1,0 +1,22 @@
+{
+  "reference": "app/src/assets/units/howitzer-panel.png",
+  "gun_box_px_xywh": [22, 60, 474, 382],
+  "parts_in_gun_box_fraction_xywh": {
+    "shield, one plate with two tall wings, leaning back from the axle": [0.35, 0.22, 0.33, 0.48],
+    "left wing at the top": [0.35, 0.22, 0.16, 0.23],
+    "right wing at the top": [0.55, 0.22, 0.12, 0.23],
+    "shallow notch between the wings": [0.51, 0.22, 0.04, 0.06],
+    "smaller riveted panel on the left wing": [0.39, 0.33, 0.13, 0.28],
+    "near wheel": [0.28, 0.47, 0.26, 0.53]
+  },
+  "counts": { "shield plates": 1, "wings": 2, "notches": 1, "wheels": 2, "trails": 2 },
+  "colour": { "shield": [187, 172, 157], "barrel": [183, 168, 151] },
+  "attachments": {
+    "shield foot": "axle beam, between the wheels",
+    "shield sides": "cheeks of the gun cradle",
+    "two rear stays": "shield ribs to the trails",
+    "two front brackets": "shield to the axle beam",
+    "barrel": "through an opening below the notch, touching nothing"
+  },
+  "targets": "In the painting the shield is about 0.7 as wide as the distance between the wheel hubs. The model's foot is 0.8 and its top 0.9 of that distance, wider on purpose so it still shows at 1.25x zoom; the foot stands between the wheels and only the part above them flares. Its top is about half a wheel height above the wheels. No gap at a join, at either level of detail. The barrel, cradle, recoil cylinders and wheels keep at least 0.35 map units from the plate in every pose."
+}

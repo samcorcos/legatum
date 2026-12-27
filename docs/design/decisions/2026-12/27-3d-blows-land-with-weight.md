@@ -17,7 +17,7 @@ have softer shadows and throw up less earth. In water they sink at once.
 Among a town's roofs they are gone almost as they land. A volley opens out on its way. A cannonball strikes the wall that faces it.
 
 **From far away** a blow is a puff or two in the colour of the ground it strikes, with a flash only where a shell, rocket, bomb or drone bursts
-or a tank fires. A loss keeps its three looks there. Every mark scales with the hex, down to the whole world in one view.
+or a tank fires. A loss keeps its three looks there. Every puff and flash scales with the hex, down to the whole world in one view. Losses there, and a tank's smoke: `27-3d-fallen-pieces-go-under.md`.
 
 **Rejected.** Dark smoke over every hit: it hid the piece and made a scratch look like a loss. Dark smoke over a fallen man: a cavalry charge
 looked like an explosion.
