@@ -20,7 +20,8 @@ SOURCE = "01150493eb5a4fc9da59de1613c6392e9f54dcd4"
 PACKS = Path("assets/tabletop")
 # Swatches both sheets share, by the middle of each 64-pixel square.
 RECESS, AIRFRAME, LIP = (32, 32), (96, 96), (32, 160)
-GOLD = (224, 160)
+# Fighter only: the canopy, and the bare metal round its openings.
+GOLD, METAL = (224, 160), (416, 160)
 GLASS = 215
 
 
@@ -60,7 +61,7 @@ class Parts:
                 self.face([p[i], p[j], q[j], q[i]], out, frame)
         self.face(q, out, swatch, **look)
 
-    def opening(self, front, back, depth, near, lip=0.2, skin=AIRFRAME):
+    def opening(self, front, back, depth, near, lip=0.2, skin=AIRFRAME, rim=LIP):
         """A hollow duct: outer sides from `back`, sunk in the airframe, to the mouth at
         `front`, a pale lip round the mouth and a dark inside. The far copy closes the
         mouth with one dark face just behind the lip."""
@@ -74,25 +75,25 @@ class Parts:
             j = (i + 1) % len(front)
             side = (front[i] + front[j]) / 2 - middle
             self.face([front[i], front[j], back[j], back[i]], side, skin)
-            self.face([front[i], front[j], inner[j], inner[i]], -inward, LIP)
+            self.face([front[i], front[j], inner[j], inner[i]], -inward, rim)
             if near:
                 self.face([inner[i], inner[j], floor[j], floor[i]], -side, RECESS, 0.25, 0)
         self.face(floor, -inward, RECESS, 0.0, 0)
 
     def both(self, make):
         for side in (1, -1):
-            make(lambda *p: np.array(p, float) * (side, 1, 1), side)
+            make(lambda *p, side=side: np.array(p, float) * (side, 1, 1))
 
 
 def fighter(parts, near):
     # Canopy sections from the nose back: y, half width and height of the sill, then of the roof.
-    sill = [(13.0, 0.3, 23.95), (10.5, 1.32, 24.0), (10.25, 1.36, 24.02), (7.2, 1.05, 24.4), (5.6, 0.7, 24.75)]
-    roof = [(12.7, 0.14, 24.25), (10.4, 0.62, 25.42), (10.15, 0.64, 25.46), (7.2, 0.5, 25.36), (5.4, 0.4, 24.95)]
+    sill = [(13.0, 0.3, 23.95), (10.5, 1.58, 24.0), (10.25, 1.6, 24.02), (7.2, 1.3, 24.35), (5.6, 0.7, 24.75)]
+    roof = [(12.7, 0.14, 24.25), (10.4, 0.72, 25.42), (10.15, 0.74, 25.46), (7.2, 0.6, 25.36), (5.4, 0.4, 24.95)]
     glass = [True, False, True, False]
     for i, gold in enumerate(glass):
-        look = dict(swatch=GOLD, open_=0.55, gloss=GLASS) if gold else dict(swatch=RECESS if i == 1 else AIRFRAME)
+        look = dict(swatch=GOLD, open_=0.8, gloss=GLASS) if gold else dict(swatch=RECESS if i == 1 else AIRFRAME)
 
-        def section(at, _):
+        def section(at):
             s = [at(w, y, z) for y, w, z in sill[i : i + 2]]
             r = [at(w, y, z) for y, w, z in roof[i : i + 2]]
             out = at(1, 0, 0.5)
@@ -107,24 +108,24 @@ def fighter(parts, near):
     (y, w, z), (b, v, h) = sill[0], roof[0]
     parts.face([(-w - 0.1, y + 0.3, z - 0.3), (w + 0.1, y + 0.3, z - 0.3), (v, b, h), (-v, b, h)], (0, 1, 1), RECESS)
 
-    def side(at, _):
+    def side(at):
         # Swept cheek inlet beside and below the cockpit, on the line of the wing root.
         parts.opening(
             [at(1.85, 9.7, 23.75), at(4.0, 7.8, 23.7), at(4.75, 6.8, 22.8), at(4.0, 7.5, 21.45), at(1.85, 9.4, 21.65)],
             [at(2.4, 2.2, 24.3), at(4.0, 2.2, 24.1), at(5.2, 2.2, 22.8), at(3.9, 2.2, 21.4), at(2.4, 2.2, 21.1)],
-            0.12, near, 0.26,
+            0.12, near, 0.24, rim=METAL,
         )
         # Small dark notch on the shoulder behind it.
         parts.opening(
             [at(1.9, 2.6, 25.05), at(3.1, 1.9, 24.82), at(1.9, 0.9, 25.05)],
             [at(1.6, 3.0, 24.75), at(3.6, 1.8, 24.35), at(1.6, 0.5, 24.8)],
-            0.15, near, 0.16,
+            0.15, near, 0.14, rim=METAL,
         )
         # Flat rectangular nozzle between the fins. The lower lip reaches further back.
         parts.opening(
             [at(0.2, -16.45, 23.75), at(2.1, -16.45, 23.7), at(2.2, -17.35, 22.0), at(0.2, -17.35, 22.0)],
             [at(0.3, -11.5, 24.05), at(2.7, -11.5, 23.75), at(2.7, -11.5, 21.9), at(0.3, -11.5, 21.7)],
-            0.5, near, 0.22,
+            0.5, near, 0.22, LIP, METAL,
         )
 
     parts.both(side)
@@ -135,7 +136,7 @@ def bomber(parts, near):
     sill = [(9.2, 0.5, 23.35), (8.0, 1.2, 23.5), (6.6, 1.68, 23.7), (5.2, 1.7, 23.8)]
     roof = [(8.9, 0.22, 23.75), (7.8, 0.62, 24.4), (6.6, 0.9, 24.58), (5.2, 1.0, 24.3)]
 
-    def side(at, _):
+    def side(at):
         s = [at(w, y, z) for y, w, z in sill]
         r = [at(w, y, z) for y, w, z in roof]
         out = at(1, 0, 1)
@@ -169,7 +170,7 @@ def bomber(parts, near):
 
 def edge_strip(v, faces, strips):
     """Move the bomber's own rear strips out to its sawtooth trailing edge."""
-    # The wing is the first part, with or without the hump after it.
+    # The wing comes first in both levels.
     x, y, z = v["p"][faces[(faces < 310).all(1)]].astype(float).transpose(2, 0, 1)
     part = v[strips]
     rear = part["uv"][:, 1] > 128 * 128  # the large panels use the sheet's middle row
