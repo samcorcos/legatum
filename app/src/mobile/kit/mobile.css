@@ -110,7 +110,7 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-rail:has(.m-extras > *) .m-coins { max-height: calc(100dvh - var(--m-top) - var(--m-rail-drop, 0px) - 58px - 156px); }
 /* When a bottom tray (city, unit, air) is open, keep every supply coin clear above it by wrapping into two columns on short screens (e.g. 320×568). */
 .mobile-game:has(.m-tray) .m-coins { row-gap: 6px; max-height: calc(100dvh - var(--m-top) - var(--m-rail-drop, 0px) - 58px - 285px); }
-.mobile-game:has(.m-tray) .m-rail:has(.m-extras > *) .m-coins { max-height: calc(100dvh - var(--m-top) - var(--m-rail-drop, 0px) - 58px - 325px); }
+.mobile-game:has(.m-tray) .m-rail:has(.m-extras > *) .m-coins { max-height: calc(100dvh - var(--m-top) - var(--m-rail-drop, 0px) - 58px - 309px); }
 .mobile-game:has(.m-tray) .m-rail:has(.m-coins.has-ind) + span .m-alarm { --m-alarm-left: 92px; }
 .m-coin { position: relative; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
 .m-coin img, .m-coin svg { border-radius: 50%; }
