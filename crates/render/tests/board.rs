@@ -772,8 +772,12 @@ fn a_remembered_wonder_looks_remembered() {
         // About as `washed` in light.wgsl pales a colour, before any light falls on it.
         let washed = |c: [f32; 3]| {
             let grey = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
-            [(0, 0.8), (1, 0.77), (2, 0.69)]
-                .map(|(k, to)| (0.45 * c[k] + 0.55 * grey) * 0.62 + 0.38 * to)
+            let t = ((grey - 0.35) / 0.27).clamp(0., 1.);
+            let own = 0.33 * (1. - t * t * (3. - 2. * t));
+            [(0, 0.76), (1, 0.75), (2, 0.68)].map(|(k, paper)| {
+                let paper = paper * (1. - own + own * c[k] / grey.max(0.05));
+                (0.9 * c[k] + 0.1 * grey) * 0.6 + 0.4 * paper
+            })
         };
         let far = |a: [f32; 3], b: [f32; 3]| (0..3).map(|k| (a[k] - b[k]).abs()).sum::<f32>();
         let share = |of: &dyn Fn([f32; 3], [f32; 3]) -> bool| {
@@ -1311,17 +1315,18 @@ fn remembered_land_is_not_mistaken_for_land_in_sight() {
     let color = |p: &image::Rgba<u8>| {
         i32::from(*p.0[..3].iter().max().unwrap()) - i32::from(*p.0[..3].iter().min().unwrap())
     };
-    let (mut vivid, mut faded, mut n) = (0, 0, 0);
+    let light = |p: &image::Rgba<u8>| p.0[..3].iter().map(|&v| i32::from(v)).sum::<i32>() / 3;
+    let (mut vivid, mut faded, mut paler, mut n) = (0, 0, 0, 0);
     for (a, b) in live.pixels().zip(old.pixels()).filter(|(a, b)| a != b) {
         (vivid, faded, n) = (vivid + color(a), faded + color(b), n + 1);
+        paler += light(b) - light(a);
     }
+    let [vivid, faded, paler] = [vivid, faded, paler].map(|v| v as f32 / n as f32);
+    println!("color {vivid} in sight, {faded} remembered and {paler} paler");
     assert!(n > 400_000, "only {n} pixels differ");
-    assert!(
-        faded * 2 < vivid,
-        "color {} in sight, {} remembered",
-        vivid / n,
-        faded / n
-    );
+    // Its grass is still green and its sea blue, but never as strong as in sight.
+    assert!((0.3..0.75).contains(&(faded / vivid)));
+    assert!(paler > 6.);
 }
 
 /// The fog over a hole in the known land and off the map is the one that lies where nothing is known at all, so it tells
