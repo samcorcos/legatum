@@ -94,9 +94,9 @@ def canyon(pack):
     a river winds through a gorge of its own in the bench."""
     x, y = field()
     small, mid, big = (noise(x.shape, s, 40 + k) for k, s in enumerate((4, 14, 46)))
-    RIM, BENCH, FLOOR = 3.2, -6.6, -12.2
-    north, n_at = line([(-26.6, -11.6), (-23.6, -12.6), (-19.4, -8.6), (-14.4, -4.6), (-11, -1.6), (-8.5, -2.5), (-6.5, -5), (-3, -5.6), (-1, -2),
-                        (1.2, 1.5), (3.2, -1), (5, -5), (9, -5.6), (12.5, -3.5), (14.5, .5), (16.5, -1), (18.5, -4), (22, -3.6), (25, 1), (26.8, 8.6)], .45)
+    RIM, BENCH, FLOOR = 3.2, -6.2, -10.4
+    north, n_at = line([(-26.6, -11.6), (-23.6, -12.6), (-19.4, -8.6), (-14.4, -4.6), (-11.8, -.9), (-9.8, -1.3), (-7.8, -4.8), (-4, -5.5), (-.6, -4.3),
+                        (1.6, -4.7), (3.6, -1.6), (5.2, 1.3), (8.2, 1.7), (10.4, -.2), (11.8, -3.4), (14.4, -4.6), (16, -2.7), (17.4, -2.5), (19, -4.5), (22, -3.6), (25, 1), (26.8, 8.6)], .45)
     south, s_at = line([(-26.6, -11.2), (-25.2, -5.6), (-22, 1.6), (-18.5, 7), (-16, 11), (-12.5, 14.5), (-9.4, 13), (-7.4, 12.6), (-5.5, 16), (-3, 20),
                         (2, 21.2), (7, 21.8), (10, 20.5), (12, 16.8), (14, 16), (16.5, 19), (20, 18.8), (23.8, 15.4), (26.8, 9.4)], .45)
     river, r_at = line([(-26.4, -11.4), (-21.6, -6), (-16.8, 0), (-12, 4.5), (-7, 3.6), (-2.6, 6.4), (-1.6, 11.4), (2.4, 14.9), (7.4, 13.4), (9.4, 8.6),
@@ -108,7 +108,7 @@ def canyon(pack):
     rim_far = distance(x, y, np.r_[north, south])
     ends = lambda px: smooth(26.7, 20, abs(px))
     # The gorge closes with the canyon at both its ends.
-    HALF = 2.9
+    HALF = 3.9
     half = lambda px: .15 + (HALF - .15) * smooth(26.6, 19, abs(px))
     # The far plateau rises toward the rim, but not where the roads and the bridge meet it.
     rise = smooth(.98, .62, out) * smooth(-12, 2, x) * smooth(6, -1, y)
@@ -135,9 +135,9 @@ def canyon(pack):
     apron = mixed(apron, rgb(138, 134, 92), .5 * smooth(.5, 1.4, .8 * small + .5 * mid) * smooth(1, 3, rim_far))
     c = mixed(c, apron, smooth(.4, .6, cut))
     # The river: slack jade water, pale where it breaks, between sandy banks.
-    wide = (1.45 + .25 * mid) * half(x) / HALF
+    wide = (2.6 + .3 * mid) * half(x) / HALF
     threads = noise(x.shape, 3, 33)
-    wet = mixed(rgb(66, 118, 116), rgb(108, 156, 146), smooth(-.8, 1.4, threads + .5 * mid))
+    wet = mixed(rgb(118, 188, 182), rgb(172, 214, 200), smooth(-.8, 1.4, threads + .5 * mid))
     wet = mixed(wet, rgb(216, 228, 214), .7 * smooth(1.3, 2.1, threads + .6 * noise(x.shape, 9, 34)))
     shore = mixed(rgb(176, 138, 100), rgb(104, 118, 70), smooth(.2, 1, mid + .6 * small))
     c = mixed(c, shore, smooth(half(x) + .5, half(x) - .2, from_river) * (cut > .5))

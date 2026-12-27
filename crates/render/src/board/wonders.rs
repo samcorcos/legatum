@@ -192,12 +192,18 @@ pub fn bayed(wonder: Wonder) -> bool {
 /// How far inland of a bay's shore a place lies, from its hex's middle, less than 0 in the water. The bay is open toward each
 /// side where the sea is, in the order of a hex's edges. Elsewhere it has an uneven shore, and it leaves a road its ground.
 pub fn bay(wonder: Wonder, at: [f32; 2], sea: [bool; 6], roads: u8) -> f32 {
+    // Where its shore lies in from the hex's sides, and how fast the land rises from it. The Causeway's cove has no rocks to
+    // hide a bank, so its land slopes down to it.
+    let (shore, steep) = match wonder {
+        Wonder::GiantsCauseway => (10.5, 0.7),
+        _ => (5.2, 1.),
+    };
     let side = |k: usize| {
         let (s, c) = (k as f32 * FRAC_PI_3).sin_cos();
         let (out, along) = (at[0] * c + at[1] * s, at[1] * c - at[0] * s);
         let own = 1.7 * k as f32;
         let uneven = 1.9 * (0.19 * along + own).sin() + 1.2 * (0.43 * along + 2.3 * own).sin();
-        let strand = if sea[k] { -5. } else { 5.2 + uneven };
+        let strand = if sea[k] { -5. } else { shore + uneven };
         out - (geom::HEX_W / 2. - strand)
     };
     // The sides run into one another in a curve.
@@ -205,7 +211,7 @@ pub fn bay(wonder: Wonder, at: [f32; 2], sea: [bool; 6], roads: u8) -> f32 {
         let near = (1. - (a - b).abs() / 9.).max(0.);
         a.max(b) + near * near * 9. / 4.
     };
-    let shore = (0..6).map(side).fold(f32::MIN, both);
+    let shore = steep * (0..6).map(side).fold(f32::MIN, both);
     let road = along(at, roads).map_or(f32::MIN, |bearing| {
         let [x, y] = ring(bearing);
         4.6 - (at[0] - x).hypot(at[1] - y)

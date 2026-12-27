@@ -278,6 +278,10 @@ class Pack:
     def model(self, name, *levels):
         self.mesh[name] = []
         for level in levels:
+            # Nothing reaches out of the hex.
+            at = level['pos'].copy()
+            at[:, :2] /= np.maximum(edge(at[:, 0], at[:, 1]) / .998, 1)[:, None]
+            level = {**level, 'pos': at}
             v, i, *_ = corners(name, level)
             self.mesh[name].append((np.frombuffer(v, CORNER), i))
 

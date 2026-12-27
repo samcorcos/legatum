@@ -92,6 +92,11 @@ pub fn stirs(pixels: f32) -> bool {
     pixels > NEAR[0]
 }
 
+/// A ball round all the moving water and spray of a waterfall whose hex's middle is here.
+pub fn bound([x, y, z]: [f32; 3]) -> ([f32; 3], f32) {
+    ([x + 2., y + 6., z + 6.], 30.)
+}
+
 fn puffs(&(wonder, middle, pixels): &Falls, seconds: f32) -> impl Iterator<Item = Puff> {
     let near = smooth(NEAR[0], NEAR[1], pixels);
     let all = feet(wonder).iter().enumerate();
@@ -212,12 +217,15 @@ mod tests {
             let [x, y, _] = p.at.map(f32::abs);
             x.max(0.5 * x + 0.866 * y) + p.wide
         };
+        let (middle, radius) = bound(FALLS.1);
         for falls in [FALLS, (Wonder::IguazuFalls, [0.; 3], 2.)] {
             let mut last: Vec<_> = puffs(&falls, 0.).collect();
             for step in 1..400 {
                 let now: Vec<_> = puffs(&falls, step as f32 / 8.).collect();
                 for (p, q) in last.iter().zip(&now) {
                     assert!(out(q) < crate::geom::HEX_W / 2., "{q:?}");
+                    let from = glam::Vec3::from(q.at).distance(middle.into());
+                    assert!(from + q.wide < radius, "{q:?}");
                     assert!((p.shown - q.shown).abs() < 0.15, "{p:?} {q:?}");
                     let far = (0..3).map(|i| (p.at[i] - q.at[i]).abs()).fold(0., f32::max);
                     assert!(far < 0.8 || p.shown.max(q.shown) < 0.05, "{p:?} {q:?}");

@@ -1629,8 +1629,9 @@ impl Board {
                         rows: [if flows { wonders::WATER } else { 0 }, 0],
                         ..Stand::new([x, y, foot], 0., live(tile))
                     };
-                    let visible = stand(pack, model, body, [1.8 * model.high, 0.], 1.);
-                    if flows && visible && live(tile) {
+                    stand(pack, model, body, [1.8 * model.high, 0.], 1.);
+                    let (middle, radius) = spray::bound([x, y, foot]);
+                    if flows && live(tile) && sees(middle, radius) {
                         let pixels = near([x, y, foot]);
                         self.falls.push((wonder, [x, y, foot], pixels));
                         if self.drawn > 0. && spray::stirs(pixels) {

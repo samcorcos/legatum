@@ -47,7 +47,7 @@ def wall(place, path, at, side, top, foot, lean, seed, brow=2.6, bulge=.5):
         block[k:k + long] = luck.uniform(-bulge, bulge)
         k += long
     steps = np.array([0, .16, .48, .8, 1])
-    reach = np.c_[np.full(n, -brow), block * .4, *(block * (1 - .3 * s) + lean * s + luck.uniform(-.22, .22, n) for s in steps[1:])]
+    reach = np.c_[np.full(n, -brow), block * .15, *(block * (1 - .3 * s) + lean * s + luck.uniform(-.22, .22, n) for s in steps[1:])]
     high = np.c_[top + .10, top + .14, *(top + (foot - top) * s + luck.uniform(-.35, .35, n) * (0 < s < 1) for s in steps[1:])]
     tall = float((top - foot).max())
     down = (top[:, None] - high[:, 1:]) / tall
@@ -75,9 +75,10 @@ def curtain(path, at, side, top, foot, throw, seed, ends=.8):
     # It draws in to nothing at its ends.
     close = smooth(0, ends, np.minimum(at - at[0], at[-1] - at))[:, None]
     reach = .15 + throw * np.sqrt(t)[None] * (.7 + .3 * close) + wave[:, None] * np.sqrt(t)[None] - 1.1 * (1 - close)
-    reach[:, 0], reach[:, 1] = -2.6, -.5
+    # Seen from above and behind, the river runs on to a thin line of foam at its edge.
+    reach[:, 0], reach[:, 1] = -.55, -.1
     high = top + (foot - top) * t[None]
-    high[:, 0], high[:, 1] = top[:, 0] + .22, top[:, 0] + .26
+    high[:, 0], high[:, 1] = top[:, 0] + .12, top[:, 0] + .13
     long = np.cumsum(np.hypot(np.diff(reach, axis=1, prepend=reach[:, :1]), np.diff(high, axis=1, prepend=high[:, :1])), axis=1)
     uv = np.stack([np.broadcast_to(at[:, None] + 3 * seed, long.shape), long], -1) / STRIP
     return ribbon(path, out, reach, high, uv, (FALLS, 170, 0, 0), soft=True)
@@ -139,13 +140,14 @@ def victoria(pack):
     dry, lush = texture('plains/texture-1024'), texture('grassland/texture-1024')
     c = mixed(rgb(196, 170, 98) * dry, rgb(158, 152, 80) * dry, smooth(-.4, 1.2, big + .4 * mid))
     c = mixed(c, rgb(104, 118, 56) * lush, .85 * smooth(.2, 1.1, .8 * mid + .4 * small + 1.3 * smooth(9, 3, distance(x, y, np.r_[west, east])) - .2))
+    c = mixed(c, rgb(120, 126, 62) * lush, .7 * smooth(-.5, .9, .7 * mid + .5 * small) * north)
     c *= (1 + .035 * small)[..., None]
     steep = np.hypot(*np.gradient(high, 72 / PAINT))
     c = mixed(c, rgb(112, 96, 74) * (1 + .12 * small + .10 * mid)[..., None], .8 * smooth(.7, 1.5, steep + .25 * small) * (slot < .1))
     # The river: blue slack water with pale threads that lengthen toward the brow.
     threads = noise(x.shape, 4, 31, (1.7, .28))
     wet = mixed(rgb(74, 112, 122), rgb(112, 150, 156), smooth(-1, 1.2, .6 * mid + .5 * threads))
-    fast = smooth(9, 0, lip - y)
+    fast = .55 * smooth(9, 0, lip - y)
     wet = mixed(wet, rgb(232, 240, 238), np.clip((.25 + .75 * fast) * smooth(.9 - 1.1 * fast, 1.7 - .8 * fast, threads), 0, 1))
     shore = smooth(.25, .5, river) * smooth(.98, .7, river)
     c = mixed(c, wet, smooth(.45, .62, river))
@@ -170,15 +172,16 @@ def victoria(pack):
     luck = np.random.default_rng(9)
     trees = []
     rim = np.r_[west, east]
+    clump = smooth(-.1, .7, noise(x.shape, 17, 27) + .25 * mid)
     free = lambda px, py: distance(np.array([px]), np.array([py]), rim)[0]
     for px, py in luck.uniform(-31, 31, (2600, 2)):
         i, j = int((py + 36) / 72 * PAINT), int((px + 36) / 72 * PAINT)
         far = edge(px, py)
         up = py < np.interp(px, brow[:, 0], brow[:, 1])
-        if far > .93 or slot[i, j] > 0 or river[i, j] > .1 or np.hypot(px, py + 16.9) < 9.5 or free(px, py) < 1.7:
+        if far > .90 or slot[i, j] > 0 or river[i, j] > .1 or np.hypot(px, py + 16.9) < 9.5 or free(px, py) < 1.7:
             continue
-        thick = smooth(9, 3, free(px, py)) if not up else .16 + .24 * smooth(.6, .85, far)
-        size = luck.uniform(.22, .36) * (1.1 if thick > .5 else .9)
+        thick = clump[i, j] * (.12 + .88 * smooth(11, 3, free(px, py)) if not up else .5)
+        size = luck.uniform(.22, .36) * (1.1 if not up else .9)
         if luck.random() < thick and all(np.hypot(px - t[0], py - t[1]) > 1.5 + 2.4 * size for t in trees):
             trees.append((px, py, size, ('oakA', 'oakB', 'oakD', 'oakB')[len(trees) % 4]))
     body = joined(parts)
@@ -195,7 +198,7 @@ def shelf_side(out, mid):
 
 def water_shape(x, y, lip, mid, small):
     """Over 0 where the river runs: wide along the brow, in two arms round the island a piece stands on."""
-    isle = np.hypot(x / 1.12, y + 16.9)
+    isle = np.hypot(x / 1.12, y + 16.9) + .9 * mid + .8 * np.sin(3 * np.arctan2(y + 16.9, x) + 1)
     arms = 1 - abs(np.hypot(x / 1.25, (y + 16.4)) - 13.2) / 3.6
     front = smooth(9.5, 6.5, lip - y)
     v = np.maximum(arms, 1.6 * front - .35)

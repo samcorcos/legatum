@@ -59,9 +59,10 @@ def uluru(pack):
     # It ends on a ragged line, further out in some places than in others.
     alpha = smooth(1.62, 1.18, r + .17 * big + .07 * mid + .03 * small)
     pack.ground('Uluru', np.dstack([c, alpha]), halved(high))
-    free = (out < .90) & (r > 1.12) & (abs(np.hypot(x / 28.8, y / 26.3) - 1) * 27 > 2.4)
-    held = scattered(np.random.default_rng(87), 700, free, (.11, .19), 9)
-    trees = [(px, py, s, ('oakB', 'oakD')[k % 2]) for k, (px, py, s) in enumerate(held[:46])]
+    # Bushes in a few loose groups.
+    free = (out < .90) & (r > 1.10) & (abs(np.hypot(x / 28.8, y / 26.3) - 1) * 27 > 2.4) & (noise(x.shape, 15, 89) > .75)
+    held = scattered(np.random.default_rng(87), 1600, free, (.10, .20), 5)
+    trees = [(px, py, s, ('oakB', 'oakD')[k % 2]) for k, (px, py, s) in enumerate(held[:32])]
     pack.model('Uluru', finish(joined(grove(pack, trees, high, 88)), high))
 
 

@@ -24,6 +24,25 @@ def waterline(tri):
     return smooth(.10, .5, soft(4)), smooth(.02, .4, soft(16))
 
 
+def ragged(a):
+    """How far out the low isle's side lies this way, against a round one."""
+    return 1 + .10 * np.sin(2 * a + .6) + .08 * np.sin(3 * a + 2) + .05 * np.sin(5 * a)
+
+
+def whole(v, tris, at):
+    """The corners of the one solid thing nearest a place."""
+    _, same = np.unique(v['pos'].round(3), axis=0, return_inverse=True)
+    part, tris = np.arange(same.max() + 1), same.ravel()[tris]
+    while True:
+        least = part[tris].min(1)
+        new = part.copy()
+        for k in range(3):
+            np.minimum.at(new, tris[:, k], least)
+        if (new == part).all():
+            return new[same.ravel()] == new[same.ravel()[np.hypot(*(v['pos'][:, :2] - at).T).argmin()]]
+        part = new
+
+
 def halong(pack):
     x, y = field()
     small, mid, big = (noise(x.shape, s, 100 + k) for k, s in enumerate((3.5, 12, 40)))
@@ -31,9 +50,15 @@ def halong(pack):
     for name in ('HaLongBay', 'HaLongBay-road'):
         for v, _ in pack.mesh[name]:
             v['pos'][:, 2] += shift
+    # The isle was a six-sided slab.
+    for name in ('HaLongBay', 'HaLongBay-road'):
+        for v, i in pack.mesh[name]:
+            own = whole(v, np.frombuffer(i, '<u2').reshape(-1, 3), ISLE)
+            at = v['pos'][own, :2] - ISLE
+            v['pos'][own, :2] = ISLE + at * ragged(np.arctan2(at[:, 1], at[:, 0]))[:, None]
     v, i = pack.mesh['HaLongBay'][0]
     foam, shade = waterline(v['pos'][np.frombuffer(i, '<u2').reshape(-1, 3)].astype(float))
-    isle = np.hypot((x - ISLE[0]) / 1.08, y - ISLE[1]) + .5 * mid
+    isle = np.hypot(x - ISLE[0], y - ISLE[1]) / ragged(np.arctan2(y - ISLE[1], x - ISLE[0])) + .3 * mid
     c = mixed(np.broadcast_to(rgb(64, 124, 112), (*x.shape, 3)), rgb(38, 86, 84), shade)
     c = mixed(c, rgb(206, 222, 208), foam * smooth(-1.2, .4, small))
     tint = .42 * smooth(1., .55, edge(x, y) + .08 * mid) + .3 * shade + .35 * foam

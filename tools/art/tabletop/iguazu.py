@@ -2,7 +2,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 from falls import BASALT, curtain, stream, wall
-from wonder_kit import (HIGH, PAINT, brim, distance, edge, field, joined, line, mixed, noise, off, rgb, sampled, shrunk,
+from wonder_kit import (HIGH, PAINT, brim, distance, edge, field, joined, line, mixed, noise, off, rgb, ribbon, sampled, shrunk,
                         side_of, smooth, texture)
 
 
@@ -39,7 +39,7 @@ def iguazu(pack):
     land = np.where(north, TOP * smooth(1., .80 - .16 * back, out + (brim(x, y, big, mid) - out) * back + .018 * mid), 0)
     ease = smooth(9, -2, y - lip) * smooth(19, 23, abs(x)) * side * TOP
     high = np.where(north, land, np.maximum(south, ease))
-    isle = np.hypot(x - 2.2, y + 16.2)
+    isle = np.hypot(x - 2.2, y + 16.2) + .9 * mid + .8 * np.sin(3 * np.arctan2(y + 16.2, x - 2.2) + 2)
     arms = 1 - abs(np.hypot((x - 2.2) / 1.25, y + 15.8) - 13.) / 3.4
     front = smooth(8, 5.4, lip - y)
     v = np.maximum(arms, 1.5 * front - .35)
@@ -67,6 +67,9 @@ def iguazu(pack):
     c = mixed(c, wet, smooth(.45, .62, river))
     c = mixed(c, rgb(74, 66, 50), .55 * smooth(.25, .5, river) * smooth(.98, .7, river))
     c = np.where((cut > .5)[..., None], rgb(126, 150, 148), c)
+    # The water lies calm on the shelf between the two falls.
+    calm = mixed(rgb(96, 142, 148), rgb(138, 178, 178), smooth(-1, 1.4, .7 * mid + .4 * small))
+    c = mixed(c, calm, smooth(.3, .6, shelf))
     pack.ground('IguazuFalls', c, ground.reshape(HIGH, 2, HIGH, 2).mean((1, 3)))
 
     down = side_of(brow, (0, 6))
@@ -79,7 +82,7 @@ def iguazu(pack):
             parts.append(curtain(brow[i], along[i], down, level_at(brow[i][:, 0]) + .05, foot[i] + .4, 1.9 + .4 * (k % 2), 1 + k))
     under = side_of(low, (4, 14))
     parts.append(wall(BASALT, low, low_at, under, SHELF - .3, FLOOR - .8, .8, 32, brow=2.4))
-    for k, (a, b) in enumerate([(2.4, 6.6), (7.6, 13.4), (14.2, 20.6), (21.6, 25.4), (26.4, 30.6)]):
+    for k, (a, b) in enumerate([(2.4, 12.6), (14.0, 22.4), (23.6, 30.6)]):
         i = np.flatnonzero((low_at >= a) & (low_at <= b))
         if len(i) > 3:
             parts.append(curtain(low[i], low_at[i], under, SHELF - .2, FLOOR + .5, 1.8 + .4 * (k % 2), 10 + k))
@@ -88,7 +91,9 @@ def iguazu(pack):
         parts.append(wall(BASALT, path, at, s, sampled(high, path, off(path, -s), 1.6), FLOOR + 5. * smooth(23, 32, path[:, 1]) - .8, .9, seed, brow=2.4))
     # Rushing water: on the shelf, in the pool under both falls, and down the gorge.
     ledge, ledge_at = line([(-21.6, 7), (-16.6, 3.6), (-10.6, 3), (-5, .6), (-.6, -2.6), (2.6, -6)], .6)
-    parts.append(stream(ledge, ledge_at, np.interp(ledge[:, 0], [-21.6, -16, -4, 2.6], [2.4, 5.6, 6.4, 1.6]), SHELF - .1, 35, lumps=.25))
+    wide = np.interp(ledge[:, 0], [-21.6, -16, -4, 2.6], [2.4, 5.6, 6.4, 1.6])[:, None] * np.linspace(-1, 1, 5)
+    # In the ground's own paint.
+    parts.append(ribbon(ledge, off(ledge, 1), wide, np.full(wide.shape, SHELF - .1), np.zeros((*wide.shape, 2)), (0, 200, 255, 0), soft=True))
     pool, pool_at = line([(8, -5), (8.6, 0), (6, 5), (2.4, 10), (1, 16), (1.6, 21), (.6, 26.5), (0, 32.4)], .6)
     parts.append(stream(pool, pool_at, np.interp(pool_at, [0, 6, 12, 17, 22, 28, 38], [4, 8, 11, 13, 8.4, 7, 5]), FLOOR + .3 + 5. * smooth(23, 32, pool[:, 1]), 36, lumps=.28))
     side_pool, side_at = line([(-19.6, 11.6), (-13, 12), (-6, 12), (3, 9), (12, 6), (20, 6.6)], .6)
