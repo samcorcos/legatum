@@ -11,6 +11,17 @@ use std::f32::consts::FRAC_PI_3;
 
 /// Stands where a town has its fires (`towns::fires`), for the shader to blacken a pillaged work from end to end.
 pub const PILLAGED: u16 = 7;
+/// Stands there too, for the shader to light the gifts at an Ancient Ruin.
+const GIFTS: u16 = 5;
+
+/// What a work has in the place of a town's fires.
+pub fn fires(model: &str, pillaged: bool) -> u16 {
+    match model {
+        "ruin" => GIFTS,
+        _ if pillaged => PILLAGED,
+        _ => 0,
+    }
+}
 
 /// The model of the pack `works` for an improvement, as the 2D map picks its painting. A pillaged one keeps it.
 pub fn model(kind: ImprovementKind, upgraded: bool) -> &'static str {
@@ -116,8 +127,8 @@ impl Feet {
     /// The turn for a tile's work, given the edges its roads take, a bit for each from the east clockwise, and how far a
     /// place from its middle lies from a river's water.
     pub fn turn(&self, model: &str, tile: usize, road: u8, river: impl Fn([f32; 2]) -> f32) -> f32 {
-        // Every hex differs, but the Royal Tomb is one of a kind and shows its front if it can.
-        let first = match model.starts_with("tomb") {
+        // Every hex differs, but the Royal Tomb is one of a kind and a ruin has a lit door: they show their fronts if they can.
+        let first = match model == "ruin" || model.starts_with("tomb") {
             true => 0,
             false => (rnd(tile as i64, 3, 930) * 6.) as usize,
         };
@@ -202,12 +213,14 @@ mod tests {
     }
 
     #[test]
-    fn a_tomb_shows_its_front_where_it_can() {
+    fn a_tomb_and_a_ruin_show_their_fronts_where_they_can() {
         let mut feet = yard();
         let covers = feet.covers["mine"].clone();
-        feet.covers.insert("tomb-1".into(), covers);
-        assert!((0..40).all(|t| feet.turn("tomb-1", t, 0, |_| f32::MAX) == 0.));
-        assert_ne!(feet.turn("tomb-1", 0, 0b110000, |_| f32::MAX), 0.);
+        for model in ["tomb-1", "ruin"] {
+            feet.covers.insert(model.into(), covers.clone());
+            assert!((0..40).all(|t| feet.turn(model, t, 0, |_| f32::MAX) == 0.));
+            assert_ne!(feet.turn(model, 0, 0b110000, |_| f32::MAX), 0.);
+        }
     }
 
     #[test]

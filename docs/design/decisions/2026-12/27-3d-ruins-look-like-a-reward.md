@@ -1,0 +1,15 @@
+# Ancient Ruins on the 3D map look like a reward (2026-12-27)
+
+**Decision (user).** The 3D ruin looked like rubble, and nothing said it held anything good. It becomes a small inviting place that
+plainly holds something, in the spirit of the village huts of classic 4X games, but an original design. Issue #3395.
+
+**The design (chosen by the agent, open to change).** An early Greek shrine: steep thatch, a round back, a porch on two columns and a
+lit door, with a cauldron of gold, an open chest and jars round it, among pale fallen columns. The idea comes from the small clay models
+of shrines found at Perachora and Argos.
+
+**Tried and dropped.** A small stone treasury with half its roof gone looked like a mine or a house at normal zoom. The old arch over a
+heap of gold hid the gold from most sides.
+
+**How it behaves.** It faces south where roads and rivers let it, as the Royal Tomb does, so that its door shows in the normal view. A soft
+gleam passes over the gold every seven seconds while the ruin is in sight. Nothing moves when Map animations are off or reduced motion is
+on, and a remembered ruin is pale and still. Rules, rewards and the name do not change, and neither does 2D.

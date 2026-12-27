@@ -1537,7 +1537,7 @@ impl Board {
                 under.sort_by(f32::total_cmp);
                 let z = under.get(under.len() / 2).copied().unwrap_or(0.);
                 let body = Stand {
-                    rows: [if work.pillaged { works::PILLAGED } else { 0 }, 0],
+                    rows: [works::fires(work.model, work.pillaged), 0],
                     ..Stand::new([x, y, z], work.turn, live(tile))
                 };
                 stand(pack, model, body, [60., 0.], 1.);

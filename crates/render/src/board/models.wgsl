@@ -9,6 +9,8 @@ const FIRE = vec2f(28.8,16.4);
 const PILLAGED = 7u;
 // `scatter::TREE`: a tree, which burns with nothing and shows the page's marks.
 const TREE = 6u;
+// `works::GIFTS`: an Ancient Ruin, whose gold and lit door catch the eye until it is claimed.
+const GIFTS = 5u;
 
 struct Corner {
     @location(0) p: vec3f,
@@ -129,6 +131,15 @@ fn firelight(fires: u32, at: vec3f, n: vec3f, paint: vec3f, black: f32) -> vec3f
     // It strikes the walls. The roofs, which are above it, catch little.
     return min(light,1.)*mix(.75,.2,max(n.z,0.))*(paint+.03)*vec3(1.,.42,.12)+hot*vec3(.32,.08,.01);
 }
+// The warm light on a ruin's gold, `at` from the hex's middle: a steady sheen, and every few seconds a soft gleam that
+// passes over it. The clock stands at 0 when nothing may move, and then the gleam is away.
+fn gilt(shine: f32, at: vec3f, foot: vec3f, paint: vec3f) -> vec3f {
+    let own = fract(board.seconds/7.+chance(floor(foot.xy)));
+    let gleam = exp(-pow((at.x+.5*at.z-mix(-40.,220.,own))/4.5,2.))*f32(board.seconds > 0.);
+    // The door is lit from inside. Bronze and stone only shine by daylight.
+    let lamp = smoothstep(.95,.99,shine);
+    return smoothstep(.85,.9,shine)*(paint*(.35+.5*lamp)+vec3(1.,.72,.3)*.6*gleam*(1.-lamp));
+}
 @fragment fn solid_color(v: Solid) -> @location(0) vec4f {
     var n = normalize(v.n.xyz);
     let own = textureSample(paint,repeated,v.uv);
@@ -136,7 +147,9 @@ fn firelight(fires: u32, at: vec3f, n: vec3f, paint: vec3f, black: f32) -> vec3f
     var c = own.rgb;
     c = mix(c,c*pow(v.owner,vec3(2.2)),v.extra.x)*v.tint.rgb*1.9921875;
     var fire = vec3(0.);
-    if v.fires != 0u && v.fires != TREE {
+    if v.fires == GIFTS {
+        if v.tint.w > .5 { fire = gilt(v.extra.y,v.p-v.foot,v.foot,c); }
+    } else if v.fires != 0u && v.fires != TREE {
         let black = charred(v.fires,v.p-v.foot);
         // Soot is grey, whatever it lies on.
         let soot = mix(vec3(dot(c,vec3(.3,.6,.1))),c,select(1.,.45,(v.fires&7u) == PILLAGED));

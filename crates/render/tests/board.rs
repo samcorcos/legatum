@@ -786,6 +786,42 @@ fn a_remembered_wonder_looks_remembered() {
     }
 }
 
+/// A gleam passes over a ruin's gold while the seat sees it. A remembered one keeps still, and so does every one while the
+/// clock stands at 0, as it does when nothing may move.
+#[test]
+fn a_ruin_gleams_only_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let [seen, remembered] = [true, false].map(|live| {
+        let tiles = vec![("Grassland", live, 0); count as usize];
+        let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+        let mut board = small_board(&gpu, &packet.to_string(), (size, inland.clone()));
+        let ruin = serde_json::json!([0, [{"tile": tile, "kind": "Ruin"}]]);
+        board.update_sites(&ruin.to_string()).unwrap();
+        gpu.packs(&mut board);
+        assert_eq!(board.works(), [tile as u32]);
+        board.set_view([x, y - 20.], 2.4, 50., 0., [360., 240.]).unwrap();
+        // One whole round of the gleam.
+        let still = gpu.picture(&mut board, [720, 480]);
+        let changed = |s: i32| {
+            let then = gpu.picture_at(&mut board, [720, 480], 0.5 * s as f32);
+            still.pixels().zip(then.pixels()).filter(|(a, b)| a != b).count()
+        };
+        (1..=14).map(changed).collect::<Vec<_>>()
+    });
+    println!("{seen:?} {remembered:?}");
+    // It comes, and it goes again.
+    assert!(seen.iter().any(|&n| n > 300) && seen.iter().filter(|&&n| n < 20).count() > 4);
+    assert!(remembered.iter().all(|&n| n == 0), "{remembered:?}");
+}
+
 /// What the page marks on a hex shows all over it, also where a wood stands, and on no other hex.
 #[test]
 fn a_wood_shows_the_marks_on_its_ground() {
