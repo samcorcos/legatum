@@ -437,6 +437,33 @@ const between = (events: [at: number, type: 'keydown' | 'keyup', k: string][], n
 };
 const run = (from: number) => (hook().camera.x - from) * hook().camera.zoom;
 
+it.each([[200, false, 1], [200, false, 5], [30, true, 5], [30, true, 1]])('a zoom turned back while no frame is drawn goes back from what the player sees (a step of %i, a pinch: %s, %i frames late)', (step, pinch, late) => {
+  const at = { x: 600, y: 400 }, from = hook().camera.zoom;
+  wheel(at, -step, pinch); frame();
+  const seen = hook().camera.zoom, draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  expect(seen).toBeGreaterThan(from);
+  for (let i = 0; i < late; i++) frame();
+  wheel(at, step, pinch);
+  draws.mockReturnValue(true); frame();
+  expect(hook().camera.zoom).toBeLessThanOrEqual(seen + 1e-9); expect(hook().camera.zoom).toBeGreaterThanOrEqual(from - 1e-9);
+  rest();
+  expect(hook().camera.zoom).toBeCloseTo(from, 6);
+});
+
+it.each([1, 5])('a turn taken back while no frame is drawn goes back from what the player sees (%i frames late)', (late) => {
+  act(() => setStance({ lean: NORMAL.lean + 10, turn: 30 })); frame();
+  const seen = { ...hook().camera.table! }, draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  expect(seen.turn).toBeGreaterThan(0);
+  for (let i = 0; i < late; i++) frame();
+  act(() => setStance(NORMAL));
+  draws.mockReturnValue(true); frame();
+  const { lean, turn } = hook().camera.table!;
+  expect(turn).toBeLessThanOrEqual(seen.turn + 1e-9); expect(turn).toBeGreaterThanOrEqual(-1e-9);
+  expect(lean).toBeLessThanOrEqual(seen.lean + 1e-9); expect(lean).toBeGreaterThanOrEqual(NORMAL.lean - 1e-9);
+  rest();
+  expect(hook().camera.table).toMatchObject(NORMAL);
+});
+
 it('presses between two frames each count for as long as they were held', () => {
   const moved = (k: string) => { const { x } = hook().camera; between([[0, 'keydown', 'd'], [5, 'keyup', 'd'], [80, 'keydown', k], [100, 'keyup', k]], 116); rest(); return run(x); };
   const other = moved('ArrowRight');

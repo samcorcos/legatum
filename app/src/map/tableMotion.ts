@@ -15,6 +15,14 @@ export function approach({ at, speed }: Mover, to: number, rate: number, seconds
   return { at: to - far * fade, speed: (rate * far - b) * fade };
 }
 
+/** The view can be ahead of the last frame the player saw. If that is not on the way from there to a new goal, the way starts from what they `saw`. */
+function fromSeen(on: Mover, saw: number, to: number): Mover {
+  const ahead = on.at - saw, way = to - saw;
+  return Math.abs(ahead) > 1e-6 && (ahead * way <= 0 || Math.abs(ahead) > Math.abs(way)) ? { at: saw, speed: 0 } : on;
+}
+/** From one bearing to another by the shorter way round. */
+const round = (from: number, to: number) => ((to - from + 180) % 360 + 360) % 360 - 180;
+
 /** The share of a glide done at a share `k` of its time. The flat map sets off at full speed; the table takes a moment to. */
 export function glideShare(k: number, table: boolean): number {
   if (!table) return 1 - (1 - k) ** 3;
@@ -36,17 +44,22 @@ export class Turning {
     this.turn = { at: from.turn, speed: 0 };
     this.last = now;
   }
-  /** The player asks for another stance, with an Option drag or with a button. */
-  toward(drag: boolean): void { this.rate = drag ? DRAG_RATE : PRESS_RATE; }
+  /** The player, who sees the table stand as `saw`, asks for another stance, with an Option drag or with a button. */
+  toward(to: Stance, drag: boolean, saw: Stance): void {
+    this.rate = drag ? DRAG_RATE : PRESS_RATE;
+    const turn = this.turn.at + round(this.turn.at, saw.turn);
+    this.lean = fromSeen(this.lean, saw.lean, to.lean);
+    this.turn = fromSeen(this.turn, turn, turn + round(turn, to.turn));
+  }
   /** How the table stands at `now`, on its way to `to`. It is there once this is `to` itself. */
   step(to: Stance, now: number): Stance {
     const seconds = Math.max(0, now - this.last) / 1000;
     this.last = Math.max(now, this.last);
     // The shorter way round.
-    const round = this.turn.at + (((to.turn - this.turn.at + 180) % 360 + 360) % 360 - 180);
+    const turn = this.turn.at + round(this.turn.at, to.turn);
     this.lean = approach(this.lean, to.lean, this.rate, seconds);
-    this.turn = approach(this.turn, round, this.rate, seconds);
-    if (Math.abs(to.lean - this.lean.at) < 0.01 && Math.abs(round - this.turn.at) < 0.01) return to;
+    this.turn = approach(this.turn, turn, this.rate, seconds);
+    if (Math.abs(to.lean - this.lean.at) < 0.01 && Math.abs(turn - this.turn.at) < 0.01) return to;
     return { lean: this.lean.at, turn: this.turn.at };
   }
 }
@@ -66,8 +79,10 @@ export class Zooming {
     this.goal = from;
     this.last = before?.last ?? now;
   }
-  toward(goal: number, pinch: boolean): void {
+  /** The player, who sees the zoom `saw`, asks for another. */
+  toward(goal: number, pinch: boolean, saw: number): void {
     this.goal = goal;
+    this.zoom = fromSeen(this.zoom, Math.log(saw), Math.log(goal));
     this.rate = pinch ? PINCH_RATE : WHEEL_RATE;
   }
   /** The zoom at `now`. It is there once this is `goal` itself. */

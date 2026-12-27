@@ -37,16 +37,27 @@ describe('the moves of the 3D table', () => {
   });
   it('turns the shorter way round and ends on the very stance asked for', () => {
     const to = { lean: 50, turn: -170 }, way = new Turning({ lean: 50, turn: 170 }, 0);
-    way.toward(false);
+    way.toward(to, false, { lean: 50, turn: 170 });
     const first = way.step(to, 50);
     expect(first.turn).toBeGreaterThan(170); expect(first.turn).toBeLessThan(190);
     expect(way.step(to, 3000)).toBe(to);
   });
   it('keeps its speed when the pointer moves on during a zoom', () => {
     const at = { x: 0, y: 0 }, ground = { x: 0, y: 0, z: 0 }, a = new Zooming(1, ground, at, 0);
-    a.toward(2, false);
+    a.toward(2, false, 1);
     const zoom = a.step(40), b = new Zooming(zoom, ground, { x: 9, y: 0 }, 40, a);
-    b.toward(2, false);
+    b.toward(2, false, zoom);
     expect(b.step(56)).toBeCloseTo(a.step(56), 9);
+  });
+  it('sets off from what the player sees when they turn back, and keeps going when they do not', () => {
+    const zoom = () => { const way = new Zooming(1, { x: 0, y: 0, z: 0 }, { x: 0, y: 0 }, 0); way.toward(2, false, 1); const seen = way.step(16); way.step(96); return { way, seen }; };
+    for (const goal of [0.8, 1, 1.02]) { const { way, seen } = zoom(); way.toward(goal, false, seen); const next = way.step(112); expect(next).toBeGreaterThanOrEqual(Math.min(goal, seen)); expect(next).toBeLessThanOrEqual(Math.max(goal, seen)); }
+    const same = zoom(), other = zoom(); same.way.toward(2.4, false, same.seen); other.way.goal = 2.4;
+    expect(same.way.step(112)).toBeCloseTo(other.way.step(112), 9);
+    // Across the back of the table too: 170 and -170 lie 20 degrees apart.
+    const start = { lean: 50, turn: 170 }, way = new Turning(start, 0), there = { lean: 50, turn: -150 };
+    way.toward(there, false, start); const seen = way.step(there, 16); way.step(there, 96); way.toward(start, false, seen);
+    const next = way.step(start, 112);
+    expect(next.turn).toBeGreaterThanOrEqual(170); expect(next.turn).toBeLessThanOrEqual(seen.turn);
   });
 });

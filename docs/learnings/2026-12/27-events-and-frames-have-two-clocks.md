@@ -18,6 +18,8 @@
   screen. So the camera driver goes back to the frame shown whenever anything ends a
   movement (`createCameraDriver(toShown)`), and a new movement reads its start from there (`startCamera`). Fixing it at each gesture missed one
   three times: a pinch on a Mac arrives as a wheel event, a key can take over from a jump, and so can another jump.
+- A zoom or a turn that changes its goal keeps its driver and its speed, so nothing takes it back to the frame shown. Turned back while frames were
+  late, it first jumped on, the wrong way. `toward` is told what the player sees, and starts from there if the new goal lies behind.
 - A driver can outlive the input that started it (a released key coasts), and reads the animations setting afresh in every step, not once.
 - A trackpad sends a wheel event each frame. An ease that restarts on every event never leaves its start (#1322). A spring that carries its
   speed over does not have that fault, and has no duration to restart (`tableMotion.ts::approach`).

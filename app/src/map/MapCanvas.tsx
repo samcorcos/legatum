@@ -500,7 +500,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           return;
         }
         turning ??= new Turning(cam.current.table, frameAt.current);
-        turning.toward(!!held);
+        turning.toward(next, !!held, visibleCamera().table ?? cam.current.table);
       });
       turnTable.current = {
         step: (t) => {
@@ -2060,7 +2060,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (!on) toShown();
       const goal = Math.max(effectiveMinZoom(), Math.min(effectiveMaxZoom(), (on?.goal ?? c.zoom) * factor));
       const way = on && Math.hypot(on.at.x - sx, on.at.y - sy) < 1 ? on : new Zooming(c.zoom, groundUnder(shown.table ? shown : c, size.current, { x: sx, y: sy }), { x: sx, y: sy }, now, on);
-      way.toward(goal, pinch);
+      way.toward(goal, pinch, shown.zoom);
       const target = { ...c, zoom: goal };
       zooming.current = { way, token: cameraDriver.enterZoom({ ...c }, { ...target, ...aimedAt(target, size.current, way.ground, way.at) }, performance.now(), () => {}) };
       dirty.current = true;
