@@ -51,6 +51,12 @@ def brim(x, y, big, mid):
     return np.maximum(edge(x, y), np.hypot(x, y) / 34.) + .035 * big + .015 * mid
 
 
+def foot(x, y, big, mid):
+    """The same again, for a high back that must not show the hex: a round and uneven foot, clear of its corners."""
+    out = edge(x, y)
+    return np.maximum(out, .25 * out + .75 * np.hypot(x, y) / 31.2) + .035 * (big + mid)
+
+
 def ring(x, y):
     """How far a place lies from the road round the back (`ring` in crates/render/src/board/wonders.rs)."""
     a = np.radians(np.linspace(-30, 210, 361))

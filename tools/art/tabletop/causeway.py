@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 from bay import waterline
 from falls import BASALT, wall
 from mountains import halved, scattered
-from wonder_kit import (PAINT, SHEET, brim, distance, edge, field, joined, line, mixed, noise, off, rgb, sampled, shrunk,
+from wonder_kit import (PAINT, SHEET, brim, distance, edge, field, foot as footing, joined, line, mixed, noise, off, rgb, sampled, shrunk,
                         side_of, smooth, texture, wound)
 
 # Where the tops and the sides of its columns lie on the sheet: so many squares across, from wet and dark to dry and pale.
@@ -80,11 +80,19 @@ def causeway(pack):
     head = np.asarray(big_.resize((PAINT, PAINT), Image.BOX)) / 255.
     far = distance(x, y, brow)
     # The headland swells back from its brow and comes down to the land at the hex's sides.
-    ease = smooth(1., .64, brim(x, y, big, mid))
+    # Behind, its foot is round and uneven, so that the hex does not show.
+    side = brim(x, y, big, mid)
+    ease = smooth(.99, .62, side + (np.maximum(side, footing(x, y, big, mid)) - side) * smooth(4, 14, far))
     top = 13.2 + 2.6 * smooth(4, 16, far) + .5 * mid + .12 * small
     high = np.where(head > .5, LAND + (top - LAND) * ease, 0)
     ground = np.where(head > .02, np.where(head > .98, high, 0), 0)
     ground = np.where(shrunk(head, 11) < .98, 0, ground)
+
+    face = side_of(brow, (-12, 12))
+    back = off(brow, -face)
+    # At both ends the edge goes down into the land, and behind it the turf ends in the hill.
+    ends = smooth(0, 4.5, np.minimum(along, along[-1] - along))
+    level = LAND - .5 + (sampled(high, brow, back, 1.6) - LAND + .5) * ends
 
     # A row of columns in every hex of a small grid, stepping down from the cliff; the longest reach is the causeway.
     luck, places = np.random.default_rng(111), []
@@ -103,6 +111,8 @@ def causeway(pack):
     t = from_ / reach
     rough = luck.normal(0, 1, len(places))
     tall = 10.4 * np.clip(1 - t, 0, 1) ** 1.25 + .3 * mid[a, b]
+    # None stands over the turf it comes from.
+    tall = np.minimum(tall, level[foot] - .3)
     # In clear steps, no two columns quite level.
     tall = 1.25 * np.ceil(tall / 1.25) + .26 * rough
     stray = (t > 1) & (t < 1.35) & (luck.random(len(places)) < .16)
@@ -125,9 +135,7 @@ def causeway(pack):
     alpha = np.where(head > .5, grown, np.maximum(.75 * foam, .5 * shadow) * smooth(1, .85, out))
     pack.ground('GiantsCauseway', np.dstack([c, alpha]), halved(ground))
 
-    face = side_of(brow, (-12, 12))
-    level = sampled(high, brow, off(brow, -face), 1.6)
-    cliff = wall(BASALT, brow, along, face, level, -1.2, .7, 113, brow=3.2)
+    cliff = wall(BASALT, brow, along, face, level, -1.2, .7, 113, brow=4.4, behind=sampled(high, brow, back, 4.4) * ends + (LAND - .7) * (1 - ends) - .25)
     free = (head > .99) & (out < .92) & (far > 2) & (np.hypot(x - 7.2, y + 12.4) > 9)
     held = scattered(np.random.default_rng(114), 260, free, (.16, .25), 12)
     trees = [(px, py, s, ('oakB', 'oakD')[k % 2]) for k, (px, py, s) in enumerate(held[:18])]
