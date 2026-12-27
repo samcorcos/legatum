@@ -71,6 +71,7 @@ impl RolloutContinuation {
             collapse: false,
             omniscient: false,
             op_ranker: false,
+            joint_tactics_air: false,
             rollout_continuation: Self::LegacyPlain,
             ..outer
         };
@@ -191,6 +192,12 @@ pub struct SearchConfig {
     /// top-2 basin beam descent, and bounded pair-swap coordination polish).
     #[serde(default)]
     pub joint_tactics_depth: u8,
+    /// `jta`: opt-in Tactical v3 lightweight air-aware `joint_tactics::Arena` (own aircraft in
+    /// strike/guard range, visible enemy `air_sightings`, `has_air_defence`, bounded 3-policy
+    /// theater air knob + enemy air response in 4-mode rollouts). Strictly opt-in (`false` by
+    /// default) so `jtd=0..=3` without `jta` stays bit-identical.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub joint_tactics_air: bool,
     /// `vf`: Layer 3 Calibrated Position Value Function (tactical leaf calibration + fast
     /// O(cities*K) macro production scoring, strictly PlayerView-only).
     #[serde(default)]
@@ -244,6 +251,7 @@ impl Default for SearchConfig {
             joint_tactics: false,
             joint_tactics_budget: 0,
             joint_tactics_depth: 0,
+            joint_tactics_air: false,
             value_fn: false,
             win_plan: false,
             rollout_continuation: RolloutContinuation::LegacyPlain,
@@ -332,6 +340,7 @@ impl SearchConfig {
                 "jt" => c.joint_tactics = true,
                 "jtb" => c.joint_tactics_budget = num()?.min(u16::MAX as u32) as u16,
                 "jtd" => c.joint_tactics_depth = num()?.min(3) as u8,
+                "jta" => c.joint_tactics_air = true,
                 "vf" => c.value_fn = true,
                 "wp" => c.win_plan = true,
                 "opr" => c.op_ranker = true,
@@ -350,13 +359,16 @@ impl SearchConfig {
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, jtd, vf, wp, opr, rc, omniscient)"
+                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, jtd, jta, vf, wp, opr, rc, omniscient)"
                     ));
                 }
             }
         }
         if c.joint_tactics_depth > 0 && !c.joint_tactics {
             return Err("jtd requires jt".to_string());
+        }
+        if c.joint_tactics_air && (!c.joint_tactics || c.joint_tactics_depth == 0) {
+            return Err("jta requires jt and jtd>=1".to_string());
         }
         Ok(c)
     }
@@ -418,6 +430,9 @@ impl SearchConfig {
                 }
             } else if self.joint_tactics_budget > 0 {
                 s += &format!("{}", self.joint_tactics_budget);
+            }
+            if self.joint_tactics_air {
+                s += "-jta";
             }
         }
         if self.value_fn {

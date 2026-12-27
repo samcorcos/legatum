@@ -119,6 +119,7 @@ fn every_sound_named_here_has_its_file() {
         "queue",
         "purchase",
         "sheet",
+        "longPress",
         "select",
         "preview",
         "invalid",
@@ -407,6 +408,266 @@ fn a_beat_a_moment_tells_is_heard_but_not_felt_twice() {
         [true, false]
     );
     assert_eq!(buzz(&[hold], moment("hold", "bad")), [true, true]);
+}
+
+#[test]
+fn a_named_unit_voices_great_work_with_the_major_sting() {
+    let mut after = view();
+    let (us, _) = teams(&after);
+    let my_unit = after.units[0].id;
+    let hold = json!({
+        "type": "VictoryHoldStarted", "team": us, "vp": 10, "target": 10, "turns_needed": 3
+    });
+    let named = |owner: PlayerId, unit: UnitId| {
+        json!({
+            "type": "UnitNamed",
+            "unit": unit,
+            "owner": owner,
+            "unit_kind": "Spearman",
+            "name": "Shield of Bern",
+            "deed": "HeldGround",
+            "place": "Bern",
+            "at": HERE,
+        })
+    };
+
+    // Baseline: a team victory hold alone keeps its semantic greatWork sound.
+    let told = turn_sounds(
+        &events(std::slice::from_ref(&hold)),
+        Some(&after),
+        &after,
+        &[],
+    );
+    assert_eq!((told[1].feel, told[1].sound), ("greatWork", "greatWork"));
+
+    // Living own unit named upgrades the greatWork beat to sting.major.
+    let told = turn_sounds(
+        &events(&[hold.clone(), named(ME, my_unit)]),
+        Some(&after),
+        &after,
+        &[],
+    );
+    assert_eq!((told[1].feel, told[1].sound), ("greatWork", "sting.major"));
+
+    // A rival's named unit does not decorate your beats.
+    let told = turn_sounds(
+        &events(&[hold.clone(), named(FOE, my_unit)]),
+        Some(&after),
+        &after,
+        &[],
+    );
+    assert_eq!((told[1].feel, told[1].sound), ("greatWork", "greatWork"));
+
+    // A unit that died the same turn (absent from after.units and after.aircraft) gets no sting.
+    let told = turn_sounds(
+        &events(&[hold.clone(), named(ME, UnitId(999))]),
+        Some(&after),
+        &after,
+        &[],
+    );
+    assert_eq!((told[1].feel, told[1].sound), ("greatWork", "greatWork"));
+
+    // A living own aircraft named in its hangar also voices greatWork with sting.major.
+    after.aircraft.push(
+        serde_json::from_value(json!({
+            "id": 42,
+            "owner": ME,
+            "kind": "Bomber",
+            "city": 1,
+            "hp": 100,
+            "level": 3,
+            "name": "Pallas",
+        }))
+        .unwrap(),
+    );
+    let told = turn_sounds(
+        &events(&[hold, named(ME, UnitId(42))]),
+        Some(&after),
+        &after,
+        &[],
+    );
+    assert_eq!((told[1].feel, told[1].sound), ("greatWork", "sting.major"));
+
+    // A legendary wonder fanfare still outranks the major naming sting.
+    let told = turn_sounds(
+        &events(&[built(ME, "GreatLibrary"), named(ME, my_unit)]),
+        Some(&after),
+        &after,
+        &[],
+    );
+    assert_eq!(
+        (told[1].feel, told[1].sound),
+        ("greatWork", "fanfare.legendary")
+    );
+}
+
+#[test]
+fn told_by_only_matches_real_moment_kinds() {
+    let view = view();
+    let (us, them) = teams(&view);
+    let produce = |ev: &[Value]| -> Vec<Moment> {
+        let mut seen = crate::moments::Seen::default();
+        crate::moments::moments(&view, &view, &events(ev), &mut seen)
+    };
+
+    // Every moment kind that `told_by` matches must actually be produced by `moments.rs`.
+    let era = produce(&[json!({ "type": "EraEntered", "player": ME, "era": 2, "first": false })]);
+    let tech_m = produce(&[tech(ME)]);
+    let wonder = produce(&[json!({
+        "type": "ProductionCompleted",
+        "city": 1,
+        "owner": ME,
+        "item": { "kind": "Wonder", "building": "GreatLibrary", "tile": HERE },
+    })]);
+    let vp = produce(&[json!({
+        "type": "FactionGoalCompleted",
+        "player": ME,
+        "faction": "Switzerland",
+        "vp": 2,
+    })]);
+    let hold_good = produce(&[json!({
+        "type": "VictoryHoldStarted", "team": us, "vp": 10, "target": 10, "turns_needed": 3
+    })]);
+    let hold_bad = produce(&[json!({
+        "type": "VictoryHoldStarted", "team": them, "vp": 10, "target": 10, "turns_needed": 3
+    })]);
+    let city_lost = produce(&[captured(ME, FOE)]);
+    let wonder_lost = produce(&[json!({
+        "type": "GreatWorkLost",
+        "player": ME,
+        "of": ME,
+        "building": "GreatLibrary",
+        "vp": 2,
+    })]);
+    let war_m = produce(&[war(them)]);
+    let ally_war = produce(&[json!({
+        "type": "WarJoined",
+        "relation": {
+            "a": us, "b": them, "state": "War", "effective_turn": 3,
+            "guarantee_until": 0, "version": 1, "war_id": 1, "declarers": [them],
+        },
+        "team": us,
+        "ally": 2,
+    })]);
+    let mut fallen_view = view.clone();
+    fallen_view
+        .players
+        .iter_mut()
+        .find(|p| p.id == ME)
+        .unwrap()
+        .alive = false;
+    let fallen = crate::moments::moments(
+        &view,
+        &fallen_view,
+        &events(&[json!({ "type": "PlayerEliminated", "player": ME })]),
+        &mut crate::moments::Seen::default(),
+    );
+    let mut won_view = view.clone();
+    won_view.finished = true;
+    won_view.winner = Some(legatum_core::TeamId(us));
+    let victory = crate::moments::end_moment(&won_view, Some("VP"));
+    let mut lost_view = view.clone();
+    lost_view.finished = true;
+    lost_view.winner = Some(legatum_core::TeamId(them));
+    let defeat = crate::moments::end_moment(&lost_view, Some("VP"));
+
+    let find = |list: &[Moment], kind: &str| -> Moment {
+        list.iter()
+            .find(|m| m.kind == kind)
+            .unwrap_or_else(|| panic!("moments.rs did not produce kind {kind:?}: {list:?}"))
+            .clone()
+    };
+
+    let matched = [
+        ("techComplete", find(&era, "era")),
+        ("techComplete", find(&tech_m, "tech")),
+        ("greatWork", find(&wonder, "wonder")),
+        ("greatWork", find(&vp, "vp")),
+        ("greatWork", find(&hold_good, "hold")),
+        ("cityLost", find(&city_lost, "city_lost")),
+        ("vpLost", find(&wonder_lost, "wonder_lost")),
+        ("warDeclared", find(&war_m, "war")),
+        ("warDeclared", find(&ally_war, "ally_war")),
+        ("warDeclared", find(&hold_bad, "hold")),
+        ("eliminated", find(&fallen, "fallen")),
+        ("victory", victory),
+        ("defeat", defeat),
+    ];
+    for (feel, moment) in &matched {
+        assert!(
+            told_by(feel, moment),
+            "expected told_by({feel:?}, {:?}) to be true",
+            moment.kind
+        );
+    }
+    // Non-matching real moment kinds never suppress unrelated turn beats.
+    let age = find(
+        &produce(&[json!({ "type": "AgeBegan", "era": 2, "first": ME })]),
+        "age",
+    );
+    assert!(!told_by("techComplete", &age));
+    assert!(!told_by("greatWork", &age));
+    assert!(!told_by("turnResolved", &matched[0].1));
+}
+
+#[test]
+fn observer_turn_plays_perspective_beats_without_celebration_stings() {
+    let mut view = view();
+    let (us, them) = teams(&view);
+    // Normal turn: turnResolved + perspective's own beats, using semantic sounds (no stings) and buzz=true.
+    let told = observer_turn(
+        &events(&[tech(ME), built(ME, "Granary"), captured(FOE, FOE)]),
+        Some(&view),
+        &view,
+    );
+    assert_eq!(
+        told,
+        vec![
+            TurnSound {
+                feel: "turnResolved",
+                sound: "turnResolved",
+                buzz: true
+            },
+            TurnSound {
+                feel: "techComplete",
+                sound: "techComplete",
+                buzz: true
+            },
+            TurnSound {
+                feel: "buildingComplete",
+                sound: "buildingComplete",
+                buzz: true
+            },
+        ]
+    );
+    // Events belonging to another empire stay silent for this perspective.
+    let quiet = observer_turn(&events(&[tech(FOE), founded(FOE)]), Some(&view), &view);
+    assert_eq!(
+        quiet,
+        vec![TurnSound {
+            feel: "turnResolved",
+            sound: "turnResolved",
+            buzz: true
+        }]
+    );
+    // Finished turn omits turnResolved and voices victory/defeat.
+    view.finished = true;
+    assert_eq!(
+        observer_turn(&events(&[won(us)]), Some(&view), &view),
+        vec![TurnSound {
+            feel: "victory",
+            sound: "victory",
+            buzz: true
+        }]
+    );
+    assert_eq!(
+        observer_turn(&events(&[won(them)]), Some(&view), &view),
+        vec![TurnSound {
+            feel: "defeat",
+            sound: "defeat",
+            buzz: true
+        }]
+    );
 }
 
 #[test]

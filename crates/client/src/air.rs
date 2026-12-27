@@ -268,6 +268,7 @@ pub fn aircraft_as_unit(
         upgrade_breakdown: None,
         upgrade_need: None,
         unsupplied: None,
+        unsupplied_steel: false,
         unsupplied_loss: None,
         upgrade_supply_blocker: None,
         upgrade_held_back: None,

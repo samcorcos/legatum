@@ -1,7 +1,7 @@
 // The online staging room, as specified in plans/game-protocol.md.
 import { FACTIONS } from './data';
 import type { AiDifficulty, Faction } from './types';
-import { MAP_SIZES, levelFields, levelOf, mapDimensions, setDifficulty, type AiLevel, type Lobby, type MapSizeId, type Slot } from './lobby';
+import { MAP_SIZES, levelFields, levelOf, mapDimensions, type AiLevel, type Lobby, type MapSizeId, type Slot } from './lobby';
 import { apiFetch, joinCodeToSend, rememberSeat, rememberedSeatFor, socketRoom, defaultWsUrl, defaultSocketFactory, serverBase, type ServerStatus, type SocketFactory, type SocketLike } from './remote';
 
 // ---- Flag ----
@@ -157,17 +157,25 @@ export function lobbyFromStaging(st: StagingState, includeOccupants = true): Lob
   // Older online rooms could mix seat levels. Use their hardest AI level throughout.
   const rank: Record<AiLevel, number> = { Easy: 0, Normal: 1, Hard: 2, Training: 3 };
   const level = aiLevels.reduce<AiLevel>((hardest, current) => rank[current] > rank[hardest] ? current : hardest, aiLevels[0] ?? 'Hard');
-  return setDifficulty({
+  const fields = levelFields(level);
+  return {
     mode: 'host',
     turnTimerSeconds: c.turn_timer_seconds ?? 0,
     seed: st.seed ?? 'Hidden',
     mapSize,
-    ...levelFields(level),
+    ...fields,
     slots: c.seats.map((s, i) => {
       const o = includeOccupants ? st.occupants[i] : null;
-      return { kind: SLOT_KIND[s.kind], name: o?.name ?? s.name, faction: o?.faction ?? s.faction, team: s.team, difficulty: s.difficulty, ...(levelOf(s) === 'Training' ? { search: true } : {}) };
+      const kind = SLOT_KIND[s.kind];
+      return {
+        kind,
+        name: o?.name ?? s.name,
+        faction: o?.faction ?? s.faction,
+        team: s.team,
+        ...(kind === 'ai' ? fields : { difficulty: s.difficulty, ...(levelOf(s) === 'Training' ? { search: true } : {}) }),
+      };
     }),
-  }, level);
+  };
 }
 
 /** The host's lobby with the network players' own names and factions shown in their seats. */

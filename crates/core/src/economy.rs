@@ -443,7 +443,20 @@ fn yields_in<const FULL: bool, const NEED_WORKED: bool>(
     wonders: Option<&[(usize, crate::wonders::Wonder)]>,
 ) -> CityYields {
     let base = yields_base::<FULL, NEED_WORKED>(state, city, research, squatted, wonders);
-    yields_for_item::<FULL>(state, city, item, base)
+    yields_for_item::<FULL>(state, city, item, base, 0)
+}
+
+/// Local city totals with `corridor_export` Production exported along an `industry` road corridor
+/// so a donor city running a Gold/Science/Food project converts only its retained Production.
+pub(crate) fn city_totals_with_wonders_denials_and_export(
+    state: &GameState,
+    city: &City,
+    wonders: &[(usize, crate::wonders::Wonder)],
+    denials: &[Hex],
+    corridor_export: i32,
+) -> Yields {
+    let base = yields_base::<false, false>(state, city, None, denials, Some(wonders));
+    yields_for_item::<false>(state, city, city.producing, base, corridor_export).total
 }
 
 /// `city_yields_squatted`, or with `full` false only what decisions read: totals, worked
@@ -489,10 +502,23 @@ pub(crate) fn city_yields_for_item(
     base: &CityYields,
     full: bool,
 ) -> CityYields {
+    city_yields_for_item_with_export(state, city, item, base, full, 0)
+}
+
+/// Like [`city_yields_for_item`], accounting for `corridor_export` Production exported along an
+/// `industry` road corridor (projects convert only retained Production).
+pub(crate) fn city_yields_for_item_with_export(
+    state: &GameState,
+    city: &City,
+    item: Option<ProductionItem>,
+    base: &CityYields,
+    full: bool,
+    corridor_export: i32,
+) -> CityYields {
     if full {
-        yields_for_item::<true>(state, city, item, base.clone())
+        yields_for_item::<true>(state, city, item, base.clone(), corridor_export)
     } else {
-        yields_for_item::<false>(state, city, item, base.clone())
+        yields_for_item::<false>(state, city, item, base.clone(), corridor_export)
     }
 }
 
@@ -502,6 +528,7 @@ fn yields_for_item<const FULL: bool>(
     city: &City,
     item: Option<ProductionItem>,
     base: CityYields,
+    corridor_export: i32,
 ) -> CityYields {
     let owner = state.player(city.owner);
     let focus = auto_focus(city, item);
@@ -551,6 +578,7 @@ fn yields_for_item<const FULL: bool>(
         owner.faction,
         city.population,
         item,
+        corridor_export,
         inca_food_upkeep,
         crate::scoring::decadence_percent(state, city.owner),
         crate::eras::all_researched(&owner.techs),
@@ -571,6 +599,7 @@ fn apply_yields_item_modifiers<const FULL: bool>(
     faction: Faction,
     population: i32,
     item: Option<ProductionItem>,
+    corridor_export: i32,
     inca_food_upkeep: i32,
     decadence_pct: i32,
     all_researched: bool,
@@ -584,13 +613,15 @@ fn apply_yields_item_modifiers<const FULL: bool>(
     if faction == Faction::Inca && rules.inca_mita() {
         mita_city(inca_food_upkeep, y);
     }
-    // A Gold or Science project turns part of the city's Production into Gold or Science; after the
-    // Nile, so an Egyptian city converts the build progress its surplus Food makes.
+    // A Gold or Science project turns part of the city's retained (non-exported) Production into
+    // Gold or Science; after the Nile, so an Egyptian city converts the build progress its surplus
+    // Food makes.
     if let Some(ProductionItem::Project { project }) = item
         && project != IndustryProject::Grow
     {
         let pct = rules.project_percent(faction, project);
-        let made = y.y.total.production.max(0) * pct / 100;
+        let retained = (y.y.total.production - corridor_export.max(0)).max(0);
+        let made = retained * pct / 100;
         // Egypt has no Production: its project converts the build progress its Food makes.
         let from = if faction == Faction::Egypt {
             "build progress"
@@ -1014,7 +1045,9 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         &city.buildings,
         |building| city.buildings.has_building(building),
         knows,
-        |building| crate::resources::idle_tier(owner, city.id, building),
+        |building| {
+            crate::resources::idle_tier_in(state.setup.rule_experiments, owner, city.id, building)
+        },
         || {
             state
                 .cities_of(city.owner)
@@ -1155,10 +1188,12 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
     if knows(TechId::CropRotation) && has_building(BuildingKind::Granary) {
         y.add("Crop Rotation: Granary", Yields::new(1, 0, 0, 0));
     }
-    if knows(TechId::Guilds) && has_building(BuildingKind::Workshop) {
+    let egypt_stripped_workshop = rules.industry && faction == Faction::Egypt && rules.egypt_nile();
+    if !egypt_stripped_workshop && knows(TechId::Guilds) && has_building(BuildingKind::Workshop) {
         y.add("Guilds: Workshop", Yields::new(0, 1, 0, 0));
     }
-    if knows(TechId::AssemblyLine)
+    if !egypt_stripped_workshop
+        && knows(TechId::AssemblyLine)
         && has_building(BuildingKind::Factory)
         && idle_tier(BuildingKind::Factory).is_none()
     {
@@ -1267,6 +1302,7 @@ pub struct CityYieldInputs<'a> {
     pub science_conversion: ScienceConversion,
     pub tomb_work: bool,
     pub inca_food_upkeep: i32,
+    pub corridor_export: i32,
     pub item: Option<ProductionItem>,
 }
 
@@ -1316,6 +1352,7 @@ pub fn city_totals_from_tiles(
         inputs.faction,
         inputs.population,
         inputs.item,
+        inputs.corridor_export,
         inputs.inca_food_upkeep,
         inputs.decadence_percent,
         inputs.all_researched,
@@ -1818,7 +1855,39 @@ pub(crate) fn player_income_with_wonders(
     p: crate::types::PlayerId,
     wonders: &[(usize, crate::wonders::Wonder)],
 ) -> PlayerIncome {
-    let mut income = base_player_income_inner(state, p, None, wonders);
+    player_income_with_wonders_and_yields(state, p, wonders, None)
+}
+
+/// `player_income_with_wonders`, accounting for `corridor_out` Production exported from donor
+/// cities running projects (so forecasts conserve project Gold/Science/Food without leaking
+/// fog-of-war data).
+pub(crate) fn player_income_with_exports(
+    state: &GameState,
+    p: crate::types::PlayerId,
+    wonders: &[(usize, crate::wonders::Wonder)],
+    corridor_out: &std::collections::BTreeMap<crate::types::CityId, i32>,
+) -> PlayerIncome {
+    let denials = denial_sources(state, p);
+    let city_yields: std::collections::BTreeMap<crate::types::CityId, Yields> = state
+        .cities_of(p)
+        .map(|c| {
+            let exported = corridor_out.get(&c.id).copied().unwrap_or(0);
+            (
+                c.id,
+                city_totals_with_wonders_denials_and_export(state, c, wonders, &denials, exported),
+            )
+        })
+        .collect();
+    player_income_with_wonders_and_yields(state, p, wonders, Some(&city_yields))
+}
+
+fn player_income_with_wonders_and_yields(
+    state: &GameState,
+    p: crate::types::PlayerId,
+    wonders: &[(usize, crate::wonders::Wonder)],
+    city_yields: Option<&std::collections::BTreeMap<crate::types::CityId, Yields>>,
+) -> PlayerIncome {
+    let mut income = base_player_income_inner(state, p, city_yields, wonders);
     if let Some(d) = state.diplomacy.as_ref()
         && d.gpt_deals.iter().any(|deal| {
             deal.turns_left > 0 && deal.gold_per_turn > 0 && (deal.from == p || deal.to == p)
@@ -2738,6 +2807,11 @@ pub(crate) fn buy_check_cached<R: Reason>(
             }),
         ));
     }
+    if let ProductionItem::Unit { unit } = item
+        && let Some(reason) = crate::industry::factory_blocker(state, city, unit)
+    {
+        return Some((BuyBlock::NotBuyable, R::word(|| reason.into())));
+    }
     let Some(cost) = buy_cost else {
         return Some((
             BuyBlock::NotBuyable,
@@ -3170,10 +3244,10 @@ pub(crate) fn production_check_at_era<R: Reason>(
             )
         }));
     }
-    let off = state.setup.rule_experiments.faction_rules_off;
-    if !data::available_to_player_rules(off, faction, era, item) {
+    let rules = state.setup.rule_experiments;
+    if !data::available_to_player_for(rules, faction, era, item) {
         return Some(R::word(|| {
-            data::player_unavailable_reason_rules(off, item, faction, era)
+            data::player_unavailable_reason_for(rules, item, faction, era)
                 .expect("unavailable item")
         }));
     }
@@ -3244,6 +3318,11 @@ pub(crate) fn production_check_at_era<R: Reason>(
                 )
             }))
         }
+        ProductionItem::Unit { unit }
+            if crate::industry::factory_blocker(state, city, unit).is_some() =>
+        {
+            Some(R::word(|| crate::industry::NEEDS_WORKING_FACTORY.into()))
+        }
         ProductionItem::Improvement { improvement, tile } => {
             crate::improvements::check(state, city, improvement, tile)
         }
@@ -3263,12 +3342,11 @@ pub(crate) fn wonder_building_allowed_at_era(
 ) -> bool {
     let player = state.player(city.owner);
     let faction = player.faction;
-    let off = state.setup.rule_experiments.faction_rules_off;
     let probe = ProductionItem::Wonder {
         building,
         tile: city.pos,
     };
-    if !data::available_to_player_rules(off, faction, era, probe) {
+    if !data::available_to_player_for(state.setup.rule_experiments, faction, era, probe) {
         return false;
     }
     if data::item_requires_for_rules(state.setup.rule_experiments, probe)
@@ -3668,10 +3746,11 @@ mod tests {
                 science_conversion: owner.science_conversion,
                 tomb_work: owner.tomb_work,
                 inca_food_upkeep: inca_upkeep,
+                corridor_export: 0,
                 item: c.producing,
             };
             let got = city_totals_from_tiles(&inputs, tile_totals, knows, |b| {
-                crate::resources::idle_tier(owner, cid, b).is_some()
+                crate::resources::idle_tier_in(s.setup.rule_experiments, owner, cid, b).is_some()
             });
             assert_eq!(got, expected, "mismatch for {faction:?}");
         }

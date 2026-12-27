@@ -227,12 +227,13 @@ pub(super) fn rebase(
     forward_rebase: bool,
     front: Option<&super::front::Front>,
     avoid: &[Hex],
+    excluded_planes: &std::collections::BTreeSet<UnitId>,
 ) {
     let mut occupancy = std::collections::BTreeMap::<CityId, usize>::new();
     for a in &view.aircraft {
         *occupancy.entry(a.city).or_default() += 1;
     }
-    let guards = front.map(|f| front_rebase(view, orders, f, &mut occupancy));
+    let guards = front.map(|f| front_rebase(view, orders, f, &mut occupancy, excluded_planes));
     let mut planes: Vec<_> = view
         .aircraft
         .iter()
@@ -240,6 +241,9 @@ pub(super) fn rebase(
         .collect();
     planes.sort_by_key(|a| a.id);
     for plane in planes {
+        if excluded_planes.contains(&plane.id) {
+            continue;
+        }
         let Some(current) = view.cities.iter().find(|c| c.id == plane.city) else {
             continue;
         };
@@ -367,6 +371,7 @@ fn front_rebase(
     orders: &mut Vec<Order>,
     front: &super::front::Front,
     occupancy: &mut std::collections::BTreeMap<CityId, usize>,
+    excluded_planes: &std::collections::BTreeSet<UnitId>,
 ) -> std::collections::BTreeSet<UnitId> {
     let cap = if view
         .research
@@ -392,10 +397,11 @@ fn front_rebase(
     let mut at: std::collections::BTreeMap<UnitId, CityId> =
         guards.iter().map(|a| (a.id, a.city)).collect();
     let busy = |orders: &[Order], id: UnitId| {
-        orders.iter().any(|o| {
-            matches!(o, Order::AirStrike { plane, .. } | Order::UpgradeAircraft { plane, .. }
-                | Order::Rebase { plane, .. } if *plane == id)
-        })
+        excluded_planes.contains(&id)
+            || orders.iter().any(|o| {
+                matches!(o, Order::AirStrike { plane, .. } | Order::UpgradeAircraft { plane, .. }
+                    | Order::Rebase { plane, .. } if *plane == id)
+            })
     };
     for base in &front.bases {
         loop {

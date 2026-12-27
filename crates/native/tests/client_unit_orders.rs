@@ -813,6 +813,8 @@ fn attacking_an_empire_at_peace_asks_to_declare_war() {
     let prompt = &snap["war_prompt"];
     assert!(prompt.is_object(), "{snap}");
     assert!(prompt["empire"].is_string());
+    assert_eq!(snap["feel"], "sheet");
+    assert!(call(&mut s, json!({"m": "snapshot"}))["feel"].is_null());
     // Keep the Peace: nothing is queued.
     let snap = order(&mut s, "keep_peace");
     assert!(snap["war_prompt"].is_null());

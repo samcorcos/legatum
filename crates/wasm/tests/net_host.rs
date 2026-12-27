@@ -922,6 +922,7 @@ fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
             rule_experiments: Default::default(),
             deals: false,
             blitz: false,
+            industry: false,
         };
         let mut s = legatum_core::game::blank_game(&setup, Map::new(12, 10, Terrain::Grassland));
         for r in &mut s.diplomacy.as_mut().unwrap().relations {
@@ -1425,6 +1426,383 @@ fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
             vec![plane, legatum_core::UnitId(plane.0 + 2)],
             vec![plane, legatum_core::UnitId(plane.0 + 1)],
         );
+    }
+}
+
+#[test]
+fn raze_aircraft_preserves_fog_under_egypt_royal_tomb_r14() {
+    use legatum_core::diplomacy::RelationState;
+    use legatum_core::events::Event;
+    use legatum_core::orders::Action;
+    use legatum_core::resources::Resource;
+    use legatum_core::state::{Aircraft, City, Map};
+    use legatum_core::validation::check_state;
+    use legatum_core::{
+        BuildingKind, CityId, GameState, Hex, ImprovementKind, PlayerSetup, ProductionItem, TeamId,
+        Terrain, UnitId, data, resolve_turn, validate_orders,
+    };
+
+    let hex = |col, row| Hex::from_offset(col, row);
+    let settler = ProductionItem::Unit {
+        unit: UnitKind::Settler,
+    };
+    let mine_9_2 = ProductionItem::Improvement {
+        improvement: ImprovementKind::Mine,
+        tile: hex(9, 2),
+    };
+    let jet_fighter = ProductionItem::Unit {
+        unit: UnitKind::JetFighter,
+    };
+
+    // Test both Egypt in seat 0 (host seat) and Egypt in seat 1 (second human seat over guest
+    // WebSocket connection).
+    for egypt_seat in [0usize, 1usize] {
+        let other_seat = 1 - egypt_seat;
+        let p_egypt = PlayerId(egypt_seat as u8);
+        let p_other = PlayerId(other_seat as u8);
+
+        let build_fixture = |has_tile_silicon: bool| -> (GameState, CityId, UnitId, UnitId) {
+            let mut players = vec![
+                PlayerSetup {
+                    name: "P0".into(),
+                    faction: Faction::Athens,
+                    team: TeamId(0),
+                    is_human: true,
+                    difficulty: Default::default(),
+                    search: false,
+                    experimental: false,
+                },
+                PlayerSetup {
+                    name: "P1".into(),
+                    faction: Faction::Athens,
+                    team: TeamId(1),
+                    is_human: true,
+                    difficulty: Default::default(),
+                    search: false,
+                    experimental: false,
+                },
+            ];
+            players[egypt_seat].faction = Faction::Egypt;
+            let setup = GameSetup {
+                seed: 7,
+                width: 12,
+                height: 10,
+                players,
+                turn_limit: Some(150),
+                legacy_all_war: false,
+                ai_alliances: false,
+                barbarians: false,
+                rule_experiments: Default::default(),
+                deals: false,
+                blitz: false,
+                industry: false,
+            };
+            let mut s =
+                legatum_core::game::blank_game(&setup, Map::new(12, 10, Terrain::Grassland));
+            for r in &mut s.diplomacy.as_mut().unwrap().relations {
+                r.state = RelationState::Peace;
+            }
+            s.turn = 5;
+            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 7) {
+                s.player_mut(p_egypt).techs.insert(t.id);
+            }
+
+            let mut add_city = |owner: PlayerId, at: Hex| -> CityId {
+                let id = s.alloc_city_id();
+                let first = !s.cities.values().any(|c| c.founder == owner);
+                s.cities.insert(
+                    id,
+                    City {
+                        last_attacked_turn: None,
+                        id,
+                        owner,
+                        founder: owner,
+                        name: format!("City {}", id.0),
+                        pos: at,
+                        population: 3,
+                        food_stored: 5,
+                        production_stored: 7,
+                        producing: None,
+                        bought: None,
+                        production_queue: Vec::new(),
+                        build_automation: None,
+                        last_auto_pick: None,
+                        auto_queued: None,
+                        production_banked: Vec::new(),
+                        production_queue_notified: Default::default(),
+                        wonder_lost: None,
+                        last_purchase_turn: None,
+                        buildings: Default::default(),
+                        walls_level: 0,
+                        walls_upgrades: 0,
+                        walls_damage: 0,
+                        hp: data::CITY_HP,
+                        grown_tiles: Vec::new(),
+                        tiles_claimed: 0,
+                        is_capital: first,
+                        original_capital: first,
+                        greece_captive_paid: Default::default(),
+                        occupied_from: None,
+                        walls_breached_by: None,
+                        founded_turn: 1,
+                        resistance: 0,
+                        razing: false,
+                        campaign_reinforcement: None,
+                    },
+                );
+                for h in at.within(1) {
+                    if let Some(t) = s.map.get_mut(h) {
+                        t.owner = Some(owner);
+                        t.city = Some(id);
+                    }
+                }
+                id
+            };
+
+            let _other_cap = add_city(p_other, hex(10, 8));
+            let base = add_city(p_egypt, hex(2, 8));
+            let dest = add_city(p_other, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p_egypt, &mut Vec::new());
+
+            s.cities.get_mut(&base).unwrap().population = 4;
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 5;
+                c.buildings.insert(BuildingKind::Factory);
+                c.producing = Some(settler);
+                c.production_stored = 54;
+            }
+            s.map.get_mut(hex(8, 2)).unwrap().terrain = Terrain::Hills;
+            {
+                let t = s.map.get_mut(hex(9, 2)).unwrap();
+                t.terrain = Terrain::Hills;
+                t.resource = has_tile_silicon.then_some(Resource::Silicon);
+            }
+            s.map.get_mut(hex(3, 8)).unwrap().resource = Some(Resource::Oil);
+            s.map.get_mut(hex(2, 7)).unwrap().resource = Some(Resource::Iron);
+
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: base,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+            legatum_core::visibility::update_explored(&mut s);
+            legatum_core::scoring::update(&mut s, &mut Vec::new());
+
+            for turn_idx in 0..4 {
+                let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
+                if turn_idx == 0 {
+                    orders.insert(
+                        p_egypt,
+                        vec![Order::Raze {
+                            city: dest,
+                            razing: true,
+                        }],
+                    );
+                }
+                if turn_idx == 3 {
+                    orders.insert(
+                        p_egypt,
+                        vec![
+                            Order::Raze {
+                                city: dest,
+                                razing: false,
+                            },
+                            Order::Rebase { plane, to: dest },
+                        ],
+                    );
+                    orders.insert(
+                        p_other,
+                        vec![Order::Action {
+                            action: Action::Broadcast,
+                        }],
+                    );
+                }
+                let (next, _) = resolve_turn(&s, &orders);
+                s = next;
+            }
+
+            // Set city 3 to pop 1, Grassland at (8,2), JetFighter 465/470, add 2nd Fighter to
+            // fill the hangar, refresh supply, and resolve 1 turn with no orders -> 485 stored.
+            s.map.get_mut(hex(8, 2)).unwrap().terrain = Terrain::Grassland;
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.population = 1;
+                c.producing = Some(jet_fighter);
+                c.production_stored = 465;
+            }
+            legatum_core::rules::air::base_new(&mut s, dest, UnitKind::Fighter);
+            let second_plane = s.aircraft.last().unwrap().id;
+            legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+            let (next, _) = resolve_turn(&s, &BTreeMap::new());
+            s = next;
+            assert_eq!(s.cities[&dest].production_stored, 485);
+            check_state(&s).expect("R14 Egypt Royal Tomb fixture must satisfy check_state");
+            (s, dest, plane, second_plane)
+        };
+
+        let query_both = |state: &GameState, city: CityId, orders: &[Order]| -> (Value, Value) {
+            let state_json = game_json::state_to_json(state);
+            let wasm_game =
+                legatum_wasm::Game::from_save_json(&state_json).expect("load wasm game");
+            let orders_json = serde_json::to_string(orders).unwrap();
+            let wasm_reply: Value = serde_json::from_str(
+                &wasm_game
+                    .player_raze_lost_aircraft_json(p_egypt.0, city.0, &orders_json)
+                    .expect("wasm raze preview"),
+            )
+            .unwrap();
+
+            let root = Disk::new();
+            let server = Running::start(&root);
+            assert_eq!(server.load(&state_json).status(), 200);
+            let (mut peer, _) = server.join(egypt_seat);
+            peer.send(json!({
+                "type": "raze_aircraft",
+                "req_id": 77,
+                "city": city,
+                "orders": orders,
+            }));
+            let reply = peer.until("raze_aircraft");
+            assert_eq!(reply["req_id"], 77);
+            assert!(
+                reply.as_object().is_some_and(|m| m.contains_key("lost")),
+                "online host RazeAircraft reply must explicitly include `lost`"
+            );
+            (wasm_reply, reply["lost"].clone())
+        };
+
+        let (with_si, dest, plane, second_plane) = build_fixture(true);
+        let (no_si, _, _, _) = build_fixture(false);
+        let new_jet = UnitId(second_plane.0 + 1);
+
+        // Byte-identical PlayerViews across the Silicon pair.
+        assert_eq!(
+            serde_json::to_string(&player_view(&with_si, p_egypt)).unwrap(),
+            serde_json::to_string(&player_view(&no_si, p_egypt)).unwrap(),
+            "seat {egypt_seat}: Egypt PlayerViews must be byte-identical"
+        );
+
+        let tomb_orders = vec![
+            Order::DisbandUnit { unit: second_plane },
+            Order::SetProductionQueue {
+                city: dest,
+                queue: vec![mine_9_2, jet_fighter],
+            },
+            Order::Action {
+                action: Action::ChooseFreeTechs {
+                    techs: vec![TechId::AutonomousSystems],
+                },
+            },
+            Order::Action {
+                action: Action::Tomb { build: true },
+            },
+        ];
+
+        // Orders + prospective Raze validate on both states.
+        let mut with_raze = tomb_orders.clone();
+        with_raze.push(Order::Raze {
+            city: dest,
+            razing: true,
+        });
+        assert!(validate_orders(&with_si, p_egypt, &with_raze).is_empty());
+        assert!(validate_orders(&no_si, p_egypt, &with_raze).is_empty());
+
+        // Core exact projection AND actual resolution events agree on the diverging IDs.
+        assert_eq!(
+            legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &with_si,
+                p_egypt,
+                dest,
+                &tomb_orders
+            ),
+            vec![plane, new_jet]
+        );
+        assert_eq!(
+            legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &no_si,
+                p_egypt,
+                dest,
+                &tomb_orders
+            ),
+            vec![plane]
+        );
+        for (state, expected) in [(&with_si, vec![plane, new_jet]), (&no_si, vec![plane])] {
+            let mut turn_orders = BTreeMap::new();
+            turn_orders.insert(p_egypt, with_raze.clone());
+            let (_, events) = resolve_turn(state, &turn_orders);
+            let mut actual_lost: Vec<UnitId> = events
+                .iter()
+                .filter_map(|e| match e {
+                    Event::UnitDestroyed {
+                        unit,
+                        unit_kind,
+                        at,
+                        ..
+                    } if data::is_aircraft(*unit_kind) && *at == hex(8, 2) => Some(*unit),
+                    _ => None,
+                })
+                .collect();
+            actual_lost.sort();
+            assert_eq!(actual_lost, expected);
+        }
+
+        // Player-facing boundaries: local WASM `"null"` and online host `"lost": null` on both.
+        let (wasm_si, host_si) = query_both(&with_si, dest, &tomb_orders);
+        let (wasm_no, host_no) = query_both(&no_si, dest, &tomb_orders);
+        assert_eq!(wasm_si, Value::Null);
+        assert_eq!(wasm_no, Value::Null);
+        assert_eq!(host_si, Value::Null);
+        assert_eq!(host_no, Value::Null);
+
+        // Control 1: removing Tomb still gives `null` / `"lost": null` on both sides.
+        let no_tomb_orders: Vec<Order> = tomb_orders
+            .iter()
+            .filter(|o| {
+                !matches!(
+                    o,
+                    Order::Action {
+                        action: Action::Tomb { .. }
+                    }
+                )
+            })
+            .cloned()
+            .collect();
+        let (wasm_si_nt, host_si_nt) = query_both(&with_si, dest, &no_tomb_orders);
+        let (wasm_no_nt, host_no_nt) = query_both(&no_si, dest, &no_tomb_orders);
+        assert_eq!(wasm_si_nt, Value::Null);
+        assert_eq!(wasm_no_nt, Value::Null);
+        assert_eq!(host_si_nt, Value::Null);
+        assert_eq!(host_no_nt, Value::Null);
+
+        // Control 2: removing ChooseFreeTechs (keeping Tomb) returns exact `[plane]` on both sides.
+        let no_reveal_orders: Vec<Order> = tomb_orders
+            .iter()
+            .filter(|o| {
+                !matches!(
+                    o,
+                    Order::Action {
+                        action: Action::ChooseFreeTechs { .. }
+                    }
+                )
+            })
+            .cloned()
+            .collect();
+        let (wasm_si_nr, host_si_nr) = query_both(&with_si, dest, &no_reveal_orders);
+        let (wasm_no_nr, host_no_nr) = query_both(&no_si, dest, &no_reveal_orders);
+        assert_eq!(wasm_si_nr, json!([plane]));
+        assert_eq!(wasm_no_nr, json!([plane]));
+        assert_eq!(host_si_nr, json!([plane]));
+        assert_eq!(host_no_nr, json!([plane]));
     }
 }
 

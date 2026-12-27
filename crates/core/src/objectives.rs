@@ -459,10 +459,12 @@ pub fn levy_min_users(era: u8) -> u32 {
     LEVY_MIN_USERS[usize::from(card_vp(era) == 2)]
 }
 
-/// Pure unit count for `levy_users`: units whose strategic resource is among `resources` with
-/// positive pre-Levy supply. Shared by `levy_users` and client forecasts.
+/// Pure count for `levy_users`: counts distinct units (and in `industry` mode, working
+/// `Forge`/`Factory` buildings) using a resource among `resources` with positive pre-Levy supply.
+/// `Some(unit_id)` deduplicates units drawing multiple resources (e.g. `Machines` + `Silicon`);
+/// `None` counts each item once. Shared by `levy_users` and client forecasts.
 pub fn levy_users_from(
-    unit_needs: impl IntoIterator<Item = Resource>,
+    users: impl IntoIterator<Item = (Option<UnitId>, Resource)>,
     resources: &[Resource],
     supply_before_levy: impl Fn(Resource) -> i32,
 ) -> u32 {
@@ -471,19 +473,56 @@ pub fn levy_users_from(
         .copied()
         .filter(|r| supply_before_levy(*r) > 0)
         .collect();
-    unit_needs.into_iter().filter(|r| held.contains(r)).count() as u32
+    if held.is_empty() {
+        return 0;
+    }
+    let mut counted_units: std::collections::BTreeSet<UnitId> = std::collections::BTreeSet::new();
+    let mut count = 0u32;
+    for (unit, r) in users {
+        if !held.contains(&r) {
+            continue;
+        }
+        if let Some(id) = unit {
+            if counted_units.insert(id) {
+                count += 1;
+            }
+        } else {
+            count += 1;
+        }
+    }
+    count
 }
 
 /// Units of empire `p` (land/sea units and hangared aircraft) that a Levy on `resources` would
 /// leave unsupplied: those that use one of the resources the empire has supply of now. A unit
 /// whose resource the empire has no deposit of is unsupplied already and gives nothing up.
+/// In `industry` mode, also counts working `Forge`/`Factory` buildings using the levied resource
+/// (and `Machines`-using units when Oil is levied) so Coal and Oil Levies genuinely shut down
+/// industry when paid.
 pub fn levy_users(state: &GameState, p: PlayerId, resources: &[Resource]) -> u32 {
-    // Land/sea units and hangared aircraft (`SupplyUser::Unit`), not siege loads or buildings.
+    if resources
+        .iter()
+        .all(|r| supply_before_levy(state, p, *r) <= 0)
+    {
+        return 0;
+    }
+    let industry = state.setup.rule_experiments.industry;
     levy_users_from(
         crate::resources::current_users(state, p)
             .into_iter()
-            .filter_map(|(user, r)| {
-                matches!(user, crate::resources::SupplyUser::Unit { .. }).then_some(r)
+            .filter_map(|(user, r)| match user {
+                crate::resources::SupplyUser::Unit { unit }
+                | crate::resources::SupplyUser::Machines { unit } => Some((Some(unit), r)),
+                crate::resources::SupplyUser::Building { city, building }
+                    if industry
+                        && matches!(building, BuildingKind::Forge | BuildingKind::Factory)
+                        && state.cities.get(&city).is_some_and(|c| {
+                            crate::resources::building_is_working(state, c, building)
+                        }) =>
+                {
+                    Some((None, r))
+                }
+                _ => None,
             }),
         resources,
         |r| supply_before_levy(state, p, r),
@@ -677,6 +716,7 @@ pub struct PayState {
     pub has_food_tribute: bool,
     pub has_treatise: bool,
     pub has_levy: bool,
+    pub industry: bool,
 }
 
 /// Validated state effects of paying a World Age card (`Action::PayAgeCard`), shared between
@@ -803,13 +843,31 @@ pub fn evaluate_pay(
             let users = levy_users(resources);
             if users < need {
                 return Err(match resources.as_slice() {
-                    [one] => format!(
-                        "The Levy needs {need} units that use {}; you have {users}",
-                        crate::resources::name(*one)
-                    ),
-                    _ => format!(
-                        "The Levy needs {need} units that use a strategic resource; you have {users}"
-                    ),
+                    [one] => {
+                        let noun = if !ctx.industry {
+                            "units"
+                        } else {
+                            match one {
+                                Resource::Iron => "units or working Forges",
+                                Resource::Coal => "units or working Factories",
+                                _ => "units",
+                            }
+                        };
+                        format!(
+                            "The Levy needs {need} {noun} that use {}; you have {users}",
+                            crate::resources::name(*one)
+                        )
+                    }
+                    _ => {
+                        let noun = if ctx.industry {
+                            "units or working Forges/Factories"
+                        } else {
+                            "units"
+                        };
+                        format!(
+                            "The Levy needs {need} {noun} that use a strategic resource; you have {users}"
+                        )
+                    }
                 });
             }
             Ok(PayEffect::Levy {
@@ -855,6 +913,7 @@ fn evaluate_pay_in_state(
         has_food_tribute: player.food_tribute.is_some(),
         has_treatise: player.treatise.is_some(),
         has_levy: player.levy.is_some(),
+        industry: state.setup.rule_experiments.industry,
     };
     Some(evaluate_pay(
         &ctx,

@@ -9,6 +9,8 @@
 //! playback (speeds, how long a turn stays, the rows and leaders) are `legatum_client::observer`.
 
 use crate::playback::{self, Playback};
+use crate::sound::{self, TurnSound};
+use legatum_client::combat_fx::seen_events;
 use legatum_client::observer::{self, Leader, PerspectiveRow, Speed};
 use legatum_core::PlayerId;
 use legatum_core::view::PlayerView;
@@ -80,6 +82,8 @@ pub struct WatchSnapshot {
     /// Why the last request did nothing.
     pub notice: Option<String>,
     pub music: legatum_client::music::MusicChoice,
+    /// What the last stepped turn sounds and feels like, in order; empty on non-step requests and at timelapse speed.
+    pub feel: Vec<TurnSound>,
 }
 
 /// A game every empire of which is AI, being watched.
@@ -101,6 +105,8 @@ pub struct ObserverSession {
     fights_ms: f64,
     still: bool,
     notice: Option<String>,
+    /// Turn feedback beats produced by the last `Step` (cleared on every other request).
+    feel: Vec<TurnSound>,
 }
 
 impl ObserverSession {
@@ -125,6 +131,7 @@ impl ObserverSession {
             fights_ms: 0.0,
             still: false,
             notice: None,
+            feel: Vec::new(),
         };
         crate::online::publish_view(session.shown, &session.view);
         session.start_planner();
@@ -153,6 +160,7 @@ impl ObserverSession {
     }
 
     pub fn handle(&mut self, request: Request) -> Result<(), String> {
+        self.feel.clear();
         if !matches!(request, Request::Snapshot) {
             self.notice = None;
         }
@@ -244,10 +252,17 @@ impl ObserverSession {
         };
         let after = self.view_for(self.perspective)?;
         let before = std::mem::replace(&mut self.view, after);
-        let fights = match &result {
-            Some(r) if !self.speed.timelapse() => Playback::of(&self.seen(r), &before, &self.view),
-            _ => Playback::default(),
+        let (fights, feel) = match &result {
+            Some(r) if !self.speed.timelapse() => {
+                let seen = self.seen(r);
+                let fights = Playback::of(&seen, &before, &self.view);
+                let events = seen_events(&seen);
+                let feel = sound::observer_turn(&events, Some(&before), &self.view);
+                (fights, feel)
+            }
+            _ => (Playback::default(), Vec::new()),
         };
+        self.feel = feel;
         self.fights_ms = if self.still { 0.0 } else { fights.length_ms() };
         crate::online::publish_view(self.shown, &self.view);
         playback::publish(self.shown, fights);
@@ -320,6 +335,7 @@ impl ObserverSession {
             map: self.shown,
             notice: self.notice.clone(),
             music: legatum_client::music::music_for_view(view),
+            feel: self.feel.clone(),
         }
     }
 

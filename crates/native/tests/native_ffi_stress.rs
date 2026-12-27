@@ -19,9 +19,9 @@ use legatum_native::icons::legatum_icon;
 use legatum_native::map::{
     legatum_map_cover, legatum_map_fights, legatum_map_focus, legatum_map_frame, legatum_map_free,
     legatum_map_new, legatum_map_pan, legatum_map_pick, legatum_map_place, legatum_map_presented,
-    legatum_map_render, legatum_map_resize, legatum_map_set_art, legatum_map_set_still,
-    legatum_map_show, legatum_map_showing, legatum_map_sounds, legatum_map_tap, legatum_map_touch,
-    legatum_map_zoom,
+    legatum_map_render, legatum_map_resize, legatum_map_set_advisor_hidden, legatum_map_set_art,
+    legatum_map_set_still, legatum_map_show, legatum_map_showing, legatum_map_sounds,
+    legatum_map_tap, legatum_map_touch, legatum_map_zoom,
 };
 use legatum_native::observer::{
     legatum_observer_call, legatum_observer_free, legatum_observer_new,
@@ -645,6 +645,8 @@ fn ffi_client_map_icon_font_observer_cloud_and_online_null_and_bad_args_are_safe
         legatum_map_pan(ptr::null_mut(), f32::NAN, f32::INFINITY);
         legatum_map_touch(ptr::null_mut());
         legatum_map_set_still(ptr::null_mut(), 1);
+        legatum_map_set_advisor_hidden(ptr::null_mut(), 1);
+        legatum_map_set_advisor_hidden(ptr::null_mut(), 0);
         legatum_map_cover(ptr::null_mut(), f32::NEG_INFINITY, f32::NAN);
         assert_eq!(legatum_map_fights(ptr::null_mut()), 0.0);
         legatum_map_zoom(ptr::null_mut(), f32::NAN, f32::INFINITY, f32::NEG_INFINITY);

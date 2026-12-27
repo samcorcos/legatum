@@ -52,13 +52,15 @@ struct AccountPage: View {
     @ObservedObject var account = NativeAccount.shared
     @ObservedObject var game: NativeGame
     let leaveLabel: String
+    var onlineHost: Bool? = nil
     let onLeave: () -> Void
     let onBack: () -> Void
 
     var body: some View {
         Group {
             if account.signedIn {
-                SyncedGamesPage(account: account, game: game, leaveLabel: leaveLabel, onLeave: onLeave, onBack: back)
+                SyncedGamesPage(account: account, game: game, leaveLabel: leaveLabel, onLeave: onLeave, onBack: back,
+                                onlineHost: onlineHost)
             } else {
                 SignInPage(account: account, onBack: back)
             }
@@ -271,6 +273,7 @@ private struct SyncedGamesPage: View {
     let leaveLabel: String
     let onLeave: () -> Void
     let onBack: () -> Void
+    let onlineHost: Bool?
     @State private var armedAt = Date.distantPast
 
     private var games: [AccountState.SyncedGame] { account.state?.games ?? [] }
@@ -278,9 +281,9 @@ private struct SyncedGamesPage: View {
     private var pick: AccountState.SyncedGame? { games.first { $0.campaign == account.chosen } }
     /// Why the chosen game cannot be opened (or hosted) now.
     private var blocked: String? {
-        guard let pick, let online = game.snapshot?.online else { return nil }
+        guard let pick, let isHost = onlineHost ?? game.snapshot?.online?.host else { return nil }
         // A host has no Leave: his leaving ends the game.
-        return "\(online.host ? "End" : "Leave") your online game before you \(pick.host ? "host" : "open") this one."
+        return "\(isHost ? "End" : "Leave") your online game before you \(pick.host ? "host" : "open") this one."
     }
     private var waiting: Bool { account.work != nil }
 
@@ -333,7 +336,10 @@ private struct SyncedGamesPage: View {
                 accountRow(account.work == .deleting ? "Deleting…" : arming ? "Tap again to delete your account" : "Delete account",
                            arming ? "Your synced games are deleted too. Games on this phone stay." : "Your synced games are deleted too",
                            danger: arming) {
-                    secondTap(NativeAccount.deleteKey, seconds: 5) { account.deleteAccount() }
+                    secondTap(NativeAccount.deleteKey, seconds: 5,
+                              announcement: "Tap again to delete your account. Your synced games are deleted too. Games on this phone stay.") {
+                        account.deleteAccount()
+                    }
                 }
             }
             .rowGroup()
@@ -417,7 +423,7 @@ private struct SyncedGamesPage: View {
 
     /// Run `act` on the second tap; the first arms the row for a few seconds. A double tap never completes it: a second
     /// tap within 0.35 s does nothing (the web's `useTwoTap`).
-    private func secondTap(_ key: String, seconds: Double, _ act: () -> Void) {
+    private func secondTap(_ key: String, seconds: Double, announcement: String, _ act: () -> Void) {
         if account.armed == key {
             guard Date().timeIntervalSince(armedAt) > 0.35 else { return }
             account.armed = nil
@@ -428,6 +434,7 @@ private struct SyncedGamesPage: View {
             let now = Date()
             account.armed = key
             armedAt = now
+            UIAccessibility.post(notification: .announcement, argument: announcement)
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if armedAt == now { account.armed = nil } }
         }
     }
@@ -469,7 +476,9 @@ private struct SyncedGamesPage: View {
             .buttonStyle(RowStyle())
             .accessibilityAddTraits(on ? [.isSelected] : [])
             Button {
-                secondTap(row.campaign, seconds: 4) {
+                let spoken = row.removal?.replacingOccurrences(of: "Tap × again", with: "Tap again")
+                    ?? "Tap again to remove \(row.name), turn \(row.turn), from your account."
+                secondTap(row.campaign, seconds: 4, announcement: spoken) {
                     if on { account.chosen = nil }
                     account.remove(row.campaign)
                 }

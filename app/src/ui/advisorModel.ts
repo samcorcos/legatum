@@ -185,10 +185,18 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (isWallsWork(item) && city.detail?.walls_blocked) return `No ${item.kind === 'Building' && item.building === 'WallsOfConstantinople' ? itemName(item, factionOf(view)) : walls} work can finish while ${city.name} is under attack. The build waits.`;
     if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `This build repairs ${city.name}'s damaged ${walls} right away.` : `Upgrade ${walls} adds +10% health to ${city.name}'s ${walls}.`;
     if (item.kind === 'Building') {
-      const yields = buildingStatsFor(factionOf(view), item.building).yields;
+      const faction = factionOf(view);
+      // In Industry (Beta) (#3333), Egypt's Workshop/Forge/Factory grant 0 Production and exist
+      // strictly for the strategic Steel/Machines industrial chain.
+      if (faction === 'Egypt' && view.rule_experiments?.industry) {
+        if (item.building === 'Workshop') return `Workshop adds no Production for Egypt, but unlocks Forge and Factory in ${city.name} for Steel and Machines.`;
+        if (item.building === 'Forge') return `Forge adds no Production for Egypt, but unlocks Factory in ${city.name} for Steel and Machines.`;
+        if (item.building === 'Factory') return `Factory adds no Production for Egypt, but supplies 1 Steel in ${city.name} to build Armour and Aircraft.`;
+      }
+      const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
-      if (gain) return `${itemName(item, factionOf(view))} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
-      return `${itemName(item, factionOf(view))} helps ${city.name}.`;
+      if (gain) return `${itemName(item, faction)} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
+      return `${itemName(item, faction)} helps ${city.name}.`;
     }
     if (item.kind === 'Improvement') {
       const opt = city.detail?.options.find((o) => itemKey(o.item) === itemKey(item));

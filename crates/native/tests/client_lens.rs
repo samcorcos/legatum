@@ -139,6 +139,15 @@ fn settle_lens_stays_on_for_campaign_offer_promotion_forecast_and_look_surfaces(
     // Campaign offer (lists-long, turn 140: send 3 combat units toward hostile Essen (13, 16)).
     let mut offer = load(LISTS_LONG);
     call(&mut offer, json!({ "m": "set_lens", "lens": "settle" }));
+    // Ordinary Close without a pending offer emits no sheet cue (header X falls back to select; quiet redraws are silent).
+    call(&mut offer, json!({ "m": "open_rivals" }));
+    let ordinary_close = call(&mut offer, json!({ "m": "close_rivals" }));
+    assert!(ordinary_close["campaign_offer"].is_null());
+    assert!(
+        ordinary_close["feel"].is_null(),
+        "ordinary close without offer must not emit sheet"
+    );
+    let mut third = Value::Null;
     for unit in [153, 155, 157] {
         call(&mut offer, json!({ "m": "select_unit", "unit": unit }));
         let p = call(
@@ -146,15 +155,30 @@ fn settle_lens_stays_on_for_campaign_offer_promotion_forecast_and_look_surfaces(
             json!({ "m": "tap", "hex": { "q": 13, "r": 16 } }),
         );
         assert!(p["preview"].is_object(), "unit {unit}: {}", p["notice"]);
-        call(
+        third = call(
             &mut offer,
             json!({ "m": "confirm", "unit": unit, "target": { "q": 13, "r": 16 }, "ranged": false }),
         );
     }
+    // The 3rd attack confirm opens the campaign offer plate, but order feedback keeps priority (one cue per action).
+    assert!(
+        third["campaign_offer"].is_object(),
+        "no offer on 3rd confirm: {}",
+        third["notice"]
+    );
+    assert_eq!(third["feel"], "commit");
+    // An unchanged redraw does not re-fire the sheet cue.
     let s = call(&mut offer, json!({ "m": "snapshot" }));
     assert_eq!(s["lens"]["lens"], "settle");
     assert!(s["campaign_offer"].is_object(), "no offer: {}", s["notice"]);
+    assert!(s["feel"].is_null(), "unchanged redraw must not emit feel");
     assert!(!offer.marks().settle.is_empty());
+    // Revealing the campaign offer plate standalone (with no order change) plays the sheet cue once.
+    call(&mut offer, json!({ "m": "open_rivals" }));
+    let revealed = call(&mut offer, json!({ "m": "close_rivals" }));
+    assert!(revealed["campaign_offer"].is_object());
+    assert_eq!(revealed["feel"], "sheet");
+    assert!(call(&mut offer, json!({ "m": "snapshot" }))["feel"].is_null());
 
     // Promotion chooser (p892-alliance-loop-t20: first promotion decision).
     let mut promo = load(ALLIANCE_LOOP);

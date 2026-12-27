@@ -190,6 +190,204 @@ pub fn connect(map: &mut Map, hub: Hex, cities: &[Hex]) -> usize {
     joined
 }
 
+/// Result of checking a contestable road link between two tiles for `player`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RoadLinkStatus {
+    /// Connected by an unblocked road path (`from` to `to`, inclusive).
+    Connected { path: Vec<Hex> },
+    /// Connected by road through passable territory, but every road route is interrupted by at-War
+    /// military units (or hostile barbarians) standing on these road tiles.
+    Blocked { blockers: Vec<Hex> },
+    /// No road path exists through allowed territory.
+    Disconnected,
+}
+
+/// Deterministic contestable road connectivity check (`industry`, #3333): traverses `Tile::road`
+/// links through tiles owned by `player`, a teammate, an ally/open-borders/Yam-open empire (never
+/// at-War enemy land), or unowned tiles. Any at-War military unit (or hostile barbarian) standing
+/// on a road tile interrupts that tile for the turn: if an unblocked alternate road route exists,
+/// returns `Connected { path }`; otherwise if a road route exists only through interdicted tiles,
+/// returns `Blocked { blockers }` naming the blocking hexes; otherwise returns `Disconnected`.
+///
+/// Uses true world state; call during turn resolution only. Views and forecasts must use
+/// [`connected_unblocked_visible`] so unexplored roads and hidden hostile units never leak.
+pub fn connected_unblocked(
+    state: &crate::state::GameState,
+    player: crate::types::PlayerId,
+    from: Hex,
+    to: Hex,
+) -> RoadLinkStatus {
+    connected_unblocked_inner(state, player, from, to, None)
+}
+
+/// Fog-of-war-safe variant of [`connected_unblocked`] for `PlayerView` and turn forecasts:
+/// traverses only road tiles explored by `player` (`visible`, `explored`, or `tile_memory`) and
+/// treats only hostile military units currently visible to `player`'s team (or attack-revealed
+/// this turn) as blockers.
+pub fn connected_unblocked_visible(
+    state: &crate::state::GameState,
+    player: crate::types::PlayerId,
+    from: Hex,
+    to: Hex,
+    visible: &crate::bitset::BitSet,
+) -> RoadLinkStatus {
+    connected_unblocked_inner(state, player, from, to, Some(visible))
+}
+
+fn connected_unblocked_inner(
+    state: &crate::state::GameState,
+    player: crate::types::PlayerId,
+    from: Hex,
+    to: Hex,
+    visible: Option<&crate::bitset::BitSet>,
+) -> RoadLinkStatus {
+    let map = &state.map;
+    if !map.has_roads() || !map.is_road(from) || !map.is_road(to) {
+        return RoadLinkStatus::Disconnected;
+    }
+    let Some(start) = map.index(from) else {
+        return RoadLinkStatus::Disconnected;
+    };
+    let Some(goal) = map.index(to) else {
+        return RoadLinkStatus::Disconnected;
+    };
+    let owner_player = state.player(player);
+    let team = owner_player.team;
+    let tile_allowed = |idx: usize| -> bool {
+        if let Some(vis) = visible {
+            let known = vis.get(idx)
+                || owner_player.explored.get(idx)
+                || owner_player
+                    .tile_memory
+                    .get(idx)
+                    .and_then(Option::as_ref)
+                    .is_some();
+            if !known {
+                return false;
+            }
+        }
+        let t = &map.tiles[idx];
+        t.is_road()
+            && t.owner.is_none_or(|o| {
+                state.same_team(player, o)
+                    || (!state.at_war(player, o)
+                        && state.passage_allowed(player, crate::types::UnitKind::Settler, Some(o)))
+            })
+    };
+    if !tile_allowed(start) || !tile_allowed(goal) {
+        return RoadLinkStatus::Disconnected;
+    }
+
+    let n = map.len();
+    let mut interdicted = vec![false; n];
+    for u in state.units.values() {
+        if crate::rules::is_military(u.kind)
+            && crate::rules::is_threat(state, player, u.owner)
+            && let Some(idx) = map.index(u.pos)
+        {
+            let seen = match visible {
+                None => true,
+                Some(vis) => vis.get(idx) || crate::visibility::attack_revealed_to(state, team, u),
+            };
+            if seen {
+                interdicted[idx] = true;
+            }
+        }
+    }
+
+    if start == goal {
+        return if interdicted[start] {
+            RoadLinkStatus::Blocked {
+                blockers: vec![from],
+            }
+        } else {
+            RoadLinkStatus::Connected { path: vec![from] }
+        };
+    }
+
+    // Pass 1: shortest unblocked road path via deterministic BFS over Tile::road links.
+    if !interdicted[start] && !interdicted[goal] {
+        let mut prev = vec![usize::MAX; n];
+        let mut visited = vec![false; n];
+        visited[start] = true;
+        let mut queue = std::collections::VecDeque::from([start]);
+        while let Some(cur) = queue.pop_front() {
+            if cur == goal {
+                let mut path = Vec::new();
+                let mut at = goal;
+                while at != usize::MAX {
+                    path.push(map.hex_at(at));
+                    at = prev[at];
+                }
+                path.reverse();
+                return RoadLinkStatus::Connected { path };
+            }
+            let h = map.hex_at(cur);
+            let mask = map.tiles[cur].road;
+            for (d, nb) in h.neighbors().into_iter().enumerate() {
+                if mask & (1 << d) == 0 {
+                    continue;
+                }
+                if let Some(j) = map.index(nb)
+                    && !visited[j]
+                    && tile_allowed(j)
+                    && !interdicted[j]
+                {
+                    visited[j] = true;
+                    prev[j] = cur;
+                    queue.push_back(j);
+                }
+            }
+        }
+    }
+
+    // Pass 2: minimum-blockers Dijkstra over allowed road tiles to distinguish Blocked vs
+    // Disconnected and report the deterministic blocking hexes.
+    let mut best = vec![(u32::MAX, u32::MAX); n];
+    let mut prev = vec![usize::MAX; n];
+    let start_cost = (u32::from(interdicted[start]), 0u32);
+    best[start] = start_cost;
+    let mut open: BinaryHeap<Reverse<((u32, u32), usize)>> = BinaryHeap::new();
+    open.push(Reverse((start_cost, start)));
+    while let Some(Reverse((cost, cur))) = open.pop() {
+        if cost > best[cur] {
+            continue;
+        }
+        if cur == goal {
+            let mut blockers = Vec::new();
+            let mut at = goal;
+            while at != usize::MAX {
+                if interdicted[at] {
+                    blockers.push(map.hex_at(at));
+                }
+                at = prev[at];
+            }
+            blockers.sort();
+            blockers.dedup();
+            return RoadLinkStatus::Blocked { blockers };
+        }
+        let h = map.hex_at(cur);
+        let mask = map.tiles[cur].road;
+        for (d, nb) in h.neighbors().into_iter().enumerate() {
+            if mask & (1 << d) == 0 {
+                continue;
+            }
+            if let Some(j) = map.index(nb)
+                && tile_allowed(j)
+            {
+                let next = (cost.0 + u32::from(interdicted[j]), cost.1 + 1);
+                if next < best[j] {
+                    best[j] = next;
+                    prev[j] = cur;
+                    open.push(Reverse((next, j)));
+                }
+            }
+        }
+    }
+
+    RoadLinkStatus::Disconnected
+}
+
 /// Every standing Roadworks city links itself to every city within `ROADWORKS_RANGE` hexes, any
 /// empire's, that its road network does not reach yet. Run every turn, so a city founded or
 /// captured later within range is linked automatically. Roads outlive their Roadworks.

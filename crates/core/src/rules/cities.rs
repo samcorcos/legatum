@@ -616,15 +616,15 @@ pub fn projected_raze_lost_aircraft(
     // yield snapshot, sharing `process_city_step` with `process_cities_recorded` so non-population
     // completions, queue advancement, strategic-supply reservation, completed improvements/aircraft,
     // and Settler scaling all match turn resolution exactly.
-    let own_cids: Vec<CityId> = sim
+    let all_own_cids: Vec<CityId> = sim
         .cities
         .values()
-        .filter(|c| c.owner == player && c.id <= city)
+        .filter(|c| c.owner == player)
         .map(|c| c.id)
         .collect();
     let wonders = economy::map_wonders(&sim);
     let denials = economy::denial_sources(&sim, player);
-    let pre_phase_yields: BTreeMap<CityId, Yields> = own_cids
+    let mut pre_phase_yields: BTreeMap<CityId, Yields> = all_own_cids
         .iter()
         .map(|&cid| {
             (
@@ -638,11 +638,35 @@ pub fn projected_raze_lost_aircraft(
             )
         })
         .collect();
-    for cid in own_cids {
+    let (corridor_in, corridor_out) = crate::industry::corridor_transfers(&sim, &pre_phase_yields);
+    for (&cid, &exported) in &corridor_out {
+        if exported > 0
+            && let Some(c) = sim.cities.get(&cid)
+            && matches!(
+                c.producing,
+                Some(ProductionItem::Project { project }) if project != IndustryProject::Grow
+            )
+        {
+            pre_phase_yields.insert(
+                cid,
+                economy::city_totals_with_wonders_denials_and_export(
+                    &sim, c, &wonders, &denials, exported,
+                ),
+            );
+        }
+    }
+    for cid in all_own_cids.into_iter().filter(|&cid| cid <= city) {
         let Some(y) = pre_phase_yields.get(&cid) else {
             continue;
         };
-        process_city_step(&mut sim, cid, y, &mut Vec::new());
+        process_city_step(
+            &mut sim,
+            cid,
+            y,
+            corridor_in.get(&cid).copied().unwrap_or(0),
+            corridor_out.get(&cid).copied().unwrap_or(0),
+            &mut Vec::new(),
+        );
     }
     let Some(c) = sim.cities.get(&city) else {
         return Vec::new();
@@ -1315,9 +1339,17 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
     process_cities_recorded(state, events);
 }
 
-/// One city's Phase 6 growth and production step using the pre-growth yield snapshot `y`.
+/// One city's Phase 6 growth and production step using the pre-growth yield snapshot `y`
+/// and any `industry` road-corridor incoming/outgoing Production transfers.
 /// Shared by `process_cities_recorded` and `projected_raze_lost_aircraft`.
-fn process_city_step(state: &mut GameState, id: CityId, y: &Yields, events: &mut Vec<Event>) {
+fn process_city_step(
+    state: &mut GameState,
+    id: CityId,
+    y: &Yields,
+    corridor_in: i32,
+    corridor_out: i32,
+    events: &mut Vec<Event>,
+) {
     if state.cities[&id].resistance > 0 {
         return;
     }
@@ -1368,16 +1400,16 @@ fn process_city_step(state: &mut GameState, id: CityId, y: &Yields, events: &mut
     if super::occupation::city_freeze(state, &state.cities[&id]).is_none()
         && (!egypt || (gate_open && surplus > 0))
     {
-        produce(
-            state,
-            id,
-            if egypt {
-                surplus.saturating_mul(2)
-            } else {
-                y.production
-            },
-            events,
-        );
+        let base_prod = if egypt {
+            surplus.saturating_mul(2)
+        } else {
+            y.production
+        };
+        let net_prod = base_prod
+            .saturating_add(corridor_in)
+            .saturating_sub(corridor_out)
+            .max(0);
+        produce(state, id, net_prod, events);
     }
     // Natural food-driven growth completes Egypt's Grow project when items wait behind it.
     // Running this after `produce` ensures the next item never uses the Grow turn's yield
@@ -1406,7 +1438,7 @@ pub(crate) fn process_cities_recorded(
     crate::diplomacy::cancel_lapsed_gpt_deals(state);
     let wonders = economy::map_wonders(state);
     let mut denials_by_player: BTreeMap<PlayerId, Vec<Hex>> = BTreeMap::new();
-    let yields: BTreeMap<CityId, Yields> = state
+    let mut yields: BTreeMap<CityId, Yields> = state
         .cities
         .values()
         .map(|c| {
@@ -1419,6 +1451,28 @@ pub(crate) fn process_cities_recorded(
             )
         })
         .collect();
+    let (corridor_in, corridor_out) = crate::industry::corridor_transfers(state, &yields);
+    // Conserve project output: a donor city exporting Production along a road corridor converts
+    // only its retained (non-exported) Production into Gold/Science/Food project output.
+    for (&cid, &exported) in &corridor_out {
+        if exported > 0
+            && let Some(c) = state.cities.get(&cid)
+            && matches!(
+                c.producing,
+                Some(ProductionItem::Project { project }) if project != IndustryProject::Grow
+            )
+        {
+            let denials = denials_by_player
+                .entry(c.owner)
+                .or_insert_with(|| economy::denial_sources(state, c.owner));
+            yields.insert(
+                cid,
+                economy::city_totals_with_wonders_denials_and_export(
+                    state, c, &wonders, denials, exported,
+                ),
+            );
+        }
+    }
     let incomes: Vec<(PlayerId, PlayerIncome)> = state
         .players
         .iter()
@@ -1441,7 +1495,14 @@ pub(crate) fn process_cities_recorded(
 
     for id in &wonder_race_order(state, &yields) {
         let y = &yields[id];
-        process_city_step(state, *id, y, events);
+        process_city_step(
+            state,
+            *id,
+            y,
+            corridor_in.get(id).copied().unwrap_or(0),
+            corridor_out.get(id).copied().unwrap_or(0),
+            events,
+        );
     }
 
     // A Food Tribute scores once this turn's surplus has paid it.

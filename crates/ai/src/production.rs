@@ -1015,14 +1015,13 @@ impl Planner<'_> {
         if deficit <= 0 {
             return;
         }
-        // Least valuable first; at equal value the weaker fighter goes (a Mongols
-        // Wayfinder costs a Spearman's 40 but can't hold anything). Allocation-protected
+        // Least valuable first. At equal value the weaker fighter goes. Allocation-protected
         // units sort strictly last so they are disbanded only when bankruptcy forces it.
         let mut candidates: Vec<(bool, bool, bool, bool, i32, i32, legatum_core::UnitId)> = self
             .ctx
             .own_units
             .iter()
-            .filter(|u| u.military && !self.has_acted(u.id))
+            .filter(|u| data::pays_upkeep(u.kind) && !self.has_acted(u.id))
             .map(|u| {
                 (
                     self.unit_protected_by_allocation(u.id),
@@ -1119,7 +1118,9 @@ impl Planner<'_> {
                     .own_units
                     .iter()
                     .filter(|u| {
-                        u.military && !self.has_acted(u.id) && !self.campaign_protects(u.id)
+                        data::pays_upkeep(u.kind)
+                            && !self.has_acted(u.id)
+                            && !self.campaign_protects(u.id)
                     })
                     .filter(|_| {
                         self.engine_military_upkeep(army) > self.engine_military_upkeep(army - 1)
@@ -1786,10 +1787,10 @@ impl Planner<'_> {
             .filter(|o| match o {
                 Order::UpgradeUnit { unit } => {
                     v.units.iter().find(|u| u.id == *unit).is_some_and(|u| {
-                        legatum_core::resources::unit_need(u.kind)
+                        legatum_core::resources::unit_need_in(v.rule_experiments, u.kind)
                             != Some(legatum_core::Resource::Oil)
                             && u.upgrade_to.is_some_and(|to| {
-                                legatum_core::resources::unit_need(to)
+                                legatum_core::resources::unit_need_in(v.rule_experiments, to)
                                     == Some(legatum_core::Resource::Oil)
                             })
                     })
@@ -1797,7 +1798,10 @@ impl Planner<'_> {
                 Order::BuyItem {
                     item: ProductionItem::Unit { unit },
                     ..
-                } => legatum_core::resources::unit_need(*unit) == Some(legatum_core::Resource::Oil),
+                } => {
+                    legatum_core::resources::unit_need_in(v.rule_experiments, *unit)
+                        == Some(legatum_core::Resource::Oil)
+                }
                 _ => false,
             })
             .count() as i32;
@@ -1831,10 +1835,11 @@ impl Planner<'_> {
     /// Shared Oil admission check for ground unit upgrades (`modernization.rs` and `military.rs`),
     /// applied before spending Gold or marking the unit acted.
     pub(crate) fn bomber_oil_blocks_upgrade(&self, u: &UnitView) -> bool {
-        let old_oil =
-            legatum_core::resources::unit_need(u.kind) == Some(legatum_core::Resource::Oil);
+        let rules = self.view().rule_experiments;
+        let old_oil = legatum_core::resources::unit_need_in(rules, u.kind)
+            == Some(legatum_core::Resource::Oil);
         let new_oil = u.upgrade_to.is_some_and(|to| {
-            legatum_core::resources::unit_need(to) == Some(legatum_core::Resource::Oil)
+            legatum_core::resources::unit_need_in(rules, to) == Some(legatum_core::Resource::Oil)
         });
         new_oil && !old_oil && self.bomber_oil_reserved(Some(legatum_core::Resource::Oil))
     }
@@ -3026,6 +3031,23 @@ impl Planner<'_> {
         {
             return chosen;
         }
+        // In `industry` mode, let Egypt finish its stripped-yield industrial chain (Factory, or
+        // Workshop/Forge once Industrialization is near) so it unlocks Steel, Machines, Tanks, and
+        // Aircraft instead of deferring them to Grow indefinitely.
+        if rules.industry
+            && let Some(ProductionItem::Building { building }) = chosen
+            && (building == BuildingKind::Factory
+                || (matches!(building, BuildingKind::Workshop | BuildingKind::Forge)
+                    && c.population >= 4
+                    && self.view().era_of(self.view().me) >= 3
+                    && self
+                        .view()
+                        .industry
+                        .as_ref()
+                        .is_none_or(|ind| ind.factory_cities.len() < 2)))
+        {
+            return chosen;
+        }
         if chosen.is_none() {
             return Some(grow);
         }
@@ -3499,10 +3521,11 @@ impl Planner<'_> {
                     o.cost > 0 && d.production_stored.max(o.production_stored) * 2 >= o.cost
                 });
         let oil = Some(legatum_core::resources::Resource::Oil);
+        let rules = self.view().rule_experiments;
         if matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(unit)
-                && legatum_core::resources::unit_need(unit) == oil)
+                && legatum_core::resources::unit_need_in(rules, unit) == oil)
             && !data::is_aircraft(now)
-            && legatum_core::resources::unit_need(now) == oil
+            && legatum_core::resources::unit_need_in(rules, now) == oil
             && !nearly_done
         {
             // Air Oil first: the aircraft takes the Oil this ground unit holds.
@@ -4947,7 +4970,10 @@ impl Planner<'_> {
                     // Reserve spare Oil for Bombers when `air_offense` (bit 2) is active and
                     // Flight/AirPower is known or underway, unless this city is under immediate threat.
                     if !threatened
-                        && self.bomber_oil_reserved(legatum_core::resources::unit_need(unit))
+                        && self.bomber_oil_reserved(legatum_core::resources::unit_need_in(
+                            self.view().rule_experiments,
+                            unit,
+                        ))
                     {
                         return 0;
                     }
@@ -4981,7 +5007,8 @@ impl Planner<'_> {
                     }
                     // A Pikeman takes the Iron a Forge-ready city is waiting for unless its
                     // strength is worth more than the Production the Forge would add.
-                    if let Some(iron) = legatum_core::resources::unit_need(unit)
+                    if let Some(iron) =
+                        legatum_core::resources::unit_need_in(self.view().rule_experiments, unit)
                         && let Some(from) = composition::MELEE_LADDER
                             .into_iter()
                             .find(|f| data::unit_stats(*f).upgrades_to == Some(unit))
@@ -5435,9 +5462,59 @@ impl Planner<'_> {
                             } else {
                                 self.decisions.industry_priority * gain
                             };
-                            (180 + k.economy * 4 + k.military) * gain * 60 / opt.cost.max(1)
+                            let mut score = (180 + k.economy * 4 + k.military) * gain * 60
+                                / opt.cost.max(1)
                                 + supply
-                                - self.legacy_foundry_food_cost(building)
+                                - self.legacy_foundry_food_cost(building);
+                            if self.view().rule_experiments.industry {
+                                let factories = self
+                                    .view()
+                                    .industry
+                                    .as_ref()
+                                    .map_or(0, |ind| ind.factory_cities.len());
+                                let machines_tight = self
+                                    .view()
+                                    .industry
+                                    .as_ref()
+                                    .is_some_and(|ind| ind.machines_spare() <= 1);
+                                let era = self.view().era_of(self.view().me);
+                                match building {
+                                    BuildingKind::Factory => {
+                                        // Factories unlock Steel, Machines, Armour & Aircraft
+                                        // (including for Egypt whose Production yield is 0).
+                                        let unlock = if factories < 3 || machines_tight {
+                                            520 + k.economy * 4 + k.military * 3
+                                        } else {
+                                            260 + k.economy * 2 + k.military * 2
+                                        };
+                                        score += unlock;
+                                    }
+                                    BuildingKind::Forge
+                                        if era >= 3
+                                            || self.view().research.known.contains(
+                                                &legatum_core::TechId::Industrialization,
+                                            )
+                                            || self.view().research.current
+                                                == Some(
+                                                    legatum_core::TechId::Industrialization,
+                                                ) =>
+                                    {
+                                        // Prepare Forges so cities can immediately build Factories.
+                                        let prep = if factories < 3 {
+                                            if self.faction == Faction::Egypt {
+                                                360 + k.economy * 3 + k.military * 2
+                                            } else {
+                                                180 + k.military * 2
+                                            }
+                                        } else {
+                                            80
+                                        };
+                                        score += prep;
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            score
                         }
                         BuildingKind::University => 140 + k.science * 5,
                         BuildingKind::ResearchLab => {
@@ -5531,24 +5608,44 @@ impl Planner<'_> {
                             base + early_cap
                         }
                         BuildingKind::Workshop => {
-                            let mita_bonus = if self.faction == Faction::Inca
-                                && self.view().rule_experiments.inca_mita()
-                            {
-                                35
+                            let rules = self.view().rule_experiments;
+                            let egypt_stripped = rules.industry
+                                && self.faction == Faction::Egypt
+                                && rules.egypt_nile();
+                            if egypt_stripped {
+                                // Stripped 0-Production Workshop: skip early Ancient rush, then
+                                // build Workshops from Renaissance+ in pop>=4 cities to unlock
+                                // Forge -> Factory -> Steel/Machines.
+                                let era = self.view().era_of(self.view().me);
+                                let factories = self
+                                    .view()
+                                    .industry
+                                    .as_ref()
+                                    .map_or(0, |ind| ind.factory_cities.len());
+                                if !threatened && era >= 3 && c.population >= 4 && factories < 3 {
+                                    320 + k.economy * 3 + k.military * 2
+                                } else {
+                                    0
+                                }
                             } else {
-                                0
-                            };
-                            let early_cap = i32::from(
-                                self.difficulty == AiDifficulty::Hard
-                                    && !threatened
-                                    && !self.capital_pressed(c)
-                                    && !self.opening_exposed(c)
-                                    && !self.assessed_border_threat(c.pos)
-                                    && !self.funding_front(ci, c)
-                                    && !self.hall_unguarded(c)
-                                    && (c.is_capital || cities < 4),
-                            ) * 1800;
-                            100 + k.economy * 2 + k.military + mita_bonus + early_cap
+                                let mita_bonus =
+                                    if self.faction == Faction::Inca && rules.inca_mita() {
+                                        35
+                                    } else {
+                                        0
+                                    };
+                                let early_cap = i32::from(
+                                    self.difficulty == AiDifficulty::Hard
+                                        && !threatened
+                                        && !self.capital_pressed(c)
+                                        && !self.opening_exposed(c)
+                                        && !self.assessed_border_threat(c.pos)
+                                        && !self.funding_front(ci, c)
+                                        && !self.hall_unguarded(c)
+                                        && (c.is_capital || cities < 4),
+                                ) * 1800;
+                                100 + k.economy * 2 + k.military + mita_bonus + early_cap
+                            }
                         }
                         BuildingKind::Market => {
                             let no_tolls = self.faction == Faction::Switzerland
@@ -8591,7 +8688,7 @@ mod india_office_tests {
 mod insolvency_tests {
     use super::*;
     use crate::Knobs;
-    use crate::fixture::{ME, ViewBuilder, off};
+    use crate::fixture::{ENEMY, ME, ViewBuilder, off};
     use legatum_core::forecast::BankruptcyForecast;
     use legatum_core::{Breakdown, PlayerView, UnitId};
 
@@ -8637,8 +8734,8 @@ mod insolvency_tests {
 
     #[test]
     fn a_one_gold_deficit_costs_the_least_valuable_unit_never_a_captured_citys_garrison() {
-        // The Wayfinder costs a Spearman's 40 but fights worst.
-        assert_eq!(disbanded(&bankrupt(1)), vec![UnitId(6)]);
+        // The Scout is cheaper, but cannot save any Gold. The field Spearmen tie on value.
+        assert_eq!(disbanded(&bankrupt(1)), vec![UnitId(2)]);
     }
 
     #[test]
@@ -8648,8 +8745,120 @@ mod insolvency_tests {
         // garrison stays.
         let cut = disbanded(&bankrupt(3));
         assert_eq!(cut.len(), 3);
-        assert!(cut.contains(&UnitId(6)));
+        assert!(!cut.contains(&UnitId(6)));
         assert!(!cut.contains(&UnitId(1)));
+    }
+
+    #[test]
+    fn no_disband_when_only_the_scout_has_an_action_left() {
+        let v = bankrupt(1);
+        let mut p = Planner::new(
+            &v,
+            Knobs::for_faction(Faction::Mongols),
+            Faction::Mongols,
+            7,
+        );
+        for id in 1..=5 {
+            let unit = UnitId(id);
+            assert!(p.unit_order(unit, Order::SkipUnit { unit }));
+        }
+        p.disband_insolvent_unit();
+        assert_eq!(p.orders.len(), 5);
+        assert_eq!(p.upkeep_unit_count(), 5);
+    }
+
+    #[test]
+    fn campaign_deadline_only_cuts_an_uncommitted_upkeep_payer() {
+        let mut v = ViewBuilder::new(24, 16)
+            .faction(Faction::Rome)
+            .city(1, ME, off(4, 4), 2)
+            .city(2, ENEMY, off(15, 8), 1)
+            .unit(1, ME, UnitKind::Spearman, off(14, 8))
+            .unit(2, ME, UnitKind::Spearman, off(16, 8))
+            .unit(3, ME, UnitKind::Spearman, off(6, 4))
+            .unit(4, ME, UnitKind::Scout, off(5, 4))
+            .build();
+        v.cities[1].hp = 1;
+        for reserve_committed in [false, true] {
+            let mut p = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
+            let mut committed = vec![UnitId(1), UnitId(2)];
+            if reserve_committed {
+                committed.push(UnitId(3));
+            }
+            assert!(
+                p.campaign_siege_estimate(&v.cities[1], &committed)
+                    .is_some()
+            );
+            p.campaigns.active = Some(crate::campaign::Campaign {
+                target: CityId(2),
+                start_turn: v.turn,
+                committed,
+                deadline: Some(v.turn + 1),
+                expected_value: 100,
+                target_was_unwalled: true,
+                target_owner: Some(ENEMY),
+            });
+            p.fund_campaign_clock();
+            let cuts: Vec<_> = p
+                .orders
+                .iter()
+                .filter_map(|order| match order {
+                    Order::DisbandUnit { unit } => Some(*unit),
+                    _ => None,
+                })
+                .collect();
+            if reserve_committed {
+                assert!(cuts.is_empty());
+            } else {
+                assert_eq!(cuts, [UnitId(3)]);
+                assert_eq!(p.upkeep_unit_count(), 2);
+            }
+        }
+    }
+
+    #[test]
+    fn planned_cut_saves_real_upkeep_without_a_second_engine_disband() {
+        use legatum_core::{
+            GameSetup, economy, game::spawn_unit, new_game, player_view, resolve_turn,
+        };
+
+        let mut setup = GameSetup::all_ai(4);
+        setup.players[0].faction = Faction::Rome;
+        let mut state = new_game(&setup);
+        let scout = state
+            .units_of(ME)
+            .find(|u| u.kind == UnitKind::Scout)
+            .unwrap()
+            .id;
+        let home = state.capital_of(ME).unwrap().pos;
+        let sites: Vec<_> = home
+            .within(4)
+            .into_iter()
+            .filter(|&h| {
+                state
+                    .map
+                    .get(h)
+                    .is_some_and(|t| t.terrain.is_land() && t.terrain.move_cost().is_some())
+                    && state.units_at(h).next().is_none()
+                    && state.city_at(h).is_none()
+            })
+            .collect();
+        for pos in sites {
+            spawn_unit(&mut state, ME, UnitKind::Spearman, pos);
+            if economy::player_income(&state, ME).gold.total < 0 {
+                break;
+            }
+        }
+        state.player_mut(ME).gold = 0;
+        let v = player_view(&state, ME);
+        assert_eq!(v.economy.bankruptcy.as_ref().unwrap().gold.total, -1);
+        let cuts = disbanded(&v);
+        assert_eq!(cuts.len(), 1);
+        let orders = [(ME, vec![Order::DisbandUnit { unit: cuts[0] }])].into();
+        let (next, _) = resolve_turn(&state, &orders);
+        assert!(next.units.contains_key(&scout));
+        assert!(!next.units.contains_key(&cuts[0]));
+        assert_eq!(next.units_of(ME).count() + 1, state.units_of(ME).count());
     }
 
     #[test]
