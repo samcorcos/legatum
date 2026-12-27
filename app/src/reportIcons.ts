@@ -39,7 +39,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'EraEntered': case 'AgeBegan': return `era-numeral:${eraNumeral(e.era - 1)}`;
     case 'EraObjectiveScored': return 'emblem-milestone';
     case 'MissionBegun': case 'MissionCompleted': return 'emblem-milestone';
-    case 'MissionLost': return e.vp ? 'vp' : 'ui-alert';
+    case 'MissionLost': return 'ui-trend-down';
     case 'TreatiseBegun': return 'yield-science';
     case 'TributeBegun': return 'yield-food';
     case 'LevyEnded': return 'emblem-milestone';
