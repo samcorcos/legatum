@@ -2,7 +2,8 @@
 // faction, which team, how hard each AI plays), game settings and the victory targets beside it.
 // Hosting a network game, the same screen is the room: every edit is
 // sent to the server, and network players take the open seats and Ready up before the host starts.
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { warmOpeningFilm } from '../celebrate/openingFilm';
 import { ReplaceGameDialog } from '../ui/ReplaceGameDialog';
 import { factionColor } from '../theme';
 import { Tip } from '../ui/Tip';
@@ -26,6 +27,8 @@ const TITLES: Record<LobbyMode, string> = { solo: 'Single Player', host: 'Game r
 /** The desktop setup and game room (a phone has its own: mobile/pregame/, chosen in App.tsx). */
 export function LobbyScreen() {
   const { mode, phase, lobby, setLobby, shown, staging, room, blockers, busy, error, back, start, replacing, confirmReplace, cancelReplace } = useLobbyFlow();
+
+  useEffect(warmOpeningFilm, []);
 
   if (phase.kind === 'restoring' || !lobby || !shown) {
     return (

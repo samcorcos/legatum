@@ -85,8 +85,36 @@ const glowSprite = (variant: number) => cachedSprite(`table-glow${variant}`, (g)
   washDab(g, 47, 52, 17, 15, '255,226,164', 0.85);
 });
 
-/** The colours of an arrow, from its shadowed side to its lit one, its feathers and its head. */
-const ARROW = { dark: '#37261a', lit: '#b28a58', feather: '#bfae8c', head: '#7d8488', shadow: 'rgba(24,17,10,0.3)', wake: 'rgba(38,28,18,0.16)' };
+/** The shadows of arrows, and the faint line a ball draws through the air. */
+const DARK = { shadow: 'rgba(24,17,10,0.34)', wake: 'rgba(38,28,18,0.16)' };
+/** An arrow or a crossbow's bolt lying nose to the right, its upper side lit, a little stout for its length so that it reads from
+ *  the usual height. One that stands in the ground has its head buried. */
+function shaftSprite(kind: 'arrows' | 'bolts', stuck: boolean): HTMLCanvasElement | null {
+  return cachedSprite(`table-${kind}${stuck ? '-stuck' : ''}`, (g) => {
+    const bolt = kind === 'bolts', half = bolt ? 4.6 : 3, vane = bolt ? 8.5 : 8, long = bolt ? 24 : 27, neck = bolt ? 72 : 78;
+    const fill = (light: string, body: string, dark: string, high: number, points: readonly (readonly [number, number])[]) => {
+      const shade = g.createLinearGradient(0, 48 - high, 0, 48 + high);
+      shade.addColorStop(0, light); shade.addColorStop(0.5, body); shade.addColorStop(1, dark);
+      g.fillStyle = shade;
+      g.beginPath();
+      for (const [x, y] of points) g.lineTo(x, 48 + y);
+      g.closePath(); g.fill();
+    };
+    fill('#d3a86c', '#8d6238', '#3a2616', half, [[5, -half], [neck + 2, -half], [neck + 2, half], [5, half]]);
+    // Two feathers in sight, the lower in shade.
+    fill('#f4ead0', '#dccba4', '#b39c72', vane, [[2, -vane], [long - 6, -vane * 0.9], [long + 5, -half * 0.7], [7, -half * 0.7]]);
+    fill('#b8a47c', '#94805c', '#5d4c34', vane, [[7, half * 0.7], [long + 5, half * 0.7], [long - 6, vane * 0.9], [2, vane]]);
+    if (stuck) return;
+    const wide = bolt ? 8 : 6.5;
+    fill('#eceded', '#9aa1a4', '#3f4447', wide, bolt ? [[neck, -half], [neck + 5, -wide], [95, 0], [neck + 5, wide], [neck, half]] : [[neck, -2], [neck + 4, -wide], [95, 0], [neck + 4, wide], [neck, 2]]);
+  });
+}
+/** What the eye keeps of a fast thing: light where it is, nothing where it was. */
+const streakSprite = () => cachedSprite('table-streak', (g) => {
+  for (let i = 0; i < 24; i++) washDab(g, 92 - i * 3.6, 48, 7, 34 * (1 - i / 26), '244,235,212', 0.4 * (1 - i / 24));
+});
+/** How many a volley shows here, how long one is (hexes), and how long it stays in the ground (ms). */
+const VOLLEY = { arrows: { n: 9, wall: 12, gap: 18, long: 0.43 }, bolts: { n: 5, wall: 7, gap: 30, long: 0.36 } }, STANDS = 950;
 /** The smoke a shell or a rocket draws behind it: a thin old end and a thicker fresh one. */
 const PLUME = 'rgba(226,221,208,0.42)';
 
@@ -108,7 +136,7 @@ function shareOf(plan: CombatPlan): Map<FxShot | FxClash, number> {
 export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: number, v: TableView, deathAt: (d: FxDeath) => Pt) {
   // From the usual height of the view the marks are a third larger for their hex than close up, so that they still read.
   const hp = v.hexPx, more = Math.max(1, Math.min(1.35, 1.6 - hp / 180)), mark = hp * more, share = shareOf(plan);
-  const shades = new Path2D(), shafts = new Path2D(), lit = new Path2D(), feathers = new Path2D(), heads = new Path2D(), wakes = new Path2D(), plumes = [new Path2D(), new Path2D()];
+  const shades = new Path2D(), wakes = new Path2D(), plumes = [new Path2D(), new Path2D()];
 
   /** How much of a puff of this size may show here: none of it over a town's plate. */
   const veil = (x: number, y: number, r: number) => {
@@ -165,6 +193,12 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       stamp(lump(kind, i % 3), px, ly, r, r, fade * veil(px, ly, r));
     }
   };
+  /** The little one arrow throws up where it goes into the ground. */
+  const kick = (seed: number, t0: number, at: Pt, x: number, y: number) => {
+    const wet = v.wet(at);
+    thrown(wet ? 'spray' : 'earth', seed, t0, x, y, 0.2, 3);
+    smoke(wet ? 'smoke' : 'dust', seed, t0, 420, x, y - hp * 0.02, 1, 0.03, 0.12, 0.02, { x: 0, y: -0.1 }, 0.7);
+  };
   /** A blow that lands at the ground point (x, y): a flash on the piece, then earth and dust round its feet. */
   const blow = (seed: number, t0: number, at: Pt, x: number, y: number, rise: number, size: number, hit: boolean, town: boolean, thick: number, drift: Pt) => {
     if (t < t0 || t > t0 + 1300) return;
@@ -175,11 +209,11 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   };
 
   function shot(s: FxShot) {
-    const a = v.toScreen(s.from), b = v.toScreen(s.to), n = s.city && s.kind === 'arrows' ? 9 : PER_SHOT[s.kind], thick = share.get(s) ?? 1;
+    const a = v.toScreen(s.from), b = v.toScreen(s.to), volley = s.kind === 'arrows' || s.kind === 'bolts' ? VOLLEY[s.kind] : null, n = volley ? volley[s.city ? 'wall' : 'n'] : PER_SHOT[s.kind], thick = share.get(s) ?? 1;
     if (v.far) {
       const k = (t - s.launch) / s.flight;
       if (k > 0 && k < 1) stamp(round(false), a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k - Math.hypot(b.x - a.x, b.y - a.y) * ARC[s.kind] * 4 * k * (1 - k), 1.8, 1.8, 1);
-      if (s.hit) glow(s.launch + s.flight, b.x, b.y, 6, 170);
+      if (s.hit && !volley) glow(s.launch + s.flight, b.x, b.y, 6, 170);
       cloud(ctx, 'dust', s.seed, t, s.launch + s.flight, 480, b.x, b.y, 2, 1.5, 4, 3, { x: 0, y: -2 }, 0.7 * thick, veil);
       return;
     }
@@ -198,16 +232,20 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       smoke('smoke', s.seed, s.launch, big ? 1100 : 850, mouth.x + sx * hp * 0.22, mouth.y + sy * hp * 0.22, big ? 4 : 3, 0.05, big ? 0.22 : 0.15, 0.14, { x: sx * 0.4, y: sy * 0.4 - 0.3 }, 0.75);
     }
     for (let j = 0; j < n; j++) {
-      const lj = s.launch + (n > 1 ? j * 26 + rnd(s.seed, j + 10) * 40 : 0), fj = s.flight * (n > 1 ? 0.94 + rnd(s.seed, j + 11) * 0.12 : 1), k = (t - lj) / fj;
+      const lj = s.launch + (n > 1 ? j * (volley?.gap ?? 26) + rnd(s.seed, j + 10) * 40 : 0), fj = s.flight * (n > 1 ? 0.94 + rnd(s.seed, j + 11) * 0.12 : 1), k = (t - lj) / fj;
       if (k < 0) continue;
       // Each missile leaves from across the shooter's figure (or along the wall) and lands across the target hex.
       const off = (rnd(s.seed, j + 12) - 0.5) * 2 * (s.city ? 0.42 : n > 1 && !held ? 0.22 : 0) * hp, land = n > 1 ? 0.34 : 0.06, tall = arc * (0.9 + rnd(s.seed, j + 15) * 0.2);
-      const from = { x: -sy * off, y: sx * off }, to = { x: (rnd(s.seed, j + 13) - 0.5) * 2 * land * hp, y: (rnd(s.seed, j + 14) - 0.5) * 1.2 * land * hp };
+      // One in three finds the piece itself: only the others are left standing in the ground.
+      const body = !!volley && s.hit && !s.atCity && j % 3 === 0, stop = body ? CHEST : z1;
+      const from = { x: -sy * off, y: sx * off }, about = (j + rnd(s.seed, j + 13)) / n * Math.PI * 2, wide = 0.42 + 0.3 * rnd(s.seed, j + 14), to = body ? { x: (rnd(s.seed, j + 13) - 0.5) * 0.16 * hp, y: 0 }
+        // The rest go in round its base, so that it stays in sight between them.
+        : volley && !s.atCity ? { x: Math.cos(about) * wide * hp, y: (Math.sin(about) * wide * 0.62 + 0.06) * hp } : { x: (rnd(s.seed, j + 13) - 0.5) * 2 * land * hp, y: (rnd(s.seed, j + 14) - 0.5) * 1.2 * land * hp };
       const ground = (q: number, z: number, unitA: Pt, unitB: Pt) => ({
         x: a.x + (b.x - a.x) * q + from.x * (1 - q) + to.x * q + (unitA.x + (unitB.x - unitA.x) * q) * z,
         y: a.y + (b.y - a.y) * q + from.y * (1 - q) + to.y * q + (unitA.y + (unitB.y - unitA.y) * q) * z,
       });
-      const high = (q: number) => z0 + (z1 - z0) * q + 4 * tall * q * (1 - q);
+      const high = (q: number) => z0 + (stop - z0) * q + 4 * tall * q * (1 - q);
       const air = (q: number) => { const p = ground(q, high(q), upA, upB); return { x: p.x + slip.x * (1 - q), y: p.y + slip.y * (1 - q) }; };
       const end = ground(1, 0, upA, upB);
       if (HEAVY.has(s.kind)) {
@@ -217,15 +255,13 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         if (s.kind !== 'stone' && s.kind !== 'ball' && j % 2 === 0) smoke('soot', s.seed + 9 + j, lj + fj + 60, 1250, end.x, end.y - hp * 0.12, 6, 0.06, 0.28, 0.22, { x: 0.14, y: -0.85 }, 0.62 * thick);
       }
       if (k >= 1) {
-        // Landed: the shaft stands in the ground a moment.
-        const age = (t - lj - fj) / 520;
-        if ((s.kind === 'arrows' || s.kind === 'bolts') && age < 1) {
-          const back = air(0.97), d = Math.hypot(back.x - end.x, back.y - end.y) || 1, len = Math.max(4, hp * 0.17), tx = end.x + (back.x - end.x) / d * len, ty = end.y + (back.y - end.y) / d * len;
-          ctx.globalAlpha = 1 - age * age;
-          ctx.lineWidth = Math.max(1.1, hp * 0.028); ctx.strokeStyle = ARROW.dark;
-          ctx.beginPath(); ctx.moveTo(end.x, end.y); ctx.lineTo(tx, ty); ctx.stroke();
-          ctx.lineWidth = Math.max(1.3, hp * 0.036); ctx.strokeStyle = ARROW.feather;
-          ctx.beginPath(); ctx.moveTo(tx + (end.x - tx) * 0.3, ty + (end.y - ty) * 0.3); ctx.lineTo(tx, ty); ctx.stroke();
+        const age = t - lj - fj;
+        if (!volley || age > STANDS) continue;
+        // Landed: it kicks up a little earth, quivers and stands there a moment.
+        if (!body) {
+          const back = air(0.96), slope = Math.atan2(end.y - back.y, end.x - back.x) + Math.sin(age / 16) * 0.09 * Math.exp(-age / 90), r = mark * volley.long / 2;
+          turned(shaftSprite(s.kind as 'arrows' | 'bolts', true), end.x - Math.cos(slope) * r * 0.52, end.y - Math.sin(slope) * r * 0.52, r, slope, Math.cos(slope) < 0, Math.min(1, (STANDS - age) / 300));
+          if (!s.atCity) kick(s.seed + j * 7, lj + fj, s.to, end.x, end.y);
         }
         continue;
       }
@@ -238,14 +274,10 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       }
       const p = air(k), q = air(Math.max(0, k - 0.03)), dl = Math.hypot(p.x - q.x, p.y - q.y) || 1, d = { x: (p.x - q.x) / dl, y: (p.y - q.y) / dl }, z = high(k), under = ground(k, z, shA, shB);
       if (s.kind === 'arrows' || s.kind === 'bolts') {
-        const len = Math.max(6, mark * (s.kind === 'bolts' ? 0.3 : 0.32)), tx = p.x - d.x * len, ty = p.y - d.y * len, w = Math.max(0.5, hp * 0.011), barb = len * 0.2;
-        shafts.moveTo(tx, ty); shafts.lineTo(p.x, p.y);
-        lit.moveTo(tx - w, ty - w); lit.lineTo(p.x - w, p.y - w);
-        feathers.moveTo(tx, ty); feathers.lineTo(tx + d.x * len * 0.22, ty + d.y * len * 0.22);
-        heads.moveTo(p.x + d.x * barb, p.y + d.y * barb); heads.lineTo(p.x - d.y * barb * 0.4, p.y + d.x * barb * 0.4); heads.lineTo(p.x + d.y * barb * 0.4, p.y - d.x * barb * 0.4); heads.closePath();
-        shades.moveTo(under.x - sx * len * 0.9, under.y - sy * len * 0.9); shades.lineTo(under.x, under.y);
-        const back = air(Math.max(0, k - 0.16));
-        wakes.moveTo(back.x, back.y); wakes.lineTo(tx, ty);
+        const len = mark * volley!.long, back = air(Math.max(0, k - (s.kind === 'bolts' ? 0.3 : 0.17))), ang = Math.atan2(d.y, d.x);
+        shades.moveTo(under.x - sx * len * 0.75, under.y - sy * len * 0.75); shades.lineTo(under.x, under.y);
+        streak(back, { x: p.x - d.x * len * 0.5, y: p.y - d.y * len * 0.5 }, len * 0.13);
+        turned(shaftSprite(s.kind, false), p.x - d.x * len * 0.45, p.y - d.y * len * 0.45, len / 2, ang, d.x < 0);
       } else if (s.kind === 'shot') {
         const back = air(Math.max(0, k - 0.12));
         wakes.moveTo(back.x, back.y); wakes.lineTo(p.x, p.y);
@@ -276,19 +308,36 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       }
     }
     if (s.kind === 'bombs') drawAircraft(ctx, s, t, b, hp, airShade);
-    if (!HEAVY.has(s.kind)) blow(s.seed, s.launch + s.flight, s.to, b.x, b.y, hp * 0.26, s.kind === 'drone' ? 0.8 : 0.55, s.hit, s.atCity, thick, { x: sx * 0.1, y: 0 });
+    if (volley) {
+      // Nothing burns where an arrow strikes: a jolt of dust off the piece itself, or chips off a wall.
+      const t0 = s.launch + s.flight;
+      if (s.hit) smoke('dust', s.seed + 3, t0, 380, b.x - sx * hp * 0.05, b.y - hp * (s.atCity ? 0.2 : 0.36), 3, 0.03, 0.13, 0.1, { x: sx * 0.12, y: -0.06 }, 0.85 * thick);
+      if (s.atCity) thrown('chip', s.seed, t0, b.x, b.y, 0.34, 8);
+    } else if (!HEAVY.has(s.kind)) blow(s.seed, s.launch + s.flight, s.to, b.x, b.y, hp * 0.26, s.kind === 'drone' ? 0.8 : 0.55, s.hit, s.atCity, thick, { x: sx * 0.1, y: 0 });
   }
 
   /** A long thing pointing along `angle`, its lit side kept up. */
-  function turned(sprite: HTMLCanvasElement | null, x: number, y: number, r: number, angle: number, back: boolean) {
+  function turned(sprite: HTMLCanvasElement | null, x: number, y: number, r: number, angle: number, back: boolean, alpha = 1) {
     if (!sprite) return;
     ctx.save();
     ctx.translate(x, y);
     if (back && Math.abs(angle) < Math.PI / 2) ctx.scale(-1, 1);
     ctx.rotate(angle);
     if (Math.abs(angle) > Math.PI / 2) ctx.scale(1, -1);
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha = alpha;
     ctx.drawImage(sprite, -r, -r, r * 2, r * 2);
+    ctx.restore();
+  }
+
+  /** The light left in the air between where a thing was and where it is. */
+  function streak(from: Pt, to: Pt, half: number) {
+    const sprite = streakSprite(), long = Math.hypot(to.x - from.x, to.y - from.y);
+    if (!sprite || long < 2) return;
+    ctx.save();
+    ctx.translate(to.x, to.y);
+    ctx.rotate(Math.atan2(to.y - from.y, to.x - from.x));
+    ctx.globalAlpha = 1;
+    ctx.drawImage(sprite, -long, -half, long, half * 2);
     ctx.restore();
   }
 
@@ -414,16 +463,12 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       smoke('dust', b.city + 11, b.t, 800, p.x, p.y, 4, 0.06, 0.2, 0.24, { x: 0, y: -0.12 }, 0.7);
     },
   });
-  // Arrows in flight, all in a few strokes: shadows under wakes under shafts.
+  // Smoke trails, the shadows of arrows and the lines of small shot, each in one stroke.
   const thin = Math.max(1.2, mark * 0.028);
   ctx.globalAlpha = 1;
   ctx.strokeStyle = PLUME; ctx.lineWidth = mark * 0.035; ctx.stroke(plumes[0]!); ctx.lineWidth = mark * 0.08; ctx.stroke(plumes[1]!);
-  ctx.lineWidth = thin * 1.2; ctx.strokeStyle = ARROW.shadow; ctx.stroke(shades);
-  ctx.lineWidth = thin; ctx.strokeStyle = ARROW.wake; ctx.stroke(wakes);
-  ctx.strokeStyle = ARROW.dark; ctx.stroke(shafts);
-  ctx.lineWidth = thin * 0.45; ctx.strokeStyle = ARROW.lit; ctx.stroke(lit);
-  ctx.lineCap = 'butt'; ctx.lineWidth = thin * 1.5; ctx.strokeStyle = ARROW.feather; ctx.stroke(feathers);
-  ctx.fillStyle = ARROW.head; ctx.fill(heads);
+  ctx.lineWidth = thin * 1.6; ctx.strokeStyle = DARK.shadow; ctx.stroke(shades);
+  ctx.lineWidth = thin; ctx.strokeStyle = DARK.wake; ctx.stroke(wakes);
   ctx.restore();
 }
 

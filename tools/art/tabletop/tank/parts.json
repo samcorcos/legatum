@@ -14,6 +14,13 @@
       "2.4x": {"painting_2d": [49, 30], "tank_before": [87, 74], "target": [91, 76], "stone": 96},
       "why": "The width at 1.25x is within 10% of the painting. The height is not meant to match: the 3D view looks down at 50 degrees and the painting at about 11. At 2.4x the piece keeps its place on the stone, which the brief leaves unchanged, and grows with the map."
     },
+    "contrast": {
+      "about": "Brightness from the 5th to the 95th percentile inside the vehicle's outline, 0 to 255. The game's light, computed offline; the pass is 0.8 of the painting's.",
+      "painting": 125,
+      "near_copy": {"painting_angle": 126, "normal_view": 106},
+      "far_copy": {"painting_angle": 129, "normal_view": 107},
+      "median": {"painting": 92, "normal_view_before": 107, "normal_view": 86}
+    },
     "note": "The width and length are fitted from a perspective picture, so read them as within about 10%."
   },
   "parts": [

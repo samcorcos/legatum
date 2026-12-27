@@ -3,6 +3,7 @@ import { closeDismissibleOverlay, OVERLAY_DISMISS_ORDER } from '../gameplayKeys'
 import { isReadOnlyObserver, useGame } from '../store';
 import { useAdvisor } from './advisorModel';
 import { destinations, searchDestinations, type Destination, type MenuPage } from './commandDestinations';
+import { useSettingRows } from './commandSettings';
 import { useModalDialog } from './useModalDialog';
 import './commandBar.css';
 
@@ -41,13 +42,15 @@ export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page:
   const [index, setIndex] = useState(0);
   const state = useGame();
   const rows = useMemo(() => destinations(state, menu, sidebar), [state, menu, sidebar]);
-  const matches = searchDestinations(rows, query);
+  const settings = useSettingRows(() => menu('settings'));
+  const matches = searchDestinations([...rows, ...settings], query);
   const active = Math.min(index, matches.length - 1);
   useLayoutEffect(() => {
     document.getElementById('destination-' + active)?.scrollIntoView?.({ block: 'nearest' });
   }, [active, query]);
   const choose = (entry?: Destination) => {
     if (!entry || document.querySelector(blockers)) return;
+    if (entry.stays) return entry.go();
     close();
     for (const overlay of OVERLAY_DISMISS_ORDER) closeDismissibleOverlay(overlay);
     entry.go();
@@ -57,9 +60,9 @@ export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page:
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
         <circle cx="10" cy="10" r="7" /><path d="m15 15 6 6" />
       </svg>
-      <input ref={input} role="combobox" aria-label="Find a screen or place" aria-controls="destinations" aria-expanded="true"
+      <input ref={input} role="combobox" aria-label="Find a screen, place or setting" aria-controls="destinations" aria-expanded="true"
         aria-autocomplete="list" aria-activedescendant={active >= 0 ? 'destination-' + active : undefined}
-        placeholder="Find a screen, city, empire or unit" value={query} autoComplete="off" spellCheck={false}
+        placeholder="Find a screen, city, empire, unit or setting" value={query} autoComplete="off" spellCheck={false}
         onChange={(e) => { setQuery(e.target.value); setIndex(0); }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
@@ -71,13 +74,13 @@ export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page:
         }} />
       <button onClick={close} aria-label="Close command bar">Esc</button>
     </div>
-    <div role="listbox" id="destinations" aria-label="Destinations">
+    <div role="listbox" id="destinations" aria-label="Results">
       {matches.map((entry, i) => <div key={i} id={'destination-' + i} role="option" aria-selected={i === active}
-        onMouseDown={(e) => e.preventDefault()} onClick={() => choose(entry)}>
+        onMouseDown={(e) => e.preventDefault()} onClick={() => { setIndex(i); choose(entry); }}>
         <strong>{entry.label}</strong><span>{entry.detail}</span>
       </div>)}
     </div>
     {!matches.length && <p role="status">No matches. Try “cities” or “trade”.</p>}
-    <footer>↑ ↓ Choose　 Enter Open　 Esc Cancel</footer>
+    <footer>↑ ↓ Move　 Enter Choose　 Esc Close</footer>
   </dialog>;
 }

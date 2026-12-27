@@ -11,4 +11,6 @@
 - **A small part takes its paint from a plain patch through a slanted projection** (`patch`), so no side is squeezed to a line and
   the bevels don't smear.
 - The far copy is what players mostly see at 1.25x. Paint carries its louvres, track shoes and wheel holes; the outline carries the rest.
+- **A plain screen never draws the near copy at 2.4x.** It needs 3.4 device pixels a map unit (`PIECES_FINE`), so test pictures and
+  timings of it need a device scale of 2, or a zoom above 3.4.
 - The tracks stay still: the Tank has no `march` clip, and turning wheels need shared renderer work (#3476).
