@@ -126,8 +126,8 @@ def causeway(pack):
     level = sampled(high, brow, off(brow, -face), 1.6)
     cliff = wall(BASALT, brow, along, face, level, -1.2, .7, 113, brow=3.2)
     free = (head > .99) & (out < .92) & (far > 2) & (np.hypot(x - 7.2, y + 12.4) > 9)
-    held = scattered(np.random.default_rng(114), 260, free, (.14, .22), 12)
-    trees = [(px, py, s, ('oakB', 'oakD')[k % 2]) for k, (px, py, s) in enumerate(held[:26])]
+    held = scattered(np.random.default_rng(114), 260, free, (.16, .25), 12)
+    trees = [(px, py, s, ('oakB', 'oakD')[k % 2]) for k, (px, py, s) in enumerate(held[:18])]
     body = joined([cliff, steps])
     body['open'] = np.ones(len(body['pos']))
     pack.wooded('GiantsCauseway', body, trees, high, ground, 115, 4.4)

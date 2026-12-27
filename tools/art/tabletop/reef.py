@@ -79,8 +79,8 @@ def reef(pack):
         for _ in range(60):
             a, q = luck.uniform(0, 6.28), np.sqrt(luck.random()) * .6
             u, v = np.cos(a) * q * long, np.sin(a) * q * wide
-            tx, ty, size = px + u * np.cos(turn) - v * np.sin(turn), py + u * np.sin(turn) + v * np.cos(turn), luck.uniform(.12, .19)
-            if all(np.hypot(tx - t[0], ty - t[1]) > 1.25 for t in trees):
+            tx, ty, size = px + u * np.cos(turn) - v * np.sin(turn), py + u * np.sin(turn) + v * np.cos(turn), luck.uniform(.13, .2)
+            if all(np.hypot(tx - t[0], ty - t[1]) > 1.5 for t in trees):
                 trees.append((tx, ty, size, ('oakB', 'oakD')[len(trees) % 2]))
     ragged = edge(x, y) + .05 * mid + .02 * small
     # The deep only tints the sea it joins, so no line shows where the hex ends. What is whole is no water (`painted` in ground.wgsl).
