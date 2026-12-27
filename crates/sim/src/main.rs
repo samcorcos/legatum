@@ -9,6 +9,7 @@ mod hold_telemetry;
 mod lobby;
 mod proxy_benchmark;
 mod replay;
+mod rome_opening;
 mod runner;
 mod scenario;
 mod scenario_check;
