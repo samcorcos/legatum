@@ -1015,8 +1015,7 @@ impl Planner<'_> {
         if deficit <= 0 {
             return;
         }
-        // Least valuable first; at equal value the weaker fighter goes (a Mongols
-        // Wayfinder costs a Spearman's 40 but can't hold anything). Allocation-protected
+        // Least valuable first. At equal value the weaker fighter goes. Allocation-protected
         // units sort strictly last so they are disbanded only when bankruptcy forces it.
         let mut candidates: Vec<(bool, bool, bool, bool, i32, i32, legatum_core::UnitId)> = self
             .ctx
@@ -8593,7 +8592,7 @@ mod india_office_tests {
 mod insolvency_tests {
     use super::*;
     use crate::Knobs;
-    use crate::fixture::{ME, ViewBuilder, off};
+    use crate::fixture::{ENEMY, ME, ViewBuilder, off};
     use legatum_core::forecast::BankruptcyForecast;
     use legatum_core::{Breakdown, PlayerView, UnitId};
 
@@ -8639,8 +8638,8 @@ mod insolvency_tests {
 
     #[test]
     fn a_one_gold_deficit_costs_the_least_valuable_unit_never_a_captured_citys_garrison() {
-        // The Wayfinder costs a Spearman's 40 but fights worst.
-        assert_eq!(disbanded(&bankrupt(1)), vec![UnitId(6)]);
+        // The Scout is cheaper, but cannot save any Gold. The field Spearmen tie on value.
+        assert_eq!(disbanded(&bankrupt(1)), vec![UnitId(2)]);
     }
 
     #[test]
@@ -8650,8 +8649,120 @@ mod insolvency_tests {
         // garrison stays.
         let cut = disbanded(&bankrupt(3));
         assert_eq!(cut.len(), 3);
-        assert!(cut.contains(&UnitId(6)));
+        assert!(!cut.contains(&UnitId(6)));
         assert!(!cut.contains(&UnitId(1)));
+    }
+
+    #[test]
+    fn no_disband_when_only_the_scout_has_an_action_left() {
+        let v = bankrupt(1);
+        let mut p = Planner::new(
+            &v,
+            Knobs::for_faction(Faction::Mongols),
+            Faction::Mongols,
+            7,
+        );
+        for id in 1..=5 {
+            let unit = UnitId(id);
+            assert!(p.unit_order(unit, Order::SkipUnit { unit }));
+        }
+        p.disband_insolvent_unit();
+        assert_eq!(p.orders.len(), 5);
+        assert_eq!(p.upkeep_unit_count(), 5);
+    }
+
+    #[test]
+    fn campaign_deadline_only_cuts_an_uncommitted_upkeep_payer() {
+        let mut v = ViewBuilder::new(24, 16)
+            .faction(Faction::Rome)
+            .city(1, ME, off(4, 4), 2)
+            .city(2, ENEMY, off(15, 8), 1)
+            .unit(1, ME, UnitKind::Spearman, off(14, 8))
+            .unit(2, ME, UnitKind::Spearman, off(16, 8))
+            .unit(3, ME, UnitKind::Spearman, off(6, 4))
+            .unit(4, ME, UnitKind::Scout, off(5, 4))
+            .build();
+        v.cities[1].hp = 1;
+        for reserve_committed in [false, true] {
+            let mut p = Planner::new(&v, Knobs::for_faction(Faction::Rome), Faction::Rome, 7);
+            let mut committed = vec![UnitId(1), UnitId(2)];
+            if reserve_committed {
+                committed.push(UnitId(3));
+            }
+            assert!(
+                p.campaign_siege_estimate(&v.cities[1], &committed)
+                    .is_some()
+            );
+            p.campaigns.active = Some(crate::campaign::Campaign {
+                target: CityId(2),
+                start_turn: v.turn,
+                committed,
+                deadline: Some(v.turn + 1),
+                expected_value: 100,
+                target_was_unwalled: true,
+                target_owner: Some(ENEMY),
+            });
+            p.fund_campaign_clock();
+            let cuts: Vec<_> = p
+                .orders
+                .iter()
+                .filter_map(|order| match order {
+                    Order::DisbandUnit { unit } => Some(*unit),
+                    _ => None,
+                })
+                .collect();
+            if reserve_committed {
+                assert!(cuts.is_empty());
+            } else {
+                assert_eq!(cuts, [UnitId(3)]);
+                assert_eq!(p.upkeep_unit_count(), 2);
+            }
+        }
+    }
+
+    #[test]
+    fn planned_cut_saves_real_upkeep_without_a_second_engine_disband() {
+        use legatum_core::{
+            GameSetup, economy, game::spawn_unit, new_game, player_view, resolve_turn,
+        };
+
+        let mut setup = GameSetup::all_ai(4);
+        setup.players[0].faction = Faction::Rome;
+        let mut state = new_game(&setup);
+        let scout = state
+            .units_of(ME)
+            .find(|u| u.kind == UnitKind::Scout)
+            .unwrap()
+            .id;
+        let home = state.capital_of(ME).unwrap().pos;
+        let sites: Vec<_> = home
+            .within(4)
+            .into_iter()
+            .filter(|&h| {
+                state
+                    .map
+                    .get(h)
+                    .is_some_and(|t| t.terrain.is_land() && t.terrain.move_cost().is_some())
+                    && state.units_at(h).next().is_none()
+                    && state.city_at(h).is_none()
+            })
+            .collect();
+        for pos in sites {
+            spawn_unit(&mut state, ME, UnitKind::Spearman, pos);
+            if economy::player_income(&state, ME).gold.total < 0 {
+                break;
+            }
+        }
+        state.player_mut(ME).gold = 0;
+        let v = player_view(&state, ME);
+        assert_eq!(v.economy.bankruptcy.as_ref().unwrap().gold.total, -1);
+        let cuts = disbanded(&v);
+        assert_eq!(cuts.len(), 1);
+        let orders = [(ME, vec![Order::DisbandUnit { unit: cuts[0] }])].into();
+        let (next, _) = resolve_turn(&state, &orders);
+        assert!(next.units.contains_key(&scout));
+        assert!(!next.units.contains_key(&cuts[0]));
+        assert_eq!(next.units_of(ME).count() + 1, state.units_of(ME).count());
     }
 
     #[test]
