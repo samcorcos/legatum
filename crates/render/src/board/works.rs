@@ -239,8 +239,8 @@ mod tests {
         let covers = feet.covers["mine"].clone();
         for model in ["tomb-1", "ruin"] {
             feet.covers.insert(model.into(), covers.clone());
-            assert!((0..40).all(|t| feet.turn(model, t, 0, |_| f32::MAX) == 0.));
-            assert_ne!(feet.turn(model, 0, 0b110000, |_| f32::MAX), 0.);
+            assert!((0..40).all(|t| feet.turn(model, t, NONE, |_| f32::MAX) == 0.));
+            assert_ne!(feet.turn(model, 0, (0b110000, [0.; 2]), |_| f32::MAX), 0.);
         }
     }
 
