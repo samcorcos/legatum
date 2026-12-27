@@ -509,6 +509,9 @@ pub fn resolve_turn(
             }
         }
     }
+    // Any city that entered the turn Pending and received no SetCityDisposition / Raze order
+    // defaults cleanly to Occupied before movement captures any new cities this turn.
+    crate::provinces::resolve_unanswered_pending(&mut s, &mut events);
     let standby = bought_standby(&s, first_bought_unit);
     for (p, os) in &orders {
         actions::apply_actions(&mut s, *p, os, &mut events);
@@ -532,7 +535,10 @@ pub fn resolve_turn(
             os.iter().any(|o| {
                 matches!(
                     o,
-                    Order::BuyTile { .. } | Order::Raze { .. } | Order::Action { .. }
+                    Order::BuyTile { .. }
+                        | Order::Raze { .. }
+                        | Order::SetCityDisposition { .. }
+                        | Order::Action { .. }
                 )
             })
         });
@@ -586,7 +592,8 @@ pub fn resolve_turn(
     // members or ended hostility against the target, so a finishing replacement never resurrects
     // a called-off or wiped-out campaign.
     crate::campaigns::cancel_empty_campaign_reinforcements(&mut s);
-    let production = cities::process_cities_recorded(&mut s, &mut events);
+    let production =
+        cities::process_cities_recorded_with_manual(&mut s, &manual_production, &mut events);
     cities::process_research(&mut s, &mut events);
     // Empires entering the same era this turn: the first is drawn, not the lowest id.
     crate::eras::draw_same_turn_firsts(&mut s, &mut events);
@@ -708,6 +715,7 @@ pub fn resolve_turn(
     units::wake_unhealable(&mut s, &mut events);
     occupation::clear_released(&mut s);
     occupation::hold_locked_units(&mut s);
+    crate::provinces::schedule_member_builds_except(&mut s, &manual_production);
     battle_record::record(&mut s, &events);
     remember_air_contacts(state, &mut s, &events);
     crate::history::record(state, &mut s, &events, &production);
@@ -998,6 +1006,11 @@ pub(crate) mod test_support {
             resistance: 0,
             razing: false,
             campaign_reinforcement: None,
+            province_seat: false,
+            province_programme: None,
+            province_pattern: Vec::new(),
+            province_manual_override: false,
+            disposition: crate::provinces::CityDisposition::Annexed,
         }
     }
 

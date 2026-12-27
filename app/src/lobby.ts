@@ -47,9 +47,13 @@ export interface Lobby {
   blitz?: boolean;
   /** What picking Blitz set (the map and the empire count), so picking Standard again undoes it only if the player has not changed them. */
   blitzApplied?: { mapSize: MapSizeId; empires: number };
+  /** Industry (Beta) (#3333): contested Coal/Oil fields, Steel & Machines supply, and road corridors. Standard games only. */
+  industry?: boolean;
 }
 
 export const MIN_SEATS = 2;
+/** Plain-language summary of the opt-in Industry (Beta) rule set, shared by desktop and phone lobbies. */
+export const INDUSTRY_DESCRIPTION = 'Coal and Oil sit in contested fields. Factories make Steel and Machines for tanks, aircraft and road-linked builds.';
 /**
  * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.
  */
@@ -247,7 +251,17 @@ export function setMapSize(l: Lobby, size: MapSizeId): Lobby {
 export function setBlitz(l: Lobby, on: boolean): Lobby {
   if (on === !!l.blitz) return l;
   const next = applyLobbyChange(l, { m: 'set_blitz', on });
-  return on ? next : { ...next, blitz: false };
+  return on ? { ...next, industry: false } : { ...next, blitz: false };
+}
+
+/**
+ * Toggle Industry (Beta) mode (`crates/client/src/lobby.rs::set_industry`). Standard games only.
+ */
+export function setIndustry(l: Lobby, on: boolean): Lobby {
+  const want = on && !l.blitz;
+  if (want === !!l.industry) return l;
+  const next = applyLobbyChange(l, { m: 'set_industry', on: want });
+  return want ? next : { ...next, industry: false };
 }
 
 function sizeFits(size: MapSizeId, players: number): boolean {

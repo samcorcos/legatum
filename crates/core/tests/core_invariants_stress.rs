@@ -87,6 +87,10 @@ fn order_tag(order: &Order) -> &'static str {
         },
         Order::GiveGold { .. } => "GiveGold",
         Order::BuyCity { .. } => "BuyCity",
+        Order::SetProvinceSeat { .. } => "SetProvinceSeat",
+        Order::SetProvinceProgramme { .. } => "SetProvinceProgramme",
+        Order::SetCityProvinceOverride { .. } => "SetCityProvinceOverride",
+        Order::SetCityDisposition { .. } => "SetCityDisposition",
     }
 }
 
@@ -138,6 +142,10 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "Action::ScorchedEarth",
     "GiveGold",
     "BuyCity",
+    "SetProvinceSeat",
+    "SetProvinceProgramme",
+    "SetCityProvinceOverride",
+    "SetCityDisposition",
 ];
 
 const ALL_PERKS: &[VeteranPerk] = &[
@@ -1313,6 +1321,36 @@ fn generate_exhaustive_fuzz_orders(
         list.push(Order::Raze {
             city: sample_city,
             razing: rng.chance(50),
+        });
+        list.push(Order::SetProvinceSeat {
+            city: sample_city,
+            active: rng.chance(50),
+        });
+        list.push(Order::SetProvinceProgramme {
+            seat: sample_city,
+            programme: pick(
+                &mut rng,
+                &[
+                    legatum_core::ProvinceProgramme::Develop,
+                    legatum_core::ProvinceProgramme::Industrialize,
+                    legatum_core::ProvinceProgramme::Fortify,
+                ],
+            ),
+        });
+        list.push(Order::SetCityProvinceOverride {
+            city: sample_city,
+            manual: rng.chance(50),
+        });
+        list.push(Order::SetCityDisposition {
+            city: sample_city,
+            disposition: pick(
+                &mut rng,
+                &[
+                    legatum_core::CityDispositionChoice::Annex,
+                    legatum_core::CityDispositionChoice::Occupy,
+                    legatum_core::CityDispositionChoice::Raze,
+                ],
+            ),
         });
         list.push(Order::SetProduction {
             city: sample_city,

@@ -271,6 +271,27 @@ pub enum Order {
     BuyCity {
         city: CityId,
     },
+    /// Provinces (#3333): designate or retire a city as a provincial Seat (requires `provinces`
+    /// experiment, `Feudalism`, and `Roadworks` / Inca `Tambos`).
+    SetProvinceSeat {
+        city: CityId,
+        active: bool,
+    },
+    /// Provinces (#3333): set the standing programme of an active provincial Seat.
+    SetProvinceProgramme {
+        seat: CityId,
+        programme: crate::provinces::ProvinceProgramme,
+    },
+    /// Provinces (#3333): toggle opt-in manual production override for a province member city.
+    SetCityProvinceOverride {
+        city: CityId,
+        manual: bool,
+    },
+    /// Provinces (#3333): choose conquest disposition (`Annex`, `Occupy`, or `Raze`) for a city.
+    SetCityDisposition {
+        city: CityId,
+        disposition: crate::provinces::CityDispositionChoice,
+    },
 }
 
 /// The one-time actions an empire can order (`Order::Action`). One order variant carries them

@@ -138,6 +138,10 @@ impl Tape {
                                     | "GiveGold"
                                     | "BuyCity"
                                     | "Coalition"
+                                    | "SetProvinceSeat"
+                                    | "SetProvinceProgramme"
+                                    | "SetCityProvinceOverride"
+                                    | "SetCityDisposition"
                             )
                         );
                         if !known {
@@ -616,10 +620,26 @@ mod tests {
                 against: TeamId(2),
                 join: true,
             },
+            Order::SetProvinceSeat {
+                city: CityId(34),
+                active: true,
+            },
+            Order::SetProvinceProgramme {
+                seat: CityId(34),
+                programme: legatum_core::ProvinceProgramme::Industrialize,
+            },
+            Order::SetCityProvinceOverride {
+                city: CityId(35),
+                manual: true,
+            },
+            Order::SetCityDisposition {
+                city: CityId(36),
+                disposition: legatum_core::CityDispositionChoice::Occupy,
+            },
         ]
     }
 
-    const ORDER_VARIANTS: usize = 40;
+    const ORDER_VARIANTS: usize = 44;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -652,7 +672,7 @@ mod tests {
             Order::UpgradeAircraft { .. } => 26,
             Order::Action { .. } => 27,
             Order::AirRecon { .. } => 28,
-            Order::AirHeal { .. } => 39,
+            Order::AirHeal { .. } => 43,
             Order::BuyTile { .. } => 29,
             Order::GiveGold { .. } => 30,
             Order::SetResearchGoal { .. } => 31,
@@ -663,6 +683,10 @@ mod tests {
             Order::RenameUnit { .. } => 36,
             Order::SetCampaign { .. } => 37,
             Order::SetCampaignMaintain { .. } => 38,
+            Order::SetProvinceSeat { .. } => 39,
+            Order::SetProvinceProgramme { .. } => 40,
+            Order::SetCityProvinceOverride { .. } => 41,
+            Order::SetCityDisposition { .. } => 42,
         }
     }
 

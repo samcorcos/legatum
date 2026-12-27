@@ -614,6 +614,31 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
         Order::Raze { city: c, razing } => {
             (city(c), if *razing { "raze" } else { "stop raze" }.into())
         }
+        Order::SetProvinceSeat { city: c, active } => (
+            city(c),
+            if *active {
+                "set provincial seat"
+            } else {
+                "retire provincial seat"
+            }
+            .into(),
+        ),
+        Order::SetProvinceProgramme { seat, programme } => {
+            (city(seat), format!("province programme {programme:?}"))
+        }
+        Order::SetCityProvinceOverride { city: c, manual } => (
+            city(c),
+            if *manual {
+                "manual province override"
+            } else {
+                "return to province"
+            }
+            .into(),
+        ),
+        Order::SetCityDisposition {
+            city: c,
+            disposition,
+        } => (city(c), format!("disposition {disposition:?}")),
         Order::SetProductionQueue { city: c, queue } => (
             city(c),
             format!(

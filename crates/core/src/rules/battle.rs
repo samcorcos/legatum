@@ -1636,6 +1636,16 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     c.owner = captor;
     c.razing = false;
     c.campaign_reinforcement = None;
+    c.province_seat = false;
+    c.province_programme = None;
+    c.province_pattern.clear();
+    c.province_manual_override = false;
+    c.disposition =
+        if state.setup.rule_experiments.provinces && c.founder != captor && !c.original_capital {
+            crate::provinces::CityDisposition::Pending
+        } else {
+            crate::provinces::CityDisposition::Annexed
+        };
     c.build_automation = None;
     c.last_auto_pick = None;
     c.auto_queued = None;

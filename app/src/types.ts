@@ -346,6 +346,7 @@ interface DepositView {
   mined: boolean;
   pillaged?: boolean;
   blocked?: boolean;
+  unguarded_outpost?: boolean;
   supply: number;
 }
 
@@ -521,6 +522,10 @@ export interface UnavailableOption {
   production_banked: number;
 }
 
+export type CityDisposition = 'Annexed' | 'Pending' | 'Occupied';
+export type CityDispositionChoice = 'Annex' | 'Occupy' | 'Raze';
+export type ProvinceProgramme = 'Develop' | 'Industrialize' | 'Fortify';
+
 export interface CityDetail {
   /** This city's founder differs from its current owner. */
   captured?: boolean;
@@ -590,6 +595,13 @@ export interface CityDetail {
   walls_repair_blocked?: boolean;
   /** Items this city makes only from a population (Settler at 2, upgrade buildings), reached or not. */
   population_unlocks?: PopulationUnlock[];
+  /** Conquest disposition under `rule_experiments.provinces` (omitted when Annexed / off). */
+  disposition?: CityDisposition;
+  province_seat?: boolean;
+  province_of?: CityId | null;
+  province_manual_override?: boolean;
+  annex_remaining_production?: number | null;
+  province_scheduled_programmes?: ProvinceProgramme[];
 }
 
 /** The tile a city's next growth claims, with what it adds. */
@@ -1252,6 +1264,26 @@ export interface CampaignView {
 }
 export type CampaignEnd = 'Taken' | 'Lost' | 'Peace' | 'Defeated' | 'CalledOff';
 
+/** One active or interdicted Factory-to-Factory road corridor (`core::industry::CorridorView`). */
+export interface CorridorView {
+  from: CityId;
+  to: CityId;
+  production: number;
+  path?: Hex[];
+  blocked_at?: Hex | null;
+}
+
+/** Viewer's own Industry (Beta) supply & corridor state (`core::industry::IndustryView`). */
+export interface IndustryView {
+  steel_supply: number;
+  steel_used: number;
+  machines_supply: number;
+  machines_used: number;
+  machines_reserved?: number;
+  factory_cities?: CityId[];
+  active_corridors?: CorridorView[];
+}
+
 export interface PlayerView {
   /** Only this player's open campaigns. */
   campaigns?: CampaignView[];
@@ -1281,6 +1313,8 @@ export interface PlayerView {
   economy: EconomyView;
   /** Strategic supply, one per strategic resource, revealed or not. */
   supply?: SupplyView[];
+  /** Industry (Beta) supply & road-corridor state (`core::industry::IndustryView`); omitted in standard games. */
+  industry?: IndustryView | null;
   research: ResearchView;
   /** Every era after the first, with its public objectives. */
   eras: EraView[];
@@ -1439,6 +1473,10 @@ export type Order =
   | { type: 'Raze'; city: CityId; razing?: boolean }
   | { type: 'SetProduction'; city: CityId; item: ProductionItem }
   | { type: 'SetCityAutomation'; city: CityId; focus: CityBuildFocus | null; picked?: ProductionItem | null }
+  | { type: 'SetProvinceSeat'; city: CityId; active: boolean }
+  | { type: 'SetProvinceProgramme'; seat: CityId; programme: ProvinceProgramme }
+  | { type: 'SetCityProvinceOverride'; city: CityId; manual: boolean }
+  | { type: 'SetCityDisposition'; city: CityId; disposition: CityDispositionChoice }
   | { type: 'SetProductionQueue'; city: CityId; queue: ProductionItem[] }
   | { type: 'BuyItem'; city: CityId; item: ProductionItem }
   | { type: 'SetResearch'; tech: TechId }
@@ -1817,6 +1855,8 @@ export interface GameSetup {
   deals?: boolean;
   /** Blitz (decision 2026-12/18): the engine sets the 40-turn limit and the Blitz rules itself. Omitted for a standard game. */
   blitz?: boolean;
+  /** Industry (Beta) (#3333): uneven Coal/Oil fields, Steel & Machines supply, and road corridors. Omitted when off. */
+  industry?: boolean;
   /** Core rule experiments (only the switches the app reads); omitted when all default. */
   rule_experiments?: RuleSwitches;
 }

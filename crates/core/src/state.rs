@@ -737,6 +737,24 @@ pub struct City {
     /// ownership transfer, or when the campaign ends. Omitted when `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub campaign_reinforcement: Option<CityId>,
+    /// Provinces (#3333): this city is a provincial Seat coordinating nearby Annexed cities.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub province_seat: bool,
+    /// Provinces (#3333): standing programme for this provincial Seat (None uses Develop).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub province_programme: Option<crate::provinces::ProvinceProgramme>,
+    /// Provinces (#3333): paid blueprint of ordinary buildings mirrored to member cities.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub province_pattern: Vec<BuildingKind>,
+    /// Provinces (#3333): opt-in manual production override for a province member city.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub province_manual_override: bool,
+    /// Provinces (#3333): conquest disposition (`Annexed`, `Pending`, `Occupied`).
+    #[serde(
+        default,
+        skip_serializing_if = "crate::provinces::CityDisposition::is_annexed"
+    )]
+    pub disposition: crate::provinces::CityDisposition,
 }
 
 impl City {
