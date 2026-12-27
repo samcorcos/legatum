@@ -108,15 +108,19 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
     assert_eq!(row["faction"], "Switzerland");
 
     // Declining it is queued and settles the decision; cancelling brings it back.
-    call(
+    let opened = call(
         &mut session,
         json!({ "m": "open_empire", "team": SWITZERLAND }),
     );
+    // Standalone presentation of an empire page with a waiting offer plays `sheet` once, not on redraw.
+    assert_eq!(opened["feel"], "sheet");
+    assert!(call(&mut session, json!({ "m": "snapshot" }))["feel"].is_null());
     let s = call(
         &mut session,
         json!({ "m": "answer", "proposal": OFFER, "accept": false }),
     );
     assert!(s["notice"].is_null(), "{}", s["notice"]);
+    assert_eq!(s["feel"], "commit");
     assert_eq!(orders_of(&s, "RespondToProposal").len(), 1);
     assert_eq!(s["empire"]["answers"][0]["answered"], false);
     assert_eq!(
@@ -139,8 +143,11 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
         &mut session,
         json!({ "m": "cancel_diplomacy", "team": SWITZERLAND }),
     );
+    // Cancelling the answer restores the waiting offer, but order feedback keeps priority (one cue per action).
+    assert_eq!(s["feel"], "commit");
     assert!(orders_of(&s, "RespondToProposal").is_empty());
     assert_eq!(s["decisions"][0]["kind"], "diplomacy");
+    assert!(call(&mut session, json!({ "m": "snapshot" }))["feel"].is_null());
 
     // Declaring War on them settles the offer too (playtest 8.9.2: the offer must not come back as a decision),
     // and a decline after it leaves the War in place.

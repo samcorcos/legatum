@@ -1364,7 +1364,7 @@ pub(crate) fn process_cities_recorded(
     crate::diplomacy::cancel_lapsed_gpt_deals(state);
     let wonders = economy::map_wonders(state);
     let mut denials_by_player: BTreeMap<PlayerId, Vec<Hex>> = BTreeMap::new();
-    let yields: BTreeMap<CityId, Yields> = state
+    let mut yields: BTreeMap<CityId, Yields> = state
         .cities
         .values()
         .map(|c| {
@@ -1377,6 +1377,28 @@ pub(crate) fn process_cities_recorded(
             )
         })
         .collect();
+    let (corridor_in, corridor_out) = crate::industry::corridor_transfers(state, &yields);
+    // Conserve project output: a donor city exporting Production along a road corridor converts
+    // only its retained (non-exported) Production into Gold/Science/Food project output.
+    for (&cid, &exported) in &corridor_out {
+        if exported > 0
+            && let Some(c) = state.cities.get(&cid)
+            && matches!(
+                c.producing,
+                Some(ProductionItem::Project { project }) if project != IndustryProject::Grow
+            )
+        {
+            let denials = denials_by_player
+                .entry(c.owner)
+                .or_insert_with(|| economy::denial_sources(state, c.owner));
+            yields.insert(
+                cid,
+                economy::city_totals_with_wonders_denials_and_export(
+                    state, c, &wonders, denials, exported,
+                ),
+            );
+        }
+    }
     let incomes: Vec<(PlayerId, PlayerIncome)> = state
         .players
         .iter()
@@ -1449,16 +1471,16 @@ pub(crate) fn process_cities_recorded(
         if super::occupation::city_freeze(state, &state.cities[id]).is_none()
             && (!egypt || (gate_open && surplus > 0))
         {
-            produce(
-                state,
-                *id,
-                if egypt {
-                    surplus.saturating_mul(2)
-                } else {
-                    y.production
-                },
-                events,
-            );
+            let base_prod = if egypt {
+                surplus.saturating_mul(2)
+            } else {
+                y.production
+            };
+            let net_prod = base_prod
+                .saturating_add(corridor_in.get(id).copied().unwrap_or(0))
+                .saturating_sub(corridor_out.get(id).copied().unwrap_or(0))
+                .max(0);
+            produce(state, *id, net_prod, events);
         }
         // Natural food-driven growth completes Egypt's Grow project when items wait behind it.
         // Running this after `produce` ensures the next item never uses the Grow turn's yield

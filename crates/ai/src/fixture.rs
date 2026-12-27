@@ -294,6 +294,7 @@ impl ViewBuilder {
                 }
                 .into(),
                 supply: Default::default(),
+                industry: None,
                 research: ResearchView {
                     science_conversion: Default::default(),
                     era: 0,
@@ -473,6 +474,7 @@ impl ViewBuilder {
             upgrade_cost: None,
             upgrade_options: Vec::new(),
             unsupplied: None,
+            unsupplied_steel: false,
             resting_heal: Default::default(),
         });
         self
@@ -490,6 +492,7 @@ impl ViewBuilder {
             upgrade_breakdown: None,
             upgrade_need: None,
             unsupplied: None,
+            unsupplied_steel: false,
             unsupplied_loss: None,
             upgrade_supply_blocker: None,
             upgrade_held_back: None,

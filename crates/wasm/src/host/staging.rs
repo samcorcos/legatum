@@ -619,6 +619,7 @@ impl Room {
             rule_experiments: legatum_core::experiments::RuleExperiments::default(),
             deals: self.config.deals,
             blitz: false,
+            industry: false,
         }
     }
 }

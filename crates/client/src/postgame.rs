@@ -1724,6 +1724,7 @@ mod tests {
             rule_experiments: Default::default(),
             deals: true,
             blitz: false,
+            industry: false,
         };
         let state = legatum_core::game::blank_game(&setup, Map::new(8, 6, Terrain::Grassland));
         let mut v = player_view(&state, PlayerId(0));

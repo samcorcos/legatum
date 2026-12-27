@@ -70,10 +70,17 @@ enum Feel {
         buzz(event)
     }
 
-    private static func buzz(_ event: String) {
+    private static func buzz(_ event: String, turnToken: UInt64? = nil, celebratesBeat: Bool = false) {
         for step in patterns[event] ?? [] {
             if step.at == 0 {
                 give(step.pulse)
+            } else if let token = turnToken {
+                let work = DispatchWorkItem {
+                    guard turnGeneration == token, (!celebratesBeat || celebrates) else { return }
+                    give(step.pulse)
+                }
+                turnPulses.append(work)
+                DispatchQueue.main.asyncAfter(deadline: .now() + step.at, execute: work)
             } else {
                 DispatchQueue.main.asyncAfter(deadline: .now() + step.at) { give(step.pulse) }
             }
@@ -90,38 +97,45 @@ enum Feel {
     // MARK: A resolved turn
 
     private static var turnBeat: DispatchWorkItem?
+    private static var turnPulses: [DispatchWorkItem] = []
+    private static var turnGeneration: UInt64 = 0
     private static var celebrates = true
 
     /// What the new turn brought (`turn_sounds` in crates/native/src/sound.rs), after End turn's own tap: a beat every
     /// 0.12 s, or once the one before has finished. A newer turn takes the place of what is left of the last.
     static func turn(_ beats: [TurnSound]) {
         stopTurn()
+        guard !beats.isEmpty else { return }
         celebrates = true
-        next(beats[...], after: 0.12)
+        next(beats[...], after: 0.12, token: turnGeneration)
     }
 
-    /// The game was left, or another opened.
+    /// The game was left, rewound, entered timelapse, or another opened: cancel pending beats and delayed pulses.
     static func stopTurn() {
+        turnGeneration &+= 1
         turnBeat?.cancel()
         turnBeat = nil
+        for pulse in turnPulses { pulse.cancel() }
+        turnPulses.removeAll()
     }
 
     /// The player moves the map: the turn's celebrations are skipped, never its losses.
     static func skipCelebrations() { celebrates = false }
 
-    private static func next(_ beats: ArraySlice<TurnSound>, after wait: TimeInterval) {
+    private static func next(_ beats: ArraySlice<TurnSound>, after wait: TimeInterval, token: UInt64) {
         guard let beat = beats.first else {
             turnBeat = nil
             return
         }
         let work = DispatchWorkItem {
+            guard turnGeneration == token else { return }
             guard celebrates || !beat.celebrates else {
-                next(beats.dropFirst(), after: 0)
+                next(beats.dropFirst(), after: 0, token: token)
                 return
             }
             NativeSound.shared.play(beat.sound)
-            if beat.buzz { buzz(beat.feel) }
-            next(beats.dropFirst(), after: max(0.12, patterns[beat.feel]?.last?.at ?? 0))
+            if beat.buzz { buzz(beat.feel, turnToken: token, celebratesBeat: beat.celebrates) }
+            next(beats.dropFirst(), after: max(0.12, patterns[beat.feel]?.last?.at ?? 0), token: token)
         }
         turnBeat = work
         DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
@@ -133,8 +147,37 @@ enum Feel {
         UIImpactFeedbackGenerator(style: style).impactOccurred()
     }
 
+    // MARK: PageFrame Back / Close
+
+    private static var inBackTap = false
+    private static var backTapClaimed = false
+
+    /// Run a page header's Back/Close action so only one path gives feedback: if the action sends a session request,
+    /// `NativeGame.post` claims the tap and `Feel.after` plays either the response's cue (e.g. `sheet`) or `select`;
+    /// otherwise (a pure-SwiftUI page or a no-op) `select` plays here.
+    static func backTap(_ action: () -> Void) {
+        let wasIn = inBackTap
+        let wasClaimed = backTapClaimed
+        inBackTap = true
+        backTapClaimed = false
+        action()
+        let claimed = backTapClaimed
+        inBackTap = wasIn
+        backTapClaimed = wasClaimed
+        if !claimed { select() }
+    }
+
+    /// Called by `NativeGame.post` when a session request is dispatched synchronously from a `PageFrame` back/close tap.
+    static func claimBackTap() -> Bool {
+        guard inBackTap, !backTapClaimed else { return false }
+        backTapClaimed = true
+        return true
+    }
+
     /// The one haptic for what a tap or button did, read from the snapshot before and after it.
-    static func after(_ before: Snapshot?, _ after: Snapshot) {
+    /// When `fallbackSelect` is true (a `PageFrame` header Back/Close tap that sent a session request), an ordinary
+    /// close with no other cue falls back to `select`, while a revealed sheet or other response cue plays only itself.
+    static func after(_ before: Snapshot?, _ after: Snapshot, fallbackSelect: Bool = false) {
         if after.notice != nil {
             invalid()
         } else if after.orders != before?.orders || (after.feel != nil && after.feel != "sheet") {
@@ -163,6 +206,8 @@ enum Feel {
         } else if let preview = after.preview, preview.to != before?.preview?.to {
             Feel.preview()
         } else if after.selected?.id != before?.selected?.id || after.selected?.kind != before?.selected?.kind {
+            select()
+        } else if fallbackSelect {
             select()
         }
     }

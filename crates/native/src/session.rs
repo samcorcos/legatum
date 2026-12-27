@@ -757,6 +757,17 @@ pub struct ClientSession {
     team: team::TeamUi,
     /// The open tile card, rival city or other player's unit (`look.rs`).
     look: look::LookUi,
+    /// The sheet last shown on screen (`sheet_of`), so opening a new sheet plays `sheet` once and never on redraws.
+    last_sheet: Option<OpenSheet>,
+}
+
+/// A sheet or decision plate whose presentation plays `sheet` when no order feedback owns the action.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OpenSheet {
+    Deal,
+    War(TeamId),
+    Waiting(TeamId, legatum_core::diplomacy::ProposalId),
+    Campaign(CityId, bool),
 }
 
 /// The envelope fields a save carries through the native screens untouched (TS `SaveFile`'s extras).
@@ -1093,6 +1104,7 @@ impl ClientSession {
             online: None,
             unit_orders: Default::default(),
             look: Default::default(),
+            last_sheet: None,
             economy: economy::Economy::default(),
             team: team::TeamUi::default(),
         };
@@ -1114,6 +1126,7 @@ impl ClientSession {
         session.start_planner()?;
         session.start_advice();
         session.publish_marks();
+        session.last_sheet = Self::sheet_of(&session.snapshot()?);
         Ok(session)
     }
 
@@ -1164,6 +1177,7 @@ impl ClientSession {
             air: air::AirUi::default(),
             unit_orders: Default::default(),
             look: Default::default(),
+            last_sheet: None,
             moments: std::collections::VecDeque::new(),
             films: std::collections::HashSet::new(),
             seen,
@@ -1195,6 +1209,7 @@ impl ClientSession {
             session.select(first.map(Selection::Unit));
         }
         session.publish_marks();
+        session.last_sheet = Self::sheet_of(&session.snapshot()?);
         Ok(session)
     }
 
@@ -1812,19 +1827,65 @@ impl ClientSession {
     /// Answer one request with the snapshot after it. A refused action is not an error: the snapshot's
     /// `notice` says why. Errors are for requests that make no sense (a closed game, bad JSON).
     pub fn call(&mut self, request: &str) -> Result<Snapshot, String> {
-        let (turn, orders, deal) = (self.view.turn, self.plan.orders.clone(), self.dealing());
+        let (turn, orders, sheet) = (self.view.turn, self.plan.orders.clone(), self.last_sheet);
         let mut answer = self.answer(request)?;
+        let after_sheet = Self::sheet_of(&answer);
+        self.last_sheet = after_sheet;
         // A new turn clears the plan: that is no order.
         if self.view.turn == turn {
             answer.feel = sound::order_feel(&orders, &self.plan.orders)
-                .or((!deal && self.dealing()).then_some("sheet"));
+                .or((after_sheet.is_some() && after_sheet != sheet).then_some("sheet"));
         }
         Ok(answer)
     }
 
-    /// Whether the deal table is open.
-    fn dealing(&self) -> bool {
-        self.deal.borrow().draft.is_some()
+    /// The decision sheet currently visible on screen, matching `GameView.swift` and `TurnFoot.swift`.
+    fn sheet_of(s: &Snapshot) -> Option<OpenSheet> {
+        if s.moment.is_some() {
+            return None;
+        }
+        if s.deal.is_some() {
+            return Some(OpenSheet::Deal);
+        }
+        if let Some(prompt) = &s.unit_orders.war_prompt {
+            return Some(OpenSheet::War(prompt.team));
+        }
+        if let Some(empire) = &s.empire
+            && let Some(id) = empire.waiting_id()
+        {
+            return Some(OpenSheet::Waiting(empire.team, id));
+        }
+        let page_open = s.city_page.is_some()
+            || s.research_page.is_some()
+            || s.production_page.is_some()
+            || s.unit_orders.unit_page.is_some()
+            || s.air_page.is_some()
+            || s.report.is_some()
+            || s.game_report.is_some()
+            || s.rivals.is_some()
+            || s.empire.is_some()
+            || s.ledger.is_some()
+            || s.cities_page.is_some()
+            || s.army_page.is_some()
+            || s.turn_list.page.is_some()
+            || s.supply.page.is_some()
+            || s.top.gold_page.is_some()
+            || s.economy.goal_plate.is_some()
+            || s.economy.free_techs.is_some()
+            || s.economy.goal_techs.is_some()
+            || s.economy.city_buy.is_some()
+            || s.team.teammate.is_some()
+            || s.team.age_pay.is_some();
+        let look_open = s.look.tile.is_some() || s.look.city.is_some() || s.look.unit.is_some();
+        if !page_open
+            && !look_open
+            && s.preview.is_none()
+            && s.air_aim.is_none()
+            && let Some(offer) = &s.campaign_offer
+        {
+            return Some(OpenSheet::Campaign(offer.city, offer.joining));
+        }
+        None
     }
 
     fn answer(&mut self, request: &str) -> Result<Snapshot, String> {

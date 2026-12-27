@@ -95,6 +95,24 @@ pub fn turn_sounds(
         .collect()
 }
 
+/// A turn watched in AI-vs-AI observer mode (`app/src/store.ts` `applyTurn` with `obs.active`): `events` are the
+/// chosen perspective's events (all of them for God view, or one empire's fog-filtered report), `before` and `after`
+/// its views. Observer mode shows no celebration moment cards, so each beat keeps its own sound and haptic.
+pub fn observer_turn(
+    events: &[Event],
+    before: Option<&PlayerView>,
+    after: &PlayerView,
+) -> Vec<TurnSound> {
+    beats(events, before, after)
+        .into_iter()
+        .map(|feel| TurnSound {
+            feel,
+            sound: feel,
+            buzz: true,
+        })
+        .collect()
+}
+
 /// A turn watched once the player's empire is out: the view may be any empire's, so only the new turn and the game's end
 /// (as `seat_view`, the view from the player's own seat, has it) are theirs.
 pub fn watched_turn(events: &[Event], seat_view: &PlayerView) -> Vec<TurnSound> {
@@ -128,7 +146,9 @@ fn told_by(feel: &str, m: &Moment) -> bool {
         "greatWork" => matches!(m.kind, "wonder" | "vp") || (m.kind == "hold" && m.tone == "good"),
         "cityLost" => m.kind == "city_lost",
         "vpLost" => m.kind == "wonder_lost",
-        "warDeclared" => m.kind == "war" || (m.kind == "hold" && m.tone != "good"),
+        "warDeclared" => {
+            matches!(m.kind, "war" | "ally_war") || (m.kind == "hold" && m.tone != "good")
+        }
         "eliminated" => m.kind == "fallen",
         "victory" | "defeat" => m.kind == feel,
         _ => false,
@@ -373,6 +393,18 @@ fn stings(
                 _ => None,
             },
             Event::EraObjectiveScored { player, .. } if *player == me => {
+                Some(("greatWork", Tier::Major))
+            }
+            // Your living unit or aircraft earning its name: the great-work lift, voiced by the major sting
+            // (`app/src/celebrate/naming.ts` and `app/src/celebrate/feedback.ts`).
+            Event::UnitNamed { unit, owner, .. }
+                if *owner == me
+                    && (after.units.iter().any(|u| u.id == *unit && u.owner == me)
+                        || after
+                            .aircraft
+                            .iter()
+                            .any(|a| a.id == *unit && a.owner == me)) =>
+            {
                 Some(("greatWork", Tier::Major))
             }
             Event::FactionGoalCompleted {

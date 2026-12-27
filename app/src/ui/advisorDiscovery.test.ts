@@ -210,6 +210,30 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
   });
 
+  it('does not teach upgrade when upgrade_supply_blocker blocks a same-resource Machines upgrade', async () => {
+    const { ctx, view, city, scout } = await fixture();
+    ctx.selection = { kind: 'unit', id: scout.id };
+    view.research.known.push('CompositeArmour');
+    view.economy.gold = 5000;
+    scout.kind = 'EarlyTank';
+    scout.pos = { ...city.pos };
+    scout.upgrade_to = 'MainBattleTank';
+    scout.upgrade_need = null;
+    scout.upgrade_cost = null;
+    scout.upgrade_breakdown = { total: 160, parts: [['Base upgrade Gold', 160]] };
+    scout.upgrade_supply_blocker = 'Needs 1 Machines: build a working Factory for Steel.';
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
+
+    // Once Coal/Steel returns, the advisor teaches the legal 160 Gold upgrade.
+    scout.upgrade_supply_blocker = null;
+    scout.upgrade_cost = 160;
+    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({
+      id: 'modernize',
+      why: expect.stringContaining('160 Gold'),
+      steps: [{ target: { name: 'upgrade' } }],
+    });
+  });
+
   it('teaches Heal on a damaged aircraft first, until it heals or takes an order', async () => {
     const { ctx, view, city } = await fixture();
     view.aircraft = [{ id: 500, owner: view.me, kind: 'Biplane', city: city.id, hp: 40, resting_heal: { total: 20, parts: [['Resting in its hangar', 20]] } }];
