@@ -29,7 +29,7 @@ import { FactionSheetView, MissionsSetup } from '../ui/FactionPicker';
 import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
-import { beforeMissions, cannotBegin, cityChoices, forMission, goalRuleIn, goalVpIn, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionWork, savingWarning, stateWords, treeOwners, wayFrom, winRule } from './model';
+import { beforeMissions, cannotBegin, cityChoices, forMission, goalRuleIn, goalVpIn, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionWork, savingWarning, stateWords, treeOwners, wayFrom, winRule, wonderToChoose } from './model';
 import { beginIn, withoutMission, withoutOrderAt } from './plan';
 import { MissionArt } from './parts';
 import { MissionsPage } from './MissionsPage';
@@ -134,7 +134,7 @@ describe('the model', () => {
   });
   it('warns that spending Gold sets a saving back, until it is reached', () => {
     const [f, m] = saver();
-    expect(savingWarning(saving(f, m, 90, 150))).toBe(`Spending Gold sets back ${m.name}: 90 of 150 saved.`);
+    expect(savingWarning(saving(f, m, 90, 150))).toBe(`Saving Gold for ${m.name}: 90 of 150. Spending slows it.`);
     expect(savingWarning(saving(f, m, 150, 150))).toBeNull();
     expect(savingWarning(view)).toBeNull();
   });
@@ -419,7 +419,10 @@ describe('the screens', () => {
     expect(host.querySelectorAll('.ms-node')).toHaveLength(16);
     expect([...host.querySelectorAll('.ms-age')].map((h) => h.firstChild!.textContent)).toEqual(missionTree('Russia')!.missions.filter((m) => m.route === 1).map((m) => ageName(m.age_name)));
     expect(host.querySelectorAll('.ms-links')).toHaveLength(7);
-    expect(by('mission-goal')).toBeTruthy();
+    // One mission is the finish, and its line and the one to its partner both start at the Age.
+    expect([...host.querySelectorAll('.ms-node.finish')].map((n) => n.getAttribute('data-testid'))).toEqual(['mission-8-2']);
+    expect(host.querySelectorAll('.ms-fork')).toHaveLength(2);
+    expect(by('mission-goal')!.textContent).toContain(text(8, 2).name);
     const met = { ...view, diplomacy: { ...view.diplomacy!, met: view.players.filter((p) => p.team !== view.team).map((p) => p.team) } };
     load(met);
     await act(async () => useMissionsUi.setState({ player: 1, slot: null }));
@@ -434,6 +437,25 @@ describe('the screens', () => {
     await show(<MissionsPage view={v} close={() => {}} closeRef={{ current: null }} ledger={null} />);
     if (isReadOnlyObserver(useGame.getState())) { expect(by('mission-choose')).toBeNull(); expect(by('mission-todo')).toBeNull(); }
     useGame.setState({ observing: false } as never);
+  });
+  it('a world wonder is yours to choose: the bar and the card say so until one is in the city’s queue', async () => {
+    const [f, m] = FACTIONS.flatMap((x) => missionTree(x)!.missions.filter((y) => y.wonder !== undefined).map((y) => [x, y] as const))[0]!;
+    const v = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }, { ...view, players: view.players.map((p) => (p.id === 0 ? { ...p, faction: f } : p)) });
+    load(v);
+    const node = missionNode(v, 0, m);
+    expect(wonderToChoose(v, node, [])).toBe('now');
+    await show(<MissionsPage view={v} close={() => {}} closeRef={{ current: null }} ledger={null} />);
+    expect(by('mission-todo')!.textContent).toContain(`Choose the wonder for ${m.name}`);
+    await show(<MissionActions view={v} node={node} orders={[]} onOpen={() => {}} />);
+    await act(async () => by('mission-wonder')!.click());
+    expect(useGame.getState().selection).toEqual({ kind: 'city', id: home });
+    const site = view.cities.find((c) => c.id === home)!.pos;
+    const chosen: Order[] = [{ type: 'SetProduction', city: home, item: { kind: 'Wonder', building: 'GreatLibrary', tile: site } }];
+    expect(wonderToChoose(v, node, chosen)).toBeNull();
+    // Begun this turn, its city lists no wonder until the next.
+    const begun = beginIn([], stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }] }, v), m, home);
+    const fresh = stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }] }, v);
+    expect(wonderToChoose(fresh, missionNode(fresh, 0, m, begun), begun)).toBe('soon');
   });
   it('a Treasury deed shows the Gold saved so far', async () => {
     const [f, m] = saver();

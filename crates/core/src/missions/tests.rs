@@ -1002,6 +1002,25 @@ fn hand_made(s: &GameState, city: CityId, deeds: &'static [Deed]) -> (MissionRec
     (fresh_record(s, P0, &s.cities[&city], &m), m)
 }
 
+/// The words of a tree say which deed is a saving of Gold, to warn before it is spent, and which
+/// is a world wonder, for the player to choose.
+#[test]
+fn the_text_names_the_treasury_and_wonder_deeds() {
+    for f in Faction::ALL {
+        let tree = text::tree(f);
+        for (m, (_, rule)) in tree.missions.iter().zip(deeds(f)) {
+            let at = |is: fn(&Deed) -> bool| rule.deeds.iter().position(is);
+            assert_eq!(
+                m.treasury,
+                at(|d| matches!(d, Deed::Treasury(_))),
+                "{}",
+                m.name
+            );
+            assert_eq!(m.wonder, at(|d| matches!(d, Deed::Wonder(_))), "{}", m.name);
+        }
+    }
+}
+
 #[test]
 fn a_city_works_out_what_its_mission_needs_next() {
     let (mut s, _, town) = game();

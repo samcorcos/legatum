@@ -33,8 +33,7 @@
 .ms-todo button b { font-weight: 700; }
 .ms-todo button small { font-size: 12px; color: var(--ink-2); }
 .ms-todo .ms-goal { margin-left: auto; padding: 2px 10px 2px 2px; border-color: var(--rule-2); background: none; }
-.ms-todo .ms-goal { max-width: 415px; }
-.ms-goal .ms-art { flex: none; width: 36px; height: 24px; border-radius: 2px; }
+.ms-goal .ms-art { flex: none; width: 48px; height: 32px; border-radius: 2px; }
 .ms-goal small, .ms-goal b { display: block; }
 
 /* The tree: whole paintings on a dark ground (--mt-*), the one dark screen of the Atlas. Two to an Age, under its name. */
@@ -68,18 +67,28 @@
 .ms-node:hover { transform: translateY(-2px); box-shadow: 0 0 20px 2px var(--mt-glow); }
 .ms-node.on { outline: 3px solid var(--mt-ink); outline-offset: 3px; }
 .ms-node:focus-visible { outline: 3px solid var(--mt-gold-hi); outline-offset: 3px; }
-/* The goal: the last pair, largest, and never fully grey. */
-.ms-row.last { max-width: 1000px; }
-.ms-row.last .ms-age { font-size: 32px; color: var(--mt-ink); }
-.ms-row.last .ms-node { width: calc(100% - 22px); max-width: 450px; }
-.ms-row.last .ms-node:not(.now, .scored) { --line: var(--mt-ink-2); color: var(--mt-ink); }
-.ms-row.last .ms-node:not(.now, .scored) .ms-art { filter: saturate(.55) brightness(.92); }
-.ms-row.last .ms-node-text { padding: 10px 16px 14px; }
-.ms-row.last .ms-node-text b { font-size: 26px; }
-.ms-row.last .ms-gives { font-size: 15px; }
+/* The goal: the very last mission, alone, centred and largest, and never fully grey. */
+.ms-row.last { row-gap: 0; }
+.ms-row.last .ms-age { font-size: 32px; margin-bottom: 8px; color: var(--mt-ink); }
+.ms-row.last .ms-node:not(.finish) { grid-area: 3 / 1; }
+.ms-node.finish { grid-area: 4 / 1 / auto / -1; width: calc(100% - 44px); max-width: 560px; }
+.ms-node.finish:not(.now, .scored) { --line: var(--mt-ink-2); color: var(--mt-ink); }
+.ms-node.finish:not(.now, .scored) .ms-art { filter: saturate(.55) brightness(.92); }
+.ms-node.finish .ms-node-text { padding: 10px 16px 14px; }
+.ms-node.finish .ms-node-text b { font-size: 28px; }
+.ms-node.finish .ms-gives { font-size: 16px; }
+/* The two ways into the Future Age leave its name together: one stops at the first mission, one goes past it to the last. */
+.ms-fork { --way: var(--mt-shut); position: relative; box-sizing: border-box; border: 0 solid var(--way); border-top-width: 2.5px; }
+.ms-fork.near { grid-area: 2 / 1; height: 44px; margin: 0 0 6px 50%; border-left-width: 2.5px; }
+.ms-fork.far { grid-area: 2 / 2 / 4 / 3; min-height: 44px; margin: 0 50% 0 0; padding-bottom: 46px; border-right-width: 2.5px; }
+.ms-fork::after { content: ''; position: absolute; bottom: -2px; border: 8px solid transparent; border-top: 10px solid var(--way); border-bottom: 0; }
+.ms-fork.near::after { left: -9.5px; }
+.ms-fork.far::after { right: -9.5px; bottom: 6px; }
+.ms-fork.open { --way: var(--mt-ink); }
+.ms-fork.won { --way: var(--mt-gold-hi); }
 /* The prize, always in full colour: what you are climbing for. */
 .ms-chip { position: absolute; top: -12px; left: -12px; display: grid; place-items: center; width: 52px; height: 52px; border: 2px solid var(--line); border-radius: 50%; background: var(--mt-chip); box-shadow: 0 2px 6px var(--mt-ground); }
-.ms-row.last .ms-chip { width: 70px; height: 70px; }
+.ms-node.finish .ms-chip { width: 70px; height: 70px; }
 .ms-prize-art { display: block; object-fit: contain; }
 /* The lines fill the gap over their row: two into one, down to the next Age's name. */
 .ms-links { position: absolute; left: 0; right: 0; top: calc(-1 * var(--gap)); height: var(--gap); pointer-events: none; }
@@ -99,7 +108,7 @@
 /* Before the first missions open: how to win. */
 .ms-later { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
 .ms-later h2 { margin: 0; font: 600 32px/1.05 var(--display); }
-.ms-later p { max-width: 30ch; margin: 0; font: 500 21px/1.35 var(--display); }
+.ms-later p { max-width: 36ch; text-wrap: balance; margin: 0; font: 500 21px/1.35 var(--display); }
 
 /* The card */
 .ms-card { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--ink); background: var(--tip-bg); }
@@ -135,7 +144,7 @@
 .ms-foot { flex: none; padding: 10px 18px 12px; border-top: 1px solid var(--ink); background: var(--panel); }
 .ms-foot > .btn { width: 100%; }
 .ms-acts { display: flex; flex-wrap: wrap; gap: 6px; }
-.ms-acts > .btn { padding-inline: 9px; }
+.ms-acts > .btn { padding-inline: 8px; letter-spacing: .03em; }
 .ms-acts > :last-child { flex: 1 1 auto; }
 .ms-why { margin: 0 0 6px; font: 500 14px/1.35 var(--sans); color: var(--ink-2); }
 .ms-locked .ms-why:last-child { margin: 0; }
@@ -192,14 +201,14 @@
 .ms-phone .ms-node :is(.ms-in, .ms-left) { display: none; }
 .ms-phone .ms-node.on { outline: 0; }
 .ms-phone .ms-row.last .ms-age { font-size: 25px; }
-.ms-phone .ms-row.last .ms-node { width: calc(100% - 6px); }
-.ms-phone .ms-row.last .ms-node-text { padding: 8px 10px 11px; }
-.ms-phone .ms-row.last .ms-node-text b { font-size: 19px; }
-.ms-phone .ms-row.last .ms-gives { font-size: 14px; }
+.ms-phone .ms-node.finish { width: calc(100% - 16px); height: auto; }
+.ms-phone .ms-node.finish .ms-node-text { padding: 8px 10px 11px; }
+.ms-phone .ms-node.finish .ms-node-text b { font-size: 19px; }
+.ms-phone .ms-node.finish .ms-gives { font-size: 14px; }
 .ms-phone .ms-chip { top: -9px; left: -7px; width: 40px; height: 40px; }
 .ms-phone .ms-chip .ms-prize-art { width: 32px; height: 32px; }
-.ms-phone .ms-row.last .ms-chip { width: 52px; height: 52px; }
-.ms-phone .ms-row.last .ms-chip .ms-prize-art { width: 42px; height: 42px; }
+.ms-phone .ms-node.finish .ms-chip { width: 52px; height: 52px; }
+.ms-phone .ms-node.finish .ms-chip .ms-prize-art { width: 42px; height: 42px; }
 .ms-phone .ms-stamp { top: 5px; right: 5px; width: 28px; height: 28px; }
 .ms-phone .ms-head { padding: 10px 0 0; flex-wrap: wrap; gap: 8px; }
 .ms-phone .ms-owners { flex: 0 1 auto; flex-wrap: wrap; }

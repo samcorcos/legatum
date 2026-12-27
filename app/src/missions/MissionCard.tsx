@@ -8,7 +8,7 @@ import { effectiveProduction } from '../orders';
 import { upperFirst } from '../plural';
 import { cancelMission, stopMission } from './actions';
 import type { MissionTreeText, PrizeText } from './catalog';
-import { cannotBegin, cityOf, stateWords, worldAge, type MissionNode, type Slot } from './model';
+import { cannotBegin, cityOf, stateWords, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
 import { Deeds, MissionArt, PrizeArt, StateMark } from './parts';
 import { pickCity } from './state';
 
@@ -22,6 +22,13 @@ export function showMissionCity(view: PlayerView, node: MissionNode): void {
   feel.select();
 }
 
+/** Open the mission's city at the world wonders it can build. */
+export function chooseWonder(view: PlayerView, node: MissionNode): void {
+  showMissionCity(view, node);
+  useGame.getState().select({ kind: 'city', id: node.view!.city! });
+  setTimeout(() => document.querySelector('.city-panel .wonder-site, [data-testid="build-cards"] [data-item^="w:"]')?.scrollIntoView({ block: 'center', inline: 'center' }), 60);
+}
+
 /** What it gives beside its VP, large, whether or not it is yours to win yet. */
 export function PrizeRow({ prize, faction, rule = true }: { prize: PrizeText; faction: Faction; rule?: boolean }) {
   return <div className="ms-prize" data-testid="mission-prize"><PrizeArt prize={prize} faction={faction} size={56} />
@@ -33,6 +40,8 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[]): string 
   const city = view.cities.find((c) => c.id === node.view?.city), next = node.view?.next;
   if (node.state !== 'active' || !city?.detail || city.owner !== view.me) return null;
   const faction = view.players.find((p) => p.id === view.me)?.faction, now = effectiveProduction(orders, city.id, city.detail.producing);
+  const wonder = wonderToChoose(view, node, orders);
+  if (wonder) return wonder === 'soon' ? `Choose its world wonder in ${city.name} from next turn.` : `${city.name} waits for you to choose its world wonder.`;
   if (!next) return `Nothing for ${city.name} to build yet: the rest is up to you.`;
   if (!now || sameItem(now, next)) return `${city.name} works on: ${itemName(next, faction)}.`;
   return `${city.name} finishes ${itemName(now, faction)} first, then ${itemName(next, faction)} for this mission.`;
@@ -74,7 +83,8 @@ export function MissionActions({ view, node, orders, onOpen, btn = 'btn', primar
     {node.order ? <button type="button" className={btn} onClick={() => cancelMission(node)} data-testid="mission-cancel">{node.was === 'active' ? 'Cancel move' : 'Cancel'}</button>
       : <button type="button" className={btn} onClick={() => stopMission(node)} data-testid="mission-stop">Stop mission</button>}
     <button type="button" className={btn} onClick={() => pickCity(slot)} data-testid="mission-move">Move</button>
-    <button type="button" className={primary} onClick={() => showMissionCity(view, node)} aria-label={`Show ${city ?? 'its city'} on the map`} data-testid="mission-show">Show city</button>
+    {wonderToChoose(view, node, orders) === 'now' ? <button type="button" className={primary} onClick={() => chooseWonder(view, node)} data-testid="mission-wonder">Choose the wonder</button>
+    : <button type="button" className={primary} onClick={() => showMissionCity(view, node)} aria-label={`Show ${city ?? 'its city'} on the map`} data-testid="mission-show">Show city</button>}
   </div>;
   if (node.state === 'scored') return <button type="button" className={btn} onClick={() => showMissionCity(view, node)}>Show {city ?? 'city'} on the map</button>;
   if (node.state === 'available' || node.state === 'lost') {

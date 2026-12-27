@@ -322,6 +322,9 @@ pub struct MissionText {
     /// Which of `deeds` is a saving of Gold, if one is: the screens warn where Gold is spent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub treasury: Option<usize>,
+    /// Which deed is the world wonder, which the player chooses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wonder: Option<usize>,
     pub vp: u32,
     /// The World Age (1-based) that opens it.
     pub age: u8,
@@ -363,6 +366,7 @@ pub fn tree(faction: Faction) -> TreeText {
                     rival_deeds: deeds(Whose::Theirs, m),
                     great_deed: m.deeds.iter().position(|d| *d == Deed::GreatDeed),
                     treasury: m.deeds.iter().position(|d| matches!(d, Deed::Treasury(_))),
+                    wonder: m.deeds.iter().position(|d| matches!(d, Deed::Wonder(_))),
                     vp: slot.vp(),
                     age: slot.age(),
                     age_name: age_name(slot.age()),
