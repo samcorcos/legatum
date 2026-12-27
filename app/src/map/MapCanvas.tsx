@@ -222,7 +222,17 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const dirty = useRef(true);
   const hoverDirty = useRef(false);
   const cameraDriverRef = useRef<CameraDriverController | null>(null);
-  const cameraDriver = cameraDriverRef.current ??= createCameraDriver();
+  /** The 3D table as the player sees it. Its camera is a step or more ahead while something moves the view. */
+  const toShown = () => {
+    const { x, y, zoom, table } = visibleCamera();
+    if (table && cam.current.table) Object.assign(cam.current, { x, y, zoom });
+  };
+  const cameraDriver = cameraDriverRef.current ??= createCameraDriver(toShown);
+  /** The camera as a new movement will find it, once it has stopped the one under way. */
+  const startCamera = (): Camera => {
+    const { x, y, zoom, table } = visibleCamera(), { kind } = cameraDriver.state;
+    return { ...cam.current, ...table && cam.current.table && (kind === 'glide' || kind === 'zoom' || kind === 'keyboard') && { x, y, zoom } };
+  };
   const pointerDriverToken = useRef(0);
   // Tracks an active mouse secondary press so a camera takeover suppresses its late contextmenu.
   const secondaryContextMenu = useRef<'idle' | 'pending' | 'suppressed'>('idle');
@@ -921,10 +931,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useEffect(() => {
     if (!focus || (cam.current.table && focused.current === focus)) return;
     focused.current = focus;
+    const start = startCamera();
     let p = hexToPixel(focus.hex, HEX_SIZE);
     const canvas = canvasRef.current, game = canvas?.closest('.game');
     if ((focus.clear || selection) && canvas && game) {
-      const r = canvas.getBoundingClientRect(), zoom = cam.current.zoom;
+      const r = canvas.getBoundingClientRect(), { zoom } = start;
       if (r.width && r.height) {
         const origin = { x: r.width / 2, y: r.height / 2 };
         const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles = hudObstacles(canvas, game);
@@ -934,10 +945,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         const visible = (withBanner && visibleTilePoint(origin, withBanner, bounds, obstacles))
           ?? visibleTilePoint(origin, roomy, bounds, obstacles)
           ?? visibleTilePoint(origin, HEX_SIZE * zoom + 8, bounds, obstacles);
-        if (visible) p = panned({ ...cam.current, ...p }, { w: r.width, h: r.height }, origin, visible);
+        if (visible) p = panned({ ...start, ...p }, { w: r.width, h: r.height }, origin, visible);
       }
     }
-    const start = { ...cam.current };
     const t0 = performance.now();
     // First focus of a game snaps instead of flying across the planet.
     if (still || focus.seq <= 1 || (start.x === 0 && start.y === 0)) {
@@ -1015,7 +1025,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const r = canvas.getBoundingClientRect(), camera = cam.current;
       if (!r.width || !r.height) return;
       const world = hexToPixel(at, HEX_SIZE);
-      const origin = worldToScreen(camera, r.width, r.height, world.x, world.y);
+      const origin = worldToScreen(startCamera(), r.width, r.height, world.x, world.y);
       const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 };
       // A unit already off screen is one the player panned or jumped away from: a panel opening is no reason to fly back.
       if (origin.x < 0 || origin.y < 0 || origin.x > r.width || origin.y > r.height) return;
@@ -1040,7 +1050,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (!visible) return;
       // An inspected town is framed anew on each look: less than half a pixel is no reason to move.
       if (inspecting && Math.abs(visible.x - origin.x) + Math.abs(visible.y - origin.y) < .5) return;
-      const to = panned(camera, { w: r.width, h: r.height }, origin, visible), dx = to.x - camera.x, dy = to.y - camera.y;
+      const from = startCamera(), to = panned(from, { w: r.width, h: r.height }, origin, visible), dx = to.x - from.x, dy = to.y - from.y;
       if (!dx && !dy) return;
       // Each frame adds its share of the way, so keys that pan the map meanwhile still count.
       const snap = motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled), t0 = performance.now();
@@ -1119,7 +1129,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (!canvas || !game) return;
       const r = canvas.getBoundingClientRect();
       if (!r.width || !r.height) return;
-      const start = { ...cam.current };
+      const start = startCamera();
       const origin = worldToScreen(start, r.width, r.height, world.x, world.y);
       const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles = hudObstacles(canvas, game);
       const roomy = Math.max(48, HEX_SIZE * start.zoom + 24), withBanner = bannerRoom(at, start.zoom, roomy);
@@ -1170,7 +1180,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (!canvas || !game) return;
       const r = canvas.getBoundingClientRect(), b = card?.getBoundingClientRect();
       if (!r.width || !r.height) return;
-      const start = { ...cam.current };
+      const start = startCamera();
       const origin = worldToScreen(start, r.width, r.height, world.x, world.y);
       const obstacles = [...hudObstacles(canvas, game), ...(b ? [{ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }] : [])];
       const visible = visibleTilePoint(origin, HEX_SIZE * start.zoom + 8, { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles);
@@ -1296,7 +1306,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           dirty.current = true;
           return;
         }
-        const from = { x: cam.current.x, y: cam.current.y };
+        const from = startCamera();
         if (Math.hypot(x - from.x, y - from.y) < 1) {
           cameraDriver.cancel();
           cam.current.x = x;
@@ -1948,7 +1958,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const grabTable = () => {
     const shown = visibleCamera();
     if (!shown.table) return;
-    Object.assign(cam.current, { x: shown.x, y: shown.y, zoom: shown.zoom });
+    toShown();
     turnTable.current?.stop(shown.table);
     dirty.current = true;
   };
@@ -1970,7 +1980,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     if (cam.current.table && !tableStill()) {
       const c = cam.current, shown = visibleCamera(), now = frameAt.current, on = zooming.current && cameraDriver.is(zooming.current.token) ? zooming.current.way : undefined;
       // It takes over from a glide or a held key where the player sees the view, and holds the ground they see under the pointer.
-      if (!on) Object.assign(c, { x: shown.x, y: shown.y, zoom: shown.zoom });
+      if (!on) toShown();
       const goal = Math.max(effectiveMinZoom(), Math.min(effectiveMaxZoom(), (on?.goal ?? c.zoom) * factor));
       const way = on && Math.hypot(on.at.x - sx, on.at.y - sy) < 1 ? on : new Zooming(c.zoom, groundUnder(shown.table ? shown : c, size.current, { x: sx, y: sy }), { x: sx, y: sy }, now, on);
       way.toward(goal, pinch);

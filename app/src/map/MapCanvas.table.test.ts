@@ -42,6 +42,8 @@ beforeEach(async () => {
   useCombatFx.setState({ enabled: true });
   vi.mocked(draw).mockReturnValue(drawn as never);
   frames = new Map(); now = performance.now();
+  // One clock for events and frames: on a busy machine the real one ran away from the frames, and a glide never set off.
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
   let id = 0;
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => { frames.set(++id, f); return id; });
   vi.stubGlobal('cancelAnimationFrame', (i: number) => frames.delete(i));
@@ -234,16 +236,21 @@ it.each(['a zoom', 'a jump to a unit'])('an Option drag takes over from %s at on
   if (what === 'a zoom') wheel({ x: 300, y: 300 }, -120);
   else act(() => useGame.setState({ focus: { hex: { q: 14, r: 12 }, seq: 2 } }));
   frame(); frame(); frame();
+  const land = hook().hexAt(600, 400), seen = hook().toScreen(land);
+  press('pointerdown', 600, 400, { altKey: true });
+  for (let i = 0; i < 3; i++) { frame(); expect(hook().toScreen(land)).toEqual(seen); }
   const { x, y, zoom } = hook().camera;
-  press('pointerdown', 600, 400, { altKey: true }); press('pointermove', 700, 400, { altKey: true });
+  press('pointermove', 700, 400, { altKey: true });
   rest();
   expect(hook().camera).toMatchObject({ x, y, zoom, table: { lean: NORMAL.lean, turn: -35 } });
   press('pointerup', 700, 400, { altKey: true });
 });
 
 it.each([[false, 0], [true, 0], [false, 4], [true, 4]])('a zoom (pinch: %s) that takes over from a jump holds the ground the player sees, %i frames behind', (pinch, late) => {
+  const before = hook().camera.x;
   act(() => useGame.setState({ focus: { hex: { q: 14, r: 12 }, seq: 2 } }));
   frame(); frame(); frame(); frame();
+  expect(hook().camera.x).toBeGreaterThan(before + 20);
   const draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
   for (let i = 0; i < late; i++) frame();
   const at = { x: 600, y: 400 }, land = hook().hexAt(at.x, at.y), a = hook().toScreen(land);
@@ -259,11 +266,39 @@ it('an Option drag stops the last few pixels a released key still ran', () => {
   key('keydown', 'd');
   for (let i = 0; i < 30; i++) frame();
   key('keyup', 'd');
+  const land = hook().hexAt(600, 400), seen = hook().toScreen(land);
+  press('pointerdown', 600, 400, { altKey: true });
+  for (let i = 0; i < 6; i++) { frame(); expect(hook().toScreen(land)).toEqual(seen); }
   const { x, y } = hook().camera;
-  press('pointerdown', 600, 400, { altKey: true }); press('pointermove', 700, 400, { altKey: true });
+  press('pointermove', 700, 400, { altKey: true });
   rest();
   expect(hook().camera).toMatchObject({ x, y });
   press('pointerup', 700, 400, { altKey: true });
+});
+
+it.each([['the other key', 0], ['the other key', 4], ['a press', 0], ['a press', 4], ['another jump', 0], ['another jump', 4]])('%s takes over from a jump where the player sees the view, %i frames behind', (what, late) => {
+  const { x, y } = hook().camera, land = hook().hexAt(600, 400);
+  act(() => centerOnWorld(x + 600, y, true));
+  frame(); frame(); frame();
+  const draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  for (let i = 0; i < late; i++) frame();
+  const seen = hook().toScreen(land).x;
+  expect(seen).toBeLessThan(580);
+  if (what === 'the other key') key('keydown', 'a');
+  else if (what === 'a press') press('pointerdown', 600, 400);
+  else act(() => centerOnWorld(x, y, true));
+  draws.mockReturnValue(true);
+  let last = seen;
+  for (let i = 0; i < 4; i++) {
+    frame();
+    // The land never slips on to the left, where the jump took it.
+    expect(hook().toScreen(land).x).toBeGreaterThanOrEqual(last - 0.01);
+    last = hook().toScreen(land).x;
+  }
+  if (what === 'a press') expect(last).toBeCloseTo(seen, 6);
+  else expect(last).toBeGreaterThan(seen + 5);
+  key('keyup', 'a');
+  press('pointerup', 600, 400);
 });
 
 it('a glide from the minimap ends in the first frame after animations go off', () => {
@@ -309,7 +344,8 @@ it('stops easing in the first frame after animations go off, wherever the view w
     expect(hook().hexAt(at.x, at.y)).toEqual(land);
     expect(hook().camera.zoom).toBeCloseTo(from * Math.exp(120 * 0.0018), 9);
   }
-  act(() => { useCombatFx.setState({ enabled: true }); setStance({ lean: 40, turn: 90 }); });
+  act(() => useCombatFx.setState({ enabled: true }));
+  act(() => setStance({ lean: 40, turn: 90 }));
   frame(); frame(); frame();
   expect(hook().camera.table!.turn).toBeLessThan(90);
   act(() => useCombatFx.setState({ enabled: false }));

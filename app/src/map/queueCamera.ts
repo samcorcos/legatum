@@ -98,9 +98,11 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
   const glideTo = (p: Pt) => {
     releaseGlide();
     host.clearHover();
-    const start = { x: cam.x, y: cam.y }, t0 = performance.now();
+    const t0 = performance.now();
     landed = t0 + GLIDE_MS;
     cancelGlide = host.glide((isActive, setRaf, done) => {
+      // Only now: whatever moved the view until here has been stopped.
+      const start = { x: cam.x, y: cam.y };
       const step = (now: number) => {
         if (!isActive()) return;
         if (taken) {

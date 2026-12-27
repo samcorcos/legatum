@@ -7,7 +7,9 @@
 - The camera can be ahead of the screen: it moves on while the renderer puts a frame off (`defer`). What takes over from a moving view must
   start from the frame last shown (`presented`), or the next frame jumps (`grabTable`).
 - The same holds without `defer`: a glide's own callback can run after the map's draw in one frame, so the camera is one step past the
-  screen. A pinch on a Mac arrives as a wheel event, not as pointers, so `zoomAt` needs the same start as a drag.
+  screen. So the camera driver goes back to the frame shown whenever anything ends a
+  movement (`createCameraDriver(toShown)`), and a new movement reads its start from there (`startCamera`). Fixing it at each gesture missed one
+  three times: a pinch on a Mac arrives as a wheel event, a key can take over from a jump, and so can another jump.
 - A driver can outlive the input that started it (a released key coasts), and reads the animations setting afresh in every step, not once.
 - A trackpad sends a wheel event each frame. An ease that restarts on every event never leaves its start (#1322). A spring that carries its
   speed over does not have that fault, and has no duration to restart (`tableMotion.ts::approach`).
