@@ -1,0 +1,37 @@
+{
+  "about": "Parts list for the 3D map's Tank, measured before modelling. Shares are of the round base's width (40 map units) in the painting.",
+  "reference": "app/src/assets/units/tank-panel.png (512 x 512), the Tank's own painting. Looked at and measured; no pixel of it is used.",
+  "camera": "The painting looks down about 11 degrees, with the vehicle's nose 33 degrees towards the viewer. Its base is 460 px wide.",
+  "axes": "x to the vehicle's left, y ahead, z up, in map units. z counts from the top of the stone.",
+  "unchanged": ["stone base, its picture and team rim", "scale on the stone", "two bones, their strike and fall clips", "pack format"],
+  "still": "The tracks and wheels do not turn. There is no march clip.",
+  "whole": {
+    "long": 35, "wide": 17.6, "high": 20.4,
+    "painting": {"length_share": 0.94, "width_share": 0.43, "height_share": 0.56},
+    "note": "The width and length are fitted from a perspective picture, so read them as within about 10%."
+  },
+  "parts": [
+    {"part": "cast hull", "count": 1, "at": [0, -1, 9], "size": [17.5, 32, 4.6], "colour": "olive", "attached_to": "lower hull"},
+    {"part": "rounded nose casting, bolted along its top", "count": 1, "at": [0, 12.3, 5.35], "size": [10.5, 7.9, 7.9], "colour": "olive, muddy below", "attached_to": "cast hull"},
+    {"part": "curved track guard", "count": 2, "at": [7, 13, 9], "size": [3.9, 10.6, 0.34], "colour": "olive", "attached_to": "cast hull"},
+    {"part": "turret, rounded and longer behind", "count": 1, "at": [0, -0.2, 13.35], "size": [12.6, 13.9, 5.7], "colour": "olive, paler on top", "attached_to": "cast hull"},
+    {"part": "rounded gun shield in a recess", "count": 1, "at": [0, 5.1, 15.95], "size": [6.4, 2.6, 4.1], "colour": "olive", "attached_to": "turret"},
+    {"part": "gun, from shield to muzzle", "count": 1, "at": [0, 7.15, 16], "size": [1.3, 12.5, 1.3], "colour": "olive, dark bore", "attached_to": "gun shield"},
+    {"part": "commander's cupola with eight vision blocks", "count": 1, "at": [-2.45, -2.2, 18.1], "size": [4.8, 4.8, 2], "colour": "olive, dark glass", "attached_to": "turret"},
+    {"part": "loader's hatch", "count": 1, "at": [2.6, -0.9, 18.8], "size": [2.9, 2.3, 0.4], "colour": "olive", "attached_to": "turret"},
+    {"part": "driver's hatches", "count": 2, "at": [3.1, 8.3, 12.6], "size": [2.9, 2.6, 0.9], "colour": "olive", "attached_to": "cast hull"},
+    {"part": "headlamps on brackets", "count": 2, "at": [5.5, 11.9, 10.9], "size": [2, 1.6, 2], "colour": "olive, pale glass", "attached_to": "cast hull"},
+    {"part": "lifting and towing eyes", "count": 11, "colour": "olive", "attached_to": "turret 4, hull 6, tail 1"},
+    {"part": "track, 56 shoes with guide horns", "count": 2, "at": [7, 0, 0], "size": [3.3, 35, 8.9], "colour": "brown steel", "attached_to": "wheels"},
+    {"part": "road wheels, in three pairs a side", "count": 12, "at": [8, "+-1.98, +-5.94, +-9.9", 2.71], "size": [2.2, 3.92, 3.92], "colour": "olive dish, dark tyre", "attached_to": "bogie arms"},
+    {"part": "bogie bracket with ribs, spring and two arms", "count": 6, "at": [6.75, "-7.92, 0, 7.92", 5.65], "size": [3, 3, 4.3], "colour": "olive, dark spring", "attached_to": "lower hull"},
+    {"part": "return roller", "count": 6, "at": [8.2, "-10.12, -2.2, 5.72", 7.1], "size": [2.4, 1.6, 1.6], "colour": "olive", "attached_to": "bogie bracket"},
+    {"part": "toothed drive wheel at the front, 13 teeth", "count": 2, "at": [8.44, 13.9, 5.15], "size": [0.9, 6.4, 6.4], "colour": "olive, worn teeth", "attached_to": "nose casting"},
+    {"part": "idler at the rear, eight holes", "count": 2, "at": [8.15, -13.9, 4.85], "size": [2.4, 5.5, 5.5], "colour": "olive", "attached_to": "lower hull"},
+    {"part": "chest with lid and two straps, right rear", "count": 1, "at": [-7.3, -10.6, 11.9], "size": [4.3, 7.5, 3.4], "colour": "olive, darker straps", "attached_to": "cast hull"},
+    {"part": "fuel cans", "count": 2, "at": [-2, "-13.6, -11.65", 14], "size": [1.15, 1.75, 2.7], "colour": "olive", "attached_to": "engine deck"},
+    {"part": "rolled sheet", "count": 1, "at": [2.7, -9, 13.85], "size": [7.2, 2.2, 2.2], "colour": "dark olive", "attached_to": "engine deck"},
+    {"part": "engine louvres, painted", "count": 2, "colour": "soot in olive frames", "attached_to": "engine deck"},
+    {"part": "silencers, not visible in the painting", "count": 2, "at": [2.6, -16.9, 7.6], "size": [3.2, 1.2, 1.2], "colour": "dark steel", "attached_to": "tail"}
+  ]
+}
