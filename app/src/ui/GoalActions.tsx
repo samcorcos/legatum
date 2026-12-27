@@ -5,7 +5,7 @@
 // ordered (and the map marks it), and the order stays pending, undoable, until the turn ends.
 // Rules live in the core (`rules::actions`); every number here comes from the view, and the
 // wording of the goal from `FACTION_GOAL`.
-import { FOR_MISSION, goalVpIn, missionsOn } from '../missions/model';
+import { forMission, goalVpIn, missionsOn } from '../missions/model';
 import { useEffect, useId, useRef } from 'react';
 import { FACTION_GOAL, FACTION_INFO, RULES, SWARM_GOAL, factionGoalRule, factionGoalTerms, itemName } from '../data';
 import { empireIfMet, empireOfPlayer, unmetPlayer } from '../empires';
@@ -56,7 +56,7 @@ export function GoalActionRow() {
   // Pausing the tomb or reopening the country scores nothing: those buttons carry no VP.
   const undoing = !row.scores;
   const rule = st.kind === 'Sakoku' ? `Close the country for ${sakoku?.target ?? 30} turn ends${goalVpIn(view, me.faction) ? ` to hold +${goalVpIn(view, me.faction)} VP` : ''}` : factionGoalRule(me.faction);
-  const terms = missionsOn(view) ? FOR_MISSION : st.kind === 'Sakoku' ? 'Reopening loses the held VP' : factionGoalTerms(me.faction);
+  const terms = missionsOn(view) ? forMission(view) : st.kind === 'Sakoku' ? 'Reopening loses the held VP' : factionGoalTerms(me.faction);
   // The button's hover carries everything the short window's one-line row leaves out: the rule, the reason it is blocked and the progress.
   const how = st.kind === 'Tomb' ? 'build or pause; you confirm first, and it happens when the turn ends' : 'one action; you confirm first, and it happens when the turn ends';
   const buttonTip = <><p>{rule}.</p>{whyText && <p>{whyText}</p>}{progress && <p>{progress}</p>}<p className="muted">{terms} · {how}.</p></>;
@@ -89,7 +89,7 @@ function TombStandingRow({ view, tomb }: { view: PlayerView; tomb: import('../ty
   const held = tomb.holder === view.me;
   const line = held ? `It stands in ${tomb.name}` : `${empireHolds([empireIfMet(view, tomb.holder)])} it in ${tomb.name}. Retake the city.`;
   return <section className={`goal-action${held ? ' ordered' : ''}`} aria-label={`${goal.name}: your faction goal`} data-goal-action="Tomb" data-tomb-state={held ? 'held' : 'lost'}>
-    <Tip as="div" className="goal-action-head" content={<><p>{factionGoalRule('Egypt')}.</p><p className="muted">{missionsOn(view) ? FOR_MISSION : factionGoalTerms('Egypt')}.</p></>}>
+    <Tip as="div" className="goal-action-head" content={<><p>{factionGoalRule('Egypt')}.</p><p className="muted">{missionsOn(view) ? forMission(view) : factionGoalTerms('Egypt')}.</p></>}>
       <RingMedallion icon={goal.icon} tone={held ? 'gilt' : 'hollow'} size={28} />
       <h3>{goal.name}</h3>
       {vp > 0 && <VpSeal vp={vp} />}
@@ -157,12 +157,12 @@ function RetireProgressRow({ view, orders }: { view: PlayerView; orders: readonl
   const progressText = `${retiredText} · ${statusText}`;
   const whyText = r.veterans.some((v) => !v.blocker) ? 'Every ready veteran is already retiring with honour this turn.' : r.veterans[0]?.blocker ?? (r.shrines.length ? `Promote a veteran to level ${r.level} and move it to an Agoge city.` : 'Build an Agoge and promote a veteran.');
   return <section className="goal-action" aria-label={`${goal.name}: your faction goal`} data-goal-action="Retire">
-    <Tip as="div" className="goal-action-head" content={<><p>{factionGoalRule(me.faction)}.</p><p className="muted">{missionsOn(view) ? FOR_MISSION : factionGoalTerms(me.faction)} · retire a veteran here or from its unit panel, in a city with an Agoge.</p></>}>
+    <Tip as="div" className="goal-action-head" content={<><p>{factionGoalRule(me.faction)}.</p><p className="muted">{missionsOn(view) ? forMission(view) : factionGoalTerms(me.faction)} · retire a veteran here or from its unit panel, in a city with an Agoge.</p></>}>
       <RingMedallion icon={goal.icon} tone={r.retired ? 'gilt' : 'hollow'} size={28} />
       <h3>{goal.name}</h3>
       {goalVpIn(view, me.faction) > 0 && <VpSeal vp={goalVpIn(view, me.faction)} />}
     </Tip>
-    <Tip as="div" className="goal-action-btn-wrap" content={<><p>{factionGoalRule(me.faction)}.</p>{!readyVeteran && <p>{whyText}</p>}<p>{progressText}</p><p className="muted">{missionsOn(view) ? FOR_MISSION : factionGoalTerms(me.faction)} · retire a veteran here or from its unit panel, in a city with an Agoge.</p></>}>
+    <Tip as="div" className="goal-action-btn-wrap" content={<><p>{factionGoalRule(me.faction)}.</p>{!readyVeteran && <p>{whyText}</p>}<p>{progressText}</p><p className="muted">{missionsOn(view) ? forMission(view) : factionGoalTerms(me.faction)} · retire a veteran here or from its unit panel, in a city with an Agoge.</p></>}>
       <button className="btn goal-action-btn" disabled={!readyVeteran} onClick={() => { if (readyVeteran) useGame.getState().set({ goalDecisionSeen: { ...useGame.getState().goalDecisionSeen, [view.me]: true }, goalDialog: 'RetireVeteran', goalDialogUnit: readyVeteran.unit }); }}>{ordered ? 'Retire another veteran' : 'Retire this veteran'} {!touch && <Kbd>G</Kbd>}</button>
     </Tip>
     {/* The retired count as a pip per veteran owed (the confirm draws the same track); the rest of the status below.
@@ -342,7 +342,7 @@ export function GoalActionDialog() {
         </ul>}
         <div className="war-prompt-for-you"><span className="war-prompt-label">For you</span><ul className="for-you-list">
           {vp === 0 && goalDialogScores(kind)
-            ? <ForYouLine tone="gain">{FOR_MISSION}.</ForYouLine>
+            ? <ForYouLine tone="gain">{forMission(view)}.</ForYouLine>
             : kind === 'Tomb'
             ? <ForYouLine tone="gain"><Amount sign="+" n={vp} unit="VP" /> while you hold its city, once the tomb stands: {tombLeft} more {tombLeft === 1 ? 'turn' : 'turns'} of work.</ForYouLine>
             : kind === 'TombPause'

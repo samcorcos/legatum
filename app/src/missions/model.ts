@@ -18,8 +18,13 @@ export const missionsOn = (view: Pick<PlayerView, 'rule_experiments'> | null | u
 
 /** What a people's great deed (its old faction goal) scores by itself: nothing in a missions game, where it is only a deed. */
 export const goalVpIn = (view: Pick<PlayerView, 'rule_experiments'> | null | undefined, faction: Faction): number => (missionsOn(view) ? 0 : factionGoalVp(faction));
-/** What it scores, or that it counts toward a mission: for the lines of its confirm. */
-export const FOR_MISSION = 'Counts toward your mission';
+/** What the great deed is for in a missions game: the mission under way that asks for it, by name. */
+export function forMission(view: Pick<PlayerView, 'missions' | 'me' | 'players'>): string {
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const name = view.missions?.filter((m) => m.player === view.me && m.status === 'active')
+    .map((m) => missionText(faction, m.chapter, m.route)).find((t) => t?.great_deed !== undefined)?.name;
+  return `Counts toward your mission${name ? `: ${name}` : ''}`;
+}
 
 /** The World Age now, 1-based: the newest one any empire has entered. */
 export const worldAge = (view: Pick<PlayerView, 'eras'>): number => Math.max(1, ...(view.eras ?? []).map((e) => e.era));
@@ -98,7 +103,7 @@ export function cityChoices(view: PlayerView, node: MissionNode, orders: readonl
     const city = view.cities.find((x) => x.id === c.city);
     if (!city) return [];
     const other = taken.get(c.city);
-    return [{ ...c, name: city.name, population: city.population, ...(other && !c.blocker ? { blocker: `Busy with ${other}`, deeds: undefined } : {}) }];
+    return [{ ...c, name: city.name, population: city.population, ...(other && !c.blocker ? { blocker: `Already has a mission: ${other}`, deeds: undefined } : {}) }];
   });
   return [...all.filter((c) => !c.blocker), ...all.filter((c) => c.blocker)];
 }
@@ -142,10 +147,13 @@ export function cityMissionLines(view: PlayerView, city: CityId, orders: readonl
   ];
 }
 
-/** What moving or stopping gives up: "2 of 3 deeds done". Null when nothing is done yet. */
+/** How a chapter's missions open, under them when an Age opens it. */
+export const chapterRule = (chapter: number): string => chapter === 1 ? 'Begin any of them, each in a different city.' : 'Finish the mission above one to open it.';
+
+/** What moving or stopping gives up: "the 2 deeds already done". Null when nothing is done yet. */
 export function lostProgress(node: MissionNode): string | null {
   const deeds = node.view?.deeds ?? [];
-  if (node.done) return `${node.done} of ${deeds.length} deeds done`;
+  if (node.done) return node.done === 1 ? 'the deed already done' : `the ${node.done} deeds already done`;
   const begun = deeds.some((d) => d.have > 0);
   return begun ? 'the progress on its deeds' : null;
 }

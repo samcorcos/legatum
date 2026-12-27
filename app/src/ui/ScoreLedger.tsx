@@ -331,7 +331,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
   const head = <header className="sl-head">
     <div>
       <span className="sl-kick"><Star size={8} /> Victory points · turn {turn}</span>
-      <h2 id="vh-sheet-title">{view && !model.missionsOn ? ledgerName(view) : 'Score ledger'}</h2>
+      <h2 id="vh-sheet-title">{view ? ledgerName(view) : 'Score ledger'}</h2>
     </div>
     {view && isScoreGame(view)
       ? <p className="sl-win">Each VP adds <b>{RULES.blitz.score.Vp}</b> to your score. {canLose}</p>

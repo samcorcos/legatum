@@ -82,11 +82,12 @@ function MissionGuide() {
   return <section data-testid="guide-missions">
     <h3>Missions</h3>
     <p>This game scores missions in place of Age cards and faction goals. Your people have a tree of 12: three branches, each four missions long. The whole tree is on the Missions page from turn 1.</p>
-    <p><b>Opening.</b> The first mission of each branch opens with the {ages[0]}. The later ones open with the {ages[1]}, the {ages[2]} and the {ages[3]}. Finish a mission to reach the next in its branch.</p>
+    <p><b>Opening.</b> Each row of the tree is a chapter. Chapter 1 opens with the {ages[0]}, and chapters 2, 3 and 4 with the {ages[1]}, the {ages[2]} and the {ages[3]}. Finish a mission to reach the next in its branch.</p>
     <p><b>Beginning.</b> Choose one of your cities that fits the mission. It is free and takes no unit or build. You can have one under way in each branch, and one in each city. A deed that counts something counts from the turn the mission begins.</p>
     <p><b>Moving.</b> You can move a mission to another city or stop it at any time. Its deeds start over.</p>
-    <p><b>Scoring.</b> A mission scores when all its deeds are done: 1 VP for the first and second in a branch, 2 for the third and 3 for the fourth. The first two are kept for good. The third and fourth score only while you hold the city.</p>
-    <p><b>Losing the city.</b> A mission under way ends. A held one stops scoring until you retake the city or do the mission in another.</p>
+    <p><b>Scoring.</b> A mission scores when all its deeds are done: 1 VP for the first and second in a branch, 2 for the third and 3 for the fourth. The first two are kept for good. The third and fourth score only while you hold the city. Units, roads, population and Gold must all be in place on the same turn.</p>
+    <p><b>Deeds.</b> Open Borders or an Alliance with 2 rival teams means all of them if fewer remain. An enemy counts as destroyed only if your own units or city fought it that turn.</p>
+    <p><b>Losing the city.</b> A mission under way ends. A finished mission from chapter 3 or 4 stops scoring until you retake the city or do the mission in another.</p>
     <p>Every empire sees which missions its rivals have begun and scored. Open a rival’s tree from its portrait on the Missions page.</p>
   </section>;
 }

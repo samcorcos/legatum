@@ -580,7 +580,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if (!own || !text) break;
         push(i, e.player, { tier: e.vp ? 'major' : 'notable', at: null, kicker: e.vp ? 'A mission is lost' : 'A mission has ended', title: text.name,
           effect: e.vp ? `−${e.vp} VP · ${e.name} is no longer yours` : `${e.name} is no longer yours`, lore: '',
-          details: [e.vp ? `Retake ${e.name} and the points return, or do the mission in another city.` : 'You can begin it again in another city.'],
+          details: [e.vp ? `Retake ${e.name} to get the VP back, or do the mission in another city.` : 'You can begin it again in another city.'],
           deltas: e.vp ? [{ counter: 'vp', amount: -e.vp }] : [], loss: true, emblem: 'milestone' });
         break;
       }

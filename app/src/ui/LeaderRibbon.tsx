@@ -231,7 +231,7 @@ export function LeaderRibbon({
             {incomingDiplomacy > 0 && <span className="lr-diplo-badge" aria-label={`${incomingDiplomacy} incoming offers`}>{incomingDiplomacy}</span>}
           </button>
         </Tip>
-        <Tip hoverOnly placement="bottom" content={`Open full ${ledgerName(view)}`}>
+        <Tip hoverOnly placement="bottom" content={missionsOn(view) ? 'Open the full score ledger' : `Open full ${ledgerName(view)}`}>
           <button
             type="button"
             className="lr-ctrl-btn lr-ledger"
@@ -240,7 +240,7 @@ export function LeaderRibbon({
             aria-label={ledgerName(view)}
             onClick={onOpenScoreLedger}
           >
-            {missionsOn(view) ? 'Missions' : 'Ledger'}
+            Ledger
           </button>
         </Tip>
       </div>

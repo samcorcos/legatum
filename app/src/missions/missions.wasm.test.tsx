@@ -11,7 +11,9 @@ import { FACTIONS } from '../data';
 import { contextFromViews, formatEvents } from '../format';
 import { describeOrder } from '../orders';
 import { pointsAvailable } from '../pointsAvailable';
+import { rivalPointNotices } from '../rivalNotices';
 import { useGame } from '../store';
+import { unmetTeam } from '../empires';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { DeedProgress, Event, MissionStatus, MissionView, Order, PlayerView } from '../types';
 import { strategyTip } from '../ui/advisorTips';
@@ -19,7 +21,7 @@ import { FactionSheetView, MissionsSetup } from '../ui/FactionPicker';
 import { CHAPTERS, missionText, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
-import { cityChoices, goalVpIn, lostProgress, missionNode, missionRows, missionSeal, missionSummary, stateWords, treeOwners, withMission, withoutMission } from './model';
+import { chapterRule, cityChoices, forMission, goalVpIn, lostProgress, missionNode, missionRows, missionSeal, missionSummary, stateWords, treeOwners, withMission, withoutMission } from './model';
 import { MissionArt } from './parts';
 import { SidebarMissions } from './SidebarMissions';
 import { useMissionsUi } from './state';
@@ -78,14 +80,15 @@ describe('the model', () => {
     expect(missionSummary(v).ready).toHaveLength(2);
     const orders = withMission([], { chapter: 1, route: 1 }, home);
     const node = missionNode(v, 0, text(1, 2), orders);
-    expect(cityChoices(v, node, orders)[0]!.blocker).toBe(`Busy with ${text(1, 1).name}`);
+    expect(cityChoices(v, node, orders)[0]!.blocker).toBe(`Already has a mission: ${text(1, 1).name}`);
     expect(missionSummary(v, orders)).toMatchObject({ ready: [], beginning: [{ chapter: 1, route: 1 }] });
   });
   it('says what moving or stopping loses', () => {
     const at = (deeds: DeedProgress[]) => lostProgress(missionNode(stand({ '1.1': ['active', { city: home, deeds }] }), 0, text(1, 1)));
     expect(at([deed(0, 2), deed(0, 1)])).toBeNull();
     expect(at([deed(1, 2), deed(0, 1)])).toBe('the progress on its deeds');
-    expect(at([deed(2, 2), deed(0, 1)])).toBe('1 of 2 deeds done');
+    expect(at([deed(2, 2), deed(0, 1)])).toBe('the deed already done');
+    expect(at([deed(2, 2), deed(1, 1)])).toBe('the 2 deeds already done');
   });
   it('a rival’s mission that is not begun says so, and only met empires’ trees open', () => {
     expect(stateWords(missionNode(view, 1, missionText('India', 1, 1)!), false)).toBe('Not begun');
@@ -97,6 +100,47 @@ describe('the model', () => {
     expect(seal(1, 'active')).toEqual({ of: 0, dashed: true });
     expect(seal(3, 'scored')).toEqual({ of: 0, dashed: false });
     expect(seal(1, 'scored')).toBeNull();
+  });
+});
+
+describe('an empire you have not met', () => {
+  const place = 'Novgorod', rival = () => view.players.find((p) => p.team !== view.team)!;
+  const events = (chapter: number) => [
+    { type: 'MissionBegun', player: rival().id, chapter, route: 1, city: home, name: place },
+    { type: 'MissionCompleted', player: rival().id, chapter, route: 1, city: home, name: place, vp: 2 },
+    { type: 'MissionCompleted', player: rival().id, chapter, route: 1, city: home, name: place, vp: 2, again: true },
+    { type: 'MissionLost', player: rival().id, chapter, route: 1, name: place, vp: 2 },
+    { type: 'MissionLost', player: rival().id, chapter, route: 1, name: place, vp: 0 }] as Event[];
+  /** The same view with the rival's team met. */
+  const met = () => ({ ...view, diplomacy: { ...view.diplomacy!, met: [rival().team] } });
+  it('its report lines and notices name neither its city nor its mission, and point nowhere', () => {
+    expect(unmetTeam(view, rival().team)).toBe(true);
+    for (const l of formatEvents(events(3), contextFromViews(view, view))) {
+      expect(l.text).not.toContain(place);
+      expect(l.text).not.toContain(missionText(rival().faction, 3, 1)!.name);
+      expect(l.at ?? null).toBeNull();
+    }
+    const notices = rivalPointNotices(events(3), view);
+    expect(notices).toHaveLength(2);
+    for (const n of notices) expect(n.text).toBe('It completed a mission. Take the city and they lose these VP.');
+  });
+  it('once met, both name them', () => {
+    const lines = formatEvents(events(1), contextFromViews(met(), met()));
+    expect(lines).toHaveLength(5);
+    for (const l of lines) { expect(l.text).toContain(place); expect(l.text).toContain(missionText(rival().faction, 1, 1)!.name); }
+    expect(rivalPointNotices(events(1), met())[0]!.text).toContain(place);
+  });
+  it('it has no moment', () => {
+    for (const e of events(3)) expect(momentsForTurn([e], 0, null, view)).toEqual([]);
+  });
+});
+
+describe('the great deed', () => {
+  it('names the mission under way that asks for it, and no other', () => {
+    const all = missionTrees()!.get('India')!.branches.flatMap((b) => b.missions), asks = all.find((m) => m.great_deed !== undefined)!;
+    const india = { ...stand({ [`${asks.chapter}.${asks.route}`]: ['active', { city: home }] }), players: view.players.map((p) => (p.id === 0 ? { ...p, faction: 'India' as const } : p)) };
+    expect(forMission(india)).toBe(`Counts toward your mission: ${asks.name}`);
+    expect(forMission(view)).toBe('Counts toward your mission');
   });
 });
 
@@ -138,6 +182,8 @@ describe('moments', () => {
     const began = (era: number) => momentsForTurn([{ type: 'AgeBegan', era, first: 1 } as Event], 0, null, view);
     expect(began(text(2, 1).age)[0]!.chapter!.missions.map((m) => [m.chapter, m.route])).toEqual([[2, 1], [2, 2], [2, 3]]);
     expect(began(3)).toEqual([]);
+    expect(chapterRule(1)).toMatch(/any/);
+    expect(chapterRule(2)).toMatch(/above/);
   });
 });
 
@@ -168,7 +214,7 @@ describe('the screens', () => {
     load(v);
     await show(<MissionActions view={v} node={missionNode(v, 0, text(1, 1))} onOpen={() => {}} />);
     await act(async () => by('mission-stop')!.click());
-    expect(host.textContent).toContain('You lose 1 of 2 deeds done');
+    expect(host.textContent).toContain('You lose the deed already done');
     expect(host.querySelector('.btn.primary')!.textContent).toBe('Keep going');
     expect(useGame.getState().orders[0]).toEqual([]);
   });

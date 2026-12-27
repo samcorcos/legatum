@@ -14,6 +14,8 @@ export interface MissionText {
   site: string[];
   /** Each deed as a full instruction, in the order of `MissionView.deeds`. */
   deeds: string[];
+  /** Which of `deeds` is the people's great deed (its old faction goal); absent when none is. */
+  great_deed?: number;
   vp: number;
   /** The World Age (1-based) that opens it. */
   age: number;

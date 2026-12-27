@@ -31,9 +31,9 @@ export function MissionCardBody({ view, node, faction, mine, heading = true }: {
       {heading && <h3>{text.name}</h3>}
       <p className="ms-line"><b className="ms-gilt">{text.vp} VP</b><span className={`ms-state ${node.state}`}><StateMark state={node.state} />{words}</span>{city && <span>{node.state === 'lost' ? 'Last in' : ''} {city}</span>}</p>
       <p className="ms-history">{text.history}</p>
-      <h4>Where</h4>
+      <h4>Where to begin</h4>
       <ul className="ms-site">{(text.site.length ? text.site : ['any city of yours']).map((s) => <li key={s}>{upperFirst(s)}</li>)}</ul>
-      <h4>Do this there</h4>
+      <h4>What to do</h4>
       <Deeds text={text} deeds={node.view?.deeds} scored={node.state === 'scored'} />
       <p className="ms-keep">{text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} the city.` : 'Kept for good once scored.'}</p>
     </div>
@@ -69,7 +69,7 @@ export function MissionActions({ view, node, onOpen, btn = 'btn', primary = 'btn
   if (node.state === 'available' || node.state === 'lost') return <button type="button" className={primary} onClick={() => { feel.select(); pickCity(slot, null); }} data-testid="mission-choose">Choose a city</button>;
   const before = node.chapter > 1 && worldAge(view) >= node.text.age;
   return <div className="ms-locked">
-    <p className="ms-why">{node.view?.blocker ?? `Opens in the ${ageName(node.text.age_name)}`}</p>
+    <p className="ms-why">{node.view?.blocker ?? `Opens when the ${ageName(node.text.age_name)} begins`}</p>
     {before && <button type="button" className={btn} onClick={() => onOpen({ chapter: node.chapter - 1, route: node.route })}>See the mission before it</button>}
   </div>;
 }

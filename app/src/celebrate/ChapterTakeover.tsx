@@ -2,6 +2,7 @@
 // button opens the first of them; Continue is the quiet one.
 import { useEffect, useRef } from 'react';
 import { feel } from '../feel';
+import { chapterRule } from '../missions/model';
 import { MissionArt } from '../missions/parts';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { eraArt } from './eraArt';
@@ -24,7 +25,7 @@ export function ChapterTakeover({ moment, dismiss }: { moment: Moment; dismiss()
         <MissionArt faction={card.faction} text={m} eager seal={64} />
         <b>{m.name}</b><span>{m.vp} VP{m.held ? ' while held' : ''}</span>
       </li>)}</ul>
-      <p className="ch-rule">Each opens after the one before it.</p>
+      <p className="ch-rule">{chapterRule(card.chapter)}</p>
       <footer>
         <button type="button" className="btn" onClick={() => { feel.select(); dismiss(); }}>Continue <span className="kbd">Esc</span></button>
         <button ref={primary} type="button" className="btn primary" data-primary-action onClick={see}>See your missions <span className="kbd">Return</span></button>

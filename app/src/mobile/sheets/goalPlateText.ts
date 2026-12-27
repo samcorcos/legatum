@@ -1,7 +1,7 @@
 // The words on the faction goal's plate (mobile/sheets/GoalPlate.tsx), as plain data so they are tested without a
 // browser: what the action gains, what it costs, and a row per city it touches. Board-game style: each line is the
 // short rule with its number; the Guide carries the nuance. The numbers are the desktop confirm's (ui/GoalActions.tsx).
-import { FOR_MISSION, goalVpIn } from '../../missions/model';
+import { forMission, goalVpIn } from '../../missions/model';
 import { FACTION_GOAL, RULES, itemName } from '../../data';
 import { empireOfPlayer, unmetPlayer } from '../../empires';
 import { retireEntry, retireProgress, sakokuDiffusion, swarmRows, wildRows } from '../../goalActions';
@@ -26,7 +26,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function goalPlateText(view: PlayerView, dialog: GoalDialog, unit: UnitId | null, orders: readonly Order[]): GoalPlateText {
   const me = view.players.find((p) => p.id === view.me);
   const vp = me ? goalVpIn(view, me.faction) : 0;
-  const gain = (words: string) => (vp ? words : FOR_MISSION);
+  const gain = (words: string) => (vp ? words : forMission(view));
   const a = view.actions;
   const when = dialog === 'RetireVeteran' ? 'It happens when the turn ends. Until then, cancel it on the unit.' : 'It happens when the turn ends. Until then, cancel it in This turn.';
   const kept = gain(`+${vp} VP, kept for good`);
