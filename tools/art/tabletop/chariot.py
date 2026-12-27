@@ -51,6 +51,8 @@ FEET_AT, WATCHES, SHOOTS = 50, (100, -20), (0, 38)
 # The game sends the arrow off 0.35 of the way through a shot (CONTACT in app/src/map/unitPoses.ts): a whole row of the clip.
 # He starts to turn back at the last row, when the bow has risen clear of the wheel.
 ROWS, LOOSES, BACK = 61, 21, 46
+# The pose of the Archer's own shot in which the next arrow is on the string.
+NOCKED = 56
 HORSES = {"left": (-4.9, 6.2), "right": (4.9, 6.2)}
 FLOOR = 8.2
 RADIUS = 4.9
@@ -89,8 +91,14 @@ class Source:
             (a, n), (i, k) = level["corners"], level["indices"]
             self.levels.append((corners[a:a + n], holds[a:a + n], index[i:i + k].reshape(-1, 3).astype(int)))
         c, h, t = self.levels[0]
-        spots, weld = np.unique(np.round(c["p"], 3), axis=0, return_inverse=True)
+        spots, one, weld = np.unique(np.round(c["p"], 3), axis=0, return_index=True, return_inverse=True)
         weld = weld.ravel()
+        # Two things that only touch stay apart: the arrow's nock sits on the string, and leaves it.
+        other = h["bones"][:, 0] != h["bones"][one[weld], 0]
+        if other.any():
+            touching, own = np.unique(np.c_[weld[other], h["bones"][other, 0]], axis=0, return_inverse=True)
+            weld[other] = len(spots) + own.ravel()
+            spots = np.concatenate([spots, spots[touching[:, 0]]])
         tris = weld[t]
         piece = np.arange(len(spots))
         while True:
@@ -620,7 +628,8 @@ BODY, FEET, BREAST, BRIDLE = [347], [304, 451, 2081, 2095], [415], [1167]
 REINS = {"in": 948, "out": 1610}
 HEAD, VEST, SHIRT, KILT = [1021], [167, 367, 538], [662], [96]
 ARMS, BRACERS, LEGS = [151, 1116, 362, 727], [1036, 1833, 220], [121, 127, 1067, 1199]
-QUIVER, BOW, STRINGS, ARROW = [2987], [796], [869], [780, 1241]
+# The arrow's shaft, and then its feathers and head.
+QUIVER, BOW, STRINGS, SHAFT, ARROW = [2987], [796], [869], [992], [780, 1241]
 
 
 def turned(p, angle, middle=(0, 0)):
@@ -863,7 +872,7 @@ def archer_place(stride=True):
 
 def long_bow(archer):
     """Stretches space along the bow and turns it about the arrow, from the arrow's place on the string: a 3x4 matrix in the
-    Archer's measures. Also that place, and the arrow's way."""
+    Archer's measures. Also that place, the arrow's way, and the string's ends, the top one first."""
     p, tips = archer.take(STRINGS).p, archer.take(BOW).p
     ends = np.linalg.eigh(np.cov((tips - tips.mean(0)).T))[1][:, 2]
     along = p @ ends
@@ -876,7 +885,7 @@ def long_bow(archer):
     way = np.linalg.eigh(np.cov((shaft - shaft.mean(0)).T))[1][:, 2]
     way = way * np.sign(way[1])
     stretch = about(way, math.radians(SHOOTS[1]), (0, 0, 0))[:, :3] @ stretch
-    return np.c_[stretch, middle - stretch @ middle], middle, way
+    return np.c_[stretch, middle - stretch @ middle], middle, way, sorted((a, b), key=lambda q: -q[2])
 
 
 def thicker(part, by):
@@ -1139,7 +1148,8 @@ def paint_sheet(horseman, archer, elephant):
             ("face", archer, HEAD, face, 0.70), ("vest", archer, VEST, scales, 0.50), ("shirt", archer, SHIRT, linen, 0.45),
             ("kilt", archer, KILT, linen, 0.50), ("arms", archer, ARMS, skin, 0.50), ("bracers", archer, BRACERS, skin, 0.45),
             ("legs", archer, LEGS, skin, 0.35), ("quiver", archer, QUIVER, tack, 0.45), ("bow", archer, BOW, dark_bow, 0.50),
-            ("strings", archer, STRINGS, dark_string, 0.35), ("arrow", archer, ARROW, None, 0.45)):
+            ("strings", archer, STRINGS, dark_string, 0.35),
+            ("shaft", archer, SHAFT, dark_string, 0.35), ("arrow", archer, ARROW, None, 0.45)):
         parts[name] = source.take(pieces, colour)
         sheet.part(name, parts[name], density)
     sheet.pack()
@@ -1186,13 +1196,13 @@ def build(level, sheet, parts, horseman, archer, elephant):
 
     ratios = {"face": (0.45, 0.24, 0.12), "vest": (0.16, 0.08, 0.035), "shirt": (0.42, 0.16, 0.10), "kilt": (0.24, 0.15, 0.08),
               "arms": (0.32, 0.18, 0.18), "bracers": (0.24, 0.13, 0.10), "legs": (0.07, 0.035, 0.01), "quiver": (0.28, 0.14, 0.08),
-              "bow": (0.75, 0.45, 0.3), "strings": (1, 1, 0.6), "arrow": (1, 0.7, 0.6)}
+              "bow": (0.75, 0.45, 0.3), "strings": (1, 1, 0.6), "shaft": (1, 1, 0.6), "arrow": (1, 0.7, 0.6)}
     welds = {"vest": (0.24, 0.42, 0.62), "face": (0, 0.16, 0.36)}
     place, drawn = archer_place(), long_bow(archer)[0]
     for name, ratio in ratios.items():
-        if name in ("bow", "strings"):
+        if name in ("bow", "strings", "shaft"):
             p = thicker(parts[name], THICKER[level] if name == "bow" else THICKER[level] * 0.45)
-            p = archer_place(stride=False)(p @ drawn[:, :3].T + drawn[:, 3])
+            p = archer_place(stride=False)(p if name == "shaft" else p @ drawn[:, :3].T + drawn[:, 3])
         else:
             p = place(parts[name].p)
         add_part(model, parts[name], p, spread(parts[name], ARCHER), ratio[level], 65, weld=welds.get(name, (0, 0, 0))[level])
@@ -1243,7 +1253,8 @@ def movements(archer, elephant, points, holds):
     # The longer bow bends and turns in the hand as the Archer's does, so its pull is taken relative to the hand.
     space = lambda m: np.r_[m, [[0, 0, 0, 1.0]]]
     put = space(np.c_[np.eye(3) * CREW, shift])
-    drawn, nock, way = long_bow(archer)
+    drawn, nock, way, ends = long_bow(archer)
+    ends = [(q @ drawn[:, :3].T + drawn[:, 3]) * CREW + shift for q in ends]
     drawn, nock = put @ space(drawn) @ np.linalg.inv(put), nock * CREW + shift
     built = np.linalg.inv(space(outward_turn(FEET_AT)))
 
@@ -1257,6 +1268,12 @@ def movements(archer, elephant, points, holds):
         leans = space(about(way, math.radians((WATCHES[1] - SHOOTS[1]) * share), nock))
         for name in ("bow", "bow_top", "bow_foot", "string_top", "string_foot"):
             m[B[name]] = (hand @ leans @ drawn @ np.linalg.inv(hand) @ space(m[B[name]]) @ np.linalg.inv(drawn))[:3]
+        if own >= NOCKED:
+            # The longer bow carries its string a little past the next arrow. Each half is slid along itself back onto the nock.
+            held = m[B["arrow"]] @ (*nock, 1)
+            for name, end in zip(("string_top", "string_foot"), ends):
+                k, off = (nock - end) / ((nock - end) @ (nock - end)), held - m[B[name]] @ (*nock, 1)
+                m[B[name]] = m[B[name]] + np.outer(off, (*k, -k @ end))
         turn = space(outward_turn(SHOOTS[0] + (WATCHES[0] - SHOOTS[0]) * share))
         for name in source:
             m[B[name]] = (turn @ space(m[B[name]]) @ built)[:3]
@@ -1306,6 +1323,15 @@ def movements(archer, elephant, points, holds):
     return np.array(rows), clips
 
 
+def whole_arrow(holds, order, levels):
+    """Nothing else may be joined to the arrow: it is shot away, and would draw the rest out after it."""
+    for level in levels:
+        (a, n), (i, k) = level["corners"], level["indices"]
+        h = holds[a:a + n][order[i:i + k].reshape(-1, 3)]
+        share = (h["shares"] * (h["bones"] == B["arrow"])).sum(2)
+        assert share.any() and not ((share > 0).any(1) & (share < 255).any(1)).any(), "a triangle is held by the arrow and by something else"
+
+
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     out = Path(args[0]) if args else PACKS / "unit-chariot"
@@ -1336,6 +1362,7 @@ def main():
     turns = poses[:, 1:, :, :3] @ middle
     poses[:, 1:, :, 3] = middle - turns + BIGGER * (turns + poses[:, 1:, :, 3] - middle)
     stands = posed(p, rows["h"], poses[0])
+    whole_arrow(rows["h"], order, levels)
     out.mkdir(parents=True, exist_ok=True)
     (out / "mesh.v").write_bytes(rows["c"].tobytes())
     (out / "skin.v").write_bytes(rows["h"].tobytes())

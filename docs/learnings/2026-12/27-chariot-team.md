@@ -35,3 +35,7 @@
 - **What a clip hides out of sight still shows between two rows.** The Archer's loosed arrow goes from far ahead to under the stone in one
   row. The renderer blends rows, so for about 11 ms the shaft swept back over the horses. Shrink such a part to a point where it leaves and
   let it grow where it comes back; check a clip at quarter rows, not only at whole ones.
+- **Joining corners by place alone can tie two things together.** The arrow's nock sits exactly on the Archer's string. Joined there, the
+  string and shaft became one piece, and six triangles stretched after the arrow in the shot. Join corners only where their main bone is
+  the same too. A check that follows a bone's own corners misses this: look at every triangle with any share in it.
+  `scripts/test_chariot_pack.py` does, at quarter rows, in all three copies.
