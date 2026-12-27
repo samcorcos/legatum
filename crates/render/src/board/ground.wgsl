@@ -876,7 +876,7 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         let w = vec2(.4*p.x+.12*p.y,p.y-.16*p.x)+9.*vec2(mid,large);
         let drift = grain(w+vec2(.9,.5)*live,.021,zoom)-grain(w,.021,zoom);
         let slope = .66*swell.y+.49*ripple.y;
-        base *= 1.+c.a*.5*(.42*drift+.005*(swell.x+.54*ripple.x)+.0035*slope);
+        base *= 1.+c.a*(.21*drift+.10*swell.x+.055*ripple.x+.002*slope);
         n = normalize(mix(n,vec3(.1*vec2(.174*slope-.056*ripple.y,.272*slope+.046*ripple.y),1.),c.a));
         let here = shore_at(p);
         // Clear of the sea a river slides by. Nearer to it the bearing gives way to the depth of the water.
