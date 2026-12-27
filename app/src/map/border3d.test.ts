@@ -34,7 +34,7 @@ it('draws the same borders on the 3D table as on the painted map, with a lighter
   }
 });
 
-it('outlines woods, hills and ranges and the edges of sight over the 3D surface', () => {
+it('outlines woods, hills and ranges over the 3D surface, but not the edges of sight and of known land', () => {
   vi.stubGlobal('Path2D', class { lines = 0; moveTo() {} lineTo() { this.lines++; } });
   try {
     const strokes: [unknown, unknown][] = [];
@@ -64,7 +64,8 @@ it('outlines woods, hills and ranges and the edges of sight over the 3D surface'
     const past = drawn([tile('Plains'), tile('Forest', { visible: false }), tile('Forest', { visible: false }), tile('Plains'), tile('Plains', { explored: false, visible: false })]);
     // Remembered woods show their outline through the wash.
     expect(cased(past).some((i) => i.endsWith(` ${1 - ATLAS.fog.alpha}`))).toBe(true);
-    expect(past.slice(-2)).toEqual([`${ATLAS.fog.edge} 1`, `${ATLAS.unexploredEdge} 1`]);
+    // No thin hex line runs along the edge of sight or of known land: the fog there is soft.
+    for (const edge of [ATLAS.fog.edge, ATLAS.unexploredEdge]) expect(past.some((i) => i.startsWith(edge))).toBe(false);
   } finally {
     vi.unstubAllGlobals();
   }

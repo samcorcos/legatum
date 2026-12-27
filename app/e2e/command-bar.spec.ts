@@ -16,7 +16,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
       return { orders: s.orders, selection: s.selection, focus: s.focus, turn: s.views![s.seat]!.turn };
     });
     const before = await state();
-    const search = page.getByRole('combobox', { name: 'Find a screen or place' });
+    const search = page.getByRole('combobox', { name: 'Find a screen, place or setting' });
     const go = async (q: string) => {
       await page.keyboard.press('Control+k');
       await expect(search).toBeFocused();
@@ -63,6 +63,16 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
     await go('shortcuts');
     await expect(page.locator('dialog[data-dismissible="guide"]')).toContainText('⌘K');
     await go('victory');
+    await expect(page.getByTestId('objective-sheet')).toBeVisible();
+    await page.keyboard.press('Control+k');
+    await search.fill('sound');
+    await search.press('Enter');
+    await expect(page.getByRole('option', { selected: true })).toContainText('Turn on sound');
+    await search.press('Enter');
+    await expect(page.getByRole('option', { selected: true })).toContainText('Turn off sound');
+    await search.fill('settings');
+    await page.screenshot({ path: testInfo.outputPath('command-bar-settings.png') });
+    await search.press('Escape');
     await expect(page.getByTestId('objective-sheet')).toBeVisible();
     await go('settings');
     await expect(page.locator('dialog[open]')).toBeVisible();
