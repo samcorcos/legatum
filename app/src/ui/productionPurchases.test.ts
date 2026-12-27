@@ -447,6 +447,80 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       }
     }
   });
+
+  it('matches local validation when moving the last strategic reservation between cities without changing total supply (#3347)', () => {
+    const setup = makeStandardSetup('700001', 'Athens', 'India', 'P0', 'P1');
+    setup.width = setup.height = 20;
+    setup.players = setup.players.slice(0, 3).map((p) => ({ ...p, is_human: true }));
+    const initial = createState(setup);
+    initial.units = [];
+    initial.nextUnitId = 0;
+    initial.terrain.fill('Grassland');
+    initial.resource!.fill(null);
+    initial.ruin.fill(0);
+    initial.owner.fill(-1);
+    initial.tileCity.fill(-1);
+    for (const p of initial.players) {
+      p.gold = 2000;
+      p.techs = [...TECHS];
+      p.explored.fill(1);
+    }
+    const musket: ProductionItem = { kind: 'Unit', unit: 'Musketman' };
+    const granary: ProductionItem = { kind: 'Building', building: 'Granary' };
+    initial.cities = [4, 13].map((col, i): MCity => ({
+      id: i + 1, owner: 0, founder: 0, name: `City ${i + 1}`, pos: fromOffset(col, 4),
+      population: 8, food: 0, prod: 0, producing: i === 0 ? musket : granary, bought: null,
+      buildings: [], hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: i === 0, foundedTurn: 1, resistance: 0,
+    }));
+    initial.nextCityId = 3;
+    for (const c of initial.cities) {
+      for (const h of [c.pos, ...neighbors(c.pos)]) {
+        initial.owner[idxOf(initial, h)] = c.owner;
+        initial.tileCity[idxOf(initial, h)] = c.id;
+      }
+    }
+    // One unimproved Niter deposit gives 2 Niter; add 1 existing Musketman so 1 Niter is in use,
+    // 1 Niter is held by City 1's Musketman build, and 0 Niter is spare.
+    const deposit = neighbors(initial.cities[0]!.pos)[0]!;
+    initial.resource![idxOf(initial, deposit)] = 'Niter';
+    spawnUnit(initial, 0, 'Musketman', fromOffset(8, 8), false);
+
+    const wasm = makeCore();
+    wasm.load(coreFixture(initial));
+    const view = wasm.view(0);
+    const niter = view.supply!.find((e) => e.resource === 'Niter')!;
+    expect(niter.supplied.total).toBe(2);
+    expect(niter.spare).toBe(0);
+
+    const c1 = view.cities.find((c) => c.id === 1)!;
+    const c2 = view.cities.find((c) => c.id === 2)!;
+    // Before switching: City 1 holds the reservation (can buy), City 2 has a resource blocker.
+    expect(purchasePreviews(remote(), c1, view, [], []).options.get(itemKey(musket))?.reason).toBeNull();
+    expect(purchasePreviews(remote(), c2, view, [], []).options.get(itemKey(musket))?.reason).toBeTruthy();
+
+    // Transfer the last reservation from City 1 -> City 2 (net supply delta = 0).
+    const transfer: Order[] = [
+      { type: 'SetProductionQueue', city: 1, queue: [granary] },
+      { type: 'SetProductionQueue', city: 2, queue: [musket] },
+    ];
+    expect(wasm.validate(0, transfer)).toEqual([]);
+
+    // Core refuses BuyItem in City 1 (lost its reservation) and allows BuyItem in City 2 (holds it now).
+    const buyA: Order[] = [...transfer, { type: 'BuyItem', city: 1, item: musket }];
+    const buyB: Order[] = [...transfer, { type: 'BuyItem', city: 2, item: musket }];
+    expect(wasm.validate(0, buyA).some((e) => e.index === 2)).toBe(true);
+    expect(wasm.validate(0, buyB)).toEqual([]);
+
+    // Remote preview matches local validation on both cities.
+    const remoteA = purchasePreviews(remote(), c1, view, transfer, []).options.get(itemKey(musket))?.reason;
+    const remoteB = purchasePreviews(remote(), c2, view, transfer, []).options.get(itemKey(musket))?.reason;
+    const localA = purchasePreviews(wasm, c1, view, transfer, []).options.get(itemKey(musket))?.reason;
+    const localB = purchasePreviews(wasm, c2, view, transfer, []).options.get(itemKey(musket))?.reason;
+    expect(Boolean(remoteA)).toBe(true);
+    expect(Boolean(localA)).toBe(true);
+    expect(remoteB).toBeNull();
+    expect(localB).toBeNull();
+  });
 });
 
 it('a buy price is explained as a sentence, with thousands grouped (#2459)', () => {

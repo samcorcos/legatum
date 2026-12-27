@@ -417,25 +417,18 @@ export function purchasePreviews(client: GameClient | null, city: CityView, view
       const air = o.item.kind === 'Unit' && isAircraft(o.item.unit);
       const hangarFreed = air && o.buy_block === 'no_spawn_tile' && slotFreed;
       const need = o.supply_need;
-      const released = need ? spend.released.get(need) ?? 0 : 0;
-      const pendingDelta = need && supplyState ? supplyState.net.get(need) ?? 0 : 0;
       const effectiveBuild = spend.effectiveProducing.get(city.id) ?? null;
-      const buyingActiveBuilding = o.item.kind === 'Building' && sameItem(effectiveBuild, o.item);
-      if (hangarFreed || (o.buy_block === 'resource' && (released > 0 || pendingDelta < 0))) {
-        const resource = view.supply?.find((entry) => entry.resource === need);
-        const ownReservation = sameItem(effectiveBuild, o.item) ? 1 : 0;
-        const spare = (resource?.spare ?? 0) + released + ownReservation - (need ? spend.before(buy, before).supply.get(need) ?? 0 : 0);
-        const netSpare = (resource?.spare ?? 0) - pendingDelta + ownReservation;
-        const avail = pendingDelta < 0 ? Math.max(spare, netSpare) : spare;
-        viewBlocker = !need || (resource?.revealed && avail > 0) ? null
-          : o.resource_blocker ?? (o.buy_block === 'resource' ? o.buy_blocker : `No ${need} to spare.`);
-      } else if (!viewBlocker && !selected && !buyingActiveBuilding && need && pendingDelta > 0) {
-        const resource = view.supply?.find((entry) => entry.resource === need);
-        const ownReservation = sameItem(effectiveBuild, o.item) ? 1 : 0;
-        const avail = (resource?.spare ?? 0) - pendingDelta + ownReservation;
-        if (resource?.revealed && avail <= 0) {
-          viewBlocker = o.resource_blocker ?? `No ${RESOURCE_INFO[need].name} to spare after your queued orders.`;
-        }
+      const startReservation = city.detail?.producing && sameItem(city.detail.producing, o.item) ? 1 : 0;
+      const ownReservation = sameItem(effectiveBuild, o.item) ? 1 : 0;
+      const pendingDelta = need && supplyState ? supplyState.net.get(need) ?? 0 : 0;
+      const ownBuy = selected && need && spend.entries.some((e) => e.index === index && e.order.type === 'BuyItem' && e.supply === need) ? 1 : 0;
+      const supplyChanged = !!need && (pendingDelta !== 0 || ownReservation !== startReservation || ownBuy > 0);
+      if (hangarFreed || (supplyChanged && (!viewBlocker || o.buy_block === 'resource'))) {
+        const resource = need ? view.supply?.find((entry) => entry.resource === need) : undefined;
+        const avail = (resource?.spare ?? 0) - pendingDelta + ownReservation + ownBuy;
+        viewBlocker = !need || (resource?.revealed && avail > 0)
+          ? null
+          : o.resource_blocker ?? (o.buy_block === 'resource' ? o.buy_blocker : `No ${RESOURCE_INFO[need].name} to spare after your queued orders.`);
       }
     }
     const gold = spend.available(buy, before).gold;
