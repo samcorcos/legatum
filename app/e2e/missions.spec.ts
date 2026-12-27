@@ -23,8 +23,10 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.getByTestId('open-missions').click();
     await expect(page.locator('.ms-node')).toHaveCount(12);
     expect(await cut(page)).toEqual([]);
-    // The whole tree fits without scrolling.
-    expect(await page.locator('.ms-scroll').evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
+    // The tree is as tall as its paintings need. It opens on a mission you can begin, whole, and the bar names each one to act on.
+    await expect(page.getByTestId('mission-3-1')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('mission-3-1')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('mission-todo').getByRole('button')).toHaveCount(2);
     // Under way: stopping asks first and gives no order by itself.
     await page.getByTestId('mission-2-2').click();
     await page.getByTestId('mission-stop').click();
@@ -54,13 +56,16 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`Switzerland’s tree ${size.width}x${size.height}`, () => {
   test.use({ viewport: size });
-  test('fits with its finish and prizes, and the arrow keys walk it', async ({ page }) => {
+  test('leads to its finish, shows its prizes, and the arrow keys walk it', async ({ page }) => {
     await openMissionGame(page, { faction: 'Switzerland' });
     await page.getByTestId('open-missions').click();
     await expect(page.locator('.ms-node')).toHaveCount(12);
-    await expect(page.locator('.ms-chip img')).toHaveCount(12);
+    await expect(page.locator('.ms-chip .ms-prize-art')).toHaveCount(12);
     expect(await cut(page)).toEqual([]);
-    expect(await page.locator('.ms-scroll').evaluate((s) => s.scrollHeight - s.clientHeight)).toBeLessThanOrEqual(1);
+    // The bar goes to the last mission, however far down it is.
+    await page.getByTestId('mission-todo').locator('.ms-goal').click();
+    await expect(page.getByTestId('mission-4-2')).toBeInViewport({ ratio: 0.9 });
+    await expect(page.getByTestId('mission-4-2')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('mission-4-1').click();
     await expect(page.getByTestId('mission-prize')).toBeVisible();
     await page.keyboard.press('ArrowDown');

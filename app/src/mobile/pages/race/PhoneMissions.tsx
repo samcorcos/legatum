@@ -1,7 +1,7 @@
 // The Missions tab of the phone's Victory race page: the whole tree in three narrow columns, and a tap on a mission
 // opens its card as a page of its own, with its one filled button in the dock.
 import { MissionActions, MissionCardBody } from '../../../missions/MissionCard';
-import { MissionTree } from '../../../missions/MissionTree';
+import { MissionTree, TreeTodo } from '../../../missions/MissionTree';
 import { TreeOwners, useMissionPage } from '../../../missions/MissionsPage';
 import { empireOfPlayer } from '../../../empires';
 import { possessiveName, upperFirst } from '../../../plural';
@@ -21,6 +21,7 @@ export function PhoneMissions({ view }: { view: PlayerView }) {
       <TreeOwners view={view} owners={owners} player={player} onPick={(id) => ui.set({ player: id, slot: null })} />
     </header>
     {whose && <p className="ms-why">{whose}</p>}
+    {mine && !readOnly && !view.finished && <TreeTodo view={view} tree={tree} rows={rows} onPick={open} />}
     <MissionTree view={view} tree={tree} rows={rows} mine={mine} selected={null} onSelect={open} />
     {node && <Page key={`${player}-${node.chapter}-${node.route}`} modal title={node.text.name} className="ms-mpage" testid="mission-card" onBack={() => ui.set({ slot: null })} backLabel="Back to the missions"
       dock={mine && !readOnly ? <MissionActions view={view} node={node} onOpen={open} btn="m-btn" primary="m-btn pri" /> : undefined}>

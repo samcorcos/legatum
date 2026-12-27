@@ -21,4 +21,10 @@ He also asked that the tree run from top to bottom, "so that people don't get it
 - Two joins need both missions, two take either, so no single refused deal closes the middle of the tree.
 - The dark ground is the one exception to the paper look, for this screen only. Every people's tree uses it.
 
+**Second look, same day.** Sam asked to see the draft, had the art reviewer judge it ("mostly aligned"), and decided:
+
+- Fix its four main findings before he plays: the last mission did not pull, gilt framed missions not yet won, desktop crops cut out the subject, and the dark was a cold slate.
+- The tree need not fit one screen; give it "more room to breathe", as with the technology tree. It now scrolls, with whole paintings.
+- It was not clear "what color is done", nor "what the next action is". Done is now gilt with a check, bright paper is yours to act on, dark and grey is locked, and a "To do now" bar names each mission to begin or finish.
+
 **What would change our mind.** Prizes help whoever is already ahead. If Switzerland wins more than its share with prizes on, or its games are decided earlier, make the prizes smaller or give them to missions that ask for more.

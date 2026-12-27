@@ -83,12 +83,12 @@ export function treeRows(rows: MissionNode[][]): MissionNode[][] {
     return last.length ? [row.filter((n) => !last.includes(n)), last] : [row];
   });
 }
-const wasDone = (n: MissionNode): boolean => n.state === 'scored' || n.state === 'lost';
-export interface TreeLink { from: number; to: number; done: boolean; either: boolean }
-/** The arrows into a drawn row, by branch. An arrow is gold once the mission it leaves has been done. */
+/** `won`: the mission it leaves scores. `open`: done once, then lost, so the way stays open but wears no gold. */
+export interface TreeLink { from: number; to: number; way: 'won' | 'open' | 'shut'; either: boolean }
+/** The arrows into a drawn row, by branch. */
 export const linksInto = (row: readonly MissionNode[], all: readonly MissionNode[]): TreeLink[] => row.flatMap((n) => n.text.needs.flatMap((x) => {
   const from = all.find((a) => sameSlot(a, x));
-  return from ? [{ from: from.route, to: n.route, done: wasDone(from), either: n.text.either }] : [];
+  return from ? [{ from: from.route, to: n.route, way: from.state === 'scored' ? 'won' : from.state === 'lost' ? 'open' : 'shut', either: n.text.either }] : [];
 }));
 /** The missions this one opens, by name. */
 export const opensNext = (tree: MissionTreeText, slot: Slot): string[] =>
@@ -201,12 +201,20 @@ export function stateWords(node: MissionNode, mine: boolean): string {
   if (node.order) return node.order.city === null ? 'Stops this turn' : node.state === 'active' ? 'Moves this turn' : 'Begins this turn';
   switch (node.state) {
     case 'active': return node.view?.deeds?.length ? `${node.done} of ${node.view.deeds.length} done` : 'Under way';
-    case 'scored': return 'Scored';
+    case 'scored': return 'Done';
     case 'lost': return 'Lost';
     case 'available': return 'Can begin';
     case 'locked': return 'Locked';
     case 'unknown': return mine ? '' : 'Not begun';
   }
+}
+/** Yours to act on now: under way, or some city of yours can begin it. The tree lights these and nothing else. */
+export const isYourMove = (view: PlayerView, node: MissionNode): boolean => !!node.order || node.state === 'active'
+  || ((node.state === 'available' || node.state === 'lost') && cityChoices(view, node).some((c) => !c.blocker));
+/** What is left of a mission under way: "Build a Bank, and 1 more". */
+export function deedsLeft(node: MissionNode, mine: boolean): string | null {
+  const words = mine ? node.text.deeds : node.text.rival_deeds, left = words.filter((_, i) => node.view?.deeds?.[i] && !node.view.deeds[i]!.done);
+  return left.length ? `${left[0]}${left.length > 1 ? `, and ${left.length - 1} more` : ''}` : null;
 }
 export const cityOf = (view: PlayerView, m: MissionView | undefined): string | null =>
   (m?.city !== undefined ? view.cities.find((c) => c.id === m.city)?.name : undefined) ?? m?.city_name ?? null;

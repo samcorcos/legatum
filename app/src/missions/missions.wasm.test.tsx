@@ -76,7 +76,7 @@ describe('a tree with goals', () => {
   it('forks and joins, and ends in one mission on a row of its own', () => {
     const rows = missionRows(view, swiss(), 1), drawn = treeRows(rows), all = rows.flat();
     expect(drawn.map((r) => r.length)).toEqual([3, 3, 3, 2, 1]);
-    expect(linksInto(drawn[1]!, all).filter((l) => l.to === 2)).toEqual([{ from: 1, to: 2, done: false, either: true }, { from: 2, to: 2, done: false, either: true }]);
+    expect(linksInto(drawn[1]!, all).filter((l) => l.to === 2)).toEqual([{ from: 1, to: 2, way: 'shut', either: true }, { from: 2, to: 2, way: 'shut', either: true }]);
     expect(opensNext(swiss(), { chapter: 2, route: 2 })).toEqual(['Tunnel the Alps', 'Master the watch']);
     expect(treeRows(missionRows(view, missionTree('Rome')!, 1)).map((r) => r.length)).toEqual([3, 3, 3, 3]);
   });
