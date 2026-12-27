@@ -2337,9 +2337,11 @@ impl PlayerView {
                 &edge_cost,
             )
         } else {
-            let exits = self.exit_distances_packed(entry.player, packed, |i| {
-                entry.can_enter_packed(self, owners[i])
-            });
+            let exits = self.exit_distances_packed(
+                entry.player,
+                self.packed_tiles_for(entry.player).0,
+                |i| entry.can_enter_packed(self, owners[i]),
+            );
             struct EgressMovementCost<'a> {
                 view: &'a PlayerView,
                 entry: &'a EntryTable,

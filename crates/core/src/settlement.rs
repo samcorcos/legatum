@@ -467,6 +467,7 @@ fn travel_field_into(
     unit: &UnitView,
     civilian: bool,
     max_turns: i32,
+    melee_target: Option<usize>,
     scratch: &mut TravelScratch,
 ) {
     let n = view.tiles.len();
@@ -598,6 +599,16 @@ fn travel_field_into(
             } else {
                 let b = i32::from(p_to >> crate::view::PACKED_COST_SHIFT);
                 if b == 0 {
+                    // A hypothetical military defender can be struck from below.
+                    // Never expand this edge or count it as a Settler capture.
+                    if melee_target == Some(j)
+                        && let Some(cost) =
+                            view.mountain_attack_cost(unit, hex_at(view, i), hex_at(view, j))
+                        && crate::rules::movement::can_step(rem, max_moves, cost)
+                    {
+                        scratch.set_best(j, travel_key(cur_turn, 0));
+                        return;
+                    }
                     continue;
                 }
                 b
@@ -652,7 +663,7 @@ fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i
     let n = view.tiles.len();
     TRAVEL_SCRATCH.with(|cell| {
         let mut scratch = cell.borrow_mut();
-        travel_field_into(view, unit, civilian, max_turns, &mut scratch);
+        travel_field_into(view, unit, civilian, max_turns, None, &mut scratch);
         (0..n)
             .map(|i| {
                 let k = scratch.get_best(i);
@@ -663,6 +674,25 @@ fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i
                 }
             })
             .collect()
+    })
+}
+
+/// Could this visible enemy strike a military unit at the forecast destination next turn?
+pub fn melee_threat_at(view: &PlayerView, unit: &UnitView, target: Hex) -> bool {
+    let Some(i) = view.index(target) else {
+        return false;
+    };
+    if !unit.military
+        || !view.is_threat(view.me, unit.owner)
+        || !view.tiles[i].explored
+        || view.index(unit.pos).is_none()
+    {
+        return false;
+    }
+    TRAVEL_SCRATCH.with(|cell| {
+        let mut scratch = cell.borrow_mut();
+        travel_field_into(view, unit, false, 1, Some(i), &mut scratch);
+        scratch.get_best(i) != u32::MAX
     })
 }
 
@@ -683,7 +713,7 @@ pub fn known_threats(view: &PlayerView) -> Vec<u32> {
             let Some(ui) = view.index(unit.pos) else {
                 continue;
             };
-            travel_field_into(view, unit, false, 1, &mut scratch);
+            travel_field_into(view, unit, false, 1, None, &mut scratch);
             let radius = (unit.max_moves.max(1) + data::RAILWAY_MOVES).max(if unit.ranged > 0 {
                 unit.range
             } else {

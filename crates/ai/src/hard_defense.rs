@@ -1636,6 +1636,13 @@ mod tests {
             v.players[ENEMY.0 as usize].faction = faction;
             let mut p = planner(&v);
             let e = p.ctx.enemy_units[0];
+            let mut near = e.clone();
+            near.pos = off(6, 5);
+            near.max_moves = 4;
+            assert_eq!(
+                crate::purchase_defense::can_arrive(&v, &near, city),
+                faction == Faction::Switzerland
+            );
             assert!(!p.ctx.reachable(e.pos, city));
             assert_eq!(
                 declaration_arrival_turns(&v, e, city, 3).is_some(),

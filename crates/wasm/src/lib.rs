@@ -1454,9 +1454,7 @@ fn units_can_reach_for_view(
     r: i32,
 ) -> Result<String, String> {
     let ids: Vec<u32> = serde_json::from_str(units_json).map_err(|e| e.to_string())?;
-    let Some(index) = view.index(Hex::new(q, r)) else {
-        return to_json(&Vec::<u32>::new());
-    };
+    let target = Hex::new(q, r);
     let mut alone = view.clone();
     let reach: Vec<u32> = ids
         .into_iter()
@@ -1464,10 +1462,8 @@ fn units_can_reach_for_view(
             let Some(unit) = view.units.iter().find(|u| u.id == UnitId(id)) else {
                 return false;
             };
-            let mut unit = unit.clone();
-            unit.ranged = 0;
-            alone.units = vec![unit].into();
-            legatum_core::settlement::known_threats(&alone)[index] > 0
+            alone.units = vec![unit.clone()].into();
+            legatum_core::settlement::melee_threat_at(&alone, unit, target)
         })
         .collect();
     to_json(&reach)

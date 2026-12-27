@@ -43,6 +43,21 @@ describe('Alpine Passes', () => {
     expect(peakAttackCost(v, u, peak, start)).toBeNull();
   });
 
+  it('uses the core full-moves exception for a Chariot Archer attacking across a river', async () => {
+    const v = await arenaView('Egypt');
+    const u = addUnit(v, 0, 'Archer', start);
+    addUnit(v, 2, 'Spearman', peak);
+    const origin = v.tiles[tileIndex(start, v.width, v.height)];
+    const i = tileIndex(peak, v.width, v.height);
+    v.tiles[i].terrain = 'Mountains';
+    origin.road = 64;
+    origin.river = 63;
+    expect(peakAttackCost(v, u, peak, start)).toBe(u.max_moves + 2);
+    // can_step grants the exception at exactly max_moves, not at max_moves + 1.
+    expect(reachTiles(v, u, u.max_moves + 1).has(i)).toBe(false);
+    expect(reachTiles(v, u, u.max_moves).has(i)).toBe(true);
+  });
+
   it('offers an attack on the escort without promising an advance or capturing the Settler', async () => {
     const v = await arenaView('Germany');
     const u = addUnit(v, 0, 'Horseman', start);

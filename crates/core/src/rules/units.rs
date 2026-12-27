@@ -555,7 +555,8 @@ pub(crate) fn validate_unit_order(
                 }
                 // Declared this turn: War begins next turn, when the move needs these borders.
                 let at_war = with_declarations(view, |team| declared.contains(&team));
-                check_known_move(&at_war, u.kind, u.pos, *to).map_err(|_| err)
+                check_known_move(&at_war, u.kind, u.pos, *to)
+                    .map_err(|_| shelter_notice(&at_war, *to).map_or(err, String::from))
             })?;
             allied_city_destination(view, player, *to)
         }
@@ -3822,6 +3823,26 @@ mod alpine_order_tests {
         let peak = foot.neighbor(0);
         set_terrain(&mut s, peak, Terrain::Mountains);
         let attacker = unit(&mut s, 0, UnitKind::Spearman, foot);
+        unit(&mut s, 1, UnitKind::Settler, peak);
+        crate::visibility::update_explored(&mut s);
+        let errors = crate::validate_orders(
+            &s,
+            PlayerId(0),
+            &[
+                Order::DeclareWar {
+                    against: TeamId(1),
+                    breach: false,
+                },
+                Order::MoveUnit {
+                    unit: attacker,
+                    to: peak,
+                },
+            ],
+        );
+        assert!(
+            errors.iter().any(|e| e.message.contains("sheltered")),
+            "{errors:?}"
+        );
         unit(&mut s, 1, UnitKind::Archer, peak);
         crate::visibility::update_explored(&mut s);
         let path = Order::MoveUnitPath {

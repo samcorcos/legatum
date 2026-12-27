@@ -24,6 +24,20 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     expect(forecastWhy(f, m, v, me, target, { ranged: false }).notes.find((n) => n.key === 'peak')?.text).toContain('stays beside the Mountain');
   });
 
+  it('warns a Swiss winner about melee retaliation from below the peak', async () => {
+    const v = await arenaView('Switzerland');
+    const me = addUnit(v, 0, 'Spearman', { q: 6, r: 5 });
+    v.players.find((p) => p.id === 2)!.faction = 'Switzerland';
+    v.players.find((p) => p.id === 3)!.faction = 'Germany';
+    const target = addUnit(v, 2, 'Archer', { q: 7, r: 5 }, { hp: 1 }).pos;
+    v.tiles[tileIndex(target, v.width, v.height)].terrain = 'Mountains';
+    addUnit(v, 3, 'Spearman', { q: 8, r: 5 });
+    const f = fight({ ranged: false, win_chance: 100, defender_hp: 1 });
+    const m = forecastModel(f, false, v, me, target, []);
+    expect(m.aftermath?.tile).toEqual(target);
+    expect(m.aftermath?.sources).toMatchObject([{ phase: 'melee' }]);
+  });
+
   it('checks exposure on the last approach tile when a charge cannot advance onto the peak', async () => {
     const v = await arenaView('Germany');
     const me = addUnit(v, 0, 'Horseman', { q: 5, r: 5 });
