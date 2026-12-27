@@ -61,8 +61,8 @@ and judge the normal view, the unit size and the controls. The full set of looks
 ## The packs of solid models
 
 The packs are in `assets/tabletop/`, and only a build with 3D copies them into the site. `app/src/assets/PROVENANCE.md` says how each
-was made; the scripts that make them are not in the repository yet. What shows until a pack has loaded: `plans/map-surface.md`,
-"Reproduce locally".
+was made, and which script made it where that script is here. `tools/art/tabletop/natural_wonders.py` builds a natural wonder anew
+inside the finished pack. What shows until a pack has loaded: `plans/map-surface.md`, "Reproduce locally".
 
 Some units have their own figure in 2D but stand as the common one in 3D, with their badge to tell them apart
 (`crates/render/src/board/cast.rs::piece`): the Mongol Keshig (as the Cataphract, though it is a horse archer), the Russian Cossack
@@ -86,8 +86,15 @@ rebuilding one. A clip named `idle` must loop, hold 3 to 255 rows and be the las
 for it. The renderer refuses a pack in which two clips share a row. With either kind, a march (`march::step`) and a
 strike (`idle::kept`) blend with the standing pose at both ends, and a fall (`idle::kept`) only at its start.
 
+A wonder's falling water runs down its model, and its spray (`spray.rs`) hangs over the foot of the falls; both go by the same
+clock, and only where the seat sees the hex now. Far off neither can be seen to move, so neither asks for frames.
+
 Visible water keeps the shared 8 Hz cadence. On a dry board, a breathing figure requests only 4 Hz on that
 same clock. A page without a visible effect can rest.
+
+One wind blows over the board, the way the sea's swell runs. Trees, hedges and tufts of grass bend with it, and their shadows
+with them (`wind.rs` says how far, `wind.wgsl` when). A plant asks for 8 Hz while it is in view, in sight and large enough for
+its top to move about half a device pixel. Anything else the wind carries should drift the same way.
 
 ## Walking on the 3D map
 
