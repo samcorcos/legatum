@@ -7,6 +7,7 @@ import { CALENDAR_NOTE, calendarLabel, effectiveTurnLimit } from '../data';
 import { counted } from '../plural';
 import { isScoreGame, LAST_TURNS_WARNING } from '../score';
 import { nextWords } from '../decisionWords';
+import { isPaused } from '../pause';
 import { feel } from '../feel';
 import { useGame } from '../store';
 import { nextStep, pendingDecisions, type PendingDecision } from '../turnFlow';
@@ -97,7 +98,7 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
   } else if (held) {
     top = null; what = connectionWord(net); act = () => {};
   } else if (ready) {
-    top = waiting.length ? `Waiting for ${waiting.join(', ')}…` : 'Resolving…'; what = 'Keep planning'; act = () => requestReady(seat);
+    top = waiting.length ? `Waiting for ${waiting.join(', ')}…` : isPaused(net) ? 'Game paused' : 'Resolving…'; what = 'Keep planning'; act = () => requestReady(seat);
   } else if (next) {
     const w = words(next), at = decisions.indexOf(next) + 1;
     top = <><span>{w.kicker}</span><span>{at} of {decisions.length} <Kbd>Return</Kbd></span></>;

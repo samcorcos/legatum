@@ -15,6 +15,7 @@ import { shownSync } from '../../platform/accountFlow';
 import { exportRetainedHistories } from '../../platform/archive';
 import { listCampaignTurns } from '../../platform/autosaveStore';
 import { connectionWord } from '../../connectionWords';
+import { canPause, isPaused, setPaused } from '../../pause';
 import { currentCampaign, isGodView, isReadOnlyObserver, useGame } from '../../store';
 import { Icon } from '../../ui/index';
 import { LineIcon, type LineIconName } from '../kit/lineIcons';
@@ -58,6 +59,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
   const godView = useGame(isGodView);
   const watching = useGame((s) => s.observer.active);
   const readOnly = useGame(isReadOnlyObserver);
+  const pausable = useGame(canPause);
   const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);
   const setLiveFeedbackEnabled = useGame((s) => s.setLiveFeedbackEnabled);
   const hash = useGame((s) => s.lastHash);
@@ -94,7 +96,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
   const listed = room ? listedRoomName(room) : null;
   const signedIn = !!session && accountsEnabled();
   const { rows, more } = menuRows({
-    kind, hostHere, turn: view.turn, godView, watching, accounts: accountsEnabled(), listed: !!listed, hash: !!hash,
+    kind, hostHere, turn: view.turn, godView, watching, accounts: accountsEnabled(), listed: !!listed, hash: !!hash, pause: pausable,
     liveFeedback: !readOnly && kind !== 'remote' && speechRecognitionSupported(),
   });
   // God view is nobody's: no empire's name or portrait in the head.
@@ -111,6 +113,9 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
 
   const row = (id: MenuRowId): ReactNode => {
     switch (id) {
+      case 'pause': return isPaused(net)
+        ? <Row key={id} testid="menu-pause" icon={line('play')} label="Resume the game" sub="For every player" onTap={go(() => setPaused(false))} />
+        : <Row key={id} testid="menu-pause" icon={line('pause')} label="Pause the game" sub="For every player" onTap={go(() => setPaused(true))} />;
       case 'settings': return <Row key={id} testid="menu-settings" icon={line('settings')} label="Settings" sub="Sound, advisor, display" onTap={dialog('settings')} />;
       case 'liveFeedback': return <Row key={id} testid="menu-live-feedback" icon={line('mic')} label="Live game feedback"
         sub="Voice notes saved with this game" value={liveFeedbackEnabled ? 'On' : 'Off'}

@@ -1,0 +1,7 @@
+# 27 December 2026: pausing an online game
+
+- `Game::can_resolve` is the one gate for both ways a turn ends (everyone Ready, the timer) and for a disconnect, so a pause is one check there plus an early return in `tick_turn_timer`.
+- `TurnTimer::Paused` already existed and means "restart from the full interval". A player's pause is `Held`, which keeps the time left. Using `Paused` would have let players refill the clock by pausing.
+- The `pause` message names the state wanted, never a toggle: two players pressing Pause together would otherwise cancel out.
+- The host's reload keeps the pause (`online_paused_by` in the save). Hosting a saved file clears it in `open_guest_seats`.
+- The native iPhone screens neither offer a pause nor say who paused; the host they share does hold the turn for them.

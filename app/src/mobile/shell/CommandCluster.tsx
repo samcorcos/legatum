@@ -6,6 +6,7 @@ import { endTurn } from '../../gameOutcome';
 import { feel } from '../../feel';
 import { canResolveToEnd, isSeatEliminated, useGame } from '../../store';
 import { nextStep, pendingDecisions, type PendingDecision } from '../../turnFlow';
+import { isPaused } from '../../pause';
 import { readyAndPass, requestReady } from '../../turnReady';
 import { Glyph } from '../../ui/glyph';
 import { useCityAlarms } from '../../ui/useCityAlarms';
@@ -117,7 +118,7 @@ export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
       break;
     case 'ready':
       plaque = <button type="button" className="m-fl m-next plain quiet" disabled={resolved.disabled} onClick={() => requestReady(seat)}>
-        <span><small>{resolved.waitingOn ? `Waiting for ${resolved.waitingOn} ${resolved.waitingOn === 1 ? 'player' : 'players'}` : 'Resolving…'}</small><b>Keep planning</b></span>
+        <span><small>{resolved.waitingOn ? `Waiting for ${resolved.waitingOn} ${resolved.waitingOn === 1 ? 'player' : 'players'}` : isPaused(net) ? 'Game paused' : 'Resolving…'}</small><b>Keep planning</b></span>
       </button>;
       break;
     case 'decision': {
