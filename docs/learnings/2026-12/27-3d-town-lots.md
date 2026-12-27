@@ -8,12 +8,13 @@
 - Trees swell the box of the house beside them, and the house then stands far from its road. Measure a lot by its walls alone.
 - The far copy of a pack is simplified on its own, so its shells don't match the near ones. Give each to the near thing that covers
   its middle. A lot the far copy lacks keeps its near mesh, so a far town can cost up to 3,700 triangles (it was 2,900).
-- Largest first is not enough to keep a cathedral: a road drawn later evicts it, and by then no gap is large enough. Small houses
-  now make room for the three greatest.
-- To keep a town still when a road arrives, lay it out as if there were no roads, then move only what stands in one. Three things made
-  whole towns shift anyway: houses that chose their road by what others had left, houses that moved into the gaps the
-  first ones left, and great buildings placed where a road comes later. Test every town by itself: an average hid one that moved 17
-  of its 18 houses.
+- Largest first is not enough to keep a cathedral: a road drawn later evicts it, and by then no gap is large enough. The three
+  greatest have places in reserve, and small houses make room for the very greatest.
+- To keep a town still when a road arrives, give every building its places before any road is known. Only six roads can ever come,
+  so test each place against all six. Then let the real roads strike places out. Anything decided after the roads are known spreads:
+  a displaced house that looks for a gap takes one that another would have had, and most of the town shifts. Laying the roads one at
+  a time in a fixed order was no better. Test every set of roads (64) for each town by itself, and count apart what the road hits and
+  what it does not: an average hid a town that moved 17 of its 18 houses.
 - A town is built into one mesh when it changes. `Crowd` remembers a model's index range by its pack and first index, which are the
   same after a rebuild, so it must take the new range each frame. A picture drawn afresh never shows this fault.
 - Paint, house clearance and bridges must all follow one line for a road (`plan::road`). A line straight to a square off the
