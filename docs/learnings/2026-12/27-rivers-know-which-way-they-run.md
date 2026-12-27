@@ -11,3 +11,5 @@ though they have not moved.
   whole and mixes their ways. Taking only the nearest one drew the glints with square edges.
 - Water that slides along a bend cannot simply shift its pattern, or the bend tears it. Two sets take turns, each fading out
   before it has gone far.
+- A river lies about 5 units over the sea. When it dropped that far within 8 units of the shore, the drop threw a dark shadow
+  over the water at mouths that face east, away from the light. It now takes about 16 (`eased` in `land.rs`).
