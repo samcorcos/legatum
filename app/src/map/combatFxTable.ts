@@ -9,7 +9,7 @@ import type { Rect } from './compass';
 import type { Terrain } from '../types';
 
 /** Units that burn when they are lost. */
-const MACHINES: ReadonlySet<string> = new Set(['FieldCannon', 'Howitzer', 'Artillery', 'RocketArtillery', 'Tank', 'MainBattleTank', 'MechanisedInfantry', 'CombatDrone', 'AutonomousArmour']);
+const MACHINES: ReadonlySet<string> = new Set(['Howitzer', 'Artillery', 'RocketArtillery', 'EarlyTank', 'Tank', 'MainBattleTank', 'MechanisedInfantry', 'CombatDrone', 'HunterKiller', 'AutonomousArmour']);
 export type Ground = 'earth' | 'sand' | 'snow' | 'stone' | 'water';
 export interface TableView extends FxView {
   /** Where a point this high over the ground is on screen (world units). */
@@ -25,15 +25,15 @@ const SHADE = { x: 1.3, y: -0.7 };
 /** Heights in world units: a weapon in the hand, the middle of a struck figure, the top of a town's wall. */
 const HAND = 26, CHEST = 16, WALL = 10;
 
-type Thrown = Ground;
+type Thrown = Ground | 'wood';
 const THROWN: Record<Thrown, readonly [string, string, string]> = {
   earth: ['#9c8c69', '#61543c', '#352d22'], sand: ['#e2c793', '#b8965f', '#7d6038'], snow: ['#ffffff', '#d5dee2', '#94a4ae'],
-  stone: ['#d2c6aa', '#968970', '#574c40'], water: ['#f4f8f6', '#bfd3d4', '#83a3aa'],
+  stone: ['#d2c6aa', '#968970', '#574c40'], water: ['#f4f8f6', '#bfd3d4', '#83a3aa'], wood: ['#b98d58', '#80592f', '#3d2817'],
 };
 /** What hangs in the air after a hit, from its lit side to its shaded one. */
 type Air = Ground | 'smoke' | 'soot' | 'fire';
 const AIR: Record<Air, readonly [string, string, string]> = {
-  earth: ['184,164,124', '112,95,67', '60,50,36'], sand: ['238,216,170', '208,180,130', '150,122,80'], snow: ['255,255,255', '226,233,237', '164,178,190'],
+  earth: ['184,164,124', '112,95,67', '60,50,36'], sand: ['230,206,158', '190,160,112', '134,106,70'], snow: ['255,255,255', '226,233,237', '164,178,190'],
   stone: ['236,226,202', '196,182,154', '120,106,86'], water: ['252,254,253', '214,227,227', '150,176,182'],
   smoke: ['240,238,230', '203,202,196', '136,138,140'], soot: ['128,118,106', '74,67,60', '34,30,27'], fire: ['255,226,150', '240,146,54', '122,52,26'],
 };
@@ -58,10 +58,13 @@ export const groundUnder = (land: Terrain | null | undefined): Ground =>
 /** A lump lit from the left, as the pieces are. */
 function lump(kind: Thrown, variant: number): HTMLCanvasElement | null {
   return cachedSprite(`${kind}${variant}`, (g) => {
-    const [light, body, dark] = THROWN[kind], n = kind === 'water' ? 14 : 7;
+    // A drop is a soft thing drawn out along its way, a plank a short straight one.
+    if (kind === 'water') { washDab(g, 48, 48, 46, 17, '244,250,250', 0.6); return; }
+    const [light, body, dark] = THROWN[kind], n = 7;
     g.beginPath();
-    for (let i = 0; i < n; i++) {
-      const a = i / n * Math.PI * 2, r = kind === 'water' ? 30 : 26 + rnd(variant, i + 500) * 18;
+    if (kind === 'wood') for (const [x, y] of [[4, 38], [90 - variant * 8, 36], [94 - variant * 8, 52], [8, 58]]) g.lineTo(x, y);
+    else for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2, r = 26 + rnd(variant, i + 500) * 18;
       g.lineTo(48 + Math.cos(a) * r, 48 + Math.sin(a) * r * 0.8);
     }
     g.closePath();
@@ -145,6 +148,8 @@ const streakSprite = () => cachedSprite('table-streak', (g) => {
 });
 /** How many a volley shows here, how long one is (hexes), and how long it stays in the ground (ms). */
 const VOLLEY = { arrows: { n: 9, wall: 12, gap: 18, long: 0.43 }, bolts: { n: 5, wall: 7, gap: 30, long: 0.36 } }, STANDS = 950;
+/** How long after his death a man's body is on the ground (ms): the fall itself comes from unitPoses.ts. */
+const LANDS = 430;
 
 const glintSprite = () => cachedSprite('table-glint', (g) => { washDab(g, 48, 48, 44, 40, '255,238,196', 0.5); washDab(g, 48, 48, 17, 15, '255,253,244', 0.95); });
 /** The flame at a gun's mouth, blown out to the right. */
@@ -227,19 +232,20 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const k = (t - t0) / 110;
     if (k >= 0 && k < 1) stamp(glintSprite(), x, y, hp * 0.17, hp * 0.17, (1 - k) * veil(x, y, hp * 0.17));
   };
-  /** Lumps thrown up out of the ground at (x, y), falling back and lying there a moment. */
-  const thrown = (kind: Thrown, seed: number, t0: number, x: number, y: number, reach: number, n: number) => {
-    const dt = t - t0;
-    if (dt < 0 || dt > 700) return;
+  /** Lumps thrown up out of the ground at (x, y), falling back and lying there a moment. `low` ones are only kicked aside, and gone sooner. */
+  const thrown = (kind: Thrown, seed: number, t0: number, x: number, y: number, reach: number, n: number, low = false) => {
+    const dt = t - t0, lies = low ? 200 : 400, life = low ? 320 : 700;
+    if (dt < 0 || dt > life) return;
     for (let i = 0; i < n; i++) {
-      const own = 280 + rnd(seed, i + 610) * 200, k = Math.min(1, dt / own);
+      const own = (280 + rnd(seed, i + 610) * 200) * (low ? 0.6 : 1), k = Math.min(1, dt / own);
       // Water falls back into the water.
       if (kind === 'water' && k === 1) continue;
-      const a = rnd(seed, i + 620) * Math.PI * 2, d = reach * (0.3 + 0.7 * rnd(seed, i + 630)) * mark, high = reach * (0.45 + 0.75 * rnd(seed, i + 640)) * mark;
+      const a = rnd(seed, i + 620) * Math.PI * 2, d = reach * (0.3 + 0.7 * rnd(seed, i + 630)) * mark, high = reach * (0.45 + 0.75 * rnd(seed, i + 640)) * mark * (low ? 0.3 : 1);
       const px = x + Math.cos(a) * d * k, py = y + Math.sin(a) * d * 0.6 * k, r = Math.max(1, mark * (0.026 + 0.075 * rnd(seed, i + 650) ** 2));
-      const fade = dt < 400 ? 1 : (700 - dt) / 300;
-      const ly = py - 4 * high * k * (1 - k);
-      stamp(lump(kind, i % 3), px, ly, r, r, fade * veil(px, ly, r));
+      const ly = py - 4 * high * k * (1 - k), show = (dt < lies ? 1 : (life - dt) / (life - lies)) * veil(px, ly, r);
+      if (kind === 'water') turned(lump(kind, 0), px, ly, r * 1.25, Math.atan2(Math.sin(a) * d * 0.6 - 4 * high * (1 - 2 * k), Math.cos(a) * d), false, show);
+      else if (kind === 'wood') turned(lump(kind, i % 3), px, ly, mark * 0.09, a + k * 2, false, show);
+      else stamp(lump(kind, i % 3), px, ly, r, r, show);
     }
   };
   /** The little one arrow throws up where it goes into the ground. */
@@ -264,7 +270,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   const jolt = (seed: number, t0: number, on: Ground, x: number, y: number, rise: number, size: number, thick: number, along: Pt) => {
     air(on, seed + 5, t0, 620, x, y, 5, 0.06 * size, 0.2 * size, 0.4 * size, 0.08, 0.7 * thick, along);
     air(on === 'water' ? 'water' : 'earth', seed + 6, t0, 380, x, y - rise, 3, 0.04 * size, 0.13 * size, 0.12 * size, 0.06, 0.75 * thick, along);
-    thrown(on, seed, t0, x, y, 0.5 * size, Math.round(10 * size));
+    thrown(on, seed, t0, x, y, 0.5 * size, Math.round(7 * size), true);
   };
   /** Powder going off at a weapon's mouth: a tongue of flame, and a bank of smoke that rolls out ahead and hangs there. */
   const report = (seed: number, t0: number, x: number, y: number, dx: number, dy: number, size: number) => {
@@ -299,32 +305,33 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       // A gun's own blast lifts the dust from under it.
       if (big && !s.city) air(v.ground(s.from), s.seed + 40, s.launch, 700, a.x + sx * hp * 0.2, a.y + sy * hp * 0.2, 5, 0.05, 0.17, 0.42, 0.03, 0.5);
     }
-    const on = s.atCity ? 'stone' : v.ground(s.to), heavy = HEAVY.has(s.kind), side = Math.abs(sx) > 0.35 ? -Math.sign(sx) : rnd(s.seed, 16) < 0.5 ? -1 : 1;
+    const on = s.atCity ? 'stone' : v.ground(s.to), heavy = HEAVY.has(s.kind), edge = s.kind === 'ball' || s.kind === 'stone' ? 0.62 : 0.4, side = Math.abs(sx) > 0.35 ? -Math.sign(sx) : rnd(s.seed, 16) < 0.5 ? -1 : 1;
     // A rocket's smoke stays in the air where it went, and thins there.
     const trail = (path: (q: number) => Pt, t0: number, long: number) => {
       for (let i = 0; i < 30; i++) { const q = (i + 0.4) / 30.6, at = path(q); air('smoke', s.seed + 60 + i, t0 + long * q, 800, at.x, at.y, 1, 0.075, 0.18, 0.04, 0.05, 0.62); }
     };
-    // In water they are gone at once.
-    const stands = on === 'water' ? 320 : STANDS;
+    // In water they are gone at once, and among the roofs of a town nearly so.
+    const stands = on === 'water' ? 320 : s.atCity ? 220 : STANDS;
     for (let j = 0; j < n; j++) {
       const lj = s.launch + (n > 1 ? j * (volley?.gap ?? 26) + rnd(s.seed, j + 10) * 40 : 0), fj = s.flight * (n > 1 ? 0.94 + rnd(s.seed, j + 11) * 0.12 : 1), k = (t - lj) / fj;
       if (k < 0) continue;
       // Each missile leaves from across the shooter's figure (or along the wall) and lands across the target hex.
-      const off = (rnd(s.seed, j + 12) - 0.5) * 2 * (s.city ? 0.42 : n > 1 && !held ? 0.22 : 0) * hp, land = n > 1 ? 0.34 : 0.06, tall = arc * (0.9 + rnd(s.seed, j + 15) * 0.2);
+      const off = (rnd(s.seed, j + 12) - 0.5) * 2 * (s.city ? 0.42 : n > 1 && !held ? 0.22 : 0) * hp, bow = volley ? ((j * 2 + 1) / n - 1) * 0.3 * hp : 0, land = n > 1 ? 0.34 : 0.06, tall = arc * (0.9 + rnd(s.seed, j + 15) * 0.2);
       // One in three finds the piece itself: only the others are left standing in the ground.
       const body = !!volley && s.hit && !s.atCity && j % 3 === 0, stop = body ? CHEST : z1;
       const from = { x: -sy * off, y: sx * off }, about = (j + rnd(s.seed, j + 13)) / n * Math.PI * 2, wide = 0.42 + 0.3 * rnd(s.seed, j + 14), to = body ? { x: (rnd(s.seed, j + 13) - 0.5) * 0.16 * hp, y: 0 }
         // The rest go in round its base, so that it stays in sight between them. Bombs keep to its near side: their smoke would rise over its banner.
         : (volley || s.kind === 'bombs') && !s.atCity ? { x: Math.cos(about) * wide * hp, y: ((s.kind === 'bombs' ? Math.abs(Math.sin(about)) : Math.sin(about)) * wide * 0.62 + 0.06) * hp } 
-        // A heavy one comes down beside the piece, on the side it came from, and against a town on the wall that faces it.
-        : heavy && n === 1 ? s.atCity ? { x: -sx * 0.4 * hp, y: -sy * 0.32 * hp } : { x: side * 0.36 * hp, y: 0.05 * hp }
+        // A heavy one comes down beside the piece, on the side it came from, and against a town on the side that faces it: a ball or a stone at the wall itself.
+        : heavy && n === 1 ? s.atCity ? { x: -sx * edge * hp, y: -sy * edge * 0.76 * hp } : { x: side * 0.36 * hp, y: 0.05 * hp }
         : { x: (rnd(s.seed, j + 13) - 0.5) * 2 * land * hp, y: (rnd(s.seed, j + 14) - 0.5) * 1.2 * land * hp };
       const ground = (q: number, z: number, unitA: Pt, unitB: Pt) => ({
         x: a.x + (b.x - a.x) * q + from.x * (1 - q) + to.x * q + (unitA.x + (unitB.x - unitA.x) * q) * z,
         y: a.y + (b.y - a.y) * q + from.y * (1 - q) + to.y * q + (unitA.y + (unitB.y - unitA.y) * q) * z,
       });
       const high = (q: number) => z0 + (stop - z0) * q + 4 * tall * q * (1 - q);
-      const path = (q: number) => { const p = ground(q, high(q), upA, upB); return { x: p.x + slip.x * (1 - q), y: p.y + slip.y * (1 - q) }; };
+      // From one weapon a volley opens out on its way, so that it isn't a string of beads.
+      const path = (q: number) => { const p = ground(q, high(q), upA, upB), out = bow * 4 * q * (1 - q); return { x: p.x + slip.x * (1 - q) - sy * out, y: p.y + slip.y * (1 - q) + sx * out }; };
       const end = ground(1, 0, upA, upB);
       if (s.kind === 'rocket') trail(path, lj, fj);
       if (HEAVY.has(s.kind)) {
@@ -337,7 +344,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         // Landed: it kicks up a little earth, quivers and stands there a moment.
         if (!body) {
           const back = path(0.96), slope = Math.atan2(end.y - back.y, end.x - back.x) + Math.sin(age / 16) * 0.09 * Math.exp(-age / 90), r = shaft * volley.long / 2, show = veil(end.x, end.y - r, r * 0.6);
-          turned(shaftSprite(s.kind as 'arrows' | 'bolts', true), end.x - Math.cos(slope) * r * 0.52, end.y - Math.sin(slope) * r * 0.52, r, slope, Math.cos(slope) < 0, show * Math.min(1, (stands - age) / 300));
+          turned(shaftSprite(s.kind as 'arrows' | 'bolts', true), end.x - Math.cos(slope) * r * 0.52, end.y - Math.sin(slope) * r * 0.52, r, slope, Math.cos(slope) < 0, show * Math.min(1, (stands - age) / Math.min(300, stands)));
           if (!s.atCity) kick(s.seed + j * 7, lj + fj, s.to, end.x, end.y);
         }
         continue;
@@ -368,7 +375,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         ctx.globalAlpha = 1;
         ctx.drawImage(img, p.x - w / 2, p.y + bob - h / 2, w, h);
       } else {
-        const r = mark * (s.kind === 'stone' ? 0.13 : s.kind === 'ball' ? 0.1 : 0.24);
+        const r = mark * (s.kind === 'stone' ? 0.13 : s.kind === 'ball' ? 0.1 : s.kind === 'shell' ? 0.16 : 0.24);
         stamp(softShadow(), under.x, under.y, hp * 0.16, hp * 0.08, 0.7);
         if (s.kind === 'shell' || s.kind === 'rocket') {
           streak(path(Math.max(0, k - 0.12)), p, r * 0.42);
@@ -432,16 +439,24 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     if (c.hit && !c.guns) glint(c.t, p.x, p.y - hp * 0.36);
   }
 
-  /** A loss is the one blow that leaves a dark column where the piece fell. */
+  /** A loss. A man is seen to fall, and raises the dust as he lands; a machine burns under a dark column; a boat goes down in foam. */
   function death(d: FxDeath, at: Pt) {
-    const p = v.toScreen(at);
-    if (v.far) { cloud(ctx, 'soot', d.seed, t, d.t, 900, p.x, p.y, 3, 2, 5, 2, { x: 1, y: -9 }, 0.9, veil); return; }
-    const on = v.ground(at), machine = MACHINES.has(d.unit.kind);
-    // The body goes down in its own dust; a machine burns where it stood.
-    air(on, d.seed + 2, d.t + 260, 900, p.x, p.y + hp * 0.06, 9, 0.07, 0.23, 0.6, 0.08, 0.75);
-    thrown(on, d.seed, d.t + 260, p.x, p.y + hp * 0.05, 0.55, 9);
-    if (machine) { glow(d.t, p.x, p.y - hp * 0.2, hp * 0.55, 160); air('fire', d.seed + 4, d.t, 620, p.x, p.y - hp * 0.12, 7, 0.08, 0.2, 0.16, 0.4, 0.95); }
-    air('soot', d.seed, d.t + 60, 1450, p.x, p.y - hp * 0.05, machine ? 16 : 13, 0.13, machine ? 0.38 : 0.31, 0.2, machine ? 1.8 : 1.45, 0.75, { x: 0.28, y: -0.1 });
+    const p = v.toScreen(at), on = v.ground(at), wet = on === 'water', machine = !wet && MACHINES.has(d.unit.kind);
+    if (v.far) { cloud(ctx, machine ? 'soot' : 'dust', d.seed, t, d.t, 900, p.x, p.y, 3, 2, 5, 2, { x: 1, y: machine ? -9 : -3 }, 0.9, veil); return; }
+    if (wet) {
+      air(on, d.seed, d.t + 60, 720, p.x, p.y, 9, 0.1, 0.26, 0.22, 0.6, 0.95);
+      air(on, d.seed + 2, d.t + 160, 1000, p.x, p.y + hp * 0.06, 16, 0.07, 0.16, 0.85, 0.01, 0.85);
+      thrown(on, d.seed, d.t + 60, p.x, p.y, 0.6, 12);
+      thrown('wood', d.seed + 3, d.t + 120, p.x, p.y, 0.45, 5);
+      return;
+    }
+    const lands = d.t + (machine ? 260 : LANDS);
+    air(on, d.seed + 2, lands, machine ? 900 : 480, p.x, p.y + hp * 0.06, machine ? 9 : 14, 0.09, machine ? 0.23 : 0.27, machine ? 0.6 : 0.8, 0.1, machine ? 0.75 : 1);
+    thrown(on, d.seed, lands, p.x, p.y + hp * 0.05, 0.55, machine ? 9 : 5, !machine);
+    if (!machine) return;
+    glow(d.t, p.x, p.y - hp * 0.2, hp * 0.55, 160);
+    air('fire', d.seed + 4, d.t, 620, p.x, p.y - hp * 0.12, 7, 0.08, 0.2, 0.16, 0.4, 0.95);
+    air('soot', d.seed, d.t + 60, 1450, p.x, p.y - hp * 0.05, 16, 0.13, 0.38, 0.2, 1.8, 0.75, { x: 0.28, y: -0.1 });
   }
 
   function intercept(x: FxIntercept) {
