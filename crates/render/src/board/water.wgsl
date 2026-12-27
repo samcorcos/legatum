@@ -19,13 +19,13 @@ fn along_shore(p: vec2f) -> vec2f {
 // The beach: dry sand out of the grass, wide in one bay and narrow in the next, then wet sand down to the water. Hills and
 // mountains meet the sea in dark shingle and boulders. The last value is how much of the ground it covers.
 fn beached(ground: vec3f, p: vec2f, here: Shore, clear: f32, scale: f32) -> vec4f {
-    if here.inland > 11. || clear <= 0. { return vec4(ground,0.); }
+    if here.inland > 13. || clear <= 0. { return vec4(ground,0.); }
     let land = grounds_at(p,scale);
     let crag = smoothstep(.3,.6,land.hills+land.peaks);
     let mid = grain(p,.21,scale);
     let fine = grain(p,.8,scale);
     let stroke = brushed_on(p,normalize(along_shore(p)+vec2(.02,0.)),vec2(5.,.7),.16,67u,scale);
-    let wide = mix(5.2+8.*grain(p,.015,scale),1.6,crag);
+    let wide = mix(6.6+9.*grain(p,.015,scale),1.6,crag);
     let far = here.inland+2.2*mid+1.1*fine+.7*stroke.shade*stroke.cover;
     let cover = (1.-smoothstep(wide-1.,wide+.8,far))*clear;
     let b = land.biome;
@@ -59,11 +59,13 @@ fn sea_at(p: vec2f, here: Shore, scale: f32) -> vec3f {
     let out = -here.inland+2.4*large+1.1*mid+.5*short.shade;
     let shelf = smoothstep(.12,.95,here.shallow+.5*far+.3*broad+.06*long.shade);
     // Over the shelf the bottom falls away from the shore, so a pond of one hex is dark in the middle too.
-    let floor = mix(pigment(96.,148.,152.),pigment(74.,121.,134.),smoothstep(6.,15.5,out));
-    var water = mix(pigment(56.,92.,112.)*(1.+.5*far+.25*broad),floor,shelf);
+    let floor = mix(pigment(112.,154.,153.),pigment(93.,134.,140.),smoothstep(6.,15.5,out));
+    var water = mix(pigment(80.,111.,125.)*(1.+.4*far+.2*broad),floor,shelf);
     // Weed and rock on the bottom, seen through the shallows.
-    water = mix(water,pigment(74.,122.,122.),.55*smoothstep(.05,.2,grain(p+vec2(71.,23.),.05,scale)+.3*mid)*shelf*smoothstep(4.,9.,out));
-    water = mix(water,pigment(134.,180.,168.),(1.-smoothstep(3.,12.,out))*mix(.9,.5,crag));
+    let q = vec2(.8*p.x-.6*p.y,.6*p.x+.8*p.y)+26.*vec2(grain(p,.037,scale),grain(p.yx+vec2(43.,7.),.041,scale));
+    let weed = smoothstep(.02,.3,grain(q+vec2(71.,23.),.05,scale)+.35*mid+.25*large);
+    water = mix(water,pigment(92.,130.,126.),.5*weed*shelf*smoothstep(4.,9.,out));
+    water = mix(water,pigment(144.,183.,170.),(1.-smoothstep(3.,12.,out))*mix(.9,.5,crag));
     water = mix(water,pigment(188.,203.,172.),(1.-smoothstep(.2,4.4,out))*mix(.8,.15,crag));
     water *= 1.+.16*broad+.10*min(long.cover,1.)*long.shade+.05*min(short.cover,1.)*short.shade+.3*(long.light+.5*short.light);
     return water;
