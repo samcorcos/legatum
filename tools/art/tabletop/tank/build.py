@@ -7,7 +7,7 @@
 
 Needs NumPy and Pillow only. Every surface and colour of the vehicle is a number in this file; no picture is read but the
 stone's own. `kept/` holds what the Tank had before and still has: the stone's mesh and picture, and the poses. That is art,
-under LICENSE-ART like the pack. `parts.json` is the parts list, measured from the painting before modelling.
+under LICENSE-ART like the pack. `parts.json` is the parts list, and `measure.py` prints its sizes and contrast.
 
 Map units: x to the vehicle's left, y ahead, z up. These axes are left-handed. Faces are written so that the usual cross product
 points outward, and `level` turns them round for the game. Heights in this file count from the top of the stone.

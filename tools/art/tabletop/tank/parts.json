@@ -9,17 +9,21 @@
     "long": 35, "wide": 17.6, "high": 20.4,
     "painting": {"length_share": 0.94, "width_share": 0.43, "height_share": 0.56},
     "screen": {
-      "about": "CSS px, width by height, at 1000x600 and 1440x900 alike. The 3D sizes are the vehicle without its stone, projected in the normal view (lean 50, no turn). The 2D sizes are the painted vehicle without its base; a 2D piece stops growing at a half-width of 18 px (token_half in crates/render/src/pieces/layout.rs), so it is the same at both zooms.",
-      "1.25x": {"painting_2d": [49, 30], "tank_before": [45, 39], "target": [47, 40], "stone": 50},
-      "2.4x": {"painting_2d": [49, 30], "tank_before": [87, 74], "target": [91, 76], "stone": 96},
-      "why": "The width at 1.25x is within 10% of the painting. The height is not meant to match: the 3D view looks down at 50 degrees and the painting at about 11. At 2.4x the piece keeps its place on the stone, which the brief leaves unchanged, and grows with the map."
+      "about": "CSS px, width by height, of the vehicle without its base. measure.py prints these. The 3D sizes are projected with parallel lines in the normal view (lean 50, no turn).",
+      "painting_2d": {
+        "about": "A 2D piece stops growing at a half-width of 18 px (token_half), so these hold at both zooms. The web's 2D map shows the animated picture by default, 1.231 times as large (animatedFigureRect in app/src/map/sprites.ts). The still one fills a square of 60.48 px (mini_side in crates/render/src/pieces/units.rs).",
+        "still": [54.3, 33.1], "animated": [59.9, 36.6]
+      },
+      "1.25x": {"tank_before": [45.1, 38.6], "tank": [47.2, 39.8], "stone": 50},
+      "2.4x": {"tank_before": [86.7, 74.1], "tank": [90.6, 76.5], "stone": 96},
+      "outside_the_default": "The usual pass is within 10% of the painting. At 1.25x the Tank is 13% narrower than the still picture and 21% narrower than the animated one; at 2.4x it is much larger than both. The brief keeps the piece's scale and its stone, and the vehicle already spans 47 of the stone's 50 px. The heights differ as the 3D view looks down at 50 degrees and the painting at about 11."
     },
     "contrast": {
-      "about": "Brightness from the 5th to the 95th percentile inside the vehicle's outline, 0 to 255. The game's light, computed offline; the pass is 0.8 of the painting's.",
-      "painting": 125,
-      "near_copy": {"painting_angle": 126, "normal_view": 106},
-      "far_copy": {"painting_angle": 129, "normal_view": 107},
-      "median": {"painting": 92, "normal_view_before": 107, "normal_view": 86}
+      "about": "Brightness at the 95th percentile less that at the 5th, 0 to 255, inside the vehicle's outline. An offline estimate printed by measure.py in the sums of the game's light, not a reading of the running game. The pass is 0.8 of the painting's.",
+      "painting": 126,
+      "near_copy": {"painting_angle": 127, "normal_view": 106},
+      "far_copy": {"painting_angle": 129, "normal_view": 108},
+      "median_normal_view": {"painting": 91, "tank_before": 110, "tank": 87}
     },
     "note": "The width and length are fitted from a perspective picture, so read them as within about 10%."
   },
