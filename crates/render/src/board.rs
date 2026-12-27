@@ -1203,10 +1203,11 @@ impl Board {
             let burnt = self.burnt.contains(&(i as u32));
             if tilled {
                 // A hedge stops at a road, at the water and at a border's line.
+                let strays = self.strays(i);
                 let open = |at: [f32; 2]| {
                     let own = [at[0] - mx, at[1] - my];
                     from_work(i, own) > 1.
-                        && scatter::from_road(own, self.roads[i]) > scatter::ROAD + 1.5
+                        && scatter::from_road(own, self.roads[i], strays) > scatter::ROAD + 1.5
                         && scatter::from_border(own, self.borders[i]) > 1.
                         && self.land.river_from(at[0], at[1]) > 2.5
                 };
