@@ -30,7 +30,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "The milk strike",
                     history: "In 1946 dairy farmers around Anand stopped selling their milk until the government let them run their own dairy. By their account it gave in after fifteen days. Their cooperative became Amul.",
                     site: &[Provincial, Small(10)],
-                    deeds: &[Build(Supermarket), Link(4), Grow(5)],
+                    deeds: &[Build(Factory), Link(4), Grow(5)],
                 },
             ],
         },

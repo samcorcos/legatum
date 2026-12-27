@@ -110,7 +110,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "The Geneva Convention",
                     history: "In 1864 a committee in Geneva persuaded governments to agree that armies must care for wounded soldiers whichever side they fought on. The treaty also gave medical services a common emblem.",
                     site: &[Provincial, Small(12)],
-                    deeds: &[Gift(650), Build(Supermarket), Work(Food, 12)],
+                    deeds: &[Gift(650), Build(University), Work(Food, 12)],
                 },
             ],
         },

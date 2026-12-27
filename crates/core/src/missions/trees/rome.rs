@@ -30,7 +30,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "Water on arches",
                     history: "Claudius brought water into Rome on stone arches. At the other end of the aqueducts, the water ran into a series of decorated pools.",
                     site: &[River],
-                    deeds: &[Link(4), Build(Supermarket), Grow(6)],
+                    deeds: &[Link(4), Build(Mill), Grow(6)],
                 },
             ],
         },

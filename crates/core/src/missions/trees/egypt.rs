@@ -30,7 +30,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "The price of bread",
                     history: "In January 1977 the government halved subsidies on 25 goods, as the IMF advised. Crowds filled the streets for two days, and it backed down. Egyptians call bread aish, which also means life.",
                     site: &[Provincial, Small(10)],
-                    deeds: &[Build(Supermarket), Grow(6), Treasury(800)],
+                    deeds: &[Build(Mill), Grow(6), Treasury(800)],
                 },
             ],
         },

@@ -38,7 +38,7 @@ The engine writes the rule text from the data. Never repeat the rule in the hist
 
 ## Which Age allows what
 
-A mission may ask for anything unlocked by its chapter's Age (chapter 1: Age 2, chapter 2: Age 4, chapter 3: Age 6, chapter 4: Age 8). A test checks it.
+A mission may ask for anything unlocked by its chapter's Age (chapter 1: Age 2, chapter 2: Age 4, chapter 3: Age 6, chapter 4: Age 7). A test checks it.
 
 | Age | Buildings |
 | --- | --- |

@@ -30,7 +30,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "The last chinampas",
                     history: "Mexico City drained its lake and pumped water from Xochimilco’s springs. In 2019 a UN study counted some 20,900 chinampas, with about 3,600 still farmed. Wild axolotls live in the canals.",
                     site: &[Provincial, Small(10)],
-                    deeds: &[Improve(Farm, 5), Build(Supermarket), Grow(4)],
+                    deeds: &[Improve(Farm, 5), Build(University), Grow(4)],
                 },
             ],
         },
