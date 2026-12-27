@@ -1584,14 +1584,14 @@ impl Board {
             );
             let at = [x, y, land.at(x, y)];
             let roads = self.roads[city.tile as usize];
-            if let Some((pack, own)) = models.find(&built_town(city.tile)) {
-                if let Some(model) = own.pack.models.get("town") {
-                    let body = Stand {
-                        rows: towns::fires(city.id, city.burnt),
-                        ..Stand::new(at, 0., live(city.tile))
-                    };
-                    stand(pack, model, body, [1.8 * model.high, 0.], 1.);
-                }
+            if let Some((pack, own)) = models.find(&built_town(city.tile))
+                && let Some(model) = own.pack.models.get("town")
+            {
+                let body = Stand {
+                    rows: towns::fires(city.id, city.burnt),
+                    ..Stand::new(at, 0., live(city.tile))
+                };
+                stand(pack, model, body, [1.8 * model.high, 0.], 1.);
             }
             let mut build = |pack, loaded: &models::Loaded, (name, turn): (&str, f32)| {
                 if let Some(model) = loaded.pack.models.get(name) {
