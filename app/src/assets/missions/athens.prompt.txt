@@ -11,17 +11,22 @@ Files are `athens-<chapter>-<route>.webp`. The older ids and titles further down
 | 3-1 | Shelter the philosophers | existing |
 | 3-2 | Guard the king’s jewel | existing |
 | 4-1 | Open the doors to all | existing |
-| 4-2 | Rail the way to the port | NEEDS PAINTING |
-| 5-1 | Revive the Games | NEEDS PAINTING |
+| 4-2 | Rail the way to the port | existing |
+| 5-1 | Revive the Games | existing |
 | 5-2 | Settle the refugees | existing |
-| 6-1 | Blow up the viaduct | NEEDS PAINTING |
-| 6-2 | Hide the statues | NEEDS PAINTING |
+| 6-1 | Blow up the viaduct | existing |
+| 6-2 | Hide the statues | existing |
 | 7-1 | Call from the gates | existing |
 | 7-2 | Give the dead a face | existing |
 | 8-1 | Read the bronze machine | existing |
-| 8-2 | Bring the marbles home | NEEDS PAINTING |
+| 8-2 | Bring the marbles home | existing |
 
-## Prompts for the slots that need a painting
+## OpenAI paintings for #3522
+
+2026-12-27 · OpenAI built-in image_gen.imagegen, transparent_background=false. PNG masters resized with Lanczos to 768×512 WebP, quality 82, method 6.
+
+Appended to each prompt in this section exactly as a new line:
+No national cross, coat of arms or flag. No text, numerals, emblems, gore, frames or signatures. Anatomically natural figures. One clear silhouette readable at 300 pixels. Restrained natural colours, luminous atmosphere and subtle painterly edges like a nineteenth-century academic oil.
 
 Output: 768x512 WebP, quality 82, method 6, from a 3:2 master. Style references: `athens-3-1.webp`, `athens-3-2.webp`, `athens-8-1.webp`.
 
