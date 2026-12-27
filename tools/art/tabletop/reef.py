@@ -26,8 +26,8 @@ def reef(pack):
     crest = smooth(-3.6, -2.6, s) * smooth(1.6, .9, s) * smooth(.55, .3, passes)
     # The lagoon: sand and shallows, deeper in the middle, with patch reefs, most of them rings.
     depth = smooth(-.9, 1.3, big + .5 * mid + .25 * small)
-    shoal = rgb(156, 206, 184)
-    c = mixed(shoal, rgb(76, 150, 150), depth)
+    shoal = rgb(134, 182, 168)
+    c = mixed(shoal, rgb(76, 138, 140), depth)
     c = mixed(c, rgb(44, 118, 136), smooth(1., 2., big + .35 * mid))
     c = c * (1 + .035 * small + .03 * fine)[..., None]
     # Seaward it falls away: a green slope cut by grooves, then the deep.
@@ -51,7 +51,7 @@ def reef(pack):
         if r > 1.5:
             body = body * smooth(.42 * r, .42 * r + .4, d + .25 * small)
         coral, halo = np.maximum(coral, body), np.maximum(halo, .8 * smooth(r + 1.3, r, d))
-    c = mixed(c, rgb(186, 220, 194), .8 * halo * (1 - coral))
+    c = mixed(c, rgb(162, 200, 180), .7 * halo * (1 - coral))
     # Coral in knots and branches, tan above and dark at its foot.
     knots = smooth(-1.6, 1.4, small + .7 * fine)
     flesh = mixed(rgb(122, 96, 68), rgb(196, 162, 116), knots)
@@ -70,7 +70,7 @@ def reef(pack):
     for k, (px, py, long, wide, turn) in enumerate(CAYS):
         dx, dy = x - px, y - py
         d = np.hypot((dx * np.cos(turn) + dy * np.sin(turn)) / long, (-dx * np.sin(turn) + dy * np.cos(turn)) / wide) + .07 * mid + .03 * small
-        c = mixed(c, rgb(192, 226, 202), .9 * smooth(1.75, 1.15, d))
+        c = mixed(c, rgb(172, 208, 188), .9 * smooth(1.75, 1.15, d))
         c = mixed(c, rgb(232, 238, 228), .8 * np.exp(-((d - 1.1) / .045) ** 2))
         c = mixed(c, mixed(rgb(190, 168, 122), rgb(226, 208, 166), smooth(1.05, .8, d)), smooth(1.08, 1.02, d))
         c = mixed(c, grass, smooth(.78, .68, d + .05 * small))
@@ -82,8 +82,9 @@ def reef(pack):
             tx, ty, size = px + u * np.cos(turn) - v * np.sin(turn), py + u * np.sin(turn) + v * np.cos(turn), luck.uniform(.13, .2)
             if all(np.hypot(tx - t[0], ty - t[1]) > 1.5 for t in trees):
                 trees.append((tx, ty, size, ('oakB', 'oakD')[len(trees) % 2]))
-    ragged = edge(x, y) + .05 * mid + .02 * small
+    # Its shallows thin out into the sea sooner in some places than in others.
+    ragged = edge(x, y) + .075 * big + .05 * mid + .02 * small
     # The deep only tints the sea it joins, so no line shows where the hex ends. What is whole is no water (`painted` in ground.wgsl).
-    alpha = np.maximum(.84 * smooth(.985, .84, ragged) * (1 - .55 * smooth(3, 8, s)), land)
+    alpha = np.maximum(.84 * smooth(1.0, .72, ragged) * smooth(.985, .88, edge(x, y)) * (1 - .55 * smooth(3, 8, s)), land)
     pack.ground('GreatBarrierReef', np.dstack([c, alpha]), halved(high))
     pack.model('GreatBarrierReef', finish(joined(grove(pack, trees, high, 143)), high))
