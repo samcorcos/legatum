@@ -1,25 +1,29 @@
 import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
-import { loadFixture, selectThing } from './helpers';
+import { loadFixture, selectThing, type GameWindow } from './helpers';
 
-for (const [width, height] of [[1000, 600], [1440, 900], [390, 844]]) {
+for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]) test.describe('City question at ' + width, () => {
+  const phone = width < 700;
+  test.use({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
   test('production advice shows a build without ordering it at ' + width, async ({ page }) => {
     test.setTimeout(150_000);
-    await page.setViewportSize({ width, height });
     const state = improvementCity();
     await loadFixture(page, coreFixture(state), 12);
     await selectThing(page, 'city', state.cities[0].id);
-    if (width === 390) await page.getByTestId('city-tray-page').click();
+    if (phone) await page.getByTestId('city-tray-page').click();
     const advice = page.locator('.production-advice');
     await advice.locator('summary').first().click();
     const show = advice.getByRole('button');
     await expect(show).toBeVisible();
     await advice.scrollIntoViewIfNeeded();
     await page.screenshot({ path: 'test-results/ask-' + width + '.png' });
+    const orders = () => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().orders);
+    const before = await orders();
     await show.click();
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
     await expect(page.locator('.production-choice button.prod:focus, [data-advisor-build]:focus')).toHaveCount(1);
+    expect(await orders()).toEqual(before);
     await page.screenshot({ path: 'test-results/show-' + width + '.png' });
   });
-}
+});
