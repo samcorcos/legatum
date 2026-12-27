@@ -31,9 +31,9 @@ import type { TurnReport } from '../store';
 /** Keep the old key: disabling first-game hints also disables the advisor. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
 /**
- * Provinces Beta (Industry Slice 2, #3333) is simulator-only (`legatum-sim --provinces`, off by default
- * in UI). Hard plans may include these orders when `provinces` is enabled; the advisor deliberately skips
- * them until Slice 4 ships conquest disposition, Seat, Programme, and opt-in override UI controls.
+ * Players direct Provinces & conquest disposition through the Slice 4B UI controls and first-Seat
+ * discovery cue; the advisor skips Hard AI's province and disposition orders so it never dictates
+ * Annex/Occupy/Raze or standing programme choices on the player's behalf.
  */
 export const PROVINCE_ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set([
   'SetCityDisposition',
@@ -41,7 +41,7 @@ export const PROVINCE_ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(
   'SetProvinceSeat',
   'SetCityProvinceOverride',
 ]);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'provinceOverride' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'provinceOverride' | 'provinceProgramme' | 'conquestDisposition' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -612,7 +612,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
         const press = ctx.touch ? 'Tap' : 'Click';
         const steps: AdvisorStep[] = [
           { instruction: `${press} ${city.name}.`, target: tile(city.pos) },
-          { instruction: `Choose Annex, Occupy, or Raze for ${city.name}.`, target: null },
+          { instruction: `Choose Annex, Occupy, or Raze for ${city.name}.`, target: control('conquestDisposition') },
         ];
         return withTouchPanHint({
           id: `city:${city.id}`,

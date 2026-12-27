@@ -5,7 +5,7 @@
 // upgrade queues after its building). A captured city ends with Raze, which lists what it destroys before it is ordered.
 // The desktop's full city panel is not opened from here: everything it lets you do is on this page or the tray.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { cityAutomationFocus } from '../../automation';
+import { cityAutomationFocus, setCityAutomation, storedCityAutomationFocus } from '../../automation';
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
 import { capitalFallLine, publicCityBuy } from '../../buyCity';
 import { capitalLine, capitalMark } from '../../capitalMark';
@@ -22,7 +22,24 @@ import { GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombOnAfterOr
 import { errorsWhere, isProductionOrder, orderCity, refusalLine, toggleBuyTile } from '../../orders';
 import { projectedPopulationForRaze, razeLossLines, razeLosses } from '../../razeLosses';
 import { captureBounty } from '../../foreignCity';
-import { isProvinceManagedMember, isUnannexedOutpost, outpostGarrisoned, pendingDispositionOrder, withCityDisposition, withoutCityDisposition } from '../../provinces';
+import {
+  PROVINCE_PROGRAMMES,
+  canEstablishProvinceSeat,
+  effectiveProvinceOverride,
+  effectiveProvinceProgramme,
+  effectiveProvinceSeat,
+  isProvinceManagedMember,
+  isUnannexedOutpost,
+  outpostGarrisoned,
+  pendingDispositionOrder,
+  programmeSummary,
+  provinceForSeat,
+  withCityDisposition,
+  withProvinceOverride,
+  withProvinceProgramme,
+  withProvinceSeat,
+  withoutCityDisposition,
+} from '../../provinces';
 import { razeOffered, razeStep, withRaze, withoutRaze } from '../../razeOrders';
 import { useGame } from '../../store';
 import type { CityView, Order, PlayerView } from '../../types';
@@ -80,6 +97,11 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const occupied = cityOccupiedLine(view, city);
   const unannexed = Boolean(view.rule_experiments?.provinces) && isUnannexedOutpost(city);
   const provinceMember = !unannexed && isProvinceManagedMember(view, city, orders);
+  const provincesOn = Boolean(view.rule_experiments?.provinces) && city.owner === view.me && !unannexed;
+  const isSeat = provincesOn && effectiveProvinceSeat(city, orders);
+  const standingSeat = Boolean(d.province_seat);
+  const seatId = provincesOn && !isSeat ? d.province_of ?? null : null;
+  const canMakeSeat = provincesOn && !isSeat && seatId === null && canEstablishProvinceSeat(view, city, orders);
   const disp = d.disposition ?? 'Annexed';
   const pendingDisp = unannexed ? pendingDispositionOrder(orders, city.id) : undefined;
   const garrisoned = unannexed && disp === 'Occupied' ? outpostGarrisoned(view, city) : false;
@@ -214,14 +236,14 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
 
         {unannexed && <>
           <h3 className="m-sec">{disp === 'Pending' ? 'Conquest disposition' : 'Occupied outpost'}</h3>
-          <ul className="m-rows" data-testid={disp === 'Pending' ? 'conquest-disposition-card' : 'occupied-outpost-card'}>
+          <ul className="m-rows" data-testid={disp === 'Pending' ? 'conquest-disposition-card' : 'occupied-outpost-card'} data-advisor-target={disp === 'Pending' ? 'conquestDisposition' : undefined}>
             {disp === 'Occupied' && (
               <Row
                 testId="outpost-garrison-status"
                 tone={garrisoned ? undefined : 'alarm'}
                 art={<Emblem tone={garrisoned ? 'good' : 'alarm'}><Icon name="fortify" size={18} /></Emblem>}
                 line={<b>{garrisoned ? 'Garrisoned outpost' : 'Ungarrisoned outpost'}</b>}
-                sub={garrisoned ? 'Zero upkeep · deposits and roads active' : 'Zero upkeep · station your military unit here to use deposits and roads'}
+                sub={garrisoned ? 'No upkeep · deposits and roads active' : 'No upkeep · station your military unit here to use deposits and roads'}
               />
             )}
             {pendingDisp && (
@@ -248,7 +270,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
                 testId={disp === 'Pending' ? 'disposition-annex' : 'outpost-annex'}
                 art={<Emblem><Icon name="city" size={18} /></Emblem>}
                 line={<b>Annex {city.name}</b>}
-                sub={d.annex_remaining_production ? `Full city after resistance · needs ${d.annex_remaining_production} Production for Pattern` : 'Full city after resistance; joins your economy and nearby Province'}
+                sub={d.annex_remaining_production ? `Becomes a full city after resistance ends · needs ${d.annex_remaining_production} Production for Pattern` : 'Becomes a full city after resistance ends.'}
                 onClick={done ? undefined : () => { editOrders((list) => withCityDisposition(list, city.id, 'Annex'), 'commit'); feel.commit(); }}
                 end={<Chev />}
               />
@@ -257,7 +279,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
                   testId="disposition-occupy"
                   art={<Emblem><Icon name="fortify" size={18} /></Emblem>}
                   line={<b>Occupy as outpost</b>}
-                  sub="Zero upkeep; deposits and roads active while garrisoned. Can Annex or Raze later"
+                  sub="No upkeep. Your military unit keeps roads and deposits active here."
                   onClick={done ? undefined : () => { editOrders((list) => withCityDisposition(list, city.id, 'Occupy'), 'commit'); feel.commit(); }}
                   end={<Chev />}
                 />
@@ -275,6 +297,141 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
             </>}
           </ul>
         </>}
+
+        {isSeat && (() => {
+          const province = provinceForSeat(view, city.id);
+          const currentProgramme = province?.programme ?? 'Develop';
+          const programme = effectiveProvinceProgramme(city.id, view, orders);
+          const members = (province?.members ?? [])
+            .map((id) => view.cities.find((c) => c.id === id))
+            .filter((c): c is CityView => Boolean(c));
+          const patternNames = (province?.pattern ?? []).map((b) => itemName({ kind: 'Building', building: b }, faction));
+          const remaining = province?.remaining_pattern_production ?? 0;
+          const eta = province?.estimated_turns;
+          return <section data-testid="province-seat-card" aria-label={`Provincial Seat ${city.name}`}>
+            <h3 className="m-sec">Provincial Seat</h3>
+            {!standingSeat && <p className="m-hint">Provincial Seat starts when you end the turn.</p>}
+            <div className="m-seg" role="radiogroup" aria-label="Standing programme" data-testid="province-programme-picker" data-advisor-target="provinceProgramme">
+              {PROVINCE_PROGRAMMES.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  role="radio"
+                  aria-checked={programme === p}
+                  className={programme === p ? 'on' : ''}
+                  data-testid={`province-programme-${p.toLowerCase()}`}
+                  disabled={done || !standingSeat}
+                  onClick={() => { editOrders((list) => withProvinceProgramme(list, city.id, p, currentProgramme), 'commit'); feel.select(); }}
+                >
+                  <b>{p}</b>
+                </button>
+              ))}
+            </div>
+            <p className="m-hint" data-testid="province-programme-summary">{programmeSummary(programme, faction)}</p>
+            <ul className="m-rows">
+              {province && (
+                <Row
+                  testId="province-pattern"
+                  art={<Emblem><Icon name="city" size={18} /></Emblem>}
+                  line={<b>{patternNames.length ? `Pattern: ${patternNames.join(', ')}` : 'Pattern: no buildings yet'}</b>}
+                  sub={remaining <= 0 ? 'Pattern complete' : `${remaining} Production left${eta != null ? ` · ~${eta} turn${eta === 1 ? '' : 's'}` : ''}`}
+                />
+              )}
+              {members.map((m) => {
+                const manual = effectiveProvinceOverride(m, orders);
+                return (
+                  <Row
+                    key={m.id}
+                    testId={`province-member-${m.id}`}
+                    art={<Emblem><Icon name="city" size={18} /></Emblem>}
+                    line={<><b>{m.name}</b>{manual ? ' · Manual' : ''}</>}
+                    sub={manual ? 'Managed manually' : `Managed by ${city.name}`}
+                    onClick={() => { onClose(); useGame.getState().select({ kind: 'city', id: m.id }, true); feel.select(); }}
+                    end={<Chev />}
+                  />
+                );
+              })}
+              {!done && (
+                <Row
+                  testId="province-retire-seat"
+                  art={<Emblem><Icon name="ui-cross" size={16} /></Emblem>}
+                  line={<b>{standingSeat ? 'Retire Seat' : 'Undo Seat'}</b>}
+                  sub={standingSeat ? 'Member cities return to manual builds at turn end' : 'Cancel establishing this Provincial Seat'}
+                  onClick={() => { editOrders((list) => withProvinceSeat(list, city.id, false, standingSeat), 'commit'); feel.select(); }}
+                />
+              )}
+            </ul>
+          </section>;
+        })()}
+
+        {seatId !== null && (() => {
+          const seatCity = view.cities.find((c) => c.id === seatId);
+          const province = provinceForSeat(view, seatId);
+          const programme = effectiveProvinceProgramme(seatId, view, orders);
+          const standingManual = Boolean(d.province_manual_override);
+          const manual = effectiveProvinceOverride(city, orders);
+          const seatName = seatCity?.name ?? province?.name ?? 'Provincial Seat';
+          return <section data-testid="city-province-card" aria-label={`Province of ${seatName}`}>
+            <h3 className="m-sec">Province</h3>
+            <ul className="m-rows">
+              <Row
+                testId="province-jump-seat"
+                art={<Emblem><Icon name="city" size={18} /></Emblem>}
+                line={<><b>{seatName}</b> · {programme}</>}
+                sub={manual ? 'Manual override on' : `Managed by ${seatName}`}
+                onClick={seatCity ? () => { onClose(); useGame.getState().select({ kind: 'city', id: seatCity.id }, true); feel.select(); } : undefined}
+                end={seatCity ? <Chev /> : undefined}
+              />
+              <li>
+                <button
+                  type="button"
+                  className="m-row m-switch-row"
+                  role="switch"
+                  data-testid="province-override-toggle"
+                  data-advisor-target="provinceOverride"
+                  aria-checked={manual}
+                  disabled={done}
+                  onClick={() => {
+                    editOrders((list) => {
+                      const nextManual = !manual;
+                      let next = withProvinceOverride(list, city.id, nextManual, standingManual);
+                      if (!nextManual && storedCityAutomationFocus(city.id, view, next)) {
+                        next = d.build_automation
+                          ? setCityAutomation(next, city.id, null)
+                          : next.filter((o) => !(o.type === 'SetCityAutomation' && o.city === city.id));
+                      }
+                      return next;
+                    }, 'commit');
+                    feel.select();
+                  }}
+                >
+                  <span className="m-row-art m-emblem"><YieldIcon k="production" size={18} /></span>
+                  <span className="m-row-text">
+                    <span className="m-row-line"><b>Manage city manually</b></span>
+                    <small>{manual ? 'You choose builds here; tap to return to province' : `${seatName} schedules local builds; tap to take control`}</small>
+                  </span>
+                  <span className={`m-switch${manual ? ' on' : ''}`} aria-hidden="true" />
+                </button>
+              </li>
+            </ul>
+          </section>;
+        })()}
+
+        {canMakeSeat && !done && (
+          <section data-testid="province-make-seat-card" aria-label="Establish Provincial Seat">
+            <h3 className="m-sec">Province</h3>
+            <ul className="m-rows">
+              <Row
+                testId="province-make-seat"
+                art={<Emblem><Icon name="city" size={18} /></Emblem>}
+                line={<b>Make Provincial Seat</b>}
+                sub="Manage nearby annexed cities with a standing programme"
+                onClick={() => { editOrders((list) => withProvinceSeat(list, city.id, true, false), 'commit'); feel.select(); }}
+                end={<Chev />}
+              />
+            </ul>
+          </section>
+        )}
 
         {!unannexed && <>
         <h3 className="m-sec">Production</h3>

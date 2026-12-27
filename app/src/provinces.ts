@@ -24,7 +24,7 @@ export function programmeSummary(programme: ProvinceProgramme, faction?: Faction
     case 'Industrialize':
       return `Improves strategic deposits, builds Production and ${roadworks}, then Pattern.`;
     case 'Fortify':
-      return 'Builds and repairs Walls and Air Defence, then matches Seat Pattern.';
+      return 'Builds available defences, then matches the Seat’s Pattern.';
   }
 }
 

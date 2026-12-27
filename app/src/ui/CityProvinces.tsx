@@ -103,7 +103,7 @@ export function CityDispositionSection({ view, city, orders, noGold, razeTurns, 
             onConfirm={() => choose('Raze')}
           />
         ) : (
-          <div className="cp-disp-options">
+          <div className="cp-disp-options" data-advisor="conquestDisposition">
             <button
               type="button"
               className={`cp-disp-btn${pending?.disposition === 'Annex' ? ' on' : ''}`}
@@ -114,7 +114,7 @@ export function CityDispositionSection({ view, city, orders, noGold, razeTurns, 
             >
               <span className="cp-disp-name">Annex</span>
               <span className="cp-disp-desc">
-                Full city after resistance; joins your economy and nearby Province.
+                Becomes a full city after resistance ends.
                 {d.annex_remaining_production != null && d.annex_remaining_production > 0 && (
                   <> <Amounts text={`Needs ${d.annex_remaining_production} Production to match Pattern.`} /></>
                 )}
@@ -130,7 +130,7 @@ export function CityDispositionSection({ view, city, orders, noGold, razeTurns, 
                 onClick={() => choose('Occupy')}
               >
                 <span className="cp-disp-name">Occupy</span>
-                <span className="cp-disp-desc">Zero-upkeep outpost; deposits and roads stay active while garrisoned by your military unit. Can Annex or Raze later.</span>
+                <span className="cp-disp-desc">No upkeep. Your military unit keeps roads and deposits active here.</span>
               </button>
             )}
             <button
@@ -271,7 +271,7 @@ export function CityProvinceSection({ view, city, orders, faction, producing, ob
           <p className="cp-prov-note" role="status">Provincial Seat starts when you end the turn.</p>
         )}
 
-        <div className="cp-prov-programmes" role="radiogroup" aria-label="Standing programme" data-testid="province-programme-picker">
+        <div className="cp-prov-programmes" role="radiogroup" aria-label="Standing programme" data-testid="province-programme-picker" data-advisor="provinceProgramme">
           {PROVINCE_PROGRAMMES.map((p) => (
             <button
               key={p}

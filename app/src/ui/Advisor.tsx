@@ -156,6 +156,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'autoFire': return unitAction(/^Auto-fire from city/i, 'autoFire');
     case 'automate': return first('.city-panel [data-advisor="automate"]', '[data-advisor-target="automate"]');
     case 'provinceOverride': return first('.city-panel [data-advisor="provinceOverride"]', '[data-advisor-target="provinceOverride"]');
+    case 'provinceProgramme': return first('.city-panel [data-advisor="provinceProgramme"]', '[data-advisor-target="provinceProgramme"]');
+    case 'conquestDisposition': return first('.city-panel [data-advisor="conquestDisposition"]', '[data-testid="city-page"] [data-advisor-target="conquestDisposition"]', '[data-testid="city-disposition-prompt"] button');
     case 'openCity': return first('[data-testid="unit-open-city"] button');
     // A one-time faction act: its button in the faction goal; on the phone shell its row in This turn (or the goal's
     // decision row, which stands in for it), else the This turn plaque while the sheet is closed; else the VP chip.
@@ -390,7 +392,7 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
 /** Controls found only in the full city or unit sheet. */
 const UNIT_CARD_CONTROLS = ['ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran'];
 const SHELL_BUILDS = new Set(['build', 'buyItem', 'queueBuild']);
-const SHEET_CONTROLS = new Set([...UNIT_CARD_CONTROLS, 'automate', 'buyCity', 'buyTile', 'egyptGrow']);
+const SHEET_CONTROLS = new Set([...UNIT_CARD_CONTROLS, 'automate', 'provinceProgramme', 'buyCity', 'buyTile', 'egyptGrow']);
 
 /** A phone's layers over the map: a tile the advisor names that any of them overlaps is not clear to tap. */
 function coveredOnPhone(r: { x: number; y: number; width: number; height: number }): boolean {

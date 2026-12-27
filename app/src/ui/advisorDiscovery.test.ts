@@ -357,10 +357,10 @@ describe('feature discovery', () => {
     // Manually overridden member: Automate control IS available, so cityAutomation lesson fires normally.
     ctx.orders = [{ type: 'SetCityProvinceOverride', city: member.id, manual: true }];
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('cityAutomation');
-    // Provincial Seat (manual city): cityAutomation lesson fires normally.
+    // Provincial Seat (manual city): once the first-Seat cue is seen, cityAutomation fires normally.
     ctx.orders = [];
     ctx.selection = { kind: 'city', id: seat.id };
-    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('cityAutomation');
+    expect(discoverySuggestion(ctx, [...seen, 'provinceSeat'], [], {})?.id).toBe('cityAutomation');
   });
 
   it('preserves core unit and urgent teaching after learning Automate', async () => {
@@ -1387,5 +1387,58 @@ describe('feature discovery', () => {
       ...ctx,
       orders: [{ type: 'SetCityProvinceOverride', city: city.id, manual: true }],
     }, seenWithoutProj, [], {})?.id).toBe('projects');
+  });
+
+  it('teaches standing programmes on the first Provincial Seat, and suppresses once used, seen, skipped, or retired', async () => {
+    const { ctx, view, city } = await fixture();
+    view.rule_experiments = { ...view.rule_experiments, provinces: true };
+    city.name = 'Delhi';
+    city.detail!.resistance = 0;
+    city.occupation_lock = null;
+    city.detail!.province_seat = true;
+    city.detail!.province_of = null;
+    view.provinces = [{
+      seat: city.id,
+      name: 'Delhi',
+      programme: 'Develop',
+      members: [],
+      pattern: [],
+      remaining_pattern_production: 0,
+      estimated_turns: null,
+      manual_overrides: [],
+    }];
+    const seenWithoutSeat = seen.filter((id) => id !== 'provinceSeat');
+
+    // Unselected -> step 0 points at Seat tile; selected -> step 1 rings provinceProgramme.
+    ctx.selection = null;
+    const before = discoverySuggestion(ctx, seenWithoutSeat, [], {});
+    expect(before).toMatchObject({
+      id: 'provinceSeat',
+      title: 'Direct Delhi Province',
+      current: 0,
+      steps: [
+        { target: { kind: 'tile', hex: city.pos } },
+        { target: { kind: 'control', name: 'provinceProgramme' } },
+      ],
+    });
+    expect(before!.why.split(/\s+/).length).toBeLessThanOrEqual(25);
+
+    ctx.selection = { kind: 'city', id: city.id };
+    expect(discoverySuggestion(ctx, seenWithoutSeat, [], {})?.current).toBe(1);
+
+    // Setting a programme marks provinceSeat used and suppresses the cue.
+    const progOrder = [{ type: 'SetProvinceProgramme' as const, seat: city.id, programme: 'Industrialize' as const }];
+    expect(discoveriesUsed(progOrder)).toContain('provinceSeat');
+    expect(discoverySuggestion({ ...ctx, orders: progOrder }, seenWithoutSeat, [], {})?.id).not.toBe('provinceSeat');
+
+    // Retiring the Seat, marking seen/skipped, or disabling provinces suppresses it.
+    expect(discoverySuggestion({
+      ...ctx,
+      orders: [{ type: 'SetProvinceSeat', city: city.id, active: false }],
+    }, seenWithoutSeat, [], {})?.id).not.toBe('provinceSeat');
+    expect(discoverySuggestion(ctx, [...seenWithoutSeat, 'provinceSeat'], [], {})?.id).not.toBe('provinceSeat');
+    expect(discoverySuggestion(ctx, seenWithoutSeat, ['provinceSeat'], {})?.id).not.toBe('provinceSeat');
+    view.rule_experiments = { ...view.rule_experiments, provinces: false };
+    expect(discoverySuggestion(ctx, seenWithoutSeat, [], {})?.id).not.toBe('provinceSeat');
   });
 });

@@ -390,7 +390,8 @@ test('Slice 4B UI: Phone saved-game Cities & Pending conquest path (390x844)', a
   await expect(page.locator(`[data-testid="list-city"][data-city="${fix.outpostId}"]`)).toContainText('Outpost');
   await capture(page, info, '5c-phone-cities-after-390x844');
 
-  // Tap province-managed Agra from Phone Cities: tray and CityPage say "Delhi picks at turn end", never "Choose what Agra builds".
+  // Tap province-managed Agra from Phone Cities: tray and CityPage say "Delhi picks at turn end", never "Choose what Agra builds",
+  // and Agra's CityPage exposes the persistent Manage city manually switch!
   await page.locator(`[data-testid="list-city"][data-city="${fix.memberId}"]`).click();
   await expect(page.getByTestId('city-tray-title')).toHaveText('Agra · province');
   await expect(page.getByTestId('city-province-status')).toHaveText('Delhi picks at turn end');
@@ -398,5 +399,52 @@ test('Slice 4B UI: Phone saved-game Cities & Pending conquest path (390x844)', a
   await expect(page.getByTestId('city-page-production')).toContainText('Delhi picks at turn end');
   await expect(page.getByTestId('city-page-production')).not.toContainText('Choose what Agra builds');
   await expect(page.getByTestId('city-automate')).toHaveCount(0);
+  await expect(page.getByTestId('province-override-toggle')).toBeVisible();
+  await page.getByTestId('province-override-toggle').click();
+  expect(await page.evaluate(() => S().orders[0] ?? [])).toContainEqual({
+    type: 'SetCityProvinceOverride',
+    city: fix.memberId,
+    manual: true,
+  });
   await capture(page, info, '5d-phone-agra-province-390x844');
+
+  // Jump to Delhi Seat from Agra's Province section -> verify Seat programme switcher works on phone.
+  await page.getByTestId('province-jump-seat').locator('button').click();
+  await expect(page.getByTestId('city-tray')).toBeVisible();
+  await page.getByTestId('city-tray-page').click();
+  await expect(page.getByTestId('province-seat-card')).toBeVisible();
+  await page.getByTestId('province-programme-industrialize').click();
+  expect(await page.evaluate(() => S().orders[0] ?? [])).toContainEqual({
+    type: 'SetProvinceProgramme',
+    seat: fix.seatId,
+    programme: 'Industrialize',
+  });
+  await capture(page, info, '5e-phone-delhi-seat-390x844');
+  await page.getByTestId('city-page-close').click();
+
+  // Select a campaign Infantry member -> open UnitPage (More) -> verify Maintain, Suppliers, and turning Maintain off without leaving the campaign!
+  await page.evaluate((uid) => S().select({ kind: 'unit', id: uid }, true), fix.campaignUnitId);
+  await expect(page.getByTestId('mobile-unit-tray')).toBeVisible();
+  await page.locator('[data-testid="mobile-unit-tray"] button', { hasText: 'More' }).click();
+  await expect(page.getByTestId('campaign-section')).toBeVisible();
+  await expect(page.getByTestId('campaign-maintain')).toBeVisible();
+  await expect(page.getByTestId('campaign-maintain-missing')).toContainText('Still to queue');
+  await page.getByTestId('campaign-suppliers-toggle').click();
+  await page.getByTestId(`campaign-supplier-${fix.seatId}`).click();
+  expect(await page.evaluate(() => S().orders[0] ?? [])).toContainEqual({
+    type: 'SetCampaignMaintain',
+    city: fix.targetId,
+    maintain: true,
+    suppliers: [fix.seatId],
+  });
+  await capture(page, info, '5f-phone-campaign-maintain-390x844');
+  // Turn Maintain off without leaving or calling off the campaign.
+  await page.getByTestId('campaign-maintain-toggle').click();
+  const afterMaintainOff = await page.evaluate(() => S().orders[0] ?? []);
+  expect(afterMaintainOff).toContainEqual({
+    type: 'SetCampaignMaintain',
+    city: fix.targetId,
+    maintain: false,
+  });
+  expect(afterMaintainOff.some((o: { type: string }) => o.type === 'SetCampaign')).toBe(false);
 });

@@ -109,9 +109,9 @@ function CampaignMaintainSection({ view, c }: { view: PlayerView; c: Campaign })
           </div>
           {targetComp.length > 0 && (
             <div className="campaign-pair" data-testid="campaign-maintain-missing">
-              <span>Missing</span>
+              <span>Still to queue</span>
               <span className={missing.length > 0 ? 'bad' : undefined}>
-                {missing.length > 0 ? compositionWords(missing, faction) : 'Full strength'}
+                {missing.length > 0 ? compositionWords(missing, faction) : 'None'}
               </span>
             </div>
           )}

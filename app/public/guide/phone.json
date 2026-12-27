@@ -527,6 +527,10 @@
      "t": "**Road corridors.** A working Factory city that is idle or running a project with spare Steel sends its Production along an open road. It speeds up a friendly city building a Workshop, Forge or Factory. An enemy military unit standing on the road cuts the link until cleared, unless another open road connects the two cities."
     },
     {
+     "k": "p",
+     "t": "**Provinces & Outposts (Beta).** Once you know Feudalism and have Roadworks (or Inca Tambos), a city can become a Provincial Seat. A Seat can manage cities within six tiles, or ten with Railways. Choose Develop, Industrialize or Fortify on the Seat to schedule local builds and match the Seat’s Pattern in its members, or switch on Manage city manually in any member to pick its builds yourself. Freshly conquered cities choose Annex, Occupy or Raze. An Occupied outpost has no upkeep and keeps its roads and deposits active while your military unit garrisons it. You can Annex or Raze an outpost later."
+    },
+    {
      "k": "h",
      "t": "Improvements: resources and terrain"
     },
@@ -1143,6 +1147,10 @@
     {
      "k": "p",
      "t": "When every member ends a turn within 3 tiles of the city, the army has gathered. It gains a **Prepared assault**: +25% strength on its attacks for its first 2 turns of fighting. Members do not wait for each other, so a scattered army fights without it. A campaign never spends Gold, upgrades or disbands a unit. Leave campaign on a member’s card takes it out. Call off, tapped twice, ends it for all. The campaign ends when the city falls or is destroyed, when its owner makes Peace with you, or when its army is gone."
+    },
+    {
+     "k": "p",
+     "t": "**Campaign Mobilization (Beta).** After researching Mass Mobilisation, you can turn on **Maintain this force** on an active campaign. It locks the army’s composition and queues replacement units from your chosen supplier cities, or the nearest idle cities automatically. Replacements under construction already count toward the campaign target. Picking any manual build in a supplying city overrides its replacement."
     },
     {
      "k": "h",

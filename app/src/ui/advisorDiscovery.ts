@@ -11,7 +11,7 @@ import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
 import { isUnannexedOutpost } from './forecastWarnings';
-import { isProvinceManagedMember } from '../provinces';
+import { effectiveProvinceSeat, isProvinceManagedMember } from '../provinces';
 import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
@@ -22,7 +22,7 @@ import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'provinceSeat', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -31,6 +31,7 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
   const automaticCities = new Set(orders.filter((o) => o.type === 'SetCityAutomation' && o.picked != null).map((o) => (o as Extract<Order, { type: 'SetCityAutomation' }>).city));
   for (const order of orders) {
     if (order.type === 'SetCityAutomation' && order.focus) used.add('cityAutomation');
+    if (order.type === 'SetProvinceProgramme') used.add('provinceSeat');
     if (order.type === 'SetAutomation' && order.automation === 'Explore') used.add('autoExplore');
     if (order.type === 'UpgradeSiege') used.add('siege');
     if (order.type === 'SetProduction' && order.item.kind === 'Project' && !isGrow(order.item)) used.add('projects');
@@ -198,6 +199,21 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         ],
         selectedPillager ? 1 : 0);
     }
+  }
+  // First Provincial Seat cue: teach how to direct the Seat's standing programme once a Seat exists.
+  if (!ctx.placingBuild && v.rule_experiments?.provinces && available('provinceSeat')) {
+    const seat = cities.find((c) => c.detail && c.detail.resistance === 0 && c.occupation_lock == null
+      && c.detail.province_seat && effectiveProvinceSeat(c, ctx.orders)
+      && !ctx.orders.some((o) => o.type === 'SetProvinceProgramme' && o.seat === c.id)
+      && safe(c.pos)
+      && (!ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id)));
+    if (seat) return lesson('provinceSeat', `Direct ${seat.name} Province`,
+      'Your Seat manages local builds for nearby annexed cities. Choose Develop, Industrialize or Fortify to set its standing programme.',
+      [
+        { instruction: `${click} ${seat.name}.`, target: { kind: 'tile', hex: seat.pos } },
+        { instruction: `${click} a standing programme.`, target: control('provinceProgramme') },
+      ],
+      ctx.selection?.kind === 'city' && ctx.selection.id === seat.id ? 1 : 0);
   }
   // After the opening, offer delegation when city management becomes repetitive. A large,
   // mature empire reaches this sooner; a late-era small empire can benefit too.

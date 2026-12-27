@@ -14,7 +14,7 @@ import { bannerMeters } from '../map/render';
 import { cityAutomationFocus, storedCityAutomationFocus } from '../automation';
 import { cityRows } from '../citiesOverview';
 import { setProductionQueue } from '../orders';
-import { provinceWillScheduleBuild } from '../provinces';
+import { programmeSummary, provinceWillScheduleBuild } from '../provinces';
 import { handleGameKey } from '../screens/gameKeyHandler';
 import { pendingDecisions } from '../turnFlow';
 import { cityProductionWarning, idleCitiesNeedingProduction } from './forecastWarnings';
@@ -166,7 +166,7 @@ describe('Provinces & Conquest Disposition UI', () => {
     });
     render();
     expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProvinceProgramme', seat: city.id, programme: 'Fortify' }]);
-    expect(container.querySelector('[data-testid="province-programme-summary"]')?.textContent).toContain('Walls');
+    expect(container.querySelector('[data-testid="province-programme-summary"]')?.textContent).toBe('Builds available defences, then matches the Seat’s Pattern.');
   });
 
   it('offers Establish Provincial Seat on eligible Feudalism + Roadworks city', async () => {
@@ -905,5 +905,121 @@ describe('Provinces & Conquest Disposition UI', () => {
     const buildBtn = afterStep.target?.kind === 'control' ? targetElement(afterStep.target) : null;
     expect(buildBtn).toBeInstanceOf(HTMLButtonElement);
     expect(buildBtn?.className).toContain('prod');
+  });
+
+  it('uses honest Annex, Occupy, and Mongol Fortify wording with zero provinces, and exposes phone Seat + manual override controls', async () => {
+    const { view, city } = await setupView();
+    // Fortify never promises Walls to the Mongols.
+    expect(programmeSummary('Fortify', 'Mongols')).toBe('Builds available defences, then matches the Seat’s Pattern.');
+    expect(programmeSummary('Fortify', 'Mongols')).not.toContain('Walls');
+
+    // Pending conquest with zero provinces: Annex does not promise a nearby Province, Occupy uses concise wording.
+    const pending: CityView = {
+      ...city,
+      id: 90,
+      name: 'Smyrna',
+      is_capital: false,
+      original_capital: false,
+      founder: 1,
+      detail: {
+        ...city.detail!,
+        producing: null,
+        production_queue: [],
+        captured: true,
+        disposition: 'Pending',
+        annex_remaining_production: null,
+      },
+    };
+    view.cities = [pending];
+    view.provinces = [];
+    useGame.setState({ views: [view], seat: 0, orders: [[]], errors: [[]], selection: { kind: 'city', id: pending.id } });
+    act(() => root.render(<CityPanel city={pending} view={view} />));
+    expect(container.querySelector('[data-testid="disposition-annex"]')?.textContent).toContain('Becomes a full city after resistance ends.');
+    expect(container.querySelector('[data-testid="disposition-annex"]')?.textContent).not.toContain('nearby Province');
+    expect(container.querySelector('[data-testid="disposition-occupy"]')?.textContent).toContain('No upkeep. Your military unit keeps roads and deposits active here.');
+
+    // Desktop conquestDisposition advisor target resolves to the live choice group.
+    const dispAdvice = advisorSuggestion(
+      { view, orders: [], errors: [], selection: { kind: 'city', id: pending.id }, humans: 1, touch: false },
+      ['welcome', 'report', 'howToWin'],
+      [],
+    );
+    expect(dispAdvice?.current).toBe(1);
+    const dispTarget = dispAdvice!.steps[1]!.target;
+    expect(dispTarget).toEqual({ kind: 'control', name: 'conquestDisposition', value: undefined });
+    expect(dispTarget?.kind === 'control' ? targetElement(dispTarget) : null).not.toBeNull();
+
+    // Phone CityTray before page opens -> conquestDisposition resolves to tray link; once CityPage opens -> choice list.
+    const actStub = {
+      producing: null, queue: [], flash: null, full: false,
+      build: vi.fn(), append: vi.fn(), buy: vi.fn(), cancelBuy: vi.fn(),
+      place: vi.fn(), placeImprovement: vi.fn(),
+      stop: vi.fn(), remove: vi.fn(), moveUp: vi.fn(), resume: vi.fn(),
+      automate: vi.fn(), buyTile: vi.fn(),
+    };
+    act(() => root.render(<CityTray city={pending} view={view} act={actStub} onDetail={vi.fn()} onPage={vi.fn()} />));
+    const trayTarget = dispTarget?.kind === 'control' ? targetElement(dispTarget) : null;
+    expect(trayTarget).toBeInstanceOf(HTMLButtonElement);
+    expect(trayTarget?.closest('[data-testid="city-disposition-prompt"]')).not.toBeNull();
+
+    act(() => root.render(<CityPage city={pending} view={view} act={actStub} onClose={vi.fn()} onDetail={vi.fn()} />));
+    expect(container.querySelector('[data-testid="disposition-annex"]')?.textContent).toContain('Becomes a full city after resistance ends.');
+    expect(container.querySelector('[data-testid="disposition-annex"]')?.textContent).not.toContain('nearby Province');
+    expect(container.querySelector('[data-testid="disposition-occupy"]')?.textContent).toContain('No upkeep. Your military unit keeps roads and deposits active here.');
+    const pageTarget = dispTarget?.kind === 'control' ? targetElement(dispTarget) : null;
+    expect(pageTarget?.getAttribute('data-testid')).toBe('conquest-disposition-card');
+
+    // Choosing Occupy clears the conquest disposition prompt immediately.
+    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="disposition-occupy"] button')!.click(); });
+    const afterOccupy = advisorSuggestion(
+      { view, orders: useGame.getState().orders[0], errors: [], selection: { kind: 'city', id: pending.id }, humans: 1, touch: false },
+      ['welcome', 'report', 'howToWin'],
+      [],
+    );
+    expect(afterOccupy?.id).not.toBe(`city:${pending.id}`);
+
+    // Phone CityPage Seat programme & member persistent manual override controls + mounted provinceProgramme target!
+    const seat: CityView = {
+      ...city,
+      id: 91,
+      name: 'Delhi',
+      is_capital: true,
+      detail: { ...city.detail!, producing: { kind: 'Unit', unit: 'Spearman' }, turns_to_complete: 3, production_cost: 60, province_seat: true, province_of: null, disposition: 'Annexed' },
+    };
+    const member: CityView = {
+      ...city,
+      id: 92,
+      name: 'Agra',
+      is_capital: false,
+      detail: { ...city.detail!, producing: null, production_queue: [], province_seat: false, province_of: seat.id, province_manual_override: false, province_scheduled_programmes: ['Develop'], disposition: 'Annexed' },
+    };
+    view.cities = [seat, member];
+    view.provinces = [{
+      seat: seat.id,
+      name: 'Delhi',
+      programme: 'Develop',
+      members: [member.id],
+      pattern: ['Granary'],
+      remaining_pattern_production: 60,
+      estimated_turns: 4,
+      manual_overrides: [],
+    }];
+    useGame.setState({ views: [view], seat: 0, orders: [[]], errors: [[]], selection: { kind: 'city', id: seat.id } });
+
+    // Desktop Seat: mounted provinceProgramme target resolves to programme picker.
+    act(() => root.render(<CityPanel city={seat} view={view} />));
+    expect(targetElement({ kind: 'control', name: 'provinceProgramme' })?.getAttribute('data-testid')).toBe('province-programme-picker');
+
+    // Phone CityPage Seat: mounted provinceProgramme target resolves to picker & switching queues SetProvinceProgramme.
+    act(() => root.render(<CityPage city={seat} view={view} act={actStub} onClose={vi.fn()} onDetail={vi.fn()} />));
+    expect(targetElement({ kind: 'control', name: 'provinceProgramme' })?.getAttribute('data-testid')).toBe('province-programme-picker');
+    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-programme-industrialize"]')!.click(); });
+    expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetProvinceProgramme', seat: seat.id, programme: 'Industrialize' });
+
+    // Phone CityPage member: Manage city manually switch queues persistent SetCityProvinceOverride.
+    useGame.setState({ orders: [[]], selection: { kind: 'city', id: member.id } });
+    act(() => root.render(<CityPage city={member} view={view} act={actStub} onClose={vi.fn()} onDetail={vi.fn()} />));
+    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-override-toggle"]')!.click(); });
+    expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetCityProvinceOverride', city: member.id, manual: true });
   });
 });

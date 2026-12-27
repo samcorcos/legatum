@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CampaignCard } from './Campaigns';
+import { CampaignSection as MobileCampaignSection } from '../mobile/campaigns/Campaigns';
 import { addCampaignOrders, effectiveCampaignMaintain, pruneOrphanedCampaignMaintain, setCampaign } from '../campaigns';
 import { setUnitOrder } from '../orders';
 import { FixtureClient } from '../test/fixtureEngine';
@@ -104,6 +105,7 @@ describe('Campaign Maintain UI', () => {
 
     // Germany's Tank is named Panzer (faction-aware unit name).
     expect(container.querySelector('[data-testid="campaign-maintain-target"]')?.textContent).toContain('2 Infantry, 1 Panzer');
+    expect(container.querySelector('[data-testid="campaign-maintain-missing"]')?.textContent).toContain('Still to queue');
     expect(container.querySelector('[data-testid="campaign-maintain-missing"]')?.textContent).toContain('1 Panzer');
 
     // Select a specific supplier city.
@@ -201,5 +203,55 @@ describe('Campaign Maintain UI', () => {
     ];
     const withoutJoin = joinedMaintain.filter((o) => o.type !== 'SetCampaign');
     expect(pruneOrphanedCampaignMaintain(view, withoutJoin)).toEqual([]);
+  });
+
+  it('labels empty replacement deficit as Still to queue: None rather than Full strength while replacements build', async () => {
+    const { view, unit } = await setupCampaign({
+      mobilization: true,
+      maintain: true,
+      canMaintain: true,
+    });
+    // Target is 2 Infantry, 2 Panzer; 3 units alive + 1 Panzer under construction -> core reports missing_units: [].
+    view.campaigns![0]!.target_composition = [['Infantry', 2], ['Tank', 2]];
+    view.campaigns![0]!.missing_units = [];
+
+    act(() => root.render(<CampaignCard view={view} unit={unit} />));
+    const row = container.querySelector('[data-testid="campaign-maintain-missing"]')!;
+    expect(row.textContent).toContain('Still to queue');
+    expect(row.textContent).toContain('None');
+    expect(row.textContent).not.toContain('Full strength');
+  });
+
+  it('exposes Maintain, suppliers, and turning Maintain off without leaving the campaign on the phone unit page', async () => {
+    const { view, unit, target, ownCity } = await setupCampaign({
+      mobilization: true,
+      maintain: true,
+      canMaintain: true,
+    });
+    view.campaigns![0]!.target_composition = [['Infantry', 2], ['Tank', 2]];
+    view.campaigns![0]!.missing_units = [];
+    const render = () => act(() => root.render(<MobileCampaignSection view={view} unit={unit} onClose={vi.fn()} />));
+    render();
+
+    expect(container.querySelector('[data-testid="campaign-maintain-missing"]')?.textContent).toContain('Still to queue');
+    expect(container.querySelector('[data-testid="campaign-maintain-missing"]')?.textContent).toContain('None');
+    expect(container.querySelector('[data-testid="campaign-maintain-missing"]')?.textContent).not.toContain('Full strength');
+
+    // Expand Suppliers and choose an explicit supplier city.
+    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="campaign-suppliers-toggle"]')!.click(); });
+    render();
+    act(() => { container.querySelector<HTMLButtonElement>(`[data-testid="campaign-supplier-${ownCity.id}"]`)!.click(); });
+    render();
+    expect(useGame.getState().orders[0]).toEqual([
+      { type: 'SetCampaignMaintain', city: target.id, maintain: true, suppliers: [ownCity.id] },
+    ]);
+
+    // Turning Maintain off keeps the unit in the campaign (no SetCampaign leave/call-off order).
+    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="campaign-maintain-toggle"]')!.click(); });
+    render();
+    expect(useGame.getState().orders[0]).toEqual([
+      { type: 'SetCampaignMaintain', city: target.id, maintain: false },
+    ]);
+    expect(useGame.getState().orders[0].some((o) => o.type === 'SetCampaign')).toBe(false);
   });
 });
