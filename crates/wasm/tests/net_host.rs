@@ -351,6 +351,16 @@ fn remove_capitals(server: &Running, seats: &[PlayerId]) {
 }
 
 #[test]
+fn the_status_says_a_running_game_has_missions_only_when_it_does() {
+    let root = Disk::new();
+    let server = Running::start(&root);
+    assert!(server.create(&setup()).get("missions").is_none());
+    let mut on = setup();
+    on.rule_experiments.missions = true;
+    assert_eq!(server.create(&on)["missions"], true);
+}
+
+#[test]
 fn two_seats_resolve_native_turn_with_private_views_and_restartable_autosave() {
     let root = Disk::new();
     let server = Running::start(&root);
@@ -358,6 +368,8 @@ fn two_seats_resolve_native_turn_with_private_views_and_restartable_autosave() {
     assert_eq!(status["mode"], "server");
     assert_eq!(status["is_local"], true);
     assert_eq!(status["has_game"], false);
+    // Only a running game with Mission trees says so; an older guest ignores it.
+    assert!(status.get("missions").is_none());
     assert_eq!(status["seats"], json!([]));
     let status = server.create(&setup());
     assert_eq!(status["turn"], 1);
