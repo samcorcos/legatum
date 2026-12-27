@@ -6,7 +6,7 @@
 
 Cistercian monks began building the water system that helped miners extract ore in the Upper Harz. Work on the network stretched over some eight centuries. [UNESCO, Upper Harz Water Management System](https://whc.unesco.org/en/list/623).
 
-**Trade-off** Secure a mine and feed its workers while engineers divert production from the first foundry.
+**Trade-off** Give a mining town its own workshop but divert the tools to water engineering before opening a foundry.
 
 ### Two kinds of water
 
@@ -16,29 +16,29 @@ By 1545 Augsburg kept spring water for drinking separate from river water for in
 
 ### Völklingen ironworks
 
-A suspended conveyor installed in 1911 still hangs at Völklingen ironworks. Six of the engines built between 1905 and 1914 to blow gas also survive. [UNESCO, Völklingen Ironworks](https://whc.unesco.org/en/list/687).
+A suspended conveyor installed in 1911 survives at Völklingen ironworks. Gas from the blast furnaces powered six great engines that pumped compressed air back towards the furnaces. [UNESCO, Völklingen Ironworks](https://whc.unesco.org/en/list/687) dates the conveyor and counts the surviving engines. The [ironworks museum](https://voelklinger-huette.org/de/weltkulturerbe/orte-und-schauplaetze/geblaesehalle/) describes the gas and air circuits.
 
-**Trade-off** Equip even the least fertile town with a foundry while making a factory town grow.
+**Trade-off** Equip even the least fertile town with a foundry while raising another 400 Gold for the ironworks.
 
 ### Houses by the pit
 
-At Essen’s Zollverein coal mine the railway lines, coke ovens and miners’ homes survive together. Architects Fritz Schupp and Martin Kemmer drew on Bauhaus design for the buildings of Shaft XII. [UNESCO, Zollverein Coal Mine Industrial Complex](https://whc.unesco.org/en/list/975).
+At Essen’s Zollverein coal mine the railway lines, coke ovens and miners’ homes survive together. Fritz Schupp and Martin Kremmer designed Shaft XII, which began producing coal in 1932. [UNESCO, Zollverein](https://whc.unesco.org/en/list/975) lists the surviving structures. The [Zollverein Foundation](https://www.zollverein.de/zollverein-unesco-world-heritage-site/history/) gives the opening date and the spelling Kremmer, which UNESCO’s English description gets wrong.
 
 **Trade-off** Give two hills to mining and still find room to feed six new residents at a remote rail junction.
 
 ## The trading towns
 
-### Grain for the Hanse
+### Lübeck’s hired men
 
-Hanseatic merchants traded in goods that varied from town to town. Grain from cities such as Lübeck travelled through the same trading network as wax and furs from Novgorod. [The Hanse, exhibition on trading goods](https://www.hanse.org/media/365/download/FairaHansa_poster%20exhibition_EN_A4.pdf?v=1#page=1).
+In 1362 Brun Warendorp commanded mercenaries for Lübeck. Within four years he sat on the city council. He later led the Hanseatic forces against the Danish king. [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/downloadPDF?url=sfz84517.pdf#page=1).
 
-**Trade-off** Give a small trading town two fields before it can devote its land to industry.
+**Trade-off** Keep wages in reserve while recruiting soldiers at a market within striking distance of a rival.
 
-### Partners in Riga
+### Helsingborg holds out
 
-A Lübeck merchant could have a partner in Riga sell his goods and reinvest the proceeds locally. Instead of charging a fee the partner could expect the same service in Lübeck. [Rolf Hammel-Kiesow, European Hansemuseum interview](https://www.hanse.org/media/365/download/FairaHansa_poster%20exhibition_EN_A4.pdf?v=1#page=1). The historian uses this pair of towns as an illustration.
+In 1369 Brun Warendorp commanded a squadron equipped by Riga and the Wendish towns. He died in August during the siege of Helsingborg. The town surrendered to the Hanseatic cities in September. [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/downloadPDF?url=sfz84517.pdf#page=1). The date follows the biography’s account of the siege and surrender.
 
-**Trade-off** Finance a foreign partner and open the border while a distant town replaces the cash.
+**Trade-off** Supply a siege from an outlying town and assemble fresh missile troops there while the field army advances.
 
 ### Speicherstadt
 
@@ -48,9 +48,9 @@ Hamburg built its warehouse district on narrow islands in the Elbe between 1885 
 
 ### The Berlin airlift
 
-In June 1948 American and British aircraft began landing supplies for blockaded Berlin at Tempelhof and Gatow. Much of the weight they flew in was coal. [Allied Museum, The Berlin Airlift](https://www.alliiertenmuseum.de/en/thema/the-berlin-airlift-1948-49/).
+During the Soviet blockade of West Berlin, the western Allies flew supplies into the city. In 1948 some 19,000 workers built a third airport at Tegel in just three months. [Allied Museum, The Berlin Airlift](https://www.alliiertenmuseum.de/en/thema/the-berlin-airlift-1948-49/).
 
-**Trade-off** Supply a growing population near rival territory and divert four defenders and an air defence battery to protect it.
+**Trade-off** Keep a supply partner while feeding five more people at an exposed town that must suspend its own building programme.
 
 ## A republic of science
 
@@ -64,22 +64,22 @@ After early trials with red ink, Gutenberg’s team printed only the text of his
 
 Heidelberg opened its university in 1386 with theology, law and philosophy. Anyone wishing to study medicine had to wait another two years. [Heidelberg University, chronology](https://www.uni-heidelberg.de/en/university/history/chronology).
 
-**Trade-off** Educate a small town and attract students before concentrating research in a larger city.
+**Trade-off** Give a small university town two routes for students and forgo a campaign while the faculty settles in.
 
 ### A common measure
 
 Werner Siemens gave private land in Charlottenburg to the German Empire for a national institute devoted to precise measurement. In 1887 the project won parliamentary backing. [PTB, history of the institute, p. 2](https://www.ptb.de/cms/fileadmin/internet/presse_aktuelles/broschueren/geschichte_ptb/PTR_and_PTB_History_of_an_Institution.pdf#page=2).
 
-**Trade-off** Bring a factory and a university together on the capital’s road instead of specialising the town.
+**Trade-off** Build a factory away from the industrial centre and keep money for a national institute instead of buying the works.
 
 ### The testing ground
 
 In February 1948 scientists founded today’s Max Planck Society in the clubhouse of an aerodynamics testing facility. Its first president was the chemist Otto Hahn. [Max Planck Society, founding in 1948](https://www.mpg.de/195481/history-of-the-max-planck-society).
 
-**Trade-off** Give a small town the laboratory and connections of a national research centre while passing up a campaign.
+**Trade-off** Turn a minor town into a research centre large enough to draw staff from three connected cities.
 
 ## Three weakest missions
 
-- **Grain for the Hanse** cannot track a shipment leaving the town.
-- **Völklingen ironworks** represents an integrated works with foundries across several towns.
-- **The Berlin airlift** measures how well the city is supplied and defended without requiring flights.
+- **A common measure** reserves capital for the institute without testing the accuracy of instruments.
+- **The Berlin airlift** measures provisions and access without tracking transport aircraft.
+- **The fourth faculty** counts connected towns as a catchment for students.

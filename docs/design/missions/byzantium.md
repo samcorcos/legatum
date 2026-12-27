@@ -6,45 +6,45 @@ The empire ended in 1453. Later missions follow its city, its scholars, its mona
 
 ### Sixty days
 
-The article covers the 57 towers, Attila, the racing factions and the sixty days, citing chronicles and inscriptions. [Theodosian Walls](https://en.wikipedia.org/wiki/Theodosian_Walls).
+The historian covers the 57 towers, Attila’s advance, the sixteen thousand labourers of the Blues and Greens, and the inscriptions that give sixty days. [Alexander van Millingen, Byzantine Constantinople](https://gutenberg.org/cache/epub/61475/pg61475-images.html).
 
-**Disputed or uncertain** Records disagree on the day of the earthquake.
+**Disputed or uncertain** The sixty days come from the builders’ own inscriptions. Van Millingen suggests they may refer only to the outer wall. Records disagree on the day of the earthquake.
 
-**Trade-off** Keep the capital building walls when it could be raising Settlers.
+**Trade-off** Raise archers and Walls in the capital when it could be training Settlers.
 
 ### The soldier’s fields
 
-The article covers the land, the service and the minimum values set by Constantine VII, citing the Oxford Dictionary of Byzantium. [Strateia](https://en.wikipedia.org/wiki/Strateia).
+Vasiliev covers the military holdings, the powerful buyers and the order to return them without compensation. [A. A. Vasiliev, History of the Byzantine Empire](https://www.ellopos.net/elpenor/vasilief/social-political-developments.asp?pg=17).
 
-**Disputed or uncertain** Historians disagree on when service became tied to land. The card keeps to the tenth century, when laws first describe it.
+**Disputed or uncertain** Vasiliev dates this law to 922. Later scholars often date it to 934 or doubt parts of it, so the card gives only the century.
 
-**Trade-off** Farm and arm a border town that a rival can reach.
+**Trade-off** Farm and arm a border town, then take its new soldiers off to War.
 
-### Gardens under the walls
+### The gate at night
 
-The newspaper cites an Ottoman record of 1733 with 77 gardens and more than 300 gardeners, and lists the crops. [Hürriyet Daily News, Yedikule gardens](https://www.hurriyetdailynews.com/historic-yedikule-gardens-set-for-revival-after-100-years-226619). Gardeners have farmed inside the city since Byzantine times. [Yale Environment 360](https://e360.yale.edu/features/in_istanbuls_ancient_gardens_a_battle_for_future_harvests_yedikule).
+The historian covers the climb, the guards and the barricaded gate. [Alexander van Millingen, Byzantine Constantinople](https://gutenberg.org/cache/epub/61475/pg61475-images.html). The missing defenders and the date are in [Foundation of the Hellenic World](https://www.fhw.gr/chronos/10/en/p/pb2/pb2b.html).
 
-**Disputed or uncertain** Some accounts say the same gardens have been farmed for 1,500 years. That is unproven, so the card uses the record of 1733.
+**Disputed or uncertain** Accounts differ on the way in. Some describe a secret passage. Friends inside the city helped.
 
-**Trade-off** Tie up the capital for a very long build while the provinces wait.
+**Trade-off** Tie up the capital with a very long build, then with soldiers to watch the walls.
 
-### Under the plaster
+### Ships under the station
 
-The article covers Metochites, the plaster and the programme of 1948. [Chora Church](https://en.wikipedia.org/wiki/Chora_Church). The restoration ran into the late 1950s. [Columbia University, Restoring Byzantium](https://projects.mcah.columbia.edu/ha/related_sites/byzantium/html/exhibition_over.html).
+The magazine covers the station dig from 2004, the harbour and four rowed warships. [Archaeology, Yenikapı](https://archaeology.org/issues/online/collection/yenikapi-2/historys-10-greatest-wrecks/). UNESCO gives 37 ships. [UNESCO Silk Roads Programme, Yenikapı](https://en.unesco.org/silkroad/silk-road-themes/underwater-heritage/yenikapi-byzantine-harbor-and-wrecks). The delay is in [Yenikapı](https://en.wikipedia.org/wiki/Yenikap%C4%B1).
 
-**Disputed or uncertain** Some mosaics were visible before 1948. In the nineteenth century the building was already called the Mosaic Mosque.
+**Disputed or uncertain** Early reports count 29 or 34 ships. The later total is 37.
 
-**Trade-off** Stop building in your most important city and let foreigners in.
+**Trade-off** Feed the capital and join four towns to it while rivals march on the roads.
 
 ## Gold before iron
 
 ### The silkworm eggs
 
-Procopius tells of the monks, their promise and the eggs. [Procopius, The Roman Silk Industry](https://sourcebooks.web.fordham.edu/source/550byzsilk.asp). He says nothing of a cane. The popular story with canes is in [Smuggling of silkworm eggs](https://en.wikipedia.org/wiki/Smuggling_of_silkworm_eggs_into_the_Roman_Empire).
+Procopius tells of the monks and says nothing of a cane. [Procopius, The Roman Silk Industry](https://sourcebooks.web.fordham.edu/source/550byzsilk.asp). Theophanes’ history is lost, but Photius sums it up, with the Persian and the hollow cane. [Photius, Bibliotheca 64, Freese translation](https://www.tertullian.org/fathers/photius_03bibliotheca.htm).
 
-**Disputed or uncertain** Dates of about 552 and 563 are both given, so the card gives none. The cane is usually traced to Theophanes of Byzantium. We saw that only in a search summary and have not checked his text.
+**Disputed or uncertain** Theophanes of Byzantium survives only in that ninth century summary. Some translate the cane as a walking stick. Dates from 552 to 563 are given, so the card gives none.
 
-**Trade-off** Put your first Market in a distant town and open your borders early.
+**Trade-off** Put your first Market in a distant town, feed it and open your borders early.
 
 ### Ani, given and lost
 
@@ -56,11 +56,11 @@ Gagik was enticed to Constantinople, imperial forces took Ani and the Seljuks st
 
 ### Masters of languages
 
-The article covers the first appointment in 1661, the Phanariot families and their rule in the principalities from 1711. [Dragoman of the Porte](https://en.wikipedia.org/wiki/Dragoman_of_the_Porte). They began as wealthy merchants. [Phanariots](https://en.wikipedia.org/wiki/Phanariots).
+The encyclopedia covers the first chief interpreter, the Greek hold on the post and the step up to prince. [Encyclopædia Britannica 1911, Dragoman](https://en.wikisource.org/wiki/1911_Encyclop%C3%A6dia_Britannica/Dragoman). The years of rule, 1711 to 1821, are in [Encyclopædia Britannica 1911, Phanariotes](https://en.wikisource.org/wiki/1911_Encyclop%C3%A6dia_Britannica/Phanariotes).
 
-**Disputed or uncertain** Many claimed noble Byzantine descent. Those claims are often hard to prove, so the card leaves them out.
+**Disputed or uncertain** Britannica dates the first appointment to 1665 and newer works to 1661, so the card gives the decade.
 
-**Trade-off** Place a costly exchange on the border and trust three teams not to take it.
+**Trade-off** Place a costly exchange on the border and pay rivals to like you.
 
 ### The far bank
 
@@ -68,23 +68,23 @@ The article covers the silk trade and the estates lost east of the Evros. [Soufl
 
 **Disputed or uncertain** Soufli’s industry grew in the nineteenth century. No unbroken line back to Justinian’s silkworms is claimed.
 
-**Trade-off** Build up a border town that depends on good relations with its neighbours.
+**Trade-off** Send two units to stand on a neighbour’s land while your own border town grows.
 
 ## What the monks kept
 
 ### The holy mountain
 
-Vasiliev covers the hermits, their complaint and the emperor’s ruling. [A. A. Vasiliev, History of the Byzantine Empire](https://www.ellopos.net/elpenor/vasilief/social-political-developments.asp?pg=8).
+Vasiliev covers the hermits, their complaint and the emperor’s ruling. [A. A. Vasiliev, History of the Byzantine Empire](https://www.ellopos.net/elpenor/vasilief/social-political-developments.asp?pg=8). The goatskin and the nickname are in [Athanasius the Athonite](https://en.wikipedia.org/wiki/Athanasius_the_Athonite).
 
-**Disputed or uncertain** The charter is usually dated to 972. [Athanasius the Athonite](https://en.wikipedia.org/wiki/Athanasius_the_Athonite).
+**Disputed or uncertain** The charter is usually dated to 972.
 
-**Trade-off** Settle far from the capital and keep the peace while the new city is weak.
+**Trade-off** Farm a far town, then ask it to raise Settlers for somewhere else.
 
-### The school at Mystras
+### A student at Mystras
 
-The article covers the artists and Plethon’s teaching. [Mystras](https://en.wikipedia.org/wiki/Mystras). Bessarion went there to study under Plethon and became a cardinal in 1439. [Bessarion](https://en.wikipedia.org/wiki/Bessarion).
+The encyclopedia covers Bessarion’s time at Mistra and his studies with Plethon. [Stanford Encyclopedia of Philosophy, Bessarion](https://plato.stanford.edu/entries/bessarion/).
 
-**Disputed or uncertain** Plethon’s admiration for the old Greek gods made him suspect to the church.
+**Disputed or uncertain** Plethon led an informal circle and no formal school. His admiration for the old Greek gods made him suspect to the church.
 
 **Trade-off** Give a distant town the learning and walls that the capital would like.
 
@@ -102,10 +102,10 @@ The magazine covers Justinian’s foundation, the reused parchments, the imaging
 
 **Disputed or uncertain** The first Caucasian Albanian text at Sinai was recognised under ultraviolet light in 1996. The later project read more.
 
-**Trade-off** Send your best laboratory to the far edge of the empire.
+**Trade-off** Send your best laboratory and a long road to the far edge of the empire.
 
 ## Three weakest missions
 
-- **Gardens under the walls**: the building is the famous walls, but the story is about what grew beside them later.
-- **The holy mountain**: one new city and a spell of peace may suit a player who was expanding anyway.
-- **Under the plaster**: a restoration can only be shown as a Science project.
+- **The holy mountain**: one new city may suit a player who was expanding anyway.
+- **Sixty days**: it is quick for a careful player, though it slows the first Settlers.
+- **Ships under the station**: roads stand in for the railway, and nothing in the game shows the ships.

@@ -24,7 +24,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "The sunken ship",
                     history: "At Ostia, Claudius sank the ship that had carried an obelisk from Egypt. It became the foundation for a harbour structure bearing a lighthouse modelled on the one at Alexandria.",
                     site: &[Coastal, Provincial],
-                    deeds: &[Road, Build(Mill), Grow(4)],
+                    deeds: &[Road, Improve(Farm, 2), Grow(4)],
                 },
                 Mission {
                     name: "Water on arches",
@@ -46,15 +46,8 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "The empty allotments",
                     history: "Tacitus says veterans sent to Tarentum and Antium drifted back to the provinces where they had served. The two towns were still short of people.",
-                    site: &[Small(5), Provincial],
-                    deeds: &[
-                        Veterans { level: 1, units: 2 },
-                        Grow(3),
-                        Garrison {
-                            units: 2,
-                            turns: 10,
-                        },
-                    ],
+                    site: &[Small(7), Provincial],
+                    deeds: &[Veterans { level: 1, units: 2 }, Grow(3), Road],
                 },
                 Mission {
                     name: "Camulodunum",
@@ -72,8 +65,8 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "Cash on discharge",
                     history: "In AD 6 Augustus put 170 million sesterces of his own money into a military treasury. It paid soldiers leaving the army after at least twenty years.",
-                    site: &[Provincial],
-                    deeds: &[Veterans { level: 2, units: 3 }, Found(2), Treasury(900)],
+                    site: &[Distant(5)],
+                    deeds: &[Veterans { level: 2, units: 3 }, Muster { class: Melee, units: 3 }, Treasury(900)],
                 },
             ],
         },
@@ -96,40 +89,19 @@ pub(super) const TREE: Tree = Tree {
                     name: "A market under canvas",
                     history: "Inside a Roman camp Josephus found space for a market, workshops and even a court where officers settled disputes. The general’s tent stood in the middle.",
                     site: &[Distant(5)],
-                    deeds: &[
-                        Build(Market),
-                        Build(Workshop),
-                        Garrison {
-                            units: 3,
-                            turns: 10,
-                        },
-                    ],
+                    deeds: &[Build(Market), Build(Workshop), Camps(1)],
                 },
                 Mission {
-                    name: "The road to Ariminum",
-                    history: "Augustus listed the bridges on the Via Flaminia by exception. He claimed credit for work on the road from Rome to Ariminum and every bridge bar two.",
-                    site: &[Distant(7)],
-                    deeds: &[
-                        Road,
-                        Muster {
-                            class: Melee,
-                            units: 3,
-                        },
-                        Found(1),
-                    ],
+                    name: "The crossing to Mona",
+                    history: "Tacitus describes Roman infantry crossing to Mona in boats built for shallow water. Where the channel deepened, cavalrymen swam beside their horses. The Romans killed defenders, stationed troops on the island and destroyed sacred groves.",
+                    site: &[Distant(6)],
+                    deeds: &[Conquer(1), Muster { class: Mounted, units: 2 }, Road],
                 },
                 Mission {
                     name: "A gate every mile",
                     history: "The builders of Hadrian’s Wall planned a guarded gate every mile with two watchtowers between gates. Before the work was finished they had added fourteen forts.",
                     site: &[Distant(6)],
-                    deeds: &[
-                        Fortify(3),
-                        Link(3),
-                        Garrison {
-                            units: 5,
-                            turns: 15,
-                        },
-                    ],
+                    deeds: &[Fortify(3), Link(3), Repel(2)],
                 },
             ],
         },

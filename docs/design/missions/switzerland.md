@@ -4,27 +4,27 @@
 
 ### Shelter on the pass
 
-Travellers crossing the Gotthard could find shelter at a hospice run by the Humiliati. The chapel on the pass was consecrated in 1230. [Gotthard Pass, history of the hospice](https://www.passosangottardo.ch/en/history).
+A hospice on the Gotthard Pass appears in records from 1237. Monks ran it at first, but by 1433 the community of Airolo had taken charge. [Historical Dictionary of Switzerland, Gotthard](https://hls-dhs-dss.ch/de/articles/007466/2016-08-30/). The chapel’s precise consecration date is uncertain.
 
-**Trade-off** Feed travellers in a small mountain town before collecting tolls.
+**Trade-off** Feed travellers from a minor settlement before putting its own trades to work.
 
-### The stone arch
+### The lost purse
 
-In 1595 builders spanned the Schöllenen Gorge with a stone arch. For another two centuries goods still went over the Gotthard on muleback. [Gotthard Pass, Schöllenen Gorge](https://www.passosangottardo.ch/en/history).
+In March 1608 a horse carrying Hugh O’Neill’s money slipped into the Schöllenen Gorge by the Devil’s Bridge. The travellers recovered the horse. A search the next day failed to recover the money. [Swiss National Museum, Flight of the Earls](https://blog.nationalmuseum.ch/en/2025/08/flight-of-the-earls-through-switzerland/), quoting the travellers’ account.
 
-**Trade-off** Run a road into high country and keep a cash reserve despite the temptation to buy the market outright.
+**Trade-off** Send fresh horses to a mountain crossing without spending the reserve on them.
 
 ### Victims of labour
 
 Vincenzo Vela commemorated the men who died building the Gotthard railway tunnel. His relief shows workers carrying a dead colleague away, one holding a miner’s lamp over him. [Swiss National Museum, Vela’s memorial](https://blog.nationalmuseum.ch/en/2023/01/vincenzo-velas-victims-of-labour-memorial/).
 
-**Trade-off** Commit a mountain workforce to engineering instead of profitable contracts.
+**Trade-off** Bring two routes to a distant factory town and support three more residents there before extending the crossing.
 
 ### Beneath the Alps
 
 The Gotthard Base Tunnel opened to traffic in 2016. Two separate tubes run for 57 kilometres under the Alps, cutting about 30 kilometres off the route between Uri and Ticino. [Federal Office of Transport, Gotthard Base Tunnel](https://www.bav.admin.ch/en/nrla-new-rail-link-through-the-alps).
 
-**Trade-off** Route four towns’ trade through a distant mountain crossing and let a neighbour use the pass.
+**Trade-off** Connect four towns across the mountains and help finance a foreign partner who can cross the pass.
 
 ## The common purse
 
@@ -32,25 +32,25 @@ The Gotthard Base Tunnel opened to traffic in 2016. Two separate tubes run for 5
 
 A buyer in the old Swiss Confederacy might pay with a horseman or a head. The pictures on the cavallotto and the testone gave the coins their names. [Swiss National Museum, Swiss franc](https://blog.nationalmuseum.ch/en/2020/08/swiss-franc/).
 
-**Trade-off** Put locally minted money into a neighbour’s hands before it can earn interest at home.
+**Trade-off** Give a trading partner both coin and access to your land before the mint can earn its keep.
 
 ### One franc
 
 Before Switzerland adopted a common currency in 1850, even bishops and abbeys had held the right to mint coins. Foreign money also circulated in many places. [Swiss National Museum, Swiss franc](https://blog.nationalmuseum.ch/en/2020/08/swiss-franc/).
 
-**Trade-off** Bring two towns into the capital’s banking network while delaying purchases despite the Swiss discount.
+**Trade-off** Bring two towns into a provincial banking network while delaying purchases despite the Swiss discount.
 
 ### Watchmakers’ streets
 
 After fires in the Jura, La Chaux-de-Fonds and Le Locle laid out parallel strips of houses and workshops. Watchmaking sustained both towns on land poorly suited to farming. [UNESCO, Watchmaking Town Planning](https://whc.unesco.org/en/list/1302/).
 
-**Trade-off** Cultivate a new industrial town while its workshops earn cash instead of building amenities.
+**Trade-off** Add three residents while the factory earns money instead of building amenities.
 
 ### Two head offices
 
 Before the Swiss National Bank opened in 1907, politicians had to agree on a home for it. The compromise gave it two head offices, one in Bern and one in Zurich. [Swiss National Bank, institutional history](https://www.snb.ch/en/snb-explained/history).
 
-**Trade-off** Keep the national reserve intact while equipping a second financial centre connected to the capital.
+**Trade-off** Increase savings by another 900 Gold while securing a route between the two financial centres.
 
 ## Under the same oath
 
@@ -66,20 +66,20 @@ Swiss military contractors supplied soldiers for campaigns of fixed duration. Fr
 
 **Trade-off** Pay three soldiers to serve abroad and still find fresh infantry for an outlying town.
 
-### Armed neutrality
+### Dufour’s campaign
 
-In 1815 the European powers recognised Swiss neutrality. The settlement that followed Napoleon’s defeat also fixed the borders of Switzerland. [Swiss Confederation, history of neutrality](https://www.admin.ch/en/switzerlands-policy-of-neutrality).
+In 1847 General Guillaume Henri Dufour forced Fribourg to surrender before federal troops advanced on Lucerne. He urged restraint during the Swiss civil war. Soldiers did very little looting. [Swiss National Museum, Sonderbund War](https://blog.nationalmuseum.ch/2019/08/der-sonderbundskrieg/).
 
-**Trade-off** Carry the cost of a frontier army without using it to take cities.
+**Trade-off** Press a campaign while three experienced soldiers protect an expensive frontier redoubt.
 
 ### The Geneva Convention
 
 In 1864 a committee in Geneva persuaded governments to agree that armies must care for wounded soldiers whichever side they fought on. The treaty also gave medical services a common emblem. [ICRC, Our history](https://www.icrc.org/en/our-history).
 
-**Trade-off** Finance relief across the border and send four troops abroad while the Swiss frontier remains exposed.
+**Trade-off** Equip a small town to feed the wounded and finance relief across the border even at the expense of interest.
 
 ## Three weakest missions
 
-- **A horse in the purse** uses a gift to represent coins circulating abroad.
-- **Victims of labour** can represent the work of tunnelling more closely than the act of remembrance.
-- **The Geneva Convention** counts troops abroad because the game has no medical detachments.
+- **The Geneva Convention** uses food and foreign aid because armies cannot offer medical care.
+- **The lost purse** can count later mounted units in place of packhorses.
+- **Victims of labour** represents the work of tunnelling more closely than the act of remembrance.

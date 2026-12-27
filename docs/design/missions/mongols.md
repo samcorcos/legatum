@@ -20,19 +20,19 @@ On a surviving Mongol travel pass the metalworker cut the letters right through 
 
 **Trade-off** Give peaceful rivals passage through unwalled territory and send two escorts abroad instead of defending the road.
 
-### Paper in Tabriz
+### Insuring the herd
 
-In September 1294 Gaykhatu Khan put paper money printed in Tabriz into circulation on the Chinese model. People refused it. By November he had withdrawn the decree. [Encyclopaedia Iranica, Čāp, Xylography](https://www.iranicaonline.org/articles/cap-print-printing-a-persian-word-probably-derived-from-hindi-chapna-to-print-see-turner-no/). The challenge imagines how a player might prepare for a loss of confidence.
+Mongolia tried a form of livestock insurance in which a herder’s payout depended on how many animals died across the district. Even a family that lost its own herd could miss the threshold. [World Bank, Independent Evaluation Group, Index-Based Livestock Insurance](https://documents1.worldbank.org/curated/en/571231485212883943/pdf/ICRR-Disclosable-P088816-01-23-2017-1485212866628.pdf#page=4), pp. 4 and 6. The example illustrates the commercial policy’s district threshold.
 
-**Trade-off** Back a distant bank with hard currency and connect it to three towns when cavalry purchases could protect it instead.
+**Trade-off** Give an outlying district its own bank, connect three towns and hold back money for losses instead of buying cavalry.
 
-## At the khan’s court
+## Court and countryside
 
 ### The four gates
 
 William of Rubruck described a different market at each gate of Karakorum. Grain came to the east gate, sheep and goats to the west, oxen and carts to the south and horses to the north. [William of Rubruck, account of Karakorum’s four gates](https://depts.washington.edu/silkroad/texts/rubruck.html).
 
-**Trade-off** Reserve grain and cash for traders instead of buying and training the first wave of riders.
+**Trade-off** Bring horses to the market instead of sending them on raids and hold cash to buy grain.
 
 ### The silver tree
 
@@ -40,46 +40,46 @@ William of Rubruck saw a silver tree at the entrance to the khan’s palace in K
 
 **Trade-off** Put a provincial forge to work for the court and reserve silver that could buy horses.
 
-### Three umpires
+### The ring of stupas
 
-William of Rubruck says Möngke Khan sent three secretaries to referee a religious debate. An official announced that anyone who disrupted the proceedings with insults or shouting risked losing his head. [William of Rubruck, debate on Pentecost eve](https://depts.washington.edu/silkroad/texts/rubruck.html). The threat is reported by a participant. He does not say anyone was executed for it.
+In 1586 Avtai Sain Khan founded the Buddhist monastery of Erdene Zuu near the ruins of Karakorum. A stone wall links 108 stupas around the monastery. [Orkhon Valley Cultural Landscape, UNESCO nomination](https://whc.unesco.org/uploads/nominations/1081rev.pdf#page=154), pp. 154 and 173. The wall belongs to the monastery, not to the city.
 
-**Trade-off** Gather scholars in a small town and hold back the cavalry even if a neighbour strips its defences.
+**Trade-off** Give a small centre of learning routes to two towns and let a chance to raid pass by.
 
-### The summer capital
+### Sunlight for the ger
 
-Kublai Khan drew on craftsmen from abroad to build two seats of power. One was his summer capital at Shangdu, the other the city of Daidu on the site of modern Beijing. [Columbia University, Mongol Support of Artisans](https://afe.easia.columbia.edu/mongols/history/history6.htm).
+Mongolia’s solar programme brought electricity to more than half a million nomadic herders. Families could take their power supply with them and use it to light a ger, listen to the radio or charge a phone. [World Bank, Providing Portable Solar Power to Nomadic Herders in Mongolia](https://www.worldbank.org/content/dam/Worldbank/document/mn_REAP.pdf#page=1), pp. 1 and 6.
 
-**Trade-off** Turn a minor unwalled settlement into a second court with workshops and roads to three cities.
+**Trade-off** Move both advanced research and manufacturing to a small remote town while expanding its workforce.
 
-## After the siege
+## Armies on the move
 
 ### Spare mounts
 
 A cavalryman in Chinggis Khan’s army usually had three or four horses. On long journeys the rider changed mounts so that each animal had time to rest. [Morris Rossabi, All the Khan’s Horses](https://afe.easia.columbia.edu/mongols/pop/conquests/battle_pop.htm).
 
-**Trade-off** Keep a mobile force in reserve when the first raids could pay best.
+**Trade-off** Keep three fresh riders in reserve and send a separate force to clear a camp, or bring the raiders home intact.
 
 ### The captive craftsmen
 
 Mongol forces massacred inhabitants of Bukhara and Samarkand during their conquest of Central Asia. In conquered towns they often singled out craftsmen for forced removal to the capital. [Encyclopaedia Iranica, Iran in the Islamic period, Mongol conquest](https://www.iranicaonline.org/articles/iran-ii2-islamic-period-page-3/). Chroniclers’ casualty figures exceed plausible populations. No numerical estimate is used.
 
-**Trade-off** Take a city while keeping the capital supplied with two open roads and room for new inhabitants.
+**Trade-off** Keep routes open for skilled work and pay for a court workshop rather than buying another wave of cavalry.
 
-### The siege of Baghdad
+### The road to Urga
 
-At the end of 1257 Hülegü ordered his generals to converge on Baghdad. After the city fell in February 1258 his troops spent a week looting and massacring its inhabitants. They executed the caliph. [Encyclopaedia Iranica, Hülegü Khan](https://www.iranicaonline.org/articles/hulagu-khan/).
+In June 1921 Mongolian revolutionaries and the Red Army repelled Baron Ungern’s attack at Kyakhta. In July the two armies entered Urga without a fight. [Maximilian Fuhrig, Miami University, Mongolia and Russia until 1990](https://sites.miamioh.edu/havighurst/2025/12/08/mongolia-and-russia-until-1990-from-empires-to-republics/). The city changed hands without a battle. The game has no negotiated military entry.
 
-**Trade-off** Divert riders to raid supply land that could soon be yours while assembling siege troops at the border.
+**Trade-off** Hold a border town against attack and find enough fresh infantry to move on a rival city.
 
-### Stars over Maragha
+### Volunteers abroad
 
-In 1259 Hülegü financed an observatory on a hill outside his summer capital at Maragha. Nasir al-Din Tusi directed it and an instrument maker from Damascus supplied its equipment. [Encyclopaedia Iranica, Il-khanids II, Architecture](https://www.iranicaonline.org/articles/il-khanids-ii-architecture/).
+During the Second World War Mongolia helped finance Soviet military units. Several hundred Mongolians volunteered to serve in the Red Army. [Maximilian Fuhrig, Miami University, Mongolia and Russia until 1990](https://sites.miamioh.edu/havighurst/2025/12/08/mongolia-and-russia-until-1990-from-empires-to-republics/).
 
-**Trade-off** End the campaign and connect a conquered town to the capital while rebuilding it as an unwalled research centre.
+**Trade-off** Finance a partner and send four troops to serve abroad while retaining two veterans to guard a distant base.
 
 ## Three weakest missions
 
-- **Spare mounts** counts riders because the army cannot keep spare horses separately.
-- **The silver tree** moves the metalwork to a provincial workshop even though Rubruck saw the fountain at court.
+- **The road to Urga** requires a capture even though the historical army entered without fighting.
+- **Sunlight for the ger** models the production of portable systems without tracking households on the move.
 - **The silver pass** cannot require that the road leads to the relay station itself.

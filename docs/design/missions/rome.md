@@ -18,7 +18,7 @@ Suetonius says that during a grain shortage a crowd pelted Claudius with bread i
 
 At Ostia, Claudius sank the ship that had carried an obelisk from Egypt. It became the foundation for a harbour structure bearing a lighthouse modelled on the one at Alexandria. [Suetonius, Claudius 20](https://droitromain.univ-grenoble-alpes.fr/Anglica/Suetonius5_engl.gr.htm).
 
-**Trade-off** Connect a coastal grain centre to Rome and settle enough people there to keep the port supplied.
+**Trade-off** Feed four new residents from a port where the sea limits farmland and keep its route to Rome open.
 
 ### Water on arches
 
@@ -38,7 +38,7 @@ Augustus paid towns for land to give his soldiers. By his own reckoning he spent
 
 Tacitus says veterans sent to Tarentum and Antium drifted back to the provinces where they had served. The two towns were still short of people. [Tacitus, Annals 14.27](https://classics.mit.edu/Tacitus/annals.10.xiv.html).
 
-**Trade-off** Keep experienced founders on hand in a minor town while its population catches up.
+**Trade-off** Bring two potential founders back to a small town and give them a route home.
 
 ### Camulodunum
 
@@ -50,7 +50,7 @@ At Camulodunum in Britain, Roman veterans forced families out of their houses an
 
 In AD 6 Augustus put 170 million sesterces of his own money into a military treasury. It paid soldiers leaving the army after at least twenty years. [Augustus, Res gestae 17](https://www.livius.org/sources/content/augustus-res-gestae).
 
-**Trade-off** Retire two founders while keeping three experienced soldiers on duty and cash in reserve.
+**Trade-off** Gather the old guard and its replacements far from home without spending the discharge fund on recruits.
 
 ## Under arms
 
@@ -64,22 +64,22 @@ Josephus describes Roman soldiers levelling uneven ground to lay out a square ca
 
 Inside a Roman camp Josephus found space for a market, workshops and even a court where officers settled disputes. The general’s tent stood in the middle. [Josephus, Jewish War 3.5.2](https://sourcebooks.fordham.edu/ancient/josephus-warb.asp).
 
-**Trade-off** Establish civilian trades in a remote garrison before it specialises.
+**Trade-off** Clear a hostile camp while a distant post equips civilian traders instead of raising reinforcements.
 
-### The road to Ariminum
+### The crossing to Mona
 
-Augustus listed the bridges on the Via Flaminia by exception. He claimed credit for work on the road from Rome to Ariminum and every bridge bar two. [Augustus, Res gestae 20](https://www.livius.org/sources/content/augustus-res-gestae).
+Tacitus describes Roman infantry crossing to Mona in boats built for shallow water. Where the channel deepened, cavalrymen swam beside their horses. The Romans killed defenders, stationed troops on the island and destroyed sacred groves. [Tacitus, Annals 14.29 to 30](https://classics.mit.edu/Tacitus/annals.10.xiv.html). His account reflects a Roman senator’s hostility to the island’s religious practices.
 
-**Trade-off** Extend the road beyond its early reach and assemble fresh infantry even as a veteran leaves to settle.
+**Trade-off** Bring cavalry to the far end of a supply road and still find infantry to take a city.
 
 ### A gate every mile
 
 The builders of Hadrian’s Wall planned a guarded gate every mile with two watchtowers between gates. Before the work was finished they had added fourteen forts. [English Heritage, Description of Hadrian’s Wall](https://www.english-heritage.org.uk/visit/places/hadrians-wall/hadrians-wall-history-and-stories/history/description/).
 
-**Trade-off** Connect a remote camp to three other towns and leave five soldiers there to guard it.
+**Trade-off** Build a road junction where an enemy can reach it and intercept two attacks close to the fort.
 
 ## Three weakest missions
 
-- **Water on arches** uses roads to stand in for the aqueduct network.
-- **Camulodunum** cannot require the walls in the actual colony.
-- **Winter sailings** sends compensation to a foreign government in place of the merchants who bore the risk.
+- **Water on arches** uses roads for the channels that fed the city.
+- **Cash on discharge** can count a recruit who quickly gains two levels in both groups.
+- **A gate every mile** depends on opponents coming within range of the chosen fort.

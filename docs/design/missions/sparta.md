@@ -1,40 +1,40 @@
 # Sparta mission sources
 
-Chapters 3 and 4 use the later history of Laconia and of how Sparta was remembered. Ancient Sparta did not survive as a power.
+Chapters 3 and 4 mostly use the later history of Laconia and Messenia. Ancient Sparta did not survive as a power. Xanthippus and the runner’s route are the exceptions, and their cards give the dates.
 
-## The Equals
+## Masters of Messenia
 
-### The common table
+### Half the harvest
 
-The article lists the monthly share, the helots who farmed the land and the exclusion of those who could not pay, citing Aristotle and Plutarch. [Syssitia](https://en.wikipedia.org/wiki/Syssitia).
+Pausanias describes the terms and quotes the poem. [Pausanias 4.14](https://www.theoi.com/Text/Pausanias4A.html).
 
-**Disputed or uncertain** The amounts come from later Greek writers and may describe an ideal.
+**Disputed or uncertain** Pausanias wrote about eight centuries later. We know this poem only because he quoted it.
 
-**Trade-off** Spend scarce Production on farms and risk soldiers to train them.
+**Trade-off** Go to War early and risk the veterans you need for the rest of the game.
 
-### The theatre of whips
+### The crowned helots
 
-The article covers the Roman spectacle, the deaths and the theatre. [Sanctuary of Artemis Orthia](https://en.wikipedia.org/wiki/Sanctuary_of_Artemis_Orthia). Pausanias describes the whipping and the priestess with the image. [Pausanias 3.16](https://www.theoi.com/Text/Pausanias3B.html).
+Thucydides tells of the promise, the crowns, the killing and the 700. [Thucydides 4.80](https://www.gutenberg.org/cache/epub/7142/pg7142.txt).
 
-**Disputed or uncertain** The deaths come from ancient writers such as Cicero. The Roman contest may have been a revival with little in common with the classical training.
+**Disputed or uncertain** Some historians doubt the massacre, because nobody else reports it and Thucydides gives no date. The card names him.
 
-**Trade-off** Build the Agoge and send its soldiers into fights instead of keeping them safe.
+**Trade-off** Raise four soldiers and send them out to burn, while the helots at home are unwatched.
 
-### The old captains
+### The sickles of Diros
 
-The article covers the decrees of 1835, the honorary duties, the land and the company at Areopolis. [Royal Phalanx](https://en.wikipedia.org/wiki/Royal_Phalanx). The Greek army’s history describes it as an honorary corps. [Hellenic Army General Staff](https://army.gr/en/?p=55834).
+The article covers the wall at Verga, the landing of 1,500 men and the women harvesters with their sickles. [Proto Thema, How the revolution in the Morea was saved, in Greek](https://www.protothema.gr/stories/article/724377/pos-sothike-i-epanastasi-tou-moria/). The landing and the retreat are also in [Ottoman–Egyptian invasion of Mani](https://en.wikipedia.org/wiki/Ottoman%E2%80%93Egyptian_invasion_of_Mani), which cites Greenhalgh and Eliopoulos.
 
-**Disputed or uncertain** The corps belonged to the whole Greek kingdom. Only the Areopolis company ties it to Laconia.
+**Disputed or uncertain** The sickles come from Greek tradition and a newspaper historian. We found no witness from 1826. Older men and priests fought too.
 
-**Trade-off** Give up three of your best veterans for good.
+**Trade-off** Hold an exposed port and wait for the enemy to come ashore.
 
-### The statue nobody wanted
+### The city of freed helots
 
-The article covers the sponsors, the objection in Sparta and the move. [Leonidas (sculpture)](https://en.wikipedia.org/wiki/Leonidas_(sculpture)). The Thespian monument was unveiled in 1997. [Scott Manning](https://scottmanning.com/content/in-memory-of-the-700-thespians-at-thermopylae/).
+The government’s news agency covers the founding, the freed helots and the excavation from 1986. [Greek News Agenda, Ancient Messene](https://www.greeknewsagenda.gr/ancient-messene/). The walls ran for about nine kilometres. [University of Cincinnati, The City of Messene](https://classics.uc.edu/prap/messenia/mescity.html).
 
-**Disputed or uncertain** The objection rests on one cited account. Sparta received a different statue of Leonidas in 1969.
+**Disputed or uncertain** Some settlers were returning exiles and not helots. One ancient author says the walls took 85 days, which the university page doubts.
 
-**Trade-off** Send three soldiers to guard someone else’s land while your own border waits.
+**Trade-off** Keep and feed a city you took, while its old owners try to win it back.
 
 ## The unwalled city
 
@@ -46,29 +46,29 @@ Thucydides says Sparta was made of villages. [Thucydides 1.10](http://classics.m
 
 **Trade-off** Keep four soldiers at home when they could be winning a war.
 
-### The towers of Mani
+### Smoke over the Eurotas
 
-The article covers the tower houses, the feuds and the self-rule recognised in 1776. [Mani Peninsula](https://en.wikipedia.org/wiki/Mani_Peninsula). The beys were local men who governed for the Ottomans. [Bey of Mani](https://en.wikipedia.org/wiki/Bey_of_Mani).
+Xenophon tells of the smoke, the city without fortifications and more than six thousand helots who enrolled. [Xenophon, Hellenica 6.5](https://www.gutenberg.org/cache/epub/1174/pg1174.txt).
 
-**Disputed or uncertain** Accounts differ on how often the tribute was paid. A dissertation from the University of Athens argues that Mani was independent in practice.
+**Disputed or uncertain** The army was led by Thebes and included many allies. Xenophon admired Sparta, and he adds that the number of helots frightened it.
 
-**Trade-off** Pay Gold to another team and wall a town far from the army.
+**Trade-off** Leave a town open enough to tempt an enemy, then beat it off.
+
+### Uphill to Mystras
+
+The Greek Ministry of Culture covers William of Villehardouin’s castle and the move from Sparta. [Castle Route, Mistras](https://castleroute.culture.gov.gr/en/mistras/).
+
+**Disputed or uncertain** The move took decades after 1262, when the Byzantines held the castle.
+
+**Trade-off** Pay for heavy walls far from the capital, where Sparta builds slowly.
 
 ### Sparta drawn again
 
-The regional guide covers the decree of 1834 and F. Stauffert’s plan. [Visit Peloponnese, Sparta](https://visitpeloponnese.com/prdct/sparta). Travellers mistook Mystras for Sparta and it was abandoned for the new town. [Mystras](https://en.wikipedia.org/wiki/Mystras).
+The Greek Ministry of Culture covers the ruin of Mistras in 1825, the new Sparta and the move back. [Castle Route, Mistras](https://castleroute.culture.gov.gr/en/mistras/). The decree of 1834 and the street plan are in [Visit Peloponnese, Sparta](https://visitpeloponnese.com/prdct/sparta).
 
-**Disputed or uncertain** A few people stayed at Mystras. The last homes there were taken over in 1953.
+**Disputed or uncertain** The street plan rests on the regional guide alone. A few people stayed at Mystras until the 1950s.
 
 **Trade-off** Pay Sparta’s higher building costs to raise a town that has fallen behind.
-
-### Soldiers made of lead
-
-The museum gives the start of the dig, the number of offerings and the figures of warriors, musicians, dancers and a deer. [National Museums Liverpool, Artemis Orthia collection](https://www.liverpoolmuseums.org.uk/artemis-orthia-collection).
-
-**Disputed or uncertain** Many of the 100,000 pieces are plain wreaths.
-
-**Trade-off** Leave the best army in the game idle for twenty turns.
 
 ## Exiles and envoys
 
@@ -88,13 +88,13 @@ Xenophon tells the story of the obol. [Xenophon, Hellenica 1.5](https://www.gute
 
 **Trade-off** Hoard Gold, depend on another team and raise archers instead of Hoplites.
 
-### The men who left
+### Xanthippus at Carthage
 
-The history covers Tsakonas, his five companions and the estimate for men aged 18 to 35. [George Leber, History of the Order of AHEPA, chapter 4](https://ahepahistory.org/History-of-the-Order-of-AHEPA-1922-1972-George-Leber/part-II-chapter-four-the-greek-immigrant-in-the-united-states.html).
+Polybius covers his training, his verdict on the generals, the drill, the victory and his departure. [Polybius 1.32 to 1.36](https://www.gutenberg.org/cache/epub/44125/pg44125.txt).
 
-**Disputed or uncertain** The estimate covers men who left for America and, in smaller numbers, other countries. It comes from a community history.
+**Disputed or uncertain** Polybius knew another version of his departure. A later tale that Carthage drowned him is widely rejected.
 
-**Trade-off** Let a small, distant town earn Gold instead of raising soldiers.
+**Trade-off** Give up three of your best veterans for good and send others to serve abroad.
 
 ### The long run
 
@@ -102,10 +102,10 @@ Herodotus tells of the runner and the full moon. [Herodotus 6.105 to 6.106](http
 
 **Disputed or uncertain** Nobody knows his exact route.
 
-**Trade-off** Build a long road and let three rival teams use your land.
+**Trade-off** Build a long road, raise four soldiers and trust two rival teams with your land.
 
 ## Three weakest missions
 
-- **Soldiers made of lead**: it asks a warlike people to wait, which is awkward but quiet.
-- **The old captains**: the corps was Greek rather than Spartan, and only one company was nearby.
-- **The men who left**: the game cannot make citizens leave, so a Gold project stands in for the money they earned abroad.
+- **Uphill to Mystras**: walls and growth are common work, so the distance has to make it hurt.
+- **The long run**: the race is a fine story, but a road and friends show only part of it.
+- **Sparta drawn again**: rebuilding a town is slow, and the street plan rests on a regional guide.

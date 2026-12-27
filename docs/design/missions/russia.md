@@ -4,7 +4,7 @@
 
 ### Ostrog
 
-Fur traders had already travelled the rivers of western Siberia when Russian forces built a fort at Tobolsk in 1587. By 1604 they had another base for the advance east at Tomsk. [University of California Press, The Hunt for Furs in Siberia, p. 57](https://content.ucpress.edu/chapters/12780.ch02.pdf#page=3).
+During the conquest of the Tatar khanate of Sibir, Russian forces built a fort at Tobolsk in 1587. Across Siberia the conquerors demanded annual tribute in furs and forced local people to build forts and boats. [University of California Press, The Hunt for Furs in Siberia](https://content.ucpress.edu/chapters/12780.ch02.pdf#page=3), pp. 57 and 62. The labour obligations concern the wider conquest.
 
 **Trade-off** Send guards from home or conscript the very settlers needed to grow.
 
@@ -12,19 +12,19 @@ Fur traders had already travelled the rivers of western Siberia when Russian for
 
 Along the Moscow road near Lake Baikal, government post stations replaced older stopping places in the nineteenth century. Travellers paid for hot food, rest and a change of horses. [Taltsy Museum, Post station](https://talci-irkutsk.ru/pochtovaya-stantsiya).
 
-**Trade-off** Divert new horsemen to the road while trying to grow the post.
-
-### The rear arsenal
-
-The Soviet Union moved Tank Factory 183 east from Kharkiv in 1941. At Nizhny Tagil parts of the factory stood open to the winter sky. Workers finished 25 tanks there in December. [J. Rickard, T-34 Medium Tank Production](https://www.historyofwar.org/articles/weapons_t-34_production.html). Rickard describes missing sections of roof but does not date their completion relative to the first tanks. Production totals vary by source. The December count follows Rickard.
-
-**Trade-off** Recruiting locally consumes the factory town’s workforce. Reinforcements from home face a long journey.
+**Trade-off** Connect a small post to the capital and provision travellers instead of training defenders.
 
 ### Trans-Siberian Railway
 
-Work on the Trans-Siberian Railway began in 1891. Some bridges and sleepers used green timber that later buckled. [CSIS, The Struggle Behind the Trans-Siberian Railway](https://reconasia.csis.org/struggle-behind-trans-siberian/).
+Work on the Trans-Siberian Railway began in 1891. Some bridges and sleepers used green timber that later buckled. [CSIS, The Struggle Behind the Trans-Siberian Railway](https://reconasia.csis.org/struggle-behind-trans-siberian/). The [Library of Congress](https://blogs.loc.gov/international-collections/2021/03/a-cup-of-tea-with-trans-siberian-railway-postcards/) describes settlement along the railway.
 
-**Trade-off** Send settlers out to extend the line while turning the far terminus into a populous junction serving four towns.
+**Trade-off** Send settlers out to extend the line while keeping the junction itself growing.
+
+### A second Pacific line
+
+Prisoners of war and political prisoners did much of the forced labour on the eastern section of the Baikal-Amur railway. In 1974 Soviet leaders revived the project, fearing a border attack could cut the Trans-Siberian line. [Seventeen Moments in Soviet History, BAM](https://seventeenmoments.web.illinois.edu/1980-2/bam/). No death toll is assumed.
+
+**Trade-off** Build a distant industrial base and defend the route by drawing recruits from the workforce or bringing them across the map.
 
 ## Town and country
 
@@ -32,7 +32,7 @@ Work on the Trans-Siberian Railway began in 1891. Some bridges and sleepers used
 
 Novgorod supplied Hanseatic merchants with wax for candles and pitch for ships as well as furs. Goods passed from town to town on their way west to Bruges. [Graumann and Affeldt, The Hanseatic League and Education, section I.5](https://files.eric.ed.gov/fulltext/EJ1254991.pdf#page=6).
 
-**Trade-off** Give up a window for early conquest to keep trade open.
+**Trade-off** Grant a rival access to the trading town and give up a window for early conquest.
 
 ### Hare Island
 
@@ -44,7 +44,7 @@ In 1703 Russia built a fortress of timber and earth on Hare Island in the Neva d
 
 Russia’s reform of 1864 introduced elected local councils in parts of European Russia. By 1912 the zemstvos had opened 40,000 primary schools and about 2,000 hospitals. [Encyclopedia of Russian History, Zemstvo](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/zemstvo).
 
-**Trade-off** Build a university in a small district and spare it from the levy.
+**Trade-off** Spare a provincial town from the levy so it can add four residents while supporting schools.
 
 ### Akademgorodok
 
@@ -60,26 +60,26 @@ After annexing Novgorod in 1478, Moscow executed or forcibly resettled opponents
 
 **Trade-off** Find horses and replace the families lost to conscription.
 
-### The Zasechnaya line
+### Down the Volga
 
-Muscovy used bogs, ditches and barriers of timber to check Crimean Tatar raids. Sentries watched south of the Tula line while troops spent summers along the Oka. [Military Historical Museum of Artillery, Tula abatis line](https://museum-artillery.ru/en/main-exposition/the-history-of-the-engineers-up-to-1917.html).
+Ivan IV took Kazan in 1552 and ended the Tatar khanate there. Muscovy then used the conquered city as a base for further expansion down the Volga. [Encyclopedia of Russian History, Kazan](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/kazan).
 
-**Trade-off** Tie down three units where a raid might never come.
-
-### Cossack host
-
-The Russian Empire granted Cossack communities land in common and exemptions from taxation. In return it expected the men to serve in mounted units. [1914-1918 Online, Cossacks, p. 1](https://encyclopedia.1914-1918-online.net/article/cossacks/?format=pdf#page=1). This describes the imperial obligation. Individual circumstances varied.
-
-**Trade-off** Fight close to home and keep the host town growing despite the levy.
+**Trade-off** Keep a staging post growing while supplying fresh archers for a campaign.
 
 ### The camp at Tarutino
 
 After leaving Moscow, Kutuzov swung his army round to Tarutino. The Nara River protected the front of his camp while engineers dug trenches on the wooded flank. [Military Historical Museum of Artillery, model of Tarutino](https://museum-artillery.ru/en/main-exposition/the-history-of-the-engineers-up-to-1917.html).
 
-**Trade-off** Make a second line on a river outside the capital and find five defenders without draining the town below ten.
+**Trade-off** Pull veterans off the front to hold a fortified camp along a river.
+
+### Cossack host
+
+The Russian Empire granted Cossack communities land in common and exemptions from taxation. In return it expected the men to serve in mounted units. [1914-1918 Online, Cossacks, p. 1](https://encyclopedia.1914-1918-online.net/article/cossacks/?format=pdf#page=1). This describes the imperial obligation. Individual circumstances varied.
+
+**Trade-off** Add three residents despite the levy and keep four fresh cavalry units near the fighting.
 
 ## Three weakest missions
 
-- **The Siberian Tract** counts mounted troops as a reserve of post horses.
-- **Novgorod’s market** asks for peace even though commerce could survive a war elsewhere.
-- **The rear arsenal** can receive cavalry before the player knows how to build tanks.
+- **The Siberian Tract** counts supplies for travellers but cannot record a change of horses.
+- **A second Pacific line** asks for a defended route but cannot distinguish it from the original railway.
+- **Cossack host** depends on opponents challenging the frontier town.

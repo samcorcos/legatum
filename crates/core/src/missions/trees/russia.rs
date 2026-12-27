@@ -10,8 +10,8 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "Ostrog",
-                    history: "Fur traders had already travelled the rivers of western Siberia when Russian forces built a fort at Tobolsk in 1587. By 1604 they had another base for the advance east at Tomsk.",
-                    site: &[Distant(5), Small(4)],
+                    history: "During the conquest of the Tatar khanate of Sibir, Russian forces built a fort at Tobolsk in 1587. Across Siberia the conquerors demanded annual tribute in furs and forced local people to build forts and boats.",
+                    site: &[Distant(5), Small(5)],
                     deeds: &[
                         Fortify(0),
                         Grow(2),
@@ -24,34 +24,20 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "The Siberian Tract",
                     history: "Along the Moscow road near Lake Baikal, government post stations replaced older stopping places in the nineteenth century. Travellers paid for hot food, rest and a change of horses.",
-                    site: &[Distant(6)],
-                    deeds: &[
-                        Road,
-                        Grow(3),
-                        Muster {
-                            class: Mounted,
-                            units: 2,
-                        },
-                    ],
-                },
-                Mission {
-                    name: "The rear arsenal",
-                    history: "The Soviet Union moved Tank Factory 183 east from Kharkiv in 1941. At Nizhny Tagil parts of the factory stood open to the winter sky. Workers finished 25 tanks there in December.",
-                    site: &[Distant(6)],
-                    deeds: &[
-                        Build(Factory),
-                        Muster {
-                            class: Mounted,
-                            units: 3,
-                        },
-                        Grow(2),
-                    ],
+                    site: &[Distant(5), Small(7)],
+                    deeds: &[Road, Build(Market), Work(Food, 9)],
                 },
                 Mission {
                     name: "Trans-Siberian Railway",
                     history: "Work on the Trans-Siberian Railway began in 1891. Some bridges and sleepers used green timber that later buckled.",
-                    site: &[Distant(8)],
-                    deeds: &[Link(4), Found(2), Grow(5)],
+                    site: &[Distant(6)],
+                    deeds: &[Link(3), Found(1), Grow(3)],
+                },
+                Mission {
+                    name: "A second Pacific line",
+                    history: "Prisoners of war and political prisoners did much of the forced labour on the eastern section of the Baikal-Amur railway. In 1974 Soviet leaders revived the project, fearing a border attack could cut the Trans-Siberian line.",
+                    site: &[Distant(7)],
+                    deeds: &[Road, Build(Factory), Muster { class: Melee, units: 4 }],
                 },
             ],
         },
@@ -62,7 +48,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "Novgorod’s market",
                     history: "Novgorod supplied Hanseatic merchants with wax for candles and pitch for ships as well as furs. Goods passed from town to town on their way west to Bruges.",
                     site: &[Provincial],
-                    deeds: &[Build(Market), Peace(17)],
+                    deeds: &[Build(Market), Friends(1), Peace(15)],
                 },
                 Mission {
                     name: "Hare Island",
@@ -80,13 +66,13 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "The zemstvo schools",
                     history: "Russia’s reform of 1864 introduced elected local councils in parts of European Russia. By 1912 the zemstvos had opened 40,000 primary schools and about 2,000 hospitals.",
-                    site: &[Provincial, Small(6)],
-                    deeds: &[Build(Mill), Build(University), Reach(10)],
+                    site: &[Provincial, Small(10)],
+                    deeds: &[Build(Mill), Build(University), Grow(4)],
                 },
                 Mission {
                     name: "Akademgorodok",
                     history: "In 1957 the Soviet Union founded a town for scientists at Novosibirsk. The research institutes of Akademgorodok share a forest with a botanical garden beside the Ob reservoir.",
-                    site: &[Distant(6), Small(7)],
+                    site: &[Distant(6), Small(12)],
                     deeds: &[Build(ResearchLab), Link(2), Grow(5)],
                 },
             ],
@@ -108,42 +94,22 @@ pub(super) const TREE: Tree = Tree {
                     ],
                 },
                 Mission {
-                    name: "The Zasechnaya line",
-                    history: "Muscovy used bogs, ditches and barriers of timber to check Crimean Tatar raids. Sentries watched south of the Tula line while troops spent summers along the Oka.",
-                    site: &[Frontier(4)],
-                    deeds: &[
-                        Fortify(1),
-                        Garrison {
-                            units: 3,
-                            turns: 12,
-                        },
-                    ],
-                },
-                Mission {
-                    name: "Cossack host",
-                    history: "The Russian Empire granted Cossack communities land in common and exemptions from taxation. In return it expected the men to serve in mounted units.",
-                    site: &[Frontier(4)],
-                    deeds: &[
-                        Muster {
-                            class: Mounted,
-                            units: 3,
-                        },
-                        Repel(2),
-                        Grow(2),
-                    ],
+                    name: "Down the Volga",
+                    history: "Ivan IV took Kazan in 1552 and ended the Tatar khanate there. Muscovy then used the conquered city as a base for further expansion down the Volga.",
+                    site: &[Frontier(5)],
+                    deeds: &[Conquer(1), Muster { class: Ranged, units: 2 }, Grow(2)],
                 },
                 Mission {
                     name: "The camp at Tarutino",
                     history: "After leaving Moscow, Kutuzov swung his army round to Tarutino. The Nara River protected the front of his camp while engineers dug trenches on the wooded flank.",
                     site: &[River, Provincial],
-                    deeds: &[
-                        Fortify(3),
-                        Garrison {
-                            units: 5,
-                            turns: 15,
-                        },
-                        Reach(10),
-                    ],
+                    deeds: &[Fortify(2), Veterans { level: 1, units: 3 }, Garrison { units: 4, turns: 10 }],
+                },
+                Mission {
+                    name: "Cossack host",
+                    history: "The Russian Empire granted Cossack communities land in common and exemptions from taxation. In return it expected the men to serve in mounted units.",
+                    site: &[Frontier(4)],
+                    deeds: &[Muster { class: Mounted, units: 4 }, Repel(2), Grow(3)],
                 },
             ],
         },

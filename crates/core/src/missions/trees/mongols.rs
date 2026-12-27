@@ -23,7 +23,7 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "A share in the caravan",
                     history: "In a merchant partnership called an ortogh, several investors could back a single caravan. If it disappeared on the road, the partners shared the loss. Members could also borrow on favourable terms.",
-                    site: &[Distant(8)],
+                    site: &[Distant(6)],
                     deeds: &[Build(Market), Gift(180), Treasury(350)],
                 },
                 Mission {
@@ -33,21 +33,21 @@ pub(super) const TREE: Tree = Tree {
                     deeds: &[GreatDeed, Road, Abroad { units: 2, turns: 9 }],
                 },
                 Mission {
-                    name: "Paper in Tabriz",
-                    history: "In September 1294 Gaykhatu Khan put paper money printed in Tabriz into circulation on the Chinese model. People refused it. By November he had withdrawn the decree.",
-                    site: &[Distant(8)],
-                    deeds: &[Build(Bank), Link(3), Treasury(1200)],
+                    name: "Insuring the herd",
+                    history: "Mongolia tried a form of livestock insurance in which a herder’s payout depended on how many animals died across the district. Even a family that lost its own herd could miss the threshold.",
+                    site: &[Small(12), Provincial],
+                    deeds: &[Build(Bank), Link(3), Treasury(1000)],
                 },
             ],
         },
         Branch {
-            name: "At the khan’s court",
+            name: "Court and countryside",
             missions: [
                 Mission {
                     name: "The four gates",
                     history: "William of Rubruck described a different market at each gate of Karakorum. Grain came to the east gate, sheep and goats to the west, oxen and carts to the south and horses to the north.",
                     site: &[Capital],
-                    deeds: &[Treasury(150), Grow(2), Work(Food, 9)],
+                    deeds: &[Treasury(150), Grow(2), Muster { class: Mounted, units: 2 }],
                 },
                 Mission {
                     name: "The silver tree",
@@ -56,61 +56,45 @@ pub(super) const TREE: Tree = Tree {
                     deeds: &[Build(Forge), Work(Science, 10), Treasury(400)],
                 },
                 Mission {
-                    name: "Three umpires",
-                    history: "William of Rubruck says Möngke Khan sent three secretaries to referee a religious debate. An official announced that anyone who disrupted the proceedings with insults or shouting risked losing his head.",
-                    site: &[Provincial, Small(6)],
-                    deeds: &[Build(University), Peace(18)],
+                    name: "The ring of stupas",
+                    history: "In 1586 Avtai Sain Khan founded the Buddhist monastery of Erdene Zuu near the ruins of Karakorum. A stone wall links 108 stupas around the monastery.",
+                    site: &[Provincial, Small(10)],
+                    deeds: &[Build(University), Link(2), Peace(15)],
                 },
                 Mission {
-                    name: "The summer capital",
-                    history: "Kublai Khan drew on craftsmen from abroad to build two seats of power. One was his summer capital at Shangdu, the other the city of Daidu on the site of modern Beijing.",
-                    site: &[Provincial, Small(6)],
-                    deeds: &[Build(Factory), Grow(5), Link(3)],
+                    name: "Sunlight for the ger",
+                    history: "Mongolia’s solar programme brought electricity to more than half a million nomadic herders. Families could take their power supply with them and use it to light a ger, listen to the radio or charge a phone.",
+                    site: &[Distant(6), Small(12)],
+                    deeds: &[Build(ResearchLab), Build(Factory), Grow(5)],
                 },
             ],
         },
         Branch {
-            name: "After the siege",
+            name: "Armies on the move",
             missions: [
                 Mission {
                     name: "Spare mounts",
                     history: "A cavalryman in Chinggis Khan’s army usually had three or four horses. On long journeys the rider changed mounts so that each animal had time to rest.",
                     site: &[Provincial],
-                    deeds: &[
-                        Muster {
-                            class: Mounted,
-                            units: 3,
-                        },
-                        Garrison {
-                            units: 3,
-                            turns: 10,
-                        },
-                    ],
+                    deeds: &[Muster { class: Mounted, units: 3 }, Camps(1)],
                 },
                 Mission {
                     name: "The captive craftsmen",
                     history: "Mongol forces massacred inhabitants of Bukhara and Samarkand during their conquest of Central Asia. In conquered towns they often singled out craftsmen for forced removal to the capital.",
                     site: &[Capital],
-                    deeds: &[Conquer(1), Link(2), Grow(3)],
+                    deeds: &[Link(2), Work(Science, 12), Treasury(450)],
                 },
                 Mission {
-                    name: "The siege of Baghdad",
-                    history: "At the end of 1257 Hülegü ordered his generals to converge on Baghdad. After the city fell in February 1258 his troops spent a week looting and massacring its inhabitants. They executed the caliph.",
+                    name: "The road to Urga",
+                    history: "In June 1921 Mongolian revolutionaries and the Red Army repelled Baron Ungern’s attack at Kyakhta. In July the two armies entered Urga without a fight.",
                     site: &[Frontier(5)],
-                    deeds: &[
-                        Muster {
-                            class: Ranged,
-                            units: 3,
-                        },
-                        Conquer(1),
-                        Raid(3),
-                    ],
+                    deeds: &[Repel(1), Conquer(1), Muster { class: Melee, units: 2 }],
                 },
                 Mission {
-                    name: "Stars over Maragha",
-                    history: "In 1259 Hülegü financed an observatory on a hill outside his summer capital at Maragha. Nasir al-Din Tusi directed it and an instrument maker from Damascus supplied its equipment.",
-                    site: &[Conquered],
-                    deeds: &[Build(ResearchLab), Road, Peace(20)],
+                    name: "Volunteers abroad",
+                    history: "During the Second World War Mongolia helped finance Soviet military units. Several hundred Mongolians volunteered to serve in the Red Army.",
+                    site: &[Distant(5)],
+                    deeds: &[Gift(650), Abroad { units: 4, turns: 12 }, Veterans { level: 2, units: 2 }],
                 },
             ],
         },

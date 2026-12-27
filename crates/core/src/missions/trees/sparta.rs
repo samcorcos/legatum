@@ -6,37 +6,37 @@ pub(super) const TREE: Tree = Tree {
     ambition: "You have the best soldiers in Greece and never enough of them. What is worth losing one for?",
     branches: [
         Branch {
-            name: "The Equals",
+            name: "Masters of Messenia",
             missions: [
                 Mission {
-                    name: "The common table",
-                    history: "Each Spartan citizen owed his mess barley, wine, cheese and figs every month. A man too poor to pay was shut out. Helots, whom Sparta held in bondage, grew the food.",
-                    site: &[Provincial],
-                    deeds: &[Improve(Farm, 2), Veterans { level: 2, units: 2 }],
+                    name: "Half the harvest",
+                    history: "Sparta conquered the Messenians and turned them into helots, bound to land they no longer owned. The Spartan poet Tyrtaeus said they carried half their crop to their masters, like donkeys worn out by heavy loads.",
+                    site: &[Frontier(5)],
+                    deeds: &[Conquer(1), Veterans { level: 2, units: 2 }],
                 },
                 Mission {
-                    name: "The theatre of whips",
-                    history: "Under Roman rule, visitors came to watch Spartan boys being whipped at the altar of Artemis Orthia. Some boys died. In the third century a theatre was built around the altar for the crowd.",
-                    site: &[Provincial],
-                    deeds: &[Build(Agoge), Veterans { level: 2, units: 3 }],
-                },
-                Mission {
-                    name: "The old captains",
-                    history: "In 1835 the new Greek kingdom formed the Phalanx, an honorary corps for ageing officers of the War of Independence. Some could claim public land. One company was based at Areopolis, south of Sparta.",
-                    site: &[Provincial],
-                    deeds: &[GreatDeed, Grow(3)],
-                },
-                Mission {
-                    name: "The statue nobody wanted",
-                    history: "Greek Americans paid for a bronze Leonidas to stand in Sparta. People there objected because he was naked, so in 1955 he went to Thermopylae. The 700 Thespians who died beside the Spartans waited until 1997 for a monument.",
+                    name: "The crowned helots",
+                    history: "Thucydides says Sparta invited its bravest helots to claim their freedom. About two thousand were chosen and crowned, then secretly killed. Sparta sent 700 others far away to fight as soldiers under Brasidas.",
                     site: &[Frontier(5)],
                     deeds: &[
-                        Veterans { level: 4, units: 2 },
-                        Abroad {
-                            units: 3,
-                            turns: 12,
+                        Muster {
+                            class: Melee,
+                            units: 4,
                         },
+                        Raid(3),
                     ],
+                },
+                Mission {
+                    name: "The sickles of Diros",
+                    history: "In 1826 an Egyptian army tried to crush Mani, south of Sparta. While the men of Mani held a wall at Verga, it landed troops at Diros. Greek accounts say women left the harvest and attacked them with sickles.",
+                    site: &[Provincial, Coastal],
+                    deeds: &[Fortify(1), Repel(4)],
+                },
+                Mission {
+                    name: "The city of freed helots",
+                    history: "Thebes broke Sparta’s army, then built the walled city of Messene in 369 BC for Messenians who had been helots. It ended Spartan rule over them. Since 1986 archaeologists have uncovered its theatre, stadium and mighty walls.",
+                    site: &[Conquered],
+                    deeds: &[Fortify(2), Repel(3), Grow(4)],
                 },
             ],
         },
@@ -56,22 +56,28 @@ pub(super) const TREE: Tree = Tree {
                     ],
                 },
                 Mission {
-                    name: "The towers of Mani",
-                    history: "South of Sparta the families of Mani fortified their houses with towers and feuded with each other. The Ottomans let them rule themselves under a local bey in return for tribute.",
-                    site: &[Distant(5)],
-                    deeds: &[Fortify(1), Gift(200)],
+                    name: "Smoke over the Eurotas",
+                    history: "About 370 BC a Theban army marched into Sparta’s valley. Women who had never seen an enemy there watched the smoke of burning farms. The unwalled city held, after promising freedom to any helot who fought for it.",
+                    site: &[Provincial],
+                    deeds: &[
+                        Repel(3),
+                        Muster {
+                            class: Melee,
+                            units: 3,
+                        },
+                    ],
+                },
+                Mission {
+                    name: "Uphill to Mystras",
+                    history: "In 1249 a Frankish lord built a castle on a steep hill near Sparta. Years of war followed, and the people of Sparta left their open city to settle under its walls.",
+                    site: &[Distant(4)],
+                    deeds: &[Fortify(2), Road, Grow(5)],
                 },
                 Mission {
                     name: "Sparta drawn again",
-                    history: "In 1834 King Otto ordered a new Sparta beside the ancient ruins. A Bavarian planner drew wide streets and squares. The hill town of Mystras, which travellers had mistaken for ancient Sparta, was abandoned.",
-                    site: &[Provincial, Small(7)],
-                    deeds: &[Road, Build(Mill), Grow(4)],
-                },
-                Mission {
-                    name: "Soldiers made of lead",
-                    history: "British archaeologists began digging at the shrine of Artemis Orthia in 1906. They found more than 100,000 small lead offerings. Beside the warriors were musicians, dancers and deer.",
-                    site: &[Provincial],
-                    deeds: &[Work(Science, 12), Peace(20)],
+                    history: "After independence the new Greek state built Sparta again on its ancient site, with wide streets and squares. Most people left Mystras, ruined in the war, and came back down to the valley.",
+                    site: &[Provincial, Small(10)],
+                    deeds: &[Build(Mill), Link(3), Grow(6)],
                 },
             ],
         },
@@ -104,10 +110,10 @@ pub(super) const TREE: Tree = Tree {
                     ],
                 },
                 Mission {
-                    name: "The men who left",
-                    history: "Christos Tsakonas left a village near Sparta for America in 1873, then came back for five others. By one estimate, three in four young men of the region emigrated between 1890 and 1910.",
-                    site: &[Distant(6), Small(8)],
-                    deeds: &[Work(Gold, 12), Friends(2)],
+                    name: "Xanthippus at Carthage",
+                    history: "In 255 BC Rome was beating Carthage. Xanthippus, a hired soldier trained at Sparta, said its generals were to blame, drilled the army and won. Polybius says he then sailed away before envy could ruin him.",
+                    site: &[Provincial],
+                    deeds: &[GreatDeed, Abroad { units: 2, turns: 8 }],
                 },
                 Mission {
                     name: "The long run",

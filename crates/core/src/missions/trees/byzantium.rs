@@ -12,11 +12,18 @@ pub(super) const TREE: Tree = Tree {
                     name: "Sixty days",
                     history: "In 447 an earthquake threw down 57 towers on the walls of Constantinople while Attila was in the Balkans. The city put its rival chariot racing clubs to work. The walls stood again in sixty days.",
                     site: &[Capital],
-                    deeds: &[Fortify(0), Repel(2)],
+                    deeds: &[
+                        Fortify(0),
+                        Grow(2),
+                        Muster {
+                            class: Ranged,
+                            units: 3,
+                        },
+                    ],
                 },
                 Mission {
                     name: "The soldier’s fields",
-                    history: "Byzantine families held land in return for sending a soldier. Rich neighbours kept buying them out. In the tenth century emperors set a minimum holding that a soldier’s family could not sell.",
+                    history: "Byzantine families held land in return for sending a soldier. Rich neighbours kept buying them out. In the tenth century an emperor ordered soldiers’ land sold in the last thirty years to be handed back, with nothing for the buyers.",
                     site: &[Frontier(5)],
                     deeds: &[
                         Improve(Farm, 2),
@@ -24,19 +31,26 @@ pub(super) const TREE: Tree = Tree {
                             class: Melee,
                             units: 3,
                         },
+                        Raid(2),
                     ],
                 },
                 Mission {
-                    name: "Gardens under the walls",
-                    history: "The land walls of Constantinople outlived the empire that built them. In 1733 more than 300 gardeners worked beside them, growing cabbages, leeks and melons for the Ottoman city.",
+                    name: "The gate at night",
+                    history: "Crusaders took Constantinople in 1204. In 1261 a small Byzantine force found most of its defenders away. Men climbed the walls, killed drowsy guards, broke down a blocked gate and won back the city.",
                     site: &[Capital],
-                    deeds: &[GreatDeed, Grow(3)],
+                    deeds: &[
+                        GreatDeed,
+                        Muster {
+                            class: Melee,
+                            units: 4,
+                        },
+                    ],
                 },
                 Mission {
-                    name: "Under the plaster",
-                    history: "Theodore Metochites paid for the mosaics of the Chora church, fell from power and died there a monk. After it became a mosque they were plastered over. An American team began restoring them in 1948.",
+                    name: "Ships under the station",
+                    history: "In 2004 Istanbul began digging a railway station and found the lost harbour of the emperor Theodosius. In the mud lay 37 Byzantine ships, rowed warships among them. The station had to wait for the archaeologists.",
                     site: &[Capital],
-                    deeds: &[Work(Science, 12), Friends(2)],
+                    deeds: &[Link(4), Grow(4)],
                 },
             ],
         },
@@ -45,9 +59,9 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "The silkworm eggs",
-                    history: "Monks told the emperor Justinian that worms made silk and that their eggs could be carried. They travelled back east and brought some to Constantinople. The famous hollow cane appears only in a later version.",
+                    history: "Procopius says monks brought silkworm eggs from the east to the emperor Justinian. Another writer of the same century, Theophanes, credits a Persian who hid them in a hollow cane. Later tellers gave the monks the cane.",
                     site: &[Distant(4)],
-                    deeds: &[Build(Market), Friends(1)],
+                    deeds: &[Build(Market), Friends(1), Grow(2)],
                 },
                 Mission {
                     name: "Ani, given and lost",
@@ -63,15 +77,22 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "Masters of languages",
-                    history: "After the empire fell, some Greek families of Constantinople rose through trade and learning. From 1661 they served as chief interpreters to the Ottoman court. In the next century many were sent to rule Wallachia and Moldavia.",
+                    history: "After the empire fell, some Greek families of Constantinople rose through trade and learning. From the 1660s they supplied the Ottoman court’s chief interpreters. In the next century many were sent to rule Wallachia and Moldavia.",
                     site: &[Frontier(5)],
-                    deeds: &[Build(StockExchange), Friends(3)],
+                    deeds: &[Build(StockExchange), Gift(600), Friends(2)],
                 },
                 Mission {
                     name: "The far bank",
                     history: "Silk made the Thracian town of Soufli prosperous. When Greece and Turkey divided Thrace after the First World War, the border followed the river. Much of the town’s land was left on the other side.",
                     site: &[Frontier(4)],
-                    deeds: &[Road, Friends(2), Grow(4)],
+                    deeds: &[
+                        Road,
+                        Abroad {
+                            units: 2,
+                            turns: 10,
+                        },
+                        Grow(5),
+                    ],
                 },
             ],
         },
@@ -80,15 +101,15 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "The holy mountain",
-                    history: "Hermits lived on Mount Athos before Athanasius built a great monastery there in the 960s. They complained to the emperor. He ruled that hermits and monasteries could share the mountain.",
+                    history: "Hermits lived on Mount Athos before Athanasius built a great monastery there in the 960s. They complained to the emperor, who ruled that both ways of life could stay. His charter was written on goatskin and is still called the Goat.",
                     site: &[Distant(5)],
-                    deeds: &[Found(1), Peace(15)],
+                    deeds: &[Found(1), Improve(Farm, 2)],
                 },
                 Mission {
-                    name: "The school at Mystras",
-                    history: "In the last years of the empire, painters and scholars gathered in the hill town of Mystras. The philosopher Plethon taught there. One of his students, Bessarion, later became a cardinal in Rome.",
+                    name: "A student at Mystras",
+                    history: "In the last years of the empire, the philosopher Plethon taught a circle of students in the hill town of Mystras. One of them, the monk Bessarion, later became a cardinal in Rome.",
                     site: &[Distant(4)],
-                    deeds: &[Build(University), Fortify(1)],
+                    deeds: &[Build(University), Fortify(1), Grow(3)],
                 },
                 Mission {
                     name: "Bessarion’s crates",
@@ -100,7 +121,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "Words under words",
                     history: "Justinian founded Saint Catherine’s Monastery in Sinai. Its monks kept parchments that had been scraped clean and written over. Modern cameras have read the erased words, some in Caucasian Albanian, a language that had vanished.",
                     site: &[Distant(7)],
-                    deeds: &[Build(ResearchLab), Work(Science, 12)],
+                    deeds: &[Build(ResearchLab), Road, Work(Science, 10)],
                 },
             ],
         },

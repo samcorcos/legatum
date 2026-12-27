@@ -24,17 +24,17 @@ The walls ran for about six kilometres. [Long Walls](https://en.wikipedia.org/wi
 
 The population of Greater Athens doubled between the wars. [Foundation of the Hellenic World](https://www.fhw.gr/Chronos/14/en/1923_1940/society/facts/02.html). A photograph shows a family on each balcony of the Municipal Theatre. [Global Voices](https://globalvoices.org/2015/09/13/remembering-the-great-fire-of-smyrna-93-years-ago/). Refugees at Nea Ionia opened carpet workshops. [Nea Ionia](https://en.wikipedia.org/wiki/Nea_Ionia).
 
-**Disputed or uncertain** Sources differ on which theatre the families used. The card follows the photograph caption.
+**Disputed or uncertain** A New Zealand newspaper of July 1923 also reports a family in every box. We saw it quoted in search results but could not open the page, so the card follows the photograph caption.
 
-**Trade-off** Choose a port with no factory and feed five more citizens there.
+**Trade-off** Build a factory in a small town and find food for six more citizens.
 
-### The pit at Kerameikos
+### A girl called Myrtis
 
-The magazine reports the digging dates, some 90 skeletons, the destruction of the grave and the cancelled station. The excavator dated the burial to 430 to 426 BC. [Archaeology, Mass Grave from the Plague](https://archive.archaeology.org/online/news/kerameikos.html).
+The magazine reports the dig, some 90 skeletons, the bulldozers and the cancelled station. [Archaeology, Mass Grave from the Plague](https://archive.archaeology.org/online/news/kerameikos.html). The skull, the girl’s age and the face are in [Scientific American](https://www.scientificamerican.com/article/shes-11-going-on-2500/).
 
-**Disputed or uncertain** The excavator thought the pit once held about 150 people. The link with the plague rests on its date and hurried burials.
+**Disputed or uncertain** A Kerameikos station opened later on another site, so the card says “there”. The name Myrtis is modern. The plague link rests on the grave’s date, its hurried burials and a disputed typhoid result.
 
-**Trade-off** Join three towns by road, then stop the city’s building for the dig.
+**Trade-off** Join four towns by road, then stop the city’s building for the dig.
 
 ## Open schools
 
@@ -44,15 +44,15 @@ Aristotle rented buildings in the Lyceum on his return in 335 BC, taught there f
 
 **Disputed or uncertain** Scholars argue over whether this was a formal school in his lifetime. His status as a resident foreigner is well established, but the page opened does not state it.
 
-**Trade-off** Give a small town a Lyceum first and leave its growth for later.
+**Trade-off** Give a small, distant town the Library and the food before the capital.
 
 ### Philosophers in Persia
 
-Seven philosophers sought refuge with Khosrow, and the treaty of 532 protected their return, according to Agathias. [New World Encyclopedia, Damascius](https://www.newworldencyclopedia.org/entry/Damascius). The school closed around 529. [Damascius](https://en.wikipedia.org/wiki/Damascius).
+The end of philosophy teaching in 529 is known directly only from the chronicler Malalas. [Edward Watts, Journal of Roman Studies 94](https://cambridge.org/core/journals/journal-of-roman-studies/article/justinian-malalas-and-the-end-of-athenian-philosophical-teaching-in-ad-529/29EE1A3509A5FE7B8A27EB4AB108C15D). The seven philosophers and the treaty come from Agathias. [New World Encyclopedia, Damascius](https://www.newworldencyclopedia.org/entry/Damascius).
 
-**Disputed or uncertain** Agathias is the main source. Some modern scholars doubt parts of the journey, so the card names him.
+**Disputed or uncertain** Historians argue over what Justinian banned and how widely. The school was not Plato’s own Academy. Where the philosophers settled after 532 is unknown.
 
-**Trade-off** Open the borders to two teams and build far from the capital.
+**Trade-off** Give away scarce Gold, win a friend and put the University far from the capital.
 
 ### The open university
 
@@ -64,11 +64,11 @@ The university’s own history gives the 52 students, their origins and the free
 
 ### The radio at the gates
 
-The article covers the transmitter, the tank and the 24 identified dead, citing a 2004 study by Leonidas Kallivretakis. [Athens Polytechnic uprising](https://en.wikipedia.org/wiki/Athens_Polytechnic_uprising).
+The magazine reprints the list from Leonidas Kallivretakis’s study for the National Hellenic Research Foundation, with the place where each of the 24 was hurt. [LiFO, list of the 24 dead](https://www.lifo.gr/node/548541). The study itself is [Polytechnic ’73: the question of the victims, 2004](https://helios.eie.gr/helios/bitstream/10442/8782/1/LK_2004_02_TEXT.pdf). The site refused our copy, so we read the reprint. The transmitter and the tank are in [Athens Polytechnic uprising](https://en.wikipedia.org/wiki/Athens_Polytechnic_uprising).
 
-**Disputed or uncertain** The death toll is still argued over. The same study counts 16 more who were never identified. The first official inquiry found that no Polytechnic students were killed on the campus.
+**Disputed or uncertain** The toll is a live political argument in Greece. None of the 24 is listed as hurt inside the campus. One man shot nearby died in its first aid room, and one may have been beaten in Patras. The study counts 16 more dead without names.
 
-**Trade-off** Keep the peace for twenty turns even when a rival is weak.
+**Trade-off** Build a laboratory where an enemy can reach it, then hold the town while a friend stands by.
 
 ## Beyond Attica
 
@@ -80,21 +80,21 @@ Thucydides describes the ten thousand settlers, their defeat at Drabescus, the s
 
 **Trade-off** Hold a young town beside a rival and fight for the land around it.
 
+### The second ship
+
+Thucydides tells of the two votes, the rowers’ meals, the late rescue and the executions. [Thucydides 3.36 to 3.50](http://classics.mit.edu/Thucydides/pelopwar.mb.txt).
+
+**Disputed or uncertain** Some scholars suspect a copying error in the figure of a thousand. Most of the land was then handed to Athenian settlers.
+
+**Trade-off** Go to War for a rival city when Athens would rather be studying.
+
 ### The king’s jewel
 
 Pedro IV granted twelve men with four months’ pay and praised the castle of Athens as a jewel. [William Miller, The Latins in the Levant, p. 315](https://archive.org/stream/latinsinlevanthi00mill/latinsinlevanthi00mill_djvu.txt). The Florentine Acciaioli family took over in 1388. [Duchy of Athens](https://en.wikipedia.org/wiki/Duchy_of_Athens).
 
 **Disputed or uncertain** The king promised the men to the bishop of Megara. We have not found proof that all twelve arrived.
 
-**Trade-off** Raise archers and leave them standing guard on a border.
-
-### The games of 1896
-
-The government resisted the games during national bankruptcy, and Averoff’s statue was unveiled before the opening. [To Vima, Athens 1896](https://www.tovima.com/vima-history/athens-1896-birth-of-the-modern-olympics/amp/). Averoff paid the whole cost. [Panathenaic Stadium](https://www.panathenaicstadium.gr/en/sigxrono-stadio-2/). He lived in Alexandria. [George Averoff](https://en.wikipedia.org/wiki/George_Averoff).
-
-**Disputed or uncertain** Sources give different totals for the gift, so the card gives none.
-
-**Trade-off** Save Gold with weak Markets and open your borders to three teams.
+**Trade-off** Pay for walls and leave four archers standing on a border.
 
 ### The Antikythera scan
 
@@ -102,10 +102,10 @@ The scanner was shipped from the UK to the National Archaeological Museum for th
 
 **Disputed or uncertain** The mechanism itself was noticed only after the finds reached Athens.
 
-**Trade-off** Put an expensive laboratory on a far coast and rely on three foreign teams.
+**Trade-off** Build a road to a far coast, then give its workshops over to Science.
 
 ## Three weakest missions
 
-- **The games of 1896**: a large treasury can be saved in many places, so the site matters less than the money.
-- **The pit at Kerameikos**: the dig is still a project and the roads stand in for a metro.
-- **The radio at the gates**: peace stands in for resistance to a dictatorship, which the game cannot show.
+- **A girl called Myrtis**: roads stand in for a metro, and the dig is still a project.
+- **The Antikythera scan**: the coast is there for the divers, and a project stands in for the scan.
+- **Room for the refugees**: it is mostly growth, made awkward by the small town and its food.
