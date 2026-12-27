@@ -72,7 +72,21 @@ export class Board {
   }
 
   place(cam: Camera, w: number, h: number, x: number, y: number, rise = 0): Point {
-    const m = this.matrix(cam, w, h), z = this.renderer.ground(x, y) + rise;
+    return this.show(cam, w, h, x, y, this.renderer.ground(x, y) + rise);
+  }
+
+  /** How high a flat base of radius `wide` stands: on the highest ground under it. The same samples as `under` in crates/render/src/board/land.rs. */
+  under(x: number, y: number, wide: number): number {
+    let z = this.renderer.ground(x, y);
+    for (let k = 0; k < 16; k++) for (const r of [0.25, 0.5, 0.75, 1]) {
+      z = Math.max(z, this.renderer.ground(x + r * wide * Math.cos(k * Math.PI / 8), y + r * wide * Math.sin(k * Math.PI / 8)));
+    }
+    return z;
+  }
+
+  /** Where a point at height `z` shows, whatever the ground under it. */
+  show(cam: Camera, w: number, h: number, x: number, y: number, z: number): Point {
+    const m = this.matrix(cam, w, h);
     const at = (row: number) => m[row] * x + m[4 + row] * y + m[8 + row] * z + m[12 + row];
     const d = at(3);
     return d > 0 ? { x: (at(0) / d + 1) * w / 2, y: (1 - at(1) / d) * h / 2 } : AWAY;

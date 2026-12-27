@@ -19,6 +19,8 @@
   his hands hung in the air. `check.py` now fills small cells over the whole surface and counts what doesn't touch, at rest and in both
   clips. Thin arms keep their detail through the reducing.
 - **A badge must clear the head where it really is.** The man in the box stands 7 units behind the middle of the piece. Checked against a
-  point over the middle, the badge passed; in the game the longest rank cloth touched his helmet at turns 0 and 270. The test now poses the
-  pack's own corners as the renderer does, at every turn, lean and zoom. The badge clears the whole ring the head can reach, so it
-  doesn't jump when the piece turns.
+  point over the middle, the badge passed; in the game the longest rank cloth touched his helmet at turns 0 and 270. The badge now clears
+  the whole space the two men can sweep, so it doesn't jump when the piece turns.
+- **Check a mark on the screen with the renderer's own lens, off the middle, and on hills.** Low on the screen and nearly from above, a man's
+  shoulders show higher than his helmet. On a hill the stone rests on the highest ground under it, not on the ground at the point asked
+  about. The usual stand-in for tests has another lens: `tableStandIn(…, true)` has the real one.

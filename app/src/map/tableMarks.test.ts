@@ -84,27 +84,43 @@ describe('a unit\'s badge', () => {
     expect(pieceHeight(v, { ...at, kind: 'StealthBomber' }, 'Rome')).toBeGreaterThan(pieceHeight(v, { ...at, kind: 'Tank' }, 'Rome') + 12);
   });
 
-  /** The corners of both men in the War Elephant's box and on its neck, at every level, without their arms and weapons. */
+  /** The outermost corners of both men on the War Elephant, arms and weapons aside, at every level. No other corner can be the highest on a screen. */
   const men = () => {
     const at = '../assets/tabletop/unit-elephant/', { bones } = JSON.parse(readFileSync('../tools/art/war-elephant/parts.json', 'utf8')) as { bones: string[] };
     const { base } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8')) as { base: { rest: number } };
-    const mesh = readFileSync(`${at}mesh.v`), skin = readFileSync(`${at}skin.v`), out: number[][] = [];
+    const mesh = readFileSync(`${at}mesh.v`), skin = readFileSync(`${at}skin.v`), all: number[][] = [];
     for (let k = 0; k < mesh.length / 24; k++) {
       const shares = [...skin.subarray(k * 8 + 4, k * 8 + 8)], bone = bones[skin[k * 8 + shares.indexOf(Math.max(...shares))]!];
-      if (bone === 'mahout' || bone === 'warrior') out.push([0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)));
+      if (bone === 'mahout' || bone === 'warrior') all.push([0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)));
     }
-    return { rest: base.rest, points: out };
+    expect(all.length).toBeGreaterThan(1000);
+    const outer = new Set<number[]>();
+    for (let k = 0; k < 2000; k++) {
+      const z = 1 - (2 * k + 1) / 2000, r = Math.sqrt(1 - z * z), a = k * 2.39996, far = (p: number[]) => p[0]! * r * Math.cos(a) + p[1]! * r * Math.sin(a) + p[2]! * z;
+      outer.add(all.reduce((best, p) => far(p) > far(best) ? p : best));
+    }
+    return { rest: base.rest, points: [...outer] };
   };
 
-  it.each([[1000, 600], [1440, 900]])('covers neither man on a War Elephant, whichever way it and the table are turned, at %ix%i', (w, h) => {
-    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]), high = pieceHeight(v, v.units[0]!, 'India'), { rest, points } = men(), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
-    expect(points.length).toBeGreaterThan(1000);
-    for (const zoom of [0.62, 1.25, 2.4]) for (const lean of [20, 50, 75]) for (const turn of [0, 90, 180, 270]) for (const heading of [rest, rest + 2, rest + 4]) {
-      const c = { ...at, zoom, table: { lean, turn, board } }, { badge } = pieceSpot(c, w, h, at, high), cos = Math.cos(heading), sin = Math.sin(heading);
-      // As models.wgsl turns it.
-      const top = Math.min(...points.map(([x, y, z]) => worldToScreen(c, w, h, at.x + cos * x! - sin * y!, at.y + sin * x! + cos * y!, z).y));
-      expect(badge.y + standardBox(badgeRadius(HEX_SIZE * zoom), 6).bottom, `zoom ${zoom}, lean ${lean}, turn ${turn}, heading ${heading}`).toBeLessThan(top);
+  it.each([[1000, 600, 0], [1000, 600, 40], [1440, 900, 0], [1440, 900, 40]])('covers neither man on a War Elephant anywhere on a %ix%i screen, whichever way it and the table are turned, on hills of %i', (w, h, hills) => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]), high = pieceHeight(v, v.units[0]!, 'India'), { rest, points } = men();
+    const land = new Board(tableStandIn(20, 20, hills, true)), aim = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
+    let least = Infinity, where = '';
+    for (const zoom of [0.62, 1.25, 2.4]) for (const lean of [20, 50, 70, 81, 90]) for (const turn of [0, 90, 180, 270, 334]) {
+      const c = { ...aim, zoom, table: { lean, turn, board: land } }, r = badgeRadius(HEX_SIZE * zoom);
+      for (const [x, y] of [[w / 2, h / 2], [w / 2, h * 0.87], [w * 0.1, h * 0.87], [w * 0.9, h * 0.3]] as const) {
+        const at = land.level(c, w, h, x, y), { badge } = pieceSpot(c, w, h, at, high), stone = land.under(at.x, at.y, 20);
+        // On whole pixels a cloth can hang one lower.
+        const cloth = badge.y + 1 + Math.max(...[0, 1, 2, 3, 4, 5, 6].map((rank) => standardBox(r, rank).bottom));
+        // As models.wgsl turns it, at rest and to fight.
+        for (const heading of [rest, rest + 2, rest + 4]) for (const [px, py, pz] of points) {
+          const cos = Math.cos(heading), sin = Math.sin(heading);
+          const clear = land.show(c, w, h, at.x + cos * px! - sin * py!, at.y + sin * px! + cos * py!, stone + pz!).y - cloth;
+          if (clear < least) { least = clear; where = `zoom ${zoom}, lean ${lean}, turn ${turn}, heading ${heading}, at ${x},${y}`; }
+        }
+      }
     }
+    expect(least, where).toBeGreaterThan(0);
   });
 
   it('goes no higher than before over the other teams and guns', () => {
@@ -157,12 +173,13 @@ describe('a unit\'s badge', () => {
     expect(held.x).toBeLessThanOrEqual(50 - half - side);
   });
 
-  it('is in the room the camera leaves over a piece, with the longest cloth, at every zoom', () => {
+  it.each([false, true])('is in the room the camera leaves over a piece, with the longest cloth, at every zoom (the renderer\'s lens: %s)', (real) => {
+    const land = real ? new Board(tableStandIn(20, 20, 0, true)) : board;
     for (const zoom of [0.28, 0.62, 1.25, 2.4]) for (const lean of [20, 50, 90]) for (const turn of [0, 90, 200]) {
-      const c = cam(lean, turn, zoom), room = pieceRise(c, W, H), top = standardBox(badgeRadius(HEX_SIZE * zoom), 6).top;
+      const c = { ...cam(lean, turn, zoom), table: { lean, turn, board: land } }, room = pieceRise(c, W, H), top = standardBox(badgeRadius(HEX_SIZE * zoom), 6).top;
       // The room matters only where the piece is in the upper half of the screen: below that there is always enough.
       for (const y of [H / 2, H / 3, room + 8]) if (y <= H / 2) for (const x of [W / 4, W / 2, W * 0.75]) for (const high of [27, 46, 50]) {
-        const { foot, badge } = pieceSpot(c, W, H, board.level(c, W, H, x, y), high);
+        const { foot, badge } = pieceSpot(c, W, H, land.level(c, W, H, x, y), high);
         expect(foot.y - badge.y - top, `zoom ${zoom}, lean ${lean}, turn ${turn}, at ${x},${y}`).toBeLessThanOrEqual(room + 1);
       }
     }

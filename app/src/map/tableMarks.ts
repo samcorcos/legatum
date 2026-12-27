@@ -17,8 +17,8 @@ import { worldToScreen, type Camera, type Point } from './view';
 
 /** The tallest piece, the War Elephant: the helmet of the man in its howdah. */
 const TALLEST = 50;
-/** How far from the middle that helmet is. It goes round with the piece and the table, so a badge clears it on every side. */
-const TALLEST_OUT = 8;
+/** Its stone, and how far out its two men reach at each height. They go round with the piece and the table, so a badge clears them on every side. */
+const TALLEST_BASE = 20, TALLEST_MEN = [[8.5, 50], [10.5, 45], [10.5, 33]] as const;
 
 /** How tall a unit's piece stands, in world units: its head, not the tip of its spear (the packs' `high`). On the water every unit is a ship. */
 export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined): number {
@@ -47,11 +47,21 @@ export const badgeRadius = (hexPx: number) => Math.round(Math.max(8, Math.min(13
 export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, high: number): { foot: Point; front: Point; badge: Point } {
   const at = cam.table!.board.stand(cam, w, h, posed);
   const r = badgeRadius(HEX_SIZE * cam.zoom);
-  const foot = worldToScreen(cam, w, h, at.x, at.y), turn = cam.table!.turn * Math.PI / 180, out = high === TALLEST ? TALLEST_OUT : 0;
-  // The far side is the one highest on the screen.
-  const head = worldToScreen(cam, w, h, at.x + out * Math.sin(turn), at.y - out * Math.cos(turn), high);
+  const foot = worldToScreen(cam, w, h, at.x, at.y), head = worldToScreen(cam, w, h, at.x, at.y, high);
+  if (high === TALLEST) head.y = tallestTop(cam, w, h, at);
   const base = PIECE_BASE * cam.zoom * Math.sin(cam.table!.lean * Math.PI / 180);
   return { foot, front: { x: foot.x, y: foot.y + base }, badge: { x: head.x, y: Math.min(head.y - r - HEM_ROOM, foot.y - base - r) } };
+}
+
+/** The highest point on the screen that either man of the tallest piece can reach. */
+function tallestTop(cam: Camera, w: number, h: number, at: Point): number {
+  const board = cam.table!.board, stone = board.under(at.x, at.y, TALLEST_BASE);
+  let top = Infinity;
+  for (const [out, high] of TALLEST_MEN) for (let k = 0; k < 24; k++) {
+    const a = k * Math.PI / 12;
+    top = Math.min(top, board.show(cam, w, h, at.x + out * Math.cos(a), at.y + out * Math.sin(a), stone + high).y);
+  }
+  return top;
 }
 
 /** The most a piece reaches over its tile with its badge and the longest cloth: in the middle of the screen, or from above at its top edge. */
