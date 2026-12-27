@@ -1,4 +1,4 @@
-// The wind, before models.wgsl. It blows the way the sea's swell runs (`wind` in ground.wgsl). Long gusts pass over the
+// The wind, before models.wgsl. It blows the way the sea's swell runs (`sea_at` in water.wgsl). Long gusts pass over the
 // land, and each plant sways a little in its own time.
 const WIND = vec2f(.966,-.259);
 const PALE = .16;
