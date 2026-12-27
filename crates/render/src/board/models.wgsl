@@ -135,10 +135,10 @@ fn firelight(fires: u32, at: vec3f, n: vec3f, paint: vec3f, black: f32) -> vec3f
 // passes over it. The clock stands at 0 when nothing may move, and then the gleam is away.
 fn gilt(shine: f32, at: vec3f, foot: vec3f, paint: vec3f) -> vec3f {
     let own = fract(board.seconds/7.+chance(floor(foot.xy)));
-    let gleam = exp(-pow((at.x+.5*at.z-mix(-40.,220.,own))/4.5,2.))*f32(board.seconds > 0.);
+    let gleam = exp(-pow((at.x+.5*at.z-mix(-40.,220.,own))/6.,2.))*f32(board.seconds > 0.);
     // The door is lit from inside. Bronze and stone only shine by daylight.
     let lamp = smoothstep(.95,.99,shine);
-    return smoothstep(.85,.9,shine)*(paint*(.35+.5*lamp)+vec3(1.,.72,.3)*.6*gleam*(1.-lamp));
+    return smoothstep(.85,.9,shine)*(paint*(.35+.5*lamp)+vec3(1.,.86,.45)*.8*gleam*(1.-lamp));
 }
 @fragment fn solid_color(v: Solid) -> @location(0) vec4f {
     var n = normalize(v.n.xyz);
