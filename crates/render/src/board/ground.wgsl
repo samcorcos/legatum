@@ -319,6 +319,24 @@ fn stones(p: vec2f, scale: f32) -> vec3f {
     }
     return vec3(out.x*smoothstep(3.,7.,scale),out.yz);
 }
+// A road's course at a place: how far off its middle runs, how near ways meet, half its width, and how much of it is left
+// where it leads no further. `rough` makes that end uneven.
+struct Course { way: f32, meets: f32, half_: f32, on: f32 }
+fn course(at: vec2f, hex: vec4u, wonder: u32, rough: f32, pixel: f32) -> Course {
+    let bits = hex.w;
+    let ways = countOneBits(bits&63u);
+    let open = (bits&TOWN) == 0u && wonder == 0u;
+    let on = select(1.,smoothstep(1.,16.,length(at)+rough),ways == 1u && open);
+    // The gate is as large as its town.
+    let town = f32(hex.x>>8u)/100.;
+    let wide = select(2.55,1.9,(bits&TOWN) != 0u);
+    let gate = select(wide,mix(1.15*town,wide,smoothstep(2.5*town,5.5*town,abs(length(at)-21.*town))),(bits&WALLED) != 0u);
+    let half_ = max(gate*mix(.45,1.,on),1.3*pixel);
+    var way = 0.;
+    if wonder == 0u { way = from_road(at,bits,square_of(hex)); } else { way = from_wonder_road(at,bits,wonder); }
+    let meets = select(0.,1.-smoothstep(2.,10.,distance(at,square_of(hex))),ways > 2u && open);
+    return Course(way,meets,half_,on);
+}
 // The road over the ground: a pale bed of packed earth between dark banks, so that it can be told from grass, dry
 // ground and snow alike. Neither is ever too narrow to see. Near by, wheels have worn two tracks in it with a little
 // grass between them, and its banks are ragged. Where ways meet they widen into one trodden place. It draws in to fit
@@ -328,20 +346,15 @@ fn roaded(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, wonder: u32, scale: f3
     let bits = hex.w;
     if (bits&63u) == 0u { return vec4(ground,0.); }
     let pixel = 1./scale;
-    let ways = countOneBits(bits&63u);
     let open = (bits&TOWN) == 0u && wonder == 0u;
-    let on = select(1.,smoothstep(1.,16.,length(at)+4.*grain(p,.35,scale)),ways == 1u && open);
-    // The gate is as large as its town.
-    let town = f32(hex.x>>8u)/100.;
-    let wide = select(2.55,1.9,(bits&TOWN) != 0u);
-    let gate = select(wide,mix(1.15*town,wide,smoothstep(2.5*town,5.5*town,abs(length(at)-21.*town))),(bits&WALLED) != 0u);
-    let half_ = max(gate*mix(.45,1.,on),1.3*pixel);
+    let own = course(at,hex,wonder,4.*grain(p,.35,scale),pixel);
+    let way = own.way;
+    let meets = own.meets;
+    let half_ = own.half_;
+    let on = own.on;
     let bank = max(select(.8,1.5,open),1.1*pixel);
     let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
     let blades = grass.shade*grass.cover;
-    var way = 0.;
-    if wonder == 0u { way = from_road(at,bits,square_of(hex)); } else { way = from_wonder_road(at,bits,wonder); }
-    let meets = select(0.,1.-smoothstep(2.,10.,distance(at,square_of(hex))),ways > 2u && open);
     let far = way-1.8*meets+.5*grain(p,.23,scale)+.4*grain(p,.9,scale)+.4*grain(p,2.3,scale)+.6*blades;
     let ragged = far+.9*grain(p,.4,scale)+.9*grain(p,1.3,scale);
     let soft = .05+.5*pixel;
@@ -924,6 +937,13 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     let a = length(dx);
     let b = length(dy);
     let zoom = 1./max(max(a,b),.001);
+    // A road keeps most of its own pale earth under a country's tint, or it takes on a colour no road has. The border's line
+    // still crosses it.
+    if mark.a > 0. && (own.hex.w&63u) != 0u {
+        let road = course(p-middle(own.at),own.hex,own.hex.z>>4u,0.,1./zoom);
+        let bed = road.on*(1.-smoothstep(road.half_,road.half_+1.5,road.way-1.8*road.meets));
+        mark *= 1.-.75*bed*(1.-smoothstep(.5,.85,mark.a));
+    }
     // Fine unevenness of the paint itself.
     let e = raw_swell(p*.31);
     let g = raw_swell(p*.83);
