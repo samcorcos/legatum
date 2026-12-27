@@ -165,7 +165,7 @@ pub fn reveal_all_to_team(state: &mut GameState, owner: PlayerId) {
 }
 
 /// Fast O(1) sufficient check for `visible_tiles(state, team).get(target)`: returns `true` when
-/// `target` is directly seen by `unit_pos` (within `UNIT_SIGHT + hills` with clear LOS) or sits
+/// `target` is directly seen by `unit_pos` (within `UNIT_SIGHT` plus its terrain's bonus, with clear LOS) or sits
 /// inside or adjacent to territory owned by `team`. A `false` result means callers must fall back
 /// to `visible_tiles` (other units, cities, allies, aircraft, recon).
 pub(crate) fn quick_unit_sees(
@@ -182,12 +182,9 @@ pub(crate) fn quick_unit_sees(
         if d <= 1 {
             return true;
         }
-        let hills = state
-            .map
-            .get(up)
-            .is_some_and(|t| t.terrain == crate::Terrain::Hills);
-        if d <= crate::data::UNIT_SIGHT + i32::from(hills)
-            && los::visible(up, target, |h| state.map.get(h).map(|t| t.terrain))
+        let bonus = crate::data::sight_bonus(state.map.get(up).map(|t| t.terrain));
+        if d <= crate::data::UNIT_SIGHT + bonus
+            && los::sees(up, target, |h| state.map.get(h).map(|t| t.terrain))
         {
             return true;
         }
@@ -284,27 +281,21 @@ fn native_sight_by_team(state: &GameState, teams: &[TeamId]) -> BTreeMap<TeamId,
         teams.iter().map(|&t| (t, Vec::new())).collect();
     for u in state.units.values() {
         if let Some(slot) = slot_of(u.owner) {
-            let hills = state
-                .map
-                .get(u.pos)
-                .is_some_and(|t| t.terrain == crate::Terrain::Hills);
+            let bonus = crate::data::sight_bonus(state.map.get(u.pos).map(|t| t.terrain));
             sources[slot]
                 .1
-                .push((u.pos, crate::data::UNIT_SIGHT + i32::from(hills)));
+                .push((u.pos, crate::data::UNIT_SIGHT + bonus));
         }
     }
     for c in state.cities.values() {
         if let Some(slot) = slot_of(c.owner) {
-            let hills = state
-                .map
-                .get(c.pos)
-                .is_some_and(|t| t.terrain == crate::Terrain::Hills);
+            let bonus = crate::data::sight_bonus(state.map.get(c.pos).map(|t| t.terrain));
             let base = if (c.owner.0 as usize) < city_sight_by_player.len() {
                 city_sight_by_player[c.owner.0 as usize]
             } else {
                 city_sight(state, c.owner)
             };
-            sources[slot].1.push((c.pos, base + i32::from(hills)));
+            sources[slot].1.push((c.pos, base + bonus));
         }
     }
     let mut sights = state
@@ -504,7 +495,7 @@ impl PartialEq for SightMemo {
 impl Eq for SightMemo {}
 
 impl SightMemo {
-    /// The union of the footprints of `sources` (tile, radius with any Hills bonus) on `map`.
+    /// The union of the footprints of `sources` (tile, radius with its terrain's bonus) on `map`.
     fn native(&self, map: &crate::state::Map, team: TeamId, sources: Vec<(Hex, i32)>) -> BitSet {
         self.natives(map, vec![(team, sources)])
             .pop()
@@ -632,7 +623,7 @@ impl SightMemo {
         let mut tiles = Vec::new();
         for target in pos.within_iter(radius) {
             if let Some(i) = map.index(target)
-                && los::visible(pos, target, |h| map.get(h).map(|t| t.terrain))
+                && los::sees(pos, target, |h| map.get(h).map(|t| t.terrain))
             {
                 tiles.push(i as u32);
             }
@@ -743,7 +734,7 @@ fn add_territory_sight(state: &GameState, team: TeamId, visible: &mut BitSet) {
     }
 }
 
-/// How far a city of `owner` sees before the Hills bonus: `CITY_SIGHT`, one more with Flight.
+/// How far a city of `owner` sees before any bonus for Hills: `CITY_SIGHT`, one more with Flight.
 pub fn city_sight(state: &GameState, owner: crate::types::PlayerId) -> i32 {
     let flight = !owner.is_barbarian()
         && state
@@ -758,7 +749,7 @@ pub fn city_sight(state: &GameState, owner: crate::types::PlayerId) -> i32 {
         }
 }
 
-/// A team's sight sources: (tile, sight radius including the Hills bonus), units then cities.
+/// A team's sight sources: (tile, sight radius including its terrain's bonus), units then cities.
 fn sight_sources(state: &GameState, team: TeamId) -> Vec<(Hex, i32)> {
     let sources = state
         .units
@@ -774,11 +765,8 @@ fn sight_sources(state: &GameState, team: TeamId) -> Vec<(Hex, i32)> {
         );
     sources
         .map(|(pos, base_radius)| {
-            let hills = state
-                .map
-                .get(pos)
-                .is_some_and(|t| t.terrain == crate::Terrain::Hills);
-            (pos, base_radius + i32::from(hills))
+            let bonus = crate::data::sight_bonus(state.map.get(pos).map(|t| t.terrain));
+            (pos, base_radius + bonus)
         })
         .collect()
 }
@@ -1365,6 +1353,32 @@ mod tests {
             team,
             Hex::from_offset(1, 2)
         ));
+    }
+
+    #[test]
+    fn a_unit_on_a_mountain_sees_two_tiles_farther_than_on_flat_land() {
+        let mut setup = crate::state::GameSetup::all_ai(1);
+        setup.players.truncate(2);
+        setup.width = 15;
+        setup.height = 11;
+        let at = Hex::from_offset(7, 5);
+        for (ground, reach) in [
+            (Terrain::Grassland, 2),
+            (Terrain::Hills, 3),
+            (Terrain::Mountains, 4),
+        ] {
+            let mut map = Map::new(15, 11, Terrain::Grassland);
+            map.get_mut(at).unwrap().terrain = ground;
+            let mut state = crate::game::blank_game(&setup, map);
+            spawn_unit(&mut state, PlayerId(0), crate::UnitKind::Spearman, at);
+            let team = state.team_of(PlayerId(0));
+            let seen = visible_tiles(&state, team);
+            for i in 0..state.map.len() {
+                let h = state.map.hex_at(i);
+                assert_eq!(seen.get(i), at.distance(h) <= reach, "{ground:?} {h:?}");
+                assert!(!quick_unit_sees(&state, Some(at), team, h) || seen.get(i));
+            }
+        }
     }
 
     #[test]

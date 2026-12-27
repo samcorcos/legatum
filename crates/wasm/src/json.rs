@@ -182,7 +182,7 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-178 saved state as a current (rules-179) one, for analysis that starts from
+/// Read a rules-49 to rules-179 saved state as a current (rules-180) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
 /// (`save_version` 49 to 178) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
@@ -599,8 +599,9 @@ mod tests {
         // Rules 176: Food sharing and commercial roads (#3370, #3377).
         // Rules 177: mission trees, opt-in beta (#3430). Standard saves omit `missions`.
         // Rules 178: a new offer counters the other side's open one (#3450). Save shape unchanged.
-        // Rules 179: mission goals, links and one-time prizes, Switzerland's tree (#3520). Save shape unchanged.
-        assert_eq!(legatum_core::RULES_VERSION, 179);
+        // Rules 179: a unit on a Mountain sees 4 tiles (#3565). Save shape unchanged.
+        // Rules 180: two missions for each Age, prizes and city automation (#3520). Save shape unchanged.
+        assert_eq!(legatum_core::RULES_VERSION, 180);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);

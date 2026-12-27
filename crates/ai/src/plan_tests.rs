@@ -408,6 +408,14 @@ fn hard_goes_to_war_against_a_rival_counting_down_to_victory() {
     for h in &near {
         spawn_unit(&mut state, ME, UnitKind::Spearman, *h);
     }
+    // The opening is played by AIs, so the rival's Spearman may be out, with a march queued. Keep
+    // it home: a capital left to one Archer is itself a reason for war.
+    for u in state.units.values_mut() {
+        if u.owner == RIVAL && u.kind == UnitKind::Spearman {
+            u.pos = capital;
+            u.goto = None;
+        }
+    }
     spawn_unit(&mut state, RIVAL, UnitKind::Archer, capital);
     // One quiet turn, so our soldiers have seen the capital.
     state = resolve_turn(&state, &BTreeMap::new()).0;

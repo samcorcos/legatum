@@ -138,9 +138,15 @@ impl Feet {
             .map(move |[x, y]| [cos * x - sin * y, sin * x + cos * y])
     }
 
-    /// The turn for a tile's work, given the edges its roads take, a bit for each from the east clockwise, and how far a
-    /// place from its middle lies from a river's water.
-    pub fn turn(&self, model: &str, tile: usize, road: u8, river: impl Fn([f32; 2]) -> f32) -> f32 {
+    /// The turn for a tile's work, given the edges its roads take, a bit for each from the east clockwise, how far they
+    /// stray from its middle, and how far a place from its middle lies from a river's water.
+    pub fn turn(
+        &self,
+        model: &str,
+        tile: usize,
+        (road, strays): (u8, [f32; 2]),
+        river: impl Fn([f32; 2]) -> f32,
+    ) -> f32 {
         // Every hex differs, but the Royal Tomb is one of a kind and a ruin has a lit door: they show their fronts if they can.
         let first = match model == "ruin" || model.starts_with("tomb") {
             true => 0,
@@ -149,7 +155,8 @@ impl Feet {
         let half = 0.5 * self.step;
         let covered = |turn: f32| {
             let on = |&at: &[f32; 2]| {
-                from_road(at, road) < super::scatter::ROAD + half || river(at) < BANKS + half
+                from_road(at, road, strays) < super::scatter::ROAD + half
+                    || river(at) < BANKS + half
             };
             self.turned(model, turn).filter(on).count()
         };
@@ -180,6 +187,16 @@ impl Feet {
         let nearest = self.turned(model, turn).map(near).fold(f32::MAX, f32::min);
         nearest - 0.7 * self.step
     }
+
+    /// Whether places lie more than `room` from a work. It turns the work once, for many of them.
+    pub fn clear(&self, model: &str, turn: f32, room: f32) -> impl Fn([f32; 2]) -> bool + use<> {
+        let squares: Vec<_> = self.turned(model, turn).collect();
+        let least = (room + 0.7 * self.step).powi(2);
+        move |[x, y]| {
+            let far = |[a, b]: &[f32; 2]| (x - a) * (x - a) + (y - b) * (y - b) > least;
+            squares.iter().all(far)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -199,26 +216,29 @@ mod tests {
         }
     }
 
+    const NONE: (u8, [f32; 2]) = (0, [0.; 2]);
+
     #[test]
     fn a_work_turns_away_from_roads_and_rivers() {
         let feet = yard();
         for tile in 0..40 {
             for road in 0..64u8 {
-                let turn = feet.turn("mine", tile, road, |_| f32::MAX);
+                let way = (road, [0.; 2]);
+                let turn = feet.turn("mine", tile, way, |_| f32::MAX);
                 let on = feet
                     .turned("mine", turn)
-                    .filter(|&p| from_road(p, road) < 4.5);
+                    .filter(|&p| from_road(p, road, [0.; 2]) < 4.5);
                 // Two neighbouring free edges are enough room.
                 let free = (0..6).any(|e| road >> e & 1 == 0 && road >> ((e + 1) % 6) & 1 == 0);
                 assert!(on.count() == 0 || !free, "{tile} {road:06b}");
             }
             // A river over the south of the hex, as one runs that goes round a town.
-            let turn = feet.turn("mine", tile, 0, |[_, y]| 20. - y);
+            let turn = feet.turn("mine", tile, NONE, |[_, y]| 20. - y);
             let far = 0.866 * 27.;
             assert!(feet.turned("mine", turn).all(|[_, y]| y < far), "{tile}");
         }
         let turns: std::collections::BTreeSet<_> = (0..40)
-            .map(|t| feet.turn("mine", t, 0, |_| f32::MAX).to_bits())
+            .map(|t| feet.turn("mine", t, NONE, |_| f32::MAX).to_bits())
             .collect();
         assert_eq!(turns.len(), 6);
     }
@@ -229,8 +249,8 @@ mod tests {
         let covers = feet.covers["mine"].clone();
         for model in ["tomb-1", "ruin"] {
             feet.covers.insert(model.into(), covers.clone());
-            assert!((0..40).all(|t| feet.turn(model, t, 0, |_| f32::MAX) == 0.));
-            assert_ne!(feet.turn(model, 0, 0b110000, |_| f32::MAX), 0.);
+            assert!((0..40).all(|t| feet.turn(model, t, NONE, |_| f32::MAX) == 0.));
+            assert_ne!(feet.turn(model, 0, (0b110000, [0.; 2]), |_| f32::MAX), 0.);
         }
     }
 

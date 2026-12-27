@@ -4141,6 +4141,7 @@ fn build_player_view(
             me,
             full,
             Some(diplomacy_shared.get_or_init(|| crate::diplomacy::PublicDiplomacy::new(state))),
+            Some(visible),
         )
         .into(),
         turn: state.turn,
@@ -4528,15 +4529,8 @@ fn unit_view(
         // Public facts (the city's previous owner and the war), so every unit in the view carries
         // it; `player_view` clears it on a unit seen only by its attack, off the viewer's sight.
         occupation_lock: crate::rules::occupation::lock(state, u).map(|(_, from)| from),
-        sight: own.then(|| {
-            data::UNIT_SIGHT
-                + i32::from(
-                    state
-                        .map
-                        .get(u.pos)
-                        .is_some_and(|t| t.terrain == Terrain::Hills),
-                )
-        }),
+        sight: own
+            .then(|| data::UNIT_SIGHT + data::sight_bonus(state.map.get(u.pos).map(|t| t.terrain))),
         resting_heal: (full && own).then(|| crate::rules::units::resting_heal(state, u).into()),
         disband_saves: own
             .then(|| disband_saves.map(|g| if data::pays_upkeep(u.kind) { g } else { 0 }))
