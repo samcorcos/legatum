@@ -361,9 +361,9 @@ div.m-row { cursor: default; }
 .m-tile-num > .mask-icon, .m-tile-num > img { flex: none; }
 .m-tile-num b { font: 700 18px/1.1 var(--sans); font-variant-numeric: lining-nums tabular-nums; }
 .m-tile small { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-/* Five or six aircraft stat tiles (e.g. Stealth Fighter in Industry mode with Machines + Silicon) clip labels at 320px in one row; reflow into a clean 3-column grid inside narrow sheets. */
+/* Five or six aircraft stat tiles (e.g. Stealth Fighter in Industry mode with Machines + Silicon) clip labels up to 375px viewports (347px sheet body) in one row; reflow into a clean 3-column grid inside narrow sheets, keeping one row at 390px+. */
 .m-air-page .m-sheet-body { container: air-body / inline-size; }
-@container air-body (max-width: 340px) {
+@container air-body (max-width: 360px) {
   .m-tiles.m-tiles-many { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 4px; }
   .m-tiles.m-tiles-many .m-tile:nth-child(3n + 1)::after { display: none; }
   .m-tiles.m-tiles-many .m-tile:nth-child(n + 4) { border-top: 1px solid var(--rule); padding-top: 6px; }

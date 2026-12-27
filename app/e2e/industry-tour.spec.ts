@@ -564,13 +564,37 @@ test.describe('Industry (Beta) phone supply rail & aircraft stats at 320x568', (
     await page.getByTestId('air-tray').locator('.m-orb', { hasText: 'More' }).tap();
     const wing = page.getByTestId('air-wing-page');
     await expect(wing).toBeVisible();
-    const labels = await wing.getByTestId('air-stat-tiles').locator('.m-tile small').evaluateAll((els) =>
-      els.map((el) => ({ text: el.textContent, scroll: el.scrollWidth, client: el.clientWidth })),
-    );
-    expect(labels.map((l) => l.text)).toEqual(['Health', 'Range', 'Strength', 'Hangar', 'Machines', 'Silicon']);
-    for (const l of labels) {
-      expect(l.scroll, `label "${l.text}" clipped at 320px`).toBeLessThanOrEqual(l.client + 1);
-    }
+
+    const checkSixAirStats = async (label: string, expectTwoRows: boolean) => {
+      await page.evaluate(() => document.fonts.ready);
+      const tiles = await wing.getByTestId('air-stat-tiles').locator('.m-tile').evaluateAll((els) =>
+        els.map((tile) => {
+          const small = tile.querySelector('small')!;
+          const range = document.createRange();
+          range.selectNodeContents(small);
+          const textW = range.getBoundingClientRect().width;
+          const boxW = small.getBoundingClientRect().width;
+          const tileRect = tile.getBoundingClientRect();
+          return { text: small.textContent, textW, boxW, top: Math.round(tileRect.top) };
+        }),
+      );
+      expect(tiles.map((t) => t.text)).toEqual(['Health', 'Range', 'Strength', 'Hangar', 'Machines', 'Silicon']);
+      const rows = new Set(tiles.map((t) => t.top));
+      expect(rows.size, `row count at ${label}`).toBe(expectTwoRows ? 2 : 1);
+      for (const t of tiles) {
+        expect(t.textW, `label "${t.text}" clipped at ${label} (text ${t.textW.toFixed(2)}px > box ${t.boxW.toFixed(2)}px)`).toBeLessThanOrEqual(t.boxW + 0.5);
+      }
+    };
+
+    await checkSixAirStats('320x568', true);
     await shot(page, 'industry-mobile-air-320x568');
+
+    // Also verify 375x667 (iPhone SE/8 width, 347px sheet body): stays in the 3x2 grid with zero fractional clipping on "Machines", and 390x844 returns to one unclipped row.
+    await page.setViewportSize({ width: 375, height: 667 });
+    await checkSixAirStats('375x667', true);
+    await shot(page, 'industry-mobile-air-375x667');
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await checkSixAirStats('390x844', false);
   });
 });
