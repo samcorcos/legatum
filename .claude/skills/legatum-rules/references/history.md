@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 177 (2026-12-27).** Mission trees, an opt-in beta for Standard games (#3430). Each people has 12 missions, begun in a chosen city with `PursueMission`; they replace Age cards and the faction goal as VP sources. `Player` gains `missions`, omitted when empty, so games without the switch keep their save shape. See `missions.md`.
+
 **Rules 176 (2026-12-27).** Cities share surplus Food over roads, with efficiency upgrades from Railways and the new Refrigeration technology. Commercial roads gate trade. Treaty proposals and orders gain `food_per_turn`, and diplomacy stores `food_deals`. See `cities-and-production.md`, `diplomacy.md` and `research-and-eras.md` (#3370, #3377).
 
 **Rules 175 (2026-12-27).** Air Superiority (#3355). Pair covering Fighters before intercepting Bombers. Add 20 damage in Fighter duels, remove Bomber return fire and add the AirHeal order. Save shape unchanged.
