@@ -1310,17 +1310,18 @@ fn remembered_land_is_not_mistaken_for_land_in_sight() {
     let color = |p: &image::Rgba<u8>| {
         i32::from(*p.0[..3].iter().max().unwrap()) - i32::from(*p.0[..3].iter().min().unwrap())
     };
-    let (mut vivid, mut faded, mut n) = (0, 0, 0);
+    let light = |p: &image::Rgba<u8>| p.0[..3].iter().map(|&v| i32::from(v)).sum::<i32>() / 3;
+    let (mut vivid, mut faded, mut paler, mut n) = (0, 0, 0, 0);
     for (a, b) in live.pixels().zip(old.pixels()).filter(|(a, b)| a != b) {
         (vivid, faded, n) = (vivid + color(a), faded + color(b), n + 1);
+        paler += light(b) - light(a);
     }
+    let [vivid, faded, paler] = [vivid, faded, paler].map(|v| v as f32 / n as f32);
+    println!("color {vivid} in sight, {faded} remembered and {paler} paler");
     assert!(n > 400_000, "only {n} pixels differ");
-    assert!(
-        faded * 2 < vivid,
-        "color {} in sight, {} remembered",
-        vivid / n,
-        faded / n
-    );
+    // Its grass is still green and its sea blue, but never as strong as in sight.
+    assert!((0.3..0.75).contains(&(faded / vivid)));
+    assert!(paler > 6.);
 }
 
 /// A square pole on a hex's middle, as the Walls of a town without houses. Returns the files of its pack.
