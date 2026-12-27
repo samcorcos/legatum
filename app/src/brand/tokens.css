@@ -77,5 +77,18 @@
   --slip-border: 1px solid #2b2419;
   --topbar-bg: #f2ead8;
   --topbar-rule: 0 1px 0 #2b2419, 0 4px 0 -2px #f2ead8, 0 4px 0 -1px #9d8c6c;
+  /* The mission tree's dark ground, the one dark screen: paintings framed in gilt. --mt-shut is a mission not open yet. */
+  --mt-ground: #182024;
+  --mt-ink: #fff8e6;
+  --mt-ink-2: #c3c9c5;
+  --mt-gold: #d3b36a;
+  --mt-gold-hi: #f0cd72;
+  --mt-glow: rgb(228 192 106 / .5);
+  --mt-plate: #1f4a63;
+  --mt-won: #6d5212;
+  --mt-shut: #8a8f8c;
+  --mt-shut-plate: #2c3436;
+  --mt-lost: #ffab98;
+  --mt-chip: #efe4cb;
   color-scheme: light;
 }

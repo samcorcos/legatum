@@ -65,8 +65,12 @@ export function MissionsPage({ view, close, closeRef, ledger }: { view: PlayerVi
       const at = (e.target as HTMLElement | null)?.closest<HTMLElement>('.ms-node');
       const step = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
       if (!at || !step) return;
-      const [c, r] = at.dataset.testid!.split('-').slice(1).map(Number);
-      const next = document.querySelector<HTMLElement>(`.ms-node[data-testid="mission-${c! + step[0]!}-${r! + step[1]!}"]`);
+      // The nearest mission in that direction: the last row holds only one.
+      const place = (n: HTMLElement) => n.dataset.at!.split('-').map(Number) as [number, number];
+      const [row, col] = place(at);
+      const next = [...document.querySelectorAll<HTMLElement>('.ms-node')].map((n) => ({ n, dr: place(n)[0] - row, dc: place(n)[1] - col }))
+        .filter(({ dr, dc }) => (step[0] ? dr === step[0] : dr === 0 && dc * step[1]! > 0))
+        .sort((a, b) => Math.abs(a.dc) - Math.abs(b.dc))[0]?.n;
       if (next) { e.preventDefault(); next.focus(); next.click(); }
     };
     window.addEventListener('keydown', key);
@@ -89,7 +93,7 @@ export function MissionsPage({ view, close, closeRef, ledger }: { view: PlayerVi
     {tree && node && <div className="ms-page" data-testid="missions-page">
       <div className="ms-scroll"><MissionTree view={view} tree={tree} rows={rows} mine={p.mine} selected={node} onSelect={select} /></div>
       <aside className="ms-card" aria-label={node.text.name} data-testid="mission-card" key={`${p.player}-${node.chapter}-${node.route}`}>
-        <MissionCardBody view={view} node={node} faction={p.faction} mine={p.mine} />
+        <MissionCardBody view={view} node={node} tree={tree} mine={p.mine} />
         {p.mine && !p.readOnly && <footer className="ms-foot"><MissionActions view={view} node={node} onOpen={select} /></footer>}
       </aside>
     </div>}

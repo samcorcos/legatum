@@ -52,6 +52,26 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   });
 });
 
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`Switzerland’s tree ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size });
+  test('fits with its finish and prizes, and the arrow keys walk it', async ({ page }) => {
+    await openMissionGame(page, { faction: 'Switzerland' });
+    await page.getByTestId('open-missions').click();
+    await expect(page.locator('.ms-node')).toHaveCount(12);
+    await expect(page.locator('.ms-chip img')).toHaveCount(12);
+    expect(await cut(page)).toEqual([]);
+    expect(await page.locator('.ms-scroll').evaluate((s) => s.scrollHeight - s.clientHeight)).toBeLessThanOrEqual(1);
+    await page.getByTestId('mission-4-1').click();
+    await expect(page.getByTestId('mission-prize')).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByTestId('mission-4-2')).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByTestId('mission-4-1')).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('mission-4-3')).toBeFocused();
+  });
+});
+
 for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) test.describe(`phone ${size.width}x${size.height}`, () => {
   test.use({ viewport: size, hasTouch: true, isMobile: true });
   test('from This turn to the tree, a card and its city', async ({ page }) => {

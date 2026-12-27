@@ -76,6 +76,30 @@ export function missionRows(view: PlayerView, tree: MissionTreeText, player: Pla
   return CHAPTERS.map((chapter) => ROUTES.map((route) => missionNode(view, player, tree.branches[route - 1]!.missions[chapter - 1]!, orders)));
 }
 
+/** The rows as the tree draws them: a chapter each, and under them the finish, which other missions of its chapter open. */
+export function treeRows(rows: MissionNode[][]): MissionNode[][] {
+  return rows.flatMap((row) => {
+    const last = row.filter((n) => n.text.needs.some((x) => x.chapter === n.chapter));
+    return last.length ? [row.filter((n) => !last.includes(n)), last] : [row];
+  });
+}
+const wasDone = (n: MissionNode): boolean => n.state === 'scored' || n.state === 'lost';
+export interface TreeLink { from: number; to: number; done: boolean; either: boolean }
+/** The arrows into a drawn row, by branch. An arrow is gold once the mission it leaves has been done. */
+export const linksInto = (row: readonly MissionNode[], all: readonly MissionNode[]): TreeLink[] => row.flatMap((n) => n.text.needs.flatMap((x) => {
+  const from = all.find((a) => sameSlot(a, x));
+  return from ? [{ from: from.route, to: n.route, done: wasDone(from), either: n.text.either }] : [];
+}));
+/** The missions this one opens, by name. */
+export const opensNext = (tree: MissionTreeText, slot: Slot): string[] =>
+  tree.branches.flatMap((b) => b.missions).filter((m) => m.needs.some((x) => sameSlot(x, slot))).map((m) => m.name);
+/** The first mission still to be done before this one can begin. */
+export function openerOf(view: PlayerView, node: MissionNode): MissionText | null {
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const first = node.text.needs.find((x) => { const s = viewOf(view, view.me, x)?.status; return s !== 'scored' && s !== 'lost'; });
+  return first ? missionText(faction, first.chapter, first.route) : null;
+}
+
 /** Your own missions as the sidebar, the phone and the advisor need them. */
 export interface MissionSummary {
   /** Under way, nearest to done first. */
@@ -157,7 +181,7 @@ export function cityMissionLines(view: PlayerView, city: CityId, orders: readonl
 
 /** What you can do with a chapter's missions as its Age opens it: `open` are those whose mission above is done. */
 export function chapterRule(open: readonly MissionText[], all: readonly MissionText[]): string {
-  if (!open.length) return 'Finish the mission above one to open it.';
+  if (!open.length) return 'Finish the missions that lead to them first.';
   return open.length === all.length ? 'Begin any of them, each in a different city.' : `You can begin ${open.map((m) => m.name).join(' and ')}.`;
 }
 /** Your missions among these that are no longer locked. */

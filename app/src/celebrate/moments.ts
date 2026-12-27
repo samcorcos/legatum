@@ -15,7 +15,7 @@ import { allianceTerms } from '../treaties';
 import { unlockCardFor, type UnlockCard } from './unlockCard';
 import { eraUpCardFor, type EraUpCard } from './eraUp';
 import { scoreCheckFor, type ScoreCheckCard } from './scoreCheckCards';
-import { missionText, missionTree, type MissionText } from '../missions/catalog';
+import { missionText, missionTree, prizeGiven, type MissionText } from '../missions/catalog';
 import { chapterRule, goalVpIn, missionsOn, openMissions } from '../missions/model';
 import { eraName } from '../ui/eraResearch';
 import { cardTitle, howSentence } from './ageCardText';
@@ -568,10 +568,11 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       case 'MissionCompleted': {
         const own = faction(e.player), text = missionText(own, e.chapter, e.route);
         if (!own || !text) break;
-        push(i, e.player, { tier: 'major', at: cities.get(e.city)?.pos ?? null, kicker: e.again ? 'A mission scores again' : 'Mission completed', title: text.name, effect: `+${e.vp} VP`,
+        const gave = prizeGiven(text, e.prize);
+        push(i, e.player, { tier: 'major', at: cities.get(e.city)?.pos ?? null, kicker: e.again ? 'A mission scores again' : 'Mission completed', title: text.name, effect: `+${e.vp} VP${gave ? ` · ${gave}` : ''}`,
           lore: '', details: [], deltas: [{ counter: 'vp', amount: e.vp }], emblem: 'milestone',
           gain: { name: text.name, how: e.again ? `${You(e.player)} scored this mission again in ${e.name}.` : `${You(e.player)} completed this mission in ${e.name}.`,
-            keep: text.held ? ownHeldWith(e.name, e.vp) : KEPT, mission: { faction: own, text } } });
+            keep: text.held ? ownHeldWith(e.name, e.vp) : KEPT, mission: { faction: own, text, ...(gave && e.prize ? { prize: { ...e.prize, name: gave, rule: '' } } : {}) } } });
         break;
       }
       // A quiet card: what ended, and the way back.

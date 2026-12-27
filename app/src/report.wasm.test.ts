@@ -198,7 +198,7 @@ const ORDER_REASONS = (p: Chooser): string[] => {
 /** One builder per event type: a type the app learns does not compile until it has one. */
 const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   MissionBegun: (p) => ({ player: p.player(), chapter: p.of([1, 2, 3, 4]), route: p.of([1, 2, 3]), city: p.city(), name: 'Tver' }),
-  MissionCompleted: (p) => ({ player: p.player(), chapter: p.of([1, 2, 3, 4]), route: p.of([1, 2, 3]), city: p.city(), name: p.chance() ? 'Tver' : '', vp: p.of([1, 2, 3]), ...(p.chance() ? { again: true } : {}) }),
+  MissionCompleted: (p) => ({ player: p.player(), chapter: p.of([1, 2, 3, 4]), route: p.of([1, 2, 3]), city: p.city(), name: p.chance() ? 'Tver' : '', vp: p.of([1, 2, 3]), ...(p.chance() ? { again: true } : { prize: p.of([{ kind: 'Gold', amount: 1300 }, undefined]) }) }),
   MissionLost: (p) => ({ player: p.player(), chapter: p.of([1, 2, 3, 4]), route: p.of([1, 2, 3]), name: p.chance() ? 'Tver' : '', vp: p.of([0, 2, 3]) }),
   WonderDiscovered: (p) => ({ owner: p.player(), at: p.tile(), wonder: p.of(WONDERS), ...(p.chance() ? { gold: 50, science: 0 } : { gold: 0, science: 40 }) }),
   TreatyActivated: (p) => ({ relation: p.relation('Alliance') }),

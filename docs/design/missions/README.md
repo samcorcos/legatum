@@ -12,6 +12,15 @@ Missions replace Age cards and the standalone faction goal as the way to earn VP
 - Missions of chapters 1 and 2 score for good. Missions of chapters 3 and 4 score while you hold their city, so a rival can march on them.
 - You may move a mission to another city, which starts it over. Losing its city before it is done ends it, and you may begin it again elsewhere.
 
+## Goals and prizes (Switzerland so far)
+
+Why: `docs/design/decisions/2026-12/27-mission-tree-goals-and-prizes.md`. A tree may give every mission a `Goal` in `Tree::goals`. Then:
+
+- The **name** is something to do, as an order: "Tunnel the Alps". The history moves below it.
+- **Why** is one sentence to the player, 90 characters at most, that never mentions VP.
+- **Needs** name the missions that open it, all from the chapter before. Fork at least once and join at least twice. Exactly one mission is the finish; it alone may need missions of its own chapter, and it takes the middle branch's last place.
+- The **prize** should be something a later mission uses, never the very building its own mission asks for. Price it near its chapter's effort: about 150 to 300 Production in chapters 1 and 2, up to about 600 in chapters 3 and 4, counting 2 Gold as 1 Production.
+
 ## Where things live
 
 | What | Where |

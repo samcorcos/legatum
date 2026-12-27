@@ -2,14 +2,23 @@
 // (`crates/core/src/missions/trees`), which returns them all from `mission_trees()`; no mission's words are typed in
 // TypeScript. This is the only module that asks for them, once, and it knows where each mission's painting is.
 import { useEffect, useState } from 'react';
-import type { Faction } from '../types';
+import type { Faction, MissionPrize } from '../types';
 import { loadedWasmModule, loadWasmModule } from '../wasmClient';
+
+/** What a mission hands over, by name, with its rule in a few words. */
+export type PrizeText = MissionPrize & { name: string; rule: string };
 
 export interface MissionText {
   chapter: number;
   route: number;
   name: string;
   history: string;
+  /** Why you want it, in one sentence, and what it hands over. Absent in a tree without goals. */
+  why?: string;
+  prize?: PrizeText;
+  /** The missions that open it; with `either`, any one of them. */
+  needs: { chapter: number; route: number }[];
+  either: boolean;
   /** Each rule about its city, in lower case: "at least 5 tiles from your capital". */
   site: string[];
   /** Each deed as a full instruction, in the order of `MissionView.deeds`. */
@@ -60,6 +69,12 @@ export function useMissionTree(faction: Faction | undefined): MissionTreeText | 
 export const missionTree = (faction: Faction | undefined): MissionTreeText | null => (faction ? missionTrees()?.get(faction) ?? null : null);
 export function missionText(faction: Faction | undefined, chapter: number, route: number): MissionText | null {
   return missionTree(faction)?.branches[route - 1]?.missions.find((m) => m.chapter === chapter) ?? null;
+}
+
+/** What a completed mission really gave: its prize, or the Gold paid when that could not be handed over. */
+export function prizeGiven(text: MissionText | null, prize: MissionPrize | undefined): string | null {
+  if (!prize || !text) return null;
+  return prize.kind === 'Gold' ? `${prize.amount.toLocaleString('en-US')} Gold` : text.prize?.name ?? null;
 }
 
 // The addresses only: a painting is fetched when its <img loading="lazy"> comes near the screen. `import.meta.glob` is

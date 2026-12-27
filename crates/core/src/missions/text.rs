@@ -92,11 +92,11 @@ fn prize_text(faction: Faction, p: Prize) -> PrizeText {
         prize: p,
         name: prize(faction, p),
         rule: match p {
-            Prize::Gold { .. } => "Paid once, when you finish.".into(),
-            Prize::Units { .. } => "They appear in the mission’s city when you finish.".into(),
-            Prize::Building { .. } => format!(
-                "Built in the mission’s city when you finish. If the city has one, you get {price} Gold instead."
-            ),
+            Prize::Gold { .. } => "Paid when you finish.".into(),
+            Prize::Units { .. } => "They appear in the mission’s city.".into(),
+            Prize::Building { .. } => {
+                format!("Built in the mission’s city, or {price} Gold if one stands there.")
+            }
         },
     }
 }

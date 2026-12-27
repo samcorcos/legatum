@@ -2318,6 +2318,7 @@ mod tests {
                     name: String::new(),
                     vp: 1,
                     again,
+                    prize: None,
                 },
             );
         }

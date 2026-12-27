@@ -23,45 +23,69 @@
 .ms-owners button:hover { box-shadow: 0 0 0 2px var(--rule-2); }
 .ms-owners button.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ink); }
 .ms-page { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(310px, 30vw, 430px); border-top: 1px solid var(--rule); }
-.ms-scroll { min-height: 0; overflow: auto; padding: 6px 20px 14px 14px; }
+.ms-scroll { min-height: 0; overflow: auto; background: var(--mt-ground); }
 
-/* The tree */
-.ms-tree { display: grid; grid-template-rows: auto repeat(4, minmax(98px, 1fr)); gap: 16px; min-height: 100%; box-sizing: border-box; }
-.ms-heads, .ms-row { display: grid; grid-template-columns: 82px repeat(3, minmax(0, 1fr)); gap: 0 14px; }
-.ms-heads { margin-bottom: -10px; }
-.ms-heads h3 { margin: 0; text-align: center; font: 600 16px/1.2 var(--display); }
-.ms-age { align-self: center; font: 600 13px/1.2 var(--sans); color: var(--ink-2); }
-.ms-age b { display: block; font: 600 16px/1.1 var(--display); }
+/* The tree: painted missions on a dark ground (--mt-*), the one dark screen of the Atlas. A short window sets each
+   painting beside its name, a tall one above it. */
+.ms-tree { --gap: clamp(20px, 3.6vh, 38px); position: relative; isolation: isolate; display: flex; flex-direction: column; gap: var(--gap); min-height: 100%; box-sizing: border-box; padding: 8px 14px 12px 12px; background: var(--mt-ground); color: var(--mt-ink); }
+.ms-back { position: absolute; inset: 0; z-index: -1; background-size: cover; background-position: center; filter: grayscale(1) contrast(1.1); opacity: .22; }
+.ms-heads, .ms-row { display: grid; grid-template-columns: [age] 78px [c1] minmax(0, 1fr) [c2] minmax(0, 1fr) [c3] minmax(0, 1fr); }
+.ms-heads { flex: none; margin-bottom: calc(6px - var(--gap)); }
+.ms-heads h3 { margin: 0; text-align: center; font: 600 16px/1.2 var(--display); color: var(--mt-ink-2); }
+.ms-row { position: relative; flex: 1 1 0; min-height: 66px; max-height: 190px; }
+.ms-age { grid-column: age; align-self: center; font: 600 13px/1.2 var(--sans); color: var(--mt-ink-2); }
+.ms-age b { display: block; font: 600 16px/1.05 var(--display); }
 .ms-age small { font-size: 12px; font-weight: 500; }
-.ms-row.open .ms-age b { color: var(--ink); }
-.ms-node { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0; border: 1px solid var(--rule-2); border-radius: 3px; background: var(--tip-bg); color: var(--ink); text-align: left; font: 500 12px/1.25 var(--sans); cursor: pointer; }
-.ms-node .ms-art { flex: 1 1 0; min-height: 34px; border-radius: 2px 2px 0 0; }
-.ms-node-text { flex: none; display: block; padding: 3px 8px 5px; border-top: 1px solid var(--rule); }
-.ms-node-text b { display: block; font: 600 15px/1.1 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ms-node-text small { display: block; margin-top: 1px; font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ms-node-text small .ms-mark { margin-right: 4px; }
-.ms-vp { position: absolute; top: 5px; right: 5px; padding: 3px 6px; border: 1px solid var(--ink); border-radius: 9px; background: var(--tip-bg); font: 700 12px/1 var(--sans); font-variant-numeric: lining-nums tabular-nums; }
-.ms-node:hover { background: var(--panel-2); border-color: var(--ink); }
-.ms-node:is(.available, .active, .lost) { border-color: var(--ink); }
-.ms-node:is(.locked, .unknown) .ms-art { filter: grayscale(.4) sepia(.15) opacity(.8); }
-.ms-node:is(.locked, .unknown) b { color: var(--ink-2); }
-.ms-node.available small { color: var(--ink); font-weight: 600; }
-.ms-node.active small { color: var(--ink); }
-.ms-node.scored { border-color: var(--y-gold); box-shadow: inset 0 0 0 1px var(--y-gold); }
-.ms-node.scored .ms-art { margin: 1px 1px 0; }
-.ms-node.scored .ms-vp { background: var(--y-gold); border-color: var(--y-gold); color: var(--spend-ink); }
-.ms-node.lost { border-color: var(--accent); }
-.ms-node.lost small { color: var(--accent); font-weight: 600; }
-.ms-node.on { outline: 2px solid var(--ink); outline-offset: 2px; }
-.ms-node:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-/* The ink arrow from the mission above. */
-.ms-node.after::before { content: ''; position: absolute; left: 50%; top: -15px; height: 9px; border-left: 1.5px solid var(--ink); }
-.ms-node.after::after { content: ''; position: absolute; left: calc(50% - 3.75px); top: -8px; border: 4.5px solid transparent; border-top: 6px solid var(--ink); border-bottom: 0; }
-.ms-node.after:is(.locked, .unknown)::before { border-left-color: var(--rule-2); }
-.ms-node.after:is(.locked, .unknown)::after { border-top-color: var(--rule-2); }
+.ms-row.open .ms-age b { color: var(--mt-ink); }
+.ms-node { position: relative; grid-row: 1; justify-self: center; display: flex; width: calc(100% - 14px); max-width: 300px; min-width: 0; min-height: 0; padding: 0; border: 2px solid var(--mt-gold); border-radius: 3px; background: var(--mt-plate); color: var(--mt-ink); text-align: left; font: 500 12px/1.25 var(--sans); cursor: pointer; transition: transform .15s, box-shadow .15s; }
+.ms-node .ms-art { flex: 0 0 33%; border-right: 1px solid var(--mt-gold); }
+.ms-node-text { flex: 1 1 0; min-width: 0; align-self: center; padding: 3px 4px 4px 7px; }
+.ms-node-text b { display: block; font: 600 16px/1.02 var(--display); color: var(--mt-ink); }
+.ms-node-text small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.2; color: var(--mt-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-node-text small .ms-mark { margin-right: 3px; }
+.ms-tree .ms-mark { color: inherit; }
+.ms-node .ms-in { display: none; }
+.ms-vp { margin-right: 2px; font-weight: 700; color: var(--mt-gold-hi); font-variant-numeric: lining-nums tabular-nums; }
+.ms-node:is(.available, .active) { box-shadow: 0 0 14px 1px var(--mt-glow); }
+.ms-node.scored { background: var(--mt-won); }
+.ms-node:is(.locked, .unknown) { border-color: var(--mt-shut); background: var(--mt-shut-plate); }
+.ms-node:is(.locked, .unknown) .ms-art { border-color: var(--mt-shut); filter: grayscale(1) brightness(.75); }
+.ms-node:is(.locked, .unknown) :is(b, small) { color: var(--mt-ink-2); }
+.ms-node:is(.locked, .unknown) .ms-vp { color: var(--mt-ink-2); }
+.ms-node.lost { border-color: var(--mt-lost); background: var(--mt-shut-plate); }
+.ms-node.lost small { color: var(--mt-lost); font-weight: 600; }
+.ms-node:hover { transform: translateY(-2px); box-shadow: 0 0 18px 2px var(--mt-glow); }
+.ms-node.on { outline: 3px solid var(--mt-ink); outline-offset: 1px; }
+.ms-node:focus-visible { outline: 3px solid var(--mt-gold-hi); outline-offset: 3px; }
+/* The finish stands alone, and larger. */
+.ms-row.last .ms-node { width: calc(100% + 30px); max-width: 360px; }
+.ms-row.last .ms-node-text b { font-size: 19px; }
+/* The prize, always in full colour: what you are climbing for. */
+.ms-chip { position: absolute; top: -9px; left: -9px; display: grid; place-items: center; width: 40px; height: 40px; border: 1.5px solid var(--mt-gold); border-radius: 50%; background: var(--mt-chip); box-shadow: 0 2px 6px var(--mt-ground); }
+.ms-prize-art { display: block; object-fit: contain; }
+/* The arrows fill the gap over their row. */
+.ms-links { position: absolute; left: 78px; right: 0; top: calc(-1 * var(--gap)); height: var(--gap); pointer-events: none; }
+.ms-links svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.ms-links path { fill: none; stroke: var(--mt-shut); stroke-width: 2.5; }
+.ms-links path.either { stroke-dasharray: 6 4; }
+.ms-links path.done { stroke: var(--mt-gold-hi); stroke-width: 3.5; }
+.ms-links i { position: absolute; bottom: 0; margin-left: -6px; border: 6px solid transparent; border-top: 8px solid var(--mt-shut); border-bottom: 0; }
+.ms-links i.done { border-top-color: var(--mt-gold-hi); }
+@media (min-height: 760px) {
+  .ms-node { flex-direction: column; }
+  .ms-node .ms-art { flex: 1 1 0; min-height: 34px; border-right: 0; border-bottom: 1px solid var(--mt-gold); }
+  .ms-node-text { flex: none; align-self: stretch; padding: 4px 9px 6px; }
+  .ms-node-text b { font-size: 17px; }
+  .ms-row.last .ms-node-text b { font-size: 21px; }
+  .ms-chip { width: 46px; height: 46px; }
+  .ms-node .ms-in { display: inline; }
+}
+@media (prefers-reduced-motion: reduce) { .ms-node { transition: none; } .ms-node:hover { transform: none; } }
 .ms-pips { display: flex; gap: 3px; margin-top: 4px; }
 .ms-pips i { flex: 1 1 0; height: 5px; border-radius: 1px; background: var(--panel-3); box-shadow: inset 0 0 0 1px var(--rule-2); overflow: hidden; }
 .ms-pips em { display: block; height: 100%; background: var(--y-gold); }
+.ms-tree .ms-pips i { background: var(--mt-ground); box-shadow: inset 0 0 0 1px var(--mt-shut); }
+.ms-tree .ms-pips em { background: var(--mt-gold-hi); }
 
 /* The card */
 .ms-card { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--ink); background: var(--tip-bg); }
@@ -74,7 +98,12 @@
 .ms-gilt { color: var(--y-gold); }
 .ms-state { display: inline-flex; align-items: center; gap: 4px; }
 .ms-state.lost { color: var(--accent); }
-.ms-history { margin: 8px 0 0; font: 500 16px/1.3 var(--display); }
+.ms-why-text { margin: 8px 0 0; font: 500 17px/1.25 var(--display); }
+.ms-history { margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--rule); font: italic 500 15px/1.3 var(--display); color: var(--ink-2); }
+.ms-prize { display: flex; align-items: center; gap: 12px; margin-top: 9px; padding: 6px 12px 6px 8px; border: 1px solid var(--rule); border-radius: 3px; background: var(--panel-2); text-align: left; }
+.ms-prize .ms-prize-art { flex: none; }
+.ms-prize b { display: block; font: 600 19px/1.1 var(--display); color: var(--ink); }
+.ms-prize small { display: block; margin-top: 2px; font: 500 13px/1.3 var(--sans); color: var(--ink-2); }
 /* The dot stands before each rule in a 16 px gutter that is clipped at the left edge, so no line begins or ends with one. */
 .ms-site { display: flex; flex-wrap: wrap; margin: 0 0 0 -16px; padding: 0; list-style: none; clip-path: inset(0 0 0 16px); }
 .ms-site li::before { content: '·'; display: inline-block; width: 16px; text-align: center; }
@@ -135,27 +164,34 @@
 .ms-side-ready { display: flex; justify-content: space-between; width: 100%; margin-top: 6px; padding: 7px; border: 1px solid var(--rule-2); border-radius: 3px; background: none; color: var(--ink); font: 600 13px/1.2 var(--sans); cursor: pointer; }
 .ms-city-line { display: block; width: 100%; }
 
-/* The phone: the same tree in three narrow columns, the Age as a line over its row. */
-.ms-phone .ms-tree { grid-template-rows: none; min-height: 0; gap: 20px; margin-top: 10px; }
-.ms-phone .ms-heads, .ms-phone .ms-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px 8px; }
-.ms-phone .ms-heads { margin-bottom: -14px; }
-.ms-phone .ms-heads > span { display: none; }
-.ms-phone .ms-heads h3 { font-size: 15px; line-height: 1.05; align-self: end; }
-.ms-phone .ms-age { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; border-bottom: 1px solid var(--rule); }
-.ms-phone .ms-node .ms-art { flex: none; aspect-ratio: 3 / 2; }
-/* The people's seal keeps clear of the VP. */
-.ms-phone .ms-node .ms-art.blank { place-items: end start; padding: 0 0 5px 7px; box-sizing: border-box; }
-.ms-phone .ms-node-text { flex: 1 1 auto; padding: 4px 5px 6px; }
-.ms-phone .ms-node-text b { white-space: normal; font-size: clamp(12px, 3.75vw, 15px); line-height: 1.15; hyphens: auto; }
-.ms-phone .ms-node-text small { white-space: normal; line-height: 1.2; margin-top: 2px; }
+/* The phone: the same tree in three narrow columns, each painting over its name. The Age stands between the first two
+   columns, clear of the arrows. */
+.ms-phone .ms-tree { --gap: 46px; min-height: 0; margin: 10px -10px 0; padding: 8px 6px 14px; }
+.ms-phone .ms-heads, .ms-phone .ms-row { grid-template-columns: [age] 0 [c1] minmax(0, 1fr) [c2] minmax(0, 1fr) [c3] minmax(0, 1fr); }
+.ms-phone .ms-heads { margin-bottom: calc(26px - var(--gap)); }
+.ms-phone .ms-heads h3 { padding: 0 3px; font-size: 15px; line-height: 1.05; align-self: end; }
+.ms-phone .ms-row { flex: none; max-height: none; }
+.ms-phone .ms-links { left: 0; }
+.ms-phone .ms-age { grid-column: 1 / -1; position: absolute; top: calc(-1 * var(--gap) + 1px); left: 33.4%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; white-space: nowrap; }
+.ms-phone .ms-heads + .ms-row .ms-age { top: -19px; }
+.ms-phone .ms-age b { font-size: 14px; }
+.ms-phone .ms-age-word { display: none; }
+.ms-phone .ms-age small { display: none; }
+.ms-phone .ms-node { flex-direction: column; width: calc(100% - 10px); height: 100%; }
+.ms-phone .ms-node .ms-art { flex: none; aspect-ratio: 3 / 2; border-right: 0; border-bottom: 1px solid var(--mt-gold); }
+.ms-phone .ms-node-text { flex: 1 1 auto; align-self: stretch; padding: 4px 5px 6px; }
+.ms-phone .ms-node-text b { font-size: clamp(12px, 3.75vw, 15px); line-height: 1.12; hyphens: auto; }
+.ms-phone .ms-node-text small { white-space: normal; }
 .ms-phone .ms-node .ms-in { display: none; }
 .ms-phone .ms-node.on { outline: 0; }
-.ms-phone .ms-node.after::before, .ms-phone .ms-node.after::after { display: none; }
-.ms-phone .ms-vp { top: 3px; right: 3px; padding: 2px 5px; }
+.ms-phone .ms-row.last .ms-node { width: calc(100% + 34px); }
+.ms-phone .ms-row.last .ms-node-text b { font-size: 17px; }
+.ms-phone .ms-chip { top: -7px; left: -5px; width: 34px; height: 34px; }
+.ms-phone .ms-chip img { width: 28px; height: 28px; }
 .ms-phone .ms-head { padding: 10px 0 0; flex-wrap: wrap; gap: 8px; }
 .ms-phone .ms-owners { flex: 0 1 auto; flex-wrap: wrap; }
 .ms-phone .ms-owners button { width: 44px; height: 44px; }
-@media (max-width: 359px) { .ms-phone .ms-node-text { padding-inline: 3px; } }
+@media (max-width: 359px) { .ms-phone .ms-node { width: calc(100% - 6px); } .ms-phone .ms-node-text { padding-inline: 3px; } }
 .ms-mpage .m-page-body { padding: 0; }
 .ms-mpage .ms-card-body { overflow: visible; }
 .ms-mpage .ms-art.big { height: auto; aspect-ratio: 3 / 2; max-height: 34vh; width: 100%; }
@@ -164,5 +200,5 @@
 .ms-pick .ms-x, .ms-mpage .ms-x { width: 44px; height: 44px; }
 .ms-pick.panel .ms-x { width: 32px; height: 32px; }
 .ms-pick.phone { max-height: 58vh; padding: 0; overflow: hidden; }
-.ms-mpage .ms-history { font-size: 17px; }
+.ms-mpage .ms-why-text { font-size: 18px; }
 .ms-pick.phone .ms-cities { overscroll-behavior: contain; }

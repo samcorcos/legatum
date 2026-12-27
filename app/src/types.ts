@@ -1331,6 +1331,8 @@ export interface IndustryView {
   active_corridors?: CorridorView[];
 }
 
+/** What a mission hands over (core `missions::Prize`). */
+export type MissionPrize = { kind: 'Gold'; amount: number } | { kind: 'Units'; unit: UnitKind; count: number } | { kind: 'Building'; building: BuildingKind };
 /** Where a mission stands for its empire (core `missions::Status`). `lost`: done once, but its city is held no longer. */
 export type MissionStatus = 'locked' | 'available' | 'active' | 'scored' | 'lost';
 
@@ -1782,7 +1784,7 @@ export type Event =
   /** Mission trees: work on a mission began in `city`, called `name`. Your own team only. */
   | { type: 'MissionBegun'; player: PlayerId; chapter: number; route: number; city: CityId; name: string }
   /** A mission scored. `again`: it was done before and its city is held again. Public. */
-  | { type: 'MissionCompleted'; player: PlayerId; chapter: number; route: number; city: CityId; name: string; vp: number; again?: boolean }
+  | { type: 'MissionCompleted'; player: PlayerId; chapter: number; route: number; city: CityId; name: string; vp: number; again?: boolean; prize?: MissionPrize }
   /** `name` is the city. `vp` 0: unfinished work ended with its city (your own team only); otherwise a held mission's VP went (public). */
   | { type: 'MissionLost'; player: PlayerId; chapter: number; route: number; name: string; vp: number }
   | { type: 'FlowerWars'; city: CityId; owner: PlayerId; population: number }

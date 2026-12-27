@@ -1,7 +1,8 @@
 // The pieces every missions screen draws: the painting, the deeds with their numbers, and the mark for each state.
 import { FactionSeal } from '../brand/ornaments';
 import { Icon } from '../ui/bits';
-import type { DeedProgress, Faction } from '../types';
+import type { DeedProgress, Faction, MissionPrize, ProductionItem } from '../types';
+import { itemArtUrl } from '../unlockArt';
 import { missionPainting, type MissionText } from './catalog';
 import type { MissionNode, NodeState } from './model';
 import './missions.css';
@@ -15,6 +16,14 @@ export function MissionArt({ faction, text, eager, seal = 40, className = '' }: 
     {src ? <img src={src} alt="" width={768} height={512} loading={eager ? 'eager' : 'lazy'} decoding="async" draggable={false} />
       : <FactionSeal faction={faction} size={seal} color="var(--ink-2)" />}
   </span>;
+}
+
+const prizeItem = (p: MissionPrize): ProductionItem => p.kind === 'Gold' ? { kind: 'Project', project: 'Gold' }
+  : p.kind === 'Units' ? { kind: 'Unit', unit: p.unit } : { kind: 'Building', building: p.building };
+/** The picture of what a mission gives: the unit, the building, or the coins. Its name stands beside it. */
+export function PrizeArt({ prize, faction, size }: { prize: MissionPrize; faction: Faction; size: number }) {
+  const src = itemArtUrl(prizeItem(prize), faction, size > 40 ? 128 : 64);
+  return src ? <img className="ms-prize-art" src={src} alt="" width={size} height={size} decoding="async" draggable={false} /> : null;
 }
 
 const MARK: Partial<Record<NodeState, string>> = { scored: 'ui-check', lost: 'ui-alert' };

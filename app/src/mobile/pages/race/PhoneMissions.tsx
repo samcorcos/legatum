@@ -11,7 +11,7 @@ import { feel } from '../../../feel';
 import { Page } from '../../kit/Page';
 
 export function PhoneMissions({ view }: { view: PlayerView }) {
-  const { ui, owners, player, faction, tree, rows, node, mine, readOnly } = useMissionPage(view);
+  const { ui, owners, player, tree, rows, node, mine, readOnly } = useMissionPage(view);
   if (!tree) return null;
   const whose = mine ? null : `${upperFirst(possessiveName(withThe(empireOfPlayer(view, player))))} missions`;
   const open = (slot: { chapter: number; route: number }) => { ui.set({ slot }); feel.select(); };
@@ -24,7 +24,7 @@ export function PhoneMissions({ view }: { view: PlayerView }) {
     <MissionTree view={view} tree={tree} rows={rows} mine={mine} selected={null} onSelect={open} />
     {node && <Page key={`${player}-${node.chapter}-${node.route}`} modal title={node.text.name} className="ms-mpage" testid="mission-card" onBack={() => ui.set({ slot: null })} backLabel="Back to the missions"
       dock={mine && !readOnly ? <MissionActions view={view} node={node} onOpen={open} btn="m-btn" primary="m-btn pri" /> : undefined}>
-      <MissionCardBody view={view} node={node} faction={faction} mine={mine} heading={false} />
+      <MissionCardBody view={view} node={node} tree={tree} mine={mine} heading={false} />
     </Page>}
   </div>;
 }

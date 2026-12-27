@@ -1,7 +1,7 @@
 // The victory point takeover's card (`VpTakeover`): every point the viewer's team gains, from any source, is told
 // full screen with how it was earned, the new count on the public track, and the next point within reach. A point
 // gained without the player noticing is a point she cannot plan around, so this is never folded into "+N more".
-import type { MissionText } from '../missions/catalog';
+import type { MissionText, PrizeText } from '../missions/catalog';
 import type { Faction, PlayerId, PlayerView } from '../types';
 import { cardStatus, priceLabel, scoresByItself, unpaidCards } from './ageCardText';
 import { otherLines, scoreVpOf, trackFor, type TrackSpace } from './scoreCheckCards';
@@ -15,7 +15,7 @@ export interface VpGain {
   /** Whether it can be lost: "Kept for good. Nobody can take it." or who can take it. */
   keep: string;
   /** Mission trees: the mission that scored; its card shows the painting and the history in place of the next point. */
-  mission?: { faction: Faction; text: MissionText };
+  mission?: { faction: Faction; text: MissionText; prize?: PrizeText };
 }
 
 /** The next point within reach, as a small card on the takeover. */

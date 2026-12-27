@@ -6,9 +6,11 @@ import { useGame } from '../store';
 import type { Faction, PlayerView } from '../types';
 import { ageName } from '../data';
 import { upperFirst } from '../plural';
+import { andList } from '../rivalWin';
 import { cancelMission, stopMission } from './actions';
-import { cityOf, lostProgress, stateWords, worldAge, type MissionNode, type Slot } from './model';
-import { Deeds, MissionArt, StateMark } from './parts';
+import type { MissionTreeText, PrizeText } from './catalog';
+import { cityOf, lostProgress, openerOf, opensNext, stateWords, worldAge, type MissionNode, type Slot } from './model';
+import { Deeds, MissionArt, PrizeArt, StateMark } from './parts';
 import { pickCity } from './state';
 
 /** Go to a city on the map, from any missions screen. */
@@ -21,21 +23,30 @@ export function showMissionCity(view: PlayerView, node: MissionNode): void {
   feel.select();
 }
 
-export function MissionCardBody({ view, node, faction, mine, heading = true }: { view: PlayerView; node: MissionNode; faction: Faction; mine: boolean; heading?: boolean }) {
+/** What it gives beside its VP, large, whether or not it is yours to win yet. */
+export function PrizeRow({ prize, faction, rule = true }: { prize: PrizeText; faction: Faction; rule?: boolean }) {
+  return <div className="ms-prize" data-testid="mission-prize"><PrizeArt prize={prize} faction={faction} size={56} />
+    <span><b>{prize.name}</b>{rule && <small>{prize.rule}</small>}</span></div>;
+}
+
+export function MissionCardBody({ view, node, tree, mine, heading = true }: { view: PlayerView; node: MissionNode; tree: MissionTreeText; mine: boolean; heading?: boolean }) {
   const { text } = node, site = mine ? text.site : text.rival_site;
   const city = node.state === 'active' || node.state === 'scored' || node.state === 'lost' ? cityOf(view, node.view) : null;
-  const words = stateWords(node, mine);
+  const words = stateWords(node, mine), next = text.why ? opensNext(tree, node) : [];
   return <div className="ms-card-body">
-    <MissionArt faction={faction} text={text} eager seal={84} className="big" />
+    <MissionArt faction={tree.faction} text={text} eager seal={84} className="big" />
     <div className="ms-card-text">
       {heading && <h3>{text.name}</h3>}
       <p className="ms-line"><b className="ms-gilt">{text.vp} VP</b><span className={`ms-state ${node.state}`}><StateMark state={node.state} />{words}</span>{city && <span>{node.state === 'lost' ? 'Last in' : ''} {city}</span>}</p>
-      <p className="ms-history">{text.history}</p>
+      <p className="ms-why-text">{text.why ?? text.history}</p>
+      {text.prize && <PrizeRow prize={text.prize} faction={tree.faction} />}
       <h4>Where to begin</h4>
       <ul className="ms-site">{(site.length ? site : [`any city of ${mine ? 'yours' : 'theirs'}`]).map((s) => <li key={s}>{upperFirst(s)}</li>)}</ul>
       <h4>What to do</h4>
       <Deeds words={mine ? text.deeds : text.rival_deeds} deeds={node.view?.deeds} scored={node.state === 'scored'} />
+      {next.length > 0 && <p className="ms-keep">Leads to {andList(next)}.</p>}
       <p className="ms-keep">{text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} the city.` : 'Kept for good once scored.'}</p>
+      {text.why && <p className="ms-history">{text.history}</p>}
     </div>
   </div>;
 }
@@ -67,9 +78,9 @@ export function MissionActions({ view, node, onOpen, btn = 'btn', primary = 'btn
   }
   if (node.state === 'scored') return <button type="button" className={btn} onClick={() => showMissionCity(view, node)}>Show {city ?? 'city'} on the map</button>;
   if (node.state === 'available' || node.state === 'lost') return <button type="button" className={primary} onClick={() => { feel.select(); pickCity(slot, null); }} data-testid="mission-choose">Choose a city</button>;
-  const before = node.chapter > 1 && worldAge(view) >= node.text.age;
+  const before = worldAge(view) >= node.text.age ? openerOf(view, node) : null;
   return <div className="ms-locked">
     <p className="ms-why">{node.view?.blocker ?? `Opens when the ${ageName(node.text.age_name)} begins`}</p>
-    {before && <button type="button" className={btn} onClick={() => onOpen({ chapter: node.chapter - 1, route: node.route })}>See the mission before it</button>}
+    {before && <button type="button" className={btn} onClick={() => onOpen({ chapter: before.chapter, route: before.route })}>See {before.name}</button>}
   </div>;
 }

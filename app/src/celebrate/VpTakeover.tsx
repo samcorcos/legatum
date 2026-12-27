@@ -3,6 +3,7 @@ import { feel, useCombatFx } from '../feel';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import type { Moment } from './moments';
 import type { VpCard } from './vpCards';
+import { PrizeRow } from '../missions/MissionCard';
 import { MissionArt } from '../missions/parts';
 import { TrackPile } from './TrackPile';
 import './eraTakeover.css';
@@ -75,6 +76,7 @@ export function VpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): voi
           </div>
           {card.mission && <aside className="vp-side"><section className="sc-panel vp-mission" data-testid="vp-mission">
             <MissionArt faction={card.mission.faction} text={card.mission.text} eager seal={84} />
+            {card.mission.prize && <PrizeRow prize={card.mission.prize} faction={card.mission.faction} rule={false} />}
             <p>{card.mission.text.history}</p>
           </section></aside>}
           {card.next && <aside className="vp-side">

@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 179 (2026-12-27).** Mission trees with goals (#3520, beta): a mission can be opened by several others, all or any, and hands over a prize once. Switzerland's tree uses them. `Event::MissionCompleted` gains `prize`. Save shape unchanged. See `missions.md`.
+
 **Rules 178 (2026-12-27).** Counter-offers (#3450): `ProposeTreaty` to an empire whose own offer to you is open replaces it at the boundary. Save shape unchanged. See `diplomacy.md`.
 
 **Rules 177 (2026-12-27).** Mission trees, an opt-in beta for Standard games (#3430). Each people has 12 missions, begun in a chosen city with `PursueMission`; they replace Age cards and the faction goal as VP sources. `Player` gains `missions`, omitted when empty, so games without the switch keep their save shape. See `missions.md`.

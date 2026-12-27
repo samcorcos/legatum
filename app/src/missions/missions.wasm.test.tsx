@@ -28,7 +28,7 @@ import { FactionSheetView, MissionsSetup } from '../ui/FactionPicker';
 import { CHAPTERS, missionText, missionTree, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
-import { cityChoices, forMission, goalRuleIn, goalVpIn, lostProgress, missionNode, missionRows, missionSeal, missionSummary, stateWords, treeOwners, withMission, withoutMission } from './model';
+import { linksInto, openerOf, opensNext, treeRows, cityChoices, forMission, goalRuleIn, goalVpIn, lostProgress, missionNode, missionRows, missionSeal, missionSummary, stateWords, treeOwners, withMission, withoutMission } from './model';
 import { MissionArt } from './parts';
 import { SidebarMissions } from './SidebarMissions';
 import { useMissionsUi } from './state';
@@ -68,6 +68,28 @@ describe('the catalog', () => {
     const html = renderToStaticMarkup(<MissionArt faction="Russia" text={{ ...text(1, 1), chapter: 9 }} />);
     expect(html).toContain('blank');
     expect(html).not.toContain('<img');
+  });
+});
+
+describe('a tree with goals', () => {
+  const swiss = () => missionTree('Switzerland')!;
+  it('forks and joins, and ends in one mission on a row of its own', () => {
+    const rows = missionRows(view, swiss(), 1), drawn = treeRows(rows), all = rows.flat();
+    expect(drawn.map((r) => r.length)).toEqual([3, 3, 3, 2, 1]);
+    expect(linksInto(drawn[1]!, all).filter((l) => l.to === 2)).toEqual([{ from: 1, to: 2, done: false, either: true }, { from: 2, to: 2, done: false, either: true }]);
+    expect(opensNext(swiss(), { chapter: 2, route: 2 })).toEqual(['Tunnel the Alps', 'Master the watch']);
+    expect(treeRows(missionRows(view, missionTree('Rome')!, 1)).map((r) => r.length)).toEqual([3, 3, 3, 3]);
+  });
+  it('every mission says why and names its prize, and the card shows both', async () => {
+    for (const x of swiss().branches.flatMap((b) => b.missions)) expect(x.why && x.prize?.name && x.prize.rule, x.name).toBeTruthy();
+    const x = swiss().branches[0]!.missions[0]!;
+    const html = renderToStaticMarkup(<MissionCardBody view={view} node={missionNode(view, 1, x)} tree={swiss()} mine />);
+    for (const words of [x.why!, x.prize!.name, 'Leads to Bridge the gorge and Mint the franc.']) expect(html).toContain(words);
+  });
+  it('a locked mission points to the first one still to do', () => {
+    const v = stand({ '1.1': ['scored'] });
+    expect(openerOf(v, missionNode(v, 0, text(2, 1)))).toBeNull();
+    expect(openerOf(v, missionNode(v, 0, text(2, 2)))?.name).toBe(text(1, 2).name);
   });
 });
 
@@ -241,7 +263,7 @@ describe('moments', () => {
   });
   it('says which of a new chapter you can begin', () => {
     const rule = (states: Parameters<typeof stand>[0]) => momentsForTurn([{ type: 'AgeBegan', era: text(2, 1).age, first: 1 } as Event], 0, null, stand(states))[0]!.chapter!.rule;
-    expect(rule({})).toBe('Finish the mission above one to open it.');
+    expect(rule({})).toBe('Finish the missions that lead to them first.');
     expect(rule({ '2.1': ['available'], '2.3': ['available'] })).toBe(`You can begin ${text(2, 1).name} and ${text(2, 3).name}.`);
     expect(rule({ '2.1': ['available'], '2.2': ['available'], '2.3': ['available'] })).toMatch(/^Begin any of them/);
   });
@@ -297,7 +319,7 @@ describe('the screens', () => {
 
   it('the card reads the live need, not the number in the rule', async () => {
     const v = stand({ '1.1': ['active', { city: home, deeds: text(1, 1).deeds.map(() => deed(1, 77)) }] });
-    await show(<MissionCardBody view={v} node={missionNode(v, 0, text(1, 1))} faction="Russia" mine />);
+    await show(<MissionCardBody view={v} node={missionNode(v, 0, text(1, 1))} tree={missionTree('Russia')!} mine />);
     expect(host.textContent).toContain('1/77');
     expect(host.textContent).toContain(text(1, 1).history);
   });
@@ -315,7 +337,7 @@ describe('the screens', () => {
       expect(m.rival_deeds).toHaveLength(m.deeds.length);
     }
     const far = missionTree('India')!.branches.flatMap((b) => b.missions).find((m) => m.site.some((s) => s.includes('from your capital')))!;
-    await show(<MissionCardBody view={view} node={missionNode(view, 1, far)} faction="India" mine={false} />);
+    await show(<MissionCardBody view={view} node={missionNode(view, 1, far)} tree={missionTree('India')!} mine={false} />);
     expect(host.textContent).toContain('from their capital');
     expect(host.textContent!.replace(far.history, '')).not.toMatch(/\byour?\b/);
   });

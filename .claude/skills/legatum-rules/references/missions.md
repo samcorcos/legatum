@@ -6,7 +6,26 @@ Code: `core::missions` (`mod.rs` engine, `grammar.rs` words, `trees/<people>.rs`
 
 **What changes with the switch on.** Age cards still turn up a World Age but can't be paid and score nothing (`objectives::price_now`, `pay_blocker`). The standalone faction goal scores nothing (`goals::switched_off`). World wonders and captured original capitals score as usual. The VP target, the public race and the ten-turn hold do not change.
 
-**The tree.** Each people has three branches of four chapters, 12 missions. VP by chapter: 1, 1, 2, 3 (`CHAPTER_VP`). Chapters open for everyone when the world enters Age 2, 4, 6 and 7 (`CHAPTER_AGE`, read from `objectives::revealed_era`). A mission also needs the one above it in its branch to have been done once.
+**The tree.** Each people has three branches of four chapters, 12 missions. VP by chapter: 1, 1, 2, 3 (`CHAPTER_VP`). Chapters open for everyone when the world enters Age 2, 4, 6 and 7 (`CHAPTER_AGE`, read from `objectives::revealed_era`). A mission also needs the one above it in its branch to have been done once, unless its tree has goals.
+
+**Goals (Switzerland only, rules 179, #3520).** `Tree::goals` gives each mission a `Goal`: a sentence saying why, what opens it (`Needs::All` or `Needs::Any` of other missions, `Slot::needs`) and a `Prize`. Every other people's `goals` is empty: three straight branches, no prizes. The Swiss tree:
+
+| Mission (chapter, branch) | Opens after | Prize |
+| --- | --- | --- |
+| Open the pass (1, 1) | start | Roadworks |
+| Win foreign trade (1, 2) | start | 300 Gold |
+| Swear the oath (1, 3) | start | 2 Reisläufer |
+| Bridge the gorge (2, 1) | Open the pass | Mill |
+| Mint the franc (2, 2) | Open the pass or Win foreign trade | University |
+| Hire out the pikes (2, 3) | Swear the oath | 1 Field Cannon |
+| Tunnel the Alps (3, 1) | Bridge the gorge and Mint the franc | Factory |
+| Master the watch (3, 2) | Mint the franc | 800 Gold |
+| End the civil war (3, 3) | Hire out the pikes | 2 Riflemen |
+| Become the crossroads (4, 1) | Tunnel the Alps | 650 Gold |
+| Hold the world’s gold (4, 3) | Master the watch and End the civil war | Stock Exchange |
+| Keep the world’s peace (4, 2), the finish | Become the crossroads or Hold the world’s gold | 1,000 Gold |
+
+`missions::award` hands the prize over in the mission's city at the end of the turn it is first done, never again (`again`), and losing the city does not take it back. No technology is needed. A building the city already has (or its upgrade), or units with too few free tiles within 2 of the city, pay the full Production cost in Gold instead. A prize building still needs its strategic resources to work. Only the empire's own team sees the prize in the turn's events.
 
 **Beginning.** Name one of your own cities that fits every site (`city_blocker`). A city in resistance can't host. One mission at a time in each branch and in each city, so at most three at once. A chapter 3 mission whose city was lost and the chapter 4 mission below it can both be open; beginning one while the other is under way is refused (`city_blocker`). A city that already has a building, a road, Walls, improvements or the population a mission asks for keeps that part as done; every mission also has a part that starts from nothing (a test checks it). The order costs nothing.
 
