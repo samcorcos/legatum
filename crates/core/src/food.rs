@@ -23,6 +23,7 @@ pub fn bonus_percent_for_techs(techs: &crate::kind_set::KindSet<TechId>) -> i32 
     }
 }
 
+#[derive(Clone)]
 struct Source {
     id: CityId,
     net: i32,
@@ -32,7 +33,7 @@ struct Source {
     available_share: i32,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Network {
     cities: Vec<Source>,
     deficit: i32,
@@ -111,33 +112,27 @@ impl Network {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Plan {
     viewer: Option<PlayerId>,
     unfilled: Vec<Transfer>,
-    sight: roads::CommercialSight,
     networks: BTreeMap<(PlayerId, usize), Network>,
     transfers: Vec<Transfer>,
 }
 
 impl Plan {
     fn new(state: &GameState, yields: &Harvest, viewer: Option<PlayerId>) -> Self {
-        Self::with_sight(
-            state,
-            yields,
-            viewer,
-            roads::CommercialSight::new(state, viewer),
-        )
+        let sight = roads::CommercialSight::new(state, viewer);
+        Self::with_sight(state, yields, viewer, &sight)
     }
 
     fn with_sight(
         state: &GameState,
         yields: &Harvest,
         viewer: Option<PlayerId>,
-        sight: roads::CommercialSight,
+        sight: &roads::CommercialSight,
     ) -> Self {
         let mut plan = Self {
-            sight,
             viewer,
             ..Self::default()
         };
@@ -159,7 +154,7 @@ impl Plan {
                     continue;
                 };
                 if !state.map.is_road(c.pos)
-                    || !plan.sight.endpoint(state, c, i)
+                    || !sight.endpoint(state, c, i)
                     || c.producing.is_some_and(|item| {
                         crate::rules::cities::egypt_building(state, c, item)
                             && economy::production_blocker(state, c, item, false).is_none()
@@ -167,8 +162,7 @@ impl Plan {
                 {
                     continue;
                 }
-                let labels =
-                    components.get_or_insert_with(|| plan.sight.components(state, p.id, p.id));
+                let labels = components.get_or_insert_with(|| sight.components(state, p.id, p.id));
                 let Some(label) = labels[i] else { continue };
                 let network = plan.networks.entry((p.id, label)).or_default();
                 network.cities.push(Source {
@@ -191,7 +185,7 @@ impl Plan {
                 {
                     continue;
                 }
-                let delivered = plan.ship(state, deal.from, deal.to, deal.food_per_turn);
+                let delivered = plan.ship(state, sight, deal.from, deal.to, deal.food_per_turn);
                 if delivered > 0 {
                     plan.transfers.push((deal.from, deal.to, delivered));
                 }
@@ -204,17 +198,25 @@ impl Plan {
         plan
     }
 
-    fn ship(&mut self, state: &GameState, from: PlayerId, to: PlayerId, amount: i32) -> i32 {
+    fn ship(
+        &mut self,
+        state: &GameState,
+        sight: &roads::CommercialSight,
+        from: PlayerId,
+        to: PlayerId,
+        amount: i32,
+    ) -> i32 {
         if from == to || amount <= 0 || state.at_war(from, to) {
             return 0;
         }
-        let both = self.sight.components(state, from, to);
-        self.route(state, from, to, amount, &both)
+        let both = sight.components(state, from, to);
+        self.route(state, sight, from, to, amount, &both)
     }
 
     fn route(
         &mut self,
         state: &GameState,
+        sight: &roads::CommercialSight,
         from: PlayerId,
         to: PlayerId,
         amount: i32,
@@ -229,7 +231,7 @@ impl Plan {
                 .cities_of(p)
                 .filter_map(|c| {
                     let i = state.map.index(c.pos)?;
-                    both[i].filter(|_| self.sight.endpoint(state, c, i))
+                    both[i].filter(|_| sight.endpoint(state, c, i))
                 })
                 .collect::<BTreeSet<_>>()
         };
@@ -314,7 +316,7 @@ pub(crate) fn adjustments_visible(
 ) -> BTreeMap<CityId, i32> {
     let sight = roads::CommercialSight::with_visible(state, viewer, visible.clone());
     let mut out = BTreeMap::new();
-    for network in Plan::with_sight(state, yields, Some(viewer), sight)
+    for network in Plan::with_sight(state, yields, Some(viewer), &sight)
         .networks
         .into_values()
     {
@@ -439,6 +441,16 @@ fn harvest(
     viewer: Option<PlayerId>,
     exports: Option<&BTreeMap<CityId, i32>>,
 ) -> Harvest {
+    harvest_with_visible(state, players, viewer, exports, None)
+}
+
+fn harvest_with_visible(
+    state: &GameState,
+    players: &BTreeSet<PlayerId>,
+    viewer: Option<PlayerId>,
+    exports: Option<&BTreeMap<CityId, i32>>,
+    visible_override: Option<&crate::bitset::BitSet>,
+) -> Harvest {
     let mut yields = Harvest::new();
     if !state.map.has_roads() || players.is_empty() {
         return yields;
@@ -461,8 +473,12 @@ fn harvest(
             out
         } else {
             let corridors = if let Some(observer) = viewer {
-                let visible = crate::visibility::visible_tiles(state, state.team_of(observer));
-                crate::industry::corridors_for_player_visible(state, p, &yields, &visible)
+                if let Some(vis) = visible_override {
+                    crate::industry::corridors_for_player_visible(state, p, &yields, vis)
+                } else {
+                    let visible = crate::visibility::visible_tiles(state, state.team_of(observer));
+                    crate::industry::corridors_for_player_visible(state, p, &yields, &visible)
+                }
             } else {
                 crate::industry::corridors_for_player(state, p, &yields)
             };
@@ -521,6 +537,61 @@ pub fn exportable_visible(
     exportable_with_reservations(state, from, to, Some(viewer), &[])
 }
 
+/// Prepared seller food-export plan reused across all connected buyers in one view snapshot.
+pub(crate) struct ExportBatch {
+    from: PlayerId,
+    base: Plan,
+}
+
+impl ExportBatch {
+    pub(crate) fn new(
+        state: &GameState,
+        from: PlayerId,
+        viewer: Option<PlayerId>,
+        reservations: &[(PlayerId, i32)],
+        sight: &roads::CommercialSight,
+    ) -> Self {
+        let yields = harvest_with_visible(
+            state,
+            &BTreeSet::from([from]),
+            viewer,
+            None,
+            sight.visible_mask(),
+        );
+        let mut plan = Plan::with_sight(state, &yields, viewer, sight);
+        // Reserve disrupted commitments only on the physical network that
+        // could supply them if the route reopened, never on unrelated roads.
+        let mut physical = None;
+        for (seller, buyer, owed) in std::mem::take(&mut plan.unfilled) {
+            if seller == from {
+                let labels = physical.get_or_insert_with(|| sight.physical_components(state));
+                plan.route(state, sight, from, buyer, owed, labels);
+            }
+        }
+        for &(buyer, amount) in reservations {
+            // A Peace offer reserves the route that will exist on signing,
+            // independently of the diplomatic state with the new buyer.
+            let market =
+                crate::diplomacy::trade_market(state, state.team_of(from), state.team_of(buyer));
+            plan.ship(&market, sight, from, buyer, amount);
+        }
+        Self { from, base: plan }
+    }
+
+    pub(crate) fn exportable_to(
+        &self,
+        state: &GameState,
+        sight: &roads::CommercialSight,
+        to: PlayerId,
+    ) -> i32 {
+        if !state.map.has_roads() || state.at_war(self.from, to) {
+            return 0;
+        }
+        let mut plan = self.base.clone();
+        plan.ship(state, sight, self.from, to, i32::MAX)
+    }
+}
+
 pub fn exportable_with_reservations(
     state: &GameState,
     from: PlayerId,
@@ -531,38 +602,45 @@ pub fn exportable_with_reservations(
     if !state.map.has_roads() || state.at_war(from, to) || viewer.is_some_and(|v| v != from) {
         return 0;
     }
-    // Only the seller's own harvest affects its available supply. Inbound
-    // contracts cannot be resold and a buyer's orders are private.
-    let yields = harvest(state, &BTreeSet::from([from]), viewer, None);
-    let mut plan = Plan::new(state, &yields, viewer);
-    // Reserve disrupted commitments only on the physical network that
-    // could supply them if the route reopened, never on unrelated roads.
-    let mut physical = None;
-    for (seller, buyer, owed) in std::mem::take(&mut plan.unfilled) {
-        if seller == from {
-            let labels = physical.get_or_insert_with(|| plan.sight.physical_components(state));
-            plan.route(state, from, buyer, owed, labels);
-        }
+    let sight = roads::CommercialSight::new(state, viewer);
+    exportable_with_reservations_and_sight(state, from, to, viewer, reservations, &sight)
+}
+
+pub(crate) fn exportable_with_reservations_and_sight(
+    state: &GameState,
+    from: PlayerId,
+    to: PlayerId,
+    viewer: Option<PlayerId>,
+    reservations: &[(PlayerId, i32)],
+    sight: &roads::CommercialSight,
+) -> i32 {
+    if !state.map.has_roads() || state.at_war(from, to) || viewer.is_some_and(|v| v != from) {
+        return 0;
     }
-    for &(buyer, amount) in reservations {
-        // A Peace offer reserves the route that will exist on signing,
-        // independently of the diplomatic state with the new buyer.
-        let market =
-            crate::diplomacy::trade_market(state, state.team_of(from), state.team_of(buyer));
-        plan.ship(&market, from, buyer, amount);
-    }
-    plan.ship(state, from, to, i32::MAX)
+    ExportBatch::new(state, from, viewer, reservations, sight).exportable_to(state, sight, to)
 }
 
 pub fn effective_food_transfers(state: &GameState) -> Vec<Transfer> {
-    transfers(state, None)
+    transfers(state, None, None)
 }
 
 pub fn effective_food_transfers_visible(state: &GameState, viewer: PlayerId) -> Vec<Transfer> {
-    transfers(state, Some(viewer))
+    transfers(state, Some(viewer), None)
 }
 
-fn transfers(state: &GameState, viewer: Option<PlayerId>) -> Vec<Transfer> {
+pub(crate) fn effective_food_transfers_with_sight(
+    state: &GameState,
+    viewer: PlayerId,
+    sight: &roads::CommercialSight,
+) -> Vec<Transfer> {
+    transfers(state, Some(viewer), Some(sight))
+}
+
+fn transfers(
+    state: &GameState,
+    viewer: Option<PlayerId>,
+    sight: Option<&roads::CommercialSight>,
+) -> Vec<Transfer> {
     let Some(d) = state
         .diplomacy
         .as_ref()
@@ -574,8 +652,16 @@ fn transfers(state: &GameState, viewer: Option<PlayerId>) -> Vec<Transfer> {
         Some(p) => BTreeSet::from([p]),
         None => d.food_deals.iter().flat_map(|f| [f.from, f.to]).collect(),
     };
-    let yields = harvest(state, &players, viewer, None);
-    let mut result = Plan::new(state, &yields, viewer).transfers;
+    let owned_sight;
+    let sight = match sight {
+        Some(s) => s,
+        None => {
+            owned_sight = roads::CommercialSight::new(state, viewer);
+            &owned_sight
+        }
+    };
+    let yields = harvest_with_visible(state, &players, viewer, None, sight.visible_mask());
+    let mut result = Plan::with_sight(state, &yields, viewer, sight).transfers;
     if let Some(p) = viewer {
         result.retain(|&(a, b, _)| a == p || b == p);
     }

@@ -529,6 +529,11 @@ impl Arena {
             .collect();
 
         // Tiles: strictly from view.tiles. Unexplored tiles or closed neutral land -> Ocean.
+        debug_assert_eq!(
+            r0 & 1,
+            0,
+            "Window::around must produce an even row offset to preserve odd-r river directions"
+        );
         let mut map = Map::new(w, h, Terrain::Ocean);
         for r in 0..h {
             for c in 0..w {
@@ -545,6 +550,9 @@ impl Arena {
                         tile.terrain = Terrain::Ocean;
                     } else {
                         tile.terrain = terrain;
+                        if terrain.is_land() {
+                            tile.river = tv.river & 0x3f;
+                        }
                         tile.owner = tv.owner.filter(|o| is_combatant(*o));
                         tile.road = tv.road;
                         tile.improved = tv.improvement.is_some();
@@ -552,6 +560,28 @@ impl Arena {
                     }
                 }
             }
+        }
+        // Clear river edge bits pointing outside the arena window or into non-land tiles
+        // (unexplored / closed-neutral Ocean or water) so arena river edges remain bounded
+        // strictly to playable land pairs inside the cutout.
+        for i in 0..map.len() {
+            let mask = map.tiles[i].river;
+            if mask == 0 {
+                continue;
+            }
+            let a = map.hex_at(i);
+            let mut kept = 0u8;
+            for dir in 0..6 {
+                let bit = 1u8 << dir;
+                if (mask & bit) != 0
+                    && map
+                        .get(a.neighbor(dir))
+                        .is_some_and(|nb| nb.terrain.is_land())
+                {
+                    kept |= bit;
+                }
+            }
+            map.tiles[i].river = kept;
         }
         map.roaded = map.tiles.iter().any(|t| t.road != 0);
 
@@ -973,17 +1003,25 @@ fn heal_arena_cities(state: &mut GameState) {
 }
 
 /// Core-math melee trade against an enemy city (shared by deep & v2 continuations).
-/// Uses core `battle::siege_cover` + `combat::wall_damage_percent` (50% without siege,
-/// 75% partial siege, 100% full/built-in siege) matching core combat rules.
+/// Uses core `battle::siege_cover`, `combat::wall_damage_percent` (50% without siege,
+/// 75% partial siege, 100% full/built-in siege), and the `-20%` river-crossing melee
+/// penalty when `u.pos` is adjacent to `city_pos` across a river edge.
+#[allow(clippy::too_many_arguments)]
 fn melee_city_trade(
     state: &GameState,
     u: &legatum_core::state::Unit,
     u_str: i32,
+    city_pos: Hex,
     city_def: i32,
     wall_tier: u8,
     walls_hp: i32,
 ) -> (i32, i32) {
-    let atk_str = u_str - (data::UNIT_HP - u.hp).max(0) / 10;
+    let river_penalty = if state.map.has_river_between(u.pos, city_pos) {
+        u_str * legatum_core::combat::RIVER_CROSSING_PENALTY_PERCENT / 100
+    } else {
+        0
+    };
+    let atk_str = u_str - (data::UNIT_HP - u.hp).max(0) / 10 - river_penalty;
     let raw_hit = legatum_core::combat::damage(atk_str, city_def, 100);
     let wall_pct = if walls_hp > 0 {
         let covered = legatum_core::rules::battle::siege_cover(state, u);
@@ -1270,8 +1308,15 @@ fn fast_tactical_orders_inner(
             }
             let moves = data::unit_moves_for(faction, u.kind).max(1);
             if u.pos.distance(cpos) <= moves {
-                let (hit, retal) =
-                    melee_city_trade(state, u, stats.strength, city_def, wall_tier, walls_hp);
+                let (hit, retal) = melee_city_trade(
+                    state,
+                    u,
+                    stats.strength,
+                    cpos,
+                    city_def,
+                    wall_tier,
+                    walls_hp,
+                );
                 if u.hp > retal + 10 || chp == 0 || eff_hp <= est_city_dmg {
                     count += 1;
                     melee_dmg += hit;
@@ -1348,8 +1393,15 @@ fn fast_tactical_orders_inner(
                 false
             } else {
                 let eff_hp = chp + walls_hp;
-                let (unit_hit, retal) =
-                    melee_city_trade(state, u, stats.strength, city_def, wall_tier, walls_hp);
+                let (unit_hit, retal) = melee_city_trade(
+                    state,
+                    u,
+                    stats.strength,
+                    cpos,
+                    city_def,
+                    wall_tier,
+                    walls_hp,
+                );
                 let survives = u.hp > retal + 10;
                 let breach_now = eff_hp <= est_total_city_dmg
                     && (chp == 0 || eff_hp <= est_city_dmg || (u.hp >= 30 && u.hp > retal));
@@ -1795,8 +1847,15 @@ fn fast_tactical_orders_state_v2(
                 }
                 let moves = data::unit_moves_for(faction, u.kind).max(1);
                 if u.pos.distance(cpos) <= moves {
-                    let (hit, retal) =
-                        melee_city_trade(state, u, stats.strength, city_def, wall_tier, walls_hp);
+                    let (hit, retal) = melee_city_trade(
+                        state,
+                        u,
+                        stats.strength,
+                        cpos,
+                        city_def,
+                        wall_tier,
+                        walls_hp,
+                    );
                     if u.hp > retal + retal_margin || chp == 0 || eff_hp <= est_city_dmg {
                         count += 1;
                         melee_dmg += hit;
@@ -1895,8 +1954,15 @@ fn fast_tactical_orders_state_v2(
             )
         {
             let eff_hp = chp + walls_hp;
-            let (unit_hit, retal) =
-                melee_city_trade(state, u, stats.strength, city_def, wall_tier, walls_hp);
+            let (unit_hit, retal) = melee_city_trade(
+                state,
+                u,
+                stats.strength,
+                cpos,
+                city_def,
+                wall_tier,
+                walls_hp,
+            );
             let storm = if mode == ContinuationMode::CityRush {
                 let survives = u.hp > retal + 5;
                 let finish = chp == 0
@@ -11446,6 +11512,713 @@ mod tests {
                 hp_unsup_steel > hp_sup_steel,
                 "Steel-unsupplied Bomber (rem HP {hp_unsup_steel}) must deal strictly less damage than supplied control (rem HP {hp_sup_steel})"
             );
+        }
+    }
+
+    #[test]
+    fn arena_rivers_crossing_vs_same_bank_control_matches_core_movement_and_melee() {
+        use legatum_core::game::spawn_unit;
+        use legatum_core::{GameSetup, view::player_view};
+
+        let (a, b, beyond, city_pos) = (off(6, 6), off(7, 6), off(8, 6), off(9, 6));
+        let dir_ab = a.direction_to(b).expect("adjacent");
+
+        let make_state = |with_river: bool| {
+            let mut setup = GameSetup::all_ai(71);
+            (
+                setup.width,
+                setup.height,
+                setup.legacy_all_war,
+                setup.barbarians,
+            ) = (20, 14, true, false);
+            setup.players.truncate(2);
+            setup.players[0].faction = Faction::Germany;
+            setup.players[1].faction = Faction::India;
+            let mut map = Map::new(20, 14, Terrain::Plains);
+            if with_river {
+                map.set_river_edge(a, dir_ab);
+            }
+            let mut st = blank_game(&setup, map);
+            st.turn = 20;
+            let cid = place_test_city(&mut st, PlayerId(1), city_pos);
+            st.cities.get_mut(&cid).unwrap().hp = 80;
+            let uid = spawn_unit(&mut st, PlayerId(0), UnitKind::Spearman, a);
+            for i in 0..st.map.len() {
+                st.player_mut(PlayerId(0)).explored.set(i);
+            }
+            legatum_core::visibility::update_explored(&mut st);
+            (st, cid, uid)
+        };
+
+        // 1. Movement cost parity: +1 unbridged river crossing vs same-bank control.
+        let (st_riv, cid_riv, uid_riv) = make_state(true);
+        let (st_dry, cid_dry, uid_dry) = make_state(false);
+        let view_riv = player_view(&st_riv, PlayerId(0));
+        let view_dry = player_view(&st_dry, PlayerId(0));
+        let theater_riv = Theater {
+            kind: TheaterKind::Attack,
+            center: city_pos,
+            city: Some(cid_riv),
+            enemy: PlayerId(1),
+            units: vec![uid_riv],
+        };
+        let theater_dry = Theater {
+            kind: TheaterKind::Attack,
+            center: city_pos,
+            city: Some(cid_dry),
+            enemy: PlayerId(1),
+            units: vec![uid_dry],
+        };
+        let arena_riv = Arena::from_view(&view_riv, &theater_riv, st_riv.setup.seed, ARENA_WINDOW);
+        let arena_dry = Arena::from_view(&view_dry, &theater_dry, st_dry.setup.seed, ARENA_WINDOW);
+        let (a_r, b_r, bey_r) = (
+            arena_riv.to_arena(a).unwrap(),
+            arena_riv.to_arena(b).unwrap(),
+            arena_riv.to_arena(beyond).unwrap(),
+        );
+        let (a_d, b_d, bey_d) = (
+            arena_dry.to_arena(a).unwrap(),
+            arena_dry.to_arena(b).unwrap(),
+            arena_dry.to_arena(beyond).unwrap(),
+        );
+
+        assert_eq!(
+            arena_riv
+                .state
+                .unit_step_cost_from(&arena_riv.state.units[&uid_riv], a_r, b_r),
+            st_riv.unit_step_cost_from(&st_riv.units[&uid_riv], a, b)
+        );
+        assert_eq!(
+            arena_riv
+                .state
+                .unit_step_cost_from(&arena_riv.state.units[&uid_riv], a_r, b_r),
+            Some(2)
+        );
+        assert_eq!(
+            arena_dry
+                .state
+                .unit_step_cost_from(&arena_dry.state.units[&uid_dry], a_d, b_d),
+            Some(1)
+        );
+
+        let av_riv = player_view(&arena_riv.state, PlayerId(0));
+        let av_dry = player_view(&arena_dry.state, PlayerId(0));
+        let u_riv = av_riv.units.iter().find(|u| u.id == uid_riv).unwrap();
+        let u_dry = av_dry.units.iter().find(|u| u.id == uid_dry).unwrap();
+        let dist_riv = reachable_empty_hexes(&arena_riv, &av_riv, &view_riv, u_riv, 2);
+        let dist_dry = reachable_empty_hexes(&arena_dry, &av_dry, &view_dry, u_dry, 2);
+        assert_eq!(dist_riv.get(&b_r), Some(&2));
+        assert!(
+            !dist_riv.contains_key(&bey_r),
+            "unbridged river consumes 2 moves so Spearman cannot continue to beyond"
+        );
+        assert_eq!(dist_dry.get(&b_d), Some(&1));
+        assert_eq!(dist_dry.get(&bey_d), Some(&2));
+
+        // 2. Melee combat parity (unit vs unit): Arena matches real core to 0 HP; river penalty
+        //    strictly weakens the crossing attacker compared to same-bank control.
+        let run_melee = |with_river: bool| {
+            let (mut st, cid, uid) = make_state(with_river);
+            let foe = spawn_unit(&mut st, PlayerId(1), UnitKind::Spearman, b);
+            legatum_core::visibility::update_explored(&mut st);
+            let view = player_view(&st, PlayerId(0));
+            let theater = Theater {
+                kind: TheaterKind::Attack,
+                center: city_pos,
+                city: Some(cid),
+                enemy: PlayerId(1),
+                units: vec![uid],
+            };
+            let arena = Arena::from_view(&view, &theater, st.setup.seed, ARENA_WINDOW);
+            let mut real_sim = st.clone();
+            let mut real_orders = BTreeMap::new();
+            real_orders.insert(PlayerId(0), vec![Order::MoveUnit { unit: uid, to: b }]);
+            play_tactical_turn(&mut real_sim, &real_orders);
+
+            let mut arena_sim = arena.state.clone();
+            let mut arena_orders = BTreeMap::new();
+            arena_orders.insert(
+                PlayerId(0),
+                vec![Order::MoveUnit {
+                    unit: uid,
+                    to: arena.to_arena(b).unwrap(),
+                }],
+            );
+            play_tactical_turn(&mut arena_sim, &arena_orders);
+
+            let real_atk_hp = real_sim.units.get(&uid).map_or(0, |u| u.hp);
+            let real_def_hp = real_sim.units.get(&foe).map_or(0, |u| u.hp);
+            let arena_atk_hp = arena_sim.units.get(&uid).map_or(0, |u| u.hp);
+            let arena_def_hp = arena_sim.units.get(&foe).map_or(0, |u| u.hp);
+            assert_eq!(
+                arena_atk_hp, real_atk_hp,
+                "attacker HP mismatch (with_river={with_river})"
+            );
+            assert_eq!(
+                arena_def_hp, real_def_hp,
+                "defender HP mismatch (with_river={with_river})"
+            );
+            (arena_atk_hp, arena_def_hp)
+        };
+        let (atk_riv, def_riv) = run_melee(true);
+        let (atk_dry, def_dry) = run_melee(false);
+        assert!(
+            def_riv > def_dry && atk_riv < atk_dry,
+            "river melee penalty must reduce damage and increase retaliation: riv=({atk_riv},{def_riv}) dry=({atk_dry},{def_dry})"
+        );
+
+        // 3. `melee_city_trade` river penalty: adjacent across river applies -20%; same-bank and
+        //    non-adjacent endpoints apply 0 penalty.
+        let mut city_state = st_riv.clone();
+        let adj_to_city = off(8, 6);
+        let dir_city = adj_to_city.direction_to(city_pos).expect("adjacent");
+        city_state.map.set_river_edge(adj_to_city, dir_city);
+        let u_adj_riv = spawn_unit(
+            &mut city_state,
+            PlayerId(0),
+            UnitKind::Spearman,
+            adj_to_city,
+        );
+        let u_far = spawn_unit(&mut city_state, PlayerId(0), UnitKind::Spearman, a); // dist 3 from city, stands on river edge a->b
+        let stats = data::unit_stats_for(Faction::Germany, UnitKind::Spearman);
+        let city_def = 20;
+        let (hit_riv, retal_riv) = melee_city_trade(
+            &city_state,
+            &city_state.units[&u_adj_riv],
+            stats.strength,
+            city_pos,
+            city_def,
+            0,
+            0,
+        );
+        let (hit_dry, retal_dry) = melee_city_trade(
+            &st_dry,
+            &st_dry.units[&uid_dry],
+            stats.strength,
+            city_pos,
+            city_def,
+            0,
+            0,
+        );
+        let (hit_far, retal_far) = melee_city_trade(
+            &city_state,
+            &city_state.units[&u_far],
+            stats.strength,
+            city_pos,
+            city_def,
+            0,
+            0,
+        );
+        let expected_pen =
+            stats.strength * legatum_core::combat::RIVER_CROSSING_PENALTY_PERCENT / 100;
+        assert_eq!(
+            hit_riv,
+            legatum_core::combat::damage(stats.strength - expected_pen, city_def, 100)
+        );
+        assert_eq!(
+            retal_riv,
+            legatum_core::combat::damage(city_def, stats.strength - expected_pen, 100)
+        );
+        assert!(hit_riv < hit_dry && retal_riv > retal_dry);
+        assert_eq!(
+            (hit_far, retal_far),
+            (hit_dry, retal_dry),
+            "non-adjacent unit must never suffer river penalty in melee_city_trade"
+        );
+    }
+
+    #[test]
+    fn arena_rivers_road_on_one_side_only_keeps_move_penalty() {
+        use legatum_core::game::spawn_unit;
+        use legatum_core::{GameSetup, view::player_view};
+
+        let (a, b, beyond, city_pos) = (off(6, 6), off(7, 6), off(8, 6), off(9, 6));
+        let dir_ab = a.direction_to(b).expect("adjacent");
+
+        for (road_a, road_b) in [(1u8, 0u8), (0u8, 1u8)] {
+            let mut setup = GameSetup::all_ai(72);
+            (
+                setup.width,
+                setup.height,
+                setup.legacy_all_war,
+                setup.barbarians,
+            ) = (20, 14, true, false);
+            setup.players.truncate(2);
+            setup.players[0].faction = Faction::Germany;
+            setup.players[1].faction = Faction::India;
+            let mut map = Map::new(20, 14, Terrain::Plains);
+            map.set_river_edge(a, dir_ab);
+            map.get_mut(a).unwrap().road = road_a;
+            map.get_mut(b).unwrap().road = road_b;
+            map.roaded = true;
+            let mut st = blank_game(&setup, map);
+            st.turn = 20;
+            let cid = place_test_city(&mut st, PlayerId(1), city_pos);
+            let uid = spawn_unit(&mut st, PlayerId(0), UnitKind::Spearman, a);
+            for i in 0..st.map.len() {
+                st.player_mut(PlayerId(0)).explored.set(i);
+            }
+            legatum_core::visibility::update_explored(&mut st);
+            let view = player_view(&st, PlayerId(0));
+            let theater = Theater {
+                kind: TheaterKind::Attack,
+                center: city_pos,
+                city: Some(cid),
+                enemy: PlayerId(1),
+                units: vec![uid],
+            };
+            let arena = Arena::from_view(&view, &theater, st.setup.seed, ARENA_WINDOW);
+            let (a_a, b_a, bey_a) = (
+                arena.to_arena(a).unwrap(),
+                arena.to_arena(b).unwrap(),
+                arena.to_arena(beyond).unwrap(),
+            );
+            assert!(
+                arena.state.map.has_unbridged_river(a_a, b_a),
+                "road on one side only ({road_a},{road_b}) must NOT bridge river"
+            );
+            let real_cost = st.unit_step_cost_from(&st.units[&uid], a, b);
+            let arena_cost = arena
+                .state
+                .unit_step_cost_from(&arena.state.units[&uid], a_a, b_a);
+            assert_eq!(arena_cost, real_cost);
+            assert_eq!(arena_cost, Some(2));
+            let av = player_view(&arena.state, PlayerId(0));
+            let u = av.units.iter().find(|u| u.id == uid).unwrap();
+            let dist = reachable_empty_hexes(&arena, &av, &view, u, 2);
+            assert_eq!(dist.get(&b_a), Some(&2));
+            assert!(
+                !dist.contains_key(&bey_a),
+                "single-side road ({road_a},{road_b}) must still pay +1 river crossing cost"
+            );
+        }
+    }
+
+    #[test]
+    fn arena_rivers_roads_on_both_sides_waive_move_cost_but_keep_melee_penalty() {
+        use legatum_core::game::spawn_unit;
+        use legatum_core::{GameSetup, view::player_view};
+
+        let (a, b, beyond, city_pos) = (off(6, 6), off(7, 6), off(8, 6), off(9, 6));
+        let dir_ab = a.direction_to(b).expect("adjacent");
+
+        let build = |with_river: bool, with_foe: bool| {
+            let mut setup = GameSetup::all_ai(73);
+            (
+                setup.width,
+                setup.height,
+                setup.legacy_all_war,
+                setup.barbarians,
+            ) = (20, 14, true, false);
+            setup.players.truncate(2);
+            setup.players[0].faction = Faction::Germany;
+            setup.players[1].faction = Faction::India;
+            let mut map = Map::new(20, 14, Terrain::Plains);
+            if with_river {
+                map.set_river_edge(a, dir_ab);
+            }
+            map.get_mut(a).unwrap().road = 1;
+            map.get_mut(b).unwrap().road = 1;
+            map.roaded = true;
+            let mut st = blank_game(&setup, map);
+            st.turn = 20;
+            let cid = place_test_city(&mut st, PlayerId(1), city_pos);
+            let uid = spawn_unit(&mut st, PlayerId(0), UnitKind::Spearman, a);
+            let foe = with_foe.then(|| spawn_unit(&mut st, PlayerId(1), UnitKind::Spearman, b));
+            for i in 0..st.map.len() {
+                st.player_mut(PlayerId(0)).explored.set(i);
+            }
+            legatum_core::visibility::update_explored(&mut st);
+            let view = player_view(&st, PlayerId(0));
+            let theater = Theater {
+                kind: TheaterKind::Attack,
+                center: city_pos,
+                city: Some(cid),
+                enemy: PlayerId(1),
+                units: vec![uid],
+            };
+            let arena = Arena::from_view(&view, &theater, st.setup.seed, ARENA_WINDOW);
+            (st, view, arena, uid, foe)
+        };
+
+        // 1. Movement penalty waived by bridge (roads on both sides).
+        let (st_mv, view_mv, arena_mv, uid_mv, _) = build(true, false);
+        let (a_a, b_a, bey_a) = (
+            arena_mv.to_arena(a).unwrap(),
+            arena_mv.to_arena(b).unwrap(),
+            arena_mv.to_arena(beyond).unwrap(),
+        );
+        assert!(arena_mv.state.map.has_river_between(a_a, b_a));
+        assert!(!arena_mv.state.map.has_unbridged_river(a_a, b_a));
+        assert_eq!(
+            arena_mv
+                .state
+                .unit_step_cost_from(&arena_mv.state.units[&uid_mv], a_a, b_a),
+            st_mv.unit_step_cost_from(&st_mv.units[&uid_mv], a, b)
+        );
+        assert_eq!(
+            arena_mv
+                .state
+                .unit_step_cost_from(&arena_mv.state.units[&uid_mv], a_a, b_a),
+            Some(1)
+        );
+        let av = player_view(&arena_mv.state, PlayerId(0));
+        let u = av.units.iter().find(|u| u.id == uid_mv).unwrap();
+        let dist = reachable_empty_hexes(&arena_mv, &av, &view_mv, u, 2);
+        assert_eq!(dist.get(&b_a), Some(&1));
+        assert_eq!(
+            dist.get(&bey_a),
+            Some(&2),
+            "roads on both sides bridge the river so Spearman reaches beyond"
+        );
+
+        // 2. Melee -20% river combat penalty STILL applies across a bridged river.
+        let run_fight = |with_river: bool| {
+            let (st, _, arena, uid, foe) = build(with_river, true);
+            let foe = foe.unwrap();
+            let mut real_sim = st.clone();
+            let mut real_orders = BTreeMap::new();
+            real_orders.insert(PlayerId(0), vec![Order::MoveUnit { unit: uid, to: b }]);
+            play_tactical_turn(&mut real_sim, &real_orders);
+
+            let mut arena_sim = arena.state.clone();
+            let mut arena_orders = BTreeMap::new();
+            arena_orders.insert(
+                PlayerId(0),
+                vec![Order::MoveUnit {
+                    unit: uid,
+                    to: arena.to_arena(b).unwrap(),
+                }],
+            );
+            play_tactical_turn(&mut arena_sim, &arena_orders);
+
+            assert_eq!(
+                arena_sim.units.get(&uid).map_or(0, |u| u.hp),
+                real_sim.units.get(&uid).map_or(0, |u| u.hp)
+            );
+            assert_eq!(
+                arena_sim.units.get(&foe).map_or(0, |u| u.hp),
+                real_sim.units.get(&foe).map_or(0, |u| u.hp)
+            );
+            (
+                arena_sim.units.get(&uid).map_or(0, |u| u.hp),
+                arena_sim.units.get(&foe).map_or(0, |u| u.hp),
+            )
+        };
+        let (atk_bridged, def_bridged) = run_fight(true);
+        let (atk_dry, def_dry) = run_fight(false);
+        assert!(
+            def_bridged > def_dry && atk_bridged < atk_dry,
+            "bridge must NOT waive -20% melee river penalty: bridged=({atk_bridged},{def_bridged}) dry=({atk_dry},{def_dry})"
+        );
+    }
+
+    #[test]
+    fn arena_rivers_ranged_attack_has_no_river_penalty() {
+        use legatum_core::game::spawn_unit;
+        use legatum_core::{GameSetup, view::player_view};
+
+        let (a, b, city_pos) = (off(6, 6), off(7, 6), off(9, 6));
+        let dir_ab = a.direction_to(b).expect("adjacent");
+
+        let run_shot = |with_river: bool| {
+            let mut setup = GameSetup::all_ai(74);
+            (
+                setup.width,
+                setup.height,
+                setup.legacy_all_war,
+                setup.barbarians,
+            ) = (20, 14, true, false);
+            setup.players.truncate(2);
+            setup.players[0].faction = Faction::Germany;
+            setup.players[1].faction = Faction::India;
+            let mut map = Map::new(20, 14, Terrain::Plains);
+            if with_river {
+                map.set_river_edge(a, dir_ab);
+            }
+            let mut st = blank_game(&setup, map);
+            st.turn = 20;
+            let cid = place_test_city(&mut st, PlayerId(1), city_pos);
+            let archer = spawn_unit(&mut st, PlayerId(0), UnitKind::Archer, a);
+            let foe = spawn_unit(&mut st, PlayerId(1), UnitKind::Spearman, b);
+            for i in 0..st.map.len() {
+                st.player_mut(PlayerId(0)).explored.set(i);
+            }
+            legatum_core::visibility::update_explored(&mut st);
+            let view = player_view(&st, PlayerId(0));
+            let theater = Theater {
+                kind: TheaterKind::Attack,
+                center: city_pos,
+                city: Some(cid),
+                enemy: PlayerId(1),
+                units: vec![archer],
+            };
+            let arena = Arena::from_view(&view, &theater, st.setup.seed, ARENA_WINDOW);
+
+            let mut real_sim = st.clone();
+            let mut real_orders = BTreeMap::new();
+            real_orders.insert(
+                PlayerId(0),
+                vec![Order::RangedAttack {
+                    unit: archer,
+                    target: b,
+                }],
+            );
+            play_tactical_turn(&mut real_sim, &real_orders);
+
+            let mut arena_sim = arena.state.clone();
+            let mut arena_orders = BTreeMap::new();
+            arena_orders.insert(
+                PlayerId(0),
+                vec![Order::RangedAttack {
+                    unit: archer,
+                    target: arena.to_arena(b).unwrap(),
+                }],
+            );
+            play_tactical_turn(&mut arena_sim, &arena_orders);
+
+            let real_hp = real_sim.units[&foe].hp;
+            let arena_hp = arena_sim.units[&foe].hp;
+            assert_eq!(arena_hp, real_hp);
+            assert!(arena_hp < 100, "ranged shot must actually deal damage");
+            arena_hp
+        };
+
+        let hp_river = run_shot(true);
+        let hp_dry = run_shot(false);
+        assert_eq!(
+            hp_river, hp_dry,
+            "ranged attacks across a river must take zero river penalty"
+        );
+    }
+
+    #[test]
+    fn arena_rivers_at_fog_closed_neutral_and_window_edge_are_safe() {
+        use legatum_core::game::spawn_unit;
+        use legatum_core::{GameSetup, TeamId, rules::validate_orders, view::player_view};
+
+        let center = off(10, 8);
+        let win = Window::around(center, ARENA_WINDOW, 24, 20);
+        // Rightmost tile inside the window so its East neighbor (dir 0) is strictly outside the window.
+        let edge_tile = off(win.c0 + win.w - 1, 8);
+        assert!(win.holds(edge_tile));
+        assert!(!win.holds(edge_tile.neighbor(0)));
+
+        // Interior playable pair inside the window.
+        let in_a = off(8, 8);
+        let in_b = off(9, 8);
+        // Closed-neutral boundary pair inside the window.
+        let neut_a = off(10, 6);
+        let neut_b = off(11, 6);
+        // Fog boundary pair inside the window (fog_b stays unexplored).
+        let fog_a = off(6, 10);
+        let fog_b = off(5, 10);
+
+        let mut setup = GameSetup::all_ai(75);
+        (
+            setup.width,
+            setup.height,
+            setup.legacy_all_war,
+            setup.barbarians,
+        ) = (24, 20, false, false);
+        setup.players.truncate(3);
+        setup.players[0].faction = Faction::Germany;
+        setup.players[1].faction = Faction::India;
+        setup.players[2].faction = Faction::Rome;
+
+        let mut map = Map::new(24, 20, Terrain::Plains);
+        map.get_mut(neut_b).unwrap().owner = Some(PlayerId(2));
+        map.set_river_edge(edge_tile, 0); // points outside arena window
+        map.set_river_edge(in_a, in_a.direction_to(in_b).unwrap());
+        map.set_river_edge(neut_a, neut_a.direction_to(neut_b).unwrap());
+        map.set_river_edge(fog_a, fog_a.direction_to(fog_b).unwrap());
+
+        let mut st = blank_game(&setup, map);
+        st.turn = 25;
+        set_test_war(&mut st, TeamId(0), TeamId(1));
+        let cid = place_test_city(&mut st, PlayerId(1), center);
+        st.cities.get_mut(&cid).unwrap().hp = 45;
+        let u1 = spawn_unit(&mut st, PlayerId(0), UnitKind::Spearman, in_a);
+        let u2 = spawn_unit(&mut st, PlayerId(0), UnitKind::Archer, off(7, 8));
+        spawn_unit(&mut st, PlayerId(1), UnitKind::Spearman, in_b);
+
+        // Explore every tile EXCEPT fog_b (which is distance >= 3 from all Player 0 units).
+        let fog_b_idx = st.map.index(fog_b).unwrap();
+        for i in 0..st.map.len() {
+            if i != fog_b_idx {
+                st.player_mut(PlayerId(0)).explored.set(i);
+            }
+        }
+        legatum_core::visibility::update_explored(&mut st);
+        let view = player_view(&st, PlayerId(0));
+        assert!(view.tile(fog_b).unwrap().terrain.is_none());
+
+        let theater = Theater {
+            kind: TheaterKind::Attack,
+            center,
+            city: Some(cid),
+            enemy: PlayerId(1),
+            units: vec![u1, u2],
+        };
+        let arena = Arena::from_view(&view, &theater, st.setup.seed, ARENA_WINDOW);
+
+        // 1. Interior river edge preserved symmetrically.
+        let (ia, ib) = (arena.to_arena(in_a).unwrap(), arena.to_arena(in_b).unwrap());
+        assert!(arena.state.map.has_river_between(ia, ib));
+        assert!(arena.state.map.has_river_between(ib, ia));
+
+        // 2. Off-window, closed-neutral, and fog dangling edges cleanly stripped.
+        let edge_a = arena.to_arena(edge_tile).unwrap();
+        assert!(!arena.state.map.get(edge_a).unwrap().has_river_edge(0));
+        let na = arena.to_arena(neut_a).unwrap();
+        assert!(
+            !arena
+                .state
+                .map
+                .get(na)
+                .unwrap()
+                .has_river_edge(neut_a.direction_to(neut_b).unwrap())
+        );
+        let fa = arena.to_arena(fog_a).unwrap();
+        assert!(
+            !arena
+                .state
+                .map
+                .get(fa)
+                .unwrap()
+                .has_river_edge(fog_a.direction_to(fog_b).unwrap())
+        );
+
+        // 3. Every remaining river edge in arena lies strictly between two in-window land tiles.
+        for i in 0..arena.state.map.len() {
+            let h = arena.state.map.hex_at(i);
+            let mask = arena.state.map.tiles[i].river;
+            for dir in 0..6 {
+                if (mask & (1 << dir)) != 0 {
+                    let nb = arena.state.map.get(h.neighbor(dir)).expect("in-window");
+                    assert!(nb.terrain.is_land());
+                    assert!(nb.has_river_edge((dir + 3) % 6));
+                }
+            }
+        }
+
+        // 4. End-to-end choose() stays panic-free and legal at both jtd=0 and jtd=3.
+        let brain =
+            ScriptedBrain::with_difficulty(Faction::Germany, 75, PlayerId(0), AiDifficulty::Hard);
+        let scripted = vec![Order::SkipUnit { unit: u1 }, Order::SkipUnit { unit: u2 }];
+        for depth in [0u8, 3u8] {
+            let mut cfg = SearchConfig::experimental_tactics();
+            cfg.joint_tactics_depth = depth;
+            let alloc = crate::OperationAllocation::default();
+            let (orders, _) = choose(&brain, &cfg, &view, scripted.clone(), &alloc);
+            let errs = validate_orders(&st, PlayerId(0), &orders);
+            assert!(errs.is_empty(), "depth {depth} invalid orders: {errs:?}");
+        }
+    }
+
+    #[test]
+    fn arena_rivers_window_odd_starting_row_preserves_odd_r_directions() {
+        use legatum_core::game::spawn_unit;
+        use legatum_core::{GameSetup, view::player_view};
+
+        // Test centers where (cr - reach) is odd so Window::around must clamp r0 to even,
+        // verifying all 6 odd-r directions (especially diagonals 1,2,4,5) on both odd & even rows.
+        for (center, reach) in [(off(10, 8), 5), (off(10, 9), 6), (off(10, 11), 6)] {
+            let (_, cr) = center.to_offset();
+            assert_eq!(
+                (cr - reach) & 1,
+                1,
+                "test case must exercise odd cr - reach clamping"
+            );
+
+            for pivot in [center, off(10, cr - 1)] {
+                let mut setup = GameSetup::all_ai(76);
+                (
+                    setup.width,
+                    setup.height,
+                    setup.legacy_all_war,
+                    setup.barbarians,
+                ) = (24, 24, true, false);
+                setup.players.truncate(2);
+                setup.players[0].faction = Faction::Germany;
+                setup.players[1].faction = Faction::India;
+                let mut map = Map::new(24, 24, Terrain::Plains);
+                // Place river edges on diagonal NE (dir 1) and SW (dir 4) plus East (dir 0)
+                // around `pivot`, leaving NW (2), West (3), SE (5) dry.
+                for dir in [0usize, 1, 4] {
+                    map.set_river_edge(pivot, dir);
+                }
+                let mut st = blank_game(&setup, map);
+                st.turn = 20;
+                let cid = place_test_city(&mut st, PlayerId(1), off(center.to_offset().0 + 3, cr));
+                let uid = spawn_unit(&mut st, PlayerId(0), UnitKind::Spearman, pivot);
+                let diag_target = pivot.neighbor(1); // NE diagonal — breaks if odd-r parity shifts!
+                let foe = spawn_unit(&mut st, PlayerId(1), UnitKind::Spearman, diag_target);
+                for i in 0..st.map.len() {
+                    st.player_mut(PlayerId(0)).explored.set(i);
+                }
+                legatum_core::visibility::update_explored(&mut st);
+                let view = player_view(&st, PlayerId(0));
+                let theater = Theater {
+                    kind: TheaterKind::Attack,
+                    center,
+                    city: Some(cid),
+                    enemy: PlayerId(1),
+                    units: vec![uid],
+                };
+                let arena = Arena::from_view(&view, &theater, st.setup.seed, reach);
+                assert_eq!(
+                    arena.window.r0 & 1,
+                    0,
+                    "Window::around must produce an even r0"
+                );
+                let p_a = arena.to_arena(pivot).unwrap();
+                for dir in 0..6 {
+                    let nb_real = pivot.neighbor(dir);
+                    let nb_a = arena.to_arena(nb_real).unwrap();
+                    assert_eq!(
+                        p_a.direction_to(nb_a),
+                        Some(dir),
+                        "odd-r direction {dir} shifted for center={center:?} pivot={pivot:?}"
+                    );
+                    assert_eq!(
+                        arena.state.map.has_river_between(p_a, nb_a),
+                        st.map.has_river_between(pivot, nb_real),
+                        "river bit mismatch dir={dir} center={center:?} pivot={pivot:?}"
+                    );
+                    assert_eq!(
+                        arena.state.map.has_river_between(nb_a, p_a),
+                        st.map.has_river_between(nb_real, pivot),
+                        "reverse river bit mismatch dir={dir} center={center:?} pivot={pivot:?}"
+                    );
+                }
+
+                // Combat across diagonal NE river edge matches real core to 0 HP.
+                let mut real_sim = st.clone();
+                let mut real_orders = BTreeMap::new();
+                real_orders.insert(
+                    PlayerId(0),
+                    vec![Order::MoveUnit {
+                        unit: uid,
+                        to: diag_target,
+                    }],
+                );
+                play_tactical_turn(&mut real_sim, &real_orders);
+
+                let mut arena_sim = arena.state.clone();
+                let mut arena_orders = BTreeMap::new();
+                arena_orders.insert(
+                    PlayerId(0),
+                    vec![Order::MoveUnit {
+                        unit: uid,
+                        to: arena.to_arena(diag_target).unwrap(),
+                    }],
+                );
+                play_tactical_turn(&mut arena_sim, &arena_orders);
+
+                assert_eq!(arena_sim.units[&uid].hp, real_sim.units[&uid].hp);
+                assert_eq!(arena_sim.units[&foe].hp, real_sim.units[&foe].hp);
+            }
         }
     }
 }

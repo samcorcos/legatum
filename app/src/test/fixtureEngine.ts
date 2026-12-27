@@ -14,9 +14,16 @@ export const NOT_MET = "You haven't met this empire yet: offers need contact fir
 // Playwright also builds fixtures in Node. Browser fixtures use the WASM instance
 // initialized by app startup; keep Node-only modules out of Vite's browser graph.
 if (typeof window === 'undefined') {
-  const { readFileSync } = await import('node:fs');
-  const { resolve } = await import('node:path');
-  initSync({ module: readFileSync(resolve(process.cwd(), 'src/wasm-pkg/legatum_bg.wasm')) });
+  const MODULE_KEY = Symbol.for('legatum.test.wasmModule');
+  const g = globalThis as Record<symbol, WebAssembly.Module | undefined>;
+  let mod = g[MODULE_KEY];
+  if (!mod) {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    mod = new WebAssembly.Module(readFileSync(resolve(process.cwd(), 'src/wasm-pkg/legatum_bg.wasm')));
+    g[MODULE_KEY] = mod;
+  }
+  initSync({ module: mod });
 }
 const engine = () => Game;
 

@@ -4141,6 +4141,7 @@ fn build_player_view(
             me,
             full,
             Some(diplomacy_shared.get_or_init(|| crate::diplomacy::PublicDiplomacy::new(state))),
+            Some(visible),
         )
         .into(),
         turn: state.turn,
