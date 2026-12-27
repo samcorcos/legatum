@@ -6,7 +6,7 @@ import { WonderHistory } from './WonderHistory';
 import { CAMPAIGN_GATHER_RADIUS, CAMPAIGN_OFFER_AT, CAMPAIGN_OFFER_TURN, CAMPAIGN_STALL_TURNS, PREPARED_PERCENT, PREPARED_TURNS } from '../campaigns';
 import { STRONG_ARMY_RATIO } from './RivalsTable';
 import { COALITION_LEAD } from '../rivalWin';
-import { uniquePieceBare, ARTILLERY_RULE, SIEGE_RULE, SIEGE_USES_IRON, interceptRule, siegeBonusOf, unitStatsFor, KESHIG_KIND, TANK_MOVES, EARLY_TANK_MOVES, AUTONOMOUS_ARMOUR_MOVES, swissInterestRule, swissTollRule, BUILDING_STATS, COAST_MOVES, UNIT_STATS, UNIT_NAME, itemKey, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, FIRST_GROWTH, MOUNTED_MOVES, START_GOLD, CITY_UPKEEP_FREE, CITY_UPKEEP_RATE_CAP, IMPROVEMENT_INFO, FACTIONS, FACTION_INFO, factionGoalVp, RULES, TECH_NAME, buildingStatsFor, CAPTURE_RESISTANCE_TURNS, SETTLER_COST_STEP, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, TECH_DIFFUSION_MAX, TECH_DIFFUSION_PER_EMPIRE, DECADENCE_FOOD_RULE, decadencePercent, decadenceRules, GREAT_WORKS, buildingIconName, HOPLITE_PHALANX_STRENGTH, SPECIAL_UNIT, specialUnitName, specialUnitEdge, specialUnitGuideNote, MAX_WALL_UPGRADES } from '../data';
+import { ageName, uniquePieceBare, ARTILLERY_RULE, SIEGE_RULE, SIEGE_USES_IRON, interceptRule, siegeBonusOf, unitStatsFor, KESHIG_KIND, TANK_MOVES, EARLY_TANK_MOVES, AUTONOMOUS_ARMOUR_MOVES, swissInterestRule, swissTollRule, BUILDING_STATS, COAST_MOVES, UNIT_STATS, UNIT_NAME, itemKey, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, FIRST_GROWTH, MOUNTED_MOVES, START_GOLD, CITY_UPKEEP_FREE, CITY_UPKEEP_RATE_CAP, IMPROVEMENT_INFO, FACTIONS, FACTION_INFO, factionGoalVp, RULES, TECH_NAME, buildingStatsFor, CAPTURE_RESISTANCE_TURNS, SETTLER_COST_STEP, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, TECH_DIFFUSION_MAX, TECH_DIFFUSION_PER_EMPIRE, DECADENCE_FOOD_RULE, decadencePercent, decadenceRules, GREAT_WORKS, buildingIconName, HOPLITE_PHALANX_STRENGTH, SPECIAL_UNIT, specialUnitName, specialUnitEdge, specialUnitGuideNote, MAX_WALL_UPGRADES } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { OUTCOME_TURNS } from '../offerStatus';
 import { comparedItems, comparisonSentence, pieceComparison } from '../pieceCompare';
@@ -76,10 +76,13 @@ const ERA_USERS: [string, Resource | null, string][] = [
 
 /** Mission trees (Beta): how they play, in the open game's victory rules. */
 function MissionGuide() {
+  // The Ages that open each chapter are the engine's; every people's tree has the same ones.
+  const ages = useMissionTree('Rome')?.branches[0]!.missions.map((m) => ageName(m.age_name)) ?? [];
+  if (!ages.length) return null;
   return <section data-testid="guide-missions">
     <h3>Missions</h3>
     <p>This game scores missions in place of Age cards and faction goals. Your people have a tree of 12: three branches, each four missions long. The whole tree is on the Missions page from turn 1.</p>
-    <p><b>Opening.</b> The first mission of each branch opens with the Classical Age, then the Renaissance, the Machine Age and the Modern Age. Finish a mission to reach the next in its branch.</p>
+    <p><b>Opening.</b> The first mission of each branch opens with the {ages[0]}. The later ones open with the {ages[1]}, the {ages[2]} and the {ages[3]}. Finish a mission to reach the next in its branch.</p>
     <p><b>Beginning.</b> Choose one of your cities that fits the mission. It is free and takes no unit or build. You can have one under way in each branch, and one in each city. A deed that counts something counts from the turn the mission begins.</p>
     <p><b>Moving.</b> You can move a mission to another city or stop it at any time. Its deeds start over.</p>
     <p><b>Scoring.</b> A mission scores when all its deeds are done: 1 VP for the first and second in a branch, 2 for the third and 3 for the fourth. The first two are kept for good. The third and fourth score only while you hold the city.</p>
