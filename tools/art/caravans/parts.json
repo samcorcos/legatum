@@ -3,7 +3,7 @@
   "scale": "Smaller than playable units. Target CSS pixels at 1.25x and 2.4x pending map integration.",
   "lorry": {
     "pixels": [[27, 13], [52, 25]],
-    "parts": ["teal hood 3–25%, brass radiator", "teal upright cab 25–45%, dark glazed upper half, cream visor", "timber bed 45–99%, three side planks, four posts each side", "two rows of four straw sacks in bed", "two axles at 14%, 79%, red wheels"]
+    "parts": ["teal hood 3–25%, brass radiator", "teal upright cab 25–45%, dark glazed upper half, cream visor", "timber bed 45–99%, three side planks, four posts each side", "six flax sacks below and two on top", "two axles at 14%, 79%, red wheels"]
   },
   "semi": {
     "pixels": [[42, 14], [81, 27]],
