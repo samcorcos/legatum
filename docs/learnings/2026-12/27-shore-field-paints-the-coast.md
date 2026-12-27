@@ -7,7 +7,11 @@ sends (`app/src/map/shoreField.ts`): distance inland and the share of shallow se
   deep repeated the hexes. A wider blur reaches further, so the rectangle that is repainted for a new hex has to grow with it.
 - A page stores its paint once, with the share of water in the alpha. The surf runs up the beach, where that share is nought,
   so a page marks the sand in reach with a share of .02. Without it a frame skips that sand and the waves stop at a line.
-- The surf takes the way along the shore from texels one unit apart. A longer step would read land the seat does not know.
+- The strokes of the sand and the sea run along the shore. They take that way from reads one map unit to each side (half a
+  texel). A longer step would read land the seat does not know. The surf reads its own place alone.
+- What has to be painted again for a new hex follows from the samples the hex owns (`bounds` in `coastGrid`), not from its
+  outline. At the map's edge it owns samples well past itself. A rectangle from its outline left the depth there a little
+  different with the order of exploring.
 - Smooth noise on a square grid shows square patches once a threshold is put on it. Bend and turn the place first.
 - River bits in the seat view run anticlockwise from the east, while the sides in `grid.ts` run clockwise: bit `d` is side
   `(6 - d) % 6`. A made-up test map that mixes them up shows rivers in broken pieces.

@@ -705,9 +705,8 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
         river = rivered(base,p,here,road.a,1.-smoothstep(.5,.9,wet),scale);
         base = river.color;
     }
-    let sand = beached(base,p,here,(1.-river.wet)*(1.-bare),scale);
-    base = sand.rgb;
     let sea = smoothstep(.62,.9,wet)*(1.-bare);
+    if sea < 1. { base = beached(base,p,here,(1.-river.wet)*(1.-bare),scale); }
     if sea > 0. {
         // A river runs on past the shore and spreads out thin.
         let out = max(-here.inland,0.);
