@@ -19,10 +19,11 @@ from build import CORNER, lathe, stand, uv  # noqa: E402
 SOURCE = "01150493eb5a4fc9da59de1613c6392e9f54dcd4"
 PACKS = Path("assets/tabletop")
 # Swatches both sheets share, by the middle of each 64-pixel square.
-RECESS, AIRFRAME, LIP = (32, 32), (96, 96), (32, 160)
+GLAZING, AIRFRAME, LIP = (32, 32), (96, 96), (32, 160)
+RECESS = (736, 144)  # the stone's black ring, the darkest paint on the sheet
 # Fighter only: the canopy, and the bare metal round its openings.
 GOLD, METAL = (224, 160), (416, 160)
-GLASS = 215
+GLOSS = 215
 
 
 class Parts:
@@ -43,6 +44,8 @@ class Parts:
         c["n"][:, :3] = np.rint(127 * normal)
         c["n"][:, 3] = round(125 * open_)
         flat = np.clip(4 * (p - p.mean(0)) @ np.array([[1, 0], [0, 1], [0.7, 0.7]]), -24, 24)
+        if swatch == RECESS:
+            flat[:] = 0
         c["uv"] = uv(swatch[0] + flat[:, 0], swatch[1] + flat[:, 1])
         c["extra"][:, 1] = gloss
         at = sum(map(len, self.corners))
@@ -91,7 +94,7 @@ def fighter(parts, near):
     roof = [(12.7, 0.14, 24.25), (10.4, 0.72, 25.42), (10.15, 0.74, 25.46), (7.2, 0.6, 25.36), (5.4, 0.4, 24.95)]
     glass = [True, False, True, False]
     for i, gold in enumerate(glass):
-        look = dict(swatch=GOLD, open_=0.8, gloss=GLASS) if gold else dict(swatch=RECESS if i == 1 else AIRFRAME)
+        look = dict(swatch=GOLD, open_=0.8, gloss=GLOSS) if gold else dict(swatch=GLAZING if i == 1 else AIRFRAME)
 
         def section(at):
             s = [at(w, y, z) for y, w, z in sill[i : i + 2]]
@@ -100,32 +103,32 @@ def fighter(parts, near):
             parts.face([s[0], s[1], r[1], r[0]], out, **look)
             # A thin dark sill runs down into the spine.
             skirt = [p + at(0.16, 0, -0.45) for p in s]
-            parts.face([skirt[0], skirt[1], s[1], s[0]], out, RECESS)
+            parts.face([skirt[0], skirt[1], s[1], s[0]], out, GLAZING)
 
         parts.both(section)
         (y0, w0, z0), (y1, w1, z1) = roof[i : i + 2]
         parts.face([(-w0, y0, z0), (w0, y0, z0), (w1, y1, z1), (-w1, y1, z1)], (0, 0, 1), **look)
     (y, w, z), (b, v, h) = sill[0], roof[0]
-    parts.face([(-w - 0.1, y + 0.3, z - 0.3), (w + 0.1, y + 0.3, z - 0.3), (v, b, h), (-v, b, h)], (0, 1, 1), RECESS)
+    parts.face([(-w - 0.1, y + 0.3, z - 0.3), (w + 0.1, y + 0.3, z - 0.3), (v, b, h), (-v, b, h)], (0, 1, 1), GLAZING)
 
     def side(at):
         # Swept cheek inlet beside and below the cockpit, on the line of the wing root.
         parts.opening(
             [at(1.85, 9.7, 23.75), at(4.0, 7.8, 23.7), at(4.75, 6.8, 22.8), at(4.0, 7.5, 21.45), at(1.85, 9.4, 21.65)],
             [at(2.4, 2.2, 24.3), at(4.0, 2.2, 24.1), at(5.2, 2.2, 22.8), at(3.9, 2.2, 21.4), at(2.4, 2.2, 21.1)],
-            0.12, near, 0.24, rim=METAL,
+            0.12, near, 0.28, LIP, METAL,
         )
         # Small dark notch on the shoulder behind it.
         parts.opening(
             [at(1.9, 2.6, 25.05), at(3.1, 1.9, 24.82), at(1.9, 0.9, 25.05)],
             [at(1.6, 3.0, 24.75), at(3.6, 1.8, 24.35), at(1.6, 0.5, 24.8)],
-            0.15, near, 0.14, rim=METAL,
+            0.15, near, 0.18, rim=METAL,
         )
         # Flat rectangular nozzle between the fins. The lower lip reaches further back.
         parts.opening(
             [at(0.2, -16.45, 23.75), at(2.1, -16.45, 23.7), at(2.2, -17.35, 22.0), at(0.2, -17.35, 22.0)],
             [at(0.3, -11.5, 24.05), at(2.7, -11.5, 23.75), at(2.7, -11.5, 21.9), at(0.3, -11.5, 21.7)],
-            0.5, near, 0.22, LIP, METAL,
+            0.5, near, 0.32, LIP, METAL,
         )
 
     parts.both(side)
@@ -140,15 +143,15 @@ def bomber(parts, near):
         s = [at(w, y, z) for y, w, z in sill]
         r = [at(w, y, z) for y, w, z in roof]
         out = at(1, 0, 1)
-        dark = dict(open_=0.6, gloss=GLASS)
+        dark = dict(open_=0.6, gloss=GLOSS)
         for i in range(2):
-            parts.framed([s[i], s[i + 1], r[i + 1], r[i]], out, RECESS, LIP, 0.16, **dark)
+            parts.framed([s[i], s[i + 1], r[i + 1], r[i]], out, GLAZING, LIP, 0.16, **dark)
         parts.face([s[2], s[3], r[3], r[2]], out, AIRFRAME)
         for a, b in zip(s, s[1:]):
             parts.face([a + at(0.12, 0, -0.5), b + at(0.12, 0, -0.5), b, a], at(1, 0, 0), AIRFRAME)
         # Half the windscreen, then half the roof back to the spine.
         ridge = [at(0, y, z + 0.06) for y, _, z in roof]
-        parts.framed([r[0], r[1], ridge[1], ridge[0]], (0, 1, 1), RECESS, LIP, 0.1, **dark)
+        parts.framed([r[0], r[1], ridge[1], ridge[0]], (0, 1, 1), GLAZING, LIP, 0.1, **dark)
         parts.face([r[1], r[2], ridge[2], ridge[1]], (0, 0, 1), AIRFRAME)
         parts.face([r[2], r[3], ridge[3], ridge[2]], (0, 0, 1), AIRFRAME)
         parts.face([s[0] + at(0, 0.2, -0.4), s[0], r[0], ridge[0], at(0, 9.5, 23.3)], (0, 1, 0.5), AIRFRAME)
@@ -156,7 +159,7 @@ def bomber(parts, near):
         parts.opening(
             [at(2.3, 0.9, 24.15), at(4.3, 0.9, 24.05), at(4.3, 4.0, 23.8), at(2.5, 3.0, 24.22)],
             [at(1.7, -0.6, 23.3), at(4.9, 0.2, 23.4), at(4.8, 4.5, 23.0), at(1.9, 4.6, 23.5)],
-            0.24, near, 0.2,
+            0.1, near, 0.2,
         )
         # Shallow exhaust slot in the wing behind it.
         parts.opening(
