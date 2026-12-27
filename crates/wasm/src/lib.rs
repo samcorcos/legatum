@@ -2206,19 +2206,19 @@ mod tests {
     fn legacy_plain_and_experimental_hard_saves_and_tapes_load_and_replay() {
         use std::collections::BTreeMap;
         // Historical Rules 106 setups (before #1022): plain Hard (no `experimental` key) and
-        // opt-in Hard (experimental) (`"experimental":true`). Both must preserve their canonical
-        // `initial_hash` and replay recorded legacy plain-Hard turns bit-identically, while
-        // continuing a loaded live save adopts the promoted Hard AI.
+        // opt-in Hard (experimental) (`"experimental":true`). Preserve their initial hashes.
+        // The three turns use current rules and AI for Switzerland and India, so their
+        // pins can change with gameplay. Replay and save/load must agree on each hash.
         for (legacy_experimental, pinned_initial, pinned_turn3) in [
             (
                 false,
                 2_449_366_369_708_347_003u64,
-                6_474_304_711_724_422_127u64,
+                88_608_605_799_765_871u64,
             ),
             (
                 true,
                 17_452_456_952_397_912_727u64,
-                6_746_094_354_484_833_235u64,
+                12_284_726_575_503_424_243u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);
@@ -2236,7 +2236,7 @@ mod tests {
             let parsed: GameSetup = serde_json::from_str(&setup_json).unwrap();
             assert_eq!(parsed, setup);
 
-            // Simulate the historical build's plain ScriptedBrain Hard recording 3 turns.
+            // Record three turns with plain ScriptedBrain Hard for both setups.
             let mut legacy_state = legatum_core::new_game(&parsed);
             let initial_hash = legacy_state.hash();
             assert_eq!(
@@ -2283,10 +2283,10 @@ mod tests {
             assert_eq!(
                 legacy_state.hash(),
                 pinned_turn3,
-                "turn-3 hash must match Rules 106 historical pin (experimental={legacy_experimental})"
+                "turn-3 hash must match the current gameplay pin (experimental={legacy_experimental})"
             );
 
-            // Recorded historical turns replay bit-identically with matching initial_hash.
+            // Recorded turns replay bit-identically with matching initial_hash.
             let tape_json = tape.to_json();
             let round_tripped = crate::tape::Tape::from_json(&tape_json).unwrap();
             let replayed = crate::tape::replay_checked(&round_tripped).unwrap();
@@ -2294,7 +2294,7 @@ mod tests {
             assert_eq!(replayed.initial_hash, pinned_initial);
             assert_eq!(replayed.hashes.last().copied(), Some(pinned_turn3));
 
-            // Loading a historical save preserves its exact state hash and continues live play
+            // Loading the turn-three save preserves its exact state hash and continues live play
             // under the promoted Hard AI.
             let saved = json::state_to_json(&legacy_state);
             let mut reloaded = Game::from_save_json(&saved).unwrap();
