@@ -428,6 +428,66 @@ it.each([0, 4, 15])('a key the other way turns the view round at once after anot
   key('keyup', 'a');
 });
 
+/** Presses and releases keys at their times, with no frame between, then draws one. */
+const between = (events: [at: number, type: 'keydown' | 'keyup', k: string][], next: number) => {
+  const start = now;
+  for (const [at, type, k] of events) { now = start + at; key(type, k); }
+  now = start + next - 16;
+  frame();
+};
+const run = (from: number) => (hook().camera.x - from) * hook().camera.zoom;
+
+it('presses between two frames each count for as long as they were held', () => {
+  const moved = (k: string) => { const { x } = hook().camera; between([[0, 'keydown', 'd'], [5, 'keyup', 'd'], [80, 'keydown', k], [100, 'keyup', k]], 116); rest(); return run(x); };
+  const other = moved('ArrowRight');
+  expect(other).toBeGreaterThan(15); expect(other).toBeLessThan(40);
+  expect(moved('d')).toBeCloseTo(other, 6);
+  // The second one held on: as far as if it alone had been held, and the first tap on top.
+  const { x } = hook().camera;
+  between([[0, 'keydown', 'd'], [5, 'keyup', 'd'], [80, 'keydown', 'd']], 96);
+  expect(run(x)).toBeLessThan(20);
+  for (let i = 0; i < 40; i++) frame();
+  const at = hook().camera.x;
+  frame();
+  expect(run(at)).toBeCloseTo(1200 * 0.016, 0);
+  key('keyup', 'd');
+});
+
+it('a key the other way wins over a tap that no frame has shown, and one across it does not', () => {
+  const { x } = hook().camera;
+  between([[0, 'keydown', 'd'], [5, 'keyup', 'd'], [80, 'keydown', 'a']], 96);
+  expect(run(x)).toBeLessThan(0);
+  let last = hook().camera.x;
+  for (let i = 0; i < 5; i++) { frame(); expect(hook().camera.x).toBeLessThan(last); last = hook().camera.x; }
+  key('keyup', 'a');
+  rest();
+  const from = { x: hook().camera.x, y: hook().camera.y };
+  between([[0, 'keydown', 'd'], [5, 'keyup', 'd'], [40, 'keydown', 'w'], [45, 'keyup', 'w']], 60);
+  rest();
+  expect(run(from.x)).toBeGreaterThan(8); expect(hook().camera.y).toBeLessThan(from.y);
+});
+
+it('with animations Off a tap moves it one step, and switching them while a key is held never makes it leap', () => {
+  const animations = (on: boolean) => act(() => { useCombatFx.setState({ enabled: on }); });
+  const { x } = hook().camera;
+  key('keydown', 'd');
+  let last = hook().camera.x;
+  const steady = (n: number) => { for (let i = 0; i < n; i++) { frame(); expect(run(last)).toBeGreaterThanOrEqual(0); expect(run(last)).toBeLessThan(21); last = hook().camera.x; } };
+  steady(20); animations(false); steady(20); animations(true); steady(20); animations(false); steady(5);
+  key('keyup', 'd');
+  frame();
+  last = hook().camera.x;
+  key('keydown', 'd'); key('keyup', 'd'); key('keydown', 'd'); key('keyup', 'd');
+  for (let i = 0; i < 4; i++) frame();
+  expect(run(last)).toBeCloseTo(28, 4);
+  last = hook().camera.x;
+  key('keydown', 'd');
+  steady(10); animations(true); steady(20);
+  key('keyup', 'd');
+  rest();
+  expect(hook().camera.x).toBeGreaterThan(x);
+});
+
 it('a key pressed again while the view still runs keeps it going, and one held through another is not lost', () => {
   const speed = () => { const { x } = hook().camera; frame(); return (hook().camera.x - x) * hook().camera.zoom; };
   key('keydown', 'd');

@@ -6,6 +6,10 @@
   still start on the event's clock.
 - Held keys are the other way round. How long a key was held is only in its events (`timeStamp`), so `Drifting.step` cuts each frame where a key
   went down or up. Counted in whole frames, a quick tap before a 100 ms frame moved the view 95 px and not 12.
+  A press that is over is kept as its own interval, apart from the keys that are down: with one entry a key, a second press before the frame
+  joined the first and the pause between them.
+- Going back to the frame shown is for a view that eases. With animations off a tap has moved the map before any frame shows it, and going back
+  undid the tap.
 - The camera can be ahead of the screen: it moves on while the renderer puts a frame off (`defer`). What takes over from a moving view must
   start from the frame last shown (`presented`), or the next frame jumps (`grabTable`).
 - The same holds without `defer`: a glide's own callback can run after the map's draw in one frame, so the camera is one step past the

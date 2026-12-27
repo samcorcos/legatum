@@ -88,6 +88,12 @@ export const SHORT_PRESS_MS = 16;
 /** A key that pulls the view one way (`x` and `y` each -1, 0 or 1) between two moments, by the clock of events. `until` is Infinity while it is held. */
 export interface Pull extends Point { from: number; until: number }
 
+/** Which way some keys pull together, each way -1, 0 or 1: two for the same way pull no harder than one. */
+export function pulled(pulls: readonly Point[]): Point {
+  const way = (v: 'x' | 'y') => Number(pulls.some((p) => p[v] > 0)) - Number(pulls.some((p) => p[v] < 0));
+  return { x: way('x'), y: way('y') };
+}
+
 /** The view under held keys. However long a frame takes, each key counts for just as long as it was held. */
 export class Drifting {
   private x = 0;
@@ -100,7 +106,7 @@ export class Drifting {
   step(pulls: readonly Pull[], now: number): Point {
     const by = { x: 0, y: 0 };
     for (const to of [...pulls.flatMap((p) => [p.from, p.until]).filter((t) => t > this.at && t < now).sort((a, b) => a - b), now]) {
-      const on = pulls.filter((p) => p.from <= this.at && p.until >= to), pull = (way: 'x' | 'y') => Number(on.some((p) => p[way] > 0)) - Number(on.some((p) => p[way] < 0));
+      const pull = pulled(pulls.filter((p) => p.from <= this.at && p.until >= to));
       // Behind a long frame it goes on from where it was.
       const seconds = Math.min(0.1, Math.max(0, to - this.at) / 1000);
       this.at = Math.max(to, this.at);
@@ -108,7 +114,7 @@ export class Drifting {
         const end = side * KEY_SPEED, slow = side ? KEY_START : KEY_STOP, left = (from - end) * Math.exp(-seconds / slow);
         return [end + left, end * seconds + (from - end - left) * slow];
       };
-      const [vx, x] = go(this.x, pull('x')), [vy, y] = go(this.y, pull('y'));
+      const [vx, x] = go(this.x, pull.x), [vy, y] = go(this.y, pull.y);
       this.x = vx;
       this.y = vy;
       by.x += x;
