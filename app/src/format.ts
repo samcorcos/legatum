@@ -36,6 +36,8 @@ import { isAircraft, isDogfight, isFighter, readyNotice } from './airText';
 import { wonderLostLine } from './wonderRace';
 import { renameSeats } from './buyCity';
 import { pluralName, pluralPeople, upperFirst, verbFor } from './plural';
+import { missionText } from './missions/catalog';
+import { missionsOn } from './missions/model';
 
 /** Core `MOVE_STOPPED_PREFIX`: the MoveBlocked reason that stops a move after repeated blocked turns. */
 export const MOVE_STOPPED_PREFIX = 'move stopped after 2 blocked turns: ';
@@ -128,6 +130,8 @@ export interface ReportContext {
   team: PlayerId[];
   playerName(id: PlayerId | null): string;
   playerFaction?(id: PlayerId): Faction | undefined;
+  /** Mission trees: an Age has no card to open. */
+  missions?: boolean;
   /** The viewer uses no Gold (the Inca's Mit'a): rewards are paid as Food. */
   noGold?: boolean;
   /** An era's name from the core ("Consolidation"), for the era events. */
@@ -221,6 +225,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     me: after.me,
     unitKindBefore: (id) => kindsBefore.get(id) ?? null,
     // An unmet empire's faction stays hidden: its units and buildings take their generic names.
+    missions: missionsOn(after),
     playerFaction: (id) => (unmetPlayer(after, id) ? undefined : players.get(id)?.faction),
     unmetFaction: (faction) => unmetFaction(after, faction),
     noGold: isNoGoldPlayer(after),
@@ -876,6 +881,13 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   return line(cat, `${atk} ${verb} ${def}${where}${from && `,${from}`}${body}`, {
     ...base, ...(hp.length ? { hp } : {}),
   });
+}
+
+/** A mission's line in parts: ": its name" from the engine's catalog, and its city. An empire not met has neither, since both tell which people it is; a city you do not know comes without a name. */
+function missionParts(e: { player: PlayerId; chapter: number; route: number; name: string }, ctx: ReportContext): { met: boolean; title: string; place: string; lost: string } {
+  const people = ctx.playerFaction?.(e.player), met = people !== undefined;
+  const name = missionText(people, e.chapter, e.route)?.name;
+  return { met, title: name ? `: ${name}` : '', place: met && e.name ? ` in ${e.name}` : '', lost: met && e.name ? e.name : 'a city' };
 }
 
 type GoalEvent = Extract<Event, { type: 'FactionGoalCompleted' | 'FactionGoalLost' }>;
@@ -1871,10 +1883,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       // World Ages: the engine's one announcement of an Age. It names no player, so every report filter shows it. It stands in for the first empire's `EraEntered` line (`formatEvents`).
       const era = ctx.eraName?.(e.era) ?? eraName(e.era - 1);
       const mineFirst = e.first === ctx.me;
-      return line('victory', `The ${ageName(era)} began: ${mineFirst ? 'You' : who(ctx, e.first)} entered the ${era} era first. Its card is open to every empire.`, {
-        players: [], weight: 2, tone: toneFor(e.first), openLedger: true,
+      return line('victory', `The ${ageName(era)} began: ${mineFirst ? 'You' : who(ctx, e.first)} entered the ${era} era first.${ctx.missions ? '' : ' Its card is open to every empire.'}`, {
+        players: [], weight: 2, tone: toneFor(e.first), ...(ctx.missions ? {} : { openLedger: true,
         // Every player can see the Age's score check again (the opener its own era-up first).
-        reopenEra: { era: e.era, first: mineFirst, age: e.first },
+        reopenEra: { era: e.era, first: mineFirst, age: e.first } }),
       });
     }
     case 'EraObjectiveScored': {
@@ -1913,6 +1925,23 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('victory', `${who(ctx, e.player)} lost ${theName(BUILDING_NAME[e.building])} (−${e.vp} VP)`, {
         players: [e.player], weight: 2, tone: mine(e.player) ? 'bad' : 'good',
       });
+    case 'MissionBegun': {
+      const m = missionParts(e, ctx);
+      return line('victory', `${who(ctx, e.player)} began a mission${m.place}${m.title}`, { at: m.met ? ctx.cityPos(e.city) : undefined, players: [e.player], openLedger: true });
+    }
+    case 'MissionCompleted': {
+      const m = missionParts(e, ctx);
+      return line('victory', `${who(ctx, e.player)} ${e.again ? 'scored a mission again' : 'completed a mission'}${m.place}${m.title} (+${e.vp} VP)`, {
+        at: m.met ? ctx.cityPos(e.city) : undefined, players: [e.player], weight: 2, tone: toneFor(e.player), openLedger: true,
+      });
+    }
+    case 'MissionLost': {
+      const m = missionParts(e, ctx);
+      return line('victory', e.vp === 0 ? `${who(ctx, e.player)} lost ${m.lost}, so the mission there ended${m.title}`
+        : `${who(ctx, e.player)} lost ${m.lost} and its mission${m.title} (−${e.vp} VP)`, {
+        players: [e.player], weight: 2, tone: mine(e.player) ? 'bad' : 'good', openLedger: true,
+      });
+    }
     case 'FactionGoalCompleted':
       if (goalCityKindOf(e.faction)) return goalCityGoalLine(e, ctx);
       if (e.faction === 'Byzantium') return wallsGoalLine(e, ctx);

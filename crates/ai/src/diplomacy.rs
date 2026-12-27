@@ -1016,6 +1016,9 @@ impl Planner<'_> {
                     }
                 }
                 Order::DeclareWar { against, breach } if !handled.contains(&against) => {
+                    if self.mission_peace() && crate::hold::rival_hold_of(v, against).is_none() {
+                        continue;
+                    }
                     // An open city can wall itself before a five-regiment field army
                     // finishes assembling. After a first capture, start this local
                     // follow-up while the army is already on its border.
@@ -1802,6 +1805,10 @@ impl Planner<'_> {
                 let unready = (self.ctx.own_cities.len() + 1).saturating_sub(field) as i32;
                 let terms = [
                     ("Base score", -10),
+                    (
+                        "Mission partners",
+                        if self.wants_friends() { 35 } else { 0 },
+                    ),
                     ("Shared enemy", 25 * i32::from(shared_enemy)),
                     ("Wars joined by either side", war_value),
                     (
@@ -1875,7 +1882,8 @@ impl Planner<'_> {
                     .iter()
                     .map(|(_, x)| x)
                     .sum();
-                floor.max(sum) - self.vp_peace_cost(other)
+                floor.max(sum + if self.mission_peace() { 60 } else { 0 })
+                    - self.vp_peace_cost(other)
             }
             TreatyKind::OpenBorders | TreatyKind::Trade => return Err(TreatyVeto::Private),
         };
@@ -2649,6 +2657,9 @@ impl Planner<'_> {
             }
         } else if self.vp_peace_cost(against) > self.vp_war_loss(against) {
             return (false, "VP cost of peace");
+        }
+        if self.mission_peace() && crate::hold::rival_hold_of(self.view(), against).is_none() {
+            return (true, "Peace mission");
         }
         if self.view().cities.iter().any(|city| {
             self.view().team_of(city.owner) == against

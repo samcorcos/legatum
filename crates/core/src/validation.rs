@@ -289,6 +289,12 @@ fn check_references(state: &GameState) -> Result<(), String> {
         {
             return fail("a player's Great Work or free technology names an unknown empire");
         }
+        if p.missions
+            .keys()
+            .any(|key| !crate::missions::Slot::all().any(|s| s.key() == *key))
+        {
+            return fail("a player's mission is not in the tree");
+        }
         if p.failed_city_sites.iter().any(|&h| !tile(h)) {
             return fail("a player's failed city site is off the map");
         }

@@ -3,6 +3,7 @@
 // (celebrate/MomentLane.tsx) still owns the queue, the keys and the timing; this only draws the card it hands over.
 // Every plate is closed by its own controls (a held card), except a natural wonder with nothing to claim, which a tap
 // on its painting also closes.
+import { openMissions } from '../../missions/state';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ageCards } from '../../ageCards';
@@ -38,6 +39,8 @@ import { HOLD_TURNS } from '../../victoryHold';
 import { buildingArtSlug, itemArtUrl, slugUrl, unlockEntryArt } from '../../unlockArt';
 import { worldWonderHistory } from '../../wonderHistory';
 import { WONDER_INFO } from '../../wonders';
+import { missionPainting } from '../../missions/catalog';
+import { MissionArt } from '../../missions/parts';
 import { useAgePay } from '../../ui/ageCard/payDialog';
 import { useAdvisor } from '../../ui/advisorModel';
 import { useGuide } from '../../ui/guideState';
@@ -64,6 +67,7 @@ export default function PhoneMoment({ card, dismiss, onFilmDone, reduced, more }
   if (card.raid) return <RaidPlate key={card.id} card={card} dismiss={dismiss} onFilmDone={onFilmDone} />;
   if (card.unlock) return <UnlockPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
   if (card.vp && !card.wonder) return <VpPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
+  if (card.chapter) return <ChapterPlate key={card.id} card={card} dismiss={dismiss} reduced={reduced} />;
   if (card.scoreCheck) return <AgePlate key={card.id} card={card.scoreCheck} dismiss={dismiss} reduced={reduced} />;
   if (card.eraUp) return <EraPlate key={card.id} card={card.eraUp} dismiss={dismiss} reduced={reduced} />;
   if (card.meeting) return <ContactPlate key={card.id} moment={card} dismiss={dismiss} reduced={reduced} />;
@@ -194,14 +198,16 @@ function UnlockPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): 
 function VpPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void; reduced: boolean }) {
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const card = moment.vp!;
+  const painting = card.mission && missionPainting(card.mission.faction, card.mission.text.route, card.mission.text.chapter);
   const boxes = Array.from({ length: Math.max(card.target, card.total) }, (_, i) => (i < card.total - card.amount ? 'kept' : i < card.total ? 'won' : 'open'));
-  return <Plate testId="vp-plate" label={`VP scored: +${card.amount}. ${card.how} ${card.total} of ${card.target}.`} reduced={reduced} className="scored" art={eraPic(myEra(view))}
+  return <Plate testId="vp-plate" label={`VP scored: +${card.amount}. ${card.how} ${card.total} of ${card.target}.`} reduced={reduced} className="scored" art={painting ? { src: painting } : eraPic(myEra(view))}
     kicker={`VP scored${card.teammate ? ` · ${card.teammate}` : ''}`} title={card.name}
     actions={<PlateButton testId="vp-continue" onClick={() => { feel.select(); dismiss(); }}>Continue</PlateButton>}>
     <p className="m-vp-count" data-testid="vp-count"><b className="m-pos">+{card.amount} VP</b><span>{card.scoreVp ? `+${card.scoreVp} score` : `${card.total} of ${card.target} to win`}</span></p>
     <div className="m-vp-boxes" role="img" aria-label={`${card.total} of ${card.target} VP`}>
       {boxes.map((b, i) => <span key={i} className={`m-vp-box ${b}`} style={{ ['--i' as string]: i }} />)}
     </div>
+    {card.mission && <p className="m-plate-history" data-testid="vp-mission">{card.mission.text.history}</p>}
     <ul className="m-plate-rows">
       <li data-testid="vp-how">{card.how}</li>
       {card.keep && <li>{card.keep}</li>}
@@ -212,6 +218,19 @@ function VpPlate({ moment, dismiss, reduced }: { moment: Moment; dismiss(): void
       <p><b>Next: {card.next.title}</b><small>{[card.next.eyebrow, card.next.status || card.next.rule].filter(Boolean).join(' · ')}</small></p>
       <b className="m-age-vp">{card.next.worth}</b>
     </div>}
+  </Plate>;
+}
+
+/** An Age opened a chapter of your mission tree: its three missions, and the way to them. */
+function ChapterPlate({ card, dismiss, reduced }: { card: Moment; dismiss(): void; reduced: boolean }) {
+  const c = card.chapter!;
+  return <Plate testId="chapter-plate" label={`${card.kicker}. ${card.effect}`} reduced={reduced} art={eraPic(c.missions[0]!.age - 1)} kicker={card.kicker} title={`${c.tree}: chapter ${c.chapter}`}
+    actions={<>
+      <PlateLink testId="chapter-later" onClick={() => { feel.select(); dismiss(); }}>Continue</PlateLink>
+      <PlateButton testId="chapter-go" onClick={() => { feel.select(); openMissions(); dismiss(); }}>See your missions</PlateButton>
+    </>}>
+    <ul className="m-plate-missions">{c.missions.map((m) => <li key={m.route}><MissionArt faction={c.faction} text={m} eager seal={28} /><span><b>{m.name}</b><small>{m.vp} VP{m.held ? ' while held' : ''}</small></span></li>)}</ul>
+    <p className="m-plate-lines one">{c.rule}</p>
   </Plate>;
 }
 

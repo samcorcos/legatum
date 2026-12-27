@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
 import type { AircraftView, CityView, UnitView } from '../types';
+import { MissionPicker } from '../missions/MissionPicker';
+import { useMissionsUi } from '../missions/state';
 import { useActivePlayClock, useCelebration, useLoadFromFile, useStoryHolds, useStoryWaits } from './shared';
 import { NamePlate } from './moments/NamePlate';
 import { PayLayer } from './moments/PayPlate';
@@ -61,6 +63,7 @@ export type MobileBottomSurface =
   | { kind: 'air'; plane: AircraftView }
   | { kind: 'city'; city: CityView }
   | { kind: 'look'; city: CityView }
+  | { kind: 'mission' }
   | { kind: 'command' };
 
 export interface MobileSurfaceInput {
@@ -70,6 +73,8 @@ export interface MobileSurfaceInput {
   waiting: boolean;
   watching: boolean;
   aiming: boolean;
+  /** Choosing a mission's city on the map (missions/MissionPicker.tsx). */
+  picking?: boolean;
   unit?: UnitView;
   promotingUnit: boolean;
   aim: ForecastAim | null;
@@ -92,6 +97,7 @@ export function resolveMobileSurface(i: MobileSurfaceInput): MobileBottomSurface
   if (i.sheet.kind === 'menu') return { kind: 'menu' };
   if (i.listOpen) return { kind: 'list' };
   if (i.sheet.kind === 'turn' && !i.waiting) return { kind: 'turn', focus: i.sheet.focus };
+  if (i.picking) return { kind: 'mission' };
   if (i.unit) {
     if (i.sheet.kind === 'unit-card' && i.sheet.unitId === i.unit.id && !i.aiming) return { kind: 'card', unit: i.unit };
     if (i.promotingUnit) return { kind: 'promote', unit: i.unit, air: false };
@@ -116,6 +122,8 @@ export default function MobileShell() {
   const aiming = useGame((s) => s.mode !== 'normal');
   // The Victory race and an empire's page cover the map and own the bottom surface (pages/race/RaceLayer.tsx).
   const racing = useRaceLayerOpen();
+  const picking = useMissionsUi((s) => !!s.picking) && !!view?.missions;
+  useEffect(() => { if (picking) setSheet({ kind: 'none' }); }, [picking]);
   const research = useGame((s) => s.techOpen);
   const readOnly = useGame(isReadOnlyObserver);
   // Watching AI against AI: the playback bar takes the command cluster's place (shell/PlaybackBar.tsx).
@@ -258,6 +266,7 @@ export default function MobileShell() {
     waiting,
     watching,
     aiming,
+    picking,
     unit,
     promotingUnit: promoting,
     aim,
@@ -284,6 +293,7 @@ export default function MobileShell() {
       {surface.kind === 'city' && <CitySurface key={surface.city.id} city={surface.city} view={view} />}
       {surface.kind === 'look' && <CityLookTray key={surface.city.id} city={surface.city} view={view} />}
       {surface.kind === 'turn' && <ThisTurnSheet onClose={closeTurn} focus={surface.focus} />}
+      {surface.kind === 'mission' && <MissionPicker view={view} phone />}
       {surface.kind === 'race' && <RaceLayer view={view} under={surface.under} />}
       {surface.kind === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} onLoadFile={loadFile.pick} />}
       {surface.kind === 'list' && <EmpireListPage view={view} onClose={closeList} />}

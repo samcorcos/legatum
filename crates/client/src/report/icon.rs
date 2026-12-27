@@ -163,7 +163,10 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         | E::ProposalExpired { .. }
         | E::ProposalInvalidated { .. } => "treaty-offer",
         E::PlayerEliminated { .. } => "ui-cross",
-        E::EraObjectiveScored { .. }
+        E::MissionLost { .. } => "ui-trend-down",
+        E::MissionBegun { .. }
+        | E::MissionCompleted { .. }
+        | E::EraObjectiveScored { .. }
         | E::LevyEnded { .. }
         | E::GameWon { .. }
         | E::GameDrawn { .. }

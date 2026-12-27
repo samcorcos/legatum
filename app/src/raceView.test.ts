@@ -23,7 +23,7 @@ it('a hold that ends now says so, never "in 0 turns"', () => {
 it('a goal someone else holds names them as a sentence does', () => {
   const rome = { id: 1, name: 'Rome', held: [], goal: { id: 'goal-1', name: 'Colonia Victrix', icon: 'vp', owners: [2] } } as unknown as VpEmpire;
   const goalLine = (holder: Partial<VpEmpire>) => {
-    const model = { empires: [rome, { id: 2, ...holder }], works: [], capitals: [], eras: [] } as unknown as VpModel;
+    const model = { empires: [rome, { id: 2, ...holder }], works: [], missions: [], capitals: [], eras: [] } as unknown as VpModel;
     return ledgerLines(model, rome).find((l) => l.kind === 'goal')!.value;
   };
   expect(goalLine({ name: 'Mongols' })).toBe('Colonia Victrix · held by the Mongols');
@@ -36,7 +36,7 @@ it('your own goal under way leaves "not yet" to its progress line; a rival\'s ke
   const goal = { id: 'goal-1', name: 'The Imperial Diwan', icon: 'vp', owners: [], progress: { value: 0, target: 1, label: 'Not built' } };
   const line = (over: object) => {
     const e = { id: 1, name: 'India', held: [], goal, ...over } as unknown as VpEmpire;
-    return ledgerLines({ empires: [e], works: [], capitals: [], eras: [] } as unknown as VpModel, e).find((l) => l.kind === 'goal')!;
+    return ledgerLines({ empires: [e], works: [], missions: [], capitals: [], eras: [] } as unknown as VpModel, e).find((l) => l.kind === 'goal')!;
   };
   expect(line({ isMe: true })).toMatchObject({ value: 'The Imperial Diwan', progress: goal.progress });
   expect(line({ isMe: false })).toMatchObject({ value: 'The Imperial Diwan · not yet' });

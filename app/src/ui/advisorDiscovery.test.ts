@@ -787,6 +787,11 @@ describe('feature discovery', () => {
     view.objective_progress = [openProgress];
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('breachWalls');
 
+    // Age cards score nothing in a missions game (#3430).
+    ctx.view = { ...view, rule_experiments: { ...view.rule_experiments, missions: true } } as typeof view;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
+    ctx.view = view;
+
     // Suppressed once seen or skipped.
     expect(discoverySuggestion(ctx, [...seen, 'breachWalls'], [], {})?.id).not.toBe('breachWalls');
     expect(discoverySuggestion(ctx, seen, ['breachWalls'], {})?.id).not.toBe('breachWalls');

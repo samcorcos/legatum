@@ -6,7 +6,8 @@
 
 use super::ClientSession;
 use legatum_client::supply::{
-    SupplyTarget, UsedEntry, chip_supplies, supplies_any, supply_chip, supply_tip,
+    SupplyTarget, UsedEntry, chip_supplies, pending_supply, supplies_any, supply_chip_with_orders,
+    supply_tip_with_orders,
 };
 use legatum_core::Hex;
 use legatum_core::resources::{self, Resource, UNSUPPLIED_STRENGTH_PERCENT};
@@ -146,16 +147,21 @@ impl ClientSession {
 
     pub(super) fn supply_snapshot(&self) -> SupplySnapshot {
         let view = &self.view;
+        let orders = &self.plan.orders;
         let chips = chip_supplies(view);
+        let pending = (!orders.is_empty()).then(|| pending_supply(view, orders, &[]));
         let coins = chips
             .iter()
             .map(|s| {
-                let chip = supply_chip(view, s);
+                let chip = supply_chip_with_orders(view, s, orders, &[]);
+                let eff = pending
+                    .as_ref()
+                    .map_or_else(|| (*s).clone(), |p| p.effective_view(s));
                 SupplyCoin {
                     resource: s.resource,
                     name: chip.name.clone(),
-                    spare: s.spare.max(0),
-                    total: s.supplied.total,
+                    spare: eff.spare.max(0),
+                    total: eff.supplied.total,
                     alert: chip.short || chip.missing,
                     spoken: chip.summary,
                 }
@@ -166,16 +172,20 @@ impl ClientSession {
             .page
             .and_then(|r| chips.iter().find(|s| s.resource == r).copied())
             .map(|s| {
-                let tip = supply_tip(view, s);
+                let tip = supply_tip_with_orders(view, s, orders, &[]);
+                let eff = pending
+                    .as_ref()
+                    .map_or_else(|| (*s).clone(), |p| p.effective_view(s));
                 let name = tip.chip.name.clone();
-                let idle = s.idle.len();
+                let idle = eff.idle.len();
                 let missing = tip.missing.is_some();
                 // Nothing supplies it and nothing uses it: the title and the no-deposit line say it all.
                 let none = tip.no_deposit.is_some()
                     && !missing
                     && idle == 0
                     && tip.users.is_empty()
-                    && tip.held.is_empty();
+                    && tip.held.is_empty()
+                    && tip.queued.is_empty();
                 let mut rows: Vec<SupplyRow> = tip
                     .users
                     .iter()
@@ -195,16 +205,25 @@ impl ClientSession {
                     idle: None,
                     targets: targets(e),
                 }));
+                rows.extend(tip.queued.iter().map(|e| SupplyRow {
+                    label: e.label.clone(),
+                    count: e.count,
+                    idle: None,
+                    targets: targets(e),
+                }));
                 SupplyPage {
                     resource: s.resource,
                     title: if missing {
                         format!("Missing {name}")
-                    } else if idle == 0 && !supplies_any(s) {
+                    } else if idle == 0 && !supplies_any(&eff) {
                         format!("No {name} yet")
                     } else if idle > 0 {
-                        format!("{} of {} {name} at work, {idle} idle", tip.at_work, s.supplied.total)
+                        format!(
+                            "{} of {} {name} at work, {idle} idle",
+                            tip.at_work, eff.supplied.total
+                        )
                     } else {
-                        format!("{} of {} {name} at work", tip.at_work, s.supplied.total)
+                        format!("{} of {} {name} at work", tip.at_work, eff.supplied.total)
                     },
                     missing: tip.missing.as_ref().map(|m| m.users.clone()),
                     holders: tip.missing.as_ref().map(|m| m.holders.clone()),
@@ -218,7 +237,7 @@ impl ClientSession {
                     nothing: (!none && !missing && rows.is_empty())
                         .then(|| format!("Nothing uses your {name} yet.")),
                     rows,
-                    totals: (idle > 0).then_some((s.used.total, s.supplied.total)),
+                    totals: (idle > 0).then_some((eff.used.total, eff.supplied.total)),
                     spare: (!none && !missing && idle == 0).then_some(tip.spare),
                     // With no deposit, the no-deposit line already says the fix.
                     spare_text: (!missing && idle == 0 && tip.no_deposit.is_none())
@@ -246,5 +265,237 @@ impl ClientSession {
                 }
             });
         SupplySnapshot { coins, page }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use legatum_core::types::{BuildingKind, Faction, ProductionItem, TechId};
+    use legatum_core::{GameSetup, Order, PlayerId, UnitKind};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn buy_plant_updates_native_supply_coin_total_and_page_title() {
+        let mut setup = GameSetup::standard(700_007, [Faction::India, Faction::Rome]);
+        setup.industry = true;
+        setup.rule_experiments.industry = true;
+        let mut s = legatum_core::game::new_game(&setup);
+        let p0 = PlayerId(0);
+        if s.cities_of(p0).next().is_none() {
+            let settler = s
+                .units_of(p0)
+                .find(|u| u.kind == UnitKind::Settler)
+                .unwrap()
+                .id;
+            let mut orders = BTreeMap::new();
+            orders.insert(p0, vec![Order::FoundCity { unit: settler }]);
+            s = legatum_core::rules::resolve_turn(&s, &orders).0;
+        }
+        let c1 = s.cities_of(p0).next().unwrap().id;
+        let c1_pos = s.cities[&c1].pos;
+        let hexes: Vec<Hex> = s.map.hexes().collect();
+        for h in hexes {
+            if let Some(t) = s.map.get_mut(h)
+                && t.owner == Some(p0)
+            {
+                t.resource = None;
+                t.improved = false;
+            }
+        }
+        let mut ring = c1_pos.neighbors().into_iter().filter(|&h| {
+            h != c1_pos
+                && s.map
+                    .get(h)
+                    .is_some_and(|t| t.terrain.is_land() && t.terrain.move_cost().is_some())
+        });
+        let iron_hex = ring.next().unwrap();
+        let oil_hex = ring.next().unwrap();
+        for (h, res) in [(iron_hex, Resource::Iron), (oil_hex, Resource::Oil)] {
+            let t = s.map.get_mut(h).unwrap();
+            t.owner = Some(p0);
+            t.resource = Some(res);
+            t.improved = true;
+        }
+        let city = s.cities.get_mut(&c1).unwrap();
+        city.population = 10;
+        city.producing = None;
+        city.buildings.insert(BuildingKind::Workshop);
+        city.buildings.insert(BuildingKind::Forge);
+        city.buildings.insert(BuildingKind::Factory);
+        let player = s.player_mut(p0);
+        player.gold = 20_000;
+        for tech in TechId::ALL {
+            player.techs.insert(tech);
+        }
+        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+
+        let save = legatum_wasm::json::state_to_json(&s);
+        let mut session = ClientSession::load(&save).unwrap();
+        session.supply.page = Some(Resource::Niter);
+
+        // Before buying the Plant: 0/0 Niter and "No Niter yet".
+        let before = session.supply_snapshot();
+        let before_coin = before
+            .coins
+            .iter()
+            .find(|c| c.resource == Resource::Niter)
+            .unwrap();
+        assert_eq!((before_coin.spare, before_coin.total), (0, 0));
+        assert_eq!(before.page.as_ref().unwrap().title, "No Niter yet");
+
+        // After queueing BuyItem(HaberBoschPlant): 2/2 Niter and "0 of 2 Niter at work".
+        session.plan.orders.push(Order::BuyItem {
+            city: c1,
+            item: ProductionItem::Building {
+                building: BuildingKind::HaberBoschPlant,
+            },
+        });
+        let bought = session.supply_snapshot();
+        let bought_coin = bought
+            .coins
+            .iter()
+            .find(|c| c.resource == Resource::Niter)
+            .unwrap();
+        assert_eq!((bought_coin.spare, bought_coin.total), (2, 2));
+        let bought_page = bought.page.as_ref().unwrap();
+        assert_eq!(bought_page.title, "0 of 2 Niter at work");
+        assert_eq!(bought_page.spare, Some(2));
+        assert_eq!(bought_page.supplied_total, 2);
+
+        // Cancelling BuyItem(HaberBoschPlant) reverts coin and page cleanly.
+        session.plan.orders.clear();
+        let cancelled = session.supply_snapshot();
+        let cancelled_coin = cancelled
+            .coins
+            .iter()
+            .find(|c| c.resource == Resource::Niter)
+            .unwrap();
+        assert_eq!((cancelled_coin.spare, cancelled_coin.total), (0, 0));
+        assert_eq!(cancelled.page.as_ref().unwrap().title, "No Niter yet");
+    }
+
+    #[test]
+    fn buy_tile_restores_short_iron_on_native_coin_and_page() {
+        let setup = GameSetup::standard(700_016, [Faction::Athens, Faction::India]);
+        let mut s = legatum_core::game::new_game(&setup);
+        let p0 = PlayerId(0);
+        if s.cities_of(p0).next().is_none() {
+            let settler = s
+                .units_of(p0)
+                .find(|u| u.kind == UnitKind::Settler)
+                .unwrap()
+                .id;
+            let mut orders = BTreeMap::new();
+            orders.insert(p0, vec![Order::FoundCity { unit: settler }]);
+            s = legatum_core::rules::resolve_turn(&s, &orders).0;
+        }
+        let c1 = s.cities_of(p0).next().unwrap().id;
+        let c1_pos = s.cities[&c1].pos;
+        let hexes: Vec<Hex> = s.map.hexes().collect();
+        for h in hexes {
+            if let Some(t) = s.map.get_mut(h) {
+                t.resource = None;
+                t.improved = false;
+            }
+        }
+        let own_iron = c1_pos
+            .neighbors()
+            .into_iter()
+            .find(|&h| {
+                s.map
+                    .get(h)
+                    .is_some_and(|t| t.owner == Some(p0) && t.terrain.is_land())
+            })
+            .unwrap();
+        s.map.get_mut(own_iron).unwrap().resource = Some(Resource::Iron);
+        // Find an unowned ring-2 land tile adjacent to c1's owned territory for BuyTile.
+        let buy_tile_hex = own_iron
+            .neighbors()
+            .into_iter()
+            .find(|&h| {
+                h != c1_pos
+                    && s.map
+                        .get(h)
+                        .is_some_and(|t| t.owner.is_none() && t.terrain.is_land())
+            })
+            .unwrap();
+        s.map.get_mut(buy_tile_hex).unwrap().resource = Some(Resource::Iron);
+        let player = s.player_mut(p0);
+        player.gold = 20_000;
+        for tech in TechId::ALL {
+            player.techs.insert(tech);
+        }
+        // Remove starting units and spawn 3 Pikemen on 2 Iron so 1 is idle.
+        s.units.clear();
+        let spawn_hexes: Vec<Hex> = c1_pos
+            .neighbors()
+            .into_iter()
+            .filter(|&h| {
+                s.map
+                    .get(h)
+                    .is_some_and(|t| t.terrain.move_cost().is_some())
+            })
+            .take(3)
+            .collect();
+        for h in spawn_hexes {
+            legatum_core::game::spawn_unit(&mut s, p0, UnitKind::Pikeman, h);
+        }
+        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+
+        let save = legatum_wasm::json::state_to_json(&s);
+        let mut session = ClientSession::load(&save).unwrap();
+        session.supply.page = Some(Resource::Iron);
+
+        let before = session.supply_snapshot();
+        let before_coin = before
+            .coins
+            .iter()
+            .find(|c| c.resource == Resource::Iron)
+            .unwrap();
+        assert_eq!(
+            (before_coin.spare, before_coin.total, before_coin.alert),
+            (0, 2, true)
+        );
+        let before_page = before.page.as_ref().unwrap();
+        assert!(before_page.title.contains("1 idle"));
+        assert_eq!(before_page.totals, Some((3, 2)));
+
+        session.plan.orders.push(Order::BuyTile {
+            city: c1,
+            tile: buy_tile_hex,
+        });
+        let after = session.supply_snapshot();
+        let after_coin = after
+            .coins
+            .iter()
+            .find(|c| c.resource == Resource::Iron)
+            .unwrap();
+        assert_eq!(
+            (after_coin.spare, after_coin.total, after_coin.alert),
+            (1, 4, false)
+        );
+        let after_page = after.page.as_ref().unwrap();
+        assert_eq!(after_page.title, "3 of 4 Iron at work");
+        assert_eq!(after_page.totals, None);
+        assert_eq!(after_page.spare, Some(1));
+        assert_eq!(after_page.short_note, None);
+        assert!(after_page.rows.iter().all(|r| r.idle.is_none()));
+
+        session.plan.orders.clear();
+        let reverted = session.supply_snapshot();
+        let reverted_coin = reverted
+            .coins
+            .iter()
+            .find(|c| c.resource == Resource::Iron)
+            .unwrap();
+        assert_eq!(
+            (
+                reverted_coin.spare,
+                reverted_coin.total,
+                reverted_coin.alert
+            ),
+            (0, 2, true)
+        );
     }
 }

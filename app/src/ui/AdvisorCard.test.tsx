@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey, TECH_NAME } from '../data';
+import { useMissionsUi } from '../missions/state';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView, VeteranPerk } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
@@ -294,6 +295,17 @@ it('logs a tip when it shows, and Not now puts it away for the turn', () => {
   // A tip with a ring is dismissed by a quiet Not now; the ring is the call to action.
   fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
   expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('tip:gold');
+});
+
+it('stands down while a mission’s city is being chosen', () => {
+  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
+  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, supply: [] }] }));
+  render(<Advisor />);
+  expect(screen.getByTestId('advisor')).toBeTruthy();
+  act(() => useMissionsUi.setState({ picking: { chapter: 1, route: 1 } }));
+  expect(screen.queryByTestId('advisor')).toBeNull();
+  act(() => useMissionsUi.setState({ picking: null }));
+  expect(screen.getByTestId('advisor')).toBeTruthy();
 });
 
 it('a new game starts the tip log over and counts each kind', () => {
@@ -1365,4 +1377,20 @@ it('records previous-turn endTurn before restored current-turn orders when the s
   });
   expect(useAdvisor.getState().practice.move).toBe(1);
   expect(useAdvisor.getState().practice.endTurn).toBe(1);
+});
+
+it('changes the end-turn reason when a player pauses the online game', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const orders = [{ type: 'SetProduction' as const, city: city.id, item: city.detail!.options[0].item }, { type: 'SetResearch' as const, tech: view.research.available[0].tech },
+    ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))];
+  const remote = Object.create(client, { kind: { value: 'remote' } }) as typeof client;
+  const net = { status: { mode: 'server' as const, has_game: true, turn: view.turn, seats: [], is_local: false }, seats: [], mySeat: 0, conn: 'open' as const, pausedBy: null };
+  act(() => {
+    useGame.setState({ client: remote, orders: [orders], net });
+    useAdvisor.setState({ seen: ['welcome'] });
+  });
+  render(<Advisor />);
+  expect(document.body.textContent).toContain('The turn ends when everyone is ready');
+  act(() => useGame.setState({ net: { ...net, pausedBy: 'Bo' } }));
+  expect(document.body.textContent).toContain('the turn can’t end until someone chooses Resume.');
 });

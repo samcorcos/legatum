@@ -799,8 +799,9 @@ impl ScriptedBrain {
     /// Install an enforceable `OperationAllocation` (gold floor, protected units, reserved
     /// production cities, and research priority) honored end-to-end across all passes.
     ///
-    /// Live play derives the turn's merged `gold_floor` automatically from `city_buy_savings`
-    /// and `operation_reserve_for(&orders)` (including an active `Defend` operation's outstanding
+    /// Live play derives the turn's merged `gold_floor` automatically from `city_buy_savings`,
+    /// `closing_tribute_reserve_for(&orders)`, and `operation_reserve_for(&orders)` (including an
+    /// active `Defend` operation's outstanding
     /// emergency defender reserve, net of surviving emergency defense buys and frontline upgrades),
     /// protects active `Operation` roster units in `protected_units` (keeping live `Defend`
     /// roster units editable in `joint_tactics` defensive/field theaters while fixed against
@@ -959,7 +960,11 @@ impl ScriptedBrain {
         p.plan_research();
         p.plan_yields();
         p.pass("age_cards");
-        p.plan_age_cards();
+        if p.plays_missions() {
+            p.choose_missions();
+        } else {
+            p.plan_age_cards();
+        }
         p.pass("execute_hold");
         if p.active_defend_operation().is_none() {
             p.execute_hold();
@@ -1779,7 +1784,13 @@ impl ScriptedBrain {
             .into_iter()
             .chain(p.posture_event.take())
             .chain(p.stance_event.take());
-        let turn_gold_floor = p.city_buy_savings.max(p.operation_reserve_for(&orders));
+        let mut turn_gold_floor = p
+            .city_buy_savings
+            .max(p.closing_tribute_reserve_for(&orders))
+            .max(p.operation_reserve_for(&orders));
+        if p.plays_missions() {
+            turn_gold_floor = turn_gold_floor.max(p.allocation.gold_floor);
+        }
         let mut allocation = self.allocation.with_min_gold_floor(turn_gold_floor);
         allocation
             .protected_units
@@ -2266,8 +2277,6 @@ pub(crate) struct Planner<'a> {
     pub(crate) resource_committed: BTreeMap<legatum_core::Resource, i32>,
     /// Incoming strategic resource supply already accepted or requested this turn (for marginal bid pricing).
     pub(crate) resource_bought_committed: BTreeMap<legatum_core::Resource, i32>,
-    /// A funded objective may save toward its next purchase after emergency defense.
-    pub faction_goal_savings: i32,
     /// Gold set aside for the Siege the war on a walled city still needs (`siege_buy.rs`).
     pub siege_savings: i32,
     /// Gold kept for Biplane-to-Fighter upgrades against known enemy aircraft
@@ -2280,6 +2289,11 @@ pub(crate) struct Planner<'a> {
     pub city_buy_savings: i32,
     /// Gold kept toward an open Tribute card (`age_cards.rs`).
     pub age_card_savings: i32,
+    /// Hard-only: narrow closing-only Gold floor for an unpaid winning Tribute or downstream
+    /// multi-card closing Tribute when no own city is threatened or endangered (`age_cards.rs`).
+    pub closing_tribute_reserve: i32,
+    /// Era of the single unpaid winning Tribute reserved by `closing_tribute_reserve`, if any.
+    pub(crate) closing_tribute_era: Option<u8>,
     /// Cities where an emergency defense purchase was issued for the active `Defend` operation
     /// this turn. `defend_city_reserve_for` sums the surviving `BuyItem` costs at these cities so
     /// post-buy mutations (`enforce_purchase_generation`, `enforce_gold_floor`) can never leave
@@ -2602,12 +2616,13 @@ impl<'a> Planner<'a> {
             food_sold: 0,
             food_bought: 0,
             resource_bought_committed: BTreeMap::new(),
-            faction_goal_savings: 0,
             siege_savings: 0,
             air_guard_savings: Default::default(),
             air_front_known: Default::default(),
             city_buy_savings: 0,
             age_card_savings: 0,
+            closing_tribute_reserve: 0,
+            closing_tribute_era: None,
             defend_buy_cities: BTreeSet::new(),
             city_exposure_grid: Default::default(),
             enemy_exposure_grid: Default::default(),
@@ -2875,7 +2890,6 @@ impl<'a> Planner<'a> {
             return 0;
         }
         self.ordinary_gold_reserve()
-            .max(self.faction_goal_savings)
             .max(self.siege_savings)
             .max(self.city_buy_savings)
             .max(self.age_card_savings)

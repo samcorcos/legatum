@@ -1236,6 +1236,9 @@ pub struct Player {
     /// VP v2: each era this empire has entered, from the second on (`objectives`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub eras: BTreeMap<u8, crate::objectives::EraRecord>,
+    /// Mission trees (Beta): the missions this empire has begun, by `missions::Slot::key`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub missions: BTreeMap<u8, crate::missions::MissionRecord>,
     /// Permanently chosen on completion; captured buildings never populate this field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub great_work_completed: Option<BuildingKind>,
@@ -1534,6 +1537,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     decadence_percent: 0,
     fight: crate::objectives::FightStats::ZERO,
     eras: BTreeMap::new(),
+    missions: Default::default(),
     great_work_completed: None,
     great_work_holder: None,
     faction_goal_done: false,

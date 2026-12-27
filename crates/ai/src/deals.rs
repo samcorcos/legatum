@@ -1349,7 +1349,7 @@ impl Planner<'_> {
         if let Some(veto) = self.borders_threat_veto(other, Threat::Open) {
             return Err(veto);
         }
-        if self.borders_useful(other) {
+        if self.wants_friends() || self.borders_useful(other) {
             Ok(OPEN_BORDERS_SCORE)
         } else {
             Err(TreatyVeto::Private)
@@ -1523,10 +1523,11 @@ impl Planner<'_> {
     /// (`war_before_gifts`): a gift to one of them would fail.
     pub(crate) fn plan_coalition_gift(&mut self, declaring: &[TeamId]) -> Option<Order> {
         let v = self.view();
+        let gift = self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Gift(_)));
         if !self.deals_on()
             || self.no_gold()
             || self.difficulty != legatum_core::AiDifficulty::Hard
-            || !v.turn.is_multiple_of(GIFT_EVERY_TURNS)
+            || gift == 0 && !v.turn.is_multiple_of(GIFT_EVERY_TURNS)
             || v.economy.bankruptcy.is_some()
             || v.economy.gold_per_turn.total - self.gpt_committed <= 0
         {
@@ -1534,8 +1535,12 @@ impl Planner<'_> {
         }
         let off = v.rule_experiments.faction_rules_off;
         let spare = self.gold_left - self.gold_reserve();
-        let amount = (spare * GIFT_PERCENT / 100).min(GIFT_MAX);
-        if amount < MIN_GIFT {
+        let amount = if gift > 0 {
+            gift.min(spare)
+        } else {
+            (spare * GIFT_PERCENT / 100).min(GIFT_MAX)
+        };
+        if amount < if gift > 0 { 1 } else { MIN_GIFT } {
             return None;
         }
         let target = self.diplomatic_target().filter(|t| *t != v.team);
@@ -1552,7 +1557,8 @@ impl Planner<'_> {
                     && v.players.iter().any(|p| {
                         p.team == t && p.alive && !legatum_core::data::no_gold_rules(off, p.faction)
                     })
-                    && (self.shared_leader_war(t).is_some()
+                    && (gift > 0
+                        || self.shared_leader_war(t).is_some()
                         || (target.is_some_and(|l| v.teams_at_war(t, l))
                             && v.diplomacy.relations.iter().any(|r| {
                                 r.between(v.team, t) && r.state == RelationState::Alliance

@@ -1370,6 +1370,9 @@ impl Planner<'_> {
         self.tag_buys("routine");
 
         self.pass("routine_production");
+        if self.plays_missions() {
+            self.mission_production();
+        }
         self.start_settler_on_growth(&mut tally);
         let mut cities: Vec<(usize, &CityView)> =
             self.ctx.own_cities.iter().copied().enumerate().collect();
@@ -4853,6 +4856,7 @@ impl Planner<'_> {
                     // Any good site in the empire's reach counts, not only this city's
                     // surroundings: the core city trains the Settler for the frontier.
                     let mut best_site: Option<i32> = None;
+                    let mut mission_site = 0;
                     if let Some(ci_self) = self.ctx.view.index(c.pos)
                         && self.ctx.move_region[ci_self] != 0
                     {
@@ -4883,6 +4887,10 @@ impl Planner<'_> {
                                         let val = self.india_site_value(self.ctx.hex_at(i), raw);
                                         if val >= min_score {
                                             best_site = Some(best_site.map_or(val, |b| b.max(val)));
+                                            if self.plays_missions() {
+                                                mission_site = mission_site
+                                                    .max(self.mission_site(self.ctx.hex_at(i)));
+                                            }
                                         }
                                     }
                                 },
@@ -4919,7 +4927,7 @@ impl Planner<'_> {
                         && gates.pipeline_ok
                     {
                         // The rising settler cost is already in opt.turns; also discount it.
-                        let base = 650 + k.expansion * 6 - (opt.cost / 2 - 80);
+                        let base = 650 + k.expansion * 6 - (opt.cost / 2 - 80) + 10 * mission_site;
                         if self.first_settler_pending(c) {
                             base + if self.difficulty == legatum_core::AiDifficulty::Hard
                                 && !self.opening_exposed(c)
@@ -4977,10 +4985,7 @@ impl Planner<'_> {
                         p.id == self.ctx.me
                             && p.faction_goal_done
                             && p.rule() == legatum_core::goals::GoalRule::Factories
-                            && !legatum_core::goals::rule_switched_off(
-                                self.view().rule_experiments,
-                                p.rule(),
-                            )
+                            && crate::missions::goal_on(self.view(), p.rule())
                     });
                     let value = if value > 0
                         && self.faction == Faction::Germany
@@ -6513,7 +6518,7 @@ impl Planner<'_> {
         })
     }
 
-    fn goal_building_bonus(&self, c: &CityView, b: BuildingKind, turns: i32) -> i32 {
+    pub(crate) fn goal_building_bonus(&self, c: &CityView, b: BuildingKind, turns: i32) -> i32 {
         let done = self
             .view()
             .players

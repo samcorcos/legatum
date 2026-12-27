@@ -16,9 +16,10 @@ import { isIndustryMode } from '../../industry';
 import { nileYields } from '../../resources';
 import { isUnannexedOutpost, provinceForSeat, provinceWillScheduleBuild } from '../../provinces';
 import { shortReason } from '../../whereToBuild';
-import type { CityView, Faction, ImprovementKind, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
+import type { CityView, Faction, ImprovementKind, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
 import { hallStands } from '../../ui/goalText';
 import { industryForecast, isPermanentlyUnavailable, progressWord, siteOption, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
+import { liveResourceBlocker, pendingSupply } from '../../ui/productionPurchases';
 
 export type CardKind = 'unit' | 'building' | 'improvement' | 'wonder' | 'project';
 // Buildings, improvements and wonders before units (Civ's own order); within units, one card per upgrade line.
@@ -82,7 +83,7 @@ export interface BuildCard {
   unplaced: boolean;
 }
 
-export interface CityCtx { view: PlayerView; city: CityView; orders: readonly Order[] }
+export interface CityCtx { view: PlayerView; city: CityView; orders: readonly Order[]; errors?: readonly OrderError[] }
 
 /** "Upgrade Alpine Redoubt (+10%)" as a name and a second line: "Upgrade Alpine Redoubt", "+10% Alpine Redoubt health"
  * (the bar under the faction's own name, as on every surface that labels it). */
@@ -149,7 +150,7 @@ export function itemLabel(view: PlayerView, city: CityView, item: ProductionItem
 /** The build cards in the tray's order: the advisor's pick, what is being made, what can start, what waits for supply,
  * then what is not available yet. Built and never-available items are left out (the city page has the rest). */
 export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
-  const { view, city, orders } = ctx;
+  const { view, city, orders, errors } = ctx;
   const d = city.detail;
   if (!d) return [];
   const faction = factionOf(view, city.owner);
@@ -161,19 +162,25 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
   const bought = orders.filter((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const placedSite = (o: ProductionOption) => queue.some((item) => sameItem(item, o.item)) || bought.some((b) => sameItem(b.item, o.item));
 
+  const supplyPending = pendingSupply(view, orders, errors ?? []);
+  const liveOptions = d.options.map((o) => {
+    const blocker = liveResourceBlocker(view, city, o, supplyPending);
+    return blocker === (o.resource_blocker ?? null) ? o : { ...o, resource_blocker: blocker };
+  });
+
   // A tile-placed build is one card per building, as on the desktop panel (`siteOption`).
   const sites = new Map<string, ProductionOption | undefined>();
-  for (const { item } of d.options) if (item.kind === 'Wonder' && !sites.has(item.building))
-    sites.set(item.building, siteOption(d.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === item.building), placedSite, d.producing));
+  for (const { item } of liveOptions) if (item.kind === 'Wonder' && !sites.has(item.building))
+    sites.set(item.building, siteOption(liveOptions.filter((o) => o.item.kind === 'Wonder' && o.item.building === item.building), placedSite, d.producing));
   // Terrain improvements are one card per kind, on the nearest free tile, with every free tile behind Queue all.
   const terrain = new Map<ImprovementKind, ProductionOption[]>();
-  for (const o of d.options) if (o.item.kind === 'Improvement' && isTerrainImprovement(o) && !terrain.has(o.item.improvement))
+  for (const o of liveOptions) if (o.item.kind === 'Improvement' && isTerrainImprovement(o) && !terrain.has(o.item.improvement))
     terrain.set(o.item.improvement, improvementSites(city, orders, o.item.improvement));
 
   // Units by upgrade line (legatum-ui): the best one that can start leads; a newer one short of supply follows it; the
   // older ones only fold under it on the city page.
   const lineRole = new Map<string, { olderOf: string | null; betterOf: string | null }>();
-  for (const line of unitLines(d.options, faction ?? 'India')) {
+  for (const line of unitLines(liveOptions, faction ?? 'India')) {
     const lead = itemKey(line.main.item);
     if (line.better) lineRole.set(itemKey(line.better.item), { olderOf: null, betterOf: lead });
     for (const o of line.older) lineRole.set(itemKey(o.item), { olderOf: lead, betterOf: null });
@@ -182,7 +189,7 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
   const tomb = city.owner === view.me && tombOnAfterOrders(view, orders);
   const cards: BuildCard[] = [];
   const positions = (item: ProductionItem) => queue.filter((q) => sameItem(q, item)).length;
-  for (const o of d.options) {
+  for (const o of liveOptions) {
     if (o.item.kind === 'Wonder' && sites.get(o.item.building) !== o) continue;
     const terrainList = o.item.kind === 'Improvement' && o.improvement && !o.improvement.resource && !o.improvement.repair ? terrain.get(o.item.improvement) : null;
     if (o.item.kind === 'Improvement' && o.improvement && !o.improvement.resource && !o.improvement.repair && terrainList?.[0] !== o) continue;

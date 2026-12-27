@@ -2951,6 +2951,7 @@ fn sim_settle_territory(
 #[derive(Clone, Copy)]
 struct SimEmpireContext {
     own_great_work_done: bool,
+    great_deed_allowed: bool,
     other_city_building_great_work: bool,
     other_city_building_yam_relay: bool,
     other_city_building_diwan: bool,
@@ -2963,19 +2964,24 @@ struct SimEmpireContext {
 }
 
 impl SimEmpireContext {
+    #[allow(clippy::too_many_arguments)]
     fn for_city(
         view: &PlayerView,
         sim_cities: &BTreeMap<CityId, SimCity<'_>>,
         cid: CityId,
+        faction: Faction,
         completed_great_works: &KindSet<BuildingKind>,
         completed_yam_relay: bool,
         completed_diwan: bool,
+        great_deed_opened: bool,
     ) -> Self {
         let own_great_work_done = !completed_great_works.is_empty()
             || view
                 .great_works
                 .iter()
                 .any(|gw| gw.player == view.me && gw.completed.is_some());
+        let great_deed_allowed =
+            great_deed_opened || legatum_core::missions::great_deed_allowed(view, faction);
         let yam_relay_stands = completed_yam_relay
             || view.courier_halls.iter().any(|h| h.of == view.me)
             || view.tiles.iter().any(|t| {
@@ -3045,6 +3051,7 @@ impl SimEmpireContext {
         }
         Self {
             own_great_work_done,
+            great_deed_allowed,
             other_city_building_great_work,
             other_city_building_yam_relay,
             other_city_building_diwan,
@@ -3164,6 +3171,9 @@ impl economy::ProductionCheckEnv for SimProductionEnv<'_> {
             }
         }
         None
+    }
+    fn great_deed_blocker<R: economy::Reason>(&self) -> Option<R> {
+        (!self.empire.great_deed_allowed).then(|| R::word(String::new))
     }
     fn yam_relay_blocker<R: economy::Reason>(&self) -> Option<R> {
         (self.empire.yam_relay_stands || self.empire.other_city_building_yam_relay)
@@ -4067,6 +4077,7 @@ fn raze_forecast_single_pass(
     let mut completed_great_works: KindSet<BuildingKind> = KindSet::new();
     let mut completed_yam_relay = false;
     let mut completed_diwan = false;
+    let mut great_deed_opened = false;
     let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
     let original_conversion = view.research.science_conversion;
     let mut effective_conversion = original_conversion;
@@ -4291,6 +4302,15 @@ fn raze_forecast_single_pass(
                     effective_conversion = *to;
                 }
             }
+            Order::PursueMission { chapter, route, .. } if view.rule_experiments.missions => {
+                if legatum_core::missions::Slot::new(*chapter, *route).is_some_and(|s| {
+                    s.mission(faction)
+                        .deeds
+                        .contains(&legatum_core::missions::Deed::GreatDeed)
+                }) {
+                    great_deed_opened = true;
+                }
+            }
             Order::SetProduction { city: cid, item } => {
                 if !sim_cities.contains_key(cid) {
                     continue;
@@ -4299,9 +4319,11 @@ fn raze_forecast_single_pass(
                     view,
                     &sim_cities,
                     *cid,
+                    faction,
                     &completed_great_works,
                     completed_yam_relay,
                     completed_diwan,
+                    great_deed_opened,
                 );
                 let sim = sim_cities.get_mut(cid).expect("checked");
                 if sim_item_invalid(
@@ -4351,9 +4373,11 @@ fn raze_forecast_single_pass(
                     view,
                     &sim_cities,
                     *cid,
+                    faction,
                     &completed_great_works,
                     completed_yam_relay,
                     completed_diwan,
+                    great_deed_opened,
                 );
                 let sim = sim_cities.get_mut(cid).expect("checked");
                 let mut projected_buildings = sim.buildings.clone();
@@ -4468,9 +4492,11 @@ fn raze_forecast_single_pass(
                     view,
                     &sim_cities,
                     *cid,
+                    faction,
                     &completed_great_works,
                     completed_yam_relay,
                     completed_diwan,
+                    great_deed_opened,
                 );
                 let sim = sim_cities.get_mut(cid).expect("checked");
                 if bought.contains(cid)
@@ -5225,7 +5251,7 @@ fn raze_forecast_single_pass(
                 era,
                 units: pay_units,
             } => {
-                if scored_age_this_turn {
+                if scored_age_this_turn || view.rule_experiments.missions {
                     continue;
                 }
                 let Some(prog) = view.objective_progress.iter().find(|p| p.era == *era) else {
@@ -5647,9 +5673,11 @@ fn raze_forecast_single_pass(
                         view,
                         &sim_cities,
                         c.id,
+                        faction,
                         &completed_great_works,
                         completed_yam_relay,
                         completed_diwan,
+                        great_deed_opened,
                     );
                     let was_egypt_build = d.producing.is_some_and(|item| {
                         matches!(item, ProductionItem::Building { .. })
@@ -5680,9 +5708,11 @@ fn raze_forecast_single_pass(
                 view,
                 &sim_cities,
                 c.id,
+                faction,
                 &completed_great_works,
                 completed_yam_relay,
                 completed_diwan,
+                great_deed_opened,
             );
             let can_schedule = |item: ProductionItem| -> bool {
                 if sim_item_invalid(
@@ -5870,9 +5900,11 @@ fn raze_forecast_single_pass(
                 view,
                 &sim_cities,
                 c.id,
+                faction,
                 &completed_great_works,
                 completed_yam_relay,
                 completed_diwan,
+                great_deed_opened,
             );
             let item_is_valid_egypt = item_for_shared.is_some_and(|item| {
                 matches!(item, ProductionItem::Building { .. })
@@ -6008,9 +6040,11 @@ fn raze_forecast_single_pass(
                         view,
                         &sim_cities,
                         c.id,
+                        faction,
                         &completed_great_works,
                         completed_yam_relay,
                         completed_diwan,
+                        great_deed_opened,
                     );
                     if sim_item_invalid(
                         view,
@@ -6188,9 +6222,11 @@ fn raze_forecast_single_pass(
                     view,
                     cities_map,
                     c.id,
+                    faction,
                     &pre_phase6_completed_great_works,
                     pre_phase6_completed_yam_relay,
                     pre_phase6_completed_diwan,
+                    great_deed_opened,
                 );
                 let gate_open = sim.producing.is_some_and(|item| {
                     !egypt
@@ -6260,9 +6296,11 @@ fn raze_forecast_single_pass(
                 view,
                 cities_map,
                 c.id,
+                faction,
                 &pre_phase6_completed_great_works,
                 pre_phase6_completed_yam_relay,
                 pre_phase6_completed_diwan,
+                great_deed_opened,
             );
             let egypt_valid = sim.producing.is_some_and(|item| {
                 matches!(item, ProductionItem::Building { .. })
@@ -6370,9 +6408,11 @@ fn raze_forecast_single_pass(
             view,
             &sim_cities,
             c.id,
+            faction,
             &completed_great_works,
             completed_yam_relay,
             completed_diwan,
+            great_deed_opened,
         );
         let sim = sim_cities.get_mut(&c.id).expect("own city");
         let Some(d) = c.detail.as_ref() else {
@@ -6958,9 +6998,11 @@ fn raze_forecast_single_pass(
             view,
             &pre_phase6_cities,
             c.id,
+            faction,
             &pre_phase6_completed_great_works,
             pre_phase6_completed_yam_relay,
             pre_phase6_completed_diwan,
+            great_deed_opened,
         );
         let c_gate_open = c_pre.producing.is_some_and(|item| {
             !c_egypt
@@ -7260,9 +7302,11 @@ fn raze_forecast_single_pass(
         view,
         &pre_phase6_cities,
         city.id,
+        faction,
         &pre_phase6_completed_great_works,
         pre_phase6_completed_yam_relay,
         pre_phase6_completed_diwan,
+        great_deed_opened,
     );
     let dest_reachable = city_reveal_reachable_builds(
         view,

@@ -30,9 +30,11 @@ import { AnsweredLine, EndedNote, useEnded } from './OfferSheet';
 import { DealNotes, DealPrice, PageNav, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
 import { possessiveName, upperFirst, verbFor } from '../../../plural';
 import { withThe } from '../../../resources';
+import { missionsOn } from '../../../missions/model';
+import { PhoneMissions } from './PhoneMissions';
 import { ledgerEmpires, ledgerRows, quickDealSections, inScoreRaceOrder, raceItems, type DealSection } from './raceRows';
 
-export type RaceTab = 'race' | 'ledger' | 'deals';
+export type RaceTab = 'missions' | 'race' | 'ledger' | 'deals';
 
 /** Open the deal table on `kind` with `team`, at their price when one is known. */
 export function openDeal(team: TeamId, kind: TreatyKind | null, gold: number | null = null) {
@@ -58,20 +60,22 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
   const model = useMemo(() => buildVpModel(watching ? view : withDeclaredWars(view, orders, errors), { neutral: watching }), [view, orders, errors, watching]);
   const mine = model.rows.find((r) => r.isMine);
   const showDeals = !watching && !view.diplomacy.legacy && dealsOn(view);
-  const current: RaceTab = tab === 'deals' && !showDeals ? 'race' : tab;
+  const missions = missionsOn(view) && !watching;
+  const current: RaceTab = (tab === 'deals' && !showDeals) || (tab === 'missions' && !missions) ? 'race' : tab;
   const [ledgerAt, setLedgerAt] = useState(0);
   const target = mine?.target ?? model.rows[0]?.target ?? 10;
   return <section className="m-rpage" role="dialog" aria-label="Victory race" data-testid="race-page" data-game-overlay="" data-dismissible="victory">
     <PageNav title="Victory race" onBack={onClose} backLabel={under ? `Back to ${under}` : 'Close the Victory race'} />
     <div className="m-vr-body">
-      {isScoreGame(view)
+      {current === 'missions' ? null : isScoreGame(view)
         ? <p className="m-vr-lede">Each VP adds <b>{RULES.blitz.score.Vp}</b> to {watching ? 'an empire’s' : 'your'} score.</p>
         : <p className="m-vr-lede">Hold <b>{target} VP</b> for {HOLD_TURNS} turns to win.</p>}
       <div className="m-seg m-vr-seg" role="tablist" aria-label="Victory race">
-        {([['race', 'Race'], ['ledger', ledgerName(view)], ...(showDeals ? [['deals', 'Quick deals']] : [])] as [RaceTab, string][]).map(([id, label]) =>
+        {([...(missions ? [['missions', 'Missions']] : []), ['race', 'Race'], ['ledger', missions ? 'Ledger' : ledgerName(view)], ...(showDeals ? [['deals', missions ? 'Deals' : 'Quick deals']] : [])] as [RaceTab, string][]).map(([id, label]) =>
           <button key={id} type="button" role="tab" aria-selected={current === id} className={current === id ? 'on' : undefined} data-testid={`race-tab-${id}`} data-advisor-target={id === 'deals' ? 'quick-deals' : undefined}
             onClick={() => { onTab(id); feel.select(); }}>{label}</button>)}
       </div>
+      {current === 'missions' && <PhoneMissions view={view} />}
       {current === 'race' && <RaceList view={view} model={model} watching={watching} onLedger={(i) => { setLedgerAt(i); onTab('ledger'); }} />}
       {current === 'ledger' && <Ledger view={view} model={model} at={ledgerAt} onAt={setLedgerAt} />}
       {current === 'deals' && <QuickDeals view={view} onAnswer={onAnswer} />}

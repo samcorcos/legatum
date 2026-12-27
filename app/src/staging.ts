@@ -49,6 +49,8 @@ export interface StagingConfig {
   provinces?: boolean;
   /** Campaign Mobilization (Beta) (#3333); omitted when off. */
   mobilization?: boolean;
+  /** Mission trees (Beta) (#3430); omitted when off. */
+  missions?: boolean;
   seats: StagingSeat[];
 }
 
@@ -152,6 +154,7 @@ export function configFromLobby(l: Lobby): StagingConfig {
     ...(l.industry && !l.blitz ? { industry: true } : {}),
     ...(l.provinces && !l.blitz ? { provinces: true } : {}),
     ...(l.mobilization && !l.blitz ? { mobilization: true } : {}),
+    ...(l.missions && !l.blitz ? { missions: true } : {}),
     seats: l.slots.map((s) => ({ kind: KIND[s.kind], name: s.name, faction: s.faction, team: s.team, difficulty: s.kind === 'ai' ? l.difficulty : s.difficulty, ...(s.kind === 'ai' && levelOf(l) === 'Training' ? { search: true } : {}) })),
   };
 }
@@ -175,6 +178,7 @@ export function lobbyFromStaging(st: StagingState, includeOccupants = true): Lob
     ...(c.industry ? { industry: true } : {}),
     ...(c.provinces ? { provinces: true } : {}),
     ...(c.mobilization ? { mobilization: true } : {}),
+    ...(c.missions ? { missions: true } : {}),
     ...fields,
     slots: c.seats.map((s, i) => {
       const o = includeOccupants ? st.occupants[i] : null;
@@ -230,7 +234,7 @@ export function settingsAcknowledged(config: StagingConfig, acknowledged: Stagin
   // The turn limit is left out: new lobbies always send none, and a room saved with a custom last
   // turn keeps it until the host's next edit rather than blocking Start.
   const canon = (c: Omit<StagingConfig, 'seed'> | undefined) => c && JSON.stringify({
-    width: c.width, height: c.height, turn_timer_seconds: c.turn_timer_seconds ?? 0, barbarians: c.barbarians !== false, ai_alliances: c.ai_alliances === true, industry: c.industry === true, provinces: c.provinces === true, mobilization: c.mobilization === true, seats: c.seats,
+    width: c.width, height: c.height, turn_timer_seconds: c.turn_timer_seconds ?? 0, barbarians: c.barbarians !== false, ai_alliances: c.ai_alliances === true, industry: c.industry === true, provinces: c.provinces === true, mobilization: c.mobilization === true, missions: c.missions === true, seats: c.seats,
   });
   const { seed, ...settings } = config;
   return config === acknowledged && !!host?.connected &&
@@ -525,6 +529,16 @@ export class StagingClient {
   /** One-shot host action: take a remote player out of a seat; the seat stays closed until the host opens it. */
   remove(seat: number): boolean {
     return this.send({ type: 'staging_remove', seat });
+  }
+
+  /** Explicitly leave the game room (Back): free any claimed or held seat before closing so
+   *  the host is not left with a disconnected reservation, and forget its saved room credential
+   *  only when the leave was actually sent (or already in flight). */
+  leaveAndDisconnect() {
+    if (this._seatPhase.kind === 'leaving' || (this._seatPhase.kind !== 'watching' && this.send({ type: 'staging_leave' }))) {
+      this.forget();
+    }
+    this.disconnect();
   }
 
   /** Keep ownership until the server acknowledges release; never queue an offline or unconfirmed leave. */

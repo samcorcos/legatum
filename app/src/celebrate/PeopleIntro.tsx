@@ -1,5 +1,7 @@
+import { missionTree } from '../missions/catalog';
+import { goalVpIn, missionsOn } from '../missions/model';
 import { useCallback, useEffect, useRef } from 'react';
-import { FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp } from '../data';
+import { FACTION_GOAL, FACTION_INFO, factionGoalTerms } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { feel, useCombatFx } from '../feel';
 import { useGame } from '../store';
@@ -95,7 +97,8 @@ export function PeopleIntro() {
   const info = FACTION_INFO[faction];
   const sheet = FACTION_SHEETS[faction];
   const rows = sheet.pairs.filter((p) => !p.onCard);
-  const goal = factionGoalVp(faction) > 0 ? FACTION_GOAL[faction] : null;
+  const goal = goalVpIn(view, faction) > 0 ? FACTION_GOAL[faction] : null;
+  const tree = missionsOn(view) ? missionTree(faction) : null;
   const art = eraArt(0);
   const reduced = motionOff || !animationsOn;
   return <div className={`era-takeover people-intro ${reduced ? 'reduced' : ''}`} role="dialog" aria-modal="true" aria-label={`You lead ${info.name}`}
@@ -126,6 +129,11 @@ export function PeopleIntro() {
         <h3><Icon name={goal.icon} size={13} /> Your goal</h3>
         <div className="pi-goal-head"><b>{goal.name}</b><span><Amounts text={factionGoalTerms(faction)} /></span></div>
         <p><Amounts text={`${(goal.sheet ?? goal.detail)()}.`} /></p>
+      </div>}
+      {!goal && tree && <div className="et-col pi-goal" data-testid="people-intro-missions">
+        <h3>Your missions</h3>
+        <div className="pi-goal-head"><b>{tree.title}</b></div>
+        <p>{tree.ambition}</p>
       </div>}
     </section>
     <footer className="et-foot pi-foot">

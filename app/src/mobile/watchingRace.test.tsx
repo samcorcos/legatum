@@ -129,3 +129,51 @@ it('the end of a watched game says who won, never Defeat or You', () => {
   expect(plate.textContent).toMatch(/India & Byzantium win/);
   expect(plate.textContent).not.toMatch(/\byou\b|\byour\b|Defeat|Victory|One more turn/i);
 });
+
+it('mobile SupplyRail announces live effective total supply when buying a Haber-Bosch Plant and reverts on cancel (#3347)', () => {
+  const ind = structuredClone(view);
+  ind.economy.gold = 5000;
+  ind.rule_experiments = { ...ind.rule_experiments, industry: true };
+  const ownCity = ind.cities.find((c) => c.owner === ind.me && c.detail)!;
+  ownCity.detail!.buildings = [...new Set([...ownCity.detail!.buildings, 'Workshop', 'Forge', 'Factory'] as const)];
+  ownCity.detail!.options = [
+    ...ownCity.detail!.options,
+    {
+      ...ownCity.detail!.options[0]!,
+      item: { kind: 'Building', building: 'HaberBoschPlant' },
+      buy_cost: 200,
+      buy_blocker: null,
+      supply_need: null,
+      no_room: false,
+      resource_blocker: null,
+    },
+  ];
+  ind.industry = { steel_supply: 1, steel_used: 0, machines_supply: 1, machines_used: 0, factory_cities: [ownCity.id], active_corridors: [] };
+  const niter = ind.supply!.find((s) => s.resource === 'Niter')!;
+  niter.revealed = true;
+  niter.supplied = { total: 0, parts: [] };
+  niter.used = { total: 0, parts: [] };
+  niter.held = [];
+  niter.spare = 0;
+
+  const buyPlant = [{ type: 'BuyItem' as const, city: ownCity.id, item: { kind: 'Building' as const, building: 'HaberBoschPlant' as const } }];
+  act(() => {
+    useGame.setState((s) => ({
+      seat: 0,
+      views: [ind],
+      orders: [buyPlant],
+      errors: [[]],
+      observer: { ...s.observer, active: false },
+      spectator: { ...s.spectator, unlocked: false, watching: false },
+    }));
+    root.render(<Hud menu={null} />);
+  });
+  const niterCoin = () => host.querySelector('[data-testid="supply-Niter"]')!;
+  expect(niterCoin().textContent).toBe('2');
+  expect(niterCoin().parentElement!.getAttribute('aria-label')).toBe('Niter: 2 spare of 2');
+
+  // Cancelling BuyItem(HaberBoschPlant) reverts both badge and aria-label to 0 of 0.
+  act(() => useGame.setState({ orders: [[]] }));
+  expect(niterCoin().textContent).toBe('0');
+  expect(niterCoin().parentElement!.getAttribute('aria-label')).toBe('Niter: 0 spare of 0');
+});

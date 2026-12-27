@@ -315,7 +315,8 @@ pub(crate) mod tests {
             | Order::SetProvinceSeat { .. }
             | Order::SetProvinceProgramme { .. }
             | Order::SetCityProvinceOverride { .. }
-            | Order::SetCityDisposition { .. } => false,
+            | Order::SetCityDisposition { .. }
+            | Order::PursueMission { .. } => false,
         }
     }
 

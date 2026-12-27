@@ -89,6 +89,7 @@ fn is_city_order(order: &Order) -> bool {
             | Order::SetResearchQueue { .. }
             | Order::SetResearchGoal { .. }
             | Order::SetScienceConversion { .. }
+            | Order::PursueMission { .. }
     ) || crate::provinces::is_province_order(order)
 }
 
@@ -163,6 +164,14 @@ fn check_order(
     }
     if crate::provinces::is_province_order(order) {
         return crate::provinces::check_order(state, player, order);
+    }
+    if let Order::PursueMission {
+        chapter,
+        route,
+        city,
+    } = *order
+    {
+        return crate::missions::check_order(state, player, chapter, route, city);
     }
     let supply = || {
         if let Some(vis) = planning_visible {
@@ -375,6 +384,15 @@ fn apply_order(
 ) {
     if crate::provinces::is_province_order(order) {
         crate::provinces::apply_order(state, player, order, events);
+        return;
+    }
+    if let Order::PursueMission {
+        chapter,
+        route,
+        city,
+    } = *order
+    {
+        crate::missions::apply_order(state, player, chapter, route, city, events);
         return;
     }
     match *order {

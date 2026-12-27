@@ -40,6 +40,7 @@ import { UNFURL_MS, newlyNamed, unfurlAt } from './ribbonUnfurl';
 import type { PingMark } from './pingDraw';
 import { arrowAt, battleCues, cuesAt, replayCues, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
 import { UNIT_ACTIONS, orderUnit } from '../orders';
+import { eligibleUpgradeTarget, pendingSpend } from '../ui/productionPurchases';
 import { occupationSelectionNotice } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
 import { mapPlayerColor } from './style';
@@ -628,10 +629,17 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const ids = new Set<number>();
     if (!view) return ids;
     const failed = new Set(orderErrors?.map((e) => e.index));
+    let spend: ReturnType<typeof pendingSpend> | null = null;
     for (const u of view.units) {
       if (u.owner !== view.me || !u.military) continue;
       if (!cityFireIsLethal(view, u)) continue;
-      if (upgradeSaves(view, u) && orders.some((o, i) => o.type === 'UpgradeUnit' && o.unit === u.id && !failed.has(i))) continue;
+      const upgradeIdx = orders.findIndex((o, i) => o.type === 'UpgradeUnit' && o.unit === u.id && !failed.has(i));
+      if (upgradeIdx >= 0) {
+        spend ??= pendingSpend(view, orders, orderErrors ?? []);
+        const bal = spend.available({ type: 'UpgradeUnit', unit: u.id }, upgradeIdx);
+        const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.supply, bal.machines);
+        if (upgradeSaves(view, u, liveTarget)) continue;
+      }
       ids.add(u.id);
     }
     return ids;
@@ -1479,7 +1487,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // Idle life (idleLife.ts) redraws the map a few times a second, never every frame, with map animations on.
       const idleLife = !still;
       const spriteIdleActive = idleLife && spriteEnabled && spriteCfg.idle && spriteIdleInView;
-      const idleTick = idleLife && (idleInView || spriteIdleActive) && t - lastIdle > 1000 / IDLE_FPS;
+      const modelRate = onTable ? cam.current.table!.board.ambient : 0;
+      const tableIdle = onTable && (idleInView || modelRate > 0);
+      const idleRate = idleInView || spriteIdleActive ? IDLE_FPS : Math.min(modelRate, IDLE_FPS);
+      const idleTick = idleLife && idleRate > 0 && t - lastIdle > 1000 / idleRate;
       if (idleTick) lastIdle = t;
       // Damaged cities smoulder while Map animations are on (about 20 frames a second is enough for smoke).
       let smoulderTick = false;
@@ -1508,9 +1519,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // WebGPU discards the presented texture. Only a fresh draw in this
       // same animation callback can be composited into an observer video.
       const recording3d = !!surface.current && canvas.hasAttribute('data-map-recording');
-      // The water shader uses the full frame clock. Let the existing idle
-      // cadence advance it only when water is visible in 3D.
-      const surfaceTick = idleTick && idleInView && onTable;
+      // Water and visible solid pieces share one slow tick. A clipped repaint leaves the GPU picture alone.
+      const surfaceTick = idleTick && tableIdle;
       const selectedAir = f.selection?.kind === 'air' ? f.selection.id : null;
       const pulseOnly = (!standing.current || standing.current.view === f.view) && !recording3d && !surfaceTick && !(spriteIdleActive && idleTick) && (pulse || siegePulse || smoulderTick || idleTick || hoverMoved || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean) && !dirty.current && !animating && !motionEnding && !cueLive && !arrowLive && !pingLive && !ribbonLive && !celebrating
         && (!pulse || !!lastRing) && (!(siegePulse || smoulderTick) || lastAmbient.length > 0);
@@ -1566,7 +1576,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           const a = hexToPixel(path[i], HEX_SIZE);
           const b = hexToPixel(path[i + 1], HEX_SIZE);
           unitPos.set(id, { x: a.x + (b.x - a.x) * fr, y: a.y + (b.y - a.y) * fr });
-          walks?.set(id, { path, share: e });
+          walks?.set(id, { path, share: e, elapsed: k });
           if (unitMotion && k > 0 && k < 1) {
             unitMotion.set(id, glideMoveMotion(a, b, animT));
           }
@@ -1594,7 +1604,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         const e = 1 - Math.pow(1 - k, 3);
         const a = hexToPixel(gift.at, HEX_SIZE), b = hexToPixel(gift.scout.to, HEX_SIZE);
         unitPos.set(gift.scout.unit, { x: a.x + (b.x - a.x) * e, y: a.y + (b.y - a.y) * e });
-        if (surface.current) (walks ??= new Map()).set(gift.scout.unit, { path: [gift.at, gift.scout.to], share: e });
+        if (surface.current) (walks ??= new Map()).set(gift.scout.unit, { path: [gift.at, gift.scout.to], share: e, elapsed: k });
       }
       if (pulseOnly) {
         perf.partialFrames++;

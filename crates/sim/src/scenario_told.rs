@@ -100,6 +100,42 @@ impl Told {
 /// One turn of the traced seat: its orders and the trace of how they were reached.
 pub type TraceSlot = Arc<Mutex<Vec<(u32, Vec<Order>, OrderTrace)>>>;
 
+/// Thin adapter routing `Brain::orders` through the default `Brain::orders` pipeline with the
+/// exact `goal_action_context` used by shipped `SearchBrain` (`crates/ai/src/search/mod.rs`), so
+/// `legatum-sim scenario --search <spec>` matches live `Session` `SearchBrain` bit-for-bit on
+/// every faction.
+struct SearchParityAdapter<'a>(&'a mut ScriptedBrain);
+
+impl Brain for SearchParityAdapter<'_> {
+    fn plan(&mut self, view: &PlayerView) -> Vec<Order> {
+        self.0.plan(view)
+    }
+
+    fn goal_action_context(&self) -> (legatum_ai::DecisionParams, bool) {
+        if self.0.difficulty == legatum_core::AiDifficulty::Hard
+            && matches!(
+                self.0.faction,
+                legatum_core::Faction::Aztecs | legatum_core::Faction::Celts
+            )
+        {
+            (self.0.decisions.for_faction(self.0.faction), true)
+        } else {
+            (legatum_ai::DecisionParams::default(), false)
+        }
+    }
+
+    fn protected_units(
+        &self,
+        view: &PlayerView,
+    ) -> std::collections::BTreeSet<legatum_core::UnitId> {
+        self.0.protected_units(view)
+    }
+
+    fn add_air_orders(&self, view: &PlayerView, orders: &mut Vec<Order>) {
+        self.0.add_air_orders(view, orders);
+    }
+}
+
 /// The scenario seat's brain with an optional told objective and an optional order trace.
 pub struct SeatBrain {
     pub inner: ScriptedBrain,
@@ -109,6 +145,13 @@ pub struct SeatBrain {
     /// Plan events already logged.
     pub seen: usize,
     pub trace: Option<TraceSlot>,
+    /// True when `--search` is active on the scenario seat: routes `orders()` through
+    /// `SearchParityAdapter` so execution matches shipped `SearchBrain` bit-for-bit.
+    pub search_parity: bool,
+    /// Optional shadow brain used only when both `search_parity` and `trace` are enabled, so
+    /// diagnostic `order_diagnosis` captures pass/plan traces without altering the live
+    /// `SearchParityAdapter` orders or state.
+    pub trace_shadow: Option<Box<ScriptedBrain>>,
 }
 
 impl SeatBrain {
@@ -136,6 +179,33 @@ impl SeatBrain {
 }
 
 impl Brain for SeatBrain {
+    fn plan_profile(&self) -> Option<legatum_ai::BrainProfile> {
+        self.inner.plan_profile()
+    }
+
+    fn opponent_memory(&self) -> Option<legatum_ai::OpponentMemory> {
+        self.inner.opponent_memory()
+    }
+
+    fn restore_opponent_memory(&mut self, memory: legatum_ai::OpponentMemory) {
+        self.inner.restore_opponent_memory(memory);
+    }
+
+    fn plan_events(&self) -> &[PlanEvent] {
+        self.inner.plan_events()
+    }
+
+    fn search_events(&self) -> &[legatum_ai::search::SearchEvent] {
+        self.inner.search_events()
+    }
+
+    fn protected_units(
+        &self,
+        view: &PlayerView,
+    ) -> std::collections::BTreeSet<legatum_core::UnitId> {
+        self.inner.protected_units(view)
+    }
+
     fn plan(&mut self, view: &PlayerView) -> Vec<Order> {
         self.inner.plan(view)
     }
@@ -161,6 +231,23 @@ impl Brain for SeatBrain {
 
 impl SeatBrain {
     fn decide(&mut self, view: &PlayerView) -> Vec<Order> {
+        if self.search_parity {
+            let trace = self.trace.as_ref().and_then(|_| {
+                let shadow = self.trace_shadow.as_mut()?;
+                if let Some(mem) = self.inner.opponent_memory() {
+                    shadow.restore_opponent_memory(mem);
+                }
+                shadow.decisions.operations = self.inner.decisions.operations;
+                Some(shadow.order_diagnosis(view).1)
+            });
+            let orders = SearchParityAdapter(&mut self.inner).orders(view);
+            if let (Some(slot), Some(trace)) = (&self.trace, trace) {
+                slot.lock()
+                    .expect("trace")
+                    .push((view.turn, orders.clone(), trace));
+            }
+            return orders;
+        }
         match &self.trace {
             Some(slot) => {
                 let (orders, trace) = self.inner.order_diagnosis(view);

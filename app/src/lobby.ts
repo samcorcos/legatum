@@ -53,6 +53,8 @@ export interface Lobby {
   provinces?: boolean;
   /** Campaign Mobilization (Beta) opt-in rule experiment (#3333). Standard games only. */
   mobilization?: boolean;
+  /** Mission trees (Beta) opt-in rule experiment (#3430). Standard games only. */
+  missions?: boolean;
 }
 
 export const MIN_SEATS = 2;
@@ -62,6 +64,7 @@ export const INDUSTRY_DESCRIPTION = 'Coal and Oil sit in contested fields. Facto
 export const PROVINCES_DESCRIPTION = 'Seats manage local builds via standing programmes; conquered cities choose Annex, Occupy, or Raze.';
 /** Plain-language summary of Campaign Mobilization (Beta), shared by desktop and phone lobbies. */
 export const MOBILIZATION_DESCRIPTION = 'After Mass Mobilisation, campaigns can auto-queue replacement units from chosen cities.';
+export const MISSIONS_DESCRIPTION = 'Score VP from each people’s missions instead of Age cards and goals. World wonders and rival capitals still score.';
 /**
  * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.
  */
@@ -259,7 +262,7 @@ export function setMapSize(l: Lobby, size: MapSizeId): Lobby {
 export function setBlitz(l: Lobby, on: boolean): Lobby {
   if (on === !!l.blitz) return l;
   const next = applyLobbyChange(l, { m: 'set_blitz', on });
-  return on ? { ...next, industry: false, provinces: false, mobilization: false } : { ...next, blitz: false };
+  return on ? { ...next, industry: false, provinces: false, mobilization: false, missions: false } : { ...next, blitz: false };
 }
 
 /**
@@ -290,6 +293,16 @@ export function setMobilization(l: Lobby, on: boolean): Lobby {
   if (want === !!l.mobilization) return l;
   const next = applyLobbyChange(l, { m: 'set_mobilization', on: want });
   return want ? next : { ...next, mobilization: false };
+}
+
+/**
+ * Toggle Mission trees (Beta) (`crates/client/src/lobby.rs::set_missions`). Standard games only.
+ */
+export function setMissions(l: Lobby, on: boolean): Lobby {
+  const want = on && !l.blitz;
+  if (want === !!l.missions) return l;
+  const next = applyLobbyChange(l, { m: 'set_missions', on: want });
+  return want ? next : { ...next, missions: false };
 }
 
 function sizeFits(size: MapSizeId, players: number): boolean {

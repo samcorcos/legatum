@@ -9,6 +9,7 @@ import { accountsEnabled } from '../platform/accounts';
 import type { State } from '../store';
 import { pendingDecisions } from '../turnFlow';
 import { GUIDE_SECTIONS, useGuide } from './guideState';
+import { missionsOn } from '../missions/model';
 
 export type MenuPage = 'menu' | 'settings' | 'account' | 'earlier';
 export interface Destination { label: string; detail: string; aliases: string; go(): void }
@@ -57,7 +58,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
     cities: Object.values(cityTabs),
     research: [row('Research', 'Technology tree', 'tech technologies science', () => s.set({ techOpen: true }))],
     diplomacy: Object.values(diplomacyTabs).flat(),
-    victory: [row('Victory race', 'Score ledger', 'vp points goals', () => s.set({ vpExpanded: true }))],
+    victory: [row('Victory race', missionsOn(view) ? 'Missions' : 'Score ledger', 'vp points goals', () => s.set({ vpExpanded: true }))],
     report: s.report ? [row('Turn report', 'Last turn', 'history events battles log', report(null))] : [],
     guide: [row('How to Play', 'Guide', 'help rules guide', () => useGuide.getState().show())],
   } satisfies Record<DismissibleOverlay, Destination[]>;
@@ -66,7 +67,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
     row('This Turn', 'Pending orders', 'decisions tasks', () => sidebar('turn')),
     row('Rivals', 'Victory race', 'standings leaderboard rankings', () => sidebar('race')),
     row('Settings', 'Menu', 'options audio music sound graphics preferences', () => menu('settings')),
-    row('Menu', 'Settings and files', 'game save file', () => menu('menu')),
+    row('Menu', 'Settings and files', 'game save file pause resume', () => menu('menu')),
     row('Map', 'Return to map', 'world', () => s.select(null)));
   if (accountsEnabled()) rows.push(row('Account', 'Menu', 'sign in', () => menu('account')));
   if (s.client?.kind === 'wasm' && view.turn > 1) rows.push(row('Earlier turns', 'Menu', 'autosaves', () => menu('earlier')));

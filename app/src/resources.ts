@@ -7,7 +7,7 @@ import { empireOfPlayer, PEOPLE_NAME } from './empires';
 import { possessiveName } from './plural';
 import { distance, hexAt } from './hex';
 import { terrainYields } from './settlement';
-import type { BuildingKind, Faction, Hex, ImprovementKind, PlayerView, Resource, ResourceClass, SupplyView, TechId, Terrain, TileView, UnitKind, Yields } from './types';
+import type { BuildingKind, Faction, Hex, ImprovementKind, PlayerView, ProductionItem, Resource, ResourceClass, SupplyView, TechId, Terrain, TileView, UnitKind, Yields } from './types';
 
 export interface ResourceInfo {
   name: string;
@@ -107,6 +107,52 @@ export const unitNeedIn = (u: UnitKind, industry = false): Resource | null =>
 /** Whether `u` consumes `resource` under the active rules (`core::resources::unit_uses_resource_in`). */
 export const unitUsesResourceIn = (u: UnitKind, resource: Resource, industry = false): boolean =>
   unitNeedIn(u, industry) === resource || (industry && resource === 'Oil' && unitMachinesNeed(u));
+
+/** The primary supply a unit uses under the active rules (`core::resources::unit_need_in`). */
+export const unitNeedFor = (view: Pick<PlayerView, 'industry' | 'rule_experiments'>, u: UnitKind): Resource | null =>
+  unitNeedIn(u, isIndustryMode(view));
+
+/** All strategic supplies a unit consumes under the active rules (`core::resources::unit_uses_resource_in`). */
+export function unitNeedsFor(view: Pick<PlayerView, 'industry' | 'rule_experiments'>, u: UnitKind): Resource[] {
+  const industry = isIndustryMode(view);
+  const primary = unitNeedIn(u, industry);
+  const out: Resource[] = primary ? [primary] : [];
+  if (industry && unitMachinesNeed(u) && primary !== 'Oil') out.push('Oil');
+  return out;
+}
+
+const FUSION_WAIVED = new Set<BuildingKind>(['Factory', 'StockExchange', 'ResearchLab']);
+
+/** The supply a building tier uses while it stands (core `resources::building_need_with_techs`: Industry limits building supply to Forge and Factory; Fusion Power waives Coal/Oil). */
+export function buildingNeedFor(view: Pick<PlayerView, 'research' | 'industry' | 'rule_experiments'>, building: BuildingKind): Resource | null {
+  const hasFusion = !!view.research?.known?.includes('FusionPower');
+  if (isIndustryMode(view)) {
+    if (building === 'Forge') return 'Iron';
+    if (building === 'FertilizerWorks') return 'Niter';
+    if (building === 'Factory') return hasFusion ? null : 'Coal';
+    return null;
+  }
+  return FUSION_WAIVED.has(building) && hasFusion ? null : BUILDING_NEEDS[building] ?? null;
+}
+
+/** The primary supply a production item adds when it exists (core `resources::item_need_in`). */
+export const itemNeedFor = (view: Pick<PlayerView, 'research' | 'industry' | 'rule_experiments'>, item: ProductionItem | null | undefined): Resource | null => {
+  if (!item) return null;
+  if (item.kind === 'Unit') return unitNeedFor(view, item.unit);
+  if (item.kind === 'Building') return buildingNeedFor(view, item.building);
+  return null;
+};
+
+/** All strategic supplies a production item consumes under the active rules (core `resources::item_uses_resource_in`). */
+export function itemNeedsFor(view: Pick<PlayerView, 'research' | 'industry' | 'rule_experiments'>, item: ProductionItem | null | undefined): Resource[] {
+  if (!item) return [];
+  if (item.kind === 'Unit') return unitNeedsFor(view, item.unit);
+  if (item.kind === 'Building') {
+    const need = buildingNeedFor(view, item.building);
+    return need ? [need] : [];
+  }
+  return [];
+}
 
 const YIELD_WORD: [keyof Yields, string][] = [
   ['food', 'Food'],

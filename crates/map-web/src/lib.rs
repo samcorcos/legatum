@@ -429,6 +429,11 @@ mod wasm {
             self.board.gliding()
         }
 
+        /// Frames per second requested by visible models on the page's idle tick.
+        pub fn ambient(&self) -> u8 {
+            self.board.ambient()
+        }
+
         /// A pending turn can use the second slot for the next seat-visible view.
         pub fn has_pending_frame(&self) -> bool {
             self.pending.has_pending()

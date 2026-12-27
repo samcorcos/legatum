@@ -3143,6 +3143,7 @@ pub trait ProductionCheckEnv {
     fn has_working_factory(&self) -> bool;
     fn has_working_farm(&self) -> bool;
     fn great_work_blocker<R: Reason>(&self, building: BuildingKind) -> Option<R>;
+    fn great_deed_blocker<R: Reason>(&self) -> Option<R>;
     fn yam_relay_blocker<R: Reason>(&self) -> Option<R>;
     fn imperial_diwan_blocker<R: Reason>(&self) -> Option<R>;
     fn landmark_tile_blocker<R: Reason>(&self, building: BuildingKind, tile: Hex) -> Option<R>;
@@ -3257,6 +3258,10 @@ impl ProductionCheckEnv for CoreProductionEnv<'_> {
         }
         None
     }
+    fn great_deed_blocker<R: Reason>(&self) -> Option<R> {
+        crate::missions::great_deed_blocker(self.state, self.city.owner)
+            .map(|reason| R::word(|| reason))
+    }
     fn yam_relay_blocker<R: Reason>(&self) -> Option<R> {
         yam_relay_station_blocker(self.state, self.city).map(|reason| R::word(|| reason))
     }
@@ -3337,6 +3342,15 @@ pub fn building_item_check<R: Reason>(
                 env.population()
             )
         }));
+    }
+    if matches!(
+        building,
+        BuildingKind::YamRelayStation
+            | BuildingKind::ImperialDiwan
+            | BuildingKind::WallsOfConstantinople
+    ) && let Some(reason) = env.great_deed_blocker()
+    {
+        return Some(reason);
     }
     if building == BuildingKind::YamRelayStation
         && let Some(reason) = env.yam_relay_blocker()

@@ -2,11 +2,12 @@
 // its name with Rename, and its rules text; its orders live on the tray. Only what did not fit the tray's five orbs
 // sits here, with Move (never a tray orb: there the tiles are the control), and Disband, armed by a second tap,
 // which is never an orb beside the others. A campaign member's page carries its campaign: army, city and Call off.
+import { goalVpIn } from '../../missions/model';
 import { useEffect, useRef, useState } from 'react';
 import { possessiveName } from '../../plural';
 import { ownerName } from '../../barbarians';
 import { cancelSelected, disbandSelected, renameUnit } from '../../commands';
-import { ARTILLERY_HEADLINE, builtInSiege, factionGoalVp, firesIndirect, ignoresWounds, itemName, SIEGE_USES_IRON } from '../../data';
+import { ARTILLERY_HEADLINE, builtInSiege, firesIndirect, ignoresWounds, itemName, SIEGE_USES_IRON } from '../../data';
 import { feel } from '../../feel';
 import { COLONIA_REACH, isColoniaFounder } from '../../goalCities';
 import { perkName, perkSummary } from '../../promotion';
@@ -75,7 +76,7 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
     else if (unit.unsupplied_steel) notes.push(`−${UNSUPPLIED_STRENGTH_PERCENT}%: no Steel supply — needs a working Factory.`);
     if (m.onRoad) notes.push(`The open road: ${possessiveName(ownerName(view, m.roadOwner!))} Yam Relay Station lets every empire cross their land at Peace.`);
     const colonia = isColoniaFounder(view, unit.id), wounded = unit.hp < 100;
-    if (colonia) notes.push(`Can found your Colonia Victrix (+${factionGoalVp('Rome')} VP)${wounded ? ' once at full health' : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land` : ': the Settle lens rings the sites'}.`);
+    if (colonia) notes.push(`Can found your Colonia Victrix${goalVpIn(view, 'Rome') ? ` (+${goalVpIn(view, 'Rome')} VP)` : ''}${wounded ? ' once at full health' : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land` : ': the Settle lens rings the sites'}.`);
     if (unit.military && unit.fortify > 0) notes.push(`Resting defence +${unit.fortify}.`);
     if (!m.exploring && !m.closed && !m.doomed && unit.resting_heal && unit.hp < 100) notes.push(`Resting here heals up to ${Math.min(unit.resting_heal.total, 100 - unit.hp)} health a turn.`);
     if (m.healOffered && m.healBlocked && m.standing !== 'Heal') notes.push(m.healBlocked);

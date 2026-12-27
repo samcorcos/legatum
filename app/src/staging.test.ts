@@ -12,6 +12,19 @@ function room(): StagingState {
 }
 
 describe('staging room model', () => {
+  it('requires the staging broadcast to confirm the Mission trees setting', () => {
+    const st = room();
+    const seat = st.config.seats[0];
+    st.occupants[0] = { name: seat.name, faction: seat.faction, connected: true, ready: true, is_host: true };
+    expect(st.config.missions).toBeUndefined();
+    const config = configFromLobby({ ...lobbyFromStaging(st), missions: true });
+    expect(config.missions).toBe(true);
+    expect(settingsAcknowledged(config, config, st)).toBe(false);
+    st.config.missions = true;
+    expect(settingsAcknowledged(config, config, st)).toBe(true);
+    expect(lobbyFromStaging(st).missions).toBe(true);
+  });
+
   it('loads an older mixed-level room using its hardest AI seat for every AI', () => {
     const st = room();
     st.config.seats = st.config.seats.map((seat, i) => seat.kind === 'ai'

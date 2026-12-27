@@ -4,11 +4,13 @@
 // A build row opens the build's detail in the tray (where a costly building is compared across your cities and an
 // upgrade queues after its building). A captured city ends with Raze, which lists what it destroys before it is ordered.
 // The desktop's full city panel is not opened from here: everything it lets you do is on this page or the tray.
+import { cityMissionLines, MISSION_ICON } from '../../missions/model';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { cityAutomationFocus, setCityAutomation, storedCityAutomationFocus } from '../../automation';
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
 import { capitalFallLine, publicCityBuy } from '../../buyCity';
 import { capitalLine, capitalMark } from '../../capitalMark';
+import { ProductionAdvice } from '../shared';
 import { plannedGrowth } from '../../citiesOverview';
 import { claimSummary, territoryCounts } from '../../cityProgress';
 import { tileBuyState } from '../../cityTileBuy';
@@ -45,7 +47,7 @@ import { useGame } from '../../store';
 import type { CityView, Order, PlayerView } from '../../types';
 import { Icon, Tip, YieldIcon } from '../../ui/index';
 import { purchasePreviews } from '../../ui/productionPurchases';
-import { cityOccupiedLine } from '../../ui/forecastWarnings';
+import { cityOccupiedLine, cityProductionWarning } from '../../ui/forecastWarnings';
 import { lockedWonders, otherWonderSite, ownWonder, yamRelayHint } from '../../wonderLocks';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderYieldWord } from '../../wonders';
 import { LineIcon } from '../kit/lineIcons';
@@ -93,7 +95,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const done = view.finished;
   const noGold = isNoGoldPlayer(view);
   const automated = !!cityAutomationFocus(city.id, view, orders);
-  const now = cityNow({ view, city, orders }, automated);
+  const now = cityNow({ view, city, orders, errors }, automated);
   const occupied = cityOccupiedLine(view, city);
   const unannexed = Boolean(view.rule_experiments?.provinces) && isUnannexedOutpost(city);
   const provinceMember = !unannexed && isProvinceManagedMember(view, city, orders);
@@ -107,12 +109,12 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const garrisoned = unannexed && disp === 'Occupied' ? outpostGarrisoned(view, city) : false;
   const canOccupy = !city.original_capital && !city.is_capital && city.founder !== view.me;
   const dispRazeBlocked = Boolean(d.raze_blocker || city.original_capital);
-  const cards = occupied || unannexed ? [] : buildCards({ view, city, orders }, null);
+  const cards = occupied || unannexed ? [] : buildCards({ view, city, orders, errors }, null);
   const refused = errorsWhere(orders, errors, (o) => isProductionOrder(o, city.id))[0];
   const buying = orders.find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const buyingPrice = buying ? [...purchases.options.values()].find((p) => p.selected)?.cost ?? null : null;
   const tile = tileBuyState(city, view, orders, errors);
-  const { growth, taken: foodTaken, razing, turns: buildTurns } = plannedGrowth(view, city, orders);
+  const { planned, surplus, growth, taken: foodTaken, razing, turns: buildTurns } = plannedGrowth(view, city, orders);
   const claim = claimSummary(city, view);
   const counts = territoryCounts(d);
   const mark = capitalMark(view, city);
@@ -233,6 +235,10 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
       </header>
       <div className="m-sheet-body">
         <div className="m-cstats big" data-testid="city-page-yields"><CityStats city={city} view={view} big /></div>
+        {!done && !occupied && !unannexed && !provinceMember && !razing && city.owner === view.me && <ProductionAdvice key={city.id}
+          view={view} cityId={city.id} orders={orders} surplus={surplus} faction={faction} yields={planned} idle={d.idle_yields ?? d.yields} queue={act.queue}
+          producing={act.producing} turns={buildTurns} warning={cityProductionWarning(city, orders, faction, view)}
+          options={d.resistance > 0 ? [] : cards.flatMap(c => c.state === 'ready' && c.option ? [c.option] : [])} />}
 
         {unannexed && <>
           <h3 className="m-sec">{disp === 'Pending' ? 'Conquest disposition' : 'Occupied outpost'}</h3>
@@ -522,6 +528,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           {fire && <Row art={<Emblem><Icon name="mark-autofire" size={18} /></Emblem>} line={fire.text} />}
           {exposed && <li><Tip as="div" className="m-row alarm" content={BOMBARD_RULE}><span className="m-row-art m-emblem alarm"><Icon name="ui-alert" size={18} /></span><span className="m-row-text"><span className="m-row-line">{exposed}</span></span></Tip></li>}
           {mark && <Row art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={<b>Original capital</b>} sub={capitalLine(view, mark)} />}
+          {cityMissionLines(view, city.id, orders).map((l) => <Row key={l} testId="city-mission" art={<Emblem><Icon name={MISSION_ICON} size={18} /></Emblem>} line={l} />)}
           {goalCitiesAt(view, city.id).map((g) => <Row key={g.kind} testId={`city-goal-${g.kind}`} art={<Emblem><Icon name={GOAL_CITY_ICON[g.kind]} size={18} /></Emblem>} line={goalCityLine(view, g)} />)}
           {now.tomb && <Row testId="city-tomb-work" art={<Emblem><Icon name="goal-royal-tomb" size={18} /></Emblem>} line={<b>Royal Tomb</b>} sub={tombCityNote(growth?.state === 'growing', buildTurns === 1)} />}
           {fall && <Row art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={fall} />}

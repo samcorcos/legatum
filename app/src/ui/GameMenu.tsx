@@ -22,6 +22,7 @@ import { exportRetainedHistories } from '../platform/archive';
 import { onlinePlayTimeKey, startActivePlayClock } from '../activePlayTime';
 import { RemoteClient } from '../remote';
 import { speechRecognitionSupported } from '../liveFeedback';
+import { canPause, isPaused, setPaused } from '../pause';
 
 export function saveGameToFile() {
   const { client, views } = useGame.getState();
@@ -156,6 +157,8 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
   const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);
   const setLiveFeedbackEnabled = useGame((s) => s.setLiveFeedbackEnabled);
   const inOnlineGame = useGame((s) => s.client?.kind === 'remote' || s.net !== null);
+  const pausable = useGame(canPause);
+  const paused = useGame((s) => isPaused(s.net));
   useActivePlayClock();
   useEffect(() => {
     if (!open) return;
@@ -224,6 +227,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
               <hr />
             </>
           )}
+          {pausable && <button onClick={openWindow(() => setPaused(!paused))}>{paused ? 'Resume the game' : 'Pause the game'}</button>}
           {kind === 'remote' && hostHere && (
             <>
               <button onClick={() => (saveHostedGameToFile(), setOpenDialog('none'))}>Save to file…</button>

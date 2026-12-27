@@ -417,6 +417,21 @@ fn find_theaters(
     theaters
 }
 
+/// Whether `owner` can enter land tile `pos` inside the tactical arena.
+///
+/// Delegates passability to `GameState::tile_move_cost_for` so Switzerland's Alpine Passes
+/// (`can_cross_mountains`, respecting `FactionRule::SwissAlpinePasses`) match `crates/core`,
+/// while keeping `Terrain::Coast` excluded so arena movement and fog memory remain land-only
+/// (zero non-Swiss drift pre- or post-`Currency`).
+#[inline]
+fn arena_land_passable(state: &GameState, owner: PlayerId, pos: Hex) -> bool {
+    state
+        .map
+        .get(pos)
+        .is_some_and(|t| t.terrain != Terrain::Coast)
+        && state.tile_move_cost_for(owner, pos).is_some()
+}
+
 impl Arena {
     /// Local tactical arena built strictly from `PlayerView`.
     fn from_view(view: &PlayerView, theater: &Theater, seed: u64, arena_window: i32) -> Self {
@@ -545,7 +560,7 @@ impl Arena {
                 continue;
             }
             let pos = window.shift(o.pos);
-            if occupied.contains(&pos) || s.map.move_cost(pos).is_none() {
+            if occupied.contains(&pos) || !arena_land_passable(&s, o.owner, pos) {
                 continue;
             }
             let unit = determinize::fresh_unit(&s, o.unit, o.owner, o.kind, pos);
@@ -1116,7 +1131,7 @@ fn fast_tactical_orders_inner(
                 .neighbors()
                 .into_iter()
                 .filter(|n| {
-                    state.map.move_cost(*n).is_some()
+                    arena_land_passable(state, me, *n)
                         && !occupied.contains(n)
                         && !claimed.contains(n)
                         && n.distance(cpos) < cur_d
@@ -1306,7 +1321,7 @@ fn fast_tactical_orders_inner(
                 .neighbors()
                 .into_iter()
                 .filter(|n| {
-                    state.map.move_cost(*n).is_some()
+                    arena_land_passable(state, me, *n)
                         && !occupied.contains(n)
                         && !claimed.contains(n)
                         && !is_enemy_city_tile(*n)
@@ -1636,7 +1651,7 @@ fn fast_tactical_orders_state_v2(
                 .neighbors()
                 .into_iter()
                 .filter(|n| {
-                    state.map.move_cost(*n).is_some()
+                    arena_land_passable(state, me, *n)
                         && !occupied.contains(n)
                         && !claimed.contains(n)
                         && n.distance(cpos) < cur_d
@@ -1878,7 +1893,7 @@ fn fast_tactical_orders_state_v2(
                 .neighbors()
                 .into_iter()
                 .filter(|n| {
-                    state.map.move_cost(*n).is_some()
+                    arena_land_passable(state, me, *n)
                         && !occupied.contains(n)
                         && !claimed.contains(n)
                         && !is_enemy_city_tile(*n)
@@ -1924,7 +1939,7 @@ fn fast_tactical_orders_state_v2(
                 .neighbors()
                 .into_iter()
                 .filter(|n| {
-                    state.map.move_cost(*n).is_some()
+                    arena_land_passable(state, me, *n)
                         && !occupied.contains(n)
                         && !claimed.contains(n)
                         && !is_enemy_city_tile(*n)
@@ -2610,6 +2625,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             decadence_percent,
             fight,
             eras,
+            missions,
             great_work_completed,
             great_work_holder,
             faction_goal_done,
@@ -2694,6 +2710,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         if !dp.power_history.is_empty() || !power_history.is_empty() {
             dp.power_history.clone_from(power_history);
         }
+        dp.missions.clone_from(missions);
         if !dp.eras.is_empty() || !eras.is_empty() {
             dp.eras.clone_from(eras);
         }
@@ -2988,7 +3005,7 @@ fn reachable_empty_hexes(
             continue;
         }
         for n in at.neighbors() {
-            if arena.state.map.move_cost(n).is_none()
+            if !arena_land_passable(&arena.state, u.owner, n)
                 || occupied.contains(&n)
                 || enemy_cities.contains(&n)
                 || real_view.cities.iter().any(|c| {
@@ -9749,5 +9766,824 @@ mod tests {
             live_orders, reloaded_orders,
             "jta orders must be bit-identical across save/reload opponent_memory restore"
         );
+    }
+
+    fn place_test_city(state: &mut GameState, owner: PlayerId, pos: Hex) -> CityId {
+        let s = legatum_core::game::spawn_unit(state, owner, UnitKind::Settler, pos);
+        legatum_core::rules::cities::found_city(state, s, &mut Vec::new()).expect("found city");
+        state
+            .cities
+            .values()
+            .find(|c| c.owner == owner && c.pos == pos)
+            .expect("founded city")
+            .id
+    }
+
+    fn set_test_war(state: &mut GameState, a: legatum_core::TeamId, b: legatum_core::TeamId) {
+        let dip = state.diplomacy.as_mut().expect("diplomacy enabled");
+        dip.meet(a, b);
+        if let Some(rel) = dip.relations.iter_mut().find(|r| r.between(a, b)) {
+            rel.state = legatum_core::diplomacy::RelationState::War;
+        } else {
+            dip.relations.push(legatum_core::diplomacy::Relation {
+                a,
+                b,
+                state: legatum_core::diplomacy::RelationState::War,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 0,
+                security: None,
+                war_id: None,
+                declarers: vec![],
+            });
+        }
+    }
+
+    #[test]
+    fn swiss_alpine_passes_reachable_empty_hexes_roads_and_core_step_cost_parity() {
+        use legatum_core::experiments::FactionRule;
+        use legatum_core::game::spawn_unit;
+        use legatum_core::{GameSetup, rules::validate_orders, view::player_view};
+
+        let (start, peak, beyond, city) = (off(5, 6), off(6, 6), off(7, 6), off(8, 6));
+        let make_state = |faction: Faction, alpine_off: bool, roaded: bool, kind: UnitKind| {
+            let mut setup = GameSetup::all_ai(43);
+            (
+                setup.width,
+                setup.height,
+                setup.legacy_all_war,
+                setup.barbarians,
+            ) = (20, 14, true, false);
+            setup.players.truncate(2);
+            setup.players[0].faction = faction;
+            setup.players[1].faction = Faction::Germany;
+            if alpine_off {
+                setup
+                    .rule_experiments
+                    .faction_rules_off
+                    .insert(FactionRule::SwissAlpinePasses);
+            }
+            let mut map = Map::new(20, 14, Terrain::Ocean);
+            for (h, terrain) in [
+                (start, Terrain::Plains),
+                (peak, Terrain::Mountains),
+                (beyond, Terrain::Plains),
+                (city, Terrain::Plains),
+            ] {
+                map.get_mut(h).unwrap().terrain = terrain;
+            }
+            if roaded {
+                map.get_mut(peak).unwrap().road = legatum_core::roads::NODE;
+                map.roaded = true;
+            }
+            let mut state = blank_game(&setup, map);
+            state.turn = 20;
+            let cid = place_test_city(&mut state, PlayerId(1), city);
+            let uid = spawn_unit(&mut state, PlayerId(0), kind, start);
+            for i in 0..state.map.len() {
+                state.player_mut(PlayerId(0)).explored.set(i);
+            }
+            legatum_core::visibility::update_explored(&mut state);
+            (state, cid, uid)
+        };
+
+        let eval_reach = |state: &GameState, cid: CityId, uid: UnitId| {
+            let view = player_view(state, PlayerId(0));
+            let theater = Theater {
+                kind: TheaterKind::Attack,
+                center: city,
+                city: Some(cid),
+                enemy: PlayerId(1),
+                units: vec![uid],
+            };
+            let arena = Arena::from_view(&view, &theater, 7, ARENA_WINDOW);
+            let av = player_view(&arena.state, PlayerId(0));
+            let u = av.units.iter().find(|u| u.id == uid).unwrap();
+            let moves = data::unit_moves_for(state.player(PlayerId(0)).faction, u.kind).max(1);
+            let dist_real: BTreeMap<Hex, i32> = reachable_empty_hexes(&arena, &av, &view, u, moves)
+                .into_iter()
+                .map(|(h, c)| (arena.to_real(h), c))
+                .collect();
+            let pres = PreservationWeights::from_decisions(&crate::DecisionParams::default());
+            let skip = Order::SkipUnit { unit: uid };
+            let portfolio: Vec<Order> = unit_portfolio(
+                &arena,
+                &av,
+                &view,
+                uid,
+                &theater,
+                &skip,
+                false,
+                pres,
+                TacticsProfile::from_depth(3),
+                &BTreeSet::new(),
+            )
+            .into_iter()
+            .map(|o| arena.order_out(&o))
+            .collect();
+            (dist_real, portfolio)
+        };
+
+        // 1. Enabled Alpine Passes, unroaded Mountain: Spearman pays Hills cost (2), Horseman crosses.
+        let (state_sw, cid, uid) =
+            make_state(Faction::Switzerland, false, false, UnitKind::Spearman);
+        let (dist_sw, port_sw) = eval_reach(&state_sw, cid, uid);
+        let core_step = state_sw
+            .unit_step_cost_from(&state_sw.units[&uid], start, peak)
+            .expect("Swiss enters unroaded Mountains");
+        assert_eq!(core_step, 2);
+        assert_eq!(dist_sw.get(&peak), Some(&core_step));
+        assert!(!dist_sw.contains_key(&beyond));
+        assert!(
+            port_sw.contains(&Order::MoveUnit {
+                unit: uid,
+                to: peak
+            }),
+            "Swiss Spearman portfolio must include unroaded Mountain advance: {port_sw:?}"
+        );
+        for o in &port_sw {
+            assert!(
+                validate_orders(&state_sw, PlayerId(0), std::slice::from_ref(o)).is_empty(),
+                "invalid portfolio order {o:?}"
+            );
+        }
+        let mut sim = state_sw.clone();
+        play_tactical_turn(
+            &mut sim,
+            &BTreeMap::from([(
+                PlayerId(0),
+                vec![Order::MoveUnit {
+                    unit: uid,
+                    to: peak,
+                }],
+            )]),
+        );
+        assert_eq!(sim.units[&uid].pos, peak);
+
+        let (state_horse, cid_h, uid_h) =
+            make_state(Faction::Switzerland, false, false, UnitKind::Horseman);
+        let (dist_h, port_h) = eval_reach(&state_horse, cid_h, uid_h);
+        assert_eq!(dist_h.get(&peak), Some(&2));
+        assert_eq!(dist_h.get(&beyond), Some(&3));
+        assert!(
+            validate_orders(
+                &state_horse,
+                PlayerId(0),
+                &[Order::MoveUnit {
+                    unit: uid_h,
+                    to: beyond
+                }]
+            )
+            .is_empty()
+        );
+        assert!(
+            port_h.contains(&Order::MoveUnit {
+                unit: uid_h,
+                to: beyond
+            }),
+            "Swiss Horseman should cross unroaded Mountain in one turn: {port_h:?}"
+        );
+
+        // 2. Enabled Alpine Passes, roaded Mountain: Spearman pays cost 1 and reaches `beyond` (cost 2).
+        let (state_rd, cid_r, uid_r) =
+            make_state(Faction::Switzerland, false, true, UnitKind::Spearman);
+        let (dist_rd, port_rd) = eval_reach(&state_rd, cid_r, uid_r);
+        let core_rd_step = state_rd
+            .unit_step_cost_from(&state_rd.units[&uid_r], start, peak)
+            .expect("Swiss enters roaded Mountains");
+        assert_eq!(core_rd_step, 1);
+        assert_eq!(dist_rd.get(&peak), Some(&1));
+        assert_eq!(dist_rd.get(&beyond), Some(&2));
+        assert!(
+            port_rd.contains(&Order::MoveUnit {
+                unit: uid_r,
+                to: beyond
+            }),
+            "Swiss Spearman must cross roaded Mountain to `beyond`: {port_rd:?}"
+        );
+        for o in &port_rd {
+            assert!(
+                validate_orders(&state_rd, PlayerId(0), std::slice::from_ref(o)).is_empty(),
+                "invalid roaded portfolio order {o:?}"
+            );
+        }
+        let mut sim_rd = state_rd.clone();
+        play_tactical_turn(
+            &mut sim_rd,
+            &BTreeMap::from([(
+                PlayerId(0),
+                vec![Order::MoveUnit {
+                    unit: uid_r,
+                    to: beyond,
+                }],
+            )]),
+        );
+        assert_eq!(sim_rd.units[&uid_r].pos, beyond);
+
+        // 3. Disabled Alpine Passes (unroaded & roaded): neither peak nor beyond is reachable.
+        for roaded in [false, true] {
+            let (st, c, u) = make_state(Faction::Switzerland, true, roaded, UnitKind::Spearman);
+            let (dist, port) = eval_reach(&st, c, u);
+            assert!(!dist.contains_key(&peak), "roaded={roaded}: {dist:?}");
+            assert!(!dist.contains_key(&beyond), "roaded={roaded}: {dist:?}");
+            assert!(
+                !port.iter().any(
+                    |o| matches!(o, Order::MoveUnit { to, .. } if *to == peak || *to == beyond)
+                ),
+                "disabled Alpine Passes must never propose mountain move: {port:?}"
+            );
+        }
+
+        // 4. Non-Swiss exclusion (Germany, unroaded & roaded): neither peak nor beyond is reachable.
+        for roaded in [false, true] {
+            let (st, c, u) = make_state(Faction::Germany, false, roaded, UnitKind::Spearman);
+            let (dist, port) = eval_reach(&st, c, u);
+            assert!(!dist.contains_key(&peak), "roaded={roaded}: {dist:?}");
+            assert!(!dist.contains_key(&beyond), "roaded={roaded}: {dist:?}");
+            assert!(
+                !port.iter().any(
+                    |o| matches!(o, Order::MoveUnit { to, .. } if *to == peak || *to == beyond)
+                ),
+                "non-Swiss must never propose mountain move: {port:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn arena_from_view_preserves_remembered_swiss_mountain_threat_and_drops_illegal() {
+        use legatum_core::experiments::FactionRule;
+        use legatum_core::game::spawn_unit;
+        use legatum_core::{GameSetup, TeamId, view::player_view};
+
+        let (own_pos, enemy_city_pos, threat_pos) = (off(5, 6), off(9, 6), off(7, 6));
+        let has_remembered = |enemy_faction: Faction,
+                              alpine_off: bool,
+                              threat_terrain: Terrain,
+                              neutral_owner: bool,
+                              knows_currency: bool|
+         -> bool {
+            let mut setup = GameSetup::all_ai(44);
+            (
+                setup.width,
+                setup.height,
+                setup.legacy_all_war,
+                setup.barbarians,
+            ) = (20, 14, false, false);
+            setup.players.truncate(3);
+            setup.players[0].faction = Faction::Germany;
+            setup.players[1].faction = enemy_faction;
+            setup.players[2].faction = Faction::India;
+            if alpine_off {
+                setup
+                    .rule_experiments
+                    .faction_rules_off
+                    .insert(FactionRule::SwissAlpinePasses);
+            }
+            let mut map = Map::new(20, 14, Terrain::Plains);
+            map.get_mut(threat_pos).unwrap().terrain = threat_terrain;
+            if neutral_owner {
+                map.get_mut(threat_pos).unwrap().owner = Some(PlayerId(2));
+            }
+            let mut state = blank_game(&setup, map);
+            state.turn = 25;
+            set_test_war(&mut state, TeamId(0), TeamId(1));
+            if knows_currency {
+                state
+                    .player_mut(PlayerId(0))
+                    .techs
+                    .insert(legatum_core::data::EMBARK_TECH);
+                state
+                    .player_mut(PlayerId(1))
+                    .techs
+                    .insert(legatum_core::data::EMBARK_TECH);
+            }
+            let ecid = place_test_city(&mut state, PlayerId(1), enemy_city_pos);
+            let uid = spawn_unit(&mut state, PlayerId(0), UnitKind::Spearman, own_pos);
+            legatum_core::visibility::update_explored(&mut state);
+
+            let mut view = player_view(&state, PlayerId(0));
+            let (tc, tr) = threat_pos.to_offset();
+            let idx = (tr * view.width + tc) as usize;
+            view.tiles[idx].explored = true;
+            view.tiles[idx].terrain = Some(threat_terrain);
+            view.tiles[idx].visible = false;
+            view.observed_threats
+                .push(legatum_core::state::ThreatObservation {
+                    unit: UnitId(77),
+                    owner: PlayerId(1),
+                    kind: UnitKind::Spearman,
+                    pos: threat_pos,
+                    seen_turn: view.turn,
+                });
+
+            let theater = Theater {
+                kind: TheaterKind::Attack,
+                center: enemy_city_pos,
+                city: Some(ecid),
+                enemy: PlayerId(1),
+                units: vec![uid],
+            };
+            let arena = Arena::from_view(&view, &theater, 9, ARENA_WINDOW);
+            arena.state.units.contains_key(&UnitId(77))
+        };
+
+        assert!(
+            has_remembered(
+                Faction::Switzerland,
+                false,
+                Terrain::Mountains,
+                false,
+                false
+            ),
+            "remembered enemy Swiss unit on open Mountains must survive Arena::from_view"
+        );
+        assert!(
+            !has_remembered(Faction::Switzerland, true, Terrain::Mountains, false, false),
+            "disabled SwissAlpinePasses must drop remembered mountain threat"
+        );
+        assert!(
+            !has_remembered(Faction::Germany, false, Terrain::Mountains, false, false),
+            "non-Swiss enemy remembered on Mountains must be dropped"
+        );
+        assert!(
+            !has_remembered(Faction::Switzerland, false, Terrain::Mountains, true, false),
+            "closed neutral Mountains must remain Ocean and drop remembered Swiss threat"
+        );
+        assert!(
+            !has_remembered(Faction::Germany, false, Terrain::Coast, false, false),
+            "pre-Currency Coast remembered threat must stay dropped"
+        );
+        assert!(
+            !has_remembered(Faction::Germany, false, Terrain::Coast, false, true),
+            "post-Currency Coast remembered threat must stay dropped (zero non-Swiss drift)"
+        );
+        assert!(
+            !has_remembered(Faction::Switzerland, false, Terrain::Coast, false, true),
+            "post-Currency Swiss Coast remembered threat must stay dropped"
+        );
+    }
+
+    #[test]
+    fn swiss_alpine_passes_continuations_cover_ranged_melee_retreat_and_enemy_precompute_foes() {
+        use legatum_core::experiments::FactionRule;
+        use legatum_core::game::spawn_unit;
+        use legatum_core::{GameSetup, rules::validate_orders};
+
+        // Advance layout: mover at (5,6) -> peak Mountains (6,6) -> (7,6) -> enemy city (9,6).
+        // All other tiles are Ocean so the Mountain pass is the ONLY step closer to the city.
+        let (start, peak, mid, city_pos) = (off(5, 6), off(6, 6), off(7, 6), off(9, 6));
+        let build_advance_state = |mover_faction: Faction, alpine_off: bool, kind: UnitKind| {
+            let mut setup = GameSetup::all_ai(45);
+            (
+                setup.width,
+                setup.height,
+                setup.legacy_all_war,
+                setup.barbarians,
+            ) = (20, 14, true, false);
+            setup.players.truncate(2);
+            setup.players[0].faction = mover_faction;
+            setup.players[1].faction = Faction::Germany;
+            if alpine_off {
+                setup
+                    .rule_experiments
+                    .faction_rules_off
+                    .insert(FactionRule::SwissAlpinePasses);
+            }
+            let mut map = Map::new(20, 14, Terrain::Ocean);
+            for (h, t) in [
+                (start, Terrain::Plains),
+                (peak, Terrain::Mountains),
+                (mid, Terrain::Plains),
+                (city_pos, Terrain::Plains),
+            ] {
+                map.get_mut(h).unwrap().terrain = t;
+            }
+            let mut state = blank_game(&setup, map);
+            state.turn = 25;
+            let cid = place_test_city(&mut state, PlayerId(1), city_pos);
+            let uid = spawn_unit(&mut state, PlayerId(0), kind, start);
+            (state, cid, uid)
+        };
+
+        // Sites 2 & 4: out-of-range healthy Archer stepping onto Mountain pass (deep & v2).
+        for (faction, alpine_off, expect_step) in [
+            (Faction::Switzerland, false, true),
+            (Faction::Switzerland, true, false),
+            (Faction::Germany, false, false),
+        ] {
+            let (st, cid, uid) = build_advance_state(faction, alpine_off, UnitKind::Archer);
+            let deep_orders = fast_tactical_orders_state_deep(&st, PlayerId(0), Some(cid), false);
+            let v2_orders = fast_tactical_orders_state_v2(
+                &st,
+                PlayerId(0),
+                Some(cid),
+                ContinuationMode::Standard,
+            );
+            let expected = Order::MoveUnit {
+                unit: uid,
+                to: peak,
+            };
+            assert_eq!(
+                deep_orders.contains(&expected),
+                expect_step,
+                "site2 deep ranged ({faction:?}, off={alpine_off}): {deep_orders:?}"
+            );
+            assert_eq!(
+                v2_orders.contains(&expected),
+                expect_step,
+                "site4 v2 ranged ({faction:?}, off={alpine_off}): {v2_orders:?}"
+            );
+            assert!(validate_orders(&st, PlayerId(0), &deep_orders).is_empty());
+            assert!(validate_orders(&st, PlayerId(0), &v2_orders).is_empty());
+        }
+
+        // Sites 3 & 6: healthy Spearman stepping onto Mountain pass (base, deep, & v2).
+        for (faction, alpine_off, expect_step) in [
+            (Faction::Switzerland, false, true),
+            (Faction::Switzerland, true, false),
+            (Faction::Germany, false, false),
+        ] {
+            let (st, cid, uid) = build_advance_state(faction, alpine_off, UnitKind::Spearman);
+            let base_orders = fast_tactical_orders_state(&st, PlayerId(0), Some(cid));
+            let deep_orders = fast_tactical_orders_state_deep(&st, PlayerId(0), Some(cid), false);
+            let v2_orders = fast_tactical_orders_state_v2(
+                &st,
+                PlayerId(0),
+                Some(cid),
+                ContinuationMode::Standard,
+            );
+            let expected = Order::MoveUnit {
+                unit: uid,
+                to: peak,
+            };
+            assert_eq!(
+                base_orders.contains(&expected),
+                expect_step,
+                "site3 base melee ({faction:?}, off={alpine_off}): {base_orders:?}"
+            );
+            assert_eq!(
+                deep_orders.contains(&expected),
+                expect_step,
+                "site3 deep melee ({faction:?}, off={alpine_off}): {deep_orders:?}"
+            );
+            assert_eq!(
+                v2_orders.contains(&expected),
+                expect_step,
+                "site6 v2 melee ({faction:?}, off={alpine_off}): {v2_orders:?}"
+            );
+            assert!(validate_orders(&st, PlayerId(0), &base_orders).is_empty());
+            assert!(validate_orders(&st, PlayerId(0), &deep_orders).is_empty());
+            assert!(validate_orders(&st, PlayerId(0), &v2_orders).is_empty());
+        }
+
+        // Site 5: wounded melee unit retreating onto Mountain pass in v2 (`Standard` & `DefensiveHold`).
+        let (ret_peak, wounded_pos, adj_foe_pos) = (off(4, 6), off(5, 6), off(6, 6));
+        for (faction, alpine_off, expect_retreat) in [
+            (Faction::Switzerland, false, true),
+            (Faction::Switzerland, true, false),
+            (Faction::Germany, false, false),
+        ] {
+            let mut setup = GameSetup::all_ai(46);
+            (
+                setup.width,
+                setup.height,
+                setup.legacy_all_war,
+                setup.barbarians,
+            ) = (20, 14, true, false);
+            setup.players.truncate(2);
+            setup.players[0].faction = faction;
+            setup.players[1].faction = Faction::Germany;
+            if alpine_off {
+                setup
+                    .rule_experiments
+                    .faction_rules_off
+                    .insert(FactionRule::SwissAlpinePasses);
+            }
+            let mut map = Map::new(20, 14, Terrain::Ocean);
+            map.get_mut(ret_peak).unwrap().terrain = Terrain::Mountains;
+            map.get_mut(wounded_pos).unwrap().terrain = Terrain::Plains;
+            map.get_mut(adj_foe_pos).unwrap().terrain = Terrain::Plains;
+            let mut st = blank_game(&setup, map);
+            st.turn = 25;
+            let uid = spawn_unit(&mut st, PlayerId(0), UnitKind::Spearman, wounded_pos);
+            st.units.get_mut(&uid).unwrap().hp = 25;
+            spawn_unit(&mut st, PlayerId(1), UnitKind::Knight, adj_foe_pos);
+            let expected = Order::MoveUnit {
+                unit: uid,
+                to: ret_peak,
+            };
+            for mode in [ContinuationMode::Standard, ContinuationMode::DefensiveHold] {
+                let orders = fast_tactical_orders_state_v2(&st, PlayerId(0), None, mode);
+                assert_eq!(
+                    orders.contains(&expected),
+                    expect_retreat,
+                    "site5 retreat ({faction:?}, off={alpine_off}, {mode:?}): {orders:?}"
+                );
+                assert!(validate_orders(&st, PlayerId(0), &orders).is_empty());
+            }
+        }
+
+        // Enemy Swiss movement in `precompute_foes` (me = Germany, enemy = Switzerland).
+        for (enemy_faction, alpine_off, expect_enemy_step) in [
+            (Faction::Switzerland, false, true),
+            (Faction::Switzerland, true, false),
+            (Faction::Germany, false, false),
+        ] {
+            let mut setup = GameSetup::all_ai(47);
+            (
+                setup.width,
+                setup.height,
+                setup.legacy_all_war,
+                setup.barbarians,
+            ) = (20, 14, true, false);
+            setup.players.truncate(2);
+            setup.players[0].faction = Faction::Germany;
+            setup.players[1].faction = enemy_faction;
+            if alpine_off {
+                setup
+                    .rule_experiments
+                    .faction_rules_off
+                    .insert(FactionRule::SwissAlpinePasses);
+            }
+            let mut map = Map::new(20, 14, Terrain::Ocean);
+            for (h, t) in [
+                (off(5, 6), Terrain::Plains),
+                (off(6, 6), Terrain::Plains),
+                (off(7, 6), Terrain::Mountains),
+                (off(8, 6), Terrain::Plains),
+            ] {
+                map.get_mut(h).unwrap().terrain = t;
+            }
+            let mut st = blank_game(&setup, map);
+            st.turn = 25;
+            let my_cid = place_test_city(&mut st, PlayerId(0), off(5, 6));
+            let foe_uid = spawn_unit(&mut st, PlayerId(1), UnitKind::Spearman, off(8, 6));
+            legatum_core::visibility::update_explored(&mut st);
+            let public = legatum_core::tactical_public_view(&st);
+            let theater = Theater {
+                kind: TheaterKind::Defend,
+                center: off(5, 6),
+                city: Some(my_cid),
+                enemy: PlayerId(1),
+                units: vec![],
+            };
+            let foes = precompute_foes(
+                &st,
+                &public,
+                PlayerId(0),
+                &theater,
+                11,
+                TacticsProfile::from_depth(3),
+            );
+            let step_peak = Order::MoveUnit {
+                unit: foe_uid,
+                to: off(7, 6),
+            };
+            assert_eq!(
+                foes.sortie[&PlayerId(1)].contains(&step_peak),
+                expect_enemy_step,
+                "enemy sortie ({enemy_faction:?}, off={alpine_off}): {:?}",
+                foes.sortie[&PlayerId(1)]
+            );
+            assert_eq!(
+                foes.siege_rush[&PlayerId(1)].contains(&step_peak),
+                expect_enemy_step,
+                "enemy siege_rush ({enemy_faction:?}, off={alpine_off}): {:?}",
+                foes.siege_rush[&PlayerId(1)]
+            );
+            assert!(validate_orders(&st, PlayerId(1), &foes.sortie[&PlayerId(1)]).is_empty());
+            assert!(validate_orders(&st, PlayerId(1), &foes.siege_rush[&PlayerId(1)]).is_empty());
+        }
+    }
+
+    #[test]
+    fn swiss_alpine_passes_respects_coast_embarkation_neutral_borders_and_choose_legality() {
+        use legatum_core::game::spawn_unit;
+        use legatum_core::{GameSetup, TeamId, rules::validate_orders, view::player_view};
+
+        // 1. Pre- and post-Currency Coast stays closed for both Swiss and non-Swiss movers.
+        let (start, coast, city_pos) = (off(5, 6), off(6, 6), off(8, 6));
+        for faction in [Faction::Switzerland, Faction::Germany] {
+            for knows_currency in [false, true] {
+                let mut setup = GameSetup::all_ai(48);
+                (
+                    setup.width,
+                    setup.height,
+                    setup.legacy_all_war,
+                    setup.barbarians,
+                ) = (20, 14, true, false);
+                setup.players.truncate(2);
+                setup.players[0].faction = faction;
+                setup.players[1].faction = Faction::India;
+                let mut map = Map::new(20, 14, Terrain::Ocean);
+                map.get_mut(start).unwrap().terrain = Terrain::Plains;
+                map.get_mut(coast).unwrap().terrain = Terrain::Coast;
+                map.get_mut(city_pos).unwrap().terrain = Terrain::Plains;
+                let mut st = blank_game(&setup, map);
+                st.turn = 25;
+                if knows_currency {
+                    st.player_mut(PlayerId(0))
+                        .techs
+                        .insert(legatum_core::data::EMBARK_TECH);
+                }
+                let cid = place_test_city(&mut st, PlayerId(1), city_pos);
+                let uid = spawn_unit(&mut st, PlayerId(0), UnitKind::Spearman, start);
+                legatum_core::visibility::update_explored(&mut st);
+                let view = player_view(&st, PlayerId(0));
+                let theater = Theater {
+                    kind: TheaterKind::Attack,
+                    center: city_pos,
+                    city: Some(cid),
+                    enemy: PlayerId(1),
+                    units: vec![uid],
+                };
+                let arena = Arena::from_view(&view, &theater, 3, ARENA_WINDOW);
+                let av = player_view(&arena.state, PlayerId(0));
+                let u = av.units.iter().find(|u| u.id == uid).unwrap();
+                let dist = reachable_empty_hexes(&arena, &av, &view, u, 2);
+                assert!(
+                    !dist.contains_key(&arena.to_arena(coast).unwrap()),
+                    "Coast must stay excluded ({faction:?}, currency={knows_currency}): {dist:?}"
+                );
+                let cont_v2 = fast_tactical_orders_state_v2(
+                    &arena.state,
+                    PlayerId(0),
+                    Some(cid),
+                    ContinuationMode::Standard,
+                );
+                assert!(
+                    !cont_v2.iter().any(
+                        |o| matches!(o, Order::MoveUnit { to, .. } if arena.to_real(*to) == coast)
+                    ),
+                    "continuation must not step onto Coast ({faction:?}, currency={knows_currency}): {cont_v2:?}"
+                );
+            }
+        }
+
+        // 2. Embarked Swiss unit on Coast CAN disembark onto open Mountain for cost 1; Germany cannot.
+        for (faction, expect_disembark) in [(Faction::Switzerland, true), (Faction::Germany, false)]
+        {
+            let (embarked_pos, peak, enemy_pos) = (off(5, 6), off(6, 6), off(8, 6));
+            let mut setup = GameSetup::all_ai(49);
+            (
+                setup.width,
+                setup.height,
+                setup.legacy_all_war,
+                setup.barbarians,
+            ) = (20, 14, true, false);
+            setup.players.truncate(2);
+            setup.players[0].faction = faction;
+            setup.players[1].faction = Faction::India;
+            let mut map = Map::new(20, 14, Terrain::Ocean);
+            map.get_mut(embarked_pos).unwrap().terrain = Terrain::Coast;
+            map.get_mut(peak).unwrap().terrain = Terrain::Mountains;
+            map.get_mut(enemy_pos).unwrap().terrain = Terrain::Plains;
+            let mut st = blank_game(&setup, map);
+            st.turn = 30;
+            st.player_mut(PlayerId(0))
+                .techs
+                .insert(legatum_core::data::EMBARK_TECH);
+            let cid = place_test_city(&mut st, PlayerId(1), enemy_pos);
+            let uid = spawn_unit(&mut st, PlayerId(0), UnitKind::Spearman, embarked_pos);
+            legatum_core::visibility::update_explored(&mut st);
+            let view = player_view(&st, PlayerId(0));
+            let theater = Theater {
+                kind: TheaterKind::Attack,
+                center: enemy_pos,
+                city: Some(cid),
+                enemy: PlayerId(1),
+                units: vec![uid],
+            };
+            let arena = Arena::from_view(&view, &theater, 5, ARENA_WINDOW);
+            let av = player_view(&arena.state, PlayerId(0));
+            let u = av.units.iter().find(|u| u.id == uid).unwrap();
+            let dist = reachable_empty_hexes(&arena, &av, &view, u, 2);
+            let peak_a = arena.to_arena(peak).unwrap();
+            if expect_disembark {
+                assert_eq!(dist.get(&peak_a), Some(&1));
+                assert!(
+                    validate_orders(
+                        &st,
+                        PlayerId(0),
+                        &[Order::MoveUnit {
+                            unit: uid,
+                            to: peak
+                        }]
+                    )
+                    .is_empty()
+                );
+            } else {
+                assert!(!dist.contains_key(&peak_a));
+            }
+        }
+
+        // 3. Closed neutral Mountain border stays blocked even for Switzerland (non-vacuous: same
+        //    Mountain is reachable when unowned).
+        for neutral_owner in [false, true] {
+            let (s_pos, neutral_peak, foe_city_pos) = (off(5, 6), off(6, 6), off(8, 6));
+            let mut setup = GameSetup::all_ai(50);
+            (
+                setup.width,
+                setup.height,
+                setup.legacy_all_war,
+                setup.barbarians,
+            ) = (20, 14, false, false);
+            setup.players.truncate(3);
+            setup.players[0].faction = Faction::Switzerland;
+            setup.players[1].faction = Faction::Germany;
+            setup.players[2].faction = Faction::India;
+            let mut map = Map::new(20, 14, Terrain::Ocean);
+            map.get_mut(s_pos).unwrap().terrain = Terrain::Plains;
+            map.get_mut(neutral_peak).unwrap().terrain = Terrain::Mountains;
+            if neutral_owner {
+                map.get_mut(neutral_peak).unwrap().owner = Some(PlayerId(2));
+            }
+            map.get_mut(foe_city_pos).unwrap().terrain = Terrain::Plains;
+            let mut st = blank_game(&setup, map);
+            st.turn = 25;
+            set_test_war(&mut st, TeamId(0), TeamId(1));
+            let cid = place_test_city(&mut st, PlayerId(1), foe_city_pos);
+            let uid = spawn_unit(&mut st, PlayerId(0), UnitKind::Spearman, s_pos);
+            for i in 0..st.map.len() {
+                st.player_mut(PlayerId(0)).explored.set(i);
+            }
+            legatum_core::visibility::update_explored(&mut st);
+            let view = player_view(&st, PlayerId(0));
+            assert!(view.at_war(PlayerId(0), PlayerId(1)));
+            assert!(!view.at_war(PlayerId(0), PlayerId(2)));
+            let theater = Theater {
+                kind: TheaterKind::Attack,
+                center: foe_city_pos,
+                city: Some(cid),
+                enemy: PlayerId(1),
+                units: vec![uid],
+            };
+            let arena = Arena::from_view(&view, &theater, 5, ARENA_WINDOW);
+            let av = player_view(&arena.state, PlayerId(0));
+            let u = av.units.iter().find(|u| u.id == uid).unwrap();
+            let dist = reachable_empty_hexes(&arena, &av, &view, u, 2);
+            assert_eq!(
+                dist.contains_key(&arena.to_arena(neutral_peak).unwrap()),
+                !neutral_owner,
+                "neutral_owner={neutral_owner}: {dist:?}"
+            );
+        }
+
+        // 4. End-to-end `choose()` determinism and `validate_orders` parity across a Swiss pass.
+        {
+            let mut setup = GameSetup::all_ai(51);
+            (
+                setup.width,
+                setup.height,
+                setup.legacy_all_war,
+                setup.barbarians,
+            ) = (20, 14, true, false);
+            setup.players.truncate(2);
+            setup.players[0].faction = Faction::Switzerland;
+            setup.players[1].faction = Faction::Germany;
+            let mut map = Map::new(20, 14, Terrain::Ocean);
+            for (h, t) in [
+                (off(5, 6), Terrain::Plains),
+                (off(6, 6), Terrain::Mountains),
+                (off(7, 6), Terrain::Plains),
+                (off(8, 6), Terrain::Plains),
+            ] {
+                map.get_mut(h).unwrap().terrain = t;
+            }
+            let mut st = blank_game(&setup, map);
+            st.turn = 25;
+            let cid = place_test_city(&mut st, PlayerId(1), off(8, 6));
+            st.cities.get_mut(&cid).unwrap().hp = 30;
+            let u1 = spawn_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(5, 6));
+            let u2 = spawn_unit(&mut st, PlayerId(0), UnitKind::Archer, off(6, 6));
+            spawn_unit(&mut st, PlayerId(1), UnitKind::Spearman, off(7, 6));
+            legatum_core::visibility::update_explored(&mut st);
+            let view = player_view(&st, PlayerId(0));
+            let brain = ScriptedBrain::with_difficulty(
+                Faction::Switzerland,
+                51,
+                PlayerId(0),
+                AiDifficulty::Hard,
+            );
+            let scripted = vec![Order::SkipUnit { unit: u1 }, Order::SkipUnit { unit: u2 }];
+            for depth in [0u8, 3u8] {
+                let mut cfg = SearchConfig::experimental_tactics();
+                cfg.joint_tactics_depth = depth;
+                let alloc = crate::OperationAllocation::default();
+                let (o1, e1) = choose(&brain, &cfg, &view, scripted.clone(), &alloc);
+                let (o2, e2) = choose(&brain, &cfg, &view, scripted.clone(), &alloc);
+                assert_eq!(o1, o2, "depth {depth} must be deterministic");
+                assert_eq!(
+                    e1.as_ref().map(|e| &e.options),
+                    e2.as_ref().map(|e| &e.options),
+                    "depth {depth} events must be deterministic"
+                );
+                let errs = validate_orders(&st, PlayerId(0), &o1);
+                assert!(
+                    errs.is_empty(),
+                    "depth {depth} emitted invalid orders {errs:?} for {o1:?}"
+                );
+            }
+        }
     }
 }

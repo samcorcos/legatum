@@ -103,6 +103,24 @@ it('opens in the normal view and clicks land on the hex they appear to land on, 
   expect(checked).toBeGreaterThan(200);
 });
 
+it('ticks visible solid movement at idle speed and stops when it leaves the camera', () => {
+  act(() => useGame.setState({ selection: null }));
+  for (let i = 0; i < 30; i++) frame();
+  const present = vi.spyOn(surface, 'draw');
+  surface.board.ambient = 4;
+  for (let i = 0; i < 24; i++) frame();
+  expect(present.mock.calls.length).toBeGreaterThan(0);
+  expect(present.mock.calls.length).toBeLessThanOrEqual(2);
+  surface.board.ambient = 8;
+  present.mockClear();
+  for (let i = 0; i < 24; i++) frame();
+  expect(present).toHaveBeenCalledTimes(3);
+  surface.board.ambient = 0;
+  present.mockClear();
+  for (let i = 0; i < 24; i++) frame();
+  expect(present).not.toHaveBeenCalled();
+});
+
 it('keeps the solid pieces of the last frame for a partial repaint of the marks over them', () => {
   const units = new Map([[own.id, { x: 0, y: 0 }]]);
   const present = vi.spyOn(surface, 'draw').mockImplementation((input) => { input.modeledCities = new Set([3]); input.modeledUnits = units; return true; });

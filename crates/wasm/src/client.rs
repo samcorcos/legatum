@@ -130,8 +130,13 @@ enum Request {
     /// What the music is for (`legatum_client::music::music_for_view`).
     Music,
     /// Each supply chip's tip: the chip, what uses it and where, the spare and the deposits
-    /// (`legatum_client::supply::supply_tip`), and every revealed supply's chip (`supply_chip`).
-    Supply,
+    /// (`legatum_client::supply::supply_tip_with_orders`), and every revealed supply's chip (`supply_chip_with_orders`).
+    Supply {
+        #[serde(default)]
+        orders: Vec<Order>,
+        #[serde(default)]
+        errors: Vec<legatum_core::orders::OrderError>,
+    },
     /// What the phone says of the places on the map (`legatum_client::look`): each resource's benefits, and every
     /// foreign city's lines with `attacker` in hand.
     Look {
@@ -423,10 +428,10 @@ fn dispatch_view(view: &PlayerView, request: Request) -> Result<Value, String> {
         }
         Request::Ledger => json!(legatum_client::ledger::ledger(view)),
         Request::Music => json!(legatum_client::music::music_for_view(view)),
-        Request::Supply => json!(
+        Request::Supply { orders, errors } => json!(
             legatum_client::supply::chip_supplies(view)
                 .into_iter()
-                .map(|s| legatum_client::supply::supply_tip(view, s))
+                .map(|s| legatum_client::supply::supply_tip_with_orders(view, s, &orders, &errors))
                 .collect::<Vec<_>>()
         ),
         Request::Look {

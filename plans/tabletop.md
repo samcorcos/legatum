@@ -68,3 +68,27 @@ Some units have their own figure in 2D but stand as the common one in 3D, with t
 (`crates/render/src/board/cast.rs::piece`): the Mongol Keshig (as the Cataphract, though it is a horse archer), the Russian Cossack
 (as the Cavalry), and the barbarian Scout, Pikeman, Crossbowman, Arquebusier, Musketman, Rifleman, Trench Infantry, Infantry,
 Mechanised Infantry, Field Cannon, Howitzer, Artillery and Rocket Artillery.
+
+## Standing movement on the 3D map
+
+The page gives the tabletop one clock in seconds. Zero means hold still. Map animations Off and reduced motion stop it,
+and the page skips hidden time. A visible effect in `Board::crowd` reads `self.drawn` (in a shader, `board.seconds`) and
+sets `self.ambient` when it needs another frame. The board clears that request before each draw. Check the camera and
+the seat's current sight. Something drawn only for the sun or remembered from a previous turn cannot keep it running.
+The page combines those requests with water on its existing slow idle tick.
+
+Foot soldiers and riders breathe at slightly different rates. The renderer makes two variations of their standing pose
+when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid mounts stay still.
+A follow-up can give each class its own authored standing clip.
+
+Visible water keeps the shared 8 Hz cadence. On a dry board, a breathing figure requests only 4 Hz on that
+same clock. A page without a visible effect can rest.
+
+## Walking on the 3D map
+
+A march row carries elapsed steps and total steps, plus the distance the wheels have rolled. A foot
+soldier takes one step per hex. A horse goes through a full cycle. A winner waiting at the edge takes
+a separate step for each half of the last hex.
+The page keeps its usual move and combat times. Legs follow the steps across bends, while the stone eases
+along the path. At either end the figure blends with its current standing pose over a quarter of a footfall.
+The gun crew steps independently of the wheels. See #3390 and the 27 December note on the tabletop march.

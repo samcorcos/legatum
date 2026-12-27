@@ -13,6 +13,7 @@ import { inScoreOrder, isScoreGame, ledgerName, ordinal, scoreChip, teamScores, 
 import type { RowRelation } from './VpHoldings';
 import { MAX_CRESTS, STRONG_ARMY_RATIO, shortNumber, teamStats } from './RivalsTable';
 import './leaderRibbon.css';
+import { missionsOn } from '../missions/model';
 
 const exact = (n: number) => n.toLocaleString('en-US');
 
@@ -230,7 +231,7 @@ export function LeaderRibbon({
             {incomingDiplomacy > 0 && <span className="lr-diplo-badge" aria-label={`${incomingDiplomacy} incoming offers`}>{incomingDiplomacy}</span>}
           </button>
         </Tip>
-        <Tip hoverOnly placement="bottom" content={`Open full ${ledgerName(view)}`}>
+        <Tip hoverOnly placement="bottom" content={missionsOn(view) ? 'Open the full score ledger' : `Open full ${ledgerName(view)}`}>
           <button
             type="button"
             className="lr-ctrl-btn lr-ledger"

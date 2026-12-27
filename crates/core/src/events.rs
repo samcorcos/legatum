@@ -775,6 +775,34 @@ pub enum Event {
         faction: Faction,
         vp: u32,
     },
+    /// Mission trees (`missions`): an empire began a mission in `city`, called `name`. Own team only.
+    MissionBegun {
+        player: PlayerId,
+        chapter: u8,
+        route: u8,
+        city: CityId,
+        name: String,
+    },
+    /// A mission was completed in `city`, or (`again`) a finished one scores once more. Public.
+    MissionCompleted {
+        player: PlayerId,
+        chapter: u8,
+        route: u8,
+        city: CityId,
+        name: String,
+        vp: u32,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        again: bool,
+    },
+    /// The city `name` of a mission was lost: with `vp` 0 the unfinished work ends (own team
+    /// only); otherwise its VP is gone until the city is retaken (public).
+    MissionLost {
+        player: PlayerId,
+        chapter: u8,
+        route: u8,
+        name: String,
+        vp: u32,
+    },
     /// A legacy Sakoku scenario closed the country; the vow is public.
     SakokuClosed {
         player: PlayerId,

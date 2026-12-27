@@ -91,6 +91,7 @@ dialog.vh-sheet.sl-sheet[open] { display: flex; flex-direction: column; }
 .sl-token-of { position: absolute; right: -6px; bottom: -4px; display: grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; background: var(--panel); box-shadow: 0 0 0 1px var(--oi); }
 .sl-token-of .medallion { background: transparent; box-shadow: none; }
 .sl-tokens { display: inline-flex; gap: 6px; }
+.sl-times { align-self: center; font: 700 13px/1 var(--sans); }
 .sl-socket { display: inline-block; box-sizing: border-box; width: 18px; height: 18px; border-radius: 50%; border: 1.5px dashed var(--rule-2); background: color-mix(in srgb, var(--panel-3) 40%, transparent); }
 .sl-socket.faint { border-style: dotted; border-color: var(--rule); background: transparent; opacity: 0.7; }
 .sl-under { display: block; max-width: 100%; font: 500 9.5px/1.15 var(--sans); color: var(--ink-2); text-align: center; overflow-wrap: normal; }

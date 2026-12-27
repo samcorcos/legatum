@@ -30,7 +30,7 @@ export const SPRITE_CACHE_LIMIT = 600;
 type Sprite = { c: HTMLCanvasElement; ax: number; ay: number; w: number; h: number };
 const cache = new Map<string, Sprite>();
 let epoch = '';
-function cached(key: string, make: () => Sprite): Sprite {
+export function cached(key: string, make: () => Sprite): Sprite {
   const e = `${fontLoads}|${iconEpoch()}`;
   if (e !== epoch) {
     cache.clear();
@@ -53,7 +53,7 @@ function cached(key: string, make: () => Sprite): Sprite {
 }
 export const spriteCacheSize = () => cache.size;
 
-function canvas(w: number, h: number, dpr: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
+export function canvas(w: number, h: number, dpr: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.ceil(w * dpr));
   c.height = Math.max(1, Math.ceil(h * dpr));

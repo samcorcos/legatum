@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { useMissionsUi } from '../missions/state';
 import { act, StrictMode } from 'react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -369,6 +370,16 @@ describe('the tech unlock card', () => {
     await act(async () => { dialog.removeAttribute('open'); await Promise.resolve(); });
     expect(unlock()).not.toBeNull();
     dialog.remove();
+  });
+
+  it('waits while a city is chosen for a mission, and leaves Return and Esc to the picker (#3430)', async () => {
+    await unlockCelebrationFixture(); render();
+    act(() => useMissionsUi.setState({ picking: { chapter: 1, route: 1 } }));
+    expect(unlock()).toBeNull();
+    expect(key('Escape').defaultPrevented).toBe(false);
+    expect(key('Enter').defaultPrevented).toBe(false);
+    act(() => useMissionsUi.setState({ picking: null }));
+    expect(unlock()).not.toBeNull();
   });
 });
 

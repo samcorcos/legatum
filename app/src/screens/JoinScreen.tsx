@@ -4,6 +4,7 @@ import { keptSeat, rememberSeat, rememberedSeatFor, serverBase } from '../remote
 import { FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { colorFactions, factionColor } from '../theme';
+import { missionTree, useMissionTree } from '../missions/catalog';
 import { FactionMark } from '../ui/bits';
 import { HexBackdrop } from './HexBackdrop';
 import { ReclaimSeatButton } from '../ui/ReclaimSeatButton';
@@ -29,6 +30,9 @@ export function JoinScreen() {
     const t = setInterval(() => refresh(), 2500);
     return () => clearInterval(t);
   }, [refresh]);
+  const missions = !!net?.status.missions;
+  // Draws again once the engine's words are in.
+  useMissionTree(missions ? net?.status.seats[0]?.faction : undefined);
   const phase: JoinUiPhase = net ? { kind: 'ready' } : { kind: 'loading' };
   if (phase.kind === 'loading' || !net) {
     return (
@@ -102,7 +106,7 @@ export function JoinScreen() {
             const info = FACTION_INFO[s.faction];
             const { pairs } = FACTION_SHEETS[s.faction];
             // The goal in the people picker's short form: its name and what it pays. The full rule is in the game.
-            const goal = factionGoalVp(s.faction) > 0 && `${FACTION_GOAL[s.faction].name} · ${factionGoalTerms(s.faction)}`;
+            const goal = !missions && factionGoalVp(s.faction) > 0 && `${FACTION_GOAL[s.faction].name} · ${factionGoalTerms(s.faction)}`;
             const wasMine = s === own;
             const needsCode = !!net.locked && !codeText && !(wasMine && held);
             const reserved = isReserved(s);
@@ -124,7 +128,7 @@ export function JoinScreen() {
                   </div>
                 </div>
                 <div className="join-rule">
-                  {([['Strength', pairs.find((p) => p.strength)?.strength], ['Price', pairs.find((p) => p.price)?.price], ['Goal', goal]] as const).map(([label, text]) =>
+                  {([['Strength', pairs.find((p) => p.strength)?.strength], ['Price', pairs.find((p) => p.price)?.price], ['Goal', goal], ['Missions', missions && missionTree(s.faction)?.title]] as const).map(([label, text]) =>
                     text && <div key={label}><b>{label}:</b> {text}</div>)}
                 </div>
                 <div className="join-status">

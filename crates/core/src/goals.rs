@@ -162,14 +162,23 @@ pub fn goal_switch(rule: GoalRule) -> Option<FactionRule> {
     }
 }
 
-/// Whether `rule`'s goal is switched off in `rules`: it scores nothing and cannot be reached.
-pub fn rule_switched_off(rules: RuleExperiments, rule: GoalRule) -> bool {
+/// Whether `--rule-off` switched the goal off.
+fn ablated(rules: RuleExperiments, rule: GoalRule) -> bool {
     goal_switch(rule).is_some_and(|r| rules.rule_off(r))
+}
+
+/// Whether `rule`'s goal is switched off in `rules`: it scores nothing and cannot be reached.
+/// With mission trees on every standalone goal is: a mission may still ask for its deed, and
+/// `switched_off` says whether one does now.
+pub fn rule_switched_off(rules: RuleExperiments, rule: GoalRule) -> bool {
+    rules.missions || ablated(rules, rule)
 }
 
 /// Whether empire `p`'s own goal is switched off.
 pub fn switched_off(state: &GameState, p: PlayerId) -> bool {
-    rule_switched_off(state.setup.rule_experiments, rule(state, p))
+    let rules = state.setup.rule_experiments;
+    ablated(rules, rule(state, p))
+        || (rules.missions && !crate::missions::great_deed_open(state, p))
 }
 
 /// The goal facts of a faction's own rule, as played under `rules`: a switched-off goal is worth
@@ -260,9 +269,27 @@ pub fn rule_target(rule: GoalRule) -> i32 {
 
 /// Whether the empire's own goal condition stands this turn (Permanent and Live goals).
 pub fn reached(state: &GameState, p: PlayerId) -> bool {
-    if switched_off(state, p) {
-        return false;
+    !switched_off(state, p) && met(state, p)
+}
+
+/// The city a held goal of `p`'s stands in, while `p` holds it: the Colonia, or the city with the
+/// Diwan, the Station or the tomb.
+pub fn standing_city(state: &GameState, p: PlayerId) -> Option<&crate::state::City> {
+    match rule(state, p) {
+        GoalRule::Hall => hall_city(state, p),
+        GoalRule::Diwan => state
+            .player(p)
+            .diwan_city
+            .and_then(|id| state.cities.get(&id)),
+        GoalRule::Colonia => colonia_city(state, p),
+        GoalRule::Tomb => tomb_city(state, p),
+        _ => None,
     }
+    .filter(|c| c.owner == p)
+}
+
+/// Whether the goal's condition holds, also while the goal is switched off.
+pub fn met(state: &GameState, p: PlayerId) -> bool {
     let player = state.player(p);
     match rule(state, p) {
         GoalRule::None => false,
@@ -543,7 +570,8 @@ pub fn known_colonia_open(view: &crate::view::PlayerView) -> bool {
     view.players.iter().any(|p| {
         p.id == view.me
             && p.rule() == GoalRule::Colonia
-            && !rule_switched_off(view.rule_experiments, GoalRule::Colonia)
+            && !ablated(view.rule_experiments, GoalRule::Colonia)
+            && crate::missions::great_deed_allowed(view, p.faction)
     }) && !view.colonias.iter().any(|c| c.of == view.me)
 }
 

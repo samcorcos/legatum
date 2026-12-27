@@ -3825,6 +3825,16 @@ pub fn campaign_orders_json(
     to_json(&brain.campaign_search_plan(&view, city, &members, &now_ms))
 }
 
+/// Every people's mission tree in words (`missions::text::tree`): names, history, rules.
+#[wasm_bindgen]
+pub fn mission_trees() -> String {
+    let trees: Vec<_> = legatum_core::Faction::ALL
+        .iter()
+        .map(|f| legatum_core::missions::text::tree(*f))
+        .collect();
+    serde_json::to_string(&trees).expect("plain data")
+}
+
 /// The in-game advisor: what a Hard AI would order for this seat this turn, planned only from the
 /// seat's own fogged view (no hidden information, pillar 6). The client explains each order in
 /// plain words and never submits them itself.

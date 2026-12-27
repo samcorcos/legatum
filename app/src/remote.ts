@@ -47,6 +47,8 @@ export interface ServerStatus {
   seats: SeatStatus[];
   /** The host's own connection (relayed guests always see false). */
   is_local: boolean;
+  /** The running game has Mission trees. Sent only when on. */
+  missions?: boolean;
   /** Staging room (plans/game-protocol.md); presence of the field advertises support. */
   staging?: StagingState | null;
 }
@@ -68,6 +70,8 @@ export type ClientMsg =
   /** "What would it take?": sent only when the host's welcome said `deal_quotes`. */
   | { type: 'deal_quote'; req_id: number; to: number; kind: TreatyKind; gold_per_turn?: number; resources?: readonly import('./types').ResourceTerm[]; food_per_turn?: number }
   | { type: 'ping' }
+  /** Pause or resume for everyone; sent only when the host's welcome said `pause`. */
+  | { type: 'pause'; game_id: string; paused: boolean }
   /** Team map ping; sent only when the host's welcome said `map_pings`. */
   | { type: 'map_ping'; hex: Hex }
   /** Eliminated-team observer perspective switch (`null` = full map, `number` = empire fog view). */
@@ -75,9 +79,9 @@ export type ClientMsg =
 
 export type ServerMsg =
   | { type: 'seat_token'; seat: number; game_id: string; token: string }
-  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; deal_quote_trade?: boolean; observer_perspectives?: boolean; combined_forecast?: boolean; raze_aircraft?: boolean }
+  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; deal_quote_trade?: boolean; observer_perspectives?: boolean; combined_forecast?: boolean; raze_aircraft?: boolean; pause?: boolean }
   | { type: 'view'; view: PlayerView; observer?: boolean; perspective?: number | null }
-  | { type: 'seats'; seats: SeatStatus[]; turn_seconds_left?: number | null }
+  | { type: 'seats'; seats: SeatStatus[]; turn_seconds_left?: number | null; paused_by?: string | null }
   | { type: 'validation'; errors: OrderError[] }
   | { type: 'turn'; turn: number; events: Event[]; hash: string; finished: boolean; winner: TeamId | null }
   | { type: 'forecast'; req_id: number; forecast: BattleForecast | null }
@@ -224,7 +228,7 @@ export interface RemoteViewMeta {
 export interface RemoteEvents {
   /** `resetOrders` also covers a game/turn change missed while disconnected, without a turn report. */
   view(view: PlayerView, turn: TurnResult | null, resetOrders: boolean, meta?: RemoteViewMeta): void;
-  seats(seats: SeatStatus[], secondsLeft?: number | null): void;
+  seats(seats: SeatStatus[], secondsLeft?: number | null, pausedBy?: string | null): void;
   validation(errors: OrderError[], orders?: Order[]): void;
   /** A forecast reply arrived (the cache changed). */
   forecast(): void;
@@ -425,6 +429,8 @@ export class RemoteClient implements GameClient {
   private hostCombinedForecast = false;
   /** The host answers `raze_aircraft` requests (omitted on older hosts). */
   private hostRazeAircraft = false;
+  /** The host takes `pause` (omitted on older hosts). */
+  private hostPause = false;
   /** The host unlocked full-map observer mode for this seat on the latest `view`. */
   private observerUnlocked = false;
   private dealQuotes = new Map<number, { resolve: (q: DealSuggestion) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
@@ -690,6 +696,7 @@ export class RemoteClient implements GameClient {
         this.hostObserverPerspectives = msg.observer_perspectives === true;
         this.hostCombinedForecast = msg.combined_forecast === true;
         this.hostRazeAircraft = msg.raze_aircraft === true;
+        this.hostPause = msg.pause === true;
         this.observerUnlocked = false;
         const prev = this._phase;
         this.clearPhaseTimer(prev);
@@ -775,7 +782,7 @@ export class RemoteClient implements GameClient {
       }
       case 'seats':
         this.seatsStatus = msg.seats;
-        this.listeners.seats?.(msg.seats, msg.turn_seconds_left);
+        this.listeners.seats?.(msg.seats, msg.turn_seconds_left, msg.paused_by);
         break;
       case 'validation': {
         const validated = this.validatingOrders.shift();
@@ -905,6 +912,16 @@ export class RemoteClient implements GameClient {
     if (this._phase.kind !== 'open' || !this.cachedView || !this.gameId) return false;
     this.pushOrders();
     return this.send({ type: 'ready', game_id: this.gameId, turn: this.cachedView.turn, ready });
+  }
+
+  /** Whether this host can pause the game for everyone. */
+  canPause(): boolean {
+    return this.hostPause && this.state === 'open' && this.gameId !== null;
+  }
+
+  /** Pause or resume for everyone; the next `seats` says who paused. */
+  setPaused(paused: boolean): boolean {
+    return this.canPause() && this.send({ type: 'pause', game_id: this.gameId!, paused });
   }
 
   /** Whether this host relays map pings to teammates. */

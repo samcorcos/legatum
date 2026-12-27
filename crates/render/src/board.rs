@@ -10,9 +10,11 @@ mod finish;
 mod gpu;
 mod ground;
 mod growth;
+mod idle;
 mod land;
 mod landmarks;
 mod light;
+mod march;
 mod models;
 pub mod pack;
 pub mod packets;
@@ -98,10 +100,10 @@ pub struct Board {
     borders: Vec<u8>,
     units: Vec<Unit>,
     poses: Vec<Pose>,
-    /// Everyone on a walk, by unit.
-    gaits: BTreeMap<u32, Gait>,
     /// The clock at the last frame.
     drawn: f32,
+    /// Highest idle frame rate requested by a visible model. Rebuilt during each draw.
+    ambient: u8,
     /// What grows on each hex, and the hexes that have to be planted again.
     growth: Vec<Growth>,
     bare: BTreeSet<u32>,
@@ -130,27 +132,6 @@ struct Work {
 /// Squares of land that [`Board::get_ready`] works out at a time, and after them hexes that it plants.
 const STEP: [usize; 2] = [400, 32];
 
-/// Map units over which a piece goes from standing to walking, and back: half a hex, so that one hex is one swing.
-const SETTLES: f32 = geom::HEX_W / 2.;
-
-/// Rounds of its walk a piece's legs may make in a second. One that moves faster glides on its base.
-const PACE: f32 = 2.;
-
-/// How far a piece had rolled when last drawn, and how many rounds its legs have made on this walk.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Gait {
-    rolled: f32,
-    rounds: f32,
-}
-
-impl Gait {
-    fn step(&mut self, rolled: f32, stride: f32, seconds: f32) {
-        let ground = (rolled - self.rolled).max(0.) / stride;
-        self.rounds += ground.min(PACE * seconds.max(0.));
-        self.rolled = rolled;
-    }
-}
-
 /// Where one unit stands in a frame, and what it is doing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pose {
@@ -163,8 +144,8 @@ struct Pose {
     share: f32,
     /// Units it has walked since it set off.
     rolled: f32,
-    /// Units to the nearer end of its walk.
-    inside: f32,
+    /// Number of steps on this road.
+    steps: f32,
     fade: f32,
     /// Where its siege gear stands, if it has any.
     gear: [f32; 2],
@@ -211,7 +192,7 @@ impl Pose {
             clip,
             share: share.clamp(0., 1.),
             rolled,
-            inside: done.min(total - done).max(0.),
+            steps: total,
             fade: fade.clamp(0., 1.),
             gear: [gear_x, gear_y],
         })
@@ -301,8 +282,8 @@ impl Board {
             borders: vec![],
             units: vec![],
             poses: vec![],
-            gaits: BTreeMap::new(),
             drawn: 0.,
+            ambient: 0,
             growth: vec![],
             bare: BTreeSet::new(),
             feet: None,
@@ -350,7 +331,7 @@ impl Board {
             self.landmarks.clear();
             self.bare.clear();
             // Without known land no ground is laid, and nothing would set the bridges out again.
-            (self.bridges, self.bridges_changed, self.gaits) = Default::default();
+            (self.bridges, self.bridges_changed) = Default::default();
         }
         self.hexes_changed |= another || !changed.is_empty();
         for (tile, new) in changed {
@@ -903,6 +884,11 @@ impl Board {
 
     // ---- a frame
 
+    /// Frames per second requested by visible models on the shared idle clock.
+    pub fn ambient(&self) -> u8 {
+        self.ambient
+    }
+
     /// Whether the last frame left ground to paint, so that another should follow though nothing moves.
     pub fn painting(&self) -> bool {
         self.pages.waiting()
@@ -1131,7 +1117,7 @@ impl Board {
         let (sees, sun) = (view.sees(), light::Sun::over(&view, bounds));
         let passed = seconds - std::mem::replace(&mut self.drawn, seconds);
         self.lamp[0] = glide(self.lamp, passed);
-        self.crowd(&view, density, passed, &sees, &sun.sees());
+        self.crowd(&view, density, &sees, &sun.sees());
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
         self.hexes(d, q, &view, density, &sees, &sun.sees());
         let uniform = Uniform {
@@ -1321,10 +1307,10 @@ impl Board {
         &mut self,
         view: &View,
         density: f32,
-        passed: f32,
         sees: &impl Fn([f32; 3], f32) -> bool,
         sunlit: &impl Fn([f32; 3], f32) -> bool,
     ) {
+        self.ambient = 0;
         self.crowds.iter_mut().for_each(Crowd::clear);
         let pieces: Vec<_> = (self.poses.iter())
             .map(|p| (self.piece(p), self.stand(p.at)))
@@ -1356,15 +1342,16 @@ impl Board {
                 let pixels = near(middle) * model.high * stand.scale;
                 let last = model.levels.len() - 1;
                 let level = copy(pixels, fine);
-                if sees(middle, radius) {
+                let visible = sees(middle, radius);
+                if visible {
                     eye[0].add(pack, &model.levels[level.min(last)], stand);
                 }
                 if sunlit(middle, radius) {
                     sun[0].add(pack, &model.levels[(level + 1).min(last)], stand);
                 }
+                visible
             };
         let mut room = Vec::new();
-        let before = std::mem::take(&mut self.gaits);
         for (p, ((name, piece), [x, y])) in self.poses.iter().zip(pieces) {
             let unit = &self.units[p.unit];
             let Some((pack, loaded)) = models.find(&name) else {
@@ -1381,20 +1368,36 @@ impl Board {
                 up * (1. - relief::smooth(4., 12., (a + e - x).hypot(b + s - y)))
             });
             let at = [x, y, land.under(x, y, base).max(over) + on];
-            let march = p.clip == Some("march");
-            let (rows, part) = match p.clip.and_then(|c| loaded.clips.get(c)) {
-                Some(clip) if march && clip.stride > 0. => {
-                    let set_off = Gait {
-                        rolled: p.rolled,
-                        rounds: 0.,
-                    };
-                    let mut gait = *before.get(&unit.id).unwrap_or(&set_off);
-                    gait.step(p.rolled, clip.stride, passed);
-                    self.gaits.insert(unit.id, gait);
-                    clip.eased(gait.rounds, p.inside / SETTLES)
+            // pose_units already rejects tiles that are only remembered.
+            let idle = loaded.idle.filter(|_| self.drawn > 0. && p.clip.is_none());
+            let mut blend = [0; 4];
+            let march = loaded.clips.get("march");
+            let gun = name == "unit-gun";
+            // Keep the wheel angle through a strike or fall as well as at rest.
+            if let Some(clip) = march.filter(|_| gun) {
+                let ([a, b], part) = clip.at(p.rolled / clip.stride);
+                blend = [0, part, a as u8, b as u8];
+            }
+            let (rows, part) = match (p.clip, march) {
+                (Some("march") | None, Some(clip)) if loaded.idle.is_none() && !gun => {
+                    clip.at(p.rolled / clip.stride)
                 }
-                Some(clip) => clip.at(p.share),
-                None => ([0; 2], 0),
+                (Some("march"), Some(clip)) => {
+                    let bones = loaded.pack.bend.as_ref().map_or(0, |b| b.bones);
+                    let (phase, rest) = march::step(p.share, p.steps, bones);
+                    blend[0] = rest;
+                    if !gun {
+                        blend[1] = idle::breath(unit.id, self.drawn);
+                    }
+                    clip.at(phase)
+                }
+                (Some(key), _) => loaded
+                    .clips
+                    .get(key)
+                    .map_or(([0; 2], 0), |clip| clip.at(p.share)),
+                (None, _) => idle.map_or(([0; 2], 0), |rows| {
+                    (rows, idle::breath(unit.id, self.drawn))
+                }),
             };
             let [r, g, b, _] = unit.color;
             // A fallen piece sinks out of sight.
@@ -1408,10 +1411,17 @@ impl Board {
                 let body = Stand {
                     scale,
                     rows,
+                    blend,
                     owner: [r, g, b, part],
                     ..Stand::new(at, p.turn(loaded.base.map_or(0., |b| b.rest)), true)
                 };
                 if scale > 0. {
+                    if idle.is_some() {
+                        let middle = [x, y, at[2] + model.high / 2.];
+                        if sees(middle, model.radius.hypot(model.high / 2.)) {
+                            self.ambient = 4;
+                        }
+                    }
                     stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
                 }
             }
@@ -1534,11 +1544,15 @@ impl Board {
                     .collect();
                 under.sort_by(f32::total_cmp);
                 let z = under.get(under.len() / 2).copied().unwrap_or(0.);
+                let seen = live(tile);
                 let body = Stand {
                     rows: [works::fires(work.model, work.pillaged), 0],
-                    ..Stand::new([x, y, z], work.turn, live(tile))
+                    ..Stand::new([x, y, z], work.turn, seen)
                 };
-                stand(pack, model, body, [60., 0.], 1.);
+                let visible = stand(pack, model, body, [60., 0.], 1.);
+                if visible && seen && work.model == "ruin" && self.drawn > 0. {
+                    self.ambient = 8;
+                }
             }
         }
         // What grows on a hex that neither the eye nor the sun sees is left out, and the rest looks only at the pieces near it.
@@ -1797,7 +1811,7 @@ mod tests {
         let half = Pose { heading: 3.1, ..p };
         assert!((half.turn(-1.) + 2.0916).abs() < 1e-3);
         assert_eq!((p.clip, p.share, p.rolled), (Some("march"), 0.2, 99.));
-        assert_eq!(p.inside, 12.);
+        assert_eq!(p.steps, 60.);
         for (i, bad) in [
             (0, 0.5),
             (0, -1.),
@@ -1810,24 +1824,6 @@ mod tests {
             row[i] = bad;
             assert!(Pose::read(&row).is_none(), "column {i} took {bad}");
         }
-    }
-
-    #[test]
-    fn legs_keep_to_their_pace_while_the_piece_glides() {
-        let mut gait = Gait {
-            rolled: 100.,
-            rounds: 0.,
-        };
-        // Slow enough, the feet hold the ground: half a stride of ground, half a round.
-        gait.step(110., 20., 1.);
-        assert_eq!(gait.rounds, 0.5);
-        // Ten strides of ground in a second are two rounds of the legs.
-        gait.step(310., 20., 1.);
-        assert_eq!(gait.rounds, 2.5);
-        // On a stopped clock it glides, and a new count of the ground is no step back.
-        gait.step(330., 20., 0.);
-        gait.step(5., 20., 1.);
-        assert_eq!((gait.rounds, gait.rolled), (2.5, 5.));
     }
 
     /// Needs no graphics, so a damaged pack fails here on any machine.
@@ -1853,6 +1849,89 @@ mod tests {
     }
 
     #[test]
+    fn only_a_ruin_in_sight_and_on_camera_requests_eight_frames_per_second() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+        board
+            .install_pack(d, q, "works", &pack::files("works"), &|_, _, _| Ok(()))
+            .unwrap();
+        let view = View::new(geom::center(2, 4), 1., 90., 0., [128., 128.]).unwrap();
+        let mut rate = |kind: &str, live: bool, eye: bool, shadow: bool, seconds| {
+            let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [8, 8],
+                "tiles": vec![("Plains",live,0);64], "wonders": []});
+            board.update(d, &land.to_string()).unwrap();
+            let sites = serde_json::json!([0, [{"tile": 34, "kind":kind}]]);
+            board.update_sites(&sites.to_string()).unwrap();
+            board.settle();
+            board.drawn = seconds;
+            board.crowd(&view, 1., &|_, _| eye, &|_, _| shadow);
+            board.ambient()
+        };
+        assert_eq!(rate("Ruin", true, true, false, 1.), 8);
+        assert_eq!(rate("Ruin", true, false, true, 1.), 0);
+        assert_eq!(rate("Ruin", true, false, false, 1.), 0);
+        assert_eq!(rate("Ruin", true, true, true, 1.), 8);
+        assert_eq!(rate("Ruin", false, true, true, 1.), 0);
+        assert_eq!(rate("Ruin", true, true, true, 0.), 0);
+        assert_eq!(rate("Camp", true, true, true, 1.), 0);
+    }
+
+    #[test]
+    fn only_a_visible_breathing_figure_asks_for_another_frame() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let format = TextureFormat::Rgba8Unorm;
+        let mut board = Board::new(d, format);
+        let screen = gpu::Picture {
+            label: "standing figure",
+            size: [128, 128, 1],
+            mips: 1,
+            samples: 1,
+            format,
+            usage: TextureUsages::RENDER_ATTACHMENT,
+        }
+        .make(d)
+        .create_view(&Default::default());
+        for name in ["unit-foot", "unit-gun"] {
+            board
+                .install_pack(d, q, name, &pack::files(name), &|_, _, _| Ok(()))
+                .unwrap();
+        }
+        let [x, y] = geom::center(2, 4);
+        let mut draw = |kind: &str, visible: bool, aim, seconds| {
+            let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [8, 8],
+                "tiles": vec![("Plains",visible,0);64], "wonders": []});
+            board.update(d, &land.to_string()).unwrap();
+            let units = serde_json::json!([0, [{"id": 1, "kind":kind, "color":[20,80,100,255]}]]);
+            board.update_units(&units.to_string()).unwrap();
+            board.pose_units(&[0., 34., x, y, 0., 0., 0., 0., 0., 0., 0., x, y]);
+            board.set_view(aim, 1., 90., 0., [128., 128.]).unwrap();
+            board.draw(d, q, &screen, [128, 128], seconds);
+            (
+                board.ambient(),
+                !board.crowds[0].is_empty(),
+                !board.crowds[1].is_empty(),
+            )
+        };
+        // Request, eye pass, shadow pass. Pan east so only the sun sees the figure.
+        assert_eq!(draw("Spearman", true, [x, y], 1.), (4, true, true));
+        assert_eq!(
+            draw("Spearman", true, [x + 122., y - 45.], 2.),
+            (0, false, true)
+        );
+        assert_eq!(draw("Spearman", true, [x, y], 0.), (0, true, true));
+        assert_eq!(draw("FieldCannon", true, [x, y], 3.), (0, true, true));
+        assert_eq!(draw("Spearman", false, [x, y], 4.), (0, false, false));
+    }
+
+    #[test]
     fn another_seat_that_knows_no_land_sees_no_bridge_of_the_last() {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
@@ -1874,14 +1953,9 @@ mod tests {
             turn: 0.,
             model: "bridge0",
         });
-        let set_off = Gait {
-            rolled: 0.,
-            rounds: 0.,
-        };
-        board.gaits.insert(1, set_off);
         board.update(d, &land(1, None)).unwrap();
         board.prepare(d, q);
-        assert!(board.bridges.is_empty() && board.gaits.is_empty());
+        assert!(board.bridges.is_empty());
     }
 
     #[test]

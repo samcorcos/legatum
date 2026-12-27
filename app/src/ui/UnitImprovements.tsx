@@ -9,7 +9,7 @@ import { siegeSelected, upgradeSelected } from '../commands';
 import { tileIndex } from '../hex';
 import { Amounts } from './Amounts';
 import { thousands } from '../score';
-import { goldOnHand } from './productionPurchases';
+import { goldOnHand, resolveUpgradePlan } from './productionPurchases';
 import { BreakdownTable, Icon, Kbd, Tip } from './index';
 import { NotMetMark } from './bits';
 import { ResourceReason } from './ResourceReason';
@@ -71,7 +71,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
     && unitClass(unit.kind) === 'Melee' ? Math.min(50, 100 - unit.hp) : 0;
   const offer = noSiege ? undefined : unit.siege_offer;
   // The newer unit its supply holds back: one quiet line under the upgrade, as in the build list.
-  const held = unit.upgrade_held_back;
+  const held = check ? check.heldBack : unit.upgrade_held_back;
   let upgradeWhy = improvementReason(check?.blocker ?? null, check?.need, view);
   let siegeWhy = improvementReason(siegeBlocker ?? null, SIEGE_USES_IRON ? 'Iron' : null, view);
   // With more than one need unmet the upgrade shows its own checklist, so Siege keeps its own line.
@@ -96,7 +96,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
         <p>{castrumHeal ? `Castrum restores ${castrumHeal} health, to ${unit.hp + castrumHeal}/100, once for this upgrade order.` : 'Keeps its health and promotions.'} Can act again next turn.</p>
         {unit.siege && builtInSiege(check.to) && <p>Its Siege is built in from then on, so the Iron the bought Siege used is freed.</p>}
         {!isNoGoldPlayer(view, unit.owner) && <p>Treasury: <Amounts text={`${thousands(gold)} Gold → ${thousands(gold - (check.cost ?? 0))} Gold`} />.</p>}
-        {unit.upgrade_breakdown && <BreakdownTable b={upgradeStepBreakdown(unit.upgrade_breakdown, unit.kind as UnitKind, unit.upgrade_steps?.length ? unit.upgrade_steps : [check.to], faction)} title="Upgrade cost" unit="Gold" plain />}
+        {(check.breakdown ?? unit.upgrade_breakdown) && <BreakdownTable b={upgradeStepBreakdown((check.breakdown ?? unit.upgrade_breakdown)!, unit.kind as UnitKind, check.steps ?? (unit.upgrade_steps?.length ? unit.upgrade_steps : [check.to]), faction)} title="Upgrade cost" unit="Gold" plain />}
       </>} />}
     {check && held && <div className="upgrade-line unit-better upgrade-held-back" data-better={held.to}>
       <Tip as="span" className="upgrade-detail" placement="right" summary={held.reason} content={<p><Amounts text={held.reason} /></p>}>
@@ -166,14 +166,20 @@ export function ImproveRow({ label, effect, icon, cost, resource, closed, primar
 
 export type UpgradeCheck = {
   to: UnitKind;
+  /** Paid upgrade steps up to `to` (may be shorter than `unit.upgrade_steps` on a queued-supply fallback). */
+  steps?: UnitKind[];
   /** Gold the upgrade costs now (after faction and technology modifiers). */
   cost: number | null;
+  /** Authoritative breakdown covering `steps` (extended from `upgrade_full_plan` when a disband unlocks a held-back form). */
+  breakdown?: Breakdown | null;
   /** Every requirement, met or not, in the order the engine checks them. */
   needs: { label: string; met: boolean }[];
   /** Strategic supply the upgraded unit uses (1 of this resource), when the old kind lacks it. */
   need?: Resource | null;
   /** What to do first, when something is unmet. */
   blocker: string | null;
+  /** Newer form held back by queued reservations when `to` falls back to an earlier step. */
+  heldBack?: { to: UnitKind; need: Resource; reason: string } | null;
 };
 
 /**
@@ -181,9 +187,16 @@ export type UpgradeCheck = {
  * standing on its owner's own tile, then the Gold), so the panel can name each requirement.
  * The engine reports upgrade_cost: null for every failure, so the view's own data decides.
  */
-export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, reserved = new Map<Resource, number>()): UpgradeCheck | null {
-  const to = unit.upgrade_to ?? UNIT_STATS[unit.kind].upgradesTo;
-  if (!to) return null;
+export function upgradeCheck(
+  unit: UnitView,
+  view: PlayerView,
+  gold: number,
+  reserved = new Map<Resource, number>(),
+  reservedMachines = 0,
+): UpgradeCheck | null {
+  const plan = resolveUpgradePlan(unit, view, reserved, reservedMachines);
+  if (!plan) return null;
+  const { to, steps, cost, breakdown, need, blocker: supplyBlocker, heldBack } = plan;
   const tech = UNIT_STATS[to].requires;
   const hasTech = !tech || view.research.known.includes(tech);
   const noGold = isNoGoldPlayer(view, unit.owner);
@@ -196,23 +209,13 @@ export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, res
   const inOwnCity = view.cities.some((c) => c.owner === unit.owner && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r);
   const inTerritory = view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me;
   const inSpot = !inUnannexedOutpost && (noGold ? inOwnCity : inTerritory);
-  const cost = noGold
-    ? (unit.upgrade_cost ?? unit.upgrade_breakdown?.total ?? null)
-    : (unit.upgrade_breakdown?.total ?? unit.upgrade_cost ?? null);
   const affordable = noGold ? true : (cost !== null && gold >= cost);
-  // An upgrade into a unit of another era's resource also uses 1 of it while the unit exists: the core refuses them while none is spare, in its own words.
-  // In Industry mode an armoured upgrade can also carry an engine `upgrade_supply_blocker` (e.g. missing Machines/Factory) even when raw `upgrade_need` is spare or null.
-  const need = unit.upgrade_need ?? null;
   const reservedNeed = need ? reserved.get(need) ?? 0 : 0;
   const spare = need ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) - reservedNeed : 0;
   const hasRawSupply = !need || spare >= 1;
-  const supplyBlocker = unit.upgrade_supply_blocker
-    ?? (need && !hasRawSupply
-      ? `No ${need} to spare after your queued orders.`
-      : null);
-  const extraSupplyBlocker = unit.upgrade_supply_blocker
-    && (!need || hasRawSupply || !unit.upgrade_supply_blocker.includes(need))
-    ? unit.upgrade_supply_blocker
+  const extraSupplyBlocker = supplyBlocker
+    && (!need || hasRawSupply || !supplyBlocker.includes(need))
+    ? supplyBlocker
     : null;
   const needs = [
     ...(tech ? [{ label: TECH_NAME[tech], met: hasTech }] : []),
@@ -228,18 +231,25 @@ export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, res
     : !inSpot ? (noGold ? UPGRADE_INCA_CITY : UPGRADE_TERRITORY)
     : !noGold && cost !== null && !affordable ? `Needs ${thousands(cost)} Gold (${goldOnHand(gold, view)})`
     : supplyBlocker
-    ?? (noGold && unit.upgrade_cost === null ? UPGRADE_INCA_CITY : null);
-  return { to, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, needs, blocker, need };
+    ?? (noGold && unit.upgrade_cost === null && !unit.upgrade_supply_blocker ? UPGRADE_INCA_CITY : null);
+  return { to, steps, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, breakdown, needs, blocker, need, heldBack };
 }
 
-/** Why Siege can't be equipped now: the core's reason, then the Gold and Iron that queued orders already use. */
+/** Why Siege can't be equipped now: the core's reason, then the Gold and Iron that queued orders already use or free. */
 export function siegeBlocker(unit: UnitView, view: PlayerView, gold: number, reserved: ReadonlyMap<Resource, number>): string | null {
   const offer = unit.siege_offer;
   if (!offer) return null;
-  if (offer.blocker) return offer.blocker;
+  const ironView = view.supply?.find((s) => s.resource === 'Iron');
+  const spare = ironView?.spare ?? 0;
+  const reservedIron = reserved.get('Iron') ?? 0;
+  const ironCleared = SIEGE_USES_IRON
+    && Boolean(offer.blocker?.startsWith('Siege: ') && offer.blocker.includes('Iron'))
+    && reservedIron < 0
+    && ironView?.revealed !== false
+    && spare - reservedIron >= 1;
+  if (offer.blocker && !ironCleared) return offer.blocker;
   if (offer.price.total > 0 && gold < offer.price.total) return `Needs ${thousands(offer.price.total)} Gold (${goldOnHand(gold, view)})`;
-  const spare = view.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0;
-  return SIEGE_USES_IRON && (reserved.get('Iron') ?? 0) >= spare ? 'No Iron to spare after your queued orders.' : null;
+  return SIEGE_USES_IRON && reservedIron >= spare ? 'No Iron to spare after your queued orders.' : null;
 }
 
 /**
@@ -254,8 +264,10 @@ export function upgradeStepBreakdown(b: Breakdown, from: UnitKind, steps: UnitKi
     if (label === 'Base upgrade Gold' || i === 0) groups.push(value);
     else if (groups.length > 0) groups[groups.length - 1] = (groups[groups.length - 1] ?? 0) + value;
   });
-  if (!steps.length || groups.length !== steps.length || b.parts[0]?.[0] !== 'Base upgrade Gold') {
+  if (!steps.length || groups.length < steps.length || b.parts[0]?.[0] !== 'Base upgrade Gold') {
     return { total: b.total, parts: [[`${name(from)} → ${name(steps.at(-1) ?? from)}`, b.total]] };
   }
-  return { total: b.total, parts: steps.map((to, i) => [`${name(i ? (steps[i - 1] ?? from) : from)} → ${name(to)}`, groups[i] ?? 0] as [string, number]) };
+  const used = groups.slice(0, steps.length);
+  const total = used.reduce((sum, v) => sum + v, 0);
+  return { total, parts: steps.map((to, i) => [`${name(i ? (steps[i - 1] ?? from) : from)} → ${name(to)}`, used[i] ?? 0] as [string, number]) };
 }

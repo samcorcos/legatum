@@ -23,6 +23,9 @@ pub struct Stand {
     pub owner: [u8; 4],
     /// Multiplies its paint, 128 for no change. Then 255 in sight, 0 for what is only remembered.
     pub tint: [u8; 4],
+    /// Standing weight and breath. On the field gun the last three bytes instead
+    /// carry the wheel interpolation and its two rows, independent of the crew.
+    pub blend: [u8; 4],
 }
 
 impl Stand {
@@ -32,6 +35,7 @@ impl Stand {
             scale: 1.,
             turn,
             rows: [0; 2],
+            blend: [0; 4],
             owner: [128, 128, 128, 0],
             tint: [128, 128, 128, if seen { 255 } else { 0 }],
         }
@@ -71,17 +75,6 @@ impl Clip {
             ((step - whole) * 255.) as u8,
         )
     }
-
-    /// The same, `into` the movement from the standing pose, which is the first of all.
-    pub fn eased(&self, share: f32, into: f32) -> ([u16; 2], u8) {
-        let ([a, b], part) = self.at(share);
-        if into >= 1. {
-            return ([a, b], part);
-        }
-        let near = if part < 128 { a } else { b };
-        let into = into.max(0.);
-        ([0, near], (into * into * (3. - 2. * into) * 255.) as u8)
-    }
 }
 
 #[derive(Clone, Copy, Debug, serde::Deserialize)]
@@ -95,6 +88,7 @@ pub struct Base {
 pub struct Loaded {
     pub pack: Pack,
     pub clips: BTreeMap<String, Clip>,
+    pub idle: Option<[u16; 2]>,
     pub base: Option<Base>,
     corners: Buffer,
     order: Buffer,
@@ -121,6 +115,11 @@ pub struct Crowd {
 }
 
 impl Crowd {
+    #[cfg(test)]
+    pub fn is_empty(&self) -> bool {
+        self.draws.is_empty()
+    }
+
     pub fn clear(&mut self) {
         self.lists.values_mut().for_each(|l| l.1.clear());
     }
@@ -175,7 +174,7 @@ impl Models {
         let corner =
             vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Unorm16x2, 3 => Unorm8x4];
         let hold = vertex_attr_array![4 => Uint8x4, 5 => Unorm8x4];
-        let stand = vertex_attr_array![6 => Float32x4, 7 => Float32, 8 => Uint16x2, 9 => Unorm8x4, 10 => Unorm8x4];
+        let stand = vertex_attr_array![6 => Float32x4, 7 => Float32, 8 => Uint16x2, 9 => Unorm8x4, 10 => Unorm8x4, 11 => Uint8x4];
         let row = |array_stride, step_mode, attributes| wgpu::VertexBufferLayout {
             array_stride,
             step_mode,
@@ -234,7 +233,7 @@ impl Models {
         d: &Device,
         q: &Queue,
         name: &str,
-        pack: Pack,
+        mut pack: Pack,
         pictures: Pictures,
     ) -> Result<(), String> {
         #[derive(serde::Deserialize)]
@@ -256,6 +255,20 @@ impl Models {
         {
             return Err(format!("{name}: a clip without its poses"));
         }
+        if let (Some(bend), Some(clip)) = (&mut pack.bend, clips.get("march")) {
+            if clip.stride <= 0.
+                || clip.first == 0
+                || (name == "unit-gun" && u32::from(clip.first) + u32::from(clip.count) > 256)
+            {
+                return Err(format!("{name}: invalid march"));
+            }
+            super::march::prepare(name, bend, clip);
+        }
+        let idle = pack
+            .bend
+            .as_mut()
+            .and_then(|bend| super::idle::prepare(name, bend));
+        let rows = rows + if idle.is_some() { 2 } else { 0 };
         let [w, h] = pack.size;
         let paint = Picture {
             label: name,
@@ -306,6 +319,7 @@ impl Models {
         };
         let [paint, poses] = [paint, poses].map(|t| t.create_view(&Default::default()));
         let loaded = Loaded {
+            idle,
             clips,
             base,
             corners: make(bytemuck::cast_slice(&pack.corners), BufferUsages::VERTEX),
@@ -383,11 +397,6 @@ mod tests {
         assert_eq!(march.at(0.), ([1, 2], 0));
         assert_eq!(march.at(47.5 / 48.), ([48, 1], 127));
         assert_eq!(march.at(1.), ([1, 2], 0));
-        // It sets out from the standing pose and comes back to it.
-        assert_eq!(march.eased(0.5, 0.), ([0, march.at(0.5).0[0]], 0));
-        assert_eq!(march.eased(0.5, 0.5).1, 127);
-        assert_eq!(march.eased(0.3, 1.), march.at(0.3));
-
         let strike = Clip {
             first: 49,
             count: 61,

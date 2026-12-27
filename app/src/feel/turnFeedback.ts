@@ -60,9 +60,13 @@ export function feedbackForTurn(events: readonly Event[], viewer: PlayerView, pr
       case 'EraObjectiveScored':
         if (e.player === viewer.me) calls.add('greatWork');
         break;
+      case 'MissionCompleted':
       case 'FactionGoalCompleted':
       case 'GreatWorkCompleted':
         if (e.player === viewer.me && e.vp > 0) calls.add('again' in e && e.again ? 'vpGained' : 'greatWork');
+        break;
+      case 'MissionLost':
+        if (e.player === viewer.me) calls.add(e.vp > 0 ? 'vpLost' : 'warning');
         break;
       case 'FactionGoalLost':
       case 'GreatWorkLost':

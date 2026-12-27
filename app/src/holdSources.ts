@@ -1,6 +1,7 @@
 import { BUILDING_NAME, FACTION_GOAL, isGreatWork } from './data';
 import { nameIfMet, unmetTeam } from './empires';
 import { hexEq } from './hex';
+import { missionText } from './missions/catalog';
 import type { CityView, Hex, PlayerView, TeamStanding } from './types';
 import { teamHold } from './vp';
 import { heldPlace } from './vpModel';
@@ -45,6 +46,16 @@ export function holdSources(view: PlayerView, team: number) {
           const city = view.cities.find((c) => c.owner === p.id &&
             (place ? hexEq(c.pos, place.pos) : builder.goal_rule === 'Walls' && c.constantinople_walls));
           stakes.push({ name: city ? `${goal.name} · ${city.name}` : goal.name, vp, at: city?.pos });
+          break;
+        }
+        case 'Mission': {
+          const mission = view.missions?.find((m) => m.player === p.id && m.chapter === source.chapter && m.route === source.route && m.status === 'scored');
+          const text = missionText(p.faction, source.chapter, source.route);
+          if (!mission || !text) return null;
+          if (!text.held) { secured += vp; break; }
+          const city = view.cities.find((c) => c.id === mission.city && c.owner === p.id);
+          const name = mission.city_name ?? city?.name;
+          stakes.push({ name: name ? `${text.name} · ${name}` : text.name, vp, at: city?.pos });
           break;
         }
         case 'EraObjective':

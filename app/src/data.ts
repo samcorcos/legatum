@@ -543,7 +543,7 @@ export const byzantiumBuyCityDetail = (): string => {
     'Capitals and original capitals are never for sale, nor is a city still resisting its capture.',
     `The price is ${b.base} Gold, plus ${b.perPopulation} per population and ${b.buildingPercent}% of the Gold price of its buildings.`,
     `Each Walls level adds ${b.wallsPercent}%, and each military unit of the owner’s team in or next to the city adds ${b.guardPercent}%.`,
-    'A city that holds a goal’s VP costs double.',
+    'A city that holds VP costs double.',
     `Each city you have already bought raises future prices by ${b.priorPurchasePercent}%.`,
     'The sale completes when the turn ends: the city is yours with its population, buildings and land, and its owner gets the Gold.',
     'You can buy one city per turn.',

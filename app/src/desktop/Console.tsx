@@ -7,6 +7,7 @@ import { CALENDAR_NOTE, calendarLabel, effectiveTurnLimit } from '../data';
 import { counted } from '../plural';
 import { isScoreGame, LAST_TURNS_WARNING } from '../score';
 import { nextWords } from '../decisionWords';
+import { isPaused } from '../pause';
 import { feel } from '../feel';
 import { useGame } from '../store';
 import { nextStep, pendingDecisions, type PendingDecision } from '../turnFlow';
@@ -97,7 +98,7 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
   } else if (held) {
     top = null; what = connectionWord(net); act = () => {};
   } else if (ready) {
-    top = waiting.length ? `Waiting for ${waiting.join(', ')}…` : 'Resolving…'; what = 'Keep planning'; act = () => requestReady(seat);
+    top = isPaused(net) ? 'Game paused' : waiting.length ? `Waiting for ${waiting.join(', ')}…` : 'Resolving…'; what = 'Keep planning'; act = () => requestReady(seat);
   } else if (next) {
     const w = words(next), at = decisions.indexOf(next) + 1;
     top = <><span>{w.kicker}</span><span>{at} of {decisions.length} <Kbd>Return</Kbd></span></>;
@@ -123,7 +124,7 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
           <span data-testid="turn-year">{calendarLabel(shownTurn)}</span> · Turn <span data-testid="turn-number">{shownTurn}</span>
           {!view.continued_after_victory && left <= FINAL_TURNS && <span data-testid="turn-of" className={isScoreGame(view) && last - shownTurn < LAST_TURNS_WARNING ? 'd-turn-last' : undefined}> of {last}</span>}
           {view.continued_after_victory && <span data-testid="continued-badge"> · Post-victory</span>}
-          {clock && <> · <span role="timer">{clock}</span></>}
+          {clock && <> · <span role="timer">{isPaused(net) && !disconnected ? 'Paused' : clock}</span></>}
         </span>
         {extra}
       </button>

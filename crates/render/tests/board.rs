@@ -786,6 +786,81 @@ fn a_remembered_wonder_looks_remembered() {
     }
 }
 
+/// Compare the shader's wheel vertices during recoil with the same turn baked into the strike poses.
+#[test]
+fn a_gun_keeps_its_wheel_angle_through_a_shot() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let folder = app().join("../../assets/tabletop/unit-gun");
+    let mut files: BTreeMap<_, _> = ["manifest.json", "mesh.i", "mesh.v", "skin.v", "poses.f32"]
+        .map(|name| (name.to_owned(), std::fs::read(folder.join(name)).unwrap()))
+        .into();
+    let mut pack = legatum_render::board::pack::Pack::read(&files).unwrap();
+    let march = pack.manifest["clips"]
+        .as_object_mut()
+        .unwrap()
+        .remove("march")
+        .unwrap();
+    let rolled = march["stride"].as_f64().unwrap() as f32 / 8.;
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE,
+        "tiles": vec![("Plains",true,0);(SIZE[0]*SIZE[1]) as usize], "wonders": []});
+    let paint = image::open(folder.join("paint.webp")).unwrap().to_rgba8();
+    let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    board.update(&gpu.device, &land.to_string()).unwrap();
+    board
+        .update_units(r#"[0,[{"id":1,"kind":"FieldCannon","color":[20,80,100,255]}]]"#)
+        .unwrap();
+    board.set_view([x, y], 2.4, 35., 0., [128., 128.]).unwrap();
+    let tile = tile as f32;
+    let mut shot = |files: &BTreeMap<_, _>, rolled| {
+        board
+            .install_pack(&gpu.device, &gpu.queue, "unit-gun", files, &|_, _, to| {
+                gpu.send(to, &paint);
+                Ok(())
+            })
+            .unwrap();
+        let pose = [0., tile, x, y, 0., 0., 2., 0.46, 1., rolled, 0., x, y];
+        assert_eq!(board.pose_units(&pose), [1]);
+        gpu.picture(&mut board, [256, 256])
+    };
+    let unturned = shot(&files, 0.);
+    let actual = shot(&files, rolled);
+    // Without a march clip the shader reads bone 2 straight from the strike.
+    // Apply the resting eighth-turn first, then bone 1 (the carriage), to every row.
+    let bend = pack.bend.as_mut().unwrap();
+    let width = bend.bones as usize * 12;
+    let row = march["first"].as_u64().unwrap() + march["count"].as_u64().unwrap() / 8;
+    let matrix = |m: &[f32]| {
+        let mut a = glam::Mat4::IDENTITY.to_cols_array();
+        a[..12].copy_from_slice(&m[..12]);
+        glam::Mat4::from_cols_array(&a).transpose()
+    };
+    let wheel = matrix(&bend.poses[row as usize * width + 24..]);
+    for pose in bend.poses.chunks_exact_mut(width) {
+        let moved = matrix(&pose[12..]) * wheel;
+        pose[24..36].copy_from_slice(&moved.transpose().to_cols_array()[..12]);
+    }
+    *files.get_mut("manifest.json").unwrap() = serde_json::to_vec(&pack.manifest).unwrap();
+    *files.get_mut("poses.f32").unwrap() = bytemuck::cast_slice(&bend.poses).to_vec();
+    let expected = shot(&files, 0.);
+    let changed = |image: &image::RgbaImage| {
+        actual
+            .pixels()
+            .zip(image.pixels())
+            .filter(|(a, b)| a != b)
+            .count()
+    };
+    assert!(changed(&unturned) > 100, "the wheel turn must be visible");
+    assert!(
+        changed(&expected) < 20,
+        "{} pixels differ",
+        changed(&expected)
+    );
+}
+
 /// A gleam passes over a ruin's gold while the seat sees it. A remembered one keeps still, and so does every one while the
 /// clock stands at 0, as it does when nothing may move.
 #[test]

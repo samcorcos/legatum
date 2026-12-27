@@ -502,6 +502,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             vp,
         } => goal_line(ctx, *player, *faction, *vp, None),
 
+        Event::MissionBegun { .. }
+        | Event::MissionCompleted { .. }
+        | Event::MissionLost { .. } => return mission_line(ctx, e),
+
         Event::CityBombarded {
             city,
             owner,
@@ -1701,9 +1705,15 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             line(
                 Victory,
                 format!(
-                    "The {} began: {} entered the {name} era first. Its card is open to every empire.",
+                    "The {} began: {} entered the {name} era first.{}",
                     age_name(&name),
-                    who(*first)
+                    who(*first),
+                    // Mission trees: an Age has no card.
+                    if ctx.after.rule_experiments.missions {
+                        ""
+                    } else {
+                        " Its card is open to every empire."
+                    }
                 ),
             )
             .weight(2)
@@ -3134,6 +3144,92 @@ fn war_text(ctx: &Ctx, r: &Relation) -> (String, Tone) {
 }
 
 /// What an empire's goal gained or lost says; `again` is none when it was lost.
+/// Mission trees: one line for a mission begun, done or lost.
+fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
+    let (Event::MissionBegun {
+        player,
+        chapter,
+        route,
+        name,
+        ..
+    }
+    | Event::MissionCompleted {
+        player,
+        chapter,
+        route,
+        name,
+        ..
+    }
+    | Event::MissionLost {
+        player,
+        chapter,
+        route,
+        name,
+        ..
+    }) = e
+    else {
+        return None;
+    };
+    // An empire not met: neither the mission nor its city is named, since both tell which people it is.
+    let owner = ctx
+        .after
+        .players
+        .iter()
+        .find(|p| p.id == *player)
+        .filter(|p| !crate::diplomacy::unmet_team(ctx.after, p.team));
+    let title = owner
+        .zip(legatum_core::missions::Slot::new(*chapter, *route))
+        .map(|(p, slot)| format!(": {}", slot.mission(p.faction).name))
+        .unwrap_or_default();
+    // Its city has no name here until you know the city (`event_visibility`).
+    let known = owner.filter(|_| !name.is_empty());
+    let place = known.map(|_| format!(" in {name}")).unwrap_or_default();
+    let lost = if known.is_some() {
+        name.as_str()
+    } else {
+        "a city"
+    };
+    let at = |city: &CityId| owner.and_then(|_| ctx.city_pos(*city));
+    let who = ctx.who(*player);
+    Some(match e {
+        Event::MissionBegun { city, .. } => line(
+            Category::Victory,
+            format!("{who} began a mission{place}{title}"),
+        )
+        .at(at(city))
+        .players([*player]),
+        Event::MissionCompleted {
+            city, vp, again, ..
+        } => {
+            let did = if *again {
+                "scored a mission again"
+            } else {
+                "completed a mission"
+            };
+            line(
+                Category::Victory,
+                format!("{who} {did}{place}{title} (+{vp} VP)"),
+            )
+            .at(at(city))
+            .players([*player])
+            .weight(2)
+            .tone(ctx.tone_for(*player, true))
+        }
+        Event::MissionLost { vp, .. } => {
+            let text = if *vp == 0 {
+                format!("{who} lost {lost}, so the mission there ended{title}")
+            } else {
+                format!("{who} lost {lost} and its mission{title} (−{vp} VP)")
+            };
+            line(Category::Victory, text)
+                .players([*player])
+                .weight(2)
+                .tone(ctx.loss_tone(*player))
+        }
+        _ => return None,
+    })
+}
+
 fn goal_line(
     ctx: &Ctx,
     player: PlayerId,

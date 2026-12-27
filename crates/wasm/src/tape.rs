@@ -138,6 +138,7 @@ impl Tape {
                                     | "GiveGold"
                                     | "BuyCity"
                                     | "Coalition"
+                                    | "PursueMission"
                                     | "SetProvinceSeat"
                                     | "SetProvinceProgramme"
                                     | "SetCityProvinceOverride"
@@ -621,6 +622,11 @@ mod tests {
                 against: TeamId(2),
                 join: true,
             },
+            Order::PursueMission {
+                chapter: 2,
+                route: 3,
+                city: Some(CityId(34)),
+            },
             Order::SetProvinceSeat {
                 city: CityId(34),
                 active: true,
@@ -640,7 +646,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 44;
+    const ORDER_VARIANTS: usize = 45;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -688,6 +694,7 @@ mod tests {
             Order::SetProvinceProgramme { .. } => 40,
             Order::SetCityProvinceOverride { .. } => 41,
             Order::SetCityDisposition { .. } => 42,
+            Order::PursueMission { .. } => 44,
         }
     }
 

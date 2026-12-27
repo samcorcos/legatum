@@ -63,6 +63,7 @@ describe('score helpers', () => {
     expect(scoreBreakdownText(scoreLines([player(0, 0, parts(0, 0, 0, 0, 0))]))).toBe('');
     expect(ledgerName(view as never)).toBe('VP ledger');
     expect(ledgerName({ players: [] })).toBe('Score ledger');
+    expect(ledgerName({ players: [], rule_experiments: { missions: true } } as never)).toBe('Score ledger');
   });
 
   it('writes the Blitz rule from the rules file, in glossary words', () => {
