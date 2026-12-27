@@ -117,7 +117,9 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         {locked && <p className="up-status-why up-lock-note" data-testid="occupation-lock-note">{occupationNote(view, unit)}</p>}
         {broken && <p className="up-status-why" data-testid="unit-order-error">{why}</p>}
         {cityFire && <p className="up-status-why up-city-fire" role={doomed ? 'alert' : undefined} data-testid="unit-city-fire"><Icon name="ui-alert" size={12} className="ui-mark" /> {fireLine}</p>}
-        {unit.unsupplied && <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> Idle: you are short of {unit.unsupplied}. It fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.</p>}
+        {unit.unsupplied && unit.unsupplied_steel && <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> Idle: short of {unit.unsupplied} and Steel (needs a working Factory). It fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.</p>}
+        {unit.unsupplied && !unit.unsupplied_steel && <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> Idle: you are short of {unit.unsupplied}. It fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.</p>}
+        {!unit.unsupplied && unit.unsupplied_steel && <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied-steel"><Icon name="ui-alert" size={12} className="ui-mark" /> −{UNSUPPLIED_STRENGTH_PERCENT}%: no Steel supply — needs a working Factory.</p>}
         {onRoad && <p className="up-status-why road" data-testid="open-road-note"><Icon name="building-yamrelaystation" size={14} /> The open road: {possessiveName(ownerName(view, roadOwner!))} Yam Relay Station lets every empire cross their land at Peace. If the Station changes hands this land closes behind you.</p>}
         {unit.military && unit.fortify > 0 && <Tip className="up-resting" content="Resting military units gain +3 defence per full turn without moving or fighting, up to +6. Movement or combat clears it.">Resting defence +{unit.fortify}</Tip>}
       </div>
@@ -134,11 +136,11 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         </Tip>
         {unit.military && (
           <>
-            <Tip content={`Melee strength (attack and defence): ${unit.strength} for the unit${level ? `, promotion level ${level} +${strengthBonus(unit.strength, level)}` : ''}.${idleLoss ? ` No ${unit.unsupplied} supply: it fights ${UNSUPPLIED_STRENGTH_PERCENT}% weaker (−${idleLoss}) until supply returns.` : ''}`} className="up-stat">
+            <Tip content={`Melee strength (attack and defence): ${unit.strength} for the unit${level ? `, promotion level ${level} +${strengthBonus(unit.strength, level)}` : ''}.${idleLoss ? ` No ${unit.unsupplied && unit.unsupplied_steel ? `${unit.unsupplied} or Steel` : unit.unsupplied ?? 'Steel'} supply: it fights ${UNSUPPLIED_STRENGTH_PERCENT}% weaker (−${idleLoss}) until supply returns.` : ''}`} className="up-stat">
               <span className="lbl"><RingMedallion icon="unit-spearman" tone="neutral" size={22} />Strength</span>
               <b className={idleLoss ? 'bad' : undefined} data-testid={idleLoss ? 'unit-strength-idle' : undefined}>{idleLoss ? fullStrength - idleLoss : fullStrength}</b>
             </Tip>
-            {idleLoss > 0 && <div className="up-strength-was muted" data-testid="unit-strength-was">was {fullStrength}: no {unit.unsupplied}</div>}
+            {idleLoss > 0 && <div className="up-strength-was muted" data-testid="unit-strength-was">was {fullStrength}: no {unit.unsupplied && unit.unsupplied_steel ? `${unit.unsupplied} or Steel` : unit.unsupplied ?? 'Steel'}</div>}
           </>
         )}
         {mine && unit.sight != null && (

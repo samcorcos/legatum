@@ -6,14 +6,16 @@
 import { coarsePointer } from './useCoarsePointer';
 import { useRef } from 'react';
 import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, levyClause, levyUntil, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
-import type { Breakdown, Hex, PlayerView, Resource, SupplyView } from '../types';
+import type { Breakdown, Faction, Hex, PlayerView, Resource, SupplyView } from '../types';
 import { placeName } from '../empires';
 import { BreakdownTable, Tip } from './index';
 import { Icon, MaskIcon } from './bits';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { Amounts } from './Amounts';
 import { useGame } from '../store';
-import { UNIT_STATS } from '../data';
+import { UNIT_STATS, itemName, pluralUnit } from '../data';
+import { corridorCityName, isIndustryMode, itemMachinesNeed, showIndustryChips, unitMachinesNeed } from '../industry';
+import { blockerChip } from '../whereToBuild';
 
 /** True when the buildings and units that need it outnumber the supply: the newest are idle. */
 const isShort = (s: SupplyView): boolean => (s.idle?.length ?? 0) > 0;
@@ -37,7 +39,7 @@ export function isMissing(view: Pick<PlayerView, 'units' | 'me' | 'research'>, s
 }
 
 /** "Missing Niter: your gunpowder units and Banks need it." */
-export const missingText = (r: Resource, faction?: string): string => `Missing ${RESOURCE_INFO[r].name}: ${resourceUsers(r, faction) ?? 'your buildings and units'} need it.`;
+export const missingText = (r: Resource, faction?: string, industry = false): string => `Missing ${RESOURCE_INFO[r].name}: ${resourceUsers(r, faction, industry) ?? 'your buildings and units'} need it.`;
 
 /** Lead with the unclaimed deposits, then name the empires that hold others. */
 export function holdersText(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 'width' | 'cities' | 'units'>, r: Resource): string {
@@ -162,8 +164,17 @@ export interface MissingNote { users: string; holders: string; target: Hex | nul
 const asChoice = (list: string): string => list.replace(/ and (?=[^,]*$)/, ' or ');
 
 /** What the spare supply can still pay for, under the Spare row: "Enough for 3 more of these, in any mix: Musketmen, Arquebusiers or Banks." */
-export function spareText(s: SupplyView, era: number | undefined, faction?: string, levy: number | null = null, view?: Pick<PlayerView, 'cities'>): string {
-  const users = era === undefined ? resourceUsers(s.resource, faction) ?? 'buildings and units' : resourceUsersThisEra(s.resource, era, faction);
+export function spareText(
+  s: SupplyView,
+  era: number | undefined,
+  faction?: string,
+  levy: number | null = null,
+  industryOrView: boolean | Pick<PlayerView, 'cities' | 'industry' | 'rule_experiments'> = false,
+  viewArg?: Pick<PlayerView, 'cities'>,
+): string {
+  const industry = typeof industryOrView === 'boolean' ? industryOrView : isIndustryMode(industryOrView);
+  const view = typeof industryOrView === 'boolean' ? viewArg : industryOrView;
+  const users = era === undefined ? resourceUsers(s.resource, faction, industry) ?? 'buildings and units' : resourceUsersThisEra(s.resource, era, faction, industry);
   const list = asChoice(users.replace(/^your /, ''));
   if (s.spare > 0) return s.spare === 1 ? `Enough for one more of these: ${list}.` : `Enough for ${s.spare} more ${list}, in any mix.`;
   if (levy !== null) return levyClause(s.resource, levy);
@@ -198,11 +209,12 @@ function UsedRow({ e, className }: { e: UsedEntry; className?: string }) {
   </div>;
 }
 
-export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }: { s: SupplyView; idleEntries?: IdleEntry[]; used?: { users: UsedEntry[]; held: UsedEntry[] }; view?: Pick<PlayerView, 'cities' | 'players' | 'me'>; missing?: MissingNote; era?: number }) {
+export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }: { s: SupplyView; idleEntries?: IdleEntry[]; used?: { users: UsedEntry[]; held: UsedEntry[] }; view?: Pick<PlayerView, 'cities' | 'players' | 'me' | 'industry' | 'rule_experiments'>; missing?: MissingNote; era?: number }) {
   const faction = view?.players.find((p) => p.id === view.me)?.faction;
+  const industry = isIndustryMode(view);
   const levy = view ? levyUntil(view, s) : null;
   const name = RESOURCE_INFO[s.resource].name;
-  if (!s.revealed) return <div className="bd supply-tip supply-reveal-tip"><div className="bd-title">{revealHint(s.resource)}</div><div className="bd-note supply-users">Used for this era: {resourceUsersThisEra(s.resource, era ?? 0, faction)}.</div></div>;
+  if (!s.revealed) return <div className="bd supply-tip supply-reveal-tip"><div className="bd-title">{revealHint(s.resource)}</div><div className="bd-note supply-users">Used for this era: {resourceUsersThisEra(s.resource, era ?? 0, faction, industry)}.</div></div>;
   const idle = s.idle ?? [];
   const list = entries ?? idle.map((label) => ({ label, hex: null }));
   const users = used?.users ?? s.used.parts.map(([label, count]) => ({ label, count, targets: [] }));
@@ -244,7 +256,7 @@ export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }:
       : !none && !missing && <div className="bd-row bd-total"><span>Spare</span><span>{Math.max(0, s.spare)}</span></div>}
     {missing && idle.length > 0 && <div className="bd-note">{idleRule}</div>}
     {/* With no deposit, the line below already says the fix. */}
-    {!missing && idle.length === 0 && !noDeposit && <div className="bd-note supply-users supply-spare-note"><Amounts text={spareText(s, era, faction, levy, view)} /></div>}
+    {!missing && idle.length === 0 && !noDeposit && <div className="bd-note supply-users supply-spare-note"><Amounts text={spareText(s, era, faction, levy, industry, view)} /></div>}
     {!noDeposit
       ? <BreakdownTable b={depositRows(s, view, faction)} title={`${name} supplied`} unit="supplied" plain signedLabels={signedRows(s)} />
       : noDepositLine && <div className="bd-note">{noDepositLine}</div>}
@@ -263,7 +275,7 @@ export function SupplyIcon({ resource, size }: { resource: string; size: number 
     : <Icon name={name} size={size} fallback={<span className="supply-glyph" aria-hidden>{resource[0]}</span>} />;
 }
 
-const viewerFaction = (view: Pick<PlayerView, 'players' | 'me'>): string | undefined => view.players.find((p) => p.id === view.me)?.faction;
+const viewerFaction = (view: Pick<PlayerView, 'players' | 'me'>): Faction | undefined => view.players.find((p) => p.id === view.me)?.faction;
 
 /** Why a supply is 0 although a source gives some: a Levy or a lease takes it all. Null when nothing gives any. */
 export const takenText = (view: Pick<PlayerView, 'players' | 'me'>, s: SupplyView): string | null => {
@@ -277,7 +289,7 @@ export function missingNote(view: PlayerView, s: SupplyView): MissingNote {
   const taken = takenText(view, s);
   const inactive = taken === null ? inactiveDepositAdvice(s, view) : null;
   return {
-    users: `${(resourceUsers(r, viewerFaction(view)) ?? 'your buildings and units').replace(/^./, (c) => c.toUpperCase())} need it.`,
+    users: `${(resourceUsers(r, viewerFaction(view), isIndustryMode(view)) ?? 'your buildings and units').replace(/^./, (c) => c.toUpperCase())} need it.`,
     holders: taken ?? inactive?.text ?? holdersText(view, r),
     target: taken !== null ? null : (inactive?.target ?? depositHolders(view, r).nearest),
   };
@@ -285,7 +297,7 @@ export function missingNote(view: PlayerView, s: SupplyView): MissingNote {
 
 /** The same in one line: "Missing Niter: your gunpowder units and Banks need it. Switzerland holds 1 Niter deposit you have seen." */
 const missingLine = (view: PlayerView, s: SupplyView): string =>
-  `${missingText(s.resource, viewerFaction(view))} ${takenText(view, s) ?? inactiveDepositAdvice(s, view)?.text ?? holdersText(view, s.resource)}`;
+  `${missingText(s.resource, viewerFaction(view), isIndustryMode(view))} ${takenText(view, s) ?? inactiveDepositAdvice(s, view)?.text ?? holdersText(view, s.resource)}`;
 
 /** The viewer's era resource: from the research view's 0-based era, the same era the era chip shows. */
 const eraResourceOf = (view: Pick<PlayerView, 'research'>): Resource | null => eraResource(view.research.era);
@@ -302,7 +314,11 @@ export const CLICK_HINT = 'Click to see what uses it.';
 /** One supply as a chip shows it: whether it is short or missing, and the tip that explains it (the top bar's chips and the phone's supply coins). */
 export function supplyChip(view: PlayerView, s: SupplyView) {
   const name = RESOURCE_INFO[s.resource].name;
-  const blockedBuild = view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) => o.supply_need === s.resource && !!o.resource_blocker));
+  const blockedBuild = view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) => {
+    if (!o.resource_blocker) return false;
+    const chip = blockerChip(o.resource_blocker, o.supply_need);
+    return chip === s.resource || (chip === 'Machines' && s.resource === 'Oil' && o.resource_blocker.includes('Oil'));
+  }));
   const upgradeShort = blockedUpgrade(view, s.resource);
   const short = s.used.total > s.supplied.total || isShort(s) || (s.spare <= 0 && (blockedBuild || upgradeShort));
   const missing = isMissing(view, s);
@@ -311,11 +327,13 @@ export function supplyChip(view: PlayerView, s: SupplyView) {
   return { name, short, missing, tip, summary, idle: isShort(s) ? s.idle!.length : 0 };
 }
 
-/** Chips for revealed supplies. */
+/** Chips for revealed supplies, plus Steel & Machines in Industry (Beta) once relevant. */
 export function SupplyChips({ view }: { view: PlayerView }) {
   const chips = chipSupplies(view);
-  if (!chips.length) return null;
+  const showInd = showIndustryChips(view);
+  if (!chips.length && !showInd) return null;
   const mine = eraResourceOf(view);
+  const ind = showInd ? industryChips(view) : null;
   return <div className="supplies">
     {chips.map((s) => {
       const { name, short, missing, tip, summary, idle } = supplyChip(view, s);
@@ -328,5 +346,181 @@ export function SupplyChips({ view }: { view: PlayerView }) {
         {idle > 0 && <span className="supply-idle neg">{idle} idle</span>}
       </Tip>;
     })}
+    {ind && <>
+      <Tip key="Steel" rich content={ind.steel.tip} summary={ind.steel.summary}
+        className={`stat supply-stat supply-steel${ind.steel.short ? ' supply-short' : ''}`}>
+        <Icon name="building-factory" size={20} className="supply-resource-icon" label="Steel" />
+        <span className="supply-name">Steel</span>
+        {ind.steel.short && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label="Short of Steel" />}
+        <b data-testid="supply-Steel" data-spare={ind.steel.spare} aria-label={`Steel: ${ind.steel.used} used of ${ind.steel.supply} supplied`}>{ind.steel.used}/{ind.steel.supply}</b>
+      </Tip>
+      <Tip key="Machines" rich content={ind.machines.tip} summary={ind.machines.summary}
+        className={`stat supply-stat supply-machines${ind.machines.short ? ' supply-short' : ''}`}>
+        <Icon name="yield-production" size={20} className="supply-resource-icon" label="Machines" />
+        <span className="supply-name">Machines</span>
+        {ind.machines.short && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label="Short of Machines" />}
+        <b data-testid="supply-Machines" data-spare={ind.machines.spare} aria-label={`Machines: ${ind.machines.used} used of ${ind.machines.supply} supplied`}>{ind.machines.used}/{ind.machines.supply}</b>
+      </Tip>
+    </>}
   </div>;
+}
+
+/** Active Armour/Aircraft grouped by kind for the Machines breakdown tooltip. */
+function machinesUsedEntries(view: PlayerView): { users: UsedEntry[]; held: UsedEntry[] } {
+  const faction = viewerFaction(view);
+  const byKind = new Map<string, { label: string; count: number; idle: number; targets: UsedEntry['targets'] }>();
+  const add = (kind: Parameters<typeof itemName>[0] & { kind: 'Unit' }, id: number, targetKind: 'unit' | 'air', hex: Hex, idle: boolean) => {
+    const single = itemName(kind, faction);
+    const cur = byKind.get(single) ?? { label: single, count: 0, idle: 0, targets: [] };
+    cur.count += 1;
+    if (idle) cur.idle += 1;
+    if (idle) cur.targets.unshift({ kind: targetKind, id, hex });
+    else cur.targets.push({ kind: targetKind, id, hex });
+    byKind.set(single, cur);
+  };
+  for (const u of view.units) {
+    if (u.owner !== view.me || !unitMachinesNeed(u.kind)) continue;
+    add({ kind: 'Unit', unit: u.kind }, u.id, 'unit', u.pos, Boolean(u.unsupplied || u.unsupplied_steel));
+  }
+  for (const a of view.aircraft ?? []) {
+    if (a.owner !== view.me || !unitMachinesNeed(a.kind)) continue;
+    const hangar = view.cities.find((c) => c.id === a.city);
+    if (!hangar) continue;
+    add({ kind: 'Unit', unit: a.kind }, a.id, 'air', hangar.pos, Boolean(a.unsupplied || a.unsupplied_steel));
+  }
+  const users: UsedEntry[] = [...byKind.values()].map((g) => ({
+    label: g.count === 1 ? g.label : pluralUnit(g.label),
+    count: g.count,
+    idle: g.idle,
+    targets: g.targets,
+  }));
+  const held: UsedEntry[] = view.cities
+    .filter((c) => c.owner === view.me && c.detail?.producing && itemMachinesNeed(c.detail.producing))
+    .map((c) => ({
+      label: `Saved for the ${itemName(c.detail!.producing!, faction)} in ${c.name}`,
+      count: 1,
+      targets: [{ kind: 'city' as const, id: c.id, hex: c.pos }],
+    }));
+  return { users, held };
+}
+
+export function SteelTip({ view }: { view: PlayerView }) {
+  const iv = view.industry!;
+  const steelSpare = Math.max(0, iv.steel_supply - iv.steel_used);
+  const short = iv.steel_used > iv.steel_supply;
+  const factories = (iv.factory_cities ?? [])
+    .map((id) => view.cities.find((c) => c.id === id))
+    .filter((c): c is NonNullable<typeof c> => Boolean(c));
+  const corridors = iv.active_corridors ?? [];
+  return <div className="bd supply-tip" data-testid="steel-tip">
+    <div className={`bd-title${short ? ' supply-missing-title' : ''}`}>
+      {short && <Icon name="ui-alert" size={12} className="ui-mark" />}
+      {short ? `Short of Steel: needs ${iv.steel_used}, supplies ${iv.steel_supply}` : iv.steel_supply === 0 ? 'No Steel yet' : `Steel · ${iv.steel_used} of ${iv.steel_supply} used`}
+    </div>
+    {short && <div className="bd-note supply-short-note">
+      <Icon name="ui-alert" size={12} className="ui-mark" /> Armour and aircraft without Steel fight {UNSUPPLIED_STRENGTH_PERCENT}% weaker until another working Factory comes online.
+    </div>}
+    <div className="bd supply-used">
+      <div className="bd-title">Working Factories supplying Steel</div>
+      {factories.length > 0 ? factories.map((c) => (
+        <div key={c.id} className="bd-row supply-user">
+          <span>Factory in {c.name}</span>
+          <span className="supply-count">1</span>
+          <span className="supply-show-cell">
+            <button type="button" className="link supply-show-map" onClick={() => useGame.getState().jumpTo(c.pos, true)}>Show on map</button>
+          </span>
+        </div>
+      )) : <div className="bd-row muted">No working Factory yet. Build a Forge and Factory in a city to supply 1 Steel.</div>}
+    </div>
+    <div className="bd-row"><span>Upgraded into Machines</span><span>{iv.steel_used}</span></div>
+    <div className="bd-row bd-total"><span>Free for road corridors</span><span>{steelSpare}</span></div>
+    {corridors.length > 0 && <div className="bd supply-used">
+      <div className="bd-title">Road corridors</div>
+      {corridors.map((c) => {
+        const fromName = corridorCityName(view, c.from);
+        const toName = corridorCityName(view, c.to);
+        const jumpHex = c.blocked_at ?? view.cities.find((x) => x.id === c.to)?.pos ?? null;
+        return <div key={`${c.from}-${c.to}`} className="bd-row supply-user">
+          <span><span>{fromName} → {toName}{c.blocked_at ? <span className="neg supply-row-idle">, interrupted</span> : null}</span></span>
+          <span className="supply-count">{c.blocked_at ? '0' : `+${c.production}`}</span>
+          <span className="supply-show-cell">
+            {jumpHex && <button type="button" className="link supply-show-map" onClick={() => useGame.getState().jumpTo(jumpHex, true)}>{c.blocked_at ? 'Show pass' : 'Show on map'}</button>}
+          </span>
+        </div>;
+      })}
+    </div>}
+    <div className="bd-note">Each working Factory supplies 1 Steel. Spare Steel lets cities send Production by road.</div>
+  </div>;
+}
+
+export function MachinesTip({ view }: { view: PlayerView }) {
+  const iv = view.industry!;
+  const oilView = (view.supply ?? []).find((s) => s.resource === 'Oil');
+  const oilRevealed = Boolean(oilView?.revealed || view.research.known.includes('Combustion'));
+  const oilSupply = oilView?.supplied.total ?? 0;
+  const reserved = iv.machines_reserved ?? 0;
+  const spare = iv.machines_supply - iv.machines_used - reserved;
+  const short = iv.machines_used > iv.machines_supply;
+  const { users, held } = machinesUsedEntries(view);
+  const bottleneck = !oilRevealed
+    ? 'Combustion reveals Oil on the map so Steel and Oil can make Machines.'
+    : iv.steel_supply === 0 && oilSupply === 0
+      ? 'Needs both a working Factory for Steel and an Oil deposit inside your borders.'
+      : iv.steel_supply < oilSupply || (iv.steel_supply === 0 && oilSupply > 0)
+        ? 'Limited by Steel: build another working Factory to supply more Machines.'
+        : oilSupply < iv.steel_supply || (oilSupply === 0 && iv.steel_supply > 0)
+          ? 'Limited by Oil: bring another Oil deposit inside your borders or build an Oil Well.'
+          : 'Steel and Oil are matched: add both a working Factory and Oil for more Machines.';
+  return <div className="bd supply-tip" data-testid="machines-tip">
+    <div className={`bd-title${short ? ' supply-missing-title' : ''}`}>
+      {short && <Icon name="ui-alert" size={12} className="ui-mark" />}
+      {short ? `Short of Machines: needs ${iv.machines_used}, supplies ${iv.machines_supply}` : iv.machines_supply === 0 && iv.machines_used === 0 ? 'No Machines yet' : `Machines · ${iv.machines_used} of ${iv.machines_supply} used`}
+    </div>
+    <div className="bd">
+      <div className="bd-title">Machines supply</div>
+      <div className="bd-row"><span>Steel (working Factories)</span><span>{iv.steel_supply}</span></div>
+      <div className="bd-row"><span>Oil supplied</span><span>{oilRevealed ? oilSupply : 'Not revealed'}</span></div>
+      <div className="bd-row bd-total"><span>Machines available</span><span>{iv.machines_supply}</span></div>
+    </div>
+    <div className="bd-note" data-testid="machines-bottleneck">{bottleneck}</div>
+    <div className="bd supply-used">
+      <div className="bd-title">Armour and aircraft using Machines</div>
+      {users.map((e, i) => <UsedRow key={`${e.label}-${i}`} e={e} />)}
+      {held.map((e, i) => <UsedRow key={`held-${e.label}-${i}`} e={e} className="supply-held" />)}
+      {users.length === 0 && held.length === 0 && <div className="bd-row muted">No armour or aircraft use Machines yet.</div>}
+    </div>
+    {short
+      ? <div className="bd-row neg supply-totals"><span>Needs {iv.machines_used}, supplies {iv.machines_supply}</span><b>Short by {iv.machines_used - iv.machines_supply}</b></div>
+      : <div className="bd-row bd-total"><span>Spare</span><span>{Math.max(0, spare)}</span></div>}
+    <div className="bd-note">1 Steel and 1 Oil make 1 Machines supply. Each tank or aircraft uses 1.</div>
+  </div>;
+}
+
+/** Steel & Machines chip models for both desktop TopBar/Strip and mobile SupplyRail. */
+export function industryChips(view: PlayerView) {
+  const iv = view.industry!;
+  const steelSpare = Math.max(0, iv.steel_supply - iv.steel_used);
+  const machinesSpare = Math.max(0, iv.machines_supply - iv.machines_used - (iv.machines_reserved ?? 0));
+  const anySteelUnsupplied = view.units.some((u) => u.owner === view.me && u.unsupplied_steel)
+    || (view.aircraft ?? []).some((a) => a.owner === view.me && a.unsupplied_steel);
+  const steelShort = iv.steel_used > iv.steel_supply || anySteelUnsupplied;
+  const blockedMachines = view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) => Boolean(o.resource_blocker?.includes('Machines'))));
+  const machinesShort = iv.machines_used > iv.machines_supply || anySteelUnsupplied || (machinesSpare <= 0 && blockedMachines);
+  const hint = coarsePointer() ? 'Tap to see the breakdown.' : CLICK_HINT;
+  const steelSummary = steelShort
+    ? `Steel: needs ${iv.steel_used}, supplies ${iv.steel_supply}. ${hint}`
+    : iv.steel_supply === 0
+      ? `Steel: no working Factory yet. ${hint}`
+      : `Steel: ${iv.steel_used} of ${iv.steel_supply} used for Machines, ${steelSpare} free for road corridors. ${hint}`;
+  const oilSupply = (view.supply ?? []).find((s) => s.resource === 'Oil')?.supplied.total ?? 0;
+  const machinesLimit = iv.steel_supply < oilSupply ? 'needs another working Factory' : oilSupply < iv.steel_supply ? 'needs more Oil' : 'Steel and Oil matched';
+  const machinesSummary = machinesShort
+    ? `Machines: needs ${iv.machines_used}, supplies ${iv.machines_supply} (${machinesLimit}). ${hint}`
+    : iv.machines_supply === 0
+      ? `Machines: ${iv.steel_supply === 0 ? 'needs a working Factory and Oil' : 'needs Oil'}. ${hint}`
+      : `Machines: ${iv.machines_used} of ${iv.machines_supply} used, ${machinesSpare} to spare (${machinesLimit}). ${hint}`;
+  return {
+    steel: { used: iv.steel_used, supply: iv.steel_supply, spare: steelSpare, short: steelShort, summary: steelSummary, tip: <SteelTip view={view} /> },
+    machines: { used: iv.machines_used, supply: iv.machines_supply, spare: machinesSpare, short: machinesShort, summary: machinesSummary, tip: <MachinesTip view={view} /> },
+  };
 }

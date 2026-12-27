@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { FACTIONS } from './data';
 import {
   addSlot, buildSetup, gameLine, mapSizeLabel, newLobby, notes, problems, removeSlot, setBlitz, setDifficulty,
-  setMapSize, setSlot, activeCount, type Lobby, type MapSizeId, type Slot,
+  setIndustry, setMapSize, setSlot, activeCount, type Lobby, type MapSizeId, type Slot,
 } from './lobby';
 import { sharedTeams, teamCount, teamLabels, sheetTeams, watchingAll } from './lobbySeats';
 import { opponentsSummary } from './mobile/pregame/OpponentsPage';
@@ -50,6 +50,7 @@ function applyTs(l: Lobby, c: Change): Lobby {
     case 'set_difficulty': return setDifficulty(l, c.level as AiDifficulty);
     case 'set_map_size': return setMapSize(l, c.size as MapSizeId);
     case 'set_blitz': return setBlitz(l, c.on as boolean);
+    case 'set_industry': return setIndustry(l, c.on as boolean);
     case 'set_seed': return { ...l, seed: (c.seed as string).trim() };
     case 'teams_off': return { ...l, slots: l.slots.map((s, i) => ({ ...s, team: i })) };
     default: throw new Error(c.m);
@@ -65,7 +66,7 @@ function rng(seed: number) {
 function randomChange(l: Lobby, pick: (n: number) => number): Change {
   const seat = pick(l.slots.length);
   const factions = ['Random', ...FACTIONS];
-  switch (pick(11)) {
+  switch (pick(12)) {
     case 0: return { m: 'add_slot' };
     case 1: return { m: 'remove_slot', seat };
     case 2: return { m: 'set_difficulty', level: (['Easy', 'Normal', 'Hard'] as const)[pick(3)] };
@@ -76,6 +77,7 @@ function randomChange(l: Lobby, pick: (n: number) => number): Change {
     case 7: return { m: 'set_slot', seat: 0, patch: { kind: pick(2) ? 'ai' : 'you' } };
     case 8: return { m: 'set_slot', seat, patch: { name: pick(3) ? `AI ${seat + 1}` : 'Hannibal' } };
     case 9: return { m: 'teams_off' };
+    case 10: return { m: 'set_industry', on: pick(2) === 1 };
     default: return { m: 'set_seed', seed: pick(5) ? String(pick(1_000_000)) : ' 42 ' };
   }
 }
@@ -99,10 +101,10 @@ function expectSame(l: Lobby, page: Page) {
   });
   if (problems(l, OWN_EVERYTHING).length) return;
   const ts = buildSetup(l, OWN_EVERYTHING);
-  const rust = call<{ seed: number | string; width: number; height: number; blitz?: boolean; barbarians: boolean; deals: boolean; turn_limit: null; players: { name: string; faction: string; team: number; is_human: boolean; difficulty?: string }[] }>({ m: 'setup', lobby: page.lobby });
+  const rust = call<{ seed: number | string; width: number; height: number; blitz?: boolean; industry?: boolean; barbarians: boolean; deals: boolean; turn_limit: null; players: { name: string; faction: string; team: number; is_human: boolean; difficulty?: string }[] }>({ m: 'setup', lobby: page.lobby });
   expect(String(rust.seed)).toBe(ts.seed);
-  expect([rust.width, rust.height, !!rust.blitz, rust.barbarians, rust.deals, rust.turn_limit])
-    .toEqual([ts.width, ts.height, !!ts.blitz, ts.barbarians, ts.deals, ts.turn_limit]);
+  expect([rust.width, rust.height, !!rust.blitz, !!rust.industry, rust.barbarians, rust.deals, rust.turn_limit])
+    .toEqual([ts.width, ts.height, !!ts.blitz, !!ts.industry, ts.barbarians, ts.deals, ts.turn_limit]);
   expect(rust.players.map((p) => ({ name: p.name, faction: p.faction, team: p.team, is_human: p.is_human, difficulty: p.difficulty ?? 'Normal' })))
     .toEqual(ts.players.map((p) => ({ name: p.name, faction: p.faction, team: p.team, is_human: p.is_human, difficulty: p.difficulty ?? 'Normal' })));
 }

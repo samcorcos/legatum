@@ -51,7 +51,7 @@ export function LobbyScreen() {
       <button className="btn big primary lobby-go" disabled={blockers.length > 0 || !!busy} onClick={start}>
         {busy ? busy : mode === 'host' && !room ? 'Host the game' : lobby.observer ? 'Watch AI vs AI' : 'Start game'}
         <span className="btn-sub">
-          {lobby.blitz ? 'Blitz · ' : ''}{activeCount(lobby)} empires · {mapSizeLabel(lobby.mapSize).toLowerCase()} map
+          {lobby.blitz ? 'Blitz · ' : lobby.industry ? 'Industry · ' : ''}{activeCount(lobby)} empires · {mapSizeLabel(lobby.mapSize).toLowerCase()} map
         </span>
       </button>
       {replacing && <ReplaceGameDialog saved={replacing} onCancel={cancelReplace} onStart={confirmReplace} />}

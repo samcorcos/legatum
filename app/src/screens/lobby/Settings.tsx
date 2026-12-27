@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { gameLine, offeredLevels, setBlitz, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
+import { gameLine, INDUSTRY_DESCRIPTION, offeredLevels, setBlitz, setIndustry, DIFFICULTY_INFO, LEVEL_LABEL, MAP_SIZES, levelOf, mapSizeLabel, notes, setDifficulty, setMapSize, type AiLevel, type Lobby, type MapSizeId } from '../../lobby';
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { randomSeed } from './randomSeed';
 
@@ -61,6 +61,7 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
   const anyAi = lobby.slots.some((s) => s.kind === 'ai');
   const change = onChange ? (p: Partial<Lobby>) => onChange({ ...lobby, ...p }) : undefined;
   const timerText = (seconds: number) => seconds === 0 ? 'Unlimited' : seconds < 60 ? `${seconds} seconds` : `${seconds / 60} minute${seconds === 60 ? '' : 's'}`;
+  const advancedSummary = [lobby.industry && !lobby.blitz ? 'Industry on' : null, lobby.liveFeedback ? 'Live game feedback on' : null].filter(Boolean).join(' · ');
   return (
     <>
     <section className="lobby-card">
@@ -97,13 +98,49 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         />
       )}
       {anyAi && levelOf(lobby) === 'Training' && <div className="muted lobby-level-note" data-testid="ai-level-note">{DIFFICULTY_INFO.Training}</div>}
+      {!onChange && lobby.industry && !lobby.blitz && (
+        <div className="lobby-field" data-testid="industry-readonly">
+          <div className="lbl">Optional rules</div>
+          <div className="lobby-mode-list">
+            <div className="lobby-mode-row on">
+              <div className="lobby-mode-copy">
+                <span className="seg-label"><b>Industry</b><span className="seg-tag" data-testid="industry-beta">Beta</span></span>
+                <span className="lobby-mode-desc">{INDUSTRY_DESCRIPTION}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Rarely needed: closed by default. Hidden from a viewer who can't change it (a guest). */}
       {onChange && <details className="lobby-advanced" open={advancedOpen || seedNeedsFix} onToggle={(e) => {
         // A seed that needs fixing keeps the section open, so its red field stays beside the error.
         if (seedNeedsFix && !e.currentTarget.open) e.currentTarget.open = true;
         else setAdvancedOpen(e.currentTarget.open);
       }}>
-        <summary onClick={(e) => { if (seedNeedsFix) e.preventDefault(); }}>Advanced settings{lobby.liveFeedback ? <span className="lobby-advanced-on"> · Live game feedback on</span> : null}</summary>
+        <summary onClick={(e) => { if (seedNeedsFix) e.preventDefault(); }}>Advanced settings{advancedSummary ? <span className="lobby-advanced-on"> · {advancedSummary}</span> : null}</summary>
+        <div className="lobby-field">
+          <div className="lbl">Optional rules</div>
+          <div className="lobby-mode-list">
+            <label className={`lobby-mode-row${lobby.industry && !lobby.blitz ? ' on' : ''}${lobby.blitz ? ' disabled' : ''}`}>
+              <input
+                type="checkbox"
+                checked={Boolean(lobby.industry && !lobby.blitz)}
+                disabled={Boolean(lobby.blitz)}
+                data-testid="industry-toggle"
+                onChange={(e) => onChange(setIndustry(lobby, e.target.checked))}
+              />
+              <span className="lobby-mode-copy">
+                <span className="seg-label">
+                  <b>Industry</b>
+                  <span className="seg-tag" data-testid="industry-beta">Beta</span>
+                </span>
+                <span className="lobby-mode-desc">
+                  {lobby.blitz ? 'Available in Standard games.' : INDUSTRY_DESCRIPTION}
+                </span>
+              </span>
+            </label>
+          </div>
+        </div>
         {change && lobby.mode !== 'host' && !lobby.observer && (
           <Segmented label="Live game feedback" value={lobby.liveFeedback ? 'On' : 'Off'} options={[
             { id: 'Off', label: 'Off', sub: 'Play normally' },

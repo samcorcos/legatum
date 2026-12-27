@@ -45,22 +45,78 @@ pub fn forges_name(faction: Option<Faction>) -> String {
 
 /// TS `resourceUsers`: who needs a resource ("your gunpowder units and Banks"), in the viewer's building names.
 pub fn resource_users(r: Resource, faction: Option<Faction>) -> Option<String> {
-    let users = match r {
-        Resource::Iron => "your Classical and Medieval units, Forges and Universities",
-        Resource::Niter => "your gunpowder units and Banks",
-        Resource::Coal => "your Industrial units and Factories",
-        Resource::Oil => {
-            "your Machine Age, World War and Modern units, aircraft, Stock Exchanges and Research Labs"
+    resource_users_in(r, faction, false)
+}
+
+/// Rule-aware `resource_users` (Industry mode shifts foot infantry/artillery to Iron and frees civic buildings).
+pub fn resource_users_in(r: Resource, faction: Option<Faction>, industry: bool) -> Option<String> {
+    let users = if industry {
+        match r {
+            Resource::Iron => {
+                "your Classical, Medieval, Machine Age, World War and Modern foot infantry and artillery units, and Forges"
+            }
+            Resource::Niter => "your gunpowder units",
+            Resource::Coal => "your Industrial units and Factories",
+            Resource::Oil => "your armour and aircraft (paired with Steel for Machines)",
+            Resource::Silicon => "your Future units",
+            _ => return None,
         }
-        Resource::Silicon => "your Future units",
-        _ => return None,
+    } else {
+        match r {
+            Resource::Iron => "your Classical and Medieval units, Forges and Universities",
+            Resource::Niter => "your gunpowder units and Banks",
+            Resource::Coal => "your Industrial units and Factories",
+            Resource::Oil => {
+                "your Machine Age, World War and Modern units, aircraft, Stock Exchanges and Research Labs"
+            }
+            Resource::Silicon => "your Future units",
+            _ => return None,
+        }
     };
     Some(users.replacen("Forges", &forges_name(faction), 1))
 }
 
 /// TS `resourceUsersThisEra`: the units and key building newly using this resource in the era (0-based).
 pub fn resource_users_this_era(r: Resource, era: u8, faction: Option<Faction>) -> String {
+    resource_users_this_era_in(r, era, faction, false)
+}
+
+/// Rule-aware `resource_users_this_era` (mirrors TS `resourceUsersThisEra(..., industry)`).
+pub fn resource_users_this_era_in(
+    r: Resource,
+    era: u8,
+    faction: Option<Faction>,
+    industry: bool,
+) -> String {
     let forges = forges_name(faction);
+    if industry {
+        return match r {
+            Resource::Iron => match era {
+                1 => format!("Phalangites, Composite Archers, Cataphracts, {forges} and Siege"),
+                2 => format!("Pikemen, Crossbowmen, Knights, {forges} and Siege"),
+                5 => format!("Trench Infantry, Howitzers, {forges} and Siege"),
+                6 => format!("Infantry, Artillery, {forges} and Siege"),
+                7 => format!("Mechanised Infantry, Rocket Artillery, {forges} and Siege"),
+                _ => format!("{forges}, Siege and Iron units from other eras"),
+            },
+            Resource::Niter if era == 3 => "Musketmen, Arquebusiers and Cuirassiers".into(),
+            Resource::Niter => "gunpowder units from earlier eras".into(),
+            Resource::Coal if era == 4 => "Riflemen, Field Cannons, Cavalry and Factories".into(),
+            Resource::Coal => "Factories and Industrial units from earlier eras".into(),
+            Resource::Oil => match era {
+                5 => "Early Tanks and Biplanes (with Steel for Machines)".into(),
+                6 => "Tanks, Fighters and Bombers (with Steel for Machines)".into(),
+                7 => "Main Battle Tanks, Jet Fighters and Jet Bombers (with Steel for Machines)"
+                    .into(),
+                8 => "Autonomous Armour and Stealth aircraft (with Steel for Machines)".into(),
+                _ => "armour and aircraft (with Steel for Machines)".into(),
+            },
+            _ if ERA_RESOURCES[ERA_RESOURCES.len() - 1] == Some(r) => {
+                "Hunter-Killers, Combat Drones, Autonomous Armour and Stealth aircraft".into()
+            }
+            _ => "bonus Gold on a worked Copper tile".into(),
+        };
+    }
     match r {
         Resource::Iron => match era {
             1 => format!("Phalangites, Composite Archers, Cataphracts, {forges} and Siege"),
@@ -83,6 +139,21 @@ pub fn resource_users_this_era(r: Resource, era: u8, faction: Option<Faction>) -
         }
         _ => "bonus Gold on a worked Copper tile".into(),
     }
+}
+
+fn is_industry(view: &PlayerView) -> bool {
+    view.industry.is_some() || view.rule_experiments.industry
+}
+
+fn unit_uses_resource(view: &PlayerView, unit: UnitKind, resource: Resource) -> bool {
+    let mut rules = view.rule_experiments;
+    if view.industry.is_some() {
+        rules.industry = true;
+    }
+    resources::unit_need_in(rules, unit) == Some(resource)
+        || (rules.industry
+            && resource == Resource::Oil
+            && legatum_core::industry::unit_machines_need(unit))
 }
 
 /// TS `aWorks`: "a Mine", "an Oil Well", "Fishing Boats".
@@ -359,7 +430,7 @@ pub fn used_entries(view: &PlayerView, s: &SupplyView) -> Vec<UsedEntry> {
                 if taken.contains(&key) || u.siege != siege || unit_name(u.kind, faction) != name {
                     continue;
                 }
-                if !siege && resources::unit_need(u.kind) != Some(s.resource) {
+                if !siege && !unit_uses_resource(view, u.kind, s.resource) {
                     continue;
                 }
                 taken.push(key);
@@ -374,6 +445,9 @@ pub fn used_entries(view: &PlayerView, s: &SupplyView) -> Vec<UsedEntry> {
                         break;
                     }
                     if taken.contains(&('a', a.id.0)) || unit_name(a.kind, faction) != name {
+                        continue;
+                    }
+                    if !unit_uses_resource(view, a.kind, s.resource) {
                         continue;
                     }
                     let Some(hangar) = view.cities.iter().find(|c| c.id == a.city) else {
@@ -550,10 +624,15 @@ pub fn is_missing(view: &PlayerView, s: &SupplyView) -> bool {
 
 /// TS `missingText`.
 pub fn missing_text(r: Resource, faction: Option<Faction>) -> String {
+    missing_text_in(r, faction, false)
+}
+
+pub fn missing_text_in(r: Resource, faction: Option<Faction>, industry: bool) -> String {
     format!(
         "Missing {}: {} need it.",
         rname(r),
-        resource_users(r, faction).unwrap_or_else(|| "your buildings and units".into())
+        resource_users_in(r, faction, industry)
+            .unwrap_or_else(|| "your buildings and units".into())
     )
 }
 
@@ -798,9 +877,21 @@ pub fn spare_text(
     levy: Option<u32>,
     view: Option<&PlayerView>,
 ) -> String {
+    spare_text_in(s, era, faction, levy, view.is_some_and(is_industry), view)
+}
+
+pub fn spare_text_in(
+    s: &SupplyView,
+    era: Option<u8>,
+    faction: Option<Faction>,
+    levy: Option<u32>,
+    industry: bool,
+    view: Option<&PlayerView>,
+) -> String {
     let users = match era {
-        None => resource_users(s.resource, faction).unwrap_or_else(|| "buildings and units".into()),
-        Some(e) => resource_users_this_era(s.resource, e, faction),
+        None => resource_users_in(s.resource, faction, industry)
+            .unwrap_or_else(|| "buildings and units".into()),
+        Some(e) => resource_users_this_era_in(s.resource, e, faction, industry),
     };
     let list = as_choice(users.strip_prefix("your ").unwrap_or(&users));
     if s.spare > 0 {
@@ -844,8 +935,8 @@ pub fn missing_note(view: &PlayerView, s: &SupplyView) -> MissingNote {
         .is_none()
         .then(|| inactive_deposit_advice(s, Some(view)))
         .flatten();
-    let users =
-        resource_users(r, me_faction(view)).unwrap_or_else(|| "your buildings and units".into());
+    let users = resource_users_in(r, me_faction(view), is_industry(view))
+        .unwrap_or_else(|| "your buildings and units".into());
     let target = if taken.is_some() {
         None
     } else {
@@ -881,7 +972,10 @@ pub fn missing_line(view: &PlayerView, s: &SupplyView) -> String {
     let tail = taken_text(view, s)
         .or_else(|| inactive_deposit_advice(s, Some(view)).map(|(text, _)| text))
         .unwrap_or_else(|| holders_text(view, s.resource));
-    format!("{} {tail}", missing_text(s.resource, me_faction(view)))
+    format!(
+        "{} {tail}",
+        missing_text_in(s.resource, me_faction(view), is_industry(view))
+    )
 }
 
 /// TS `chipSupplies`: every revealed strategic resource, in era order, once you have a city.
@@ -911,14 +1005,38 @@ pub struct SupplyChip {
     pub idle: usize,
 }
 
+/// Mirror TS `whereToBuild.ts::blockerChip` + `SupplyChips.tsx::supplyChip`: return true only
+/// when `blocker` actually attributes the refusal to `target` (never blame Oil for a Steel/Factory
+/// bottleneck on Machines, and never blame a raw resource for a local "Needs a working Factory").
+fn blocker_blames_resource(blocker: &str, need: Option<Resource>, target: Resource) -> bool {
+    if let Some(rest) = blocker.strip_prefix("This city's ")
+        && let Some((_, tail)) = rest.split_once(" is idle (no ")
+        && let Some((res_name, _)) = tail.split_once(')')
+    {
+        return rname(target) == res_name;
+    }
+    if blocker.starts_with("Needs a working Factory") {
+        return false;
+    }
+    if blocker
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|w| w == "Machines")
+    {
+        return target == Resource::Oil && blocker.contains("Oil");
+    }
+    need == Some(target)
+}
+
 /// TS `supplyChip`.
 pub fn supply_chip(view: &PlayerView, s: &SupplyView) -> SupplyChip {
     let blocked_build = view.cities.iter().any(|c| {
         c.owner == view.me
             && c.detail.as_ref().is_some_and(|d| {
-                d.options
-                    .iter()
-                    .any(|o| o.supply_need == Some(s.resource) && o.resource_blocker.is_some())
+                d.options.iter().any(|o| {
+                    o.resource_blocker
+                        .as_deref()
+                        .is_some_and(|b| blocker_blames_resource(b, o.supply_need, s.resource))
+                })
             })
     });
     let upgrade_short = blocked_upgrade(view, s.resource);
@@ -973,7 +1091,14 @@ pub fn supply_tip(view: &PlayerView, s: &SupplyView) -> SupplyTip {
         held: held_entries(view, s),
         idle: idle_entries(view, s),
         spare: s.spare.max(0),
-        spare_text: spare_text(s, Some(view.research.era), faction, levy, Some(view)),
+        spare_text: spare_text_in(
+            s,
+            Some(view.research.era),
+            faction,
+            levy,
+            is_industry(view),
+            Some(view),
+        ),
         deposits: deposit_rows(s, view, faction),
         signed: signed_rows(s),
         rule: supply_rule_text(s.resource, faction),
@@ -1066,5 +1191,60 @@ mod tests {
                 geneva_mine,
             ))
         );
+    }
+
+    #[test]
+    fn industry_resource_users_and_used_entries_follow_industry_rules() {
+        let oil_era5 = resource_users_this_era_in(Resource::Oil, 5, None, true);
+        assert!(oil_era5.contains("Early Tanks and Biplanes"));
+        assert!(!oil_era5.contains("Trench Infantry"));
+        assert!(!oil_era5.contains("Howitzers"));
+        assert!(!oil_era5.contains("Stock Exchanges"));
+
+        let iron_era5 = resource_users_this_era_in(Resource::Iron, 5, None, true);
+        assert!(iron_era5.contains("Trench Infantry, Howitzers"));
+        assert!(!iron_era5.contains("Universities"));
+
+        let niter_era3 = resource_users_this_era_in(Resource::Niter, 3, None, true);
+        assert!(!niter_era3.contains("Banks"));
+    }
+
+    #[test]
+    fn blocker_blames_resource_distinguishes_steel_and_oil_machines_bottlenecks() {
+        assert!(!blocker_blames_resource(
+            "No Machines to spare: build another working Factory.",
+            Some(Resource::Oil),
+            Resource::Oil,
+        ));
+        assert!(!blocker_blames_resource(
+            "Needs 1 Machines: build a working Factory for Steel.",
+            Some(Resource::Silicon),
+            Resource::Silicon,
+        ));
+        assert!(!blocker_blames_resource(
+            "Needs a working Factory",
+            Some(Resource::Oil),
+            Resource::Oil,
+        ));
+        assert!(blocker_blames_resource(
+            "No Machines to spare: all 2 of your Oil are in use.",
+            Some(Resource::Oil),
+            Resource::Oil,
+        ));
+        assert!(blocker_blames_resource(
+            "Needs 1 Machines: you have no Oil yet.",
+            Some(Resource::Oil),
+            Resource::Oil,
+        ));
+        assert!(blocker_blames_resource(
+            "This city's Forge is idle (no Iron). A Factory needs a working Forge",
+            Some(Resource::Coal),
+            Resource::Iron,
+        ));
+        assert!(!blocker_blames_resource(
+            "This city's Forge is idle (no Iron). A Factory needs a working Forge",
+            Some(Resource::Coal),
+            Resource::Coal,
+        ));
     }
 }

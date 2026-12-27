@@ -24,3 +24,33 @@
   text-transform: none;
   letter-spacing: normal;
 }
+
+.cp-industry-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 4px;
+  font: 600 12px/1.3 var(--sans);
+}
+.cp-industry-note.working {
+  color: var(--ink);
+  background: color-mix(in srgb, #475569 10%, var(--panel));
+  border: 1px solid color-mix(in srgb, #475569 28%, var(--rule));
+}
+.cp-industry-note.idle {
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 8%, var(--panel));
+  border: 1px solid color-mix(in srgb, var(--bad) 28%, var(--rule));
+}
+.cp-corridor,
+.cp-corridor-blocked {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cp-corridor-icon {
+  color: #9a5b13;
+}

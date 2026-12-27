@@ -1264,6 +1264,26 @@ export interface CampaignView {
 }
 export type CampaignEnd = 'Taken' | 'Lost' | 'Peace' | 'Defeated' | 'CalledOff';
 
+/** One active or interdicted Factory-to-Factory road corridor (`core::industry::CorridorView`). */
+export interface CorridorView {
+  from: CityId;
+  to: CityId;
+  production: number;
+  path?: Hex[];
+  blocked_at?: Hex | null;
+}
+
+/** Viewer's own Industry (Beta) supply & corridor state (`core::industry::IndustryView`). */
+export interface IndustryView {
+  steel_supply: number;
+  steel_used: number;
+  machines_supply: number;
+  machines_used: number;
+  machines_reserved?: number;
+  factory_cities?: CityId[];
+  active_corridors?: CorridorView[];
+}
+
 export interface PlayerView {
   /** Only this player's open campaigns. */
   campaigns?: CampaignView[];
@@ -1293,6 +1313,8 @@ export interface PlayerView {
   economy: EconomyView;
   /** Strategic supply, one per strategic resource, revealed or not. */
   supply?: SupplyView[];
+  /** Industry (Beta) supply & road-corridor state (`core::industry::IndustryView`); omitted in standard games. */
+  industry?: IndustryView | null;
   research: ResearchView;
   /** Every era after the first, with its public objectives. */
   eras: EraView[];
@@ -1831,6 +1853,8 @@ export interface GameSetup {
   deals?: boolean;
   /** Blitz (decision 2026-12/18): the engine sets the 40-turn limit and the Blitz rules itself. Omitted for a standard game. */
   blitz?: boolean;
+  /** Industry (Beta) (#3333): uneven Coal/Oil fields, Steel & Machines supply, and road corridors. Omitted when off. */
+  industry?: boolean;
   /** Core rule experiments (only the switches the app reads); omitted when all default. */
   rule_experiments?: RuleSwitches;
 }

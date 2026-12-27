@@ -29,7 +29,8 @@ import { useConnectionOver } from './turnLead';
 import { useScrollHint } from './useScrollHint';
 import { Star } from '../brand/ornaments';
 import { PlayerBadge } from './PlayerBadge';
-import { UNSUPPLIED_STRENGTH_PERCENT, needText, unitNeed } from '../resources';
+import { UNSUPPLIED_STRENGTH_PERCENT, needText, unitNeed, unsuppliedPenalty } from '../resources';
+import { isIndustryMode, unitMachinesNeed } from '../industry';
 
 /** Opening a picker scrolls it into view, so a long dock card never hides the list it just opened (8.9.25 UI review: the rebase list was clipped at 1000x600). */
 const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
@@ -133,7 +134,9 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       </div>
       <div className={`up-status ${!observerActive && (why.length || stopped) ? 'bad' : !observerActive && state.kind === 'ordered' ? 'pending' : !observerActive && unanswered && !quiet ? '' : 'standing'}`}>{quiet ? withoutAsk(status) : status}</div>
       {!observerActive && why.length > 0 && <p className="up-status-why" data-testid="unit-order-error">{why[0]}</p>}
-      {plane.unsupplied && <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> No {plane.unsupplied} supply: strikes and interceptions are {UNSUPPLIED_STRENGTH_PERCENT}% weaker.</p>}
+      {plane.unsupplied && plane.unsupplied_steel && <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> No {plane.unsupplied} or Steel supply (needs a working Factory): strikes and interceptions are {UNSUPPLIED_STRENGTH_PERCENT}% weaker.</p>}
+      {plane.unsupplied && !plane.unsupplied_steel && <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> No {plane.unsupplied} supply: strikes and interceptions are {UNSUPPLIED_STRENGTH_PERCENT}% weaker.</p>}
+      {!plane.unsupplied && plane.unsupplied_steel && <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied-steel"><Icon name="ui-alert" size={12} className="ui-mark" /> −{UNSUPPLIED_STRENGTH_PERCENT}%: no Steel supply — needs a working Factory.</p>}
     </div>
     <div className="unit-panel-body" ref={scroll} tabIndex={overflow ? 0 : undefined} role="region" aria-label="Unit details and actions">
       <div className="up-stats">
@@ -146,19 +149,31 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <span className="lbl"><RingMedallion icon="unit-archer" tone="neutral" size={22} />Range</span>
           <b>{unlimited ? 'Map' : range}</b>
         </Tip>
-        <Tip content={fighter && stats.strength !== stats.ranged
-          ? `Strikes use strength ${stats.ranged}, with no city bonus, and the target can't hit back. Against other aircraft, its strength is ${stats.strength}.`
-          : `Air strike strength ${stats.ranged}${fighter ? ', with no city bonus' : `, +${siegeBonusOf(plane.kind)} against city health`}. The target can't hit back.`} className="up-stat">
-          <span className="lbl"><RingMedallion icon="unit-spearman" tone="neutral" size={22} />Strength</span>
-          <b>{stats.ranged}</b>
-        </Tip>
+        {(() => {
+          const short = plane.unsupplied && plane.unsupplied_steel
+            ? `${plane.unsupplied} and Steel`
+            : plane.unsupplied ?? (plane.unsupplied_steel ? 'Steel' : null);
+          const loss = short ? unsuppliedPenalty(stats.ranged) : 0;
+          const strike = stats.ranged - loss;
+          const airLoss = short ? unsuppliedPenalty(stats.strength) : 0;
+          const airStr = stats.strength - airLoss;
+          const tip = short
+            ? `Strike strength ${strike} (${stats.ranged} once supplied), short of ${short}.${fighter && stats.strength !== stats.ranged ? ` Air combat strength ${airStr} (${stats.strength} once supplied).` : fighter ? ' No city bonus.' : ` +${siegeBonusOf(plane.kind)} against city health.`}`
+            : fighter && stats.strength !== stats.ranged
+              ? `Strikes use strength ${stats.ranged}, with no city bonus, and the target can't hit back. Against other aircraft, its strength is ${stats.strength}.`
+              : `Air strike strength ${stats.ranged}${fighter ? ', with no city bonus' : `, +${siegeBonusOf(plane.kind)} against city health`}. The target can't hit back.`;
+          return <Tip content={tip} className="up-stat">
+            <span className="lbl"><RingMedallion icon="unit-spearman" tone="neutral" size={22} />Strength</span>
+            <b className={short ? 'neg' : undefined} data-testid="air-strength">{strike}</b>
+          </Tip>;
+        })()}
         <Tip content={`Aircraft based in ${city.name}: ${hangar} of ${hangarCap} hangar slots used.`} className="up-stat">
           <span className="lbl"><RingMedallion icon="unit-bomber" tone="neutral" size={22} />Hangar</span>
           <b>{hangar}/{hangarCap}</b>
         </Tip>
-        {supply && <Tip content={`Uses 1 ${supply} supply while based.`} className="up-stat up-stat-wide">
-          <span className="lbl"><RingMedallion icon={`resource-${supply.toLowerCase()}`} tone="neutral" size={22} />Supply</span>
-          <b><Amounts text={needText(supply)} /></b>
+        {(supply || (isIndustryMode(view) && unitMachinesNeed(plane.kind))) && <Tip content={isIndustryMode(view) && unitMachinesNeed(plane.kind) ? `Uses 1 Machines supply${supply === 'Silicon' ? ' and 1 Silicon' : ''} while based.` : `Uses 1 ${supply} supply while based.`} className="up-stat up-stat-wide">
+          <span className="lbl"><RingMedallion icon={isIndustryMode(view) && unitMachinesNeed(plane.kind) ? 'yield-production' : `resource-${supply!.toLowerCase()}`} tone="neutral" size={22} />Supply</span>
+          <b><Amounts text={isIndustryMode(view) && unitMachinesNeed(plane.kind) ? (supply === 'Silicon' ? 'Uses 1 Machines · 1 Silicon' : 'Uses 1 Machines') : needText(supply!)} /></b>
         </Tip>}
       </div>
       {!observerActive && !healing && plane.hp < 100 && heal > 0 && restingHeal && <div data-testid="air-heal-hint"><Tip as="div" className="hint" content={<BreakdownTable b={restingHeal} title="Resting healing" unit="health" />}>
@@ -211,7 +226,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <div className="unit-dismiss">
             <Action label="Disband" onClick={disbandSelected} danger quiet disabled={view.finished} keyShortcuts="Shift+X"
               active={state.kind === 'ordered' && state.order.type === 'DisbandUnit'}
-              tip={`Remove this aircraft permanently at turn end. Frees a hangar slot${supply ? ` and any ${supply} supply it uses` : ''}.`} />
+              tip={`Remove this aircraft permanently at turn end. Frees a hangar slot${isIndustryMode(view) && unitMachinesNeed(plane.kind) ? (supply === 'Silicon' ? ', 1 Machines and 1 Silicon supply' : ' and 1 Machines supply') : supply ? ` and any ${supply} supply it uses` : ''}.`} />
             {(state.kind === 'ordered' || refused) && <Action label="Cancel order" onClick={() => cancel(plane.id)} quiet tip="Clear this aircraft's order." />}
           </div>
         </div>
