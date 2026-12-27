@@ -5,6 +5,7 @@ import { setRendererMode } from '../perfTelemetry';
 import { setMapProjector } from './screenPos';
 import { retirePreview, swarmPreview, wildPreview } from '../goalActions';
 import { useCelebration } from '../celebrate/MomentLane';
+import { useOpeningFilmUp } from '../celebrate/openingFilm';
 import { drawCounterFlights, EFFECT_MS, FLIGHT_MS, type MapCelebration } from '../celebrate/mapEffect';
 import { inspectionFrame } from './inspectionFrame';
 import { nearestWithRoom, visibleTilePoint } from '../celebrate/visibleTile';
@@ -349,7 +350,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const view: PlayerView | null = views ? views[seat] : null;
   // Internal opt-in only. The match, camera, animation clock and event targets
   // belong to this map for the lifetime of both surfaces.
-  const requested3d = useMapDisplay(s => s.enabled) && !shell;
+  // Nothing is drawn or loaded under the opening film, which covers the whole map and must not stutter.
+  const filmUp = useOpeningFilmUp() && !shell;
+  const filmUpRef = useRef(filmUp);
+  filmUpRef.current = filmUp;
+  const requested3d = useMapDisplay(s => s.enabled) && !shell && !filmUp;
   const failed = useMapDisplay(s => s.failed);
   const starting = useMapDisplay(s => s.starting);
   const surface = useRef<((input: RenderInput) => boolean | 'defer') | null>(null);
@@ -1396,7 +1401,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const movedSince = (c: Camera) => c.x !== lastCam.x || c.y !== lastCam.y || c.zoom !== lastCam.zoom || c.table !== lastCam.table;
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
-      if (typeof document !== 'undefined' && document.hidden) return;
+      if (filmUpRef.current || (typeof document !== 'undefined' && document.hidden)) return;
       const f = frame.current;
       if (!f.view) return;
       const animT = f.anim ? observerAnimElapsedMs(f.anim, t) : -1;
@@ -1423,7 +1428,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         fogRevealsRef.current = fogBuf.filter((r) => t - r.at < FOG_REVEAL_MS);
       }
       const activeFogs = fogRevealsRef.current;
-      const fogRevealLive = !still && activeFogs.length > 0;
+      const fogRevealLive = !still && !cam.current.table && activeFogs.length > 0;
       const fogRevealClean = lastFogBoxes.length > 0 && !fogRevealLive;
       const plan = !still ? f.anim?.plan ?? null : null;
       const fxT = plan && f.anim ? animT : -1;
@@ -1504,7 +1509,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const viewMoves = onTable && t - movedAt < VIEW_RESTS_MS;
       if (platesWait && !viewMoves) dirty.current = true;
       // A mark that lies on the leaned table has no box of its own to repaint.
-      if (onTable && (hoverDirty.current || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean)) dirty.current = true;
+      if (onTable && (hoverDirty.current || orderConfirmLive || confirmClean)) dirty.current = true;
       const hoverMoved = hoverDirty.current && !dirty.current;
       if (!dirty.current && !hoverMoved && !animating && !motionEnding && !pulse && !cueLive && !arrowLive && !pingLive && !ribbonLive && !celebrating && !orderConfirmLive && !confirmClean && !fogRevealLive && !fogRevealClean && !siegePulse && !smoulderTick && !idleTick) {
         // Only the terrain wants this frame: paint a stage of it and draw the map once a chunk is whole. Redrawing
@@ -1797,6 +1802,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Keyboard panning.
   useEffect(() => {
     const keys = new Set<string>();
+    // Pressed since the last step: a short press may come and go before any frame is drawn.
+    const fresh = new Set<string>();
     let keyToken = 0;
     const clearKeys = () => {
       keys.clear();
@@ -1807,6 +1814,16 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       keys.clear();
       keyToken = 0;
       if (tok) cameraDriver.cancelIf(tok);
+    };
+    const step = () => {
+      fresh.clear();
+      const mid = { x: size.current.w / 2, y: size.current.h / 2 }, to = { ...mid };
+      if (keys.has('w') || keys.has('arrowup')) to.y += 14;
+      if (keys.has('s') || keys.has('arrowdown')) to.y -= 14;
+      if (keys.has('a') || keys.has('arrowleft')) to.x += 14;
+      if (keys.has('d') || keys.has('arrowright')) to.x -= 14;
+      Object.assign(cam.current, panned(cam.current, size.current, mid, to));
+      dirty.current = true;
     };
     const panKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
     const down = (e: KeyboardEvent) => {
@@ -1823,23 +1840,20 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
             if (!cameraDriver.is(tok)) return;
             // Focus or an overlay may change while a pan key is still held down.
             if (!gameplayFocusAllowed(document.activeElement, 'arrowup')) { stop(); return; }
-            const mid = { x: size.current.w / 2, y: size.current.h / 2 }, to = { ...mid };
-            if (keys.has('w') || keys.has('arrowup')) to.y += 14;
-            if (keys.has('s') || keys.has('arrowdown')) to.y -= 14;
-            if (keys.has('a') || keys.has('arrowleft')) to.x += 14;
-            if (keys.has('d') || keys.has('arrowright')) to.x -= 14;
-            Object.assign(cam.current, panned(cam.current, size.current, mid, to));
-            dirty.current = true;
+            step();
             if (keys.size) setRaf(requestAnimationFrame(tick));
             else done();
           };
           setRaf(requestAnimationFrame(tick));
         });
       }
+      if (!keys.has(k)) fresh.add(k);
       keys.add(k);
     };
     const up = (e: KeyboardEvent) => {
-      keys.delete(e.key.toLowerCase());
+      const k = e.key.toLowerCase();
+      if (keys.has(k) && fresh.has(k) && gameplayFocusAllowed(document.activeElement, 'arrowup')) step();
+      keys.delete(k);
       if (!keys.size) stop();
     };
     const focusChanged = () => { if (!gameplayFocusAllowed(document.activeElement, 'arrowup')) stop(); };

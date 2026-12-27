@@ -20,6 +20,10 @@ const MODERN: [BuildingKind; 4] = [
 /// Its place among the natural wonders in the ground's list of hexes: `BUILT` in ground.wgsl.
 pub const GROUND: u8 = 15;
 
+/// What one on a plain plot has in the place of fires: `PLOT` in models.wgsl. The plot fades into the fog of war, and what
+/// is built on it stands whole.
+pub const PLOT: u16 = 8;
+
 /// One of them, as `[tile, building]`, or `[tile, building, stage]` while it is being built: 1 to 3, as
 /// `constructionStage` in the page counts them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
