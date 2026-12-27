@@ -282,7 +282,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
       <CampaignRows view={view} />
-      {!race && <><GoalActionRow /><FactionGoalProgressLine view={view} /></>}
+      {!race && !view.missions && <><GoalActionRow /><FactionGoalProgressLine view={view} /></>}
       <details className="sidebar-turn-more" open={!race || hostCanOpenSeat || undefined}><summary hidden={!race}>Turn details · {counted(seatOrders.length + automated.length, 'order')}</summary>
       <AirWatch view={view} />
       {remote && net && <OnlineSeats />}

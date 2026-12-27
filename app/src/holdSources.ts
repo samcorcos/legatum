@@ -47,6 +47,15 @@ export function holdSources(view: PlayerView, team: number) {
           stakes.push({ name: city ? `${goal.name} · ${city.name}` : goal.name, vp, at: city?.pos });
           break;
         }
+        case 'Mission': {
+          const mission = view.missions?.find((m) => m.player === p.id && m.chapter === source.chapter && m.status === 'scored');
+          if (!mission) return null;
+          if (!mission.held) { secured += vp; break; }
+          const city = view.cities.find((c) => c.id === mission.city && c.owner === p.id);
+          const name = mission.city_name ?? city?.name;
+          stakes.push({ name: name ? `${mission.name} · ${name}` : mission.name, vp, at: city?.pos });
+          break;
+        }
         case 'EraObjective':
           secured += vp;
       }

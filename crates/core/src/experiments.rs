@@ -407,6 +407,9 @@ pub struct RuleExperiments {
     /// default in Standard and Blitz games.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mobilization: bool,
+    /// Mission trees (Beta, #3430) replace Age cards and standalone faction goals in Standard.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub missions: bool,
     /// Industry (Beta) Slice 2 (#3333): Provinces, standing programmes, paid Pattern blueprint,
     /// opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -606,6 +609,7 @@ impl RuleExperiments {
             "score-victory" => self.score_victory = true,
             "industry" => self.industry = true,
             "mobilization" => self.mobilization = true,
+            "missions" => self.missions = true,
             "provinces" => self.provinces = true,
             _ => {
                 let (name, value) = flag
@@ -761,7 +765,7 @@ mod tests {
             serde_json::to_string(&r).unwrap(),
             r#"{"frontier_cities":false,"market_plunder":false,"wall_masonry":false}"#
         );
-        for flag in ["tech-cost-percent=65", "start-settlers=2"] {
+        for flag in ["tech-cost-percent=65", "start-settlers=2", "missions"] {
             r.apply(flag).unwrap();
         }
         assert_eq!(

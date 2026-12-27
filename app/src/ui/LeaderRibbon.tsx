@@ -239,7 +239,7 @@ export function LeaderRibbon({
             aria-label={ledgerName(view)}
             onClick={onOpenScoreLedger}
           >
-            Ledger
+            {view.missions ? 'Missions' : 'Ledger'}
           </button>
         </Tip>
       </div>

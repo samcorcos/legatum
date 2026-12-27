@@ -467,6 +467,10 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       return `${city(o.city)}: build ${itemName(o.item, cityFaction(o.city))}`;
     case 'SetCityAutomation':
       return `${city(o.city)}: ${o.focus ? `automate${o.picked ? ` · chose ${itemName(o.picked, cityFaction(o.city))}` : ''}` : 'stop building automatically'}`;
+    case 'PursueMission': {
+      const mission = view.missions?.find((m) => m.player === view.me && m.chapter === o.chapter && m.route === o.route);
+      return `${city(o.city)}: pursue ${mission?.name ?? 'chapter ' + o.chapter}`;
+    }
     case 'SetProvinceSeat':
       return `${city(o.city)}: ${o.active ? 'designate provincial Seat' : 'retire provincial Seat'}`;
     case 'SetProvinceProgramme':

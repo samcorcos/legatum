@@ -194,8 +194,8 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
           <CoalitionStrip view={view} rival={rival} />
         </div>
       )}
-      {!rivalsOpen && showGoal && !finished && !readOnly && <SidebarFactionGoal view={view} />}
-      {!rivalsOpen && !finished && !readOnly && model && <SidebarAgeCards view={view} />}
+      {!view.missions && !rivalsOpen && showGoal && !finished && !readOnly && <SidebarFactionGoal view={view} />}
+      {!view.missions && !rivalsOpen && !finished && !readOnly && model && <SidebarAgeCards view={view} />}
       {empiresBelow > 0 && <button type="button" className="sidebar-more" data-testid="sidebar-more" onClick={() => sidebarScroll.current?.scrollBy({ top: sidebarScroll.current.clientHeight * 0.8, behavior: 'smooth' })}>+{empiresBelow} more {empiresBelow === 1 ? 'empire' : 'empires'}</button>}
     </div>
   </>;

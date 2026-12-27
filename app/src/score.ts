@@ -28,7 +28,7 @@ const WORDS: Record<ScorePart, [string, string]> = {
 export const partLabel = (part: ScorePart, n: number): string => `${n} ${WORDS[part][n === 1 ? 0 : 1]}`;
 
 /** The VP sheet's name: a score game's sheet shows VP, not score, so it is not called the Score ledger. */
-export const ledgerName = (view: Pick<PlayerView, 'players'>): string => (isScoreGame(view) ? 'VP ledger' : 'Score ledger');
+export const ledgerName = (view: Pick<PlayerView, 'players' | 'missions'>): string => view.missions ? 'Missions' : isScoreGame(view) ? 'VP ledger' : 'Score ledger';
 
 export interface ScoreLine { part: ScorePart; count: number; points: number; label: string }
 export interface ScoreRow {

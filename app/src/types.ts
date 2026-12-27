@@ -697,7 +697,7 @@ export interface CityView {
 }
 
 /** One way a player scored: the core's `types::VpSource`. A held goal (a capturable item) scores for whoever holds it, so the goal names its empire (`of`). */
-export type VpSource = { kind: 'GreatWork'; of: PlayerId } | { kind: 'FactionGoal'; of: PlayerId } | { kind: 'EraObjective'; era: number } | { kind: 'CapitalTaken'; capital: CityId };
+export type VpSource = { kind: 'Mission'; chapter: number } | { kind: 'GreatWork'; of: PlayerId } | { kind: 'FactionGoal'; of: PlayerId } | { kind: 'EraObjective'; era: number } | { kind: 'CapitalTaken'; capital: CityId };
 
 /** Core `goals::GoalRule`: which rule a goal follows (the Aztecs use the Swarm rule for the New Fire). */
 export type GoalRule = 'None' | 'Hoard' | 'Swarm' | 'Sakoku' | 'Diwan' | 'Walls' | 'Factories' | 'Wild' | 'Retire' | 'Hall' | 'Broadcast' | 'Colonia' | 'Tomb' | 'ScorchedEarth';
@@ -1329,7 +1329,26 @@ export interface IndustryView {
   active_corridors?: CorridorView[];
 }
 
+export interface MissionView {
+  player: PlayerId;
+  chapter: number;
+  route: number;
+  name: string;
+  history: string;
+  rule: string;
+  vp: number;
+  age: number;
+  held: boolean;
+  status: 'locked' | 'available' | 'active' | 'scored' | 'lost' | 'closed';
+  progress: string;
+  city?: CityId | null;
+  city_name?: string | null;
+  candidates: CityId[];
+}
+
 export interface PlayerView {
+  /** Public chapters in the Mission trees beta. Only our own missions expose eligible cities. */
+  missions?: MissionView[];
   /** Only this player's open campaigns. */
   campaigns?: CampaignView[];
   /** Provinces (#3333): this empire's provincial Seats, member cities, paid Patterns, and catch-up forecasts. */
@@ -1499,6 +1518,7 @@ export type Chronicle =
 export type AirPick = 'strike' | 'rebase' | 'recon';
 
 export type Order =
+  | { type: 'PursueMission'; chapter: number; route: number; city: CityId }
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
   /** Byzantium only, at War with `to`: pay the quoted price and begin an enforced Peace this turn. */
   | { type: 'BreakTreaty'; with: TeamId; agreement: Agreement }
@@ -1928,6 +1948,8 @@ export interface RuleSwitches {
   provinces?: boolean;
   /** Beta: Campaign Mobilization (#3333). */
   mobilization?: boolean;
+  /** Beta: Mission trees (#3430). */
+  missions?: boolean;
 }
 
 /** What end_turn returns. `turn` is the turn just resolved; `hash` is a u64 as a decimal string. */

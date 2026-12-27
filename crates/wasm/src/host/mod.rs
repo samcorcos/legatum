@@ -2069,24 +2069,29 @@ mod tests {
         assert!(!legacy.industry);
         assert!(!legacy.provinces);
         assert!(!legacy.mobilization);
+        assert!(!legacy.missions);
         assert!(!Room::new("ind-off".into(), legacy.clone()).setup().industry);
         let serialized = serde_json::to_value(&legacy).unwrap();
         assert!(serialized.get("industry").is_none());
         assert!(serialized.get("provinces").is_none());
         assert!(serialized.get("mobilization").is_none());
+        assert!(serialized.get("missions").is_none());
         let mut on = legacy;
         on.industry = true;
         on.provinces = true;
         on.mobilization = true;
+        on.missions = true;
         let room = Room::new("ind-on".into(), on);
         let setup = room.setup();
         assert!(setup.industry);
         assert!(setup.rule_experiments.provinces);
         assert!(setup.rule_experiments.mobilization);
+        assert!(setup.rule_experiments.missions);
         let state = room.state(false);
         assert!(state.config.industry);
         assert!(state.config.provinces);
         assert!(state.config.mobilization);
+        assert!(state.config.missions);
     }
 
     #[test]
