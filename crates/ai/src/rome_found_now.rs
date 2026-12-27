@@ -269,16 +269,15 @@ impl Planner<'_> {
             .collect();
         let mut colonia_claimed = false;
         let colonia_open = legatum_core::goals::known_colonia_open(v);
-        let colonia_hopeful: Option<UnitId> = if self.decisions.rome_colonia_holdback > 0
-            && colonia_open
-            && (own_cities >= 3 || self.plays_missions())
-        {
+        let colonia_hopeful: Option<UnitId> = if self.plays_missions() {
+            self.colonia_student()
+        } else if self.decisions.rome_colonia_holdback > 0 && colonia_open && own_cities >= 3 {
             self.ctx
                 .own_units
                 .iter()
                 .filter(|u| {
                     data::unit_class(u.kind) == Some(UnitClass::Melee)
-                        && (u.level >= 2 || (self.plays_missions() && u.level >= 1))
+                        && u.level >= 2
                         && !legatum_core::goals::known_colonia_founder(v, u)
                 })
                 .max_by_key(|u| (u.level, u.xp, std::cmp::Reverse(u.id)))

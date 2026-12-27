@@ -134,7 +134,7 @@ fn completed_route_releases_its_city_for_the_cheapest_remaining_work() {
 
 #[test]
 fn a_camp_makes_a_quiet_city_a_viable_repel_site() {
-    // No current tree contains Camps. Its estimate and Repel both use visible camp sites.
+    // The Camps estimate and Repel both use visible camp sites.
     let mut v = fixture(|d| matches!(d, Deed::Repel(_)));
     assert_eq!(hard(&v).camp_turns(1), None);
     let mut p = hard(&v);
@@ -339,6 +339,9 @@ fn raid_makes_even_a_full_health_farm_pillage_worthwhile() {
     let mut p = hard(&v);
     p.pillage_standing(&[&v.units[1]]);
     assert!(p.orders.contains(&Order::Pillage { unit: UnitId(2) }));
+    let mut full = hard(&v);
+    full.plan_military();
+    assert!(full.orders.contains(&Order::Pillage { unit: UnitId(2) }));
     v.rule_experiments.missions = false;
     let mut p = hard(&v);
     p.pillage_standing(&[&v.units[1]]);
@@ -559,4 +562,43 @@ fn great_deed_builds_goal_prerequisites_even_away_from_its_host() {
     assert_eq!(build(&v), Some(building(B::Workshop)));
     v.missions[0].status = Status::Scored;
     assert_eq!(build(&v), None);
+}
+
+#[test]
+fn the_same_assignment_costs_more_without_permission_to_enter() {
+    let mut v = fixture(|d| matches!(d, Deed::Abroad { .. }));
+    let cost = |v: &PlayerView| {
+        hard(v)
+            .mission_cost(&v.cities[0], slot(&v.missions[0]), &v.missions[0].deeds)
+            .unwrap()
+    };
+    let closed = cost(&v);
+    v.diplomacy.open_borders.push((v.team, TeamId(2)));
+    assert!(cost(&v) < closed);
+}
+
+#[test]
+fn colonia_saves_one_student_before_the_mission_starts_and_rests_him() {
+    let mut v = fixture(|d| d == Deed::GreatDeed);
+    v.players[0].faction = Faction::Rome;
+    let s = Slot::all()
+        .find(|s| s.mission(Faction::Rome).deeds.contains(&Deed::GreatDeed))
+        .unwrap();
+    let m = &mut v.missions[0];
+    m.chapter = s.chapter;
+    m.route = s.route;
+    m.status = Status::Available;
+    m.city = None;
+    v.units[1].level = 1;
+    v.units[1].hp = 65;
+    let mut p = hard(&v);
+    assert_eq!(p.colonia_student(), Some(v.units[1].id));
+    p.plan_military();
+    assert!(
+        !p.orders
+            .iter()
+            .any(|o| matches!(o,Order::MoveUnit{unit,..} if *unit==v.units[1].id))
+    );
+    v.units[1].level = legatum_core::goals::COLONIA_LEVEL;
+    assert_eq!(hard(&v).colonia_student(), None);
 }

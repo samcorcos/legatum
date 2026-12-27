@@ -74,6 +74,21 @@ impl Planner<'_> {
                 self.orders.push(Order::PromoteUnit { unit: u.id, perk });
             }
         }
+        // Cash in a safe arrival before tactical orders walk the raider off
+        // the improvement. A committed operation retains its own roster.
+        let raid = self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Raid(_)));
+        if raid > 0 {
+            let arrivals: Vec<_> = army
+                .iter()
+                .copied()
+                .filter(|u| {
+                    u.pillage.is_some()
+                        && !self.unit_protected_by_allocation(u.id)
+                        && !self.last_garrison_under_attack(u)
+                })
+                .collect();
+            self.pillage_standing(&arrivals);
+        }
         // Gene `operations`: a committed operation orders its roster before any other pass.
         self.pass("execute_operation");
         self.execute_operation();
@@ -167,26 +182,25 @@ impl Planner<'_> {
                 }
             }
         }
-        // Preserve the force needed for an emergency. Otherwise give a
-        // paid mission first claim before routine sorties and field assaults.
-        let raid = self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Raid(_)));
-        if self.plays_missions()
-            && !self
-                .ctx
-                .own_cities
+        if self.plays_missions() {
+            // Reserve local reinforcements without recalling a foreign
+            // garrison for an emergency on the far side of the empire.
+            let spare: Vec<_> = army
                 .iter()
-                .enumerate()
-                .any(|(i, c)| self.ctx.threat[i] > self.local_defense(c))
-        {
-            if raid > 0 {
-                self.pillage_standing(&army);
-            }
-            self.mission_troops(&army);
+                .copied()
+                .filter(|u| {
+                    !self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
+                        u.pos.distance(c.pos) <= u.max_moves + 1
+                            && self.ctx.threat[i] > self.local_defense(c)
+                    })
+                })
+                .collect();
+            self.mission_troops(&spare);
             if self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Camps(_))) > 0 {
-                self.clear_barbarian_camps(&army);
+                self.clear_barbarian_camps(&spare);
             }
             if raid > 0 {
-                self.raid_enemy_resources(&army);
+                self.raid_enemy_resources(&spare);
             }
         }
         self.pass("coordinate_city_assaults");
@@ -1120,6 +1134,7 @@ impl Planner<'_> {
         if v.faction_goal.as_ref().is_some_and(|g| g.done) {
             return;
         }
+        let student = if roman { self.colonia_student() } else { None };
         let level = if roman {
             1
         } else {
@@ -1130,7 +1145,7 @@ impl Planner<'_> {
             .into_iter()
             .filter(|u| {
                 crate::composition::is_melee_line(u.kind)
-                    && u.level < level
+                    && (u.level < level || Some(u.id) == student)
                     && (roman || u.level >= 1)
                     && (!roman || self.roman_unit_can_leave(u))
             })
@@ -1152,6 +1167,13 @@ impl Planner<'_> {
             Some(crate::plan::PlanKind::Campaign { .. })
         ) || self.conquest_city().is_some();
         for u in candidates {
+            let train = Some(u.id) == student;
+            if train && u.hp < 80 {
+                if self.exposure_at(u.pos) == 0 {
+                    self.hold_or_upgrade(u);
+                }
+                continue;
+            }
             let target = self
                 .ctx
                 .enemy_units
@@ -1168,8 +1190,8 @@ impl Planner<'_> {
                 .filter(|h| u.pos.distance(*h) <= u.max_moves.max(1))
                 .filter_map(|h| {
                     let f = self.melee_forecast(u, h)?;
-                    (f.win_chance >= (if roman { 50 } else { 60 })
-                        && f.loss_chance <= (if roman { 35 } else { 20 }))
+                    (f.win_chance >= (if roman && !train { 50 } else { 60 })
+                        && f.loss_chance <= (if roman && !train { 35 } else { 20 }))
                     .then_some((f.win_chance, h))
                 })
                 .max_by_key(|(w, h)| (*w, std::cmp::Reverse(*h)))
@@ -1180,7 +1202,7 @@ impl Planner<'_> {
                 self.unit_order(u.id, Order::MoveUnit { unit: u.id, to });
                 continue;
             }
-            if !seek {
+            if !seek && !train {
                 continue;
             }
             // Gene `roman_hunt_radius`: an active war or opening march needs the army together,
@@ -1193,6 +1215,7 @@ impl Planner<'_> {
             let has_open_target = self.rome_opening_city().is_some_and(|c| !c.walls);
             if roman
                 && hunt_radius > 0
+                && !train
                 && campaign_planned
                 && (at_war_rival || self.ctx.own_cities.len() > 3 || has_open_target)
             {

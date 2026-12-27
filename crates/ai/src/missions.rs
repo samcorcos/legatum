@@ -107,6 +107,35 @@ impl Planner<'_> {
             && !self.view().missions.is_empty()
     }
 
+    // Keep just one candidate for the existing founder and combat advisers.
+    // Once a veteran qualifies, leave the rest of the army to its other jobs.
+    pub(crate) fn colonia_student(&self) -> Option<legatum_core::UnitId> {
+        let v = self.view();
+        if !self.plays_missions()
+            || !v
+                .players
+                .iter()
+                .any(|q| q.id == v.me && q.rule() == legatum_core::goals::GoalRule::Colonia)
+            || !v.missions.iter().any(|m| {
+                m.player == v.me
+                    && matches!(m.status, Status::Available | Status::Active | Status::Lost)
+                    && slot(m)
+                        .mission(self.faction)
+                        .deeds
+                        .contains(&Deed::GreatDeed)
+            })
+        {
+            return None;
+        }
+        self.ctx
+            .own_units
+            .iter()
+            .filter(|u| data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee))
+            .max_by_key(|u| (u.level, u.xp, std::cmp::Reverse(u.id)))
+            .filter(|u| u.level < legatum_core::goals::COLONIA_LEVEL)
+            .map(|u| u.id)
+    }
+
     pub(crate) fn mission_need(&self, test: impl Fn(Deed) -> bool) -> i32 {
         if !self.plays_missions() {
             return 0;
@@ -336,7 +365,16 @@ impl Planner<'_> {
                     }
                 }
             };
-            wait = wait.max(delay);
+            // With no partner, the earliest treaty can still be refused.
+            // Price another negotiation window against self-sufficient routes.
+            let access = if matches!(d, Deed::Friends(_) | Deed::Abroad { .. })
+                && !v.players.iter().any(|q| q.alive && self.partner(q.id))
+            {
+                30
+            } else {
+                0
+            };
+            wait = wait.max(delay + access);
         }
         let danger = self
             .ctx
