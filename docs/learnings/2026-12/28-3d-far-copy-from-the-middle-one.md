@@ -9,3 +9,6 @@
   faces. Forbidding such pulls instead ruined the hem.
 - **Paint never has to cross a seam.** A corner that is pulled past the edge of its patch of paint keeps its old place on the sheet.
 - **Turn the figure as it stands on its base** (`base.rest`) before you measure an outline, or the numbers belong to other views.
+- **Compare each triangle's winding with its corners' directions.** Both faces are drawn, so a triangle lit from behind leaves no hole, only a wrong
+  shade. Nine had corners that were pulled onto the edge of some cloth, where only the other side's directions were to be had. They now take
+  them from the nearest corner that faces their way, and `--verify` refuses such a triangle.

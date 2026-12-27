@@ -3,7 +3,7 @@
     python3 tools/art/tabletop/barbarian_spearman_far.py             write mesh.v, mesh.i, skin.v and the list
     python3 tools/art/tabletop/barbarian_spearman_far.py --verify    make it again, compare, and measure it
 
-It needs NumPy and the repository's history: it starts from the pack at SOURCE, so a second run changes nothing more. The base,
+It needs NumPy and the repository's history, and --verify also needs Pillow to read the paint. It starts from the pack at SOURCE, so a second run changes nothing more. The base,
 the shield and the spear of the coarsest copy stay as they were, and so does every byte of the finer two, the paint and the poses.
 
 The body starts as all of the middle copy's body that can ever be seen. One corner after another is then pulled onto a neighbour,
@@ -24,6 +24,7 @@ CORNER = np.dtype([('p', '<f4', 3), ('n', 'i1', 4), ('uv', '<u2', 2), ('extra', 
 FILES = ('mesh.v', 'mesh.i', 'skin.v')
 STAND, HEAD, SPEAR, SHIELD = 0, 6, 19, 20
 
+ROOM = 20_000  # The most bytes that mesh.v, mesh.i and skin.v may grow by together.
 BODY = 400  # Triangles of the body. The base, shield and spear add 235.
 ROWS = (0, 7, 19, 31, 43, 58, 70, 85, 100, 125, 140, 156)  # Standing, then through the march, the strike and the fall.
 EDGE = 3.  # How much more an open edge, such as the hem, resists than a surface does.
@@ -214,14 +215,22 @@ def thinned(copy, faces, seen, poses, goal):
 def normals(copy, faces, at, paint, place):
     """For each triangle's corner, the middle copy's own direction and light at that place which suits the triangle best."""
     p, out = copy.v['p'].astype(float), np.zeros(at.shape, int)
+    named = np.unique(faces)
+    ways = unit(copy.v['n'][:, :3].astype(float))
     where = {}
     for c in np.unique(faces):
         where.setdefault(int(place[c]), []).append(int(c))
     for i, t in enumerate(at):
-        flat = np.cross(p[t[2]] - p[t[0]], p[t[1]] - p[t[0]])  # The pack's axes are left-handed.
+        flat = unit(np.cross(p[t[2]] - p[t[0]], p[t[1]] - p[t[0]]))  # The pack's axes are left-handed.
         for k in range(3):
             choice = where[int(place[t[k]])]
-            out[i, k] = max(choice, key=lambda c: (round(float(copy.v['n'][c, :3] @ unit(flat)), 3), c == paint[i, k], -c))
+            out[i, k] = max(choice, key=lambda c: (round(float(copy.v['n'][c, :3] @ flat), 3), c == paint[i, k], -c))
+        # A corner that was pulled onto the edge of some cloth may find only the directions of the cloth's other side there. A triangle
+        # lit from behind that way takes them from the nearest corners that face as it does.
+        if ways[out[i]].sum(0) @ flat <= 0:
+            facing = named[ways[named] @ flat > .5]
+            for k in np.flatnonzero(ways[out[i]] @ flat <= 0):
+                out[i, k] = facing[np.linalg.norm(p[facing] - p[t[k]], axis=1).round(4).argmin()]
     return out
 
 
@@ -262,6 +271,16 @@ def flat(copy):
     """How many of its body's triangles lie on another."""
     corners = np.unique(copy.v['p'], axis=0, return_inverse=True)[1].ravel()[copy.f[~np.isin(copy.owner, (STAND, SPEAR, SHIELD))]]
     return len(corners) - len(np.unique(np.sort(corners, 1), axis=0))
+
+
+def backward(copy, pose=None):
+    """How many of its triangles are lit from behind: their corners' directions together run against their winding."""
+    p, n = copy.v['p'].astype(float), unit(copy.v['n'][:, :3].astype(float))
+    if pose is not None:
+        turn = (pose[copy.s[:, 0], :, :3] * (copy.s[:, 1] / 255.)[..., None, None]).sum(1)
+        p, n = copy.bent(pose), unit((turn * n[:, None]).sum(2))
+    p = p[copy.f]
+    return int(((np.cross(p[:, 2] - p[:, 0], p[:, 1] - p[:, 0]) * n[copy.f].sum(1)).sum(1) < 0).sum())
 
 
 def largest(mask):
@@ -328,6 +347,8 @@ def verify(folder, files):
     poses = np.frombuffer(source('poses.f32'), '<f4').reshape(-1, 21, 3, 4).astype(float)
     read = lambda name: (folder / name).read_bytes()
     middle, turns, passed = Copy(source, 1), (-60, 0, 60), True
+    grown = sum(len(files[name]) - len(source(name)) for name in FILES)
+    print(f'the three files together: {grown:+} bytes')
     for name, far in (('before', Copy(source, 2)), ('now', Copy(read, 2))):
         judge = Judge(middle, far, poses)
         rest = np.array([judge.outline(0, eye(50, t)) for t in turns])
@@ -337,6 +358,8 @@ def verify(folder, files):
         inner = np.mean([judge.inside(row, eye(50, t)) for row in ROWS[::3] for t in turns], 0)
         head = judge.head(sheet, [eye(50, t) for t in (0, 60, 120, 180, 240, 300)])
         print(f'{name}: {len(far.f)} triangles, {len(far.v)} corners, {flat(far)} triangles on another')
+        behind = [max(backward(c, poses[row]) for row in range(len(poses))) for c in (middle, far)]
+        print(f'  lit from behind: {backward(far)} triangles, at most {behind[1]} in any pose (middle copy {behind[0]})')
         print('  missing, outside (per cent), largest missing patch (square units)')
         for label, row in [*((f'rest, turned {t}', r) for t, r in zip(turns, rest)), *((f'worst in the {k}', r) for k, r in moving.items()),
                            ('shadow, mean of 8 headings', shade.mean(0)), ('shadow, worst', shade.max(0))]:
@@ -345,7 +368,8 @@ def verify(folder, files):
         print(f'  head paint: middle copy {head[0]:.1f}, this one {head[1]:.1f}')
         worst = np.max(list(moving.values()), 0)
         passed = (rest[:, 0] < [9.2, 10, 10]).all() and worst[0] <= 12 and max(rest[:, 1].max(), worst[1]) <= 1 and len(
-            far.f) <= 900 and abs(head[1] / head[0] - 1) < .1 and inner[1] < inner[0] + 1 and flat(far) == 0
+            far.f) <= 900 and abs(head[1] / head[0] - 1) < .1 and inner[1] < inner[0] + 1 and flat(far) == 0 and backward(
+            far) == 0 and grown < ROOM
     if not passed:
         raise SystemExit('the coarsest copy misses a target')
 
