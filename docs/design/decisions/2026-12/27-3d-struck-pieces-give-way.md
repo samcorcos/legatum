@@ -3,7 +3,8 @@
 **Decision (lead, issue 3484).** A blow on the 3D map shoves the piece it strikes away from it, and the piece eases back into its place within
 0.56 s. The shove follows the weapon: an arrow barely, a sword or a charge plainly, a shell or a rocket most, and never more than a quarter of
 a hex. A tank or a gun gives three tenths of that,
-and a piece in a town or beside a partner about a third, so that it never stands in a house or in the other's base. The shudder of the painted token goes on under it.
+and a piece in a town or beside a partner about a third, so that it never stands in a house or in the other's base.
+What counts is where it stands when the blow lands, whether or not it walks on. The shudder of the painted token goes on under it.
 
 **A lost machine goes down slowly.** It starts to sink at 0.35 of the fall, a man at 0.66, and both are gone at the same moment as before. A
 low ring of dust in the ground's own colour covers the moment its stand goes under (3D art director).

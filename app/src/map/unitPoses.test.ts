@@ -341,3 +341,22 @@ it('takes a lost machine down more slowly than a man, and both within the same t
   expect(fade('Tank', 0.6)).toBeGreaterThan(0.2);
   expect([fade('Crossbowman', 1), fade('Tank', 1)]).toEqual([undefined, undefined]);
 });
+
+it('has as much room for a shove as there was where the blow landed, wherever the unit goes or came from', () => {
+  // The bolt lands at 440. The one struck walks before or after it, and one of the two hexes is a town or holds a partner.
+  const off = (from: number, to: number, t0: number, change: (v: RenderInput['view']) => void) => {
+    const step = { t0, t1: t0 + 200, path: [pt(from), pt(to)], from: pt(from), to: pt(to) }, p = { ...plan(), moves: new Map([[4, [step]]]) };
+    const input = frame(p, 500, v => { v.units[3] = unit(4, 'Spearman', 1, to); change(v); });
+    return one(input, 4)!.x - input.unitPos.get(4)!.x - (input.unitShift!.get(4)?.x ?? 0);
+  };
+  const town = (tile: number) => (v: RenderInput['view']) => { v.cities = [{ id: 1, pos: hex(tile) }] as never; };
+  const partner = (tile: number, owner = 1) => (v: RenderInput['view']) => { v.units.push(unit(8, 'Settler', owner, tile)); };
+  for (const crowd of [town, partner]) {
+    expect(off(38, 39, 480, crowd(38))).toBeCloseTo(3 * 0.35, 1);
+    expect(off(38, 39, 480, crowd(39))).toBeCloseTo(3, 1);
+    expect(off(37, 38, 100, crowd(38))).toBeCloseTo(3 * 0.35, 1);
+    expect(off(37, 38, 100, crowd(37))).toBeCloseTo(3, 1);
+  }
+  // An enemy who steps in as he strikes is no partner.
+  expect(off(38, 39, 480, partner(38, 0))).toBeCloseTo(3, 1);
+});
