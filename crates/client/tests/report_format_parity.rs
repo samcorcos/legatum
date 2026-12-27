@@ -3002,11 +3002,33 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
             used: 8,
         },
     );
-    assert_eq!(
-        restored.text,
-        "Iron supply restored: every building and unit works again"
-    );
+    assert_eq!(restored.text, "Iron supply restored");
     assert_eq!(restored.tone, Tone::Good);
+    let steel_short = format_one(
+        &v,
+        Event::SteelShortage {
+            player: PlayerId(0),
+            idle: 1,
+            supplied: 0,
+            used: 1,
+        },
+    );
+    assert_eq!(
+        steel_short.text,
+        "Short of Steel. Build or restore a Factory for +1 Steel."
+    );
+    assert_eq!(steel_short.tone, Tone::Bad);
+    let steel_restored = format_one(
+        &v,
+        Event::SteelShortage {
+            player: PlayerId(0),
+            idle: 0,
+            supplied: 1,
+            used: 1,
+        },
+    );
+    assert_eq!(steel_restored.text, "Steel supply restored");
+    assert_eq!(steel_restored.tone, Tone::Good);
     assert_eq!(
         format_one(
             &levy_v,

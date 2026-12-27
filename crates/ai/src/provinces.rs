@@ -332,6 +332,7 @@ mod tests {
                 ai_alliances: false,
                 deals: true,
                 blitz: false,
+                industry: false,
                 rule_experiments: Default::default(),
             };
             setup.rule_experiments.provinces = provinces_on;

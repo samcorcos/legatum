@@ -1802,10 +1802,10 @@ impl Planner<'_> {
             .filter(|o| match o {
                 Order::UpgradeUnit { unit } => {
                     v.units.iter().find(|u| u.id == *unit).is_some_and(|u| {
-                        legatum_core::resources::unit_need(u.kind)
+                        legatum_core::resources::unit_need_in(v.rule_experiments, u.kind)
                             != Some(legatum_core::Resource::Oil)
                             && u.upgrade_to.is_some_and(|to| {
-                                legatum_core::resources::unit_need(to)
+                                legatum_core::resources::unit_need_in(v.rule_experiments, to)
                                     == Some(legatum_core::Resource::Oil)
                             })
                     })
@@ -1813,7 +1813,10 @@ impl Planner<'_> {
                 Order::BuyItem {
                     item: ProductionItem::Unit { unit },
                     ..
-                } => legatum_core::resources::unit_need(*unit) == Some(legatum_core::Resource::Oil),
+                } => {
+                    legatum_core::resources::unit_need_in(v.rule_experiments, *unit)
+                        == Some(legatum_core::Resource::Oil)
+                }
                 _ => false,
             })
             .count() as i32;
@@ -1847,10 +1850,11 @@ impl Planner<'_> {
     /// Shared Oil admission check for ground unit upgrades (`modernization.rs` and `military.rs`),
     /// applied before spending Gold or marking the unit acted.
     pub(crate) fn bomber_oil_blocks_upgrade(&self, u: &UnitView) -> bool {
-        let old_oil =
-            legatum_core::resources::unit_need(u.kind) == Some(legatum_core::Resource::Oil);
+        let rules = self.view().rule_experiments;
+        let old_oil = legatum_core::resources::unit_need_in(rules, u.kind)
+            == Some(legatum_core::Resource::Oil);
         let new_oil = u.upgrade_to.is_some_and(|to| {
-            legatum_core::resources::unit_need(to) == Some(legatum_core::Resource::Oil)
+            legatum_core::resources::unit_need_in(rules, to) == Some(legatum_core::Resource::Oil)
         });
         new_oil && !old_oil && self.bomber_oil_reserved(Some(legatum_core::Resource::Oil))
     }
@@ -3047,6 +3051,23 @@ impl Planner<'_> {
         {
             return chosen;
         }
+        // In `industry` mode, let Egypt finish its stripped-yield industrial chain (Factory, or
+        // Workshop/Forge once Industrialization is near) so it unlocks Steel, Machines, Tanks, and
+        // Aircraft instead of deferring them to Grow indefinitely.
+        if rules.industry
+            && let Some(ProductionItem::Building { building }) = chosen
+            && (building == BuildingKind::Factory
+                || (matches!(building, BuildingKind::Workshop | BuildingKind::Forge)
+                    && c.population >= 4
+                    && self.view().era_of(self.view().me) >= 3
+                    && self
+                        .view()
+                        .industry
+                        .as_ref()
+                        .is_none_or(|ind| ind.factory_cities.len() < 2)))
+        {
+            return chosen;
+        }
         if chosen.is_none() {
             return Some(grow);
         }
@@ -3520,10 +3541,11 @@ impl Planner<'_> {
                     o.cost > 0 && d.production_stored.max(o.production_stored) * 2 >= o.cost
                 });
         let oil = Some(legatum_core::resources::Resource::Oil);
+        let rules = self.view().rule_experiments;
         if matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(unit)
-                && legatum_core::resources::unit_need(unit) == oil)
+                && legatum_core::resources::unit_need_in(rules, unit) == oil)
             && !data::is_aircraft(now)
-            && legatum_core::resources::unit_need(now) == oil
+            && legatum_core::resources::unit_need_in(rules, now) == oil
             && !nearly_done
         {
             // Air Oil first: the aircraft takes the Oil this ground unit holds.
@@ -4968,7 +4990,10 @@ impl Planner<'_> {
                     // Reserve spare Oil for Bombers when `air_offense` (bit 2) is active and
                     // Flight/AirPower is known or underway, unless this city is under immediate threat.
                     if !threatened
-                        && self.bomber_oil_reserved(legatum_core::resources::unit_need(unit))
+                        && self.bomber_oil_reserved(legatum_core::resources::unit_need_in(
+                            self.view().rule_experiments,
+                            unit,
+                        ))
                     {
                         return 0;
                     }
@@ -5002,7 +5027,8 @@ impl Planner<'_> {
                     }
                     // A Pikeman takes the Iron a Forge-ready city is waiting for unless its
                     // strength is worth more than the Production the Forge would add.
-                    if let Some(iron) = legatum_core::resources::unit_need(unit)
+                    if let Some(iron) =
+                        legatum_core::resources::unit_need_in(self.view().rule_experiments, unit)
                         && let Some(from) = composition::MELEE_LADDER
                             .into_iter()
                             .find(|f| data::unit_stats(*f).upgrades_to == Some(unit))
@@ -5456,9 +5482,59 @@ impl Planner<'_> {
                             } else {
                                 self.decisions.industry_priority * gain
                             };
-                            (180 + k.economy * 4 + k.military) * gain * 60 / opt.cost.max(1)
+                            let mut score = (180 + k.economy * 4 + k.military) * gain * 60
+                                / opt.cost.max(1)
                                 + supply
-                                - self.legacy_foundry_food_cost(building)
+                                - self.legacy_foundry_food_cost(building);
+                            if self.view().rule_experiments.industry {
+                                let factories = self
+                                    .view()
+                                    .industry
+                                    .as_ref()
+                                    .map_or(0, |ind| ind.factory_cities.len());
+                                let machines_tight = self
+                                    .view()
+                                    .industry
+                                    .as_ref()
+                                    .is_some_and(|ind| ind.machines_spare() <= 1);
+                                let era = self.view().era_of(self.view().me);
+                                match building {
+                                    BuildingKind::Factory => {
+                                        // Factories unlock Steel, Machines, Armour & Aircraft
+                                        // (including for Egypt whose Production yield is 0).
+                                        let unlock = if factories < 3 || machines_tight {
+                                            520 + k.economy * 4 + k.military * 3
+                                        } else {
+                                            260 + k.economy * 2 + k.military * 2
+                                        };
+                                        score += unlock;
+                                    }
+                                    BuildingKind::Forge
+                                        if era >= 3
+                                            || self.view().research.known.contains(
+                                                &legatum_core::TechId::Industrialization,
+                                            )
+                                            || self.view().research.current
+                                                == Some(
+                                                    legatum_core::TechId::Industrialization,
+                                                ) =>
+                                    {
+                                        // Prepare Forges so cities can immediately build Factories.
+                                        let prep = if factories < 3 {
+                                            if self.faction == Faction::Egypt {
+                                                360 + k.economy * 3 + k.military * 2
+                                            } else {
+                                                180 + k.military * 2
+                                            }
+                                        } else {
+                                            80
+                                        };
+                                        score += prep;
+                                    }
+                                    _ => {}
+                                }
+                            }
+                            score
                         }
                         BuildingKind::University => 140 + k.science * 5,
                         BuildingKind::ResearchLab => {
@@ -5552,24 +5628,44 @@ impl Planner<'_> {
                             base + early_cap
                         }
                         BuildingKind::Workshop => {
-                            let mita_bonus = if self.faction == Faction::Inca
-                                && self.view().rule_experiments.inca_mita()
-                            {
-                                35
+                            let rules = self.view().rule_experiments;
+                            let egypt_stripped = rules.industry
+                                && self.faction == Faction::Egypt
+                                && rules.egypt_nile();
+                            if egypt_stripped {
+                                // Stripped 0-Production Workshop: skip early Ancient rush, then
+                                // build Workshops from Renaissance+ in pop>=4 cities to unlock
+                                // Forge -> Factory -> Steel/Machines.
+                                let era = self.view().era_of(self.view().me);
+                                let factories = self
+                                    .view()
+                                    .industry
+                                    .as_ref()
+                                    .map_or(0, |ind| ind.factory_cities.len());
+                                if !threatened && era >= 3 && c.population >= 4 && factories < 3 {
+                                    320 + k.economy * 3 + k.military * 2
+                                } else {
+                                    0
+                                }
                             } else {
-                                0
-                            };
-                            let early_cap = i32::from(
-                                self.difficulty == AiDifficulty::Hard
-                                    && !threatened
-                                    && !self.capital_pressed(c)
-                                    && !self.opening_exposed(c)
-                                    && !self.assessed_border_threat(c.pos)
-                                    && !self.funding_front(ci, c)
-                                    && !self.hall_unguarded(c)
-                                    && (c.is_capital || cities < 4),
-                            ) * 1800;
-                            100 + k.economy * 2 + k.military + mita_bonus + early_cap
+                                let mita_bonus =
+                                    if self.faction == Faction::Inca && rules.inca_mita() {
+                                        35
+                                    } else {
+                                        0
+                                    };
+                                let early_cap = i32::from(
+                                    self.difficulty == AiDifficulty::Hard
+                                        && !threatened
+                                        && !self.capital_pressed(c)
+                                        && !self.opening_exposed(c)
+                                        && !self.assessed_border_threat(c.pos)
+                                        && !self.funding_front(ci, c)
+                                        && !self.hall_unguarded(c)
+                                        && (c.is_capital || cities < 4),
+                                ) * 1800;
+                                100 + k.economy * 2 + k.military + mita_bonus + early_cap
+                            }
                         }
                         BuildingKind::Market => {
                             let no_tolls = self.faction == Faction::Switzerland

@@ -185,8 +185,22 @@ pub fn place(map: &mut Map, starts: &[Hex], setup: &GameSetup, attempt: u64) -> 
     }
 
     // 3. The later eras' resources in the borderlands between rivals.
+    let mut coal_field_teams = std::collections::BTreeSet::new();
     for (step, resource) in BORDERLAND.into_iter().enumerate() {
         let mut rng = stream(10 + step as u64);
+        if setup.rule_experiments.industry && matches!(resource, Resource::Coal | Resource::Oil) {
+            let avoid = if resource == Resource::Oil {
+                &coal_field_teams
+            } else {
+                &std::collections::BTreeSet::new()
+            };
+            let placed_teams =
+                place_industry_fields(map, starts, &teams, land, resource, &mut rng, avoid)?;
+            if resource == Resource::Coal {
+                coal_field_teams = placed_teams;
+            }
+            continue;
+        }
         let terrain = stats(resource).terrains;
         let mut candidates: Vec<(bool, bool, bool, u64, Hex, usize)> = map
             .hexes()
@@ -365,6 +379,269 @@ fn own_start(starts: &[Hex], seat: usize, h: Hex, d: i32) -> bool {
         .iter()
         .enumerate()
         .all(|(i, o)| i == seat || o.distance(h) > d)
+}
+
+/// Target Coal/Oil field count by map size in `industry` mode (#3333):
+/// Small (<= 1,200 tiles): 2 Coal, 2 Oil; Standard: 3 Coal, 2 Oil; Large (> 2,000): 4 Coal, 3 Oil.
+pub fn industry_field_count(total_tiles: usize, resource: Resource) -> usize {
+    match resource {
+        Resource::Coal => {
+            if total_tiles <= 1_200 {
+                2
+            } else if total_tiles <= 2_000 {
+                3
+            } else {
+                4
+            }
+        }
+        Resource::Oil => {
+            if total_tiles <= 2_000 {
+                2
+            } else {
+                3
+            }
+        }
+        _ => 0,
+    }
+}
+
+/// Attainable Industry (Beta) field count given `deposit_target` (`border_target(land, starts)`):
+/// scales down `industry_field_count` to `max(1, deposit_target / 2)` before allowing singleton
+/// fields so every field can hold at least 2 deposits whenever the map's deposit budget permits
+/// (e.g. a Large 2-player map capped at 6 Coal deposits places 3 paired fields instead of 2 pairs
+/// and 2 singletons).
+pub fn industry_field_count_for(tiles: usize, resource: Resource, deposit_target: usize) -> usize {
+    let raw = industry_field_count(tiles, resource);
+    if raw == 0 {
+        return 0;
+    }
+    raw.min((deposit_target / 2).max(1))
+}
+
+/// Industry (Beta) uneven Coal & Oil placement (#3333): clusters ~75% of deposits into contested
+/// borderland fields (2–4 deposits within 3 hexes of a field center) and scatters ~25% as
+/// secondary borderland deposits, preferring different nearest starting teams for Coal vs Oil.
+/// Scales down the field count to `max(1, target / 2)` before allowing singleton fields.
+/// Still respects all `validate` / `validate_rivals` invariants.
+fn place_industry_fields(
+    map: &mut Map,
+    starts: &[Hex],
+    teams: &[TeamId],
+    land: usize,
+    resource: Resource,
+    rng: &mut Rng,
+    avoid_teams: &std::collections::BTreeSet<TeamId>,
+) -> Option<std::collections::BTreeSet<TeamId>> {
+    const FIELD_RADIUS: i32 = 3;
+    const FIELD_CENTER_SPACING: i32 = 6;
+    const FIELD_CENTER_MIN_SPACING: i32 = 4;
+
+    let terrain = stats(resource).terrains;
+    struct BorderTile {
+        hex: Hex,
+        seat: usize,
+        team: TeamId,
+        short_dist: bool,
+        far_rival: bool,
+        wrong_terrain: bool,
+        roll: u64,
+    }
+    let mut candidates: Vec<BorderTile> = map
+        .hexes()
+        .filter(|&h| free(map, h, starts))
+        .filter_map(|h| {
+            let (seat, d1) = nearest_start(starts, h)?;
+            let second = second_distance(starts, h);
+            let rival = nearest_rival(starts, teams, h, seat).or(second);
+            (borderland(d1, rival) && borderland(d1, second)).then(|| BorderTile {
+                hex: h,
+                seat,
+                team: teams[seat],
+                short_dist: d1 < BORDER_PREFERRED_START_DISTANCE,
+                far_rival: rival.is_some_and(|r| r > BORDER_PREFERRED_REACH),
+                wrong_terrain: !terrain.contains(&map.get(h).unwrap().terrain),
+                roll: rng.next_u64(),
+            })
+        })
+        .collect();
+    if candidates.len() < border_minimum(starts.len()) {
+        return None;
+    }
+
+    let target = border_target(land, starts.len());
+    let field_count = industry_field_count_for(map.len(), resource, target).max(1);
+    let min_field_budget = (field_count * 2).min(target);
+    let max_field_budget = (field_count * 4).min(target);
+    let field_budget = (target * 3 / 4).clamp(min_field_budget, max_field_budget);
+
+    let mut per_start = vec![0usize; starts.len()];
+    let mut placed: Vec<Hex> = Vec::new();
+    let mut centers: Vec<Hex> = Vec::new();
+    let mut field_teams = std::collections::BTreeSet::new();
+
+    for f in 0..field_count {
+        let cluster_target =
+            field_budget / field_count + usize::from(f < field_budget % field_count);
+        if cluster_target == 0 {
+            continue;
+        }
+        // Rank candidate centers: require enough post-center per-seat companion capacity to form
+        // a 2–4 deposit cluster BEFORE center spacing so fields don't collapse into isolated
+        // singletons on tight 2-player maps; then prefer well-separated centers, different team
+        // from `avoid_teams` and prior fields of this resource, and valid terrain.
+        let center_idx = (0..candidates.len())
+            .filter(|&i| {
+                let c = &candidates[i];
+                per_start[c.seat] < BORDER_MAX_PER_START && !placed.contains(&c.hex)
+            })
+            .min_by_key(|&i| {
+                let c = &candidates[i];
+                let min_center_dist = centers
+                    .iter()
+                    .map(|p| p.distance(c.hex))
+                    .min()
+                    .unwrap_or(i32::MAX);
+                let spacing_tier = if min_center_dist >= FIELD_CENTER_SPACING {
+                    0u8
+                } else if min_center_dist >= FIELD_CENTER_MIN_SPACING {
+                    1u8
+                } else {
+                    2u8
+                };
+                // Count companions that can actually be placed alongside `c` after `c` itself
+                // uses one slot of `per_start[c.seat]`.
+                let mut near_by_seat = [0usize; 8];
+                let mut total_companions = 0usize;
+                for o in &candidates {
+                    if o.hex != c.hex
+                        && !placed.contains(&o.hex)
+                        && o.hex.distance(c.hex) <= FIELD_RADIUS
+                    {
+                        let cap = BORDER_MAX_PER_START
+                            .saturating_sub(per_start[o.seat] + usize::from(o.seat == c.seat));
+                        if o.seat < near_by_seat.len() {
+                            if near_by_seat[o.seat] < cap {
+                                near_by_seat[o.seat] += 1;
+                                total_companions += 1;
+                            }
+                        } else if cap > 0 {
+                            total_companions += 1;
+                        }
+                    }
+                }
+                let can_pair = total_companions + 1 >= cluster_target.min(2);
+                let enough_companions = total_companions + 1 >= cluster_target;
+                (
+                    !can_pair,
+                    !enough_companions,
+                    avoid_teams.contains(&c.team),
+                    spacing_tier,
+                    field_teams.contains(&c.team),
+                    c.wrong_terrain,
+                    c.short_dist,
+                    c.far_rival,
+                    c.roll,
+                )
+            });
+        let Some(ci) = center_idx else {
+            break;
+        };
+        let center_hex = candidates[ci].hex;
+        let center_seat = candidates[ci].seat;
+        let center_team = candidates[ci].team;
+        set(map, center_hex, resource);
+        placed.push(center_hex);
+        centers.push(center_hex);
+        per_start[center_seat] += 1;
+        field_teams.insert(center_team);
+
+        let mut in_cluster = 1usize;
+        let mut companions: Vec<usize> = (0..candidates.len())
+            .filter(|&i| {
+                let o = &candidates[i];
+                !placed.contains(&o.hex)
+                    && o.hex.distance(center_hex) <= FIELD_RADIUS
+                    && o.hex.distance(center_hex) >= 1
+            })
+            .collect();
+        companions.sort_by_key(|&i| {
+            let o = &candidates[i];
+            let d = o.hex.distance(center_hex);
+            // Prefer distance 2 (classic field cluster spacing without piling onto one hex),
+            // then distance 1, then distance 3, on valid terrain.
+            let ring_rank = match d {
+                2 => 0u8,
+                1 => 1u8,
+                _ => 2u8,
+            };
+            (
+                o.wrong_terrain,
+                avoid_teams.contains(&o.team),
+                ring_rank,
+                o.short_dist,
+                o.roll,
+            )
+        });
+        for i in companions {
+            if in_cluster >= cluster_target {
+                break;
+            }
+            let o = &candidates[i];
+            if per_start[o.seat] < BORDER_MAX_PER_START {
+                set(map, o.hex, resource);
+                placed.push(o.hex);
+                per_start[o.seat] += 1;
+                in_cluster += 1;
+            }
+        }
+    }
+
+    // Secondary scattered borderland deposits (~25% of total) so losing one field hurts without
+    // instantly soft-locking everyone.
+    let placed_in_fields = placed.len();
+    let desired_scattered = placed_in_fields
+        .div_ceil(3)
+        .max(1)
+        .min(target.saturating_sub(placed_in_fields));
+    let total_goal = (placed_in_fields + desired_scattered).max(border_minimum(starts.len()));
+
+    candidates.sort_by_key(|c| {
+        (
+            field_teams.contains(&c.team),
+            avoid_teams.contains(&c.team),
+            c.short_dist,
+            c.far_rival,
+            c.wrong_terrain,
+            c.roll,
+        )
+    });
+    for min_gap in [SPACING, 2, 1] {
+        for c in &candidates {
+            if placed.len() >= total_goal {
+                break;
+            }
+            if !placed.contains(&c.hex)
+                && per_start[c.seat] < BORDER_MAX_PER_START
+                && placed.iter().all(|p| p.distance(c.hex) >= min_gap)
+            {
+                set(map, c.hex, resource);
+                placed.push(c.hex);
+                per_start[c.seat] += 1;
+            }
+        }
+        if placed.len() >= total_goal {
+            break;
+        }
+    }
+
+    if placed.len() < border_minimum(starts.len()) {
+        return None;
+    }
+    let placed_teams: std::collections::BTreeSet<TeamId> = placed
+        .iter()
+        .filter_map(|&h| nearest_start(starts, h).map(|(seat, _)| teams[seat]))
+        .collect();
+    Some(placed_teams)
 }
 
 /// Borderland deposits aimed for per resource: one per `LAND_TILES_PER_DEPOSIT` land tiles, at

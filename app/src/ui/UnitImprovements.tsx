@@ -201,18 +201,27 @@ export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, res
     : (unit.upgrade_breakdown?.total ?? unit.upgrade_cost ?? null);
   const affordable = noGold ? true : (cost !== null && gold >= cost);
   // An upgrade into a unit of another era's resource also uses 1 of it while the unit exists: the core refuses them while none is spare, in its own words.
+  // In Industry mode an armoured upgrade can also carry an engine `upgrade_supply_blocker` (e.g. missing Machines/Factory) even when raw `upgrade_need` is spare or null.
   const need = unit.upgrade_need ?? null;
   const reservedNeed = need ? reserved.get(need) ?? 0 : 0;
-  const supplyBlocker = need ? unit.upgrade_supply_blocker ?? (reservedNeed >= (view.supply?.find((s) => s.resource === need)?.spare ?? 0) ? `No ${need} to spare after your queued orders.` : null) : null;
-  const hasSupply = !supplyBlocker;
   const spare = need ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) - reservedNeed : 0;
+  const hasRawSupply = !need || spare >= 1;
+  const supplyBlocker = unit.upgrade_supply_blocker
+    ?? (need && !hasRawSupply
+      ? `No ${need} to spare after your queued orders.`
+      : null);
+  const extraSupplyBlocker = unit.upgrade_supply_blocker
+    && (!need || hasRawSupply || !unit.upgrade_supply_blocker.includes(need))
+    ? unit.upgrade_supply_blocker
+    : null;
   const needs = [
     ...(tech ? [{ label: TECH_NAME[tech], met: hasTech }] : []),
     inUnannexedOutpost
       ? { label: 'outside an occupied outpost', met: false }
       : { label: noGold ? 'in your own city' : 'in your territory', met: inSpot },
     ...(!noGold && cost !== null ? [{ label: `${thousands(cost)} Gold`, met: affordable }] : []),
-    ...(need ? [{ label: `${need} supply: needs 1 spare, you have ${spare > 0 ? spare : 'none'}`, met: hasSupply }] : []),
+    ...(need ? [{ label: `${need} supply: needs 1 spare, you have ${spare > 0 ? spare : 'none'}`, met: hasRawSupply }] : []),
+    ...(extraSupplyBlocker ? [{ label: extraSupplyBlocker.replace(/^Needs\s+/i, '').replace(/\.$/, ''), met: false }] : []),
   ];
   const blocker = !hasTech ? `Needs ${TECH_NAME[tech!]}`
     : inUnannexedOutpost ? 'Units cannot upgrade in an occupied outpost.'

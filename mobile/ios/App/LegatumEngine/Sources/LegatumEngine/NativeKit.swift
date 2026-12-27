@@ -57,8 +57,7 @@ struct PageFrame<Content: View, Dock: View>: View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 4) {
                 Button {
-                    Feel.select()
-                    onBack()
+                    Feel.backTap(onBack)
                 } label: {
                     Image(systemName: dismiss == .back ? "chevron.left" : "xmark")
                         .font(.system(size: 18, weight: .semibold))
@@ -241,10 +240,10 @@ struct Meter: View {
 }
 
 extension NativeGame {
-    /// The Production page's row the advisor points at (its step's "build").
+    /// The Production page's row the advisor points at (its step's "build"), hidden together with `advice`.
     var advisedRow: Int? {
-        guard ringed == "build" else { return nil }
-        return snapshot?.advisor?.row
+        guard let card = advice, card.ringed == "build" else { return nil }
+        return card.row
     }
 }
 

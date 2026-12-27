@@ -2176,6 +2176,32 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             supplied,
             used,
         } => shortage_line(ctx, *player, *resource, *idle, *supplied, *used),
+        Event::SteelShortage {
+            player,
+            idle,
+            used,
+            ..
+        } => {
+            if *idle == 0 && *used == 0 {
+                line(Economy, "No unit uses Steel any more")
+                    .players([*player])
+                    .weight(0)
+                    .tone(Tone::Neutral)
+            } else if *idle == 0 {
+                line(Economy, "Steel supply restored")
+                    .players([*player])
+                    .weight(if mine(*player) { 2 } else { 0 })
+                    .tone(ctx.tone_for(*player, true))
+            } else {
+                line(
+                    Economy,
+                    "Short of Steel. Build or restore a Factory for +1 Steel.",
+                )
+                .players([*player])
+                .weight(if mine(*player) { 2 } else { 0 })
+                .tone(ctx.tone_for(*player, false))
+            }
+        }
         Event::SiegeBought { unit, owner, gold } => {
             let unit = ctx.unit(*unit, *owner, None);
             let text = if *gold > 0 {
@@ -2516,11 +2542,9 @@ fn shortage_line(
         return base(format!("No building or unit uses {name} any more"));
     }
     if idle == 0 {
-        return base(format!(
-            "{name} supply restored: every building and unit works again"
-        ))
-        .weight(news)
-        .tone(ctx.tone_for(player, true));
+        return base(format!("{name} supply restored"))
+            .weight(news)
+            .tone(ctx.tone_for(player, true));
     }
     let names: &[String] = ctx
         .after

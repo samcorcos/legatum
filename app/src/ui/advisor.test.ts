@@ -541,7 +541,18 @@ describe('one decision at a time', () => {
     expect(advisorWhy(military, view, city)).toBe('You have 2 military units for 2 cities.');
     const wonder: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Wonder', building: 'GrandCanal', tile: city.pos } };
     expect(advisorWhy(wonder, view, city)).toBe(`${city.name} can put its Production to work.`);
-    expect(advisorWhy(wonder, { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Egypt' as const } : p)) }, city)).toBe(`${city.name} can put its Food to work.`);
+    const egyptView = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Egypt' as const } : p)) };
+    expect(advisorWhy(wonder, egyptView, city)).toBe(`${city.name} can put its Food to work.`);
+    // Industry (Beta) (#3333): Egypt's Workshop/Forge/Factory have 0 Production and must explain
+    // the strategic Steel/Machines prerequisite rather than promising 2/3/5 Production.
+    const egyptIndustry = { ...egyptView, rule_experiments: { ...egyptView.rule_experiments, industry: true } };
+    for (const building of ['Workshop', 'Forge', 'Factory'] as const) {
+      const order: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building } };
+      const why = advisorWhy(order, egyptIndustry, city);
+      expect(why).toContain('no Production for Egypt');
+      expect(why).not.toMatch(/adds \d+ Production/);
+      expect(advisorWhy(order, { ...view, rule_experiments: { ...view.rule_experiments, industry: true } }, city)).toMatch(/adds \d+ Production/);
+    }
     expect(advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Settler' } }, view, city))
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };

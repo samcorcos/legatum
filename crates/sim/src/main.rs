@@ -9,6 +9,7 @@ mod hold_telemetry;
 mod lobby;
 mod proxy_benchmark;
 mod replay;
+mod rome_opening;
 mod runner;
 mod scenario;
 mod scenario_check;
@@ -89,6 +90,11 @@ struct Cli {
     /// is given. Pair it with `--map-size small --players 4`, the lobby's Blitz game.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     blitz: bool,
+    /// Play Industry (Beta) (`legatum_core::industry`, #3333): uneven Coal/Oil fields,
+    /// Steel/Machines industrial chain, Factory-gated Armour/Aircraft, Egypt Workshop utility,
+    /// and contestable road corridors.
+    #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    industry: bool,
     /// Enable Industry (Beta) Slice 2 (#3333): Provinces, standing programmes, paid Pattern
     /// blueprint, opt-in city manual override, and Annex/Occupy/Raze conquest disposition.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
@@ -667,6 +673,9 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
     }
     if cli.blitz {
         legatum_core::blitz::rules(&mut rule_experiments);
+    }
+    if cli.industry {
+        legatum_core::industry::rules(&mut rule_experiments);
     }
     if cli.provinces {
         rule_experiments.provinces = true;

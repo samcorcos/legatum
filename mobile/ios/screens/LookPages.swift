@@ -13,7 +13,7 @@ private let stranger = ["q": 14, "r": 13]
 
 let lookPages: [TourPage] = [
     TourPage("look-tile", map: true, open: { $0.send(["m": "look", "hex": ["q": 11, "r": 12]]) },
-             shown: { $0.snapshot?.look?.tile?.name == "Wheat" }),
+             shown: { $0.snapshot?.look?.tile?.name == "Wheat" && $0.advice == nil && $0.ringed == nil }),
     TourPage("look-city", map: true, open: { $0.send(["m": "look_city", "city": 7]) },
              shown: { $0.snapshot?.look?.city?.garrison.isEmpty == false }),
     TourPage("look-unit", map: true, open: { $0.send(["m": "look_unit", "unit": 12]) },

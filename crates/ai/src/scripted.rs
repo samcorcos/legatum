@@ -164,6 +164,9 @@ pub struct ScriptedBrain {
     /// `Brain::protected_units(&self, ...)` honor the same merged gold floor and protected
     /// units as `orders_staged`.
     last_turn_allocation: Option<(u32, crate::OperationAllocation)>,
+    /// Ephemeral per-turn set of own aircraft that `joint_tactics` (`jta`) explicitly held on
+    /// guard / suppressed from striking so `extend_air` does not overwrite those holds.
+    jta_held_planes: Option<(u32, BTreeSet<UnitId>)>,
     /// Opt-in Phase 2 readable `i32` additive operation ranker (`op_ranker.rs`).
     /// `None` by default so shipped Hard remains 100% bit-identical.
     pub(crate) op_ranker: Option<crate::op_ranker::OpRankerConfig>,
@@ -788,6 +791,7 @@ impl ScriptedBrain {
             air_memory: Default::default(),
             allocation: Default::default(),
             last_turn_allocation: None,
+            jta_held_planes: None,
             op_ranker: None,
         }
     }
@@ -808,6 +812,7 @@ impl ScriptedBrain {
     pub fn set_allocation(&mut self, allocation: crate::OperationAllocation) {
         self.allocation = allocation;
         self.last_turn_allocation = None;
+        self.jta_held_planes = None;
     }
 
     /// Read the currently active operational resource allocation.
@@ -878,6 +883,7 @@ impl ScriptedBrain {
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
             allocation: self.allocation.clone(),
             last_turn_allocation: self.last_turn_allocation.clone(),
+            jta_held_planes: None,
             // Rollouts never start new ranked operations; keep lookahead copies non-recursive.
             op_ranker: None,
         }
@@ -1332,6 +1338,7 @@ impl ScriptedBrain {
             air_memory: std::sync::Mutex::new(self.air_memory.lock().expect("air memory").clone()),
             allocation: self.allocation.clone(),
             last_turn_allocation: self.last_turn_allocation.clone(),
+            jta_held_planes: self.jta_held_planes.clone(),
             op_ranker: self.op_ranker,
         }
     }
@@ -1511,6 +1518,7 @@ fn extend_air(
     orders: &mut Vec<Order>,
     air: Vec<Order>,
     allocation: &crate::OperationAllocation,
+    held_planes: Option<&BTreeSet<UnitId>>,
 ) {
     let ordered: BTreeSet<UnitId> = orders
         .iter()
@@ -1541,7 +1549,11 @@ fn extend_air(
             | Order::UpgradeAircraft { plane, .. } => Some(*plane),
             _ => None,
         };
-        if plane.is_some_and(|p| ordered.contains(&p) || allocation.protected_units.contains(&p)) {
+        if plane.is_some_and(|p| {
+            ordered.contains(&p)
+                || allocation.protected_units.contains(&p)
+                || held_planes.is_some_and(|h| h.contains(&p))
+        }) {
             continue;
         }
         if enforce_floor {
@@ -1604,7 +1616,12 @@ impl ScriptedBrain {
         );
         if self.difficulty != AiDifficulty::Easy {
             let attack_view = projected_attack_view(&affordable, &orders);
-            let air = crate::air::air_orders_with_offense_and_floor(
+            let held = self
+                .jta_held_planes
+                .as_ref()
+                .filter(|(t, _)| *t == view.turn)
+                .map(|(_, s)| s);
+            let air = crate::air::air_orders_with_offense_floor_and_held(
                 &attack_view,
                 true,
                 true,
@@ -1615,9 +1632,10 @@ impl ScriptedBrain {
                 (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
                 self.front_policy(view),
                 turn_allocation.gold_floor,
+                held,
             );
             let before = trace.before(&orders);
-            extend_air(&affordable, &mut orders, air, &turn_allocation);
+            extend_air(&affordable, &mut orders, air, &turn_allocation, held);
             trace.stage("air", "", before, &orders);
         }
         self.remember_strikes(view, &orders);
@@ -1762,6 +1780,7 @@ impl ScriptedBrain {
         self.search_log.extend(searched);
         self.threat_log = log;
         self.last_turn_allocation = Some((view.turn, allocation.clone()));
+        self.jta_held_planes = None;
         // Hard+Search Layer 3 macro refinement (strictly opt-in via SearchConfig::value_fn).
         let orders = match self
             .search
@@ -1811,8 +1830,42 @@ impl ScriptedBrain {
         {
             Some(config) => {
                 let before = trace.before(&orders);
-                let (orders, event) =
-                    crate::search::joint_tactics::choose(self, &config, view, orders, &allocation);
+                let (orders, event) = if config.joint_tactics_air && config.joint_tactics_depth >= 1
+                {
+                    let scripted_air = if view.aircraft.iter().any(|a| a.owner == view.me) {
+                        let attack_view = projected_attack_view(view, &orders);
+                        crate::air::air_orders_with_offense_and_floor(
+                            &attack_view,
+                            true,
+                            true,
+                            &orders,
+                            self.decisions.air_defense,
+                            true,
+                            true,
+                            (self.decisions.air_offense & 2) != 0,
+                            self.front_policy(view),
+                            allocation.gold_floor,
+                        )
+                    } else {
+                        Vec::new()
+                    };
+                    let mut held_planes = BTreeSet::new();
+                    let res = crate::search::joint_tactics::choose_with_air(
+                        self,
+                        &config,
+                        view,
+                        orders,
+                        &allocation,
+                        &scripted_air,
+                        &mut held_planes,
+                    );
+                    if !held_planes.is_empty() {
+                        self.jta_held_planes = Some((view.turn, held_planes));
+                    }
+                    res
+                } else {
+                    crate::search::joint_tactics::choose(self, &config, view, orders, &allocation)
+                };
                 self.search_log.extend(event);
                 trace.stage(
                     "search-tactics",
@@ -1850,7 +1903,12 @@ impl Brain for ScriptedBrain {
         }
         let turn_allocation = self.effective_turn_allocation(view);
         let attack_view = projected_attack_view(view, orders);
-        let air = crate::air::air_orders_with_offense_and_floor(
+        let held = self
+            .jta_held_planes
+            .as_ref()
+            .filter(|(t, _)| *t == view.turn)
+            .map(|(_, s)| s);
+        let air = crate::air::air_orders_with_offense_floor_and_held(
             &attack_view,
             true,
             true,
@@ -1861,8 +1919,9 @@ impl Brain for ScriptedBrain {
             (self.decisions.air_offense & 2) != 0 && self.difficulty == AiDifficulty::Hard,
             self.front_policy(view),
             turn_allocation.gold_floor,
+            held,
         );
-        extend_air(view, orders, air, &turn_allocation);
+        extend_air(view, orders, air, &turn_allocation, held);
         self.remember_strikes(view, orders);
     }
 

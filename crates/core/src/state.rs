@@ -89,6 +89,12 @@ pub struct GameSetup {
     /// save, tape and hash is unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blitz: bool,
+    /// Industry (Beta) (`industry`, #3333): uneven Coal/Oil fields, Steel/Machines industrial
+    /// chain, Factory-gated Armour & Aircraft, stripped-yield Workshop line for Egypt, and
+    /// contestable road production corridors. Omitted when false, so every existing setup,
+    /// save, tape and hash is unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub industry: bool,
 }
 
 impl GameSetup {
@@ -178,6 +184,7 @@ impl GameSetup {
             ai_alliances: false,
             deals: false,
             blitz: false,
+            industry: false,
             barbarians: true,
             rule_experiments: Default::default(),
         }
@@ -207,6 +214,7 @@ impl GameSetup {
             ai_alliances: false,
             deals: false,
             blitz: false,
+            industry: false,
             barbarians: true,
             rule_experiments: Default::default(),
         }
@@ -1305,6 +1313,11 @@ pub struct Player {
     /// each has used supply and whether it is idle (`resources::update_supply`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub supply: Vec<crate::resources::SupplyRecord>,
+    /// Industry (Beta) (#3333): `Machines`-using units and hangared aircraft currently idle for
+    /// lack of `Steel` (working `Factory` capacity), separate from raw `Oil` supply. Sorted by
+    /// `UnitId`; empty and omitted outside `industry` mode.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub steel_idle: Vec<UnitId>,
     /// A Treatise Age card being paid: Science goes to it instead of research
     /// (`objectives::Treatise`, `rules::cities::process_research`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1542,6 +1555,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     goal_rule: None,
     // Barbarians have no economy: no supply.
     supply: Vec::new(),
+    steel_idle: Vec::new(),
     treatise: None,
     food_tribute: None,
     levy: None,

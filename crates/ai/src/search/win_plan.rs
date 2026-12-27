@@ -931,8 +931,10 @@ fn refine_gold_spending(
             {
                 score = score * 135 / 100;
             }
-            let new_oil = legatum_core::resources::unit_need(u.kind) != Some(Resource::Oil)
-                && legatum_core::resources::unit_need(new_kind) == Some(Resource::Oil);
+            let rules = view.rule_experiments;
+            let new_oil = legatum_core::resources::unit_need_in(rules, u.kind)
+                != Some(Resource::Oil)
+                && legatum_core::resources::unit_need_in(rules, new_kind) == Some(Resource::Oil);
             candidates.push((score, cost, u.id, u.upgrade_need, new_oil));
         }
 

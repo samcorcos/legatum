@@ -751,6 +751,7 @@ fn make_rich_midgame(seed: u64, faction_offset: usize) -> GameState {
         ai_alliances: false,
         deals: true,
         blitz: false,
+        industry: false,
         rule_experiments: Default::default(),
     };
     let mut map = Map::new(width, height, Terrain::Grassland);
@@ -2194,6 +2195,7 @@ fn simultaneous_order_submission_permutation_invariance() {
         ai_alliances: false,
         deals: true,
         blitz: false,
+        industry: false,
         rule_experiments: Default::default(),
     };
     arena_setup.players[0].is_human = true;
@@ -2669,6 +2671,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
         ai_alliances: false,
         deals: true,
         blitz: false,
+        industry: false,
         rule_experiments: Default::default(),
     };
     let mut state = blank_game(&setup, Map::new(width, height, Terrain::Grassland));

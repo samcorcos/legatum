@@ -146,11 +146,10 @@ pub(crate) fn project_unit_orders_before_cities(
         }
     }
     let mut acted = BTreeSet::new();
-    let start_gold = unit_state.player(player).gold;
     let mut vision = None;
     let mut view = None;
     let diplomacy_errors = crate::diplomacy::validate_orders(state, player, orders);
-    let mut gold = start_gold;
+    let mut gold = unit_state.player(player).gold;
     // An attack ordered with this turn's valid War declaration may target that team's land.
     let declared: BTreeSet<TeamId> =
         units::declared_wars(state, &BTreeMap::from([(player, orders)]))
@@ -247,6 +246,10 @@ pub(crate) fn project_unit_orders_before_cities(
             ranged_state = Some(projected);
         }
     }
+    // Upgrades, Siege, and disbands mutate a lazy projected state in exact list order, matching
+    // `resolve_units` (including resources freed by earlier upgrades or removed Siege) so later
+    // upgrades, purchases, and city builds see the exact resulting gold, supply, and unit forms.
+    let mut projected: Option<GameState> = None;
     for (index, order) in orders.iter().enumerate() {
         if units::order_unit(order).is_none() {
             if let Some(plane) = air::mission_plane(order)
@@ -267,6 +270,7 @@ pub(crate) fn project_unit_orders_before_cities(
             &declared,
             &mut acted,
             &mut gold,
+            &mut projected,
             &mut vision,
             &mut view,
         );
@@ -274,109 +278,7 @@ pub(crate) fn project_unit_orders_before_cities(
             errors.push(OrderError { index, message });
         }
     }
-    // Upgrades also take strategic supply, in list order; production sees what is left.
-    let mut upgraded: Vec<(UnitId, UnitKind)> = Vec::new();
-    let mut taken: BTreeMap<crate::resources::Resource, i32> = BTreeMap::new();
-    for (index, order) in orders.iter().enumerate() {
-        let Order::UpgradeUnit { unit } = order else {
-            continue;
-        };
-        if errors.iter().any(|e| e.index == index) {
-            continue;
-        }
-        let Some(u) = unit_state.units.get(unit) else {
-            continue;
-        };
-        // The form this list can supply: an earlier upgrade that took the last Niter leaves this
-        // one at its Iron form, as resolution will.
-        let Some((to, _, _)) = units::supplied_upgrade_plan(unit_state, player, u, |r| {
-            taken.get(&r).copied().unwrap_or(0)
-        }) else {
-            continue;
-        };
-        if let Some(need) = crate::resources::unit_upgrade_need_to(u, to) {
-            let earlier = taken.entry(need).or_default();
-            if let Some(reason) =
-                crate::resources::upgrade_blocker(unit_state, player, u, to, *earlier)
-            {
-                errors.push(OrderError {
-                    index,
-                    message: format!(
-                        "upgrading to {}: {}",
-                        data::unit_name(to),
-                        units::lowercase_first(&reason)
-                    ),
-                });
-                continue;
-            }
-            *earlier += 1;
-        }
-        upgraded.push((*unit, to));
-    }
-    // Siege uses supply too: the purchases are counted after the upgrades, in list order.
-    for (index, order) in orders.iter().enumerate() {
-        let Order::UpgradeSiege { .. } = order else {
-            continue;
-        };
-        if errors.iter().any(|e| e.index == index) {
-            continue;
-        }
-        if let Some(need) = crate::resources::siege_need() {
-            let earlier = taken.entry(need).or_default();
-            if let Some(reason) = siege::iron_blocker(unit_state, player, *earlier, None) {
-                errors.push(OrderError {
-                    index,
-                    message: format!("Siege: {}", units::lowercase_first(&reason)),
-                });
-                continue;
-            }
-            *earlier += 1;
-        }
-    }
-    // Upgrades, disbands, and campaign maintain cancellations resolve before city orders, so
-    // purchases and city builds see the resulting gold, supply, and city production slots.
-    let disbanded: Vec<_> = orders
-        .iter()
-        .enumerate()
-        .filter_map(|(i, o)| match o {
-            Order::DisbandUnit { unit } if !errors.iter().any(|e| e.index == i) => Some(*unit),
-            _ => None,
-        })
-        .collect();
-    let sieged: Vec<UnitId> = orders
-        .iter()
-        .enumerate()
-        .filter_map(|(i, o)| match o {
-            Order::UpgradeSiege { unit } if !errors.iter().any(|e| e.index == i) => Some(*unit),
-            _ => None,
-        })
-        .collect();
-    let supply_unchanged = taken.is_empty() && sieged.is_empty();
-    let after_units = if gold == start_gold
-        && disbanded.is_empty()
-        && supply_unchanged
-        && campaign_state.is_none()
-    {
-        None
-    } else {
-        let mut after = campaign_state.unwrap_or_else(|| state.clone());
-        after.player_mut(player).gold = gold;
-        for (unit, to) in &upgraded {
-            if let Some(u) = after.units.get_mut(unit) {
-                u.kind = *to;
-                u.siege &= !crate::data::built_in_siege(*to);
-            }
-        }
-        for unit in sieged {
-            if let Some(u) = after.units.get_mut(&unit) {
-                u.siege = true;
-            }
-        }
-        for unit in disbanded {
-            units::remove_disbanded(&mut after, unit);
-        }
-        Some(after)
-    };
+    let after_units = projected.or(campaign_state);
     PreCityUnitProjection {
         errors,
         diplomacy_errors,
@@ -1024,6 +926,7 @@ pub(crate) mod test_support {
             rule_experiments: Default::default(),
             deals: false,
             blitz: false,
+            industry: false,
         };
         let mut state =
             crate::game::blank_game(&setup, Map::new(width, height, Terrain::Grassland));

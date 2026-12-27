@@ -20,11 +20,11 @@ use legatum_core::view::CityView;
 use legatum_core::{BuildingKind, Faction, Hex, PlayerId, PlayerView, UnitKind, Yields};
 use std::collections::BTreeMap;
 
-/// The key buildings that use `resource` (`resources::building_need`).
-fn tiers(resource: Resource) -> impl Iterator<Item = BuildingKind> {
+/// The key buildings that use `resource` under `rules`.
+fn tiers_in(rules: RuleExperiments, resource: Resource) -> impl Iterator<Item = BuildingKind> {
     resources::SUPPLY_TIERS
         .into_iter()
-        .filter(move |b| resources::building_need(*b) == Some(resource))
+        .filter(move |&b| resources::building_need_with_techs(rules, false, b) == Some(resource))
 }
 
 /// A yield in Production per turn, priced like the tile score (Food 4, Production 3, Gold 2,
@@ -33,9 +33,20 @@ fn production_worth(y: Yields) -> i32 {
     ((4 * y.food + 3 * y.production + 2 * y.gold + 3 * y.science) / 3).max(1)
 }
 
-/// Production per turn one supplied building tier gives.
+/// Production per turn one supplied building tier gives. In `industry` mode, `Factory` (and its
+/// `Forge` prerequisite) carries strategic `Steel`/`Machines` value even when its Production yield
+/// is stripped (Egypt).
 fn building_worth(rules: RuleExperiments, faction: Faction, building: BuildingKind) -> i32 {
-    production_worth(rules.building_stats_for(faction, building).yields)
+    let base = production_worth(rules.building_stats_for(faction, building).yields);
+    if rules.industry {
+        match building {
+            BuildingKind::Factory => base.max(10) + 4,
+            BuildingKind::Forge => base.max(6),
+            _ => base,
+        }
+    } else {
+        base
+    }
 }
 
 /// Production per turn one supplied building user of `resource` gives (its best key building;
@@ -45,7 +56,7 @@ pub(crate) fn per_user_production(
     faction: Faction,
     resource: Resource,
 ) -> i32 {
-    tiers(resource)
+    tiers_in(rules, resource)
         .map(|b| building_worth(rules, faction, b))
         .max()
         .unwrap_or(0)
@@ -112,7 +123,7 @@ fn demand_with(view: &PlayerView, resource: Resource, prospects: bool) -> Option
         per_user_production(view.rule_experiments, faction, resource).max(1);
         supply.idle.len().saturating_sub(idle_aircraft.len())
     ];
-    for building in tiers(resource).filter(|building| {
+    for building in tiers_in(view.rule_experiments, resource).filter(|building| {
         !view
             .research
             .known
@@ -173,6 +184,31 @@ fn demand_with(view: &PlayerView, resource: Resource, prospects: bool) -> Option
                 .max(1)
         })
         .collect();
+    if view.rule_experiments.industry && resource == Resource::Oil {
+        // In `industry` mode, every working Factory turns 1 Oil into 1 Machines supply (unlocking
+        // Tanks and Aircraft), so Oil is valuable as soon as Combustion is known even before Flight.
+        let factories = view
+            .industry
+            .as_ref()
+            .map_or(0, |ind| ind.steel_supply.max(0)) as usize;
+        let planned = view
+            .cities
+            .iter()
+            .filter(|c| c.owner == view.me)
+            .filter_map(|c| c.detail.as_ref())
+            .filter(|d| {
+                d.buildings
+                    .iter()
+                    .any(|b| data::building_satisfies(*b, BuildingKind::Forge))
+                    && !d
+                        .buildings
+                        .iter()
+                        .any(|b| data::building_satisfies(*b, BuildingKind::Factory))
+            })
+            .count();
+        let machines_slots = (factories + planned / 2).max(1);
+        buildings.extend(std::iter::repeat_n(10, machines_slots));
+    }
     if prospects
         && resource == Resource::Oil
         && view.research.known.contains(&legatum_core::TechId::Flight)
@@ -442,7 +478,7 @@ pub(crate) fn rival_loss(view: &PlayerView, owner: PlayerId, resource: Resource,
     let faction = view.faction_of(owner);
     let era = view.era_of(owner);
     let mut users: Vec<i32> = Vec::new();
-    for building in tiers(resource) {
+    for building in tiers_in(view.rule_experiments, resource) {
         let tech_era = data::building_stats(building).requires.map_or(
             legatum_core::eras::FIRST_ERA,
             legatum_core::eras::era_of_tech,
@@ -464,7 +500,10 @@ pub(crate) fn rival_loss(view: &PlayerView, owner: PlayerId, resource: Resource,
     users.extend(
         view.units
             .iter()
-            .filter(|u| u.owner == owner && resources::unit_need(u.kind) == Some(resource))
+            .filter(|u| {
+                u.owner == owner
+                    && resources::unit_need_in(view.rule_experiments, u.kind) == Some(resource)
+            })
             .map(|u| {
                 // An unsupplied unit loses a quarter of its strength: that share of its cost
                 // over the horizon.

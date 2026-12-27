@@ -345,6 +345,7 @@ pub fn visible_events(
                 | Event::VeteranRetired { player, .. }
                 | Event::ResourcesRevealed { player, .. }
                 | Event::SupplyShortage { player, .. }
+                | Event::SteelShortage { player, .. }
                 | Event::ResearchQueueAdvanced { player, .. }
                 | Event::OrderFailed { player, .. } => teammates.contains(player),
             };

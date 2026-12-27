@@ -539,6 +539,7 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
             upgrade_cost: None,
             upgrade_options: Vec::new(),
             unsupplied: None,
+            unsupplied_steel: false,
             resting_heal: Default::default(),
         })
         .collect();

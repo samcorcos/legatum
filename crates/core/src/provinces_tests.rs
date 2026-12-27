@@ -1718,3 +1718,60 @@ fn province_eta_credits_unassigned_production_once_and_excludes_razing_members()
     assert_eq!(pv_raze.remaining_pattern_production, 0);
     assert_eq!(pv_raze.estimated_turns, Some(0));
 }
+
+#[test]
+fn industry_and_provinces_dormant_outpost_factory_does_not_supply_steel() {
+    let mut s = test_state(true);
+    s.setup.industry = true;
+    s.setup.rule_experiments.industry = true;
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    for tech in [
+        TechId::BronzeWorking,
+        TechId::IronWorking,
+        TechId::Industrialization,
+        TechId::Combustion,
+    ] {
+        s.player_mut(p0).techs.insert(tech);
+    }
+    let _cap = add_city(&mut s, p0, Hex::from_offset(4, 4), 4);
+    let outpost = add_city(&mut s, p1, Hex::from_offset(10, 8), 4);
+    for (offset, res) in [((5, 4), Resource::Iron), ((5, 5), Resource::Coal)] {
+        let h = Hex::from_offset(offset.0, offset.1);
+        let t = s.map.get_mut(h).unwrap();
+        t.terrain = Terrain::Hills;
+        t.resource = Some(res);
+        t.improved = true;
+        t.owner = Some(p0);
+        t.city = Some(_cap);
+    }
+    {
+        let c = s.cities.get_mut(&outpost).unwrap();
+        c.buildings.insert(BuildingKind::Workshop);
+        c.buildings.insert(BuildingKind::Forge);
+        c.buildings.insert(BuildingKind::Factory);
+    }
+    let mut ev = Vec::new();
+    battle::capture_city(&mut s, outpost, p0, &mut ev);
+    s.cities.get_mut(&outpost).unwrap().resistance = 0;
+    s.cities.get_mut(&outpost).unwrap().occupied_from = None;
+    s.cities.get_mut(&outpost).unwrap().disposition = CityDisposition::Occupied;
+    crate::resources::update_supply(&mut s, &mut ev);
+
+    assert!(
+        !crate::industry::city_has_working_factory(&s, &s.cities[&outpost]),
+        "dormant Factory in an Occupied outpost must not count as working"
+    );
+    assert_eq!(crate::industry::supply_summary(&s, p0).steel_supply, 0);
+    assert_eq!(crate::resources::in_use(&s, p0, Resource::Coal), 0);
+
+    // Once Annexed, the Factory wakes up, consumes 1 Coal, and supplies 1 Steel.
+    s.cities.get_mut(&outpost).unwrap().disposition = CityDisposition::Annexed;
+    crate::resources::update_supply(&mut s, &mut ev);
+    assert!(crate::industry::city_has_working_factory(
+        &s,
+        &s.cities[&outpost]
+    ));
+    assert_eq!(crate::industry::supply_summary(&s, p0).steel_supply, 1);
+    assert_eq!(crate::resources::in_use(&s, p0, Resource::Coal), 1);
+}

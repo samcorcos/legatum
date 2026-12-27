@@ -941,6 +941,14 @@ pub enum Event {
         supplied: i32,
         used: u32,
     },
+    /// Industry (Beta) (#3333): the number of this empire's armoured and air units idle for lack
+    /// of `Steel` (working `Factory` capacity) changed, separate from raw `Oil` supply. Team-private.
+    SteelShortage {
+        player: PlayerId,
+        idle: u32,
+        supplied: i32,
+        used: u32,
+    },
     /// A unit's combat experience reached a new promotion level (see rules::promotion).
     UnitPromoted {
         unit: UnitId,
