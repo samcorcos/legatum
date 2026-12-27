@@ -263,6 +263,7 @@ fn connected_unblocked_inner(
     };
     let owner_player = state.player(player);
     let team = owner_player.team;
+    let can_cross_mountains = state.can_cross_mountains(player);
     let tile_allowed = |idx: usize| -> bool {
         if let Some(vis) = visible {
             let known = vis.get(idx)
@@ -277,13 +278,11 @@ fn connected_unblocked_inner(
             }
         }
         let t = &map.tiles[idx];
-        t.is_road()
-            && (t.terrain != crate::types::Terrain::Mountains || state.can_cross_mountains(player))
-            && t.owner.is_none_or(|o| {
-                state.same_team(player, o)
-                    || (!state.at_war(player, o)
-                        && state.passage_allowed(player, crate::types::UnitKind::Settler, Some(o)))
-            })
+        road_tile_passable(t.road, Some(t.terrain), can_cross_mountains, t.owner, |o| {
+            state.same_team(player, o)
+                || (!state.at_war(player, o)
+                    && state.passage_allowed(player, crate::types::UnitKind::Settler, Some(o)))
+        })
     };
     if !tile_allowed(start) || !tile_allowed(goal) {
         return RoadLinkStatus::Disconnected;
@@ -315,6 +314,21 @@ fn connected_unblocked_inner(
         tile_allowed,
         |idx| interdicted[idx],
     )
+}
+
+/// Pure tile-passability predicate for contestable road links shared by [`connected_unblocked`],
+/// [`connected_unblocked_visible`], and client-side corridor forecasts (`crates/client/src/plan.rs`).
+#[inline]
+pub fn road_tile_passable(
+    road_mask: u8,
+    terrain: Option<crate::types::Terrain>,
+    can_cross_mountains: bool,
+    owner: Option<crate::types::PlayerId>,
+    owner_allowed: impl FnOnce(crate::types::PlayerId) -> bool,
+) -> bool {
+    road_mask != 0
+        && (terrain != Some(crate::types::Terrain::Mountains) || can_cross_mountains)
+        && owner.is_none_or(owner_allowed)
 }
 
 /// Pure road-link connectivity & interdiction search shared by [`connected_unblocked`],

@@ -404,6 +404,23 @@ pub fn deposits(state: &GameState, p: PlayerId) -> Vec<Deposit> {
         .collect()
 }
 
+/// Total strategic supply delivered across a supplier's active outgoing leases for one resource,
+/// capped at the supplier's own non-levied deposit supply (imports and synthetic supply are never
+/// exportable). Shared by [`effective_resource_transfers`] (where per-deal sequential caps sum to
+/// the same total) and client-side forecasts (`crates/client/src/plan.rs`).
+#[inline]
+pub fn capped_outgoing_exports(
+    exportable_deposits: i32,
+    committed_exports: i32,
+    levied: bool,
+) -> i32 {
+    if levied {
+        0
+    } else {
+        committed_exports.max(0).min(exportable_deposits.max(0))
+    }
+}
+
 /// Effective strategic resource supply transfers across active 30-turn leases in deterministic
 /// insertion order: `(from, to, resource, delivered, turns_left)`. Each supplier's total exports
 /// are capped at its own non-levied deposit supply so supply is never minted out of thin air and
@@ -475,7 +492,7 @@ pub fn effective_resource_transfers(
         let avail = remaining
             .get_mut(&(deal.from, deal.resource))
             .expect("active deal sender");
-        let delivered = deal.amount.min(*avail);
+        let delivered = capped_outgoing_exports(*avail, deal.amount, false);
         if delivered > 0 {
             *avail -= delivered;
             out.push((

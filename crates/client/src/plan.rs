@@ -847,6 +847,11 @@ struct SimSupply {
     levied: [bool; Resource::ALL.len()],
     spare: [i32; Resource::ALL.len()],
     supplied_total: [i32; Resource::ALL.len()],
+    /// Own non-blocked, non-suppressed deposit supply only (excludes imports and synthetic Niter),
+    /// matching the exportable pool in `resources::effective_resource_transfers`.
+    exportable_deposits: [i32; Resource::ALL.len()],
+    /// Sum of active outgoing lease commitments per resource (non-war, alive, mutually known).
+    committed_exports: [i32; Resource::ALL.len()],
     deposit_before_levy: [i32; Resource::ALL.len()],
     steel_supply: i32,
     machines_used: i32,
@@ -859,13 +864,54 @@ impl SimSupply {
         let mut revealed = [false; Resource::ALL.len()];
         let mut spare = [0i32; Resource::ALL.len()];
         let mut supplied_total = [0i32; Resource::ALL.len()];
+        let mut exportable_deposits = [0i32; Resource::ALL.len()];
+        let mut committed_exports = [0i32; Resource::ALL.len()];
         let mut deposit_before_levy = [0i32; Resource::ALL.len()];
         for sv in view.supply.iter() {
             let idx = sv.resource as usize;
             revealed[idx] = sv.revealed;
             spare[idx] = sv.spare;
             supplied_total[idx] = sv.supplied.total;
-            deposit_before_levy[idx] = sv.deposits.iter().map(|d| d.supply).sum();
+            let dep_sum: i32 = sv.deposits.iter().map(|d| d.supply).sum();
+            exportable_deposits[idx] = dep_sum;
+            deposit_before_levy[idx] = dep_sum;
+        }
+        if has_supply && me_player.is_none_or(|p| p.alive) {
+            for deal in &view.diplomacy.resource_deals {
+                if deal.from != view.me
+                    || deal.turns_left == 0
+                    || deal.amount <= 0
+                    || !resources::is_strategic(deal.resource)
+                {
+                    continue;
+                }
+                if !view
+                    .players
+                    .iter()
+                    .find(|p| p.id == deal.to)
+                    .is_some_and(|p| p.alive)
+                    || crate::rel::at_war(view, deal.to)
+                {
+                    continue;
+                }
+                let recipient_known = if !view.diplomacy.deals || !revealed[deal.resource as usize]
+                {
+                    true
+                } else {
+                    let to_team = view.team_of(deal.to);
+                    if to_team != view.team && !view.diplomacy.met.contains(&to_team) {
+                        true
+                    } else {
+                        view.diplomacy
+                            .spare_supply
+                            .get(&deal.to)
+                            .is_some_and(|m| m.contains_key(&deal.resource))
+                    }
+                };
+                if recipient_known {
+                    committed_exports[deal.resource as usize] += deal.amount;
+                }
+            }
         }
         if view.rule_experiments.industry && has_supply {
             let synthetic_niter = view
@@ -969,6 +1015,8 @@ impl SimSupply {
             levied,
             spare,
             supplied_total,
+            exportable_deposits,
+            committed_exports,
             deposit_before_levy,
             steel_supply,
             machines_used,
@@ -1200,10 +1248,24 @@ impl SimSupply {
             return;
         }
         let idx = r as usize;
+        let old_exportable = self.exportable_deposits[idx];
+        let new_exportable = old_exportable + delta;
+        self.exportable_deposits[idx] = new_exportable;
         self.deposit_before_levy[idx] += delta;
         if !self.levied[idx] {
-            self.supplied_total[idx] += delta;
-            self.spare[idx] += delta;
+            let old_delivered = resources::capped_outgoing_exports(
+                old_exportable,
+                self.committed_exports[idx],
+                false,
+            );
+            let new_delivered = resources::capped_outgoing_exports(
+                new_exportable,
+                self.committed_exports[idx],
+                false,
+            );
+            let net_delta = delta - (new_delivered - old_delivered);
+            self.supplied_total[idx] += net_delta;
+            self.spare[idx] += net_delta;
         }
     }
 
@@ -4800,162 +4862,171 @@ fn raze_forecast_internal(
     // Mirrors `legatum_core::industry::corridor_transfers` and `process_cities_recorded`:
     // compute active road-corridor Production transfers from the post-Phase-1/2 state, then
     // conserve project output on exporting donors running Gold/Science/Food projects.
-    let (corridor_in, corridor_out): (BTreeMap<CityId, i32>, BTreeMap<CityId, i32>) =
-        if !view.rule_experiments.industry || tomb_stopped {
+    let (corridor_in, corridor_out): (BTreeMap<CityId, i32>, BTreeMap<CityId, i32>) = if !view
+        .rule_experiments
+        .industry
+        || tomb_stopped
+    {
+        (BTreeMap::new(), BTreeMap::new())
+    } else if view.tiles.is_empty() {
+        view.industry
+            .as_ref()
+            .map(|iv| industry::transfers_from_corridors(&iv.active_corridors))
+            .unwrap_or_default()
+    } else {
+        let max_donors = supply.steel_spare() as usize;
+        let has_roads = max_donors > 0 && view.tiles.iter().any(|t| t.road != 0);
+        if !has_roads {
             (BTreeMap::new(), BTreeMap::new())
-        } else if view.tiles.is_empty() {
-            view.industry
-                .as_ref()
-                .map(|iv| industry::transfers_from_corridors(&iv.active_corridors))
-                .unwrap_or_default()
         } else {
-            let max_donors = supply.steel_spare() as usize;
-            let has_roads = max_donors > 0 && view.tiles.iter().any(|t| t.road != 0);
-            if !has_roads {
+            let donors: Vec<(CityId, Hex, i32)> = own_cities
+                .iter()
+                .filter_map(|c| {
+                    let sim = &sim_cities[&c.id];
+                    let working_factory = sim.has_working_factory(view, &known_techs);
+                    if !working_factory || sim.steel_diverted() || c.occupation_lock.is_some() {
+                        return None;
+                    }
+                    if !matches!(sim.producing, None | Some(ProductionItem::Project { .. })) {
+                        return None;
+                    }
+                    let local_prod = pre_phase_yields
+                        .get(&c.id)
+                        .map_or(0, |y| y.production)
+                        .max(0);
+                    (local_prod > 0 && view.tile(c.pos).is_some_and(|t| t.road != 0))
+                        .then_some((c.id, c.pos, local_prod))
+                })
+                .collect();
+            let recipients: Vec<(CityId, Hex, BuildingKind, i32)> = own_cities
+                .iter()
+                .filter_map(|c| {
+                    let d = c.detail.as_ref()?;
+                    let sim = &sim_cities[&c.id];
+                    if d.resistance > 0
+                        || sim.is_unannexed_outpost(view)
+                        || c.occupation_lock.is_some()
+                        || !view.tile(c.pos).is_some_and(|t| t.road != 0)
+                    {
+                        return None;
+                    }
+                    let item = sim.producing?;
+                    let ProductionItem::Building { building } = item else {
+                        return None;
+                    };
+                    if !industry::is_corridor_building(building) {
+                        return None;
+                    }
+                    if sim_item_invalid(
+                        view,
+                        sim,
+                        &sim.buildings,
+                        item,
+                        faction,
+                        &known_techs,
+                        &edits,
+                        false,
+                    ) {
+                        return None;
+                    }
+                    let cost = if has_military_science == initial_has_military_science {
+                        d.options
+                            .iter()
+                            .find(|x| x.item == item)
+                            .map(|o| o.cost)
+                            .or_else(|| {
+                                (d.producing == Some(item))
+                                    .then_some(d.production_cost)
+                                    .flatten()
+                            })
+                            .unwrap_or_else(|| {
+                                economy::production_cost_for(
+                                    &view.rule_experiments,
+                                    faction,
+                                    has_military_science,
+                                    item,
+                                    (own_city_count + live_settlers - 1).max(0),
+                                    false,
+                                )
+                            })
+                    } else {
+                        economy::production_cost_for(
+                            &view.rule_experiments,
+                            faction,
+                            has_military_science,
+                            item,
+                            (own_city_count + live_settlers - 1).max(0),
+                            false,
+                        )
+                    };
+                    let local_prod = pre_phase_yields
+                        .get(&c.id)
+                        .map_or(0, |y| y.production)
+                        .max(0);
+                    let needed =
+                        cost.saturating_sub(sim.production_stored.saturating_add(local_prod));
+                    (needed > 0).then_some((c.id, c.pos, building, needed))
+                })
+                .collect();
+            if donors.is_empty() || recipients.is_empty() {
                 (BTreeMap::new(), BTreeMap::new())
             } else {
-                let donors: Vec<(CityId, Hex, i32)> = own_cities
-                    .iter()
-                    .filter_map(|c| {
-                        let sim = &sim_cities[&c.id];
-                        let working_factory = sim.has_working_factory(view, &known_techs);
-                        if !working_factory || sim.steel_diverted() || c.occupation_lock.is_some() {
-                            return None;
-                        }
-                        if !matches!(sim.producing, None | Some(ProductionItem::Project { .. })) {
-                            return None;
-                        }
-                        let local_prod = pre_phase_yields
-                            .get(&c.id)
-                            .map_or(0, |y| y.production)
-                            .max(0);
-                        (local_prod > 0 && view.tile(c.pos).is_some_and(|t| t.road != 0))
-                            .then_some((c.id, c.pos, local_prod))
-                    })
-                    .collect();
-                let recipients: Vec<(CityId, Hex, BuildingKind, i32)> = own_cities
-                    .iter()
-                    .filter_map(|c| {
-                        let d = c.detail.as_ref()?;
-                        let sim = &sim_cities[&c.id];
-                        if d.resistance > 0
-                            || sim.is_unannexed_outpost(view)
-                            || c.occupation_lock.is_some()
-                            || !view.tile(c.pos).is_some_and(|t| t.road != 0)
-                        {
-                            return None;
-                        }
-                        let item = sim.producing?;
-                        let ProductionItem::Building { building } = item else {
-                            return None;
-                        };
-                        if !industry::is_corridor_building(building) {
-                            return None;
-                        }
-                        if sim_item_invalid(
-                            view,
-                            sim,
-                            &sim.buildings,
-                            item,
-                            faction,
-                            &known_techs,
-                            &edits,
-                            false,
-                        ) {
-                            return None;
-                        }
-                        let cost = if has_military_science == initial_has_military_science {
-                            d.options
-                                .iter()
-                                .find(|x| x.item == item)
-                                .map(|o| o.cost)
-                                .or_else(|| {
-                                    (d.producing == Some(item))
-                                        .then_some(d.production_cost)
-                                        .flatten()
-                                })
-                                .unwrap_or_else(|| {
-                                    economy::production_cost_for(
-                                        &view.rule_experiments,
-                                        faction,
-                                        has_military_science,
-                                        item,
-                                        (own_city_count + live_settlers - 1).max(0),
-                                        false,
-                                    )
-                                })
-                        } else {
-                            economy::production_cost_for(
-                                &view.rule_experiments,
-                                faction,
-                                has_military_science,
-                                item,
-                                (own_city_count + live_settlers - 1).max(0),
-                                false,
-                            )
-                        };
-                        let local_prod = pre_phase_yields
-                            .get(&c.id)
-                            .map_or(0, |y| y.production)
-                            .max(0);
-                        let needed =
-                            cost.saturating_sub(sim.production_stored.saturating_add(local_prod));
-                        (needed > 0).then_some((c.id, c.pos, building, needed))
-                    })
-                    .collect();
-                if donors.is_empty() || recipients.is_empty() {
-                    (BTreeMap::new(), BTreeMap::new())
-                } else {
-                    let celts_spares = faction == Faction::Celts
-                        && !view
-                            .rule_experiments
-                            .rule_off(FactionRule::CeltsBarbarianPeace);
-                    let mut interdicted = vec![false; view.tiles.len()];
-                    for &(_, owner, pos, military) in &units {
-                        if military
-                            && crate::rel::at_war(view, owner)
-                            && !(owner.is_barbarian() && celts_spares)
-                            && let Some(idx) = view.index(pos)
-                        {
-                            interdicted[idx] = true;
-                        }
+                let celts_spares = faction == Faction::Celts
+                    && !view
+                        .rule_experiments
+                        .rule_off(FactionRule::CeltsBarbarianPeace);
+                let mut interdicted = vec![false; view.tiles.len()];
+                for &(_, owner, pos, military) in &units {
+                    if military
+                        && crate::rel::at_war(view, owner)
+                        && !(owner.is_barbarian() && celts_spares)
+                        && let Some(idx) = view.index(pos)
+                    {
+                        interdicted[idx] = true;
                     }
-                    let tile_allowed = |idx: usize| -> bool {
-                        let t = &view.tiles[idx];
-                        if !t.explored || t.road == 0 {
-                            return false;
-                        }
-                        let h =
-                            Hex::from_offset((idx as i32) % view.width, (idx as i32) / view.width);
-                        let eff_owner = if claimed_tiles.contains(&h) {
-                            Some(view.me)
-                        } else if edits.released_tiles.contains(&h) {
-                            None
-                        } else {
-                            t.owner
-                        };
-                        eff_owner.is_none_or(|o| {
+                }
+                let can_cross_mountains = view.can_cross_mountains(view.me);
+                let tile_allowed = |idx: usize| -> bool {
+                    let t = &view.tiles[idx];
+                    if !t.explored {
+                        return false;
+                    }
+                    let h = Hex::from_offset((idx as i32) % view.width, (idx as i32) / view.width);
+                    let eff_owner = if claimed_tiles.contains(&h) {
+                        Some(view.me)
+                    } else if edits.released_tiles.contains(&h) {
+                        None
+                    } else {
+                        t.owner
+                    };
+                    roads::road_tile_passable(
+                        t.road,
+                        t.terrain,
+                        can_cross_mountains,
+                        eff_owner,
+                        |o| {
                             crate::rel::team_of(view, o) == Some(view.team)
                                 || (!crate::rel::at_war(view, o)
                                     && view.passage_allowed(view.me, UnitKind::Settler, Some(o)))
-                        })
-                    };
-                    let corridors =
-                        industry::match_corridors(max_donors, donors, recipients, |from, to| {
-                            roads::connected_unblocked_from(
-                                view.width,
-                                view.height,
-                                from,
-                                to,
-                                |i| view.tiles[i].road,
-                                tile_allowed,
-                                |i| interdicted[i],
-                            )
-                        });
-                    industry::transfers_from_corridors(&corridors)
-                }
+                        },
+                    )
+                };
+                let corridors =
+                    industry::match_corridors(max_donors, donors, recipients, |from, to| {
+                        roads::connected_unblocked_from(
+                            view.width,
+                            view.height,
+                            from,
+                            to,
+                            |i| view.tiles[i].road,
+                            tile_allowed,
+                            |i| interdicted[i],
+                        )
+                    });
+                industry::transfers_from_corridors(&corridors)
             }
-        };
+        }
+    };
     if !view.tiles.is_empty() {
         for (&cid, &exported) in &corridor_out {
             if exported > 0

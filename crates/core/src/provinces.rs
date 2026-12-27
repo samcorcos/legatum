@@ -167,14 +167,16 @@ pub fn outpost_deposits_suppressed(
 /// Whether a tile belonging to `tile_city` has its strategic deposit supply suppressed because
 /// its owning city is an ungarrisoned `Occupied` or `Pending` outpost.
 pub fn deposit_suppressed_by_occupation(state: &GameState, tile_city: Option<CityId>) -> bool {
+    if !enabled(state) {
+        return false;
+    }
     let Some(city) = tile_city.and_then(|cid| state.cities.get(&cid)) else {
         return false;
     };
-    outpost_deposits_suppressed(
-        enabled(state),
-        city.disposition,
-        city_garrisoned(state, city),
-    )
+    if city.disposition == CityDisposition::Annexed {
+        return false;
+    }
+    outpost_deposits_suppressed(true, city.disposition, city_garrisoned(state, city))
 }
 
 /// Whether `city`'s Roadworks / Tambos actively project road links. An `Occupied` or `Pending`
