@@ -61,7 +61,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(stage.getByTestId('faction-sheet')).toContainText('Sparta');
     await shot(page, size, '04b-faction-sheet');
     // Every gallery option's sheet, Random included (premium bar: all of them must reach the reference).
-    // Clicking a tile chooses it and shows its sheet; the dialog stays open until Close.
+    // Clicking a tile chooses it and shows its sheet; the dialog stays open until its button or Esc closes it.
     const names = await stage.locator('.fs-tile-name').allTextContents();
     for (const [i, label] of names.entries()) {
       const id = (await stage.getByRole('option').nth(i).getAttribute('data-faction'))!.toLowerCase();

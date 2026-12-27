@@ -6,6 +6,7 @@
 
 mod bridges;
 pub mod cast;
+mod deposits;
 mod finish;
 mod gpu;
 mod ground;
@@ -131,6 +132,7 @@ pub struct Board {
     /// Whether what stands on the land has changed since [`Self::settle`].
     unsettled: bool,
     hexes_changed: bool,
+    deposits_tried: bool,
     shown: [ground::Shown; 2],
     crowds: [Crowd; 2],
 }
@@ -224,6 +226,12 @@ impl Pose {
         })
     }
 
+    /// How far a fallen piece so high, on a base so wide, has gone down into the ground or the sea: slowly at first, so that it is
+    /// seen to lie there, and at last out of sight on a slope too. It keeps its size, or it would shrink like a toy.
+    fn sunk(&self, high: f32, base: f32) -> f32 {
+        self.fade * self.fade * (high + base / 2.)
+    }
+
     /// Which way it faces, the short way round from how it rests.
     fn turn(&self, rest: f32) -> f32 {
         use std::f32::consts::{PI, TAU};
@@ -309,6 +317,7 @@ impl Board {
             bridges_changed: false,
             unsettled: false,
             hexes_changed: false,
+            deposits_tried: false,
             shown: Default::default(),
             crowds: Default::default(),
         }
@@ -395,7 +404,7 @@ impl Board {
     ) -> Result<(), &'static str> {
         let part = self.land.shores(size, place, texels)?;
         self.ground.write_shore(d, q, size, place, texels);
-        self.pages.change(part);
+        self.pages.change(seen_from(part));
         // A work stands clear of the water. None reaches out of its hex.
         let width = self.size()[0];
         let away = |tile: u32| {
@@ -501,9 +510,7 @@ impl Board {
             }
         }
         for part in self.land.settle(yards) {
-            // The paint looks at the ground a little way round it.
-            let [x0, y0, x1, y1] = part;
-            self.pages.change([x0 - 8., y0 - 8., x1 + 8., y1 + 8.]);
+            self.pages.change(seen_from(part));
         }
         let either = before.keys().chain(self.works.keys());
         let moved: Vec<u32> = either
@@ -1021,6 +1028,18 @@ impl Board {
     }
 
     fn lay(&mut self, d: &Device, q: &Queue, most: usize) {
+        if !self.deposits_tried
+            && self
+                .land
+                .sight
+                .as_ref()
+                .is_some_and(|s| s.resources.iter().any(|&(_, r)| r.mineral().is_some()))
+        {
+            self.deposits_tried = true;
+            if let Err(err) = deposits::install(d, q, &mut self.models) {
+                eprintln!("legatum-render: failed to install deposits pack: {err}");
+            }
+        }
         if std::mem::take(&mut self.unsettled) {
             self.settle();
         }
@@ -1145,6 +1164,35 @@ impl Board {
             let work = self.works.get(&(i as u32)).zip(self.feet.as_ref());
             work.map_or(f32::MAX, |(w, feet)| feet.distance(w.model, w.turn, at))
         };
+        let known: Vec<usize> = tiles
+            .iter()
+            .map(|&t| t as usize)
+            .filter(|&i| sight.tiles[i].is_some())
+            .collect();
+        let river = |[x, y]: [f32; 2]| self.land.river_from(x, y);
+        let tile_outcrops: BTreeMap<usize, Vec<deposits::Outcrop>> = known
+            .iter()
+            .filter_map(|&i| {
+                let list = deposits::outcrops(
+                    sight,
+                    i as u32,
+                    towns.contains(&i),
+                    wonder(i),
+                    self.roads[i],
+                    |at| from_work(i, at),
+                    river,
+                );
+                (!list.is_empty()).then_some((i, list))
+            })
+            .collect();
+        let from_deposit = |i: usize, at: [f32; 2]| {
+            let [mx, my] = geom::center(i as i32 % sight.size[0], i as i32 / sight.size[0]);
+            tile_outcrops.get(&i).map_or(f32::MAX, |list| {
+                list.iter()
+                    .map(|o| (mx + at[0] - o.at[0]).hypot(my + at[1] - o.at[1]) - o.radius)
+                    .fold(f32::MAX, f32::min)
+            })
+        };
         let shown = self.shown();
         let land = scatter::Land {
             size: sight.size,
@@ -1157,7 +1205,7 @@ impl Board {
             road: &|i| self.roads[i],
             border: &|i| self.borders[i],
             works: &|i, at| {
-                let from = from_work(i, at);
+                let from = from_work(i, at).min(from_deposit(i, at));
                 // No tree stands in a field, inside a stockade or before a tomb or a ruin.
                 let site = self.sites.iter().any(|s| s.tile as usize == i);
                 let open = site || kinds.get(&i) == Some(&ImprovementKind::Farm);
@@ -1168,13 +1216,8 @@ impl Board {
                 }
             },
             mill: &|i| kinds.get(&i) == Some(&ImprovementKind::LumberMill),
-            river: &|[x, y]| self.land.river_from(x, y),
+            river: &river,
         };
-        let known: Vec<usize> = tiles
-            .iter()
-            .map(|&t| t as usize)
-            .filter(|&i| sight.tiles[i].is_some())
-            .collect();
         let foot = |at: [f32; 2]| self.land.at(at[0], at[1]);
         let mut out: BTreeMap<u32, Growth> =
             tiles.iter().map(|&t| (t, Growth::default())).collect();
@@ -1188,6 +1231,10 @@ impl Board {
             let (col, row) = (i as i32 % sight.size[0], i as i32 / sight.size[0]);
             let [mx, my] = geom::center(col, row);
             let own = out.entry(i as u32).or_default();
+            if let Some(list) = tile_outcrops.get(&i) {
+                own.deposits
+                    .extend(list.iter().copied().map(|o| (foot(o.at), o)));
+            }
             let farm = |i: usize| matches!(self.fields[i], 1 | 2) && sight.tiles[i].is_some();
             let tilled = farm(i);
             let burnt = self.burnt.contains(&(i as u32));
@@ -1229,7 +1276,6 @@ impl Board {
                     && road(at) > scatter::ROAD + 1.
             };
             let tufts = growth::tufts(sight, i as u32, clear).into_iter();
-            let river = |[x, y]: [f32; 2]| self.land.river_from(x, y);
             let reeds = growth::reeds(sight, i as u32, river).into_iter();
             let open = |t: &growth::Tuft| road([t.at[0] - mx, t.at[1] - my]) > scatter::ROAD + 1.;
             own.tufts
@@ -1539,47 +1585,43 @@ impl Board {
                 (None, _) => idle.map_or(([0; 2], 0), |idle| idle.at(unit.id, self.drawn)),
             };
             let [r, g, b, _] = unit.color;
-            // A fallen piece sinks out of sight.
-            let scale = 1. - p.fade;
-            if let Some(model) = loaded.pack.models.get(piece) {
+            if let Some(model) = loaded.pack.models.get(piece).filter(|_| p.fade < 1.) {
+                let base = loaded.base.map_or(model.radius, |b| b.radius);
+                let down = p.sunk(model.high, base);
+                let at = [x, y, at[2] - down];
                 room.push(scatter::Stand {
                     at: [x, y],
-                    base: loaded.base.map_or(model.radius, |b| b.radius),
-                    high: model.high * scale,
+                    base,
+                    high: (model.high - down).max(0.),
                 });
                 let body = Stand {
-                    scale,
                     rows,
                     blend,
                     owner: [r, g, b, part],
                     ..Stand::new(at, p.turn(loaded.base.map_or(0., |b| b.rest)), true)
                 };
-                if scale > 0. {
-                    if idle.is_some() {
-                        let middle = [x, y, at[2] + model.high / 2.];
-                        if sees(middle, model.radius.hypot(model.high / 2.)) {
-                            self.ambient = 4;
-                        }
+                if idle.is_some() {
+                    let middle = [x, y, at[2] + model.high / 2.];
+                    if sees(middle, model.radius.hypot(model.high / 2.)) {
+                        self.ambient = 4;
                     }
-                    stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
                 }
+                stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
             }
             // A boat carries it out of sight.
-            let gear = unit.gear.filter(|_| piece != "ship" && scale > 0.);
+            let gear = unit.gear.filter(|_| piece != "ship" && p.fade < 1.);
             if let Some((pack, model)) = gear.and_then(|g| {
                 let (pack, loaded) = models.find(GEAR)?;
                 Some((pack, loaded.pack.models.get(g.model())?))
             }) {
                 let [x, y] = p.gear;
+                let down = p.sunk(model.high, model.radius);
                 room.push(scatter::Stand {
                     at: [x, y],
                     base: model.radius,
-                    high: model.high * scale,
+                    high: (model.high - down).max(0.),
                 });
-                let body = Stand {
-                    scale,
-                    ..Stand::new([x, y, land.at(x, y)], 0., true)
-                };
+                let body = Stand::new([x, y, land.at(x, y) - down], 0., true);
                 stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
             }
         }
@@ -1791,6 +1833,25 @@ impl Board {
                 }
             }
         }
+        if let Some((pack, loaded)) = models.find(deposits::PACK_NAME) {
+            for ((z, outcrop), room) in growth
+                .iter()
+                .flat_map(|(g, r)| g.deposits.iter().map(move |o| (o, r)))
+            {
+                let Some(scale) = outcrop.clear_scale(room) else {
+                    continue;
+                };
+                if let Some(model) = loaded.pack.models.get(outcrop.model()) {
+                    let [x, y] = outcrop.at;
+                    let body = Stand {
+                        scale,
+                        rows: [scatter::PROP, 0],
+                        ..Stand::new([x, y, *z], outcrop.turn, live(outcrop.tile))
+                    };
+                    stand(pack, model, body, [0.; 2], 1.);
+                }
+            }
+        }
         let Some((pack, loaded)) = models.find("tufts") else {
             return;
         };
@@ -1826,6 +1887,12 @@ impl Board {
     }
 }
 
+/// All the ground whose paint may change when the land in this part rises or sinks: paint looks this far round itself, from
+/// as far as a stroke strays (`raised` in ground.wgsl).
+fn seen_from([x0, y0, x1, y1]: land::Rect) -> land::Rect {
+    [x0 - 24., y0 - 24., x1 + 24., y1 + 24.]
+}
+
 /// The hexes whose row is not the same in both lists. Each list is in order of its hexes.
 fn changed<T: PartialEq>(before: &[T], after: &[T], tile: impl Fn(&T) -> u32) -> Vec<u32> {
     let rows = |list: &[T], other: &[T]| {
@@ -1849,12 +1916,13 @@ const COURT: f32 = 26.;
 /// The same for a wonder an empire built.
 const LANDMARK: f32 = 30.;
 
-/// What one hex grows, each with the height of its foot.
+/// What one hex grows (and any visible mineral outcrops on it), each with the height of its foot.
 #[derive(Clone, Default, Debug, PartialEq)]
 struct Growth {
     trees: Vec<(f32, Tree)>,
     bushes: Vec<(f32, u32, growth::Bush)>,
     tufts: Vec<(f32, growth::Tuft)>,
+    deposits: Vec<(f32, deposits::Outcrop)>,
     /// A ball round the feet of all of it: its middle, and how far off the farthest stands.
     feet: ([f32; 3], f32),
 }
@@ -1864,7 +1932,8 @@ impl Growth {
         let trees = self.trees.iter().map(|(z, t)| (t.at, *z));
         let bushes = self.bushes.iter().map(|(z, _, b)| (b.at, *z));
         let tufts = self.tufts.iter().map(|(z, t)| (t.at, *z));
-        let feet: Vec<_> = (trees.chain(bushes).chain(tufts))
+        let deposits = self.deposits.iter().map(|(z, o)| (o.at, *z));
+        let feet: Vec<_> = (trees.chain(bushes).chain(tufts).chain(deposits))
             .map(|([x, y], z)| glam::Vec3::new(x, y, z))
             .collect();
         if let Some(low) = feet.iter().copied().reduce(glam::Vec3::min) {
@@ -1955,6 +2024,18 @@ mod tests {
             // A town that burns has 1 to 4 here.
             assert!(!(1..=4).contains(&(number & 7)), "{name}");
         }
+    }
+
+    #[test]
+    fn a_fallen_piece_lies_a_moment_and_then_goes_under() {
+        let down = |fade| {
+            let row = [1., 0., 0., 0., 0., 0., 4., 1., 1., 0., fade, 0., 0.];
+            Pose::read(&row).unwrap().sunk(38., 14.)
+        };
+        assert_eq!(down(0.), 0.);
+        // A man's body reaches the ground at two fifths of the fade, and is a good 10 high there.
+        assert!(down(0.4) < 8.);
+        assert!(down(1.) > 38.);
     }
 
     #[test]

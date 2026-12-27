@@ -1892,18 +1892,13 @@ fn a_thin_shadow_is_one_unbroken_line() {
     }
 }
 
-/// A Desert hill keeps the sand's warm hue across its slopes—no green hill tint—while shading its lee side cleanly
-/// against flat sand.
-#[test]
-fn desert_hill_keeps_sand_colour_without_green_tint() {
-    let Some(gpu) = gpu() else {
-        return eprintln!("skipped: no graphics here");
-    };
-    let hill = 4 * SIZE[0] + 5;
-    let flat = 4 * SIZE[0] + 3;
+const LONE_HILL: i32 = 4 * SIZE[0] + 5;
+
+/// One hill in a dry Desert, all of it in sight.
+fn lone_hill(gpu: &Gpu) -> Board {
     let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
         .map(|i| {
-            let terrain = if i == hill { "Hills" } else { "Desert" };
+            let terrain = if i == LONE_HILL { "Hills" } else { "Desert" };
             Some((terrain, true, 0u8))
         })
         .collect();
@@ -1920,7 +1915,48 @@ fn desert_hill_keeps_sand_colour_without_green_tint() {
         (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
     ];
     let dry = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
-    let mut board = small_board(&gpu, &packet, (size, dry));
+    small_board(gpu, &packet, (size, dry))
+}
+
+/// A hill is pale on top and dark round its foot, whichever way its slopes face. With the sun behind the viewer, light alone
+/// makes it look like a pit.
+#[test]
+fn a_hill_is_paler_on_top_than_round_its_foot() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = lone_hill(&gpu);
+    let [x, y] = middle(LONE_HILL);
+    let picture = see(&gpu, &mut board, [x, y, 3., 90., 0.]);
+    let across = board.set_view([x, y], 3., 90., 0., [720., 450.]).unwrap();
+    let light = |[near, far]: [f32; 2]| {
+        let places = (0..360).map(|k| (k as f32, near + (far - near) * (k % 7) as f32 / 6.));
+        let light = places.map(|(turn, r)| {
+            let (s, c) = turn.to_radians().sin_cos();
+            let at = glam::vec3(x + r * c, y + r * s, board.ground(x + r * c, y + r * s));
+            let p = across.project_point3(at);
+            let [u, v] = [(0.5 + 0.5 * p.x) * 1440., (0.5 - 0.5 * p.y) * 900.];
+            let p = picture.get_pixel(u as u32, v as u32).0;
+            p[..3].iter().map(|&v| f32::from(v)).sum::<f32>() / 3.
+        });
+        light.sum::<f32>() / 360.
+    };
+    let [top, foot] = [light([0., 9.]), light([22., 29.])];
+    println!("{top} on top, {foot} round the foot");
+    // With paint that follows only the light it is about 17.
+    assert!(top > foot + 24.);
+}
+
+/// A Desert hill keeps the sand's warm hue across its slopes—no green hill tint—while shading its lee side cleanly
+/// against flat sand.
+#[test]
+fn desert_hill_keeps_sand_colour_without_green_tint() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let hill = LONE_HILL;
+    let flat = 4 * SIZE[0] + 3;
+    let mut board = lone_hill(&gpu);
     let [hx, hy] = middle(hill);
     let [fx, fy] = middle(flat);
     let across = board
@@ -1996,4 +2032,574 @@ fn desert_hill_keeps_sand_colour_without_green_tint() {
         hill_spread > flat_spread + 18.0,
         "desert hill shading too faint: hill spread {hill_spread:.1} vs flat {flat_spread:.1}"
     );
+}
+
+/// Mineral outcrops appear only on tiles whose seat view names a resource, show distinct visible
+/// outcrops on every mineral's own tile in both sight and remembered fog, wash their outcrop pixels
+/// in fog, and disappear cleanly on seat switch.
+#[test]
+fn mineral_deposits_show_only_when_revealed_and_fade_in_fog() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tiles_for = |live: bool| {
+        (0..SIZE[0] * SIZE[1])
+            .map(|i| {
+                let (c, r) = (i % SIZE[0], i / SIZE[0]);
+                let t = if r == 4 && (3..=8).contains(&c) {
+                    "Hills"
+                } else {
+                    "Grassland"
+                };
+                Some((t, live, 0u8))
+            })
+            .collect::<Vec<_>>()
+    };
+    let resources = [
+        (4 * SIZE[0] + 3, "Stone"),
+        (4 * SIZE[0] + 4, "Copper"),
+        (4 * SIZE[0] + 5, "Iron"),
+        (4 * SIZE[0] + 6, "Coal"),
+        (4 * SIZE[0] + 7, "Niter"),
+        (4 * SIZE[0] + 8, "Silicon"),
+    ];
+    let size = [
+        ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+        (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+    ];
+    let dry = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    let make = |live: bool, res: &[(i32, &str)]| {
+        let packet = serde_json::json!({
+            "format": FORMAT,
+            "seat": 0,
+            "size": SIZE,
+            "tiles": tiles_for(live),
+            "wonders": [],
+            "resources": res,
+        })
+        .to_string();
+        small_board(&gpu, &packet, (size, dry.clone()))
+    };
+    let view = [
+        middle(4 * SIZE[0] + 5)[0] + 30.,
+        middle(4 * SIZE[0] + 5)[1],
+        1.4,
+        50.,
+        0.,
+    ];
+    let mut plain_live = make(true, &[]);
+    let mut revealed_live = make(true, &resources);
+    let mut plain_fog = make(false, &[]);
+    let mut revealed_fog = make(false, &resources);
+    let across = plain_live
+        .set_view([view[0], view[1]], view[2], view[3], view[4], [720., 450.])
+        .unwrap();
+    let img_plain_live = see(&gpu, &mut plain_live, view);
+    let img_revealed_live = see(&gpu, &mut revealed_live, view);
+    let img_plain_fog = see(&gpu, &mut plain_fog, view);
+    let img_revealed_fog = see(&gpu, &mut revealed_fog, view);
+    let pixel_diff = |a: image::Rgba<u8>, b: image::Rgba<u8>, thresh: u8| {
+        (0..3).any(|k| a[k].abs_diff(b[k]) > thresh)
+    };
+
+    // Check each mineral tile individually inside its own projected screen bounding box against its plain control.
+    for &(tile, kind) in &resources {
+        let [mx, my] = middle(tile);
+        let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0u32, 0u32);
+        for (dx, dy, dz) in [
+            (-28., -28., 0.),
+            (28., -28., 0.),
+            (-28., 28., 0.),
+            (28., 28., 0.),
+            (-28., -28., 20.),
+            (28., 28., 20.),
+        ] {
+            let p = across.project_point3(glam::vec3(mx + dx, my + dy, dz));
+            let u = ((0.5 + 0.5 * p.x) * 1440. - 0.5).clamp(0., 1439.) as u32;
+            let v = ((0.5 - 0.5 * p.y) * 900. - 0.5).clamp(0., 899.) as u32;
+            x0 = x0.min(u);
+            y0 = y0.min(v);
+            x1 = x1.max(u);
+            y1 = y1.max(v);
+        }
+        let mut live_outcrop = 0usize;
+        let mut fog_outcrop = 0usize;
+        let mut washed_outcrop = 0usize;
+        for v in y0..=y1 {
+            for u in x0..=x1 {
+                let pl = *img_plain_live.get_pixel(u, v);
+                let rl = *img_revealed_live.get_pixel(u, v);
+                let pf = *img_plain_fog.get_pixel(u, v);
+                let rf = *img_revealed_fog.get_pixel(u, v);
+                if pixel_diff(pl, rl, 10) {
+                    live_outcrop += 1;
+                    if pixel_diff(rl, rf, 10) {
+                        washed_outcrop += 1;
+                    }
+                }
+                if pixel_diff(pf, rf, 8) {
+                    fog_outcrop += 1;
+                }
+            }
+        }
+        assert!(
+            live_outcrop >= 120,
+            "{kind} (tile {tile}) live outcrop too faint vs plain control: only {live_outcrop} pixels"
+        );
+        assert!(
+            fog_outcrop >= 100,
+            "{kind} (tile {tile}) remembered outcrop missing vs plain fog control: only {fog_outcrop} pixels"
+        );
+        assert!(
+            washed_outcrop * 2 >= live_outcrop,
+            "{kind} (tile {tile}) outcrop pixels did not wash in fog: {washed_outcrop} / {live_outcrop}"
+        );
+    }
+
+    // Switching to another seat without revealed resources removes every outcrop cleanly.
+    let no_res = serde_json::json!({
+        "format": FORMAT,
+        "seat": 1,
+        "size": SIZE,
+        "tiles": tiles_for(true),
+        "wonders": [],
+        "resources": [],
+    })
+    .to_string();
+    revealed_live.update(&gpu.device, &no_res).unwrap();
+    revealed_live
+        .update_shores(
+            &gpu.device,
+            &gpu.queue,
+            size,
+            [0, 0, size[0], size[1]],
+            &dry,
+        )
+        .unwrap();
+    let img_cleared = see(&gpu, &mut revealed_live, view);
+    let cleared_diff = img_plain_live
+        .pixels()
+        .zip(img_cleared.pixels())
+        .filter(|(a, b)| pixel_diff(**a, **b, 8))
+        .count();
+    assert_eq!(
+        cleared_diff, 0,
+        "switching to a seat without revealed resources must leave no outcrops"
+    );
+}
+
+/// Deposits on explored land beside unknown land fade into the fog with their ground via
+/// `scatter::PROP`, and no deposit on unseen (unexplored) land is accepted or drawn.
+#[test]
+fn mineral_deposit_beside_unknown_land_fades_into_fog() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    // Explored land north of row 4, with three mineral hexes on row 4 jutting south into
+    // unknown land so their southern outcrops sit directly inside the fog edge.
+    let minerals = [
+        (4 * SIZE[0] + 3, "Iron"),
+        (4 * SIZE[0] + 5, "Coal"),
+        (4 * SIZE[0] + 7, "Copper"),
+    ];
+    let frontier_known = |i: i32| {
+        let (c, r) = (i % SIZE[0], i / SIZE[0]);
+        r < 4 || (r == 4 && (c == 3 || c == 5 || c == 7))
+    };
+    let make_packet = |known_fn: &dyn Fn(i32) -> bool, res: &[(i32, &str)]| {
+        let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+            .map(|i| known_fn(i).then_some(("Grassland", true, 0u8)))
+            .collect();
+        serde_json::json!({
+            "format": FORMAT,
+            "seat": 0,
+            "size": SIZE,
+            "tiles": tiles,
+            "wonders": [],
+            "resources": res,
+        })
+        .to_string()
+    };
+    let size = [
+        ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+        (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+    ];
+    let dry = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+
+    // A packet naming a deposit on an unexplored (unseen) tile must be rejected outright.
+    let unseen_tile = 5 * SIZE[0] + 5;
+    assert!(!frontier_known(unseen_tile));
+    let forged = make_packet(&frontier_known, &[(unseen_tile, "Iron")]);
+    let mut probe = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    assert!(
+        probe.update(&gpu.device, &forged).is_err(),
+        "Board::update must reject a deposit on unexplored land"
+    );
+
+    let mut frontier_with = small_board(
+        &gpu,
+        &make_packet(&frontier_known, &minerals),
+        (size, dry.clone()),
+    );
+    let mut frontier_bare = small_board(
+        &gpu,
+        &make_packet(&frontier_known, &[]),
+        (size, dry.clone()),
+    );
+    let mut open_with = small_board(
+        &gpu,
+        &make_packet(&|_| true, &minerals),
+        (size, dry.clone()),
+    );
+    let mut open_bare = small_board(&gpu, &make_packet(&|_| true, &[]), (size, dry.clone()));
+    let mut all_fog = small_board(&gpu, &make_packet(&|_| false, &[]), (size, dry));
+
+    let view = [
+        middle(4 * SIZE[0] + 5)[0],
+        middle(4 * SIZE[0] + 5)[1] + 12.,
+        2.0,
+        90.,
+        0.,
+    ];
+    let [fw, fb, ow, ob, fog] = [
+        &mut frontier_with,
+        &mut frontier_bare,
+        &mut open_with,
+        &mut open_bare,
+        &mut all_fog,
+    ]
+    .map(|b| see(&gpu, b, view));
+
+    let mut open_outcrop_px = 0usize;
+    let mut fogged_outcrop_px = 0usize;
+    let mut standing_out = 0usize;
+    let mut edge_outcrop_px = 0usize;
+    let mut open_edge_vs_fog = 0f64;
+    let mut frontier_edge_vs_fog = 0f64;
+    let mut unseen_diff = 0usize;
+    for y in 0..900u32 {
+        for x in 0..1440u32 {
+            // World XY under straight-down 90° view (2.0 CSS zoom * 2x DPR = 4.0 px/unit).
+            let wx = view[0] + (x as f32 - 720.) / 4.0;
+            let wy = view[1] + (y as f32 - 450.) / 4.0;
+            let near_known = (0..SIZE[0] * SIZE[1])
+                .filter(|&t| frontier_known(t))
+                .any(|t| {
+                    let [mx, my] = middle(t);
+                    (mx - wx).hypot(my - wy) < 34.
+                });
+            if !near_known && apart(&fw, &fb, x, y) > 0.5 {
+                unseen_diff += 1;
+            }
+            if apart(&ow, &ob, x, y) > 18. {
+                open_outcrop_px += 1;
+                let ground_vs_fog = apart(&fb, &fog, x, y);
+                if ground_vs_fog < 2.0 {
+                    fogged_outcrop_px += 1;
+                    if apart(&fw, &fog, x, y) > 12. {
+                        standing_out += 1;
+                    }
+                }
+                if ground_vs_fog < 40.0 {
+                    edge_outcrop_px += 1;
+                    open_edge_vs_fog += f64::from(apart(&ow, &fog, x, y));
+                    frontier_edge_vs_fog += f64::from(apart(&fw, &fog, x, y));
+                }
+            }
+        }
+    }
+    let open_edge_mean = open_edge_vs_fog / edge_outcrop_px.max(1) as f64;
+    let frontier_edge_mean = frontier_edge_vs_fog / edge_outcrop_px.max(1) as f64;
+    println!(
+        "deposit fog check: open_px={open_outcrop_px}, fogged_px={fogged_outcrop_px}, \
+         standing_out={standing_out}, edge_px={edge_outcrop_px}, \
+         open_edge_vs_fog={open_edge_mean:.1}, frontier_edge_vs_fog={frontier_edge_mean:.1}, \
+         unseen_diff={unseen_diff}"
+    );
+    assert!(
+        open_outcrop_px >= 600,
+        "expected visible mineral outcrops on open control, got {open_outcrop_px} pixels"
+    );
+    assert!(
+        fogged_outcrop_px >= 50,
+        "expected outcrops to overlap fogged ground on jutting frontier hexes, got {fogged_outcrop_px} pixels"
+    );
+    assert!(
+        standing_out < 10,
+        "deposits beside unknown land stood out of the fog at {standing_out} pixels"
+    );
+    assert!(
+        edge_outcrop_px >= 200,
+        "expected outcrops in the fog transition band, got {edge_outcrop_px} pixels"
+    );
+    assert!(
+        frontier_edge_mean < open_edge_mean * 0.65,
+        "deposits in the fog edge did not fade toward fog: frontier {frontier_edge_mean:.1} vs open {open_edge_mean:.1}"
+    );
+    assert_eq!(
+        unseen_diff, 0,
+        "no deposit pixels may appear on unseen land (found {unseen_diff})"
+    );
+}
+
+/// On flat land with a widest-base unit (`Tank`, base radius 20) standing on every mineral tile,
+/// outcrops stay visible beside the base and never pierce the stone base disc.
+#[test]
+fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tiles = vec![Some(("Grassland", true, 0u8)); (SIZE[0] * SIZE[1]) as usize];
+    let resources = [
+        (4 * SIZE[0] + 3, "Stone"),
+        (4 * SIZE[0] + 4, "Copper"),
+        (4 * SIZE[0] + 5, "Iron"),
+        (4 * SIZE[0] + 6, "Coal"),
+        (4 * SIZE[0] + 7, "Niter"),
+        (4 * SIZE[0] + 8, "Silicon"),
+    ];
+    let size = [
+        ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+        (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+    ];
+    let dry = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    let make = |res: &[(i32, &str)]| {
+        let packet = serde_json::json!({
+            "format": FORMAT,
+            "seat": 0,
+            "size": SIZE,
+            "tiles": tiles,
+            "wonders": [],
+            "resources": res,
+        })
+        .to_string();
+        let mut board = small_board(&gpu, &packet, (size, dry.clone()));
+        let units: Vec<_> = resources
+            .iter()
+            .enumerate()
+            .map(|(idx, _)| {
+                serde_json::json!({
+                    "id": idx + 1,
+                    "kind": "Tank",
+                    "faction": "Rome",
+                    "color": [180, 48, 42, 255],
+                })
+            })
+            .collect();
+        board
+            .update_units(&serde_json::json!([0, units]).to_string())
+            .unwrap();
+        gpu.packs(&mut board);
+        let mut poses = Vec::new();
+        for (idx, &(tile, _)) in resources.iter().enumerate() {
+            let [mx, my] = middle(tile);
+            poses.extend_from_slice(&[
+                idx as f32,
+                tile as f32,
+                mx,
+                my,
+                0.,
+                0.,
+                0.,
+                0.,
+                0.,
+                0.,
+                0.,
+                0.,
+                0.,
+            ]);
+        }
+        assert_eq!(board.pose_units(&poses).len(), resources.len());
+        board
+    };
+    let view = [
+        middle(4 * SIZE[0] + 5)[0] + 30.,
+        middle(4 * SIZE[0] + 5)[1],
+        1.5,
+        90.,
+        0.,
+    ];
+    let mut plain = make(&[]);
+    let mut with_deposits = make(&resources);
+    let across = plain
+        .set_view([view[0], view[1]], view[2], view[3], view[4], [720., 450.])
+        .unwrap();
+    let img_plain = see(&gpu, &mut plain, view);
+    let img_deposits = see(&gpu, &mut with_deposits, view);
+    let pixel_diff = |a: image::Rgba<u8>, b: image::Rgba<u8>, thresh: u8| {
+        (0..3).any(|k| a[k].abs_diff(b[k]) > thresh)
+    };
+    for &(tile, kind) in &resources {
+        let [mx, my] = middle(tile);
+        let center_p = across.project_point3(glam::vec3(mx, my, 2.772));
+        let edge_p = across.project_point3(glam::vec3(mx + 19.0, my, 2.772));
+        let cx = (0.5 + 0.5 * center_p.x) * 1440. - 0.5;
+        let cy = (0.5 - 0.5 * center_p.y) * 900. - 0.5;
+        let base_px = ((0.5 + 0.5 * edge_p.x) * 1440. - 0.5 - cx).abs();
+        let (mut x0, mut y0, mut x1, mut y1) = (u32::MAX, u32::MAX, 0u32, 0u32);
+        for (dx, dy) in [(-31., -31.), (31., -31.), (-31., 31.), (31., 31.)] {
+            let p = across.project_point3(glam::vec3(mx + dx, my + dy, 0.));
+            let u = ((0.5 + 0.5 * p.x) * 1440. - 0.5).clamp(0., 1439.) as u32;
+            let v = ((0.5 - 0.5 * p.y) * 900. - 0.5).clamp(0., 899.) as u32;
+            x0 = x0.min(u);
+            y0 = y0.min(v);
+            x1 = x1.max(u);
+            y1 = y1.max(v);
+        }
+        let mut outside_diff = 0usize;
+        let mut inside_base_diff = 0usize;
+        for v in y0..=y1 {
+            for u in x0..=x1 {
+                let d = (u as f32 - cx).hypot(v as f32 - cy);
+                if pixel_diff(
+                    *img_plain.get_pixel(u, v),
+                    *img_deposits.get_pixel(u, v),
+                    14,
+                ) {
+                    if d < base_px - 2.0 {
+                        inside_base_diff += 1;
+                    } else {
+                        outside_diff += 1;
+                    }
+                }
+            }
+        }
+        assert!(
+            outside_diff >= 45,
+            "{kind} (tile {tile}) outcrop not visible beside Tank base: only {outside_diff} pixels"
+        );
+        assert_eq!(
+            inside_base_diff, 0,
+            "{kind} (tile {tile}) outcrop pierced Tank base disc: {inside_base_diff} changed pixels inside base"
+        );
+    }
+}
+
+/// Render mineral deposit stills at zoom 0.9 and closer on both Hills and flat land,
+/// alone, with an infantry unit (base 10.84), and with a widest-base unit (Tank, base 20).
+#[test]
+#[ignore = "draws pictures to look at"]
+fn mineral_deposit_stills() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let out_dir = PathBuf::from(
+        std::env::var("LEGATUM_DEPOSIT_SHOTS").unwrap_or_else(|_| "/tmp/deposit-stills".into()),
+    );
+    std::fs::create_dir_all(&out_dir).unwrap();
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|i| {
+            let (c, r) = (i % SIZE[0], i / SIZE[0]);
+            let t = if r == 4 && (3..=8).contains(&c) {
+                "Hills"
+            } else {
+                "Grassland"
+            };
+            Some((t, true, 0u8))
+        })
+        .collect();
+    let minerals = ["Stone", "Copper", "Iron", "Coal", "Niter", "Silicon"];
+    let mut resources: Vec<(i32, &str)> = Vec::new();
+    for (k, &m) in minerals.iter().enumerate() {
+        resources.push((4 * SIZE[0] + 3 + k as i32, m));
+    }
+    for (k, &m) in minerals.iter().enumerate() {
+        resources.push((5 * SIZE[0] + 3 + k as i32, m));
+    }
+    let size = [
+        ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+        (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+    ];
+    let dry = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    let packet = serde_json::json!({
+        "format": FORMAT,
+        "seat": 0,
+        "size": SIZE,
+        "tiles": tiles,
+        "wonders": [],
+        "resources": resources,
+    })
+    .to_string();
+    let mut board = small_board(&gpu, &packet, (size, dry));
+
+    let aim_all = [
+        0.5 * (middle(4 * SIZE[0] + 5)[0] + middle(5 * SIZE[0] + 6)[0]),
+        0.5 * (middle(4 * SIZE[0] + 5)[1] + middle(5 * SIZE[0] + 6)[1]),
+    ];
+    let aim_west = [
+        middle(4 * SIZE[0] + 4)[0] + 15.,
+        0.5 * (middle(4 * SIZE[0] + 4)[1] + middle(5 * SIZE[0] + 4)[1]),
+    ];
+    let aim_east = [
+        middle(4 * SIZE[0] + 7)[0] + 15.,
+        0.5 * (middle(4 * SIZE[0] + 7)[1] + middle(5 * SIZE[0] + 7)[1]),
+    ];
+
+    let set_units = |board: &mut Board, kind: Option<&str>| {
+        let Some(kind) = kind else {
+            board.update_units("[0,[]]").unwrap();
+            board.pose_units(&[]);
+            return;
+        };
+        let units: Vec<_> = resources
+            .iter()
+            .enumerate()
+            .map(|(idx, _)| {
+                serde_json::json!({
+                    "id": idx + 1,
+                    "kind": kind,
+                    "faction": "Rome",
+                    "color": [180, 48, 42, 255],
+                })
+            })
+            .collect();
+        board
+            .update_units(&serde_json::json!([0, units]).to_string())
+            .unwrap();
+        gpu.packs(board);
+        let mut poses = Vec::new();
+        for (idx, &(tile, _)) in resources.iter().enumerate() {
+            let [mx, my] = middle(tile);
+            poses.extend_from_slice(&[
+                idx as f32,
+                tile as f32,
+                mx,
+                my,
+                0.,
+                0.,
+                0.,
+                0.,
+                0.,
+                0.,
+                0.,
+                0.,
+                0.,
+            ]);
+        }
+        assert_eq!(board.pose_units(&poses).len(), resources.len());
+    };
+
+    for (tag, unit_kind) in [
+        ("alone", None),
+        ("infantry", Some("Spearman")),
+        ("tank", Some("Tank")),
+    ] {
+        set_units(&mut board, unit_kind);
+        let shot09 = see(&gpu, &mut board, [aim_all[0], aim_all[1], 0.9, 50., 0.]);
+        shot09
+            .save(out_dir.join(format!("zoom09-{tag}.png")))
+            .unwrap();
+        let shot18 = see(&gpu, &mut board, [aim_all[0], aim_all[1], 1.8, 50., 0.]);
+        shot18
+            .save(out_dir.join(format!("close18-{tag}.png")))
+            .unwrap();
+    }
+    // Extra close-up inspection frames for widest-base Tank clearance (Stone/Copper/Iron and Coal/Niter/Silicon).
+    set_units(&mut board, Some("Tank"));
+    let west = see(&gpu, &mut board, [aim_west[0], aim_west[1], 2.4, 50., 0.]);
+    west.save(out_dir.join("close24-tank-stone-copper-iron.png"))
+        .unwrap();
+    let east = see(&gpu, &mut board, [aim_east[0], aim_east[1], 2.4, 50., 0.]);
+    east.save(out_dir.join("close24-tank-coal-niter-silicon.png"))
+        .unwrap();
 }
