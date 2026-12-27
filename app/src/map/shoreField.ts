@@ -2,7 +2,7 @@
 // same land field, displacement and river network, so a bay or a bend is in the same place on each.
 import type { PlayerView } from '../types';
 import { HEX_SIZE, HEX_W, K, ROW_H, centerX, centerY, nearestTile, neighborIndex } from './grid';
-import { coastGrid, displacementTiles, probit, sampleTile, updateCoastField } from './noise';
+import { blurRadius, coastGrid, displacementTiles, probit, sampleTile, updateCoastField } from './noise';
 import { RIVER_WARP_PAD, buildRiverNetwork, changedRiverRects, riverCourse, type RiverNetwork } from './riverArt';
 
 type Tiles = PlayerView['tiles'];
@@ -38,8 +38,10 @@ function majority(tiles: Tiles, i: number, w: number, h: number, is: (t: Tiles[n
 const PITCH = 2;
 const LEFT = -HEX_W / 2;
 const TOP = -HEX_SIZE;
-/** How far a change of one hex reaches: three blurs and the displacement. */
-const REACH = 3 * COAST_SIGMA + COAST_SHIFT + COAST_GRID;
+/** The deep fades out over most of a hex, or the sea would show the outline of its hexes in two shades. */
+const SHELF_SIGMA = 17;
+/** The blur of each field: the shoreline, then the shelf. */
+const SIGMAS = [COAST_SIGMA, SHELF_SIGMA];
 /** Texels settled together where nothing near them is close to a shore. */
 const BLOCK = 8;
 /** Distance from a bank that still matters (world px). */
@@ -101,11 +103,17 @@ export class ShoreField {
       if (f.from) {
         for (let i = 0; i < next.length; i++) {
           if (next[i] === f.from[i]) continue;
-          const x = centerX(i, w), y = centerY(i, w);
-          rects.push([x - HEX_W / 2 - REACH, y - HEX_SIZE - REACH, x + HEX_W / 2 + REACH, y + HEX_SIZE + REACH]);
+          // All the samples the hex owns (at the map's edge those past it too), then the blur, the step from one sample to
+          // the next and the displacement.
+          const [left, top, right, bottom] = this.samples.bounds.subarray(4 * i, 4 * i + 4);
+          const far = (blurRadius(SIGMAS[k] / COAST_GRID) + 1) * COAST_GRID + COAST_SHIFT / 2;
+          rects.push([
+            this.fx0 + left * COAST_GRID - far, this.fy0 + top * COAST_GRID - far,
+            this.fx0 + (right - 1) * COAST_GRID + far, this.fy0 + (bottom - 1) * COAST_GRID + far,
+          ]);
         }
       }
-      updateCoastField(f.of, null, this.samples, COAST_SIGMA / COAST_GRID, f.from, next);
+      updateCoastField(f.of, null, this.samples, SIGMAS[k] / COAST_GRID, f.from, next);
       f.from = next;
     });
     if ([...near].some((i) => tiles[i].river || old?.[i].river)) {

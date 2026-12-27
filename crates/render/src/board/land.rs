@@ -592,11 +592,55 @@ impl Land {
                     z += up * (1.6 + 9. * lump);
                     rock = rock.max(255. * smooth(0.25, 0.5, up));
                 }
-                z = SEA + (z - SEA) * smooth(-1.5, 7., inland);
+                let crag = match (-7. ..9.).contains(&inland) {
+                    true => self.crag(sight, x, y),
+                    false => 0.,
+                };
+                z = SEA + (z - SEA) * smooth(-1.5, 7. - 3.6 * crag, inland);
+                if crag > 0. {
+                    // Boulders along the waterline, and a few that stand out in the surf.
+                    let lump = swell(x / 4.8, y / 4.8, 91) + 0.4 * swell(x / 2.2, y / 2.2, 92);
+                    let line = smooth(-6., -1., inland) * (1. - smooth(2., 5.5, inland));
+                    let up = crag * line * smooth(0.04, 0.32, lump);
+                    z += 3.4 * up;
+                    rock = rock.max(127. * smooth(0.12, 0.36, up));
+                }
                 self.z[at] = z;
                 self.rock[at] = rock as u8;
             }
         }
+    }
+
+    /// How much of the land round a place on the shore is hills or mountains, which meet the sea in rock. A new hex changes
+    /// nothing further off than [`FAR`].
+    fn crag(&self, sight: &Sight, x: f32, y: f32) -> f32 {
+        let [w, h] = sight.size;
+        let (mut high, mut all) = (0., 0.);
+        let row = (y / geom::ROW_H).floor() as i32;
+        for r in (row..=row + 1).filter(|r| (0..h).contains(r)) {
+            let col = (x / geom::HEX_W - 0.5 * (r & 1) as f32).floor() as i32;
+            for c in (col..=col + 1).filter(|c| (0..w).contains(c)) {
+                let tile = (r * w + c) as u32;
+                let Some((terrain, ..)) = sight.tile(tile) else {
+                    continue;
+                };
+                let [a, b] = geom::center(c, r);
+                let far = (x - a).powi(2) + (y - b).powi(2);
+                if matches!(terrain, Terrain::Ocean | Terrain::Coast) || far > 52. * 52. {
+                    continue;
+                }
+                let share = (-0.0055 * far).exp();
+                all += share;
+                let rises = matches!(terrain, Terrain::Hills | Terrain::Mountains);
+                if rises && self.wonders.on(sight, tile).is_none() {
+                    high += share;
+                }
+            }
+        }
+        if all == 0. {
+            return 0.;
+        }
+        smooth(0.35, 0.65, high / all)
     }
 
     /// Raise what stands out of the sea on the reefs of a square.
