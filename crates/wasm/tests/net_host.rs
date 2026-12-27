@@ -1803,6 +1803,200 @@ fn raze_aircraft_preserves_fog_under_egypt_royal_tomb_r14() {
         assert_eq!(wasm_no_nr, json!([plane]));
         assert_eq!(host_si_nr, json!([plane]));
         assert_eq!(host_no_nr, json!([plane]));
+
+        // R15 Finding 1a: banked Jet Fighter (`switch_production(None)` + `update_supply`) with
+        // menu-omitted `Mine(9,2) -> JetFighter` queue must still withhold (`null` / `"lost": null`)
+        // on both boundaries, both worlds, both seats, with and without Tomb.
+        {
+            let mut banked_si = with_si.clone();
+            let mut banked_no = no_si.clone();
+            for s in [&mut banked_si, &mut banked_no] {
+                s.cities.get_mut(&dest).unwrap().switch_production(None);
+                legatum_core::resources::update_supply(s, &mut Vec::new());
+                check_state(s).expect("R15 banked JetFighter fixture must satisfy check_state");
+            }
+            assert_eq!(
+                serde_json::to_string(&player_view(&banked_si, p_egypt)).unwrap(),
+                serde_json::to_string(&player_view(&banked_no, p_egypt)).unwrap(),
+                "seat {egypt_seat}: banked Egypt PlayerViews must be byte-identical"
+            );
+            for (label, orders) in [("with_tomb", &tomb_orders), ("no_tomb", &no_tomb_orders)] {
+                let mut orders_with_raze = orders.clone();
+                orders_with_raze.push(Order::Raze {
+                    city: dest,
+                    razing: true,
+                });
+                assert!(
+                    validate_orders(&banked_si, p_egypt, &orders_with_raze).is_empty(),
+                    "seat {egypt_seat} banked {label}: validate_orders failed with Silicon"
+                );
+                assert!(
+                    validate_orders(&banked_no, p_egypt, &orders_with_raze).is_empty(),
+                    "seat {egypt_seat} banked {label}: validate_orders failed without Silicon"
+                );
+                assert_eq!(
+                    legatum_core::rules::cities::projected_raze_lost_aircraft(
+                        &banked_si, p_egypt, dest, orders
+                    ),
+                    vec![plane, new_jet],
+                    "seat {egypt_seat} banked {label}: core with Silicon"
+                );
+                assert_eq!(
+                    legatum_core::rules::cities::projected_raze_lost_aircraft(
+                        &banked_no, p_egypt, dest, orders
+                    ),
+                    vec![plane],
+                    "seat {egypt_seat} banked {label}: core without Silicon"
+                );
+                let (w_si, h_si) = query_both(&banked_si, dest, orders);
+                let (w_no, h_no) = query_both(&banked_no, dest, orders);
+                assert_eq!(
+                    w_si,
+                    Value::Null,
+                    "seat {egypt_seat} banked {label} wasm si"
+                );
+                assert_eq!(
+                    w_no,
+                    Value::Null,
+                    "seat {egypt_seat} banked {label} wasm no"
+                );
+                assert_eq!(
+                    h_si,
+                    Value::Null,
+                    "seat {egypt_seat} banked {label} host si"
+                );
+                assert_eq!(
+                    h_no,
+                    Value::Null,
+                    "seat {egypt_seat} banked {label} host no"
+                );
+            }
+        }
+
+        // R15 Finding 1b: unmodified fixture with `SetProductionQueue([])` inserted between the
+        // disband and `[Mine(9,2), JetFighter]` must withhold (`null` / `"lost": null`) with and
+        // without Tomb on both boundaries.
+        for (label, base_orders) in [("with_tomb", &tomb_orders), ("no_tomb", &no_tomb_orders)] {
+            let mut clear_then_queue = Vec::with_capacity(base_orders.len() + 1);
+            clear_then_queue.push(base_orders[0].clone());
+            clear_then_queue.push(Order::SetProductionQueue {
+                city: dest,
+                queue: Vec::new(),
+            });
+            clear_then_queue.extend_from_slice(&base_orders[1..]);
+
+            let mut orders_with_raze = clear_then_queue.clone();
+            orders_with_raze.push(Order::Raze {
+                city: dest,
+                razing: true,
+            });
+            assert!(validate_orders(&with_si, p_egypt, &orders_with_raze).is_empty());
+            assert!(validate_orders(&no_si, p_egypt, &orders_with_raze).is_empty());
+            assert_eq!(
+                legatum_core::rules::cities::projected_raze_lost_aircraft(
+                    &with_si,
+                    p_egypt,
+                    dest,
+                    &clear_then_queue
+                ),
+                vec![plane, new_jet],
+                "seat {egypt_seat} clear_then_queue {label}: core with Silicon"
+            );
+            assert_eq!(
+                legatum_core::rules::cities::projected_raze_lost_aircraft(
+                    &no_si,
+                    p_egypt,
+                    dest,
+                    &clear_then_queue
+                ),
+                vec![plane],
+                "seat {egypt_seat} clear_then_queue {label}: core without Silicon"
+            );
+            let (w_si, h_si) = query_both(&with_si, dest, &clear_then_queue);
+            let (w_no, h_no) = query_both(&no_si, dest, &clear_then_queue);
+            assert_eq!(w_si, Value::Null, "seat {egypt_seat} clear {label} wasm si");
+            assert_eq!(w_no, Value::Null, "seat {egypt_seat} clear {label} wasm no");
+            assert_eq!(h_si, Value::Null, "seat {egypt_seat} clear {label} host si");
+            assert_eq!(h_no, Value::Null, "seat {egypt_seat} clear {label} host no");
+        }
+
+        // R15 Finding 1c (control): replacing the initial Jet Fighter with `[Mine(9,2)]` only
+        // genuinely clears the aircraft from the effective queue, so both worlds lose only
+        // `[plane]` (must NOT over-withhold as `null`).
+        {
+            let mine_only_orders = vec![
+                Order::DisbandUnit { unit: second_plane },
+                Order::SetProductionQueue {
+                    city: dest,
+                    queue: vec![mine_9_2],
+                },
+                Order::Action {
+                    action: Action::ChooseFreeTechs {
+                        techs: vec![TechId::AutonomousSystems],
+                    },
+                },
+                Order::Action {
+                    action: Action::Tomb { build: true },
+                },
+            ];
+            let mut orders_with_raze = mine_only_orders.clone();
+            orders_with_raze.push(Order::Raze {
+                city: dest,
+                razing: true,
+            });
+            assert!(validate_orders(&with_si, p_egypt, &orders_with_raze).is_empty());
+            assert!(validate_orders(&no_si, p_egypt, &orders_with_raze).is_empty());
+            assert_eq!(
+                legatum_core::rules::cities::projected_raze_lost_aircraft(
+                    &with_si,
+                    p_egypt,
+                    dest,
+                    &mine_only_orders
+                ),
+                vec![plane]
+            );
+            assert_eq!(
+                legatum_core::rules::cities::projected_raze_lost_aircraft(
+                    &no_si,
+                    p_egypt,
+                    dest,
+                    &mine_only_orders
+                ),
+                vec![plane]
+            );
+            let (w_si, h_si) = query_both(&with_si, dest, &mine_only_orders);
+            let (w_no, h_no) = query_both(&no_si, dest, &mine_only_orders);
+            assert_eq!(w_si, json!([plane]));
+            assert_eq!(w_no, json!([plane]));
+            assert_eq!(h_si, json!([plane]));
+            assert_eq!(h_no, json!([plane]));
+        }
+
+        // R15 Finding 1d (control): clearing the queue without re-adding the aircraft returns
+        // exact `[plane]` on both boundaries.
+        {
+            let clear_only_orders = vec![
+                Order::DisbandUnit { unit: second_plane },
+                Order::SetProductionQueue {
+                    city: dest,
+                    queue: Vec::new(),
+                },
+                Order::Action {
+                    action: Action::ChooseFreeTechs {
+                        techs: vec![TechId::AutonomousSystems],
+                    },
+                },
+                Order::Action {
+                    action: Action::Tomb { build: true },
+                },
+            ];
+            let (w_si, h_si) = query_both(&with_si, dest, &clear_only_orders);
+            let (w_no, h_no) = query_both(&no_si, dest, &clear_only_orders);
+            assert_eq!(w_si, json!([plane]));
+            assert_eq!(w_no, json!([plane]));
+            assert_eq!(h_si, json!([plane]));
+            assert_eq!(h_no, json!([plane]));
+        }
     }
 }
 

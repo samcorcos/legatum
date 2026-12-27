@@ -295,8 +295,56 @@ fn connected_unblocked_inner(
         }
     }
 
+    connected_unblocked_from(
+        map.width,
+        map.height,
+        from,
+        to,
+        |idx| map.tiles[idx].road,
+        tile_allowed,
+        |idx| interdicted[idx],
+    )
+}
+
+/// Pure road-link connectivity & interdiction search shared by [`connected_unblocked`],
+/// [`connected_unblocked_visible`], and client-side corridor forecasts (`crates/client/src/plan.rs`).
+pub fn connected_unblocked_from(
+    width: i32,
+    height: i32,
+    from: Hex,
+    to: Hex,
+    road_mask: impl Fn(usize) -> u8,
+    tile_allowed: impl Fn(usize) -> bool,
+    interdicted: impl Fn(usize) -> bool,
+) -> RoadLinkStatus {
+    if width <= 0 || height <= 0 {
+        return RoadLinkStatus::Disconnected;
+    }
+    let index_of = |h: Hex| -> Option<usize> {
+        let (c, r) = h.to_offset();
+        if c < 0 || r < 0 || c >= width || r >= height {
+            None
+        } else {
+            Some((r * width + c) as usize)
+        }
+    };
+    let hex_at = |idx: usize| -> Hex {
+        let i = idx as i32;
+        Hex::from_offset(i % width, i / width)
+    };
+    let Some(start) = index_of(from) else {
+        return RoadLinkStatus::Disconnected;
+    };
+    let Some(goal) = index_of(to) else {
+        return RoadLinkStatus::Disconnected;
+    };
+    if !tile_allowed(start) || !tile_allowed(goal) {
+        return RoadLinkStatus::Disconnected;
+    }
+    let n = (width * height) as usize;
+
     if start == goal {
-        return if interdicted[start] {
+        return if interdicted(start) {
             RoadLinkStatus::Blocked {
                 blockers: vec![from],
             }
@@ -306,7 +354,7 @@ fn connected_unblocked_inner(
     }
 
     // Pass 1: shortest unblocked road path via deterministic BFS over Tile::road links.
-    if !interdicted[start] && !interdicted[goal] {
+    if !interdicted(start) && !interdicted(goal) {
         let mut prev = vec![usize::MAX; n];
         let mut visited = vec![false; n];
         visited[start] = true;
@@ -316,22 +364,22 @@ fn connected_unblocked_inner(
                 let mut path = Vec::new();
                 let mut at = goal;
                 while at != usize::MAX {
-                    path.push(map.hex_at(at));
+                    path.push(hex_at(at));
                     at = prev[at];
                 }
                 path.reverse();
                 return RoadLinkStatus::Connected { path };
             }
-            let h = map.hex_at(cur);
-            let mask = map.tiles[cur].road;
+            let h = hex_at(cur);
+            let mask = road_mask(cur);
             for (d, nb) in h.neighbors().into_iter().enumerate() {
                 if mask & (1 << d) == 0 {
                     continue;
                 }
-                if let Some(j) = map.index(nb)
+                if let Some(j) = index_of(nb)
                     && !visited[j]
                     && tile_allowed(j)
-                    && !interdicted[j]
+                    && !interdicted(j)
                 {
                     visited[j] = true;
                     prev[j] = cur;
@@ -345,7 +393,7 @@ fn connected_unblocked_inner(
     // Disconnected and report the deterministic blocking hexes.
     let mut best = vec![(u32::MAX, u32::MAX); n];
     let mut prev = vec![usize::MAX; n];
-    let start_cost = (u32::from(interdicted[start]), 0u32);
+    let start_cost = (u32::from(interdicted(start)), 0u32);
     best[start] = start_cost;
     let mut open: BinaryHeap<Reverse<((u32, u32), usize)>> = BinaryHeap::new();
     open.push(Reverse((start_cost, start)));
@@ -357,8 +405,8 @@ fn connected_unblocked_inner(
             let mut blockers = Vec::new();
             let mut at = goal;
             while at != usize::MAX {
-                if interdicted[at] {
-                    blockers.push(map.hex_at(at));
+                if interdicted(at) {
+                    blockers.push(hex_at(at));
                 }
                 at = prev[at];
             }
@@ -366,16 +414,16 @@ fn connected_unblocked_inner(
             blockers.dedup();
             return RoadLinkStatus::Blocked { blockers };
         }
-        let h = map.hex_at(cur);
-        let mask = map.tiles[cur].road;
+        let h = hex_at(cur);
+        let mask = road_mask(cur);
         for (d, nb) in h.neighbors().into_iter().enumerate() {
             if mask & (1 << d) == 0 {
                 continue;
             }
-            if let Some(j) = map.index(nb)
+            if let Some(j) = index_of(nb)
                 && tile_allowed(j)
             {
-                let next = (cost.0 + u32::from(interdicted[j]), cost.1 + 1);
+                let next = (cost.0 + u32::from(interdicted(j)), cost.1 + 1);
                 if next < best[j] {
                     best[j] = next;
                     prev[j] = cur;

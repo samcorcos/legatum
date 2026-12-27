@@ -355,14 +355,40 @@ pub fn check<R: economy::Reason>(
             )
         }));
     }
-    if t.landmark.is_some() {
+    let player = state.player(city.owner);
+    let known_resource = t
+        .resource
+        .filter(|r| resources::known_to(*r, &player.techs));
+    tile_improvement_check(
+        t.terrain,
+        known_resource,
+        t.landmark.is_some(),
+        t.improved,
+        t.pillaged,
+        t.terrain_improvement,
+        kind,
+        |tech| player.techs.contains(&tech),
+    )
+}
+
+/// Pure tile-level improvement legality check shared by [`check`] (core) and client-side
+/// production forecasts (`crates/client/src/plan.rs`). Caller checks map bounds, city ownership,
+/// and work radius (`tile != city.pos && tile.distance(city.pos) <= CITY_WORK_RADIUS`).
+#[allow(clippy::too_many_arguments)]
+pub fn tile_improvement_check<R: economy::Reason>(
+    terrain: Terrain,
+    known_resource: Option<Resource>,
+    has_landmark: bool,
+    improved: bool,
+    pillaged: bool,
+    terrain_improvement: Option<ImprovementKind>,
+    kind: ImprovementKind,
+    knows: impl Fn(TechId) -> bool,
+) -> Option<R> {
+    if has_landmark {
         return Some(R::word(|| "A wonder occupies that tile".into()));
     }
-    let player = state.player(city.owner);
-    if let Some(resource) = t
-        .resource
-        .filter(|r| resources::known_to(*r, &player.techs))
-    {
+    if let Some(resource) = known_resource {
         if kind_for(resource) != kind {
             return Some(R::word(|| {
                 format!(
@@ -373,14 +399,14 @@ pub fn check<R: economy::Reason>(
                 )
             }));
         }
-        if has_resource_improvement(t, resource) && !t.pillaged {
+        if improved && terrain_improvement.is_none_or(|k| k == kind_for(resource)) && !pillaged {
             return Some(R::word(|| {
                 format!("{} is already improved", resources::name(resource))
             }));
         }
         return None;
     }
-    let Some(expected) = terrain_kind(t.terrain) else {
+    let Some(expected) = terrain_kind(terrain) else {
         return Some(R::word(|| "That terrain cannot be improved".into()));
     };
     if expected != kind {
@@ -393,7 +419,7 @@ pub fn check<R: economy::Reason>(
         }));
     }
     if let Some(tech) = terrain_unlock_tech(kind)
-        && !player.techs.contains(&tech)
+        && !knows(tech)
     {
         return Some(R::word(|| {
             format!(
@@ -403,7 +429,7 @@ pub fn check<R: economy::Reason>(
             )
         }));
     }
-    if t.improved && !t.pillaged {
+    if improved && !pillaged {
         return Some(R::word(|| "That tile is already improved".into()));
     }
     None

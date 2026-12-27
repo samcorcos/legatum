@@ -855,7 +855,7 @@ pub fn unit_need_in(
 
 /// Whether `unit` consumes `resource` under `rules` (in `industry` mode, Future Armour & Stealth
 /// aircraft consume both `Silicon` and `Oil` via `Machines`).
-pub(crate) fn unit_uses_resource_in(
+pub fn unit_uses_resource_in(
     rules: crate::experiments::RuleExperiments,
     unit: UnitKind,
     resource: Resource,
@@ -866,6 +866,49 @@ pub(crate) fn unit_uses_resource_in(
             && crate::industry::unit_machines_need(unit))
 }
 
+/// All strategic resources consumed by `unit` under `rules` (at most two: primary resource plus
+/// `Oil` via `Machines` for Future Armour/Stealth aircraft under `industry` mode).
+pub fn unit_supply_resources_in(
+    rules: crate::experiments::RuleExperiments,
+    unit: UnitKind,
+) -> [Option<Resource>; 2] {
+    let primary = unit_need_in(rules, unit);
+    let secondary = (rules.industry
+        && crate::industry::unit_machines_need(unit)
+        && primary != Some(Resource::Oil))
+    .then_some(Resource::Oil);
+    [primary, secondary]
+}
+
+/// All strategic resources consumed by `item` under `rules` given known `techs`.
+pub fn item_supply_resources_with(
+    rules: crate::experiments::RuleExperiments,
+    techs: &KindSet<TechId>,
+    item: ProductionItem,
+) -> [Option<Resource>; 2] {
+    match item {
+        ProductionItem::Building { building } => [building_need_with(rules, techs, building), None],
+        ProductionItem::Unit { unit } => unit_supply_resources_in(rules, unit),
+        _ => [None, None],
+    }
+}
+
+/// Whether `item` consumes `resource` under `rules` given known `techs`.
+pub fn item_uses_resource_with(
+    rules: crate::experiments::RuleExperiments,
+    techs: &KindSet<TechId>,
+    item: ProductionItem,
+    resource: Resource,
+) -> bool {
+    match item {
+        ProductionItem::Building { building } => {
+            building_need_with(rules, techs, building) == Some(resource)
+        }
+        ProductionItem::Unit { unit } => unit_uses_resource_in(rules, unit, resource),
+        _ => false,
+    }
+}
+
 /// Whether `item` consumes `resource` under `rules`.
 pub(crate) fn item_uses_resource_in(
     rules: crate::experiments::RuleExperiments,
@@ -873,13 +916,7 @@ pub(crate) fn item_uses_resource_in(
     item: ProductionItem,
     resource: Resource,
 ) -> bool {
-    match item {
-        ProductionItem::Building { building } => {
-            building_need_in(rules, player, building) == Some(resource)
-        }
-        ProductionItem::Unit { unit } => unit_uses_resource_in(rules, unit, resource),
-        _ => false,
-    }
+    item_uses_resource_with(rules, &player.techs, item, resource)
 }
 
 /// The supply an item adds when it exists (one of the resource, for as long as it stands).
