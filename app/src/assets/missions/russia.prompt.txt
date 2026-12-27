@@ -1,3 +1,50 @@
+# Russia: the 16 mission paintings
+
+Slot is <Age chapter 1-8>-<mission 1-2>. The older record under this section numbers paintings by the tree they were first made for, so find an existing painting there by its episode, not by its slot.
+
+| Slot | Mission | Painting | Episode in the older record |
+| --- | --- | --- | --- |
+| russia-1-1 | Guard the steppe edge | NEEDS PAINTING |  |
+| russia-1-2 | Win the fur trade | existing | Novgorod’s market |
+| russia-2-1 | Plant a fort in Siberia | existing | Ostrog |
+| russia-2-2 | Take Kazan by river | existing | Down the Volga |
+| russia-3-1 | Raise a city on a marsh | existing | Hare Island |
+| russia-3-2 | Arm the runaways | existing | Cossack host |
+| russia-4-1 | Open the road to Irkutsk | existing | The great Siberian road |
+| russia-4-2 | Outlast Napoleon | existing | The camp at Tarutino |
+| russia-5-1 | Open village schools | existing | The zemstvo schools |
+| russia-5-2 | Cross Siberia by rail | existing | Trans-Siberian Railway |
+| russia-6-1 | Move the factories east | NEEDS PAINTING |  |
+| russia-6-2 | Hold the ruined city | NEEDS PAINTING |  |
+| russia-7-1 | Build a city of science | existing | Akademgorodok |
+| russia-7-2 | Put a man in orbit | NEEDS PAINTING |  |
+| russia-8-1 | Build a second rail east | existing | A second Pacific line |
+| russia-8-2 | Shake hands in orbit | NEEDS PAINTING |  |
+
+## Prompts for the paintings still needed
+
+### russia-1-1: Guard the steppe edge
+russia-1-1 (1536, 1024)
+Southern frontier of Kyivan Rus, circa 1000. A new earth-and-timber border fort on a low river bluff at left, seen three-quarter view: steep grassy rampart crowned with a wall of horizontal squared logs, one squat square gate tower with a plain shingled roof. In the foreground a few settlers in belted linen tunics lead an ox cart of sacks and tools up the track towards the open gate, backs turned. To the right the open feather-grass steppe runs flat to a wide horizon, with three tiny distant riders on the skyline. Golden late summer evening, long shadows. No stone walls, no church, no domes. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### russia-6-1: Move the factories east
+russia-6-1 (1536, 1024)
+Ural mountains, late autumn 1941, evacuated Soviet factory. Dominant shape is a row of three heavy dark cast-iron lathes and a tall drilling press standing on fresh concrete bases in open air, light snow on their tops, under a bare unfinished timber and steel roof frame with no walls. Two workers in quilted jackets, felt boots and headscarves seen from behind tend the nearest lathe beside a small glowing brazier. Behind them a long goods train of flat wagons carrying tarpaulin-covered machinery, low birch and pine hills, pearl grey snowy sky. No slogans, no stars, no portraits, no tanks. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### russia-6-2: Hold the ruined city
+russia-6-2 (1536, 1024)
+Stalingrad, autumn 1942, the ruined city beside the Volga. One tall broken brick apartment house stands alone at left centre, roofless, its empty window openings showing pale sky, rubble slopes at its foot. In the lower foreground two small Soviet soldiers in plain khaki greatcoats and unmarked helmets, seen from behind, crouch in a shallow trench leading towards its cellar door. On the right the broad grey river with one small supply boat crossing, thin smoke drifting on the far horizon. Cold amber dusk, sombre and still. No fighting, no bodies, no explosions, no emblems, no tanks. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### russia-7-2: Put a man in orbit
+russia-7-2 (1536, 1024)
+Saratov region of Russia, morning of 12 April 1961, just after the first human spaceflight. A wide bare brown spring field. At right middle distance a cosmonaut in a bright orange suit and plain white helmet, seen from behind, walks towards an older farm woman in a headscarf and quilted jacket and a small girl holding her hand, who stand beside a hoe and a sack of seed potatoes. Behind the cosmonaut a large pale parachute lies collapsed across the furrows. Huge soft blue sky with high thin cloud, distant line of bare trees. The small orange figure is the one strong colour. No spacecraft, no lettering on the helmet, no vehicles. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### russia-8-2: Shake hands in orbit
+russia-8-2 (1536, 1024)
+Earth orbit, July 1975. Two joined spacecraft drift side-on across the middle of the picture above the curved blue and white Earth: on the left a silver conical capsule with a plain cylindrical service section and one large engine bell, in the centre a short dark docking cylinder, on the right a smaller green-grey craft made of a sphere, a bell and a cylinder with two flat solar panels spread like wings. Low sunlight catches the metal in warm ivory, the far side falls into slate shadow. Deep blue-black sky with very few faint stars. Accurate proportions of Apollo and Soyuz. No people, no lettering or markings on either craft. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+---
+
 # Russia Mission Tree Paintings (Pilot Set — Issue #3430)
 
 Date: 2026-12-27
