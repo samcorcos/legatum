@@ -1215,3 +1215,47 @@ fn air_upgrade_respects_byzantium_city_buy_gold_floor() {
         "add_air_orders must honor cached merged city-buy gold floor: {split_orders:?}"
     );
 }
+
+#[test]
+fn a_city_bought_for_a_conquest_mission_is_worth_more() {
+    use legatum_core::missions::{Deed, DeedProgress, MissionView, Slot, Status};
+    let mut v = buyer_view(400, 1000);
+    v.rule_experiments.missions = true;
+    let conquers = |d: &Deed| matches!(d, Deed::Conquer(_));
+    let Some(slot) = Slot::all().find(|s| s.mission(Faction::Byzantium).deeds.iter().any(conquers))
+    else {
+        return;
+    };
+    let mut mission = MissionView {
+        player: ME,
+        chapter: slot.chapter,
+        route: slot.route,
+        status: Status::Available,
+        blocker: None,
+        city: None,
+        city_name: None,
+        since: None,
+        deeds: slot
+            .mission(Faction::Byzantium)
+            .deeds
+            .iter()
+            .map(|_| DeedProgress {
+                have: 0,
+                need: 1,
+                done: false,
+                now: None,
+                saved: None,
+            })
+            .collect(),
+        next: None,
+        cities: vec![],
+    };
+    v.missions = vec![mission.clone()];
+    let worth = |v: &PlayerView| hard_byz_planner(v).city_buy_appraisals()[0].value;
+    let before = worth(&v);
+    mission.status = Status::Active;
+    mission.city = Some(CityId(1));
+    mission.since = Some(50);
+    v.missions = vec![mission];
+    assert!(worth(&v) > before);
+}

@@ -497,12 +497,16 @@ impl Planner<'_> {
                     {
                         return None;
                     }
-                    14 * n
+                    let fight = 14 * n
                         + if self.active_war_teams().is_empty() {
                             60
                         } else {
                             10
-                        }
+                        };
+                    match d {
+                        Deed::Conquer(_) => fight.min(self.purchase_turns(n)),
+                        _ => fight,
+                    }
                 }
                 Deed::Treasury(_) => {
                     // Gold spent since has to be earned again.
@@ -704,6 +708,21 @@ impl Planner<'_> {
             .detail
             .as_ref()
             .is_some_and(|d| data::has_building(&d.buildings, B::Roadworks))
+    }
+
+    /// Turns until Byzantium can have bought `n` cities, which count as conquered.
+    fn purchase_turns(&self, n: i32) -> i32 {
+        if !self.byzantium_buys() {
+            return i32::MAX;
+        }
+        let v = self.view();
+        let mut prices: Vec<i32> = self.city_buy_appraisals().iter().map(|a| a.price).collect();
+        prices.sort();
+        if prices.len() < n as usize {
+            return i32::MAX;
+        }
+        let short = prices[..n as usize].iter().sum::<i32>() - v.economy.gold.max(0);
+        5 + short.max(0) / v.economy.gold_per_turn.total.max(3)
     }
 
     /// The cities that have to build Roadworks before roads join `host` to the capital (`Road`)
@@ -1181,6 +1200,17 @@ impl Planner<'_> {
                             want(o.item, 70)
                         }
                     }
+                }
+                // The Grow project is Egypt's Food project, and counts as one.
+                Deed::Work(IndustryProject::Food, _)
+                    if self.faction == legatum_core::Faction::Egypt =>
+                {
+                    want(
+                        Item::Project {
+                            project: IndustryProject::Grow,
+                        },
+                        100,
+                    )
                 }
                 _ => {
                     if let Some(item) = required(d, c) {

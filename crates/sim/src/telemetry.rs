@@ -1168,10 +1168,8 @@ impl Collector {
                                     .filter(|c| {
                                         legatum_core::missions::Slot::new(slot.chapter, slot.route)
                                             .is_some_and(|s| {
-                                                legatum_core::missions::unfit(
-                                                    state, p.id, s, c,
-                                                )
-                                                .is_none()
+                                                legatum_core::missions::unfit(state, p.id, s, c)
+                                                    .is_none()
                                             })
                                     })
                                     .count(),

@@ -56,7 +56,7 @@ pub(crate) struct Appraisal {
 }
 
 impl Planner<'_> {
-    fn byzantium_buys(&self) -> bool {
+    pub(crate) fn byzantium_buys(&self) -> bool {
         self.faction == Faction::Byzantium
             && self.decisions.buy_city_value > 0
             && self.rule_on(FactionRule::ByzantiumBuyCity)
@@ -77,7 +77,13 @@ impl Planner<'_> {
     /// Gold-equivalent worth of a buyable city (see the module doc).
     pub(crate) fn city_buy_worth(&self, buy: &CityBuyView, city: &CityView) -> i32 {
         let founding = self.settler_gold() * if self.count_good_sites(1) == 0 { 2 } else { 1 };
-        let goal = if buy.holds_goal { GOAL_GOLD } else { 0 };
+        // A bought city counts as conquered for a mission, and that is worth a goal's VP.
+        let wanted = self.plays_missions() && self.mission_conquest(city) > 0;
+        let goal = if buy.holds_goal || wanted {
+            GOAL_GOLD
+        } else {
+            0
+        };
         founding + POP_GOLD * (city.population - 1).max(0) + buy.buildings_gold + LAND_GOLD + goal
     }
 
