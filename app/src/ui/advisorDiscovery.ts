@@ -3,7 +3,8 @@ import { cityAutomationFocus, isExploring } from '../automation';
 import { thousands } from '../score';
 import { canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
 import { siegeTier } from '../combat';
-import { dealsOn } from '../deals';
+import { dealsOn, eligibleTeamRecipients, FOOD_DEAL_TURNS, roadTo } from '../deals';
+import { proposeAction } from '../quickTrade';
 import { empireTitle, headNameIfMet } from '../empires';
 import { withThe } from '../resources';
 import { coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
@@ -22,7 +23,7 @@ import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'provinceSeat', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'provinceSeat', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -50,8 +51,9 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
       || (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.some((item) => item.kind === 'Improvement'))) used.add('tileImprovements');
     if (order.type === 'DeclareWar' || order.type === 'ProposeTreaty' || order.type === 'RespondToProposal'
       || order.type === 'WithdrawProposal' || order.type === 'BreakTreaty' || order.type === 'GiveGold') used.add('diplomacy');
-    if ((order.type === 'ProposeTreaty' && (order.kind === 'OpenBorders' || (order.gold ?? 0) !== 0 || (order.gold_per_turn ?? 0) !== 0))
+    if ((order.type === 'ProposeTreaty' && (order.kind === 'OpenBorders' || (order.gold ?? 0) !== 0 || (order.gold_per_turn ?? 0) !== 0 || (order.food_per_turn ?? 0) !== 0))
       || (order.type === 'BreakTreaty' && order.agreement === 'OpenBorders')) used.add('deals');
+    if (order.type === 'ProposeTreaty' && order.food_per_turn) used.add('foodTrade');
   }
   // Joining a coalition queues a declaration with an Alliance offer (the race strip's one confirm), or a pledge to the pact.
   if (orders.some((o) => o.type === 'Coalition' && o.join)) used.add('coalition');
@@ -289,6 +291,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     // Once Ping is armed its button reads Cancel ping: the ring leaves it, and the step names the map tap.
     [{ instruction: `${click} Ping, then a tile on the map.`, key: ctx.touch ? undefined : 'P', target: control('ping') },
       { instruction: `${click} a tile on the map.`, target: null }], ctx.pingArmed ? 1 : 0);
+  if (!ctx.selection && available('foodSharing')) {
+    const sharing = cities.find((c) => c.detail?.shared_food && safe(c.pos));
+    if (sharing) return lesson('foodSharing', 'Roads carry Food',
+      'Cities linked by road automatically share half their surplus Food. Railways and Refrigeration boost deliveries.',
+      [{ instruction: `${click} ${sharing.name} to check its Food.`, target: { kind: 'tile', hex: sharing.pos } }], 0);
+  }
   const teamHasNoGold = (team: number) => v.players.some((p) => p.team === team && p.alive && isNoGoldPlayer(v, p.id));
   const metRival = v.diplomacy?.met?.find((team) =>
     team !== v.team && v.players.some((p) => p.team === team && p.alive));
@@ -296,7 +304,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const rivalName = withThe(empireTitle(v, metRival));
     const noGold = isNoGoldPlayer(v) || teamHasNoGold(metRival);
     const why = dealsOn(v)
-      ? (noGold
+      ? (noGold || !roadTo(v, metRival)
           ? 'Open Diplomacy to check relations, offer Peace, Open Borders or an Alliance, or declare War.'
           : 'Open Diplomacy to check relations, offer Peace or an Alliance, trade Gold or Open Borders, or declare War.')
       : 'Open Diplomacy to check relations, offer Peace or an Alliance, or declare War.';
@@ -307,14 +315,20 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         : `Click ${rivalName} in the leader ribbon to open Diplomacy.`;
     return lesson('diplomacy', `Talk to ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(metRival)) }], 0);
   }
-  if (!ctx.selection && dealsOn(v) && !available('diplomacy') && available('deals')) {
+  if (!ctx.selection && dealsOn(v) && !available('diplomacy') && (available('deals') || available('foodTrade'))) {
     const dealKindsFor = (team: number) => (v.diplomacy?.actions ?? [])
       .filter((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'))
       .map((a) => (a.order.type === 'ProposeTreaty' ? a.order.kind : null))
       .filter((k): k is 'OpenBorders' | 'Peace' | 'Alliance' => k !== null);
-    const dealRival = v.diplomacy?.met?.find((team) =>
-      team !== v.team && v.players.some((p) => p.team === team && p.alive) && dealKindsFor(team).length > 0);
+    // The engine omits empty Trade actions. Ask the deal table about the same offer it would open.
+    const foodRival = available('foodTrade') && v.diplomacy.exportable_food?.length ? v.diplomacy.met?.find((team) => {
+      const trade = proposeAction(v, team, 'Trade');
+      return trade && !trade.blocked_reason && eligibleTeamRecipients(v, team).some((p) =>
+        v.diplomacy.exportable_food?.some(([id, amount]) => id === p.id && amount > 0));
+    }) : undefined;
+    const dealRival = foodRival ?? (available('deals') ? v.diplomacy.met?.find((team) =>
+      team !== v.team && v.players.some((p) => p.team === team && p.alive) && dealKindsFor(team).length > 0) : undefined);
     if (dealRival != null) {
       const rivalName = withThe(empireTitle(v, dealRival));
       const peaceOnly = dealKindsFor(dealRival).every((k) => k === 'Peace');
@@ -326,16 +340,19 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         : ctx.touch
           ? `Tap ${rivalName} in the leader ribbon, then Make a deal.`
           : `Click ${rivalName} in the leader ribbon, then Make a deal.`;
-      const why = noGold
-        ? (peaceOnly
-            ? 'Offer Peace or trade strategic resources in Diplomacy.'
-            : 'Offer Open Borders, an Alliance, or strategic resources in Diplomacy.')
+      const steps = [{ instruction, target: control('rivalRow', String(dealRival)) }];
+      if (foodRival != null) return lesson('foodTrade', `Trade Food with ${rivalName}`,
+        `Choose Trade, then + Food a turn to offer surplus Food for ${FOOD_DEAL_TURNS} turns. Deliveries pause if the road is cut.`, steps, 0);
+      const why = !roadTo(v, dealRival) && !peaceOnly
+        ? 'You can offer a treaty without a road. Trade needs a road that avoids enemy territory.'
+        : noGold
+        ? (peaceOnly ? 'Offer Peace in Diplomacy.' : 'Offer a treaty or trade strategic resources in Diplomacy.')
         : canQuote
         ? (peaceOnly
             ? 'Offer Peace, with Gold if you like. If you can pay their price, What would it take? fills it in.'
             : 'Offer Open Borders or an Alliance, with Gold if you like. If you can pay their price, What would it take? fills it in.')
-        : 'Offer a treaty with Gold or Gold a turn on either side.';
-      return lesson('deals', `Negotiate deals with ${rivalName}`, why, [{ instruction, target: control('rivalRow', String(dealRival)) }], 0);
+        : peaceOnly ? 'Offer Peace, with a single Gold payment if you like.' : 'Offer a treaty with Gold or Gold a turn on either side.';
+      return lesson('deals', `Negotiate deals with ${rivalName}`, why, steps, 0);
     }
   }
   if (!ctx.selection && dealsOn(v) && !!ctx.canSuggestDeal && !available('diplomacy') && !available('deals') && available('quickTrade')) {
@@ -355,7 +372,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return lesson(
         'quickTrade',
         'Compare prices in Quick deals',
-        `Quick deals shows every empire’s price for Open Borders, Peace and an Alliance. ${click} a price to open that deal.`,
+        `Quick deals shows available prices for Open Borders, Peace and an Alliance. ${click} a price to open that deal.`,
         [{ instruction, target: control('diplomacy') }],
         0,
       );

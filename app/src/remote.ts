@@ -66,7 +66,7 @@ export type ClientMsg =
   /** Aircraft a raze would destroy; sent only when the host's welcome said `raze_aircraft`. */
   | { type: 'raze_aircraft'; req_id: number; city: number; orders: readonly Order[] }
   /** "What would it take?": sent only when the host's welcome said `deal_quotes`. */
-  | { type: 'deal_quote'; req_id: number; to: number; kind: TreatyKind; gold_per_turn?: number }
+  | { type: 'deal_quote'; req_id: number; to: number; kind: TreatyKind; gold_per_turn?: number; resources?: readonly import('./types').ResourceTerm[]; food_per_turn?: number }
   | { type: 'ping' }
   /** Team map ping; sent only when the host's welcome said `map_pings`. */
   | { type: 'map_ping'; hex: Hex }
@@ -75,7 +75,7 @@ export type ClientMsg =
 
 export type ServerMsg =
   | { type: 'seat_token'; seat: number; game_id: string; token: string }
-  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; observer_perspectives?: boolean; combined_forecast?: boolean; raze_aircraft?: boolean }
+  | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; deal_quote_trade?: boolean; observer_perspectives?: boolean; combined_forecast?: boolean; raze_aircraft?: boolean }
   | { type: 'view'; view: PlayerView; observer?: boolean; perspective?: number | null }
   | { type: 'seats'; seats: SeatStatus[]; turn_seconds_left?: number | null }
   | { type: 'validation'; errors: OrderError[] }
@@ -418,6 +418,7 @@ export class RemoteClient implements GameClient {
   private hostDealQuotes = false;
   /** The host's quote counts an offer's Gold a turn (`deal_quote_gpt`). */
   private hostDealQuoteGpt = false;
+  private hostDealQuoteTrade = false;
   /** The host supports `observer_perspective` for eliminated-team seats. */
   private hostObserverPerspectives = false;
   /** The host answers `combined_forecast` requests (omitted on older hosts). */
@@ -685,6 +686,7 @@ export class RemoteClient implements GameClient {
         this.hostPings = msg.map_pings === true;
         this.hostDealQuotes = msg.deal_quotes === true;
         this.hostDealQuoteGpt = msg.deal_quote_gpt === true;
+        this.hostDealQuoteTrade = msg.deal_quote_trade === true;
         this.hostObserverPerspectives = msg.observer_perspectives === true;
         this.hostCombinedForecast = msg.combined_forecast === true;
         this.hostRazeAircraft = msg.raze_aircraft === true;
@@ -921,6 +923,10 @@ export class RemoteClient implements GameClient {
   }
 
   /** Whether the host's quote counts an offer's Gold a turn. */
+  canQuoteDealTrade(): boolean {
+    return this.canQuoteDeals() && this.hostDealQuoteTrade;
+  }
+
   canQuoteDealGpt(): boolean {
     return this.canQuoteDeals() && this.hostDealQuoteGpt;
   }
@@ -929,7 +935,8 @@ export class RemoteClient implements GameClient {
    * Ask the host what Gold AI player `to` would accept for this seat's `kind` offer, given its Gold
    * a turn. A host that cannot count Gold a turn is never asked about an offer that carries it.
    */
-  requestDealGold(_from: number, to: number, kind: TreatyKind, goldPerTurn = 0): Promise<DealSuggestion> {
+  requestDealGold(_from: number, to: number, kind: TreatyKind, goldPerTurn = 0, resources: readonly import('./types').ResourceTerm[] = [], foodPerTurn = 0): Promise<DealSuggestion> {
+    if ((foodPerTurn || resources.length || kind === 'Trade') && !this.canQuoteDealTrade()) return Promise.reject(new Error('The host cannot price this trade'));
     if (!this.canQuoteDeals() || (goldPerTurn !== 0 && !this.hostDealQuoteGpt)) return Promise.reject(new Error('The host cannot answer that'));
     const req_id = this.nextReq++;
     return new Promise((resolve, reject) => {
@@ -938,7 +945,12 @@ export class RemoteClient implements GameClient {
         reject(new Error('No answer from the host'));
       }, DEAL_QUOTE_TIMEOUT_MS);
       this.dealQuotes.set(req_id, { resolve, reject, timer });
-      if (!this.send(goldPerTurn !== 0 ? { type: 'deal_quote', req_id, to, kind, gold_per_turn: goldPerTurn } : { type: 'deal_quote', req_id, to, kind })) {
+      if (!this.send({
+        type: 'deal_quote', req_id, to, kind,
+        ...(goldPerTurn ? { gold_per_turn: goldPerTurn } : {}),
+        ...(foodPerTurn ? { food_per_turn: foodPerTurn } : {}),
+        ...(resources.length ? { resources } : {}),
+      })) {
         this.dealQuotes.delete(req_id);
         this.timers.clear(timer);
         reject(new Error('Not connected'));

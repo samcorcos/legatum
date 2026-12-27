@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import { useGame } from '../store';
+import { useDealDraft } from '../dealDraft';
 import type { DealSuggestion, PlayerView, TreatyKind } from '../types';
 import {
   emptyQuoteCache,
@@ -92,6 +93,34 @@ describe('TurnQuoteCache & QuoteState', () => {
     cache = setCachedQuote(cache, scope, '3:Peace:1', { status: 'done', quote });
     expect(hostQuoteValue(getCachedQuote(cache, scope, '3:Peace:1'))).toEqual(quote);
   });
+});
+
+it('keeps another road network’s harvest available when drafting a second sale', () => {
+  const buyer = view.players.find((p) => p.team === 1)!;
+  view.diplomacy.commercial_partners = [buyer.id];
+  view.diplomacy.exportable_food = [[buyer.id, 4]];
+  useGame.setState({ client, views: [view], seat: 0, humans: [0], ready: [false], errors: [[]],
+    orders: [[{ type: 'ProposeTreaty', kind: 'Trade', to: 2, food_per_turn: 4 }]] });
+  const { result } = renderHook(() => useDealDraft(view, 1, { kind: 'Trade' }));
+  expect(result.current.ourFood?.spare).toBe(4);
+  act(() => result.current.ourFood!.setAmount(4));
+  expect(result.current.blocked).toBeNull();
+  act(() => result.current.ourFood!.setAmount(5));
+  expect(result.current.blocked).toBe('You can supply up to 4 Food a turn.');
+});
+
+it('requests online treaty prices from the connected AI teammate', () => {
+  const a = view.players.find((p) => p.team === 1)!;
+  a.is_human = false;
+  const b = view.players.find((p) => p.team === 2)!;
+  b.team = 1;
+  b.is_human = false;
+  view.diplomacy.commercial_partners = [b.id];
+  const requestDealGold = vi.fn(() => new Promise<DealSuggestion>(() => {}));
+  useGame.setState({ client: makeOnlineClient(requestDealGold), views: [view], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
+  renderHook(() => useHostQuotes(view, 'Alliance'));
+  expect(requestDealGold).toHaveBeenCalledWith(view.me, b.id, 'Alliance');
+  expect(requestDealGold).not.toHaveBeenCalledWith(view.me, a.id, 'Alliance');
 });
 
 describe('useHostQuotes', () => {

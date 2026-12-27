@@ -65,7 +65,16 @@ function saves(): { name: string; text: string }[] {
   return [...plain, ...zipped];
 }
 
-const call = <T>(view: PlayerView, request: object): T => JSON.parse(Game.client_call(JSON.stringify(view), JSON.stringify(request))) as T;
+const viewJsonCache = new WeakMap<PlayerView, string>();
+const viewJson = (view: PlayerView): string => {
+  let cached = viewJsonCache.get(view);
+  if (cached === undefined) {
+    cached = JSON.stringify(view);
+    viewJsonCache.set(view, cached);
+  }
+  return cached;
+};
+const call = <T>(view: PlayerView, request: object): T => JSON.parse(Game.client_call(viewJson(view), JSON.stringify(request))) as T;
 const key = (h: Hex) => `${h.q},${h.r}`;
 /** Egypt's Chariot Archer: the TS reach prices terrain without its rule (crates/client/src/reach.rs). */
 const chariot = (view: PlayerView, u: UnitView) => u.kind === 'Archer' && view.players.find((p) => p.id === u.owner)?.faction === 'Egypt';
@@ -92,7 +101,7 @@ function around(view: PlayerView, at: Hex, radius: number): Hex[] {
 function withDeals(view: PlayerView): PlayerView {
   const spare: Record<number, Record<string, number>> = {};
   for (const p of view.players) if (p.alive) spare[p.id] = p.id % 2 ? { Iron: 2, Oil: 1 } : { Iron: p.id % 3 };
-  return { ...view, diplomacy: { ...view.diplomacy, deals: true, spare_supply: spare } } as PlayerView;
+  return { ...view, diplomacy: { ...view.diplomacy, deals: true, spare_supply: spare, commercial_partners: Object.keys(spare).map(Number) } } as PlayerView;
 }
 
 /** The view with `team` at `vp` of its target: a runaway the coalition's call names. */

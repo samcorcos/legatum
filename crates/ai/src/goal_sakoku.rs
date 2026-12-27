@@ -322,6 +322,7 @@ mod tests {
                 kind: legatum_core::diplomacy::TreatyKind::Alliance,
                 gold: 0,
                 gold_per_turn: 0,
+                food_per_turn: 0,
                 resources: Vec::new(),
             },
             Order::DeclareWar {
@@ -343,6 +344,7 @@ mod tests {
             kind: legatum_core::diplomacy::TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         }];
         crate::goal_actions::with_goal_actions(&v, &mut peace, &crate::DecisionParams::default());

@@ -149,6 +149,7 @@ fn check_order(
     player: PlayerId,
     order: &Order,
     bought: &BTreeSet<CityId>,
+    planning: bool,
 ) -> Result<(), String> {
     if !is_city_order(order) {
         return Ok(());
@@ -162,6 +163,13 @@ fn check_order(
     if crate::provinces::is_province_order(order) {
         return crate::provinces::check_order(state, player, order);
     }
+    let supply = || {
+        if planning {
+            crate::resources::ViewSupply::planning(state, player)
+        } else {
+            None
+        }
+    };
     match *order {
         Order::SetCityAutomation { city, picked, .. } => {
             owned_city(state, player, city)?;
@@ -205,7 +213,12 @@ fn check_order(
                 ));
             }
             if c.producing != Some(item)
-                && let Some(reason) = crate::resources::start_blocker(state, c, item)
+                && let Some(reason) = crate::resources::start_check_with_supply::<String>(
+                    state,
+                    c,
+                    item,
+                    supply().as_ref(),
+                )
             {
                 return Err(format!(
                     "{} cannot start {}: {reason}",
@@ -239,7 +252,12 @@ fn check_order(
                 // Only the head starts now; later items pay when they start.
                 if index == 0
                     && !continuing
-                    && let Some(reason) = crate::resources::start_blocker(state, c, item)
+                    && let Some(reason) = crate::resources::start_check_with_supply::<String>(
+                        state,
+                        c,
+                        item,
+                        supply().as_ref(),
+                    )
                 {
                     return Err(format!(
                         "{} cannot start {}: {reason}",
@@ -282,7 +300,13 @@ fn check_order(
             if bought.contains(&city) {
                 return Err(format!("{} already bought something this turn", c.name));
             }
-            if let Some(reason) = economy::buy_blocker(state, c, item) {
+            if let Some((_, reason)) = economy::buy_check_with_supply::<String>(
+                state,
+                c,
+                item,
+                economy::buy_cost_for(state, c, item),
+                supply().as_ref(),
+            ) {
                 return Err(reason);
             }
         }
@@ -539,7 +563,7 @@ pub fn validate_city_order(
     player: PlayerId,
     order: &Order,
 ) -> Result<(), String> {
-    check_order(state, player, order, &BTreeSet::new())
+    check_order(state, player, order, &BTreeSet::new(), true)
 }
 
 /// Validate a player's whole order list the way `apply_city_orders` will apply it: in order,
@@ -574,7 +598,7 @@ pub(crate) fn validate_city_orders_with_evacuations(
     let mut bought = BTreeSet::new();
     let mut errors = Vec::new();
     for (index, order) in orders.iter().enumerate() {
-        match check_order(&sim, player, order, &bought) {
+        match check_order(&sim, player, order, &bought, true) {
             Ok(()) => {
                 apply_order(&mut sim, player, order, &mut bought, &mut Vec::new());
             }
@@ -943,7 +967,7 @@ pub(crate) fn apply_city_orders_with_manual(
 ) {
     let mut bought = BTreeSet::new();
     for order in orders {
-        match check_order(state, player, order, &bought) {
+        match check_order(state, player, order, &bought, false) {
             Ok(()) => {
                 if let Order::SetProduction { city, .. } | Order::SetProductionQueue { city, .. } =
                     order
@@ -1374,24 +1398,16 @@ pub fn process_cities(state: &mut GameState, events: &mut Vec<Event>) {
     process_cities_recorded(state, events);
 }
 
-/// `process_cities`, returning the Production each empire's cities made this turn (from the same
-/// yield snapshot the cities spend; a city in resistance makes none) for `history::record`.
-pub(crate) fn process_cities_recorded(
-    state: &mut GameState,
-    events: &mut Vec<Event>,
-) -> BTreeMap<PlayerId, i32> {
-    process_cities_recorded_with_manual(state, &BTreeSet::new(), events)
+/// Production exports can lower a Food project's yield. Freeze both networks
+/// before any city grows, loses population or changes its current project.
+pub(crate) struct CitySnapshot {
+    pub yields: BTreeMap<CityId, Yields>,
+    pub corridor_in: BTreeMap<CityId, i32>,
+    pub corridor_out: BTreeMap<CityId, i32>,
+    pub food: BTreeMap<CityId, i32>,
 }
 
-/// Like [`process_cities_recorded`], honoring explicit manual production orders (including empty
-/// queues) submitted this turn so provincial scheduling does not immediately overwrite them.
-pub(crate) fn process_cities_recorded_with_manual(
-    state: &mut GameState,
-    manual_prod: &BTreeSet<CityId>,
-    events: &mut Vec<Event>,
-) -> BTreeMap<PlayerId, i32> {
-    crate::diplomacy::cancel_lapsed_gpt_deals(state);
-    crate::provinces::schedule_member_builds_except(state, manual_prod);
+pub(crate) fn city_snapshot(state: &GameState) -> CitySnapshot {
     let wonders = economy::map_wonders(state);
     let mut denials_by_player: BTreeMap<PlayerId, Vec<Hex>> = BTreeMap::new();
     let mut yields: BTreeMap<CityId, Yields> = state
@@ -1429,6 +1445,39 @@ pub(crate) fn process_cities_recorded_with_manual(
             );
         }
     }
+    let food = crate::food::adjustments(state, &yields, None);
+    CitySnapshot {
+        yields,
+        corridor_in,
+        corridor_out,
+        food,
+    }
+}
+
+/// `process_cities`, returning the Production each empire's cities made this turn (from the same
+/// yield snapshot the cities spend; a city in resistance makes none) for `history::record`.
+pub(crate) fn process_cities_recorded(
+    state: &mut GameState,
+    events: &mut Vec<Event>,
+) -> BTreeMap<PlayerId, i32> {
+    process_cities_recorded_with_manual(state, &BTreeSet::new(), events)
+}
+
+/// Like [`process_cities_recorded`], honoring explicit manual production orders (including empty
+/// queues) submitted this turn so provincial scheduling does not immediately overwrite them.
+pub(crate) fn process_cities_recorded_with_manual(
+    state: &mut GameState,
+    manual_prod: &BTreeSet<CityId>,
+    events: &mut Vec<Event>,
+) -> BTreeMap<PlayerId, i32> {
+    crate::diplomacy::cancel_lapsed_gpt_deals(state);
+    crate::provinces::schedule_member_builds_except(state, manual_prod);
+    let CitySnapshot {
+        yields,
+        corridor_in,
+        corridor_out,
+        food,
+    } = city_snapshot(state);
     let incomes: Vec<(PlayerId, PlayerIncome)> = state
         .players
         .iter()
@@ -1496,7 +1545,10 @@ pub(crate) fn process_cities_recorded_with_manual(
                 let c = state.cities.get_mut(id).expect("city exists");
                 events.extend(grow_city(c, y.food - surplus, i32::MAX));
             } else {
-                grew = grow(state, *id, y.food, events);
+                let harvest = y
+                    .food
+                    .saturating_add(food.get(id).copied().unwrap_or_default());
+                grew = grow(state, *id, harvest, events);
             }
         }
         // Occupation lock: a frozen city's Production is lost, not banked.

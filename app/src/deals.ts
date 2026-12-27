@@ -12,6 +12,49 @@ import type { ActiveGptDeal, ActiveResourceDeal, GameAction, Order, PeaceProposa
 export const MAX_DEAL_GOLD = 999;
 /** Core `diplomacy::MAX_DEAL_GPT`: an offer carries at most this much Gold/turn either way. */
 export const MAX_DEAL_GPT = 999;
+export const MAX_DEAL_FOOD = 999;
+export const FOOD_DEAL_TURNS = 30;
+export const ROAD_REQUIRED = 'Trade requires a road connection that avoids enemy territory';
+
+export function roadTo(view: PlayerView, team: TeamId): boolean {
+  const partners = view.diplomacy.commercial_partners;
+  return !partners || view.players.some((p) => p.team === team && p.alive && partners.includes(p.id));
+}
+
+/** A contract can outlast its road. State the agreed amount without claiming delivery. */
+function agreementLine(sender: string, terms: string, turns: number): string {
+  return `${sender} agreed to send ${terms} (${turns} ${turns === 1 ? 'turn' : 'turns'} left).`;
+}
+
+export function activeTradeLines(view: PlayerView, team: TeamId) {
+  return [...activeGptDealsWith(view, team), ...activeResourceDealsWith(view, team)].map((deal) => {
+    const sending = view.players.find((p) => p.id === deal.from)?.team === view.team;
+    const sender = !sending ? 'They' : deal.from === view.me ? 'You' : 'Your teammate';
+    const kind = 'gold_per_turn' in deal ? 'gpt' : 'resource';
+    const terms = 'gold_per_turn' in deal ? `${deal.gold_per_turn} Gold a turn` : `${deal.amount} ${deal.resource}`;
+    return { sending, kind, text: agreementLine(sender, terms, deal.turns_left) };
+  });
+}
+
+/** Present actual net delivery separately if a road is cut or the harvest falls short. */
+export function activeFoodLines(view: PlayerView, team: TeamId): string[] {
+  const lines: string[] = [];
+  for (const { id } of empireMembers(view, team)) {
+    const contracts = (view.diplomacy.food_deals ?? []).filter((f) =>
+      (f.from === id && f.to === view.me) || (f.to === id && f.from === view.me));
+    if (!contracts.length) continue;
+    let agreed = 0;
+    for (const f of contracts) {
+      const sending = f.from === view.me;
+      agreed += sending ? -f.food_per_turn : f.food_per_turn;
+      lines.push(agreementLine(sending ? 'You' : 'They', `${f.food_per_turn} Food a turn`, f.turns_left));
+    }
+    const net = (view.diplomacy.effective_food_transfers ?? []).reduce((sum, [p, delta]) => p === id ? sum + delta : sum, 0);
+    if (net !== agreed) lines.push(`This turn: ${net > 0 ? '+' : ''}${net} Food.`);
+  }
+  return lines;
+}
+
 /** Core `diplomacy::MAX_DEAL_RESOURCE`: an offer leases at most this many units of a resource either way. */
 export const MAX_DEAL_RESOURCE = 99;
 /** Core `data::GPT_DEAL_TURNS`: active GPT deals last 30 turns. */
@@ -50,16 +93,20 @@ export const clampDealGold = (n: number): number =>
 export const clampDealGpt = (n: number): number =>
   Number.isFinite(n) ? Math.max(-MAX_DEAL_GPT, Math.min(MAX_DEAL_GPT, Math.trunc(n))) : 0;
 
+export const clampDealFood = (n: number): number =>
+  Number.isFinite(n) ? Math.max(-MAX_DEAL_FOOD, Math.min(MAX_DEAL_FOOD, Math.trunc(n))) : 0;
+
 /** Whole strategic resource lease units, inside the core's limit. */
 export const clampDealResource = (n: number): number =>
   Number.isFinite(n) ? Math.max(-MAX_DEAL_RESOURCE, Math.min(MAX_DEAL_RESOURCE, Math.trunc(n))) : 0;
 
 /** The order with its deal Gold, Gold/turn, and resource leases: each omitted when 0/empty, as core serializes it. */
-export function withDealTerms(order: Order, gold: number, goldPerTurn = 0, resources: readonly ResourceTerm[] = []): Order {
+export function withDealTerms(order: Order, gold: number, goldPerTurn = 0, resources: readonly ResourceTerm[] = [], foodPerTurn = 0): Order {
   if (order.type !== 'ProposeTreaty') return order;
-  const { gold: _old, gold_per_turn: _oldGpt, resources: _oldRes, ...rest } = order;
+  const { gold: _old, gold_per_turn: _oldGpt, food_per_turn: _oldFood, resources: _oldRes, ...rest } = order;
   const g = clampDealGold(gold);
   const gpt = clampDealGpt(goldPerTurn);
+  const food = clampDealFood(foodPerTurn);
   const res = resources
     .map((t) => ({ resource: t.resource, amount: clampDealResource(t.amount) }))
     .filter((t) => t.amount !== 0);
@@ -67,6 +114,7 @@ export function withDealTerms(order: Order, gold: number, goldPerTurn = 0, resou
     ...rest,
     ...(g !== 0 ? { gold: g } : {}),
     ...(gpt !== 0 ? { gold_per_turn: gpt } : {}),
+    ...(food !== 0 ? { food_per_turn: food } : {}),
     ...(res.length > 0 ? { resources: res } : {}),
   };
 }
@@ -123,7 +171,11 @@ export function freeGold(view: PlayerView, orders: Order[]): number {
 
 /** Positive net Gold/turn available for new GPT commitments. */
 export function freeGpt(view: PlayerView, orders: Order[]): number {
-  return Math.max(0, view.economy.gold_per_turn.total - promisedGpt(view, orders));
+  // Current income excludes interrupted transfers, but a road reopening restores the debt.
+  const partners = view.diplomacy?.commercial_partners;
+  const suspended = (view.diplomacy?.gpt_deals ?? []).reduce((sum, d) =>
+    d.from === view.me && d.turns_left > 0 && partners && !partners.includes(d.to) ? sum + d.gold_per_turn : sum, 0);
+  return Math.max(0, view.economy.gold_per_turn.total - suspended - promisedGpt(view, orders));
 }
 
 /** Thousands grouped, as every Gold figure reads ("1,200 Gold"). */
@@ -228,6 +280,7 @@ export function eligibleTeamRecipients(
   const active = terms.filter((t) => t.amount !== 0);
   return view.players.filter((p) => {
     if (p.team !== team || !p.alive) return false;
+    if (view.diplomacy.commercial_partners && !view.diplomacy.commercial_partners.includes(p.id)) return false;
     return active.every((t) => {
       const spare = spareSupplyOf(view, p.id, t.resource);
       if (spare === undefined) return false;
@@ -352,9 +405,10 @@ export function resourcesForViewer(
 }
 
 /** Format non-zero lump-sum Gold, GPT, and/or strategic resource lease terms as a short phrase. */
-function formatTerms(lump: number, gpt: number, resources: { resource: string; amount: number }[] = []): string {
+function formatTerms(lump: number, gpt: number, food: number, resources: { resource: string; amount: number }[] = []): string {
   const parts: string[] = [];
   if (lump > 0) parts.push(`${lump} Gold`);
+  if (food > 0) parts.push(`${food} Food a turn for ${FOOD_DEAL_TURNS} turns`);
   if (gpt > 0) parts.push(`${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns`);
   for (const r of resources) {
     if (r.amount > 0) parts.push(`${r.amount} ${r.resource} for ${RESOURCE_DEAL_TURNS} turns`);
@@ -366,11 +420,11 @@ function formatTerms(lump: number, gpt: number, resources: { resource: string; a
  * An incoming offer's headline with its Gold, GPT, and/or resource leases: "The Mongols offer Peace and 40 Gold.",
  * "Sparta asks 10 Gold a turn for 30 turns for Peace.", or "Sparta offers 1 Iron for 30 turns for 5 Gold a turn for 30 turns".
  */
-export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 'resources' | 'kind'>): string {
+export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 'food_per_turn' | 'resources' | 'kind'>): string {
   const g = p.gold ?? 0, gpt = p.gold_per_turn ?? 0, what = treatyNoun(p.kind);
   const res = p.resources ?? [];
-  const offers = formatTerms(Math.max(0, g), Math.max(0, gpt), res.filter((r) => r.amount > 0));
-  const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt), res.filter((r) => r.amount < 0).map((r) => ({ resource: r.resource, amount: -r.amount })));
+  const offers = formatTerms(Math.max(0, g), Math.max(0, gpt), p.food_per_turn ?? 0, res.filter((r) => r.amount > 0));
+  const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt), -(p.food_per_turn ?? 0), res.filter((r) => r.amount < 0).map((r) => ({ resource: r.resource, amount: -r.amount })));
   const who = upperFirst(withThe(empire)), offer = verbFor(empire, 'offer'), ask = verbFor(empire, 'ask');
   if (p.kind === 'Trade') {
     if (offers && asks) return `${who} ${offer} ${offers} for ${asks}`;
@@ -385,11 +439,11 @@ export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'go
 }
 
 /** A sent offer's Gold/GPT/resource line ("You pay 40 Gold if they accept."), or null without extra terms. */
-export function sentOfferGold(p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 'resources'>): string | null {
+export function sentOfferGold(p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 'food_per_turn' | 'resources'>): string | null {
   const g = p.gold ?? 0, gpt = p.gold_per_turn ?? 0;
   const res = p.resources ?? [];
-  const pays = formatTerms(Math.max(0, g), Math.max(0, gpt), res.filter((r) => r.amount > 0));
-  const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt), res.filter((r) => r.amount < 0).map((r) => ({ resource: r.resource, amount: -r.amount })));
+  const pays = formatTerms(Math.max(0, g), Math.max(0, gpt), p.food_per_turn ?? 0, res.filter((r) => r.amount > 0));
+  const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt), -(p.food_per_turn ?? 0), res.filter((r) => r.amount < 0).map((r) => ({ resource: r.resource, amount: -r.amount })));
   if (pays && asks) return `You pay ${pays} and ask them for ${asks} if they accept.`;
   if (pays) return `You pay ${pays} if they accept.`;
   if (asks) return `You ask them for ${asks}.`;

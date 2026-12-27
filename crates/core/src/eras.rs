@@ -135,13 +135,14 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         t(AssemblyLine, "Assembly Line", 5, 510, &[ReplaceableParts]),
         t(Flight, "Flight", 5, 520, &[Combustion, Engineering]),
         t(Electricity, "Electricity", 5, 530, &[Industrialization, Education, Combustion]),
-        // World War (5 techs; ~1.42x per-tech step from Machine Age, rules 116, #1061).
+        // World War (6 techs; ~1.42x per-tech step from Machine Age, rules 116, #1061).
         t(MassMobilisation, "Mass Mobilisation", 6, 680, &[ReplaceableParts, MilitaryScience]),
         // Howitzer -> Artillery: heavy ordnance is cast in steel.
         t(Rocketry, "Heavy Ordnance", 6, 700, &[Combustion, Cannonry, Steel]),
         t(ArmouredWarfare, "Armoured Warfare", 6, 720, &[Combustion, Steel]),
         t(AirPower, "Air Power", 6, 740, &[Flight]),
         t(Electronics, "Electronics", 6, 760, &[Electricity]),
+        t(Refrigeration, "Refrigeration", 6, 720, &[Electricity, Railways]),
         // Modern (5 techs, 1950 to 2010; ~1.40x per-tech step from World War, rules 116, #1061).
         t(MechanisedWarfare, "Mechanised Warfare", 7, 960, &[ArmouredWarfare, MassMobilisation]),
         t(CompositeArmour, "Composite Armour", 7, 985, &[Steel, ArmouredWarfare]),

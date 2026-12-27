@@ -41,13 +41,17 @@ def group_of(target, ai_tests):
         return "core"
     if pkg == AI:
         if kind == "lib":
-            return "ai-tests-2"  # balances ai-tests-1 (which also holds examples/bins) without a 1-target runner
+            return "ai-lib"  # separate from integration tests so legatum-ai isn't compiled twice in one runner
         if kind == "test":
             return f"ai-tests-{ai_tests.index(name) % AI_TEST_SPLIT + 1}"
         return "ai-tests-1"  # examples with tests, bins
-    if pkg == "legatum-sim":
-        return "sim"
-    return "platform"  # wasm, server, archive, analysis, and any new crate
+    if pkg in ("legatum-sim", "legatum-rl"):
+        return "sim"  # sim already depends on legatum-rl; keeps legatum-rl off the heavier render runner
+    if pkg in ("legatum-native", "legatum-client"):
+        return "native"
+    if pkg in ("legatum-wasm", "legatum-archive", "legatum-analysis"):
+        return "wasm"
+    return "platform"  # render, map-web, painted-map-web, and any new crate
 
 
 def groups():

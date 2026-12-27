@@ -95,13 +95,14 @@ export interface GameClient {
    * Ask an AI player the exact Gold threshold at which it accepts a treaty or standalone Trade
    * offer from `from` carrying `goldPerTurn` and strategic `resources` (positive: `from` supplies).
    */
-  suggestTradeGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number, resources?: import('./types').ResourceTerm[]): DealSuggestion;
+  suggestTradeGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number, resources?: import('./types').ResourceTerm[], foodPerTurn?: number): DealSuggestion;
   /** The same quote asked of an online game's host (online games only; see `canQuoteDeals`). */
-  requestDealGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number): Promise<DealSuggestion>;
+  requestDealGold?(from: number, to: number, kind: TreatyKind, goldPerTurn?: number, resources?: readonly import('./types').ResourceTerm[], foodPerTurn?: number): Promise<DealSuggestion>;
   /** Whether `requestDealGold` can be answered now (the host supports it and is connected). */
   canQuoteDeals?(): boolean;
   /** Whether the host's quote counts an offer's Gold a turn (older hosts quote Gold alone). */
   canQuoteDealGpt?(): boolean;
+  canQuoteDealTrade?(): boolean;
   /** Human orders keyed by seat; the client adds the AI orders and resolves the turn. */
   endTurn(humanOrders: Record<number, Order[]>): TurnResult;
   /** Resume a won single-player game after victory ("One more turn"). Local engine only; online, the host uses `RemoteClient.continueGame`. */

@@ -685,6 +685,7 @@ describe('feature discovery', () => {
     rival.faction = faction;
 
     // Deals toggle controls whether Gold / Open Borders trading is promised.
+    view.diplomacy.commercial_partners = [rival.id];
     view.diplomacy.deals = true;
     expect(discoverySuggestion(ctx, seen, [], {})!.why).toContain('trade Gold or Open Borders');
     view.diplomacy.deals = false;
@@ -815,6 +816,46 @@ describe('feature discovery', () => {
     }
   });
 
+  it('rings a city whose Food balance changed on the road network, even with deals off', async () => {
+    const { ctx, city, view } = await fixture();
+    view.diplomacy.deals = false;
+    const known = DISCOVERY_IDS.filter((id) => id !== 'foodSharing');
+    expect(discoverySuggestion(ctx, known, [], {})).toBeNull();
+    city.detail!.shared_food = -2;
+    expect(discoverySuggestion(ctx, known, [], {})).toMatchObject({
+      id: 'foodSharing', why: expect.stringContaining('share half their surplus Food'),
+      steps: [{ target: { kind: 'tile', hex: city.pos } }],
+    });
+    expect(discoverySuggestion(ctx, known, ['foodSharing'], {})).toBeNull();
+  });
+
+  it('teaches surplus Food only for a reachable buyer with a legal standalone Trade', async () => {
+    const { ctx, view } = await fixture();
+    const rival = view.players.find((p) => p.team !== view.team && p.alive)!;
+    const d = view.diplomacy;
+    d.deals = true;
+    d.met = [rival.team];
+    d.actions = [];
+    d.relations = [{ ...d.relations[0], a: view.team, b: rival.team, state: 'Peace' }];
+    d.commercial_partners = [rival.id];
+    const known = DISCOVERY_IDS.filter((id) => id !== 'foodTrade');
+    expect(discoverySuggestion(ctx, known, [], {})).toBeNull();
+    d.exportable_food = [[rival.id, 2]];
+    expect(discoverySuggestion(ctx, known, [], {})).toMatchObject({
+      id: 'foodTrade', why: expect.stringContaining('30 turns'),
+      steps: [{ instruction: expect.stringContaining('Make a deal'), target: { kind: 'control', name: 'rivalRow', value: String(rival.team) } }],
+    });
+    expect(discoverySuggestion({ ...ctx, phone: true, touch: true }, known, [], {})!.steps[0].instruction)
+      .toContain('Tap the Victory race');
+    d.commercial_partners = [];
+    expect(discoverySuggestion(ctx, known, [], {})).toBeNull();
+    d.commercial_partners = [rival.id];
+    d.relations[0].state = 'War';
+    expect(discoverySuggestion(ctx, known, [], {})).toBeNull();
+    expect(discoveriesUsed([{ type: 'ProposeTreaty', to: rival.team, kind: 'Trade', food_per_turn: 2 }]))
+      .toEqual(expect.arrayContaining(['foodTrade', 'deals']));
+  });
+
   it('teaches Diplomatic Deals when deals are on after basic diplomacy is learned, and suppresses when off, blocked, or used', async () => {
     const { ctx, view } = await fixture();
     view.turn = 8; view.research.era = 0;
@@ -825,6 +866,7 @@ describe('feature discovery', () => {
       { order: { type: 'ProposeTreaty', to: rival.team, kind: 'OpenBorders' }, effective_turn: 9, cost: 0, blocked_reason: null },
     ];
 
+    view.diplomacy.commercial_partners = [rival.id];
     // Basic diplomacy fires first before deals.
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('diplomacy');
 
@@ -847,6 +889,12 @@ describe('feature discovery', () => {
     expect(advice!.why).not.toContain('Offer Peace');
     expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDiplomacy, [], {})!.steps[0].instruction).toContain('Tap');
 
+    view.diplomacy.commercial_partners = [];
+    expect(discoverySuggestion(ctx, seen, [], {})!.why).not.toContain('trade Gold');
+    const cut = discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDiplomacy, [], {});
+    expect(cut!.why).toContain('Trade needs a road');
+    expect(cut!.why).not.toContain('What would it take?');
+
     // For a wartime Peace-only rival, the reason names Offer Peace and What would it take?.
     const peaceOnlyView = {
       ...view,
@@ -867,6 +915,9 @@ describe('feature discovery', () => {
     const peaceNoCapAdvice = discoverySuggestion({ ...ctx, view: peaceOnlyView, canSuggestDeal: false }, afterDiplomacy, [], {});
     expect(peaceNoCapAdvice!.steps[0].instruction).toContain('Make a deal');
     expect(peaceNoCapAdvice!.why).not.toContain('What would it take?');
+
+    expect(peaceNoCapAdvice!.why).toContain('single Gold payment');
+    view.diplomacy.commercial_partners = [rival.id];
 
     // Without client quote capability (e.g. remote multiplayer), the deals lesson omits What would it take?.
     const noCapAdvice = discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDiplomacy, [], {});
@@ -945,6 +996,7 @@ describe('feature discovery', () => {
       acknowledge: true,
       steps: [{ target: { kind: 'control', name: 'diplomacy' } }],
     });
+    expect(advice!.why).toContain('available prices');
     expect(advice!.why).toContain('Click a price to open that deal');
     expect(advice!.steps[0].instruction).toContain('open Quick deals');
     expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap Quick deals');

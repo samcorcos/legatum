@@ -2,6 +2,8 @@
 //! can compare it with its TypeScript copies (`app/src/client.wasm.test.ts`) and, later, use it.
 //! One view parse answers a whole batch of questions.
 
+use std::cell::RefCell;
+
 use legatum_client::intent::TapMode;
 use legatum_core::diplomacy::{ResourceTerm, TreatyKind};
 use legatum_core::event_visibility::VisibleEvent;
@@ -180,6 +182,12 @@ enum Request {
     },
 }
 
+thread_local! {
+    /// One-entry cache of the last parsed `PlayerView`, keyed by exact JSON bytes.
+    /// Consecutive `client_call` invocations against the same turn's view skip re-parsing.
+    static LAST_VIEW: RefCell<Option<(String, PlayerView)>> = const { RefCell::new(None) };
+}
+
 /// Answer one request about `view` as JSON.
 pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String> {
     let request: Request = serde_json::from_str(request_json).map_err(|e| e.to_string())?;
@@ -193,10 +201,25 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
         };
         return serde_json::to_string(&report).map_err(|e| e.to_string());
     }
-    let view: PlayerView = serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+    LAST_VIEW.with(|slot| {
+        let hit = slot
+            .borrow()
+            .as_ref()
+            .is_some_and(|(json, _)| json == view_json);
+        if !hit {
+            let parsed: PlayerView = serde_json::from_str(view_json).map_err(|e| e.to_string())?;
+            *slot.borrow_mut() = Some((view_json.to_owned(), parsed));
+        }
+        let guard = slot.borrow();
+        let (_, view) = guard.as_ref().expect("LAST_VIEW just populated");
+        dispatch_view(view, request).map(|answer| answer.to_string())
+    })
+}
+
+fn dispatch_view(view: &PlayerView, request: Request) -> Result<Value, String> {
     let answer: Value = match request {
         Request::ReachAll => Value::Object(
-            legatum_client::reach::own_reach(&view)
+            legatum_client::reach::own_reach(view)
                 .into_iter()
                 .map(|(id, tiles)| (id.0.to_string(), json!(tiles)))
                 .collect(),
@@ -212,7 +235,7 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                     .into_iter()
                     .enumerate()
                     .map(|(i, (unit, to))| legatum_client::preview_route_with(
-                        &view,
+                        view,
                         &orders,
                         unit,
                         to,
@@ -230,21 +253,21 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
             json!(
                 tiles
                     .into_iter()
-                    .map(|h| legatum_client::pointer_intent(&view, unit, h, mode))
+                    .map(|h| legatum_client::pointer_intent(view, unit, h, mode))
                     .collect::<Vec<_>>()
             )
         }
         Request::UnitsNeedingOrders { orders } => json!(
-            legatum_client::units_needing_orders(&view, &orders)
+            legatum_client::units_needing_orders(view, &orders)
                 .iter()
                 .map(|u| u.id)
                 .collect::<Vec<_>>()
         ),
         Request::NextUnit { orders, current } => json!(
-            legatum_client::plan::next_unit_needing_orders(&view, &orders, current)
+            legatum_client::plan::next_unit_needing_orders(view, &orders, current)
         ),
         Request::PendingDecisions { orders } => {
-            json!(legatum_client::pending_decisions(&view, &orders))
+            json!(legatum_client::pending_decisions(view, &orders))
         }
         Request::FoundBlockers => Value::Object(
             view.units
@@ -253,10 +276,10 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 .map(|u| {
                     (
                         u.id.0.to_string(),
-                        json!(legatum_client::found_city_blocker(&view, u).map(|b| {
+                        json!(legatum_client::found_city_blocker(view, u).map(|b| {
                             json!({
                                 "blocker": b,
-                                "text": legatum_client::founding::found_blocker_text(&view, &b, false),
+                                "text": legatum_client::founding::found_blocker_text(view, &b, false),
                             })
                         })),
                     )
@@ -264,15 +287,15 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 .collect(),
         ),
         Request::ProductionRows { city } => {
-            json!(legatum_client::pickers::production_rows(&view, city))
+            json!(legatum_client::pickers::production_rows(view, city))
         }
-        Request::ResearchRows => json!(legatum_client::pickers::research_rows(&view)),
+        Request::ResearchRows => json!(legatum_client::pickers::research_rows(view)),
         Request::EmpireLists { orders } => {
             let plan = legatum_client::Plan::new(orders);
-            let decisions = legatum_client::pending_decisions(&view, &plan.orders);
+            let decisions = legatum_client::pending_decisions(view, &plan.orders);
             json!({
-                "cities": legatum_client::empire_lists::city_list(&view, &plan, &decisions),
-                "army": legatum_client::empire_lists::army_list(&view, &plan.orders, &decisions),
+                "cities": legatum_client::empire_lists::city_list(view, &plan, &decisions),
+                "army": legatum_client::empire_lists::army_list(view, &plan.orders, &decisions),
             })
         }
         Request::AirSpots { orders, ranges } => json!(
@@ -282,13 +305,13 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 .flat_map(|c| ranges.iter().map(move |r| (c, *r)))
                 .map(|(c, r)| {
                     let (hostile, peaceful) =
-                        legatum_client::air::spots_in(&view, c.pos, Some(r), &orders);
+                        legatum_client::air::spots_in(view, c.pos, Some(r), &orders);
                     json!({ "city": c.id, "range": r, "hostile": hostile, "peaceful": peaceful })
                 })
                 .collect::<Vec<_>>()
         ),
         Request::Campaigns { orders } => json!(
-            legatum_client::campaigns::campaigns_of(&view, &orders)
+            legatum_client::campaigns::campaigns_of(view, &orders)
                 .iter()
                 .map(|c| json!({
                     "city": c.city,
@@ -297,7 +320,7 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 }))
                 .collect::<Vec<_>>()
         ),
-        Request::Race => json!(legatum_client::diplomacy::race(&view)),
+        Request::Race => json!(legatum_client::diplomacy::race(view)),
         Request::CombatFx {
             events,
             before,
@@ -305,7 +328,7 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
             skip_at,
             times,
         } => combat_fx(
-            &view,
+            view,
             &legatum_client::combat_fx::seen_events(&events),
             before.as_deref(),
             queue,
@@ -316,7 +339,7 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
             turns
                 .iter()
                 .map(|events| {
-                    legatum_client::report::format_events(before.as_deref(), &view, events)
+                    legatum_client::report::format_events(before.as_deref(), view, events)
                         .iter()
                         .map(|l| json!({ "line": l, "short": l.short() }))
                         .collect::<Vec<_>>()
@@ -330,9 +353,9 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                     (
                         u.id.0.to_string(),
                         json!({
-                            "facts": legatum_client::unit_facts::unit_facts(&view, u),
-                            "gain": u.upgrade_to.map(|to| legatum_client::unit_facts::upgrade_gain(&view, u, to)),
-                            "steps": legatum_client::unit_facts::upgrade_steps(&view, u),
+                            "facts": legatum_client::unit_facts::unit_facts(view, u),
+                            "gain": u.upgrade_to.map(|to| legatum_client::unit_facts::upgrade_gain(view, u, to)),
+                            "steps": legatum_client::unit_facts::upgrade_steps(view, u),
                         }),
                     )
                 })
@@ -346,17 +369,17 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
             resources,
         } => {
             use legatum_client::deals as d;
-            let rest = d::without_orders_to(&view, &orders, team);
+            let rest = d::without_orders_to(view, &orders, team);
             json!({
-                "gold": d::offer_gold_forecast(&view, gold, &rest),
-                "gpt": d::offer_gpt_forecast(&view, gpt, &rest),
-                "resources": d::offer_resources_forecast(&view, team, &resources, &rest),
-                "free_gold": legatum_client::diplomacy::free_gold(&view, &rest),
-                "free_gpt": d::free_gpt(&view, &rest),
-                "revealed": d::mutually_revealed_resources(&view, team, &resources),
-                "kinds": d::deal_kinds(&view, team),
-                "first": d::first_deal_kind(&view, team, None),
-                "target": d::ai_deal_target_for_terms(&view, team, &resources),
+                "gold": d::offer_gold_forecast(view, gold, &rest),
+                "gpt": d::offer_gpt_forecast(view, gpt, &rest),
+                "resources": d::offer_resources_forecast(view, team, &resources, &rest),
+                "free_gold": legatum_client::diplomacy::free_gold(view, &rest),
+                "free_gpt": d::free_gpt(view, &rest),
+                "revealed": d::mutually_revealed_resources(view, team, &resources),
+                "kinds": d::deal_kinds(view, team),
+                "first": d::first_deal_kind(view, team, None),
+                "target": d::ai_deal_target_for_terms(view, team, &resources),
             })
         }
         Request::DealVerdict {
@@ -373,31 +396,31 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 Some(q) if q.unavailable => d::QuoteState::Unsupported,
                 Some(q) => d::QuoteState::Done(q),
             };
-            json!(d::deal_verdict(&view, team, kind, gold, gpt, has_resources, &state))
+            json!(d::deal_verdict(view, team, kind, gold, gpt, has_resources, &state))
         }
         Request::Coalition { orders } => {
             use legatum_client::coalition as c;
-            match c::coalition_target(&view) {
+            match c::coalition_target(view) {
                 None => Value::Null,
                 Some(r) => {
-                    let allies = c::coalition_allies(&view, &orders, &r);
+                    let allies = c::coalition_allies(view, &orders, &r);
                     json!({
                         "team": r.team,
                         "lead": r.lead,
-                        "line": c::coalition_line(&view, &r),
+                        "line": c::coalition_line(view, &r),
                         "allies": allies,
-                        "move": c::coalition_move(&view, &r, &allies, &orders),
-                        "pact": c::pact_against(&view, r.team).and_then(|p| c::pact_line(&view, p)),
+                        "move": c::coalition_move(view, &r, &allies, &orders),
+                        "pact": c::pact_against(view, r.team).and_then(|p| c::pact_line(view, p)),
                     })
                 }
             }
         }
-        Request::Ledger => json!(legatum_client::ledger::ledger(&view)),
-        Request::Music => json!(legatum_client::music::music_for_view(&view)),
+        Request::Ledger => json!(legatum_client::ledger::ledger(view)),
+        Request::Music => json!(legatum_client::music::music_for_view(view)),
         Request::Supply { orders, errors } => json!(
-            legatum_client::supply::chip_supplies(&view)
+            legatum_client::supply::chip_supplies(view)
                 .into_iter()
-                .map(|s| legatum_client::supply::supply_tip_with_orders(&view, s, &orders, &errors))
+                .map(|s| legatum_client::supply::supply_tip_with_orders(view, s, &orders, &errors))
                 .collect::<Vec<_>>()
         ),
         Request::Look {
@@ -407,17 +430,17 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
         } => json!({
             "benefits": resources
                 .into_iter()
-                .map(|r| legatum_client::look::resource_benefit_lines(&view, r))
+                .map(|r| legatum_client::look::resource_benefit_lines(view, r))
                 .collect::<Vec<_>>(),
-            "cities": legatum_client::look::city_words(&view, &orders, attacker),
+            "cities": legatum_client::look::city_words(view, &orders, attacker),
         }),
         Request::GameReport { .. } => unreachable!("handled before parsing full PlayerView"),
         Request::TeamGifts { orders, amount } => json!(
-            legatum_client::diplomacy::gift_teammates(&view)
+            legatum_client::diplomacy::gift_teammates(view)
                 .into_iter()
                 .map(|to| json!({
                     "to": to,
-                    "forecast": legatum_client::diplomacy::gift_forecast(&view, to, amount, &orders),
+                    "forecast": legatum_client::diplomacy::gift_forecast(view, to, amount, &orders),
                 }))
                 .collect::<Vec<_>>()
         ),
@@ -434,7 +457,7 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 .find(|u| u.id == unit)
                 .ok_or("no such unit")?;
             json!(legatum_client::fight::fight_card(
-                &view,
+                view,
                 u,
                 target,
                 &forecast,
@@ -447,27 +470,27 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
             unit,
             target,
         } => json!(legatum_client::fight::alongside(
-            &view, &orders, unit, target
+            view, &orders, unit, target
         )),
         Request::AgeCards { orders } => {
             use legatum_client::age_cards as ac;
-            let cards = ac::age_cards(&view, &orders);
+            let cards = ac::age_cards(view, &orders);
             json!({
                 "cards": cards.iter().map(|c| json!({
                     "card": c,
-                    "rows": ac::pay_rows(&view, c),
-                    "vp": ac::vp_after(&view, c),
+                    "rows": ac::pay_rows(view, c),
+                    "vp": ac::vp_after(view, c),
                     "risk": ac::risk_line(c),
                     "words": ac::payment_words(c),
                     "first": ac::first_veterans(c),
                     "blocker": ac::pay_blocker(c, &ac::first_veterans(c)),
-                    "turns": ac::turns_to_score(&view, c),
+                    "turns": ac::turns_to_score(view, c),
                 })).collect::<Vec<_>>(),
-                "recommended": ac::recommended_card(&view, &cards).map(|c| c.era),
+                "recommended": ac::recommended_card(view, &cards).map(|c| c.era),
             })
         }
     };
-    Ok(answer.to_string())
+    Ok(answer)
 }
 
 /// The playback of a turn's fights as plain data, for the parity test.
@@ -539,4 +562,48 @@ fn combat_fx(
         },
         "frames": frames,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Game;
+
+    #[test]
+    fn last_view_cache_hits_invalidates_and_rejects_invalid_json() {
+        LAST_VIEW.with(|slot| *slot.borrow_mut() = None);
+
+        let setup = Game::standard_setup("42", "Rome", "Egypt", "P0", "P1").unwrap();
+        let game = Game::new(&setup).unwrap();
+        let view0 = game.view_json(0).unwrap();
+        let view1 = game.view_json(1).unwrap();
+        assert_ne!(view0, view1);
+
+        let req = r#"{"m":"reach_all"}"#;
+        let first = client_call(&view0, req).unwrap();
+        // Second call with identical JSON hits LAST_VIEW and returns the same answer.
+        let second = client_call(&view0, req).unwrap();
+        assert_eq!(first, second);
+        LAST_VIEW.with(|slot| {
+            let guard = slot.borrow();
+            assert_eq!(
+                guard.as_ref().map(|(j, _)| j.as_str()),
+                Some(view0.as_str())
+            );
+        });
+
+        // Invalid JSON must return Err and must not silently serve the cached view.
+        assert!(client_call("{not valid json", req).is_err());
+
+        // Switching to a different view invalidates and replaces the cached entry.
+        let other = client_call(&view1, req).unwrap();
+        assert_ne!(first, other);
+        LAST_VIEW.with(|slot| {
+            let guard = slot.borrow();
+            assert_eq!(
+                guard.as_ref().map(|(j, _)| j.as_str()),
+                Some(view1.as_str())
+            );
+        });
+    }
 }

@@ -3,7 +3,7 @@
 // Reuses core's `view.diplomacy.actions` and the AI's fogged valuation without duplicating rules.
 import type { GameClient } from './client';
 import { isNoGoldPlayer } from './data';
-import { bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, spareSupplyOf, theirExportableResource } from './deals';
+import { ROAD_REQUIRED, roadTo, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, spareSupplyOf, theirExportableResource } from './deals';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { empireMembers, headNamesIfMet, isTeamAlive, upkeepPrice, upkeepWaiver } from './empires';
 import { hiddenEmpire, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
@@ -88,7 +88,7 @@ const prices = new WeakMap<PlayerView, Map<string, DealSuggestion>>();
  */
 export function dealPrice(client: Pick<GameClient, 'suggestDealGold'> | null | undefined, view: PlayerView, orders: readonly Order[], team: TeamId, kind: TreatyKind): number | 'refused' | null {
   if (typeof client?.suggestDealGold !== 'function') return null;
-  const target = aiDealTarget(view, team);
+  const target = aiDealTargetForTerms(view, team);
   if (!target) return null;
   const known = prices.get(view) ?? new Map<string, DealSuggestion>();
   prices.set(view, known);
@@ -98,12 +98,13 @@ export function dealPrice(client: Pick<GameClient, 'suggestDealGold'> | null | u
   if (quote.unavailable) return null;
   if (quote.no_answer || !quote.acceptable) return 'refused';
   const gold = Math.max(0, clampDealGold(quote.gold));
+  if (gold && kind !== 'Peace' && !roadTo(view, team)) return 'refused';
   return gold > 0 && (!quote.affordable || gold > freeGold(view, withoutOrdersTo(view, orders, team))) ? 'refused' : gold;
 }
 
 /**
  * The living AI seat on `team` that satisfies core's single-recipient rule for `resources`.
- * Falls back to `aiDealTarget` when `resources` is empty or no member is eligible yet.
+ * Prefer a connected seat even for Food alone. Fall back for treaties that need no route.
  */
 export function aiDealTargetForTerms(
   view: PlayerView,
@@ -111,7 +112,7 @@ export function aiDealTargetForTerms(
   resources: readonly ResourceTerm[] = [],
 ): PlayerView['players'][number] | undefined {
   const base = aiDealTarget(view, team);
-  if (!base || resources.length === 0) return base;
+  if (!base) return undefined;
   const eligible = eligibleTeamRecipients(view, team, resources);
   return eligible.find((p) => !p.is_human) ?? base;
 }
@@ -141,8 +142,9 @@ function syntheticTradeAction(view: PlayerView, team: TeamId): DiplomaticAction 
 /** The treaty offer we could send `team` now, if any. */
 export function proposeAction(view: PlayerView, team: TeamId, kind: TreatyKind): DiplomaticAction | undefined {
   const existing = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === team && a.order.kind === kind);
-  if (existing) return existing;
-  return kind === 'Trade' ? syntheticTradeAction(view, team) : undefined;
+  const action = existing ?? (kind === 'Trade' ? syntheticTradeAction(view, team) : undefined);
+  return action && kind === 'Trade' && !action.blocked_reason && !roadTo(view, team)
+    ? { ...action, blocked_reason: ROAD_REQUIRED } : action;
 }
 
 /** The agreement the deal table opens on: the asked one, else the first we can offer. */
@@ -287,7 +289,7 @@ export function buildQuickTradeRows(
       upkeep: action.upkeep && !isNoGoldPlayer(view) ? action.upkeep : undefined,
       waiver: upkeepWaiver(view, team),
     };
-    const aiTarget = aiDealTarget(view, team);
+    const aiTarget = aiDealTargetForTerms(view, team);
 
     if (!aiTarget) {
       return { ...row, status: 'human', reason: 'Human empire — negotiate directly.' };
@@ -314,6 +316,9 @@ export function buildQuickTradeRows(
     }
 
     const gold = clampDealGold(quote.gold);
+    if (gold && kind !== 'Peace' && !roadTo(view, team)) {
+      return { ...row, status: 'unavailable', reason: ROAD_REQUIRED };
+    }
     if (side === 'sell') {
       if (gold < 0) {
         return { ...row, status: 'willing', gold, reason: null, canQuickOffer: row.canOpenDeal };

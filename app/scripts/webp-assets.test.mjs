@@ -1,7 +1,10 @@
 // The hosted build serves bundled PNG art as WebP (vite-plugin-webp.ts): small art must stay pixel-exact, alpha included.
+import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import sharp from 'sharp';
-import { pngToWebp } from '../vite-plugin-webp.ts';
+import { cachedPngToWebp, pngToWebp, pruneWebpCache } from '../vite-plugin-webp.ts';
 
 const raw = async (buf) => (await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true }));
 const sprite = (size) => {
@@ -37,6 +40,7 @@ describe('pngToWebp', () => {
     for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) data.set((x >> 4) % 2 ? [200, 30, 30, 255] : [20, 20, 20, 0], (y * size + x) * 4);
     const png = await sharp(data, { raw: { width: size, height: size, channels: 4 } }).png().toBuffer();
     const webp = await pngToWebp(png);
+    expect(webp).not.toBeNull();
     const [a, b] = await Promise.all([raw(png), raw(webp)]);
     for (let i = 0; i < a.data.length; i += 4) {
       if (a.data[i + 3] !== b.data[i + 3]) throw new Error(`alpha differs at ${i}`);
@@ -47,5 +51,49 @@ describe('pngToWebp', () => {
   it('is deterministic', async () => {
     const png = await sprite(64);
     expect(Buffer.compare(await pngToWebp(png), await pngToWebp(png))).toBe(0);
+  });
+
+  it('caches encoded WebP, recovers from corrupt entries, prunes stale keys, and ignores unusable cache dirs', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'legatum-webp-cache-'));
+    try {
+      const png = await sprite(64);
+      const used = new Set();
+      const first = await cachedPngToWebp(png, dir, used);
+      expect(first).not.toBeNull();
+      const entries = readdirSync(dir).filter((f) => f.endsWith('.webp'));
+      expect(entries).toHaveLength(1);
+      const cachedPath = join(dir, entries[0]);
+      const mtimeBefore = statSync(cachedPath).mtimeMs;
+      const second = await cachedPngToWebp(png, dir, used);
+      expect(second).not.toBeNull();
+      expect(Buffer.compare(first, second)).toBe(0);
+      expect(statSync(cachedPath).mtimeMs).toBe(mtimeBefore);
+
+      // Corrupt 0-byte .webp is treated as a miss and repaired.
+      writeFileSync(cachedPath, Buffer.alloc(0));
+      const repaired = await cachedPngToWebp(png, dir, used);
+      expect(repaired).not.toBeNull();
+      expect(Buffer.compare(first, repaired)).toBe(0);
+
+      // Stale entries are pruned while active entries stay.
+      const stale = join(dir, `${'0'.repeat(64)}.webp`);
+      writeFileSync(stale, Buffer.from('stale'));
+      pruneWebpCache(dir, used);
+      expect(readdirSync(dir)).toEqual(entries);
+
+      // Replacing .webp with .skip exercises the null-result cache path.
+      rmSync(cachedPath);
+      writeFileSync(cachedPath.replace(/\.webp$/, '.skip'), '');
+      expect(await cachedPngToWebp(png, dir)).toBeNull();
+
+      // An unusable cache path (a regular file, ENOTDIR) degrades cleanly to a miss.
+      const blocker = join(dir, 'not-a-dir');
+      writeFileSync(blocker, 'x');
+      const fallback = await cachedPngToWebp(png, join(blocker, 'nested'));
+      expect(fallback).not.toBeNull();
+      expect(Buffer.compare(first, fallback)).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

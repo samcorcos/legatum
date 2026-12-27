@@ -1090,6 +1090,7 @@ fn walls_breached_view_excludes_third_party_peace_and_fog_rebuilds() {
             kind: legatum_core::diplomacy::TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         }],
     );
@@ -1150,7 +1151,7 @@ fn determinize_propagates_continued_after_victory_past_turn_limit() {
 
 #[test]
 fn determinize_preserves_gpt_deals_income_expiry_and_war_cancellation() {
-    use legatum_core::diplomacy::{ActiveGptDeal, TreatyKind};
+    use legatum_core::diplomacy::{ActiveFoodDeal, ActiveGptDeal, TreatyKind};
     use legatum_core::{Order, TeamId};
 
     let mut setup = GameSetup::all_ai(11);
@@ -1163,10 +1164,24 @@ fn determinize_preserves_gpt_deals_income_expiry_and_war_cancellation() {
     for p in &mut state.players {
         p.gold = 1000;
     }
+    crate::fixture::connect_markets(&mut state);
+    legatum_core::visibility::reveal_all_to_team(&mut state, p0);
     // Establish contact and add an active 2-turn GPT deal between p0 and p1, plus a private
     // p1->p2 deal that p0 must not see.
     if let Some(d) = state.diplomacy.as_mut() {
         d.contacts = None;
+        d.food_deals.push(ActiveFoodDeal {
+            from: p1,
+            to: p0,
+            food_per_turn: 1,
+            turns_left: 2,
+        });
+        d.food_deals.push(ActiveFoodDeal {
+            from: p1,
+            to: p2,
+            food_per_turn: 2,
+            turns_left: 5,
+        });
         d.gpt_deals.push(ActiveGptDeal {
             from: p0,
             to: p1,
@@ -1194,6 +1209,12 @@ fn determinize_preserves_gpt_deals_income_expiry_and_war_cancellation() {
     assert_eq!(det_deals[0].gold_per_turn, 4);
     assert_eq!(det_deals[0].turns_left, 2);
 
+    let food = &det.diplomacy.as_ref().unwrap().food_deals;
+    assert_eq!(food.len(), 1);
+    assert_eq!(
+        (food[0].from, food[0].to, food[0].food_per_turn),
+        (p1, p0, 1)
+    );
     // Reconstructed income includes the -4 GPT obligation.
     let det_income = legatum_core::economy::player_income(&det, p0);
     assert!(
@@ -1228,6 +1249,7 @@ fn determinize_preserves_gpt_deals_income_expiry_and_war_cancellation() {
     let (det_war, _) = resolve_turn(&det, &war_orders);
     assert!(det_war.at_war(p0, p1));
     assert!(det_war.diplomacy.as_ref().unwrap().gpt_deals.is_empty());
+    assert!(det_war.diplomacy.as_ref().unwrap().food_deals.is_empty());
     let _ = TreatyKind::OpenBorders;
 }
 

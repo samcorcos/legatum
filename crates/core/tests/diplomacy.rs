@@ -35,6 +35,17 @@ fn game(teams: &[u8]) -> GameState {
     s.diplomacy.as_mut().unwrap().meet_all(&teams);
     s
 }
+fn connect_first_two(s: &mut GameState) {
+    roads::connect(&mut s.map, h(0, 11), &[h(5, 11)]);
+    for (i, tile) in s.map.tiles.iter().enumerate() {
+        if tile.is_road() {
+            for p in &mut s.players {
+                p.explored.set(i);
+            }
+        }
+    }
+}
+
 fn war(to: u8) -> Order {
     Order::DeclareWar {
         against: TeamId(to),
@@ -47,6 +58,7 @@ fn offer(to: u8) -> Order {
         kind: TreatyKind::Peace,
         gold: 0,
         gold_per_turn: 0,
+        food_per_turn: 0,
         resources: Vec::new(),
     }
 }
@@ -912,6 +924,7 @@ fn ally_offer(to: u8) -> Order {
         kind: TreatyKind::Alliance,
         gold: 0,
         gold_per_turn: 0,
+        food_per_turn: 0,
         resources: Vec::new(),
     }
 }
@@ -1735,6 +1748,7 @@ fn one_allys_two_calls_can_be_answered_independently_in_either_order() {
 fn teammates_compete_only_for_the_same_call_and_can_trade_with_the_caller() {
     let mut s = rich(game(&[0, 1, 2, 1]));
     s.setup.deals = true;
+    connect_first_two(&mut s);
     let s = alliance(&s, 0, 1);
     let s = step(&s, &[(0, vec![war(2)])]).0;
     let call = calls_for(&s, 1).remove(0);
@@ -1744,6 +1758,7 @@ fn teammates_compete_only_for_the_same_call_and_can_trade_with_the_caller() {
             kind: TreatyKind::Trade,
             gold: 5,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         },
         decline(&call),
@@ -2185,6 +2200,7 @@ fn peace_prevents_an_earlier_alliance_offer_from_restarting_the_war_on_acceptanc
     // 0 attacks both neighbours. 2 offers 1 an Alliance before 1 offers 0 paid Peace.
     let mut s = rich(game(&[0, 1, 2]));
     s.setup.deals = true;
+    connect_first_two(&mut s);
     s.player_mut(PlayerId(1)).faction = Faction::Switzerland;
     s.player_mut(PlayerId(1)).gold = 1000;
     let (s, _) = step(&s, &[(0, vec![war(1), war(2)])]);
@@ -2194,6 +2210,7 @@ fn peace_prevents_an_earlier_alliance_offer_from_restarting_the_war_on_acceptanc
         kind: TreatyKind::Peace,
         gold: 0,
         gold_per_turn: 5,
+        food_per_turn: 0,
         resources: Vec::new(),
     };
     let (s, _) = step(&s, &[(1, vec![peace])]);
@@ -2404,6 +2421,7 @@ fn peace_offer_cooldown_is_ten_turns_while_other_treaties_stay_five_turns() {
             kind,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         let (s, _) = step(&base, &[(0, vec![order])]);

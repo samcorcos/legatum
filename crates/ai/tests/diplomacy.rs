@@ -604,6 +604,9 @@ fn forced_alliance_refusal_is_not_a_deal_bonus() {
     v.players[0].faction = Faction::Russia;
     v.diplomacy.deals = true;
     let city = v.cities.iter().find(|c| c.owner == v.me).unwrap().clone();
+    // Both payment cases require a route. Keep the refusal about affordability.
+    let proposer = v.diplomacy.proposals[0].proposer;
+    v.diplomacy.commercial_partners.push(proposer);
     // Twenty cities make the neutral offer worth -130, below the refusal score.
     for i in 1..20 {
         let mut extra = city.clone();

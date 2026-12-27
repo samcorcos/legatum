@@ -834,6 +834,13 @@ impl Planner<'_> {
                         -p.gold_per_turn
                     };
                     self.gpt_committed += (-gpt_pays_us).max(0);
+                    let grain = if p.from == other {
+                        p.food_per_turn
+                    } else {
+                        -p.food_per_turn
+                    };
+                    self.food_sold += (-grain).max(0);
+                    self.food_bought += grain.max(0);
                     for term in &p.resources {
                         let signed_for_us = if p.from == other {
                             term.amount
@@ -1001,6 +1008,7 @@ impl Planner<'_> {
                                 kind,
                                 gold,
                                 gold_per_turn,
+                                food_per_turn: 0,
                                 resources: Vec::new(),
                             }
                         };
@@ -1989,6 +1997,7 @@ impl Planner<'_> {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         let age = v
@@ -3214,6 +3223,7 @@ mod tests {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         p.decisions.peace_withdraw_price = 0;
@@ -3245,6 +3255,7 @@ mod tests {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         let score = |plan: Option<PlanKind>, gene: i32| {
@@ -3777,6 +3788,7 @@ mod tests {
             kind: TreatyKind::Alliance,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         let score = |price: bool| {
@@ -3842,6 +3854,7 @@ mod tests {
             kind: TreatyKind::Alliance,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         let score = |v: &PlayerView| {
@@ -3902,6 +3915,7 @@ mod tests {
             kind: TreatyKind::Alliance,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         let mut p = Planner::new(&v, Knobs::for_faction(Faction::Celts), Faction::Celts, 1);
@@ -4097,6 +4111,7 @@ mod redeclare_risk_tests {
                         kind: TreatyKind::Alliance,
                         gold: 0,
                         gold_per_turn: 0,
+                        food_per_turn: 0,
                         resources: Vec::new(),
                     }],
                 )]),
@@ -4292,6 +4307,7 @@ mod multifront_tests {
                         kind: TreatyKind::Peace,
                         gold: 0,
                         gold_per_turn: 0,
+                        food_per_turn: 0,
                         resources: Vec::new(),
                     }
                 } else {
@@ -4378,6 +4394,7 @@ mod multifront_tests {
             relation_version: 1,
             gold,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
             consents: Vec::new(),
             needs: vec![TeamId(0)],
@@ -4418,6 +4435,7 @@ mod multifront_tests {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         let base = p.treaty_score(TeamId(2), TreatyKind::Peace, &probe, &TreatyBudget::of(&v));
@@ -4624,6 +4642,7 @@ mod multifront_tests {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         assert!(

@@ -6,7 +6,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { largePortraitUrl } from '../../../brand/ornaments';
 import { isNoGoldPlayer } from '../../../data';
-import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, dealsOn, freeGold, GIFT_ARRIVES, giftForecast, giftRecipient, giftShort, queuedGift } from '../../../deals';
+import { Amounts } from '../../../ui/Amounts';
+import { activeFoodLines, roadTo, activeTradeLines, bordersOpen, canGiftTo, dealsOn, freeGold, GIFT_ARRIVES, giftForecast, giftRecipient, giftShort, queuedGift } from '../../../deals';
 import type { TradeRow } from '../../../quickTrade';
 import { betrayalsBy, blockedByContact, incomingCalls, incomingOffers, notMetText, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, sameDiplomaticAction, treatyLabel } from '../../../diplomacy';
 import { actionLabel, betrayalLines, fitsRelation, callHeadline, queuedCallText, relationText } from '../../../diplomacyTerms';
@@ -23,7 +24,7 @@ import { useTradeRows } from '../../../ui/dealQuotes';
 import { BreakdownTable, Icon } from '../../../ui/index';
 import { AnsweredLine, EndedNote, useEnded } from './OfferSheet';
 import { openDeal } from './RacePage';
-import { DealNotes, DealPrice, GoldDelta, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
+import { DealNotes, DealPrice, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
 import { upperFirst, verbFor } from '../../../plural';
 import { withThe } from '../../../resources';
 import { rankWord } from './raceRows';
@@ -130,14 +131,11 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
 
       <div className="m-ep-where">
         {relation && relationText(relation, view, { security: !(live && leaving) }).map((line) => <p key={line}>{line}</p>)}
-        {activeGptDealsWith(view, team).map((g, i) => {
-          const paying = view.players.find((p) => p.id === g.from)?.team === view.team;
-          return <p key={`gpt-${i}`} data-testid="active-gpt-deal"><GoldDelta n={paying ? -g.gold_per_turn : g.gold_per_turn} suffix=" a turn" /> for {g.turns_left} more {g.turns_left === 1 ? 'turn' : 'turns'}</p>;
-        })}
-        {activeResourceDealsWith(view, team).map((r, i) => {
-          const supplying = view.players.find((p) => p.id === r.from)?.team === view.team;
-          return <p key={`res-${i}`} className={supplying ? 'm-neg' : 'm-pos'} data-testid="active-resource-deal">{supplying ? `You supply ${r.amount} ${r.resource}` : `You get ${r.amount} ${r.resource}`} for {r.turns_left} more {r.turns_left === 1 ? 'turn' : 'turns'}</p>;
-        })}
+        {dealsOn(view) && !unmet && relation?.state !== 'War' && !roadTo(view, team) &&
+          <p data-testid="trade-road-missing">No trade route. Deliveries and payments pause until a road connects your cities through peaceful territory.</p>}
+        {activeFoodLines(view, team).map((line, i) => <p key={`food-${i}`} data-testid="active-food-deal"><Amounts text={line} /></p>)}
+        {activeTradeLines(view, team).map(({ sending, kind, text }, i) =>
+          <p key={`${kind}-${i}`} className={sending ? 'm-neg' : 'm-pos'} data-testid={`active-${kind}-deal`}><Amounts text={text} /></p>)}
         {betrayalsBy(view, team).map((b) => <p key={`${b.against}-${b.turn}`} className="m-neg">Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : withThe(empireTitle(view, b.against))} won’t ally until turn {b.until}</p>)}
         {recentOfferOutcomes(view, reportHistory, seat, team).map((o) => <Fragment key={`${o.turn}-${o.text}`}>
           <p data-testid="offer-outcome">{o.text}{o.why && <><br />{o.why}</>}</p>

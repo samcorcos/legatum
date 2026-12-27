@@ -47,6 +47,17 @@ describe('RemoteClient', () => {
       sockets[0].push({ type: 'deal_quote', req_id: ask.req_id as number, quote: { acceptable: true, gold: 80, affordable: true } });
       await expect(quote).resolves.toEqual({ acceptable: true, gold: 80, affordable: true });
 
+      await expect(client.requestDealGold(1, 4, 'Trade', 0, [], -3)).rejects.toThrow('cannot price');
+      sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [], deal_quotes: true, deal_quote_trade: true });
+      sockets[0].push({ type: 'view', view: view(4) });
+      const food = client.requestDealGold(1, 4, 'Trade', 0, [{ resource: 'Iron', amount: 1 }], -3);
+      const request = sockets[0].sent.at(-1)!;
+      expect(request).toMatchObject({
+        type: 'deal_quote', to: 4, kind: 'Trade', resources: [{ resource: 'Iron', amount: 1 }], food_per_turn: -3,
+      });
+      sockets[0].push({ type: 'deal_quote', req_id: request.req_id as number, quote: { acceptable: true, gold: 3, affordable: true } });
+      await expect(food).resolves.toMatchObject({ acceptable: true, gold: 3 });
+
       const silent = client.requestDealGold(1, 4, 'Alliance');
       vi.advanceTimersByTime(8000);
       await expect(silent).rejects.toThrow('No answer from the host');

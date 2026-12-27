@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 176 (2026-12-27).** Cities share surplus Food over roads, with efficiency upgrades from Railways and the new Refrigeration technology. Commercial roads gate trade. Treaty proposals and orders gain `food_per_turn`, and diplomacy stores `food_deals`. See `cities-and-production.md`, `diplomacy.md` and `research-and-eras.md` (#3370, #3377).
+
 **Rules 175 (2026-12-27).** Air Superiority (#3355). Pair covering Fighters before intercepting Bombers. Add 20 damage in Fighter duels, remove Bomber return fire and add the AirHeal order. Save shape unchanged.
 
 **Rules 174 (#3375).** Strategic Industry adds Fertilizer Works and Haber–Bosch Plants. See `economy-and-purchases.md` for their commitments and supply resolution.

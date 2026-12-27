@@ -63,6 +63,30 @@ if [ -z "$(git -C "$repo" ls-files .private)" ]; then ok "nothing under .private
 if grep -qE "^[[:space:]]*pat='" "$here/export-public.sh"; then bad "export-public.sh has an inline pattern list again"
 else ok "export-public.sh has no inline pattern list"; fi
 
+# 6b. Parallel scan (>= 64 files) matches exact Python semantics including invalid UTF-8 and late NUL bytes.
+mkdir -p "$work/par/docs"
+for i in $(seq -w 1 70); do
+  echo "clean file $i" > "$work/par/docs/clean-$i.md"
+done
+python3 - "$work/par/docs" <<'PY'
+import os, sys
+d = sys.argv[1]
+with open(os.path.join(d, "bad-utf8.txt"), "wb") as f:
+    f.write(b"account\x80" + b"123456789012\n")
+with open(os.path.join(d, "late-nul.txt"), "wb") as f:
+    f.write(b"a" * 8010 + b"\x00\n" + b"/Users" + b"/someone/secret\n")
+with open(os.path.join(d, "mail.md"), "w") as f:
+    f.write("contact bob@" + "mail-provider.com\n")
+PY
+out="$(LEGATUM_SCRUB_PATTERNS=/nonexistent python3 -I "$scrub" scan "$work/par" 2>/dev/null)"
+if grep -q '^docs/bad-utf8.txt:1: \[aws\]' <<<"$out" \
+  && grep -q '^docs/late-nul.txt:2: \[home-path\]' <<<"$out" \
+  && grep -q '^docs/mail.md:1: \[email\]' <<<"$out"; then
+  ok "parallel scan catches invalid UTF-8, late NUL, and email hits"
+else
+  bad "parallel scan missed expected hit(s): $out"
+fi
+
 # 7. The tracked tree has no hit for any generic pattern (or for the private ones, when the file exists here).
 out="$(python3 -I "$scrub" scan --tracked 2>/dev/null)"; rc=$?
 if [ "$rc" = 0 ]; then ok "tracked tree is clean"

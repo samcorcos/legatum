@@ -3,7 +3,7 @@ import { endTurn } from '../gameOutcome';
 import { isReadOnlyObserver, useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
 import { betrayalsBy, blockedByContact, endsCall, endsOffers, incomingCalls, incomingOffers, joinLapse, notMetText, offerEnding, offerLabel, otherTeam, plannedByTeammate, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction, willJoin } from '../diplomacy';
-import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
+import { activeFoodLines, roadTo, activeTradeLines, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
 import { replyReason, replyScore } from '../diplomaticReplies';
@@ -637,24 +637,13 @@ export function DiplomacyPanel() {
               {/* A Peace or an Alliance row's own lines state its terms in one sentence; only a War keeps its definition (how a Peace ends it). */}
               {relation.state === 'War' && treatyDefinition(relation.state) && <p className="treaty-definition"><strong>{relation.state}:</strong> {treatyDefinition(relation.state)}</p>}
               {relationText(relation, view).map((line) => <p key={line} className={line.startsWith('Protected until') ? 'diplomacy-protected' : undefined}><Amounts text={line} /></p>)}
-              {activeGptDealsWith(view, team).map((g, idx) => {
-                const paying = view.players.find((p) => p.id === g.from)?.team === view.team;
-                const text = paying
-                  ? `Paying ${g.gold_per_turn} Gold a turn (${g.turns_left} ${g.turns_left === 1 ? 'turn' : 'turns'} left).`
-                  : `Receiving ${g.gold_per_turn} Gold a turn (${g.turns_left} ${g.turns_left === 1 ? 'turn' : 'turns'} left).`;
-                return <p key={`gpt-${g.from}-${g.to}-${idx}`} className={`diplomacy-gpt-deal ${paying ? 'cost' : 'gain'}`} data-testid="active-gpt-deal">
-                  <span className="for-you-mark" aria-hidden="true">{paying ? '−' : '+'}</span>{' '}<Amounts text={text} />
-                </p>;
-              })}
-              {activeResourceDealsWith(view, team).map((r, idx) => {
-                const supplying = view.players.find((p) => p.id === r.from)?.team === view.team;
-                const text = supplying
-                  ? `Supplying ${r.amount} ${r.resource} (${r.turns_left} ${r.turns_left === 1 ? 'turn' : 'turns'} left).`
-                  : `Receiving ${r.amount} ${r.resource} (${r.turns_left} ${r.turns_left === 1 ? 'turn' : 'turns'} left).`;
-                return <p key={`res-${r.from}-${r.to}-${r.resource}-${idx}`} className={`diplomacy-gpt-deal ${supplying ? 'cost' : 'gain'}`} data-testid="active-resource-deal">
-                  <span className="for-you-mark" aria-hidden="true">{supplying ? '−' : '+'}</span>{' '}<Amounts text={text} />
-                </p>;
-              })}
+              {dealsOn(view) && !unmet && relation?.state !== 'War' && !roadTo(view, team) &&
+                <p data-testid="trade-road-missing">No trade route. Deliveries and payments pause until a road connects your cities through peaceful territory.</p>}
+              {activeFoodLines(view, team).map((line, i) => <p key={`food-${i}`} data-testid="active-food-deal"><Amounts text={line} /></p>)}
+              {activeTradeLines(view, team).map(({ sending, kind, text }, i) =>
+                <p key={`${kind}-${i}`} className={`diplomacy-gpt-deal ${sending ? 'cost' : 'gain'}`} data-testid={`active-${kind}-deal`}>
+                  <span className="for-you-mark" aria-hidden="true">{sending ? '−' : '+'}</span>{' '}<Amounts text={text} />
+                </p>)}
               {/* An empire you haven't met: say so once; its Alliance offer shows disabled. */}
               {unmet && <p className="diplomacy-blocked-reason">{notMetText(unmet.blocked_reason!, withThe(empireTitle(view, team)))}</p>}
             </div>

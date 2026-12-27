@@ -1181,6 +1181,7 @@ fn generate_exhaustive_fuzz_orders(
             kind: pick(&mut rng, ALL_TREATIES),
             gold: pick(&mut rng, &extreme_ints),
             gold_per_turn: pick(&mut rng, &extreme_ints),
+            food_per_turn: pick(&mut rng, &extreme_ints),
             resources,
         });
         list.push(Order::Coalition {
@@ -1642,6 +1643,7 @@ fn extreme_numeric_and_payload_boundaries_never_panic_or_overflow() {
             kind: TreatyKind::Trade,
             gold: i32::MAX,
             gold_per_turn: i32::MIN,
+            food_per_turn: 0,
             resources: vec![
                 ResourceTerm {
                     resource: Resource::Iron,
@@ -1662,6 +1664,15 @@ fn extreme_numeric_and_payload_boundaries_never_panic_or_overflow() {
             kind: TreatyKind::Alliance,
             gold: i32::MIN,
             gold_per_turn: i32::MAX,
+            food_per_turn: 0,
+            resources: vec![],
+        },
+        Order::ProposeTreaty {
+            to: TeamId(4),
+            kind: TreatyKind::Trade,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: i32::MIN,
             resources: vec![],
         },
         Order::SetProductionQueue {
@@ -2832,6 +2843,15 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
         record: Default::default(),
     });
 
+    // The Trade offer and acceptance need a known route between P0 and P2.
+    let trade_route = [state.cities[&caps[0]].pos, state.cities[&caps[2]].pos];
+    legatum_core::roads::connect(&mut state.map, trade_route[0], &trade_route[1..]);
+    for (i, tile) in state.map.tiles.iter().enumerate() {
+        if tile.is_road() {
+            state.players[0].explored.set(i);
+            state.players[2].explored.set(i);
+        }
+    }
     // Meet all teams; set Team 0 at War with Team 6 (P7) so Pillage, AirStrike, SetCampaign work;
     // keep Team 0 at Peace with Team 1 (P2) for Trade deal (gold + GPT + Iron lease).
     let teams = state.teams();
@@ -2907,6 +2927,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
                     kind: TreatyKind::Trade,
                     gold: 50,
                     gold_per_turn: 5,
+                    food_per_turn: 0,
                     resources: vec![ResourceTerm {
                         resource: Resource::Iron,
                         amount: 1,

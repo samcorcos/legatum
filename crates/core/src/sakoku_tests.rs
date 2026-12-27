@@ -184,6 +184,7 @@ fn a_vow_cannot_ride_with_a_declaration_or_a_signature() {
         kind: TreatyKind::Alliance,
         gold: 0,
         gold_per_turn: 0,
+        food_per_turn: 0,
         resources: Vec::new(),
     };
     assert_eq!(validate_actions(&s, P0, &[ally, close()]).len(), 1);
@@ -210,6 +211,7 @@ fn a_closed_country_cannot_declare_war_or_ally_but_can_make_peace() {
         kind: TreatyKind::Alliance,
         gold: 0,
         gold_per_turn: 0,
+        food_per_turn: 0,
         resources: Vec::new(),
     };
     // Open: both are legal.
@@ -238,6 +240,7 @@ fn a_closed_country_cannot_declare_war_or_ally_but_can_make_peace() {
         kind: TreatyKind::Peace,
         gold: 0,
         gold_per_turn: 0,
+        food_per_turn: 0,
         resources: Vec::new(),
     };
     assert!(crate::diplomacy::check_order(&s, P0, &peace).is_ok());
@@ -267,6 +270,7 @@ fn an_unmet_closed_country_is_refused_as_unmet_and_named_after_contact() {
             kind,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         // Unmet and open: the ordinary first-contact refusal.
@@ -283,6 +287,7 @@ fn an_unmet_closed_country_is_refused_as_unmet_and_named_after_contact() {
             kind,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         };
         let err = crate::diplomacy::check_order(&s, P0, &back).unwrap_err();
@@ -313,6 +318,7 @@ fn the_refusal_names_the_closed_empire_not_its_whole_team() {
         kind: TreatyKind::Alliance,
         gold: 0,
         gold_per_turn: 0,
+        food_per_turn: 0,
         resources: Vec::new(),
     };
     let india = "India has closed the country (Sakoku): a closed country can't join an Alliance";
@@ -337,6 +343,7 @@ fn a_pending_alliance_is_refused_once_the_country_is_closed() {
         kind: TreatyKind::Alliance,
         gold: 0,
         gold_per_turn: 0,
+        food_per_turn: 0,
         resources: Vec::new(),
     };
     let mut orders = std::collections::BTreeMap::new();
@@ -562,6 +569,7 @@ fn a_teammate_cannot_sign_an_alliance_on_the_turn_india_closes() {
             kind: TreatyKind::Alliance,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         }],
     );

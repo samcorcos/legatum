@@ -287,6 +287,89 @@ test.describe('optional Rust map surface', () => {
     test.skip(browserName !== 'chromium', 'Requires Chromium');
   });
 
+  // Longest-running test first so parallel workers overlap it with shorter tests instead of
+  // leaving a single worker running alone for ~90 s at the end of a shard.
+  test('a match won in 3D plays out the same in 2D from the same orders', async ({ browser, baseURL }) => {
+    test.setTimeout(900_000);
+    type Turn = { turn: number; hash: string; fog: number[]; orders: Order[] };
+    async function match(view: '2d' | '3d', script?: Turn[]) {
+      const page = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+      const { requests, errors } = await watch(page, baseURL!);
+      const audit = await monitorSurface(page, modulePath);
+      await page.addInitScript(skipPeopleIntro);
+      await page.goto('/?client=wasm');
+      await page.getByRole('button', { name: /^Single Player/ }).click();
+      await page.getByRole('radiogroup', { name: 'Game', exact: true }).getByRole('radio', { name: /^Blitz/ }).click();
+      await page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Easy/ }).click();
+      await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
+      const picker = page.locator('dialog[data-testid="faction-stage"][open]');
+      await picker.getByRole('option', { name: /India/ }).click();
+      await picker.getByRole('button', { name: 'Close faction picker' }).click();
+      await setMapSeed(page, '424242');
+      await page.getByRole('button', { name: /^Start game/ }).click();
+      await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
+      await clearOverlays(page);
+      const choose = async (next: '2d' | '3d') => {
+        const group = await mapSettings(page);
+        await group.getByRole('button', { name: next.toUpperCase(), exact: true }).click();
+        await page.getByRole('dialog', { name: 'Settings', exact: true }).getByRole('button', { name: 'Close settings' }).click();
+        await mode(page, next);
+      };
+      if (view === '3d') await choose('3d');
+      const line: Turn[] = [];
+      for (let turn = 1; turn <= 90; turn++) {
+        await mode(page, view);
+        const { hash, fog } = await snapshot(page);
+        const over = await page.evaluate(() => { const v = (window as unknown as Host).legatum.getState().views![0]; return v.finished ? v.winner === v.team : null; });
+        if (over !== null) {
+          line.push({ turn, hash, fog, orders: [] });
+          expect(over, 'the player won').toBe(true);
+          break;
+        }
+        const orders = script
+          ? await page.evaluate(o => { (window as unknown as Host).legatum.getState().editOrders(() => o); return o; }, script[turn - 1].orders)
+          : await page.evaluate(planTurn);
+        expect(await page.evaluate(() => { const s = (window as unknown as Host).legatum.getState(); return s.errors[s.seat]; })).toEqual([]);
+        line.push({ turn, hash, fog, orders });
+        if (view === '3d' && turn % 10 === 1) {
+          // There and back with a turn's orders waiting.
+          await clearOverlays(page);
+          const waiting = await snapshot(page);
+          for (const next of ['2d', '3d'] as const) {
+            await choose(next);
+            const { hash, orders, fog } = await snapshot(page);
+            expect({ hash, orders, fog }).toEqual({ hash: waiting.hash, orders: waiting.orders, fog: waiting.fog });
+          }
+        }
+        if (turn === 20) {
+          // Reload the tab: the autosave carries on with the same map view.
+          await expect.poll(async () => (await newestAutosave(page))?.turn).toBe(20);
+          await page.reload();
+          await page.getByRole('button', { name: /^Continue/ }).click();
+          await expect(page.getByTestId('turn-number')).toHaveText('20', { timeout: 60_000 });
+          await clearOverlays(page);
+          await mode(page, view);
+          expect((await snapshot(page)).hash).toBe(hash);
+          await page.evaluate(o => (window as unknown as Host).legatum.getState().editOrders(() => o), orders);
+        }
+        await page.evaluate(() => (window as unknown as Host).legatum.getState().toggleReady());
+        await page.waitForFunction(t => {
+          const s = (window as unknown as Host).legatum.getState(), v = s.views?.[0];
+          return !s.busy && !!v && (v.turn > t || v.finished);
+        }, turn, { timeout: 60_000 });
+      }
+      await expect(page.locator('dialog.gameover.won')).toBeVisible();
+      if (view === '3d') await audit.verdict(false);
+      else expect(requests).toEqual([]);
+      expect(errors).toEqual([]);
+      await page.close();
+      return line;
+    }
+    const played = await match('3d');
+    test.info().annotations.push({ type: 'won', description: `turn ${played.at(-1)!.turn}, hash ${played.at(-1)!.hash}` });
+    expect(await match('2d', played)).toEqual(played);
+  });
+
   test('the side panels say the same and keep their size in 2D and 3D', async ({ page, baseURL }) => {
     const { errors } = await watch(page, baseURL!);
     const panels = () => page.evaluate(() => ['.sidebar-scroll', '.turn-details', '.turn-action-dock'].map(s => {
@@ -1225,86 +1308,5 @@ test.describe('optional Rust map surface', () => {
       expect(errors).toEqual([]);
       await context.close();
     });
-  });
-
-  test('a match won in 3D plays out the same in 2D from the same orders', async ({ browser, baseURL }) => {
-    test.setTimeout(900_000);
-    type Turn = { turn: number; hash: string; fog: number[]; orders: Order[] };
-    async function match(view: '2d' | '3d', script?: Turn[]) {
-      const page = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
-      const { requests, errors } = await watch(page, baseURL!);
-      const audit = await monitorSurface(page, modulePath);
-      await page.addInitScript(skipPeopleIntro);
-      await page.goto('/?client=wasm');
-      await page.getByRole('button', { name: /^Single Player/ }).click();
-      await page.getByRole('radiogroup', { name: 'Game', exact: true }).getByRole('radio', { name: /^Blitz/ }).click();
-      await page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Easy/ }).click();
-      await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
-      const picker = page.locator('dialog[data-testid="faction-stage"][open]');
-      await picker.getByRole('option', { name: /India/ }).click();
-      await picker.getByRole('button', { name: 'Close faction picker' }).click();
-      await setMapSeed(page, '424242');
-      await page.getByRole('button', { name: /^Start game/ }).click();
-      await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
-      await clearOverlays(page);
-      const choose = async (next: '2d' | '3d') => {
-        const group = await mapSettings(page);
-        await group.getByRole('button', { name: next.toUpperCase(), exact: true }).click();
-        await page.getByRole('dialog', { name: 'Settings', exact: true }).getByRole('button', { name: 'Close settings' }).click();
-        await mode(page, next);
-      };
-      if (view === '3d') await choose('3d');
-      const line: Turn[] = [];
-      for (let turn = 1; turn <= 90; turn++) {
-        await mode(page, view);
-        const { hash, fog } = await snapshot(page);
-        const over = await page.evaluate(() => { const v = (window as unknown as Host).legatum.getState().views![0]; return v.finished ? v.winner === v.team : null; });
-        if (over !== null) {
-          line.push({ turn, hash, fog, orders: [] });
-          expect(over, 'the player won').toBe(true);
-          break;
-        }
-        const orders = script
-          ? await page.evaluate(o => { (window as unknown as Host).legatum.getState().editOrders(() => o); return o; }, script[turn - 1].orders)
-          : await page.evaluate(planTurn);
-        expect(await page.evaluate(() => { const s = (window as unknown as Host).legatum.getState(); return s.errors[s.seat]; })).toEqual([]);
-        line.push({ turn, hash, fog, orders });
-        if (view === '3d' && turn % 10 === 1) {
-          // There and back with a turn's orders waiting.
-          await clearOverlays(page);
-          const waiting = await snapshot(page);
-          for (const next of ['2d', '3d'] as const) {
-            await choose(next);
-            const { hash, orders, fog } = await snapshot(page);
-            expect({ hash, orders, fog }).toEqual({ hash: waiting.hash, orders: waiting.orders, fog: waiting.fog });
-          }
-        }
-        if (turn === 20) {
-          // Reload the tab: the autosave carries on with the same map view.
-          await expect.poll(async () => (await newestAutosave(page))?.turn).toBe(20);
-          await page.reload();
-          await page.getByRole('button', { name: /^Continue/ }).click();
-          await expect(page.getByTestId('turn-number')).toHaveText('20', { timeout: 60_000 });
-          await clearOverlays(page);
-          await mode(page, view);
-          expect((await snapshot(page)).hash).toBe(hash);
-          await page.evaluate(o => (window as unknown as Host).legatum.getState().editOrders(() => o), orders);
-        }
-        await page.evaluate(() => (window as unknown as Host).legatum.getState().toggleReady());
-        await page.waitForFunction(t => {
-          const s = (window as unknown as Host).legatum.getState(), v = s.views?.[0];
-          return !s.busy && !!v && (v.turn > t || v.finished);
-        }, turn, { timeout: 60_000 });
-      }
-      await expect(page.locator('dialog.gameover.won')).toBeVisible();
-      if (view === '3d') await audit.verdict(false);
-      else expect(requests).toEqual([]);
-      expect(errors).toEqual([]);
-      await page.close();
-      return line;
-    }
-    const played = await match('3d');
-    test.info().annotations.push({ type: 'won', description: `turn ${played.at(-1)!.turn}, hash ${played.at(-1)!.hash}` });
-    expect(await match('2d', played)).toEqual(played);
   });
 });

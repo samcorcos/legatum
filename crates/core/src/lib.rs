@@ -20,6 +20,7 @@ pub mod event_visibility;
 pub mod events;
 pub mod experiments;
 pub mod flat_map;
+pub mod food;
 pub mod forecast;
 pub mod game;
 pub mod goals;
@@ -175,7 +176,8 @@ pub mod rules;
 /// 173: Industry (Beta) Slice 2 (#3333, behind `RuleExperiments::provinces`): provincial Seats (Feudalism + Roadworks/Tambos, radius 6 / 10 with Railways), standing programmes (`Develop`, `Industrialize`, `Fortify`), paid Pattern blueprint mirroring, opt-in per-city manual override, and `Annex`/`Occupy`/`Raze` conquest disposition (`CityDisposition::Pending`/`Occupied`, zero yields/growth/upkeep/dormant supply drain, owner-garrisoned-only deposit & road supply, unanswered `Pending` auto-resolves to `Occupied`). All new save/view fields are omitted when default so standard games (`provinces = false`) are unchanged.
 /// 174: Strategic Industry adds Fertilizer Works and Haber–Bosch Plants (#3375).
 /// 175: Air superiority (#3355). Dogfights precede interceptions, Bombers cannot return fire, and AirHeal stands down for repairs.
-pub const RULES_VERSION: u32 = 175;
+/// 176: Road-connected trade, automatic Food sharing, Food deals and Refrigeration (#3370, #3377).
+pub const RULES_VERSION: u32 = 176;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

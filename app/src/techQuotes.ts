@@ -47,6 +47,7 @@ export const TECH_QUOTE: Record<TechId, string> = {
   CompositeArmour: 'Layers of ceramic and steel turn the shell aside.',
   GuidedMissiles: 'The rocket no longer falls where it is sent; it follows the target.',
   JetEngines: 'The aircraft outruns its own noise.',
+  Refrigeration: 'The summer harvest reaches the city in winter.',
   GreenRevolution: 'One field now feeds many.',
   Electronics: 'The valve and the circuit count faster than any clerk.',
   AutonomousSystems: 'Machines now choose their own errands.',

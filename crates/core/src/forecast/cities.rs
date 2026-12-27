@@ -216,14 +216,16 @@ pub(crate) fn forecast_cities(
     state: &GameState,
     me: PlayerId,
     income: &PlayerIncome,
+    food: &BTreeMap<CityId, i32>,
 ) -> CityForecasts {
-    forecast_cities_with_clone(state, me, income, clone_for_city_forecast)
+    forecast_cities_with_clone(state, me, income, food, clone_for_city_forecast)
 }
 
 fn forecast_cities_with_clone(
     state: &GameState,
     me: PlayerId,
     income: &PlayerIncome,
+    food: &BTreeMap<CityId, i32>,
     clone_state: fn(&GameState) -> GameState,
 ) -> CityForecasts {
     // Most views need no copy. Reuse the actual growth/production rules on a slim private copy
@@ -252,7 +254,8 @@ fn forecast_cities_with_clone(
         }
         let sim = owned_sim.get_or_insert_with(|| clone_state(state));
         let mut events = Vec::new();
-        cities::grow(sim, city.id, yields.food, &mut events);
+        let harvest = yields.food + food.get(&city.id).copied().unwrap_or_default();
+        cities::grow(sim, city.id, harvest, &mut events);
         let grown = &sim.cities[&city.id];
         if economy::consumes_population(sim, me, item) && grown.population < data::SETTLER_MIN_POP {
             stalls.insert(
@@ -327,8 +330,10 @@ mod tests {
         }
         for p in &state.players {
             let income = economy::player_income(&state, p.id);
-            let slim = forecast_cities_with_clone(&state, p.id, &income, clone_for_city_forecast);
-            let full = forecast_cities_with_clone(&state, p.id, &income, GameState::clone);
+            let food = crate::food::forecast(&state, p.id);
+            let slim =
+                forecast_cities_with_clone(&state, p.id, &income, &food, clone_for_city_forecast);
+            let full = forecast_cities_with_clone(&state, p.id, &income, &food, GameState::clone);
             assert_eq!(
                 slim.bankruptcy, full.bankruptcy,
                 "bankruptcy mismatch for {:?}",

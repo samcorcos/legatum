@@ -37,6 +37,17 @@ pub(crate) fn found(state: &mut GameState, owner: PlayerId, pos: Hex) -> CityId 
     found_city(state, u, &mut Vec::new()).expect("legal city site")
 }
 
+fn connect_alliance_partners(s: &mut GameState, partners: &[Hex]) {
+    crate::roads::connect(&mut s.map, at(11, 5), partners);
+    for (i, tile) in s.map.tiles.iter().enumerate() {
+        if tile.is_road() {
+            for p in &mut s.players {
+                p.explored.set(i);
+            }
+        }
+    }
+}
+
 fn spearman() -> ProductionItem {
     ProductionItem::Unit {
         unit: UnitKind::Spearman,
@@ -1430,6 +1441,7 @@ fn city_sale_proceeds_cannot_fund_paid_alliance_defensive_war() {
     s.player_mut(P1).gold = 500;
     s.player_mut(PlayerId(2)).gold = 500;
 
+    connect_alliance_partners(&mut s, &[at(10, 1)]);
     // Turn 1: Byzantium declares War on Rome (so Rome is the defender), and Rome offers a
     // 100-Gold Alliance to Switzerland (Switzerland pays 100 Gold on acceptance).
     let (mut s, _ev1) = crate::resolve_turn(
@@ -1449,6 +1461,7 @@ fn city_sale_proceeds_cannot_fund_paid_alliance_defensive_war() {
                     kind: crate::diplomacy::TreatyKind::Alliance,
                     gold: -100,
                     gold_per_turn: 0,
+                    food_per_turn: 0,
                     resources: Vec::new(),
                 }],
             ),
@@ -1540,6 +1553,7 @@ fn accepting_two_paid_alliances_with_pending_city_sale_cannot_double_spend_gold(
     s.player_mut(PlayerId(2)).gold = 500;
     s.player_mut(PlayerId(3)).gold = 500;
 
+    connect_alliance_partners(&mut s, &[at(10, 1), at(2, 1)]);
     // Turn 1: P2 and P3 each propose a 100-Gold Alliance to P1 (P1 pays 100 Gold on acceptance).
     let (mut s, _) = crate::resolve_turn(
         &s,
@@ -1551,6 +1565,7 @@ fn accepting_two_paid_alliances_with_pending_city_sale_cannot_double_spend_gold(
                     kind: crate::diplomacy::TreatyKind::Alliance,
                     gold: -100,
                     gold_per_turn: 0,
+                    food_per_turn: 0,
                     resources: Vec::new(),
                 }],
             ),
@@ -1561,6 +1576,7 @@ fn accepting_two_paid_alliances_with_pending_city_sale_cannot_double_spend_gold(
                     kind: crate::diplomacy::TreatyKind::Alliance,
                     gold: -100,
                     gold_per_turn: 0,
+                    food_per_turn: 0,
                     resources: Vec::new(),
                 }],
             ),
@@ -5246,4 +5262,38 @@ fn electricity_adds_one_science_to_a_university_city() {
     let before = science(&s);
     s.player_mut(P0).techs.insert(TechId::Electricity);
     assert_eq!(science(&s), before + 1);
+}
+
+#[test]
+fn connected_food_in_human_ai_and_observer_forecasts_reaches_city_stores() {
+    use crate::view::{ViewDetail, observer_view, player_view_detail, public_view};
+    let mut state = two_players();
+    let valley = found(&mut state, P0, at(4, 5));
+    let town = found(&mut state, P0, at(11, 5));
+    state.cities.get_mut(&town).unwrap().population = 8;
+    crate::roads::connect(&mut state.map, at(4, 5), &[at(11, 5)]);
+    for i in 0..state.map.len() {
+        state.player_mut(P0).explored.set(i);
+    }
+    let public = public_view(&state);
+    let human = player_view_detail(&state, P0, &public, ViewDetail::Full);
+    let ai = player_view_detail(&state, P0, &public, ViewDetail::Decisions);
+    let observer = observer_view(&state);
+    let local = economy::city_totals(&state, &state.cities[&valley]).food;
+    let before = state.clone();
+    process_cities(&mut state, &mut vec![]);
+    for view in [&human, &ai, &observer] {
+        for id in [valley, town] {
+            let c = view.cities.iter().find(|c| c.id == id).unwrap();
+            let forecast = c.detail.as_ref().unwrap().yields.total.food;
+            if id == valley {
+                assert!(forecast < local, "valley must actually export");
+            }
+            let city = &before.cities[&id];
+            assert_eq!(
+                state.cities[&id].food_stored,
+                city.food_stored + forecast - FOOD_PER_POP * city.population
+            );
+        }
+    }
 }

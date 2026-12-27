@@ -5,10 +5,10 @@
 //! (`app/src/mobile/pages/race/`, `diplomacyTerms.ts`, `quickTrade.ts`).
 
 use legatum_client::diplomacy::{
-    Slot, ai_deal_target, borders_open, call_ending, can_gift_to, diplomacy_slot, empire_name,
-    free_gold, gift_recipient, gold_for_viewer, incoming_offers, is_score_game, joined_first,
-    offer_ending, player_name, race, relation_misfit, relation_with, team_orders, treaty_name,
-    unmet_team, uses_gold, verb_for, war_declaration,
+    Slot, borders_open, call_ending, can_gift_to, diplomacy_slot, empire_name, free_gold,
+    gift_recipient, gold_for_viewer, incoming_offers, is_score_game, joined_first, offer_ending,
+    player_name, race, relation_misfit, relation_with, team_orders, treaty_name, unmet_team,
+    uses_gold, verb_for, war_declaration,
 };
 use legatum_client::report::{cap, with_the};
 use legatum_core::diplomacy::{
@@ -580,6 +580,7 @@ pub fn offer_row(
             kind,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         },
     );
@@ -660,9 +661,10 @@ pub fn offer_row(
         kind,
         gold,
         gold_per_turn: 0,
+        food_per_turn: 0,
         resources: Vec::new(),
     };
-    let Some(ai) = ai_deal_target(view, team) else {
+    let Some(ai) = legatum_client::deals::ai_deal_target_for_terms(view, team, &[]) else {
         // A human empire answers for itself: offer it free.
         return Some((row("ask", None, note), Some(order(0))));
     };
@@ -683,6 +685,17 @@ pub fn offer_row(
         -legatum_core::diplomacy::MAX_DEAL_GOLD,
         legatum_core::diplomacy::MAX_DEAL_GOLD,
     );
+    if gold != 0 && kind != TreatyKind::Peace && !legatum_client::deals::trade_connected(view, team)
+    {
+        return Some((
+            row(
+                "blocked",
+                None,
+                Some(legatum_client::deals::TRADE_ROAD_REQUIRED.into()),
+            ),
+            None,
+        ));
+    }
     // The Gold an offer to them may promise: an offer replaces whatever is queued to them.
     let others: Vec<Order> = orders
         .iter()
@@ -752,13 +765,47 @@ fn relation_lines(view: &PlayerView, team: TeamId) -> Vec<String> {
             ));
         }
     }
+    for member in view.players.iter().filter(|p| p.team == team) {
+        let mut agreed = 0;
+        for deal in &view.diplomacy.food_deals {
+            let sending = deal.from == view.me && deal.to == member.id;
+            if !(sending || deal.from == member.id && deal.to == view.me) {
+                continue;
+            }
+            let verb = if sending { "Sending" } else { "Receiving" };
+            agreed += if sending {
+                -deal.food_per_turn
+            } else {
+                deal.food_per_turn
+            };
+            let turns = if deal.turns_left == 1 {
+                "turn"
+            } else {
+                "turns"
+            };
+            lines.push(format!(
+                "{verb} {} Food a turn ({} {turns} left).",
+                deal.food_per_turn, deal.turns_left
+            ));
+        }
+        let delivered: i32 = view
+            .diplomacy
+            .effective_food_transfers
+            .iter()
+            .filter(|(id, _)| *id == member.id)
+            .map(|(_, n)| *n)
+            .sum();
+        if delivered != agreed {
+            lines.push(format!("This turn: {delivered:+} Food."));
+        }
+    }
     if borders_open(view, team) && r.state != RelationState::Alliance {
         lines.push("Your units may enter each other's land.".into());
     }
     lines
 }
 
-fn answer_lines(gold: i32, gpt: i32, respond_by: u32) -> Vec<String> {
+fn answer_lines(gold: i32, gpt: i32, food: i32, respond_by: u32) -> Vec<String> {
     let mut lines = Vec::new();
     if gold > 0 {
         lines.push(format!("They pay you {} Gold.", gold_text(gold)));
@@ -775,6 +822,18 @@ fn answer_lines(gold: i32, gpt: i32, respond_by: u32) -> Vec<String> {
             "You pay {} Gold a turn for {} turns.",
             -gpt,
             legatum_core::diplomacy::GPT_DEAL_TURNS
+        ));
+    }
+    if food != 0 {
+        let who = if food > 0 {
+            "They supply you"
+        } else {
+            "You supply them"
+        };
+        lines.push(format!(
+            "{who} {} Food a turn for {} turns.",
+            food.abs(),
+            legatum_core::diplomacy::FOOD_DEAL_TURNS
         ));
     }
     lines.push(format!("Answer by turn {respond_by}."));
@@ -910,6 +969,7 @@ pub fn empire_page(
                 } else {
                     p.gold_per_turn
                 },
+                legatum_client::deals::food_for_viewer(view, p),
                 p.respond_by,
             ),
             accept: format!("Accept {}", treaty_name(p.kind)),
@@ -1007,8 +1067,13 @@ pub fn empire_page(
         .iter()
         .filter(|p| p.from == view.team && p.to == team)
         .map(|p| {
+            let food = match p.food_per_turn {
+                0 => String::new(),
+                n if n > 0 => format!(" You supply {n} Food a turn."),
+                n => format!(" You ask for {} Food a turn.", -n),
+            };
             format!(
-                "{} offered: they answer by turn {}.",
+                "{} offered: they answer by turn {}.{food}",
                 treaty_name(p.kind),
                 p.respond_by
             )
@@ -1136,10 +1201,14 @@ pub fn empire_page(
                 to,
                 kind,
                 gold_per_turn,
+                food_per_turn,
                 resources,
                 ..
             } if *to == team
-                && (*kind == TreatyKind::Trade || *gold_per_turn != 0 || !resources.is_empty()) =>
+                && (*kind == TreatyKind::Trade
+                    || *gold_per_turn != 0
+                    || *food_per_turn != 0
+                    || !resources.is_empty()) =>
             {
                 Some(QueuedDeal {
                     text: format!("Offering {}", treaty_name(*kind)),
@@ -1169,6 +1238,7 @@ fn deal_terms_short(order: &Order) -> Option<String> {
     let Order::ProposeTreaty {
         gold,
         gold_per_turn,
+        food_per_turn,
         resources,
         ..
     } = order
@@ -1182,6 +1252,9 @@ fn deal_terms_short(order: &Order) -> Option<String> {
         }
         if gold_per_turn * sign > 0 {
             out.push(format!("{} Gold a turn", gold_per_turn * sign));
+        }
+        if food_per_turn * sign > 0 {
+            out.push(format!("{} Food a turn", food_per_turn * sign));
         }
         for t in resources.iter().filter(|t| t.amount * sign > 0) {
             out.push(format!(
@@ -1208,13 +1281,14 @@ pub(crate) fn deal_terms(order: &Order) -> String {
         kind,
         gold,
         gold_per_turn,
+        food_per_turn,
         resources,
         ..
     } = order
     else {
         return String::new();
     };
-    if *gold_per_turn != 0 || !resources.is_empty() {
+    if *gold_per_turn != 0 || *food_per_turn != 0 || !resources.is_empty() {
         let words = deal_words(*kind, order);
         let terms = words.split_once(": ");
         return terms.map_or(String::new(), |(_, terms)| format!(" · {terms}"));
@@ -1231,6 +1305,7 @@ fn deal_words(kind: TreatyKind, order: &Order) -> String {
     let Order::ProposeTreaty {
         gold,
         gold_per_turn,
+        food_per_turn,
         resources,
         ..
     } = order
@@ -1247,6 +1322,12 @@ fn deal_words(kind: TreatyKind, order: &Order) -> String {
             out.push(format!(
                 "{} Gold a turn for {turns} turns",
                 gold_per_turn * sign
+            ));
+        }
+        if food_per_turn * sign > 0 {
+            out.push(format!(
+                "{} Food a turn for {turns} turns",
+                food_per_turn * sign
             ));
         }
         for t in resources.iter().filter(|t| t.amount * sign > 0) {

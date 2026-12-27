@@ -7,6 +7,7 @@ import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openSave, readSaveFile, seedGame } from './autosave';
 import { setMapSeed } from './mapSeed';
+import { connectForTrade } from '../src/test/fixtureEngine';
 import { coreFixture } from '../src/test/coreFixture';
 import { diplomacyState } from '../src/test/diplomacyFixture';
 import type { PeaceProposal } from '../src/types';
@@ -44,6 +45,7 @@ const STAGED = 12;
 function staged(edit: (s: ReturnType<typeof diplomacyState>) => void = () => {}) {
   const s = diplomacyState(STAGED, { met: true });
   s.setup.deals = true;
+  connectForTrade(s);
   s.players[0].gold = 120;
   s.players[1].gold = 300;
   edit(s);
@@ -356,6 +358,10 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await tapTop(page, deal.getByTestId('deal-you-give-add-gold'));
     expect(await uncut()).toBe(true);
     await shot(page, `deal-gold-${size.width}`);
+    await tapTop(page, deal.getByTestId('deal-they-give-add-food'));
+    await expect(deal.getByTestId('deal-they-give')).toContainText('Food a turn, 30 turns');
+    expect(await sideways(page)).toBe(false);
+    await shot(page, `deal-food-${size.width}`);
     await tapTop(page, deal.locator('.m-vr-back'));
     // Declare War: the plate says where you stand.
     await tapTop(page, page.getByTestId('empire-declare-war'));

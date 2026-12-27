@@ -2,15 +2,17 @@
 
 Lightweight Rust C-ABI vectorized environment (Spike 2, #2314) + PyTorch Behavior Cloning & Value Net pipeline (Spike 3, #2311).
 
-## Versioned Observation & Action Contract (`SCHEMA_VERSION = 2`)
+## Versioned Observation & Action Contract (`SCHEMA_VERSION = 3`)
 
-Matches `crates/rl/src/encoder.rs` and `crates/rl/src/action.rs` byte-for-byte:
+Refrigeration adds one research action and one entry to each technology mask. Rebuild the native library and regenerate training shards before training. Schema 2 checkpoints and shards have incompatible dimensions.
+
+The tensors match `crates/rl/src/encoder.rs` and `crates/rl/src/action.rs` byte-for-byte.
 
 | Tensor / Head | Shape | Dtype | Notes |
 | --- | --- | --- | --- |
 | `spatial` | `[B, 32, 48, 32]` | `float32` | Row-major NHWC (`MAP_HEIGHT=32, MAP_WIDTH=48, C=32`, tile index `y * 48 + x`); permuted to `[B, 32, 32, 48]` for `Conv2d` |
-| `global_obs` | `[B, 192]` | `float32` | Empire summary (`[14]` = turn/200, `[83..133]` = researchable tech mask), 7 rival summaries |
-| `research` | `[B, 50]` | `float32` logits | 50 `TechId` actions (`-1` when no tech is legal) |
+| `global_obs` | `[B, 194]` | `float32` | Empire summary (`[14]` = turn/200, `[84..135]` = researchable tech mask), 7 rival summaries |
+| `research` | `[B, 51]` | `float32` logits | 51 `TechId` actions (`-1` when no tech is legal) |
 | `economy` | `[B, 16, 8]` | `float32` logits | 16 city slots × `{noop, melee_mounted, ranged, settler, scout, building, project, gold_buy}` |
 | `diplomacy` | `[B, 7, 4]` | `float32` logits | 7 rival slots × `{noop, declare_war, propose_peace, accept_proposal}` |
 | `tactics` | `[B, 32, 10]` | `float32` logits | 32 unit slots × `{skip, dir_0..5, ranged_attack, found_city, sleep}` |
@@ -21,7 +23,7 @@ Default `LegatumPolicyValueNet` has **~734K parameters** (4 residual Conv2d bloc
 
 ## Files
 
-- `model.py`: `SCHEMA_VERSION = 2` contract constants, `LegatumPolicyValueNet`, `ModelConfig`, `pack_flat_actions`, `select_masked_flat_actions`, `masked_cross_entropy`, `masked_top1_accuracy`, `export_quantized_weights`.
+- `model.py`: `SCHEMA_VERSION = 3` contract constants, `LegatumPolicyValueNet`, `ModelConfig`, `pack_flat_actions`, `select_masked_flat_actions`, `masked_cross_entropy`, `masked_top1_accuracy`, `export_quantized_weights`.
 - `train_bc.py`: CLI BC + Value trainer, `.lbc` v2 (`LBC2` zlib + LE binary with `uint64 game_id`) and `.npz` shard loader/writer, leak-free `game_id`-grouped train/val split (rejects `< 2` games), `--smoke-test` mode, AMP (`bf16`/`fp16`), cosine LR, Brier & ROC-AUC metrics.
 - `Legatum_BC_Colab.ipynb`: Turnkey Google Colab notebook (GPU check → Rust build → `bench_vec_env.py` → shard prep → `train_bc.py` → live `LegatumVecEnv` reset/infer/pack/step rollout verification).
 - `test_bc_pipeline.py`: Stdlib `unittest` suite (runs with or without `torch`/`numpy`).

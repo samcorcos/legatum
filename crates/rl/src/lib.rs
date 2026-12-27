@@ -45,6 +45,26 @@ mod tests {
     }
 
     #[test]
+    fn research_slots_match_the_schema_and_the_action_mask() {
+        use legatum_core::types::TechId;
+        let mut state = game::new_game(&six_player_setup(42, 48, 32, Some(200)));
+        let me = PlayerId(0);
+        state.player_mut(me).techs.extend(
+            TechId::ALL
+                .into_iter()
+                .filter(|&t| t != TechId::Refrigeration),
+        );
+        let mut spatial = vec![0.; SPATIAL_LEN];
+        let mut global = [0.; GLOBAL_LEN];
+        encode_observation(&state, me, &mut spatial, &mut global);
+        let available = action::research_mask(&state, me);
+        assert_eq!(available[TechId::Refrigeration as usize], 1);
+        assert_eq!(&global[84..135], &available.map(f32::from));
+        assert_eq!(global[33 + TechId::Refrigeration as usize], 0.);
+        assert_eq!(global[33 + TechId::RecursiveAi as usize], 1.);
+    }
+
+    #[test]
     fn fog_isolation_hides_enemy_units_cities_gold_roads_wonders_and_unmet_rivals() {
         let setup = six_player_setup(42, 48, 32, Some(200));
         let mut state = game::new_game(&setup);
@@ -256,14 +276,14 @@ mod tests {
             }
         }
 
-        // 3. Unmet rivals must have all 8 summary slots zeroed in global[133..189].
+        // 3. Unmet rivals must have all 8 summary slots zeroed in global[135..191].
         let my_team = state.team_of(viewer);
         let mut rival_slot = 0usize;
         for other in &state.players {
             if other.id == viewer {
                 continue;
             }
-            let base = 133 + rival_slot * 8;
+            let base = 135 + rival_slot * 8;
             let met = state
                 .diplomacy
                 .as_ref()

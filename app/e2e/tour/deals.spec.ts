@@ -6,6 +6,7 @@
 // Run alone: `npx playwright test e2e/tour/deals`. Shots land in test-results/screen-tour/<size>/deals/.
 import { test, expect } from '../fixtures';
 import { openRivals } from '../rivalsDrawer';
+import { connectForTrade } from '../../src/test/fixtureEngine';
 import { coreFixture } from '../../src/test/coreFixture';
 import { diplomacyState } from '../../src/test/diplomacyFixture';
 import { contextFromViews, formatEvents } from '../../src/format';
@@ -21,6 +22,7 @@ const TURN = 12;
 function dealsSave(edit: (s: ReturnType<typeof diplomacyState>) => void = () => {}, strangers = false) {
   const s = diplomacyState(TURN, strangers ? { strangers: true } : { met: true });
   s.setup.deals = true;
+  if (!strangers) connectForTrade(s);
   s.players[0].gold = 120;
   s.players[1].gold = 300;
   edit(s);

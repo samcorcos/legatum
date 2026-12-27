@@ -722,7 +722,11 @@ fn refine_diplomacy(
                 continue;
             }
             // Only accept free or favorable peace (proposer pays us or 0/0, no unpriced resource leases).
-            if prop.gold < 0 || prop.gold_per_turn < 0 || !prop.resources.is_empty() {
+            if prop.gold < 0
+                || prop.gold_per_turn != 0
+                || prop.food_per_turn != 0
+                || !prop.resources.is_empty()
+            {
                 continue;
             }
             let proposer_standing = view.standings.iter().find(|s| s.team == prop.from);
@@ -1772,6 +1776,7 @@ mod tests {
             relation_version: 1,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
             consents: vec![t2],
             needs: vec![me_t],
@@ -1875,6 +1880,7 @@ mod tests {
             relation_version: 1,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
             consents: vec![t2],
             needs: vec![me_t],

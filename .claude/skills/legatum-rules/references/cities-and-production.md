@@ -10,6 +10,13 @@ population is territory: ring one is worked from founding, about +10 Food a turn
 reaches population 2 and its first claimed tile around turn 7; it was 10 Food when a pop-1 city
 worked one tile; `data.rs::growth_threshold`,
 `economy.rs::growth_threshold`, breakdown line "First growth").
+
+**Food sharing (rules 176, #3370).** After feeding its citizens, each city contributes half its positive surplus rounded down to the cities of its empire on the same commercial road network (`roads.rs::CommercialSight::components`, `food.rs::adjustments`). Stored Food stays local. Sharing is automatic and independent of Industry and the Deals option. An isolated city keeps its harvest unless it sells Food abroad.
+
+The network gets a bonus on the shared portion only. Sharing 10 delivers 11 by road, 12 with Railways or 13 with Refrigeration. The rates replace each other. Fractional tenths rotate over ten turns so small, steady pools earn their full bonus. Cover the largest deficits first, then split the rest evenly for growth, including the contributors. Ties and leftover points rotate by turn. A cut road can leave a town dependent on its own reserves, then trigger ordinary starvation and loss of territory. See `diplomacy.md` for transit and sales.
+
+Resistance, razing and active Egyptian legacy building conversion exclude that city. Tribute in Food and Tomb work exclude the empire. The Nile uses local surplus for construction before sharing, so imports cannot buy construction progress (`food.rs::Plan::new`, `rules/cities.rs::egypt_building`).
+
 **A Settler needs city pop ≥2 to be chosen, queued, continued or bought** (as in Civ 6; user
 decision 2026-10-03, `economy.rs::production_blocker`, `buy_blocker`), and consumes 1 pop on
 completion. A pop-1 city sees it greyed out with the reason (`view.rs::CityDetail.unavailable`).

@@ -246,6 +246,7 @@ pub fn proposal(
         relation_version: 0,
         gold: 0,
         gold_per_turn: 0,
+        food_per_turn: 0,
         resources: Vec::new(),
         required_teams: Vec::new(),
         consents: Vec::new(),

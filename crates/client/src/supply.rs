@@ -1302,13 +1302,39 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             if !target.alive || crate::rel::at_war(view, deal.to) {
                 continue;
             }
+            let to_faction = data::faction_name(target.faction);
+            let turns_word = if deal.turns_left == 1 {
+                "turn"
+            } else {
+                "turns"
+            };
+            let export_label = format!(
+                "Exported to {to_faction} ({} {turns_word})",
+                deal.turns_left
+            );
+            let delivered_on_view = view
+                .supply
+                .iter()
+                .find(|sv| sv.resource == deal.resource)
+                .is_some_and(|sv| {
+                    sv.supplied
+                        .parts
+                        .iter()
+                        .any(|(label, v)| label == &export_label && *v < 0)
+                });
+            if view.diplomacy.deals
+                && !view.diplomacy.commercial_partners.contains(&deal.to)
+                && !delivered_on_view
+            {
+                continue;
+            }
             let already = rem_start.entry(deal.resource).or_default();
             let delivered_start = deal.amount.min(*already);
             *already -= delivered_start;
             let unfilled = deal.amount - delivered_start;
             if unfilled > 0 {
                 unfilled_exports.entry(deal.resource).or_default().push((
-                    data::faction_name(target.faction).to_string(),
+                    to_faction.to_string(),
                     deal.turns_left,
                     unfilled,
                 ));

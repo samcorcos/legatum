@@ -3,8 +3,8 @@
 // they would accept. "What would it take?" fills in their lowest price. Opened from the leader
 // screen (Make a deal), Quick deals (a price) and Offer Peace.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DEAL_GOLD_STEP, DEAL_GPT_STEP, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, RESOURCE_DEAL_TURNS } from '../deals';
-import { kindReasons, useDealDraft, type AddableResource, type DealDraft, type DealVerdict, type SideResource } from '../dealDraft';
+import { DEAL_GOLD_STEP, DEAL_GPT_STEP, FOOD_DEAL_TURNS, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, RESOURCE_DEAL_TURNS } from '../deals';
+import { kindReasons, useDealDraft, type AddableResource, type DealDraft, type DealVerdict, type SideFood, type SideResource } from '../dealDraft';
 import { relationWith, treatyLabel } from '../diplomacy';
 import { empireTitle } from '../empires';
 import { withThe } from '../resources';
@@ -56,6 +56,10 @@ function Term({ termKey, label, unit, value, max, step, resource, syncVersion = 
   termKey: string; label: string; unit: string; value: number; max: number; step: number; resource?: Resource; syncVersion?: number;
   onChange(n: number): void; onRemove(): void; onInvalidChange(key: string, error: string | null): void;
 }) {
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (termKey === 'food') row.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [termKey]);
   const [input, setInput] = useState<TermInputState>({ status: 'synced', value });
   const [shown, setShown] = useState({ value, syncVersion });
   if (value !== shown.value || syncVersion !== shown.syncVersion) {
@@ -77,15 +81,15 @@ function Term({ termKey, label, unit, value, max, step, resource, syncVersion = 
     if (input.status === 'synced') setInput({ status: 'synced', value });
   };
   const text = input.status === 'synced' ? String(input.value) : input.text;
-  return <li className="dt-term" data-testid="deal-term">
-    <GoldStepper value={text} onChange={set} onBlur={onBlur} max={max} step={step} label={label} resource={resource} />
+  return <li ref={row} className="dt-term" data-testid="deal-term">
+    <GoldStepper value={text} onChange={set} onBlur={onBlur} max={max} step={step} label={label} resource={resource} food={termKey === 'food'} />
     <span className="dt-term-unit">{unit}</span>
     <button type="button" className="dt-remove" aria-label={`Remove ${label}`} onClick={onRemove}>×</button>
   </li>;
 }
 
-function Side({ title, gold, gpt, resources, addableResources, goldSync, onGold, onGpt, onResource, onInvalidChange, testId, startGold, startGpt }: {
-  title: string; gold: number; gpt: number; testId: string;
+function Side({ title, gold, gpt, food, resources, addableResources, goldSync, onGold, onGpt, onResource, onInvalidChange, testId, startGold, startGpt }: {
+  title: string; gold: number; gpt: number; food?: SideFood; testId: string;
   resources: SideResource[];
   addableResources: AddableResource[];
   goldSync: number;
@@ -96,12 +100,13 @@ function Side({ title, gold, gpt, resources, addableResources, goldSync, onGold,
   /** What a new term starts at: on your side, no more than you can spare. */
   startGold: number; startGpt: number;
 }) {
-  const empty = gold <= 0 && gpt <= 0 && resources.length === 0;
+  const empty = gold <= 0 && gpt <= 0 && !food?.amount && resources.length === 0;
   return <section className="dt-side" data-testid={testId} aria-label={title}>
     <h2>{title}</h2>
     <ul className="dt-terms">
       {gold > 0 && onGold && <Term termKey="gold" label={`${title}: Gold`} unit="Gold" value={gold} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} syncVersion={goldSync} onChange={onGold} onRemove={() => onGold(0)} onInvalidChange={onInvalidChange} />}
       {gpt > 0 && onGpt && <Term termKey="gpt" label={`${title}: Gold a turn`} unit={`Gold a turn, ${GPT_DEAL_TURNS} turns`} value={gpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} onChange={onGpt} onRemove={() => onGpt(0)} onInvalidChange={onInvalidChange} />}
+      {food && food.amount > 0 && <Term termKey="food" label={`${title}: Food a turn`} unit={`Food a turn, ${FOOD_DEAL_TURNS} turns`} value={food.amount} max={food.max} step={1} onChange={food.setAmount} onRemove={() => food.setAmount(0)} onInvalidChange={onInvalidChange} />}
       {resources.map((r) => (
         <Term
           key={r.resource}
@@ -121,6 +126,7 @@ function Side({ title, gold, gpt, resources, addableResources, goldSync, onGold,
     {empty && <p className="dt-nothing">Nothing yet.</p>}
     <div className="dt-add">
       {gold <= 0 && onGold && <button type="button" className="dt-add-btn" onClick={() => onGold(startGold)}>+ Gold</button>}
+      {food && !food.amount && <button type="button" className="dt-add-btn" data-testid={`${testId}-add-food`} onClick={() => { food.setAmount(1); }}>+ Food a turn{food.spare !== undefined && ` (${food.spare} spare)`}</button>}
       {gpt <= 0 && onGpt && <button type="button" className="dt-add-btn" onClick={() => onGpt(startGpt)}>+ Gold a turn</button>}
       {addableResources.map((r) => (
         <button key={r.resource} type="button" className="dt-add-btn dt-add-res" data-testid={`deal-add-${r.resource.toLowerCase()}`} onClick={() => onResource(r.resource, 1)}>
@@ -211,14 +217,14 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
         </div>
 
         {deals ? <div className="dt-sides">
-          <Side title="You give" testId="deal-you-give" gold={Math.max(0, gold)} gpt={Math.max(0, gpt)}
+          <Side title="You give" testId="deal-you-give" food={d.ourFood} gold={Math.max(0, gold)} gpt={Math.max(0, gpt)}
             resources={d.ours} addableResources={d.ourAddable} goldSync={goldSync}
-            onGold={gold < 0 ? null : (n) => d.setGold(n)} onGpt={gpt < 0 ? null : (n) => d.setGpt(n)}
+            onGold={gold < 0 || (!gold && (!d.goldBoth || (!d.connected && d.kind !== 'Peace'))) ? null : (n) => d.setGold(n)} onGpt={gpt < 0 || (!gpt && (!d.goldBoth || (!d.connected))) ? null : (n) => d.setGpt(n)}
             onResource={(r, n) => d.setResource(r, n)} onInvalidChange={onInvalidChange}
             startGold={Math.max(1, Math.min(50, d.freeGold))} startGpt={Math.max(1, Math.min(5, d.freeGpt))} />
-          <Side title={`${upperFirst(withThe(name))} ${verbFor(name, 'give')}`} testId="deal-they-give" gold={Math.max(0, -gold)} gpt={Math.max(0, -gpt)}
+          <Side title={`${upperFirst(withThe(name))} ${verbFor(name, 'give')}`} testId="deal-they-give" food={d.theirFood} gold={Math.max(0, -gold)} gpt={Math.max(0, -gpt)}
             resources={d.theirs} addableResources={d.theirAddable} goldSync={goldSync}
-            onGold={gold > 0 ? null : (n) => d.setGold(-n)} onGpt={gpt > 0 ? null : (n) => d.setGpt(-n)}
+            onGold={gold > 0 || (!gold && (!d.goldBoth || (!d.connected && d.kind !== 'Peace'))) ? null : (n) => d.setGold(-n)} onGpt={gpt > 0 || (!gpt && (!d.goldBoth || (!d.connected))) ? null : (n) => d.setGpt(-n)}
             onResource={(r, n) => d.setResource(r, -n)} onInvalidChange={onInvalidChange}
             startGold={50} startGpt={5} />
         </div> : <p className="pt-deal-none">Gold trades are off in this game.</p>}

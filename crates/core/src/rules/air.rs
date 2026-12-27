@@ -254,7 +254,13 @@ pub(crate) fn validate_orders_with_evacuations(
         need_sort = true;
         upgrades.sort();
         for (plane, via, index) in upgrades {
-            match validate_upgrade(&economy, player, plane, via) {
+            match validate_upgrade(
+                &economy,
+                player,
+                plane,
+                via,
+                crate::resources::ViewSupply::planning(&economy, player).as_ref(),
+            ) {
                 Ok((to, cost)) => {
                     economy.player_mut(player).gold -= cost;
                     if let Some(a) = find_mut(&mut economy, plane) {
@@ -315,6 +321,7 @@ fn validate_upgrade(
     player: PlayerId,
     plane: UnitId,
     via: Option<UnitKind>,
+    supply: Option<&crate::resources::ViewSupply>,
 ) -> Result<(UnitKind, i32), String> {
     let (to, cost) = upgrade_price(state, player, plane, via)?;
     if state.player(player).gold < cost {
@@ -335,19 +342,21 @@ fn validate_upgrade(
         }
         if !crate::industry::unit_machines_need(aircraft.kind) {
             if let Some(reason) =
-                crate::industry::machines_shortage::<String>(state, player, None, 0)
+                crate::industry::machines_shortage::<String>(state, player, None, 0, supply)
             {
                 return Err(reason);
             }
         } else if let Some(reason) =
-            crate::industry::existing_machines_blocker(state, player, aircraft.id)
+            crate::industry::existing_machines_blocker(state, player, aircraft.id, supply)
         {
             return Err(reason);
         }
     }
     if let Some(need) = crate::resources::unit_need_in(rules, to)
         && crate::resources::unit_need_in(rules, aircraft.kind) != Some(need)
-        && let Some(reason) = crate::resources::shortage::<String>(state, player, need, None)
+        && let Some(reason) = crate::resources::shortage_after_with_supply::<String>(
+            state, player, need, None, 0, supply,
+        )
     {
         return Err(reason);
     }
@@ -787,7 +796,7 @@ fn resolve_air_actions(
     }
     upgrades.sort();
     for (plane, player, via) in upgrades {
-        match validate_upgrade(state, player, plane, via) {
+        match validate_upgrade(state, player, plane, via, None) {
             Ok((to, cost)) => {
                 state.player_mut(player).gold -= cost;
                 find_mut(state, plane).expect("validated aircraft").kind = to;

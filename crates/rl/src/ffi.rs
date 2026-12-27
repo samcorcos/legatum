@@ -264,7 +264,7 @@ pub unsafe extern "C" fn legatum_vec_spatial_ptr(env: *const VectorEnv) -> *cons
     .unwrap_or(ptr::null())
 }
 
-/// Zero-copy pointer to flat global observations (`[num_envs, 6, 192]` f32).
+/// Zero-copy pointer to flat global observations (`[num_envs, 6, 194]` f32).
 ///
 /// # Safety
 /// `env` must be a live handle returned by `legatum_vec_new` with no concurrent mutation
@@ -315,13 +315,13 @@ pub unsafe extern "C" fn legatum_vec_reward_ptr(env: *const VectorEnv) -> *const
     .unwrap_or(ptr::null())
 }
 
-/// Flat legality mask length per player (`MASK_LEN = 526`).
+/// Flat legality mask length per player (`MASK_LEN = 527`).
 #[unsafe(no_mangle)]
 pub extern "C" fn legatum_vec_mask_len() -> usize {
     MASK_LEN
 }
 
-/// Zero-copy pointer to flat per-seat legality masks (`[num_envs, 6, 526]` u8).
+/// Zero-copy pointer to flat per-seat legality masks (`[num_envs, 6, 527]` u8).
 ///
 /// # Safety
 /// `env` must be a live handle returned by `legatum_vec_new` with no concurrent mutation

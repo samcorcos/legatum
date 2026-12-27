@@ -1210,6 +1210,31 @@ impl Brain for SearchBrain {
             max_receiver_gold,
         )
     }
+
+    /// Quote a deal including Food per turn, signed like Gold per turn.
+    #[allow(clippy::too_many_arguments)]
+    fn suggest_deal_gold_with_food(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        food_per_turn: i32,
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> crate::DealSuggestion {
+        self.inner.suggest_deal_gold_with_food(
+            view,
+            from_team,
+            kind,
+            gold_per_turn,
+            resources,
+            food_per_turn,
+            max_payer_gold,
+            max_receiver_gold,
+        )
+    }
     fn plan(&mut self, view: &PlayerView) -> Vec<legatum_core::Order> {
         let orders = self.inner.plan(view);
         let events = &self.inner.search_log;

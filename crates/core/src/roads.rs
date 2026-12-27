@@ -20,7 +20,8 @@
 //! straight line rather than a zig-zag or an L.
 
 use crate::hex::Hex;
-use crate::state::Map;
+use crate::state::{GameState, Map};
+use crate::types::PlayerId;
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
@@ -198,6 +199,164 @@ fn connect_for(map: &mut Map, hub: Hex, mut pending: Vec<(Hex, bool)>) -> usize 
         }
     }
     joined
+}
+
+/// Reuse one sight calculation across a network forecast. Resolution uses true state.
+#[derive(Default)]
+pub(crate) struct CommercialSight(Option<(PlayerId, crate::bitset::BitSet)>);
+
+impl CommercialSight {
+    pub(crate) fn new(state: &GameState, viewer: Option<PlayerId>) -> Self {
+        Self(
+            viewer
+                .filter(|_| state.map.has_roads())
+                .map(|p| (p, crate::visibility::visible_tiles(state, state.team_of(p)))),
+        )
+    }
+
+    /// Commercial roads carry goods across peaceful borders without granting military passage.
+    /// Each usable tile gets the lowest map index of its linked component. A single traversal
+    /// serves every city pair in a food network. As in TileView, explored roads and their
+    /// current owners are public under fog. Hidden military units are not.
+    pub(crate) fn components(
+        &self,
+        state: &GameState,
+        a: PlayerId,
+        b: PlayerId,
+    ) -> Vec<Option<usize>> {
+        self.networks(state, Some((a, b)))
+    }
+
+    /// Roads remain physically linked while a war or a raider suspends deliveries.
+    pub(crate) fn physical_components(&self, state: &GameState) -> Vec<Option<usize>> {
+        self.networks(state, None)
+    }
+
+    fn networks(
+        &self,
+        state: &GameState,
+        parties: Option<(PlayerId, PlayerId)>,
+    ) -> Vec<Option<usize>> {
+        let map = &state.map;
+        let mut components = vec![None; map.len()];
+        if !map.has_roads() || parties.is_some_and(|(a, b)| state.at_war(a, b)) {
+            return components;
+        }
+        let sight = self.0.as_ref().map(|(p, v)| (state.player(*p), v));
+        let mut closed = crate::bitset::BitSet::new(map.len());
+        if let Some((a, b)) = parties {
+            for u in state.units.values() {
+                if crate::rules::is_military(u.kind)
+                    && let Some(i) = map.index(u.pos)
+                    && map.tiles[i].is_road()
+                    && (crate::rules::is_threat(state, a, u.owner)
+                        || crate::rules::is_threat(state, b, u.owner))
+                    && sight.as_ref().is_none_or(|(p, visible)| {
+                        visible.get(i) || crate::visibility::attack_revealed_to(state, p.team, u)
+                    })
+                {
+                    closed.set(i);
+                }
+            }
+        }
+        for (i, tile) in map.tiles.iter().enumerate() {
+            if !tile.is_road()
+                || tile.owner.is_some_and(|o| {
+                    parties.is_some_and(|(a, b)| state.at_war(a, o) || state.at_war(b, o))
+                })
+                || sight.as_ref().is_some_and(|(p, visible)| {
+                    !visible.get(i)
+                        && !p.explored.get(i)
+                        && p.tile_memory.get(i).is_none_or(Option::is_none)
+                })
+            {
+                closed.set(i);
+            }
+        }
+        let mut pending = Vec::new();
+        for root in 0..map.len() {
+            if closed.get(root) || components[root].is_some() {
+                continue;
+            }
+            components[root] = Some(root);
+            pending.push(root);
+            while let Some(i) = pending.pop() {
+                let mask = map.tiles[i].road;
+                for (d, tile) in map.hex_at(i).neighbors().into_iter().enumerate() {
+                    if mask & (1 << d) != 0
+                        && let Some(j) = map.index(tile)
+                        && !closed.get(j)
+                        && components[j].is_none()
+                    {
+                        components[j] = Some(root);
+                        pending.push(j);
+                    }
+                }
+            }
+        }
+        components
+    }
+
+    pub(crate) fn endpoint(&self, state: &GameState, c: &crate::state::City, i: usize) -> bool {
+        if let Some((p, visible)) = &self.0
+            && *p != c.owner
+        {
+            // Even in sight, foreign resistance and disposition are private.
+            if visible.get(i) {
+                return !c.razing;
+            }
+            // Razing is remembered until next sight.
+            return !state
+                .player(*p)
+                .tile_memory
+                .get(i)
+                .and_then(Option::as_ref)
+                .and_then(|memory| memory.city.as_ref())
+                .is_some_and(|m| m.id == c.id && m.owner == c.owner && m.razing);
+        }
+        !c.razing && c.resistance == 0 && !crate::provinces::is_unannexed_outpost(state, c)
+    }
+}
+
+/// Gold and strategic goods can use any active city at either end.
+pub fn commercial_connected(state: &GameState, a: PlayerId, b: PlayerId) -> bool {
+    commercial_connected_inner(state, a, b, None)
+}
+
+/// As [`commercial_connected`] for a viewer's forecast.
+pub fn commercial_connected_visible(
+    state: &GameState,
+    a: PlayerId,
+    b: PlayerId,
+    viewer: PlayerId,
+) -> bool {
+    commercial_connected_inner(state, a, b, Some(viewer))
+}
+
+pub(crate) fn commercial_connected_inner(
+    state: &GameState,
+    a: PlayerId,
+    b: PlayerId,
+    viewer: Option<PlayerId>,
+) -> bool {
+    if !state.map.has_roads()
+        || !state.player(a).alive
+        || !state.player(b).alive
+        || state.at_war(a, b)
+    {
+        return false;
+    }
+    let sight = CommercialSight::new(state, viewer);
+    let groups = sight.components(state, a, b);
+    let component = |c: &crate::state::City| {
+        let i = state.map.index(c.pos)?;
+        groups[i].filter(|_| sight.endpoint(state, c, i))
+    };
+    let starts: Vec<_> = state.cities_of(a).filter_map(component).collect();
+    state
+        .cities_of(b)
+        .filter_map(component)
+        .any(|g| starts.contains(&g))
 }
 
 /// Result of checking a contestable road link between two tiles for `player`.
@@ -480,6 +639,342 @@ pub fn extend(state: &mut crate::state::GameState, events: &mut Vec<crate::event
 mod tests {
     use super::*;
     use crate::types::Terrain;
+
+    use crate::diplomacy::{ActiveGptDeal, ActiveResourceDeal, RelationState};
+    use crate::resources::Resource;
+    use crate::rules::cities::tests::{P0, P1, P2, at, found, test_game};
+    use crate::types::{Faction, TechId, UnitKind};
+
+    fn trade_world() -> GameState {
+        let mut state = test_game(&[
+            (Faction::Athens, 0),
+            (Faction::Rome, 1),
+            (Faction::India, 2),
+        ]);
+        state.setup.deals = true;
+        for r in &mut state.diplomacy.as_mut().unwrap().relations {
+            r.state = RelationState::Peace;
+        }
+        found(&mut state, P0, at(3, 6));
+        found(&mut state, P1, at(15, 6));
+        found(&mut state, P2, at(9, 16));
+        state
+    }
+
+    fn transit_war(state: &mut GameState) {
+        let a = state.team_of(P1);
+        let b = state.team_of(P2);
+        for r in &mut state.diplomacy.as_mut().unwrap().relations {
+            if (r.a, r.b) == (a, b) || (r.a, r.b) == (b, a) {
+                r.state = RelationState::War;
+            }
+        }
+    }
+
+    fn add_iron_sale(s: &mut GameState) {
+        s.player_mut(P1).gold = 20;
+        s.map.get_mut(at(3, 6)).unwrap().resource = Some(Resource::Iron);
+        for p in [P0, P1] {
+            s.player_mut(p)
+                .techs
+                .extend([TechId::BronzeWorking, TechId::IronWorking]);
+        }
+        let d = s.diplomacy.as_mut().unwrap();
+        d.resource_deals.push(ActiveResourceDeal {
+            from: P0,
+            to: P1,
+            resource: Resource::Iron,
+            amount: 1,
+            turns_left: 10,
+        });
+        d.gpt_deals.push(ActiveGptDeal {
+            from: P1,
+            to: P0,
+            gold_per_turn: 4,
+            turns_left: 10,
+        });
+    }
+
+    #[test]
+    fn hidden_interdiction_stops_settlement_but_not_the_buyers_forecast() {
+        let mut s = trade_world();
+        connect(&mut s.map, at(3, 6), &[at(15, 6)]);
+        transit_war(&mut s);
+        add_iron_sale(&mut s);
+        for i in 0..s.map.len() {
+            s.player_mut(P1).explored.set(i);
+        }
+        let before = crate::player_view(&s, P1);
+        assert_eq!(
+            before.diplomacy.effective_resource_transfers,
+            vec![(P0, Resource::Iron, 1)]
+        );
+        crate::game::spawn_unit(&mut s, P2, UnitKind::Spearman, at(9, 6));
+        let fog = crate::player_view(&s, P1);
+        assert_eq!(fog.economy.gold_per_turn, before.economy.gold_per_turn);
+        assert_eq!(
+            fog.diplomacy.effective_resource_transfers,
+            before.diplomacy.effective_resource_transfers
+        );
+        assert_eq!(fog.supply, before.supply);
+        assert_eq!(crate::economy::effective_gpt_transfers(&s, |_| 20), vec![0]);
+        assert!(crate::resources::effective_resource_transfers(&s).is_empty());
+        crate::game::spawn_unit(&mut s, P1, UnitKind::Scout, at(10, 6));
+        let seen = crate::player_view(&s, P1);
+        assert!(seen.diplomacy.effective_resource_transfers.is_empty());
+        assert_eq!(
+            seen.economy.gold_per_turn,
+            crate::economy::player_income(&s, P1).gold
+        );
+        assert_eq!(
+            seen.supply
+                .iter()
+                .find(|s| s.resource == Resource::Iron)
+                .unwrap()
+                .supplied
+                .total,
+            0
+        );
+    }
+
+    fn assert_hidden_cutoff(state: &mut GameState, orders: &[crate::Order]) {
+        use crate::rules::{resolve_turn, validate_orders};
+        for i in 0..state.map.len() {
+            state.player_mut(P1).explored.set(i);
+        }
+        state.player_mut(P1).gold = 10_000;
+        for order in orders {
+            let errors = validate_orders(state, P1, std::slice::from_ref(order));
+            assert!(errors.is_empty(), "open {order:?}: {errors:?}");
+        }
+        let before = crate::player_view(state, P1);
+        crate::game::spawn_unit(state, P2, UnitKind::Spearman, at(9, 6));
+        let fog = crate::player_view(state, P1);
+        assert_eq!(before.industry, fog.industry);
+        assert_eq!(before.cities, fog.cities);
+        for order in orders {
+            let errors = validate_orders(state, P1, std::slice::from_ref(order));
+            assert!(errors.is_empty(), "fog {order:?}: {errors:?}");
+            let (_, events) = resolve_turn(
+                state,
+                &std::collections::BTreeMap::from([(P1, vec![order.clone()])]),
+            );
+            assert!(
+                events
+                    .iter()
+                    .any(|event| matches!(event, crate::events::Event::OrderFailed { .. })),
+                "actual {order:?}: {events:?}"
+            );
+        }
+        crate::game::spawn_unit(state, P1, UnitKind::Scout, at(10, 6));
+        for order in orders {
+            assert!(
+                !validate_orders(state, P1, std::slice::from_ref(order)).is_empty(),
+                "visible {order:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn planning_iron_orders_does_not_probe_the_fog() {
+        use crate::{Order, ProductionItem};
+        let mut s = trade_world();
+        connect(&mut s.map, at(3, 6), &[at(15, 6)]);
+        transit_war(&mut s);
+        add_iron_sale(&mut s);
+        s.player_mut(P1).techs.insert(TechId::Mathematics);
+        let city = s.city_at(at(15, 6)).unwrap().id;
+        let unit = crate::game::spawn_unit(&mut s, P1, UnitKind::Spearman, at(15, 6));
+        let item = ProductionItem::Unit {
+            unit: UnitKind::Phalangite,
+        };
+        assert_hidden_cutoff(
+            &mut s,
+            &[
+                Order::SetProduction { city, item },
+                Order::SetProductionQueue {
+                    city,
+                    queue: vec![item],
+                },
+                Order::BuyItem { city, item },
+                Order::UpgradeUnit { unit },
+                Order::UpgradeSiege { unit },
+            ],
+        );
+    }
+
+    #[test]
+    fn visible_foreign_endpoints_only_disclose_razing() {
+        let mut s = trade_world();
+        s.setup.rule_experiments.provinces = true;
+        connect(&mut s.map, at(3, 6), &[at(15, 6)]);
+        for i in 0..s.map.len() {
+            s.player_mut(P1).explored.set(i);
+        }
+        crate::game::spawn_unit(&mut s, P1, UnitKind::Scout, at(4, 6));
+        let id = s.city_at(at(3, 6)).unwrap().id;
+        assert!(commercial_connected(&s, P0, P1));
+        s.cities.get_mut(&id).unwrap().resistance = 1;
+        assert!(commercial_connected_visible(&s, P0, P1, P1));
+        assert!(!commercial_connected(&s, P0, P1));
+        s.cities.get_mut(&id).unwrap().resistance = 0;
+        s.cities.get_mut(&id).unwrap().disposition = crate::provinces::CityDisposition::Pending;
+        assert!(commercial_connected_visible(&s, P0, P1, P1));
+        assert!(!commercial_connected(&s, P0, P1));
+        s.cities.get_mut(&id).unwrap().razing = true;
+        assert!(!commercial_connected_visible(&s, P0, P1, P1));
+    }
+
+    #[test]
+    fn planning_machines_and_aircraft_uses_visible_oil() {
+        use crate::{BuildingKind, Order, ProductionItem};
+        let mut s = trade_world();
+        s.setup.industry = true;
+        s.setup.rule_experiments.industry = true;
+        connect(&mut s.map, at(3, 6), &[at(15, 6)]);
+        transit_war(&mut s);
+        add_iron_sale(&mut s);
+        s.diplomacy.as_mut().unwrap().resource_deals[0].resource = Resource::Oil;
+        s.map.get_mut(at(3, 6)).unwrap().resource = Some(Resource::Oil);
+        s.map.get_mut(at(15, 6)).unwrap().resource = Some(Resource::Iron);
+        s.map.get_mut(at(16, 6)).unwrap().resource = Some(Resource::Coal);
+        s.player_mut(P0).techs.insert(TechId::Combustion);
+        s.player_mut(P1).techs.extend(TechId::ALL);
+        for u in [UnitKind::JetFighter, UnitKind::JetBomber] {
+            s.player_mut(P1)
+                .techs
+                .remove(&crate::data::unit_stats(u).requires.unwrap());
+        }
+        let city = s.city_at(at(15, 6)).unwrap().id;
+        crate::economy::install_building(s.cities.get_mut(&city).unwrap(), BuildingKind::Factory);
+        crate::resources::update_supply(&mut s, &mut Vec::new());
+        // Diverting one of two factories leaves one Steel dependent on the Oil road.
+        let mut plants = s.clone();
+        found(&mut plants, P1, at(15, 12));
+        let second = plants.city_at(at(15, 12)).unwrap().id;
+        crate::economy::install_building(
+            plants.cities.get_mut(&second).unwrap(),
+            BuildingKind::Factory,
+        );
+        for i in 0..plants.map.len() {
+            plants.player_mut(P1).explored.set(i);
+        }
+        // Move an existing unit so the public army score stays constant.
+        let guard = crate::game::spawn_unit(&mut plants, P2, UnitKind::Spearman, at(9, 7));
+        let before = crate::player_view(&plants, P1);
+        let detail = before
+            .cities
+            .iter()
+            .find(|c| c.id == city)
+            .unwrap()
+            .detail
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            detail
+                .options
+                .iter()
+                .find(|o| o.item == crate::industry::PLANT)
+                .unwrap()
+                .plant_machines_after,
+            Some(1)
+        );
+        plants.units.get_mut(&guard).unwrap().pos = at(9, 6);
+        assert_eq!(
+            crate::industry::supply_summary(&plants, P1).machines_supply,
+            0
+        );
+        assert_eq!(before, crate::player_view(&plants, P1));
+        let item = ProductionItem::Unit {
+            unit: UnitKind::Tank,
+        };
+        assert_hidden_cutoff(
+            &mut s.clone(),
+            &[
+                Order::SetProduction { city, item },
+                Order::BuyItem { city, item },
+            ],
+        );
+        // A Biplane already holds the one available Machine.
+        crate::rules::air::base_new(&mut s, city, UnitKind::Biplane);
+        let plane = s.aircraft[0].id;
+        crate::resources::update_supply(&mut s, &mut Vec::new());
+        assert_hidden_cutoff(
+            &mut s,
+            &[Order::UpgradeAircraft {
+                plane,
+                to: Some(UnitKind::Fighter),
+            }],
+        );
+    }
+
+    #[test]
+    fn peaceful_transit_needs_no_treaty_and_a_detour_restores_both_halves_of_trade() {
+        let mut s = trade_world();
+        let hub = at(3, 6);
+        let destination = at(15, 6);
+        let pass = at(9, 6);
+        s.map.get_mut(pass).unwrap().owner = Some(P2);
+        add_iron_sale(&mut s);
+        let check = |s: &GameState, open: bool| {
+            for (a, b) in [(P0, P1), (P1, P0)] {
+                assert_eq!(commercial_connected(s, a, b), open);
+            }
+            assert_eq!(
+                crate::economy::effective_gpt_transfers(s, |_| 20),
+                vec![if open { 4 } else { 0 }]
+            );
+            assert_eq!(
+                crate::resources::net_resource_transfer(s, P1, Resource::Iron),
+                i32::from(open)
+            );
+            let own = crate::resources::supplied_ignoring_levy(s, P0, Resource::Iron);
+            assert_eq!(
+                crate::resources::exportable_spare(s, P0, Resource::Iron),
+                own - 1
+            );
+        };
+        check(&s, false);
+        connect(&mut s.map, hub, &[destination]);
+        assert!(!s.borders_open(P0, P2));
+        check(&s, true);
+        transit_war(&mut s);
+        // Only the buyer is at war with the empty transit tile's owner.
+        check(&s, false);
+        let domestic = CommercialSight::default().components(&s, P0, P0);
+        assert_eq!(
+            domestic[s.map.index(hub).unwrap()],
+            domestic[s.map.index(destination).unwrap()]
+        );
+        let bypass = [at(8, 6), at(8, 7), at(9, 7), at(10, 6)];
+        for pair in bypass.windows(2) {
+            link(&mut s.map, pair[0], pair[1]);
+        }
+        check(&s, true);
+    }
+
+    #[test]
+    fn a_commercial_forecast_respects_fog_and_does_not_reveal_a_hidden_blocker() {
+        let mut s = trade_world();
+        let (hub, pass, end) = (at(3, 6), at(9, 6), at(15, 6));
+        connect(&mut s.map, hub, &[end]);
+        transit_war(&mut s);
+        assert!(commercial_connected(&s, P0, P1));
+        assert!(!commercial_connected_visible(&s, P0, P1, P0));
+        for i in 0..s.map.len() {
+            s.player_mut(P0).explored.set(i);
+        }
+        assert!(commercial_connected_visible(&s, P0, P1, P0));
+        // The owner of an explored tile is public even if the tile is currently fogged.
+        s.map.get_mut(pass).unwrap().owner = Some(P2);
+        assert!(!commercial_connected_visible(&s, P0, P1, P0));
+        s.map.get_mut(pass).unwrap().owner = None;
+        crate::game::spawn_unit(&mut s, P2, UnitKind::Spearman, pass);
+        assert!(!commercial_connected(&s, P0, P1));
+        assert!(commercial_connected_visible(&s, P0, P1, P0));
+        crate::game::spawn_unit(&mut s, P0, UnitKind::Scout, at(8, 6));
+        assert!(!commercial_connected_visible(&s, P0, P1, P0));
+    }
 
     fn road_tiles(map: &Map) -> Vec<Hex> {
         map.hexes().filter(|&h| map.is_road(h)).collect()

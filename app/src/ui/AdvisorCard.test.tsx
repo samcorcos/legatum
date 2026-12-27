@@ -443,6 +443,7 @@ it('shows reachable What would it take? deals guidance when mounted with a quote
     diplomacy: {
       ...view.diplomacy,
       deals: true,
+      commercial_partners: [rival.id],
       met: [view.team, rival.team],
       actions: [{ order: { type: 'ProposeTreaty', to: rival.team, kind: 'OpenBorders' }, effective_turn: 9, cost: 0, blocked_reason: null }],
     },

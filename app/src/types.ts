@@ -221,6 +221,7 @@ export type TechId =
   | 'ArmouredWarfare'
   | 'AirPower'
   | 'Electronics'
+  | 'Refrigeration'
   | 'MechanisedWarfare'
   | 'CompositeArmour'
   | 'GuidedMissiles'
@@ -546,6 +547,8 @@ export interface ProvinceView {
 }
 
 export interface CityDetail {
+  /** Net change from sharing and trade already included in this city's Food yield. */
+  shared_food?: number;
   /** This city's founder differs from its current owner. */
   captured?: boolean;
   original_capital?: boolean;
@@ -998,6 +1001,7 @@ export interface PeaceProposal {
   gold?: number;
   /** Deals: Gold per turn paid for 30 turns after the treaty takes effect. Same sign convention as `gold`. Omitted when 0. */
   gold_per_turn?: number;
+  food_per_turn?: number;
   /** Deals: strategic resource supply leased for 30 turns after the deal takes effect. Positive: proposer supplies recipient; negative: recipient supplies proposer. Omitted when empty. */
   resources?: ResourceTerm[];
   /** Peace only: the teams that have agreed so far, the proposer first. A Peace binds only its two named teams. */
@@ -1124,6 +1128,10 @@ export interface DiplomacyView {
   open_borders?: [TeamId, TeamId][];
   /** Active Gold-per-turn obligations involving this team. Omitted when none. */
   gpt_deals?: ActiveGptDeal[];
+  food_deals?: { from: PlayerId; to: PlayerId; food_per_turn: number; turns_left: number }[];
+  commercial_partners?: PlayerId[];
+  exportable_food?: [PlayerId, number][];
+  effective_food_transfers?: [PlayerId, number][];
   /** Active strategic resource supply leases involving this team. Omitted when none. */
   resource_deals?: ActiveResourceDeal[];
   /** Public spare strategic resource supply per met living empire (mutually revealed resources only). Omitted when empty. */
@@ -1495,7 +1503,7 @@ export type Order =
   /** Byzantium only, at War with `to`: pay the quoted price and begin an enforced Peace this turn. */
   | { type: 'BreakTreaty'; with: TeamId; agreement: Agreement }
   /** `gold` / `gold_per_turn` / `resources` (deals only): positive, the proposer pays/supplies; negative, the other team is asked to pay/supply. Omitted when 0/empty. */
-  | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number; gold_per_turn?: number; resources?: ResourceTerm[] }
+  | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number; gold_per_turn?: number; food_per_turn?: number; resources?: ResourceTerm[] }
   | { type: 'RespondToProposal'; proposal: number; accept: boolean; explanation?: DecisionExplanation }
   | { type: 'WithdrawProposal'; proposal: number }
   | { type: 'SetAutomation'; unit: UnitId; automation: Automation | null; path?: Hex[]; stop_reason?: ExploreStopReason | null }

@@ -190,6 +190,18 @@ export function refreshRoads(s: MState): void {
   s.roaded = after.roaded;
 }
 
+// Use real Station roads, leaving the city's buildings and wonder ownership unchanged.
+export function connectForTrade(s: MState): void {
+  const hub = s.cities.find((city) => city.owner === 0)!;
+  const original = s.players[0].hallCity;
+  hub.buildings.push('YamRelayStation');
+  s.players[0].hallCity = hub.id;
+  for (const p of s.players) p.explored.fill(1);
+  refreshRoads(s);
+  hub.buildings.pop();
+  s.players[0].hallCity = original;
+}
+
 /** Ask core to derive visibility from the edited fixture, then remember only what it reveals. */
 export function refreshVision(s: MState): void {
   const game = engine().load(coreFixture(s));

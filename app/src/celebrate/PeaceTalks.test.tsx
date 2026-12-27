@@ -3,7 +3,7 @@ import { act, useLayoutEffect, useRef } from 'react';
 import userEvent from '@testing-library/user-event';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FixtureClient, meetAll } from '../test/fixtureEngine';
+import { connectForTrade, FixtureClient, meetAll } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { CelebrationProvider } from './MomentLane';
 import { MeetingTakeover } from './MeetingTakeover';
@@ -235,6 +235,7 @@ it('the live answer works in an online game by asking the host', async () => {
     let fail: (e: Error) => void = () => {};
     const requestDealGold = vi.fn(() => new Promise((resolve, reject) => { answer = resolve; fail = reject; }));
     let gpt = false;
+    connectForTrade(client.debugState());
     const online = Object.assign(Object.create(Object.getPrototypeOf(client)), client, {
       suggestDealGold: undefined, requestDealGold, canQuoteDeals: () => true, canQuoteDealGpt: () => gpt,
     });

@@ -129,7 +129,7 @@ fn hostile_json_inputs_never_panic_across_setup_save_tape_and_session_boundaries
                 let _ = scenario::check_file(payload);
                 let _ = game.validate_json(0, payload);
                 let _ = game.player_raze_lost_aircraft_json(0, 0, payload);
-                let _ = game.suggest_trade_gold_json(0, 2, payload, 0, payload);
+                let _ = game.suggest_trade_gold_json(0, 2, payload, 0, payload, 0);
                 let _ = Game::combat_projection(payload);
             }))
             .is_ok(),
@@ -190,7 +190,7 @@ fn hostile_json_inputs_never_panic_across_setup_save_tape_and_session_boundaries
     assert!(mut_game.training_finish_json(f64::NEG_INFINITY).is_ok());
     assert!(
         mut_game
-            .suggest_trade_gold_json(0, 2, "Trade", i32::MIN, "[]")
+            .suggest_trade_gold_json(0, 2, "Trade", i32::MIN, "[]", i32::MIN)
             .is_ok()
     );
     assert!(
@@ -200,13 +200,14 @@ fn hostile_json_inputs_never_panic_across_setup_save_tape_and_session_boundaries
                 2,
                 "Trade",
                 i32::MAX,
-                r#"[{"resource":"Iron","amount":0}]"#
+                r#"[{"resource":"Iron","amount":0}]"#,
+                i32::MAX
             )
             .is_ok()
     );
     assert!(
         mut_game
-            .suggest_trade_gold_json(0, 2, "Trade", 0, "not-json")
+            .suggest_trade_gold_json(0, 2, "Trade", 0, "not-json", 0)
             .is_err()
     );
     assert!(Game::production_cost(&valid_save, 255, r#"{"kind":"Unit","unit":"Scout"}"#).is_err());

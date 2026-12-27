@@ -6,7 +6,7 @@ import { itemKey, sameItem, TECHS } from '../data';
 import { fromOffset, neighbors } from '../hex';
 import { FixtureClient } from '../test/fixtureEngine';
 import { idxOf } from '../test/fixtureEngine';
-import { createState, makeStandardSetup, spawnUnit } from '../test/fixtureEngine';
+import { connectForTrade, createState, makeStandardSetup, spawnUnit } from '../test/fixtureEngine';
 import type { MCity } from '../test/fixtureState';
 import { RemoteClient } from '../remote';
 import { coreFixture } from '../test/coreFixture';
@@ -1609,9 +1609,41 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
 
     // 4. Active export lease takes newly bought deposit Iron first (2 existing exported + 1 of new 2 -> 0/1 spare).
     const { st: exportBase } = buildDepositState('700014', 'Athens', true);
+    exportBase.setup.deals = true;
     exportBase.units = [];
     exportBase.nextUnitId = 0;
+    const p2CityPos = fromOffset(10, 10);
+    exportBase.cities.push({
+      id: 3, owner: 2, founder: 2, name: 'Partner City', pos: p2CityPos,
+      population: 6, food: 0, prod: 0, producing: null, bought: null,
+      buildings: [], hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: true, foundedTurn: 1, resistance: 0,
+    });
+    exportBase.nextCityId = 4;
+    for (const h of [p2CityPos, ...neighbors(p2CityPos)]) {
+      exportBase.owner[idxOf(exportBase, h)] = 2;
+      exportBase.tileCity[idxOf(exportBase, h)] = 3;
+    }
     spawnUnit(exportBase, 0, 'Pikeman', fromOffset(8, 8), false); // 1 Pikeman needs 1 Iron
+    // Disconnected control first: without a commercial road, the lease is suspended so BuyTile gives 3/4 spare.
+    const disconnectedSave = coreFixture(exportBase).replace(
+      '"diplomacy":{',
+      '"diplomacy":{"resource_deals":[{"from":0,"to":2,"resource":"Iron","amount":3,"turns_left":10}],',
+    );
+    const discWasm = makeCore();
+    discWasm.load(disconnectedSave);
+    const dv = discWasm.view(0);
+    const dIron = dv.supply!.find((s) => s.resource === 'Iron')!;
+    expect(dIron.supplied.total).toBe(2);
+    const buyDiscTile: Order[] = [{ type: 'BuyTile', city: 1, tile: fromOffset(6, 4) }];
+    expect(discWasm.validate(0, [...buyDiscTile, { type: 'BuyItem', city: 2, item: pikeman }])).toEqual([]);
+    expect(supplyChip(dv, dIron, buyDiscTile, []).fraction).toBe('3/4');
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number; deposits: { total: number } }[]>(dv, { m: 'supply', orders: buyDiscTile, errors: [] })
+        .find((t) => t.chip.resource === 'Iron'),
+    ).toMatchObject({ spare: 3, deposits: { total: 4 } });
+
+    // Connected by road: the active export lease delivers 3 of 4 Iron, leaving 1 for the existing Pikeman (0/1 spare).
+    connectForTrade(exportBase);
     const exportSave = coreFixture(exportBase).replace(
       '"diplomacy":{',
       '"diplomacy":{"resource_deals":[{"from":0,"to":2,"resource":"Iron","amount":3,"turns_left":10}],',

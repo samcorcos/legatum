@@ -1080,7 +1080,9 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
         Railways => &[
             ("Units that start a turn on a road get +2 moves", Other),
             ("Roadworks link cities within 12 tiles", Other),
+            ("Shared Food bonus rises to +20%", Other),
         ],
+        Refrigeration => &[("Shared Food bonus rises to +30%", Other)],
         SteamPower => &[("Mines on a resource +1 Production", Production)],
         ReplaceableParts => &[
             ("Riflemen can upgrade to Trench Infantry", Other),
