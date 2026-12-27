@@ -1,6 +1,16 @@
 {
   "reference": "app/src/assets/units/hunter-killer-panel.png",
   "painted_brightness_of_255": {"hull front": 89, "hull top": 116, "turret": 101, "thigh": 110, "foot": 89, "hip pivot": 68},
+  "css_px_at_1440x900": {
+    "painting, metal": {"1.25": [48.5, 30], "2.4": [48.5, 30]}, "model, metal": {"1.25": [45, 41], "2.4": [87.5, 79]},
+    "painting, with base": {"1.25": [52, 36], "2.4": [52, 36]}, "model, with base": {"1.25": [50, 45], "2.4": [97, 87.5]}
+  },
+  "scale": "Outside 10% of the painting on purpose. The painted token stops growing with the zoom; the 3D piece keeps its size on the land and is seen from above (docs/design/decisions/2026-12/24-3d-map-is-a-tabletop.md). Size unchanged from the first pack.",
+  "contrast_of_painting": {
+    "measure": "standard deviation of brightness (0.2126 R + 0.7152 G + 0.0722 B, sRGB values) inside the outline, model over painting",
+    "metal, base left out of both": {"1.25": 0.90, "2.4": 0.99},
+    "with base (below 0.8; the stone is the shared base and is unchanged)": {"1.25": 0.66, "2.4": 0.71}
+  },
   "counts": {"legs": 4, "hip pivots": 4, "knee pivots": 4, "feet": 4, "sensor lenses": 2},
   "parts": {
     "hull, turret and leg plates": "dark olive: square 7, 9, 12 or 18 of the paint, lighter the more the plate faces up",
