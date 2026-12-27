@@ -17,6 +17,8 @@ import { worldToScreen, type Camera, type Point } from './view';
 
 /** The tallest piece, the War Elephant: the helmet of the man in its howdah. */
 const TALLEST = 50;
+/** How far from the middle that helmet is. It goes round with the piece and the table, so a badge clears it on every side. */
+const TALLEST_OUT = 8;
 
 /** How tall a unit's piece stands, in world units: its head, not the tip of its spear (the packs' `high`). On the water every unit is a ship. */
 export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined): number {
@@ -41,19 +43,24 @@ const HEM_ROOM = 7;
 /** In steps of half a pixel: each size is a picture of its own, and a zoom that painted a new one every frame left thousands for the browser to clear away in one long stop. */
 export const badgeRadius = (hexPx: number) => Math.round(Math.max(8, Math.min(13, hexPx * 0.26)) * 2) / 2;
 
-/** From a head to the top of the longest cloth over it. */
-const badgeRise = (r: number) => r + HEM_ROOM - standardBox(r, 6).top;
-
-/** How far over its tile a piece reaches with its badge, on the screen. */
-export const pieceRise = (cam: Camera) => TALLEST * cam.zoom * Math.cos(cam.table!.lean * Math.PI / 180) + badgeRise(badgeRadius(HEX_SIZE * cam.zoom));
-
 /** Where a piece posed at a world point shows, and where its badge goes: clear of its head, and of the whole piece from straight above. */
 export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, high: number): { foot: Point; front: Point; badge: Point } {
   const at = cam.table!.board.stand(cam, w, h, posed);
   const r = badgeRadius(HEX_SIZE * cam.zoom);
-  const foot = worldToScreen(cam, w, h, at.x, at.y), head = worldToScreen(cam, w, h, at.x, at.y, high);
+  const foot = worldToScreen(cam, w, h, at.x, at.y), turn = cam.table!.turn * Math.PI / 180, out = high === TALLEST ? TALLEST_OUT : 0;
+  // The far side is the one highest on the screen.
+  const head = worldToScreen(cam, w, h, at.x + out * Math.sin(turn), at.y - out * Math.cos(turn), high);
   const base = PIECE_BASE * cam.zoom * Math.sin(cam.table!.lean * Math.PI / 180);
   return { foot, front: { x: foot.x, y: foot.y + base }, badge: { x: head.x, y: Math.min(head.y - r - HEM_ROOM, foot.y - base - r) } };
+}
+
+/** The most a piece reaches over its tile with its badge and the longest cloth: in the middle of the screen, or from above at its top edge. */
+export function pieceRise(cam: Camera, w: number, h: number): number {
+  const top = standardBox(badgeRadius(HEX_SIZE * cam.zoom), 6).top;
+  return Math.max(...[h / 2, 0].map((y) => {
+    const { foot, badge } = pieceSpot(cam, w, h, cam.table!.board.level(cam, w, h, w / 2, y), TALLEST);
+    return foot.y - badge.y - top;
+  }));
 }
 
 /**

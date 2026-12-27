@@ -996,7 +996,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         return margin && visibleTilePoint(origin, margin, bounds, obstacles);
       };
       const visible = inspecting ? inspectionFrame(origin, HEX_SIZE * camera.zoom, bounds, obstacles) ?? tile
-        : camera.table ? nearestWithRoom(origin, roomy, HEX_SIZE * camera.zoom + 12, (room) => banner(room) ?? visibleTilePoint(origin, { left: room, right: room, bottom: room, top: Math.max(room, pieceRise(camera)) }, bounds, obstacles)) ?? tile
+        : camera.table ? nearestWithRoom(origin, roomy, HEX_SIZE * camera.zoom + 12, (room) => banner(room) ?? visibleTilePoint(origin, { left: room, right: room, bottom: room, top: Math.max(room, pieceRise(camera, r.width, r.height)) }, bounds, obstacles)) ?? tile
         : banner(roomy) ?? banner(HEX_SIZE * camera.zoom + 12) ?? visibleTilePoint(origin, roomy, bounds, obstacles) ?? tile;
       if (!visible) return;
       // An inspected town is framed anew on each look: less than half a pixel is no reason to move.

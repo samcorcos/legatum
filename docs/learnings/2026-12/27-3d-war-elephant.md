@@ -18,3 +18,7 @@
 - **Measure the coarse levels too.** By eye the three levels matched, but at the coarsest the driver's forearms had shrunk to needles and
   his hands hung in the air. `check.py` now fills small cells over the whole surface and counts what doesn't touch, at rest and in both
   clips. Thin arms keep their detail through the reducing.
+- **A badge must clear the head where it really is.** The man in the box stands 7 units behind the middle of the piece. Checked against a
+  point over the middle, the badge passed; in the game the longest rank cloth touched his helmet at turns 0 and 270. The test now poses the
+  pack's own corners as the renderer does, at every turn, lean and zoom. The badge clears the whole ring the head can reach, so it
+  doesn't jump when the piece turns.

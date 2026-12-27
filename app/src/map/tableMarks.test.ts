@@ -84,22 +84,37 @@ describe('a unit\'s badge', () => {
     expect(pieceHeight(v, { ...at, kind: 'StealthBomber' }, 'Rome')).toBeGreaterThan(pieceHeight(v, { ...at, kind: 'Tank' }, 'Rome') + 12);
   });
 
-  it('stands over both men on a War Elephant, and no higher over the other teams and guns', () => {
-    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]), at = v.units[0]!;
-    // The top of the howdah man's helmet, from the pack itself (`tools/art/war-elephant/check.py`).
-    const pack = JSON.parse(readFileSync('../tools/art/war-elephant/parts.json', 'utf8')) as { targets: { helmet: number } };
-    const high = pieceHeight(v, at, 'India');
-    expect(Math.abs(high - pack.targets.helmet)).toBeLessThan(1);
-    for (const rank of [0, 6]) for (const zoom of [0.62, 1.25, 2.4]) {
-      const c = cam(50, 0, zoom), spot = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), r = badgeRadius(HEX_SIZE * zoom);
-      const { foot, badge } = pieceSpot(c, W, H, spot, high), head = worldToScreen(c, W, H, spot.x, spot.y, pack.targets.helmet);
-      expect(badge.y + standardBox(r, rank).bottom).toBeLessThan(head.y);
-      // The room the camera leaves is measured without perspective, at the farthest zoom.
-      if (zoom === 0.62) expect(foot.y - (badge.y + standardBox(r, 6).top)).toBeLessThanOrEqual(pieceRise(c) + 2);
+  /** The corners of both men in the War Elephant's box and on its neck, at every level, without their arms and weapons. */
+  const men = () => {
+    const at = '../assets/tabletop/unit-elephant/', { bones } = JSON.parse(readFileSync('../tools/art/war-elephant/parts.json', 'utf8')) as { bones: string[] };
+    const { base } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8')) as { base: { rest: number } };
+    const mesh = readFileSync(`${at}mesh.v`), skin = readFileSync(`${at}skin.v`), out: number[][] = [];
+    for (let k = 0; k < mesh.length / 24; k++) {
+      const shares = [...skin.subarray(k * 8 + 4, k * 8 + 8)], bone = bones[skin[k * 8 + shares.indexOf(Math.max(...shares))]!];
+      if (bone === 'mahout' || bone === 'warrior') out.push([0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)));
     }
+    return { rest: base.rest, points: out };
+  };
+
+  it.each([[1000, 600], [1440, 900]])('covers neither man on a War Elephant, whichever way it and the table are turned, at %ix%i', (w, h) => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]), high = pieceHeight(v, v.units[0]!, 'India'), { rest, points } = men(), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
+    expect(points.length).toBeGreaterThan(1000);
+    for (const zoom of [0.62, 1.25, 2.4]) for (const lean of [20, 50, 75]) for (const turn of [0, 90, 180, 270]) for (const heading of [rest, rest + 2, rest + 4]) {
+      const c = { ...at, zoom, table: { lean, turn, board } }, { badge } = pieceSpot(c, w, h, at, high), cos = Math.cos(heading), sin = Math.sin(heading);
+      // As models.wgsl turns it.
+      const top = Math.min(...points.map(([x, y, z]) => worldToScreen(c, w, h, at.x + cos * x! - sin * y!, at.y + sin * x! + cos * y!, z).y));
+      expect(badge.y + standardBox(badgeRadius(HEX_SIZE * zoom), 6).bottom, `zoom ${zoom}, lean ${lean}, turn ${turn}, heading ${heading}`).toBeLessThan(top);
+    }
+  });
+
+  it('goes no higher than before over the other teams and guns', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]), at = v.units[0]!;
     expect(pieceHeight(v, at, 'Rome')).toBe(46);
     expect(pieceHeight(v, { ...at, kind: 'Archer' }, 'Egypt')).toBe(27);
     expect(pieceHeight(v, { ...at, kind: 'Tank' }, 'India')).toBe(27);
+    // Turning the table moves only the War Elephant's.
+    const c = cam(50, 0), p = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
+    for (const high of [17, 27, 40, 41, 46]) expect(pieceSpot(c, W, H, p, high).badge.y).toBeCloseTo(worldToScreen(c, W, H, p.x, p.y, high).y - badgeRadius(HEX_SIZE * 1.25) - 7);
   });
 
   it.each([0, 1, 5, 6])('ends above the head at rank %i, however long its cloth', (rank) => {
@@ -142,9 +157,15 @@ describe('a unit\'s badge', () => {
     expect(held.x).toBeLessThanOrEqual(50 - half - side);
   });
 
-  it('is in the room the camera leaves over a piece, with the longest cloth', () => {
-    const c = cam(50, 0, 0.62), r = badgeRadius(HEX_SIZE * 0.62), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), { foot, badge } = pieceSpot(c, W, H, at, 46);
-    expect(foot.y - (badge.y + standardBox(r, 6).top)).toBeLessThanOrEqual(pieceRise(c) + 1);
+  it('is in the room the camera leaves over a piece, with the longest cloth, at every zoom', () => {
+    for (const zoom of [0.28, 0.62, 1.25, 2.4]) for (const lean of [20, 50, 90]) for (const turn of [0, 90, 200]) {
+      const c = cam(lean, turn, zoom), room = pieceRise(c, W, H), top = standardBox(badgeRadius(HEX_SIZE * zoom), 6).top;
+      // The room matters only where the piece is in the upper half of the screen: below that there is always enough.
+      for (const y of [H / 2, H / 3, room + 8]) if (y <= H / 2) for (const x of [W / 4, W / 2, W * 0.75]) for (const high of [27, 46, 50]) {
+        const { foot, badge } = pieceSpot(c, W, H, board.level(c, W, H, x, y), high);
+        expect(foot.y - badge.y - top, `zoom ${zoom}, lean ${lean}, turn ${turn}, at ${x},${y}`).toBeLessThanOrEqual(room + 1);
+      }
+    }
   });
 
   it('has a symbol that stands out on every empire\'s cloth', () => {

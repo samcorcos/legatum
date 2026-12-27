@@ -4,6 +4,9 @@ From the repository root:
 
     blender -b --factory-startup --python-exit-code 1 -P tools/art/war-elephant/build.py [-- another/folder]
 
+It reads the two shipped packs out of git history, at the commit `packs` in parts.json (c48ef4dd7). A full clone has it. In a
+shallow clone, first run `git fetch origin c48ef4dd781d994966224625a1587a833bff102e`, or `git fetch --unshallow`. After that it needs no network.
+
 Made with Blender 4.0.2, NumPy 1.26.4 and Pillow 10.2.0. Pack axes: x east, y south (the way it faces), z up.
 """
 
