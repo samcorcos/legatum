@@ -16,7 +16,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { WasmClient } from '../wasmClient';
 import { liveResourceBlocker, pendingSpend, pendingSupply, purchasePreviews, tilePurchasePreview } from './productionPurchases';
 import { industryChips, supplyChip } from './SupplyChips';
-import { upgradeCheck } from './UnitImprovements';
+import { upgradeCheck, upgradeStepBreakdown } from './UnitImprovements';
 
 const spearman: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
 const settler: ProductionItem = { kind: 'Unit', unit: 'Settler' };
@@ -1848,7 +1848,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
   });
 
   it('Cavalry to Autonomous Armour upgrade accounts for Oil, Silicon, and Machines, blocks a second upgrade when Machines runs out, and preserves Silicon-only fallback', () => {
-    const buildUpgradeFixture = (seed: string, factories: 1 | 2, siliconUsers: number, unitsToSpawn: UnitKind[]) => {
+    const buildUpgradeFixture = (seed: string, factories: 1 | 2, siliconUsers: number, unitsToSpawn: UnitKind[], gold = 20000) => {
       const setup = makeStandardSetup(seed, 'Athens', 'India', 'P0', 'P1');
       setup.width = setup.height = 20;
       setup.players = setup.players.slice(0, 3).map((p) => ({ ...p, is_human: true }));
@@ -1863,7 +1863,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       st.owner.fill(-1);
       st.tileCity.fill(-1);
       for (const p of st.players) {
-        p.gold = 20000;
+        p.gold = gold;
         p.techs = [...TECHS];
         p.explored.fill(1);
       }
@@ -1963,16 +1963,129 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(rustTank.find((t) => t.chip.resource === 'Silicon')?.spare).toBe(1);
 
     // 3. Silicon-only exhaustion with spare Machines (2 Factories, 2 Oil, 1 spare Silicon, 2 Cavalry):
-    // WASM accepts both upgrades (Cav 2 falls back to MainBattleTank) and upgradeCheck keeps Cav 2 unblocked.
+    // WASM resolves Cav 1 -> AutonomousArmour and Cav 2 -> MainBattleTank (shorter fallback path,
+    // cheaper Gold cost, no Silicon). Both TS and Rust forecasts must match exact target, cost, and supply.
     const fallbackFix = buildUpgradeFixture('700021', 2, 1, ['Cavalry', 'Cavalry']);
     const [fCav1Id, fCav2Id] = fallbackFix.ids as [number, number];
+    const fCav1 = fallbackFix.view.units.find((u) => u.id === fCav1Id)!;
     const fCav2 = fallbackFix.view.units.find((u) => u.id === fCav2Id)!;
+    expect(fCav1.upgrade_to).toBe('AutonomousArmour');
+    expect(fCav2.upgrade_to).toBe('AutonomousArmour');
+    const fullCost = fCav1.upgrade_breakdown!.total;
+    const shorterBreakdown = upgradeStepBreakdown(
+      fCav2.upgrade_breakdown!,
+      fCav2.kind,
+      fCav2.upgrade_steps!.slice(0, -1),
+      'Athens',
+    );
+    const shorterCost = shorterBreakdown.total;
+    expect(shorterCost).toBeGreaterThan(0);
+    expect(shorterCost).toBeLessThan(fullCost);
+
     const fUp1: Order[] = [{ type: 'UpgradeUnit', unit: fCav1Id }];
     const fUpBoth: Order[] = [...fUp1, { type: 'UpgradeUnit', unit: fCav2Id }];
     expect(fallbackFix.wasm.validate(0, fUpBoth)).toEqual([]);
+
+    // Confirm WASM resolution produces 1 AutonomousArmour + 1 MainBattleTank and spends fullCost + shorterCost.
+    const resolvedWasm = makeCore();
+    resolvedWasm.load(fallbackFix.wasm.save());
+    resolvedWasm.endTurn({ 0: fUpBoth, 1: [], 2: [] });
+    const nextView = resolvedWasm.view(0);
+    expect(nextView.units.find((u) => u.id === fCav1Id)?.kind).toBe('AutonomousArmour');
+    expect(nextView.units.find((u) => u.id === fCav2Id)?.kind).toBe('MainBattleTank');
+
+    // Before queuing Cav 2: upgradeCheck advertises the exact MainBattleTank fallback (cost, steps, Oil need, heldBack).
     const fb2 = pendingSpend(fallbackFix.view, fUp1, []).available({ type: 'UpgradeUnit', unit: fCav2Id });
     expect(fb2.machines).toBe(1);
-    expect(upgradeCheck(fCav2, fallbackFix.view, fb2.gold, fb2.supply, fb2.machines)?.blocker).toBeNull();
+    const checkCav2 = upgradeCheck(fCav2, fallbackFix.view, fb2.gold, fb2.supply, fb2.machines)!;
+    expect(checkCav2.to).toBe('MainBattleTank');
+    expect(checkCav2.steps).toEqual(['EarlyTank', 'Tank', 'MainBattleTank']);
+    expect(checkCav2.cost).toBe(shorterCost);
+    expect(checkCav2.need).toBe('Oil');
+    expect(checkCav2.blocker).toBeNull();
+    expect(checkCav2.heldBack).toMatchObject({ to: 'AutonomousArmour', need: 'Silicon' });
+    expect(upgradeStepBreakdown(fCav2.upgrade_breakdown!, fCav2.kind, checkCav2.steps!, 'Athens').total).toBe(shorterCost);
+
+    // With both queued: TS pendingSpend/pendingSupply and Rust client_call reserve 1 Silicon + 2 Oil (not 2 Silicon).
+    const spendBoth = pendingSpend(fallbackFix.view, fUpBoth, []);
+    expect(spendBoth.gold).toBe(fallbackFix.view.economy.gold - fullCost - shorterCost);
+    expect(spendBoth.supply.get('Silicon')).toBe(1);
+    expect(spendBoth.supply.get('Oil')).toBe(2);
+    const pendingBoth = pendingSupply(fallbackFix.view, fUpBoth, []);
+    expect(pendingBoth.net.get('Silicon')).toBe(1);
+    expect(pendingBoth.queued.get('Silicon')).toBe(1);
+    expect(pendingBoth.net.get('Oil')).toBe(2);
+    expect(pendingBoth.queued.get('Oil')).toBe(2);
+    expect(pendingBoth.entries.filter((e) => e.resource === 'Silicon' && e.delta === 1).map((e) => e.label)).toEqual([
+      'Upgrading Cavalry to Autonomous Armour',
+    ]);
+    expect(pendingBoth.entries.filter((e) => e.resource === 'Oil' && e.delta === 1).map((e) => e.label)).toEqual([
+      'Upgrading Cavalry to Autonomous Armour',
+      'Upgrading Cavalry to Main Battle Tank',
+    ]);
+    // Both already-queued units remain cancellable/accurate when checked via available(order, index).
+    const fb1Queued = spendBoth.available({ type: 'UpgradeUnit', unit: fCav1Id }, 0);
+    expect(upgradeCheck(fCav1, fallbackFix.view, fb1Queued.gold, fb1Queued.supply, fb1Queued.machines)).toMatchObject({
+      to: 'AutonomousArmour',
+      cost: fullCost,
+      blocker: null,
+    });
+    const fb2Queued = spendBoth.available({ type: 'UpgradeUnit', unit: fCav2Id }, 1);
+    expect(upgradeCheck(fCav2, fallbackFix.view, fb2Queued.gold, fb2Queued.supply, fb2Queued.machines)).toMatchObject({
+      to: 'MainBattleTank',
+      cost: shorterCost,
+      need: 'Oil',
+      blocker: null,
+    });
+
+    const rustBoth = clientCall<{ chip: { resource: string; summary: string }; spare: number; queued: { label: string; count: number }[] }[]>(
+      fallbackFix.view,
+      { m: 'supply', orders: fUpBoth, errors: [] },
+    );
+    const rustSil = rustBoth.find((t) => t.chip.resource === 'Silicon')!;
+    const rustOil = rustBoth.find((t) => t.chip.resource === 'Oil')!;
+    expect(rustSil.spare).toBe(0);
+    expect(rustSil.chip.summary).toContain('1 of 2 at work, 1 queued this turn, 0 to spare');
+    expect(rustSil.queued.map((p) => p.label)).toEqual(['Upgrading Cavalry to Autonomous Armour']);
+    expect(rustOil.spare).toBe(0);
+    expect(rustOil.queued.map((p) => p.label)).toEqual([
+      'Upgrading Cavalry to Autonomous Armour',
+      'Upgrading Cavalry to Main Battle Tank',
+    ]);
+
+    // Tight treasury (exact fullCost + shorterCost < 2 * fullCost): both WASM and clients accept both upgrades.
+    const tightFix = buildUpgradeFixture('700021', 2, 1, ['Cavalry', 'Cavalry'], fullCost + shorterCost);
+    const tightView = tightFix.view;
+    expect(tightView.economy.gold).toBe(fullCost + shorterCost);
+    expect(tightFix.wasm.validate(0, fUpBoth)).toEqual([]);
+    const tightFb2 = pendingSpend(tightView, fUp1, []).available({ type: 'UpgradeUnit', unit: fCav2Id });
+    expect(tightFb2.gold).toBe(shorterCost);
+    expect(upgradeCheck(tightView.units.find((u) => u.id === fCav2Id)!, tightView, tightFb2.gold, tightFb2.supply, tightFb2.machines)).toMatchObject({
+      to: 'MainBattleTank',
+      cost: shorterCost,
+      blocker: null,
+    });
+    expect(pendingSpend(tightView, fUpBoth, []).gold).toBe(0);
+    expect(pendingSupply(tightView, fUpBoth, []).net.get('Oil')).toBe(2);
+    expect(pendingSupply(tightView, fUpBoth, []).net.get('Silicon')).toBe(1);
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number; queued: { label: string }[] }[]>(tightView, { m: 'supply', orders: fUpBoth, errors: [] })
+        .find((t) => t.chip.resource === 'Oil')?.queued.map((p) => p.label),
+    ).toEqual([
+      'Upgrading Cavalry to Autonomous Armour',
+      'Upgrading Cavalry to Main Battle Tank',
+    ]);
+
+    // Undo / rejection of Cav 1 restores Cav 2's full AutonomousArmour target and cost.
+    const rejCav1: OrderError[] = [{ index: 0, message: 'Unit already acted' }];
+    const fb2Rej = pendingSpend(fallbackFix.view, fUp1, rejCav1).available({ type: 'UpgradeUnit', unit: fCav2Id });
+    expect(upgradeCheck(fCav2, fallbackFix.view, fb2Rej.gold, fb2Rej.supply, fb2Rej.machines)).toMatchObject({
+      to: 'AutonomousArmour',
+      cost: fullCost,
+      need: 'Silicon',
+      blocker: null,
+      heldBack: null,
+    });
   });
 });
 

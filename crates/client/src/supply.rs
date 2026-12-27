@@ -1153,6 +1153,193 @@ impl PendingSupply {
     }
 }
 
+struct ResolvedUpgradePlan {
+    to: UnitKind,
+    cost: i32,
+    added_needs: Vec<Resource>,
+    freed_needs: Vec<Resource>,
+}
+
+fn resolve_upgrade_plan(
+    u: &legatum_core::view::UnitView,
+    view: &PlayerView,
+    reserved: &BTreeMap<Resource, i32>,
+    reserved_machines: i32,
+) -> Option<ResolvedUpgradePlan> {
+    let newest = u.upgrade_to.or(data::unit_stats(u.kind).upgrades_to)?;
+    let steps: Vec<UnitKind> = if u.upgrade_steps.is_empty() {
+        vec![newest]
+    } else {
+        u.upgrade_steps.clone()
+    };
+    let no_gold = me_faction(view)
+        .is_some_and(|f| data::no_gold_rules(view.rule_experiments.faction_rules_off, f));
+    let base_cost = if no_gold {
+        u.upgrade_cost
+            .or_else(|| u.upgrade_breakdown.as_ref().map(|b| b.total))
+            .unwrap_or(0)
+    } else {
+        u.upgrade_breakdown
+            .as_ref()
+            .map(|b| b.total)
+            .or(u.upgrade_cost)
+            .unwrap_or(0)
+    };
+    let step_costs: Option<Vec<i32>> = u.upgrade_breakdown.as_ref().and_then(|b| {
+        if b.parts.first().map(|(l, _)| l.as_str()) != Some("Base upgrade Gold") {
+            return None;
+        }
+        let mut groups = Vec::new();
+        for (i, (label, value)) in b.parts.iter().enumerate() {
+            if label == "Base upgrade Gold" || i == 0 {
+                groups.push(*value);
+            } else if let Some(last) = groups.last_mut() {
+                *last += *value;
+            }
+        }
+        (groups.len() == steps.len()).then_some(groups)
+    });
+    let cost_for = |k: usize| -> i32 {
+        if no_gold || k == steps.len() {
+            return base_cost;
+        }
+        if let Some(groups) = &step_costs {
+            return groups[..k].iter().sum();
+        }
+        base_cost
+    };
+    let industry = is_industry(view);
+    let rules = rules_for_view(view);
+    let old_needs = unit_needs_for_view(view, u.kind);
+    let primary_need = |step_kind: UnitKind| -> Option<Resource> {
+        if step_kind == newest && u.upgrade_need.is_some() {
+            return u.upgrade_need;
+        }
+        let target = resources::unit_need_in(rules, step_kind)?;
+        (resources::unit_need_in(rules, u.kind) != Some(target)).then_some(target)
+    };
+    let added_for = |step_kind: UnitKind| -> Vec<Resource> {
+        let mut added: Vec<Resource> = unit_needs_for_view(view, step_kind)
+            .into_iter()
+            .filter(|r| !old_needs.contains(r))
+            .collect();
+        if let Some(need) = primary_need(step_kind)
+            && !added.contains(&need)
+        {
+            added.push(need);
+        }
+        added
+    };
+    let freed_for = |step_kind: UnitKind| -> Vec<Resource> {
+        let new_needs = unit_needs_for_view(view, step_kind);
+        old_needs
+            .iter()
+            .copied()
+            .filter(|r| !new_needs.contains(r))
+            .collect()
+    };
+    let any_freed = reserved_machines < 0 || reserved.values().any(|&v| v < 0);
+    if u.upgrade_supply_blocker.is_some() && !any_freed {
+        return Some(ResolvedUpgradePlan {
+            to: newest,
+            cost: base_cost,
+            added_needs: added_for(newest),
+            freed_needs: freed_for(newest),
+        });
+    }
+    let step_has_supply = |step_kind: UnitKind| -> bool {
+        let needs_machine = industry
+            && legatum_core::industry::unit_machines_need(step_kind)
+            && !legatum_core::industry::unit_machines_need(u.kind);
+        let existing_machine_unsupplied = industry
+            && legatum_core::industry::unit_machines_need(u.kind)
+            && (u.unsupplied_steel || u.unsupplied == Some(Resource::Oil));
+        if existing_machine_unsupplied
+            && reserved_machines >= 0
+            && reserved.get(&Resource::Oil).copied().unwrap_or(0) >= 0
+        {
+            return false;
+        }
+        if needs_machine {
+            let oil_reserved = reserved.get(&Resource::Oil).copied().unwrap_or(0);
+            if reserved_machines != 0
+                || oil_reserved != 0
+                || step_kind != newest
+                || u.upgrade_supply_blocker.is_some()
+            {
+                let oil_view = view.supply.iter().find(|s| s.resource == Resource::Oil);
+                let oil_revealed = oil_view.is_some_and(|s| s.revealed)
+                    || view.research.known.contains(&TechId::Combustion);
+                if !oil_revealed && !view.supply.is_empty() {
+                    return false;
+                }
+                let oil_spare = oil_view.map_or(0, |s| s.spare) - oil_reserved;
+                if let Some(iv) = &view.industry {
+                    let steel_spare = iv.steel_supply
+                        - iv.machines_used
+                        - iv.machines_reserved
+                        - reserved_machines;
+                    if steel_spare < 1 || oil_spare < 1 {
+                        return false;
+                    }
+                } else if oil_view.is_some() && oil_spare < 1 {
+                    return false;
+                }
+            }
+        }
+        let step_need = primary_need(step_kind);
+        for r in added_for(step_kind) {
+            if needs_machine && r == Resource::Oil {
+                continue;
+            }
+            let r_reserved = reserved.get(&r).copied().unwrap_or(0);
+            if r_reserved == 0
+                && step_kind == newest
+                && Some(r) != step_need
+                && u.upgrade_supply_blocker.is_none()
+            {
+                continue;
+            }
+            let sv = view.supply.iter().find(|s| s.resource == r);
+            if sv.is_none() && view.supply.is_empty() {
+                continue;
+            }
+            if !sv.is_some_and(|s| s.revealed) || sv.map_or(0, |s| s.spare) - r_reserved < 1 {
+                return false;
+            }
+        }
+        true
+    };
+    if step_has_supply(newest) {
+        return Some(ResolvedUpgradePlan {
+            to: newest,
+            cost: base_cost,
+            added_needs: added_for(newest),
+            freed_needs: freed_for(newest),
+        });
+    }
+    let can_fallback_steps = steps.len() > 1 && (no_gold || step_costs.is_some());
+    if can_fallback_steps {
+        for k in (1..steps.len()).rev() {
+            let step_kind = steps[k - 1];
+            if step_has_supply(step_kind) {
+                return Some(ResolvedUpgradePlan {
+                    to: step_kind,
+                    cost: cost_for(k),
+                    added_needs: added_for(step_kind),
+                    freed_needs: freed_for(step_kind),
+                });
+            }
+        }
+    }
+    Some(ResolvedUpgradePlan {
+        to: newest,
+        cost: base_cost,
+        added_needs: added_for(newest),
+        freed_needs: freed_for(newest),
+    })
+}
+
 pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]) -> PendingSupply {
     let mut out = PendingSupply::default();
     if orders.is_empty() {
@@ -1180,26 +1367,116 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
         })
     };
 
-    // Pre-compute valid affordable spend orders in resolution phase order (matching TS `pendingSpend`).
-    let mut quoted: Vec<(u8, usize, usize, i32, &Order)> = Vec::new();
+    // Replay Phase 0 unit actions (DisbandUnit, UpgradeUnit, UpgradeSiege) sequentially in list
+    // order (core `rules/units.rs:638-660`), resolving multi-step UpgradeUnit fallbacks against
+    // prior disbands, Gold spend, and supply/Machines reservations.
+    let mut remaining_gold = view.economy.gold;
+    let mut affordable_entries: Vec<(u8, usize, &Order)> = Vec::new();
+    let mut affordable_indices: BTreeSet<usize> = BTreeSet::new();
+    let mut resolved_upgrades: BTreeMap<usize, ResolvedUpgradePlan> = BTreeMap::new();
+    let mut running_net: BTreeMap<Resource, i32> = BTreeMap::new();
+    let mut running_machines_delta: i32 = 0;
+    let mut acted_pre: BTreeSet<UnitId> = BTreeSet::new();
+    let mut disbanded_units: BTreeSet<UnitId> = BTreeSet::new();
+    let viewer_alive = view
+        .players
+        .iter()
+        .find(|p| p.id == view.me)
+        .is_some_and(|p| p.alive);
     for (idx, order) in orders.iter().enumerate() {
+        if let Some(unit_id) = crate::plan::unit_action(order) {
+            let own_unit_or_air = view
+                .units
+                .iter()
+                .any(|u| u.id == unit_id && u.owner == view.me)
+                || view
+                    .aircraft
+                    .iter()
+                    .any(|a| a.id == unit_id && a.owner == view.me);
+            if own_unit_or_air && !acted_pre.insert(unit_id) {
+                continue;
+            }
+        }
         if rejected.contains(&idx) {
             continue;
         }
         match order {
-            Order::UpgradeUnit { unit } => {
-                let cost = view
+            Order::DisbandUnit { unit } => {
+                if let Some(u) = view
                     .units
                     .iter()
                     .find(|u| u.id == *unit && u.owner == view.me)
-                    .and_then(|u| {
-                        u.upgrade_breakdown
-                            .as_ref()
-                            .map(|b| b.total)
-                            .or(u.upgrade_cost)
-                    })
-                    .unwrap_or(0);
-                quoted.push((0, idx, idx, cost, order));
+                {
+                    if viewer_alive {
+                        disbanded_units.insert(*unit);
+                    }
+                    for need in unit_needs_for_view(view, u.kind) {
+                        *running_net.entry(need).or_default() -= 1;
+                    }
+                    if industry && legatum_core::industry::unit_machines_need(u.kind) {
+                        running_machines_delta -= 1;
+                    }
+                    if u.siege && data::SIEGE_USES_IRON {
+                        *running_net.entry(Resource::Iron).or_default() -= 1;
+                    }
+                } else if let Some(a) = view
+                    .aircraft
+                    .iter()
+                    .find(|a| a.id == *unit && a.owner == view.me)
+                {
+                    for need in unit_needs_for_view(view, a.kind) {
+                        *running_net.entry(need).or_default() -= 1;
+                    }
+                    if industry && legatum_core::industry::unit_machines_need(a.kind) {
+                        running_machines_delta -= 1;
+                    }
+                }
+            }
+            Order::UpgradeUnit { unit } => {
+                let u = view
+                    .units
+                    .iter()
+                    .find(|u| u.id == *unit && u.owner == view.me);
+                let plan = u.and_then(|u| {
+                    resolve_upgrade_plan(u, view, &running_net, running_machines_delta)
+                });
+                let cost = plan.as_ref().map_or_else(
+                    || {
+                        u.and_then(|u| {
+                            u.upgrade_breakdown
+                                .as_ref()
+                                .map(|b| b.total)
+                                .or(u.upgrade_cost)
+                        })
+                        .unwrap_or(0)
+                    },
+                    |p| p.cost,
+                );
+                if cost <= remaining_gold {
+                    remaining_gold -= cost;
+                    affordable_indices.insert(idx);
+                    affordable_entries.push((0, idx, order));
+                    if let (Some(u), Some(p)) = (u, plan) {
+                        for r in &p.added_needs {
+                            *running_net.entry(*r).or_default() += 1;
+                        }
+                        for r in &p.freed_needs {
+                            *running_net.entry(*r).or_default() -= 1;
+                        }
+                        if industry
+                            && legatum_core::industry::unit_machines_need(p.to)
+                            && !legatum_core::industry::unit_machines_need(u.kind)
+                        {
+                            running_machines_delta += 1;
+                        }
+                        if u.siege && data::SIEGE_USES_IRON && data::built_in_siege(p.to) {
+                            *running_net.entry(Resource::Iron).or_default() -= 1;
+                        }
+                        resolved_upgrades.insert(idx, p);
+                    } else if let Some(need) = u.and_then(|u| u.upgrade_need) {
+                        *running_net.entry(need).or_default() += 1;
+                    }
+                }
             }
             Order::UpgradeSiege { unit } => {
                 let cost = view
@@ -1208,11 +1485,30 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     .find(|u| u.id == *unit && u.owner == view.me)
                     .and_then(|u| u.siege_offer.as_ref().map(|o| o.price.total))
                     .unwrap_or(0);
-                quoted.push((0, idx, idx, cost, order));
+                if cost <= remaining_gold {
+                    remaining_gold -= cost;
+                    affordable_indices.insert(idx);
+                    affordable_entries.push((0, idx, order));
+                    if data::SIEGE_USES_IRON {
+                        *running_net.entry(Resource::Iron).or_default() += 1;
+                    }
+                }
             }
+            _ => {}
+        }
+    }
+
+    // Quote Phase 1 (`BuyItem`, `BuyTile`) and Phase 2 (`UpgradeAircraft`) spend orders against
+    // the treasury remaining after Phase 0.
+    let mut late_quoted: Vec<(u8, usize, usize, i32, &Order)> = Vec::new();
+    for (idx, order) in orders.iter().enumerate() {
+        if rejected.contains(&idx) {
+            continue;
+        }
+        match order {
             Order::BuyItem { city, item } => {
                 let cost = crate::purchase::buy_price(view, orders, *city, *item).unwrap_or(0);
-                quoted.push((1, idx, idx, cost, order));
+                late_quoted.push((1, idx, idx, cost, order));
             }
             Order::BuyTile { city, tile } => {
                 let cost = view
@@ -1222,7 +1518,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     .and_then(|c| c.detail.as_ref())
                     .and_then(|d| d.buyable_tiles.iter().find(|b| b.tile == *tile))
                     .map_or(0, |b| b.price);
-                quoted.push((1, idx, idx, cost, order));
+                late_quoted.push((1, idx, idx, cost, order));
             }
             Order::UpgradeAircraft { plane, to } => {
                 let cost = view
@@ -1237,16 +1533,13 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                             .or(a.upgrade_cost)
                     })
                     .unwrap_or(0);
-                quoted.push((2, plane.0 as usize, idx, cost, order));
+                late_quoted.push((2, plane.0 as usize, idx, cost, order));
             }
             _ => {}
         }
     }
-    quoted.sort_by_key(|(phase, rank, idx, _, _)| (*phase, *rank, *idx));
-    let mut remaining_gold = view.economy.gold;
-    let mut affordable_entries: Vec<(u8, usize, &Order)> = Vec::new();
-    let mut affordable_indices: BTreeSet<usize> = BTreeSet::new();
-    for (phase, _, idx, cost, order) in quoted {
+    late_quoted.sort_by_key(|(phase, rank, idx, _, _)| (*phase, *rank, *idx));
+    for (phase, _, idx, cost, order) in late_quoted {
         if cost > remaining_gold {
             continue;
         }
@@ -1262,9 +1555,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
     let mut effective_automation: BTreeMap<CityId, Option<legatum_core::types::CityBuildFocus>> =
         BTreeMap::new();
     let mut effective_auto_queued: BTreeMap<CityId, Option<ProductionItem>> = BTreeMap::new();
-    let mut running_net: BTreeMap<Resource, i32> = BTreeMap::new();
     let mut running_added: BTreeMap<Resource, i32> = BTreeMap::new();
-    let mut running_machines_delta: i32 = 0;
     let mut running_steel_delta: i32 = 0;
     let mut running_factories: BTreeSet<CityId> = BTreeSet::new();
     let mut running_diverted: BTreeSet<CityId> = BTreeSet::new();
@@ -1373,41 +1664,6 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             .get(&city_id)
             .is_some_and(|set| set.iter().any(|&b| data::building_satisfies(b, required)))
     };
-    // Seed running balance with Phase 0 unit disbands & upgrades before replaying Phase 1 city orders.
-    let mut acted_pre: BTreeSet<UnitId> = BTreeSet::new();
-    let mut disbanded_units: BTreeSet<UnitId> = BTreeSet::new();
-    let viewer_alive = view
-        .players
-        .iter()
-        .find(|p| p.id == view.me)
-        .is_some_and(|p| p.alive);
-    for (idx, order) in orders.iter().enumerate() {
-        let Some(unit_id) = crate::plan::unit_action(order) else {
-            continue;
-        };
-        if !acted_pre.insert(unit_id) || rejected.contains(&idx) {
-            continue;
-        }
-        if matches!(order, Order::DisbandUnit { .. })
-            && let Some(u) = view
-                .units
-                .iter()
-                .find(|u| u.id == unit_id && u.owner == view.me)
-        {
-            if viewer_alive {
-                disbanded_units.insert(unit_id);
-            }
-            for need in unit_needs_for_view(view, u.kind) {
-                *running_net.entry(need).or_default() -= 1;
-            }
-            if industry && legatum_core::industry::unit_machines_need(u.kind) {
-                running_machines_delta -= 1;
-            }
-            if u.siege && data::SIEGE_USES_IRON {
-                *running_net.entry(Resource::Iron).or_default() -= 1;
-            }
-        }
-    }
     let disband_frees_spawn = |city: &legatum_core::view::CityView, item: ProductionItem| -> bool {
         let ProductionItem::Unit { unit } = item else {
             return false;
@@ -1477,60 +1733,6 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             u.owner == view.me && u.military && u.pos == c.pos && !disbanded_units.contains(&u.id)
         })
     };
-    for (phase, _, order) in &affordable_entries {
-        if *phase != 0 {
-            continue;
-        }
-        match order {
-            Order::UpgradeUnit { unit } => {
-                if let Some(u) = view
-                    .units
-                    .iter()
-                    .find(|u| u.id == *unit && u.owner == view.me)
-                {
-                    let to = u.upgrade_to.or(data::unit_stats(u.kind).upgrades_to);
-                    if let Some(to_kind) = to {
-                        if industry
-                            && legatum_core::industry::unit_machines_need(to_kind)
-                            && !legatum_core::industry::unit_machines_need(u.kind)
-                        {
-                            running_machines_delta += 1;
-                        }
-                        let old_needs = unit_needs_for_view(view, u.kind);
-                        let new_needs = unit_needs_for_view(view, to_kind);
-                        let mut added = Vec::new();
-                        for new_need in &new_needs {
-                            if !old_needs.contains(new_need) {
-                                added.push(*new_need);
-                            }
-                        }
-                        if let Some(need) = u.upgrade_need
-                            && !added.contains(&need)
-                        {
-                            added.push(need);
-                        }
-                        for r in added {
-                            *running_net.entry(r).or_default() += 1;
-                        }
-                        for old_need in old_needs {
-                            if !new_needs.contains(&old_need) {
-                                *running_net.entry(old_need).or_default() -= 1;
-                            }
-                        }
-                    } else if let Some(need) = u.upgrade_need {
-                        *running_net.entry(need).or_default() += 1;
-                    }
-                    if u.siege && data::SIEGE_USES_IRON && to.is_some_and(data::built_in_siege) {
-                        *running_net.entry(Resource::Iron).or_default() -= 1;
-                    }
-                }
-            }
-            Order::UpgradeSiege { .. } if data::SIEGE_USES_IRON => {
-                *running_net.entry(Resource::Iron).or_default() += 1;
-            }
-            _ => {}
-        }
-    }
     let switch_build =
         |city_id: CityId,
          next: Option<ProductionItem>,
@@ -2183,7 +2385,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
     }
 
     // 3. Apply valid affordable spend orders computed above.
-    for (_, _, order) in affordable_entries {
+    for (_, idx, order) in affordable_entries {
         match order {
             Order::UpgradeUnit { unit } => {
                 let Some(u) = view
@@ -2193,7 +2395,11 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                 else {
                     continue;
                 };
-                let to = u.upgrade_to.or(data::unit_stats(u.kind).upgrades_to);
+                let plan = resolved_upgrades.get(&idx);
+                let to = plan
+                    .map(|p| p.to)
+                    .or(u.upgrade_to)
+                    .or(data::unit_stats(u.kind).upgrades_to);
                 let u_name = unit_name(u.kind, faction);
                 let label = match to {
                     Some(t) => format!("Upgrading {u_name} to {}", unit_name(t, faction)),
@@ -2203,27 +2409,14 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     id: u.id.0,
                     hex: u.pos,
                 }];
-                if let Some(to_kind) = to {
+                if let Some(p) = plan {
                     if industry
-                        && legatum_core::industry::unit_machines_need(to_kind)
+                        && legatum_core::industry::unit_machines_need(p.to)
                         && !legatum_core::industry::unit_machines_need(u.kind)
                     {
                         out.machines_delta += 1;
                     }
-                    let old_needs = unit_needs_for_view(view, u.kind);
-                    let new_needs = unit_needs_for_view(view, to_kind);
-                    let mut added = Vec::new();
-                    for new_need in &new_needs {
-                        if !old_needs.contains(new_need) {
-                            added.push(*new_need);
-                        }
-                    }
-                    if let Some(need) = u.upgrade_need
-                        && !added.contains(&need)
-                    {
-                        added.push(need);
-                    }
-                    for need in added {
+                    for &need in &p.added_needs {
                         *out.net.entry(need).or_default() += 1;
                         *out.queued.entry(need).or_default() += 1;
                         out.entries.push((
@@ -2236,20 +2429,18 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                             },
                         ));
                     }
-                    for old_need in old_needs {
-                        if !new_needs.contains(&old_need) {
-                            *out.net.entry(old_need).or_default() -= 1;
-                            *out.freed.entry(old_need).or_default() += 1;
-                            out.entries.push((
-                                old_need,
-                                UsedEntry {
-                                    label: label.clone(),
-                                    count: -1,
-                                    targets: target.clone(),
-                                    idle: None,
-                                },
-                            ));
-                        }
+                    for &old_need in &p.freed_needs {
+                        *out.net.entry(old_need).or_default() -= 1;
+                        *out.freed.entry(old_need).or_default() += 1;
+                        out.entries.push((
+                            old_need,
+                            UsedEntry {
+                                label: label.clone(),
+                                count: -1,
+                                targets: target.clone(),
+                                idle: None,
+                            },
+                        ));
                     }
                 } else if let Some(need) = u.upgrade_need {
                     *out.net.entry(need).or_default() += 1;
