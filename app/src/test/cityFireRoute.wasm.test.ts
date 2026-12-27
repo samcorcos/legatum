@@ -429,6 +429,69 @@ describe.skipIf(!available)('move preview city fire', () => {
       // Preserves non-Iron blockers (e.g. territory) even when a disband frees Iron.
       const outsideUnit = { ...siegeLive.me, siege_offer: { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' } };
       expect(siegeBlocker(outsideUnit, siegeLive.view, afterSiegeBal.gold, afterSiegeBal.supply)).toBe('Siege is equipped only in your own territory');
+
+      // 4. Same-unit disband cannot fund Siege on the disbanded unit itself: replacing DisbandUnit(1)
+      // with UpgradeSiege(1) removes the disband, so WASM rejects [UpgradeSiege(1)], siegeBlocker stays
+      // blocked, siegeSelected keeps DisbandUnit(1) intact, and advisorTips never points at unit 1.
+      const { s: sameS, at: sameAt } = upgradeFixture();
+      sameS.players[1]!.techs.push('Mathematics');
+      const phal1 = spawnUnit(sameS, 1, 'Phalangite', sameAt, false);
+      const phal2Pos = fromOffset(3, 10);
+      const phal2 = spawnUnit(sameS, 1, 'Phalangite', phal2Pos, false);
+      sameS.owner[idxOf(sameS, phal2Pos)] = 1;
+      const sameCore = load(sameS);
+      const sameView = sameCore.view(1);
+      const sameP1 = sameView.units.find((x) => x.id === phal1.id)!;
+      const sameP2 = sameView.units.find((x) => x.id === phal2.id)!;
+      const disbandP1: Order[] = [{ type: 'DisbandUnit', unit: phal1.id }];
+      const siegeP1: Order = { type: 'UpgradeSiege', unit: phal1.id };
+      const siegeP2: Order = { type: 'UpgradeSiege', unit: phal2.id };
+      expect(sameCore.validate(1, [siegeP1])).toHaveLength(1);
+      expect(sameCore.validate(1, [...disbandP1, siegeP2])).toEqual([]);
+
+      // Unit 1 cannot spend Iron freed by its own disband; unit 2 still can.
+      const selfBal = pendingSpend(sameView, disbandP1, []).available(siegeP1);
+      expect(selfBal.supply.get('Iron') ?? 0).toBe(0);
+      expect(siegeBlocker(sameP1, sameView, selfBal.gold, selfBal.supply)).toContain('Iron');
+      const otherBal = pendingSpend(sameView, disbandP1, []).available(siegeP2);
+      expect(otherBal.supply.get('Iron')).toBe(-1);
+      expect(siegeBlocker(sameP2, sameView, otherBal.gold, otherBal.supply)).toBeNull();
+
+      useGame.setState({
+        client: sameCore,
+        views: [sameCore.view(0), sameView],
+        humans: [1],
+        seat: 1,
+        orders: [[], disbandP1],
+        errors: [[], []],
+        selection: { kind: 'unit', id: phal1.id },
+        error: null,
+      });
+      siegeSelected();
+      expect(useGame.getState().orders[1]).toEqual(disbandP1);
+      expect(useGame.getState().error).toContain('Iron');
+
+      // Advisor discovery suppresses Siege for the disbanded unit itself, and strategyTip points at
+      // legal unit 2 (never unit 1), or falls back to Get Iron when unit 2 is not eligible.
+      expect(discoverySuggestion({
+        view: sameView,
+        orders: disbandP1,
+        errors: [],
+        selection: { kind: 'unit', id: phal1.id },
+        touch: false,
+        canSuggestDeal: false,
+        humans: 1,
+      }, ['modernize'], [], {})?.id).not.toBe('siege');
+      const sameTipView = { ...sameView, turn: Math.max(sameView.turn, 5) };
+      const sameTip = strategyTip(sameTipView, {}, false, { kind: 'unit', id: phal1.id }, disbandP1);
+      expect(sameTip?.title).toBe('Equip Siege to break Walls');
+      expect(sameTip?.steps[0]?.target).toEqual({ kind: 'tile', hex: sameP2.pos });
+      expect(sameTip?.current).toBe(0);
+      const onlyP1View = {
+        ...sameTipView,
+        units: sameTipView.units.map((u) => (u.id === phal2.id ? { ...u, siege_offer: null } : u)),
+      };
+      expect(strategyTip(onlyP1View, {}, false, { kind: 'unit', id: phal1.id }, disbandP1)?.title).toBe('Get Iron to equip Siege');
     } finally {
       useGame.setState(prevGame, true);
     }

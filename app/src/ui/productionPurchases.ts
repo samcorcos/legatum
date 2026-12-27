@@ -5,7 +5,7 @@ import { isBarbarian } from '../barbarians';
 import { atWar, canEnter } from '../diplomacy';
 import { hexEq, neighbors, tileIndex } from '../hex';
 import { improvementKindFor } from '../improvements';
-import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands } from '../orders';
+import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands, UNIT_ACTIONS } from '../orders';
 import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
 import type { Breakdown, BuildingKind, CityBuildFocus, CityView, Hex, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource, SupplyView, UnitKind, UnitView } from '../types';
@@ -836,13 +836,31 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   }
   const lateMachinesDelta = runningMachinesDelta - phase0MachinesEnd;
   /** Spendable if this action is added now; an already selected action gets its own reservation back. */
-  const available = (order: SpendOrder, index = orders.length) => {
+  const available = (order: SpendOrder, index = orders.length): { gold: number; supply: Map<Resource, number>; machines: number } => {
     const own = entries.find((entry) => entry.index === index && entry.order.type === order.type);
     if (order.type === 'UpgradeUnit' || order.type === 'UpgradeSiege') {
       if (own) {
         const held = new Map(phase0NetBefore.get(own.index) ?? []);
         const machines = industry ? (phase0MachinesBefore.get(own.index) ?? 0) : 0;
         return { gold: gold + own.gold, supply: held, machines };
+      }
+      // Dispatching via `setUnitOrder` removes any existing unit action for `order.unit`, so
+      // quote the actual replacement queue (excluding its own displaced disband/upgrade and
+      // remapping error indices) rather than letting a unit spend supply freed by its own disband.
+      if (orders.some((o) => UNIT_ACTIONS.has(o.type) && orderUnit(o) === order.unit)) {
+        const replacedOrders: Order[] = [];
+        const indexMap = new Map<number, number>();
+        orders.forEach((o, i) => {
+          if (UNIT_ACTIONS.has(o.type) && orderUnit(o) === order.unit) return;
+          indexMap.set(i, replacedOrders.length);
+          replacedOrders.push(o);
+        });
+        const replacedErrors: OrderError[] = [];
+        for (const err of errors) {
+          const mapped = indexMap.get(err.index);
+          if (mapped !== undefined) replacedErrors.push({ ...err, index: mapped });
+        }
+        return pendingSpend(view, replacedOrders, replacedErrors).available(order, replacedOrders.length);
       }
       const held = new Map(phase0NetEnd);
       for (const [r, delta] of lateNet) {
