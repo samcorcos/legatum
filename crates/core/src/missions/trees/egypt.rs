@@ -15,10 +15,10 @@ pub(super) const TREE: Tree = Tree {
                     deeds: &[Build(Granary), Improve(Farm, 2), Gift(100)],
                 },
                 Mission {
-                    name: "Hoarders in the Delta",
-                    history: "In the 1060s the Nile failed and the caliph’s soldiers fought each other. Lords in the Delta hoarded the harvest and let the canals decay, until the vizier Badr al-Jamali retook the land by force.",
+                    name: "The farmers’ complaint",
+                    history: "King Ptolemy II gave his finance minister a huge estate in the Fayum. In 257 BC farmers brought in from Heliopolis wrote to him that many mistakes had been made there, because nobody there had experience of farming.",
                     site: &[Distant(5)],
-                    deeds: &[Improve(Farm, 4), Repel(3)],
+                    deeds: &[Found(1), Improve(Farm, 4)],
                 },
                 Mission {
                     name: "The Mahmudiyya Canal",
@@ -28,9 +28,9 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "The price of bread",
-                    history: "In January 1977 the government cut subsidies on bread, sugar and tea. Crowds filled the streets, and within days the cuts were withdrawn. Egyptians call bread aish, which also means life.",
-                    site: &[Capital],
-                    deeds: &[Build(Supermarket), Grow(5), Treasury(1000)],
+                    history: "In January 1977 the government halved subsidies on 25 goods, as the IMF advised. Crowds filled the streets for two days, and it backed down. Egyptians call bread aish, which also means life.",
+                    site: &[Provincial, Small(10)],
+                    deeds: &[Build(Supermarket), Grow(6), Treasury(800)],
                 },
             ],
         },
@@ -45,9 +45,9 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "Free ink",
-                    history: "In 1005 the caliph al-Hakim opened a House of Knowledge in Cairo. People from all walks of life could come in, read and copy the books, with ink, pens and paper supplied free.",
-                    site: &[Capital],
-                    deeds: &[Build(University), Work(Science, 10)],
+                    history: "In 1005 the caliph al-Hakim opened a House of Knowledge in Cairo. People from all walks of life could read and copy the books, with ink and pens supplied free. Its biggest cost was paper.",
+                    site: &[Provincial, Small(6)],
+                    deeds: &[Build(University), Treasury(500)],
                 },
                 Mission {
                     name: "The hidden kings",
@@ -64,8 +64,8 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "Abu Simbel",
                     history: "A new dam was about to drown the temples of Abu Simbel. With help from some fifty countries they were cut into blocks and rebuilt 65 metres higher. The same lake took the homes of tens of thousands of Nubians.",
-                    site: &[Distant(6)],
-                    deeds: &[Road, Build(ResearchLab), Friends(1)],
+                    site: &[Distant(7)],
+                    deeds: &[Build(ResearchLab), Friends(1), Grow(5)],
                 },
             ],
         },
@@ -80,16 +80,9 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "The river regiment",
-                    history: "Sultan al-Salih Ayyub bought young slaves, freed them as soldiers and housed them on an island in the Nile. In 1250 they helped defeat a crusade. That same year they killed his son and took power.",
+                    history: "Sultan al-Salih Ayyub bought slaves, freed them as soldiers and housed them on a Nile island. In 1250 they helped defeat a crusade. Officers then killed the new sultan and chose a woman to rule, Shajar al-Durr, once a slave herself.",
                     site: &[Frontier(5)],
-                    deeds: &[
-                        Fortify(1),
-                        Muster {
-                            class: Mounted,
-                            units: 2,
-                        },
-                        Veterans { level: 1, units: 3 },
-                    ],
+                    deeds: &[Muster { class: Mounted, units: 2 }, Veterans { level: 1, units: 3 }, Raid(2)],
                 },
                 Mission {
                     name: "The Pasha’s conscripts",
@@ -105,17 +98,10 @@ pub(super) const TREE: Tree = Tree {
                     ],
                 },
                 Mission {
-                    name: "The crossing",
-                    history: "In October 1973 Egyptian troops crossed the Suez Canal and cut gaps in Israel’s sand wall with water cannon. In 1979 Egypt made peace with Israel, and the Arab League suspended it.",
+                    name: "Password: de Lesseps",
+                    history: "In 1956 teams listened to Nasser on the radio, waiting for the name of the man who built the Suez Canal. It was their signal to seize the canal company’s offices. Most foreign pilots left, but ships kept moving.",
                     site: &[Frontier(5)],
-                    deeds: &[
-                        Muster {
-                            class: Ranged,
-                            units: 3,
-                        },
-                        Conquer(1),
-                        Peace(15),
-                    ],
+                    deeds: &[Muster { class: Melee, units: 3 }, Link(4), Treasury(900)],
                 },
             ],
         },

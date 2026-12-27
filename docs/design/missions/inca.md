@@ -6,7 +6,7 @@
 
 ### A day’s walk
 
-Tambos were usually about a day’s travel apart, and nearby communities ran them as labour tax. [Wikipedia, Tambo](https://en.wikipedia.org/wiki/Tambo_(Inca_structure)).
+Way stations stood about 20 to 25 kilometres apart, roughly a day’s journey on foot. [Smithsonian, National Museum of the American Indian, Collasuyu](https://web.archive.org/web/2022/https://b.asp.si.edu/static/inkaroad/inkauniverse/suyus/collasuyu.html). Every household owed the state labour each year. [Smithsonian, Building the road](https://web.archive.org/web/2022/https://b.asp.si.edu/inkaroad/inkauniverse/inkaroadexpansion/building-road.html). Nearby communities staffed them. [Wikipedia, Tambo](https://en.wikipedia.org/wiki/Tambo_%28Inca_structure%29).
 
 **Disputed** Measured gaps vary from under 10 to about 45 kilometres, so the card says often.
 
@@ -22,19 +22,19 @@ Local people lived there part time and were given beer, meat and maize at festiv
 
 ### The muleteer
 
-He inherited 350 mules, traded across the region and petitioned against the mining labour draft, without success. His contacts helped the later rebellion. [Wikipedia, Túpac Amaru II](https://en.wikipedia.org/wiki/T%C3%BApac_Amaru_II).
+He was above all a muleteer, with 35 groups of mules on the Potosí routes. [Tradición, Universidad Ricardo Palma](https://web.archive.org/web/2024/https://revistas.urp.edu.pe/index.php/Tradicion/article/download/301/295). He spent 1777 and part of 1778 in Lima seeking his province’s exemption from the mining draft. [Encyclopedia.com, Encyclopedia of Latin American History](https://www.encyclopedia.com/humanities/encyclopedias-almanacs-transcripts-and-maps/tupac-amaru-jose-gabriel-condorcanqui-1738-1781).
 
-**Disputed** None on these points.
+**Disputed** The number 350 mules appears only on Wikipedia, so the card gives no number.
 
-**Trade-off** The road runs far from home, and a neighbour you could raid must be a friend.
+**Trade-off** Two units travel a friend’s land for ten turns instead of guarding yours.
 
-### Six countries, one road
+### The grass bridge
 
-The road system once covered 30,000 kilometres, and the listed site crosses six countries. [UNESCO](https://web.archive.org/web/2024/https://whc.unesco.org/en/list/1459). It was the first time six countries had made a joint bid. [Global Voices](https://globalvoices.org/2014/06/23/capaq-nam-inca-road-unesco-cultural-heritage/) and [Andina](https://andina.pe/ingles/noticia-oas-celebrates-qhapaq-nan-inclusion-in-world-heritage-list-514966.aspx).
+Four Quechua communities renew the bridge over the Apurímac gorge every year. [UNESCO](https://ich.unesco.org/en/RL/knowledge-practices-and-rituals-associated-with-the-annual-renewal-of-the-q-eswachaka-bridge-00594). They gather every June and let the old bridge fall. [Smithsonian Folklife Festival](https://festival.si.edu/2015/peru/traditional-knowledge/qeswachaka-bridge/smithsonian). Cars have a metal bridge nearby, and residents still cross the rope bridge on foot. [National Geographic](https://www.nationalgeographic.com/travel/article/inca-grass-rope-bridge-qeswachaka-unesco).
 
-**Disputed** UNESCO’s page confirms the six countries. The claim to be first comes from news reports.
+**Disputed** National Geographic says spring; the others say June. In 2021 the bridge fell after a year missed in the pandemic, and was rewoven.
 
-**Trade-off** Two rivals must be friends at once, and roads must tie five towns to a remote one.
+**Trade-off** Late in the game a far town must grow into a city and four roads must be kept open.
 
 ## The storehouse
 
@@ -44,7 +44,7 @@ Night frost and day sun dry the potatoes, which keep for decades. Examples found
 
 **Disputed** Chuño is older than the Inca.
 
-**Trade-off** A small hill town makes Food for twelve turns while the plains are still open to settle.
+**Trade-off** A tiny hill town is fed and grown while the plains are still open to settle.
 
 ### Cochabamba’s maize
 
@@ -68,7 +68,7 @@ The December 2004 agreement led to the return of more than 400 native varieties 
 
 **Disputed** None on these points.
 
-**Trade-off** The laboratory goes to a small hill town, not to the best science city.
+**Trade-off** The laboratory goes to a hill town far from the best science city.
 
 ## The last Inca
 
@@ -78,7 +78,7 @@ The gods turned rocks into warriors, and Pachacuti set them in shrines. [World H
 
 **Disputed** This is legend, and the card says so. Some historians doubt the battle itself.
 
-**Trade-off** The capital builds Walls and fights at its own gates in the best years for settling.
+**Trade-off** Three new units eat Food in the best years for settling, and Walls go up at the border.
 
 ### Vilcabamba
 
@@ -86,7 +86,7 @@ The people burned the city and it was still smouldering when the army came. [Voi
 
 **Disputed** He told it to a friar and his assistant wrote it down, so it may not be purely his own words.
 
-**Trade-off** Walls and a university go to a remote refuge instead of a city that would use them better.
+**Trade-off** Walls and a university go to a remote refuge, which must then be fought for.
 
 ### Micaela’s letter
 
@@ -96,16 +96,16 @@ She warned that food was short and men were deserting, and told him to march on 
 
 **Trade-off** Four new units eat 3 Food each every turn, so they must raid now or go home.
 
-### The forbidden tongue
+### No shoes, no Quechua
 
-Quechua was the Inca common language. It was banned after the 1781 rebellion and made official in 1975. [Associated Press at KSAT](https://www.ksat.com/news/world/2021/09/15/quechua-endures-in-peru-despite-centuries-of-discrimination/). The date was 27 May 1975. [Peru Reports](https://perureports.com/?p=1216).
+Landlords forbade tenants to speak Quechua, wear shoes or build in adobe. About 11,000 families worked unpaid in return for plots. From 1958 to 1962 the union federation organised strikes and land seizures. [Journal of Latin American Studies, Cambridge](https://www.cambridge.org/core/product/B4127EC7CA0E5F7DAB90854EE19CEE19/core-reader). The province of La Convención includes the Vilcabamba area. [Bauer and others, eScholarship](https://escholarship.org/content/qt3xk2n538/qt3xk2n538.pdf).
 
-**Disputed** How far the ban reached is debated. Other summaries limit it to theatre and writing.
+**Disputed** How much credit belongs to Hugo Blanco and how much to the tenants themselves is argued over. The card names the unions.
 
-**Trade-off** A small town must become a great city without war, late in the game when war is tempting.
+**Trade-off** Taking a city late in the game risks a war, and its reward is farm land.
 
 ## Three weakest missions
 
-- **The forbidden tongue** has no deed for language, so a grown town stands in for it.
-- **Six countries, one road** may be too hard in a game with few rivals, because it needs two friendly teams.
-- **Vilcabamba** is mostly building. The game cannot ask for a city to be given up and burned.
+- **No shoes, no Quechua** asks you to take a city, which is harsher than tenants taking over fields.
+- **The potato park** is plain building in an awkward place.
+- **Huánuco Pampa** is a good story on a simple road and growth mission.

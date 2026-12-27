@@ -10,27 +10,27 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "A day’s walk",
-                    history: "Along the Inca roads stood tambos, lodgings with storehouses, often about a day’s walk apart. Nearby villages had to send people to run them as part of their labour tax.",
+                    history: "Along the Inca roads stood tambos, inns with stores for people travelling on state business, often about a day’s walk apart. Nearby villages had to send workers to run them as part of their labour tax.",
                     site: &[Distant(5)],
                     deeds: &[Build(Roadworks), Work(Food, 8)],
                 },
                 Mission {
                     name: "Huánuco Pampa",
                     history: "On a cold highland plain the Inca built a provincial capital with 497 storehouses. Most of its houses stood empty until people came to work for the state, which feasted them on beer, meat and maize.",
-                    site: &[Distant(7)],
-                    deeds: &[Road, Reach(8)],
+                    site: &[Distant(6)],
+                    deeds: &[Road, Grow(4)],
                 },
                 Mission {
                     name: "The muleteer",
-                    history: "Before he led a rebellion, Túpac Amaru II carried goods across the highlands with 350 mules. The trade gave him friends in many communities. He petitioned against forced labour in the mines and was ignored.",
-                    site: &[Distant(8)],
-                    deeds: &[Road, Grow(4), Friends(1)],
+                    history: "Before he led a rebellion, Túpac Amaru II ran mule trains on the trade routes to the silver mines of Potosí. He spent 1777 in Lima, asking for his people to be spared forced labour in the mines. He was refused.",
+                    site: &[Distant(6)],
+                    deeds: &[Link(3), Abroad { units: 2, turns: 10 }],
                 },
                 Mission {
-                    name: "Six countries, one road",
-                    history: "In 2014 Argentina, Bolivia, Chile, Colombia, Ecuador and Peru together had the Inca road named a World Heritage Site. Six countries had never made a joint bid for a cultural site before.",
-                    site: &[Distant(8)],
-                    deeds: &[Link(5), Friends(2), Peace(20)],
+                    name: "The grass bridge",
+                    history: "Every June four Quechua communities twist grass into ropes, let last year’s bridge fall into the Apurímac gorge and weave a new one. Cars use a metal bridge nearby, but people still cross the grass one on foot.",
+                    site: &[Distant(7)],
+                    deeds: &[Link(4), Friends(1), Grow(5)],
                 },
             ],
         },
@@ -40,8 +40,8 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "Chuño",
                     history: "Highland people left potatoes out in the frost, trod the water from them and dried them in the sun. Chuño keeps for years. Some found on the Peruvian coast had travelled down from the mountains.",
-                    site: &[Highland, Small(4)],
-                    deeds: &[Build(Granary), Work(Food, 12)],
+                    site: &[Highland, Small(3)],
+                    deeds: &[Build(Granary), Grow(3)],
                 },
                 Mission {
                     name: "Cochabamba’s maize",
@@ -64,8 +64,8 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "The potato park",
                     history: "In 2004 six Quechua communities near Pisac signed an agreement with the International Potato Center in Lima. More than 400 native varieties went from its collection back to village fields.",
-                    site: &[Highland, Small(10)],
-                    deeds: &[Build(ResearchLab), Improve(Farm, 5)],
+                    site: &[Highland, Distant(5)],
+                    deeds: &[Build(ResearchLab), Improve(Farm, 5), Grow(4)],
                 },
             ],
         },
@@ -75,18 +75,18 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "The stones that fought",
                     history: "Legend says that when the Chanka attacked Cusco, stones rose up as soldiers and saved it. The young prince Pachacuti set them up in shrines around the city.",
-                    site: &[Capital],
-                    deeds: &[Fortify(0), Repel(2)],
+                    site: &[Frontier(5)],
+                    deeds: &[Fortify(0), Muster { class: Ranged, units: 3 }],
                 },
                 Mission {
                     name: "Vilcabamba",
                     history: "After losing Cusco, Inca rulers held out at Vilcabamba until 1572. Titu Cusi dictated his own account of the conquest there. When the Spaniards came, the people burned the city and left it smouldering.",
                     site: &[Distant(6)],
-                    deeds: &[Fortify(1), Build(University)],
+                    deeds: &[Fortify(0), Build(University), Repel(2)],
                 },
                 Mission {
                     name: "Micaela’s letter",
-                    history: "In 1780 Micaela Bastidas, raising men for her husband Túpac Amaru’s rebellion, wrote that food was short, soldiers were deserting and he must march on Cusco. He delayed, and in 1781 both were executed.",
+                    history: "Micaela Bastidas raised men and supplies for the rebellion of 1780. She wrote to Túpac Amaru that food was short, soldiers were deserting and he must march on Cusco. He delayed, and in 1781 both were executed.",
                     site: &[Frontier(5)],
                     deeds: &[
                         Muster {
@@ -97,10 +97,10 @@ pub(super) const TREE: Tree = Tree {
                     ],
                 },
                 Mission {
-                    name: "The forbidden tongue",
-                    history: "Quechua was the common language of the Inca state. After the rebellion of 1781 Spanish officials banned it. People went on speaking it, and in 1975 Peru made it an official language.",
-                    site: &[Provincial, Small(10)],
-                    deeds: &[Reach(16), Peace(20)],
+                    name: "No shoes, no Quechua",
+                    history: "In the valleys around old Vilcabamba, landlords forbade their tenants to speak Quechua, wear shoes or build in adobe. From 1958 the tenants’ unions held strikes, and then took over the land.",
+                    site: &[Frontier(5)],
+                    deeds: &[Conquer(1), Improve(Farm, 4)],
                 },
             ],
         },

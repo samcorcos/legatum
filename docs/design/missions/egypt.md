@@ -12,13 +12,13 @@ Ankhtifi’s tomb text says all of Upper Egypt was dying of hunger and people we
 
 **Trade-off** Food that would raise buildings goes into a small town, and Gold goes to another people.
 
-### Hoarders in the Delta
+### The farmers’ complaint
 
-The Nile failed to flood for several years, and in 1066 fighting between the caliph’s soldiers became civil war. [Wikipedia, Mustansirite Hardship](https://en.wikipedia.org/wiki/Mustansirite_Hardship). Luwata Berber lords in the Delta hoarded the harvest and neglected the irrigation works. Badr al-Jamali retook the Delta from 1075. [Wikipedia, Badr al-Jamali](https://en.wikipedia.org/wiki/Badr_al-Jamali).
+The farmers from the Heliopolite nome wrote to Apollonios in 257 BC about his 10,000 arouras: “there are not a few mistakes”, “because there is no one with experience in agriculture”. [Zenon letters, P.Lond. 1954, tr. Thompson](https://www.attalus.org/docs/zenon_letters.html). Ptolemy II had granted the estate at Philadelphia to Apollonios. [University of Michigan, the Zenon Archive](https://apps.lib.umich.edu/files/collections/papyrus/exhibits/snapshots/Zenon%20Archive/zenon.html), seen in a search extract.
 
-**Disputed** Often told that Badr excused farmers their taxes for three years. No source opened here supports it, so the card leaves it out.
+**Disputed** It is the farmers’ side. Their quarrel was also about land taken back from them.
 
-**Trade-off** Four farms are laid out in a far town while its troops hunt attackers instead of guarding the capital.
+**Trade-off** A Settler and four farms go to far land while the river towns wait.
 
 ### The Mahmudiyya Canal
 
@@ -30,11 +30,11 @@ Possibly 300,000 peasants were conscripted in 1819, with 12,000 to 100,000 casua
 
 ### The price of bread
 
-The cuts covered bread, cooking oil, sugar and tea. [Egyptian Streets](https://egyptianstreets.com/2022/01/18/45-years-on-remembering-the-egyptian-bread-intifada/). They were announced on 17 January 1977 and cancelled on the night of the 19th. [Libcom](https://libcom.org/article/1977-egypts-bread-intifada). Aish means both bread and life. [Wiktionary](https://en.wiktionary.org/wiki/%D8%B9%D9%8A%D8%B4).
+Subsidies on 25 goods were halved on IMF advice; protests filled 18 and 19 January 1977, and the government reconsidered as early as the 19th. The word for bread, aish, literally means life. [International Review of Social History, Cambridge](https://www.cambridge.org/core/product/3B018621AFAD2C12887CB9E86B0365AB/core-reader).
 
-**Disputed** The number killed is disputed and is not on the card.
+**Disputed** The number killed is disputed and is not on the card. Historians argue over whether it was a revolt against the IMF or something older.
 
-**Trade-off** The capital stops building to grow, and the treasury may not be spent.
+**Trade-off** A town that is growing builds nothing in Egypt, and the Gold must come in at the same time.
 
 ## What lasts
 
@@ -48,11 +48,11 @@ The museum that holds the papyrus calls it the first documented strike and quote
 
 ### Free ink
 
-The chronicler al-Musabbihi dates the opening to March 1005. People of all walks of life could read and copy, with ink, reed pens and paper supplied. [Aramco World, Cairo’s House of Knowledge](https://web.archive.org/web/2024/https://www.aramcoworld.com/articles/2019/cairos-house-of-knowledge).
+People of all walks of life could read and copy, with ink, reed pens and paper supplied, from March 1005. The largest expense was paper. [Aramco World, Cairo’s House of Knowledge](https://web.archive.org/web/2024/https://www.aramcoworld.com/articles/2019/cairos-house-of-knowledge).
 
 **Disputed** One historian in the article says its palace setting would have drawn educated visitors more than the general public.
 
-**Trade-off** The capital studies for ten turns while rivals build.
+**Trade-off** The university goes to a small town, and the Gold for its paper is not spent on troops.
 
 ### The hidden kings
 
@@ -68,7 +68,7 @@ The temples were cut up between 1964 and 1968 and rebuilt 65 metres higher, in a
 
 **Disputed** Other counts of the Egyptian Nubians are nearer 50,000.
 
-**Trade-off** A road and a laboratory go to the far edge of the empire, and a rival must be kept friendly.
+**Trade-off** A laboratory and five growths of Food go to the far edge of the empire, and a rival must be kept friendly.
 
 ## The gates
 
@@ -82,11 +82,11 @@ The dispatch records the track of 32 men and three donkeys. [Ferreira, Athens Jo
 
 ### The river regiment
 
-The Bahri Mamluks were bought as slaves and freed, and took their name from barracks on Roda island. They helped beat Louis IX in 1250 and killed their master’s son that year. [Wikipedia, Bahri Mamluks](https://en.wikipedia.org/wiki/Bahri_Mamluks). See also [MIT, Early Mamluk period](https://web.mit.edu/4.615/www/printouts/handout9.html).
+The Bahri Mamluks were slaves, freed after training, named after their barracks on the Nile; mamluks overthrew the sultan Turan Shah. [Metropolitan Museum, The Art of the Mamluk Period](https://web.archive.org/web/2023/https://www.metmuseum.org/toah/hd/maml/hd_maml.htm). Officers killed Turan Shah in May 1250 and chose Shajar al-Durr, a former slave, as sultan. [Encyclopedia.com, Women in World History](https://www.encyclopedia.com/women/encyclopedias-almanacs-transcripts-and-maps/shajar-al-durr-d-1259). The raid in the deeds is real too: the sultan’s men dragged galleys overland to cut the crusaders’ food supply. [Joinville](https://sourcebooks.fordham.edu/basis/joinville.asp).
 
-**Disputed** Another theory says the name means they came by sea.
+**Disputed** She ruled for a few months, then married the emir Aybak, who took the throne. Power did not pass smoothly to the Bahri regiment.
 
-**Trade-off** Experienced troops are parked at one border town, so they cannot be risked elsewhere.
+**Trade-off** Veterans must leave the walls to raid, or the mission never ends.
 
 ### The Pasha’s conscripts
 
@@ -96,16 +96,16 @@ Peasants pulled out front teeth to avoid loading muskets. Mehmed Ali answered th
 
 **Trade-off** Growth and recruiting compete for the same Food in the same distant town.
 
-### The crossing
+### Password: de Lesseps
 
-Water cannon cut gaps in the sandbank of the Bar-Lev Line. [Library of Congress country study](https://countrystudies.us/egypt/131.htm). Egypt signed a peace treaty in 1979 and was suspended from the Arab League for ten years. [Wikipedia, Egypt and Israel peace treaty](https://en.wikipedia.org/wiki/Egypt%E2%80%93Israel_peace_treaty).
+Three groups waited to hear “de Lesseps” in Nasser’s speech, then took the company’s offices. [BBC, interview with Ezzat Adel](http://news.bbc.co.uk/2/hi/middle_east/5168698.stm). Officials took over while Nasser spoke, and shareholders were promised payment. [US State Department, FRUS 1955 to 1957, volume 16](https://history.state.gov/historicaldocuments/frus1955-57v16/d1). Other pilots left, Greek pilots stayed, and Egypt kept the canal going. [EBSCO Research Starters](https://www.ebsco.com/research-starters/politics-and-government/egypt-attempts-nationalize-suez-canal).
 
-**Disputed** Both sides claim success in the 1973 war. The card does not name a winner.
+**Disputed** Britain, France and Israel attacked Egypt that autumn and the canal then closed for months. The card stops before the war, and its deeds ask for no conquest.
 
-**Trade-off** Take one city, then stop while you are winning and stay at peace for fifteen turns.
+**Trade-off** Three new units and 900 Gold are held at the border while four roads must stay open.
 
 ## Three weakest missions
 
-- **The price of bread** asks for growth and money. The game has no subsidy that could be cut or restored.
-- **Free ink** is the tree’s only waiting mission, and the history is about access rather than research.
-- **Hoarders in the Delta** rests on encyclopedia articles, and its fighters may turn out to be barbarians rather than rebel lords.
+- **The price of bread** asks for growth and Gold. The game has no subsidy that could be cut or restored.
+- **The hidden kings** is about moving kings to safety, while the deed builds a tomb.
+- **The first strike** uses a library to stand for unpaid craftsmen. Paying them in Food would fit better.

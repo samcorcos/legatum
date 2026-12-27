@@ -9,27 +9,27 @@ pub(super) const TREE: Tree = Tree {
             name: "The revenue",
             missions: [
                 Mission {
-                    name: "The parrots of Mahasthan",
-                    history: "The oldest inscription in Bengal is a broken Mauryan order to an official far from the capital. The storehouse must be filled with grain, oil and coin, against flood, fire and parrots.",
+                    name: "Perhaps parrots",
+                    history: "The oldest inscription in Bengal orders a storehouse stocked with rice, oil and coins for people in distress. One line names the dangers it guards against. Scholars argue over whether the last of them is parrots.",
                     site: &[Distant(6)],
                     deeds: &[Build(Granary), Treasury(250)],
                 },
                 Mission {
                     name: "Todar Mal’s ten years",
-                    history: "Akbar’s minister Todar Mal set the land tax in cash by averaging ten years of recorded harvests and prices. The state’s share came to about a third.",
-                    site: &[Provincial],
-                    deeds: &[Build(Market), Link(3), Treasury(500)],
+                    history: "Akbar’s officials set each district’s land tax in cash from the average of ten years. They had exact figures for only five. For the rest they took the word of people known to be honest.",
+                    site: &[Distant(5)],
+                    deeds: &[Build(Market), Improve(Farm, 4), Grow(3)],
                 },
                 Mission {
-                    name: "The diwani",
-                    history: "In 1765 the Mughal emperor gave the East India Company the right to collect Bengal’s taxes. When famine came four years later, the Company did not lower them. Estimates of the dead run from one million to ten.",
+                    name: "The chain of justice",
+                    history: "Jahangir wrote that his first order as emperor was for a chain of pure gold with sixty bells, hung from Agra fort. Anyone wronged by his officials could shake it and be heard.",
                     site: &[Provincial],
                     deeds: &[GreatDeed, Treasury(900)],
                 },
                 Mission {
                     name: "The milk strike",
                     history: "In 1946 dairy farmers around Anand stopped selling their milk until the government let them run their own dairy. By their account it gave in after fifteen days. Their cooperative became Amul.",
-                    site: &[Provincial, Small(8)],
+                    site: &[Provincial, Small(10)],
                     deeds: &[Build(Supermarket), Link(4), Grow(5)],
                 },
             ],
@@ -47,19 +47,19 @@ pub(super) const TREE: Tree = Tree {
                     name: "Fatehpur Sikri",
                     history: "Akbar built a new capital beside a holy man’s home. In its house of worship Muslims, Hindus, Jains, Zoroastrians and Jesuits argued before him. After about fourteen years the court moved away.",
                     site: &[Provincial, Small(6)],
-                    deeds: &[Found(1), Build(University)],
+                    deeds: &[Found(1), Friends(1), Grow(3)],
                 },
                 Mission {
                     name: "Savitribai’s second sari",
                     history: "In 1848 Savitribai Phule helped open a school for girls in Pune. Opponents threw stones and dung at her as she walked to teach. Her biographer says she carried a second sari to change into.",
-                    site: &[Provincial, Small(8)],
-                    deeds: &[Build(University), Work(Science, 12)],
+                    site: &[Distant(5), Small(8)],
+                    deeds: &[Road, Build(University), Work(Science, 10)],
                 },
                 Mission {
                     name: "The first votes",
-                    history: "Voters in the Himalayan district of Chini went first, in October 1951, ahead of the snow. Most Indians could not read, so every candidate had a picture for a symbol and a separate ballot box.",
+                    history: "Voters in Chini, high in the Himalaya, went first, in October 1951, ahead of the snow. Most Indians could not read, so every candidate had a picture for a symbol and a separate ballot box.",
                     site: &[Distant(7)],
-                    deeds: &[Road, Reach(12), Peace(20)],
+                    deeds: &[Link(5), Grow(5)],
                 },
             ],
         },
@@ -68,7 +68,7 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "Five hundred elephants",
-                    history: "Seleucus, one of Alexander’s generals, crossed the Indus to fight Chandragupta. They settled it with a marriage. Seleucus gave up border lands for 500 elephants, and elephants helped him win at Ipsus.",
+                    history: "Seleucus, one of Alexander’s generals, crossed the Indus to fight Chandragupta. Their peace included a marriage agreement, though its terms are argued over. Seleucus gave up land for 500 elephants, and elephants helped him win at Ipsus.",
                     site: &[Frontier(4)],
                     deeds: &[
                         Muster {
@@ -79,23 +79,14 @@ pub(super) const TREE: Tree = Tree {
                     ],
                 },
                 Mission {
-                    name: "The branded horse",
-                    history: "Mughal nobles were paid to keep cavalry, and some borrowed men and horses for inspection day. Akbar had horses branded and troopers described on paper, so none could be counted twice.",
-                    site: &[Provincial],
-                    deeds: &[
-                        Muster {
-                            class: Mounted,
-                            units: 3,
-                        },
-                        Garrison {
-                            units: 4,
-                            turns: 12,
-                        },
-                    ],
+                    name: "Shivaji’s inventory",
+                    history: "Shivaji’s rules forbade his raiders to take cows, women or children. Soldiers were searched on the way home, and extra loot came out of their pay. Even Khafi Khan, a hostile historian, wrote that he spared mosques.",
+                    site: &[Highland],
+                    deeds: &[Fortify(1), Raid(3)],
                 },
                 Mission {
                     name: "Iron rockets",
-                    history: "Mysore’s army fired rockets cased in iron, which flew farther than any in Europe. After storming Tipu Sultan’s capital in 1799, the British sent rocket cases home to study.",
+                    history: "Mysore cased its war rockets in iron, so they flew farther than paper ones. Tipu Sultan is said to have had 5,000 rocket men. After the British faced them, William Congreve began building rockets in England.",
                     site: &[Frontier(5)],
                     deeds: &[
                         Fortify(2),
@@ -110,7 +101,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "The church at Thumba",
                     history: "India’s space programme began in 1963, when an American rocket went up from a fishing village on the magnetic equator. The church became an office and rockets came by bicycle. To make room, 183 families had to move.",
                     site: &[Provincial, Coastal],
-                    deeds: &[Build(ResearchLab), Work(Science, 12), Friends(1)],
+                    deeds: &[Build(ResearchLab), Work(Science, 10), Friends(1)],
                 },
             ],
         },

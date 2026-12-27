@@ -4,27 +4,27 @@
 
 ## The revenue
 
-### The parrots of Mahasthan
+### Perhaps parrots
 
-The order fills a storehouse with oil, rice and small coins against water, fire and parrots. It is the earliest evidence of Mauryan rule there. [Banglapedia](https://en.banglapedia.org/index.php/Mahasthan_Brahmi_Inscription). The order goes to an official in the city of Pundranagar, to help the local people in distress. [Wikipedia, Mahasthan Brahmi Inscription](https://en.wikipedia.org/wiki/Mahasthan_Brahmi_Inscription).
+The order fills a storehouse with rice, oil and small coins against water, fire and parrots, to relieve people in distress. It is Bengal’s earliest inscription. [Banglapedia](https://en.banglapedia.org/index.php/Mahasthan_Brahmi_Inscription). Bhandarkar read it as famine relief from the royal granary. [Epigraphia Indica 21, number 14](https://archive.org/download/in.ernet.dli.2015.56981/2015.56981.Epigraphia-Indica-Vol21_djvu.txt).
 
-**Disputed** The stone is broken and does not name the ruler. Scholars read parts of the order differently.
+**Disputed** The parrots themselves. Search extracts of Bhandarkar’s translation show “insects [parrots?]”. The scan’s text is too garbled there to confirm the wording. The card says scholars argue.
 
 **Trade-off** Distance eats this town’s income, and the Gold it needs must sit unspent.
 
 ### Todar Mal’s ten years
 
-The yearly cash demand came from averaging recorded yields and prices over ten years. The state took about a third. [Wikipedia, Dahsala system](https://en.wikipedia.org/wiki/Dahsala_system).
+A tenth of ten years’ rates became the yearly demand. The last five years were “accurately determined” and the first five “accepted on the authority of persons of probity”. [Abul Fazl, Ain-i Akbari, volume 2, tr. Jarrett](https://archive.org/stream/ainiakbarivolum00mubgoog/ainiakbarivolum00mubgoog_djvu.txt).
 
-**Disputed** Ten years is the span of the records used. The third is a notional share, turned into cash.
+**Disputed** Popular accounts say the tax was fixed for ten years. The ten years are the records used, not the length of the settlement.
 
-**Trade-off** Roads to three other towns come before soldiers, and the treasury must be left alone.
+**Trade-off** The office and farms go where distance eats the income.
 
-### The diwani
+### The chain of justice
 
-The Company was granted the right to collect revenue in 1765, and did not reduce taxes in the famine of 1769 to 1770. [Wikipedia, Great Bengal famine of 1770](https://en.wikipedia.org/wiki/Great_Bengal_famine_of_1770).
+“The first order that I gave was for the fastening up of the Chain of Justice”: pure gold, 60 bells, for anyone whose case officials delayed. [Memoirs of Jahangir, tr. Rogers and Beveridge](https://www.gutenberg.org/cache/epub/53674/pg53674.txt).
 
-**Disputed** Deaths are usually put at seven to ten million. Some scholars think at least one million is safer. The article adds that the Company’s options may have been limited.
+**Disputed** This is the emperor’s own account. It does not show how often anyone rang it.
 
 **Trade-off** Every city, however poor, needs a Revenue Office before the Diwan, which rivals can then capture.
 
@@ -52,7 +52,7 @@ It was the Mughal capital for only some ten years. [UNESCO](https://web.archive.
 
 **Disputed** Water shortage and war in Punjab are both given as reasons for leaving. The card gives neither.
 
-**Trade-off** A Settler and a university in a small town, late in the game when good land is gone.
+**Trade-off** A Settler and a new friend are needed for a town that may never matter again.
 
 ### Savitribai’s second sari
 
@@ -60,39 +60,39 @@ She helped open the school in January 1848, and a biographer says she carried an
 
 **Disputed** Often called India’s first girls’ school, or the first run by Indians. The card says only that she helped open one.
 
-**Trade-off** A small town gets a university and then studies instead of growing.
+**Trade-off** A small, far town studies where distance eats most of the result.
 
 ### The first votes
 
-The first votes were cast in Chini, before snow. Each candidate had a ballot box showing name and symbol. [Wikipedia, 1951 to 1952 election](https://en.wikipedia.org/wiki/1951%E2%80%9352_Indian_general_election). Literacy was about 18 percent. [Live History India](https://livehistoryindia.com/story/eras/indias-first-elections-finally-india-speaks).
+Polling in Chini, now Kalpa, came first because of the snow. [The Tribune](https://www.tribuneindia.com/news/himachal/himachal-cm-jai-ram-thakur-meets-family-members-of-indias-first-voter-shyam-saran-negi-448892/amp). Chini was then a tehsil of Mahasu district and covered the upper Kinnaur valley. [Government of Himachal Pradesh, Kinnaur district](https://hpkinnaur.nic.in/history/). Literacy was about 18 percent, with symbols and separate boxes. [Live History India](https://livehistoryindia.com/story/eras/indias-first-elections-finally-india-speaks).
 
 **Disputed** None on these points.
 
-**Trade-off** A town so far out that corruption eats its harvest must become a city, with no war to help it.
+**Trade-off** A town so far out that corruption eats its harvest must become a city joined to five others.
 
 ## Elephants to rockets
 
 ### Five hundred elephants
 
-Strabo, quoted here, says Seleucus gave land along the Indus for intermarriage and 500 elephants. [Wikipedia, Seleucid and Mauryan war](https://en.wikipedia.org/wiki/Seleucid%E2%80%93Mauryan_war). Elephants fought for his side at Ipsus. [Wikipedia, Battle of Ipsus](https://en.wikipedia.org/wiki/Battle_of_Ipsus).
+Seleucus gave land to Sandrocottus “in consequence of a marriage contract, and received in return five hundred elephants”. [Strabo 15.2.9, tr. Hamilton and Falconer](https://www.gutenberg.org/cache/epub/44886/pg44886.txt). They fought until they “contracted a marriage relationship”. [Appian, Syrian Wars 55](https://web.archive.org/web/2023/https://www.livius.org/sources/content/appian/appian-the-syrian-wars/appian-the-syrian-wars-11/). Elephants fought for his side at Ipsus. [Wikipedia, Battle of Ipsus](https://en.wikipedia.org/wiki/Battle_of_Ipsus).
 
-**Disputed** How much land changed hands, and who had won the fighting, are both debated.
+**Disputed** The marriage may have been a royal match or a right for Greeks and Indians to marry. How much land changed hands is also debated.
 
 **Trade-off** Raise cavalry on the border, then make a friend of the neighbour it was meant for.
 
-### The branded horse
+### Shivaji’s inventory
 
-Nobles lent each other men to make up their numbers, and great efforts were made to stop it. [Irvine, The Army of the Indian Moghuls, chapter 5](https://archive.org/stream/armyofindianmogh00irvirich/armyofindianmogh00irvirich_djvu.txt).
+No women or children captured, no cows taken, and the whole army searched at the frontier against an earlier inventory, with any excess deducted from pay. [Sabhasad, tr. Surendranath Sen, Siva Chhatrapati](https://archive.org/stream/sivachhatrapatib00sensuoft/sivachhatrapatib00sensuoft_djvu.txt). Khafi Khan wrote that his men were to do no harm to mosques, the Quran or women. [Elliot and Dowson, volume 7](https://archive.org/stream/cu31924073036778/cu31924073036778_djvu.txt).
 
-**Disputed** Branding was older than Akbar. Irvine traces it to Alauddin Khalji and Sher Shah.
+**Disputed** Rules are not proof of conduct. Jadunath Sarkar thought private looting could not be stopped, and the same rules allow men to be captured.
 
-**Trade-off** Three new mounted units stand for inspection instead of raiding.
+**Trade-off** A hill fort and an army go to raiding, and you must be at War to raid.
 
 ### Iron rockets
 
-Mysore’s iron cases gave longer range than European rockets. Cases were sent to Britain after 1799. [Wikipedia, Mysorean rockets](https://en.wikipedia.org/wiki/Mysorean_rockets).
+Hyder Ali used iron cylinders, which gave more thrust than paper. Tipu Sultan reportedly raised the rocket corps to 5,000 men and used it in 1792 and 1799. Congreve then began his own experiments. [Britannica, Rocket and missile system](https://web.archive.org/web/2023/https://www.britannica.com/technology/rocket-and-missile-system).
 
-**Disputed** How much Congreve owed to Mysore is debated, so the card makes no claim about it.
+**Disputed** How much Congreve owed to Mysore is debated. The card gives the order of events only.
 
 **Trade-off** Heavy walls and new guns are tied to the border most likely to be attacked.
 
@@ -106,6 +106,6 @@ The church became the first office and 183 families moved out. [Onmanorama](http
 
 ## Three weakest missions
 
-- **The diwani** tells of a treasury given away, while the deed asks you to complete your own.
-- **The branded horse** has a good story, but its deed is close to an ordinary muster.
-- **Todar Mal’s ten years** is mostly money. The game has no deed for surveying land.
+- **The church at Thumba** still has the most waiting of any mission in the tree.
+- **The chain of justice** tells of a ruler hearing complaints, while the Diwan collects revenue.
+- **The milk strike** is a city builder’s mission with a protest story.

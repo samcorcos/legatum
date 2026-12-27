@@ -22,7 +22,7 @@ Moctezuma I asked for Nezahualcoyotl’s help and the dike divided Lake Texcoco.
 
 ### Years under water
 
-The city was under water for five years, and the viceroy considered moving it to Coyoacán or Tacuba. [El Universal and BBC Mundo](https://www.eluniversal.com.mx/cultura/cuando-la-ciudad-de-mexico-desaparecio-por-una-grave-inundacion/). About 30,000 are thought to have died, mostly Indigenous people and slaves. [Matador, after the historian García Martínez](https://matadornetwork.com/es/la-ciudad-de-mexico-estuvo-inundada-durante-cinco-anos/).
+The flood of 21 September 1629 covered most of the city for some five years. [Mexico City government, historical timeline](https://mexicocity.cdmx.gob.mx/historical-timeline-of-mexico-city/new-spain-the-colonial-period/?lang=en). The viceroy considered moving the capital to Coyoacán or Tacuba. [El Universal and BBC Mundo](https://www.eluniversal.com.mx/cultura/cuando-la-ciudad-de-mexico-desaparecio-por-una-grave-inundacion/). About 30,000 are thought to have died, mostly Indigenous people and slaves. [Matador, after the historian García Martínez](https://matadornetwork.com/es/la-ciudad-de-mexico-estuvo-inundada-durante-cinco-anos/).
 
 **Disputed** Deaths are hard to separate from flight, so the card says perhaps.
 
@@ -40,27 +40,27 @@ Some 20,922 chinampas were counted in 2019, with 3,586 in use. [FAO Mexico](http
 
 ### The burned histories
 
-Itzcoatl burned the old books because it was “not wise that all the people should know the paintings”, which allowed an official history. [Wikipedia, Itzcoatl](https://en.wikipedia.org/wiki/Itzcoatl).
+The history “was burned when Itzcoatl ruled”, because it was “not necessary for the common people to know of the writings”. [Sahagún, quoted in The Americas, Cambridge](https://resolve.cambridge.org/core/journals/americas/issue/203092C1BBFCFF13E73E4C5298345420). The Codex Boturini maps the migration from Aztlan with footprints, and nobody knows where Aztlan was. [Getty Research Institute](https://getty.edu/research/exhibitions_events/exhibitions/obsidian_mirror/ancient_mexican_books.html).
 
-**Disputed** The story comes from the Florentine Codex, compiled after the conquest. Itzcoatl’s motives are debated.
+**Disputed** The burning was recorded after the conquest, and its motives are debated. Aztlan may be legend.
 
-**Trade-off** The capital studies for eight turns in the opening race for land.
+**Trade-off** A new city and a library are both wanted in the opening race for land.
 
-### Latin at Tlatelolco
+### The priest’s bad Latin
 
-The college opened on 6 January 1536. Betanzos objected that Latinists could expose the ignorance of priests. [Wikipedia, Colegio de Santa Cruz](https://en.wikipedia.org/wiki/Colegio_de_Santa_Cruz_de_Tlatelolco). Martín de la Cruz and Juan Badiano made the herbal in 1552. [Wikipedia, Libellus](https://en.wikipedia.org/wiki/Libellus_de_Medicinalibus_Indorum_Herbis).
+A priest told a student that natus should be nato. The student asked “reverendo pater, nato, cujus casus est?” The student was right. [Alberro, Historia Mexicana, El Colegio de México](https://repositorio.colmex.mx/downloads/fq977v36j?locale=es).
 
-**Disputed** The college was founded to train Christian priests. The card does not hide who ran it, but has no room to explain it.
+**Disputed** It is a story told by the college’s friends, so it may be polished. The college taught Nahua nobles in order to spread Christianity.
 
-**Trade-off** A small town gets the university the capital wants.
+**Trade-off** A small town gets the university the capital wants, and a rival must be let in.
 
-### The town’s case
+### The painted bill
 
-The Oztoticpac map, with Nahuatl writing, was drawn for a land case about 1540. The page also describes skilful use of Spanish courts. [Library of Congress](https://www.loc.gov/exhibits/exploring-the-early-americas/conflict-and-accommodation.html). A half real tax funded legal aides. [Wikipedia, General Indian Court](https://en.wikipedia.org/wiki/General_Indian_Court_(New_Spain)).
+The people of Huexotzinco sued in 1531 over excessive demands. The court found for them, and King Charles upheld the ruling in 1538. [Library of Congress bulletin](https://content.govdelivery.com/accounts/USLOC/bulletins/2b5afa). The painted pages count turkeys, chia and the feathers for a banner. [Library of Congress, Taxes and Turkeys](https://blogs.loc.gov/teachers/2011/09/the-huexotzinco-codex-taxes-and-turkeys-from-sixteenth-century-mexico/). Gold and feathers went into a banner of the Madonna. [Journal of the American Institute for Conservation](https://cool.culturalheritage.org/jaic/articles/jaic29-02-001.html).
 
-**Disputed** That map concerned a noble estate, not a whole town. The page on the court gives no date, but its founder Luis de Velasco was viceroy from [1590 to 1595](https://en.wikipedia.org/wiki/Luis_de_Velasco,_1st_Marquess_of_Salinas_del_R%C3%ADo_Pisuerga).
+**Disputed** The case was also Hernán Cortés’s own quarrel with the governors, and he had claims on the same town. [Wikipedia](https://en.wikipedia.org/wiki/Huexotzinco_Codex) adds that the town sold twenty slaves to pay for the banner.
 
-**Trade-off** A people made for war keeps the peace for twenty turns.
+**Trade-off** A small town must grow while its Gold is saved, not spent.
 
 ### What the diggers struck
 
@@ -68,7 +68,7 @@ Electricity workers hit the stone on 21 February 1978, and thirteen buildings we
 
 **Disputed** None on these points.
 
-**Trade-off** Gold sits idle while the capital builds a laboratory and no army.
+**Trade-off** The capital builds nothing for twelve turns, and the Gold may not be spent.
 
 ## The flower wars
 
@@ -86,7 +86,7 @@ The Aztecs built a fortress there, manned by warriors and their families. Durán
 
 **Disputed** The disagreement is the point of the card.
 
-**Trade-off** Walls and growth go to a captured city that its old owner wants back.
+**Trade-off** The army takes a city while Walls must rise behind it.
 
 ### Salt water
 
@@ -94,7 +94,7 @@ The aqueduct was cut on 26 May 1521 and the city fell after 93 days. Smallpox ha
 
 **Disputed** The length depends on when the siege is said to begin.
 
-**Trade-off** Your best army stays at home and lets the enemy come.
+**Trade-off** Four units and heavy Walls stay at one border city and let the enemy come.
 
 ### Zapata’s tin box
 
@@ -102,10 +102,10 @@ The papers were kept in a tin box. Zapata and his cousin studied them, a priest 
 
 **Disputed** The hiding place comes from Sotelo Inclán’s account, based on village memory.
 
-**Trade-off** A small border town must farm and fight on the same land.
+**Trade-off** A small border town must farm while its army raids next door.
 
 ## Three weakest missions
 
-- **The burned histories** rewards study for the destruction of books. A better deed would trade something away.
-- **What the diggers struck** asks for routine late building and saved Gold.
-- **The town’s case** uses peace to stand for a lawsuit, which the game does not have.
+- **What the diggers struck** is mostly waiting, though stopping the capital does fit a dig through its centre.
+- **The painted bill** uses savings to stand for a lawsuit, which the game does not have.
+- **The last chinampas** comes close to ordinary farming.
