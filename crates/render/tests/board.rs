@@ -1092,13 +1092,14 @@ fn unseen_land_changes_no_pixel() {
         assert!(board.update(&gpu.device, &told.to_string()).is_err());
         assert!(board.packs_wanted().is_empty(), "a pack is missing");
     }
-    for view in VIEWS {
+    // Far off and near by, too: at its lowest the view looks in under whatever stands up.
+    let more = [[380., 240., 0.4, 20., 120.], [150., 300., 2.4, 20., 250.]];
+    for view in VIEWS.into_iter().chain(more) {
         let [first, rest @ ..] = boards.each_mut().map(|b| see(&gpu, b, view));
-        let bare = first.pixels().filter(|p| p[0] < 70 && p[2] < 40).count();
-        assert!(
-            bare > 20_000,
-            "{view:?} hardly shows the table, {bare} pixels"
-        );
+        // Vellum, from the fog's darkest to its lightest.
+        let fog = |p: &&image::Rgba<u8>| p[0] > 180 && (4..48).contains(&(p[0] - p[2].min(p[0])));
+        let fog = first.pixels().filter(fog).count();
+        assert!(fog > 20_000, "{view:?} hardly shows the fog, {fog} pixels");
         for (k, other) in rest.iter().enumerate() {
             let differ: Vec<_> = (first.enumerate_pixels().zip(other.pixels()))
                 .filter(|((_, _, a), b)| a != b)
@@ -1322,6 +1323,266 @@ fn remembered_land_is_not_mistaken_for_land_in_sight() {
     // Its grass is still green and its sea blue, but never as strong as in sight.
     assert!((0.3..0.75).contains(&(faded / vivid)));
     assert!(paler > 6.);
+}
+
+/// The fog over a hole in the known land and off the map is the one that lies where nothing is known at all, so it tells
+/// nothing of the land round it. Known land goes into it softly, all the way by its edge.
+#[test]
+fn known_land_fades_into_the_same_fog_everywhere() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (packet, known) = land(|_| true);
+    let mut none: serde_json::Value = serde_json::from_str(&packet).unwrap();
+    none["tiles"] = vec![(); known.len()].into();
+    let mut boards =
+        [packet, none.to_string()].map(|p| small_board(&gpu, &p, shores(&known, 1e9, [0; 4])));
+    // How far from fog each of these places is, where the picture shows it. Straight down only.
+    let mut apart = |view: [f32; 5], places: &[[f32; 2]]| {
+        let [land, fog] = boards.each_mut().map(|b| see(&gpu, b, view));
+        let at = |&[x, y]: &[f32; 2]| {
+            let scale = 2. * view[2];
+            let at = [720. + (x - view[0]) * scale, 450. + (y - view[1]) * scale].map(|v| v as i32);
+            let on = (20..1420).contains(&at[0]) && (20..880).contains(&at[1]);
+            on.then(|| {
+                let [a, b] = [&land, &fog].map(|p| p.get_pixel(at[0] as u32, at[1] as u32).0);
+                (0..3).map(|i| f32::from(a[i].abs_diff(b[i]))).sum::<f32>() / 3.
+            })
+        };
+        places.iter().filter_map(at).collect::<Vec<_>>()
+    };
+    let holes: Vec<_> = (0..known.len())
+        .filter(|&t| !known[t])
+        .map(|t| middle(t as i32))
+        .collect();
+    // Past the top of the map, and well past it.
+    let outside: Vec<_> = (100..700)
+        .flat_map(|x| [-45., -80., -140.].map(|y| [x as f32, y]))
+        .collect();
+    let edge = [380., 0., 1.25, 90., 0.];
+    for (name, view, places, least) in [
+        ("over a hole", VIEWS[0], &holes, 10),
+        ("over a hole by the edge", edge, &holes, 5),
+        ("off the map", edge, &outside, 1500),
+    ] {
+        let all = apart(view, places);
+        assert!(all.len() > least, "{name}: only {} places", all.len());
+        let worst = all.into_iter().fold(0., f32::max);
+        assert!(worst < 2.5, "the fog {name} is {worst} off");
+    }
+    // Along the sides of known hexes to the east that face a hole: how far from fog, so many units in from the edge.
+    let inside = |deep: f32| {
+        let row = |t: usize| t as i32 / SIZE[0];
+        let sides = (0..known.len() - 1)
+            .filter(|&t| known[t] && !known[t + 1] && row(t) == row(t + 1))
+            .flat_map(|t| (-14..=14).map(move |s| (middle(t as i32), s as f32)));
+        let all: Vec<_> = sides.map(|([x, y], s)| [x + 31.18 - deep, y + s]).collect();
+        let all = apart(VIEWS[0], &all);
+        assert!(all.len() > 200, "{} places", all.len());
+        all.iter().sum::<f32>() / all.len() as f32
+    };
+    let steps = [0.5, 5.5, 8., 11.].map(inside);
+    assert!(steps[0] < 6., "{steps:?}");
+    assert!(steps[3] > 40., "{steps:?}");
+    assert!(steps.is_sorted_by(|a, b| a + 5. < *b), "{steps:?}");
+}
+
+/// How far apart two pictures are at a pixel, from 0 to 255.
+fn apart(a: &image::RgbaImage, b: &image::RgbaImage, x: u32, y: u32) -> f32 {
+    let [a, b] = [a, b].map(|p| p.get_pixel(x, y).0);
+    (0..3).map(|i| f32::from(a[i].abs_diff(b[i]))).sum::<f32>() / 3.
+}
+
+/// Known land south of the unknown, with hexes that jut out into it, and the board that knows nothing. The land is
+/// `terrain` of its hexes, all with rivers on their east and west sides.
+fn frontier(terrain: impl Fn(i32) -> &'static str) -> ([String; 2], Vec<bool>) {
+    let known: Vec<bool> = (0..SIZE[0] * SIZE[1])
+        .map(|t| t / SIZE[0] > 3 || (t / SIZE[0] == 3 && t % 4 == 1))
+        .collect();
+    let tiles = |all: bool| -> Vec<_> {
+        let tile = |t: i32| (all && known[t as usize]).then(|| (terrain(t), true, 0b1001));
+        (0..SIZE[0] * SIZE[1]).map(tile).collect()
+    };
+    let packet = |all| {
+        serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles(all), "wonders": []}).to_string()
+    };
+    ([true, false].map(packet), known)
+}
+
+/// Land beside the unknown can still be told where the page draws its resource: north of the middle, `medallionSlots` in
+/// resourceIcons.ts. So can the sea round a work.
+#[test]
+fn a_known_edge_hex_shows_its_land_under_its_medallion() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let row = SIZE[0] as usize;
+    for terrain in ["Grassland", "Coast"] {
+        let (packets, known) = frontier(|_| terrain);
+        let mut boards = packets.map(|p| small_board(&gpu, &p, shores(&known, 1e9, [0; 4])));
+        if terrain == "Coast" {
+            // Without their models: this is about the sea under them.
+            let pens: Vec<_> = (0..known.len())
+                .filter(|&t| known[t])
+                .map(|t| serde_json::json!({"tile": t, "kind": "FishingBoats", "upgraded": true, "pillaged": false}))
+                .collect();
+            let pens = serde_json::json!([0, pens]).to_string();
+            boards[0].update_improvements(&pens).unwrap();
+        }
+        let view = [380., 190., 1.25, 90., 0.];
+        let [land, fog] = boards.each_mut().map(|b| see(&gpu, b, view));
+        let edge =
+            (2 * row..5 * row).filter(|&t| known[t] && !(known[t - row] && known[t - row + 1]));
+        let mut seen = 0;
+        for tile in edge {
+            let [x, y] = middle(tile as i32);
+            let at = [
+                720. + (x - view[0]) * 2.5,
+                450. + (y - 0.62 * 36. - view[1]) * 2.5,
+            ];
+            if !(20. ..1420.).contains(&at[0]) {
+                continue;
+            }
+            let [x, y] = at.map(|v| v as u32);
+            let near = (x - 10..=x + 10).flat_map(|x| (y - 10..=y + 10).map(move |y| (x, y)));
+            let all: Vec<_> = near.map(|(x, y)| apart(&land, &fog, x, y)).collect();
+            let mean = all.iter().sum::<f32>() / all.len() as f32;
+            println!("medallion on {terrain} {tile}: {mean}");
+            assert!(mean > 20., "{terrain} {tile}: only {mean} off the fog");
+            seen += 1;
+        }
+        assert!(seen > 8, "only {seen} hexes");
+    }
+}
+
+/// Hedges, tufts and reeds go into the fog with the ground they stand on: where that is all fog, nothing stands out of it.
+#[test]
+fn small_growth_goes_into_the_fog_with_its_ground() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    // Farms, and beds of reeds in the desert between them.
+    let farm = |t: i32| t % 2 == 1;
+    let (packets, known) = frontier(|t| if farm(t) { "Grassland" } else { "Desert" });
+    let farms: Vec<_> = (0..known.len() as i32)
+        .filter(|&t| known[t as usize] && farm(t))
+        .map(|t| serde_json::json!({"tile": t, "kind": "Farm", "upgraded": false, "pillaged": false}))
+        .collect();
+    let farms = serde_json::json!([0, farms]).to_string();
+    // With what grows, and with bare ground.
+    let [mut grown, mut bare] = [true, false].map(|all| {
+        let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+        gpu.grounds(&mut board);
+        board.update(&gpu.device, &packets[0]).unwrap();
+        let (size, texels) = shores(&known, 1e9, [0; 4]);
+        let whole = [0, 0, size[0], size[1]];
+        board
+            .update_shores(&gpu.device, &gpu.queue, size, whole, &texels)
+            .unwrap();
+        board.update_improvements(&farms).unwrap();
+        let mut packs = board.packs_wanted();
+        for name in ["trees", "tufts"] {
+            assert!(packs.iter().any(|p| p == name), "{packs:?}");
+        }
+        packs.retain(|p| all || (p != "trees" && p != "tufts"));
+        gpu.install(&mut board, &packs);
+        board
+    });
+    let mut none = small_board(&gpu, &packets[1], shores(&known, 1e9, [0; 4]));
+    let (mut hidden, mut plants, mut out) = (0, 0, 0);
+    for x in [150., 380., 610.] {
+        let view = [x, 185., 2.4, 90., 0.];
+        let [grown, bare, fog] = [&mut grown, &mut bare, &mut none].map(|b| see(&gpu, b, view));
+        for (x, y) in (0..1440).flat_map(|x| (0..900).map(move |y| (x, y))) {
+            plants += u32::from(apart(&grown, &bare, x, y) > 25.);
+            // Fog all through, on land the seat knows.
+            let place = [
+                view[0] + (x as f32 - 720.) / 4.8,
+                view[1] + (y as f32 - 450.) / 4.8,
+            ];
+            let own = |t: &i32| (middle(*t)[0] - place[0]).hypot(middle(*t)[1] - place[1]) < 31.;
+            if apart(&bare, &fog, x, y) < 1.5
+                && (0..known.len() as i32)
+                    .filter(own)
+                    .any(|t| known[t as usize])
+            {
+                hidden += 1;
+                out += u32::from(apart(&grown, &fog, x, y) > 12.);
+            }
+        }
+    }
+    println!("{plants} pixels of plants, {hidden} of fog on known land, {out} stand out");
+    assert!(
+        plants > 20_000 && hidden > 10_000,
+        "{plants} of plants, {hidden} of fog"
+    );
+    assert!(out < 20, "plants stand out of the fog at {out} places");
+}
+
+/// A wonder everyone is told of, on land the seat does not know: its plot ends in the fog all round, with no rim or sides to
+/// be seen, and what is built on it stands whole.
+#[test]
+fn a_wonder_on_unknown_land_stands_in_the_fog() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let tiles = vec![(); count as usize];
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []}).to_string();
+    let shore = shores(&land(|_| true).1, 1e9, [0; 4]);
+    let spot = 4 * SIZE[0] + 6;
+    let [x, y] = middle(spot);
+    let mut bare = small_board(&gpu, &packet, shore.clone());
+    for (name, stage) in BUILT {
+        let mut board = small_board(&gpu, &packet, shore.clone());
+        let row = serde_json::json!([0, [[spot, name, stage]]]);
+        board.update_landmarks(&row.to_string()).unwrap();
+        gpu.packs(&mut board);
+        // From straight above, then low from the side.
+        for lean in [90., 25.] {
+            let view = [x, y, 2.4, lean, 0.];
+            let [with, fog] = [&mut board, &mut bare].map(|b| see(&gpu, b, view));
+            let apart = |at: [f32; 2]| {
+                let [a, b] = [&with, &fog].map(|p| p.get_pixel(at[0] as u32, at[1] as u32).0);
+                (0..3).map(|i| f32::from(a[i].abs_diff(b[i]))).sum::<f32>() / 3.
+            };
+            let built = (450..990)
+                .flat_map(|x| (200..700).map(move |y| [x as f32, y as f32]))
+                .filter(|&at| apart(at) > 25.)
+                .count();
+            assert!(
+                built > 8000,
+                "{name} {stage} from {lean}: {built} pixels of it show"
+            );
+            // Round the top of the plot just inside its rim, or down its near side.
+            let sixth = std::f32::consts::FRAC_PI_3;
+            let rim: Vec<_> = if lean == 90. {
+                let round = |a: i32| {
+                    let turn = (a as f32).to_radians();
+                    let r = 30.6 / (turn % sixth).min(sixth - turn % sixth).cos();
+                    [r * turn.cos(), r * turn.sin()]
+                };
+                (0..360).map(round).collect::<Vec<_>>()
+            } else {
+                let (sin, cos) = f32::to_radians(lean).sin_cos();
+                let side = move |x: i32, z: f32| {
+                    let near = 36. - 18. * x.abs() as f32 / 31.18;
+                    [x as f32, near * sin - (4.3 + z) * cos]
+                };
+                (-30..=30)
+                    .flat_map(|x| [-1., -2.5, -4.].map(|z| side(x, z)))
+                    .collect()
+            }
+            .into_iter()
+            .map(|[x, y]: [f32; 2]| apart([720. + x * 4.8, 450. + y * 4.8]))
+            .collect();
+            let worst = rim.into_iter().fold(0., f32::max);
+            assert!(
+                worst < 6.,
+                "{name} {stage} from {lean}: its plot is {worst} off the fog"
+            );
+        }
+    }
 }
 
 /// A square pole on a hex's middle, as the Walls of a town without houses. Returns the files of its pack.

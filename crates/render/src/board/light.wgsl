@@ -8,10 +8,6 @@ struct Board {
     reach: vec4f,
     // Where the page's marks lie: left, top, width and height. Nothing when the width is 0.
     marks: vec4f,
-    // The middle of the known land, and how far it reaches from there. The lamp over the table hangs above it.
-    lamp: vec4f,
-    // Where the table's planks are laid out from.
-    planks: vec4f,
 }
 @group(0) @binding(0) var<uniform> board: Board;
 @group(0) @binding(1) var dark: texture_depth_2d;

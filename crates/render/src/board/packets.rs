@@ -1,6 +1,6 @@
 //! What the host tells the board: rows from one seat's filtered view, never a save or an engine. Every one is checked
 //! here, so the rest of the board can trust it.
-use crate::geom;
+use crate::noise;
 use legatum_core::types::{Faction, ImprovementKind, PlayerId, Terrain, UnitKind};
 use legatum_core::wonders::Wonder;
 use serde::Deserialize;
@@ -67,18 +67,14 @@ impl Sight {
         self.tiles.get(tile as usize).copied().flatten()
     }
 
-    /// The middle of the known land, and how far it reaches from there each way.
-    pub fn middle(&self) -> [f32; 4] {
-        let known = (0..self.tiles.len()).filter(|&i| self.tiles[i].is_some());
-        let [x0, y0, x1, y1] = known
-            .map(|i| geom::center(i as i32 % self.size[0], i as i32 / self.size[0]))
-            .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |b, [x, y]| {
-                [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)]
-            });
-        if x0 > x1 {
-            return [0.; 4];
-        }
-        [x0 + x1, y0 + y1, x1 - x0, y1 - y0].map(|v| 0.5 * v)
+    /// The sides of a hex that face land the seat does not know or the end of the map, from the east clockwise. The fog
+    /// begins there, and it is the same fog.
+    pub fn open(&self, tile: u32) -> impl Iterator<Item = usize> + '_ {
+        let [w, h] = self.size;
+        (0..6).filter(move |&e| {
+            let next = noise::neighbor_index(tile as usize, e, w, h);
+            next.is_none_or(|n| self.tiles[n].is_none())
+        })
     }
 }
 
@@ -220,32 +216,6 @@ mod tests {
         ] {
             assert!(Sight::read(bad).is_err(), "{bad}");
         }
-    }
-
-    #[test]
-    fn the_lamp_hangs_over_known_land_whatever_size_the_map_is() {
-        let known = |w: i32, h: i32| {
-            let at = [(1, 1), (2, 1), (2, 3)];
-            let mut tiles = vec![None; (w * h) as usize];
-            for (c, r) in at {
-                tiles[(r * w + c) as usize] = Some((Terrain::Plains, true, 0));
-            }
-            Sight {
-                size: [w, h],
-                tiles,
-                ..sight()
-            }
-        };
-        let [x, y, wide, high] = known(4, 4).middle();
-        assert_eq!(known(40, 30).middle(), [x, y, wide, high]);
-        let want = [2. * geom::ROW_H, 0.5 * geom::HEX_W, geom::ROW_H];
-        let mut pairs = [y, wide, high].into_iter().zip(want);
-        assert!(pairs.all(|(a, b)| (a - b).abs() < 1e-3));
-        let none = Sight {
-            tiles: vec![None; 4],
-            ..sight()
-        };
-        assert_eq!(none.middle(), [0.; 4]);
     }
 
     #[test]
