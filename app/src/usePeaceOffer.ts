@@ -1,4 +1,4 @@
-// Which incoming Peace offer or manual diplomacy takeover opens now, shared by the desktop plate
+// Which incoming offer, call to arms or manual diplomacy takeover opens now, shared by the desktop plate
 // (celebrate/PeaceTalks.tsx) and the phone's (mobile/pages/race/RaceLayer.tsx). The turn's story owns the screen first;
 // each pending Peace offer then opens once for this seat, unless a war prompt, Diplomacy or another dialog is up.
 // Valid manually shown offers (both desktop/phone `diplomacyTakeover` and phone `OfferSheet` via `markPeaceOfferSeen`)
@@ -7,10 +7,10 @@
 // takeovers, and an offer request whose offer has gone is dropped.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GameClient } from './client';
-import { incomingOffers } from './diplomacy';
+import { incomingCalls, incomingOffers, proposalCounterparty } from './diplomacy';
 import { useGame, type State } from './store';
 import { pendingDecisions } from './turnFlow';
-import type { PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind } from './types';
+import type { PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from './types';
 
 type RemoteLike = GameClient & { gameId?: string | null };
 
@@ -34,7 +34,9 @@ function seenOfferKey(client: GameClient | null, seat: number, id: number): stri
   return `${remoteScope}:${seat}:${id}`;
 }
 
-function pendingPeaceOffers(
+const isPeaceOffer = (p: PeaceProposal) => (p.kind ?? 'Peace') === 'Peace';
+
+function pendingOffers(
   view: PlayerView | undefined,
   seat: number,
   orders: State['orders'],
@@ -43,7 +45,7 @@ function pendingPeaceOffers(
 ): PeaceProposal[] {
   if (!view || view.finished) return [];
   const pending = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors });
-  return incomingOffers(view).filter((p) => (p.kind ?? 'Peace') === 'Peace' && pending.some((d) => d.kind === 'diplomacy' && d.id === p.id));
+  return incomingOffers(view).filter((p) => pending.some((d) => d.kind === 'diplomacy' && d.id === p.id));
 }
 
 /**
@@ -54,16 +56,17 @@ function pendingPeaceOffers(
 export function markPeaceOfferSeen(offerId: number): void {
   const { client, views, seat, orders, errors, humans } = useGame.getState();
   const view = views?.[seat];
-  if (!pendingPeaceOffers(view, seat, orders, errors, humans).some((p) => p.id === offerId)) return;
+  if (!pendingOffers(view, seat, orders, errors, humans).some((p) => p.id === offerId && isPeaceOffer(p))) return;
   seenSetFor(client).add(seenOfferKey(client, seat, offerId));
 }
 
 /** Explicit arbitration between manual `diplomacyTakeover` requests and automatic incoming Peace offers. */
 export type PeaceTalksScreen =
   | { kind: 'idle' }
-  | { kind: 'deal'; team: TeamId; initialKind?: TreatyKind | null; initialGold?: number; initialGpt?: number; initialResources?: ResourceTerm[] }
+  | { kind: 'deal'; team: TeamId; /** Their open offer to you: the table answers it. */ offer?: PeaceProposal; initialKind?: TreatyKind | null; initialGold?: number; initialGpt?: number; initialResources?: ResourceTerm[] }
   | { kind: 'war'; team: TeamId }
-  | { kind: 'offer'; proposal: PeaceProposal; source: 'manual' | 'automatic' };
+  | { kind: 'offer'; proposal: PeaceProposal; source: 'manual' | 'automatic' }
+  | { kind: 'call'; call: WarCall };
 
 const externalDialogQuery = () => !!document.querySelector('dialog[open]:not(.peace-talks)');
 
@@ -132,14 +135,15 @@ export function usePeaceOffer(storyHolds: boolean): {
     if (request && automatic !== null) setAutomatic(null);
   }, [request, automatic]);
 
-  const offers = useMemo(() => pendingPeaceOffers(view, seat, orders, errors, humans), [view, orders, errors, humans, seat]);
+  const calls = useMemo(() => (view && !view.finished ? incomingCalls(view) : []), [view]);
+  const offers = useMemo(() => pendingOffers(view, seat, orders, errors, humans), [view, orders, errors, humans, seat]);
 
   useEffect(() => {
     if (automatic !== null && !offers.some((p) => p.id === automatic)) setAutomatic(null);
-    if (request?.mode === 'offer' && !offers.some((p) => p.id === request.id)) {
+    if (request?.mode === 'offer' && !offers.some((p) => p.id === request.id) && !calls.some((c) => c.id === request.id)) {
       useGame.getState().set({ diplomacyTakeover: null });
     }
-  }, [automatic, request, offers]);
+  }, [automatic, request, offers, calls]);
 
   // A valid manually shown offer counts as seen for this seat so deferring it ("Decide later") does not
   // immediately auto-open it again when Diplomacy closes, while still allowing deliberate manual reopening.
@@ -154,7 +158,7 @@ export function usePeaceOffer(storyHolds: boolean): {
     // a modal dialog in the same commit before the MutationObserver state update reaches this effect.
     if (!view || view.finished || request || automatic !== null || storyHolds || warPrompt || diplomacyOpen || externalDialogOpen || externalDialogQuery()) return;
     const seen = seenSetFor(client);
-    const next = offers.find((p) => !seen.has(seenOfferKey(client, seat, p.id)));
+    const next = offers.find((p) => isPeaceOffer(p) && !seen.has(seenOfferKey(client, seat, p.id)));
     if (next) {
       seen.add(seenOfferKey(client, seat, next.id));
       setAutomatic(next.id);
@@ -177,12 +181,13 @@ export function usePeaceOffer(storyHolds: boolean): {
   const screen: PeaceTalksScreen = (() => {
     if (!view || view.finished) return { kind: 'idle' };
     if (request?.mode === 'deal') {
-      return { kind: 'deal', team: request.team, initialKind: request.kind, initialGold: request.gold, initialGpt: request.gpt, initialResources: request.resources };
+      return { kind: 'deal', team: request.team, offer: incomingOffers(view).find((p) => proposalCounterparty(view, p, view.team) === request.team), initialKind: request.kind, initialGold: request.gold, initialGpt: request.gpt, initialResources: request.resources };
     }
     if (request?.mode === 'war') return { kind: 'war', team: request.team };
     if (request?.mode === 'offer') {
       const proposal = offers.find((p) => p.id === request.id);
-      return proposal ? { kind: 'offer', proposal, source: 'manual' } : { kind: 'idle' };
+      const call = calls.find((c) => c.id === request.id);
+      return proposal ? { kind: 'offer', proposal, source: 'manual' } : call ? { kind: 'call', call } : { kind: 'idle' };
     }
     if (automatic !== null) {
       const proposal = offers.find((p) => p.id === automatic);

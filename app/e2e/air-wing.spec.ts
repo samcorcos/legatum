@@ -94,8 +94,7 @@ async function refuseOffer(page: Page) {
     if (!(await cta.innerText()).includes('Answer offer')) return false;
     await cta.click();
   }
-  // The call to action opens the talks or the Diplomacy inbox, where the same choice is "Decline".
-  const refuse = talks.getByRole('button', { name: 'Refuse, fight on' }).or(page.getByRole('button', { name: /^Decline/ })).first();
+  const refuse = talks.getByTestId('answer-decline');
   await refuse.click();
   await expect(talks).toHaveCount(0);
   await page.keyboard.press('Escape');

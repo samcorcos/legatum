@@ -1,6 +1,8 @@
 //! The packs of solid models, and everything that stands on the board in one frame (models.wgsl).
 use super::gpu::{self, Draw, Halver, Into, Picture, Rows};
-use super::pack::{Corner, Hold, Level, Pack, Pictures};
+use super::idle::{self, Idle};
+use super::pack::{Corner, Hold, Level, Model, Pack, Pictures};
+use super::plan::{Lot, Plan};
 use std::collections::BTreeMap;
 use wgpu::{
     BindGroup, BindGroupLayout, BindingResource, Buffer, BufferUsages, Device, IndexFormat, Queue,
@@ -23,8 +25,9 @@ pub struct Stand {
     pub owner: [u8; 4],
     /// Multiplies its paint, 128 for no change. Then 255 in sight, 0 for what is only remembered.
     pub tint: [u8; 4],
-    /// Standing weight and breath. On the field gun the last three bytes instead
-    /// carry the wheel interpolation and its two rows, independent of the crew.
+    /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the
+    /// breath in the last two, more an `idle` clip of so many (`idle::Idle::under`). On the field gun the last three bytes
+    /// instead carry the wheel interpolation and its two rows, independent of the crew.
     pub blend: [u8; 4],
 }
 
@@ -52,6 +55,8 @@ pub struct Clip {
     pub stride: f32,
     #[serde(default, rename = "loop")]
     pub round: bool,
+    #[serde(default)]
+    pub seconds: f32,
 }
 
 impl Clip {
@@ -88,7 +93,7 @@ pub struct Base {
 pub struct Loaded {
     pub pack: Pack,
     pub clips: BTreeMap<String, Clip>,
-    pub idle: Option<[u16; 2]>,
+    pub idle: Option<Idle>,
     pub base: Option<Base>,
     corners: Buffer,
     order: Buffer,
@@ -131,6 +136,10 @@ impl Crowd {
             .lists
             .entry(key)
             .or_insert_with(|| (level.clone(), Vec::new()));
+        // A town built anew has other levels under the same number.
+        if list.1.is_empty() {
+            list.0 = level.clone();
+        }
         list.1.push(stand);
     }
 
@@ -147,6 +156,17 @@ impl Crowd {
         }
         self.rows.set(d, q, &all);
     }
+}
+
+fn buffer(d: &Device, name: &str, contents: &[u8], usage: BufferUsages) -> Buffer {
+    // A buffer's length counts in fours, and one of a town without a house still has a length.
+    let mut whole = contents.to_vec();
+    whole.resize(contents.len().next_multiple_of(4).max(4), 0);
+    d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        label: Some(name),
+        contents: &whole,
+        usage,
+    })
 }
 
 impl Models {
@@ -249,11 +269,8 @@ impl Models {
             .bend
             .as_ref()
             .map_or(1, |b| b.poses.len() as u32 / (b.bones * 12));
-        if clips
-            .values()
-            .any(|c| c.count == 0 || u32::from(c.first) + u32::from(c.count) > rows)
-        {
-            return Err(format!("{name}: a clip without its poses"));
+        if !apart(&clips, rows) {
+            return Err(format!("{name}: a clip without poses of its own"));
         }
         if let (Some(bend), Some(clip)) = (&mut pack.bend, clips.get("march")) {
             if clip.stride <= 0.
@@ -264,11 +281,16 @@ impl Models {
             }
             super::march::prepare(name, bend, clip);
         }
-        let idle = pack
-            .bend
-            .as_mut()
-            .and_then(|bend| super::idle::prepare(name, bend));
-        let rows = rows + if idle.is_some() { 2 } else { 0 };
+        let idle = match (clips.get("idle"), &mut pack.bend) {
+            // The gun's crew has no room for it in `Stand::blend`.
+            (Some(&clip), Some(_)) if name != "unit-gun" => {
+                Some(Idle::own(clip, rows).ok_or_else(|| format!("{name}: invalid idle"))?)
+            }
+            (Some(_), _) => return Err(format!("{name}: invalid idle")),
+            (None, Some(bend)) => idle::prepare(name, bend).map(Idle::Breath),
+            (None, None) => None,
+        };
+        let rows = rows + 2 * u32::from(matches!(idle, Some(Idle::Breath(_))));
         let [w, h] = pack.size;
         let paint = Picture {
             label: name,
@@ -307,16 +329,7 @@ impl Models {
             [0, 0, across, rows],
             bytemuck::cast_slice(numbers),
         );
-        let make = |contents: &[u8], usage| {
-            // A buffer's length counts in fours.
-            let mut whole = contents.to_vec();
-            whole.resize(contents.len().next_multiple_of(4), 0);
-            d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some(name),
-                contents: &whole,
-                usage,
-            })
-        };
+        let make = |contents: &[u8], usage| buffer(d, name, contents, usage);
         let [paint, poses] = [paint, poses].map(|t| t.create_view(&Default::default()));
         let loaded = Loaded {
             idle,
@@ -336,14 +349,18 @@ impl Models {
                     BindingResource::TextureView(&poses),
                 ],
             ),
-            // The graphics chip has the rest.
-            pack: Pack {
-                corners: vec![],
-                indices: vec![],
-                bend: None,
-                ..pack
-            },
+            pack: Pack { bend: None, ..pack },
         };
+        let mut loaded = loaded;
+        // The graphics chip has the rest. A town's lots are still to be put together.
+        if loaded.pack.manifest.get("lots").is_none() {
+            (loaded.pack.corners, loaded.pack.indices) = Default::default();
+        }
+        self.put(name, loaded);
+        Ok(())
+    }
+
+    fn put(&mut self, name: &str, loaded: Loaded) {
         match self.names.get(name) {
             Some(&k) => self.packs[k] = loaded,
             None => {
@@ -351,7 +368,99 @@ impl Models {
                 self.packs.push(loaded);
             }
         }
-        Ok(())
+    }
+
+    /// Put a town together as one model named `town` in a pack `name` of its own, so that it draws at one stroke however many
+    /// houses it has. It keeps the sheet of `from`, the pack its lots come from. Its measures are the map's.
+    pub fn build(
+        &mut self,
+        d: &Device,
+        name: &str,
+        from: &str,
+        lots: &[Lot],
+        plan: &Plan,
+        scale: f32,
+    ) {
+        let Some((_, source)) = self.find(from) else {
+            return;
+        };
+        let pack = &source.pack;
+        let (mut corners, mut indices): (Vec<Corner>, Vec<u16>) = Default::default();
+        let mut town = Model {
+            radius: 1.,
+            high: 1.,
+            levels: vec![],
+        };
+        for level in 0..2 {
+            let first = [corners.len(), indices.len()];
+            for place in &plan.places {
+                let model = &pack.models[&lots[place.lot].model];
+                let own = &model.levels[level.min(model.levels.len() - 1)];
+                let (sin, cos) = place.turn.sin_cos();
+                let base = corners.len() - first[0];
+                let part = |r: &std::ops::Range<u32>| r.start as usize..r.end as usize;
+                corners.extend(pack.corners[part(&own.corners)].iter().map(|c| {
+                    let [x, y, z] = c.position.map(|v| v * scale);
+                    let [a, b, up, open] = c.normal;
+                    let [a, b] = [a, b].map(f32::from);
+                    let position = [
+                        place.at[0] + cos * x - sin * y,
+                        place.at[1] + sin * x + cos * y,
+                        z,
+                    ];
+                    town.radius = town.radius.max(position[0].hypot(position[1]));
+                    town.high = town.high.max(z);
+                    let way = [cos * a - sin * b, sin * a + cos * b].map(|v| v.round() as i8);
+                    Corner {
+                        position,
+                        normal: [way[0], way[1], up, open],
+                        ..*c
+                    }
+                }));
+                indices.extend(
+                    pack.indices[part(&own.indices)]
+                        .iter()
+                        .map(|&i| i + base as u16),
+                );
+            }
+            town.levels.push(Level {
+                corners: first[0] as u32..corners.len() as u32,
+                indices: first[1] as u32..indices.len() as u32,
+            });
+        }
+        let loaded = Loaded {
+            pack: Pack {
+                models: BTreeMap::from([("town".into(), town)]),
+                corners: vec![],
+                indices: vec![],
+                bend: None,
+                size: pack.size,
+                manifest: Default::default(),
+            },
+            clips: BTreeMap::new(),
+            idle: Default::default(),
+            base: None,
+            corners: buffer(
+                d,
+                name,
+                bytemuck::cast_slice(&corners),
+                BufferUsages::VERTEX,
+            ),
+            order: buffer(d, name, bytemuck::cast_slice(&indices), BufferUsages::INDEX),
+            holds: None,
+            group: source.group.clone(),
+        };
+        self.put(name, loaded);
+    }
+
+    /// Let go of what [`Self::build`] made. Its place among the packs stays, for a town built there again.
+    pub fn raze(&mut self, d: &Device, name: &str) {
+        if let Some(&k) = self.names.get(name) {
+            let own = &mut self.packs[k];
+            own.pack.models.clear();
+            own.corners = buffer(d, name, &[], BufferUsages::VERTEX);
+            own.order = buffer(d, name, &[], BufferUsages::INDEX);
+        }
     }
 
     /// An installed pack and its number.
@@ -382,9 +491,64 @@ impl Models {
     }
 }
 
+/// Whether every clip has poses, all of them in the pack and none in another clip.
+fn apart(clips: &BTreeMap<String, Clip>, rows: u32) -> bool {
+    let mut spans: Vec<_> = clips
+        .values()
+        .map(|c| (u32::from(c.first), u32::from(c.first) + u32::from(c.count)))
+        .collect();
+    spans.sort_unstable();
+    spans.iter().all(|s| s.0 < s.1 && s.1 <= rows) && spans.windows(2).all(|s| s[0].1 <= s[1].0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A town built anew keeps its number and its first index, but not how many follow.
+    #[test]
+    fn a_town_built_anew_draws_with_its_new_levels() {
+        let level = |last| Level {
+            corners: 0..last,
+            indices: 0..last,
+        };
+        let mut crowd = Crowd::default();
+        crowd.add(7, &level(900), Stand::new([0.; 3], 0., true));
+        crowd.clear();
+        for _ in 0..2 {
+            crowd.add(7, &level(600), Stand::new([0.; 3], 0., true));
+        }
+        let (drawn, stands) = &crowd.lists[&(7, 0)];
+        assert_eq!((drawn, stands.len()), (&level(600), 2));
+    }
+
+    #[test]
+    fn a_clip_that_shares_the_poses_of_another_is_refused() {
+        let clip = |first, count| Clip {
+            first,
+            count,
+            stride: 0.,
+            round: true,
+            seconds: 7.,
+        };
+        // The Spearman's pack, whose last clip is his fall.
+        let with = |idle| {
+            let clips = [
+                ("march", clip(1, 48)),
+                ("strike", clip(49, 61)),
+                ("fall", clip(110, 40)),
+                ("idle", idle),
+            ];
+            clips.map(|(name, clip)| (name.to_owned(), clip)).into()
+        };
+        assert!(apart(&with(clip(150, 24)), 174));
+        // It ends where the shader looks for it, but in the fall.
+        assert!(Idle::own(clip(126, 24), 150).is_some());
+        assert!(!apart(&with(clip(126, 24)), 150));
+        assert!(!apart(&with(clip(149, 25)), 174));
+        assert!(!apart(&with(clip(150, 24)), 173));
+        assert!(!apart(&with(clip(150, 0)), 174));
+    }
 
     #[test]
     fn a_march_goes_round_and_a_blow_ends() {
@@ -393,6 +557,7 @@ mod tests {
             count: 48,
             stride: 24.,
             round: true,
+            seconds: 0.8,
         };
         assert_eq!(march.at(0.), ([1, 2], 0));
         assert_eq!(march.at(47.5 / 48.), ([48, 1], 127));
@@ -402,6 +567,7 @@ mod tests {
             count: 61,
             stride: 0.,
             round: false,
+            seconds: 1.,
         };
         assert_eq!(strike.at(0.), ([49, 50], 0));
         assert_eq!(strike.at(1.), ([109, 109], 0));

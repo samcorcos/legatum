@@ -426,6 +426,8 @@ pub struct DiplomacyState {
 
 /// Why a pending offer ended: one of the two teams declared War on the other.
 pub const WAR_ENDS_OFFERS: &str = "War was declared";
+/// Why an offer ended when the empire it was made to sent its own terms instead (rules 178).
+pub const COUNTERED: &str = "A counter-offer replaced it";
 
 /// Why an Alliance can't be offered or accepted yet. Clients name the empire.
 pub const NOT_MET: &str = "You haven't met this empire yet: offers need contact first (see one of their units, cities or borders)";
@@ -1172,10 +1174,8 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
                     return Err(refusal_reason(state, b));
                 }
             }
-            if d.proposals
-                .iter()
-                .any(|p| pair(p.from, p.to) == pair(team, other))
-            {
+            // Their open offer to us is no bar: ours is a counter-offer and replaces it.
+            if d.proposals.iter().any(|p| p.from == team && p.to == other) {
                 return Err("You already have an open offer with them".into());
             }
         }
@@ -3222,9 +3222,16 @@ fn resolve_boundary_pass(
                 resources,
                 ..
             } => {
+                // An offer they had already made is countered below; one they made this
+                // same turn went first.
+                let countered = d
+                    .proposals
+                    .iter()
+                    .find(|p| p.from == other && p.to == team && p.created_turn <= before.turn)
+                    .map(|p| p.id);
                 if d.proposals
                     .iter()
-                    .any(|p| pair(p.from, p.to) == pair(team, other))
+                    .any(|p| pair(p.from, p.to) == pair(team, other) && Some(p.id) != countered)
                 {
                     events.push(Event::OrderFailed {
                         player,
@@ -3261,6 +3268,15 @@ fn resolve_boundary_pass(
                         events.push(Event::OrderFailed { player, reason });
                         continue;
                     }
+                }
+                // Only a counter-offer that stands ends theirs, and it is not a refusal: no cooldown.
+                if let Some(i) = d.proposals.iter().position(|p| Some(p.id) == countered) {
+                    let p = d.proposals.remove(i);
+                    events.push(Event::ProposalInvalidated {
+                        proposal: proposal_for_event(&d, p),
+                        effective_turn,
+                        reason: COUNTERED.into(),
+                    });
                 }
                 d.next_proposal_id += 1;
                 let p = PeaceProposal {
@@ -4049,6 +4065,28 @@ fn cooldown(d: &mut DiplomacyState, p: &PeaceProposal, turn: u32) {
         kind: p.kind,
     });
     d.peace_cooldowns.sort_by_key(|c| (c.from, c.to, c.kind));
+}
+
+/// The state in which `to` weighs a new offer from `from`: a counter-offer replaces `to`'s own
+/// open offer, so what that offer had reserved is free again.
+pub fn as_countered(
+    state: &GameState,
+    from: TeamId,
+    to: TeamId,
+) -> std::borrow::Cow<'_, GameState> {
+    let theirs = |p: &PeaceProposal| p.from == to && p.to == from;
+    if !state
+        .diplomacy
+        .as_ref()
+        .is_some_and(|d| d.proposals.iter().any(theirs))
+    {
+        return std::borrow::Cow::Borrowed(state);
+    }
+    let mut state = state.clone();
+    if let Some(d) = &mut state.diplomacy {
+        d.proposals.retain(|p| !theirs(p));
+    }
+    std::borrow::Cow::Owned(state)
 }
 
 /// Refuse a diplomatic payment the empire cannot make from its current treasury.

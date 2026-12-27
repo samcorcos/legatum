@@ -71,9 +71,9 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   // Your queued answer to an offer or a call: its line with Cancel replaces the Answer row.
   const answerOf = (id: number) => d.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && orders.some((o) => sameDiplomaticAction(o, a.order)));
   const endedLine = useEnded(view);
-  const waiting = offers.some((p) => !answerOf(p.id) && !endedLine.offer(p)) || calls.some((c) => !answerOf(c.id) && !endedLine.call(c));
   const sent = d.proposals.filter((p) => p.from === view.team && p.to === team);
   const queuedOffers = orders.filter((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.to === team);
+  const waiting = offers.some((p) => !answerOf(p.id) && !queuedOffers.length && !endedLine.offer(p)) || calls.some((c) => !answerOf(c.id) && !endedLine.call(c));
   const warQueued = orders.some((o) => o.type === 'DeclareWar' && o.against === team);
   // Declaring War on them puts an open Give Gold panel away: a filled gift beside a queued War reads as the next step.
   useEffect(() => { if (warQueued) setGiving(false); }, [warQueued]);
@@ -89,9 +89,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   const dealKind = TRADE_TREATIES.find((k) => rows.get(k)?.find((r) => r.team === team)?.status === 'willing') ?? firstDealKind(view, team);
   const notNow = new Map<string, string[]>();
   for (const a of actions.filter((x) => x.blocked_reason && !blockedByContact(x) && x.order.type === 'ProposeTreaty')) {
-    // Their offer on this page already says what to do (answer it), or that your answer is queued.
-    if (a.blocked_reason === OUTSTANDING && offers.length) continue;
-    const why = a.blocked_reason === OUTSTANDING ? pendingOfferReason(view, team, true) ?? a.blocked_reason : a.blocked_reason!;
+    const why = a.blocked_reason === OUTSTANDING ? pendingOfferReason(view, team) ?? a.blocked_reason : a.blocked_reason!;
     notNow.set(why, [...(notNow.get(why) ?? []), a.order.type === 'ProposeTreaty' ? treatyLabel(a.order.kind) : '']);
   }
   const endings = actions.filter((a) => a.order.type === 'BreakTreaty');
@@ -157,7 +155,8 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
               <span className="m-row-text"><b>{callHeadline(c, view)}</b><small>Answer by turn {c.respond_by}</small></span>
               <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(c.id); feel.select(); }}>Answer</button>
             </div>; })}
-        {offers.map((p) => { const a = answerOf(p.id), ended = endedLine.offer(p), headline = `${upperFirst(withThe(name))} ${verbFor(name, 'offer')} ${treatyLabel(p.kind)}`;
+        {/* A queued counter-offer replaces their offer: its own line below stands for both. */}
+        {offers.filter((p) => answerOf(p.id) || endedLine.offer(p) || !queuedOffers.length).map((p) => { const a = answerOf(p.id), ended = endedLine.offer(p), headline = `${upperFirst(withThe(name))} ${verbFor(name, 'offer')} ${treatyLabel(p.kind)}`;
           return a ? <AnsweredLine key={p.id} view={view} action={a} name={(yes) => `${yes ? 'Accept' : 'Decline'} ${treatyLabel(p.kind)}`} testId="empire-answered" />
             : ended ? <EndedNote key={p.id} kind={p.kind ?? 'Peace'} headline={headline} line={ended} testId="empire-offer-ended" />
             : <div key={p.id} className="m-ep-offer" data-testid="empire-offer">
@@ -166,7 +165,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
               <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(p.id); feel.select(); }}>Answer</button>
             </div>; })}
         {sent.map((p) => <p key={p.id} className="m-ep-sent" data-testid="empire-sent"><TreatyMark kind={p.kind ?? 'Peace'} size={18} />{treatyLabel(p.kind)} offered: they answer by turn {p.respond_by}</p>)}
-        {queuedOffers.map((o) => <QueuedLine key={o.kind} name={`${treatyLabel(o.kind)} offer`} testId="empire-queued-offer"
+        {queuedOffers.map((o) => <QueuedLine key={o.kind} name={`${treatyLabel(o.kind)} ${offers.length ? 'counter-offer' : 'offer'}`} testId="empire-queued-offer"
           onCancel={() => editOrders((os) => os.filter((x) => !(x.type === 'ProposeTreaty' && x.to === team && x.kind === o.kind)))}>sent when you end the turn</QueuedLine>)}
 
         {agree.length > 0 && <section className="m-ep-agree" data-testid="empire-agree" aria-label={`What ${withThe(name)} would agree to now`}>

@@ -855,7 +855,7 @@ describe('coalition tip', () => {
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
     expect(tip).toMatchObject({ id: `tip:ally:coalition:${leader}`, steps: [{ instruction: 'Click Declare War and join under their row in the Victory race.', target: { kind: 'control', name: 'coalition' } }] });
     expect(tip.title).toMatch(/^Join the coalition against /);
-    expect(tip.why).toMatch(/ the race by 4 VP\. Joining declares War on them and offers an Alliance to everyone already fighting them\.$/);
+    expect(tip.why).toMatch(/ the race by 4 VP\. Joining declares War on them and offers an Alliance to others already fighting them\.$/);
     // A leader you haven't met stays unnamed, as on the strip.
     const seen = v.diplomacy.met;
     v.diplomacy.met = [friend];

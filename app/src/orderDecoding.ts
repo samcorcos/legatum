@@ -5,7 +5,7 @@ const ORDER_KINDS = new Set<Order['type']>([
   'DeclareWar', 'BreakTreaty', 'ProposeTreaty', 'RespondToProposal', 'WithdrawProposal',
   'SetAutomation', 'SetAutoFire', 'SetCampaign', 'SetCampaignMaintain', 'MoveUnit', 'MoveUnitPath', 'SleepUnit', 'SkipUnit', 'FoundCity',
   'DisbandUnit', 'SetProduction', 'SetProductionQueue', 'SetCityAutomation', 'BuyItem', 'BuyTile',
-  'SetProvinceSeat', 'SetProvinceProgramme', 'SetCityProvinceOverride', 'SetCityDisposition',
+  'PursueMission', 'SetProvinceSeat', 'SetProvinceProgramme', 'SetCityProvinceOverride', 'SetCityDisposition',
   'SetResearch', 'SetResearchQueue', 'SetResearchGoal', 'SetScienceConversion', 'RangedAttack', 'AirStrike', 'AirHeal', 'AirRecon', 'Rebase', 'UpgradeAircraft',
   'UpgradeUnit', 'UpgradeSiege', 'PromoteUnit', 'RenameUnit', 'Pillage', 'Raze', 'Action', 'GiveGold', 'BuyCity', 'Coalition',
 ]);

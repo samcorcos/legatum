@@ -103,14 +103,14 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-top .m-menu { position: relative; }
 
 /* Supply rail and alarm */
-.m-rail { position: absolute; z-index: 19; left: 8px; top: calc(var(--m-top) + 50px); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; pointer-events: none; }
+.m-rail { position: absolute; z-index: 19; left: 8px; top: calc(var(--m-top) + 50px + var(--m-rail-drop, 0px)); display: flex; flex-direction: column; gap: 8px; align-items: flex-start; pointer-events: none; }
 .m-rail > * { pointer-events: auto; }
-.m-coins { display: flex; flex-flow: column wrap; gap: 8px; column-gap: 12px; align-content: flex-start; max-height: calc(100dvh - var(--m-top) - 58px - 116px); pointer-events: none; }
+.m-coins { display: flex; flex-flow: column wrap; gap: 8px; column-gap: 12px; align-content: flex-start; max-height: calc(100dvh - var(--m-top) - var(--m-rail-drop, 0px) - 58px - 116px); pointer-events: none; }
 .m-coins > * { pointer-events: auto; }
-.m-rail:has(.m-extras > *) .m-coins { max-height: calc(100dvh - var(--m-top) - 58px - 156px); }
+.m-rail:has(.m-extras > *) .m-coins { max-height: calc(100dvh - var(--m-top) - var(--m-rail-drop, 0px) - 58px - 156px); }
 /* When a bottom tray (city, unit, air) is open, keep every supply coin clear above it by wrapping into two columns on short screens (e.g. 320×568). */
-.mobile-game:has(.m-tray) .m-coins { row-gap: 6px; max-height: calc(100dvh - var(--m-top) - 58px - 285px); }
-.mobile-game:has(.m-tray) .m-rail:has(.m-extras > *) .m-coins { max-height: calc(100dvh - var(--m-top) - 58px - 325px); }
+.mobile-game:has(.m-tray) .m-coins { row-gap: 6px; max-height: calc(100dvh - var(--m-top) - var(--m-rail-drop, 0px) - 58px - 285px); }
+.mobile-game:has(.m-tray) .m-rail:has(.m-extras > *) .m-coins { max-height: calc(100dvh - var(--m-top) - var(--m-rail-drop, 0px) - 58px - 309px); }
 .mobile-game:has(.m-tray) .m-rail:has(.m-coins.has-ind) + span .m-alarm { --m-alarm-left: 92px; }
 .m-coin { position: relative; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; }
 .m-coin img, .m-coin svg { border-radius: 50%; }
@@ -125,7 +125,7 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 :root:root .m-extras .m-readout { min-height: 32px; min-width: 0; }
 .m-readout-in { position: relative; display: inline-flex; align-items: center; gap: 5px; }
 .m-readout-in::after { content: ''; position: absolute; left: 21px; bottom: -3px; width: calc((100% - 21px) * var(--m-done, 0%) / 100%); max-width: calc(100% - 21px); height: 2px; border-radius: 1px; background: var(--ink-2); }
-.m-alarm { left: var(--m-alarm-left, 48px); top: calc(var(--m-top) + 50px); height: 32px; max-width: calc(100% - var(--m-alarm-left, 48px) - 8px); border-radius: 16px; padding: 0 12px 0 8px; display: inline-flex; align-items: center; gap: 6px;
+.m-alarm { left: var(--m-alarm-left, 48px); top: calc(var(--m-top) + 50px + var(--m-rail-drop, 0px)); height: 32px; max-width: calc(100% - var(--m-alarm-left, 48px) - 8px); border-radius: 16px; padding: 0 12px 0 8px; display: inline-flex; align-items: center; gap: 6px;
   background: var(--accent); border-color: var(--accent); color: var(--spend-ink); font-weight: 600; font-size: 13px; white-space: nowrap; cursor: pointer; }
 /* An army closing on a city: the desktop card's amber (ui/siege.css). The rings' lighter one is too pale for this text. */
 .m-alarm.approach { background: var(--y-production); border-color: var(--y-production); }
@@ -135,7 +135,7 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-alarm::before { content: ''; position: absolute; inset: -6px 0; }
 /* A faction readout (the Swiss Reserve, Egypt's Tomb) heads the rail: the alarm sits under it, never over it. */
 .m-extras:empty { display: none; }
-.m-rail:has(.m-extras > *) + span .m-alarm { top: calc(var(--m-top) + 90px); }
+.m-rail:has(.m-extras > *) + span .m-alarm { top: calc(var(--m-top) + 90px + var(--m-rail-drop, 0px)); }
 
 /* Command cluster */
 .m-turn { left: 8px; bottom: var(--m-foot); width: 54px; height: 54px; border-radius: 50%; display: grid; place-items: center; align-content: center; text-align: center; padding: 0; cursor: pointer;

@@ -6,9 +6,9 @@
  */
 import { replyReason, replyScore } from './diplomaticReplies';
 import type { Event, Order, PeaceProposal, PlayerView, TeamId } from './types';
-import { diplomacySlot, sameDiplomaticAction, treatyLabel } from './diplomacy';
+import { diplomacySlot, incomingOffers, sameDiplomaticAction, treatyLabel } from './diplomacy';
 import { declaredWarTeams, empireTitle } from './empires';
-import { possessiveName, upperFirst } from './plural';
+import { possessiveName } from './plural';
 import { withThe } from './resources';
 
 /**
@@ -23,30 +23,27 @@ export function hiddenEmpire(view: PlayerView, team: TeamId, orders: readonly Or
   return !atWar && !declaredWarTeams(orders, errors).includes(team);
 }
 
-/** The offer still waiting between the viewer's team and `team` (core keeps one per pair). */
+/** Your team's offer still waiting for `team`'s answer. It blocks a second one; an offer of theirs doesn't (yours replaces it). */
 export function pendingOffer(view: PlayerView, team: TeamId): PeaceProposal | undefined {
-  return view.diplomacy.proposals.find((p) => (p.from === view.team && p.to === team) || (p.from === team && p.to === view.team));
+  return view.diplomacy.proposals.find((p) => p.from === view.team && p.to === team);
 }
 
 /**
- * Why `team`'s offers wait while another offer between the two is open, in place of core's bare
+ * Why another offer to `team` waits while one of yours is open, in place of core's bare
  * "You already have an open offer with them": "Waiting for Athens’ answer to your Open Borders
  * offer, due turn 6." Null when no offer is open.
  */
-export function pendingOfferReason(view: PlayerView, team: TeamId, phone = false): string | null {
+export function pendingOfferReason(view: PlayerView, team: TeamId): string | null {
   const p = pendingOffer(view, team);
   if (!p) return null;
-  const them = withThe(empireTitle(view, team));
-  const kind = treatyLabel(p.kind);
-  return p.from === view.team
-    ? `Waiting for ${possessiveName(them)} answer to your ${kind} offer, due turn\u00a0${p.respond_by}.`
-    // The phone has no Empires list: the offer waits on the empire's own page.
-    : phone ? `Answer ${possessiveName(them)} ${kind} offer first.`
-      : `${upperFirst(possessiveName(them))} ${kind} offer waits for your answer under Empires, due turn\u00a0${p.respond_by}.`;
+  return `Waiting for ${possessiveName(withThe(empireTitle(view, team)))} answer to your ${treatyLabel(p.kind)} offer, due turn\u00a0${p.respond_by}.`;
 }
 
-/** Core's reason for an offer blocked by another open offer between the pair. */
+/** Core's reason for an offer blocked by your own open offer to the same empire. */
 export const OUTSTANDING = 'You already have an open offer with them';
+
+/** Core's reason (`diplomacy::COUNTERED`) when a counter-offer replaced an open offer. */
+export const COUNTERED = 'A counter-offer replaced it';
 
 /** How many turns a turned-down or lapsed offer stays on its empire's row. */
 export const OUTCOME_TURNS = 5;
@@ -67,10 +64,11 @@ export function recentOfferOutcomes(view: PlayerView, reports: readonly { events
     if (e.type !== 'ProposalRejected' && e.type !== 'ProposalExpired' && e.type !== 'ProposalInvalidated') continue;
     const p = e.proposal;
     if (p.from !== view.team || p.to !== team || e.effective_turn + OUTCOME_TURNS <= view.turn) continue;
-    if (open && open.from === view.team && (open.kind ?? 'Peace') === (p.kind ?? 'Peace')) continue;
+    if (open && (open.kind ?? 'Peace') === (p.kind ?? 'Peace')) continue;
     const kind = treatyLabel(p.kind);
     out.push(e.type === 'ProposalRejected' ? { turn: e.effective_turn, kind: 'declined', text: `Declined your ${kind} offer · turn\u00a0${e.effective_turn}`, why: replyReason({ proposal: p, accepted: false }), score: replyScore({ proposal: p, accepted: false }) }
       : e.type === 'ProposalExpired' ? { turn: e.effective_turn, kind: 'lapsed', text: `Didn’t answer your ${kind} offer · turn\u00a0${e.effective_turn}` }
+      : e.type === 'ProposalInvalidated' && e.reason === COUNTERED ? { turn: e.effective_turn, kind: 'ended', text: `Answered your ${kind} offer with a counter-offer · turn\u00a0${e.effective_turn}` }
       : { turn: e.effective_turn, kind: 'ended', text: `Your ${kind} offer ended: ${e.type === 'ProposalInvalidated' ? e.reason : 'no deal'} · turn\u00a0${e.effective_turn}` });
   }
   // One line per offer, newest first (a replayed turn's report replaces its old entry, so none repeats).
@@ -103,4 +101,10 @@ export function replacesText(view: PlayerView, orders: readonly Order[], order: 
   if (slot === null) return null;
   const queued = orders.find((o) => diplomacySlot(view, o) === slot && !sameDiplomaticAction(o, order));
   return queued ? `Replaces ${queuedNoun(view, queued)}` : null;
+}
+
+/** What a one-click offer to `team` would end: "Ends their Alliance offer to you". Null when none of theirs waits. */
+export function endsTheirOffer(view: PlayerView, team: TeamId): string | null {
+  const theirs = incomingOffers(view).find((p) => p.from === team);
+  return theirs ? `Ends their ${treatyLabel(theirs.kind)} offer to you` : null;
 }

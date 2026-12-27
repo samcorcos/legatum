@@ -84,13 +84,20 @@ pub fn enabled(state: &GameState) -> bool {
     state.setup.rule_experiments.provinces
 }
 
-/// Coordination radius of a provincial Seat owned by `owner`.
-pub fn province_radius(state: &GameState, owner: PlayerId) -> i32 {
-    if state.player(owner).techs.contains(&TechId::Railways) {
+/// Coordination radius of a provincial Seat given whether `TechId::Railways` is known.
+/// Shared by [`province_radius`] and client-side forecasts (`crates/client/src/plan.rs`).
+#[inline]
+pub fn province_radius_for(has_railways: bool) -> i32 {
+    if has_railways {
         PROVINCE_RADIUS_RAILWAYS
     } else {
         PROVINCE_RADIUS
     }
+}
+
+/// Coordination radius of a provincial Seat owned by `owner`.
+pub fn province_radius(state: &GameState, owner: PlayerId) -> i32 {
+    province_radius_for(state.player(owner).techs.contains(&TechId::Railways))
 }
 
 /// Whether `city` is an active `Occupied` outpost (provinces enabled + `CityDisposition::Occupied`).
@@ -146,19 +153,30 @@ pub fn city_garrisoned(state: &GameState, city: &City) -> bool {
         .any(|u| crate::rules::is_military(u.kind) && u.owner == city.owner)
 }
 
+/// Pure outpost deposit-suppression predicate shared by [`deposit_suppressed_by_occupation`]
+/// and client-side forecasts (`crates/client/src/plan.rs`).
+#[inline]
+pub fn outpost_deposits_suppressed(
+    provinces_enabled: bool,
+    disposition: CityDisposition,
+    garrisoned: bool,
+) -> bool {
+    provinces_enabled && disposition != CityDisposition::Annexed && !garrisoned
+}
+
 /// Whether a tile belonging to `tile_city` has its strategic deposit supply suppressed because
 /// its owning city is an ungarrisoned `Occupied` or `Pending` outpost.
 pub fn deposit_suppressed_by_occupation(state: &GameState, tile_city: Option<CityId>) -> bool {
     if !enabled(state) {
         return false;
     }
-    let Some(cid) = tile_city else {
+    let Some(city) = tile_city.and_then(|cid| state.cities.get(&cid)) else {
         return false;
     };
-    let Some(city) = state.cities.get(&cid) else {
+    if city.disposition == CityDisposition::Annexed {
         return false;
-    };
-    city.disposition != CityDisposition::Annexed && !city_garrisoned(state, city)
+    }
+    outpost_deposits_suppressed(true, city.disposition, city_garrisoned(state, city))
 }
 
 /// Whether `city`'s Roadworks / Tambos actively project road links. An `Occupied` or `Pending`
@@ -204,15 +222,21 @@ pub fn building_chain(target: BuildingKind) -> Vec<BuildingKind> {
     chain
 }
 
-/// Seed a Seat's Pattern from its existing ordinary buildings in deterministic order.
-pub fn seed_pattern(city: &City) -> Vec<BuildingKind> {
+/// Seed a Seat's Pattern from an existing building collection in deterministic order.
+/// Shared by [`seed_pattern`] and client-side forecasts (`crates/client/src/plan.rs`).
+pub fn seed_pattern_from(buildings: impl IntoIterator<Item = BuildingKind>) -> Vec<BuildingKind> {
     let mut pattern = Vec::new();
-    for &b in &city.buildings {
+    for b in buildings {
         if is_pattern_building(b) {
             insert_pattern_building(&mut pattern, b);
         }
     }
     pattern
+}
+
+/// Seed a Seat's Pattern from its existing ordinary buildings in deterministic order.
+pub fn seed_pattern(city: &City) -> Vec<BuildingKind> {
+    seed_pattern_from(city.buildings.iter().copied())
 }
 
 /// Add `building` to `pattern`, replacing any lower tier of the same family and never downgrading
@@ -235,6 +259,21 @@ pub fn insert_pattern_building(pattern: &mut Vec<BuildingKind>, building: Buildi
     pattern.push(building);
 }
 
+/// Pure nearest-Seat lookup within `radius` of `pos` (ties broken by lowest `CityId`).
+/// Shared by [`seat_within_range`] and client-side forecasts (`crates/client/src/plan.rs`).
+pub fn nearest_seat_from(
+    pos: Hex,
+    exclude: Option<CityId>,
+    radius: i32,
+    seats: impl IntoIterator<Item = (CityId, Hex)>,
+) -> Option<CityId> {
+    seats
+        .into_iter()
+        .filter(|&(id, seat_pos)| Some(id) != exclude && seat_pos.distance(pos) <= radius)
+        .min_by_key(|&(id, seat_pos)| (seat_pos.distance(pos), id))
+        .map(|(id, _)| id)
+}
+
 /// Nearest active own provincial Seat within `province_radius(state, owner)` of `pos`
 /// (excluding `exclude`, ties broken by lowest `CityId`).
 pub fn seat_within_range(
@@ -247,16 +286,15 @@ pub fn seat_within_range(
         return None;
     }
     let radius = province_radius(state, owner);
-    state
-        .cities_of(owner)
-        .filter(|c| {
-            c.province_seat
-                && c.disposition == CityDisposition::Annexed
-                && Some(c.id) != exclude
-                && c.pos.distance(pos) <= radius
-        })
-        .min_by_key(|c| (c.pos.distance(pos), c.id))
-        .map(|c| c.id)
+    nearest_seat_from(
+        pos,
+        exclude,
+        radius,
+        state
+            .cities_of(owner)
+            .filter(|c| c.province_seat && c.disposition == CityDisposition::Annexed)
+            .map(|c| (c.id, c.pos)),
+    )
 }
 
 /// The provincial Seat governing `city`, if `city` is an `Annexed`, non-razing non-seat member
@@ -564,11 +602,16 @@ pub fn apply_order(
 
 /// Whether `city` can legally start `item` via provincial coordination (using paid local
 /// Production, respecting supply, Walls-under-attack, enemy-occupied tiles, and faction yields).
-fn can_schedule(state: &GameState, city: &City, item: ProductionItem) -> bool {
+fn can_schedule(
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+    supply: Option<&resources::ViewSupply>,
+) -> bool {
     if economy::production_blocker(state, city, item, true).is_some() {
         return false;
     }
-    if resources::start_blocker(state, city, item).is_some() {
+    if resources::start_check_with_supply::<economy::Blocked>(state, city, item, supply).is_some() {
         return false;
     }
     match item {
@@ -583,40 +626,9 @@ fn can_schedule(state: &GameState, city: &City, item: ProductionItem) -> bool {
     }
 }
 
-/// First unbuilt tier in `building_chain(target)` that `city` can legally start right now.
-fn next_step_toward_building(
-    state: &GameState,
-    city: &City,
-    target: BuildingKind,
-) -> Option<BuildingKind> {
-    if data::has_building(&city.buildings, target) {
-        return None;
-    }
-    let step = building_chain(target)
-        .into_iter()
-        .find(|&b| !data::has_building(&city.buildings, b))?;
-    let item = ProductionItem::Building { building: step };
-    can_schedule(state, city, item).then_some(step)
-}
-
-/// Next missing Pattern building from `seat.province_pattern` for `city`, prioritizing cheaper
-/// foundational tiers first (deterministic tie-break by pattern order then `BuildingKind`).
-fn next_pattern_building(state: &GameState, seat: &City, city: &City) -> Option<ProductionItem> {
-    seat.province_pattern
-        .iter()
-        .enumerate()
-        .filter_map(|(idx, &target)| {
-            let step = next_step_toward_building(state, city, target)?;
-            let item = ProductionItem::Building { building: step };
-            let cost = economy::city_production_cost(state, city, item);
-            Some((cost, idx, step, item))
-        })
-        .min_by_key(|&(cost, idx, step, _)| (cost, idx, step))
-        .map(|(_, _, _, item)| item)
-}
-
+/// Improvement-selection filter used by [`choose_programme_build`] and [`score_improvement_candidate`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum ImprovementMode {
+pub enum ImprovementMode {
     /// Any pillaged improvement (strategic deposits first, then bonus, then terrain).
     PillagedOnly,
     /// Pillaged strategic deposits and bonus resources (for Fortify).
@@ -629,22 +641,93 @@ enum ImprovementMode {
     HighValue,
 }
 
+/// Deterministic priority key for provincial improvement selection (higher wins).
+pub type ImprovementScoreKey = (
+    i32,
+    i32,
+    i32,
+    std::cmp::Reverse<i32>,
+    std::cmp::Reverse<Hex>,
+);
+
+/// Pure deterministic improvement score key for provincial scheduling (higher key wins).
+/// Shared by `best_improvement` and client-side forecasts (`crates/client/src/plan.rs`).
+#[allow(clippy::too_many_arguments)]
+pub fn score_improvement_candidate(
+    rules: crate::experiments::RuleExperiments,
+    faction: Faction,
+    knows: impl Fn(TechId) -> bool,
+    city_pos: Hex,
+    tile: Hex,
+    known_res: Option<crate::resources::Resource>,
+    improvement: ImprovementKind,
+    is_repair: bool,
+    mode: ImprovementMode,
+) -> Option<ImprovementScoreKey> {
+    let no_production = faction == Faction::Egypt && rules.egypt_nile();
+    let no_gold = data::no_gold_rules(rules.faction_rules_off, faction);
+    let is_strategic = known_res.is_some_and(resources::is_strategic);
+    let is_bonus = known_res.is_some_and(|r| !resources::is_strategic(r));
+    let mut gain = match known_res.filter(|r| improvements::kind_for(*r) == improvement) {
+        Some(r) => improvements::resource_yields(r, knows),
+        None => improvements::terrain_yields(improvement, knows),
+    };
+    if no_production {
+        gain.production = 0;
+    }
+    if no_gold {
+        gain.gold = 0;
+    }
+
+    let keep = match mode {
+        ImprovementMode::PillagedOnly => is_repair,
+        ImprovementMode::RepairDepositsOnly => is_repair && (is_strategic || is_bonus),
+        ImprovementMode::StrategicDepositsOnly => is_strategic,
+        ImprovementMode::ProductiveOnly => gain.production > 0 || is_strategic,
+        ImprovementMode::HighValue => true,
+    };
+    if !keep {
+        return None;
+    }
+
+    let tier = if is_strategic {
+        3
+    } else if is_bonus {
+        2
+    } else {
+        1
+    };
+    let yield_score = match mode {
+        ImprovementMode::ProductiveOnly => {
+            gain.production * 6 + gain.food * 2 + gain.gold + gain.science
+        }
+        _ => gain.food * 3 + gain.production * 3 + gain.gold * 2 + gain.science * 2,
+    };
+    let dist = tile.distance(city_pos);
+    Some((
+        i32::from(is_repair),
+        tier,
+        yield_score,
+        std::cmp::Reverse(dist),
+        std::cmp::Reverse(tile),
+    ))
+}
+
 fn best_improvement(
     state: &GameState,
     city: &City,
     mode: ImprovementMode,
+    supply: Option<&resources::ViewSupply>,
 ) -> Option<ProductionItem> {
     let player = state.player(city.owner);
     let faction = player.faction;
     let rules = state.setup.rule_experiments;
-    let no_production = faction == Faction::Egypt && rules.egypt_nile();
-    let no_gold = data::no_gold_rules(rules.faction_rules_off, faction);
     let knows = |t: TechId| player.techs.contains(&t);
 
     improvements::candidates(state, city)
         .into_iter()
         .filter_map(|item| {
-            if !can_schedule(state, city, item) {
+            if !can_schedule(state, city, item, supply) {
                 return None;
             }
             let ProductionItem::Improvement { improvement, tile } = item else {
@@ -653,58 +736,121 @@ fn best_improvement(
             let t = state.map.get(tile)?;
             let is_repair = improvements::is_repair_kind(state, tile, improvement);
             let known_res = t.resource.filter(|r| resources::known(*r, knows));
-            let is_strategic = known_res.is_some_and(resources::is_strategic);
-            let is_bonus = known_res.is_some_and(|r| !resources::is_strategic(r));
-            let mut gain = match known_res.filter(|r| improvements::kind_for(*r) == improvement) {
-                Some(r) => improvements::resource_yields(r, knows),
-                None => improvements::terrain_yields(improvement, knows),
-            };
-            if no_production {
-                gain.production = 0;
-            }
-            if no_gold {
-                gain.gold = 0;
-            }
-
-            let keep = match mode {
-                ImprovementMode::PillagedOnly => is_repair,
-                ImprovementMode::RepairDepositsOnly => is_repair && (is_strategic || is_bonus),
-                ImprovementMode::StrategicDepositsOnly => is_strategic,
-                ImprovementMode::ProductiveOnly => gain.production > 0 || is_strategic,
-                ImprovementMode::HighValue => true,
-            };
-            if !keep {
-                return None;
-            }
-
-            let tier = if is_strategic {
-                3
-            } else if is_bonus {
-                2
-            } else {
-                1
-            };
-            let yield_score = match mode {
-                ImprovementMode::ProductiveOnly => {
-                    gain.production * 6 + gain.food * 2 + gain.gold + gain.science
-                }
-                _ => gain.food * 3 + gain.production * 3 + gain.gold * 2 + gain.science * 2,
-            };
-            let dist = tile.distance(city.pos);
-            // Higher score wins; deterministic tie-break: closer tile, then lowest hex.
-            Some((
-                (
-                    i32::from(is_repair),
-                    tier,
-                    yield_score,
-                    std::cmp::Reverse(dist),
-                    std::cmp::Reverse(tile),
-                ),
-                item,
-            ))
+            let key = score_improvement_candidate(
+                rules,
+                faction,
+                knows,
+                city.pos,
+                tile,
+                known_res,
+                improvement,
+                is_repair,
+                mode,
+            )?;
+            Some((key, item))
         })
         .max_by_key(|&(key, _)| key)
         .map(|(_, item)| item)
+}
+
+/// Pure provincial programme build selector shared by [`choose_city_build_for_programme`] and
+/// client-side forecasts (`crates/client/src/plan.rs`).
+#[allow(clippy::too_many_arguments)]
+pub fn choose_programme_build(
+    programme: ProvinceProgramme,
+    seat_pattern: &[BuildingKind],
+    has_building: impl Fn(BuildingKind) -> bool,
+    wall_tier: u8,
+    walls_damage: i32,
+    walls_upgrades: u8,
+    never_walls: bool,
+    can_schedule: impl Fn(ProductionItem) -> bool,
+    cost_of: impl Fn(ProductionItem) -> i32,
+    best_improvement: impl Fn(ImprovementMode) -> Option<ProductionItem>,
+) -> Option<ProductionItem> {
+    let next_step = |target: BuildingKind| -> Option<BuildingKind> {
+        if has_building(target) {
+            return None;
+        }
+        let step = building_chain(target)
+            .into_iter()
+            .find(|&b| !has_building(b))?;
+        let item = ProductionItem::Building { building: step };
+        can_schedule(item).then_some(step)
+    };
+    let next_pattern = || -> Option<ProductionItem> {
+        seat_pattern
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, &target)| {
+                let step = next_step(target)?;
+                let item = ProductionItem::Building { building: step };
+                let cost = cost_of(item);
+                Some((cost, idx, step, item))
+            })
+            .min_by_key(|&(cost, idx, step, _)| (cost, idx, step))
+            .map(|(_, _, _, item)| item)
+    };
+    match programme {
+        ProvinceProgramme::Develop => best_improvement(ImprovementMode::PillagedOnly)
+            .or_else(next_pattern)
+            .or_else(|| best_improvement(ImprovementMode::HighValue)),
+        ProvinceProgramme::Industrialize => {
+            best_improvement(ImprovementMode::StrategicDepositsOnly)
+                .or_else(|| {
+                    next_step(BuildingKind::Factory)
+                        .map(|building| ProductionItem::Building { building })
+                })
+                .or_else(|| {
+                    let rw = ProductionItem::Building {
+                        building: BuildingKind::Roadworks,
+                    };
+                    (!has_building(BuildingKind::Roadworks) && can_schedule(rw)).then_some(rw)
+                })
+                .or_else(|| best_improvement(ImprovementMode::ProductiveOnly))
+                .or_else(next_pattern)
+                .or_else(|| best_improvement(ImprovementMode::HighValue))
+        }
+        ProvinceProgramme::Fortify => {
+            let walls_pick = if never_walls {
+                None
+            } else {
+                let walls = ProductionItem::Building {
+                    building: BuildingKind::Walls,
+                };
+                let repair = ProductionItem::Building {
+                    building: BuildingKind::UpgradeWalls,
+                };
+                if wall_tier == 0 && can_schedule(walls) {
+                    Some(walls)
+                } else if wall_tier > 0 && walls_damage > 0 && can_schedule(repair) {
+                    Some(repair)
+                } else {
+                    None
+                }
+            };
+            walls_pick
+                .or_else(|| best_improvement(ImprovementMode::RepairDepositsOnly))
+                .or_else(|| {
+                    let ad = ProductionItem::Building {
+                        building: BuildingKind::AirDefence,
+                    };
+                    (!has_building(BuildingKind::AirDefence) && can_schedule(ad)).then_some(ad)
+                })
+                .or_else(|| {
+                    let up = ProductionItem::Building {
+                        building: BuildingKind::UpgradeWalls,
+                    };
+                    (!never_walls
+                        && wall_tier > 0
+                        && walls_upgrades < data::MAX_WALL_UPGRADES
+                        && can_schedule(up))
+                    .then_some(up)
+                })
+                .or_else(next_pattern)
+                .or_else(|| best_improvement(ImprovementMode::HighValue))
+        }
+    }
 }
 
 /// Option B2 build chooser for an `Annexed` non-seat member city governed by a provincial Seat.
@@ -726,7 +872,7 @@ pub fn choose_city_build_for_programme(
     city: &City,
     programme: ProvinceProgramme,
 ) -> Option<ProductionItem> {
-    choose_city_build_for_programme_inner(state, city, programme, true)
+    choose_city_build_for_programme_inner(state, city, programme, true, None)
 }
 
 fn choose_city_build_for_programme_inner(
@@ -734,6 +880,7 @@ fn choose_city_build_for_programme_inner(
     city: &City,
     programme: ProvinceProgramme,
     check_override: bool,
+    supply: Option<&resources::ViewSupply>,
 ) -> Option<ProductionItem> {
     if !enabled(state)
         || city.disposition != CityDisposition::Annexed
@@ -756,77 +903,22 @@ fn choose_city_build_for_programme_inner(
             return None;
         }
     }
-    match programme {
-        ProvinceProgramme::Develop => best_improvement(state, city, ImprovementMode::PillagedOnly)
-            .or_else(|| next_pattern_building(state, seat, city))
-            .or_else(|| best_improvement(state, city, ImprovementMode::HighValue)),
-        ProvinceProgramme::Industrialize => {
-            best_improvement(state, city, ImprovementMode::StrategicDepositsOnly)
-                .or_else(|| {
-                    next_step_toward_building(state, city, BuildingKind::Factory)
-                        .map(|building| ProductionItem::Building { building })
-                })
-                .or_else(|| {
-                    let rw = ProductionItem::Building {
-                        building: BuildingKind::Roadworks,
-                    };
-                    (!data::has_building(&city.buildings, BuildingKind::Roadworks)
-                        && can_schedule(state, city, rw))
-                    .then_some(rw)
-                })
-                .or_else(|| best_improvement(state, city, ImprovementMode::ProductiveOnly))
-                .or_else(|| next_pattern_building(state, seat, city))
-                .or_else(|| best_improvement(state, city, ImprovementMode::HighValue))
-        }
-        ProvinceProgramme::Fortify => {
-            let never_walls = data::never_walls(
-                state.setup.rule_experiments.faction_rules_off,
-                owner.faction,
-            );
-            let walls_pick = if never_walls {
-                None
-            } else {
-                let walls = ProductionItem::Building {
-                    building: BuildingKind::Walls,
-                };
-                let repair = ProductionItem::Building {
-                    building: BuildingKind::UpgradeWalls,
-                };
-                if city.wall_tier() == 0 && can_schedule(state, city, walls) {
-                    Some(walls)
-                } else if city.wall_tier() > 0
-                    && city.walls_damage > 0
-                    && can_schedule(state, city, repair)
-                {
-                    Some(repair)
-                } else {
-                    None
-                }
-            };
-            walls_pick
-                .or_else(|| best_improvement(state, city, ImprovementMode::RepairDepositsOnly))
-                .or_else(|| {
-                    let ad = ProductionItem::Building {
-                        building: BuildingKind::AirDefence,
-                    };
-                    (!data::has_building(&city.buildings, BuildingKind::AirDefence)
-                        && can_schedule(state, city, ad))
-                    .then_some(ad)
-                })
-                .or_else(|| {
-                    let up = ProductionItem::Building {
-                        building: BuildingKind::UpgradeWalls,
-                    };
-                    (!never_walls
-                        && city.wall_tier() > 0
-                        && city.walls_upgrades < data::MAX_WALL_UPGRADES
-                        && can_schedule(state, city, up))
-                    .then_some(up)
-                })
-                .or_else(|| next_pattern_building(state, seat, city))
-                .or_else(|| best_improvement(state, city, ImprovementMode::HighValue))
-        }
-    }
+    let never_walls = data::never_walls(
+        state.setup.rule_experiments.faction_rules_off,
+        owner.faction,
+    );
+    choose_programme_build(
+        programme,
+        &seat.province_pattern,
+        |b| data::has_building(&city.buildings, b),
+        city.wall_tier(),
+        city.walls_damage,
+        city.walls_upgrades,
+        never_walls,
+        |item| can_schedule(state, city, item, supply),
+        |item| economy::city_production_cost(state, city, item),
+        |mode| best_improvement(state, city, mode, supply),
+    )
 }
 
 /// Auto-resolve any city still in `CityDisposition::Pending` after phase-1 city orders.
@@ -874,6 +966,25 @@ pub fn schedule_member_builds(state: &mut GameState) {
 /// Like [`schedule_member_builds`], skipping cities that received an explicit manual production
 /// order (`SetProduction` or `SetProductionQueue`, including an explicit empty queue) this turn.
 pub(crate) fn schedule_member_builds_except(state: &mut GameState, skip_cities: &BTreeSet<CityId>) {
+    schedule_member_builds_with_planning(state, skip_cities, None);
+}
+
+/// Planning-visibility variant of [`schedule_member_builds_except`] for `projected_raze_lost_aircraft`:
+/// schedules `player`'s idle member cities using start-of-turn visibility for strategic resource leases.
+pub(crate) fn schedule_member_builds_planning(
+    state: &mut GameState,
+    skip_cities: &BTreeSet<CityId>,
+    player: PlayerId,
+    visible: &crate::bitset::BitSet,
+) {
+    schedule_member_builds_with_planning(state, skip_cities, Some((player, visible)));
+}
+
+fn schedule_member_builds_with_planning(
+    state: &mut GameState,
+    skip_cities: &BTreeSet<CityId>,
+    planning: Option<(PlayerId, &crate::bitset::BitSet)>,
+) {
     if !enabled(state) {
         return;
     }
@@ -885,6 +996,11 @@ pub(crate) fn schedule_member_builds_except(state: &mut GameState, skip_cities: 
         let Some(c) = state.cities.get(&id) else {
             continue;
         };
+        if let Some((player, _)) = planning
+            && c.owner != player
+        {
+            continue;
+        }
         if c.producing.is_some()
             || !c.production_queue.is_empty()
             || c.province_manual_override
@@ -892,7 +1008,20 @@ pub(crate) fn schedule_member_builds_except(state: &mut GameState, skip_cities: 
         {
             continue;
         }
-        let Some(item) = choose_city_build(state, c) else {
+        let Some(seat_id) = governing_seat(state, c) else {
+            continue;
+        };
+        let Some(seat) = state.cities.get(&seat_id) else {
+            continue;
+        };
+        let programme = seat
+            .province_programme
+            .unwrap_or(ProvinceProgramme::Develop);
+        let supply = planning
+            .and_then(|(p, vis)| resources::ViewSupply::planning_with_visible(state, p, vis));
+        let Some(item) =
+            choose_city_build_for_programme_inner(state, c, programme, true, supply.as_ref())
+        else {
             continue;
         };
         let egypt = cities::egypt_building(state, c, item);
@@ -915,13 +1044,16 @@ pub fn scheduled_programmes_for_city(state: &GameState, city: &City) -> Vec<Prov
     {
         return Vec::new();
     }
+    let supply = resources::ViewSupply::planning(state, city.owner);
     [
         ProvinceProgramme::Develop,
         ProvinceProgramme::Industrialize,
         ProvinceProgramme::Fortify,
     ]
     .into_iter()
-    .filter(|&prog| choose_city_build_for_programme_inner(state, city, prog, false).is_some())
+    .filter(|&prog| {
+        choose_city_build_for_programme_inner(state, city, prog, false, supply.as_ref()).is_some()
+    })
     .collect()
 }
 

@@ -44,6 +44,7 @@ import { celticCapture, foreignCityChoice } from './foreignCity';
 import { cityFireStatus } from './format';
 import { goalCitiesAt, goalCityLine } from './goalCities';
 import { chipSupplies, depositRows, missingNote, noDepositText, spareText, supplyChip } from './ui/SupplyChips';
+import { pendingSupply } from './ui/productionPurchases';
 import { heldEntries, idleEntries, levyUntil, resourceBenefitLines, supplyAtWork, supplyRuleText, usedEntries } from './resources';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
@@ -146,7 +147,7 @@ function compareDiplomacy(view: PlayerView, verdicts: boolean, seen: { coalition
       expect(r.first, label).toEqual(firstDealKind(deal, team));
       expect(r.kinds, label).toEqual(DEAL_KINDS.map((kind) => {
         const a = proposeAction(deal, team, kind);
-        return { kind, why: !a || a.blocked_reason ? unavailableReason(deal, team, kind, relationWith(deal, team), a, true) : null };
+        return { kind, why: !a || a.blocked_reason ? unavailableReason(deal, team, kind, relationWith(deal, team), a) : null };
       }));
     }
     if (!verdicts || n > 0) return;
@@ -528,6 +529,73 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
     }
     expect(tips, 'supply tips compared').toBeGreaterThan(0);
     expect(used, 'supply users compared').toBeGreaterThan(0);
+  }, 300_000);
+
+  it('supply chips and their tips match with queued orders (#3347)', () => {
+    let checked = 0;
+    for (const save of list) {
+      for (const view of views(save.text)) {
+        const supplies = chipSupplies(view);
+        const ownCities = view.cities.filter((c) => c.owner === view.me && c.detail);
+        if (!supplies.length || !ownCities.length) continue;
+        const orders: Order[] = [];
+        // Queue a strategic build or switch off an existing strategic build in the first city.
+        const city0 = ownCities[0]!;
+        const strategicOpt = city0.detail!.options.find((o) => o.supply_need && !o.resource_blocker && o.item.kind === 'Unit');
+        const plainOpt = city0.detail!.options.find((o) => !o.supply_need && o.item.kind === 'Unit');
+        if (strategicOpt) orders.push({ type: 'SetProductionQueue', city: city0.id, queue: [strategicOpt.item] });
+        else if (plainOpt && city0.detail!.producing) orders.push({ type: 'SetProductionQueue', city: city0.id, queue: [plainOpt.item] });
+        // Queue a BuyItem if a city can buy a strategic unit.
+        const buyCity = ownCities.find((c) => c.detail!.options.some((o) => o.supply_need && o.buy_cost !== null && o.buy_cost <= view.economy.gold));
+        if (buyCity) {
+          const buyOpt = buyCity.detail!.options.find((o) => o.supply_need && o.buy_cost !== null && o.buy_cost <= view.economy.gold)!;
+          orders.push({ type: 'BuyItem', city: buyCity.id, item: buyOpt.item });
+        }
+        // Queue an UpgradeUnit and a DisbandUnit on distinct owned strategic units when present.
+        const upg = view.units.find((u) => u.owner === view.me && u.upgrade_need && (u.upgrade_cost ?? 0) <= view.economy.gold);
+        if (upg) orders.push({ type: 'UpgradeUnit', unit: upg.id });
+        const disband = view.units.find((u) => u.owner === view.me && u.id !== upg?.id && (u.siege || u.kind === 'Pikeman' || u.kind === 'Musketman' || u.kind === 'Rifleman'));
+        if (disband) orders.push({ type: 'DisbandUnit', unit: disband.id });
+        if (!orders.length) continue;
+
+        const faction = view.players.find((p) => p.id === view.me)?.faction;
+        const run = (errs: { index: number; message: string }[]) => {
+          const pending = pendingSupply(view, orders, errs);
+          const ts = supplies.map((s) => {
+            const effective = pending.effectiveSupply(s);
+            const chip = supplyChip(view, s, orders, errs);
+            const levy = levyUntil(view, effective);
+            const rawHeld = heldEntries(view, effective);
+            const held = pending.replacedCities.size
+              ? rawHeld.filter((e) => !e.targets.some((t) => t.kind === 'city' && pending.replacedCities.has(t.id)))
+              : rawHeld;
+            const queued = pending.entries
+              .filter((e) => e.resource === s.resource)
+              .map((e) => ({ label: e.label, count: e.delta, targets: e.targets }));
+            return {
+              chip: { resource: s.resource, name: chip.name, short: chip.short, missing: chip.missing, summary: chip.summary.replace(/ (Click|Tap) to see what uses it\.$/, ''), idle: chip.idle },
+              atWork: supplyAtWork(effective),
+              missing: chip.missing ? missingNote(view, effective) : null,
+              users: usedEntries(view, effective),
+              held,
+              ...(queued.length ? { queued } : {}),
+              idle: idleEntries(view, effective),
+              spare: Math.max(0, effective.spare),
+              spareText: spareText(effective, view.research.era, faction, levy, view),
+              deposits: depositRows(effective, view, faction),
+              signed: ['Germany: deposits supply double', ...effective.supplied.parts.slice(effective.deposits?.length ?? 0).map(([label]) => label)],
+              noDeposit: noDepositText(effective, chip.missing),
+              rule: supplyRuleText(s.resource, faction),
+            };
+          });
+          expect(call<unknown[]>(view, { m: 'supply', orders, errors: errs }), `${save.name} supply with orders (player ${view.me})`).toEqual(ts);
+        };
+        run([]);
+        if (orders.length > 1) run([{ index: orders.length - 1, message: 'Rejected' }]);
+        checked += 1;
+      }
+    }
+    expect(checked, 'views with queued orders compared').toBeGreaterThan(0);
   }, 300_000);
 
   // What the phone says of a place that is not yours (`crates/client/src/look.rs`): the resources' benefits, and every

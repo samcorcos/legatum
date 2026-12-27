@@ -141,8 +141,7 @@ it('an offer waiting is a bordered row; Answer opens the sheet; Accept queues th
   // Each side's right to enter is said once, in the terms.
   expect([...sheet.querySelectorAll('.m-offer-terms li')].map((li) => li.textContent)).toEqual(['+Gain: Your units may enter their land', '·Their units may enter yours. Either side can close the borders for free']);
   expect(sheet.querySelector('.m-offer-def')).toBeNull();
-  // No counter-offer: core refuses a new offer while theirs is open.
-  expect([...sheet.querySelectorAll('.m-offer-foot button')].map((b) => b.textContent)).toEqual(['Decline', 'Accept']);
+  expect([...sheet.querySelectorAll('.m-offer-foot button')].map((b) => b.textContent)).toEqual(['Decline', 'Counter-offer', 'Accept']);
   act(() => $('offer-accept')!.click());
   expect(orders()).toContainEqual(expect.objectContaining({ type: 'RespondToProposal', proposal: 7, accept: true }));
   // Answered quietly: no notice over the page, and the offer's row becomes the queued answer with its own Cancel.
@@ -155,7 +154,7 @@ it('an offer waiting is a bordered row; Answer opens the sheet; Accept queues th
   expect($('empire-offer')).toBeTruthy();
 });
 
-it('peace talks: an incoming Peace offer opens once as the full-screen plate; Accept Peace queues the answer', async () => {
+it('peace talks: an incoming Peace offer opens once as the full-screen plate; Accept queues the answer', async () => {
   const offer: PeaceProposal = { id: 9, kind: 'Peace', from: 1, to: 0, proposer: 1, created_turn: 1, respond_by: 3, relation_version: 0, gold: 0 };
   const client = new FixtureClient();
   const setup = await client.standardSetup('700040', 'India', 'Byzantium', 'Ada', 'Bo');

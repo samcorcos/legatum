@@ -3,7 +3,7 @@
 // own PlayerView only; every sentence about a rule comes from the diplomacy actions the engine already validated.
 import { isNoGoldPlayer } from './data';
 import { headNameIfMet, headNamesIfMet, isTeamAlive, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
-import { otherTeam, relationWith, warDeclaration } from './diplomacy';
+import { incomingOffers, otherTeam, relationWith, warDeclaration } from './diplomacy';
 import { thousands } from './score';
 import type { DiplomaticAction, Order, PactPart, PactView, PlayerView, TeamId } from './types';
 
@@ -40,7 +40,9 @@ export function rivalWin(view: PlayerView, team: TeamId): RivalWin | null {
   const atWar = [...enemies.filter((t) => t === view.team), ...enemies.filter((t) => t !== view.team)];
   const rel = relationWith(view, team);
   const declare = rel?.state === 'War' || rel?.state === 'Alliance' ? null : warDeclaration(view, team);
-  const offers = enemies.filter((t) => t !== view.team).flatMap((t) => {
+  // An empire whose own offer to you waits is left out: another offer would end theirs.
+  const offering = incomingOffers(view).map((p) => p.from);
+  const offers = enemies.filter((t) => t !== view.team && !offering.includes(t)).flatMap((t) => {
     const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && a.order.to === t && !a.blocked_reason);
     return action ? [{ team: t, action }] : [];
   });

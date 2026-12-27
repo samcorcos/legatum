@@ -11,6 +11,8 @@ use legatum_core::types::Terrain;
 
 /// What a tree has in the place of fires: `TREE` in models.wgsl.
 pub const TREE: u16 = 6;
+/// The same for a bush, a tuft or anything else small that belongs to the ground: it goes into the fog of war as trees do.
+pub const PROP: u16 = 16;
 /// The models of the pack `trees`.
 pub const MODELS: [&str; 6] = ["oakA", "oakB", "oakC", "oakD", "firA", "firB"];
 /// Their height and the reach of their crowns in map units, as the pack's own list has them.

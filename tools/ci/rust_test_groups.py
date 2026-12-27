@@ -41,11 +41,13 @@ def group_of(target):
     if pkg == AI:
         if kind == "lib":
             return "ai-lib"  # separate from integration tests so legatum-ai isn't compiled twice in one runner
-        return "ai-tests"  # integration tests, examples with tests, bins (~2.4m under ci-test opt-level 1)
+        return "ai-tests"  # integration tests, examples with tests, bins (~3.3m under ci-test opt-level 1)
     if pkg in ("legatum-sim", "legatum-rl"):
         return "sim"  # sim already depends on legatum-rl; keeps legatum-rl off the heavier render runner
     if pkg == "legatum-native":
-        return "native"
+        if kind in ("lib", "bin"):
+            return "native-lib"  # separate from integration tests so legatum-native isn't compiled twice in one runner
+        return "native-tests"
     if pkg in ("legatum-wasm", "legatum-archive", "legatum-analysis"):
         return "wasm"
     return "platform"  # client, render, map-web, painted-map-web, and any new crate

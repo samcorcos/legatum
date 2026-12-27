@@ -214,6 +214,14 @@ impl CommercialSight {
         )
     }
 
+    pub(crate) fn with_visible(
+        state: &GameState,
+        viewer: PlayerId,
+        visible: crate::bitset::BitSet,
+    ) -> Self {
+        Self(state.map.has_roads().then_some((viewer, visible)))
+    }
+
     /// Commercial roads carry goods across peaceful borders without granting military passage.
     /// Each usable tile gets the lowest map index of its linked component. A single traversal
     /// serves every city pair in a food network. As in TileView, explored roads and their
@@ -238,9 +246,8 @@ impl CommercialSight {
         parties: Option<(PlayerId, PlayerId)>,
     ) -> Vec<Option<usize>> {
         let map = &state.map;
-        let mut components = vec![None; map.len()];
         if !map.has_roads() || parties.is_some_and(|(a, b)| state.at_war(a, b)) {
-            return components;
+            return vec![None; map.len()];
         }
         let sight = self.0.as_ref().map(|(p, v)| (state.player(*p), v));
         let mut closed = crate::bitset::BitSet::new(map.len());
@@ -273,28 +280,12 @@ impl CommercialSight {
                 closed.set(i);
             }
         }
-        let mut pending = Vec::new();
-        for root in 0..map.len() {
-            if closed.get(root) || components[root].is_some() {
-                continue;
-            }
-            components[root] = Some(root);
-            pending.push(root);
-            while let Some(i) = pending.pop() {
-                let mask = map.tiles[i].road;
-                for (d, tile) in map.hex_at(i).neighbors().into_iter().enumerate() {
-                    if mask & (1 << d) != 0
-                        && let Some(j) = map.index(tile)
-                        && !closed.get(j)
-                        && components[j].is_none()
-                    {
-                        components[j] = Some(root);
-                        pending.push(j);
-                    }
-                }
-            }
-        }
-        components
+        commercial_components_from(
+            map.width,
+            map.height,
+            |i| map.tiles[i].road,
+            |i| closed.get(i),
+        )
     }
 
     pub(crate) fn endpoint(&self, state: &GameState, c: &crate::state::City, i: usize) -> bool {
@@ -318,6 +309,46 @@ impl CommercialSight {
     }
 }
 
+/// Pure connected-component walk over `Tile::road` links on a `width x height` map, assigning
+/// each non-closed tile the lowest map index in its linked component. Shared by
+/// `CommercialSight::networks` and client-side forecasts (`crates/client/src/plan.rs`).
+pub fn commercial_components_from(
+    width: i32,
+    height: i32,
+    road_at: impl Fn(usize) -> u8,
+    closed_at: impl Fn(usize) -> bool,
+) -> Vec<Option<usize>> {
+    let len = (width.max(0) as usize).saturating_mul(height.max(0) as usize);
+    let mut components = vec![None; len];
+    let mut pending = Vec::new();
+    for root in 0..len {
+        if closed_at(root) || components[root].is_some() {
+            continue;
+        }
+        components[root] = Some(root);
+        pending.push(root);
+        while let Some(i) = pending.pop() {
+            let mask = road_at(i);
+            let h = Hex::from_offset((i as i32) % width, (i as i32) / width);
+            for (d, tile) in h.neighbors().into_iter().enumerate() {
+                if mask & (1 << d) == 0 {
+                    continue;
+                }
+                let (col, row) = tile.to_offset();
+                if col < 0 || col >= width || row < 0 || row >= height {
+                    continue;
+                }
+                let j = (row * width + col) as usize;
+                if !closed_at(j) && components[j].is_none() {
+                    components[j] = Some(root);
+                    pending.push(j);
+                }
+            }
+        }
+    }
+    components
+}
+
 /// Gold and strategic goods can use any active city at either end.
 pub fn commercial_connected(state: &GameState, a: PlayerId, b: PlayerId) -> bool {
     commercial_connected_inner(state, a, b, None)
@@ -339,6 +370,30 @@ pub(crate) fn commercial_connected_inner(
     b: PlayerId,
     viewer: Option<PlayerId>,
 ) -> bool {
+    commercial_connected_with_sight(state, a, b, &CommercialSight::new(state, viewer))
+}
+
+pub(crate) fn commercial_connected_with_visible(
+    state: &GameState,
+    a: PlayerId,
+    b: PlayerId,
+    viewer: PlayerId,
+    visible: &crate::bitset::BitSet,
+) -> bool {
+    commercial_connected_with_sight(
+        state,
+        a,
+        b,
+        &CommercialSight::with_visible(state, viewer, visible.clone()),
+    )
+}
+
+fn commercial_connected_with_sight(
+    state: &GameState,
+    a: PlayerId,
+    b: PlayerId,
+    sight: &CommercialSight,
+) -> bool {
     if !state.map.has_roads()
         || !state.player(a).alive
         || !state.player(b).alive
@@ -346,7 +401,6 @@ pub(crate) fn commercial_connected_inner(
     {
         return false;
     }
-    let sight = CommercialSight::new(state, viewer);
     let groups = sight.components(state, a, b);
     let component = |c: &crate::state::City| {
         let i = state.map.index(c.pos)?;
@@ -422,6 +476,7 @@ fn connected_unblocked_inner(
     };
     let owner_player = state.player(player);
     let team = owner_player.team;
+    let can_cross_mountains = state.can_cross_mountains(player);
     let tile_allowed = |idx: usize| -> bool {
         if let Some(vis) = visible {
             let known = vis.get(idx)
@@ -436,13 +491,11 @@ fn connected_unblocked_inner(
             }
         }
         let t = &map.tiles[idx];
-        t.is_road()
-            && (t.terrain != crate::types::Terrain::Mountains || state.can_cross_mountains(player))
-            && t.owner.is_none_or(|o| {
-                state.same_team(player, o)
-                    || (!state.at_war(player, o)
-                        && state.passage_allowed(player, crate::types::UnitKind::Settler, Some(o)))
-            })
+        road_tile_passable(t.road, Some(t.terrain), can_cross_mountains, t.owner, |o| {
+            state.same_team(player, o)
+                || (!state.at_war(player, o)
+                    && state.passage_allowed(player, crate::types::UnitKind::Settler, Some(o)))
+        })
     };
     if !tile_allowed(start) || !tile_allowed(goal) {
         return RoadLinkStatus::Disconnected;
@@ -465,8 +518,71 @@ fn connected_unblocked_inner(
         }
     }
 
+    connected_unblocked_from(
+        map.width,
+        map.height,
+        from,
+        to,
+        |idx| map.tiles[idx].road,
+        tile_allowed,
+        |idx| interdicted[idx],
+    )
+}
+
+/// Pure tile-passability predicate for contestable road links shared by [`connected_unblocked`],
+/// [`connected_unblocked_visible`], and client-side corridor forecasts (`crates/client/src/plan.rs`).
+#[inline]
+pub fn road_tile_passable(
+    road_mask: u8,
+    terrain: Option<crate::types::Terrain>,
+    can_cross_mountains: bool,
+    owner: Option<crate::types::PlayerId>,
+    owner_allowed: impl FnOnce(crate::types::PlayerId) -> bool,
+) -> bool {
+    road_mask != 0
+        && (terrain != Some(crate::types::Terrain::Mountains) || can_cross_mountains)
+        && owner.is_none_or(owner_allowed)
+}
+
+/// Pure road-link connectivity & interdiction search shared by [`connected_unblocked`],
+/// [`connected_unblocked_visible`], and client-side corridor forecasts (`crates/client/src/plan.rs`).
+pub fn connected_unblocked_from(
+    width: i32,
+    height: i32,
+    from: Hex,
+    to: Hex,
+    road_mask: impl Fn(usize) -> u8,
+    tile_allowed: impl Fn(usize) -> bool,
+    interdicted: impl Fn(usize) -> bool,
+) -> RoadLinkStatus {
+    if width <= 0 || height <= 0 {
+        return RoadLinkStatus::Disconnected;
+    }
+    let index_of = |h: Hex| -> Option<usize> {
+        let (c, r) = h.to_offset();
+        if c < 0 || r < 0 || c >= width || r >= height {
+            None
+        } else {
+            Some((r * width + c) as usize)
+        }
+    };
+    let hex_at = |idx: usize| -> Hex {
+        let i = idx as i32;
+        Hex::from_offset(i % width, i / width)
+    };
+    let Some(start) = index_of(from) else {
+        return RoadLinkStatus::Disconnected;
+    };
+    let Some(goal) = index_of(to) else {
+        return RoadLinkStatus::Disconnected;
+    };
+    if !tile_allowed(start) || !tile_allowed(goal) {
+        return RoadLinkStatus::Disconnected;
+    }
+    let n = (width * height) as usize;
+
     if start == goal {
-        return if interdicted[start] {
+        return if interdicted(start) {
             RoadLinkStatus::Blocked {
                 blockers: vec![from],
             }
@@ -476,7 +592,7 @@ fn connected_unblocked_inner(
     }
 
     // Pass 1: shortest unblocked road path via deterministic BFS over Tile::road links.
-    if !interdicted[start] && !interdicted[goal] {
+    if !interdicted(start) && !interdicted(goal) {
         let mut prev = vec![usize::MAX; n];
         let mut visited = vec![false; n];
         visited[start] = true;
@@ -486,22 +602,22 @@ fn connected_unblocked_inner(
                 let mut path = Vec::new();
                 let mut at = goal;
                 while at != usize::MAX {
-                    path.push(map.hex_at(at));
+                    path.push(hex_at(at));
                     at = prev[at];
                 }
                 path.reverse();
                 return RoadLinkStatus::Connected { path };
             }
-            let h = map.hex_at(cur);
-            let mask = map.tiles[cur].road;
+            let h = hex_at(cur);
+            let mask = road_mask(cur);
             for (d, nb) in h.neighbors().into_iter().enumerate() {
                 if mask & (1 << d) == 0 {
                     continue;
                 }
-                if let Some(j) = map.index(nb)
+                if let Some(j) = index_of(nb)
                     && !visited[j]
                     && tile_allowed(j)
-                    && !interdicted[j]
+                    && !interdicted(j)
                 {
                     visited[j] = true;
                     prev[j] = cur;
@@ -515,7 +631,7 @@ fn connected_unblocked_inner(
     // Disconnected and report the deterministic blocking hexes.
     let mut best = vec![(u32::MAX, u32::MAX); n];
     let mut prev = vec![usize::MAX; n];
-    let start_cost = (u32::from(interdicted[start]), 0u32);
+    let start_cost = (u32::from(interdicted(start)), 0u32);
     best[start] = start_cost;
     let mut open: BinaryHeap<Reverse<((u32, u32), usize)>> = BinaryHeap::new();
     open.push(Reverse((start_cost, start)));
@@ -527,8 +643,8 @@ fn connected_unblocked_inner(
             let mut blockers = Vec::new();
             let mut at = goal;
             while at != usize::MAX {
-                if interdicted[at] {
-                    blockers.push(map.hex_at(at));
+                if interdicted(at) {
+                    blockers.push(hex_at(at));
                 }
                 at = prev[at];
             }
@@ -536,16 +652,16 @@ fn connected_unblocked_inner(
             blockers.dedup();
             return RoadLinkStatus::Blocked { blockers };
         }
-        let h = map.hex_at(cur);
-        let mask = map.tiles[cur].road;
+        let h = hex_at(cur);
+        let mask = road_mask(cur);
         for (d, nb) in h.neighbors().into_iter().enumerate() {
             if mask & (1 << d) == 0 {
                 continue;
             }
-            if let Some(j) = map.index(nb)
+            if let Some(j) = index_of(nb)
                 && tile_allowed(j)
             {
-                let next = (cost.0 + u32::from(interdicted[j]), cost.1 + 1);
+                let next = (cost.0 + u32::from(interdicted(j)), cost.1 + 1);
                 if next < best[j] {
                     best[j] = next;
                     prev[j] = cur;

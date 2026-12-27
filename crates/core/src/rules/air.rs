@@ -136,16 +136,48 @@ pub(super) fn first_air_orders(orders: &[Order]) -> impl Iterator<Item = (usize,
     })
 }
 
-/// First air order per aircraft in `orders`, keeping only those whose first order is `Rebase`,
-/// keyed by `UnitId` (so iteration is in deterministic aircraft-id order).
-pub(crate) fn first_rebase_orders(orders: &[Order]) -> BTreeMap<UnitId, (CityId, usize)> {
+/// Apply `player`'s Phase 2 air rebases and aircraft upgrades to `state` in deterministic
+/// aircraft-id order, matching `resolve_air_actions`. Shared by `projected_raze_lost_aircraft`.
+pub(crate) fn project_air_orders(
+    state: &mut GameState,
+    player: PlayerId,
+    orders: &[Order],
+    visible: &crate::bitset::BitSet,
+) {
     let mut rebases = BTreeMap::new();
-    for (index, plane, order) in first_air_orders(orders) {
-        if let Order::Rebase { to, .. } = *order {
-            rebases.insert(plane, (to, index));
+    let mut upgrades = BTreeMap::new();
+    for (_, plane, order) in first_air_orders(orders) {
+        match *order {
+            Order::Rebase { to, .. } => {
+                rebases.insert(plane, to);
+            }
+            Order::UpgradeAircraft { to, .. } => {
+                upgrades.insert(plane, to);
+            }
+            _ => {}
         }
     }
-    rebases
+    for (plane, to) in rebases {
+        if validate_rebase(state, player, plane, to, &mut BTreeMap::new()).is_ok()
+            && let Some(a) = find_mut(state, plane)
+        {
+            a.city = to;
+        }
+    }
+    for (plane, via) in upgrades {
+        if let Ok((to, cost)) = validate_upgrade(
+            state,
+            player,
+            plane,
+            via,
+            crate::resources::ViewSupply::planning_with_visible(state, player, visible).as_ref(),
+        ) {
+            state.player_mut(player).gold -= cost;
+            if let Some(a) = find_mut(state, plane) {
+                a.kind = to;
+            }
+        }
+    }
 }
 
 /// Check `player`'s air orders. The caller projects valid same-turn surprise wars into `state`
@@ -3640,5 +3672,308 @@ mod tests {
         let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, raze_orders)]));
         assert!(!next.cities.contains_key(&target));
         assert!(next.aircraft.iter().all(|a| a.id != plane));
+    }
+
+    #[test]
+    fn projected_raze_lost_aircraft_accounts_for_r6_hangar_workshop_and_upgrade_fallback() {
+        use crate::resources::Resource;
+        use crate::state::BankedProduction;
+
+        let fighter = ProductionItem::Unit {
+            unit: UnitKind::Fighter,
+        };
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let spearman = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let early_tank = ProductionItem::Unit {
+            unit: UnitKind::EarlyTank,
+        };
+        let rifleman = ProductionItem::Unit {
+            unit: UnitKind::Rifleman,
+        };
+        let workshop = ProductionItem::Building {
+            building: BuildingKind::Workshop,
+        };
+        let hill = hex(6, 2);
+        let desert = hex(10, 2);
+        let mine = ProductionItem::Improvement {
+            improvement: ImprovementKind::Mine,
+            tile: hill,
+        };
+
+        // Case 1: Incoming plane fills 2/2 hangar, deferring Fighter build so banked Settler
+        // finishes and razing destroys BOTH planes; without resident Fighter both survive.
+        for (label, with_resident, expect_loss) in [
+            ("case1: incoming fills hangar -> both lost", true, true),
+            ("case1 control: no resident Fighter -> safe", false, false),
+        ] {
+            let mut s = game(&[0, 1]);
+            s.players[0].faction = Faction::Russia;
+            for t in crate::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                s.player_mut(P0).techs.insert(t.id);
+            }
+            s.player_mut(P0).gold = 5000;
+            let _enemy_cap = city(&mut s, 1, hex(10, 8), 2);
+            let home = city(&mut s, 0, hex(2, 2), 2);
+            let dest = city(&mut s, 1, hex(8, 2), 2);
+            crate::rules::battle::capture_city(&mut s, dest, P0, &mut Vec::new());
+            {
+                let t = s.map.get_mut(hex(3, 2)).unwrap();
+                t.owner = Some(P0);
+                t.city = Some(home);
+                t.resource = Some(Resource::Oil);
+                t.improved = true;
+            }
+            let settler_cost = crate::economy::production_cost(&s, P0, settler);
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 2;
+                c.razing = true;
+                c.producing = Some(settler);
+                c.production_stored = settler_cost - 1;
+            }
+            base_new(&mut s, home, UnitKind::Fighter);
+            let incoming = s.aircraft.last().unwrap().id;
+            let resident = with_resident.then(|| {
+                base_new(&mut s, dest, UnitKind::Fighter);
+                s.aircraft.last().unwrap().id
+            });
+            crate::visibility::update_explored(&mut s);
+            crate::validation::check_state(&s).expect("fixture valid");
+
+            let orders = vec![
+                Order::SetProductionQueue {
+                    city: dest,
+                    queue: vec![fighter, settler],
+                },
+                Order::Rebase {
+                    plane: incoming,
+                    to: dest,
+                },
+            ];
+            assert!(
+                crate::validate_orders(&s, P0, &orders).is_empty(),
+                "{label}"
+            );
+            let lost = crate::rules::cities::projected_raze_lost_aircraft(&s, P0, dest, &orders);
+            let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
+            let destroyed =
+                !next.cities.contains_key(&dest) && next.aircraft.iter().all(|a| a.id != incoming);
+            assert_eq!(destroyed, expect_loss, "{label}");
+            let mut expected = if expect_loss {
+                vec![incoming, resident.unwrap()]
+            } else {
+                vec![]
+            };
+            expected.sort();
+            assert_eq!(lost, expected, "{label}");
+        }
+
+        // Case 2: Earlier city completes Workshop and advances queue to EarlyTank reserving last
+        // Oil; controls: Workshop progress 0 OR improved Oil.
+        for (label, workshop_ready, oil_improved, expect_loss) in [
+            (
+                "case2: Workshop advances to EarlyTank -> burns",
+                true,
+                false,
+                true,
+            ),
+            (
+                "case2 control: Workshop progress 0 -> safe",
+                false,
+                false,
+                false,
+            ),
+            ("case2 control: improved Oil -> safe", true, true, false),
+        ] {
+            let mut s = game(&[0, 1]);
+            s.players[0].faction = Faction::Russia;
+            for t in crate::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                s.player_mut(P0).techs.insert(t.id);
+            }
+            s.player_mut(P0).gold = 5000;
+            let _enemy_cap = city(&mut s, 1, hex(10, 8), 2);
+            let home = city(&mut s, 0, hex(2, 2), 2);
+            let dest = city(&mut s, 1, hex(8, 2), 3);
+            crate::rules::battle::capture_city(&mut s, dest, P0, &mut Vec::new());
+            {
+                let t = s.map.get_mut(hex(3, 2)).unwrap();
+                t.owner = Some(P0);
+                t.city = Some(home);
+                t.resource = Some(Resource::Oil);
+                t.improved = oil_improved;
+            }
+            for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
+                let t = s.map.get_mut(at).unwrap();
+                t.terrain = terrain;
+                t.owner = Some(P0);
+                t.city = Some(dest);
+            }
+            let settler_cost = crate::economy::production_cost(&s, P0, settler);
+            let workshop_cost = crate::economy::production_cost(&s, P0, workshop);
+            {
+                let h = s.cities.get_mut(&home).unwrap();
+                h.producing = Some(workshop);
+                h.production_stored = if workshop_ready { workshop_cost - 1 } else { 0 };
+                h.production_queue = vec![early_tank];
+            }
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 3;
+                c.razing = true;
+                c.tiles_claimed = 2;
+                c.grown_tiles = vec![desert, hill];
+                c.producing = Some(mine);
+                c.production_stored = 0;
+                c.production_queue = vec![early_tank, settler];
+                c.production_banked.push(BankedProduction {
+                    item: settler,
+                    progress: settler_cost - 1,
+                });
+            }
+            base_new(&mut s, home, UnitKind::Fighter);
+            let plane = s.aircraft.last().unwrap().id;
+            crate::visibility::update_explored(&mut s);
+            crate::validation::check_state(&s).expect("fixture valid");
+
+            let orders = vec![
+                Order::BuyItem {
+                    city: dest,
+                    item: spearman,
+                },
+                Order::Rebase { plane, to: dest },
+            ];
+            assert!(
+                crate::validate_orders(&s, P0, &orders).is_empty(),
+                "{label}"
+            );
+            let lost = crate::rules::cities::projected_raze_lost_aircraft(&s, P0, dest, &orders);
+            let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
+            let destroyed =
+                !next.cities.contains_key(&dest) && next.aircraft.iter().all(|a| a.id != plane);
+            assert_eq!(destroyed, expect_loss, "{label}");
+            assert_eq!(
+                lost,
+                if expect_loss { vec![plane] } else { vec![] },
+                "{label}"
+            );
+        }
+
+        // Case 3: Three competing UpgradeUnit orders fall back Infantry, Rifleman, Rifleman
+        // taking Oil + both Coal; controls: omit or disband 3rd Spearman.
+        #[derive(Clone, Copy)]
+        enum Third {
+            Upgrade,
+            Omit,
+            Disband,
+        }
+        for (label, third, expect_loss) in [
+            (
+                "case3: 3 upgrades consume Oil + 2 Coal -> burns",
+                Third::Upgrade,
+                true,
+            ),
+            (
+                "case3 control: omit 3rd upgrade -> safe",
+                Third::Omit,
+                false,
+            ),
+            (
+                "case3 control: disband 3rd Spearman -> safe",
+                Third::Disband,
+                false,
+            ),
+        ] {
+            let mut s = game(&[0, 1]);
+            s.players[0].faction = Faction::Russia;
+            for t in crate::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                s.player_mut(P0).techs.insert(t.id);
+            }
+            s.player_mut(P0).gold = 5000;
+            let _enemy_cap = city(&mut s, 1, hex(10, 8), 2);
+            let home = city(&mut s, 0, hex(2, 2), 2);
+            let dest = city(&mut s, 1, hex(8, 2), 3);
+            crate::rules::battle::capture_city(&mut s, dest, P0, &mut Vec::new());
+            {
+                let t = s.map.get_mut(hex(3, 2)).unwrap();
+                t.owner = Some(P0);
+                t.city = Some(home);
+                t.resource = Some(Resource::Oil);
+                t.improved = false;
+            }
+            {
+                let t = s.map.get_mut(hex(2, 3)).unwrap();
+                t.owner = Some(P0);
+                t.city = Some(home);
+                t.resource = Some(Resource::Coal);
+                t.improved = false;
+            }
+            for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
+                let t = s.map.get_mut(at).unwrap();
+                t.terrain = terrain;
+                t.owner = Some(P0);
+                t.city = Some(dest);
+            }
+            let settler_cost = crate::economy::production_cost(&s, P0, settler);
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 3;
+                c.razing = true;
+                c.tiles_claimed = 2;
+                c.grown_tiles = vec![desert, hill];
+                c.producing = Some(mine);
+                c.production_stored = 0;
+                c.production_queue = vec![rifleman, settler];
+                c.production_banked.push(BankedProduction {
+                    item: settler,
+                    progress: settler_cost - 1,
+                });
+            }
+            let s1 = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, hex(1, 2));
+            let s2 = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, hex(2, 3));
+            let s3 = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, hex(2, 1));
+            base_new(&mut s, home, UnitKind::Fighter);
+            let plane = s.aircraft.last().unwrap().id;
+            crate::visibility::update_explored(&mut s);
+            crate::validation::check_state(&s).expect("fixture valid");
+
+            let mut orders = vec![
+                Order::BuyItem {
+                    city: dest,
+                    item: spearman,
+                },
+                Order::UpgradeUnit { unit: s1 },
+                Order::UpgradeUnit { unit: s2 },
+            ];
+            match third {
+                Third::Upgrade => orders.push(Order::UpgradeUnit { unit: s3 }),
+                Third::Disband => orders.push(Order::DisbandUnit { unit: s3 }),
+                Third::Omit => {}
+            }
+            orders.push(Order::Rebase { plane, to: dest });
+            assert!(
+                crate::validate_orders(&s, P0, &orders).is_empty(),
+                "{label}"
+            );
+            let lost = crate::rules::cities::projected_raze_lost_aircraft(&s, P0, dest, &orders);
+            let (next, _) = crate::resolve_turn(&s, &BTreeMap::from([(P0, orders)]));
+            let destroyed =
+                !next.cities.contains_key(&dest) && next.aircraft.iter().all(|a| a.id != plane);
+            assert_eq!(destroyed, expect_loss, "{label}");
+            assert_eq!(
+                lost,
+                if expect_loss { vec![plane] } else { vec![] },
+                "{label}"
+            );
+        }
     }
 }

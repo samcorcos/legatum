@@ -32,6 +32,7 @@ import { ageCards as playCards } from '../ageCards';
 import { payDanger, strongerRivalClose, teamArmy } from '../payDanger';
 import { isScoreGame, scoreTurnLimit, thousands } from '../score';
 import { isProvinceManagedMember } from '../provinces';
+import { missionSummary, missionsOn } from '../missions/model';
 
 /** A build a tip may name: one short of a resource, or a unit with no room, can't start or be bought now. */
 const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
@@ -42,7 +43,7 @@ export { payDanger } from '../payDanger';
  * Turns before a tip of the same kind may show again (and only if its situation still holds). Each repeat of a kind
  * doubles its wait, so advice the player chose not to follow fades instead of nagging.
  */
-export const TIP_COOLDOWN = { card: 8, goal: 20, cardRisk: 15, cardSave: 20, ageNear: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0, limit: 4 } as const;
+export const TIP_COOLDOWN = { card: 8, goal: 20, mission: 25, cardRisk: 15, cardSave: 20, ageNear: 25, army: 25, war: 30, airDefense: 25, heal: 15, food: 20, resource: 20, gold: 20, buy: 20, upgrade: 20, offer: 1, garrison: 25, defender: 20, siege: 25, peace: 25, ally: 25, aid: 20, support: 0, limit: 4 } as const;
 /** Turns between any two different tips, so advice never piles up. (An enemy army at a city is This Turn's alarm, not a tip.) */
 export const TIP_GAP = 4;
 /** Turn last shown, per tip key; `#<kind>` counts how often that kind has shown this game. */
@@ -409,7 +410,10 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
       steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(ready.pos) },
         { instruction: `${click(touch)} Siege.`, target: { kind: 'control', name: 'siege' } }] };
   }
-  const blockers = byDistance.map((u) => u.siege_offer?.blocker ?? '');
+  const blockers = byDistance.map((u) => {
+    const { gold, supply } = spend.available({ type: 'UpgradeSiege', unit: u.id });
+    return siegeBlocker(u, v, gold, supply) ? (u.siege_offer?.blocker ?? '') : '';
+  });
   // A unit outside your borders is told about the territory first (core `rules/siege.rs`), so its blocker never
   // names Iron. Walking it home is no use with none to spare, so the Iron is checked here as well.
   const spareIron = v.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0;
@@ -666,10 +670,11 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
   for (const id of planned) {
     const unit = v.units.find((u) => u.id === id && u.owner === v.me && u.occupation_lock == null);
     if (!unit) continue;
+    const { gold, supply, machines } = spend.available({ type: 'UpgradeUnit', unit: id });
+    const check = upgradeCheck(unit, v, gold, supply, machines);
+    const liveTarget = check && !check.blocker && check.cost != null ? check.to : null;
     // A doomed unit's card offers no Upgrade (#1632), unless the upgrade itself saves it.
-    if (cityFireIsLethal(v, unit) && !upgradeSaves(v, unit)) continue;
-    const { gold, supply } = spend.available({ type: 'UpgradeUnit', unit: id });
-    const check = upgradeCheck(unit, v, gold, supply);
+    if (cityFireIsLethal(v, unit) && !upgradeSaves(v, unit, liveTarget)) continue;
     if (!check || check.blocker || check.cost == null) continue;
     const name = itemName({ kind: 'Unit', unit: unit.kind }, faction), to = itemName({ kind: 'Unit', unit: check.to }, faction);
     const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${thousands(check.cost)} Gold`;
@@ -764,6 +769,17 @@ function goalTip(v: PlayerView, touch: boolean, orders: readonly Order[], shell:
     // once the sheet is open. The toast names the points, so it stays one line at 320 with any act and turn (#2131).
     // A timed game's medallion shows its clock, not "Turn": then it is named by what it is.
     steps: [{ instruction: shell ? `${click(touch)} ${shell.clock ? 'the turn medallion' : `Turn ${v.turn}`} for ${vpWords(act.vp)}.` : `${click(touch)} ${act.title}, then confirm.`, target: { kind: 'control', name: 'goalAction' } }] };
+}
+
+/** Mission trees: a mission can be begun and none is under way. Once one is, the sidebar's own quiet line is enough. */
+function missionTip(v: PlayerView, touch: boolean, orders: readonly Order[], shell: ShellPage = null): Tip | null {
+  if (!missionsOn(v) || v.finished) return null;
+  const { ready, active, beginning } = missionSummary(v, orders);
+  if (!ready.length || active.length || beginning.length) return null;
+  return { key: 'mission:begin', kind: 'mission', title: 'Begin a mission',
+    why: `Missions score VP. ${ready.length === 1 ? `${ready[0]!.text.name} is open to you` : `${ready.length} are open to you`}: choose one and the city to do it in.`,
+    detail: 'You can have one under way in each branch.',
+    steps: [{ instruction: shell ? `${click(touch)} ${shell.clock ? 'the turn medallion' : `Turn ${v.turn}`} to begin a mission.` : `${click(touch)} the mission line beside the map.`, target: { kind: 'control', name: 'missions' } }] };
 }
 
 /**
@@ -890,7 +906,7 @@ function allyTip(v: PlayerView, touch: boolean, phone: boolean, orders: readonly
     const label = joinButtonLabel(v, coalition.team, unqueuedTeams(v, [...orders], coalition.offers.map((o) => o.team)), orders);
     const joins = label === DECLARE_AND_JOIN;
     return { key: `ally:coalition:${coalition.team}`, kind: 'ally', title: joins ? `Join the coalition against ${headNameIfMet(v, coalition.team)}` : `Declare War on ${headNameIfMet(v, coalition.team)} with allies`,
-      why: `${coalitionLine(v, coalition)} ${joins ? 'Joining' : 'This'} declares War on them and offers an Alliance to everyone already fighting them.`,
+      why: `${coalitionLine(v, coalition)} ${joins ? 'Joining' : 'This'} declares War on them and offers an Alliance to others already fighting them.`,
       steps: [{ instruction: phone ? `Open the Victory race, then ${click(touch).toLowerCase()} ${label}.` : `${click(touch)} ${label} under their row in the Victory race.`, target: { kind: 'control', name: 'coalition' } }] };
   }
   const offer = (plan ?? []).find((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.kind === 'Alliance'
@@ -962,7 +978,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
   const early = earlyWarTip(view, touch, selection, orders, events, plan, phone, shell);
-  const tips = [cardTip(view, touch, orders, plan), goalTip(view, touch, orders, shell), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, orders, events, plan, phone, shell), airDefenseTip(view, touch, selection, orders, events, phone, shell), defenderTip(view, touch, selection, orders, plan, phone, shell), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders, phone, shell), resourceTip(view, touch, selection, orders, placingTile, preview), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, shell, dealPrice), allyTip(view, touch, phone, orders, plan, shell, dealPrice), aidTip(view, touch, orders, plan, shell), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan, phone, shell), limitTip(view)].filter((t): t is Tip => !!t);
+  const tips = [cardTip(view, touch, orders, plan), goalTip(view, touch, orders, shell), missionTip(view, touch, orders, shell), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, orders, events, plan, phone, shell), airDefenseTip(view, touch, selection, orders, events, phone, shell), defenderTip(view, touch, selection, orders, plan, phone, shell), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), cardWatchTip(view, orders, plan), foodTip(view, touch, selection, orders, phone, shell), resourceTip(view, touch, selection, orders, placingTile, preview), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, shell, dealPrice), allyTip(view, touch, phone, orders, plan, shell, dealPrice), aidTip(view, touch, orders, plan, shell), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan, phone, shell), limitTip(view)].filter((t): t is Tip => !!t);
   const tip = early
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'active-this-turn')
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'ready');

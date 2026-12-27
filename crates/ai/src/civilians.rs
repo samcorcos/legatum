@@ -1708,7 +1708,7 @@ impl Planner<'_> {
                 * self.decisions.supply_value_percent
                 / 100;
             let h = site.pos;
-            site.score = self.peace_army_site_score(h, site.score);
+            site.score = self.peace_army_site_score(h, site.score + self.mission_site(h));
             let i = self.view().index(h).expect("known site");
             let here = h == s.pos;
             let label = if here {

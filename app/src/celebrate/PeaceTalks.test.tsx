@@ -48,11 +48,11 @@ it('opens a pending Peace offer once, lets the seat defer, and queues either ans
   act(() => useGame.setState({ seat: 0 }));
   expect(host.querySelector('[data-testid="peace-talks"]')).toBeNull();
   act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
-  press('Accept Peace');
+  press('Accept');
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'RespondToProposal', proposal: 7, accept: true });
   act(() => useGame.getState().editOrders(() => []));
   act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
-  press('Refuse, fight on');
+  press('Decline');
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'RespondToProposal', proposal: 7, accept: false });
 });
 
@@ -70,7 +70,7 @@ it('focuses Decide later so Return defers an incoming offer without answering it
   act(() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
   expect(document.activeElement?.textContent).toBe('Decide later');
   await act(async () => { await user.tab(); });
-  expect(document.activeElement?.textContent).toBe('Accept Peace');
+  expect(document.activeElement?.getAttribute('data-testid')).toBe('answer-accept');
   await act(async () => { await user.keyboard('{Enter}'); });
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'RespondToProposal', proposal: 7, accept: true });
 });
@@ -110,6 +110,9 @@ it('Offer Peace opens the deal table on Peace: Gold either way, capped, the answ
 });
 
 it('shows the core refusal on the deal table, disables sending, and focuses Cancel instead of disabled Propose', () => {
+  // Our own open offer blocks a second one; theirs wouldn’t (a counter-offer replaces it).
+  Object.assign(client.debugState().diplomacy!.proposals[0], { from: 0, to: 1, proposer: 0, consents: [0] });
+  useGame.setState({ views: [client.view(0)] });
   const view = useGame.getState().views![0];
   const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === 1);
   expect(action?.blocked_reason).toContain('open offer with them');

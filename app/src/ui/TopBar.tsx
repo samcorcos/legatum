@@ -194,7 +194,7 @@ export function TopBar() {
           <YieldIcon k="science" size={16} />
           <span className="pos" data-celebration-counter="science">{signed(e.science_per_turn.total)}<CounterDelta counter="science" /></span>
         </Tip>
-        <SupplyChips view={view} />
+        <SupplyChips view={view} orders={orders} errors={errors} />
         <Tip hoverOnly content="Total population in your cities"><span className="population-counter" data-celebration-counter="population"><Icon name="title-most-populous" size={12} className="count-icon ui-mark" label="Population" /><span className="count-label">Pop. </span><b>{view.cities.filter((c) => c.owner === view.me && c.detail).reduce((n, c) => n + c.population, 0)}</b><CounterDelta counter="population" /></span></Tip>
         <Tip content={<>
           <div className="bd-title">{eraName(r.era)} era</div>

@@ -187,21 +187,23 @@ it('Open Borders: the mark beside the treaty state, the passage line and Close b
   expect(orders()).toEqual([{ type: 'BreakTreaty', with: 1, agreement: 'OpenBorders' }]);
 });
 
-it('an incoming offer says its Gold in the headline and the For-you terms', async () => {
+it('an incoming offer says its Gold in its row and on the answering table', async () => {
   const asks: PeaceProposal = { id: 1, kind: 'OpenBorders', from: 1, to: 0, proposer: 1, created_turn: 1, respond_by: 3, relation_version: 0, gold: -40 };
   let view: PlayerView = await start({ proposals: [asks] });
-  act(() => root.render(<DiplomacyPanel />));
-  const card = () => container.querySelector('.offer-card')!;
-  expect(card().querySelector('.offer-headline')!.textContent).toMatch(/asks 40 Gold for Open Borders$/);
-  expect(card().querySelector('.offer-for-you')!.textContent).toContain('You pay 40 Gold.');
-  expect(card().querySelector('.offer-for-you')!.textContent).not.toContain('You have');
-  expect(button('Accept Open Borders')).toBeTruthy();
+  act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
+  const row = () => container.querySelector('.answer-row')!, card = () => container.querySelector('[data-testid=answer-table]')!;
+  expect(row().querySelector('h4')!.textContent).toMatch(/asks 40 Gold for Open Borders$/);
+  act(() => button('Answer')!.click());
+  expect(card().querySelector('.at-term.cost')!.textContent).toMatch(/^You pay 40/);
+  expect(card().textContent).not.toContain('You have');
+  expect(card().querySelector('[data-testid=answer-accept]')).toBeTruthy();
   act(() => root.unmount()); root = createRoot(container);
   view = await start({ proposals: [{ ...asks, kind: 'Peace', gold: 40 }] });
   void view;
-  act(() => root.render(<DiplomacyPanel />));
-  expect(card().querySelector('.offer-headline')!.textContent).toMatch(/offers Peace and 40 Gold$/);
-  expect(card().textContent).toContain('You get 40 Gold');
+  act(() => root.render(<><DiplomacyPanel /><PeaceTalks /></>));
+  expect(row().querySelector('h4')!.textContent).toMatch(/offers Peace and 40 Gold$/);
+  act(() => button('Answer')!.click());
+  expect(card().querySelector('.at-term.gain')!.textContent).toMatch(/^You get 40/);
 });
 
 it('the live answer: below their price they want more; What would it take? fills it in', async () => {

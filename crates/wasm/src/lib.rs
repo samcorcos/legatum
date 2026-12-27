@@ -923,6 +923,41 @@ impl Game {
         city_fire_on_unit_for_view(&view, unit)
     }
 
+    fn player_raze_lost_aircraft_for(
+        &self,
+        player: PlayerId,
+        city: CityId,
+        orders: &[Order],
+    ) -> Option<Vec<UnitId>> {
+        #[cfg(feature = "browser")]
+        if legatum_client::plan::orders_may_make_raze_uncertain(orders) {
+            let view = self.forecast_view(player);
+            if legatum_client::plan::prospective_raze_is_uncertain(&view, orders, city) {
+                return None;
+            }
+        }
+        #[cfg(not(feature = "browser"))]
+        if orders.iter().any(|o| {
+            matches!(
+                o,
+                Order::Action {
+                    action: legatum_core::orders::Action::ChooseFreeTechs { .. }
+                } | Order::SetCityDisposition {
+                    disposition: legatum_core::provinces::CityDispositionChoice::Annex,
+                    ..
+                } | Order::Raze { razing: false, .. }
+            )
+        }) {
+            return None;
+        }
+        Some(legatum_core::rules::cities::projected_raze_lost_aircraft(
+            &self.session.state,
+            player,
+            city,
+            orders,
+        ))
+    }
+
     pub fn player_raze_lost_aircraft_json(
         &self,
         player: u8,
@@ -933,12 +968,7 @@ impl Game {
         json::check_json_size(orders_json)?;
         let orders: Vec<Order> =
             serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
-        let lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
-            &self.session.state,
-            p,
-            CityId(city),
-            &orders,
-        );
+        let lost = self.player_raze_lost_aircraft_for(p, CityId(city), &orders);
         to_json(&lost)
     }
 
@@ -1201,7 +1231,13 @@ pub(crate) fn suggest_deal_with_resources(
             }
         }
     }
-    let ai_view = player_view(&session.state, to_id);
+    // A counter-offer replaces the AI's own open offer: price it without that offer's claims.
+    let state = legatum_core::diplomacy::as_countered(
+        &session.state,
+        session.state.team_of(from_id),
+        session.state.team_of(to_id),
+    );
+    let ai_view = player_view(&state, to_id);
     let requester_view = player_view(&session.state, from_id);
     // A quote is for this exact pair of players, even if their teammates have other
     // connections. Check only what each side can see about its own supply.
@@ -2136,6 +2172,26 @@ mod tests {
             Value::Bool(true),
             "promoted Hard (SearchBrain) must forward deal quotes to its inner Hard brain: {quote}"
         );
+        // Its own open offer is no bar: a counter-offer replaces it, at the same price.
+        let mut countered = game.session.state.clone();
+        let offer = Order::ProposeTreaty {
+            to: TeamId(0),
+            kind: TreatyKind::OpenBorders,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let orders = [(PlayerId(2), vec![offer])].into_iter().collect();
+        let made = legatum_core::resolve_turn(&game.session.state, &orders).0;
+        countered.diplomacy.as_mut().unwrap().proposals = made.diplomacy.unwrap().proposals;
+        assert_eq!(countered.diplomacy.as_ref().unwrap().proposals.len(), 1);
+        let original = std::mem::replace(&mut game.session.state, countered);
+        let counter: Value =
+            serde_json::from_str(&game.suggest_deal_gold_json(0, 2, "OpenBorders", 0).unwrap())
+                .unwrap();
+        assert_eq!(counter, quote);
+        game.session.state = original;
         // Verify the quote matches plain ScriptedBrain directly.
         let ai_view = legatum_core::player_view(&game.session.state, PlayerId(2));
         let plain = legatum_ai::ScriptedBrain::with_difficulty(
@@ -3793,6 +3849,16 @@ pub fn campaign_orders_json(
         legatum_core::AiDifficulty::Hard,
     );
     to_json(&brain.campaign_search_plan(&view, city, &members, &now_ms))
+}
+
+/// Every people's mission tree in words (`missions::text::tree`): names, history, rules.
+#[wasm_bindgen]
+pub fn mission_trees() -> String {
+    let trees: Vec<_> = legatum_core::Faction::ALL
+        .iter()
+        .map(|f| legatum_core::missions::text::tree(*f))
+        .collect();
+    serde_json::to_string(&trees).expect("plain data")
 }
 
 /// The in-game advisor: what a Hard AI would order for this seat this turn, planned only from the

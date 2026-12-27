@@ -1,24 +1,22 @@
 import { armyRows, warAction, warFacts, warPlateTerms } from '../warPlate';
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { queueDiplomacy, withLocalDiplomacy } from '../diplomacy';
+import { queueDiplomacy } from '../diplomacy';
 import { empireMembers, empireTitle, headNameIfMet, UNKNOWN_EMPIRE, unmetTeam } from '../empires';
 import { withThe } from '../resources';
 import { useGame } from '../store';
-import { upperFirst, verbFor } from '../plural';
-import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId } from '../types';
-import { goldTerm, offerForecast, offerHeadline, respondToOffer } from '../ui/DiplomacyPanel';
+import type { PlayerView, TeamId } from '../types';
 import { PortraitFrame } from '../ui/premium';
 import { ToneIcon } from '../ui/bits';
 import { EmpireCrest } from '../ui/vpParts';
 import { closeTips } from '../ui/Tip';
-import { peaceScope } from '../peaceScope';
 import { usePeaceOffer, type PeaceTalksScreen } from '../usePeaceOffer';
 import { useCelebration } from './MomentLane';
 import { useMeetingMusic } from './meetingMusic';
 import { eraArt } from './eraArt';
-import { PEACE_OFFER, WAR_REPLY } from './greetings';
+import { WAR_REPLY } from './greetings';
 import './peaceTalks.css';
 import { DealTable } from './DealTable';
+import { AnswerTable, CallTable } from './AnswerTable';
 import { keepNameTogether } from '../ui/nameWrap';
 
 function focusables(root: HTMLElement): HTMLElement[] {
@@ -38,7 +36,7 @@ export function armyLine(view: PlayerView, team: TeamId, extras: TeamId[] = []):
   return `Army points: ${[`${ours!.points} for you`, ...others.map((r) => `${r.points} for ${headNameIfMet(view, r.team)}`)].join(', ')}`;
 }
 
-export function Plate({ view, team, mode, children, onClose }: { view: PlayerView; team: TeamId; mode: 'offer' | 'deal' | 'war'; children: ReactNode; onClose(): void }) {
+export function Plate({ view, team, mode, label, children, onClose }: { view: PlayerView; team: TeamId; mode: 'deal' | 'war'; /** The dialog's name when it answers their offer or call, not a deal you opened. */ label?: string; children: ReactNode; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const unmet = unmetTeam(view, team);
   // An empire not met yet stays hidden: its people's music would name it too.
@@ -91,8 +89,8 @@ export function Plate({ view, team, mode, children, onClose }: { view: PlayerVie
     return () => window.removeEventListener('keydown', key, true);
   }, [onClose]);
   return <dialog ref={dialog} className={`era-takeover peace-talks ${mode}`}
-    aria-label={mode === 'war' ? `Declare War on ${unmet ? UNKNOWN_EMPIRE : withThe(empireTitle(view, team))}?` : mode === 'deal' ? `Deal with ${withThe(empireTitle(view, team))}` : `Peace talks with ${withThe(empireTitle(view, team))}`}
-    data-testid={mode === 'war' ? 'war-takeover' : mode === 'deal' ? 'deal-table' : 'peace-talks'} data-game-overlay
+    aria-label={label ?? (mode === 'war' ? `Declare War on ${unmet ? UNKNOWN_EMPIRE : withThe(empireTitle(view, team))}?` : `Deal with ${withThe(empireTitle(view, team))}`)}
+    data-testid={mode === 'war' ? 'war-takeover' : label ? 'peace-talks' : 'deal-table'} data-game-overlay
     onCancel={(e) => { e.preventDefault(); onClose(); }}>
     <div className="et-art" aria-hidden="true">{art && <img src={art.small} srcSet={`${art.small} 1280w, ${art.large} 1920w`} sizes="100vw" alt="" />}</div>
     <div className="pt-wash" aria-hidden="true" />
@@ -116,50 +114,9 @@ export function People({ view, team, own = false }: { view: PlayerView; team: Te
 export function Top({ view, team, war = false, kicker, extraFacts = [] }: { view: PlayerView; team: TeamId; war?: boolean; kicker?: string; extraFacts?: string[] }) {
   const facts = [...warFacts(view, team), ...extraFacts];
   return <header className="pt-top">
-    <span className="pt-kicker">{kicker ?? (war ? 'A declaration of War' : 'Peace talks')} · Turn {view.turn}</span>
+    <span className="pt-kicker">{[kicker ?? (war ? 'A declaration of War' : 'Peace talks'), `Turn ${view.turn}`].filter(Boolean).join(' · ')}</span>
     {facts.length > 0 && <div className="pt-facts">{facts.map((fact) => <span key={fact}>{fact}</span>)}</div>}
   </header>;
-}
-
-function OfferPlate({ view, proposal, close }: { view: PlayerView; proposal: PeaceProposal; close(): void }) {
-  const defer = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => { defer.current?.focus({ preventScroll: true }); }, [proposal.id]);
-  const team = proposal.from;
-  const actions = view.diplomacy.actions.filter((a) => a.order.type === 'RespondToProposal' && a.order.proposal === proposal.id);
-  const accept = actions.find((a) => a.order.type === 'RespondToProposal' && a.order.accept);
-  const decline = actions.find((a) => a.order.type === 'RespondToProposal' && !a.order.accept);
-  const forecast = offerForecast(proposal, view, accept);
-  const goldTerms = goldTerm(proposal, view);
-  const gains = goldTerms.filter((t) => t.tone === 'gain');
-  const costs = goldTerms.filter((t) => t.tone === 'cost');
-  const lead = empireMembers(view, team)[0];
-  const respond = (action: DiplomaticAction | undefined) => {
-    if (!action || action.blocked_reason) return;
-    const s = useGame.getState();
-    respondToOffer(proposal, action, withLocalDiplomacy(view, s.humans, s.orders));
-    close();
-  };
-  return <Plate view={view} team={team} mode="offer" onClose={close}>
-    <Top view={view} team={team} />
-    <main className="pt-main"><People view={view} team={team} />
-      <div className="pt-content">
-        <h1>{offerHeadline(proposal, view)}</h1>
-        {lead && <blockquote>“{PEACE_OFFER[lead.faction]}”</blockquote>}
-        <div className="pt-ledger">
-          <section><h2>{upperFirst(withThe(empireTitle(view, team)))} {verbFor(empireTitle(view, team), 'give')}</h2><p>Peace, guaranteed 10 turns</p>{gains.map((g) => <p key={g.text} className="gain">{g.text}</p>)}</section>
-          <section><h2>You give</h2><p>Peace, guaranteed 10 turns</p>{costs.map((c) => <p key={c.text} className="cost">{c.text}</p>)}</section>
-        </div>
-        {forecast.filter((line) => line.icon !== 'yield-gold' && !line.text.startsWith('Peace guaranteed') && line.text !== 'Costs no Gold').map((line) => <p className="pt-detail" key={line.text}>{line.text}</p>)}
-        <div className="pt-actions">
-          {accept && !accept.blocked_reason && <button className="btn primary" onClick={() => respond(accept)}>Accept Peace</button>}
-          {decline && <button className="btn quiet" onClick={() => respond(decline)}>Refuse, fight on</button>}
-          <button ref={defer} className="btn quiet" onClick={close}>Decide later</button>
-        </div>
-        {accept?.blocked_reason && <p className="pt-blocked">{accept.blocked_reason}</p>}
-        <p className="pt-footnote">Answer by turn {proposal.respond_by}. Peace starts next turn. {peaceScope(view, proposal).reason}</p>
-      </div>
-    </main>
-  </Plate>;
 }
 
 export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War', allies = [], onConfirm, onClose }: {
@@ -219,8 +176,13 @@ export function PeaceTalks() {
 
   if (!view || screen.kind === 'idle') return null;
   if (screen.kind === 'deal') {
-    return <DealTable key={`${seat}:${screen.team}:${screen.initialKind ?? ''}:${screen.initialGold ?? 0}:${screen.initialGpt ?? 0}:${JSON.stringify(screen.initialResources ?? [])}`} view={view} team={screen.team} initialKind={screen.initialKind} initialGold={screen.initialGold} initialGpt={screen.initialGpt} initialResources={screen.initialResources} close={closeManual} />;
+    const { team, offer, initialKind: kind, initialGold: gold, initialGpt: gpt, initialResources: resources } = screen;
+    const key = `${seat}:${team}:${offer?.id ?? ''}:${kind ?? ''}:${gold ?? 0}:${gpt ?? 0}:${JSON.stringify(resources ?? [])}`;
+    // With an offer of theirs open, a deal is an answer to it: any other terms replace it.
+    return offer ? <AnswerTable key={key} view={view} offer={offer} asked={gold !== undefined ? { kind, gold, gpt, resources } : undefined} chain={false} close={closeManual} />
+      : <DealTable key={key} view={view} team={team} initialKind={kind} initialGold={gold} initialGpt={gpt} initialResources={resources} close={closeManual} />;
   }
+  if (screen.kind === 'call') return <CallTable key={`${seat}:${screen.call.id}`} view={view} call={screen.call} close={closeManual} />;
   if (screen.kind === 'war') {
     return <WarPlate view={view} team={screen.team} onClose={closeManual} onConfirm={() => {
       const action = warAction(view, screen.team);
@@ -229,5 +191,6 @@ export function PeaceTalks() {
       closeManual();
     }} />;
   }
-  return <OfferPlate view={view} proposal={screen.proposal} close={screen.source === 'manual' ? closeManual : closeAutomatic} />;
+  const manual = screen.source === 'manual';
+  return <AnswerTable key={`${seat}:${screen.proposal.id}`} view={view} offer={screen.proposal} chain={manual} close={manual ? closeManual : closeAutomatic} />;
 }

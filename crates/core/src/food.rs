@@ -10,7 +10,10 @@ type Harvest = BTreeMap<CityId, Yields>;
 type Transfer = (PlayerId, PlayerId, i32);
 
 pub fn bonus_percent(state: &GameState, player: PlayerId) -> i32 {
-    let techs = &state.player(player).techs;
+    bonus_percent_for_techs(&state.player(player).techs)
+}
+
+pub fn bonus_percent_for_techs(techs: &crate::kind_set::KindSet<TechId>) -> i32 {
     if techs.contains(&TechId::Refrigeration) {
         30
     } else if techs.contains(&TechId::Railways) {
@@ -119,8 +122,22 @@ struct Plan {
 
 impl Plan {
     fn new(state: &GameState, yields: &Harvest, viewer: Option<PlayerId>) -> Self {
+        Self::with_sight(
+            state,
+            yields,
+            viewer,
+            roads::CommercialSight::new(state, viewer),
+        )
+    }
+
+    fn with_sight(
+        state: &GameState,
+        yields: &Harvest,
+        viewer: Option<PlayerId>,
+        sight: roads::CommercialSight,
+    ) -> Self {
         let mut plan = Self {
-            sight: roads::CommercialSight::new(state, viewer),
+            sight,
             viewer,
             ..Self::default()
         };
@@ -283,6 +300,133 @@ pub fn adjustments(
     let mut out = BTreeMap::new();
     for network in Plan::new(state, yields, viewer).networks.into_values() {
         network.distribute(state.turn, &mut out);
+    }
+    out
+}
+
+/// Planning-visibility variant of [`adjustments`] using a caller-supplied start-of-turn
+/// visibility mask (so newly bought units during order projection never reveal fogged blockers).
+pub(crate) fn adjustments_visible(
+    state: &GameState,
+    yields: &Harvest,
+    viewer: PlayerId,
+    visible: &crate::bitset::BitSet,
+) -> BTreeMap<CityId, i32> {
+    let sight = roads::CommercialSight::with_visible(state, viewer, visible.clone());
+    let mut out = BTreeMap::new();
+    for network in Plan::with_sight(state, yields, Some(viewer), sight)
+        .networks
+        .into_values()
+    {
+        network.distribute(state.turn, &mut out);
+    }
+    out
+}
+
+/// One live Food trade contract involving the viewer, for [`viewer_adjustments_from`].
+pub struct ViewerFoodDeal {
+    /// True when the viewer is the seller (`deal.from == me`), false when the viewer is the buyer.
+    pub outgoing: bool,
+    pub amount: i32,
+    /// Commercial road component labels for `(deal.from, deal.to)` under planning visibility.
+    pub both: Vec<Option<usize>>,
+    /// Counterparty public commercial endpoint tile indices (non-razing cities).
+    pub partner_endpoints: Vec<usize>,
+}
+
+/// Pure single-viewer shared Food harvest and Food-deal adjustment helper sharing [`Network`]
+/// math with [`adjustments`] for client-side forecasts (`crates/client/src/plan.rs`).
+pub fn viewer_adjustments_from(
+    turn: u32,
+    bonus: i32,
+    own_sources: &[(CityId, usize, i32)],
+    own_components: &[Option<usize>],
+    own_endpoints: &[usize],
+    deals: &[ViewerFoodDeal],
+) -> BTreeMap<CityId, i32> {
+    let mut networks: BTreeMap<usize, Network> = BTreeMap::new();
+    let mut city_tile: BTreeMap<CityId, usize> = BTreeMap::new();
+    for &(id, tile_idx, net) in own_sources {
+        let Some(label) = own_components.get(tile_idx).copied().flatten() else {
+            continue;
+        };
+        city_tile.insert(id, tile_idx);
+        networks.entry(label).or_default().cities.push(Source {
+            id,
+            net,
+            retained_sale: 0,
+            shared_sale: 0,
+            contribution: 0,
+            available_share: 0,
+        });
+    }
+    for net in networks.values_mut() {
+        net.prepare(turn, bonus);
+    }
+    for deal in deals {
+        if deal.amount <= 0 {
+            continue;
+        }
+        if !deal.outgoing {
+            let origins: BTreeSet<usize> = deal
+                .partner_endpoints
+                .iter()
+                .filter_map(|&i| deal.both.get(i).copied().flatten())
+                .collect();
+            let mut destinations: BTreeMap<usize, Option<usize>> = own_endpoints
+                .iter()
+                .filter_map(|&i| deal.both.get(i).copied().flatten())
+                .map(|l| (l, None))
+                .collect();
+            for (&own_label, net) in &networks {
+                for c in &net.cities {
+                    if let Some(l) = city_tile
+                        .get(&c.id)
+                        .and_then(|&i| deal.both.get(i).copied().flatten())
+                    {
+                        destinations.insert(l, Some(own_label));
+                    }
+                }
+            }
+            if let Some(Some(key)) = origins.iter().find_map(|l| destinations.get(l)) {
+                networks.get_mut(key).expect("destination").bought += deal.amount;
+            }
+        } else {
+            let destinations: BTreeSet<usize> = deal
+                .partner_endpoints
+                .iter()
+                .filter_map(|&i| deal.both.get(i).copied().flatten())
+                .collect();
+            let mut left = deal.amount;
+            for net in networks.values_mut() {
+                if net.available == 0 {
+                    continue;
+                }
+                let count = net.cities.len();
+                for offset in 0..count {
+                    let i = (turn as usize + offset) % count;
+                    let linked = city_tile
+                        .get(&net.cities[i].id)
+                        .and_then(|&idx| deal.both.get(idx).copied().flatten())
+                        .is_some_and(|l| destinations.contains(&l));
+                    if !linked {
+                        continue;
+                    }
+                    let sent = net.sell(i, left);
+                    left -= sent;
+                    if left == 0 {
+                        break;
+                    }
+                }
+                if left == 0 {
+                    break;
+                }
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    for network in networks.into_values() {
+        network.distribute(turn, &mut out);
     }
     out
 }

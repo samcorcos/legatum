@@ -1,7 +1,7 @@
 // A proposal or a call to arms awaiting your answer (docs/design/phone-native/02-spec.md, section 11; prototype screen
 // `offer`): a sheet over the dimmed map, the two peoples' portraits on its top edge with the treaty's mark between, the
 // offer in one serif line, what the treaty is, what it means for you (green +, red −), and Decline and
-// Accept, Accept the one filled button unless a plan already brings the war. No counter-offer: core allows one open offer between two empires. Answering
+// Accept, Accept the one filled button unless a plan already brings the war. Counter-offer opens the deal page on their terms. Answering
 // queues it quietly (no notice over the page): the empire page and Quick deals then show the queued answer with its own
 // Cancel.
 import { useEffect, useRef } from 'react';
@@ -14,7 +14,7 @@ import { peaceScope } from '../../../peaceScope';
 import { withThe } from '../../../resources';
 import { isReadOnlyObserver, useGame } from '../../../store';
 import { ALLIANCE_SHARES, treatyDefinition } from '../../../treaties';
-import type { DiplomaticAction, PeaceProposal, PlayerView, TreatyKind, WarCall } from '../../../types';
+import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId, TreatyKind, WarCall } from '../../../types';
 import { Icon } from '../../../ui/index';
 import { firstSentences } from './DealPage';
 import { Portrait, QueuedLine, TreatyMark, useJustQueued } from './parts';
@@ -60,7 +60,7 @@ export function EndedNote({ kind, headline, line, testId }: { kind: TreatyKind |
   return <p className="m-ep-sent" data-testid={testId}><TreatyMark kind={kind} size={18} /><span>{headline}. {line}</span></p>;
 }
 
-export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number; onClose: () => void }) {
+export function OfferSheet({ view, id, onClose, onCounter }: { view: PlayerView; id: number; onClose: () => void; /** Open the deal page on their terms. */ onCounter: (team: TeamId) => void }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const humans = useGame((s) => s.humans);
   const localOrders = useGame((s) => s.orders);
@@ -127,12 +127,14 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
           </li>)}
         </ul>}
         {!ended && <p className="m-mut m-offer-when">{accept?.blocked_reason ? null : `${planned ? 'Answer' : 'Takes effect when you end the turn · answer'} by turn ${call?.respond_by ?? p!.respond_by}`}</p>}
+        {p && !ended && !answered && <p className="m-mut m-offer-when" data-testid="offer-counter-note">Sending a counter-offer ends their offer.</p>}
         {!ended && accept?.blocked_reason && <p className="m-vr-why" data-testid="offer-blocked">Can’t {call ? 'join' : 'accept'} now: {accept.blocked_reason}</p>}
       </div>
       {live && !(offerEnded && !answered) && <footer className="m-sheet-foot m-offer-foot">
         {answered ? <AnsweredLine view={view} action={answered} name={(yes) => (call ? queuedCallText(yes, call, view) : `${yes ? 'Accept' : 'Decline'} ${treatyName(p!)}`)} testId="offer-queued" focus={just} explained />
           : <>
             {decline && <button type="button" className="m-btn grow" data-testid="offer-decline" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Decline</button>}
+            {p && <button type="button" className="m-btn grow" data-testid="offer-counter" onClick={() => { onCounter(them); feel.select(); }}>Counter-offer</button>}
             {accept && !ended && <button type="button" className={`m-btn${planned ? '' : ' pri'} grow`} data-testid="offer-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>{call ? 'Join the war' : 'Accept'}</button>}
           </>}
       </footer>}

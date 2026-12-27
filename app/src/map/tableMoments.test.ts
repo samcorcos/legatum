@@ -7,6 +7,7 @@ import { holdAt, worldOf, type MomentPlan } from './momentFx';
 import { drawMomentFx, drawMomentGround, type MomentView } from './momentFxDraw';
 import { draw, type RenderInput } from './render';
 import { badgeRadius, pieceHeight, pieceSpot } from './tableMarks';
+import { standardBox } from './unitStandard';
 import { tableStandIn } from './tableStandIn';
 import { Board, worldToScreen, type Camera } from './view';
 
@@ -62,7 +63,7 @@ it('clips a promotion glint on the 3D badge when unitGlint is provided, and keep
     drawMomentFx(ctx as unknown as CanvasRenderingContext2D, emptyPlan, 1450, view);
     return arcs;
   };
-  expect(run(() => ({ at: { x: 412, y: 188 }, r: 14 }))).toEqual([[412, 188, 14]]);
+  expect(run(() => ({ at: { x: 412, y: 188 }, r: 14, trace: (g) => g.arc(1, 2, 3, 0, 1) }))).toEqual([[1, 2, 3]]);
   expect(run(undefined)).toEqual([[flat({ x: 100, y: 200 }).x, flat({ x: 100, y: 200 }).y, 24 * 1.15]]);
 });
 
@@ -73,13 +74,21 @@ it('draw() sweeps a promotion glint over the 3D badge (posed and far-city), leav
   const makeStubCtx = () => {
     const arcs: { x: number; y: number; r: number }[] = [];
     const fills: { style: unknown; clipArc: { x: number; y: number; r: number } | null }[] = [];
+    let points: [number, number][] = [];
     let lastArc: { x: number; y: number; r: number } | null = null;
     let clippedArc: { x: number; y: number; r: number } | null = null;
     const state: Record<string, unknown> = { fillStyle: '', strokeStyle: '', globalAlpha: 1, lineWidth: 1 };
     const ctx = new Proxy({
       canvas: { width: 1000, height: 600 },
       arc: (x: number, y: number, r: number) => { lastArc = { x, y, r }; arcs.push(lastArc); },
-      clip: () => { clippedArc = lastArc; },
+      beginPath: () => { points = []; },
+      moveTo: (x: number, y: number) => { points.push([x, y]); },
+      lineTo: (x: number, y: number) => { points.push([x, y]); },
+      // A badge's cloth is clipped by its corners: its middle, and half its height.
+      clip: () => {
+        const ys = points.map((p) => p[1]), top = Math.min(...ys), bottom = Math.max(...ys);
+        clippedArc = points.length ? { x: points[0]![0] / 2 + points[1]![0] / 2, y: (top + bottom) / 2, r: (bottom - top) / 2 } : lastArc;
+      },
       fill: () => { fills.push({ style: state.fillStyle, clipArc: clippedArc }); },
       restore: () => { clippedArc = null; },
       measureText: () => ({ width: 20 }),
@@ -137,7 +146,7 @@ it('draw() sweeps a promotion glint over the 3D badge (posed and far-city), leav
       return fills.filter((f) => f.style === '#fff6da' && f.clipArc);
     };
 
-    // 3D near zoom: glint clips at pieceSpot(posed).badge with badgeRadius(hexPx) * 1.15.
+    // 3D near zoom: the glint is clipped to the badge's cloth.
     const board = new Board(tableStandIn(6, 6));
     const cam3d: Camera = { x: center.x, y: center.y, zoom: 1.2, table: { board, lean: 45, turn: 15 } };
     board.look(cam3d, 1000, 600);
@@ -146,9 +155,10 @@ it('draw() sweeps a promotion glint over the 3D badge (posed and far-city), leav
     const glints3d = run(cam3d, new Map([[7, posed]]));
     expect(glints3d).toHaveLength(1);
     expect(glints3d[0]!.clipArc!.x).toBeCloseTo(expectedSpot.badge.x, 4);
-    expect(glints3d[0]!.clipArc!.y).toBeCloseTo(expectedSpot.badge.y, 4);
+    const cloth = (zoom: number) => { const { top, bottom } = standardBox(badgeRadius(HEX_SIZE * zoom), 2); return { mid: (top + bottom) / 2, half: (bottom - top) / 2 }; };
+    expect(glints3d[0]!.clipArc!.y).toBeCloseTo(expectedSpot.badge.y + cloth(cam3d.zoom).mid, 4);
     expect(glints3d[0]!.clipArc!.y).toBeLessThan(ground3d.y - 20);
-    expect(glints3d[0]!.clipArc!.r).toBeCloseTo(badgeRadius(HEX_SIZE * cam3d.zoom) * 1.15, 4);
+    expect(glints3d[0]!.clipArc!.r).toBeCloseTo(cloth(cam3d.zoom).half, 4);
 
     // 3D far zoom on a city hex: glint follows the city-seal corner badge.
     const cam3dFar: Camera = { x: center.x, y: center.y, zoom: 0.35, table: { board, lean: 45, turn: 15 } };
@@ -158,8 +168,8 @@ it('draw() sweeps a promotion glint over the 3D badge (posed and far-city), leav
     const glints3dFar = run(cam3dFar, new Map([[7, posed]]));
     expect(glints3dFar).toHaveLength(1);
     expect(glints3dFar[0]!.clipArc!.x).toBeCloseTo(farCenter.x + sealRadius(farHexPx) * 0.8 + 3, 4);
-    expect(glints3dFar[0]!.clipArc!.y).toBeCloseTo(farCenter.y + sealRadius(farHexPx) * 0.7 + 3, 4);
-    expect(glints3dFar[0]!.clipArc!.r).toBeCloseTo(badgeRadius(farHexPx) * 1.15, 4);
+    expect(glints3dFar[0]!.clipArc!.y).toBeCloseTo(farCenter.y + sealRadius(farHexPx) * 0.7 + 3 + cloth(cam3dFar.zoom).mid, 4);
+    expect(glints3dFar[0]!.clipArc!.r).toBeCloseTo(cloth(cam3dFar.zoom).half, 4);
 
     // 2D unchanged: glint clips at ground hex center with tokenHalf(hexPx) * 1.15.
     const cam2d: Camera = { x: center.x, y: center.y, zoom: 1.2 };

@@ -620,16 +620,7 @@ pub fn offer_row(
     }
     let action = propose_action(view, team, kind)?;
     if let Some(why) = &action.blocked_reason {
-        let open_offer = why.starts_with("You already have an open offer");
-        // Their offer on the page already says what to do: answer it.
-        if open_offer
-            && incoming_offers(view)
-                .iter()
-                .any(|p| view.diplomacy.counterparty(p, view.team) == team)
-        {
-            return None;
-        }
-        let why = if open_offer {
+        let why = if why.starts_with("You already have an open offer") {
             "Waiting for their answer to your last offer.".to_string()
         } else {
             why.clone()

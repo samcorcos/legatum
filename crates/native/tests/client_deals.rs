@@ -223,7 +223,7 @@ fn a_trade_of_gold_a_turn_is_priced_checked_and_queued() {
 }
 
 #[test]
-fn an_empire_with_an_offer_waiting_says_to_answer_it_first() {
+fn a_deal_while_their_offer_waits_says_that_sending_it_ends_theirs() {
     let mut s = with_deals(ALLIANCE_LOOP);
     let d = call(&mut s, json!({ "m": "open_deal", "team": SWITZERLAND }));
     let deal = &d["deal"];
@@ -232,15 +232,12 @@ fn an_empire_with_an_offer_waiting_says_to_answer_it_first() {
             .as_array()
             .unwrap()
             .iter()
-            .all(|k| k["enabled"] == false)
+            .any(|k| k["enabled"] == true)
     );
-    assert_eq!(
-        deal["why"][0],
-        "Open Borders, Alliance, Trade: Answer Switzerland\u{2019}s Alliance offer first."
-    );
+    assert_eq!(deal["when"], "Sending a counter-offer ends their offer.");
     let d = call(&mut s, json!({ "m": "offer_deal" }));
-    assert!(d["notice"].is_string());
-    assert!(orders_of(&d, "ProposeTreaty").is_empty());
+    assert!(d["notice"].is_null(), "{}", d["notice"]);
+    assert_eq!(orders_of(&d, "ProposeTreaty").len(), 1);
 }
 
 #[test]

@@ -180,6 +180,9 @@ pub struct Lobby {
     /// Campaign Mobilization (Beta) opt-in rule experiment (#3333).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub mobilization: bool,
+    /// Mission trees (Beta) opt-in rule experiment (#3430).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub missions: bool,
 }
 
 fn default_name(kind: SlotKind, index: usize) -> String {
@@ -244,6 +247,7 @@ pub fn new_lobby_with_search(
         industry: false,
         provinces: false,
         mobilization: false,
+        missions: false,
     };
     let humans = if mode == LobbyMode::Host { 2 } else { 1 };
     let seats = MapSizeId::Standard.spec().4.max(humans);
@@ -469,6 +473,7 @@ pub fn set_blitz(l: &Lobby, on: bool) -> Lobby {
         blitz.industry = false;
         blitz.provinces = false;
         blitz.mobilization = false;
+        blitz.missions = false;
         let mut next = set_map_size(&blitz, MapSizeId::Small);
         next.blitz_applied = Some(BlitzApplied {
             map_size: MapSizeId::Small,
@@ -519,6 +524,17 @@ pub fn set_mobilization(l: &Lobby, on: bool) -> Lobby {
     }
     let mut next = l.clone();
     next.mobilization = want;
+    next
+}
+
+/// Toggle Mission trees (Beta). Standard games only; enabling while Blitz is active is ignored.
+pub fn set_missions(l: &Lobby, on: bool) -> Lobby {
+    let want = on && !l.blitz;
+    if want == l.missions {
+        return l.clone();
+    }
+    let mut next = l.clone();
+    next.missions = want;
     next
 }
 
@@ -803,6 +819,7 @@ pub fn build_setup_with(
     setup.industry = l.industry && !l.blitz;
     setup.rule_experiments.provinces = !l.blitz && l.provinces;
     setup.rule_experiments.mobilization = !l.blitz && l.mobilization;
+    setup.rule_experiments.missions = !l.blitz && l.missions;
     Ok(setup)
 }
 
@@ -991,6 +1008,9 @@ pub enum Change {
     SetMobilization {
         on: bool,
     },
+    SetMissions {
+        on: bool,
+    },
     SetSeed {
         seed: String,
     },
@@ -1037,6 +1057,7 @@ pub fn apply(l: &Lobby, change: Change) -> Lobby {
         Change::SetIndustry { on } => set_industry(l, on),
         Change::SetProvinces { on } => set_provinces(l, on),
         Change::SetMobilization { on } => set_mobilization(l, on),
+        Change::SetMissions { on } => set_missions(l, on),
         Change::SetSeed { seed } => {
             let mut next = l.clone();
             next.seed = seed.trim().to_string();
@@ -1512,23 +1533,31 @@ mod tests {
     fn beta_rules_are_standard_only_and_cleared_in_blitz() {
         let base = solo();
         let all = set_mobilization(&set_provinces(&set_industry(&base, true), true), true);
+        let all = set_missions(&all, true);
+        assert!(all.missions);
         assert!(all.industry && all.provinces && all.mobilization);
         let std_setup = build_setup(&all).unwrap();
         assert!(std_setup.industry);
         assert!(std_setup.rule_experiments.provinces);
         assert!(std_setup.rule_experiments.mobilization);
+        assert!(std_setup.rule_experiments.missions);
 
         let resized = set_map_size(&all, MapSizeId::Large);
+        assert!(resized.missions);
         assert!(resized.industry && resized.provinces && resized.mobilization);
 
         let blitz = set_blitz(&all, true);
+        assert!(!blitz.missions);
         assert!(blitz.blitz && !blitz.industry && !blitz.provinces && !blitz.mobilization);
         let tried = set_mobilization(&set_provinces(&set_industry(&blitz, true), true), true);
+        let tried = set_missions(&tried, true);
+        assert!(!tried.missions);
         assert!(!tried.industry && !tried.provinces && !tried.mobilization);
         let blitz_setup = build_setup(&tried).unwrap();
         assert!(blitz_setup.blitz);
         assert!(!blitz_setup.industry);
         assert!(!blitz_setup.rule_experiments.provinces);
         assert!(!blitz_setup.rule_experiments.mobilization);
+        assert!(!blitz_setup.rule_experiments.missions);
     }
 }

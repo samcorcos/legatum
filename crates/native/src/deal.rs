@@ -189,6 +189,7 @@ pub struct DealPage {
     /// Why Offer deal is quiet or greyed (VoiceOver's value).
     pub offer_why: Option<String>,
     /// "If accepted, can start on turn 34.", above the buttons; none when the terms can't be sent or the offer is doomed.
+    /// While their own offer waits, it says instead that sending yours ends it.
     pub when: Option<String>,
     /// The whole sentence, for VoiceOver: "Sent when you end the turn; the Spartans answer within 3 turns. …". None when
     /// the terms can't be sent.
@@ -405,6 +406,11 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
             })
         });
 
+    // Their own offer still waits: a proposal of yours is a counter-offer, which ends it.
+    let theirs_open = legatum_client::diplomacy::incoming_offers(view)
+        .iter()
+        .any(|p| p.from == team);
+
     let forecasts = Forecasts {
         gold: gold_f.clone(),
         gpt: gpt_f.clone(),
@@ -480,7 +486,12 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         use_price,
         offer_filled: offer_enabled && !ask && !doomed,
         offer_enabled,
-        when: when.filter(|_| !doomed).map(|a| format!("If accepted, can start on turn {}.", a.effective_turn)),
+        when: if when.is_some() && theirs_open {
+            Some("Sending a counter-offer ends their offer.".into())
+        } else {
+            when.filter(|_| !doomed)
+                .map(|a| format!("If accepted, can start on turn {}.", a.effective_turn))
+        },
         when_full: when.map(|a| {
             format!(
                 "Sent when you end the turn; {name} answer within 3 turns. If they accept, it can start on turn {}.",

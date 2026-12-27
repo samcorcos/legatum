@@ -379,6 +379,23 @@ it('shows replacement notice for different resource or opposite-direction Trade,
   expect(rowForTeam1().querySelector('[data-testid=trade-res-replaces]')?.textContent).toContain('Replaces your queued sell Iron Trade offer');
 });
 
+it('says when a one-click resource offer would end their waiting offer', async () => {
+  const { view } = await start({ gold: 200 });
+  const t1 = view.players.find((p) => p.team === 1)!.id;
+  const proposals = [{ id: 1, from: 1, to: view.team, proposer: t1, kind: 'Alliance' as const, created_turn: view.turn, respond_by: view.turn + 1, relation_version: 0 }];
+  const prev = useGame.getState().client!;
+  useGame.setState({
+    client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, { suggestTradeGold: () => ({ acceptable: true, gold: -40, affordable: true }) }),
+    views: [{ ...view, diplomacy: { ...view.diplomacy, proposals, spare_supply: { [view.me]: { Iron: 2 }, [t1]: { Iron: 1 } } } }],
+    orders: [[]],
+  });
+  render(true);
+  act(() => tabButton('Quick deals')!.click());
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid=quick-deals-tab-sell]')!.click());
+  const row = [...container.querySelectorAll<HTMLTableRowElement>('[data-testid=trade-res-row]')].find((r) => Number(r.dataset.team) === 1)!;
+  expect(row.querySelector('[data-testid=trade-res-replaces]')?.textContent).toBe('Ends their Alliance offer to you');
+});
+
 it('blocks selling supply pledged in an open outgoing proposal before quoting, and quotes the eligible AI seat on a 2-AI team', async () => {
   const { view } = await start({ gold: 200 });
   const t1 = view.players.find((p) => p.team === 1)!;

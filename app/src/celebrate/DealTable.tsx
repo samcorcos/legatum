@@ -2,9 +2,9 @@
 // sides sign, put Gold, Gold a turn, or strategic resources on either side, and read live whether
 // they would accept. "What would it take?" fills in their lowest price. Opened from the leader
 // screen (Make a deal), Quick deals (a price) and Offer Peace.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { DEAL_GOLD_STEP, DEAL_GPT_STEP, FOOD_DEAL_TURNS, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, RESOURCE_DEAL_TURNS } from '../deals';
-import { kindReasons, useDealDraft, type AddableResource, type DealDraft, type DealVerdict, type SideFood, type SideResource } from '../dealDraft';
+import { kindReasons, useDealDraft, type DealDraft, type DealSide, type DealVerdict } from '../dealDraft';
 import { relationWith, treatyLabel } from '../diplomacy';
 import { empireTitle } from '../empires';
 import { withThe } from '../resources';
@@ -88,21 +88,15 @@ function Term({ termKey, label, unit, value, max, step, resource, syncVersion = 
   </li>;
 }
 
-function Side({ title, gold, gpt, food, resources, addableResources, goldSync, onGold, onGpt, onResource, onInvalidChange, testId, startGold, startGpt }: {
-  title: string; gold: number; gpt: number; food?: SideFood; testId: string;
-  resources: SideResource[];
-  addableResources: AddableResource[];
-  goldSync: number;
-  /** null: that term sits on the other side, so it can't be added here. */
-  onGold: ((n: number) => void) | null; onGpt: ((n: number) => void) | null;
-  onResource: (resource: Resource, amount: number) => void;
-  onInvalidChange: (key: string, error: string | null) => void;
-  /** What a new term starts at: on your side, no more than you can spare. */
-  startGold: number; startGpt: number;
+export function Side({ title, lead, gold, gpt, food, resources, addableResources, goldSync, onGold, onGpt, onResource, onInvalidChange, testId, startGold, startGpt }: DealSide & {
+  title: string; testId: string; goldSync: number; onInvalidChange: (key: string, error: string | null) => void;
+  /** What the agreement itself has this side give, above its terms. */
+  lead?: ReactNode;
 }) {
   const empty = gold <= 0 && gpt <= 0 && !food?.amount && resources.length === 0;
   return <section className="dt-side" data-testid={testId} aria-label={title}>
     <h2>{title}</h2>
+    {lead}
     <ul className="dt-terms">
       {gold > 0 && onGold && <Term termKey="gold" label={`${title}: Gold`} unit="Gold" value={gold} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} syncVersion={goldSync} onChange={onGold} onRemove={() => onGold(0)} onInvalidChange={onInvalidChange} />}
       {gpt > 0 && onGpt && <Term termKey="gpt" label={`${title}: Gold a turn`} unit={`Gold a turn, ${GPT_DEAL_TURNS} turns`} value={gpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} onChange={onGpt} onRemove={() => onGpt(0)} onInvalidChange={onInvalidChange} />}
@@ -123,7 +117,7 @@ function Side({ title, gold, gpt, food, resources, addableResources, goldSync, o
         />
       ))}
     </ul>
-    {empty && <p className="dt-nothing">Nothing yet.</p>}
+    {empty && !lead && <p className="dt-nothing">Nothing yet.</p>}
     <div className="dt-add">
       {gold <= 0 && onGold && <button type="button" className="dt-add-btn" onClick={() => onGold(startGold)}>+ Gold</button>}
       {food && !food.amount && <button type="button" className="dt-add-btn" data-testid={`${testId}-add-food`} onClick={() => { food.setAmount(1); }}>+ Food a turn{food.spare !== undefined && ` (${food.spare} spare)`}</button>}
@@ -138,7 +132,7 @@ function Side({ title, gold, gpt, food, resources, addableResources, goldSync, o
 }
 
 /** Their answer to the terms on the table (`dealDraft.ts::dealVerdict`, shared with the phone's deal page). */
-function Verdict({ verdict, retry }: { verdict: DealVerdict | null; retry(): void }) {
+export function Verdict({ verdict, retry }: { verdict: DealVerdict | null; retry(): void }) {
   if (!verdict) return null;
   return <p className={`dt-verdict ${verdict.tone}`} role="status" data-testid="deal-verdict" data-verdict={verdict.tone === 'muted' ? undefined : verdict.tone}>
     {verdict.tone === 'yes' && <><span className="dt-mark" aria-hidden="true">✓</span> </>}
@@ -147,30 +141,38 @@ function Verdict({ verdict, retry }: { verdict: DealVerdict | null; retry(): voi
   </p>;
 }
 
-export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt = 0, initialResources, close }: {
-  view: PlayerView; team: TeamId; initialKind?: TreatyKind | null; initialGold?: number; initialGpt?: number; initialResources?: ResourceTerm[]; close(): void;
-}) {
-  const d = useDealDraft(view, team, { kind: initialKind, gold: initialGold, gpt: initialGpt, resources: initialResources });
-  const { kind, gold, gpt, action, engineBlocked, blocked, deals } = d;
-  const [invalidTerms, setInvalidTerms] = useState<Record<string, string>>({});
+/** The terms whose typed text is not a usable number yet, and the counter that resets the Gold field after a set price. */
+export function useTermErrors() {
+  const [invalid, setInvalid] = useState<Record<string, string>>({});
   const [goldSync, setGoldSync] = useState(0);
   const onInvalidChange = useCallback((key: string, error: string | null) => {
-    setInvalidTerms((prev) => {
+    setInvalid((prev) => {
       if (error === null) {
         if (!(key in prev)) return prev;
         const next = { ...prev };
         delete next[key];
         return next;
       }
-      if (prev[key] === error) return prev;
-      return { ...prev, [key]: error };
+      return prev[key] === error ? prev : { ...prev, [key]: error };
     });
   }, []);
-  const termErrors = Object.values(invalidTerms);
+  return {
+    errors: Object.values(invalid), nonGoldError: Object.entries(invalid).find(([k]) => k !== 'gold')?.[1] ?? null, goldSync, onInvalidChange,
+    syncGold: () => { onInvalidChange('gold', null); setGoldSync((n) => n + 1); },
+    clear: () => { setInvalid({}); setGoldSync((n) => n + 1); },
+  };
+}
+
+export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt = 0, initialResources, close }: {
+  view: PlayerView; team: TeamId; initialKind?: TreatyKind | null; initialGold?: number; initialGpt?: number; initialResources?: ResourceTerm[]; close(): void;
+}) {
+  const d = useDealDraft(view, team, { kind: initialKind, gold: initialGold, gpt: initialGpt, resources: initialResources });
+  const { kind, action, engineBlocked, blocked, deals } = d;
+  const terms = useTermErrors();
+  const { errors: termErrors, goldSync, onInvalidChange } = terms;
   const hasInvalidTerms = termErrors.length > 0;
-  const nonGoldTermError = Object.entries(invalidTerms).find(([k]) => k !== 'gold')?.[1] ?? null;
   const effectiveBlocked = blocked ?? termErrors[0] ?? null;
-  const canAsk = canAskDealPrice(d, nonGoldTermError);
+  const canAsk = canAskDealPrice(d, terms.nonGoldError);
   // A reason three or more agreements share is said once, under the row; any other stays on its own button.
   const shared = kindReasons(d.kinds).filter((r) => r.kinds.length >= 3);
   const send = useRef<HTMLButtonElement>(null);
@@ -183,8 +185,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
   const takeIt = () => {
     if (!canAsk) return;
     d.takeIt();
-    onInvalidChange('gold', null);
-    setGoldSync((n) => n + 1);
+    terms.syncGold();
   };
   // The primary follows their answer: What would it take? when they want more, nothing filled when they refuse.
   const proposeTone = d.answer === 'more' || d.answer === 'no' ? 'quiet' : 'primary';
@@ -217,16 +218,8 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
         </div>
 
         {deals ? <div className="dt-sides">
-          <Side title="You give" testId="deal-you-give" food={d.ourFood} gold={Math.max(0, gold)} gpt={Math.max(0, gpt)}
-            resources={d.ours} addableResources={d.ourAddable} goldSync={goldSync}
-            onGold={gold < 0 || (!gold && (!d.goldBoth || (!d.connected && d.kind !== 'Peace'))) ? null : (n) => d.setGold(n)} onGpt={gpt < 0 || (!gpt && (!d.goldBoth || (!d.connected))) ? null : (n) => d.setGpt(n)}
-            onResource={(r, n) => d.setResource(r, n)} onInvalidChange={onInvalidChange}
-            startGold={Math.max(1, Math.min(50, d.freeGold))} startGpt={Math.max(1, Math.min(5, d.freeGpt))} />
-          <Side title={`${upperFirst(withThe(name))} ${verbFor(name, 'give')}`} testId="deal-they-give" food={d.theirFood} gold={Math.max(0, -gold)} gpt={Math.max(0, -gpt)}
-            resources={d.theirs} addableResources={d.theirAddable} goldSync={goldSync}
-            onGold={gold > 0 || (!gold && (!d.goldBoth || (!d.connected && d.kind !== 'Peace'))) ? null : (n) => d.setGold(-n)} onGpt={gpt > 0 || (!gpt && (!d.goldBoth || (!d.connected))) ? null : (n) => d.setGpt(-n)}
-            onResource={(r, n) => d.setResource(r, -n)} onInvalidChange={onInvalidChange}
-            startGold={50} startGpt={5} />
+          <Side {...d.sides.ours} title="You give" testId="deal-you-give" goldSync={goldSync} onInvalidChange={onInvalidChange} />
+          <Side {...d.sides.theirs} title={`${upperFirst(withThe(name))} ${verbFor(name, 'give')}`} testId="deal-they-give" goldSync={goldSync} onInvalidChange={onInvalidChange} />
         </div> : <p className="pt-deal-none">Gold trades are off in this game.</p>}
 
         {/* What the agreement means comes after the terms you edit. */}

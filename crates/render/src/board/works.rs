@@ -84,6 +84,20 @@ const ROUND: f32 = 72.;
 /// How far south a pasture's own yard goes.
 const SHED: f32 = -11.;
 
+/// How many of the maps are the works'. A town's own come after them.
+pub const YARDS: usize = WORN.len();
+
+/// The map of one yard: how far off each place lies from what stands there, and how dark its earth is.
+pub fn yard(dark: u8, far: impl Fn([f32; 2]) -> f32) -> Vec<[u8; 2]> {
+    let at = |k: u32| ((k as f32 + 0.5) / YARD as f32 - 0.5) * ROUND;
+    (0..YARD * YARD)
+        .map(|k| {
+            let far = far([at(k % YARD), at(k / YARD)]);
+            [((far + 2.) * 14.).clamp(0., 255.) as u8, dark]
+        })
+        .collect()
+}
+
 /// What ground.wgsl reads of a work: which way it is turned, from 1, and eight times its place in [`WORN`]. 0 for one that
 /// leaves its ground alone.
 pub fn worn(model: &str, turn: f32) -> u16 {
@@ -146,18 +160,15 @@ impl Feet {
 
     /// A map for each of [`WORN`], facing north: how far off the work stands, and how dark the earth is.
     pub fn yards(&self) -> Vec<[u8; 2]> {
-        let at = |k: u32| ((k as f32 + 0.5) / YARD as f32 - 0.5) * ROUND;
         let map = |(model, dark): (&'static str, u8)| {
-            (0..YARD * YARD).map(move |k| {
-                let [x, y] = [at(k % YARD), at(k / YARD)];
-                let far = match model {
+            yard(dark, move |[x, y]| {
+                match model {
                     // Trodden all over inside its palisade.
                     "camp" => x.hypot(y) - 21.,
                     // Round the shed in the north, not along every fence.
                     "pasture" | "ranch" if y > SHED => f32::MAX,
                     _ => self.distance(model, 0., [x, y]),
-                };
-                [((far + 2.) * 14.).clamp(0., 255.) as u8, dark]
+                }
             })
         };
         WORN.into_iter().flat_map(map).collect()

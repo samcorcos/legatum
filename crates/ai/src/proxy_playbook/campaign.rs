@@ -134,6 +134,10 @@ impl Plan<'_> {
     }
 
     pub(super) fn legal(&self, order: &Order) -> bool {
+        if matches!(order, Order::ProposeTreaty { to, .. } if crate::diplomacy::would_counter(self.ctx.view, *to))
+        {
+            return false;
+        }
         self.ctx
             .view
             .diplomacy

@@ -212,8 +212,24 @@ fn step_price(
     to: UnitKind,
     assume_logistics: bool,
 ) -> Breakdown {
-    let faction = state.player(player).faction;
-    if data::no_gold_rules(state.setup.rule_experiments.faction_rules_off, faction) {
+    let p = state.player(player);
+    step_price_for(
+        p.faction,
+        state.setup.rule_experiments.faction_rules_off,
+        assume_logistics || p.techs.contains(&TechId::MilitaryEngineering),
+        kind,
+        to,
+    )
+}
+
+fn step_price_for(
+    faction: Faction,
+    faction_rules_off: crate::experiments::FactionRuleSet,
+    has_logistics: bool,
+    kind: UnitKind,
+    to: UnitKind,
+) -> Breakdown {
+    if data::no_gold_rules(faction_rules_off, faction) {
         let mut b = Breakdown::default();
         b.add("Mit'a: free upgrade", 0);
         return b;
@@ -227,12 +243,7 @@ fn step_price(
     let mut b = Breakdown::default();
     b.add("Base upgrade Gold", base);
     b.add("Faction", modified - base);
-    if assume_logistics
-        || state
-            .player(player)
-            .techs
-            .contains(&TechId::MilitaryEngineering)
-    {
+    if has_logistics {
         b.add("Military Engineering (50%)", b.total / 2 - b.total);
     }
     b
@@ -256,6 +267,26 @@ pub fn upgrade_plan_via(
     from: UnitKind,
     via: Option<UnitKind>,
 ) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
+    let p = state.player(player);
+    upgrade_plan_for(
+        p.faction,
+        state.setup.rule_experiments.faction_rules_off,
+        &p.techs,
+        from,
+        via,
+    )
+}
+
+/// State-free [`upgrade_plan_via`]: the newest researched form and every paid step along `via`
+/// (`None` = default line) for `(faction, faction_rules_off, techs)`. Shared with client-side
+/// order projection.
+pub fn upgrade_plan_for(
+    faction: Faction,
+    faction_rules_off: crate::experiments::FactionRuleSet,
+    techs: &crate::kind_set::KindSet<TechId>,
+    from: UnitKind,
+    via: Option<UnitKind>,
+) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
     let first = match via {
         Some(choice) => data::upgrade_choices(from)
             .contains(&choice)
@@ -267,7 +298,7 @@ pub fn upgrade_plan_via(
     while let Some(to) = next {
         if data::unit_stats(to)
             .requires
-            .is_some_and(|tech| !state.player(player).techs.contains(&tech))
+            .is_some_and(|tech| !techs.contains(&tech))
         {
             break;
         }
@@ -275,21 +306,25 @@ pub fn upgrade_plan_via(
         next = data::unit_stats(to).upgrades_to;
     }
     let to = *steps.last()?;
-    let price = steps_price(state, player, from, &steps);
+    let price = steps_price_for(faction, faction_rules_off, techs, from, &steps);
     Some((to, steps, price))
 }
 
 /// The summed price of the paid steps from `from` through `steps`.
-fn steps_price(
-    state: &GameState,
-    player: PlayerId,
+fn steps_price_for(
+    faction: Faction,
+    faction_rules_off: crate::experiments::FactionRuleSet,
+    techs: &crate::kind_set::KindSet<TechId>,
     from: UnitKind,
     steps: &[UnitKind],
 ) -> Breakdown {
+    let has_logistics = techs.contains(&TechId::MilitaryEngineering);
     let mut kind = from;
     let mut price = Breakdown::default();
     for &to in steps {
-        for (label, value) in step_price(state, player, kind, to, false).parts {
+        for (label, value) in
+            step_price_for(faction, faction_rules_off, has_logistics, kind, to).parts
+        {
             price.add(label, value);
         }
         kind = to;
@@ -311,6 +346,31 @@ pub fn supplied_upgrade_plan(
     supplied_upgrade_plan_with_supply(state, player, unit, earlier, None)
 }
 
+/// State-free [`supplied_upgrade_plan`]: picks the most advanced researched form of `from`'s
+/// upgrade line whose additional strategic supply is satisfied by `has_supply(to)`, falling
+/// back to the newest researched form when no form can be supplied. Shared with client-side order
+/// projection.
+pub fn supplied_upgrade_plan_for(
+    faction: Faction,
+    faction_rules_off: crate::experiments::FactionRuleSet,
+    techs: &crate::kind_set::KindSet<TechId>,
+    from: UnitKind,
+    has_supply: impl Fn(UnitKind) -> bool,
+) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
+    let (newest, steps, price) = upgrade_plan_for(faction, faction_rules_off, techs, from, None)?;
+    for k in (1..=steps.len()).rev() {
+        let to = steps[k - 1];
+        if has_supply(to) {
+            if k == steps.len() {
+                return Some((newest, steps, price));
+            }
+            let price = steps_price_for(faction, faction_rules_off, techs, from, &steps[..k]);
+            return Some((to, steps[..k].to_vec(), price));
+        }
+    }
+    Some((newest, steps, price))
+}
+
 pub(crate) fn supplied_upgrade_plan_with_supply(
     state: &GameState,
     player: PlayerId,
@@ -318,18 +378,14 @@ pub(crate) fn supplied_upgrade_plan_with_supply(
     earlier: impl Fn(crate::resources::Resource) -> i32,
     supply: Option<&crate::resources::ViewSupply>,
 ) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
-    let (newest, steps, price) = upgrade_plan(state, player, unit.kind)?;
-    for k in (1..=steps.len()).rev() {
-        let to = steps[k - 1];
-        if crate::resources::upgrade_has_supply_with(state, player, unit, to, &earlier, supply) {
-            if k == steps.len() {
-                return Some((newest, steps, price));
-            }
-            let price = steps_price(state, player, unit.kind, &steps[..k]);
-            return Some((to, steps[..k].to_vec(), price));
-        }
-    }
-    Some((newest, steps, price))
+    let p = state.player(player);
+    supplied_upgrade_plan_for(
+        p.faction,
+        state.setup.rule_experiments.faction_rules_off,
+        &p.techs,
+        unit.kind,
+        |to| crate::resources::upgrade_has_supply_with(state, player, unit, to, &earlier, supply),
+    )
 }
 
 /// When the upgrade stops short of the newest researched form for want of supply: that form

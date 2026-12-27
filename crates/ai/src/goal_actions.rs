@@ -50,7 +50,7 @@ pub(crate) fn rite_pays(view: &PlayerView, vp_after: u32, late_percent: u32) -> 
     }
     let crosses =
         vp < target && vp_after >= target && view.turn + hold_turns(view) <= last_turn(view);
-    crosses || is_late(view, late_percent)
+    crosses || is_late(view, late_percent) || crate::missions::great_deed_finishes(view)
 }
 
 /// An enemy army next to one of our cities makes a lasting sacrifice unsafe.
@@ -180,7 +180,9 @@ fn broadcast_now(view: &PlayerView, pending_vp: u32, hard: bool) -> bool {
     let gain = legatum_core::goals::spec(Faction::Athens).vp;
     if hard {
         let crosses = vp < target && projected_vp + gain >= target;
-        return (crosses && hold_fits_limit(view)) || is_late(view, BROADCAST_LATE_PERCENT);
+        return (crosses && hold_fits_limit(view))
+            || is_late(view, BROADCAST_LATE_PERCENT)
+            || crate::missions::great_deed_finishes(view);
     }
     rite_pays(view, projected_vp + gain, BROADCAST_LATE_PERCENT)
 }
@@ -264,6 +266,9 @@ pub(crate) fn wild_window(
     let gain = legatum_core::goals::spec(Faction::Celts).vp;
     let held = view.faction_goal.as_ref().is_some_and(|g| g.done);
     let base = vp.saturating_sub(if held { gain } else { 0 }) + if hard { pending_vp } else { 0 };
+    if crate::missions::great_deed_finishes(view) {
+        return true;
+    }
     if base >= target {
         return false;
     }
@@ -463,6 +468,9 @@ fn goal_actions_inner(
         if !techs.is_empty() {
             push(Action::ChooseFreeTechs { techs });
         }
+    }
+    if !legatum_core::missions::great_deed_allowed(view, view.faction_of(view.me)) {
+        return out;
     }
     // Gene `aztecs_playbook` bit 2: the New Fire as the closer.
     let closer = view.faction_of(view.me) == Faction::Aztecs

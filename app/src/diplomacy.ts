@@ -191,7 +191,13 @@ export function callEnding(view: PlayerView, plans: { order: Order }[], call: Wa
  * its Alliance offer as the turn's primary decision, and answering it again cancelled the war).
  */
 export function offerSettledBy(view: PlayerView, queued: { order: Order }[], p: { id: number; kind?: TreatyKind | null; from: TeamId; to: TeamId }): Order | undefined {
-  return queued.find((q) => q.order.type === 'RespondToProposal' && q.order.proposal === p.id)?.order ?? offerEnding(view, queued, p);
+  return queued.find((q) => q.order.type === 'RespondToProposal' && q.order.proposal === p.id)?.order ?? offerEnding(view, queued, p) ?? counterTo(view, queued, p);
+}
+
+/** Your queued counter-offer to incoming offer `p`: an offer to its sender, which replaces theirs. */
+export function counterTo(view: PlayerView, queued: { order: Order }[], p: { id: number; kind?: TreatyKind | null; from: TeamId; to: TeamId }): Extract<Order, { type: 'ProposeTreaty' }> | undefined {
+  const other = proposalCounterparty(view, p, view.team);
+  return queued.map((q) => q.order).find((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.to === other);
 }
 
 /** The queued war or exit toward its sender that ends incoming offer `p`, whatever the reply. */

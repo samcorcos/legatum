@@ -146,6 +146,9 @@ it('asks the running game which aircraft a raze destroys', () => {
   const orders = [{ type: 'Rebase' as const, plane: 42, to: 3 }];
   expect(client.razeLostAircraft(0, 7, orders)).toEqual([42]);
   expect(player_raze_lost_aircraft).toHaveBeenCalledExactlyOnceWith(0, 7, JSON.stringify(orders));
+
+  player_raze_lost_aircraft.mockReturnValueOnce('null');
+  expect(client.razeLostAircraft(0, 7, orders)).toBeNull();
 });
 
 it('tracks uninitialized -> main-ahead -> disposed phases and keeps dispose terminal and idempotent', async () => {

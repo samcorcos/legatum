@@ -179,6 +179,7 @@ div.m-vr-row { cursor: default; }
 .m-dl-add { margin-top: 6px; }
 .m-dl-explain p { margin: 12px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
 .m-dl-explain b { color: var(--ink); }
+.m-dl-theirs { margin: 10px 0 0; font-size: 14px; line-height: 1.4; color: var(--ink-2); }
 .m-dl-line, .m-dl-verdict, .m-dl-when { margin: 0; font-size: 13px; line-height: 1.35; }
 .m-dl-line.cost, .m-dl-line.error, .m-dl-verdict.no { color: var(--bad); }
 .m-dl-line.error { font-weight: 600; }

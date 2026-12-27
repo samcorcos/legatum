@@ -66,6 +66,8 @@ const MemoAlarmScreen = lazyPanel(
   () => useGame((s) => !!s.report || !!s.holdReopen),
   () => import('../celebrate/AlarmScreen').then((m) => ({ default: m.AlarmScreen })),
 );
+import { MissionPicker } from '../missions/MissionPicker';
+import { missionsOn } from '../missions/model';
 import { LiveFeedbackPill } from '../ui/LiveFeedbackPill';
 
 import { PingControl } from '../ui/PingControl';
@@ -92,6 +94,7 @@ import { handleOverlayKey, notePointerDown, returnFocusAfterPointer } from '../g
 import { playerColor } from '../theme';
 import { Advisor } from '../ui/Advisor';
 import { ObserverBar } from '../ui/ObserverBar';
+import { canPause, pausedLine, setPaused } from '../pause';
 import { ReclaimSeatButton } from '../ui/ReclaimSeatButton';
 import '../ui/sidebar.css';
 import { phoneDraws } from '../mobile/moments/plateText';
@@ -212,6 +215,12 @@ const SelectionDock = memo(function SelectionDock() {
   );
 });
 
+/** Choosing a mission's city, over the map (the phone shell mounts its own at the foot). */
+const MissionPick = memo(function MissionPick() {
+  const view = useGame((s) => s.views?.[s.seat] ?? null);
+  return view && missionsOn(view) ? <MissionPicker view={view} /> : null;
+});
+
 const BusyOverlay = memo(function BusyOverlay() {
   const busy = useGame((s) => s.busy);
   const trainingWaiting = useGame((s) => !!s.training?.waiting);
@@ -241,6 +250,8 @@ export function GameScreen({ phone }: { phone: boolean }) {
   const observerCleanHud = useGame((s) => s.observer.active && s.observer.cleanHud);
   const conn = useGame((s) => (s.client?.kind === 'remote' ? s.net?.conn : null));
   const away = useGame((s) => awayLine(awayPlayers(s), 'until'));
+  const paused = useGame((s) => pausedLine(s.net));
+  const resumable = useGame(canPause);
   const credentialRejected = useGame((s) => s.client?.kind === 'remote' && s.net?.credentialRejected);
   // Every phone gets the phone-native shell, the iPhone app and a phone's browser alike, watching a game included
   // (its playback bar: mobile/shell/PlaybackBar.tsx).
@@ -302,6 +313,7 @@ export function GameScreen({ phone }: { phone: boolean }) {
       {!mobile && <MemoDiplomacyPanel />}
       {!observerActive && !mobile && <MemoDeclareWarPrompt />}
       {/* The phone shell orders the faction goal on a plate (mobile/sheets/GoalPlate.tsx). */}
+      {!observerActive && !mobile && <MissionPick />}
       {!observerActive && !mobile && <MemoGoalActionDialog />}
       {/* The phone shell has its own Pay plate (mobile/moments/PayPlate.tsx) and free-technology page
           (mobile/pages/research/FreeTechPage.tsx). */}
@@ -347,6 +359,10 @@ export function GameScreen({ phone }: { phone: boolean }) {
         </ConnBanner>
       ) : conn === 'closed' ? (
         <ClosedBanner />
+      ) : conn === 'open' && paused ? (
+        <ConnBanner testId="paused-banner" why={<>{paused}{away && !mobile && <p>{away}</p>}</>}>
+          {resumable && <button className="btn" onClick={() => setPaused(false)}>Resume</button>}
+        </ConnBanner>
       ) : conn === 'open' && away && !mobile ? (
         // The phone shell says who is away on its supply rail (mobile/sheets/TurnExtras.tsx::AwayPlaque).
         <ConnBanner away testId="away-banner" why={away} />

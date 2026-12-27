@@ -107,11 +107,15 @@ it('ticks visible solid movement at idle speed and stops when it leaves the came
   act(() => useGame.setState({ selection: null }));
   for (let i = 0; i < 30; i++) frame();
   const present = vi.spyOn(surface, 'draw');
-  surface.board.ambient = true;
+  surface.board.ambient = 4;
   for (let i = 0; i < 24; i++) frame();
   expect(present.mock.calls.length).toBeGreaterThan(0);
   expect(present.mock.calls.length).toBeLessThanOrEqual(2);
-  surface.board.ambient = false;
+  surface.board.ambient = 8;
+  present.mockClear();
+  for (let i = 0; i < 24; i++) frame();
+  expect(present).toHaveBeenCalledTimes(3);
+  surface.board.ambient = 0;
   present.mockClear();
   for (let i = 0; i < 24; i++) frame();
   expect(present).not.toHaveBeenCalled();
@@ -393,4 +397,19 @@ it('sleeps in 3D on dry scenes, with animations off, and while the view is hidde
     if (prevHidden) Object.defineProperty(document, 'hidden', prevHidden);
     else delete (document as unknown as { hidden?: boolean }).hidden;
   }
+});
+
+it('lifts the painted veil off new land in 2D only', () => {
+  const find = () => {
+    const view = useGame.getState().views![0], hidden = view.tiles.findIndex((t) => !t.explored);
+    act(() => useGame.setState({ views: [{ ...view, tiles: view.tiles.map((t, i) => i === hidden ? view.tiles.find((o) => o.explored)! : t) }] }));
+    vi.mocked(draw).mockClear();
+    frame(); frame();
+    return vi.mocked(draw).mock.calls.some(([, input]) => !!input.fogReveals?.length);
+  };
+  expect(find()).toBe(false);
+  act(() => { window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail: '2d' })); });
+  // What was found in 3D has aged by then.
+  now += 1000; frame(); frame();
+  expect(find()).toBe(true);
 });

@@ -40,7 +40,12 @@ if [ "$map" = 1 ]; then scripts/build-map-web.sh --stage; fi
 
 cd app
 [ -d node_modules ] || npm ci
-node ../tools/release/third-party-licenses.mjs
+if [ "${LEGATUM_SKIP_LICENSES:-0}" = 1 ]; then
+  [ -s public/THIRD_PARTY_LICENSES.txt ] || { echo "LEGATUM_SKIP_LICENSES=1 requires non-empty app/public/THIRD_PARTY_LICENSES.txt" >&2; exit 1; }
+  echo "build-web: reusing pre-generated app/public/THIRD_PARTY_LICENSES.txt"
+else
+  node ../tools/release/third-party-licenses.mjs
+fi
 
 # The title screen shows this label; it carries the app version (package.json).
 version="$(node -p "require('./package.json').version")"
@@ -87,22 +92,24 @@ fi
 # The page may also connect to the upload and accounts Workers, and to nothing else off its own site.
 if [ -n "$games_url" ]; then sed -i.bak "s#connect-src 'self'#connect-src 'self' $games_url#" dist/_headers && rm dist/_headers.bak; fi
 if [ -n "$accounts_url" ]; then sed -i.bak "s#connect-src 'self'#connect-src 'self' $accounts_url#" dist/_headers && rm dist/_headers.bak; fi
-# Publish this build at v/<id>/ too and keep earlier builds' pages (all deploys for 3 days, plus the newest
-# build per RULES_VERSION for 30 days) so older saves open in a matching build.
-legacy_crawl=(); legacy_keep=()
-for spec in ${LEGATUM_KEEP_LEGACY:-}; do legacy_crawl+=(--crawl "${spec%%=*}"); legacy_keep+=(--legacy "$spec"); done
-rules="$(node -p "/pub const RULES_VERSION: u32 = (\\d+);/.exec(require('fs').readFileSync('../crates/core/src/lib.rs','utf8'))[1]")"
-protocol="$(sed -n 's/^export const ONLINE_PROTOCOL = \([0-9]*\);.*/\1/p' src/platform/online.ts)"
-node ../tools/release/keep-builds.mjs dist --id "$LEGATUM_BUILD_ID" --rules "$rules" --protocol "$protocol" \
-  --label "$LEGATUM_BUILD_LABEL" --commit "$commit" ${LEGATUM_CARRY_ASSETS_FROM:+--from "$LEGATUM_CARRY_ASSETS_FROM"} \
-  ${legacy_keep[@]+"${legacy_keep[@]}"}
-# Keep earlier builds' files: every asset used in the last 3 days (open tabs) plus every asset referenced by
-# a kept v/<id>/ build page above.
-if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
-# The README's teaser poster links to the video on the site: GitHub's own page for an mp4 this size shows
-# "can't show files this big" instead of playing it. Copied after keep-builds so it is not repeated under v/<id>/.
-mkdir -p dist/media
-cp ../docs/media/legatum-teaser.mp4 dist/media/legatum-teaser.mp4
+if [ "${LEGATUM_SKIP_VERSION_ARCHIVE:-0}" != 1 ]; then
+  # Publish this build at v/<id>/ too and keep earlier builds' pages (all deploys for 3 days, plus the newest
+  # build per RULES_VERSION for 30 days) so older saves open in a matching build.
+  legacy_crawl=(); legacy_keep=()
+  for spec in ${LEGATUM_KEEP_LEGACY:-}; do legacy_crawl+=(--crawl "${spec%%=*}"); legacy_keep+=(--legacy "$spec"); done
+  rules="$(node -p "/pub const RULES_VERSION: u32 = (\\d+);/.exec(require('fs').readFileSync('../crates/core/src/lib.rs','utf8'))[1]")"
+  protocol="$(sed -n 's/^export const ONLINE_PROTOCOL = \([0-9]*\);.*/\1/p' src/platform/online.ts)"
+  node ../tools/release/keep-builds.mjs dist --id "$LEGATUM_BUILD_ID" --rules "$rules" --protocol "$protocol" \
+    --label "$LEGATUM_BUILD_LABEL" --commit "$commit" ${LEGATUM_CARRY_ASSETS_FROM:+--from "$LEGATUM_CARRY_ASSETS_FROM"} \
+    ${legacy_keep[@]+"${legacy_keep[@]}"}
+  # Keep earlier builds' files: every asset used in the last 3 days (open tabs) plus every asset referenced by
+  # a kept v/<id>/ build page above.
+  if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
+  # The README's teaser poster links to the video on the site: GitHub's own page for an mp4 this size shows
+  # "can't show files this big" instead of playing it. Copied after keep-builds so it is not repeated under v/<id>/.
+  mkdir -p dist/media
+  cp ../docs/media/legatum-teaser.mp4 dist/media/legatum-teaser.mp4
+fi
 # Every file the build points to must be in it (a missing one is a broken image in the game).
 node ../tools/release/check-dist-refs.mjs dist
 # A hosted build must not ship source maps or a file over Cloudflare Pages' 25 MiB limit.

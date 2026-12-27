@@ -1,3 +1,4 @@
+import { useMissionsUi } from '../missions/state';
 import { WonderHistory } from '../ui/WonderHistory';
 import { useGuide } from '../ui/guideState';
 import { MomentFilm } from './MomentFilm';
@@ -24,6 +25,7 @@ import { DURATION, heldMoment, momentsForTurn, planMoments, treatyUpkeep, type C
 import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
 import { ScoreCheck } from './ScoreCheck';
+import { ChapterTakeover } from './ChapterTakeover';
 import { VpTakeover } from './VpTakeover';
 import { MeetingTakeover, showMeetingPlace } from './MeetingTakeover';
 import { RaidFilm, raidFilmWanted } from './RaidFilm';
@@ -86,7 +88,9 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const reopened = useGame((s) => s.unlockReopen);
   const reopenedEra = useGame((s) => s.eraReopen);
   const reopenSeq = useGame((s) => s.unlockReopenSeq);
-  const dialogOpen = useDialogOpen();
+  // Choosing a mission's city on the map holds the cards behind it, as a dialog does.
+  const picking = useMissionsUi((s) => !!s.picking);
+  const dialogOpen = useDialogOpen() || picking;
   const dialogOpenRef = useRef(dialogOpen);
   dialogOpenRef.current = dialogOpen;
   // Your fights play first (#2097 Part 2): the turn's story waits for the engagement queue, as the Losses card does, so
@@ -206,7 +210,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
       const card = active.unlock;
       const eraUp = active.eraUp;
       const held = (e: KeyboardEvent) => {
-        if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+        if (e.defaultPrevented || dialogOpenRef.current || document.querySelector('dialog[open]')) return;
         // Film, raid combat-wait, and card guards can mount after this listener when the queue advances.
         // Their ownership must not depend on capture-listener registration order.
         if (document.querySelector('.moment-lane .et-cine')) return;
@@ -235,7 +239,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         // Return takes the primary and Esc puts it off; neither reaches End Turn or the map, and neither drops the cards queued behind.
         if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismiss(); }
         else if (e.key === 'Enter' && plain && !typing && !(target?.closest('button, a[href], summary') && !target.closest(IN_LANE))) {
-          e.preventDefault(); e.stopPropagation(); dismiss(); if (card) activateUnlock(card); else if (eraUp) activateEraUp(eraUp); else if (active.meeting) showMeetingPlace(active.meeting); else if (active.naming) showNamedUnit(active.naming); else if (active.wonder || active.naturalWonder) momentPrimary(active).act();
+          e.preventDefault(); e.stopPropagation(); dismiss(); if (card) activateUnlock(card); else if (eraUp) activateEraUp(eraUp); else if (active.chapter) momentPrimary(active).act(); else if (active.meeting) showMeetingPlace(active.meeting); else if (active.naming) showNamedUnit(active.naming); else if (active.wonder || active.naturalWonder) momentPrimary(active).act();
         } else if ((e.key === 't' || e.key === 'T') && plain && !typing && (card?.chooseNext || eraUp?.primary === 'research')) dismiss(); // the game opens the tech panel
       };
       window.addEventListener('keydown', held, true);
@@ -262,7 +266,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     // Escape peels one layer: skipping the story must not also cancel the report it was holding.
     const key = (e: KeyboardEvent) => {
       // A deferred moment must leave Escape to the open dialog; it resumes afterward.
-      if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (e.defaultPrevented || dialogOpenRef.current || document.querySelector('dialog[open]')) return;
       if (postFilmSettlingRef.current && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       // Out of sight, it leaves Escape to the fight (Skip) and Return to the game; Return takes the player on (a
       // production picker, the next turn), so the story ends there as it does on a map press. Return on the strip's own
@@ -321,6 +325,7 @@ export type MomentPresentation =
   | { kind: 'unlock'; card: Moment }
   | { kind: 'eraUp'; card: Moment }
   | { kind: 'scoreCheck'; card: Moment }
+  | { kind: 'chapter'; card: Moment }
   | { kind: 'unitIntro'; card: Moment }
   | { kind: 'naming'; card: Moment }
   | { kind: 'raid'; card: Moment }
@@ -336,6 +341,7 @@ export function momentPresentation(card: Moment | null, plate: boolean, deferred
   if (card.unlock) return { kind: 'unlock', card };
   if (card.eraUp) return { kind: 'eraUp', card };
   if (card.scoreCheck) return { kind: 'scoreCheck', card };
+  if (card.chapter) return { kind: 'chapter', card };
   if (card.unitIntro) return { kind: 'unitIntro', card };
   if (card.naming) return { kind: 'naming', card };
   if (card.raid) return { kind: 'raid', card };
@@ -421,6 +427,7 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
       {presentation.kind === 'unlock' && <UnlockMomentCard key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
       {presentation.kind === 'eraUp' && <EraUpTakeover key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
       {presentation.kind === 'vp' && <VpTakeover key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
+      {presentation.kind === 'chapter' && <ChapterTakeover key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
       {presentation.kind === 'scoreCheck' && <ScoreCheck key={presentation.card.id} moment={presentation.card} dismiss={dismiss} />}
       {presentation.kind === 'unitIntro' && <UnitIntro key={presentation.card.id} card={presentation.card.unitIntro!} dismiss={dismiss} />}
       {presentation.kind === 'naming' && <NamingCeremony key={presentation.card.id} card={presentation.card.naming!} dismiss={dismiss} />}

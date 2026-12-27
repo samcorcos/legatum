@@ -328,9 +328,8 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     await page.mouse.move(size.width / 2, 5);
     await shot(page, size, 'call-to-arms-unit');
     await answer.click();
-    await expect(page.locator('.call-card')).toBeVisible();
-    await page.locator('.call-card').getByRole('button', { name: 'Decline', exact: true }).click();
-    await expect(page.locator('.call-card')).toHaveCount(0);
+    await page.getByTestId('answer-call').getByTestId('answer-decline').click();
+    await expect(page.getByTestId('answer-call')).toHaveCount(0);
   });
 
   test('sorts, upgrades, centers and prevents observer edits', async ({ page }) => {

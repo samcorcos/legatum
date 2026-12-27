@@ -878,13 +878,13 @@ it('renames leading player subjects in invalidation reasons, including eliminati
   const invalidated = (reason: string) => formatEvent({ type: 'ProposalInvalidated',
     proposal: { id: 1, from: 1, to: 0, proposer: 1, kind: 'Alliance', created_turn: 9, respond_by: 11, relation_version: 0 },
     effective_turn: 11, reason }, ctx).text;
-  expect(invalidated('Player 1 were eliminated')).toContain('invalidated: you were eliminated');
-  expect(invalidated('AI 2 was eliminated')).toContain('invalidated: the Mongols were eliminated');
-  expect(invalidated('A.[3]+ (Kin) were eliminated')).toContain('invalidated: the Celts were eliminated');
-  expect(invalidated('Player 10 was eliminated')).toContain('invalidated: Byzantium was eliminated');
+  expect(invalidated('Player 1 were eliminated')).toContain('ended: you were eliminated');
+  expect(invalidated('AI 2 was eliminated')).toContain('ended: the Mongols were eliminated');
+  expect(invalidated('A.[3]+ (Kin) were eliminated')).toContain('ended: the Celts were eliminated');
+  expect(invalidated('Player 10 was eliminated')).toContain('ended: Byzantium was eliminated');
   for (const reason of ['Relationship changed', 'Unknown was eliminated', 'A team was eliminated',
     'Player 100 was eliminated', 'The report said Player 1 was eliminated', 'Ax33 Kin were eliminated']) {
-    expect(invalidated(reason)).toContain(`invalidated: ${reason}`);
+    expect(invalidated(reason)).toContain(`ended: ${reason}`);
   }
   expect(formatEvent({ type: 'OrderFailed', player: 0, reason: 'Player 1 was eliminated' }, ctx).text)
     .toBe('Order failed: you were eliminated');
@@ -907,7 +907,7 @@ it.each([
   const reason = 'Alex was eliminated';
   expect(formatEvent({ type: 'ProposalInvalidated',
     proposal: { id: 1, from: 1, to: 0, proposer: 1, kind: 'Alliance', created_turn: 9, respond_by: 11, relation_version: 0 },
-    effective_turn: 11, reason }, ctx).text).toContain(`invalidated: ${expected}`);
+    effective_turn: 11, reason }, ctx).text).toContain(`ended: ${expected}`);
   expect(formatEvent({ type: 'OrderFailed', player: me, reason }, ctx).text).toBe(`Order failed: ${expected}`);
 });
 

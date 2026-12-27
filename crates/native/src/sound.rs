@@ -220,6 +220,10 @@ fn calls_of(e: &Event, view: &PlayerView, known: &[Warning]) -> Vec<&'static str
             "buildingComplete"
         }),
         Event::EraObjectiveScored { player, .. } => one(*player == me, "greatWork"),
+        Event::MissionCompleted { player, again, .. } if *player == me => {
+            Some(if *again { "vpGained" } else { "greatWork" })
+        }
+        Event::MissionLost { player, vp, .. } => one(*player == me && *vp > 0, "vpLost"),
         Event::FactionGoalCompleted {
             player, vp, again, ..
         }

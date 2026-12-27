@@ -2718,11 +2718,11 @@ fn seat_renaming_twin_factions_regex_chars_and_unique_subject() {
         )
         .text
     };
-    assert!(inv("Player 1 were eliminated").contains("invalidated: you were eliminated"));
-    assert!(inv("AI 2 was eliminated").contains("invalidated: the Mongols were eliminated"));
+    assert!(inv("Player 1 were eliminated").contains("ended: you were eliminated"));
+    assert!(inv("AI 2 was eliminated").contains("ended: the Mongols were eliminated"));
     assert!(
         inv("A.[3]+ (Kin) were eliminated")
-            .contains("invalidated: the Celts · A.[3]+ (Kin) were eliminated")
+            .contains("ended: the Celts · A.[3]+ (Kin) were eliminated")
     );
     for unchanged in [
         "Relationship changed",
@@ -2732,7 +2732,7 @@ fn seat_renaming_twin_factions_regex_chars_and_unique_subject() {
         "The report said Player 1 was eliminated",
     ] {
         assert!(
-            inv(unchanged).contains(&format!("invalidated: {unchanged}")),
+            inv(unchanged).contains(&format!("ended: {unchanged}")),
             "should not rename: {unchanged}"
         );
     }

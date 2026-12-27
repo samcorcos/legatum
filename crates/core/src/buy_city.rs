@@ -165,12 +165,20 @@ pub fn guards(state: &GameState, c: &City) -> i32 {
 
 /// Whether the city holds a goal's held VP: a landmark (a Great Work or goal building) on its
 /// land, or the city of a held goal (Imperial Diwan, Yam Relay Station, Colonia Victrix, royal
-/// tomb). The Walls of Constantinople stand in an original capital, which is never for sale.
+/// tomb), or that of a mission that scores while its city is held. The Walls of Constantinople stand in an original capital, which is never for sale.
 pub fn holds_goal_vp(state: &GameState, c: &City) -> bool {
+    // In a missions game a goal's city holds no VP by itself: only world wonders and missions do.
+    let missions = state.setup.rule_experiments.missions;
     if state.map.tiles.iter().any(|t| {
-        t.landmark.is_some_and(|l| l.city == c.id) || (t.city == Some(c.id) && t.landmark.is_some())
+        t.landmark.is_some_and(|l| {
+            (l.city == c.id || t.city == Some(c.id))
+                && (!missions || data::is_great_work(l.building))
+        })
     }) {
         return true;
+    }
+    if missions {
+        return crate::missions::scores_for_holding(state, c.id);
     }
     state.players.iter().any(|p| {
         !crate::goals::switched_off(state, p.id)
@@ -254,7 +262,7 @@ fn with_defences(state: &GameState, c: &City, mut b: Breakdown) -> Breakdown {
     if holds_goal_vp(state, c) {
         let before = i64::from(b.total);
         b.add(
-            format!("Holds a goal's VP: x{GOAL_MULTIPLIER}"),
+            format!("Holds VP: x{GOAL_MULTIPLIER}"),
             clamp(before * i64::from(GOAL_MULTIPLIER - 1)),
         );
     }

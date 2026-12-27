@@ -14,7 +14,8 @@ import { siegeBlocker, upgradeCheck } from './UnitImprovements';
 import { isUnannexedOutpost } from './forecastWarnings';
 import { effectiveProvinceSeat, isProvinceManagedMember } from '../provinces';
 import { pendingSpend } from './productionPurchases';
-import { isThreat, unqueuedTeams } from '../diplomacy';
+import { incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
+import { missionsOn } from '../missions/model';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
 import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
@@ -77,7 +78,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const safe = (pos: { q: number; r: number }) => !v.units.some((u) => u.military && isThreat(v, u.owner) && distance(pos, u.pos) <= 6);
   const cities = v.cities.filter((c) => c.owner === v.me);
   const cityOrder = (id: number) => ctx.orders.some((o) => 'city' in o && o.city === id && (o.type === 'SetProduction' || o.type === 'SetProductionQueue'));
-  if (!ctx.placingBuild && available('breachWalls')) {
+  // Age cards score nothing in a missions game.
+  if (!ctx.placingBuild && !missionsOn(v) && available('breachWalls')) {
     const breachActive = v.objective_progress?.some((p) =>
       p.entered
       && !p.era_scored
@@ -124,7 +126,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length > 0) {
       const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
       return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
-        `${people} are pulling ahead. Declare War and join: it declares War on them, offers an Alliance to everyone already fighting them, and joins the coalition.`,
+        `${people} are pulling ahead. Declare War and join: it declares War on them, offers an Alliance to others already fighting them, and joins the coalition.`,
         [{ instruction: ctx.touch ? `Open the Victory race, then tap ${DECLARE_AND_JOIN}.` : `Click ${DECLARE_AND_JOIN} under their row in the Victory race.`, target: control('coalition') }], 0);
     }
     // Nobody to ally with yet: Join the coalition is a pledge to the pact (rules 97), shown while you may still join.
@@ -322,13 +324,15 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       .map((a) => (a.order.type === 'ProposeTreaty' ? a.order.kind : null))
       .filter((k): k is 'OpenBorders' | 'Peace' | 'Alliance' => k !== null);
     // The engine omits empty Trade actions. Ask the deal table about the same offer it would open.
+    // An empire whose own offer waits is answered first: a new offer would end theirs.
+    const offering = new Set(incomingOffers(v).map((p) => p.from));
     const foodRival = available('foodTrade') && v.diplomacy.exportable_food?.length ? v.diplomacy.met?.find((team) => {
       const trade = proposeAction(v, team, 'Trade');
-      return trade && !trade.blocked_reason && eligibleTeamRecipients(v, team).some((p) =>
+      return !offering.has(team) && trade && !trade.blocked_reason && eligibleTeamRecipients(v, team).some((p) =>
         v.diplomacy.exportable_food?.some(([id, amount]) => id === p.id && amount > 0));
     }) : undefined;
     const dealRival = foodRival ?? (available('deals') ? v.diplomacy.met?.find((team) =>
-      team !== v.team && v.players.some((p) => p.team === team && p.alive) && dealKindsFor(team).length > 0) : undefined);
+      team !== v.team && !offering.has(team) && v.players.some((p) => p.team === team && p.alive) && dealKindsFor(team).length > 0) : undefined);
     if (dealRival != null) {
       const rivalName = withThe(empireTitle(v, dealRival));
       const peaceOnly = dealKindsFor(dealRival).every((k) => k === 'Peace');
@@ -425,10 +429,11 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   ];
   // A unit walled-city fire destroys before anyone moves is offered no Upgrade or Siege (its card has none, #1632),
   // unless the upgrade itself saves it (it lands before the shot).
-  if (selected && available('modernize') && (!cityFireIsLethal(v, unit) || upgradeSaves(v, unit))) {
+  if (selected && available('modernize')) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeUnit', unit: unit.id }, ctx.orders.length);
-    const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply);
-    if (upgrade && !upgrade.blocker && upgrade.cost != null) {
+    const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply, balance.machines);
+    const liveTarget = upgrade && !upgrade.blocker && upgrade.cost != null ? upgrade.to : null;
+    if (upgrade && !upgrade.blocker && upgrade.cost != null && (!cityFireIsLethal(v, unit) || upgradeSaves(v, unit, liveTarget))) {
       const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${thousands(upgrade.cost)} Gold`;
       return lesson('modernize', 'Upgrade your experienced units',
         `Upgrade this unit to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)} ${priceText}. It keeps its promotions.`,

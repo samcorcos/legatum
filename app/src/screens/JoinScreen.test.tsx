@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { JoinScreen } from './JoinScreen';
 import { FACTIONS } from '../data';
 import { rememberSeat, serverBase } from '../remote';
+import { missionTree } from '../missions/catalog';
 import { useGame } from '../store';
 import { FakeSocket } from '../test/fakeSocket';
 import type { PlayerView } from '../types';
@@ -228,4 +229,15 @@ it('renders a loading view with Back and error alert instead of a blank screen w
   expect(back.textContent).toContain('Back');
   act(() => back.click());
   expect(useGame.getState().screen).toBe('title');
+});
+
+it('a game with Mission trees shows each people’s tree in place of its goal; any other game keeps the goal', () => {
+  const rows = () => [...host.querySelectorAll('.join-rule b')].map((b) => b.textContent);
+  expect(rows()).toContain('Goal:');
+  expect(rows()).not.toContain('Missions:');
+  const net = useGame.getState().net!;
+  act(() => useGame.setState({ net: { ...net, status: { ...net.status, missions: true } } }));
+  expect(rows()).toContain('Missions:');
+  expect(rows()).not.toContain('Goal:');
+  expect(host.textContent).toContain(missionTree('India')!.title);
 });

@@ -27,12 +27,15 @@ import { possessiveName } from './plural';
 import { withThe } from './resources';
 import { aircraftNeedingOrders, type Hold } from './airWing';
 import { cityFireIsLethal, upgradeSaves } from './cityFire';
+import { eligibleUpgradeTarget, pendingSpend } from './ui/productionPurchases';
 import { hasRangedShot } from './rangedTargets';
 import { isKnownOrderKind } from './orderDecoding';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
 import { ageCards, paymentWords } from './ageCards';
 import { perkName } from './promotion';
 import { sweepNext } from './sweep';
+import { missionText } from './missions/catalog';
+import { missionsOn } from './missions/model';
 
 export const UNIT_ACTIONS = new Set<Order['type']>([
   'SetAutomation',
@@ -239,6 +242,7 @@ export function removeOrderAt(orders: Order[], index: number): Order[] {
 
 /** Resting defence never suspends the cycle; only explicit standing orders do. A unit that city fire is sure to destroy this turn is never asked, unless it can still shoot. */
 export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[] {
+  let spend: ReturnType<typeof pendingSpend> | null = null;
   return view.units
     .filter((u) => {
       if (u.owner !== view.me) return false;
@@ -250,7 +254,16 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
       // Walled-city fire destroys it before anyone moves: no order can save it, so it never asks (#1632).
       // A ranged unit with a target still asks: its shot lands together with the city's (core `resolve_ranged`).
       // So does one an upgrade saves (the upgrade lands before the shot, `cityFire.ts::upgradeSaves`).
-      if (cityFireIsLethal(view, u) && !hasRangedShot(view, u) && !upgradeSaves(view, u)) return false;
+      if (cityFireIsLethal(view, u) && !hasRangedShot(view, u)) {
+        if (orders.length > 0) {
+          spend ??= pendingSpend(view, orders, []);
+          const bal = spend.available({ type: 'UpgradeUnit', unit: u.id }, orders.length);
+          const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.supply, bal.machines);
+          if (!upgradeSaves(view, u, liveTarget)) return false;
+        } else if (!upgradeSaves(view, u)) {
+          return false;
+        }
+      }
       return u.standing_order === 'AutoFire' ? false : u.needs_orders || (!u.automation && !u.goto && !u.standing_order);
     })
     .sort((a, b) => a.id - b.id);
@@ -350,6 +363,9 @@ export function joinWontHappen(o: Order, view: PlayerView): boolean {
   const call = o?.type === 'RespondToProposal' && o.accept && view.diplomacy.calls?.find((c) => c.id === o.proposal);
   return !!call && !!joinLapse(view, call);
 }
+
+/** What a one-time act scores, after its order's line: in a missions game it is only a deed of a mission. */
+const actVp = (view: PlayerView): string => (missionsOn(view) ? '' : ' · +2 VP, permanent');
 
 /** A short human description of an order, for the pending orders list. `orders`: this turn's, so an attack on a War they declare reads as one (#2813). A Join is weighed against `view.diplomacy.queued`, so pass a view with the team's plans in it (`withLocalDiplomacy`). */
 export function describeOrder(o: Order, view: PlayerView, orders: readonly Order[] = []): string {
@@ -467,6 +483,12 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       return `${city(o.city)}: build ${itemName(o.item, cityFaction(o.city))}`;
     case 'SetCityAutomation':
       return `${city(o.city)}: ${o.focus ? `automate${o.picked ? ` · chose ${itemName(o.picked, cityFaction(o.city))}` : ''}` : 'stop building automatically'}`;
+    case 'PursueMission': {
+      const name = missionText(view.players.find((p) => p.id === view.me)?.faction, o.chapter, o.route)?.name ?? 'a mission';
+      const now = view.missions?.find((m) => m.player === view.me && m.chapter === o.chapter && m.route === o.route && m.status === 'active');
+      if (o.city === null) return `${now?.city !== undefined ? `${city(now.city)}: ` : ''}stop the mission ${name}`;
+      return `${city(o.city)}: ${now ? 'move the mission' : 'begin the mission'} ${name}${now ? ' here' : ''}`;
+    }
     case 'SetProvinceSeat':
       return `${city(o.city)}: ${o.active ? 'designate provincial Seat' : 'retire provincial Seat'}`;
     case 'SetProvinceProgramme':
@@ -497,14 +519,14 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
     }
     case 'Action':
       switch (o.action.action) {
-        case 'Swarm': return `Kindle the New Fire: offer ${view.actions?.swarm?.population ?? 50} population · +2 VP, permanent`;
+        case 'Swarm': return `Kindle the New Fire: offer ${view.actions?.swarm?.population ?? 50} population${actVp(view)}`;
         case 'Sakoku': return o.action.close
-          ? 'Close the country (Sakoku): no war, no Alliances, no tech diffusion · +2 VP after 30 turns closed'
-          : 'Reopen the country: the Sakoku count and its VP are lost';
+          ? 'Close the country (Sakoku): no war, no Alliances, no tech diffusion' + (missionsOn(view) ? '' : ' · +2 VP after 30 turns closed')
+          : (missionsOn(view) ? 'Reopen the country: the Sakoku count is lost' : 'Reopen the country: the Sakoku count and its VP are lost');
         case 'Tomb': return o.action.build
           ? `Build the Royal Tomb: no city builds or grows while the work is on · ${view.actions?.tomb?.turns ?? 0} of ${view.actions?.tomb?.target ?? RULES.tombTurns} turns done`
           : `Pause the Royal Tomb: cities build and grow again · ${view.actions?.tomb?.turns ?? 0} of ${view.actions?.tomb?.target ?? RULES.tombTurns} turns kept`;
-        case 'Broadcast': return `Share the Learning: every rival gains ${view.actions?.broadcast?.techs_each ?? 3} free technologies of its choice · +2 VP, permanent`;
+        case 'Broadcast': return `Share the Learning: every rival gains ${view.actions?.broadcast?.techs_each ?? 3} free technologies of its choice${actVp(view)}`;
         case 'RetireVeteran': return `${unit(o.action.unit)}: retire with honour · ${(view.actions?.retire?.retired ?? 0) + 1} of ${view.actions?.retire?.target ?? 3} toward Honour the Veterans`;
         case 'PayAgeCard': {
           const era = o.action.era;

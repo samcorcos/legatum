@@ -162,14 +162,23 @@ pub fn goal_switch(rule: GoalRule) -> Option<FactionRule> {
     }
 }
 
-/// Whether `rule`'s goal is switched off in `rules`: it scores nothing and cannot be reached.
-pub fn rule_switched_off(rules: RuleExperiments, rule: GoalRule) -> bool {
+/// Whether `--rule-off` switched the goal off.
+fn ablated(rules: RuleExperiments, rule: GoalRule) -> bool {
     goal_switch(rule).is_some_and(|r| rules.rule_off(r))
+}
+
+/// Whether `rule`'s goal is switched off in `rules`: it scores nothing and cannot be reached.
+/// With mission trees on every standalone goal is: a mission may still ask for its deed, and
+/// `switched_off` says whether one does now.
+pub fn rule_switched_off(rules: RuleExperiments, rule: GoalRule) -> bool {
+    rules.missions || ablated(rules, rule)
 }
 
 /// Whether empire `p`'s own goal is switched off.
 pub fn switched_off(state: &GameState, p: PlayerId) -> bool {
-    rule_switched_off(state.setup.rule_experiments, rule(state, p))
+    let rules = state.setup.rule_experiments;
+    ablated(rules, rule(state, p))
+        || (rules.missions && !crate::missions::great_deed_open(state, p))
 }
 
 /// The goal facts of a faction's own rule, as played under `rules`: a switched-off goal is worth
@@ -260,9 +269,27 @@ pub fn rule_target(rule: GoalRule) -> i32 {
 
 /// Whether the empire's own goal condition stands this turn (Permanent and Live goals).
 pub fn reached(state: &GameState, p: PlayerId) -> bool {
-    if switched_off(state, p) {
-        return false;
+    !switched_off(state, p) && met(state, p)
+}
+
+/// The city a held goal of `p`'s stands in, while `p` holds it: the Colonia, or the city with the
+/// Diwan, the Station or the tomb.
+pub fn standing_city(state: &GameState, p: PlayerId) -> Option<&crate::state::City> {
+    match rule(state, p) {
+        GoalRule::Hall => hall_city(state, p),
+        GoalRule::Diwan => state
+            .player(p)
+            .diwan_city
+            .and_then(|id| state.cities.get(&id)),
+        GoalRule::Colonia => colonia_city(state, p),
+        GoalRule::Tomb => tomb_city(state, p),
+        _ => None,
     }
+    .filter(|c| c.owner == p)
+}
+
+/// Whether the goal's condition holds, also while the goal is switched off.
+pub fn met(state: &GameState, p: PlayerId) -> bool {
     let player = state.player(p);
     match rule(state, p) {
         GoalRule::None => false,
@@ -354,9 +381,14 @@ pub fn wild_camp_cities(state: &GameState, p: PlayerId) -> (i32, i32) {
     (with_camp, owned)
 }
 
+/// Population an empire with these city populations can offer: every city keeps at least 1.
+pub fn spare_population_from(populations: impl IntoIterator<Item = i32>) -> i32 {
+    populations.into_iter().map(|pop| (pop - 1).max(0)).sum()
+}
+
 /// Population the empire can offer: every city keeps at least 1.
 pub fn spare_population(state: &GameState, p: PlayerId) -> i32 {
-    state.cities_of(p).map(|c| (c.population - 1).max(0)).sum()
+    spare_population_from(state.cities_of(p).map(|c| c.population))
 }
 
 /// Russia, Scorched Earth: `(standing owned improvements, total owned improvements including
@@ -387,13 +419,12 @@ pub fn scorched_earth_counts(state: &GameState, p: PlayerId) -> (i32, i32, i32) 
     (standing, total, strategic)
 }
 
-/// What the New Fire takes from each city, as `(city, population lost)` in city-id order: one
-/// population at a time from the currently biggest city (ties: the lower city id), every city
-/// keeping at least 1. Short of `AZTEC_NEW_FIRE_POPULATION` in total when the empire can't spare
-/// that much (the action is then invalid). Validation, the view's preview and resolution all
-/// read this.
-pub fn swarm_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, i32)> {
-    let mut left: Vec<(CityId, i32)> = state.cities_of(p).map(|c| (c.id, c.population)).collect();
+/// Pure New Fire allocation over `(city, population)` pairs: one population at a time from the
+/// currently biggest city (ties: the lower city id), every city keeping at least 1. Shared by
+/// `swarm_plan` and client forecasts.
+pub fn swarm_plan_from(cities: impl IntoIterator<Item = (CityId, i32)>) -> Vec<(CityId, i32)> {
+    let mut left: Vec<(CityId, i32)> = cities.into_iter().collect();
+    left.sort_by_key(|&(id, _)| id);
     let mut loss: std::collections::BTreeMap<CityId, i32> = Default::default();
     for _ in 0..AZTEC_NEW_FIRE_POPULATION {
         // `max_by_key` keeps the last maximum, so iterate ids in reverse to prefer the lower id.
@@ -409,6 +440,15 @@ pub fn swarm_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, i32)> {
         *loss.entry(biggest.0).or_default() += 1;
     }
     loss.into_iter().collect()
+}
+
+/// What the New Fire takes from each city, as `(city, population lost)` in city-id order: one
+/// population at a time from the currently biggest city (ties: the lower city id), every city
+/// keeping at least 1. Short of `AZTEC_NEW_FIRE_POPULATION` in total when the empire can't spare
+/// that much (the action is then invalid). Validation, the view's preview and resolution all
+/// read this.
+pub fn swarm_plan(state: &GameState, p: PlayerId) -> Vec<(CityId, i32)> {
+    swarm_plan_from(state.cities_of(p).map(|c| (c.id, c.population)))
 }
 
 /// Cities of `p` with a Ruhr Foundry standing, including cities in resistance.
@@ -530,7 +570,8 @@ pub fn known_colonia_open(view: &crate::view::PlayerView) -> bool {
     view.players.iter().any(|p| {
         p.id == view.me
             && p.rule() == GoalRule::Colonia
-            && !rule_switched_off(view.rule_experiments, GoalRule::Colonia)
+            && !ablated(view.rule_experiments, GoalRule::Colonia)
+            && crate::missions::great_deed_allowed(view, p.faction)
     }) && !view.colonias.iter().any(|c| c.of == view.me)
 }
 

@@ -108,6 +108,12 @@ pub(crate) enum ClientMessage {
         food_per_turn: i32,
     },
     Ping,
+    /// Any seated player pauses or resumes the game for everyone. Names the wanted state, never a
+    /// toggle, so two players pressing together agree. Only sent when `welcome` said `pause`.
+    Pause {
+        game_id: String,
+        paused: bool,
+    },
     /// A map ping for the sender's teammates (never stored in the game). Only sent when the
     /// host's `welcome` said `map_pings`.
     MapPing {
@@ -170,6 +176,9 @@ pub struct Status {
     pub turn: u32,
     pub seats: Vec<SeatStatus>,
     pub is_local: bool,
+    /// The running game has Mission trees (`RuleExperiments::missions`), for the seat list. Omitted when off.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub missions: bool,
     pub staging: Option<StagingState>,
 }
 
@@ -204,6 +213,9 @@ pub(crate) enum ServerMessage {
         /// This host answers `raze_aircraft`. Omitted when false, like `map_pings`.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         raze_aircraft: bool,
+        /// This host takes `pause`. Omitted when false, like `map_pings`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        pause: bool,
     },
     SeatToken {
         seat: usize,
@@ -225,6 +237,9 @@ pub(crate) enum ServerMessage {
         seats: Vec<SeatStatus>,
         #[serde(skip_serializing_if = "Option::is_none")]
         turn_seconds_left: Option<u32>,
+        /// The name of the player who paused the game, while it is paused.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        paused_by: Option<String>,
     },
     Validation {
         errors: Vec<OrderError>,
@@ -255,7 +270,8 @@ pub(crate) enum ServerMessage {
     },
     RazeAircraft {
         req_id: Value,
-        lost: Vec<UnitId>,
+        /// `None` when a queued free-technology reveal makes the outcome uncertain under fog.
+        lost: Option<Vec<UnitId>>,
     },
     DealQuote {
         req_id: Value,

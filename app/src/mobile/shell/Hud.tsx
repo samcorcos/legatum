@@ -52,7 +52,7 @@ function Treasury({ view }: { view: PlayerView }) {
       content={<>
         {warn && <><div><Amounts text={bankruptcy!} /></div><BreakdownTable b={e.bankruptcy!.gold} title="Next turn Gold before bankruptcy" /><div className="bd-note">{FORECAST_ASSUMPTIONS}</div></>}
         {hoard && <div className="bd" data-testid="reserve-note">
-          <div className="bd-title">The Reserve · +{hoard.vp} VP</div>
+          <div className="bd-title">The Reserve{hoard.vp > 0 && ` · +${hoard.vp} VP`}</div>
           <p className="m-reserve-rule">{hoard.rule}.</p>
           <div className="bd-row"><span>{hoard.held ? 'Held' : 'In your treasury'}</span><span>{hoard.value.toLocaleString('en-US')} / {hoard.target.toLocaleString('en-US')}</span></div>
         </div>}
@@ -168,17 +168,19 @@ function Research({ view }: { view: PlayerView }) {
 }
 
 function SupplyRail({ view, chips, ind, extras }: { view: PlayerView; chips: ReturnType<typeof chipSupplies>; ind: ReturnType<typeof industryChips> | null; extras?: ReactNode }) {
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const hasCoins = chips.length > 0 || Boolean(ind);
   return (
     <div className="m-rail">
       {extras && <div className="m-extras">{extras}</div>}
       {hasCoins && <div className={`m-coins${ind ? ' has-ind' : ''}`}>
         {chips.map((s) => {
-          const { name, short, missing, tip, summary } = supplyChip(view, s);
+          const { name, short, missing, tip, summary, spare, supplied } = supplyChip(view, s, orders, errors);
           return <Tip key={s.resource} rich content={tip} summary={summary} className={`m-fl m-coin${short || missing ? ' short' : ''}`}>
-            <span style={{ display: 'contents' }} role="img" aria-label={`${name}: ${Math.max(0, s.spare)} spare of ${s.supplied.total}`}>
+            <span style={{ display: 'contents' }} role="img" aria-label={`${name}: ${spare} spare of ${supplied}`}>
               <SupplyIcon resource={s.resource} size={24} />
-              <i className="m-badge" data-testid={`supply-${s.resource}`} data-spare={Math.max(0, s.spare)}>{Math.max(0, s.spare)}</i>
+              <i className="m-badge" data-testid={`supply-${s.resource}`} data-spare={spare}>{spare}</i>
             </span>
           </Tip>;
         })}
@@ -219,10 +221,12 @@ function Alarm() {
 export function Hud({ menu, extras }: { menu: ReactNode; extras?: ReactNode }) {
   const view = useGame((s) => s.views?.[s.seat]);
   const godView = useGame(isGodView);
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
   if (!view) return null;
   // God view is nobody's: no one empire's Gold, Research or supplies (as on the desktop bar). Research is in the menu.
   const chips = godView ? [] : chipSupplies(view);
-  const ind = !godView && showIndustryChips(view) ? industryChips(view) : null;
+  const ind = !godView && showIndustryChips(view) ? industryChips(view, orders, errors) : null;
   return <>
     <header className="m-top" data-overlay-slot="top-bar">
       {!godView && <Treasury view={view} />}

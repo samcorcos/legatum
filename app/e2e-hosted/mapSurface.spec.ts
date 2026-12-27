@@ -197,7 +197,7 @@ const holdable = (page: Page) => page.addInitScript(() => {
     const hold = new Promise<void>(resolve => { w.releaseGpu = () => { q.onSubmittedWorkDone = done; resolve(); }; });
     q.onSubmittedWorkDone = async function () { waiting++; await done.call(this); await hold; };
     const s = w.legatum.getState(), own = s.views![s.seat].units.find(u => u.owner === s.views![s.seat].me);
-    for (let i = 0; i < 20 && waiting < 2; i++) {
+    for (let i = 0; i < 240 && waiting < 2; i++) {
       // A changed selection takes the slot an unchanged frame leaves free.
       if (own && !s.observer.active) w.legatum.getState().select(i % 2 ? null : { kind: 'unit', id: own.id });
       w.legatumMap.redraw();
@@ -514,6 +514,44 @@ test.describe('optional Rust map surface', () => {
     expect(errors).toEqual([]);
   });
 
+  test('cancel an in-flight import and preserve fog, selection and anchors across retries', async ({ page, baseURL }) => {
+    const { errors } = await watch(page, baseURL!);
+    let resume!: () => void;
+    const held = new Promise<void>(resolve => { resume = resolve; });
+    await page.route('**' + modulePath, async route => { await held; await route.continue(); });
+    await openLateRace(page);
+    await clearOverlays(page);
+    const incoming = page.waitForRequest('**' + modulePath);
+    await requestMode(page, '3d');
+    await incoming;
+    await expect(map(page)).toHaveAttribute('data-map-status', 'loading');
+    await requestMode(page, '2d');
+    const done = page.waitForResponse('**' + modulePath);
+    resume();
+    await (await done).finished();
+    await expect(map(page)).toHaveAttribute('data-map-status', 'off');
+    await mode(page, '2d');
+    await page.evaluate(() => {
+      const s = (window as unknown as Host).legatum.getState(), v = s.views![s.seat];
+      s.select({ kind: 'city', id: v.cities.find(c => c.owner === v.me)!.id });
+    });
+    await expect(page.locator('.city-panel')).toBeVisible();
+    const before = await snapshot(page);
+    expect(new Set(before.fog).size).toBe(3);
+
+    for (const target of ['3d', '2d', '3d', '2d'] as const) {
+      await requestMode(page, target);
+      await mode(page, target);
+      if (target === '2d') {
+        // Retirement removes the GPU layer immediately. The next painted frame publishes its banner geometry.
+        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+      }
+      if (target === '2d') expect(await snapshot(page)).toEqual(before);
+      else expect(game(await snapshot(page))).toEqual(game(before));
+    }
+    expect(errors).toEqual([]);
+  });
+
   test('slow GPU completion coalesces redraws and a stuck queue returns to 2D', async ({ page, baseURL }) => {
     const { errors } = await watch(page, baseURL!);
     await generated(page, true);
@@ -587,44 +625,6 @@ test.describe('optional Rust map surface', () => {
       expect(errors).toEqual([]);
     });
   }
-
-  test('cancel an in-flight import and preserve fog, selection and anchors across retries', async ({ page, baseURL }) => {
-    const { errors } = await watch(page, baseURL!);
-    let resume!: () => void;
-    const held = new Promise<void>(resolve => { resume = resolve; });
-    await page.route('**' + modulePath, async route => { await held; await route.continue(); });
-    await openLateRace(page);
-    await clearOverlays(page);
-    const incoming = page.waitForRequest('**' + modulePath);
-    await requestMode(page, '3d');
-    await incoming;
-    await expect(map(page)).toHaveAttribute('data-map-status', 'loading');
-    await requestMode(page, '2d');
-    const done = page.waitForResponse('**' + modulePath);
-    resume();
-    await (await done).finished();
-    await expect(map(page)).toHaveAttribute('data-map-status', 'off');
-    await mode(page, '2d');
-    await page.evaluate(() => {
-      const s = (window as unknown as Host).legatum.getState(), v = s.views![s.seat];
-      s.select({ kind: 'city', id: v.cities.find(c => c.owner === v.me)!.id });
-    });
-    await expect(page.locator('.city-panel')).toBeVisible();
-    const before = await snapshot(page);
-    expect(new Set(before.fog).size).toBe(3);
-
-    for (const target of ['3d', '2d', '3d', '2d'] as const) {
-      await requestMode(page, target);
-      await mode(page, target);
-      if (target === '2d') {
-        // Retirement removes the GPU layer immediately. The next painted frame publishes its banner geometry.
-        await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
-      }
-      if (target === '2d') expect(await snapshot(page)).toEqual(before);
-      else expect(game(await snapshot(page))).toEqual(game(before));
-    }
-    expect(errors).toEqual([]);
-  });
 
   // The page drops the whole picture when a packet is refused: the upload tests below.
   test('the renderer shows fog, forgets land that is taken away, and refuses a bad packet', async ({ page, baseURL }) => {
@@ -941,12 +941,14 @@ test.describe('optional Rust map surface', () => {
         const at = await screen(pos);
         await page.mouse.click(at.x, at.y);
         await expect.poll(async () => (await snapshot(page)).selection).toEqual({ kind: 'unit', id: open.first });
+        await expect.poll(async () => { const p = await screen(open.pos); await page.waitForTimeout(100); return JSON.stringify(p) === JSON.stringify(await screen(open.pos)); }).toBe(true);
         const city = await screen(open.pos);
         await page.mouse.move(city.x, city.y, { steps: 3 });
         const card = page.getByTestId('forecast-assault');
         await expect(card).toContainText('The whole fight at');
         const forecast = await card.innerText();
-        await page.mouse.click(city.x, city.y, { button: 'right' });
+        const clickAt = await screen(open.pos);
+        await page.mouse.click(clickAt.x, clickAt.y, { button: 'right' });
         await expect.poll(async () => (await snapshot(page)).orders[0]).toContainEqual(
           expect.objectContaining({ type: 'MoveUnit', unit: open.first, to: open.pos }),
         );

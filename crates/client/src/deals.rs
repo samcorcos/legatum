@@ -39,7 +39,7 @@ pub const DEAL_KINDS: [TreatyKind; 4] = [
     TreatyKind::Trade,
 ];
 
-/// Core's reason for an offer blocked by another open offer between the pair (TS `OUTSTANDING`).
+/// Core's reason for an offer blocked by your own open offer to the same empire (TS `OUTSTANDING`).
 pub const OUTSTANDING: &str = "You already have an open offer with them";
 
 pub fn clamp_gold(n: i32) -> i32 {
@@ -502,12 +502,12 @@ pub fn with_deal_terms(
     }
 }
 
-/// The offer still open between the viewer's team and `team` (TS `pendingOffer`).
+/// Your team's offer still waiting for `team`'s answer (TS `pendingOffer`). An offer of theirs is no bar: yours replaces it.
 pub fn pending_offer(view: &PlayerView, team: TeamId) -> Option<&PeaceProposal> {
     view.diplomacy
         .proposals
         .iter()
-        .find(|p| (p.from == view.team && p.to == team) || (p.from == team && p.to == view.team))
+        .find(|p| p.from == view.team && p.to == team)
 }
 
 /// "Athens’", "Sparta’s" (TS `possessiveName`).
@@ -519,21 +519,16 @@ pub fn possessive(name: &str) -> String {
     }
 }
 
-/// Why offers to `team` wait while another offer between the two is open, on the phone (TS `pendingOfferReason`
-/// with `phone`).
+/// Why another offer to `team` waits while one of yours is open (TS `pendingOfferReason`).
 pub fn pending_offer_reason(view: &PlayerView, team: TeamId) -> Option<String> {
     let p = pending_offer(view, team)?;
     let them = with_the(&empire_name(view, team));
     let kind = treaty_name(p.kind);
-    Some(if p.from == view.team {
-        format!(
-            "Waiting for {} answer to your {kind} offer, due turn\u{a0}{}.",
-            possessive(&them),
-            p.respond_by
-        )
-    } else {
-        format!("Answer {} {kind} offer first.", possessive(&them))
-    })
+    Some(format!(
+        "Waiting for {} answer to your {kind} offer, due turn\u{a0}{}.",
+        possessive(&them),
+        p.respond_by
+    ))
 }
 
 /// The offer of `kind` the core would take from us to `team` now; a standalone Trade, which the core leaves out,

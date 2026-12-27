@@ -65,7 +65,8 @@ it('no core string that reaches the player uses banned mechanics-speak', () => {
 const words = (literal: string) => literal.replace(/\{[^}]*\}/g, 'X').split(/\s+/).filter(Boolean).length;
 
 it('no core refusal runs past about 12 words', () => {
-  const core = files(CORE_SRC, /\.rs$/, /tests?\.rs$|^tests\/$/);
+  // Mission trees are history cards, not refusals: `missions/tests.rs` limits them to 45 words.
+  const core = files(CORE_SRC, /\.rs$/, /tests?\.rs$|^tests\/$|^trees\/$/);
   const found: string[] = [];
   for (const path of core) {
     const lines = code(readFileSync(path, 'utf8')).split('\n');

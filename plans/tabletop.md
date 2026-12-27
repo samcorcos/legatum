@@ -55,7 +55,7 @@ and judge the normal view, the unit size and the controls. The full set of looks
 - The same point on the board gives the same hex, pick and target in both maps.
 - In the normal view the player can find everything 2D shows. Turning is never needed to learn something.
 - Both maps are built from the same seat view. No land shape, shore, shadow, tree, peak or mark depends on anything that seat has
-  not seen. Unexplored land is bare table, and remembered land looks plainly different from land in sight. Shores and edges beside
+  not seen. Unexplored land and all past the map's edge lie under one fog of war, with a soft edge (`docs/design/decisions/2026-12/27-3d-fog-of-war.md`), and remembered land looks plainly different from land in sight. Shores and edges beside
   unexplored hexes have their own test.
 
 ## The packs of solid models
@@ -79,7 +79,12 @@ The page combines those requests with water on its existing slow idle tick.
 
 Foot soldiers and riders breathe at slightly different rates. The renderer makes two variations of their standing pose
 when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid mounts stay still.
-A follow-up can give each class its own authored standing clip.
+
+The Spearman, Archer and Rifleman have a standing clip of their own (#3404), which replaces the breath and never adds to
+it. `tools/art/tabletop/idle.py` writes it into a pack from the pack's own joints and a CC0 idle; run it again after
+rebuilding one. A clip named `idle` must loop, hold 3 to 255 rows and be the last in `poses.f32`, where the shader looks
+for it. The renderer refuses a pack in which two clips share a row. With either kind, a march (`march::step`) and a
+strike (`idle::kept`) blend with the standing pose at both ends, and a fall (`idle::kept`) only at its start.
 
 Visible water keeps the shared 8 Hz cadence. On a dry board, a breathing figure requests only 4 Hz on that
 same clock. A page without a visible effect can rest.

@@ -1,4 +1,4 @@
-import { COLONIA_RING_KEY, COLONIA_SITE_RULE } from '../goalCities';
+import { coloniaRingKey, COLONIA_SITE_RULE } from '../goalCities';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import type { Hex, PlayerPublic } from '../types';
@@ -15,13 +15,15 @@ import './lenses.css';
  * shows only the "Lens: X" toggle (as on phones) until the selection is cleared.
  * `docked`: integrated along the top edge of the bottom-left Minimap on desktop/tablet (#992 Stage 1).
  * `shell`: the phone shell's Lens medallion, a short sheet when open (styled in mobile/shell/shared.css). */
-export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, founderName = 'Settler', founderInHand = true, shell = false }: {
+export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, ringKey = coloniaRingKey(null), founderName = 'Settler', founderInHand = true, shell = false }: {
   shell?: boolean;
   hasFighters?: boolean;
   hasCoverage?: boolean;
   lens: MapLens; onChange(lens: MapLens): void; sites: SettlementScore[]; onInspect(hex: Hex): void; settlerId: number | null; players: PlayerPublic[]; me?: number; collapsed?: boolean; docked?: boolean;
   /** Rome: the selected unit founds the Colonia Victrix on a site that counts; the legend names the gilt ring, or says what a site needs when none is in view. */
   coloniaFounder?: boolean;
+  /** The gilt ring's line, which names no VP in a missions game. */
+  ringKey?: string;
   /** The selected founder's name ("Spearman", "Settler"), so the legend names the unit actually selected. */
   founderName?: string;
   /** That founder is the selected unit ("this Settler"), not the first one on the map ("your Settler"). */
@@ -102,7 +104,7 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
     <p><span className="settle-why-more">Better places to found a city are darker green. </span>{touch ? 'Tap' : 'Hover'} a tile for why.<span className="settle-why-more"> No tint: not a site.</span></p>
     <div className="settle-scale" aria-label="Site quality, from poor to exceptional">{SETTLE_BANDS.map((band) => <span key={band} data-settle-band={band} title={`${band}: site quality ${bandRange(band)}. The same scale on every map.`}><i className={`settle-swatch band-${band.toLowerCase()}`} aria-hidden="true" /><em>{band}</em></span>)}</div>
     {coloniaFounder && (sites.some((s) => s.colonia)
-      ? <p className="settle-colonia-key" data-testid="settle-colonia-key"><i className="settle-ring-gilt" aria-hidden="true" />{COLONIA_RING_KEY}</p>
+      ? <p className="settle-colonia-key" data-testid="settle-colonia-key"><i className="settle-ring-gilt" aria-hidden="true" />{ringKey}</p>
       : <p className="settle-colonia-key none" data-testid="settle-colonia-none"><i className="settle-ring-empty" aria-hidden="true" />No site you know founds your Colonia Victrix. {COLONIA_SITE_RULE}</p>)}
   </div>;
   return <section ref={panel} className="map-lenses" data-lens={lens} data-overlays={overlaysOn.length ? 'on' : undefined} data-overlay-slot={isDocked ? undefined : 'map-tools'} data-docked={isDocked || undefined} data-compact={compact} data-chip={chip || undefined} data-open={compact && open} aria-label="Map options" onKeyDown={(e) => {

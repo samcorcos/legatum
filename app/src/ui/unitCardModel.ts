@@ -22,10 +22,11 @@ import { useAdvisor } from './advisorModel';
 import { strengthBonus } from '../promotion';
 import { attackableEnemies } from '../map/unitEra';
 import { foundCityUnitBlocker, isFounderCandidate, isReadyFounder, settlementSite } from '../settlement';
-import { COLONIA_FOUND_LABEL, isColoniaFounder } from '../goalCities';
+import { coloniaFoundLabel, isColoniaFounder } from '../goalCities';
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
 import { pendingRetire, retireEntry } from '../goalActions';
+import { greatDeedOpen } from '../missions/model';
 
 /** The unit card's one primary order. The phone's short sheet and the full card both ask this, so they never disagree. */
 export type UnitLead = 'promote' | 'upgrade' | 'siege' | 'explore' | 'found' | 'move' | 'ranged' | null;
@@ -113,7 +114,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   const fromLabel = itemName({ kind: 'Unit', unit: unit.kind }, madeBy);
   const col = playerInk(unit.owner);
   // The Sparta's one-time unit action: a veteran (at RULES.spartaRetireLevel or higher) is offered retirement, valid only in a city with an Agoge.
-  const veteran = mine ? retireEntry(view, unit.id) : undefined;
+  const veteran = mine && greatDeedOpen(view) ? retireEntry(view, unit.id) : undefined;
   const retiring = !!pendingRetire(orders, unit.id);
   const locked = mine && unit.occupation_lock != null;
   // Walled enemy cities shoot before anyone moves, whatever this unit is ordered to do. A lethal total
@@ -124,9 +125,20 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   // A War declared this turn opens before the shots land (#2099): its targets count, so the Ranged Attack order is offered.
   const canShoot = hasRangedShot(withQueuedWars(view, queuedWarTeams(view, orders)), unit);
   const lastShot = doomed && canShoot;
+  const spend = pendingSpend(view, orders ?? [], errors ?? []);
+  const upgradeOrder: Order = { type: 'UpgradeUnit', unit: unit.id };
+  const siegeOrder: Order = { type: 'UpgradeSiege', unit: unit.id };
+  const upgradeAt = orders?.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === unit.id) ?? -1;
+  const siegeAt = orders?.findIndex((o) => o.type === 'UpgradeSiege' && o.unit === unit.id) ?? -1;
+  const upgradeBalance = spend.available(upgradeOrder, upgradeAt < 0 ? orders?.length ?? 0 : upgradeAt);
+  const siegeBalance = spend.available(siegeOrder, siegeAt < 0 ? orders?.length ?? 0 : siegeAt);
+  const gold = upgradeBalance.gold;
+  const siegeGold = siegeBalance.gold;
+  const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.supply, upgradeBalance.machines);
+  const liveUpgradeTarget = upgrade && (!upgrade.blocker || upgradeAt >= 0) && upgrade.cost !== null ? upgrade.to : null;
   // Or an upgrade: it lands before the shot, and the new kind's defense can survive it (core `unit_phases_before_cities`).
   // Independent of the shot: a ranged unit can have both, and then chooses (one order a turn).
-  const upgradeSavesIt = doomed && upgradeSaves(view, unit);
+  const upgradeSavesIt = doomed && upgradeSaves(view, unit, liveUpgradeTarget);
   const pendingText = pending ? describeOrder(pending, view, orders).replace(`${fromLabel}: `, '') : '';
   // Once an online connection is over no order can be sent, so the status asks for none.
   const status = mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour this turn'
@@ -141,16 +153,6 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   // An order that won't resolve: its reason, as a sentence, under the unit's status.
   const broken = mine && errs.length > 0;
   const why = errs.map((m) => `${m.charAt(0).toUpperCase()}${m.slice(1)}${/[.!?]$/.test(m) ? '' : '.'}`).join(' ');
-  const spend = pendingSpend(view, orders ?? [], errors ?? []);
-  const upgradeOrder: Order = { type: 'UpgradeUnit', unit: unit.id };
-  const siegeOrder: Order = { type: 'UpgradeSiege', unit: unit.id };
-  const upgradeAt = orders?.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === unit.id) ?? -1;
-  const siegeAt = orders?.findIndex((o) => o.type === 'UpgradeSiege' && o.unit === unit.id) ?? -1;
-  const upgradeBalance = spend.available(upgradeOrder, upgradeAt < 0 ? orders?.length ?? 0 : upgradeAt);
-  const siegeBalance = spend.available(siegeOrder, siegeAt < 0 ? orders?.length ?? 0 : siegeAt);
-  const gold = upgradeBalance.gold;
-  const siegeGold = siegeBalance.gold;
-  const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.supply);
   // Its other order buttons are gone, so the line says why (#1632 item 14). A queued choice sets the line.
   const fireLine = !doomed ? cityFire
     : upgradeSavesIt && pending?.type === 'UpgradeUnit' ? `${cityFire} The upgrade saves it.`
@@ -170,7 +172,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   const foundBlocked = canFound ? foundCityUnitBlocker(view, unit, peek) : null;
   // Rome's Colonia Victrix: a level 3 melee veteran on a site that counts founds it, and the button says so.
   const coloniaHere = canFound && !foundBlocked && coloniaSiteHere(view, unit);
-  const foundLabel = coloniaHere ? COLONIA_FOUND_LABEL : 'Found City';
+  const foundLabel = coloniaHere ? coloniaFoundLabel(view) : 'Found City';
   // Heal is offered to a damaged unit (or one already healing, to stop it); where nothing heals it says why, right under the row.
   const healBlocked = mine ? healBlocker(unit) : null;
   const healOffered = mine && !exploring && (unit.hp < 100 || standing === 'Heal');

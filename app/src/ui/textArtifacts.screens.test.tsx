@@ -9,6 +9,7 @@ import { meetAll, spawnUnit } from '../test/fixtureEngine';
 import { fromOffset } from '../hex';
 import { useGame } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
+import { PeaceTalks } from '../celebrate/PeaceTalks';
 import { auditBlocks, auditCopy, htmlBlocks } from '../test/textArtifacts';
 import type { PlayerView } from '../types';
 
@@ -23,7 +24,7 @@ afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlo
 function show(view: PlayerView, extra: Partial<ReturnType<typeof useGame.getState>> = {}) {
   act(() => {
     useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], ready: [false], seat: 0, diplomacyOpen: true, ...extra });
-    root.render(<DiplomacyPanel />);
+    root.render(<><DiplomacyPanel /><PeaceTalks /></>);
   });
 }
 const audit = (label: string) => { const blocks = htmlBlocks(container.innerHTML); return [...auditBlocks(label, blocks), ...auditCopy(label, blocks)]; };
@@ -44,6 +45,11 @@ it('the diplomacy panel reads cleanly with offers pending, at war, and with an A
   hits.push(...audit('diplomacy offers'));
   show(client.view(0), { diplomacyTeam: 1 });
   hits.push(...audit('diplomacy empire row'));
+  show(client.view(0), { diplomacyTakeover: { mode: 'offer', id: 1 } });
+  hits.push(...audit('an offer to answer'));
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid=answer-counter]')!.click());
+  hits.push(...audit('a counter-offer'));
+  act(() => useGame.setState({ diplomacyTakeover: null }));
 
   act(() => root.unmount());
   root = createRoot(container);
@@ -71,7 +77,7 @@ it('the diplomacy panel reads cleanly with offers pending, at war, and with an A
   Object.assign(s.diplomacy!.relations.find((r) => r.a === 1 && r.b === 2)!, { state: 'War', war_id: 1, declarers: [2], effective_turn: 2 });
   s.diplomacy!.next_war_id = 1;
   s.diplomacy!.proposals = [{ id: 1, kind: 'Alliance', from: 1, to: 0, proposer: 2, created_turn: 1, respond_by: 3, relation_version: 0 }];
-  show(client.view(0));
+  show(client.view(0), { diplomacyTakeover: { mode: 'offer', id: 1 } });
   expect(container.textContent).toContain('You would join the war against');
   hits.push(...audit('diplomacy alliance offer in wartime'));
   show(client.view(0), { diplomacyTeam: 2 });

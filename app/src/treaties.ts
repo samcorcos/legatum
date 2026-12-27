@@ -1,5 +1,5 @@
 // Plain one-line definitions of the diplomatic states, shown first wherever a player meets them
-// (offer cards, Offer buttons, relation headers, the Guide), with the full rules one click further.
+// (offer rows and the answering table, Offer buttons, relation headers, the Guide), with the full rules one click further.
 // Numbers come from the core snapshot (rules.generated.json).
 import { RULES } from './data';
 

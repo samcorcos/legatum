@@ -271,6 +271,7 @@ impl ViewBuilder {
                 turn_limit: Some(300),
                 me: ME,
                 team: TeamId(0),
+                observer: false,
                 width,
                 height,
                 tiles: vec![tile; (width * height) as usize].into(),
@@ -326,6 +327,7 @@ impl ViewBuilder {
                 objective_accounting: Vec::new(),
                 development: None,
                 faction_goal: None,
+                missions: Vec::new(),
                 actions: Default::default(),
                 courier_halls: Vec::new(),
                 imperial_diwans: Vec::new(),
@@ -501,6 +503,7 @@ impl ViewBuilder {
             unsupplied_loss: None,
             upgrade_supply_blocker: None,
             upgrade_held_back: None,
+            upgrade_full_plan: None,
             siege: false,
             siege_offer: None,
             sight: None,
@@ -770,6 +773,7 @@ impl ViewBuilder {
                 })
                 .collect(),
             territory: pos.within(1),
+            grown_tiles: Vec::new(),
             next_claim: None,
             tile_base_price: 40,
             buyable_tiles: Vec::new(),
@@ -1211,8 +1215,12 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
             Order::SetScienceConversion { .. } => {
                 assert_eq!(view.research.known.len(), legatum_core::TechId::ALL.len());
             }
+            Order::PursueMission { city: None, .. } => {}
             Order::SetResearchGoal { .. } => panic!("the AI never sets a research goal"),
-            Order::SetProvinceSeat { city, .. }
+            Order::PursueMission {
+                city: Some(city), ..
+            }
+            | Order::SetProvinceSeat { city, .. }
             | Order::SetCityProvinceOverride { city, .. }
             | Order::SetCityDisposition { city, .. } => {
                 assert!(

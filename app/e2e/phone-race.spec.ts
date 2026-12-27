@@ -21,7 +21,8 @@ const turn = (page: Page) => page.evaluate(() => { const s = (window as unknown 
 /** Every lesson the advisor knows, seen: `except` stays to be taught. */
 const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'barbarianGuns', 'cityAutomation', 'autoExplore', 'tileImprovements',
   'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy',
-  'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'];
+  'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints',
+  'provinceSeat', 'tableView', 'foodTrade', 'foodSharing', 'alpinePasses'];
 
 async function openLate(page: Page, hints: { except: string } | null = null) {
   await openSave(page, save(), { phone: true, waitTurn: 203, hints: hints ? { enabled: true, seen: LESSONS.filter((l) => l !== hints.except) } : false });
@@ -112,7 +113,12 @@ const tiny = (page: Page) => page.evaluate(() => [...document.querySelectorAll<H
   const r = el.getBoundingClientRect();
   return r.width > 0 && parseFloat(getComputedStyle(el).fontSize) < 12;
 }).map((el) => el.textContent));
-const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
+const shot = async (page: Page, name: string) => {
+  if (!SHOTS) return;
+  // A page or sheet still sliding in would be pictured half faded.
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().endTime === Infinity));
+  await page.screenshot({ path: `${SHOTS}/${name}.png` });
+};
 
 test.describe.configure({ mode: 'parallel' });
 for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.height}`, () => {
@@ -424,7 +430,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     expect(await offers()).toBe(1);
   });
 
-  test('an incoming offer: the sheet wraps, with Decline and Accept; answered quietly, its row becomes the queued answer with Cancel', async ({ page }) => {
+  test('an incoming offer: the sheet wraps, with Decline, Counter-offer and Accept; answered quietly, its row becomes the queued answer with Cancel', async ({ page }) => {
     test.setTimeout(200_000);
     await openStaged(page, staged((s) => {
       s.diplomacy!.next_proposal_id = 2;
@@ -441,15 +447,39 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await tapTop(page, page.getByTestId('empire-answer'));
     const sheet = page.getByTestId('offer-sheet');
     await expect(sheet).toBeVisible();
-    expect(await sheet.locator('.m-offer-when').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-    await expect(sheet.locator('.m-offer-foot button')).toHaveText(['Decline', 'Accept']);
+    expect(await sheet.locator('.m-offer-when').first().evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect(sheet.locator('.m-offer-foot button')).toHaveText(['Decline', 'Counter-offer', 'Accept']);
+    for (const b of await sheet.locator('.m-offer-foot button').all()) expect(await b.evaluate((el) => el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().height < 60)).toBe(true);
     await shot(page, `offer-${size.width}`);
+    // Counter-offer: the deal page on their terms, nothing to send until a term changes, and back to the sheet.
+    await tapTop(page, page.getByTestId('offer-counter'));
+    const deal = page.getByTestId('deal-page');
+    await expect(deal.getByTestId('deal-theirs')).toHaveText('The Swiss offer: Open Borders.');
+    await expect(page.getByTestId('deal-propose')).toBeDisabled();
+    await shot(page, `counter-start-${size.width}`);
+    await tapTop(page, page.getByTestId('deal-they-give-add-gold'));
+    await expect(page.getByTestId('deal-propose')).toBeEnabled();
+    expect(await sideways(page)).toBe(false);
+    // They refuse: the way back is the one filled button, and it returns to their offer untouched.
+    await expect(deal.locator('.m-btn.pri:not(:disabled)')).toHaveText(['Back to their offer']);
+    await shot(page, `counter-${size.width}`);
+    await tapTop(page, page.getByTestId('deal-back-to-offer'));
+    await expect(sheet.getByTestId('offer-counter-note')).toHaveText('Sending a counter-offer ends their offer.');
+    await tapTop(page, page.getByTestId('offer-counter'));
+    await tapTop(page, page.getByTestId('deal-they-give-add-gold'));
+    await tapTop(page, page.getByTestId('deal-propose'));
+    await expect(deal).toHaveCount(0);
+    await expect(page.getByTestId('empire-queued-offer')).toContainText('Open Borders counter-offer: sent when you end the turn');
+    await expect(page.getByTestId('empire-offer')).toHaveCount(0);
+    await shot(page, `counter-queued-${size.width}`);
+    await tapTop(page, page.getByTestId('empire-queued-offer').getByRole('button', { name: 'Cancel' }));
+    await tapTop(page, page.getByTestId('empire-answer'));
     await tapTop(page, page.getByTestId('offer-accept'));
     await expect(sheet).toHaveCount(0);
     const line = page.getByTestId('empire-answered');
     await expect(line).toContainText('Accept Open Borders: when you end the turn');
     await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
-    await shot(page, `offer-answered-${size.width}`);
+    await shot(page, `offer-accepted-${size.width}`);
     await tapTop(page, line.getByRole('button', { name: 'Cancel' }));
     await expect(page.getByTestId('empire-offer')).toBeVisible();
   });
@@ -472,14 +502,21 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await expect(plate.locator('.m-btn.pri:not(:disabled)')).toHaveCount(1);
     expect(await page.evaluate(() => !!document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('[data-testid="peace-plate"]'))).toBe(true);
     await shot(page, `peace-talks-${size.width}`);
+    // Counter-offer keeps what the Peace means in view, and back returns to the plate.
+    await tapTop(page, page.getByTestId('peace-counter'));
+    await expect(page.getByTestId('deal-peace-scope')).toBeAttached();
+    await expect(page.getByRole('group', { name: 'Agreement' })).toHaveCount(0);
+    await shot(page, `peace-counter-start-${size.width}`);
+    await page.getByRole('button', { name: 'Back to their offer' }).first().tap();
+    await expect(plate).toBeVisible();
     // Decide later: the plate goes; its offer waits on the empire's page.
     await tapTop(page, page.getByTestId('plate-later'));
     await expect(plate).toHaveCount(0);
     await tapTop(page, page.locator('.m-race'));
     await tapTop(page, page.getByTestId('race-page').locator('button.m-vr-row[data-rival-team]').first());
     await expect(page.getByTestId('empire-offer')).toContainText('offers Peace');
-    // Their offer is the page's one action: Make a deal waits, and the dock adds no second reason.
-    await expect(page.getByTestId('make-deal')).toBeDisabled();
+    // Their offer is the page's one filled action: Make a deal is quiet, and the dock adds no second reason.
+    await expect(page.getByTestId('make-deal')).not.toHaveClass(/pri/);
     await expect(page.getByTestId('make-deal-why')).toHaveCount(0);
   });
 

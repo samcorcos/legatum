@@ -99,6 +99,8 @@ interface WasmModule {
   campaign_orders(view: string, city: number, members: string): string;
   advisor_orders(view: string): string;
   city_automation_orders(view: string, orders: string): string;
+  /** Every people's mission tree in words (missions/catalog.ts); absent on an engine without missions. */
+  mission_trees?(): string;
   default?: (input?: unknown) => Promise<unknown>;
   Game: WasmGameClass;
 }
@@ -664,7 +666,7 @@ export class WasmClient implements GameClient, TrainingEngine {
 
   razeLostAircraft(player: number, city: number, orders: readonly Order[]): number[] | null {
     const lost = this.g.player_raze_lost_aircraft?.(player, city, JSON.stringify(orders));
-    return lost === undefined ? null : JSON.parse(lost) as number[];
+    return lost === undefined ? null : JSON.parse(lost) as number[] | null;
   }
 
   suggestDealGold(from: number, to: number, kind: TreatyKind, goldPerTurn = 0): DealSuggestion {

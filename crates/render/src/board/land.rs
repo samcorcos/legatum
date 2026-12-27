@@ -672,7 +672,7 @@ impl Land {
             .fold(self.at(x, y), f32::max)
     }
 
-    /// The height of the drawn ground. Land the seat does not know is the bare table, at 0.
+    /// The height of the drawn ground. Land the seat does not know lies under the fog of war, at 0.
     pub fn at(&self, x: f32, y: f32) -> f32 {
         let (col, row) = geom::tile_at(x, y);
         if self.known(col, row).is_none() {
@@ -687,6 +687,12 @@ impl Land {
     /// How far a place lies from the nearest river, less than 0 in the water.
     pub fn river_from(&self, x: f32, y: f32) -> f32 {
         self.shores.at(x, y)[1]
+    }
+
+    /// How far a place lies from the nearest water, sea or river, less than 0 in it.
+    pub fn dry(&self, x: f32, y: f32) -> f32 {
+        let [inland, river, _] = self.shores.at(x, y);
+        inland.min(river)
     }
 
     /// Whether grass grows here: dry land, clear of the water, and no bare rock.
@@ -857,7 +863,7 @@ mod tests {
     }
 
     #[test]
-    fn hills_and_mountains_stand_over_the_plain_and_unknown_land_is_the_table() {
+    fn hills_and_mountains_stand_over_the_plain_and_unknown_land_lies_at_nothing() {
         let land = raised(sight([6, 5], |c, r| match (c, r) {
             (1, 2) => Some(Terrain::Hills),
             (3, 2) => Some(Terrain::Mountains),

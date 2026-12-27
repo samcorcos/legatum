@@ -75,6 +75,16 @@ describe('rivalWin', () => {
     expect(rivalWin(warring, 1)!.declare).toBeNull();
   });
 
+  it('offers an Alliance to its enemies, but not to one whose own offer to you waits', () => {
+    const v = structuredClone(at(1, 8));
+    v.diplomacy.relations = [{ ...view.diplomacy.relations[0]!, a: 1, b: 2, state: 'War' }];
+    v.diplomacy.actions = [{ order: { type: 'ProposeTreaty', to: 2, kind: 'Alliance' }, effective_turn: 3, cost: 0, blocked_reason: null }];
+    v.diplomacy.proposals = [];
+    expect(rivalWin(v, 1)!.offers.map((o) => o.team)).toEqual([2]);
+    v.diplomacy.proposals = [{ id: 1, from: 2, to: 0, proposer: 2, kind: 'Alliance', created_turn: 1, respond_by: 3, relation_version: 0 }];
+    expect(rivalWin(v, 1)!.offers).toEqual([]);
+  });
+
   it('prices an Alliance against them, and says when its upkeep is waived', () => {
     const offer: DiplomaticAction = { order: { type: 'ProposeTreaty', to: 2, kind: 'Alliance' }, effective_turn: 3, cost: 60, upkeep: 3, blocked_reason: null };
     expect(allianceCost(offer, view)).toBe('60 Gold now and 3 Gold a turn');

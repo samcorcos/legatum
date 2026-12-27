@@ -9,7 +9,7 @@ let seq = 0;
 type Feedback = Parameters<ReturnType<typeof useGame.getState>['editOrders']>[1];
 
 /**
- * G17: queue a decision's orders and confirm it over the map, with Undo. `reopenTeam` reopens the
+ * G17: queue a decision's orders and confirm it over the map, with Undo. `reopenOffer` reopens the
  * diplomacy inbox at that empire on Undo, so the restored offer can be answered again. `declaredWarTeam`
  * gates and tracks a War declaration notice so a rejected declaration never confirms or names a stranger (#2805).
  * Returns false when the edit changed nothing or its declaration failed validation.
@@ -17,7 +17,7 @@ type Feedback = Parameters<ReturnType<typeof useGame.getState>['editOrders']>[1]
 export function answerDecision(
   text: string | (() => string),
   edit: (orders: Order[], view: PlayerView) => Order[],
-  reopenTeam?: number,
+  reopenOffer?: number,
   feedback?: Feedback,
   declaredWarTeam?: TeamId,
 ): boolean {
@@ -29,7 +29,7 @@ export function answerDecision(
   if (after === before) return false;
   if (declaredWarTeam !== undefined && !declaredWarTeams(after, next.errors[s.seat]).includes(declaredWarTeam)) return false;
   const message = typeof text === 'function' ? text() : text;
-  next.set({ notice: { id: ++seq, text: message, seat: s.seat, before, after, reopenTeam, ...(declaredWarTeam !== undefined ? { declaredWarTeam } : {}) } });
+  next.set({ notice: { id: ++seq, text: message, seat: s.seat, before, after, reopenOffer, ...(declaredWarTeam !== undefined ? { declaredWarTeam } : {}) } });
   return true;
 }
 
@@ -40,7 +40,8 @@ export function undoNotice(): void {
   if (!n) return;
   if (n.seat !== s.seat || s.orders[s.seat] !== n.after) { s.set({ notice: null }); return; }
   s.editOrders(() => n.before);
-  s.set({ notice: null, ...(n.reopenTeam !== undefined ? { diplomacyOpen: true, diplomacyTeam: n.reopenTeam } : {}) });
+  // Undoing an answer puts the offer or call back in front of you, not the list it came from.
+  s.set({ notice: null, ...(n.reopenOffer !== undefined ? { diplomacyTakeover: { mode: 'offer', id: n.reopenOffer } } : {}) });
 }
 
 /** G19: Z (or Ctrl/Cmd+Z) undoes the last answer while its notice shows, except in text entry. */

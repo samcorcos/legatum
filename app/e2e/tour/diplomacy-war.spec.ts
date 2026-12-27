@@ -56,13 +56,10 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       state.diplomacy!.proposals = [{ id: 1, from: 1, to: 0, proposer: 1, kind: 'Alliance', created_turn: 9, respond_by: 12, relation_version: 0 }];
       await loadFixture(p2, coreFixture(state), 10);
       await p2.getByRole('button', { name: /Answer offer/ }).first().click();
-      await expect(p2.locator('.offer-card')).toBeVisible();
-      // An Alliance offer never prints the Peace rule ("Accepting ends your wars...").
-      await expect(p2.locator('.offer-card')).not.toContainText('Accepting ends your wars');
-      await expect(p2.locator('[data-testid=offer-agree]')).toHaveCount(0);
-      // The pinned treaty emblem overhangs the portrait: the leader's quote below it must clear it.
-      const emblem = (await p2.locator('.offer-card .offer-emblem').boundingBox())!, quote = (await p2.locator('.offer-card .offer-quote').boundingBox())!;
-      expect(quote.y, 'the quote starts below the treaty emblem').toBeGreaterThanOrEqual(emblem.y + emblem.height - 0.5);
+      const card = p2.getByTestId('answer-table');
+      await expect(card).toBeVisible();
+      await expect(card).not.toContainText('Peace');
+      await p2.mouse.move(4, size.height / 2);
       await shot(p2, size, '17-alliance-offer');
     } finally { await offer.close(); }
 
@@ -73,11 +70,12 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await loadFixture(p3, callToArmsCoreSave(), 16);
       await expect(p3.locator('.seatbar .cta')).toHaveClass(/cta-call/);
       await p3.getByRole('button', { name: /Answer call to arms/ }).first().click();
-      await expect(p3.locator('.call-card')).toBeVisible();
-      await expect(p3.locator('.call-card .offer-headline')).toContainText(/calls? you to war with .+/);
-      await expect(p3.locator('.call-card .btn.primary')).toHaveCount(1);
-      await expect(p3.locator('.call-card .btn.primary')).toContainText(/Join the war on/);
-      const colors = await p3.locator('.seatbar .cta').evaluate((el) => ({ seat: getComputedStyle(el).backgroundColor, join: getComputedStyle(document.querySelector('.call-card .btn.primary')!).backgroundColor }));
+      const card = p3.getByTestId('answer-call');
+      await expect(card.locator('h1')).toContainText(/calls? you to war with .+/);
+      await expect(card.locator('.btn.primary')).toHaveCount(1);
+      await expect(card.locator('.btn.primary')).toContainText(/^Join .+ war/);
+      await p3.mouse.move(4, size.height / 2);
+      const colors = await p3.locator('.seatbar .cta').evaluate((el) => ({ seat: getComputedStyle(el).backgroundColor, join: getComputedStyle(document.querySelector('[data-testid=answer-call] .btn.primary')!).backgroundColor }));
       expect(colors.seat).not.toBe(colors.join);
       await shot(p3, size, '17b-call-to-arms');
     } finally { await call.close(); }
@@ -374,7 +372,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     // An Alliance offer shows its upkeep.
     await loadFixture(page, leaderAllianceOfferCoreSave(), 16);
     await page.getByRole('button', { name: /Answer offer/ }).first().click();
-    await expect(page.locator('.offer-card')).toContainText('Upkeep');
+    await expect(page.getByTestId('answer-table')).toContainText('Upkeep');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '87-alliance-offer');
   });
@@ -400,7 +398,7 @@ for (const size of [...SIZES, { name: '390x844', width: 390, height: 844 }]) tes
       await shot(page, size as (typeof SIZES)[number], '17c-settled-call');
       return;
     }
-    await expect(page.locator('.call-card').first()).toContainText('You already plan to join');
+    await expect(page.getByTestId('answer-row').first()).toContainText('You already plan to join');
     await shot(page, size as (typeof SIZES)[number], '17c-later-join-queued');
     await queue(3);
     const settled = page.getByRole('region', { name: 'No reply needed' });
@@ -426,10 +424,10 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
   test('all offer actions remain readable before and during hover', async ({ page }) => {
     await loadFixture(page, JSON.stringify(peaceProposalSave()), 50);
     const card = page.getByTestId('peace-talks');
-    const refuse = card.getByRole('button', { name: 'Refuse, fight on', exact: true });
+    const refuse = card.getByRole('button', { name: 'Decline', exact: true });
     const later = card.getByRole('button', { name: 'Decide later', exact: true });
     const lightInk = await later.evaluate(el => getComputedStyle(el).color);
-    for (const label of ['Accept Peace', 'Refuse, fight on', 'Decide later']) {
+    for (const label of ['Accept', 'Counter-offer', 'Decline', 'Decide later']) {
       const button = card.getByRole('button', { name: label, exact: true });
       await expect(button).toBeVisible();
       for (const hover of [false, true]) {
@@ -468,7 +466,7 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ diplomacyTakeover: { mode: 'offer', id: 7 } }));
     await expect(card.getByRole('button', { name: 'Decide later' })).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(card.getByRole('button', { name: 'Accept Peace' })).toBeFocused();
+    await expect(card.getByRole('button', { name: 'Accept' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(card).toHaveCount(0);
     expect(await page.evaluate(() => {
@@ -484,14 +482,14 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
     await loadFixture(page, JSON.stringify(save), 50);
     const card = page.getByTestId('peace-talks');
     await expect(card).toContainText('Your war with Sparta continues.');
-    await expect(card.getByRole('button', { name: 'Accept Peace' })).toBeVisible();
-    await expect(card.getByRole('button', { name: 'Refuse, fight on' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Accept' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Decline' })).toBeVisible();
     const layout = await card.evaluate((el) => {
       const buttons = [...el.querySelectorAll<HTMLButtonElement>('.pt-actions button')];
       return { buttons: buttons.map((b) => ({ height: b.getBoundingClientRect().height, line: parseFloat(getComputedStyle(b).lineHeight) })),
         lastRowBottom: buttons.at(-1)?.getBoundingClientRect().bottom ?? 0, viewport: innerHeight };
     });
-    expect(layout.buttons).toHaveLength(3);
+    expect(layout.buttons).toHaveLength(4);
     for (const button of layout.buttons) expect(button.height).toBeLessThan(button.line * 2 + 20);
     expect(layout.lastRowBottom).toBeLessThanOrEqual(layout.viewport);
     await shot(page, size, 'peace-card');
@@ -516,20 +514,19 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
     await shot(page, size, 'capture-forecast');
   });
 
-  test('an Alliance offer with its explanations open', async ({ page }) => {
+  test('an Alliance offer: its words', async ({ page }) => {
     const state = diplomacyState(10);
     state.diplomacy!.next_proposal_id = 1;
     state.diplomacy!.proposals = [{ id: 1, from: 1, to: 0, proposer: 1, kind: 'Alliance', created_turn: 9, respond_by: 12, relation_version: 0 }];
     await loadFixture(page, coreFixture(state), 10);
     await page.getByRole('button', { name: /Answer offer/ }).first().click();
-    const card = page.locator('.offer-card');
+    const card = page.getByTestId('answer-table');
     await expect(card).toBeVisible();
-    await card.locator('summary', { hasText: 'How this offer works' }).click();
     await page.mouse.move(5, size.height / 2);
     const dir = `test-results/diplomacy-text/${size.name}`;
     await mkdir(dir, { recursive: true });
     await writeFile(`${dir}/offer.txt`, await card.innerText());
-    await shot(page, size, '01-alliance-offer-expanded');
+    await shot(page, size, '01-alliance-offer');
   });
 
   test('an empire row of an ally', async ({ page }) => {
@@ -569,8 +566,8 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
     const card = page.getByTestId('peace-talks');
     await expect(card).toBeVisible();
     await expect(card).toContainText('Your war with Sparta continues.');
-    await expect(card.getByRole('button', { name: 'Accept Peace' })).toBeVisible();
-    await expect(card.getByRole('button', { name: 'Refuse, fight on' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Accept' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Decline' })).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '03-peace-offer-two-empires');
   });

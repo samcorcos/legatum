@@ -80,6 +80,12 @@ pub fn visible_events(
         .chain(&after.cities)
         .map(|c| c.id)
         .collect();
+    let known_names: BTreeSet<&str> = before
+        .cities
+        .iter()
+        .chain(&after.cities)
+        .map(|c| c.name.as_str())
+        .collect();
     events
         .iter()
         .filter_map(|event| {
@@ -138,6 +144,24 @@ pub fn visible_events(
                         strategic_destroyed: 0,
                     }));
                 }
+                // Every empire learns that a rival's mission scored or fell, but its city only once
+                // it knows the city: an empty name and no id otherwise.
+                Event::MissionCompleted { player, name, .. }
+                | Event::MissionLost { player, name, .. }
+                    if !teammates.contains(player) && !known_names.contains(name.as_str()) =>
+                {
+                    let mut told = event.clone();
+                    match &mut told {
+                        Event::MissionCompleted { city, name, .. } => {
+                            *city = crate::CityId(0);
+                            name.clear();
+                        }
+                        Event::MissionLost { vp: 0, .. } => return None,
+                        Event::MissionLost { name, .. } => name.clear(),
+                        _ => {}
+                    }
+                    return Some(VisibleEvent::Complete(told));
+                }
                 _ => {}
             }
             let visible = match event {
@@ -191,6 +215,10 @@ pub fn visible_events(
                 | Event::TreatiseBegun { .. }
                 | Event::TributeBegun { .. }
                 | Event::LevyEnded { .. } => true,
+                Event::MissionBegun { player, .. } | Event::MissionLost { player, vp: 0, .. } => {
+                    teammates.contains(player)
+                }
+                Event::MissionCompleted { .. } | Event::MissionLost { .. } => true,
                 Event::GreatWorkCompleted { .. }
                 | Event::GreatWorkLost { .. }
                 | Event::CapitalTaken { .. }

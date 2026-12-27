@@ -270,7 +270,7 @@ test.describe('air promotions, rebase anywhere, and return queue', () => {
       if (!(await cta.innerText()).includes('Answer offer')) return false;
       await cta.click();
     }
-    await talks.getByRole('button', { name: 'Refuse, fight on' }).or(page.getByRole('button', { name: /^Decline/ })).first().click();
+    await talks.getByTestId('answer-decline').click();
     await expect(talks).toHaveCount(0);
     await page.keyboard.press('Escape');
     return true;

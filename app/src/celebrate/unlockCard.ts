@@ -1,3 +1,4 @@
+import { missionsOn } from '../missions/model';
 import { eraName, eraNumeral, techTurns } from '../ui/eraResearch';
 import { BUILDING_STATS, FACTION_PIECES, RULES, buildingCardStats, nileWonder, GREAT_WORK_VP, GERMANY_FACTORY_NOTE, TECH_NAME, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
 import { addsText, onlyAddsRules, pieceComparison, standardText } from '../pieceCompare';
@@ -61,8 +62,8 @@ const stripReplacement = (text: string) => text.replace(/^[^:]+ replaces [^:]+:\
 const statesRule = (line: string, rule: string) => line.toLowerCase().includes(rule.toLowerCase().split(/\s+/).slice(0, 4).join(' '));
 
 /** What a building or unit does, in one plain sentence, in the faction's own words and numbers. */
-export function unlockSentence(item: ProductionItem, faction: Faction): string {
-  const sentence = plainSentence(item, faction);
+export function unlockSentence(item: ProductionItem, faction: Faction, missions = false): string {
+  const sentence = plainSentence(item, faction, undefined, missions);
   // A faction piece also says how it differs from the standard item it replaces.
   const c = pieceComparison(faction, item);
   if (!c) return sentence;
@@ -91,16 +92,16 @@ export function wonderSentence(building: BuildingKind, faction: Faction): string
 }
 
 /** A faction goal building is built where its rule says, not "in any city", and its blurb opens with who may build it, so the card states its own line: where or when to build it and its VP (growth and mending live in the Guide). */
-const GOAL_BUILDING_LINE: Partial<Record<BuildingKind, () => string>> = {
-  ImperialDiwan: () => `Build the Imperial Diwan once every city you own has a Revenue Office: whoever holds its city scores ${RULES.factionGoals.India.vp} VP`,
-  WallsOfConstantinople: () => `Build the Walls of Constantinople in your first capital: stronger Walls, worth ${RULES.factionGoals.Byzantium.vp} VP while they stand`,
+const GOAL_BUILDING_LINE: Partial<Record<BuildingKind, (missions: boolean) => string>> = {
+  ImperialDiwan: (missions) => `Build the Imperial Diwan once every city you own has a Revenue Office: ${missions ? 'it can count toward a mission' : `whoever holds its city scores ${RULES.factionGoals.India.vp} VP`}`,
+  WallsOfConstantinople: (missions) => `Build the Walls of Constantinople in your first capital: stronger Walls, ${missions ? 'and they can count toward a mission' : `worth ${RULES.factionGoals.Byzantium.vp} VP while they stand`}`,
 };
 
-function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string): string {
+function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, missions = false): string {
   const name = itemName(item, faction);
   const description = itemDescription(item, faction);
   if (item.kind === 'Project' || item.kind === 'Improvement') return description;
-  if (item.kind === 'Building' && GOAL_BUILDING_LINE[item.building]) return GOAL_BUILDING_LINE[item.building]!();
+  if (item.kind === 'Building' && GOAL_BUILDING_LINE[item.building]) return GOAL_BUILDING_LINE[item.building]!(missions);
   // A faction's unique piece is structured data (numbers and rule sentences), never prose to strip.
   const unique = FACTION_PIECES[faction];
   if (unique && sameItem(item, unique.item)) {
@@ -153,7 +154,7 @@ export function unlockCardFor(view: PlayerView, tech: TechId): UnlockCard {
     const best = bestCity(view, unlock.item);
     const locked = unlock.locked_note ?? null;
     return { key: itemKey(unlock.item), name: unlock.name, item: unlock.item, tech, faction, icon: itemIcon(unlock.item, faction), kind: unlock.item.kind, cost: locked ? null : best?.cost ?? unlock.cost,
-      turns: best?.turns ?? null, inCity: best?.city.name ?? null, sentence: locked ?? unlockSentence(unlock.item, faction), locked, upgradeFrom: entry.upgradeFrom, notes: entry.notes, upgrades: [] };
+      turns: best?.turns ?? null, inCity: best?.city.name ?? null, sentence: locked ?? unlockSentence(unlock.item, faction, missionsOn(view)), locked, upgradeFrom: entry.upgradeFrom, notes: entry.notes, upgrades: [] };
   });
   const target = items.map((u) => ({ u, best: bestCity(view, u.item) })).find((x) => x.best);
   const current = view.research.current;

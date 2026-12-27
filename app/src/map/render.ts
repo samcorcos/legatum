@@ -1,3 +1,5 @@
+import { MISSION_ICON } from '../missions/model';
+import { missionSeal } from '../missions/model';
 import { drawTombs, tombPieces } from './tombLandmark';
 import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 // Map renderer. The painterly terrain (terrain.ts) is cached in chunks per zoom level; this file
@@ -75,7 +77,8 @@ import { drawImproveHot, drawImproveTiles, drawKeptChip, drawPlaceTiles, drawPri
 import { type ConfirmMark, drawConfirmMark } from './confirmMark';
 import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawTileCandidates, type AirOverlay } from './airOverlay';
 import { shownPlane } from './aircraftHud';
-import { badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, pieceHeight, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { standardBox, traceStandard } from './unitStandard';
+import { badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
 
@@ -657,8 +660,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // The 3D sea and rivers move in their own shader (ground.wgsl); never draw 2D glint strokes over them,
   // but still report visible water so the shared IDLE_FPS clock keeps advancing the 3D surface.
   const idleLive = !idleView ? 0 : table ? (hasIdleWater(view, idleView) ? 1 : 0) : drawWaterGlints(ctx, view, idleT, idleView);
-  // Parchment veil lifting smoothly off newly explored tiles (fogReveal.ts).
-  if (inp.fogReveals?.length) {
+  // Parchment veil lifting smoothly off newly explored tiles (fogReveal.ts). The 3D map has its own fog, with a soft edge.
+  if (!table && inp.fogReveals?.length) {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = S.unexplored;
@@ -769,7 +772,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ...(table ? {
       unitGlint: (id: number) => {
         const u = view.units.find((x) => x.id === id);
-        return u ? { at: tableSpot(u).spot.badge, r: badgeRadius(hexPx) * 1.15 } : null;
+        if (!u) return null;
+        const { faction, spot: { badge } } = tableSpot(u), r = badgeRadius(hexPx), rank = pieceRank(u, faction), { top, bottom } = standardBox(r, rank);
+        return { at: { x: badge.x, y: badge.y + (top + bottom) / 2 }, r: (bottom - top) / 2, trace: (g: CanvasRenderingContext2D) => traceStandard(g, badge, r, rank, 0) };
       },
     } : {}),
     tokenHalf: far ? PIP_HALF : tokenHalf(hexPx),
@@ -916,8 +921,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // A closed country (Sakoku): its palisade border.
   if (!table) drawClosedLand(ctx, view, S2, hexPx, w, h);
 
-  // Vignette.
-  if (S.vignette > 0) {
+  // Vignette. The 3D map's fog runs to the edge of the screen, all in one light.
+  if (!table && S.vignette > 0) {
     ctx.save();
     ctx.translate(w / 2, h * 0.52);
     ctx.scale(w, h);
@@ -1174,7 +1179,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const liftedHits: { hex: Hex; rect: Rect }[] = [];
   const drawnUnits: DrawnUnitBox[] = [];
   // Where each token stands (a lunge aside), for the damage figures that go with it.
-  const unitStands = new Map<number, { x: number; y: number }>();
+  const unitStands = new Map<number, { x: number; y: number; top?: number }>();
   // A held garrison stands in its city, under the banner: its padlock is drawn after the banners so it is never hidden.
   const lockMarks: { x: number; y: number; w: number }[] = [];
   // Veteran name ribbons are drawn after every token, so a neighbour's figure never cuts one in half.
@@ -1220,38 +1225,40 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const mine = u.owner === view.me, target = !!strengthCue?.targets.has(u.id);
       const focused = chosen(u) || inp.hover != null && hexEq(u.pos, inp.hover);
       const { foot, front, badge } = spot;
-      if (inp.cues?.length) unitStands.set(u.id, badge);
+      if (inp.cues?.length) unitStands.set(u.id, { ...badge, top: standardBox(r, pieceRank(u, faction)).top });
       const tile = tileIndex(u.pos, W, H);
       unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, front.y - S2(u.pos).y + 4));
       const paint = () => {
-        const doomed = mine && !!inp.doomedUnits?.has(u.id), mark = inp.pendingMarks.get(u.id), side = badge.x + r + 1, top = badge.y - r * 0.5;
+        const doomed = mine && !!inp.doomedUnits?.has(u.id), mark = inp.pendingMarks.get(u.id), top = badge.y - r * 0.5, box = standardBox(r, pieceRank(u, faction));
         // The era, under the base of the one unit the player looks at, clear of its rim.
         if (focused && u.military && !far) drawEraPlaque(ctx, unitEra(u.kind as UnitKind), foot.x, front.y + plaqueHeight(tw) / 2 + 4, tw, FONTS[look].display);
+        // An order it has is quiet. Red is only for one that will fail, a unit that will be lost, and one short of supply.
+        const order = target ? null
+          : mark ? { icon: MARK_ICON[mark], alarm: mark === 'invalid' || mark === 'disband' }
+          : mine && (doomed || u.unsupplied) ? { icon: 'ui-alert', alarm: true }
+          : mine && u.standing_order ? { icon: u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep', alarm: false }
+          : mine && u.goto ? { icon: 'mark-move', alarm: false }
+          : (mine || focused) && u.fortify > 0 ? { icon: 'fortify', alarm: false } : null;
+        const left = leftMark(view, u);
         if (chosen(u)) {
           // The mark on the ground lies still. What breathes is the badge, which nothing stands in front of.
-          drawBadgePulse(ctx, badge, r, pulse);
-          ring ??= { x: badge.x, y: badge.y, r: r + 8 };
+          drawBadgePulse(ctx, badge, r, pieceRank(u, faction), pulse, !!left, !!order);
+          ring ??= { x: badge.x, y: badge.y, r: Math.hypot(box.half + (left || order ? box.side : 0), box.top) + 8 };
         }
-        drawPieceBadge(ctx, look, u, badge, r, dpr, faction, doomed);
-        unitHits.push({ id: u.id, hex: u.pos, rect: badgeRect(badge, r) });
-        if (mine && isColoniaFounder(view, u.id)) drawColoniaSeal(ctx, badge.x, badge.y - r - 7, tw, dpr);
-        if (u.occupation_lock != null) drawBadge(ctx, look, badge.x - r, badge.y - r * 0.8, 6, '', false, 'mark-lock');
+        drawPieceBadge(ctx, u, badge, r, dpr, faction, { doomed, order, left });
+        unitHits.push({ id: u.id, hex: u.pos, rect: badgeRect(badge, r, u, faction, !!order, !!left) });
         if (target) {
           tableStrengthMarks.push({
             theirs: matchupStrength(u, faction, strengthCue!.sel, false),
             yours: matchupStrength(strengthCue!.sel, strengthCue!.selFaction, u, true),
-            x: side + 9,
+            // Beside the cloth, never over its symbol.
+            x: badge.x + box.half + (far ? 9 : 18),
             y: top,
             scale: far ? 0.8 : 1,
             markOnly: far,
             neutral: strengthCue!.neutralBarbarians && isBarbarian(u.owner),
           });
         }
-        else if (mark) drawBadge(ctx, look, side, top, 6.5, '', true, MARK_ICON[mark]);
-        else if (mine && (doomed || u.unsupplied)) drawBadge(ctx, look, side, top, 6.5, '', true, 'ui-alert');
-        else if (mine && u.standing_order) drawBadge(ctx, look, side, top, 6, '', false, u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep');
-        else if (mine && u.goto) drawBadge(ctx, look, side, top, 6, '', false, 'mark-move');
-        else if ((mine || focused) && u.fortify > 0) drawBadge(ctx, look, side, top, 6, '', false, 'fortify');
       };
       if (focused && u.name && u.military && !far) ribbons.push({ id: u.id, pos: u.pos, name: u.name, x: foot.x, top: front.y + plaqueHeight(tw) + 6, w: tw, hexPx });
       if (mine || target || focused) badgesOnTop.push(paint);
@@ -1368,7 +1375,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const faction = factionOf.get(g.unit.owner), { badge } = pieceSpot(cam, w, h, inp.modeledUnits?.get(g.unit.id) ?? g, pieceHeight(view, g.unit, faction));
       ctx.save();
       ctx.globalAlpha = g.alpha;
-      drawPieceBadge(ctx, look, g.unit, badge, badgeRadius(hexPx), dpr, faction, false);
+      drawPieceBadge(ctx, g.unit, badge, badgeRadius(hexPx), dpr, faction);
       ctx.restore();
       continue;
     }
@@ -2183,12 +2190,12 @@ function goalSeal(g: { kind: GoalCityKind; of: number; dashed: boolean }): GoalS
 }
 
 /** What a city's banner and far-zoom seal show. The star marks the original capital for the whole game, in the founder's ink; a replacement capital gets none. */
-export function bannerSpec(view: Pick<PlayerView, 'me' | 'team' | 'players'> & Partial<Pick<PlayerView, 'colonias' | 'royal_tombs' | 'tomb_sites'>>, c: CityView, glyph: string | null, selected: boolean): BannerSpec {
+export function bannerSpec(view: Pick<PlayerView, 'me' | 'team' | 'players'> & Partial<Pick<PlayerView, 'colonias' | 'royal_tombs' | 'tomb_sites' | 'missions'>>, c: CityView, glyph: string | null, selected: boolean): BannerSpec {
   // Rome's Colonia and Egypt's tomb wear their mark in the ink of the empire whose goal it is (the tomb first if a city holds both);
   // a tomb still being built wears it dashed on the city where it will stand.
-  const goal = goalSealFor(view, c.id);
+  const goal = goalSealFor(view, c.id), mission = goal ? null : missionSeal(view, c.id);
   return { owner: c.owner, name: c.name, pop: c.visible ? c.population : null, color: mapPlayerColor(c.owner), capital: capitalStar(view, c),
-    goal: goal ? goalSeal(goal) : null, selected, glyph, wallTier: wallTierOf(c), ...(wallTierOf(c) > 0 && (c.walls_upgrades ?? 0) > 0 ? { wallUpgrades: c.walls_upgrades } : {}), ...(c.constantinople_walls ? { constantinople: true } : {}) };
+    goal: goal ? goalSeal(goal) : mission ? { icon: MISSION_ICON, ink: playerInk(mission.of), dashed: mission.dashed } : null, selected, glyph, wallTier: wallTierOf(c), ...(wallTierOf(c) > 0 && (c.walls_upgrades ?? 0) > 0 ? { wallUpgrades: c.walls_upgrades } : {}), ...(c.constantinople_walls ? { constantinople: true } : {}) };
 }
 
 /**
@@ -2609,18 +2616,18 @@ function drawSelectionBurst(ctx: CanvasRenderingContext2D, x: number, y: number,
   ctx.restore();
 }
 
-/** The selected piece's badge on the 3D table: a white ring round it that breathes. */
-function drawBadgePulse(ctx: CanvasRenderingContext2D, at: { x: number; y: number }, r: number, pulse: number) {
+/** The selected piece's badge on the 3D table: a white line round its cloths that breathes. */
+function drawBadgePulse(ctx: CanvasRenderingContext2D, at: { x: number; y: number }, r: number, rank: number | null, pulse: number, left: boolean, right: boolean) {
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(at.x, at.y, r + 3.5, 0, Math.PI * 2);
+  ctx.lineJoin = 'round';
+  traceStandard(ctx, at, r, rank, 1, left, right);
   ctx.globalAlpha = 0.35 + 0.4 * pulse;
   ctx.strokeStyle = SELECT_HALO;
-  ctx.lineWidth = 4.5;
+  ctx.lineWidth = 4;
   ctx.stroke();
   ctx.globalAlpha = 0.25 + 0.75 * pulse;
   ctx.strokeStyle = SELECT_INK;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.75;
   ctx.stroke();
   ctx.restore();
 }

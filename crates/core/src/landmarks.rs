@@ -20,37 +20,59 @@ pub fn is_landmark(building: BuildingKind) -> bool {
     data::is_great_work(building) || building == BuildingKind::YamRelayStation
 }
 
-pub fn check<R: economy::Reason>(
-    state: &GameState,
-    city: &City,
+/// State-free tile placement check for a landmark wonder, shared by [`check`] and client-side
+/// projections (`legatum_client`).
+#[allow(clippy::too_many_arguments)]
+pub fn tile_landmark_check<R: economy::Reason>(
     building: BuildingKind,
     tile: Hex,
+    city_pos: Hex,
+    city_name: &str,
+    on_map: bool,
+    is_land: bool,
+    owned_by_city: bool,
+    has_landmark_or_wonder: bool,
 ) -> Option<R> {
     if !is_landmark(building) {
         return Some(R::word(|| {
             "This building does not use a wonder tile".into()
         }));
     }
-    let Some(t) = state.map.get(tile) else {
+    if !on_map {
         return Some(R::word(|| "That tile is off the map".into()));
-    };
-    if !t.terrain.is_land()
-        || t.city != Some(city.id)
-        || t.owner != Some(city.owner)
-        || tile == city.pos
-        || tile.distance(city.pos) > data::CITY_WORK_RADIUS
+    }
+    if !is_land
+        || !owned_by_city
+        || tile == city_pos
+        || tile.distance(city_pos) > data::CITY_WORK_RADIUS
     {
         return Some(R::word(|| {
-            format!(
-                "Choose land owned by {} within three tiles, outside its centre",
-                city.name
-            )
+            format!("Choose land owned by {city_name} within three tiles, outside its centre")
         }));
     }
-    if t.landmark.is_some() || t.wonder.is_some() {
+    if has_landmark_or_wonder {
         return Some(R::word(|| "That tile already holds a wonder".into()));
     }
     None
+}
+
+pub fn check<R: economy::Reason>(
+    state: &GameState,
+    city: &City,
+    building: BuildingKind,
+    tile: Hex,
+) -> Option<R> {
+    let t = state.map.get(tile);
+    tile_landmark_check(
+        building,
+        tile,
+        city.pos,
+        &city.name,
+        t.is_some(),
+        t.is_some_and(|t| t.terrain.is_land()),
+        t.is_some_and(|t| t.city == Some(city.id) && t.owner == Some(city.owner)),
+        t.is_some_and(|t| t.landmark.is_some() || t.wonder.is_some()),
+    )
 }
 
 pub fn candidates(state: &GameState, city: &City, building: BuildingKind) -> Vec<ProductionItem> {

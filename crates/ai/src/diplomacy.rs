@@ -61,6 +61,9 @@ fn betrayed(view: &PlayerView, by: TeamId, against: TeamId) -> bool {
 /// it per turn. AI empires plan independently from the same public state, so each alive
 /// AI-controlled team gets its own turn slot (turn mod count, in team order).
 pub fn offer_slot_open(view: &PlayerView, to: TeamId) -> bool {
+    if would_counter(view, to) {
+        return false;
+    }
     if !slot_limited(view, to) {
         return true;
     }
@@ -76,6 +79,15 @@ pub fn offer_slot_open(view: &PlayerView, to: TeamId) -> bool {
         .iter()
         .position(|t| *t == view.team)
         .is_none_or(|rank| view.turn as usize % senders.len() == rank)
+}
+
+/// Whether an offer to `to` would counter one it has open to us. The AI answers offers yes or
+/// no and never counters, so a counter-offer can't start a haggling loop.
+pub(crate) fn would_counter(view: &PlayerView, to: TeamId) -> bool {
+    view.diplomacy
+        .proposals
+        .iter()
+        .any(|p| p.from == to && p.to == view.team)
 }
 
 fn slot_limited(view: &PlayerView, to: TeamId) -> bool {
@@ -703,6 +715,9 @@ impl Planner<'_> {
     }
 
     pub(crate) fn diplomatic_action_legal(&self, order: &Order) -> bool {
+        if matches!(order, Order::ProposeTreaty { to, .. } if would_counter(self.view(), *to)) {
+            return false;
+        }
         self.view()
             .diplomacy
             .actions
@@ -1016,6 +1031,9 @@ impl Planner<'_> {
                     }
                 }
                 Order::DeclareWar { against, breach } if !handled.contains(&against) => {
+                    if self.mission_peace() && crate::hold::rival_hold_of(v, against).is_none() {
+                        continue;
+                    }
                     // An open city can wall itself before a five-regiment field army
                     // finishes assembling. After a first capture, start this local
                     // follow-up while the army is already on its border.
@@ -1802,6 +1820,10 @@ impl Planner<'_> {
                 let unready = (self.ctx.own_cities.len() + 1).saturating_sub(field) as i32;
                 let terms = [
                     ("Base score", -10),
+                    (
+                        "Mission partners",
+                        if self.wants_friends() { 35 } else { 0 },
+                    ),
                     ("Shared enemy", 25 * i32::from(shared_enemy)),
                     ("Wars joined by either side", war_value),
                     (
@@ -1875,7 +1897,8 @@ impl Planner<'_> {
                     .iter()
                     .map(|(_, x)| x)
                     .sum();
-                floor.max(sum) - self.vp_peace_cost(other)
+                floor.max(sum + if self.mission_peace() { 60 } else { 0 })
+                    - self.vp_peace_cost(other)
             }
             TreatyKind::OpenBorders | TreatyKind::Trade => return Err(TreatyVeto::Private),
         };
@@ -2649,6 +2672,9 @@ impl Planner<'_> {
             }
         } else if self.vp_peace_cost(against) > self.vp_war_loss(against) {
             return (false, "VP cost of peace");
+        }
+        if self.mission_peace() && crate::hold::rival_hold_of(self.view(), against).is_none() {
+            return (true, "Peace mission");
         }
         if self.view().cities.iter().any(|city| {
             self.view().team_of(city.owner) == against

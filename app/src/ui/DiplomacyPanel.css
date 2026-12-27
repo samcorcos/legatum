@@ -231,21 +231,6 @@ dialog.diplomacy-takeover::backdrop {
   font-size: 14px;
   line-height: 1.5;
 }
-.diplo-inbox-empty {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 9px 14px;
-  border: 1px solid color-mix(in srgb, var(--frame) 30%, var(--rule));
-  border-radius: 5px;
-  background: color-mix(in srgb, var(--panel-2) 48%, var(--panel));
-}
-.diplo-inbox-empty h4.diplomacy-section,
-.diplo-inbox-empty p {
-  margin: 0;
-}
-
 /* Relations matrix tab */
 .relations-view {
   min-width: 0;
@@ -316,45 +301,27 @@ dialog.diplomacy-takeover::backdrop {
   .empire-where .link.empire-show:hover { color: var(--accent); text-decoration-color: var(--accent); }
 }
 
-/* An offer awaiting our reply is one decision plate, edged in the offering empire's color. */
+/* An offer awaiting our reply is one row, edged in the offering empire's color. */
 .diplo-inbox-section {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
-.offer-card {
-  padding: 16px 20px;
+.answer-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
   border: 1px solid color-mix(in srgb, var(--empire, var(--primary-bg)) 38%, var(--rule-2));
   border-left: 4px solid var(--empire, var(--primary-bg));
   border-radius: 6px;
   background: color-mix(in srgb, var(--empire, transparent) 6%, var(--tip-bg));
-  box-shadow: 0 2px 8px rgba(43, 36, 25, 0.08);
 }
-.offer-card + .offer-card { margin-top: 8px; }
-.diplomacy-panel h4.offer-headline {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 6px;
-  font: var(--display-weight) 22px/1.15 var(--display);
-  color: var(--ink);
-}
-.offer-card .empire-where { margin: 0; }
-.diplomacy-panel .offer-meaning { margin: 8px 0; font-size: 14px; line-height: 1.45; }
-.offer-for-you { margin: 0; }
-.offer-card > .offer-for-you { margin-top: 10px; }
-.offer-for-you-label { font: 600 10px/1.3 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--label-color); }
-.offer-for-you ul { margin: 4px 0 0; padding-left: 18px; }
-.offer-for-you li { margin: 2px 0; line-height: 1.4; font-size: 14px; }
-.offer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; margin: 12px 0 4px; }
-.offer-card > .offer-actions { margin-top: 10px; }
-.offer-actions .btn { min-width: 124px; min-height: 36px; }
-.offer-deadline { font-size: 13px; color: var(--ink-2); }
-.diplomacy-panel .offer-status { margin: 6px 0 0; font-size: 13px; color: var(--good); font-weight: 600; }
-/* G17: an answered offer: the answer as its state, Undo, and the other choice stepped back. */
-.offer-answered { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 4px; }
-.diplomacy-panel .offer-answered .offer-status { margin: 0; font-size: 14px; }
-.diplomacy-panel .offer-undo-note { margin: 4px 0 0; font-size: 12px; }
+.answer-row-text { flex: 1; min-width: 0; }
+.diplomacy-panel .answer-row h4 { display: flex; align-items: center; gap: 7px; margin: 0; font: 700 19px/1.2 var(--display); color: var(--ink); }
+.answer-row h4 > :first-child { flex: none; }
+.diplomacy-panel .answer-row p { margin: 3px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
+.answer-row .btn { flex: none; min-height: 36px; }
 
 /* Disclosures */
 .diplomacy-panel details > summary { display: flex; align-items: center; gap: 8px; min-height: 32px; list-style: none; cursor: pointer; font: 600 14px/1.3 var(--sans); color: var(--accent); }
@@ -364,8 +331,6 @@ dialog.diplomacy-takeover::backdrop {
 .diplomacy-panel details > summary::before { content: ''; flex: none; border-left: 5px solid currentColor; border-block: 4px solid transparent; transition: transform 0.15s; }
 .diplomacy-panel details[open] > summary::before { transform: rotate(90deg); }
 @media (hover: hover) { .diplomacy-panel details > summary:hover { text-decoration: underline; text-underline-offset: 3px; } }
-.rules-details { margin: 6px 0 0; font-size: 13px; }
-.diplomacy-panel .rules-details .offer-meaning { font-size: inherit; }
 .diplomacy-rules {
   margin-top: auto;
   padding: 6px 12px;
@@ -533,21 +498,11 @@ dialog.diplomacy-takeover::backdrop {
   .empire-pick { min-height: 48px; }
 }
 
-/* ---- Premium pass: the proposer's leader, their quote, a treaty emblem and medallion terms ---- */
-.offer-top, .sent-top { display: flex; align-items: flex-start; gap: 20px; margin: 0 0 12px; }
+/* ---- Premium pass: leader portraits, quotes, treaty emblems and medallion terms ---- */
+.sent-top { display: flex; align-items: flex-start; gap: 20px; margin: 0 0 12px; }
 .sent-top { align-items: center; gap: 12px; margin-bottom: 6px; }
-.offer-top-text, .sent-top-text { flex: 1; min-width: 0; }
+.sent-top-text { flex: 1; min-width: 0; }
 .sent-top .te { margin-top: 2px; }
-.offer-top .offer-portrait { --pw: 76px; --ph: 94px; flex: none; margin: 2px 0 0 2px; }
-/* The quote under a portrait with an emblem clears the emblem's 12px overhang (plus the usual 4px). */
-.diplomacy-panel .offer-top:has(.offer-emblem) + .offer-quote { margin-top: 16px; }
-/* The treaty's emblem is pinned on the portrait where the faction crest sits on the sheet. */
-.offer-emblem { position: absolute; z-index: 3; right: -12px; bottom: -12px; display: grid; filter: drop-shadow(0 1px 1px rgba(43, 36, 25, 0.35)); }
-.diplomacy-panel .offer-top h4.offer-headline { gap: 10px; margin: 0 0 4px; font-size: 21px; }
-.diplomacy-panel .call-card .offer-top-text { flex: 1 1 100%; }
-.diplomacy-panel .call-card .offer-headline { font-size: 20px; }
-.diplomacy-panel .call-card .offer-actions .btn { white-space: normal; text-align: center; }
-.diplomacy-panel .offer-top .empire-where { margin: 0; }
 .diplomacy-panel .offer-quote { margin: 4px 0 0; font: italic 400 14px/1.3 var(--display); color: var(--ink-2); }
 .diplomacy-panel .sent-top-text p { margin: 2px 0 0; font-size: 13px; }
 .diplomacy-panel .for-you-line.term {
@@ -563,11 +518,9 @@ dialog.diplomacy-takeover::backdrop {
 .diplomacy-panel .for-you-line.term.note { grid-template-columns: 28px minmax(0, 1fr); border-bottom: 0; padding: 2px 0; color: var(--ink-2); }
 .diplomacy-panel .for-you-line.term.note .for-you-mark { margin: 0 auto; }
 .diplomacy-panel .for-you-line.term .term-md { display: inline-grid; }
-.diplomacy-panel .offer-for-you li { margin: 0; }
 .diplomacy-panel .diplomacy-action-lines .for-you-line { margin: 0; }
 
-/* The fact a decision hangs on sits right under its button: the others who must agree to a Peace, the war an Alliance joins you to. */
-.diplomacy-panel .offer-agree { margin: 4px 0 8px; font: 600 14px/1.35 var(--sans); color: var(--ink); }
+/* The war an Alliance joins you to sits right under its button. */
 .diplomacy-panel .diplomacy-join-war { margin: 4px 0 2px; font: 600 14px/1.35 var(--sans); color: var(--bad); }
 .offer-scope {
   font-size: 13px;
@@ -575,7 +528,6 @@ dialog.diplomacy-takeover::backdrop {
   font-weight: 650;
   overflow-wrap: anywhere;
 }
-.offer-card .offer-actions .btn { white-space: nowrap; text-align: center; max-width: 100%; }
 .diplomacy-action .btn { white-space: normal; max-width: 100%; }
 
 /* Deals (rules 61): Gold a turn deals running, Give Gold, and the Open Borders mark. */
@@ -611,7 +563,7 @@ dialog.diplomacy-takeover::backdrop {
 }
 .empire-row.unmet-summary .relations-unknown { width: 24px; height: 24px; flex: none; }
 
-/* Compact height tuning (1000×600 and short viewports): ensure Accept/Decline stay above the fold */
+/* Compact height tuning (1000×600 and short viewports): keep the decisions above the fold */
 @media (max-height: 680px) {
   dialog.diplomacy-takeover {
     height: min(620px, 92dvh);
@@ -623,11 +575,6 @@ dialog.diplomacy-takeover::backdrop {
   .diplo-empty-card { padding: 20px 24px; }
   .diplo-empty-emblem { width: 50px; height: 50px; margin-bottom: 8px; }
   .diplo-empty-title { font-size: 21px; }
-  .offer-card { padding: 12px 16px; }
-  .offer-top .offer-portrait { --pw: 60px; --ph: 74px; }
-  .diplomacy-panel .offer-top h4.offer-headline { font-size: 19px; }
-  .offer-card > .offer-for-you { margin-top: 6px; }
-  .offer-card > .offer-actions { margin-top: 8px; }
   .diplo-hero-portrait { --pw: 66px; --ph: 82px; }
   .diplo-hero-name { font-size: 22px; }
   .empire-detail { padding: 14px 16px 16px; }

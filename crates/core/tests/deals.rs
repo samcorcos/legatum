@@ -2034,3 +2034,86 @@ fn cancelling_a_contract_releases_all_three_commitments_before_signing() {
         }
     }
 }
+
+#[test]
+fn a_counter_offer_replaces_theirs_without_a_cooldown() {
+    let (s, _) = step(
+        &game(2, true),
+        &[(1, vec![propose(0, TreatyKind::OpenBorders, 0)])],
+    );
+    let theirs = proposal_id(&s);
+    // The maker of the open offer still can't make a second one; the receiver can counter it.
+    let counter = propose(1, TreatyKind::OpenBorders, -40);
+    assert_eq!(
+        errors(&s, 1, &[propose(0, TreatyKind::Alliance, 0)]),
+        ["You already have an open offer with them"]
+    );
+    assert!(errors(&s, 0, std::slice::from_ref(&counter)).is_empty());
+    // A counter is this turn's one answer: it can't ride with an acceptance.
+    assert_eq!(errors(&s, 0, &[accept(theirs), counter.clone()]).len(), 1);
+
+    let (s, events) = step(&s, &[(0, vec![counter])]);
+    let d = s.diplomacy.as_ref().unwrap();
+    assert_eq!(d.proposals.len(), 1);
+    assert_eq!((d.proposals[0].from, d.proposals[0].gold), (TeamId(0), -40));
+    assert!(d.peace_cooldowns.is_empty());
+    assert!(events.iter().any(|e| matches!(e,
+        Event::ProposalInvalidated { proposal, reason, .. }
+            if proposal.id == theirs && reason == legatum_core::diplomacy::COUNTERED)));
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::ProposalRejected { .. }))
+    );
+    // It is an ordinary offer from here: they accept it, and pay.
+    let id = proposal_id(&s);
+    let (moved, _) = gold_moved(&s, &[(1, vec![accept(id)])]);
+    assert_eq!(moved, [40, -40]);
+    let (s, _) = step(&s, &[(1, vec![accept(id)])]);
+    assert!(borders_open(&s, 0, 1));
+}
+
+#[test]
+fn a_counter_offer_that_fails_leaves_theirs_open() {
+    let (s, _) = step(
+        &game(2, true),
+        &[(1, vec![propose(0, TreatyKind::OpenBorders, 0)])],
+    );
+    let theirs = proposal_id(&s);
+    let (s, events) = step(&s, &[(0, vec![propose(1, TreatyKind::OpenBorders, 900)])]);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { .. }))
+    );
+    assert_eq!(proposal_id(&s), theirs);
+}
+
+#[test]
+fn a_counter_offer_to_a_withdrawn_offer_stands_and_war_ends_both() {
+    let (s, _) = step(
+        &game(2, true),
+        &[(1, vec![propose(0, TreatyKind::OpenBorders, 0)])],
+    );
+    let theirs = proposal_id(&s);
+    let counter = propose(1, TreatyKind::OpenBorders, -40);
+    let withdraw = Order::WithdrawProposal { proposal: theirs };
+    let (after, _) = step(&s, &[(0, vec![counter.clone()]), (1, vec![withdraw])]);
+    let d = after.diplomacy.as_ref().unwrap();
+    assert_eq!(d.proposals.len(), 1);
+    assert_eq!(d.proposals[0].from, TeamId(0));
+    let (after, _) = step(&s, &[(0, vec![counter]), (1, vec![war(0)])]);
+    assert!(after.diplomacy.as_ref().unwrap().proposals.is_empty());
+}
+
+#[test]
+fn a_counter_offer_is_weighed_without_the_offer_it_replaces() {
+    use legatum_core::diplomacy::as_countered;
+    let (s, _) = step(
+        &game(2, true),
+        &[(1, vec![propose(0, TreatyKind::OpenBorders, 0)])],
+    );
+    let open = |s: &GameState| s.diplomacy.as_ref().unwrap().proposals.len();
+    assert_eq!(open(&as_countered(&s, TeamId(0), TeamId(1))), 0);
+    assert_eq!(open(&as_countered(&s, TeamId(1), TeamId(0))), 1);
+}

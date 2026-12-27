@@ -74,6 +74,21 @@ impl Planner<'_> {
                 self.orders.push(Order::PromoteUnit { unit: u.id, perk });
             }
         }
+        // Cash in a safe arrival before tactical orders walk the raider off
+        // the improvement. A committed operation retains its own roster.
+        let raid = self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Raid(_)));
+        if raid > 0 {
+            let arrivals: Vec<_> = army
+                .iter()
+                .copied()
+                .filter(|u| {
+                    u.pillage.is_some()
+                        && !self.unit_protected_by_allocation(u.id)
+                        && !self.last_garrison_under_attack(u)
+                })
+                .collect();
+            self.pillage_standing(&arrivals);
+        }
         // Gene `operations`: a committed operation orders its roster before any other pass.
         self.pass("execute_operation");
         self.execute_operation();
@@ -165,6 +180,27 @@ impl Planner<'_> {
                     self.go_to(u, to);
                     self.retreats.insert(u.id);
                 }
+            }
+        }
+        if self.plays_missions() {
+            // Reserve local reinforcements without recalling a foreign
+            // garrison for an emergency on the far side of the empire.
+            let spare: Vec<_> = army
+                .iter()
+                .copied()
+                .filter(|u| {
+                    !self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
+                        u.pos.distance(c.pos) <= u.max_moves + 1
+                            && self.ctx.threat[i] > self.local_defense(c)
+                    })
+                })
+                .collect();
+            self.mission_troops(&spare);
+            if self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Camps(_))) > 0 {
+                self.clear_barbarian_camps(&spare);
+            }
+            if raid > 0 {
+                self.raid_enemy_resources(&spare);
             }
         }
         self.pass("coordinate_city_assaults");
@@ -284,7 +320,9 @@ impl Planner<'_> {
         self.pass("hold_captures_late");
         self.hold_captures_late(&army);
         self.pass("raid_enemy_resources");
-        self.raid_enemy_resources(&army);
+        if raid == 0 {
+            self.raid_enemy_resources(&army);
+        }
         self.pass("collect_ruins");
         self.collect_ruins(&army, None);
         self.pass("commit_idle_defenders");
@@ -1096,6 +1134,7 @@ impl Planner<'_> {
         if v.faction_goal.as_ref().is_some_and(|g| g.done) {
             return;
         }
+        let student = if roman { self.colonia_student() } else { None };
         let level = if roman {
             1
         } else {
@@ -1106,7 +1145,7 @@ impl Planner<'_> {
             .into_iter()
             .filter(|u| {
                 crate::composition::is_melee_line(u.kind)
-                    && u.level < level
+                    && (u.level < level || Some(u.id) == student)
                     && (roman || u.level >= 1)
                     && (!roman || self.roman_unit_can_leave(u))
             })
@@ -1128,6 +1167,13 @@ impl Planner<'_> {
             Some(crate::plan::PlanKind::Campaign { .. })
         ) || self.conquest_city().is_some();
         for u in candidates {
+            let train = Some(u.id) == student;
+            if train && u.hp < 80 {
+                if self.exposure_at(u.pos) == 0 {
+                    self.hold_or_upgrade(u);
+                }
+                continue;
+            }
             let target = self
                 .ctx
                 .enemy_units
@@ -1144,8 +1190,8 @@ impl Planner<'_> {
                 .filter(|h| u.pos.distance(*h) <= u.max_moves.max(1))
                 .filter_map(|h| {
                     let f = self.melee_forecast(u, h)?;
-                    (f.win_chance >= (if roman { 50 } else { 60 })
-                        && f.loss_chance <= (if roman { 35 } else { 20 }))
+                    (f.win_chance >= (if roman && !train { 50 } else { 60 })
+                        && f.loss_chance <= (if roman && !train { 35 } else { 20 }))
                     .then_some((f.win_chance, h))
                 })
                 .max_by_key(|(w, h)| (*w, std::cmp::Reverse(*h)))
@@ -1156,7 +1202,7 @@ impl Planner<'_> {
                 self.unit_order(u.id, Order::MoveUnit { unit: u.id, to });
                 continue;
             }
-            if !seek {
+            if !seek && !train {
                 continue;
             }
             // Gene `roman_hunt_radius`: an active war or opening march needs the army together,
@@ -1169,6 +1215,7 @@ impl Planner<'_> {
             let has_open_target = self.rome_opening_city().is_some_and(|c| !c.walls);
             if roman
                 && hunt_radius > 0
+                && !train
                 && campaign_planned
                 && (at_war_rival || self.ctx.own_cities.len() > 3 || has_open_target)
             {
@@ -2785,6 +2832,7 @@ impl Planner<'_> {
                         || self.diwan_guard_city(c)
                         || self.goal_city_guard(c)
                         || self.wonder_guard_city(c)
+                        || self.held_points(c) > 0
                         || self.own_original_capital(c),
                 ),
                 std::cmp::Reverse(self.threat_exposure(c)),
@@ -4861,7 +4909,13 @@ impl Planner<'_> {
                 .tile(u.pos)
                 .and_then(|t| t.resource)
                 .is_some_and(legatum_core::resources::is_strategic);
-            if p.gold > 0 || p.food.is_some() || (p.heal > 0 && u.hp < 90) || strategic || mounted {
+            if self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Raid(_))) > 0
+                || p.gold > 0
+                || p.food.is_some()
+                || (p.heal > 0 && u.hp < 90)
+                || strategic
+                || mounted
+            {
                 self.unit_order(u.id, Order::Pillage { unit: u.id });
             }
         }
@@ -4873,6 +4927,7 @@ impl Planner<'_> {
     pub(crate) fn raid_enemy_resources(&mut self, army: &[&UnitView]) {
         let view = self.view();
         let mut candidates: Vec<(Hex, i32)> = Vec::new();
+        let raid = self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Raid(_)));
         for (i, t) in view.tiles.iter().enumerate() {
             if !t.explored {
                 continue;
@@ -4892,6 +4947,14 @@ impl Planner<'_> {
                 .resource
                 .is_some_and(legatum_core::resources::is_strategic);
             let pillageable = t.improvement.is_some_and(|imp| !imp.pillaged);
+            if raid > 0
+                && !t
+                    .improvement
+                    .as_ref()
+                    .is_some_and(crate::missions::raid_target)
+            {
+                continue;
+            }
             if !strategic && !pillageable {
                 continue;
             }
@@ -4901,7 +4964,7 @@ impl Planner<'_> {
                 (false, true) => 50,
                 (false, false) => 0,
             };
-            candidates.push((hex, value));
+            candidates.push((hex, value + if pillageable && raid > 0 { 100 } else { 0 }));
         }
         if candidates.is_empty() {
             return;
@@ -4912,7 +4975,12 @@ impl Planner<'_> {
                 continue;
             }
             let mounted = data::unit_class(u.kind) == Some(legatum_core::UnitClass::Mounted);
-            let max_dist = if mounted {
+            if raid > 0 && self.last_garrison_under_attack(u) {
+                continue;
+            }
+            let max_dist = if raid > 0 {
+                (u.max_moves * 5).max(10)
+            } else if mounted {
                 u.max_moves * 2
             } else {
                 u.max_moves
@@ -4932,12 +5000,18 @@ impl Planner<'_> {
                         return false;
                     }
                     self.exposure_at(h) < u.hp
+                        && (raid == 0
+                            || (self.free_tile_for(u, h)
+                                && view.movement_path(view.me, u.kind, u.pos, h).is_some()))
                 })
                 .max_by_key(|&&(h, value)| (value - u.pos.distance(h) * 15, std::cmp::Reverse(h)))
                 .map(|&(h, _)| h);
             if let Some(target) = best {
                 claimed.insert(target);
                 self.go_to(u, target);
+                if raid > 0 && claimed.len() >= raid as usize {
+                    break;
+                }
             }
         }
     }

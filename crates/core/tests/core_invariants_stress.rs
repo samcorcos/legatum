@@ -87,6 +87,7 @@ fn order_tag(order: &Order) -> &'static str {
         },
         Order::GiveGold { .. } => "GiveGold",
         Order::BuyCity { .. } => "BuyCity",
+        Order::PursueMission { .. } => "PursueMission",
         Order::SetProvinceSeat { .. } => "SetProvinceSeat",
         Order::SetProvinceProgramme { .. } => "SetProvinceProgramme",
         Order::SetCityProvinceOverride { .. } => "SetCityProvinceOverride",
@@ -142,6 +143,7 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "Action::ScorchedEarth",
     "GiveGold",
     "BuyCity",
+    "PursueMission",
     "SetProvinceSeat",
     "SetProvinceProgramme",
     "SetCityProvinceOverride",
@@ -1322,6 +1324,11 @@ fn generate_exhaustive_fuzz_orders(
         list.push(Order::Raze {
             city: sample_city,
             razing: rng.chance(50),
+        });
+        list.push(Order::PursueMission {
+            chapter: 1,
+            route: 1,
+            city: Some(sample_city),
         });
         list.push(Order::SetProvinceSeat {
             city: sample_city,

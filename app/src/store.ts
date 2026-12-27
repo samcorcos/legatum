@@ -126,6 +126,8 @@ export interface NetState {
   mySeat: Seat | null;
   seats: SeatStatus[];
   turnSecondsLeft?: number | null;
+  /** The name of the player who paused the game, while it is paused (pause.ts). */
+  pausedBy?: string | null;
   conn: ConnState;
   /** Why a running game's connection is over (`conn` closed): the banner's reason, apart from any later notice. */
   closedReason?: string | null;
@@ -293,7 +295,8 @@ export interface State {
    */
   /** `allies`: Alliance offers queued with the declaration (joining the coalition against a race leader). */
   warPrompt: { seat: Seat; view: PlayerView; unit: number | null; target: Hex | null; team: number; ranged?: boolean; air?: boolean; allies?: number[] } | null;
-  diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'deal'; team: number; kind?: import('./types').TreatyKind | null; gold?: number; gpt?: number; resources?: import('./types').ResourceTerm[] } | { mode: 'war'; team: number } | null;
+  /** `offer`: an offer or a call to arms (they share ids) opened to answer. */
+  diplomacyTakeover: { mode: 'offer'; id: number } | { mode: 'deal'; team: number; /** The phone's Peace plate this counter-offer was opened from: back returns to it. */ from?: number; kind?: import('./types').TreatyKind | null; gold?: number; gpt?: number; resources?: import('./types').ResourceTerm[] } | { mode: 'war'; team: number } | null;
   /** The own military unit selected just before a foreign city: its card offers "Attack with" it. */
   attacker: number | null;
   /**
@@ -301,7 +304,7 @@ export interface State {
    * Undo"). Undo restores `before` while the seat's orders are still exactly `after`; any other
    * order edit, a seat change or a new turn clears it.
    */
-  notice: { id: number; text: string; seat: Seat; before: Order[]; after: Order[]; reopenTeam?: number; declaredWarTeam?: TeamId } | null;
+  notice: { id: number; text: string; seat: Seat; before: Order[]; after: Order[]; reopenOffer?: number; declaredWarTeam?: TeamId } | null;
   selection: Selection;
   mode: 'normal' | 'ranged' | 'move';
   /** A finished technology whose unlock card was reopened from its turn-report line (null: none). */
@@ -1929,11 +1932,11 @@ export const useGame = create<State>((set, get) => {
         if (conn === 'open') readyObserver();
       },
       // In online play this browser has exactly one local seat (index 0).
-      seats: (seats, secondsLeft) => {
+      seats: (seats, secondsLeft, pausedBy) => {
         if (!live()) return;
         const me = seats.find((x) => x.seat === rc.seat);
         if (me && active()) set({ ready: [me.ready] });
-        setNet({ seats, turnSecondsLeft: secondsLeft ?? null });
+        setNet({ seats, turnSecondsLeft: secondsLeft ?? null, pausedBy: pausedBy ?? null });
         queueMicrotask(readyObserver);
       },
       // A teammate's ping: only this turn's, only from someone on this team.
@@ -3124,7 +3127,9 @@ export const useGame = create<State>((set, get) => {
       if (isReadOnlyObserver(s) || !view || s.busy || s.ready[s.seat]) return;
       const seatOrders = s.orders[s.seat] ?? [];
       const seatErrors = s.errors[s.seat] ?? [];
-      if (decision.kind === 'diplomacy') set({ selection: null, ...mapToolFields({ kind: 'idle' }), diplomacyOpen: true, diplomacyTeam: decision.team, diplomacyTab: 'inbox', reportOpen: false, techOpen: false });
+      // An offer or a call to arms opens on its own table; the phone shows it on the sender's page.
+      if (decision.kind === 'diplomacy' && !phoneWidth()) set({ selection: null, ...mapToolFields({ kind: 'idle' }), diplomacyOpen: false, diplomacyTakeover: { mode: 'offer', id: decision.id }, reportOpen: false, techOpen: false });
+      else if (decision.kind === 'diplomacy') set({ selection: null, ...mapToolFields({ kind: 'idle' }), diplomacyOpen: true, diplomacyTeam: decision.team, diplomacyTab: 'inbox', reportOpen: false, techOpen: false });
       else if (decision.kind === 'research') set({ selection: null, ...mapToolFields({ kind: 'idle' }), techOpen: true });
       else if (decision.kind === 'freeTechs') set({ selection: null, ...mapToolFields({ kind: 'idle' }), freeTechsOpen: true });
       else if (decision.kind === 'promotion') {

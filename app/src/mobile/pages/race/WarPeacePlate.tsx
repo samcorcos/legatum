@@ -3,7 +3,7 @@
 // side's army points, then the two answers in the dock. Declaring War: `Keep the Peace` first with focus and `Declare
 // War` as the one filled button, in red; the words are `warPlate.ts`, shared with the desktop plate. Opened by an
 // empire page's Declare War, the race's coalition button and an attack on a city at Peace. Peace talks (an incoming
-// Peace offer, opened once by `usePeaceOffer`): `Refuse, fight on` and `Accept Peace` filled; the close control over
+// Peace offer, opened once by `usePeaceOffer`): `Decline`, `Counter-offer` (the deal page on their terms) and `Accept` filled; the close control over
 // the painting is Decide later.
 import { useEffect, useRef, type ReactNode } from 'react';
 import { largePortraitUrl } from '../../../brand/ornaments';
@@ -115,7 +115,7 @@ export function WarPeacePlate({ view, team, attackText, confirmLabel = 'Declare 
 const TONE_ICON: Record<ForYou['tone'], string> = { cost: 'ui-alert', gain: 'ui-check', note: 'fortify' };
 
 /** Peace talks: an empire at War with you offers Peace, with or without Gold. Answering queues it quietly. */
-export function PeaceTalksPlate({ view, proposal, onClose }: { view: PlayerView; proposal: PeaceProposal; onClose: () => void }) {
+export function PeaceTalksPlate({ view, proposal, onClose, onCounter }: { view: PlayerView; proposal: PeaceProposal; onClose: () => void; /** Open the deal page on their terms. */ onCounter: () => void }) {
   const editOrders = useGame((s) => s.editOrders);
   useEffect(() => { feel.sheet(); }, [proposal.id]);
   const team = proposal.from;
@@ -134,14 +134,15 @@ export function PeaceTalksPlate({ view, proposal, onClose }: { view: PlayerView;
   };
   return <Plate view={view} team={team} label={`Peace talks with ${withThe(name)}`} title={offerHeadline(proposal, view)} testId="peace-plate" onLater={onClose}
     dock={<>
-      {decline && <button type="button" className="m-btn grow" data-testid="peace-refuse" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Refuse, fight on</button>}
-      {accept && <button type="button" className="m-btn pri grow" data-testid="peace-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>Accept Peace</button>}
+      {decline && <button type="button" className="m-btn grow" data-testid="peace-refuse" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Decline</button>}
+      <button type="button" className="m-btn grow" data-testid="peace-counter" onClick={() => { onCounter(); feel.select(); }}>Counter-offer</button>
+      {accept && <button type="button" className="m-btn pri grow" data-testid="peace-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>Accept</button>}
     </>}>
     <ul className="m-war-rows" aria-label="What Peace means for you">
       <Row icon="fortify">Ends only your war with {withThe(name)}.{others ? ' Your other wars continue.' : ''}</Row>
       {offerForecast(proposal, view, accept).map((l) => <Row key={l.text} icon={l.icon ?? TONE_ICON[l.tone]} bad={l.tone === 'cost'}>{l.text}{/[.!?]$/.test(l.text) ? '' : '.'}</Row>)}
     </ul>
     {accept?.blocked_reason && <p className="m-vr-why" data-testid="peace-blocked">Can’t accept now: {accept.blocked_reason}</p>}
-    <p className="m-mut m-offer-when">Answer by turn {proposal.respond_by}. Peace starts next turn.</p>
+    <p className="m-mut m-offer-when">Answer by turn {proposal.respond_by}; Peace starts next turn. Sending a counter-offer ends their offer.</p>
   </Plate>;
 }

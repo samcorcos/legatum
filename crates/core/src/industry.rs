@@ -42,13 +42,39 @@ pub const STEEL_PER_FACTORY: i32 = 1;
 /// Ammonia from one specialized Factory, measured in domestic Niter supply.
 pub const NITER_PER_PLANT: i32 = 2;
 
-pub(crate) const PLANT: ProductionItem = ProductionItem::Building {
+pub const PLANT: ProductionItem = ProductionItem::Building {
     building: BuildingKind::HaberBoschPlant,
 };
 
+/// Whether a city's Factory Steel is diverted to ammonia synthesis (either converting or built).
+pub fn steel_diverted_for(producing: Option<ProductionItem>, has_plant: bool) -> bool {
+    producing == Some(PLANT) || has_plant
+}
+
 /// Conversion holds the Factory's Steel from the start, but yields Niter only on completion.
 pub(crate) fn steel_diverted(city: &City) -> bool {
-    city.producing == Some(PLANT) || city.buildings.has_building(BuildingKind::HaberBoschPlant)
+    steel_diverted_for(
+        city.producing,
+        city.buildings.has_building(BuildingKind::HaberBoschPlant),
+    )
+}
+
+/// Pure Steel-availability check for starting or buying a Haber–Bosch Plant. Shared by
+/// [`plant_check`] and client-side forecasts (`crates/client/src/plan.rs`).
+pub fn plant_steel_blocked(
+    steel_supply: i32,
+    machines_used: i32,
+    machines_reserved: i32,
+    already_diverted: bool,
+    replacing_machines: bool,
+) -> bool {
+    let released = i32::from(replacing_machines);
+    let diverted = if already_diverted {
+        0
+    } else {
+        STEEL_PER_FACTORY
+    };
+    steel_supply - diverted < machines_used + machines_reserved - released
 }
 
 /// The proposed conversion replaces the current production order.
@@ -61,14 +87,14 @@ pub(crate) fn plant_check(state: &GameState, city: &City, replacing: bool) -> Op
         return Some(NEEDS_WORKING_FACTORY);
     }
     let summary = supply_summary(state, city.owner);
-    let released = i32::from(replacing && city.producing.is_some_and(item_machines_need));
-    let diverted = if steel_diverted(city) {
-        0
-    } else {
-        STEEL_PER_FACTORY
-    };
-    (summary.steel_supply - diverted < summary.machines_used + summary.machines_reserved - released)
-        .then_some("This Factory’s Steel is needed for existing or reserved Machines")
+    plant_steel_blocked(
+        summary.steel_supply,
+        summary.machines_used,
+        summary.machines_reserved,
+        steel_diverted(city),
+        replacing && city.producing.is_some_and(item_machines_need),
+    )
+    .then_some("This Factory’s Steel is needed for existing or reserved Machines")
 }
 
 /// Refusal wording when a city tries to train or buy Armour/Aircraft without a working Factory.
@@ -493,7 +519,7 @@ fn corridors_for_player_with(
 
     // Eligible donors: working Factory cities that are idle or running a project, with positive
     // local Production, not frozen by occupation.
-    let mut donors: Vec<(CityId, Hex, i32)> = summary
+    let donors: Vec<(CityId, Hex, i32)> = summary
         .factory_cities
         .iter()
         .filter_map(|&cid| {
@@ -512,11 +538,10 @@ fn corridors_for_player_with(
     if donors.is_empty() {
         return Vec::new();
     }
-    donors.sort_by_key(|&(cid, _, prod)| (Reverse(prod), cid));
 
     // Eligible recipients: own non-resisting, non-frozen cities building Workshop/Forge/Factory
     // that still need additional Production beyond their own local output to complete this turn.
-    let mut recipients: Vec<(CityId, Hex, BuildingKind, i32)> = state
+    let recipients: Vec<(CityId, Hex, BuildingKind, i32)> = state
         .cities_of(player)
         .filter_map(|c| {
             if c.resistance > 0
@@ -541,9 +566,21 @@ fn corridors_for_player_with(
             (needed > 0).then_some((c.id, c.pos, building, needed))
         })
         .collect();
-    if recipients.is_empty() {
+    match_corridors(max_donors, donors, recipients, link_fn)
+}
+
+/// Pure Factory-to-Factory road-corridor matcher shared by [`corridors_for_player`],
+/// [`corridors_for_player_visible`], and client-side forecasts (`crates/client/src/plan.rs`).
+pub fn match_corridors(
+    max_donors: usize,
+    mut donors: Vec<(CityId, Hex, i32)>,
+    mut recipients: Vec<(CityId, Hex, BuildingKind, i32)>,
+    link_fn: impl Fn(Hex, Hex) -> RoadLinkStatus,
+) -> Vec<CorridorView> {
+    if max_donors == 0 || donors.is_empty() || recipients.is_empty() {
         return Vec::new();
     }
+    donors.sort_by_key(|&(cid, _, prod)| (Reverse(prod), cid));
     recipients.sort_by_key(|&(cid, _, b, _)| (corridor_building_priority(b), cid));
 
     let mut matched_recipients: BTreeSet<CityId> = BTreeSet::new();
@@ -614,7 +651,7 @@ fn corridors_for_player_with(
 }
 
 /// Net per-city Production adjustments from a slice of corridors: `(recipient_bonus, donor_exported)`.
-pub(crate) fn transfers_from_corridors(
+pub fn transfers_from_corridors(
     corridors: &[CorridorView],
 ) -> (BTreeMap<CityId, i32>, BTreeMap<CityId, i32>) {
     let mut incoming: BTreeMap<CityId, i32> = BTreeMap::new();

@@ -69,7 +69,7 @@ it('a broken unit order leads the CTA even when a faction action first becomes r
   expect(host.querySelector('.cta-label')?.textContent).toBe('Fix order');
 });
 
-it('the incoming-offer primary action and End Turn review open the same inbox', () => {
+it('the incoming-offer primary action and End Turn review open the offer', () => {
   const client = soloFixture();
   const view = client.view(0);
   view.diplomacy.relations.find((r) => r.a === view.team && r.b === 1)!.state = 'War';
@@ -79,11 +79,11 @@ it('the incoming-offer primary action and End Turn review open the same inbox', 
   expect(host.querySelector('.cta-label')?.textContent).toBe('Answer offer');
   expect(host.querySelector('.cta-sub')?.textContent).toContain(`${teamName(view, 1)}\u00a0· by\u00a0turn\u00a0${view.turn + 2}`);
   act(() => host.querySelector<HTMLButtonElement>('.cta')!.click());
-  expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, ready: [false] });
-  act(() => { useGame.setState({ diplomacyOpen: false }); readyAndPass(); });
+  expect(useGame.getState()).toMatchObject({ diplomacyTakeover: { mode: 'offer', id: 30 }, ready: [false] });
+  act(() => { useGame.setState({ diplomacyTakeover: null }); readyAndPass(); });
   expect(host.querySelector('dialog li')?.textContent).toBe(`Peace with ${withThe(empireTitle(view, 1))}: ends only your war with ${withThe(empireTitle(view, 1))}\u00a0· answer\u00a0by\u00a0turn\u00a0${view.turn + 2}`);
   act(() => host.querySelector<HTMLButtonElement>('dialog .primary')!.click());
-  expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, endTurnConfirmation: null, ready: [false] });
+  expect(useGame.getState()).toMatchObject({ diplomacyTakeover: { mode: 'offer', id: 30 }, endTurnConfirmation: null, ready: [false] });
   act(() => useGame.setState({ orders: [[{ type: 'RespondToProposal', proposal: 30, accept: true }]] }));
   expect(host.querySelector('.cta-label')?.textContent).not.toBe('Answer offer');
 });

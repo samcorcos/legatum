@@ -4,13 +4,14 @@ name: CI
 # - One 2-core job used to take ~75m; splitting Rust tests into groups cut that to ~12-16m, but
 #   the 9-crate `platform` group, 5m+ `wasm-opt`, serial `map-3d` (10.5m + macOS queue), uncached
 #   WebP builds, slow scrub, and full-history `changes` checkouts still left PR CI at 27-43m.
-# - Now: blobless `changes` checkout, `ubuntu-24.04-arm` + `lld` + `ci-test` (`opt-level = 1`, 128 CGU)
-#   across 7 balanced Rust groups, parallel `wasm-engine` + `wasm-map` jobs (`wasm-ci`, `lto = "off"`,
-#   no `wasm-opt`, master-saved pruned exact-input WASM cache; production `deploy-web.yml` still ships
-#   full `wasm-release` + `wasm-opt`), 3 snake-balanced arm64 Vitest shards, master-saved pruned WebP
-#   cache, and parallel Playwright workers (`--workers=4` + `mode: 'parallel'` for `e2e-smoke`;
-#   dedicated 1-worker `match` shard + 3 x 2-worker shards for `map-3d`) to stay under GitHub's
-#   20-job / 5-macOS concurrency caps without self-queueing.
+# - Now: blobless `changes` checkout, `ubuntu-24.04-arm` + `mold` + `ci-test` (`opt-level = 1`, 128 CGU)
+#   across 8 balanced Rust groups (`native-lib`/`native-tests` split), parallel `wasm-engine` + `wasm-map`
+#   jobs (`wasm-ci`, `lto = "off"`, no `wasm-opt`, master-saved pruned exact-input WASM cache, plus
+#   pre-generated `THIRD_PARTY_LICENSES.txt` in `wasm-map` so downstream browser jobs skip `rustup` and
+#   crates.io downloads; production `deploy-web.yml` still ships full `wasm-release` + `wasm-opt`),
+#   5 snake-balanced arm64 Vitest shards, master-saved pruned WebP cache, and parallel Playwright workers
+#   (2 x `--workers=4` shards + `mode: 'parallel'` for `e2e-smoke`; dedicated 1-worker `match` shard +
+#   3 x 2-worker shards with `--trace off` for `map-3d` to stay within the 5-macOS concurrency cap).
 on:
   push:
     branches: [master]
@@ -73,7 +74,7 @@ jobs:
         id: groups
         run: |
           python3 tools/ci/rust_test_groups.py check
-          node tools/ci/app_test_shard.mjs check 3
+          node tools/ci/app_test_shard.mjs check 5
           echo "names=$(python3 tools/ci/rust_test_groups.py names)" >> "$GITHUB_OUTPUT"
 
   gates:
@@ -136,11 +137,6 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Install fast linker (lld)
-        run: |
-          if ! command -v ld.lld >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends lld
-          fi
       - name: Install pinned Rust toolchain
         run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -149,12 +145,15 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
-          tool: cargo-nextest@0.9.100
+          tool: cargo-nextest@0.9.100,mold
           fallback: none
       - name: Rust tests (${{ matrix.group }})
         env:
-          RUSTFLAGS: -C link-arg=-fuse-ld=lld
+          RUSTFLAGS: -C link-arg=-fuse-ld=mold
         run: |
+          mold_bin="$(command -v mold)"
+          mold_dir="$(dirname "$mold_bin")"
+          [ -e "$mold_dir/ld.mold" ] || ln -s "$mold_bin" "$mold_dir/ld.mold"
           args="$(python3 tools/ci/rust_test_groups.py args '${{ matrix.group }}')"
           echo "cargo nextest run --cargo-profile ci-test $args"
           cargo nextest run --cargo-profile ci-test $args --no-fail-fast
@@ -261,6 +260,22 @@ jobs:
           name: wasm-map
           path: app/src/wasm-pkg/map
           retention-days: 1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Generate third-party licence notices
+        # Uses wasm-map's already-installed Rust toolchain and Cargo cache so e2e-smoke and map-3d
+        # skip rustup and crates.io downloads (deploy-web.yml and local builds still generate fresh).
+        run: |
+          npm ci --prefer-offline --no-audit --no-fund --prefix app
+          node tools/release/third-party-licenses.mjs --with-map
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: third-party-licenses
+          path: app/public/THIRD_PARTY_LICENSES.txt
+          retention-days: 1
 
   app-test:
     needs: wasm-engine
@@ -268,8 +283,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
-    name: app-test (${{ matrix.shard }} of 3)
+        shard: [1, 2, 3, 4, 5]
+    name: app-test (${{ matrix.shard }} of 5)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -286,9 +301,9 @@ jobs:
       - name: Install app dependencies
         run: npm ci --prefer-offline --no-audit --no-fund
         working-directory: app
-      - name: App tests (shard ${{ matrix.shard }} of 3)
+      - name: App tests (shard ${{ matrix.shard }} of 5)
         run: |
-          mapfile -t files < <(node ../tools/ci/app_test_shard.mjs ${{ matrix.shard }} 3)
+          mapfile -t files < <(node ../tools/ci/app_test_shard.mjs ${{ matrix.shard }} 5)
           npm test -- "${files[@]}"
         working-directory: app
 
@@ -350,6 +365,19 @@ jobs:
     # online host and join, turn flow, label contrast. The full Playwright suite runs nightly (e2e-nightly.yml).
     needs: [wasm-engine, wasm-map]
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: game
+            label: 1 of 2
+            relay: true
+            specs: e2e/game.spec.ts e2e/exit-to-title.spec.ts
+          - id: ui
+            label: 2 of 2
+            relay: false
+            specs: e2e/contrast.spec.ts e2e/turn-flow.spec.ts
+    name: e2e-smoke (${{ matrix.label }})
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -369,18 +397,25 @@ jobs:
         with:
           name: wasm-map
           path: app/src/wasm-pkg/map
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: third-party-licenses
+          path: app/public
       - name: Write engine + 3D map receipt
         run: scripts/build-map-web.sh --write-receipt
-      - name: Install pinned Rust toolchain
-        # The build's licence notices read `cargo metadata`.
-        run: rustup show
-      - name: Install app and relay dependencies
+      - name: Install app, relay, and Chromium
         run: |
           npm ci --prefer-offline --no-audit --no-fund --prefix app
-          npm ci --prefer-offline --no-audit --no-fund --prefix infra/relay
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
-        working-directory: app
+          (cd app && npx playwright install --with-deps chromium) &
+          pid_pw=$!
+          rc=0
+          if [ "${{ matrix.relay }}" = "true" ]; then
+            npm ci --prefer-offline --no-audit --no-fund --prefix infra/relay &
+            pid_relay=$!
+            wait "$pid_relay" || rc=$?
+          fi
+          wait "$pid_pw" || rc=$?
+          exit "$rc"
       - name: Restore WebP art conversion cache
         id: webp-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -395,22 +430,23 @@ jobs:
         env:
           LEGATUM_RELAY_URL: http://127.0.0.1:8787
           LEGATUM_WEB_MAP: 1 # as on the live site (deploy-web.yml)
+          LEGATUM_SKIP_LICENSES: 1
           LEGATUM_WEBP_CACHE_DIR: ${{ github.workspace }}/app/.webp-cache
           LEGATUM_WEBP_CACHE_PRUNE: 1
       - name: Save pruned WebP cache on master
-        if: github.ref == 'refs/heads/master' && steps.webp-cache.outputs.cache-hit != 'true'
+        if: github.ref == 'refs/heads/master' && matrix.id == 'game' && steps.webp-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: app/.webp-cache
           key: ${{ steps.webp-cache.outputs.cache-primary-key }}
-      - name: Browser smoke tests
+      - name: Browser smoke tests (${{ matrix.label }})
         # Only game.spec.ts uses the relay fixture on port 8787; the other three specs use ephemeral static servers.
-        run: npx playwright test --workers=4 --trace off --reporter=list e2e/game.spec.ts e2e/exit-to-title.spec.ts e2e/turn-flow.spec.ts e2e/contrast.spec.ts
+        run: npx playwright test --workers=4 --trace off --reporter=list ${{ matrix.specs }}
         working-directory: app
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
-          name: e2e-smoke-results
+          name: e2e-smoke-results-${{ matrix.id }}
           path: app/test-results
           retention-days: 7
 
@@ -460,11 +496,12 @@ jobs:
         with:
           name: wasm-map
           path: app/src/wasm-pkg/map
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: third-party-licenses
+          path: app/public
       - name: Write engine + 3D map receipt
         run: scripts/build-map-web.sh --write-receipt
-      - name: Install pinned Rust toolchain
-        # The build's licence notices read `cargo metadata`.
-        run: rustup show
       - name: Install app dependencies
         run: npm ci --prefer-offline --no-audit --no-fund
         working-directory: app
@@ -482,9 +519,11 @@ jobs:
         run: scripts/build-web.sh --skip-wasm
         env:
           LEGATUM_RELAY_URL: none
+          LEGATUM_SKIP_LICENSES: 1
+          LEGATUM_SKIP_VERSION_ARCHIVE: 1
           LEGATUM_WEBP_CACHE_DIR: ${{ github.workspace }}/app/.webp-cache
       - name: 3D map tests (${{ matrix.label }})
-        run: npm run e2e:hosted -- mapSurface ${{ matrix.args }} --reporter=list
+        run: npm run e2e:hosted -- mapSurface ${{ matrix.args }} --trace off --reporter=list
         working-directory: app
         env:
           LEGATUM_HOSTED_WORKERS: ${{ matrix.workers }}

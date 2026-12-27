@@ -254,10 +254,10 @@ test('diplomacy', async ({ page }) => {
   const rec = await startRecording(page, 'diplomacy');
   await page.waitForTimeout(1300);
   await glide(page, page.getByRole('button', { name: /Answer call to arms/ }).first(), true);
-  const card = page.locator('.call-card');
+  const card = page.getByTestId('answer-call');
   await expect(card).toHaveCount(1);
   await page.waitForTimeout(3600);
-  await glide(page, card.getByRole('button', { name: /^Join the war on/ }));
+  await glide(page, card.getByTestId('answer-accept'));
   await page.waitForTimeout(1800);
   console.log('clip', await rec.stop());
 });

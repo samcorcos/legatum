@@ -424,13 +424,8 @@ mod wasm {
             self.board.painting()
         }
 
-        /// Whether the lamp is still on its way to newly known land, so that another frame should follow though nothing moves.
-        pub fn gliding(&self) -> bool {
-            self.board.gliding()
-        }
-
-        /// Visible tabletop movement can use the page's slow idle tick.
-        pub fn ambient(&self) -> bool {
+        /// Frames per second requested by visible models on the page's idle tick.
+        pub fn ambient(&self) -> u8 {
             self.board.ambient()
         }
 

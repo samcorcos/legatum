@@ -3,10 +3,12 @@ import { feel, useCombatFx } from '../feel';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import type { Moment } from './moments';
 import type { VpCard } from './vpCards';
+import { MissionArt } from '../missions/parts';
 import { TrackPile } from './TrackPile';
 import './eraTakeover.css';
 import './scoreCheck.css';
 import './vpTakeover.css';
+import './chapterTakeover.css';
 
 const CREST = 28;
 
@@ -71,6 +73,10 @@ export function VpTakeover({ moment, dismiss }: { moment: Moment; dismiss(): voi
               </div>
             </div>
           </div>
+          {card.mission && <aside className="vp-side"><section className="sc-panel vp-mission" data-testid="vp-mission">
+            <MissionArt faction={card.mission.faction} text={card.mission.text} eager seal={84} />
+            <p>{card.mission.text.history}</p>
+          </section></aside>}
           {card.next && <aside className="vp-side">
             <section className={`sc-panel vp-next${card.next.ready ? ' ready' : ''}`} aria-label="Next point" data-testid="vp-next">
               <header className="vp-next-head">

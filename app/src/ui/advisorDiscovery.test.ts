@@ -787,6 +787,11 @@ describe('feature discovery', () => {
     view.objective_progress = [openProgress];
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('breachWalls');
 
+    // Age cards score nothing in a missions game (#3430).
+    ctx.view = { ...view, rule_experiments: { ...view.rule_experiments, missions: true } } as typeof view;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('breachWalls');
+    ctx.view = view;
+
     // Suppressed once seen or skipped.
     expect(discoverySuggestion(ctx, [...seen, 'breachWalls'], [], {})?.id).not.toBe('breachWalls');
     expect(discoverySuggestion(ctx, seen, ['breachWalls'], {})?.id).not.toBe('breachWalls');
@@ -847,6 +852,10 @@ describe('feature discovery', () => {
     });
     expect(discoverySuggestion({ ...ctx, phone: true, touch: true }, known, [], {})!.steps[0].instruction)
       .toContain('Tap the Victory race');
+    // Their own offer waits: a new one would end it, so the lesson waits too.
+    d.proposals = [{ id: 1, from: rival.team, to: view.team, proposer: rival.id, kind: 'OpenBorders', created_turn: view.turn, respond_by: view.turn + 1, relation_version: 0 }];
+    expect(discoverySuggestion(ctx, known, [], {})).toBeNull();
+    d.proposals = [];
     d.commercial_partners = [];
     expect(discoverySuggestion(ctx, known, [], {})).toBeNull();
     d.commercial_partners = [rival.id];

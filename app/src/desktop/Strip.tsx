@@ -177,6 +177,12 @@ function Online() {
   return <Tip hoverOnly content={connectionTip(net)} className={`d-net${net.conn === 'open' ? '' : ' warn'}`}>{connectionWord(net)}</Tip>;
 }
 
+function Supplies({ view }: { view: PlayerView }) {
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
+  return <SupplyChips view={view} orders={orders} errors={errors} />;
+}
+
 /** `menu` (with today's Cities button) and `extras` (a faction's own readout) are still the game's own parts until they
  * are rebuilt. The right end (the race and the menu) never gives way: the left end compacts and then clips. */
 export function Strip({ view, menu, extras, onOpenRace }: { view: PlayerView; menu: ReactNode; extras?: ReactNode; onOpenRace: () => void }) {
@@ -186,7 +192,7 @@ export function Strip({ view, menu, extras, onOpenRace }: { view: PlayerView; me
       <div className="d-strip-left">
         <Treasury view={view} />
         <Science view={view} />
-        <SupplyChips view={view} />
+        <Supplies view={view} />
         {extras}
         <Research view={view} />
       </div>

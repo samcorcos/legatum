@@ -15,8 +15,17 @@ import { replacesText } from './offerStatus';
 import { DEAL_KINDS, firstDealKind, joinWarText, proposeAction, unavailableReason } from './quickTrade';
 import { thousands } from './score';
 import { useGame } from './store';
-import type { DiplomaticAction, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
+import type { DiplomaticAction, Order, PeaceProposal, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
 import { acceptsAt, useDealQuote, type DealQuote } from './ui/dealQuotes';
+
+/** An offer's terms as the table holds them, from your side: positive you give, negative they do. */
+export interface DealTerms { kind: TreatyKind; gold: number; gpt: number; food: number; resources: ResourceTerm[] }
+export function offerTerms(view: PlayerView, p: PeaceProposal): DealTerms {
+  const sign = p.from === view.team ? 1 : -1;
+  const own = (n: number | null | undefined) => (n ? sign * n : 0);
+  return { kind: p.kind ?? 'Peace', gold: own(p.gold), gpt: own(p.gold_per_turn), food: own(p.food_per_turn),
+    resources: (p.resources ?? []).map((t) => ({ resource: t.resource, amount: own(t.amount) })).filter((t) => t.amount !== 0) };
+}
 
 export interface SideFood {
   amount: number; max: number; spare?: number; forecast: DealForecast | null;
@@ -24,6 +33,15 @@ export interface SideFood {
 }
 export interface SideResource { resource: Resource; amount: number; max: number; forecast?: DealForecast }
 export interface AddableResource { resource: Resource; spare: number }
+
+/** One side of the table: what it gives, what it could add, and the setters. */
+export interface DealSide {
+  gold: number; gpt: number; food?: SideFood; resources: SideResource[]; addableResources: AddableResource[];
+  /** null: that term sits on the other side, so it can't be added here. */
+  onGold: ((n: number) => void) | null; onGpt: ((n: number) => void) | null; onResource: (resource: Resource, amount: number) => void;
+  /** What a new term starts at: on your side, no more than you can spare. */
+  startGold: number; startGpt: number;
+}
 
 /** Their answer to the terms on the table, in words (pillar 5: no guessing). `strong` leads in bold. */
 export type DealVerdict = { tone: 'muted' | 'yes' | 'no'; strong?: string; text: string; retry?: true };
@@ -106,8 +124,20 @@ export interface DealDraft {
   /** Their answer at these terms: yes, they want more, no; null while it is not known. */
   answer: 'yes' | 'more' | 'no' | null;
   verdict: DealVerdict | null;
+  /** Answering their open offer: the terms on the table differ from theirs, so sending them is a counter-offer. */
+  countering: boolean;
+  /** They want more than these terms, and their own offer is already the best they would take. */
+  bestIsTheirs: boolean;
+  /** Their offer can be accepted now, so going back to it is worth pointing to. */
+  canAcceptTheirs: boolean;
+  /** Put their own terms back on the table. */
+  reset(): void;
   /** What would it take?: set the Gold to their price. */
   takeIt(): void;
+  /** The offer these terms make; null when it cannot be sent. */
+  order: Order | null;
+  /** Each side's column on the desktop table. */
+  sides: { ours: DealSide; theirs: DealSide };
   /** Queue the offer; false when it cannot be sent. */
   propose(): boolean;
 }
@@ -119,17 +149,21 @@ export function kindReasons(kinds: DealDraft['kinds']): { kinds: TreatyKind[]; t
   return [...whys].map(([why, ks]) => ({ kinds: ks, text: /^At War\b/.test(why) ? why : `${ks.map(treatyLabel).join(', ')}: ${why}` }));
 }
 
-export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: TreatyKind | null; gold?: number; gpt?: number; resources?: ResourceTerm[]; phone?: boolean } = {}): DealDraft {
+export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: TreatyKind | null; gold?: number; gpt?: number; resources?: ResourceTerm[];
+  /** Their open offer to you: the table opens on its terms unless others are asked for. */ offer?: PeaceProposal } = {}): DealDraft {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const theirs0 = init.offer ? offerTerms(view, init.offer) : null;
+  const opensOnTheirs = !!theirs0 && !init.gold && !init.gpt && !init.resources?.length && (!init.kind || init.kind === theirs0.kind);
   const [kind, setKind] = useState<TreatyKind | null>(() => {
+    if (opensOnTheirs) return theirs0.kind;
     const asked = init.kind ? proposeAction(view, team, init.kind) : undefined;
     return asked && !asked.blocked_reason ? init.kind! : firstDealKind(view, team);
   });
   // Gold only when both sides use it: an Inca table opens without it.
-  const [gold, setGold] = useState(() => (!isNoGoldPlayer(view) && giftRecipient(view, team) !== null ? clampDealGold(init.gold ?? 0) : 0));
-  const [gpt, setGpt] = useState(() => clampDealGpt(init.gpt ?? 0));
-  const [resources, setResources] = useState<ResourceTerm[]>(() => normalizeResources(init.resources));
-  const [food, setFood] = useState(0);
+  const [gold, setGold] = useState(() => (opensOnTheirs ? theirs0.gold : !isNoGoldPlayer(view) && giftRecipient(view, team) !== null ? clampDealGold(init.gold ?? 0) : 0));
+  const [gpt, setGpt] = useState(() => (opensOnTheirs ? theirs0.gpt : clampDealGpt(init.gpt ?? 0)));
+  const [resources, setResources] = useState<ResourceTerm[]>(() => (opensOnTheirs ? theirs0.resources : normalizeResources(init.resources)));
+  const [food, setFood] = useState(opensOnTheirs ? theirs0.food : 0);
   const connected = roadTo(view, team);
   const [quote, retry] = useDealQuote(view, team, kind, gpt, resources, food);
   const action = kind ? proposeAction(view, team, kind) : undefined;
@@ -172,7 +206,7 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   const theirAddable = revealed.filter((r) => !inDeal.has(r)).map((r) => ({ resource: r, spare: theirExportableResource(view, team, r, resources) })).filter((r) => r.spare > 0);
   const kinds = DEAL_KINDS.filter((k) => deals || (k !== 'OpenBorders' && k !== 'Trade')).map((k) => {
     const a = proposeAction(view, team, k);
-    return { kind: k, why: !a || a.blocked_reason ? unavailableReason(view, team, k, relationWith(view, team), a, init.phone) : null };
+    return { kind: k, why: !a || a.blocked_reason ? unavailableReason(view, team, k, relationWith(view, team), a) : null };
   });
   const consequences = action && !action.blocked_reason ? actionLines(action, view) : [];
   const joins = joinWarText(action, view);
@@ -191,9 +225,20 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   const canAsk = priced && !noGoldPrice && !unpayable;
   const answer = quote.status !== 'done' || supplyError || unpayable ? null : priced && !noGoldPrice ? (acceptsAt(quote.quote, gold) ? 'yes' : 'more') : 'no';
   const noGoldVerdict: DealVerdict = { tone: 'no', text: `They want Gold for these terms, but ${isNoGoldPlayer(view) ? 'you use no Gold' : `you can’t give Gold to ${dealName(view, team)}`}.` };
-  const verdict = kind && !engineBlocked && !supplyError
+  const verdict0 = kind && !engineBlocked && !supplyError
     ? (unpayable ? { tone: 'muted' as const, text: ROAD_REQUIRED } : noGoldPrice ? noGoldVerdict : dealVerdict(view, team, kind, gold, gpt, food !== 0 || resources.length > 0, quote)) : null;
-  return {
+  const sameButGold = !!theirs0 && kind === theirs0.kind && termsKey(0, gpt, food, resources) === termsKey(0, theirs0.gpt, theirs0.food, theirs0.resources);
+  const bestIsTheirs = answer === 'more' && sameButGold && price === theirs0!.gold;
+  const canAcceptTheirs = !!init.offer && view.diplomacy.actions.some((a) => a.order.type === 'RespondToProposal' && a.order.proposal === init.offer!.id && a.order.accept && !a.blocked_reason);
+  // Beside their own open offer, a refusal is of the change, not of the agreement they just offered.
+  const verdict: DealVerdict | null = bestIsTheirs ? { tone: 'no', strong: `${dealSubject(view, team)} want more.`, text: 'Their own offer is their best price.' }
+    : theirs0 && kind === theirs0.kind && answer === 'no' && !noGoldPrice && quote.status === 'done'
+      ? { tone: 'no', strong: `${dealSubject(view, team)} won’t change this offer right now.`, text: quote.quote.reason ?? (canAcceptTheirs ? 'You can still accept it as it is.' : 'You can’t accept it now either.') } : verdict0;
+  const order = action && !blocked ? withDealTerms(action.order, gold, gpt, resources, food) : null;
+  const countering = !!theirs0 && (kind !== theirs0.kind || termsKey(gold, gpt, food, resources) !== termsKey(theirs0.gold, theirs0.gpt, theirs0.food, theirs0.resources));
+  const draft: Omit<DealDraft, 'sides'> = {
+    countering, bestIsTheirs, canAcceptTheirs, order,
+    reset: () => { if (theirs0) { setKind(theirs0.kind); setGold(theirs0.gold); setGpt(theirs0.gpt); setFood(theirs0.food); setResources(theirs0.resources); } },
     connected,
     ourFood: food > 0 || (connected && food === 0 && spareFood > 0) ? {
       amount: food, max: Math.max(food, spareFood), spare: spareFood, forecast: foodForecast,
@@ -209,9 +254,18 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
     engineBlocked, blocked, supplyError, deals, goldBoth, kinds, ours, theirs, ourAddable, theirAddable, consequences, joins, replaces, canAsk, price, overBudget, answer, verdict,
     takeIt: () => { if (price !== null) setGold(clampDealGold(price)); },
     propose: () => {
-      if (!action || blocked) return false;
-      useGame.getState().editOrders((current) => queueDiplomacy(current, withDealTerms(action.order, gold, gpt, resources, food), view));
+      if (!order) return false;
+      useGame.getState().editOrders((current) => queueDiplomacy(current, order, view));
       return true;
     },
   };
+  const noGold = !gold && (!goldBoth || (!connected && kind !== 'Peace')), noGpt = !gpt && (!goldBoth || !connected);
+  return { ...draft, sides: {
+    ours: { gold: Math.max(0, gold), gpt: Math.max(0, gpt), food: draft.ourFood, resources: ours, addableResources: ourAddable,
+      onGold: gold < 0 || noGold ? null : (n) => draft.setGold(n), onGpt: gpt < 0 || noGpt ? null : (n) => draft.setGpt(n), onResource: (r, n) => setResource(r, n),
+      startGold: Math.max(1, Math.min(50, draft.freeGold)), startGpt: Math.max(1, Math.min(5, draft.freeGpt)) },
+    theirs: { gold: Math.max(0, -gold), gpt: Math.max(0, -gpt), food: draft.theirFood, resources: theirs, addableResources: theirAddable,
+      onGold: gold > 0 || noGold ? null : (n) => draft.setGold(-n), onGpt: gpt > 0 || noGpt ? null : (n) => draft.setGpt(-n), onResource: (r, n) => setResource(r, -n),
+      startGold: 50, startGpt: 5 },
+  } };
 }

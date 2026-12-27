@@ -684,6 +684,11 @@ pub struct UnitView {
     /// (`rules::units::upgrade_held_back`): that form and why it can't be supplied.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upgrade_held_back: Option<UpgradeHeldBack>,
+    /// Full researched upgrade path and price breakdown when `upgrade_to` stopped short of a newer
+    /// researched form at turn start, so clients can project the unlocked upgrade when an earlier
+    /// queued disband frees strategic supply or Machines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upgrade_full_plan: Option<UpgradeFullPlan>,
     /// The unit has bought Siege (`Unit::siege`): its attacks on a city ignore the Walls its owner's
     /// technology reaches. Public: the siege gear is drawn beside it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -748,6 +753,7 @@ impl UnitView {
             unsupplied_loss: self.unsupplied_loss,
             upgrade_supply_blocker: None,
             upgrade_held_back: None,
+            upgrade_full_plan: None,
             siege: self.siege,
             siege_offer: self.siege_offer.clone(),
             sight: self.sight,
@@ -766,6 +772,14 @@ pub struct UpgradeHeldBack {
     pub need: crate::resources::Resource,
     /// The first sentence of the supply refusal ("No Niter to spare."); the fix is on the build card.
     pub reason: String,
+}
+
+/// Full researched upgrade path and price quote when `UnitView::upgrade_to` stopped short at turn start.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpgradeFullPlan {
+    pub to: UnitKind,
+    pub steps: Vec<UnitKind>,
+    pub breakdown: Shared<Breakdown>,
 }
 
 /// Military upkeep effect of building one more of this unit, for the production picker card
@@ -951,6 +965,12 @@ pub struct CityDetail {
     /// Every tile the city owns, its centre included. Those within `data::CITY_WORK_RADIUS`
     /// are worked (`yields.worked`, plus the centre); the rest only block rivals.
     pub territory: Vec<Hex>,
+    /// Tiles claimed by population growth, in claim order (purchased tiles and the founding ring
+    /// are excluded). Present only when `CityDetail` is populated in full views (the city's owner
+    /// in a seated player view, or every city in an omniscient observer view); empty in decision
+    /// and tactical views.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub grown_tiles: Vec<Hex>,
     /// The tile the city claims when it next grows (`rules::cities::next_claim`), or None
     /// when no unowned tile touches its territory.
     pub next_claim: Option<ClaimPreview>,
@@ -1793,6 +1813,10 @@ pub struct PlayerView {
     pub turn_limit: Option<u32>,
     pub me: PlayerId,
     pub team: TeamId,
+    /// True for an omniscient spectator view (`observer_view` / `observer_view_for`), where
+    /// `me` and `team` stay anchored on a perspective seat rather than an active seated player.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub observer: bool,
     pub width: i32,
     pub height: i32,
     /// Row-major, same indexing as the map.
@@ -1851,6 +1875,10 @@ pub struct PlayerView {
     /// a Live or Held goal always has one. Rivals' progress is private.
     #[serde(default)]
     pub faction_goal: Option<crate::goals::FactionGoalView>,
+    /// Mission trees (Beta): all 12 of your own, and what every other empire has begun or done
+    /// (`missions::views`). Empty with the beta off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missions: Vec<crate::missions::MissionView>,
     /// The viewer's one-time actions and pending free technologies (`rules::actions`).
     #[serde(default)]
     pub actions: crate::rules::actions::ActionsView,
@@ -2098,6 +2126,7 @@ impl PlayerView {
             turn_limit: self.turn_limit,
             me: self.me,
             team: self.team,
+            observer: self.observer,
             width: self.width,
             height: self.height,
             tiles: self.tiles.clone(),
@@ -2120,6 +2149,7 @@ impl PlayerView {
             objective_accounting: Vec::new(),
             development: None,
             faction_goal: None,
+            missions: Vec::new(),
             actions: Default::default(),
             courier_halls: self.courier_halls.clone(),
             imperial_diwans: Vec::new(),
@@ -3297,6 +3327,7 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         unavailable: Vec::new(),
         production_banked: Vec::new(),
         territory: Vec::new(),
+        grown_tiles: Vec::new(),
         next_claim: None,
         tile_base_price: 0,
         buyable_tiles: Vec::new(),
@@ -3359,7 +3390,7 @@ pub enum ViewDetail {
     /// - `EconomyView::upkeep_breakdown`, `ResearchView::schedule`,
     ///   `PlayerView::objective_accounting`, and `DiplomacyView::exploration`;
     /// - build options' `buy_quote` and `upkeep` previews, and `CityDetail::population_unlocks`;
-    /// - `UnitView::name`, `record`, `resting_heal`, `upgrade_steps`, and `upgrade_held_back`;
+    /// - `UnitView::name`, `record`, `resting_heal`, `upgrade_steps`, `upgrade_held_back`, and `upgrade_full_plan`;
     /// - the words of blocks the AI only checks for (`ProductionOption::buy_blocker` and
     ///   `resource_blocker`, `UnavailableOption::reason`, `UnitView::upgrade_supply_blocker`,
     ///   and `SiegeOffer::blocker`): set
@@ -3870,6 +3901,7 @@ fn build_player_view(
             turn_limit: state.setup.turn_limit,
             me,
             team,
+            observer: false,
             width: state.map.width,
             height: state.map.height,
             tiles,
@@ -3900,6 +3932,7 @@ fn build_player_view(
             objective_accounting: Vec::new(),
             development: None,
             faction_goal: None,
+            missions: Vec::new(),
             actions: Default::default(),
             courier_halls: public.courier_halls.clone(),
             imperial_diwans: public.imperial_diwans.clone(),
@@ -4114,6 +4147,7 @@ fn build_player_view(
         turn_limit: state.setup.turn_limit,
         me,
         team,
+        observer: false,
         width: state.map.width,
         height: state.map.height,
         tiles,
@@ -4156,6 +4190,7 @@ fn build_player_view(
             state, me, cache,
         )),
         faction_goal: crate::goals::view(state, me),
+        missions: crate::missions::views(state, me, visible),
         actions: crate::rules::actions::view(state, me),
         courier_halls,
         imperial_diwans,
@@ -4379,6 +4414,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
     let mut diplomacy = (*view.diplomacy).clone();
     diplomacy.met = teams.into_iter().filter(|&t| t != view.team).collect();
     view.diplomacy = diplomacy.into();
+    view.observer = true;
     view
 }
 
@@ -4531,6 +4567,18 @@ fn unit_view(
             })
             .flatten()
             .map(|(to, need, reason)| UpgradeHeldBack { to, need, reason }),
+        upgrade_full_plan: (full && own)
+            .then(|| {
+                let planned_to = plan.as_ref()?.0;
+                let (to, steps, breakdown) =
+                    crate::rules::units::upgrade_plan(state, u.owner, u.kind)?;
+                (to != planned_to).then(|| UpgradeFullPlan {
+                    to,
+                    steps,
+                    breakdown: breakdown.into(),
+                })
+            })
+            .flatten(),
 
         unsupplied,
         unsupplied_steel,
@@ -5130,6 +5178,11 @@ fn city_detail(
         unavailable,
         production_banked: c.production_banked.clone(),
         territory,
+        grown_tiles: if full {
+            c.grown_tiles.clone()
+        } else {
+            Vec::new()
+        },
         next_claim: claims
             .and_then(|claims| crate::rules::cities::next_claim_among(state, c, claims))
             .map(|tile| ClaimPreview {

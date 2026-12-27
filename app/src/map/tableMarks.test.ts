@@ -1,16 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { hexToPixel, tileIndex } from '../hex';
-import type { Hex, PlayerView, UnitView } from '../types';
+import type { Faction, Hex, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier } from './cityArt';
 import { HEX_SIZE } from './grid';
-import { badgeRadius, drawPieceBadge, pieceHeight, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, TOWN_SCALE, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
-import { drawPip, drawTokenHealth } from './sprites';
+import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, TOWN_SCALE, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { drawUnitStandard, standardBox, symbolInk } from './unitStandard';
+import { FACTION_PALETTE } from '../theme';
+import { mapFactionColor, mapPlayerColor } from './style';
 import { tableStandIn } from './tableStandIn';
 import { drawWonderBadges, wonderBoxes } from './wonderArt';
 import { Board, worldToScreen, type Camera } from './view';
 
-vi.mock('./sprites', async (original) => ({ ...await original<object>(), drawPip: vi.fn(), drawRankInsignia: vi.fn(), drawTokenHealth: vi.fn() }));
+vi.mock('./unitStandard', async (original) => ({ ...await original<object>(), drawUnitStandard: vi.fn() }));
+const none = {} as CanvasRenderingContext2D;
+const drawn = () => vi.mocked(drawUnitStandard).mock.calls;
 
 const W = 1000, H = 600, board = new Board(tableStandIn(20, 20, 0));
 const cam = (lean = 50, turn = 0, zoom = 1.25): Camera => {
@@ -63,9 +67,9 @@ describe('a unit\'s badge', () => {
 
   it('needs only a few pictures for a zoom through its whole range', () => {
     const v = view([{ pos: { q: 1, r: 1 } }]);
-    vi.mocked(drawPip).mockClear();
-    for (let z = 0.3; z < 5; z += 0.002) drawPieceBadge({} as CanvasRenderingContext2D, 'atlas', v.units[0], { x: 0, y: 0 }, badgeRadius(HEX_SIZE * z), 2, 'Rome', false);
-    expect(new Set(vi.mocked(drawPip).mock.calls.map(([, , , , , , half]) => half)).size).toBeLessThanOrEqual(11);
+    vi.mocked(drawUnitStandard).mockClear();
+    for (let z = 0.3; z < 5; z += 0.002) drawPieceBadge(none, v.units[0]!, { x: 0, y: 0 }, badgeRadius(HEX_SIZE * z), 2, 'Rome');
+    expect(new Set(drawn().map(([, , , r]) => r)).size).toBeLessThanOrEqual(11);
   });
 
   it('sits lower over a ship than over a man', () => {
@@ -80,18 +84,57 @@ describe('a unit\'s badge', () => {
     expect(pieceHeight(v, { ...at, kind: 'StealthBomber' }, 'Rome')).toBeGreaterThan(pieceHeight(v, { ...at, kind: 'Tank' }, 'Rome') + 12);
   });
 
-  it('leaves room for the health bar between itself and the head', () => {
-    const c = cam(), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), r = badgeRadius(HEX_SIZE * c.zoom);
-    const { badge } = pieceSpot(c, W, H, at, 46), head = worldToScreen(c, W, H, at.x, at.y, 46);
-    // `drawTokenHealth` ends 6 pixels below 1.04 of the badge's radius.
-    expect(head.y - badge.y).toBeGreaterThan(r * 1.04 + 6);
+  it.each([0, 1, 5, 6])('ends above the head at rank %i, however long its cloth', (rank) => {
+    for (const zoom of [0.62, 1.25, 2.4]) {
+      const c = cam(50, 0, zoom), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
+      const { badge } = pieceSpot(c, W, H, at, 46), head = worldToScreen(c, W, H, at.x, at.y, 46);
+      expect(badge.y + standardBox(badgeRadius(HEX_SIZE * zoom), rank).bottom).toBeLessThan(head.y);
+    }
   });
 
-  it('shows health only once a unit is hurt', () => {
-    vi.mocked(drawTokenHealth).mockClear();
-    const u = view([{ pos: { q: 1, r: 1 } }]).units[0];
-    for (const hp of [100, 40]) drawPieceBadge({} as CanvasRenderingContext2D, 'atlas', { ...u, hp }, { x: 50, y: 50 }, 10, 1, 'Rome', false);
-    expect(vi.mocked(drawTokenHealth).mock.calls.map((c) => c[2])).toEqual([40]);
+  it('has a padlock or a founder\'s laurel on its left, and the padlock first', () => {
+    const v = { ...view([{ pos: { q: 1, r: 1 } }]), actions: { colonia: { founders: [0] } } } as unknown as PlayerView, u = v.units[0]!;
+    expect(leftMark(v, u)).toBe('goal-colonia');
+    expect(leftMark(v, { ...u, occupation_lock: 1 })).toBe('mark-lock');
+    expect(leftMark(v, { ...u, id: 9 })).toBeNull();
+  });
+
+  it('is inside its piece\'s whole box, an order with it, so that a plate over any of it fades', () => {
+    for (const zoom of [0.62, 1.25, 1.5, 2.4]) {
+      const [piece] = restingBadges(view([{ pos: { q: 5, r: 5 } }]), cam(50, 0, zoom), W, H, new Map([[0, 'Rome']]), new Map([['5,5', { sorted: view([{ pos: { q: 5, r: 5 } }]).units }]]), 0);
+      const { rect, badge } = piece!;
+      expect(rect.x).toBeLessThanOrEqual(badge.x);
+      expect(rect.x + rect.w).toBeGreaterThanOrEqual(badge.x + badge.w);
+    }
+  });
+
+  it('changes its symbol when the unit is upgraded within its class', () => {
+    const u = view([{ pos: { q: 1, r: 1 } }]).units[0]!;
+    vi.mocked(drawUnitStandard).mockClear();
+    for (const kind of ['Spearman', 'Phalangite', 'Archer', 'CompositeArcher'] as const) drawPieceBadge(none, { ...u, kind }, { x: 50, y: 50 }, 10, 1, 'Russia');
+    expect(drawn().map(([, s]) => s.symbol)).toEqual(['unit-spearman', 'unit-phalangite', 'unit-archer', 'unit-compositearcher']);
+  });
+
+  it('is clicked wherever it is drawn, small cloths too, and nowhere else', () => {
+    const u = view([{ pos: { q: 1, r: 1 } }]).units[0]!, at = { x: 50, y: 50 }, { half, side } = standardBox(8, null);
+    const bare = badgeRect(at, 8, u, 'Rome', false, false), ordered = badgeRect(at, 8, u, 'Rome', true, false), held = badgeRect(at, 8, u, 'Rome', false, true);
+    expect(bare.x + bare.w).toBeLessThan(50 + half + 4);
+    expect(ordered.x + ordered.w).toBeGreaterThanOrEqual(50 + half + side);
+    expect(ordered.x).toBe(bare.x);
+    expect(held.x).toBeLessThanOrEqual(50 - half - side);
+  });
+
+  it('is in the room the camera leaves over a piece, with the longest cloth', () => {
+    const c = cam(50, 0, 0.62), r = badgeRadius(HEX_SIZE * 0.62), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), { foot, badge } = pieceSpot(c, W, H, at, 46);
+    expect(foot.y - (badge.y + standardBox(r, 6).top)).toBeLessThanOrEqual(pieceRise(c) + 1);
+  });
+
+  it('has a symbol that stands out on every empire\'s cloth', () => {
+    const light = (c: string) => [0.2126, 0.7152, 0.0722].reduce((sum, k, i) => { const v = parseInt(c.slice(1 + 2 * i, 3 + 2 * i), 16) / 255; return sum + k * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); }, 0.05);
+    for (const color of [...(Object.keys(FACTION_PALETTE) as Faction[]).map(mapFactionColor), mapPlayerColor(99)]) {
+      const a = light(color), b = light(symbolInk(color));
+      expect(Math.max(a, b) / Math.min(a, b), color).toBeGreaterThan(3);
+    }
   });
 });
 

@@ -860,7 +860,13 @@ describe('online game status', () => {
       expect(client.razeLostAircraft(1, 7, [])).toBeNull();
       sockets[0].push({ type: 'raze_aircraft', req_id: asked()[0].req_id, lost: [5] });
       expect(client.razeLostAircraft(1, 7, [])).toEqual([5]);
-      expect(asked()).toHaveLength(2);
+      // An unknown (`null`) answer from the host is cached and does not re-request.
+      const freeTech = [{ type: 'Action' as const, action: { action: 'ChooseFreeTechs' as const, techs: ['AutonomousSystems' as const] } }];
+      expect(client.razeLostAircraft(1, 7, freeTech)).toBeNull();
+      expect(asked()).toHaveLength(3);
+      sockets[0].push({ type: 'raze_aircraft', req_id: asked()[2].req_id, lost: null });
+      expect(client.razeLostAircraft(1, 7, freeTech)).toBeNull();
+      expect(asked()).toHaveLength(3);
       // A new view drops every answer.
       sockets[0].push({ type: 'view', view: view(2) });
       expect(client.razeLostAircraft(1, 7, [])).toBeNull();

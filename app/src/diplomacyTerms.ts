@@ -320,26 +320,24 @@ export const RESOLUTION_RULE = 'Your choices take effect when the turn ends. The
 
 /**
  * G17: answering completes the decision. Queue the reply, confirm it over the map with Undo, then
- * go to the next offer still awaiting a reply, or close the inbox so the map shows.
+ * open the next offer still awaiting a reply, or close the inbox so the map shows.
  */
-export function respondToOffer(p: PeaceProposal, action: DiplomaticAction, forecastView: PlayerView): void {
+export function respondToOffer(p: PeaceProposal, action: DiplomaticAction, forecastView: PlayerView, chain = true): void {
   const accepting = action.order.type === 'RespondToProposal' && action.order.accept;
   const what = offerLabel(p);
   const other = proposalCounterparty(forecastView, p, forecastView.team);
   const scope = isPeace(p) ? peaceScope(forecastView, p) : null;
   const done = answerDecision(scope ? [accepting ? `Accepted ${scope.subject}; when both teams agree, it ${scope.ending}.` : `Declined ${scope.subject}; your wars continue.`, scope.reason].filter(Boolean).join(' ') : `${what} from ${withThe(empireTitle(forecastView, other))} ${accepting ? 'accepted' : 'declined'}`,
-    (orders) => queueDiplomacy(orders, action.order, forecastView), other);
-  if (done) goToNextAnswer();
+    (orders) => queueDiplomacy(orders, action.order, forecastView), p.id);
+  if (done && chain) goToNextAnswer();
 }
 
-/** After an answer: the next decision awaiting a reply, or close the inbox so the map shows. */
+/** After an answer: open the next offer or call awaiting a reply, or close the inbox so the map shows. */
 export function goToNextAnswer() {
   const s = useGame.getState();
   const view = s.views?.[s.seat];
   const next = view && pendingDecisions(view, s.orders[s.seat] ?? [], s.errors[s.seat] ?? [], s).find((d) => d.kind === 'diplomacy');
-  if (!next || next.kind !== 'diplomacy') { s.set({ diplomacyOpen: false }); return; }
-  s.set({ diplomacyTeam: next.team });
-  requestAnimationFrame(() => scrollToTopWithin(document.getElementById(`offer-${next.id}`)?.closest('article')));
+  s.set(next?.kind === 'diplomacy' ? { diplomacyTakeover: { mode: 'offer', id: next.id } } : { diplomacyOpen: false });
 }
 
 /** Your queued answer to a call to arms, as its line names it. */
@@ -351,7 +349,7 @@ export function respondToCall(call: WarCall, action: DiplomaticAction, forecastV
   const joining = action.order.type === 'RespondToProposal' && action.order.accept;
   const ally = withThe(empireTitle(forecastView, call.ally)), target = withThe(empireTitle(forecastView, call.target));
   const done = answerDecision(joining ? `Joining ${possessiveName(ally)} war on ${target}` : `Declined the war on ${target}`,
-    (orders) => queueDiplomacy(orders, action.order, forecastView), call.ally);
+    (orders) => queueDiplomacy(orders, action.order, forecastView), call.id);
   if (done) goToNextAnswer();
 }
 
