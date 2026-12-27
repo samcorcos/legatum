@@ -692,6 +692,7 @@ describe('one decision at a time', () => {
     const { view, plan, ctx } = await opening();
     const orders: Order[] = [plan[0], plan[2], ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))];
     expect(advisorSuggestion({ ...ctx(orders), remote: true }, ['welcome'], [])).toMatchObject({ id: 'endTurn', why: 'Your orders are set. The turn ends when everyone is ready or the timer runs out.', steps: [{ instruction: 'Click Ready.' }] });
+    expect(advisorSuggestion({ ...ctx(orders), remote: true, paused: true }, ['welcome'], [])).toMatchObject({ id: 'endTurn', why: 'Your orders are set. The game is paused, so the turn can’t end until someone resumes.', steps: [{ instruction: 'Click Ready.' }] });
     expect(advisorSuggestion(ctx(orders), ['welcome'], [])).toMatchObject({ steps: [{ instruction: 'Click End turn.' }] });
   });
 

@@ -354,8 +354,8 @@ enum TurnTimer {
     /// Timer is configured for `seconds` (30–600) but paused (waiting for initial joins, nobody
     /// eligible connected, between turns, or finished).
     Paused { seconds: u32 },
-    /// A player paused the game with `left` seconds to go; the countdown resumes from there.
-    Held { seconds: u32, left: u32 },
+    /// A player paused the game with exactly `left_ms` to go; the countdown resumes from there.
+    Held { seconds: u32, left_ms: f64 },
     /// Actively counting down toward `deadline_ms`, with `left` whole seconds last broadcast.
     Countdown {
         seconds: u32,
@@ -391,7 +391,8 @@ impl TurnTimer {
     fn seconds_left(&self) -> Option<u32> {
         match *self {
             Self::Unlimited | Self::Paused { .. } => None,
-            Self::Held { left, .. } | Self::Countdown { left, .. } => Some(left),
+            Self::Held { left_ms, .. } => Some((left_ms / 1000.0).ceil() as u32),
+            Self::Countdown { left, .. } => Some(left),
         }
     }
 
@@ -401,10 +402,28 @@ impl TurnTimer {
         }
     }
 
-    /// Stops a running countdown and keeps its remaining time (a player paused the game).
-    fn hold(&mut self) {
-        if let Self::Countdown { seconds, left, .. } = *self {
-            *self = Self::Held { seconds, left };
+    /// Stops a running countdown at `now` and keeps its exact remaining time (a player paused the
+    /// game). Whole seconds would hand the rest of a second back on every pause.
+    fn hold(&mut self, now: f64) {
+        if let Self::Countdown {
+            seconds,
+            deadline_ms,
+            ..
+        } = *self
+        {
+            let left_ms = (deadline_ms - now).clamp(0.0, f64::from(seconds) * 1000.0);
+            *self = Self::Held { seconds, left_ms };
+        }
+    }
+
+    /// Runs a held countdown again from `now`, the moment a player resumed.
+    fn resume(&mut self, now: f64) {
+        if let Self::Held { seconds, left_ms } = *self {
+            *self = Self::Countdown {
+                seconds,
+                deadline_ms: now + left_ms,
+                left: (left_ms / 1000.0).ceil() as u32,
+            };
         }
     }
 
@@ -413,7 +432,7 @@ impl TurnTimer {
             return TimerTick::Unchanged;
         }
         match *self {
-            Self::Unlimited => TimerTick::Unchanged,
+            Self::Unlimited | Self::Held { .. } => TimerTick::Unchanged,
             Self::Paused { seconds } => {
                 if !active {
                     return TimerTick::Unchanged;
@@ -435,19 +454,6 @@ impl TurnTimer {
                 } else {
                     TimerTick::Changed
                 }
-            }
-            Self::Held { seconds, left } => {
-                let deadline_ms = now + f64::from(left) * 1000.0;
-                *self = if active && deadline_ms.is_finite() {
-                    Self::Countdown {
-                        seconds,
-                        deadline_ms,
-                        left,
-                    }
-                } else {
-                    Self::Paused { seconds }
-                };
-                TimerTick::Changed
             }
             Self::Countdown {
                 seconds,
@@ -674,6 +680,8 @@ pub(crate) struct Host {
     join_code: Option<String>,
     /// Wrong join codes from every connection, to bound how fast codes can be guessed.
     code_guard: CodeGuard,
+    /// The transport's clock at its latest tick, which runs just before each message.
+    clock_ms: f64,
 }
 
 impl Host {
@@ -713,6 +721,7 @@ impl Host {
             recordings: Vec::new(),
             join_code: None,
             code_guard: CodeGuard::default(),
+            clock_ms: 0.0,
         };
         host.checkpoint();
         Ok(host)
@@ -1399,7 +1408,9 @@ impl Host {
                 }
                 game.paused_by = paused.then_some(seat_index);
                 if paused {
-                    game.turn_timer.hold();
+                    game.turn_timer.hold(self.clock_ms);
+                } else {
+                    game.turn_timer.resume(self.clock_ms);
                 }
                 self.save = Some(game.save_json());
             }
@@ -1584,6 +1595,7 @@ impl Host {
         if !now.is_finite() {
             return;
         }
+        self.clock_ms = now;
         let Some(game) = &mut self.game else {
             return;
         };
@@ -2593,8 +2605,13 @@ mod tests {
         host.tick_turn_timer(0.0);
         host.tick_turn_timer(10_000.0);
         host.message(a, pause(&host, true)).unwrap();
-        host.message(a, pause(&host, false)).unwrap();
         host.tick_turn_timer(500_000.0);
+        assert_eq!(
+            host.game.as_ref().unwrap().turn_timer.seconds_left(),
+            Some(20)
+        );
+        host.message(a, pause(&host, false)).unwrap();
+        host.tick_turn_timer(500_001.0);
         assert_eq!(
             host.game.as_ref().unwrap().turn_timer.seconds_left(),
             Some(20)
@@ -2602,6 +2619,50 @@ mod tests {
         host.tick_turn_timer(519_999.0);
         assert_eq!(host.status(true).turn, 1);
         host.tick_turn_timer(520_000.0);
+        assert_eq!(host.status(true).turn, 2);
+    }
+
+    #[test]
+    fn a_late_tick_after_resuming_still_counts_from_the_resume() {
+        let mut host = two_seat_host();
+        host.game.as_mut().unwrap().turn_timer = TurnTimer::from_seconds(30);
+        let (a, _a) = peer(&mut host);
+        let (b, _b) = peer(&mut host);
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+        host.tick_turn_timer(0.0);
+        host.tick_turn_timer(29_000.0);
+        host.message(a, pause(&host, true)).unwrap();
+        host.tick_turn_timer(50_000.0);
+        host.message(a, pause(&host, false)).unwrap();
+        host.tick_turn_timer(55_000.0);
+        assert_eq!(host.status(true).turn, 2);
+    }
+
+    #[test]
+    fn pausing_again_and_again_does_not_stretch_the_timer() {
+        let mut host = two_seat_host();
+        host.game.as_mut().unwrap().turn_timer = TurnTimer::from_seconds(30);
+        let (a, _a) = peer(&mut host);
+        let (b, _b) = peer(&mut host);
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+        let mut now = 0.0;
+        host.tick_turn_timer(now);
+        // The transport ticks with the current time before it hands over each message.
+        for _ in 0..33 {
+            now += 900.0;
+            host.tick_turn_timer(now);
+            host.message(a, pause(&host, true)).unwrap();
+            now += 5_000.0;
+            host.tick_turn_timer(now);
+            host.message(b, pause(&host, false)).unwrap();
+        }
+        // 29.7 seconds played.
+        assert_eq!(host.status(true).turn, 1);
+        host.tick_turn_timer(now + 299.0);
+        assert_eq!(host.status(true).turn, 1);
+        host.tick_turn_timer(now + 300.0);
         assert_eq!(host.status(true).turn, 2);
     }
 

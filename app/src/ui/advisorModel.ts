@@ -54,6 +54,8 @@ export interface AdvisorContext {
   humans: number;
   /** An online game: the turn button reads Ready even with one human in this browser. */
   remote?: boolean;
+  /** A player paused the online game: no turn ends until someone resumes. */
+  paused?: boolean;
   /** True only when the live transport and a human teammate support map pings. */
   canPing?: boolean;
   /** Ping is armed: the next map tap places it. */
@@ -665,7 +667,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   }
   if (decisions.length || learned(practice, 'endTurn')) return null;
   const solo = ctx.humans <= 1 && !ctx.remote; // Matches the turn button's label (SeatBar).
-  return { id: 'endTurn', title: solo ? 'End the turn' : 'Ready for the turn', why: ctx.remote ? 'Your orders are set. The turn ends when everyone is ready or the timer runs out.' : 'Your orders are set. Every empire’s orders happen together.',
+  return { id: 'endTurn', title: solo ? 'End the turn' : 'Ready for the turn', why: ctx.paused ? 'Your orders are set. The game is paused, so the turn can’t end until someone resumes.' : ctx.remote ? 'Your orders are set. The turn ends when everyone is ready or the timer runs out.' : 'Your orders are set. Every empire’s orders happen together.',
     steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${solo ? 'End turn' : 'Ready'}.`, key: ctx.touch ? undefined : 'Return', target: control('turn', 'end') }], current: 0 };
 }
 
