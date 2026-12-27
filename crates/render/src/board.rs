@@ -110,6 +110,8 @@ pub struct Board {
     bare: BTreeSet<u32>,
     /// The ground the land works cover, once their pack is here.
     feet: Option<works::Feet>,
+    /// The ground round each kind of land work: the same all game.
+    trodden: Vec<[u8; 2]>,
     works: BTreeMap<u32, Work>,
     /// Which way a model faces on a hex with these roads. The rivers by it count too, so new ones empty its place.
     turns: BTreeMap<u32, (&'static str, u8, f32)>,
@@ -306,6 +308,7 @@ impl Board {
             growth: vec![],
             bare: BTreeSet::new(),
             feet: None,
+            trodden: vec![[255, 0]; works::YARDS * (works::YARD * works::YARD) as usize],
             works: BTreeMap::new(),
             turns: BTreeMap::new(),
             lots: BTreeMap::new(),
@@ -349,8 +352,10 @@ impl Board {
             self.growth.resize_with(self.roads.len(), Growth::default);
             self.works.clear();
             self.turns.clear();
-            self.towns.clear();
-            self.unbuilt.clear();
+            let gone = std::mem::take(&mut self.towns).into_keys();
+            for tile in gone.chain(std::mem::take(&mut self.unbuilt)) {
+                self.models.raze(d, &built_town(tile));
+            }
             self.burnt.clear();
             self.landmarks.clear();
             self.bare.clear();
@@ -581,12 +586,14 @@ impl Board {
         }
         for tile in std::mem::take(&mut self.unbuilt) {
             let city = self.cities.iter().find(|c| c.tile == tile);
+            let name = built_town(tile);
             if let (Some(city), Some(own)) = (city, self.towns.get(&tile)) {
                 let from = town(city);
                 let lots = &self.lots[&from];
-                let name = built_town(tile);
                 self.models
                     .build(d, &name, &from, lots, &own.plan, size(city));
+            } else {
+                self.models.raze(d, &name);
             }
         }
         self.send_yards(d, q);
@@ -594,10 +601,7 @@ impl Board {
 
     /// The ground round each kind of land work, then under each town.
     fn send_yards(&mut self, d: &Device, q: &Queue) {
-        let mut maps = match &self.feet {
-            Some(feet) => feet.yards(),
-            None => vec![[255, 0]; works::YARDS * (works::YARD * works::YARD) as usize],
-        };
+        let mut maps = self.trodden.clone();
         let towns = self.towns.values().take(MOST_YARDS);
         maps.extend(towns.flat_map(|t| &t.yard));
         self.ground.yards(d, q, &maps);
@@ -927,6 +931,7 @@ impl Board {
             self.found(here.map(|l| l.0).collect());
         }
         if let Some(feet) = feet {
+            self.trodden = feet.yards();
             self.feet = Some(feet);
             self.send_yards(d, q);
             self.turns.clear();

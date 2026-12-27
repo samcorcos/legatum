@@ -132,6 +132,10 @@ impl Crowd {
             .lists
             .entry(key)
             .or_insert_with(|| (level.clone(), Vec::new()));
+        // A town built anew has other levels under the same number.
+        if list.1.is_empty() {
+            list.0 = level.clone();
+        }
         list.1.push(stand);
     }
 
@@ -443,6 +447,16 @@ impl Models {
         self.put(name, loaded);
     }
 
+    /// Let go of what [`Self::build`] made. Its place among the packs stays, for a town built there again.
+    pub fn raze(&mut self, d: &Device, name: &str) {
+        if let Some(&k) = self.names.get(name) {
+            let own = &mut self.packs[k];
+            own.pack.models.clear();
+            own.corners = buffer(d, name, &[], BufferUsages::VERTEX);
+            own.order = buffer(d, name, &[], BufferUsages::INDEX);
+        }
+    }
+
     /// An installed pack and its number.
     pub fn find(&self, name: &str) -> Option<(usize, &Loaded)> {
         self.names.get(name).map(|&k| (k, &self.packs[k]))
@@ -474,6 +488,23 @@ impl Models {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A town built anew keeps its number and its first index, but not how many follow.
+    #[test]
+    fn a_town_built_anew_draws_with_its_new_levels() {
+        let level = |last| Level {
+            corners: 0..last,
+            indices: 0..last,
+        };
+        let mut crowd = Crowd::default();
+        crowd.add(7, &level(900), Stand::new([0.; 3], 0., true));
+        crowd.clear();
+        for _ in 0..2 {
+            crowd.add(7, &level(600), Stand::new([0.; 3], 0., true));
+        }
+        let (drawn, stands) = &crowd.lists[&(7, 0)];
+        assert_eq!((drawn, stands.len()), (&level(600), 2));
+    }
 
     #[test]
     fn a_march_goes_round_and_a_blow_ends() {

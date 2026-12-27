@@ -1,5 +1,5 @@
 //! Bridges: one wherever a road crosses a river, so the player sees at a glance where crossing costs nothing extra.
-use super::{land::Land, packets::Sight, relief::smooth, wonders};
+use super::{land::Land, packets::Sight, plan, relief::smooth, wonders};
 use crate::{geom, noise};
 
 /// The models, and how much water each spans.
@@ -35,17 +35,22 @@ fn road_in(i: usize, w: i32, bits: u8, e: usize, square: Option<[f32; 2]>) -> Ve
         [geom::HEX_W / 2. * cos, geom::HEX_W / 2. * sin]
     };
     let mut others = (0..6).filter(|&o| o != e && bits >> o & 1 == 1);
-    // It bends to the one other side it leads to. In a town it runs straight to its square, and with more to the
-    // middle.
-    let to = match (square, others.next(), others.next()) {
-        (Some(square), ..) => square,
-        (None, Some(o), None) => side(o),
+    // It bends to the one other side it leads to. With more it runs straight to the middle. In a town it has its own way.
+    let to = match (others.next(), others.next()) {
+        (Some(o), None) => side(o),
         _ => [0.; 2],
     };
     let from = side(e);
     let on = |k: u16| {
         let t = f32::from(k) / 200.;
-        let [a, b] = [0, 1].map(|n| (1. - t) * (1. - t) * from[n] + t * t * to[n]);
+        let [a, b] = match square {
+            Some(square) => {
+                let way = plan::road(square, e);
+                let (n, t) = (usize::from(k >= 100), (2. * t) % 1. + f32::from(k == 200));
+                [0, 1].map(|i| (1. - t) * way[n][i] + t * way[n + 1][i])
+            }
+            None => [0, 1].map(|n| (1. - t) * (1. - t) * from[n] + t * t * to[n]),
+        };
         [x + a, y + b]
     };
     let gate = on(0);

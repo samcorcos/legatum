@@ -10,6 +10,11 @@
   its middle. A lot the far copy lacks keeps its near mesh, so a far town can cost up to 3,700 triangles (it was 2,900).
 - Largest first is not enough to keep a cathedral: a road drawn later evicts it, and by then no gap is large enough. Small houses
   now make room for the three greatest.
-- To keep a town still when a road arrives, lay out its heart as if there were no roads, then move only what stands in one.
-  Avoiding roads from the start moved 80% of the houses for one new road. Now it is under half.
-- A town is built into one mesh when it changes, so it draws in one call whatever the number of its houses.
+- To keep a town still when a road arrives, lay it out as if there were no roads, then move only what stands in one. Three things made
+  whole towns shift anyway: houses that chose their road by what others had left, houses that moved into the gaps the
+  first ones left, and great buildings placed where a road comes later. Test every town by itself: an average hid one that moved 17
+  of its 18 houses.
+- A town is built into one mesh when it changes. `Crowd` remembers a model's index range by its pack and first index, which are the
+  same after a rebuild, so it must take the new range each frame. A picture drawn afresh never shows this fault.
+- Paint, house clearance and bridges must all follow one line for a road (`plan::road`). A line straight to a square off the
+  middle cut through the gate's masonry.

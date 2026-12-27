@@ -227,7 +227,13 @@ fn from_road(at: vec2f, bits: u32, square: vec2f) -> f32 {
         }
         return far;
     }
-    for (var k = 0; k < count; k++) { far = min(far,from_line(at,square,gates[k])); }
+    // A town's road runs straight in through its gate and only then turns to the square (`ELBOW` in plan.rs).
+    let town = (bits&TOWN) != 0u;
+    for (var k = 0; k < count; k++) {
+        let elbow = select(vec2(0.),gates[k]*(14./31.8),town);
+        far = min(far,from_line(at,elbow,gates[k]));
+        if town { far = min(far,from_line(at,elbow,square)); }
+    }
     return far;
 }
 fn from_line(p: vec2f, a: vec2f, b: vec2f) -> f32 {
