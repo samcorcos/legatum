@@ -1,3 +1,6 @@
+import { CommandBar, useCommandBar } from './CommandBar';
+import type { MenuPage } from './commandDestinations';
+
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { currentCampaign, hostedSaveText, isGodView, isReadOnlyObserver, needsOnlineHost, opensWatched, saveFile, useGame, type SaveFile } from '../store';
 import { factionName } from '../data';
@@ -107,11 +110,20 @@ export function useActivePlayClock() {
   }, [onlineKey, onlineConnected]);
 }
 
-type OpenDialog = 'none' | 'menu' | 'settings' | 'account' | 'earlier';
+function showTurn() {
+  const details = document.querySelector<HTMLDetailsElement>('.seatbar .sidebar-turn-more');
+  if (details) details.open = true;
+  const orders = details?.querySelector<HTMLButtonElement>('.orders-toggle');
+  if (orders?.getAttribute('aria-expanded') === 'false') orders.click();
+  requestAnimationFrame(() => orders?.focus());
+}
 
-export function GameMenu() {
+type OpenDialog = 'none' | MenuPage;
+
+export function GameMenu({ onTurn = showTurn }: { onTurn?: () => void } = {}) {
   const [openDialog, setOpenDialog] = useState<OpenDialog>('none');
   const open = openDialog === 'menu';
+  const commands = useCommandBar(setOpenDialog);
   const accountNow = useAccount();
   const { session } = accountNow;
   const syncState = shownSync(accountNow);
@@ -188,6 +200,7 @@ export function GameMenu() {
           <path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       </button>
+      {commands.visible && <CommandBar close={commands.close} menu={setOpenDialog} showTurn={onTurn} />}
       {loadFile.question}
       {openDialog === 'earlier' && turn !== undefined && <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={() => setOpenDialog('none')} />}
       {open && (
@@ -214,6 +227,7 @@ export function GameMenu() {
               {signedIn ? [account.label, account.sub].filter(Boolean).join(' · ') : 'Sign in…'}
             </button>
           )}
+          {commands.open && <button onClick={openWindow(commands.open)}>Command bar <span className="menu-key">⌘K / Ctrl+K</span></button>}
           <button onClick={openDialogFromMenu('settings')}>Settings</button>
           {!readOnly && !inOnlineGame && speechRecognitionSupported() && (
             <button

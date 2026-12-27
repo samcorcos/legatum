@@ -57,16 +57,7 @@ const IMPROVEMENT_PIECES = (['Farm', 'Pasture', 'Quarry', 'Mine', 'FishingBoats'
 const GREAT_WORK_PIECES = GREAT_WORKS.map((b) => ({ slug: buildingArtSlug(b), name: RULES.buildingNames[b], icon: buildingIconName(b) }));
 
 
-export const GUIDE_SECTIONS: { id: GuideSection; label: string }[] = [
-  { id: 'start', label: 'Begin your campaign' },
-  { id: 'turns', label: 'Your first turns' },
-  { id: 'cities', label: 'Cities & research' },
-  { id: 'combat', label: 'Simultaneous combat' },
-  { id: 'victory', label: 'The victory race' },
-  { id: 'factions', label: 'The peoples' },
-  { id: 'controls', label: 'Controls & saves' },
-  { id: 'credits', label: 'Credits' },
-];
+export { GUIDE_SECTIONS } from './guideState';
 
 /** The era table: each era, its resource and what uses it (the era's new units and its key building). */
 const ERA_USERS: [string, Resource | null, string][] = [
@@ -531,6 +522,7 @@ export function GuideContent({ section, phone = false, native = false }: { secti
         <div><dt>Ctrl+plus / Ctrl+minus</dt><dd>Zoom the whole page for larger text (Cmd on a Mac).</dd></div>
         <div><dt>Space</dt><dd>Skip the selected unit or aircraft for this turn. Aircraft return to the order cycle next turn; a Fighter still intercepts while on guard. In AI vs AI observer mode, Space plays or pauses.</dd></div>
         {!shell && <div><dt>AI vs AI observer</dt><dd><>In setup, switch Seat 1 from You to AI to watch an AI-only match. Use the playback bar to step backward or forward, and press <kbd>Space</kbd> to play or pause. Press <kbd>F</kbd> to fit the whole map, <kbd>H</kbd> to hide the panels for a clean view, choose 8× to skip turn animations, or click Rec to save a map video. Switch between God view and any empire’s fogged view from the bar or the rivals list, and press <kbd>L</kbd> for the Turn report. The advisor stays off because spectators give no orders.</></dd></div>}
+        <div><dt>⌘K or Ctrl+K</dt><dd>Open the command bar. Type a screen, city, empire or unit name. Use the arrow keys to choose, Enter to go there or Escape to cancel.</dd></div>
         <div><dt>Tab / Shift+Tab</dt><dd>Move between controls. Use “Cities seen” in This Turn to select any known city, including foreign ones.</dd></div>
         <div><dt>Research</dt><dd>Click a technology to switch your research path to it, with anything it needs queued ahead of it. Shift+click or click + to add it to your queue. Its details open beside the tree.</dd></div>
         <div><dt>E</dt><dd>Toggle Auto-explore for a Scout or any land military unit. The A badge marks an exploring unit; manual orders take control.</dd></div>

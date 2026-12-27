@@ -15,6 +15,8 @@ Never use the Claude app's built-in browser pane (mcp__Claude_Browser__* tools).
 4. `.claude/skills/legatum-rules/SKILL.md` when judging whether text or forecasts are true.
 
 ## What to review
+
+For every PR that adds, renames, gates or removes a screen, tab, map lens or named destination, check `app/src/ui/commandDestinations.ts`. Add or retire entries and aliases as appropriate. Verify keyboard access, current-seat visibility and Escape, or explain why the destination should stay out.
 The branch or commit you are given (default: master). If it's a branch, focus on screens it changes, but always run the full tour before a release.
 
 ## How

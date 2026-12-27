@@ -452,7 +452,7 @@ function SentOffer({ p, view, forecastView, orders }: { p: PeaceProposal; view: 
   </article>;
 }
 
-export type DiplomacyTab = 'inbox' | 'trade' | 'relations';
+export type DiplomacyTab = import('../store').State['diplomacyTab'];
 
 export function DiplomacyPanel() {
   const view = useGame((s) => s.views?.[s.seat]);
@@ -469,16 +469,8 @@ export function DiplomacyPanel() {
   const relationRef = useRef<HTMLHeadingElement>(null);
   const openRowRef = useRef<HTMLLIElement>(null);
   const awaitingReply = useGame((s) => { const v = s.views?.[s.seat]; return !!v && (incomingOffers(v).length > 0 || incomingCalls(v).length > 0); });
-  // Derive inbox reset synchronously when opening for a specific empire so QuickTradeView never flashes/fetches on a stale 'trade' tab.
-  const [tabState, setTabState] = useState<{ tab: DiplomacyTab; open: boolean; selected: TeamId | null }>({
-    tab: 'inbox', open, selected,
-  });
-  let tab: DiplomacyTab = tabState.tab;
-  if (tabState.open !== open || tabState.selected !== selected) {
-    tab = open && selected !== null ? 'inbox' : tabState.tab;
-    setTabState({ tab, open, selected });
-  }
-  const setTab = (next: DiplomacyTab) => setTabState({ tab: next, open, selected });
+  const tab = useGame((s) => s.diplomacyTab);
+  const setTab = (diplomacyTab: DiplomacyTab) => useGame.getState().set({ diplomacyTab, dealsTab: 'treaties' });
   const visible = open && !!view;
   const close = () => useGame.getState().set({ diplomacyOpen: false });
   const { dialogProps } = useModalDialog({ open: visible, onClose: close, initialFocus: closeButton, restoreFocus: true, backdrop: 'pointerdown', windowEscape: true, trapKeys: true });

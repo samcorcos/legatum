@@ -1018,6 +1018,9 @@ describe('only new things once the basics are known', () => {
     const orders: Order[] = [plan[0], plan[2], ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))];
     expect(advisorSuggestion(ctx(orders), ['welcome'], [], { endTurn: PRACTICE_TURNS - 1 })?.id).toBe('endTurn');
     expect(advisorSuggestion(ctx(orders), ['welcome'], [], { endTurn: PRACTICE_TURNS })).toBeNull();
+    const many = { ...ctx(orders), view: { ...view, cities: [...view.cities, ...[91, 92].map((id) => ({ ...view.cities[0], id, owner: 1 }))] } };
+    expect(advisorSuggestion(many, ['welcome'], [], { endTurn: PRACTICE_TURNS })?.id).toBe('commandBar');
+    expect(advisorSuggestion(many, ['welcome', 'commandBar'], [], { endTurn: PRACTICE_TURNS })).toBeNull();
     const research: Order[] = [{ type: 'SetResearch', tech: view.research.available[0].tech }];
     expect(advisorSuggestion({ ...ctx(research), techOpen: true }, ['welcome'], [], { closeResearch: PRACTICE_TURNS })?.id).not.toBe('closeResearch');
   });

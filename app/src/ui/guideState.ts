@@ -2,6 +2,17 @@ import { create } from 'zustand';
 
 export type GuideSection = 'start' | 'turns' | 'cities' | 'combat' | 'victory' | 'factions' | 'controls' | 'credits';
 
+export const GUIDE_SECTIONS: { id: GuideSection; label: string }[] = [
+  { id: 'start', label: 'Begin your campaign' },
+  { id: 'turns', label: 'Your first turns' },
+  { id: 'cities', label: 'Cities & research' },
+  { id: 'combat', label: 'Simultaneous combat' },
+  { id: 'victory', label: 'The victory race' },
+  { id: 'factions', label: 'The peoples' },
+  { id: 'controls', label: 'Controls & saves' },
+  { id: 'credits', label: 'Credits' },
+];
+
 interface GuideState {
   open: boolean;
   section: GuideSection;
