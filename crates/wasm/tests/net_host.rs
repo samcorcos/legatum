@@ -3768,7 +3768,7 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
             }
         }
         check_state(&s).expect("R18 fog control state must satisfy check_state");
-        (s, dest, outpost, planes[0])
+        (s, home, dest, outpost, planes[0])
     };
 
     let query_both = |state: &GameState, city: CityId, orders: &[Order]| -> (Value, Value) {
@@ -3803,8 +3803,10 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
 
     // 1. Exact R18 Fog Control pair: intact Oil + pillaged Iron vs pillaged Oil + intact Iron.
     {
-        let (intact_oil, dest_a, outpost_a, plane_a) = build_world(false, true, false, 2, false);
-        let (pillaged_oil, dest_b, outpost_b, plane_b) = build_world(true, false, false, 2, false);
+        let (intact_oil, _home_a, dest_a, outpost_a, plane_a) =
+            build_world(false, true, false, 2, false);
+        let (pillaged_oil, _home_b, dest_b, outpost_b, plane_b) =
+            build_world(true, false, false, 2, false);
         assert_eq!((dest_a, outpost_a, plane_a), (dest_b, outpost_b, plane_b));
 
         let view_a = player_view(&intact_oil, p0);
@@ -3881,7 +3883,7 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
     // 2. Definite controls:
     // (a) Own Oil covers demand -> exact `[]`.
     {
-        let (state, dest, outpost, plane) = build_world(true, false, true, 2, false);
+        let (state, _home, dest, outpost, plane) = build_world(true, false, true, 2, false);
         let orders = vec![
             Order::SetCityDisposition {
                 city: outpost,
@@ -3909,7 +3911,7 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
 
     // (b) 4 Fighters at home -> impossible even at full 3-Oil delivery -> exact `[plane]`.
     {
-        let (state, dest, outpost, plane) = build_world(false, true, false, 4, false);
+        let (state, _home, dest, outpost, plane) = build_world(false, true, false, 4, false);
         let orders = vec![
             Order::SetCityDisposition {
                 city: outpost,
@@ -3940,8 +3942,9 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
     // is skipped at 2 (pillaged). Both boundaries must return `null` so the new Fighter's ID
     // cannot leak the hidden pillage.
     {
-        let (intact_oil, dest_a, outpost_a, _) = build_world(false, true, false, 2, true);
-        let (pillaged_oil, dest_b, outpost_b, _) = build_world(true, false, false, 2, true);
+        let (intact_oil, _home_a, dest_a, outpost_a, _) = build_world(false, true, false, 2, true);
+        let (pillaged_oil, _home_b, dest_b, outpost_b, _) =
+            build_world(true, false, false, 2, true);
         assert_eq!((dest_a, outpost_a), (dest_b, outpost_b));
         assert_eq!(
             serde_json::to_string(&player_view(&intact_oil, p0)).unwrap(),
@@ -3969,5 +3972,383 @@ fn raze_confirmation_resumed_import_fog_control_r18() {
         assert_eq!(host_a, Value::Null, "pop-1 Fighter intact NetHost");
         assert_eq!(wasm_b, Value::Null, "pop-1 Fighter pillaged WASM");
         assert_eq!(host_b, Value::Null, "pop-1 Fighter pillaged NetHost");
+    }
+
+    let refresh_world = |s: &mut GameState| {
+        legatum_core::resources::update_supply(s, &mut Vec::new());
+        legatum_core::visibility::update_explored(s);
+        for i in 0..s.map.len() {
+            if s.map.tiles[i].is_road() {
+                s.player_mut(p0).explored.set(i);
+            }
+        }
+        check_state(s).expect("R19 world must satisfy check_state");
+    };
+
+    // 4. R19 Known delivery: post-Annex Fighter via SetProduction, SetProductionQueue, and BuyItem.
+    // Change (10,9) from Iron to Oil -> P1 shows 3 spare Oil and delivers all 3. Two existing
+    // Fighters + outpost Fighter leave 0 Oil for Early Tank -> banked Settler completes -> dest
+    // and incoming Fighter are destroyed. Picker must block (`available: false`), both previews
+    // must return `[plane]`; omitting the outpost order gives `available: true` and `[]`.
+    {
+        let (mut state, home, dest, outpost, plane) = build_world(false, false, false, 2, false);
+        state.map.get_mut(hex(10, 9)).unwrap().resource = Some(Resource::Oil);
+        refresh_world(&mut state);
+
+        let view = player_view(&state, p0);
+        assert_eq!(
+            view.diplomacy
+                .spare_supply
+                .get(&p1)
+                .and_then(|m| m.get(&Resource::Oil))
+                .copied(),
+            Some(3),
+            "P1 must show 3 public spare Oil"
+        );
+
+        let variants: [(&str, Order); 3] = [
+            (
+                "SetProduction(Fighter)",
+                Order::SetProduction {
+                    city: outpost,
+                    item: fighter_item,
+                },
+            ),
+            (
+                "SetProductionQueue([Fighter])",
+                Order::SetProductionQueue {
+                    city: outpost,
+                    queue: vec![fighter_item],
+                },
+            ),
+            (
+                "BuyItem(Fighter)",
+                Order::BuyItem {
+                    city: outpost,
+                    item: fighter_item,
+                },
+            ),
+        ];
+        for (label, outpost_order) in variants {
+            let plan_orders = vec![
+                Order::Raze {
+                    city: dest,
+                    razing: true,
+                },
+                Order::SetCityDisposition {
+                    city: outpost,
+                    disposition: CityDispositionChoice::Annex,
+                },
+                outpost_order.clone(),
+                Order::BuyItem {
+                    city: dest,
+                    item: spearman,
+                },
+            ];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            assert!(
+                validate_orders(&state, p0, &turn_orders).is_empty(),
+                "R19 known delivery {label}: validate_orders failed"
+            );
+            let (after, _) = resolve_turn(&state, &BTreeMap::from([(p0, turn_orders.clone())]));
+            assert!(
+                !after.cities.contains_key(&dest) && !after.aircraft.iter().any(|a| a.id == plane),
+                "R19 known delivery {label}: resolve_turn must destroy dest and incoming Fighter"
+            );
+
+            let opt = legatum_client::air::rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            assert!(
+                !opt.available,
+                "R19 known delivery {label}: picker must block fatal rebase: {opt:?}"
+            );
+            assert!(
+                opt.blocker
+                    .as_deref()
+                    .is_some_and(|b| b.ends_with("is razed this turn")),
+                "R19 known delivery {label}: expected definite raze blocker, got {:?}",
+                opt.blocker
+            );
+
+            let (wasm_reply, host_reply) = query_both(&state, dest, &turn_orders);
+            assert_eq!(wasm_reply, json!([plane]), "R19 known {label} WASM");
+            assert_eq!(host_reply, json!([plane]), "R19 known {label} NetHost");
+        }
+
+        // Control: omitting the outpost Fighter order saves dest and returns `[]`.
+        let safe_plan = vec![
+            Order::Raze {
+                city: dest,
+                razing: true,
+            },
+            Order::SetCityDisposition {
+                city: outpost,
+                disposition: CityDispositionChoice::Annex,
+            },
+            Order::BuyItem {
+                city: dest,
+                item: spearman,
+            },
+        ];
+        let mut safe_turn = safe_plan.clone();
+        safe_turn.push(Order::Rebase { plane, to: dest });
+        assert!(validate_orders(&state, p0, &safe_turn).is_empty());
+        let (after_safe, _) = resolve_turn(&state, &BTreeMap::from([(p0, safe_turn.clone())]));
+        assert!(
+            after_safe.cities.contains_key(&dest)
+                && after_safe.aircraft.iter().any(|a| a.id == plane)
+        );
+        let safe_opt = legatum_client::air::rebase_options(&view, home, &safe_plan)
+            .into_iter()
+            .find(|o| o.city == dest)
+            .unwrap();
+        assert!(
+            safe_opt.available,
+            "R19 known safe control must be available: {safe_opt:?}"
+        );
+        let (wasm_safe, host_safe) = query_both(&state, dest, &safe_turn);
+        assert_eq!(wasm_safe, json!([]), "R19 known safe WASM");
+        assert_eq!(host_safe, json!([]), "R19 known safe NetHost");
+    }
+
+    // 5. R19 Hidden delivery: byte-identical P0 views where P0's own 3 Oil covers 2 Fighters +
+    // post-Annex outpost Fighter, leaving Early Tank dependent on hidden P1 Oil delivery.
+    {
+        let (mut world_a, home_a, dest_a, outpost_a, plane_a) =
+            build_world(false, false, true, 2, false);
+        {
+            let t = world_a.map.get_mut(hex(10, 9)).unwrap();
+            t.resource = None;
+            t.improved = false;
+        }
+        refresh_world(&mut world_a);
+
+        let (mut world_b, home_b, dest_b, outpost_b, plane_b) =
+            build_world(false, false, true, 2, false);
+        {
+            let t = world_b.map.get_mut(hex(11, 8)).unwrap();
+            t.resource = None;
+            t.improved = false;
+        }
+        refresh_world(&mut world_b);
+        assert_eq!(
+            (home_a, dest_a, outpost_a, plane_a),
+            (home_b, dest_b, outpost_b, plane_b)
+        );
+
+        let view_a = player_view(&world_a, p0);
+        let view_b = player_view(&world_b, p0);
+        assert_eq!(
+            view_a
+                .diplomacy
+                .spare_supply
+                .get(&p1)
+                .and_then(|m| m.get(&Resource::Oil))
+                .copied(),
+            Some(0),
+            "P1 public spare Oil must be 0"
+        );
+        assert_eq!(
+            serde_json::to_string(&view_a).unwrap(),
+            serde_json::to_string(&view_b).unwrap(),
+            "R19 hidden delivery pair P0 views must be byte-identical"
+        );
+
+        let variants: [(&str, Order); 3] = [
+            (
+                "SetProduction(Fighter)",
+                Order::SetProduction {
+                    city: outpost_a,
+                    item: fighter_item,
+                },
+            ),
+            (
+                "SetProductionQueue([Fighter])",
+                Order::SetProductionQueue {
+                    city: outpost_a,
+                    queue: vec![fighter_item],
+                },
+            ),
+            (
+                "BuyItem(Fighter)",
+                Order::BuyItem {
+                    city: outpost_a,
+                    item: fighter_item,
+                },
+            ),
+        ];
+        for (label, outpost_order) in variants {
+            let plan_orders = vec![
+                Order::Raze {
+                    city: dest_a,
+                    razing: true,
+                },
+                Order::SetCityDisposition {
+                    city: outpost_a,
+                    disposition: CityDispositionChoice::Annex,
+                },
+                outpost_order.clone(),
+                Order::BuyItem {
+                    city: dest_a,
+                    item: spearman,
+                },
+            ];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase {
+                plane: plane_a,
+                to: dest_a,
+            });
+            assert!(validate_orders(&world_a, p0, &turn_orders).is_empty());
+            assert!(validate_orders(&world_b, p0, &turn_orders).is_empty());
+
+            let (after_a, _) = resolve_turn(&world_a, &BTreeMap::from([(p0, turn_orders.clone())]));
+            assert!(
+                after_a.cities.contains_key(&dest_a)
+                    && after_a.aircraft.iter().any(|a| a.id == plane_a),
+                "R19 hidden {label} world A must survive"
+            );
+            let (after_b, _) = resolve_turn(&world_b, &BTreeMap::from([(p0, turn_orders.clone())]));
+            assert!(
+                !after_b.cities.contains_key(&dest_a)
+                    && !after_b.aircraft.iter().any(|a| a.id == plane_a),
+                "R19 hidden {label} world B must raze"
+            );
+
+            for (world_label, v) in [("A", &view_a), ("B", &view_b)] {
+                let opt = legatum_client::air::rebase_options(v, home_a, &plan_orders)
+                    .into_iter()
+                    .find(|o| o.city == dest_a)
+                    .unwrap();
+                assert!(
+                    !opt.available,
+                    "R19 hidden {label} world {world_label}: picker must flag uncertainty: {opt:?}"
+                );
+                assert!(
+                    opt.blocker
+                        .as_deref()
+                        .is_some_and(|b| b.contains("suspended resource lease")),
+                    "R19 hidden {label} world {world_label}: expected resumed-import uncertainty, got {:?}",
+                    opt.blocker
+                );
+            }
+
+            let (wasm_a, host_a) = query_both(&world_a, dest_a, &turn_orders);
+            let (wasm_b, host_b) = query_both(&world_b, dest_b, &turn_orders);
+            assert_eq!(wasm_a, Value::Null, "R19 hidden {label} world A WASM");
+            assert_eq!(host_a, Value::Null, "R19 hidden {label} world A NetHost");
+            assert_eq!(wasm_b, Value::Null, "R19 hidden {label} world B WASM");
+            assert_eq!(host_b, Value::Null, "R19 hidden {label} world B NetHost");
+        }
+
+        // Control: omitting the outpost build gives definite survival in both A and B.
+        let safe_plan = vec![
+            Order::Raze {
+                city: dest_a,
+                razing: true,
+            },
+            Order::SetCityDisposition {
+                city: outpost_a,
+                disposition: CityDispositionChoice::Annex,
+            },
+            Order::BuyItem {
+                city: dest_a,
+                item: spearman,
+            },
+        ];
+        let mut safe_turn = safe_plan.clone();
+        safe_turn.push(Order::Rebase {
+            plane: plane_a,
+            to: dest_a,
+        });
+        assert!(validate_orders(&world_a, p0, &safe_turn).is_empty());
+        assert!(validate_orders(&world_b, p0, &safe_turn).is_empty());
+        for (world_label, state, v) in [("A", &world_a, &view_a), ("B", &world_b, &view_b)] {
+            let opt = legatum_client::air::rebase_options(v, home_a, &safe_plan)
+                .into_iter()
+                .find(|o| o.city == dest_a)
+                .unwrap();
+            assert!(
+                opt.available,
+                "R19 hidden safe control world {world_label} must be available: {opt:?}"
+            );
+            let (wasm_reply, host_reply) = query_both(state, dest_a, &safe_turn);
+            assert_eq!(wasm_reply, json!([]), "R19 hidden safe {world_label} WASM");
+            assert_eq!(
+                host_reply,
+                json!([]),
+                "R19 hidden safe {world_label} NetHost"
+            );
+        }
+    }
+
+    // 6. Secondary precision control: irrelevant suspended-import dimensions (extra Iron + Niter)
+    // must not push an Oil-only definite-survival forecast over the 64-state intermediate bound.
+    {
+        let (mut state, home, dest, outpost, plane) = build_world(true, false, false, 2, false);
+        state
+            .cities
+            .get_mut(&dest)
+            .unwrap()
+            .production_banked
+            .clear();
+        let deals = &mut state.diplomacy.as_mut().unwrap().resource_deals;
+        deals.push(ActiveResourceDeal {
+            from: p1,
+            to: p0,
+            resource: Resource::Iron,
+            amount: 3,
+            turns_left: 10,
+        });
+        deals.push(ActiveResourceDeal {
+            from: p1,
+            to: p0,
+            resource: Resource::Niter,
+            amount: 3,
+            turns_left: 10,
+        });
+        refresh_world(&mut state);
+
+        let plan_orders = vec![
+            Order::Raze {
+                city: dest,
+                razing: true,
+            },
+            Order::SetCityDisposition {
+                city: outpost,
+                disposition: CityDispositionChoice::Annex,
+            },
+            Order::BuyItem {
+                city: dest,
+                item: spearman,
+            },
+        ];
+        let mut turn_orders = plan_orders.clone();
+        turn_orders.push(Order::Rebase { plane, to: dest });
+        assert!(validate_orders(&state, p0, &turn_orders).is_empty());
+        let (after, _) = resolve_turn(&state, &BTreeMap::from([(p0, turn_orders.clone())]));
+        assert!(
+            after.cities.contains_key(&dest) && after.aircraft.iter().any(|a| a.id == plane),
+            "precision control must survive"
+        );
+
+        let view = player_view(&state, p0);
+        let opt = legatum_client::air::rebase_options(&view, home, &plan_orders)
+            .into_iter()
+            .find(|o| o.city == dest)
+            .unwrap();
+        assert!(
+            opt.available,
+            "irrelevant Iron/Niter suspended imports must not trigger spurious uncertainty: {opt:?}"
+        );
+        let (wasm_reply, host_reply) = query_both(&state, dest, &turn_orders);
+        assert_eq!(wasm_reply, json!([]), "precision control WASM must be []");
+        assert_eq!(
+            host_reply,
+            json!([]),
+            "precision control NetHost must be []"
+        );
     }
 }

@@ -2547,6 +2547,64 @@ pub(crate) fn buy_cost_for_legal(
     )
 }
 
+/// Authoritative Production cost of `item` for a city with `walls_upgrades`, handling
+/// `UpgradeWalls` via [`data::upgrade_walls_cost`] and all other items via [`production_cost_for`].
+pub fn city_item_production_cost_for(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    has_military_science: bool,
+    walls_upgrades: u8,
+    item: ProductionItem,
+    settler_scale: i32,
+    is_repair: bool,
+) -> i32 {
+    if item
+        == (ProductionItem::Building {
+            building: BuildingKind::UpgradeWalls,
+        })
+    {
+        data::upgrade_walls_cost(walls_upgrades)
+    } else {
+        production_cost_for(
+            rules,
+            faction,
+            has_military_science,
+            item,
+            settler_scale,
+            is_repair,
+        )
+    }
+}
+
+/// Authoritative Gold purchase price of a legal `item` (or `None` for projects and unbuyable
+/// items). Shared by core's [`buy_cost_for_legal_with_cost`] and client-side projections.
+#[allow(clippy::too_many_arguments)]
+pub fn buy_item_gold_cost_for(
+    rules: &crate::experiments::RuleExperiments,
+    faction: Faction,
+    has_military_science: bool,
+    walls_upgrades: u8,
+    item: ProductionItem,
+    settler_scale: i32,
+    is_repair: bool,
+    gold_percent: i32,
+    discount_percent: i32,
+) -> Option<i32> {
+    if matches!(item, ProductionItem::Project { .. }) || is_unbuyable(item) {
+        return None;
+    }
+    let production = city_item_production_cost_for(
+        rules,
+        faction,
+        has_military_science,
+        walls_upgrades,
+        item,
+        settler_scale,
+        is_repair,
+    );
+    Some(buy_gold_price(production, gold_percent, discount_percent))
+}
+
 /// Like [`buy_cost_for_legal`], reusing a precomputed `city_production_cost(state, city, item)`
 /// (when `city.bought` does not fix this item's cost) and city-level gold/discount rates.
 pub(crate) fn buy_cost_for_legal_with_cost(
@@ -2561,25 +2619,42 @@ pub(crate) fn buy_cost_for_legal_with_cost(
         return None;
     }
     debug_assert!(can_produce(state, city, item));
-    let total = if let Some(cost) = known_cost
+    let price = if let Some(cost) = known_cost
         && city.bought.as_ref().is_none_or(|b| b.item != item)
     {
-        cost
+        buy_gold_price(cost, gold_percent, discount_percent)
+    } else if item
+        == (ProductionItem::Building {
+            building: BuildingKind::UpgradeWalls,
+        })
+        && city.bought.as_ref().is_some_and(|b| b.item == item)
+    {
+        buy_gold_price(
+            city_production_cost(state, city, item),
+            gold_percent,
+            discount_percent,
+        )
     } else {
-        // `buy_quote`'s production total without its labelled lines: only the first-Settler
-        // discount follows the faction-adjusted price.
+        let player = state.player(city.owner);
         let scale = settler_scale_for(state, city.owner, item);
-        let full = if item
-            == (ProductionItem::Building {
-                building: BuildingKind::UpgradeWalls,
-            }) {
-            city_production_cost(state, city, item)
-        } else {
-            undiscounted_production_cost(state, city.owner, item, scale)
-        };
-        full + first_settler_discount(item, scale, full)
+        let is_repair = matches!(
+            item,
+            ProductionItem::Improvement { improvement, tile }
+                if crate::improvements::is_repair_kind(state, tile, improvement)
+        );
+        buy_item_gold_cost_for(
+            &state.setup.rule_experiments,
+            player.faction,
+            player.techs.contains(&TechId::MilitaryScience),
+            city.walls_upgrades,
+            item,
+            scale,
+            is_repair,
+            gold_percent,
+            discount_percent,
+        )
+        .expect("buyable item checked above")
     };
-    let price = buy_gold_price(total, gold_percent, discount_percent);
     debug_assert_eq!(
         Some(price),
         buy_quote(state, city, item).map(|q| q.gold_price(0))
@@ -3042,26 +3117,112 @@ pub fn building_check<R: Reason>(
     building_check_at_era(state, city, building, starting, state.era_of(city.owner))
 }
 
-fn building_check_at_era<R: Reason>(
-    state: &GameState,
-    city: &City,
-    building: BuildingKind,
-    starting: bool,
-    era: u8,
-) -> Option<R> {
-    if let Some(reason) = data::faction_excluded_building_at_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(city.owner).faction,
-        building,
-        era,
-    ) {
-        return Some(R::word(|| reason.into()));
+/// Pure city and empire queries needed by [`production_item_check`] and
+/// [`building_item_check`]. Core implements this over `(&GameState, &City)` and
+/// `legatum_client` implements it over projected `PlayerView` + `SimCity` state so every
+/// `ProductionItem` variant (`Unit`, `Building`, `Improvement`, `Project`, `Wonder`) shares
+/// one authoritative rule path.
+pub trait ProductionCheckEnv {
+    fn rules(&self) -> crate::experiments::RuleExperiments;
+    fn faction(&self) -> Faction;
+    fn era(&self) -> u8;
+    fn city_name(&self) -> &str;
+    fn disposition(&self) -> crate::provinces::CityDisposition;
+    fn population(&self) -> i32;
+    fn wall_tier(&self) -> u8;
+    fn walls_upgrades(&self) -> u8;
+    fn walls_damage(&self) -> i32;
+    fn has_constantinople_walls(&self) -> bool;
+    fn is_own_original_capital(&self) -> bool;
+    fn knows_tech(&self, tech: TechId) -> bool;
+    fn has_building(&self, building: BuildingKind) -> bool;
+    fn has_exact_building(&self, building: BuildingKind) -> bool;
+    fn standing_satisfying_building(&self, building: BuildingKind) -> BuildingKind {
+        building
     }
-    if data::is_great_work(building) {
-        if let Some(closed) = great_work_closed::<R>(state, city.owner, building) {
+    fn has_working_factory(&self) -> bool;
+    fn has_working_farm(&self) -> bool;
+    fn great_work_blocker<R: Reason>(&self, building: BuildingKind) -> Option<R>;
+    fn yam_relay_blocker<R: Reason>(&self) -> Option<R>;
+    fn imperial_diwan_blocker<R: Reason>(&self) -> Option<R>;
+    fn landmark_tile_blocker<R: Reason>(&self, building: BuildingKind, tile: Hex) -> Option<R>;
+    fn improvement_tile_blocker<R: Reason>(
+        &self,
+        improvement: ImprovementKind,
+        tile: Hex,
+    ) -> Option<R>;
+}
+
+struct CoreProductionEnv<'a> {
+    state: &'a GameState,
+    city: &'a City,
+    era: u8,
+}
+
+impl ProductionCheckEnv for CoreProductionEnv<'_> {
+    fn rules(&self) -> crate::experiments::RuleExperiments {
+        self.state.setup.rule_experiments
+    }
+    fn faction(&self) -> Faction {
+        self.state.player(self.city.owner).faction
+    }
+    fn era(&self) -> u8 {
+        self.era
+    }
+    fn city_name(&self) -> &str {
+        &self.city.name
+    }
+    fn disposition(&self) -> crate::provinces::CityDisposition {
+        self.city.disposition
+    }
+    fn population(&self) -> i32 {
+        self.city.population
+    }
+    fn wall_tier(&self) -> u8 {
+        self.city.wall_tier()
+    }
+    fn walls_upgrades(&self) -> u8 {
+        self.city.walls_upgrades
+    }
+    fn walls_damage(&self) -> i32 {
+        self.city.walls_damage
+    }
+    fn has_constantinople_walls(&self) -> bool {
+        self.city.has_constantinople_walls()
+    }
+    fn is_own_original_capital(&self) -> bool {
+        is_own_original_capital(self.city)
+    }
+    fn knows_tech(&self, tech: TechId) -> bool {
+        self.state.player(self.city.owner).techs.contains(&tech)
+    }
+    fn has_building(&self, building: BuildingKind) -> bool {
+        self.city.buildings.has_building(building)
+    }
+    fn has_exact_building(&self, building: BuildingKind) -> bool {
+        self.city.buildings.contains(&building)
+    }
+    fn standing_satisfying_building(&self, building: BuildingKind) -> BuildingKind {
+        self.city
+            .buildings
+            .iter()
+            .copied()
+            .find(|built| data::building_satisfies(*built, building))
+            .expect("has_building found a matching building")
+    }
+    fn has_working_factory(&self) -> bool {
+        crate::industry::city_has_working_factory(self.state, self.city)
+    }
+    fn has_working_farm(&self) -> bool {
+        fertilizer_food(self.state, self.city) != 0
+    }
+    fn great_work_blocker<R: Reason>(&self, building: BuildingKind) -> Option<R> {
+        if let Some(closed) = great_work_closed::<R>(self.state, self.city.owner, building) {
             return Some(closed);
         }
-        if let Some(other) = building_limit_holder(state, city.owner, city.id, building) {
+        if let Some(other) =
+            building_limit_holder(self.state, self.city.owner, self.city.id, building)
+        {
             let status = if other.producing.is_some_and(data::is_great_work_item) {
                 "under construction"
             } else {
@@ -3075,13 +3236,14 @@ fn building_check_at_era<R: Reason>(
             }));
         }
         if let Some((required, count)) = data::great_work_requirement(building) {
-            if !city.buildings.has_building(required) {
+            if !self.city.buildings.has_building(required) {
                 return Some(R::word(|| {
                     format!("Build in a city with {}", data::building_name(required))
                 }));
             }
-            let owned = state
-                .cities_of(city.owner)
+            let owned = self
+                .state
+                .cities_of(self.city.owner)
                 .filter(|c| c.buildings.has_building(required))
                 .count();
             if owned < count {
@@ -3093,76 +3255,114 @@ fn building_check_at_era<R: Reason>(
                 }));
             }
         }
+        None
     }
-    if city.buildings.has_building(building) {
-        let standing = city
-            .buildings
-            .iter()
-            .find(|built| data::building_satisfies(**built, building))
-            .expect("has_building found a matching building");
+    fn yam_relay_blocker<R: Reason>(&self) -> Option<R> {
+        yam_relay_station_blocker(self.state, self.city).map(|reason| R::word(|| reason))
+    }
+    fn imperial_diwan_blocker<R: Reason>(&self) -> Option<R> {
+        imperial_diwan_blocker(self.state, self.city).map(|reason| R::word(|| reason))
+    }
+    fn landmark_tile_blocker<R: Reason>(&self, building: BuildingKind, tile: Hex) -> Option<R> {
+        crate::landmarks::check(self.state, self.city, building, tile)
+    }
+    fn improvement_tile_blocker<R: Reason>(
+        &self,
+        improvement: ImprovementKind,
+        tile: Hex,
+    ) -> Option<R> {
+        crate::improvements::check(self.state, self.city, improvement, tile)
+    }
+}
+
+/// Shared, state-free building eligibility check used by [`building_check_at_era`],
+/// [`production_item_check`], and client-side projections.
+pub fn building_item_check<R: Reason>(
+    env: &impl ProductionCheckEnv,
+    building: BuildingKind,
+    starting: bool,
+) -> Option<R> {
+    let rules = env.rules();
+    let faction = env.faction();
+    let era = env.era();
+    if let Some(reason) =
+        data::faction_excluded_building_at_rules(rules.faction_rules_off, faction, building, era)
+    {
+        return Some(R::word(|| reason.into()));
+    }
+    if data::is_great_work(building)
+        && let Some(reason) = env.great_work_blocker(building)
+    {
+        return Some(reason);
+    }
+    if env.has_building(building) {
+        let standing = env.standing_satisfying_building(building);
         return Some(R::word(|| {
             format!(
                 "The {} already stands in this city",
-                data::building_name_for(state.player(city.owner).faction, *standing)
+                data::building_name_for(faction, standing)
             )
         }));
     }
     if let Some(previous) = data::building_predecessor(building)
-        && !city.buildings.contains(&previous)
+        && !env.has_exact_building(previous)
     {
         return Some(R::word(|| {
-            format!(
-                "Requires {}",
-                data::building_name_for(state.player(city.owner).faction, previous)
-            )
+            format!("Requires {}", data::building_name_for(faction, previous))
         }));
     }
     if building == BuildingKind::FertilizerWorks {
-        if !city.buildings.has_building(BuildingKind::Mill) {
+        if !env.has_building(BuildingKind::Mill) {
             return Some(R::word(|| {
                 format!(
                     "Requires {}",
-                    data::building_name_for(state.player(city.owner).faction, BuildingKind::Mill)
+                    data::building_name_for(faction, BuildingKind::Mill)
                 )
             }));
         }
-        if starting && fertilizer_food(state, city) == 0 {
+        if starting && !env.has_working_farm() {
             return Some(R::word(|| "Requires a worked, unpillaged Farm".into()));
         }
     }
-    if building == BuildingKind::HaberBoschPlant
-        && starting
-        && !crate::industry::city_has_working_factory(state, city)
-    {
+    if building == BuildingKind::HaberBoschPlant && starting && !env.has_working_factory() {
         return Some(R::word(|| crate::industry::NEEDS_WORKING_FACTORY.into()));
     }
     let required = data::building_min_population(building);
-    if (starting
-        || (state.player(city.owner).faction == Faction::Egypt
-            && state.setup.rule_experiments.egypt_construction()))
-        && city.population < required
+    if (starting || (faction == Faction::Egypt && rules.egypt_construction()))
+        && env.population() < required
     {
         return Some(R::word(|| {
             format!(
                 "Requires population {required} (currently {})",
-                city.population
+                env.population()
             )
         }));
     }
     if building == BuildingKind::YamRelayStation
-        && let Some(reason) = yam_relay_station_blocker(state, city)
+        && let Some(reason) = env.yam_relay_blocker()
     {
-        return Some(R::word(|| reason));
+        return Some(reason);
     }
     if building == BuildingKind::ImperialDiwan
-        && let Some(reason) = imperial_diwan_blocker(state, city)
+        && let Some(reason) = env.imperial_diwan_blocker()
     {
-        return Some(R::word(|| reason));
+        return Some(reason);
     }
-    if building == BuildingKind::WallsOfConstantinople && !is_own_original_capital(city) {
+    if building == BuildingKind::WallsOfConstantinople && !env.is_own_original_capital() {
         return Some(R::word(|| CONSTANTINOPLE_ONLY.into()));
     }
     None
+}
+
+fn building_check_at_era<R: Reason>(
+    state: &GameState,
+    city: &City,
+    building: BuildingKind,
+    starting: bool,
+    era: u8,
+) -> Option<R> {
+    let env = CoreProductionEnv { state, city, era };
+    building_item_check(&env, building, starting)
 }
 
 /// Refusal for the Walls of Constantinople outside Byzantium's own original capital.
@@ -3342,27 +3542,30 @@ pub fn production_check<R: Reason>(
     production_check_at_era(state, city, item, starting, state.era_of(city.owner))
 }
 
-/// A view can reuse its owner's era across every production option in a city.
-pub(crate) fn production_check_at_era<R: Reason>(
-    state: &GameState,
-    city: &City,
+/// Shared, state-free production eligibility check across all `ProductionItem` variants
+/// (`Unit`, `Building`, `Improvement`, `Project`, `Wonder`).
+pub fn production_item_check<R: Reason>(
+    env: &impl ProductionCheckEnv,
     item: ProductionItem,
     starting: bool,
-    era: u8,
 ) -> Option<R> {
-    let player = state.player(city.owner);
-    let faction = player.faction;
-    if crate::provinces::is_occupied_outpost(state, city) {
+    let rules = env.rules();
+    let faction = env.faction();
+    let era = env.era();
+    if rules.provinces && env.disposition() == crate::provinces::CityDisposition::Occupied {
         return Some(R::word(|| {
             format!(
                 "{} is an Occupied outpost; annex it first to build",
-                city.name
+                env.city_name()
             )
         }));
     }
-    if crate::provinces::is_pending_disposition(state, city) {
+    if rules.provinces && env.disposition() == crate::provinces::CityDisposition::Pending {
         return Some(R::word(|| {
-            format!("Choose Annex, Occupy, or Raze for {} first", city.name)
+            format!(
+                "Choose Annex, Occupy, or Raze for {} first",
+                env.city_name()
+            )
         }));
     }
     if matches!(
@@ -3379,19 +3582,16 @@ pub(crate) fn production_check_at_era<R: Reason>(
             )
         }));
     }
-    let rules = state.setup.rule_experiments;
     if !data::available_to_player_for(rules, faction, era, item) {
         return Some(R::word(|| {
             data::player_unavailable_reason_for(rules, item, faction, era)
                 .expect("unavailable item")
         }));
     }
-    if let Some(tech) = data::item_requires_for_rules(state.setup.rule_experiments, item)
-        .filter(|t| !state.player(city.owner).techs.contains(t))
-    {
+    if let Some(tech) = data::item_requires_for_rules(rules, item).filter(|t| !env.knows_tech(*t)) {
         return Some(R::word(|| format!("Requires {}", data::tech_name(tech))));
     }
-    if city.has_constantinople_walls()
+    if env.has_constantinople_walls()
         && matches!(item, ProductionItem::Building { building } if data::is_walls_line(building))
     {
         // They raise, repair and rebuild the Walls themselves (`rules::cities::constantinople_walls_turn`).
@@ -3401,11 +3601,10 @@ pub(crate) fn production_check_at_era<R: Reason>(
         ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,
         } => {
-            let level = city.wall_tier();
-            if level == 0 {
+            if env.wall_tier() == 0 {
                 Some(R::word(|| "Build Walls first.".into()))
-            } else if city.walls_upgrades >= data::MAX_WALL_UPGRADES {
-                if city.walls_damage > 0 {
+            } else if env.walls_upgrades() >= data::MAX_WALL_UPGRADES {
+                if env.walls_damage() > 0 {
                     // At the cap, a damaged bar is repaired instead (Repair Walls).
                     None
                 } else {
@@ -3424,45 +3623,57 @@ pub(crate) fn production_check_at_era<R: Reason>(
             if crate::landmarks::is_landmark(building) {
                 Some(R::word(|| "Choose a tile for this wonder".into()))
             } else {
-                building_check_at_era(state, city, building, starting, era)
+                building_item_check(env, building, starting)
             }
         }
-        ProductionItem::Wonder { building, tile } => {
-            building_check_at_era(state, city, building, starting, era)
-                .or_else(|| crate::landmarks::check(state, city, building, tile))
-        }
+        ProductionItem::Wonder { building, tile } => building_item_check(env, building, starting)
+            .or_else(|| env.landmark_tile_blocker(building, tile)),
         // As in Civ 6, a Settler (and Russian Mass Conscription land military) needs population 2
         // to be chosen, queued or continued: it consumes one population on completion.
         ProductionItem::Unit {
             unit: UnitKind::Settler,
-        } if city.population < SETTLER_MIN_POP => Some(R::word(|| {
+        } if env.population() < SETTLER_MIN_POP => Some(R::word(|| {
             format!(
                 "Settler needs population {SETTLER_MIN_POP} (currently {})",
-                city.population
+                env.population()
             )
         })),
         ProductionItem::Unit { unit }
-            if russia_conscription_applies(state, city.owner, item)
-                && city.population < SETTLER_MIN_POP =>
+            if russia_conscription_applies_for(&rules, faction, item)
+                && env.population() < SETTLER_MIN_POP =>
         {
             Some(R::word(|| {
                 format!(
                     "{} needs population {SETTLER_MIN_POP} (Mass Conscription; currently {})",
-                    data::unit_name_for(state.player(city.owner).faction, unit),
-                    city.population
+                    data::unit_name_for(faction, unit),
+                    env.population()
                 )
             }))
         }
         ProductionItem::Unit { unit }
-            if crate::industry::factory_blocker(state, city, unit).is_some() =>
+            if rules.industry
+                && crate::industry::unit_machines_need(unit)
+                && !env.has_working_factory() =>
         {
             Some(R::word(|| crate::industry::NEEDS_WORKING_FACTORY.into()))
         }
         ProductionItem::Improvement { improvement, tile } => {
-            crate::improvements::check(state, city, improvement, tile)
+            env.improvement_tile_blocker(improvement, tile)
         }
         ProductionItem::Unit { .. } | ProductionItem::Project { .. } => None,
     }
+}
+
+/// A view can reuse its owner's era across every production option in a city.
+pub(crate) fn production_check_at_era<R: Reason>(
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+    starting: bool,
+    era: u8,
+) -> Option<R> {
+    let env = CoreProductionEnv { state, city, era };
+    production_item_check(&env, item, starting)
 }
 
 /// Building-level eligibility for a landmark wonder, independent of the chosen map tile.
