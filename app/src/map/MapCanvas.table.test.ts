@@ -398,3 +398,18 @@ it('sleeps in 3D on dry scenes, with animations off, and while the view is hidde
     else delete (document as unknown as { hidden?: boolean }).hidden;
   }
 });
+
+it('lifts the painted veil off new land in 2D only', () => {
+  const find = () => {
+    const view = useGame.getState().views![0], hidden = view.tiles.findIndex((t) => !t.explored);
+    act(() => useGame.setState({ views: [{ ...view, tiles: view.tiles.map((t, i) => i === hidden ? view.tiles.find((o) => o.explored)! : t) }] }));
+    vi.mocked(draw).mockClear();
+    frame(); frame();
+    return vi.mocked(draw).mock.calls.some(([, input]) => !!input.fogReveals?.length);
+  };
+  expect(find()).toBe(false);
+  act(() => { window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail: '2d' })); });
+  // What was found in 3D has aged by then.
+  now += 1000; frame(); frame();
+  expect(find()).toBe(true);
+});

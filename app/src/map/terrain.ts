@@ -1058,7 +1058,8 @@ export class TerrainCache {
     return LEVELS.length - 1;
   }
 
-  /** The flat marks alone, for the 3D table's page: `dpr` device px per screen px. The table has the ground, rivers and fog. */
+  /** The flat marks alone, for the 3D table's page: `dpr` device px per screen px. The table has the ground, rivers and fog,
+   * whose edge is soft. No line runs along that, nor along the edge of sight: remembered land is washed out and hatched. */
   drawMarks(g: CanvasRenderingContext2D, cam: FrameCam, w: number, h: number, dpr: number) {
     const s = dpr * cam.zoom, px = 1 / cam.zoom;
     const x = cam.x - w * px / 2, y = cam.y - h * px / 2;
@@ -1072,8 +1073,6 @@ export class TerrainCache {
     this.drawGrid(g, tiles, px, false);
     g.globalAlpha = 1;
     this.drawTerritory(g, tiles, x, y, s, px);
-    this.drawSightEdge(g, tiles, px);
-    this.drawKnownEdge(g, tiles, px);
     g.restore();
     // The far marks load ahead, so the first zoom out never shows a seal with no town.
     for (const [i, ci] of this.cityAt) for (const stem of [markStem(cityTier(ci.population)), this.ringStem(i)]) {
