@@ -559,12 +559,17 @@ impl Board {
             improvements
                 .iter()
                 .for_each(|i| fields[i.tile as usize] = field(i));
-            let repaint = (0..fields.len()).filter(|&i| fields[i] != self.fields[i]);
+            let repaint: Vec<_> = (0..fields.len())
+                .filter(|&i| fields[i] != self.fields[i])
+                .collect();
+            for tile in repaint {
+                // Plots and hedges run on from farm to farm, so a new field changes the farms beside it as well.
+                self.pages
+                    .change(land::around(tile as u32, self.size()[0], 90.));
+                self.replant(tile as u32, 1);
+            }
             let burnt = burnt(&improvements);
-            for tile in repaint
-                .map(|i| i as u32)
-                .chain(burnt.symmetric_difference(&self.burnt).copied())
-            {
+            for &tile in burnt.symmetric_difference(&self.burnt) {
                 self.pages.change(land::around(tile, self.size()[0], 40.));
             }
             self.burnt = burnt;
@@ -1061,15 +1066,27 @@ impl Board {
             let (col, row) = (i as i32 % sight.size[0], i as i32 / sight.size[0]);
             let [mx, my] = geom::center(col, row);
             let own = out.entry(i as u32).or_default();
-            let tilled = matches!(self.fields[i], 1 | 2);
+            let farm = |i: usize| matches!(self.fields[i], 1 | 2) && sight.tiles[i].is_some();
+            let tilled = farm(i);
             let burnt = self.burnt.contains(&(i as u32));
             if tilled {
-                let open = |b: &growth::Bush| from_work(i, [b.at[0] - mx, b.at[1] - my]) > 1.;
-                let mut bushes = growth::bushes(col, row);
+                // A hedge stops at a road, at the water and at a border's line.
+                let open = |at: [f32; 2]| {
+                    let own = [at[0] - mx, at[1] - my];
+                    from_work(i, own) > 1.
+                        && scatter::from_road(own, self.roads[i]) > scatter::ROAD + 1.5
+                        && scatter::from_border(own, self.borders[i]) > 1.
+                        && self.land.river_from(at[0], at[1]) > 2.5
+                };
+                let beside = |e: &usize| {
+                    noise::neighbor_index(i, *e, sight.size[0], sight.size[1]).is_some_and(farm)
+                };
+                let farms = (0..6).filter(beside).fold(0, |bits, e| bits | 1 << e);
+                let mut bushes = growth::bushes(col, row, farms, self.fields[i] == 2, open);
                 if burnt {
                     bushes.iter_mut().for_each(|b| b.shade *= 0.35);
                 }
-                let bushes = bushes.into_iter().filter(open);
+                let bushes = bushes.into_iter();
                 own.bushes.extend(bushes.map(|b| (foot(b.at), i as u32, b)));
             }
             let bare = tilled || burnt || wonder(i);
@@ -2008,8 +2025,8 @@ mod tests {
                 }
                 2 if cities.remove(&tile).is_none() => cities.extend([(tile, (0, 1, "Sparta", 0))]),
                 3 if works.remove(&tile).is_none() => {
-                    let kind =
-                        ["Farm", "Mine", "LumberMill", "Pasture"][toss(step, 14, 4) as usize];
+                    let kind = ["Farm", "Farm", "Farm", "Mine", "LumberMill", "Pasture"]
+                        [toss(step, 14, 6) as usize];
                     works.insert(tile, kind);
                 }
                 4 if step % 2 == 0 => borders[i] = toss(step, 15, 64) as u8,
@@ -2058,7 +2075,7 @@ mod tests {
                     .unwrap();
                 let rows: Vec<_> = (works.iter().filter(|(t, _)| on(t)))
                     .map(
-                        |(t, kind)| serde_json::json!({"tile": t, "kind": kind, "upgraded": false, "pillaged": *t % 3 == 0}),
+                        |(t, kind)| serde_json::json!({"tile": t, "kind": kind, "upgraded": *t % 2 == 0, "pillaged": *t % 3 == 0}),
                     )
                     .collect();
                 board

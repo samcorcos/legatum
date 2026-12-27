@@ -1105,6 +1105,83 @@ fn a_game_that_grew_looks_like_the_same_game_opened_afresh() {
     }
 }
 
+/// Two farms side by side are one stretch of fields, and a farm ends before any other land. Whatever comes beside a farm, it
+/// looks as if it had always been there.
+#[test]
+fn farms_join_over_a_shared_edge() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = (SIZE[0] * SIZE[1]) as usize;
+    let [here, next] = [4 * SIZE[0] + 5, 4 * SIZE[0] + 6];
+    // The land north-west of the farms is not known.
+    let dark = 3 * SIZE[0] + 4;
+    let tiles: Vec<_> = (0..count as i32)
+        .map(|i| (i != dark).then_some(("Grassland", true, 0)))
+        .collect();
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []}).to_string();
+    let known: Vec<bool> = (0..count).map(|i| i != dark as usize).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    let start = || small_board(&gpu, &packet, (size, inland.clone()));
+    let farms = |board: &mut Board, list: &[(i32, bool, bool)]| {
+        let rows: Vec<_> = (list.iter())
+            .map(|(t, upgraded, pillaged)| serde_json::json!({"tile": t, "kind": "Farm", "upgraded": upgraded, "pillaged": pillaged}))
+            .collect();
+        board.update_improvements(&serde_json::json!([0, rows]).to_string())
+    };
+    let [x, y] = middle(here);
+    // Straight down, 8 pixels to a unit.
+    let look = |board: &mut Board| see(&gpu, board, [x + 31., y, 4., 90., 0.]);
+    let bare = look(&mut start());
+    // How much of a strip along the line between two hexes, so many units from it, is no longer grass.
+    let changed = |picture: &image::RgbaImage, across: f32| {
+        let spots = (-10..=10).map(|k| [720. + 8. * across, 450. + 8. * k as f32]);
+        let spots = spots.map(|p| p.map(|v| v as u32));
+        let differ = spots.filter(|&[x, y]| {
+            let [a, b] = [picture, &bare].map(|p| p.get_pixel(x, y).0);
+            (0..3).any(|i| a[i].abs_diff(b[i]) > 12)
+        });
+        differ.count()
+    };
+    let mut grown = start();
+    for list in [
+        vec![(here, false, false)],
+        vec![(here, false, false), (next, false, false)],
+        vec![(here, false, false), (next, true, false)],
+        vec![(here, false, false), (next, true, true)],
+        vec![(here, false, false)],
+    ] {
+        farms(&mut grown, &list).unwrap();
+        gpu.packs(&mut grown);
+        let mut fresh = start();
+        farms(&mut fresh, &list).unwrap();
+        gpu.packs(&mut fresh);
+        let [a, b] = [&mut grown, &mut fresh].map(look);
+        let far = |(a, b): (&image::Rgba<u8>, &image::Rgba<u8>)| {
+            a.0.iter().zip(b.0).any(|(a, b)| a.abs_diff(b) > 1)
+        };
+        let differ = a.pixels().zip(b.pixels()).filter(|p| far(*p)).count();
+        assert_eq!(differ, 0, "{list:?} looks otherwise when it grew");
+        for across in [-2., 0., 2.] {
+            let fields = changed(&a, across);
+            if list.len() == 2 {
+                assert!(
+                    fields > 14,
+                    "{list:?}: grass between farms, {across}: {fields}"
+                );
+            } else {
+                assert!(
+                    across <= 0. || fields == 0,
+                    "a field spills over, {across}: {fields}"
+                );
+            }
+        }
+    }
+    // Nobody is told of a farm on land the seat does not know.
+    assert!(farms(&mut grown, &[(dark, false, false), (here, false, false)]).is_err());
+}
+
 /// Its shore can bring a little land into a sea hex while the hex it belongs to is still unexplored.
 #[test]
 fn land_with_no_known_land_beside_it_is_not_black() {
