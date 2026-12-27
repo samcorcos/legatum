@@ -100,8 +100,11 @@ export class Drifting {
   private y = 0;
   constructor(private at: number) {}
   get resting(): boolean { return Math.hypot(this.x, this.y) < 12; }
-  /** Whether the view still runs the way a key pulls. */
-  along(way: Point): boolean { return this.x * way.x + this.y * way.y > 0; }
+  /** Stops what runs against `way`, and only that: left and right are one matter, up and down another. */
+  halt(way: Point) {
+    if (this.x * way.x < 0) this.x = 0;
+    if (this.y * way.y < 0) this.y = 0;
+  }
   /** How far the ground moves on the screen until `now`. */
   step(pulls: readonly Pull[], now: number): Point {
     const by = { x: 0, y: 0 };

@@ -488,6 +488,63 @@ it('with animations Off a tap moves it one step, and switching them while a key 
   expect(hook().camera.x).toBeGreaterThan(x);
 });
 
+it('letting go of a key that moves nothing, such as Shift, takes nothing from a tap', () => {
+  const { x } = hook().camera;
+  key('keydown', 'Shift');
+  between([[1, 'keydown', 'D'], [6, 'keyup', 'D'], [8, 'keyup', 'Shift']], 16);
+  rest();
+  expect(run(x)).toBeGreaterThan(8); expect(run(x)).toBeLessThan(20);
+});
+
+it.each([0, 1, 15])('a tap across another adds to it, %i frames with nothing drawn in between', (late) => {
+  const { x, y } = hook().camera, draws = vi.spyOn(surface, 'draw');
+  between([[10, 'keydown', 'd'], [15, 'keyup', 'd']], 16);
+  draws.mockReturnValue('defer');
+  for (let i = 0; i < late; i++) frame();
+  between([[1, 'keydown', 'w'], [6, 'keyup', 'w']], 32);
+  draws.mockReturnValue(true);
+  rest();
+  expect(run(x)).toBeGreaterThan(8); expect(run(x)).toBeLessThan(20);
+  expect(hook().camera.y).toBeLessThan(y - 4);
+});
+
+it.each([['w', 'd', 'a'], ['w', 'a', 'd'], ['d', 'w', 's'], ['a', 's', 'w']].flatMap((keys) => [[0, false], [4, false], [0, true]].map(([late, over]) => [...keys, late, over] as [string, string, string, number, boolean])))(
+  'holding %s, a change from %s to %s turns only that way round at once, %i frames behind, the new key first: %s', (kept, was, will, late, over) => {
+    // From further south, or W soon meets the north edge of the map.
+    if (kept === 'w') { key('keydown', 's'); for (let i = 0; i < 25; i++) frame(); key('keyup', 's'); rest(); }
+    key('keydown', kept); key('keydown', was);
+    for (let i = 0; i < 20; i++) frame();
+    const land = hook().hexAt(600, 400), draws = vi.spyOn(surface, 'draw').mockReturnValue(late ? 'defer' : true);
+    for (let i = 0; i < late; i++) frame();
+    const seen = () => hook().toScreen(land), across = 'ad'.includes(will) ? 'x' : 'y', along = across === 'x' ? 'y' : 'x', sign = 'aw'.includes(will) ? 1 : -1, keeps = 'aw'.includes(kept) ? 1 : -1;
+    let last = seen();
+    if (over) { key('keydown', will); key('keyup', was); } else { key('keyup', was); key('keydown', will); }
+    draws.mockReturnValue(true);
+    for (let i = 0; i < 5; i++) {
+      frame();
+      const at = seen();
+      // A place on a leaning table drifts a little to the side as it comes nearer.
+      expect(sign * (at[across] - last[across])).toBeGreaterThan(-3);
+      expect(keeps * (at[along] - last[along])).toBeGreaterThan(5);
+      last = at;
+    }
+    key('keyup', kept); key('keyup', will);
+  });
+
+it('two keys held against each other bring the view to rest, and the one held longer moves it', () => {
+  key('keydown', 'd');
+  for (let i = 0; i < 20; i++) frame();
+  key('keydown', 'a');
+  for (let i = 0; i < 40; i++) frame();
+  const { x } = hook().camera;
+  for (let i = 0; i < 5; i++) frame();
+  expect(run(x)).toBeCloseTo(0, 1);
+  key('keyup', 'd');
+  for (let i = 0; i < 5; i++) frame();
+  expect(run(x)).toBeLessThan(-5);
+  key('keyup', 'a');
+});
+
 it('a key pressed again while the view still runs keeps it going, and one held through another is not lost', () => {
   const speed = () => { const { x } = hook().camera; frame(); return (hook().camera.x - x) * hook().camera.zoom; };
   key('keydown', 'd');

@@ -1861,6 +1861,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     let keyToken = 0;
     // On the 3D table the view starts and stops softly under the keys. `counted`: until when they have moved it.
     let drift: Drifting | null = null, counted = 0;
+    // How far they have moved the ground on the screen since the frame the player sees.
+    let ahead: Point = { x: 0, y: 0 };
+    const unseen = () => { const shown = visibleCamera(); return shown.x !== cam.current.x || shown.y !== cam.current.y; };
     const eased = () => !!cam.current.table && !tableStill();
     const clearKeys = () => {
       held.clear();
@@ -1868,6 +1871,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       fresh.clear();
       keyToken = 0;
       drift = null;
+      ahead = { x: 0, y: 0 };
     };
     const stop = () => {
       const tok = keyToken;
@@ -1881,14 +1885,33 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       Object.assign(cam.current, panned(cam.current, size.current, mid, { x: mid.x + 14 * way.x, y: mid.y + 14 * way.y }));
       dirty.current = true;
     };
-    const ease = (now: number) => {
+    const shift = (by: Point) => {
       const c = cam.current, mid = { x: size.current.w / 2, y: size.current.h / 2 };
-      drift ??= new Drifting(counted);
-      const by = drift.step([...past, ...held.values()], now);
       Object.assign(c, aimedAt(c, size.current, { ...screenToWorld(c, size.current.w, size.current.h, mid.x, mid.y), z: 0 }, { x: mid.x + by.x, y: mid.y + by.y }));
+      dirty.current = true;
+    };
+    /** Whether the view still runs, or has yet to be seen where it stopped. */
+    const ease = (now: number): boolean => {
+      if (!unseen()) ahead = { x: 0, y: 0 };
+      drift ??= new Drifting(counted);
+      if (!held.size && !past.length && drift.resting) return unseen();
+      const by = drift.step([...past, ...held.values()], now);
+      shift(by);
+      ahead = { x: ahead.x + by.x, y: ahead.y + by.y };
       past = past.filter((p) => p.until > now);
       fresh.clear();
-      dirty.current = true;
+      return true;
+    };
+    /** A key takes over left and right, or up and down, unless another holds against it: what still runs the other way ends where the player sees it. */
+    const takeOver = (way: Point) => {
+      const against = (p: Point) => p.x * way.x + p.y * way.y < 0;
+      if (!cameraDriver.is(keyToken) || !eased() || [...held.values()].some(against)) return;
+      past = past.filter((p) => !against(p));
+      drift?.halt(way);
+      if (!against(ahead) || !unseen()) return;
+      ahead = way.x ? { x: 0, y: ahead.y } : { x: ahead.x, y: 0 };
+      toShown();
+      shift(ahead);
     };
     // Which way each key moves the ground.
     const north = { x: 0, y: 1 }, south = { x: 0, y: -1 }, west = { x: 1, y: 0 }, east = { x: -1, y: 0 };
@@ -1901,11 +1924,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // A held key displaced by another driver (e.g. snap or pointer takeover) must not reclaim
       // the camera on OS auto-repeat; require a fresh keydown press instead.
       if (e.repeat || held.has(k)) return;
-      // What the keys let go still have to run makes way for a key that pulls elsewhere.
-      if (!held.size) {
-        past = past.filter((p) => p.x * way.x + p.y * way.y >= 0);
-        if (drift && !drift.along(way)) stop();
-      }
+      takeOver(way);
       if (!cameraDriver.is(keyToken)) {
         counted = e.timeStamp;
         keyToken = cameraDriver.enterKeyboard(clearKeys, (tok, setRaf, done) => {
@@ -1913,10 +1932,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
             if (!cameraDriver.is(tok)) return;
             // Focus or an overlay may change while a pan key is still held down.
             if (!gameplayFocusAllowed(document.activeElement, 'arrowup')) { stop(); return; }
-            if (eased()) ease(now);
+            let runs = false;
+            if (eased()) runs = ease(now);
             else { step(); past = []; drift = null; }
             counted = now;
-            if (held.size || past.length || drift && !drift.resting) setRaf(requestAnimationFrame(tick));
+            if (runs || held.size) setRaf(requestAnimationFrame(tick));
             else { clearKeys(); done(); }
           };
           setRaf(requestAnimationFrame(tick));
@@ -1927,11 +1947,13 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     };
     const up = (e: KeyboardEvent) => {
       const k = e.key.toLowerCase(), press = held.get(k);
-      if (press && gameplayFocusAllowed(document.activeElement, 'arrowup')) {
+      if (!press) return;
+      if (gameplayFocusAllowed(document.activeElement, 'arrowup')) {
         if (eased()) {
           // The next steps count it for as long as it was held, and a short press for long enough to be seen.
           past.push({ ...press, until: Math.max(e.timeStamp, press.from + SHORT_PRESS_MS) });
           held.delete(k);
+          for (const way of held.values()) takeOver(way);
           return;
         }
         if (fresh.has(k)) step();
