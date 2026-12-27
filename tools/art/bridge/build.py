@@ -1,7 +1,8 @@
 """Build the 3D map's stone bridges. Run from the repository root with Python, NumPy and Pillow.
 
-One low arch over a narrow river and two over a wide one. The deck is packed earth like the road, and at both ends it
-takes the colour of the land it lies on, so the road runs over it without a seam. Everything is worked out from numbers:
+One low arch over a narrow river and two over a wide one. The walls are pale and thick, and the deck is paved, so that a
+crossing shows from far off. At both ends the deck takes the colour of the land it lies on, so the road runs on to it
+without a seam. Everything is worked out from numbers:
 no picture, model or scan goes in. Lengths are map units: x along the road, y across it, z up from the bank.
 """
 
@@ -16,9 +17,9 @@ PACK = Path("assets/tabletop/bridge")
 CORNER = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("extra", "u1", 4)])
 SPANS = [4.4, 5.4, 6.4, 7.6, 12.3]  # the widest water each bridge crosses (`SPANS` in bridges.rs)
 SIZE = 512
-STONE, EARTH, CAP = (0, 256), (256, 384), (384, 512)  # rows of the sheet
+STONE, PAVING, CAP = (0, 256), (256, 384), (384, 512)  # rows of the sheet
 UNITS = 8.0  # the sheet is this wide on the map
-INNER, WALL = 2.45, 0.5  # half the road's width, and the thickness of a parapet
+INNER, WALL = 2.45, 0.95  # half the road's width, and the thickness of a parapet
 FOOT = -1.7
 
 
@@ -61,15 +62,12 @@ def masonry(rng, h, courses, wide, low, high, dark=(92, 86, 75)):
 def sheet():
     rng = np.random.default_rng(3479)
     im = np.zeros((SIZE, SIZE, 3))
-    stone = masonry(rng, 256, 7, 11, (146, 139, 124), (186, 178, 158))
+    stone = masonry(rng, 256, 7, 11, (160, 153, 138), (198, 190, 171))
     # Damp and moss toward the water.
     damp = np.clip((np.arange(256) - 150) / 100, 0, 1)[:, None, None] * (0.75 + 0.25 * noise(rng, 256, SIZE, 6, 20))[..., None]
     im[slice(*STONE)] = stone * (1 - damp) + stone * np.array([0.62, 0.68, 0.56]) * damp
-    y = np.abs(np.linspace(-1, 1, 128))[:, None]
-    track = np.clip(1 - np.abs(y - 0.42) / 0.3 + 0.35 * noise(rng, 128, SIZE, 6, 30), 0, 1)[..., None]
-    earth = np.array([168, 157, 126]) * (1 - track) + np.array([194, 183, 154]) * track
-    im[slice(*EARTH)] = earth * (1 + 0.06 * noise(rng, 128, SIZE, 16, 60) + 0.05 * noise(rng, 128, SIZE, 50, 160))[..., None]
-    im[slice(*CAP)] = masonry(rng, 128, 1, 13, (172, 165, 147), (198, 190, 170), (132, 125, 110))
+    im[slice(*PAVING)] = masonry(rng, 128, 6, 12, (178, 170, 150), (206, 198, 178), (146, 137, 118))
+    im[slice(*CAP)] = masonry(rng, 128, 1, 11, (202, 195, 178), (224, 217, 200), (158, 150, 133))
     return Image.fromarray(np.clip(im, 0, 255).astype(np.uint8))
 
 
@@ -116,7 +114,7 @@ def bridge(span, fine):
     # A parapet stands straight over the water, then opens out and sinks into the bank, so the road runs in between.
     away = lambda x: np.clip((abs(x) - (end - 2.4)) / 2.4, 0, 1)
     inner = lambda x: INNER + 0.75 * away(x) ** 1.6
-    tall = lambda x: 0.78 * (1 - away(x) ** 1.5) - 0.1 * away(x)
+    tall = lambda x: 1.0 * (1 - away(x) ** 1.5) - 0.1 * away(x)
     if two:
         arches = [(-span / 4 - 0.1, span / 4 - 0.75), (span / 4 + 0.1, span / 4 - 0.75)]
     else:
@@ -137,7 +135,7 @@ def bridge(span, fine):
     xs = sorted(xs)
     xs = [x for i, x in enumerate(xs) if i == 0 or x - xs[i - 1] > 0.04 or any(abs(abs(x - c) - r) < 1e-6 for c, r in arches)]
     share = lambda z: (2.6 - z) / 4.3  # the height on the sheet
-    fade = lambda x: float(np.clip((abs(x) - (end - 2.6)) / 2.0, 0, 1)) ** 0.8
+    fade = lambda x: float(np.clip((abs(x) - (end - 2.1)) / 1.8, 0, 1)) ** 0.8
     for a, b in zip(xs, xs[1:]):
         if b - a < 1e-6:
             continue
@@ -150,7 +148,7 @@ def bridge(span, fine):
         # The deck, in halves so that it opens out evenly.
         for s in (-1, 1):
             m.quad([(a, 0, za), (a, s * ia, za), (b, s * ib, zb), (b, 0, zb)],
-                   [(a + 40, 0.5), (a + 40, 0.5 + 0.5 * s), (b + 40, 0.5 + 0.5 * s), (b + 40, 0.5)], EARTH, up,
+                   [(a + 40, 0.5), (a + 40, 0.5 + 0.5 * s), (b + 40, 0.5 + 0.5 * s), (b + 40, 0.5)], PAVING, up,
                    (fade(a), fade(a), fade(b), fade(b)), (1, 0.8, 0.8, 1))
         for s in (-1, 1):
             oa, ob = ia + WALL, ib + WALL

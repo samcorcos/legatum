@@ -11,7 +11,7 @@ const SPANS: [(&str, f32); 5] = [
     ("bridge4", 12.3),
 ];
 /// Whatever crosses stands this far over the banks, clear of the parapets.
-const OVER: f32 = 2.7;
+const OVER: f32 = 2.9;
 
 /// How far from the middle of a hex's side a river may wander.
 const WANDERS: f32 = 24.;
