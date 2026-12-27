@@ -3405,8 +3405,11 @@ fn unit_portfolio(
         {
             push_unique(&mut out, Order::MoveUnit { unit, to: adv });
         }
-        // Opt-in `jtw`: offer one alternate advance lane for Wave-2 d=4..5 Attack units so
-        // converging reinforcements do not collide on a single tile during Stage 2 descent.
+        // Opt-in `jtw`: offer one alternate advance lane for Attack units at d > ENGAGE_DIST
+        // (both primary d=4 units and Wave-2 d=5 recruits) so converging reinforcements do not
+        // collide on a single tile during Stage 2 descent. (Ranged/siege out-of-range restart
+        // fallbacks in `surround_breach`/`combined_siege` likewise apply to primary and Wave-2
+        // Attack units.)
         if profile.wave2
             && theater.kind == TheaterKind::Attack
             && cur_dist > ENGAGE_DIST
@@ -10081,6 +10084,181 @@ mod tests {
             find_theaters(&v_idle, on_profile, &BTreeSet::new()).is_empty(),
             "d=4..5 units without any primary unit within ENGAGE_DIST must not spawn an idle Attack theater"
         );
+
+        // Defend-theater-only: a free d=5 unit near an existing Defend theater (no Attack
+        // theaters) must NOT be recruited into the Defend theater.
+        let own_city = off(12, 8);
+        let mut v_def_only = ViewBuilder::new(24, 18)
+            .city(1, ME, own_city, 3)
+            .unit(10, ME, UnitKind::Pikeman, own_city)
+            .unit(11, ENEMY, UnitKind::Spearman, off(13, 8))
+            .unit(25, ME, UnitKind::Knight, off(7, 8))
+            .build();
+        v_def_only.diplomacy.legacy = true;
+        let t_def_only = find_theaters(&v_def_only, on_profile, &BTreeSet::new());
+        assert_eq!(t_def_only.len(), 1);
+        assert_eq!(t_def_only[0].kind, TheaterKind::Defend);
+        assert_eq!(
+            t_def_only[0].units,
+            vec![UnitId(10)],
+            "jtw must never recruit d=5 units into a TheaterKind::Defend theater"
+        );
+    }
+
+    #[test]
+    fn jtw_portfolio_adv2_and_ranged_restart_fallbacks() {
+        let enemy_city = off(12, 8);
+        let d4_pos = off(8, 8); // distance 4 from enemy_city (primary under jtd=3)
+        let d5_archer_pos = off(7, 8); // distance 5 from enemy_city (out of range 2 even after 2 moves)
+        assert_eq!(enemy_city.distance(d4_pos), 4);
+        assert_eq!(enemy_city.distance(d5_archer_pos), 5);
+
+        let mut v = ViewBuilder::new(24, 18)
+            .city(2, ENEMY, enemy_city, 3)
+            .unit(10, ME, UnitKind::Archer, off(10, 8))
+            .unit(11, ME, UnitKind::Pikeman, off(11, 8))
+            // Out-of-range d=3 Archer that `surround_breach` moves into firing range (keeps
+            // `surround_breach` distinct from `all_in_storm` even with `jtw=false`).
+            .unit(12, ME, UnitKind::Archer, off(9, 8))
+            .unit(20, ME, UnitKind::Spearman, d4_pos)
+            .unit(21, ME, UnitKind::Archer, d5_archer_pos)
+            // Wounded exposed foe in range of Unit 10 (keeps `combined_siege` distinct from
+            // `surround_breach` even with `jtw=false`, while out of range of Unit 21).
+            .unit(50, ENEMY, UnitKind::Spearman, off(10, 7))
+            .build();
+        v.diplomacy.legacy = true;
+        v.units.iter_mut().find(|u| u.id == UnitId(50)).unwrap().hp = 15;
+
+        let off_profile = TacticsProfile::from_flags(3, false, false);
+        let on_profile = TacticsProfile::from_flags(3, false, true);
+        let theater = find_theaters(&v, on_profile, &BTreeSet::new())
+            .into_iter()
+            .find(|t| t.kind == TheaterKind::Attack)
+            .expect("attack theater exists");
+        assert!(theater.units.contains(&UnitId(20)));
+        assert!(theater.units.contains(&UnitId(21)));
+
+        let arena = Arena::from_view(&v, &theater, 7, on_profile.arena_window);
+        let public = legatum_core::tactical_public_view(&arena.state);
+        let arena_view = legatum_core::tactical_view(&arena.state, ME, &public);
+        let center_arena = arena.to_arena(enemy_city).unwrap();
+        let u20_arena = arena.to_arena(d4_pos).unwrap();
+        let u21_arena = arena.to_arena(d5_archer_pos).unwrap();
+        let pres = PreservationWeights::from_decisions(&crate::DecisionParams::default());
+        let no_peace = BTreeSet::new();
+
+        // Part A: `unit_portfolio` emits alternate advance lane `adv2` ONLY when `jtw` is ON.
+        let hard_u20 = Order::SkipUnit { unit: UnitId(20) };
+        let opts_off = unit_portfolio(
+            &arena,
+            &arena_view,
+            &v,
+            UnitId(20),
+            &theater,
+            &hard_u20,
+            false,
+            pres,
+            off_profile,
+            &no_peace,
+        );
+        let opts_on = unit_portfolio(
+            &arena,
+            &arena_view,
+            &v,
+            UnitId(20),
+            &theater,
+            &hard_u20,
+            false,
+            pres,
+            on_profile,
+            &no_peace,
+        );
+        let closer_moves = |opts: &[Order]| -> Vec<Hex> {
+            opts.iter()
+                .filter_map(|o| match *o {
+                    Order::MoveUnit {
+                        unit: UnitId(20),
+                        to,
+                    } if to.distance(center_arena) < u20_arena.distance(center_arena) => Some(to),
+                    _ => None,
+                })
+                .collect()
+        };
+        assert_eq!(
+            closer_moves(&opts_off).len(),
+            1,
+            "with jtw=false, unit_portfolio must emit only primary adv (no adv2): {opts_off:?}"
+        );
+        assert_eq!(
+            closer_moves(&opts_on).len(),
+            2,
+            "with jtw=true, unit_portfolio must emit adv plus distinct alternate lane adv2: {opts_on:?}"
+        );
+
+        // Part B: `squad_restarts` emits out-of-range ranged advance fallback in BOTH
+        // `surround_breach` and `combined_siege` ONLY when `jtw` is ON.
+        let hard_orders: Vec<Order> = theater
+            .units
+            .iter()
+            .map(|&uid| Order::SkipUnit { unit: uid })
+            .collect();
+        let u21_idx = theater
+            .units
+            .iter()
+            .position(|&uid| uid == UnitId(21))
+            .expect("d=5 archer in theater");
+        let empty = BTreeSet::new();
+        let restarts_off = squad_restarts(
+            &arena,
+            &arena_view,
+            &v,
+            &theater,
+            &hard_orders,
+            &empty,
+            &empty,
+            off_profile,
+            &no_peace,
+        );
+        let restarts_on = squad_restarts(
+            &arena,
+            &arena_view,
+            &v,
+            &theater,
+            &hard_orders,
+            &empty,
+            &empty,
+            on_profile,
+            &no_peace,
+        );
+
+        for restart_name in ["surround_breach", "combined_siege"] {
+            let off_ord = &restarts_off
+                .iter()
+                .find(|(n, _)| *n == restart_name)
+                .unwrap_or_else(|| panic!("missing {restart_name} with jtw=false"))
+                .1[u21_idx];
+            assert_eq!(
+                *off_ord,
+                Order::SkipUnit { unit: UnitId(21) },
+                "{restart_name} must NOT emit ranged advance fallback when jtw=false: {off_ord:?}"
+            );
+
+            let on_ord = &restarts_on
+                .iter()
+                .find(|(n, _)| *n == restart_name)
+                .unwrap_or_else(|| panic!("missing {restart_name} with jtw=true"))
+                .1[u21_idx];
+            assert!(
+                matches!(
+                    *on_ord,
+                    Order::MoveUnit {
+                        unit: UnitId(21),
+                        to
+                    } if to.distance(center_arena) < u21_arena.distance(center_arena)
+                ),
+                "{restart_name} must advance out-of-range ranged unit toward city when jtw=true: {on_ord:?}"
+            );
+        }
     }
 
     #[test]
