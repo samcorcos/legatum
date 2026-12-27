@@ -471,6 +471,11 @@ export function DiplomacyPanel() {
   const awaitingReply = useGame((s) => { const v = s.views?.[s.seat]; return !!v && (incomingOffers(v).length > 0 || incomingCalls(v).length > 0); });
   const tab = useGame((s) => s.diplomacyTab);
   const setTab = (diplomacyTab: DiplomacyTab) => useGame.getState().set({ diplomacyTab, dealsTab: 'treaties' });
+  // A selected empire stays selected across tabs. Reset while closed so reopening
+  // that same empire never mounts Quick deals or requests prices for a stale tab.
+  useEffect(() => {
+    if (!open && selected !== null && tab !== 'inbox') useGame.getState().set({ diplomacyTab: 'inbox' });
+  }, [open, selected, tab]);
   const visible = open && !!view;
   const close = () => useGame.getState().set({ diplomacyOpen: false });
   const { dialogProps } = useModalDialog({ open: visible, onClose: close, initialFocus: closeButton, restoreFocus: true, backdrop: 'pointerdown', windowEscape: true, trapKeys: true });
