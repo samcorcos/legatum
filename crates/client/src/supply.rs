@@ -1488,9 +1488,6 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     .iter()
                     .find(|u| u.id == *unit && u.owner == view.me)
                 {
-                    if let Some(need) = u.upgrade_need {
-                        *running_net.entry(need).or_default() += 1;
-                    }
                     let to = u.upgrade_to.or(data::unit_stats(u.kind).upgrades_to);
                     if let Some(to_kind) = to {
                         if industry
@@ -1501,11 +1498,27 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                         }
                         let old_needs = unit_needs_for_view(view, u.kind);
                         let new_needs = unit_needs_for_view(view, to_kind);
+                        let mut added = Vec::new();
+                        for new_need in &new_needs {
+                            if !old_needs.contains(new_need) {
+                                added.push(*new_need);
+                            }
+                        }
+                        if let Some(need) = u.upgrade_need
+                            && !added.contains(&need)
+                        {
+                            added.push(need);
+                        }
+                        for r in added {
+                            *running_net.entry(r).or_default() += 1;
+                        }
                         for old_need in old_needs {
                             if !new_needs.contains(&old_need) {
                                 *running_net.entry(old_need).or_default() -= 1;
                             }
                         }
+                    } else if let Some(need) = u.upgrade_need {
+                        *running_net.entry(need).or_default() += 1;
                     }
                     if u.siege && data::SIEGE_USES_IRON && to.is_some_and(data::built_in_siege) {
                         *running_net.entry(Resource::Iron).or_default() -= 1;
@@ -2190,19 +2203,6 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     id: u.id.0,
                     hex: u.pos,
                 }];
-                if let Some(need) = u.upgrade_need {
-                    *out.net.entry(need).or_default() += 1;
-                    *out.queued.entry(need).or_default() += 1;
-                    out.entries.push((
-                        need,
-                        UsedEntry {
-                            label: label.clone(),
-                            count: 1,
-                            targets: target.clone(),
-                            idle: None,
-                        },
-                    ));
-                }
                 if let Some(to_kind) = to {
                     if industry
                         && legatum_core::industry::unit_machines_need(to_kind)
@@ -2212,6 +2212,30 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     }
                     let old_needs = unit_needs_for_view(view, u.kind);
                     let new_needs = unit_needs_for_view(view, to_kind);
+                    let mut added = Vec::new();
+                    for new_need in &new_needs {
+                        if !old_needs.contains(new_need) {
+                            added.push(*new_need);
+                        }
+                    }
+                    if let Some(need) = u.upgrade_need
+                        && !added.contains(&need)
+                    {
+                        added.push(need);
+                    }
+                    for need in added {
+                        *out.net.entry(need).or_default() += 1;
+                        *out.queued.entry(need).or_default() += 1;
+                        out.entries.push((
+                            need,
+                            UsedEntry {
+                                label: label.clone(),
+                                count: 1,
+                                targets: target.clone(),
+                                idle: None,
+                            },
+                        ));
+                    }
                     for old_need in old_needs {
                         if !new_needs.contains(&old_need) {
                             *out.net.entry(old_need).or_default() -= 1;
@@ -2227,6 +2251,18 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                             ));
                         }
                     }
+                } else if let Some(need) = u.upgrade_need {
+                    *out.net.entry(need).or_default() += 1;
+                    *out.queued.entry(need).or_default() += 1;
+                    out.entries.push((
+                        need,
+                        UsedEntry {
+                            label: label.clone(),
+                            count: 1,
+                            targets: target.clone(),
+                            idle: None,
+                        },
+                    ));
                 }
                 if u.siege && data::SIEGE_USES_IRON && to.is_some_and(data::built_in_siege) {
                     *out.net.entry(Resource::Iron).or_default() -= 1;

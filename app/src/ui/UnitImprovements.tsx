@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import type { Breakdown, Faction, PlayerView, Resource, UnitKind, UnitView } from '../types';
 import { builtInSiege, isNoGoldPlayer, itemName, siegeExplained, SIEGE_USES_IRON, TECH_NAME, UNIT_STATS, unitClass, unitStatsFor } from '../data';
 import { siegeTier } from '../combat';
-import { aWorks, fixClause, supplyPerMine, withArticle } from '../resources';
+import { aWorks, fixClause, supplyPerMine, unitNeedsFor, withArticle } from '../resources';
+import { isIndustryMode, unitMachinesNeed } from '../industry';
 import { strengthBonus } from '../promotion';
 import { siegeSelected, upgradeSelected } from '../commands';
 import { tileIndex } from '../hex';
@@ -181,7 +182,13 @@ export type UpgradeCheck = {
  * standing on its owner's own tile, then the Gold), so the panel can name each requirement.
  * The engine reports upgrade_cost: null for every failure, so the view's own data decides.
  */
-export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, reserved = new Map<Resource, number>()): UpgradeCheck | null {
+export function upgradeCheck(
+  unit: UnitView,
+  view: PlayerView,
+  gold: number,
+  reserved = new Map<Resource, number>(),
+  reservedMachines = 0,
+): UpgradeCheck | null {
   const to = unit.upgrade_to ?? UNIT_STATS[unit.kind].upgradesTo;
   if (!to) return null;
   const tech = UNIT_STATS[to].requires;
@@ -202,17 +209,48 @@ export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, res
   const affordable = noGold ? true : (cost !== null && gold >= cost);
   // An upgrade into a unit of another era's resource also uses 1 of it while the unit exists: the core refuses them while none is spare, in its own words.
   // In Industry mode an armoured upgrade can also carry an engine `upgrade_supply_blocker` (e.g. missing Machines/Factory) even when raw `upgrade_need` is spare or null.
+  const industry = isIndustryMode(view);
   const need = unit.upgrade_need ?? null;
   const reservedNeed = need ? reserved.get(need) ?? 0 : 0;
   const spare = need ? (view.supply?.find((s) => s.resource === need)?.spare ?? 0) - reservedNeed : 0;
-  const hasRawSupply = !need || spare >= 1;
-  const supplyBlocker = unit.upgrade_supply_blocker
-    ?? (need && !hasRawSupply
-      ? `No ${need} to spare after your queued orders.`
-      : null);
-  const extraSupplyBlocker = unit.upgrade_supply_blocker
-    && (!need || hasRawSupply || !unit.upgrade_supply_blocker.includes(need))
-    ? unit.upgrade_supply_blocker
+  const oldNeeds = unitNeedsFor(view, unit.kind);
+  const stepSupplyBlocker = (stepKind: UnitKind): string | null => {
+    const needsMachine = industry && unitMachinesNeed(stepKind) && !unitMachinesNeed(unit.kind);
+    if (needsMachine && (reservedMachines !== 0 || (reserved.get('Oil') ?? 0) !== 0)) {
+      const iv = view.industry;
+      const oilView = view.supply?.find((s) => s.resource === 'Oil');
+      const oilSpare = (oilView?.spare ?? 0) - (reserved.get('Oil') ?? 0);
+      if (iv) {
+        const steelSpare = iv.steel_supply - iv.machines_used - (iv.machines_reserved ?? 0) - reservedMachines;
+        if (steelSpare < 1) return 'No Machines to spare after your queued orders: build another working Factory.';
+        if (oilSpare < 1) return 'No Machines to spare after your queued orders: no Oil to spare.';
+      } else if (oilView && oilSpare < 1) {
+        return 'No Machines to spare after your queued orders: no Oil to spare.';
+      }
+    }
+    const added = unitNeedsFor(view, stepKind).filter((r) => !oldNeeds.includes(r));
+    if (stepKind === to && need && !added.includes(need)) added.push(need);
+    for (const r of added) {
+      if (needsMachine && r === 'Oil') continue;
+      const rReserved = reserved.get(r) ?? 0;
+      if (rReserved === 0 && !(stepKind === to && r === need)) continue;
+      const rSpare = (view.supply?.find((s) => s.resource === r)?.spare ?? 0) - rReserved;
+      if (rSpare < 1) return `No ${r} to spare after your queued orders.`;
+    }
+    return null;
+  };
+  const steps = unit.upgrade_steps?.length ? unit.upgrade_steps : [to];
+  const targetBlocker = unit.upgrade_supply_blocker ? null : stepSupplyBlocker(to);
+  // Preserve core's legal multi-step fallback (e.g. Cavalry -> Main Battle Tank when Silicon runs out
+  // after an earlier upgrade while Machines still has room).
+  const hasLegalFallback = targetBlocker !== null
+    && steps.slice(0, -1).some((earlierStep) => stepSupplyBlocker(earlierStep) === null);
+  const liveBlocker = hasLegalFallback ? null : targetBlocker;
+  const hasRawSupply = !need || spare >= 1 || hasLegalFallback;
+  const supplyBlocker = unit.upgrade_supply_blocker ?? liveBlocker;
+  const extraSupplyBlocker = supplyBlocker
+    && (!need || hasRawSupply || !supplyBlocker.includes(need))
+    ? supplyBlocker
     : null;
   const needs = [
     ...(tech ? [{ label: TECH_NAME[tech], met: hasTech }] : []),

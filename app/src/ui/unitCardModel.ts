@@ -150,7 +150,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   const siegeBalance = spend.available(siegeOrder, siegeAt < 0 ? orders?.length ?? 0 : siegeAt);
   const gold = upgradeBalance.gold;
   const siegeGold = siegeBalance.gold;
-  const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.supply);
+  const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.supply, upgradeBalance.machines);
   // Its other order buttons are gone, so the line says why (#1632 item 14). A queued choice sets the line.
   const fireLine = !doomed ? cityFire
     : upgradeSavesIt && pending?.type === 'UpgradeUnit' ? `${cityFire} The upgrade saves it.`

@@ -109,7 +109,16 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   const quote = (order: SpendOrder, index: number): { gold: number; supplies: Resource[] } => {
     if (order.type === 'UpgradeUnit') {
       const unit = units.find((u) => u.id === order.unit);
-      return { gold: unit?.upgrade_breakdown?.total ?? unit?.upgrade_cost ?? 0, supplies: unit?.upgrade_need ? [unit.upgrade_need] : [] };
+      const to = unit ? (unit.upgrade_to ?? (unit.kind ? UNIT_STATS[unit.kind]?.upgradesTo : undefined)) : undefined;
+      let supplies: Resource[] = [];
+      if (unit && unit.kind && to) {
+        const oldNeeds = unitNeedsFor(view, unit.kind);
+        supplies = unitNeedsFor(view, to).filter((r) => !oldNeeds.includes(r));
+        if (unit.upgrade_need && !supplies.includes(unit.upgrade_need)) supplies.push(unit.upgrade_need);
+      } else if (unit?.upgrade_need) {
+        supplies = [unit.upgrade_need];
+      }
+      return { gold: unit?.upgrade_breakdown?.total ?? unit?.upgrade_cost ?? 0, supplies };
     }
     if (order.type === 'UpgradeSiege') return { gold: units.find((u) => u.id === order.unit)?.siege_offer?.price.total ?? 0, supplies: SIEGE_USES_IRON ? ['Iron'] : [] };
     if (order.type === 'UpgradeAircraft') {
@@ -568,10 +577,22 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   const available = (order: SpendOrder, index = orders.length) => {
     const own = entries.find((entry) => entry.index === index && entry.order.type === order.type);
     const held = new Map(supply);
+    let ownMachines = 0;
     if (own) {
       for (const r of own.supplies) held.set(r, (held.get(r) ?? 0) - 1);
+      if (industry) {
+        if (own.order.type === 'UpgradeUnit') {
+          const uid = own.order.unit;
+          const u = units.find((x) => x.id === uid && x.owner === view.me);
+          const to = u ? (u.upgrade_to ?? (u.kind ? UNIT_STATS[u.kind]?.upgradesTo : undefined)) : undefined;
+          if (u?.kind && to && unitMachinesNeed(to) && !unitMachinesNeed(u.kind)) ownMachines = 1;
+        } else if (own.order.type === 'BuyItem' && itemMachinesNeed(own.order.item)) {
+          ownMachines = 1;
+        }
+      }
     }
-    return { gold: gold + (own?.gold ?? 0), supply: held };
+    const machines = industry ? runningMachinesDelta - ownMachines + Math.max(0, -runningSteelDelta) : 0;
+    return { gold: gold + (own?.gold ?? 0), supply: held, machines };
   };
   return { gold, supply, entries, before, available, disbandedAircraft, released, effectiveProducing, citySupplyDelta, supplyAdded: runningAdded, supplyAddedParts };
 }

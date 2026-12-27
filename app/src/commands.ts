@@ -489,7 +489,7 @@ export function upgradeSelected() {
   const order: Order = { type: 'UpgradeUnit', unit: u.id };
   const at = orders.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === u.id);
   const balance = pendingSpend(v, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
-  const check = upgradeCheck(u, v, balance.gold, balance.supply);
+  const check = upgradeCheck(u, v, balance.gold, balance.supply, balance.machines);
   if (!check) return;
   if (check.blocker && at < 0) { refuse(check.blocker); return; }
   if (u.upgrade_cost === null && at < 0) return;

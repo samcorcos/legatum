@@ -16,6 +16,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { WasmClient } from '../wasmClient';
 import { liveResourceBlocker, pendingSpend, pendingSupply, purchasePreviews, tilePurchasePreview } from './productionPurchases';
 import { industryChips, supplyChip } from './SupplyChips';
+import { upgradeCheck } from './UnitImprovements';
 
 const spearman: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
 const settler: ProductionItem = { kind: 'Unit', unit: 'Settler' };
@@ -1844,6 +1845,134 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(industryChips(one.view, [], []).steel.spare).toBe(0);
     expect(industryChips(one.view, disbandOnly, rejDisband).steel.used).toBe(1);
     expect(industryChips(one.view, disbandOnly, rejDisband).steel.spare).toBe(0);
+  });
+
+  it('Cavalry to Autonomous Armour upgrade accounts for Oil, Silicon, and Machines, blocks a second upgrade when Machines runs out, and preserves Silicon-only fallback', () => {
+    const buildUpgradeFixture = (seed: string, factories: 1 | 2, siliconUsers: number, unitsToSpawn: UnitKind[]) => {
+      const setup = makeStandardSetup(seed, 'Athens', 'India', 'P0', 'P1');
+      setup.width = setup.height = 20;
+      setup.players = setup.players.slice(0, 3).map((p) => ({ ...p, is_human: true }));
+      setup.rule_experiments = { ...setup.rule_experiments, industry: true };
+      const st = createState(setup);
+      st.units = [];
+      st.nextUnitId = 0;
+      st.terrain.fill('Grassland');
+      st.resource!.fill(null);
+      st.improved!.fill(0);
+      st.ruin.fill(0);
+      st.owner.fill(-1);
+      st.tileCity.fill(-1);
+      for (const p of st.players) {
+        p.gold = 20000;
+        p.techs = [...TECHS];
+        p.explored.fill(1);
+      }
+      st.cities = [4, 13].map((col, i): MCity => ({
+        id: i + 1, owner: 0, founder: 0, name: `City ${i + 1}`, pos: fromOffset(col, 4),
+        population: 10, food: 0, prod: 0, producing: null, bought: null,
+        buildings: i < factories ? ['Workshop', 'Forge', 'Factory'] : ['Workshop', 'Forge'],
+        hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: i === 0, foundedTurn: 1, resistance: 0,
+      }));
+      st.nextCityId = 3;
+      for (const c of st.cities) {
+        for (const h of [c.pos, ...neighbors(c.pos)]) {
+          st.owner[idxOf(st, h)] = c.owner;
+          st.tileCity[idxOf(st, h)] = c.id;
+        }
+      }
+      const ring = neighbors(st.cities[0]!.pos);
+      st.resource![idxOf(st, ring[0]!)] = 'Iron';
+      st.improved![idxOf(st, ring[0]!)] = 1;
+      st.resource![idxOf(st, ring[1]!)] = 'Oil'; // 2 Oil
+      st.resource![idxOf(st, ring[2]!)] = 'Silicon'; // 2 Silicon
+      st.resource![idxOf(st, ring[5]!)] = 'Coal'; // 2 Coal for Cavalry + Factories
+      st.improved![idxOf(st, ring[5]!)] = 1;
+      for (let i = 0; i < siliconUsers; i++) {
+        spawnUnit(st, 0, 'HunterKiller', fromOffset(8 + i, 8), false);
+      }
+      const ids = unitsToSpawn.map((kind, i) => spawnUnit(st, 0, kind, ring[3 + i]!, false).id);
+      const wasm = makeCore();
+      wasm.load(coreFixture(st));
+      return { wasm, view: wasm.view(0), ids };
+    };
+
+    // 1. 1 Factory, 2 Oil, 2 Silicon, 2 Cavalry: upgrading Cav 1 uses 1 Oil, 1 Silicon, 1 Machine, frees 1 Coal,
+    // and blocks Cav 2 for Machines (matching WASM rejecting index 1).
+    const cavFix = buildUpgradeFixture('700019', 1, 0, ['Cavalry', 'Cavalry']);
+    const [cav1Id, cav2Id] = cavFix.ids as [number, number];
+    const cav1 = cavFix.view.units.find((u) => u.id === cav1Id)!;
+    const cav2 = cavFix.view.units.find((u) => u.id === cav2Id)!;
+    expect(cav1.upgrade_to).toBe('AutonomousArmour');
+    expect(cav2.upgrade_to).toBe('AutonomousArmour');
+    const up1: Order[] = [{ type: 'UpgradeUnit', unit: cav1Id }];
+    const upBoth: Order[] = [...up1, { type: 'UpgradeUnit', unit: cav2Id }];
+    expect(cavFix.wasm.validate(0, up1)).toEqual([]);
+    const bothErrs = cavFix.wasm.validate(0, upBoth);
+    expect(bothErrs).toHaveLength(1);
+    expect(bothErrs[0]!.index).toBe(1);
+
+    const oil = cavFix.view.supply!.find((s) => s.resource === 'Oil')!;
+    const silicon = cavFix.view.supply!.find((s) => s.resource === 'Silicon')!;
+    expect(supplyChip(cavFix.view, oil, up1, []).fraction).toBe('1/2');
+    expect(supplyChip(cavFix.view, silicon, up1, []).fraction).toBe('1/2');
+    const pendingUp1 = pendingSupply(cavFix.view, up1, []);
+    expect(pendingUp1.net.get('Oil')).toBe(1);
+    expect(pendingUp1.net.get('Silicon')).toBe(1);
+    expect(pendingUp1.net.get('Coal')).toBe(-1);
+    expect(industryChips(cavFix.view, up1, []).machines.spare).toBe(0);
+    const rustUp1 = clientCall<{ chip: { resource: string }; spare: number }[]>(cavFix.view, { m: 'supply', orders: up1, errors: [] });
+    expect(rustUp1.find((t) => t.chip.resource === 'Oil')?.spare).toBe(1);
+    expect(rustUp1.find((t) => t.chip.resource === 'Silicon')?.spare).toBe(1);
+
+    const spendUp1 = pendingSpend(cavFix.view, up1, []);
+    const b2 = spendUp1.available({ type: 'UpgradeUnit', unit: cav2Id });
+    expect(b2.machines).toBe(1);
+    expect(upgradeCheck(cav2, cavFix.view, b2.gold, b2.supply, b2.machines)?.blocker).toContain('Machines');
+    // Already-selected Cav 1 gets its own Machine and resource reservation back so it remains cancellable.
+    const b1 = spendUp1.available({ type: 'UpgradeUnit', unit: cav1Id }, 0);
+    expect(b1.machines).toBe(0);
+    expect(upgradeCheck(cav1, cavFix.view, b1.gold, b1.supply, b1.machines)?.blocker).toBeNull();
+
+    // Undo and rejection revert Oil, Silicon, Machines, and unblock Cav 2.
+    expect(supplyChip(cavFix.view, oil, [], []).fraction).toBe('2/2');
+    const b2Undo = pendingSpend(cavFix.view, [], []).available({ type: 'UpgradeUnit', unit: cav2Id });
+    expect(upgradeCheck(cav2, cavFix.view, b2Undo.gold, b2Undo.supply, b2Undo.machines)?.blocker).toBeNull();
+    const rejUp1: OrderError[] = [{ index: 0, message: 'Unit already acted' }];
+    expect(supplyChip(cavFix.view, oil, up1, rejUp1).fraction).toBe('2/2');
+    const b2Rej = pendingSpend(cavFix.view, up1, rejUp1).available({ type: 'UpgradeUnit', unit: cav2Id });
+    expect(upgradeCheck(cav2, cavFix.view, b2Rej.gold, b2Rej.supply, b2Rej.machines)?.blocker).toBeNull();
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number }[]>(cavFix.view, { m: 'supply', orders: up1, errors: rejUp1 })
+        .find((t) => t.chip.resource === 'Oil')?.spare,
+    ).toBe(2);
+
+    // 2. Upgrading an existing Oil/Machines user (Tank -> AutonomousArmour) preserves Oil and Machines, adding only Silicon.
+    const tankFix = buildUpgradeFixture('700020', 1, 0, ['Tank']);
+    const [tankId] = tankFix.ids as [number];
+    const upTank: Order[] = [{ type: 'UpgradeUnit', unit: tankId }];
+    expect(tankFix.wasm.validate(0, upTank)).toEqual([]);
+    const tOil = tankFix.view.supply!.find((s) => s.resource === 'Oil')!;
+    const tSil = tankFix.view.supply!.find((s) => s.resource === 'Silicon')!;
+    expect(tOil.spare).toBe(1);
+    expect(supplyChip(tankFix.view, tOil, upTank, []).fraction).toBe('1/2');
+    expect(supplyChip(tankFix.view, tSil, upTank, []).fraction).toBe('1/2');
+    expect(pendingSupply(tankFix.view, upTank, []).net.get('Oil') ?? 0).toBe(0);
+    expect(pendingSupply(tankFix.view, upTank, []).machinesDelta).toBe(0);
+    const rustTank = clientCall<{ chip: { resource: string }; spare: number }[]>(tankFix.view, { m: 'supply', orders: upTank, errors: [] });
+    expect(rustTank.find((t) => t.chip.resource === 'Oil')?.spare).toBe(1);
+    expect(rustTank.find((t) => t.chip.resource === 'Silicon')?.spare).toBe(1);
+
+    // 3. Silicon-only exhaustion with spare Machines (2 Factories, 2 Oil, 1 spare Silicon, 2 Cavalry):
+    // WASM accepts both upgrades (Cav 2 falls back to MainBattleTank) and upgradeCheck keeps Cav 2 unblocked.
+    const fallbackFix = buildUpgradeFixture('700021', 2, 1, ['Cavalry', 'Cavalry']);
+    const [fCav1Id, fCav2Id] = fallbackFix.ids as [number, number];
+    const fCav2 = fallbackFix.view.units.find((u) => u.id === fCav2Id)!;
+    const fUp1: Order[] = [{ type: 'UpgradeUnit', unit: fCav1Id }];
+    const fUpBoth: Order[] = [...fUp1, { type: 'UpgradeUnit', unit: fCav2Id }];
+    expect(fallbackFix.wasm.validate(0, fUpBoth)).toEqual([]);
+    const fb2 = pendingSpend(fallbackFix.view, fUp1, []).available({ type: 'UpgradeUnit', unit: fCav2Id });
+    expect(fb2.machines).toBe(1);
+    expect(upgradeCheck(fCav2, fallbackFix.view, fb2.gold, fb2.supply, fb2.machines)?.blocker).toBeNull();
   });
 });
 

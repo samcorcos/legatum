@@ -668,8 +668,8 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
     if (!unit) continue;
     // A doomed unit's card offers no Upgrade (#1632), unless the upgrade itself saves it.
     if (cityFireIsLethal(v, unit) && !upgradeSaves(v, unit)) continue;
-    const { gold, supply } = spend.available({ type: 'UpgradeUnit', unit: id });
-    const check = upgradeCheck(unit, v, gold, supply);
+    const { gold, supply, machines } = spend.available({ type: 'UpgradeUnit', unit: id });
+    const check = upgradeCheck(unit, v, gold, supply, machines);
     if (!check || check.blocker || check.cost == null) continue;
     const name = itemName({ kind: 'Unit', unit: unit.kind }, faction), to = itemName({ kind: 'Unit', unit: check.to }, faction);
     const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${thousands(check.cost)} Gold`;

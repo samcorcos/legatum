@@ -427,7 +427,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // unless the upgrade itself saves it (it lands before the shot).
   if (selected && available('modernize') && (!cityFireIsLethal(v, unit) || upgradeSaves(v, unit))) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeUnit', unit: unit.id }, ctx.orders.length);
-    const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply);
+    const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply, balance.machines);
     if (upgrade && !upgrade.blocker && upgrade.cost != null) {
       const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${thousands(upgrade.cost)} Gold`;
       return lesson('modernize', 'Upgrade your experienced units',
