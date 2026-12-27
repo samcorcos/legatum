@@ -1,11 +1,10 @@
 # Egypt Mission Tree Paintings (Complete Set — Issue #3430)
 
-All 12 paintings exported. The first seven are documented in the original generation log below. Its quota and pending notes describe the first pass only. See the completion pass at the end for the five additional masters.
+All 12 paintings are in the game. This first section holds the prompts for the seven painted with Google Gemini; the last section holds the prompts for the five painted with OpenAI's image tool.
 
-## Original generation log
+## Google Gemini paintings
 
 Date: 2026-12-27
-Status: 7 of 12 complete (`egypt-1-1` through `egypt-1-4`, `egypt-2-1` through `egypt-2-3`); paused at `egypt-2-4` due to image-generation quota exhaustion (`ResourceExhausted`, HTTP 429).
 Tool: Antigravity `image-generator` (`generate_image`, Google Gemini Nano Banana / `gemini-nano-banana-3`, AspectRatio `3:2`, native output 1248x832 JPEG RGB converted losslessly to 1248x832 PNG masters and Lanczos-resized to 768x512 WebP at quality 82, method 6)
 Style anchors: `app/src/assets/art/people-egypt-512.png`, `russia/russia-1-1.png`
 Provenance note: Generated via Google Gemini image generation (`gemini-nano-banana-3`); images carry Google's invisible SynthID watermark. No external artwork or stock imagery used.
@@ -55,31 +54,31 @@ Prompt:
 Inside the serene, sunlit limestone-arched reading hall of Cairo's medieval Fatimid House of Knowledge (Dar al-Ilm, 1005 AD). Warm midday shafts of golden sunlight slant diagonally through tall pointed horseshoe stone arches and carved timber mashrabiya lattice screens onto woven muted-terracotta floor carpets and polished stone flagstones. Seated cross-legged at low dark-walnut wooden reading desks (rahle) in the center foreground, three dignified ordinary townsfolk and scholars of varied walks of life in modest 11th-century Egyptian linen tunics and wrapped cloth turbans (muted indigo, parchment cream, burnt ochre, raw umber) calmly study open books and dip reed qalam pens into small brass inkwells beside neat stacks of completely blank cream handmade paper sheets (strictly no readable Arabic text, no calligraphy, no lettering on any page). Along the recessed back wall stand tall carved cedar shelving alcoves filled with horizontal stacks of leather-bound codices and clay ink jars. Strict 3:2 landscape, edge-to-edge full bleed. Strong simple focal structure readable at 120x80 px: the rhythmic silhouette of tall dark stone arches framing glowing sunlit pools of bright cream paper and seated readers in the center. Warm golden interior dappled daylight against cool umber stone shadows. Refined classical museum oil painting with confident visible brushwork, thin satin glazes, and parchment-compatible pigments: warm limestone ivory, golden sun-ochre, burnt terracotta carpet, raw cedar umber, muted indigo, brass ochre. Strictly no Arabic script, no calligraphy, no inscriptions on arches or walls, no text, no letters, no numerals, no flags, no crescents, no emblems, no borders, no frames, no named caliph portrait, no cartoon outlines, no photorealism, no 3D render look.
 
 ### egypt-2-3 — The hidden kings
-Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832 (retried after transient HTTP 503).
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
 Style references: `people-egypt-512.png`, `russia-1-1.png`.
 Prompt:
 A hushed, atmospheric early-morning dawn vista along the Nile riverbank below the towering pink-ochre desert cliffs of Luxor (western Thebes) in July 1881. Moored cleanly beside the low muddy river landing in the center-left is a slender late-19th-century dark-hulled Nile paddle-wheel river steamer with a cream wooden cabin deck and a tall narrow black iron smokestack emitting a faint thin wisp of pale morning smoke (completely plain hull and stack, strictly no flags, no pennants, no lettering, no boat name). Along a sloping plank gangway from the steep earthen riverbank on the right, four calm Egyptian workmen in plain off-white cotton galabiyyas and wrapped cloth turbans carefully carry a long, plain sealed rectangular pale-pine wooden packing crate (strictly plain unpainted timber slats, no exposed mummies, no painted sarcophagus faces, no hieroglyphs, no stencils or text) toward the deck, where two other identical sealed wooden crates rest neatly under a canvas awning. Across the calm silvery-blue Nile water, sunlit rosy-gold limestone cliffs rise sharply into a cool luminous rose-and-parchment dawn sky. Strict 3:2 landscape, edge-to-edge full bleed. Strong simple focal silhouette readable at 120x80 px: the crisp dark horizontal steamboat and tall black funnel reflected in pale dawn river water against towering golden-rose cliffs. Refined classical museum oil painting with confident visible brushwork, thin satin glazes, and parchment-compatible pigments: cool Nile slate-blue, luminous dawn rose-ivory, sunlit limestone ochre, deep iron charcoal, weathered pine timber, raw umber shadows. Strictly no flags, no pennants, no Egyptian or Ottoman crescents, no hieroglyphs, no crate stencils, no lettering, no numerals, no borders, no frames, no cartoon outlines, no photorealism, no 3D render look.
 
 ### egypt-2-4 — Abu Simbel
-Status: Pending (blocked by `ResourceExhausted` HTTP 429 image-generation quota limit).
+Prompt: see OpenAI paintings below.
 
 ---
 
 ## Branch 3: The gates
 
 ### egypt-3-1 — The Semna dispatches
-Status: Pending (blocked by `ResourceExhausted` HTTP 429 image-generation quota limit).
+Prompt: see OpenAI paintings below.
 
 ### egypt-3-2 — The river regiment
-Status: Pending (blocked by `ResourceExhausted` HTTP 429 image-generation quota limit).
+Prompt: see OpenAI paintings below.
 
 ### egypt-3-3 — The Pasha's conscripts
-Status: Pending (blocked by `ResourceExhausted` HTTP 429 image-generation quota limit).
+Prompt: see OpenAI paintings below.
 
 ### egypt-3-4 — Password: de Lesseps
-Status: Pending (blocked by `ResourceExhausted` HTTP 429 image-generation quota limit).
+Prompt: see OpenAI paintings below.
 
-## Completion pass for #3430
+## OpenAI paintings
 OpenAI built-in image_gen.imagegen (tools.image_gen__imagegen), model ID undisclosed by tool. transparent_background=false. Original 1536×1024 PNG, Lanczos WebP 768×512 quality 82 method 6. The last prompt for each mission in this section is the accepted version. Style references in order: egypt/egypt-1-2.webp, egypt/egypt-2-1.webp, egypt/egypt-2-3.webp
 
 egypt-2-4
