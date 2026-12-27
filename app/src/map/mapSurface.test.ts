@@ -160,17 +160,35 @@ it('sends only what this seat knows of the land, once a view, and never reads wh
   const hidden = () => { throw new Error('private field read'); };
   const tiles = [
     tile({ river: 5 }), tile({ terrain: 'Forest', visible: false, road: 1 }),
-    { explored: false, get terrain() { return hidden(); }, get visible() { return hidden(); }, get road() { return hidden(); }, get improvement() { return hidden(); } },
+    { explored: false, get terrain() { return hidden(); }, get visible() { return hidden(); }, get road() { return hidden(); }, get improvement() { return hidden(); }, get resource() { return hidden(); } },
   ];
   const view = land(tiles);
   expect(surface.draw(frame(surface, view))).toBe(true);
   expect(surface.draw(frame(surface, view))).toBe(true);
   for (const call of ['update', 'update_cities', 'update_improvements', 'update_roads'] as const) expect(boot.map[call], call).toHaveBeenCalledOnce();
   expect(boot.map.draw_view).toHaveBeenCalledTimes(2);
-  expect(sent(boot.map.update)).toEqual({ format: 4, seat: 0, size: [3, 1], tiles: [['Grassland', true, 17], ['Forest', false, 0], null] });
+  expect(sent(boot.map.update)).toEqual({ format: 5, seat: 0, size: [3, 1], tiles: [['Grassland', true, 17], ['Forest', false, 0], null] });
   expect([...boot.map.update_roads.mock.lastCall![0]]).toEqual([0, 1, 0]);
   surface.draw(frame(surface, land([tiles[0], { ...tiles[1], visible: true }, tiles[2]])));
   expect(sent(boot.map.update).tiles[1]).toEqual(['Forest', true, 0]);
+  surface.dispose();
+});
+
+it('sends only visible mineral deposits on explored tiles and omits organic or unexplored resources', async () => {
+  const boot = activation(), surface = await boot.start();
+  const tiles = [
+    tile({ terrain: 'Hills', resource: 'Copper' }),
+    tile({ terrain: 'Hills', visible: false, resource: 'Iron' }),
+    tile({ terrain: 'Plains', resource: 'Wheat' }),
+    tile({ terrain: 'Desert', resource: 'Oil' }),
+    tile({ terrain: 'Hills', resource: 'Silicon' }),
+    tile({ terrain: 'Hills', explored: false, visible: false, resource: 'Coal' }),
+  ];
+  surface.draw(frame(surface, land(tiles)));
+  expect(sent(boot.map.update).resources).toEqual([[0, 'Copper'], [1, 'Iron'], [4, 'Silicon']]);
+  // Removing Iron (e.g. a seat without Iron Working) removes it from resources.
+  surface.draw(frame(surface, land(tiles.map((t, i) => i === 1 ? { ...t, resource: null } : t))));
+  expect(sent(boot.map.update).resources).toEqual([[0, 'Copper'], [4, 'Silicon']]);
   surface.dispose();
 });
 

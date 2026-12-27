@@ -8,7 +8,7 @@ import type { Faction, Hex, PlayerView, UnitKind, UnitView } from '../types';
 import type { LookId } from '../brand/look';
 import type { CityTier } from './cityArt';
 import type { Rect } from './compass';
-import { CITY_UNIT_DROP, HEX_SIZE, stackOffset, stackSpacing } from './grid';
+import { CITY_UNIT_DROP, HEX_SIZE, isFar, sealRadius, stackOffset, stackSpacing } from './grid';
 import { isRigid } from './unitModel';
 import { TOKEN_INK } from './sprites';
 import { ATLAS, mapPlayerColor } from './style';
@@ -95,7 +95,10 @@ export function uncoverPieces(ctx: CanvasRenderingContext2D, view: PlayerView, c
   ctx.restore();
 }
 
-/** Where each unit's badge stands with everyone at rest: what a town's plate keeps clear of. */
+/** Zoomed out a city's own seal fills its hex, so the badges of units in it stand at the lower right of the seal, whose middle is `p`. */
+export const bySeal = (p: Point, hexPx: number): Point => ({ x: p.x + sealRadius(hexPx) * 0.8 + 3, y: p.y + sealRadius(hexPx) * 0.7 + 3 });
+
+/** Where each unit's badge stands with everyone at rest: what a town's plate or name keeps clear of. */
 export function restingBadges(view: PlayerView, cam: Camera, w: number, h: number, factions: ReadonlyMap<number, Faction>, stacks: ReadonlyMap<string, { sorted: UnitView[] }>, held: number | null = null): PieceBox[] {
   const hexPx = HEX_SIZE * cam.zoom, r = badgeRadius(hexPx);
   const towns = new Set(view.cities.map((c) => `${c.pos.q},${c.pos.r}`));
@@ -105,6 +108,7 @@ export function restingBadges(view: PlayerView, cam: Camera, w: number, h: numbe
     if (sorted.length > 1) { const o = stackOffset(i, hexPx, stackSpacing(hexPx)); at.x += o.x / cam.zoom; at.y += o.y / cam.zoom; }
     if (towns.has(key)) at.y += HEX_SIZE * CITY_UNIT_DROP;
     const spot = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner)));
+    if (towns.has(key) && isFar(hexPx)) { const p = hexToPixel(u.pos, HEX_SIZE); spot.badge = bySeal(worldToScreen(cam, w, h, p.x, p.y), hexPx); }
     if (spot.foot.x < -100 || spot.foot.x > w + 100 || spot.foot.y < -100 || spot.foot.y > h + 200) return;
     // Your own units always keep the room for an order, so that no plate moves when you give one.
     const badge = badgeRect(spot.badge, r, u, factions.get(u.owner), u.owner === view.me, !!leftMark(view, u)), half = PIECE_BASE * cam.zoom, x = Math.min(badge.x, spot.foot.x - half);
@@ -129,8 +133,6 @@ const CLEARLY = 0.3;
 const GRAZE = 4;
 /** As near as this, in px, to another town, a plate that stands off seems to name that one. */
 const NAMES = 12;
-/** The share of a badge or another plate that one may pass over while the view moves. */
-const TOUCH = 0.15;
 /** The town a plate names on the screen, and the room the plate needs: whole with its bars first, then in each form it may shrink to. One that need not show (`must`) goes without a plate where there is no room near its town. One that must stays whole while it can, and shrinks or goes only for want of any other place. One that `asks` for something comes out from under a panel in full, and one under attack (`alarm`) makes way for no other plate. */
 export interface PlateRoom { id: number; pos: Hex; town: Rect; forms: readonly { w: number; h: number }[]; must: boolean; asks?: boolean; alarm?: boolean }
 /** What a plate keeps clear of: a unit's piece with its badge, or a natural wonder with its. The whole piece counts as much as a badge while the player has it in hand (`held`). */
@@ -145,7 +147,7 @@ const weight = (r: PlateRoom) => r.alarm ? 2 : r.must ? 1 : 0;
 /**
  * Puts each town's plate against its own town, and out of the way: no plate covers a unit's badge, a natural wonder or another
  * plate while there is anywhere else to go, and none that stands off lies by another town, which it would seem to name. The first in `rooms` choose first, so give the plates that must show first, and of those the ones that matter most. `sides`
- * remembers the choice. While the view `moves`, a plate goes along with its town and leaves its place only for a badge or another plate;
+ * remembers the choice. While the view `moves`, a plate goes along with its town and changes neither its side nor its form, whatever it passes over;
  * once the view `rests`, it changes to one that is better by a clear margin, or that brings it closer or shows more of it; and then, the view
  * lying `still`, it stays there until something comes to lie under it. A
  * plate keeps out from under the `panels` too, unless its town is under one. Of the places just as near its town it takes one that hides
@@ -208,21 +210,17 @@ export function placePlates(rooms: readonly PlateRoom[], units: readonly PieceBo
     // One that must show is cut down only when nothing else is left.
     const groups = must ? all.slice(0, 2) : all;
     const kept = sides.get(id), rank = kept && (!must || !kept.form) ? groups.findIndex((g) => g.some((s) => s.form === kept.form && s.side === kept.side && !s.lift === !kept.lift)) : groups.length;
-    if (motion === 'moves' && kept === null && (!must || calm)) continue;
+    if (motion === 'moves' && (kept || kept === null && (!must || calm))) continue;
     let side: PlateSide | undefined;
-    if (kept && motion === 'moves') {
-      const r = at(kept);
-      if (!near.some((u) => part(r, u.badge) > TOUCH) && !plates.some((p) => part(r, p) > TOUCH)) side = kept;
-    }
-    if (kept && motion === 'still' && cost(kept, -GRAZE) < 0.3 && hidden(kept) < 0.2) side = groups[0]!.find((s) => s.side === kept.side && s.push === kept.push && s.lift === kept.lift && cost(s, 4) < 0.04) ?? kept;
-    // Back to a closer or a fuller plate only once there is room to spare.
+    if (kept && motion === 'still' && cost(kept, -GRAZE) < 0.3 && hidden(kept) < 0.2) side = kept;
+    // Back to a closer or a fuller plate as soon as one fits, so that a view shows the same plates whichever way it was reached.
     if (!side) for (const [i, group] of groups.entries()) {
       const holds = kept && i === rank && cost(kept) < 0.12;
       if (holds && hidden(kept) < 0.2) { side = kept; break; }
-      side = wonders.length ? group.find((s) => hidden(s) < 0.1 && cost(s, i < rank && kept ? 4 : 0, 0.04) < 0.04) : undefined;
-      side ??= holds ? kept : group.find((s) => cost(s, i < rank && kept ? 4 : 0, 0.04) < 0.04);
+      side = wonders.length ? group.find((s) => hidden(s) < 0.1 && cost(s, 0, 0.04) < 0.04) : undefined;
+      side ??= holds ? kept : group.find((s) => cost(s, 0, 0.04) < 0.04);
       // A little of a neighbour's piece or town under a plate is better than a plate cut short or sent away.
-      side ??= group.find((s) => cost(s, i < rank && kept ? 4 : 0, 0.25) < 0.25);
+      side ??= group.find((s) => cost(s, 0, 0.25) < 0.25);
       if (side) break;
     }
     // One that went without comes back, while the view lies still, only to a clear place.
@@ -238,7 +236,8 @@ export function placePlates(rooms: readonly PlateRoom[], units: readonly PieceBo
     }
     if (kept && side && motion !== 'moves') {
       const bad = (s: PlateSide, room = 0) => cost(s, room) + hidden(s);
-      const nearer = side.form < kept.form || side.form === kept.form && !side.lift && !!kept.lift;
+      const over = (s: PlateSide) => s.side === 'above' && !s.lift;
+      const nearer = side.form < kept.form || side.form === kept.form && (!side.lift && !!kept.lift || over(side) && !over(kept));
       if (!nearer && bad(kept, -GRAZE) - bad(side) < CLEARLY) side = kept;
     }
     sides.set(id, side ?? null);
@@ -275,16 +274,14 @@ function leaves({ from, to }: { from: Point; to: Point }, r: Rect): number | nul
   return a <= b ? b : null;
 }
 
-/** The line from a town to a plate that does not lie right over it, or null. It never crosses a piece of the town's `garrison`: it starts past them. */
+/** The line from a town to a plate that stands off from it, or null. It starts at the town's walls, so it crosses no house, and past any piece of the town's `garrison`. */
 export function plateStem(town: Rect, plate: Rect, garrison: readonly Rect[]): { from: Point; to: Point } | null {
   const from = { x: town.x + town.w / 2, y: town.y + town.h / 2 };
   const to = { x: Math.max(plate.x, Math.min(plate.x + plate.w, from.x)), y: Math.max(plate.y, Math.min(plate.y + plate.h, from.y)) };
-  if (to.x === from.x && plate.y < town.y && town.y - plate.y - plate.h <= 2 * GAP) return null;
-  const past = Math.max(0, ...garrison.map((r) => leaves({ from, to }, r) ?? 0)), long = Math.hypot(to.x - from.x, to.y - from.y);
-  if (!past) return { from, to };
-  // A plate right against the piece needs no line.
-  if (long * (1 - past) <= 3 * GAP) return null;
-  const start = past + GAP / long;
+  const long = Math.hypot(to.x - from.x, to.y - from.y), walls = 1 / Math.hypot((to.x - from.x) / (town.w / 2), (to.y - from.y) / (town.h / 2));
+  const past = Math.max(0, ...garrison.map((r) => leaves({ from, to }, r) ?? 0)), start = Math.max(walls, past && past + GAP / long);
+  // A plate right against the town or the piece needs no line. (One over the town's middle has no length at all.)
+  if (!(long * (1 - start) > 2 * GAP)) return null;
   return { from: { x: from.x + (to.x - from.x) * start, y: from.y + (to.y - from.y) * start }, to };
 }
 

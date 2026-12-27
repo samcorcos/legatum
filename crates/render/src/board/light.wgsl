@@ -84,14 +84,20 @@ fn lit(base: vec3f, n: vec3f, p: vec3f, at: vec2f, rough: f32, spec: f32, open: 
     // In the shade the eye makes out more: the sunlit land lights it from below, and pale things light their own hollows.
     let grey = dot(base,vec3(.3,.6,.1));
     let sees = max(open,((open*(2.0404*grey-.3324)-4.7951*grey+.6417)*open+2.7552*grey+.6903)*open);
-    let sky = mix(mix(vec3(.56,.51,.45),vec3(.39,.42,.46),up)*sees,bright,on);
+    // The sky is brighter on the sun's side, so a side in the shade still has a form.
+    let side = mix(.72,1.1,smoothstep(-1.,.7,dot(n,l)));
+    let sky = mix(mix(vec3(.56,.51,.45),vec3(.39,.42,.46),up)*sees*side,bright,on);
     let gloss = spec+(1.-spec)*.35*pow(1.-nv,5.);
     return shown(base*(sky+s)+s*3.14159*d*vis*f+sky*gloss*(1.-rough)*.8);
 }
 
-// Land last seen earlier, and what is remembered on it: paler and greyer, under a paper wash.
+// Land last seen earlier, and what is remembered on it: its own colours still, but paler and quieter, under a paper wash as on
+// the painted map.
 fn washed(base: vec3f) -> vec3f {
     let c = sqrt(base);
-    let w = mix(mix(c,vec3(dot(c,vec3(.3,.59,.11))),.55),vec3(.80,.77,.69),.38);
+    let grey = dot(c,vec3(.3,.59,.11));
+    // Plain paper would turn dark woods grey, so over them it takes their colour.
+    let paper = vec3(.76,.75,.68)*mix(vec3(1.),c/max(grey,.05),.33*(1.-smoothstep(.35,.62,grey)));
+    let w = mix(mix(c,vec3(grey),.10),paper,.40);
     return w*w;
 }
