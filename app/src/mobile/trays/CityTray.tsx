@@ -17,7 +17,7 @@ import { errorsWhere, isProductionOrder, refusalLine } from '../../orders';
 import { withThe } from '../../resources';
 import { razeOffered, razeStep } from '../../razeOrders';
 import { useGame } from '../../store';
-import type { CityView, Faction, Order, PlayerView, ProductionItem } from '../../types';
+import type { CityView, Faction, Order, OrderError, PlayerView, ProductionItem } from '../../types';
 import { loadedWasmModule, loadWasmModule } from '../../wasmClient';
 import { Icon, Tip, TileFocusNote, YieldIcon, YieldSourceTable } from '../../ui/index';
 import { cityOccupiedLine } from '../../ui/forecastWarnings';
@@ -61,6 +61,7 @@ function useAdvisorPick(city: CityView, view: PlayerView): string | null {
 }
 
 const NO_ORDERS: Order[] = [];
+const NO_ERRORS: OrderError[] = [];
 
 /** The city's yields as painted icons with numbers, then growth; each opens its breakdown. How the city picks its next tile is said once, under growth. */
 export function CityStats({ city, view, big = false }: { city: CityView; view: PlayerView; big?: boolean }) {
@@ -123,10 +124,10 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
   const pick = useAdvisorPick(city, view);
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
   const automated = !!cityAutomationFocus(city.id, view, orders);
-  const now = cityNow({ view, city, orders }, automated);
+  const now = cityNow({ view, city, orders, errors }, automated);
   const occupied = cityOccupiedLine(view, city);
   // The strip: what the city could start; what it makes now is the row above (a waiting first build too, #2152), and older units are on the page.
-  const cards = occupied ? [] : buildCards({ view, city, orders }, pick).filter((c) => c.state !== 'active' && !(now.waiting && sameItem(c.item, now.item)) && (!c.olderOf || c.pick));
+  const cards = occupied ? [] : buildCards({ view, city, orders, errors }, pick).filter((c) => c.state !== 'active' && !(now.waiting && sameItem(c.item, now.item)) && (!c.olderOf || c.pick));
   const strip = new Set(cards.filter((c) => c.queued > 0).map((c) => itemKey(c.item)));
   const onStrip = (item: ProductionItem) => strip.has(itemKey(item));
   const notice = useGame((s) => s.notice);
@@ -187,6 +188,7 @@ export function CitySurface({ city: standing, view }: { city: CityView; view: Pl
   const [where, setWhere] = useState<ProductionItem | null>(null);
   const placing = useGame((s) => s.place?.city === standing.id);
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
+  const errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
   // Every card, figure and page below reads the city as the Royal Tomb order given this turn leaves it.
   const city = useMemo(() => cityAfterTombOrder(view, standing, orders), [view, standing, orders]);
   const act = useCityOrders(city, view);
@@ -203,7 +205,7 @@ export function CitySurface({ city: standing, view }: { city: CityView; view: Pl
   useEffect(() => { if (placing) { setPage(null); setDetail(null); setWhere(null); } }, [placing]);
   useEffect(() => setWhere(null), [detail]);
   // A card's key can move on as its tile is queued (a terrain improvement, a wonder's site): it is found again by kind.
-  const cards = detail ? buildCards({ view, city, orders }, null) : [];
+  const cards = detail ? buildCards({ view, city, orders, errors }, null) : [];
   const card = detail ? cards.find((c) => c.key === detail)
     ?? cards.find((c) => (c.item.kind === 'Improvement' && detail.startsWith(`i:${c.item.improvement}:`)) || (c.item.kind === 'Wonder' && detail.startsWith(`w:${c.item.building}:`))) : undefined;
   return (

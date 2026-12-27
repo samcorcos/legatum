@@ -14,7 +14,7 @@ import { improvementName, improvementShortTitle, improvementSites, improvementWh
 import { effectiveProduction, productionQueue } from '../../orders';
 import { nileYields } from '../../resources';
 import { shortReason } from '../../whereToBuild';
-import type { CityView, Faction, ImprovementKind, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
+import type { CityView, Faction, ImprovementKind, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
 import { hallStands } from '../../ui/goalText';
 import { isPermanentlyUnavailable, progressWord, siteOption, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
 import { liveResourceBlocker, pendingSupply } from '../../ui/productionPurchases';
@@ -81,7 +81,7 @@ export interface BuildCard {
   unplaced: boolean;
 }
 
-export interface CityCtx { view: PlayerView; city: CityView; orders: readonly Order[] }
+export interface CityCtx { view: PlayerView; city: CityView; orders: readonly Order[]; errors?: readonly OrderError[] }
 
 /** "Upgrade Alpine Redoubt (+10%)" as a name and a second line: "Upgrade Alpine Redoubt", "+10% Alpine Redoubt health"
  * (the bar under the faction's own name, as on every surface that labels it). */
@@ -148,7 +148,7 @@ export function itemLabel(view: PlayerView, city: CityView, item: ProductionItem
 /** The build cards in the tray's order: the advisor's pick, what is being made, what can start, what waits for supply,
  * then what is not available yet. Built and never-available items are left out (the city page has the rest). */
 export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
-  const { view, city, orders } = ctx;
+  const { view, city, orders, errors } = ctx;
   const d = city.detail;
   if (!d) return [];
   const faction = factionOf(view, city.owner);
@@ -160,7 +160,7 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
   const bought = orders.filter((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const placedSite = (o: ProductionOption) => queue.some((item) => sameItem(item, o.item)) || bought.some((b) => sameItem(b.item, o.item));
 
-  const supplyPending = pendingSupply(view, orders);
+  const supplyPending = pendingSupply(view, orders, errors ?? []);
   const liveOptions = d.options.map((o) => {
     const blocker = liveResourceBlocker(view, city, o, supplyPending);
     return blocker === (o.resource_blocker ?? null) ? o : { ...o, resource_blocker: blocker };
