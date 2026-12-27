@@ -337,6 +337,9 @@ export interface State {
   techOpen: boolean;
   /** The Cities overview (every city of yours in one table). */
   citiesOpen: boolean;
+  citiesTab: 'cities' | 'army';
+  diplomacyTab: 'inbox' | 'trade' | 'relations';
+  dealsTab: 'treaties' | 'sell' | 'buy';
   /**
    * The city territory summary and the tile highlighted when the growth bar is hovered.
    */
@@ -345,7 +348,7 @@ export interface State {
    * Tile improvements on the map: the selected city's eligible tiles are marked while its panel is
    * open; `hover` is the tile whose picker row is hovered or focused, `pick` the one a map click chose.
    */
-  improve: { hover: Hex | null; pick: Hex | null };
+  improve: { hover: Hex | null; pick: Hex | null; fertilizer?: boolean };
   /**
    * Placing a tile-chosen build (the Yam Relay Station, a Great Work), as Civ places a district: the
    * city panel's Build, Queue or Buy opens it, the map lights every eligible tile, and a click on one
@@ -672,6 +675,9 @@ export function resetTransientOverlays(): Partial<State> {
     reportFocus: undefined,
     techOpen: false,
     citiesOpen: false,
+    citiesTab: 'cities',
+    diplomacyTab: 'inbox',
+    dealsTab: 'treaties',
     diplomacyOpen: false,
     diplomacyTeam: null,
     diplomacyTakeover: null,
@@ -2324,6 +2330,9 @@ export const useGame = create<State>((set, get) => {
     holdReopen: null,
     techOpen: false,
     citiesOpen: false,
+    citiesTab: 'cities',
+    diplomacyTab: 'inbox',
+    dealsTab: 'treaties',
     territory: { open: false, claimHover: false },
     improve: { hover: null, pick: null },
     place: null,
@@ -2750,7 +2759,9 @@ export const useGame = create<State>((set, get) => {
 
     set: (p) => {
       const normalized = normalizeMapToolPatch(p, get());
-      if (Object.keys(normalized).length > 0) set(normalized);
+      // A link to an empire always opens its inbox, even after browsing Quick deals.
+      if (normalized.diplomacyTeam != null) set({ diplomacyTab: 'inbox', ...normalized });
+      else if (Object.keys(normalized).length > 0) set(normalized);
     },
 
     startGame: async (setup, options) => {
@@ -3050,7 +3061,7 @@ export const useGame = create<State>((set, get) => {
       if (isReadOnlyObserver(s) || !view || s.busy || s.ready[s.seat]) return;
       const seatOrders = s.orders[s.seat] ?? [];
       const seatErrors = s.errors[s.seat] ?? [];
-      if (decision.kind === 'diplomacy') set({ selection: null, ...mapToolFields({ kind: 'idle' }), diplomacyOpen: true, diplomacyTeam: decision.team, reportOpen: false, techOpen: false });
+      if (decision.kind === 'diplomacy') set({ selection: null, ...mapToolFields({ kind: 'idle' }), diplomacyOpen: true, diplomacyTeam: decision.team, diplomacyTab: 'inbox', reportOpen: false, techOpen: false });
       else if (decision.kind === 'research') set({ selection: null, ...mapToolFields({ kind: 'idle' }), techOpen: true });
       else if (decision.kind === 'freeTechs') set({ selection: null, ...mapToolFields({ kind: 'idle' }), freeTechsOpen: true });
       else if (decision.kind === 'promotion') {

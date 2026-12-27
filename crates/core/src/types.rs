@@ -448,10 +448,12 @@ pub enum BuildingKind {
     BletchleyPark,
     /// Kennedy Space Center (Modern): a world wonder.
     KennedySpaceCenter,
+    FertilizerWorks,
+    HaberBoschPlant,
 }
 
 impl BuildingKind {
-    pub const ALL: [BuildingKind; 30] = [
+    pub const ALL: [BuildingKind; 32] = [
         BuildingKind::RiceStorehouse,
         BuildingKind::Granary,
         BuildingKind::Workshop,
@@ -482,6 +484,8 @@ impl BuildingKind {
         BuildingKind::WallsOfConstantinople,
         BuildingKind::BletchleyPark,
         BuildingKind::KennedySpaceCenter,
+        BuildingKind::FertilizerWorks,
+        BuildingKind::HaberBoschPlant,
     ];
 }
 

@@ -173,8 +173,9 @@ pub mod rules;
 /// 171: Industry (Beta) opt-in mode (`industry`, `GameSetup::industry`, `RuleExperiments::industry`, #3333): uneven Coal/Oil fields, Steel/Machines industrial chain, Factory-gated Armour & Aircraft, stripped-yield Workshop line for Egypt, and contestable road production corridors (`industry` defaults off and its new setup/save/view fields are omitted when off). Also aligns `rules::validate_orders` with `resolve_units` across all modes by projecting unit disbands, upgrades, and Siege orders in list order so earlier freed strategic supply is credited.
 /// 172: Swiss Alpine Passes allow mountain movement, roads and melee without occupation (#3353).
 /// 173: Industry (Beta) Slice 2 (#3333, behind `RuleExperiments::provinces`): provincial Seats (Feudalism + Roadworks/Tambos, radius 6 / 10 with Railways), standing programmes (`Develop`, `Industrialize`, `Fortify`), paid Pattern blueprint mirroring, opt-in per-city manual override, and `Annex`/`Occupy`/`Raze` conquest disposition (`CityDisposition::Pending`/`Occupied`, zero yields/growth/upkeep/dormant supply drain, owner-garrisoned-only deposit & road supply, unanswered `Pending` auto-resolves to `Occupied`). All new save/view fields are omitted when default so standard games (`provinces = false`) are unchanged.
-/// 174: Air superiority (#3355). Dogfights precede interceptions, Bombers cannot return fire, and AirHeal stands down for repairs.
-pub const RULES_VERSION: u32 = 174;
+/// 174: Strategic Industry adds Fertilizer Works and Haber–Bosch Plants (#3375).
+/// 175: Air superiority (#3355). Dogfights precede interceptions, Bombers cannot return fire, and AirHeal stands down for repairs.
+pub const RULES_VERSION: u32 = 175;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;

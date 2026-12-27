@@ -20,6 +20,8 @@ responsive views. Shared Rust, renderer, WASM or client paths alone never trigge
 Link any deferred iPhone ticket in the report. Missing native builds, parity or screenshots do not
 block a web PASS. State which surfaces you actually checked.
 
+For every PR that adds, renames, gates or removes a screen, tab, map lens or named destination, check `app/src/ui/commandDestinations.ts`. Add or retire entries and aliases as appropriate. Verify keyboard access, current-seat visibility and Escape, or explain why the destination should stay out.
+
 The branch or commit you are given (default: master). If it's a branch, focus on screens it changes, but always run the full tour before a release.
 
 ## How

@@ -1,6 +1,6 @@
 import { Fragment, useMemo } from 'react';
 import type { PlayerView, TechUnlock } from '../types';
-import { costInFactionYield, costYield, effectiveTurnLimit, factionItemName, hasBuilding, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, itemDescription, isGreatWork, isNoGoldPlayer, isProductionBuilding, itemName } from '../data';
+import { costInFactionYield, costYield, effectiveTurnLimit, factionItemName, hasBuilding, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, itemDescription, itemSummary, isGreatWork, isNoGoldPlayer, isProductionBuilding, itemName } from '../data';
 import { hasUnlimitedAirRange, isAircraft } from '../airText';
 import { firstBuildForecast } from '../research';
 import { useGame } from '../store';
@@ -55,7 +55,8 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   const building = unlock.item.kind === 'Building';
   const population = (id: number) => view.cities.find((city) => city.id === id)?.population ?? 0;
   // What is left after feeding the city matters for a building that changes its Food. Germany's production buildings each cost some, which `yields` leaves out.
-  const changesFood = unlock.item.kind === 'Building' && (!!unlock.yields.food || (faction === 'Germany' && isProductionBuilding(unlock.item.building)));
+  const fertilizes = unlock.item.kind === 'Building' && unlock.item.building === 'FertilizerWorks';
+  const changesFood = unlock.item.kind === 'Building' && (fertilizes || !!unlock.yields.food || (faction === 'Germany' && isProductionBuilding(unlock.item.building)));
   // The Where to build line above already says that no city can, unless the reason is that none has any output.
   const line = showsWhereToBuild(where) ? whereSummary(where) : null;
   const said = line?.kind === 'none' && (tomb || free.length === 0);
@@ -92,6 +93,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   const noGold = isNoGoldPlayer(view);
   // No yield or strength to list, so what it does is its short rule.
   if (unlock.item.kind === 'Building' && (unlock.item.building === 'Agoge' || unlock.item.building === 'AirDefence')) benefits.push(itemDescription(unlock.item, faction));
+  if (fertilizes || (unlock.item.kind === 'Building' && unlock.item.building === 'HaberBoschPlant')) benefits.push(itemSummary(unlock.item, faction, true));
   if (unlock.item.kind === 'Building' && unlock.item.building === 'Roadworks') benefits.push('roads to every city within 8 tiles');
   // Faction rules that change an ordinary item (Mongol commerce, Byzantine Science, Germany's Markets);
   // replacements already show their own name and numbers.
@@ -121,7 +123,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
       <ul className="city-forecasts">{rows.map((c) => <li key={c.city}>
       <b>{view.cities.find((city) => city.id === c.city)?.name}</b>{!line && <>: {c.blocker ? plainReason(c.blocker) : short.get(c.city) ?? (c.build_turns !== null ? `${turnsWord(c.build_turns)} to build from scratch` : tomb ? 'Waits for the tomb' : `No ${output} to build it now`)}</>}
       {figures && free.includes(c) && <><br />{yieldKeys.map((k, i) => <Fragment key={k}>{i > 0 && ' · '}<Tip content={<YieldSourceTable yields={c.yields_after} k={k} />}><span><Amount n={c.yields_after.total[k]} unit={YIELD_LABEL[k] as AmountUnit} />{gain(c, k)}</span></Tip></Fragment>)}{changesFood && <><br /><Tip content={<div className="bd-note">The Food left after feeding the city's population.</div>}><span>Surplus Food: {c.food_surplus_after}</span></Tip></>}
-        {unlock.yields.food > 0 && c.turns_to_eight_after !== undefined && population(c.city) < 8 && <><br /><Tip content={<div className="bd-note">As if the {unlock.name} were built today. New tiles are not counted.</div>}><span>{population(c.city) < 6 && c.turns_to_six_after !== undefined && <>{growth(6, c.turns_to_six_after)}<br /></>}{growth(8, c.turns_to_eight_after)}</span></Tip></>}</>}
+        {(unlock.yields.food > 0 || fertilizes) && c.turns_to_eight_after !== undefined && population(c.city) < 8 && <><br /><Tip content={<div className="bd-note">As if the {unlock.name} were built today. New tiles are not counted.</div>}><span>{population(c.city) < 6 && c.turns_to_six_after !== undefined && <>{growth(6, c.turns_to_six_after)}<br /></>}{growth(8, c.turns_to_eight_after)}</span></Tip></>}</>}
     </li>)}</ul></details>}
   </div>;
 }

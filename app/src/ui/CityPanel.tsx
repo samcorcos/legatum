@@ -42,7 +42,7 @@ import { blockerChip, shortReason } from '../whereToBuild';
 import { cityAfterTombOrder, yieldsAfterTombOrder } from '../tombForecast';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
 import './CityPanel.css';
-import { isPermanentlyUnavailable, missingForQueue, heldProgress, nestBuildingUpgrades, progressText, siteOption, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
+import { industryForecast, isPermanentlyUnavailable, missingForQueue, heldProgress, nestBuildingUpgrades, progressText, siteOption, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
 import { feel } from '../feel';
 import { answerDecision } from '../notice';
 import { upperFirst } from '../plural';
@@ -62,7 +62,7 @@ import { revealBelowStickyHead, revealIdleProductionPicker } from './cityPanelSc
 import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
-import { cityCorridors, cityHasWorkingFactory, corridorCityName, isIndustryMode, itemMachinesNeed } from '../industry';
+import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, corridorCityName, isIndustryMode, itemMachinesNeed } from '../industry';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -137,7 +137,11 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const place = useGame((s) => s.place);
   const applyPlacePick = useRef<() => void>(() => {});
   useEffect(() => applyPlacePick.current(), [place?.pick]);
-  const setImproveHover = (hover: CityView['pos'] | null) => { const s = useGame.getState(); if (s.improve.hover?.q !== hover?.q || s.improve.hover?.r !== hover?.r) s.set({ improve: { ...s.improve, hover } }); };
+  const setImproveHover = (hover: CityView['pos'] | null, fertilizer?: boolean) => {
+    const s = useGame.getState();
+    if (s.improve.hover?.q !== hover?.q || s.improve.hover?.r !== hover?.r || s.improve.fertilizer !== fertilizer)
+      s.set({ improve: { ...s.improve, hover, fertilizer } });
+  };
   useEffect(() => () => { const s = useGame.getState(); if (s.improve.hover || s.improve.pick) s.set({ improve: { hover: null, pick: null } }); }, []);
   /** Why the card just clicked can't be built. A queue confirmation never inserts a line: it shows on the Queue button itself. */
   const [notice, setNotice] = useState<{ city: number; key: string; text: string; tone: 'good' | 'bad' } | null>(null);
@@ -786,7 +790,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const tile = imp?.tile ?? (unplaced ? undefined : site?.tile);
     const picked = !!tile && !!improve.pick && hexEq(improve.pick, tile);
     // Map-first: an improvement card lights its target tile on the map while hovered or focused.
-    const mapHover = tile ? { onPointerEnter: () => setImproveHover(tile), onPointerMove: () => setImproveHover(tile), onPointerLeave: () => setImproveHover(null), onFocus: () => setImproveHover(tile), onBlur: () => setImproveHover(null) } : {};
+    const target = tile ?? o.fertilizer_farms?.[0];
+    const lightTiles = () => target && setImproveHover(target, o.fertilizer_farms?.length ? true : undefined);
+    const mapHover = target ? { onPointerEnter: lightTiles, onPointerMove: lightTiles, onPointerLeave: () => setImproveHover(null), onFocus: lightTiles, onBlur: () => setImproveHover(null) } : {};
     const preview = o.improvement;
     const info = imp ? IMPROVEMENT_INFO[imp.improvement] : null;
     // "+2 Production when built" (the number already includes a known upgrade), "+2 Production and +1 Iron supply when built" on the improvement of a strategic deposit,
@@ -815,9 +821,12 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const cardText = isUpgradeWalls(o.item) ? description : itemCardText(o.item, owner?.faction, industryMode);
     const fullCopy = cardText === description ? description : `${cardText} ${description}`;
     const hallDetail = o.item.kind === 'Building' && o.item.building === 'YamRelayStation' ? hallCardText() : null;
-    const detail = [fullCopy, effect, hallDetail, site && isGreatWork(site.building) ? `Only one empire can complete it. ${rivalBuilders.length ? `Known builders: ${rivalBuilders.join(', ')}.` : 'No known rival builder.'}` : null].filter(Boolean).join(' ');
+    const growthTurns = city.population < 6 ? after?.turns_to_six_after : after?.turns_to_eight_after;
+    const farmGrowth = o.fertilizer_food && city.population < 8 && growthTurns != null
+      ? `With Fertilizer Works today, population ${city.population < 6 ? 6 : 8} in ${growthTurns} turn${growthTurns === 1 ? '' : 's'} at current yields.` : null;
+    const detail = [fullCopy, effect, hallDetail, farmGrowth, site && isGreatWork(site.building) ? `Only one empire can complete it. ${rivalBuilders.length ? `Known builders: ${rivalBuilders.join(', ')}.` : 'No known rival builder.'}` : null].filter(Boolean).join(' ');
     const cardLineBase = site && isGreatWork(site.building) ? `${summaryOf(o.item, owner?.faction).replace(/^World wonder: /, '').replace(/^whoever holds its tile scores (\+\d+ VP)$/, '$1 to its tile holder')}${rivalBuilders.length ? ` · also building: ${rivalBuilders.join(', ')}` : ''}` : [keeps, terrainChange || gains || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
-    const cardLine = industryFood(o.item) ? `${cardLineBase} · −1 Food` : cardLineBase;
+    const cardLine = industryForecast(o, city.id, view.industry) ?? (industryFood(o.item) ? `${cardLineBase} · −1 Food` : cardLineBase);
     const needsMachines = industryMode && itemMachinesNeed(o.item);
     const supplyLabel = needsMachines
       ? o.supply_need === 'Silicon' ? 'Uses 1 Machines · 1 Silicon' : 'Uses 1 Machines'
@@ -1175,8 +1184,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {wallsBlocked && !tombStopped && <div className="cp-now-blocked" data-testid="now-walls-under-attack" role="status"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
 
         {industryMode && !godView && city.owner === view.me && d.buildings.includes('Factory') && (cityHasWorkingFactory(view, city.id)
-          ? <div className="cp-industry-note working" data-testid="city-working-factory"><Icon name="building-factory" size={14} /> <span>Working Factory · supplies 1 Steel</span></div>
-          : <div className="cp-industry-note idle" data-testid="city-idle-factory"><Icon name="ui-alert" size={12} className="ui-mark" /> <span>Factory idle · supplies no Steel</span></div>)}
+          ? <div className="cp-industry-note working" data-testid="city-working-factory"><Icon name="building-factory" size={14} /> <span>{ammoniaPlant(city) === 'working' ? 'Synthetic ammonia · supplies 2 Niter' : ammoniaPlant(city) === 'building' ? 'Factory · Steel reserved for Haber–Bosch Plant' : 'Working Factory · supplies 1 Steel'}</span></div>
+          : <div className="cp-industry-note idle" data-testid="city-idle-factory"><Icon name="ui-alert" size={12} className="ui-mark" /> <span>{ammoniaPlant(city) === 'working' ? 'Factory idle · supplies no Niter' : 'Factory idle · supplies no Steel'}</span></div>)}
         {industryMode && !godView && city.owner === view.me && (() => {
           const { incoming, outgoing } = cityCorridors(view, city.id);
           return <>

@@ -22,6 +22,11 @@ export function useMapLens(view: PlayerView | null, ownSel: UnitView | null, sea
     setLensChoices((choices) => ({ ...choices, [seat]: next }));
     if (selectedSettler) setSettlerLens({ seat, unit: selectedSettler.id, lens: next });
   };
+  useEffect(() => {
+    const choose = (e: Event) => setLens((e as CustomEvent<MapLens>).detail);
+    window.addEventListener('legatum:choose-lens', choose);
+    return () => window.removeEventListener('legatum:choose-lens', choose);
+  }, [seat, selectedSettler?.id]);
   const settleUnit = selectedSettler ?? (lens === 'settle' ? view?.units.find((u) => u.owner === view.me && isReadyFounder(view, u)) : null);
   // No Settler on the map: the lens still marks the explored map, scored for a stand-in Settler at the capital.
   const proxy = useMemo(() => view && lens === 'settle' && !settleUnit ? withProxySettler(view) : null, [view, lens, settleUnit]);

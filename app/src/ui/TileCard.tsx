@@ -183,6 +183,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       {terrainImprovementStatus && (
         <div className={`tilecard-status ${t.improvement?.pillaged ? 'bad' : ''}`} data-testid="tile-terrain-improvement"><Amounts text={terrainImprovementStatus} /></div>
       )}
+      {!!t.improvement?.fertilizer_food && <div className="tilecard-status"><Amounts text={`Fertilizer Works · +${t.improvement.fertilizer_food} Food`} /></div>}
       {routeWarning && <div className={isCalmRouteNote(routeWarning) ? 'tilecard-warn route-note' : 'tilecard-warn'} role={isCalmRouteNote(routeWarning) ? undefined : 'alert'} data-testid="route-warning">{routeWarning}</div>}
       {blockedReason && <div className="tilecard-row blocked" role="status" data-testid="tile-blocked-reason"><Amounts text={blockedReason} /></div>}
       {reinforcement && (reinforcement.late

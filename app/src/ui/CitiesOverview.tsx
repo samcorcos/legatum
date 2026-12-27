@@ -93,7 +93,7 @@ export function CitiesOverview() {
   const orders = useGame((s) => s.orders[s.seat]);
   const open = useGame((s) => s.citiesOpen);
   const set = useGame((s) => s.set);
-  const [tab, setTab] = useState<'cities' | 'army'>('cities');
+  const tab = useGame((s) => s.citiesTab);
   const errors = useGame((s) => s.errors[s.seat]);
   const humans = useGame((s) => s.humans);
   const [sort, setSort] = useState<CitySort>(loadSort);
@@ -134,8 +134,8 @@ export function CitiesOverview() {
         </div>
         <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} idle</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombShort({ working: true, turns: tombNow.turns, target: tombNow.target, left: tombNow.target - tombNow.turns })}: no city builds{rows.some((r) => r.growth?.state === 'growing') ? '' : ' or grows'}</span></>}</p>
         <nav className="co-tabs" aria-label="Empire overview">
-          <button type="button" className={`btn${tab === 'cities' ? ' active' : ''}`} aria-pressed={tab === 'cities'} onClick={() => setTab('cities')}>Cities</button>
-          <button type="button" className={`btn${tab === 'army' ? ' active' : ''}`} aria-pressed={tab === 'army'} onClick={() => setTab('army')}>Army</button>
+          <button type="button" className={`btn${tab === 'cities' ? ' active' : ''}`} aria-pressed={tab === 'cities'} onClick={() => set({ citiesTab: 'cities' })}>Cities</button>
+          <button type="button" className={`btn${tab === 'army' ? ' active' : ''}`} aria-pressed={tab === 'army'} onClick={() => set({ citiesTab: 'army' })}>Army</button>
         </nav>
         <button ref={closeButton} className="btn quiet co-close" onClick={close} aria-label={tab === 'cities' ? 'Close cities' : 'Close army'}>Close <kbd className="kbd">Esc</kbd></button>
       </header>

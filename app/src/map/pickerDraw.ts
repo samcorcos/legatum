@@ -67,6 +67,7 @@ export function drawImproveHot(ctx: CanvasRenderingContext2D, I: ImproveOverlay,
   const targets = [
     I.pick && I.candidates.some((c) => c.q === I.pick!.q && c.r === I.pick!.r) ? I.pick : null,
     I.hover,
+    ...(I.otherFarms ?? []),
   ];
   for (const hx of targets) {
     if (!hx) continue;

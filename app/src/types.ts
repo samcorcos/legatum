@@ -175,7 +175,9 @@ export type BuildingKind =
   | 'AirDefence'
   | 'WallsOfConstantinople'
   | 'BletchleyPark'
-  | 'KennedySpaceCenter';
+  | 'KennedySpaceCenter'
+  | 'FertilizerWorks'
+  | 'HaberBoschPlant';
 /** Declaration order is research order: five or six per era, nine eras (core `eras::TECHS`). `Cannonry` is the
  * Industrial-era "Ballistics". */
 export type TechId =
@@ -299,6 +301,7 @@ export interface TileView {
 
 /** A built improvement as the viewer sees it; the upgraded form shows only on the viewer's own tiles. */
 interface TileImprovement {
+  fertilizer_food?: number;
   kind: ImprovementKind;
   upgraded?: boolean;
   railways?: boolean;
@@ -476,6 +479,10 @@ export interface UpkeepPreview {
 export type BuyBlock = 'already_bought' | 'resistance' | 'settler_population' | 'not_buyable' | 'walls_need_production' | 'no_spawn_tile' | 'resource' | 'not_enough_gold' | 'egypt_buildings_need_food' | 'under_threat';
 
 export interface ProductionOption {
+  /** Strategic Industry forecasts supplied by the engine for these two buildings only. */
+  fertilizer_food?: number;
+  fertilizer_farms?: Hex[];
+  plant_machines_after?: number;
   item: ProductionItem;
   cost: number;
   /** Progress this item would have if selected now: its own progress when active, else its

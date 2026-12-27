@@ -457,7 +457,7 @@ pub struct Levy {
 /// Units of empire `p` (land/sea units and hangared aircraft) that a Levy on `resources` would
 /// leave unsupplied: those that use one of the resources the empire has supply of now. A unit
 /// whose resource the empire has no deposit of is unsupplied already and gives nothing up.
-/// In `industry` mode, also counts working `Forge`/`Factory` buildings using the levied resource
+/// In `industry` mode, also counts working industrial buildings using the levied resource
 /// (and `Machines`-using units when Oil is levied) so Coal and Oil Levies genuinely shut down
 /// industry when paid.
 pub fn levy_users(state: &GameState, p: PlayerId, resources: &[Resource]) -> u32 {
@@ -482,7 +482,10 @@ pub fn levy_users(state: &GameState, p: PlayerId, resources: &[Resource]) -> u32
             }
             crate::resources::SupplyUser::Building { city, building }
                 if industry
-                    && matches!(building, BuildingKind::Forge | BuildingKind::Factory)
+                    && matches!(
+                        building,
+                        BuildingKind::Forge | BuildingKind::Factory | BuildingKind::FertilizerWorks
+                    )
                     && held.contains(&r)
                     && state.cities.get(&city).is_some_and(|c| {
                         crate::resources::building_is_working(state, c, building)
@@ -732,6 +735,7 @@ pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) ->
                         match one {
                             Resource::Iron => "units or working Forges",
                             Resource::Coal => "units or working Factories",
+                            Resource::Niter => "units or working Fertilizer Works",
                             _ => "units",
                         }
                     };

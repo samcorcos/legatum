@@ -88,13 +88,14 @@ pub fn era_resource(era: u8) -> Option<Resource> {
     ERA_RESOURCES[usize::from(era).min(ERA_RESOURCES.len() - 1)]
 }
 
-/// The building tiers that use supply, lowest era first (`building_need`).
+/// Building tiers that can use supply, including Industry-only Fertilizer Works.
 /// Food buildings (Mill, Supermarket) and Air Defence remain free of strategic supply.
-pub const SUPPLY_TIERS: [BuildingKind; 6] = [
+pub const SUPPLY_TIERS: [BuildingKind; 7] = [
     BuildingKind::Forge,
     BuildingKind::University,
     BuildingKind::Bank,
     BuildingKind::Factory,
+    BuildingKind::FertilizerWorks,
     BuildingKind::StockExchange,
     BuildingKind::ResearchLab,
 ];
@@ -510,7 +511,7 @@ pub fn remaining_deposit_supply(state: &GameState, p: PlayerId, resource: Resour
         .filter(|(from, _, r, _, _)| *from == p && *r == resource)
         .map(|(_, _, _, amount, _)| amount)
         .sum();
-    (supplied_ignoring_levy(state, p, resource) - exported).max(0)
+    (deposits_only(state, p, resource) - exported).max(0)
 }
 
 /// Spare strategic supply `p` can commit to a new outgoing lease: must be both spare after own
@@ -653,7 +654,8 @@ pub(crate) fn exportable_spare_all(
                 continue;
             }
             let dep = deposit_totals[idx][r as usize];
-            let sup = (dep + net_transfer[idx][r as usize]).max(0);
+            let sup = (dep + net_transfer[idx][r as usize]).max(0)
+                + synthetic_supply(state, p.id, r, &p.supply);
             let sp = sup - used[idx][r as usize] - reserved_counts[idx][r as usize];
             let rem_dep = (dep - exported[idx][r as usize]).max(0);
             counts[r as usize] = sp.min(rem_dep).max(0);
@@ -714,8 +716,52 @@ pub fn levied(state: &GameState, p: PlayerId, resource: Resource) -> bool {
         .is_some_and(|l| l.resources.contains(&resource))
 }
 
-/// What the empire's deposits of `resource` would supply with no Levy in force.
+/// Compute factory inputs from the selected supply snapshot. During turn resolution this
+/// must see this turn's Iron and Coal assignments, not the previous turn's idle flags.
+fn factory_online(state: &GameState, c: &City, records: &[SupplyRecord]) -> bool {
+    c.resistance == 0
+        && !crate::provinces::buildings_dormant(state, c)
+        && c.buildings.has_building(BuildingKind::Factory)
+        && [BuildingKind::Forge, BuildingKind::Factory]
+            .into_iter()
+            .all(|building| {
+                let target = SupplyUser::Building {
+                    city: c.id,
+                    building,
+                };
+                !records
+                    .binary_search_by_key(&target, |r| r.user)
+                    .ok()
+                    .is_some_and(|i| records[i].idle)
+            })
+}
+
+fn synthetic_supply(
+    state: &GameState,
+    p: PlayerId,
+    resource: Resource,
+    records: &[SupplyRecord],
+) -> i32 {
+    if resource != Resource::Niter || !state.setup.rule_experiments.industry {
+        return 0;
+    }
+    state
+        .cities_of(p)
+        .filter(|c| {
+            c.buildings.has_building(BuildingKind::HaberBoschPlant)
+                && factory_online(state, c, records)
+        })
+        .count() as i32
+        * crate::industry::NITER_PER_PLANT
+}
+
+/// Domestic supply before the Levy. Only the deposit component is exportable.
 pub fn supplied_ignoring_levy(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
+    deposits_only(state, p, resource)
+        + synthetic_supply(state, p, resource, &state.player(p).supply)
+}
+
+fn deposits_only(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
     if !is_strategic(resource) || !known_to(resource, &state.player(p).techs) {
         return 0;
     }
@@ -748,7 +794,7 @@ pub fn supplied_ignoring_levy(state: &GameState, p: PlayerId, resource: Resource
 /// tiers' needs (a Factory city holds the Forge tier below it, so it uses Iron and Coal; a Stock Exchange
 /// city uses Niter and Oil). Walls, food buildings, Air Defence, Roadworks, Great Works and faction landmarks need nothing.
 pub fn building_need(building: BuildingKind) -> Option<Resource> {
-    if SUPPLY_TIERS.contains(&building) {
+    if building != BuildingKind::FertilizerWorks && SUPPLY_TIERS.contains(&building) {
         era_resource(
             data::building_stats(building)
                 .requires
@@ -794,6 +840,7 @@ pub fn building_need_with_techs(
     }
     match building {
         BuildingKind::Forge => Some(Resource::Iron),
+        BuildingKind::FertilizerWorks => Some(Resource::Niter),
         BuildingKind::Factory => (!has_fusion).then_some(Resource::Coal),
         _ => None,
     }
@@ -1057,6 +1104,15 @@ pub(crate) struct ViewSupply {
 
 impl ViewSupply {
     pub(crate) fn new(state: &GameState, player: PlayerId) -> Self {
+        let mut supply = Self::without_plants(state, player);
+        if !levied(state, player, Resource::Niter) {
+            supply.supplied[Resource::Niter as usize] +=
+                synthetic_supply(state, player, Resource::Niter, &state.player(player).supply);
+        }
+        supply
+    }
+
+    fn without_plants(state: &GameState, player: PlayerId) -> Self {
         let mut supplied_counts = [0; Resource::ALL.len()];
         let mut used_counts = [0; Resource::ALL.len()];
         let mut reserved_counts = [0; Resource::ALL.len()];
@@ -1466,7 +1522,18 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
         // `steel_supply` is derived below from working Factories and tracked separately in
         // `Player::steel_idle` with `Event::SteelShortage`, so a Steel/Factory bottleneck never
         // fabricates a false "0 Oil supplied" shortage when Oil deposits are plentiful.
-        for resource in Resource::STRATEGIC {
+        let mut resolution_order = Resource::STRATEGIC;
+        if state.setup.rule_experiments.industry {
+            // A Coal loss must also shut down synthetic Niter in this same pass.
+            resolution_order = [
+                Resource::Iron,
+                Resource::Coal,
+                Resource::Niter,
+                Resource::Oil,
+                Resource::Silicon,
+            ];
+        }
+        for resource in resolution_order {
             let mut order: Vec<usize> = (0..records.len())
                 .filter(|i| records[*i].resource == resource)
                 .collect();
@@ -1478,10 +1545,16 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
             if order.is_empty() && was == 0 {
                 continue;
             }
-            let supply = cached_supply
-                .get_or_insert_with(|| ViewSupply::new(state, p))
+            let mut supply = cached_supply
+                .get_or_insert_with(|| ViewSupply::without_plants(state, p))
                 .supplied(p, resource);
-            debug_assert_eq!(supply, supplied(state, p, resource));
+            if state.setup.rule_experiments.industry && resource == Resource::Niter {
+                if !levied(state, p, resource) {
+                    supply += synthetic_supply(state, p, resource, &records);
+                }
+            } else {
+                debug_assert_eq!(supply, supplied(state, p, resource));
+            }
             order.sort_by_key(|i| (records[*i].since, supply_priority_key(records[*i].user)));
             for (rank, i) in order.iter().enumerate() {
                 records[*i].idle = rank as i32 >= supply;
@@ -1498,21 +1571,10 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
             }
         }
         if state.setup.rule_experiments.industry {
-            let building_idle = |city: CityId, building: BuildingKind| -> bool {
-                let target = SupplyUser::Building { city, building };
-                records
-                    .binary_search_by(|r| r.user.cmp(&target))
-                    .ok()
-                    .is_some_and(|i| records[i].idle)
-            };
             let working_factories = state
                 .cities_of(p)
                 .filter(|c| {
-                    c.resistance == 0
-                        && !crate::provinces::buildings_dormant(state, c)
-                        && c.buildings.has_building(BuildingKind::Factory)
-                        && !building_idle(c.id, BuildingKind::Forge)
-                        && !building_idle(c.id, BuildingKind::Factory)
+                    factory_online(state, c, &records) && !crate::industry::steel_diverted(c)
                 })
                 .count() as i32;
             let steel_supply = working_factories * crate::industry::STEEL_PER_FACTORY;
@@ -1584,6 +1646,9 @@ pub(crate) fn start_check_with_supply<R: crate::economy::Reason>(
     supply: Option<&ViewSupply>,
 ) -> Option<R> {
     let rules = state.setup.rule_experiments;
+    if rules.industry && item == crate::industry::PLANT {
+        return crate::industry::plant_blocker(state, city).map(|reason| R::word(|| reason.into()));
+    }
     if rules.industry && crate::industry::item_machines_need(item) {
         if let Some(reason) =
             crate::industry::machines_shortage::<R>(state, city.owner, Some(city.id), 0)
@@ -1652,6 +1717,10 @@ pub(crate) fn buy_check_with_supply<R: crate::economy::Reason>(
     supply: Option<&ViewSupply>,
 ) -> Option<R> {
     let rules = state.setup.rule_experiments;
+    if rules.industry && item == crate::industry::PLANT {
+        return crate::industry::plant_check(state, city, false)
+            .map(|reason| R::word(|| reason.into()));
+    }
     if rules.industry && crate::industry::item_machines_need(item) {
         // Buying a unit does NOT cancel `city.producing` (`rules/cities.rs`), so preserve any
         // active training reservation on `city` and require another Machines (and Silicon) slot
@@ -2244,6 +2313,10 @@ pub(crate) fn supply_views_detail(
                         deposit_supply(player.faction, faction_rules_off, d.mined),
                     );
                 }
+            }
+            let synthetic = synthetic_supply(state, p, resource, &player.supply);
+            if synthetic > 0 {
+                supplied.add("Synthetic ammonia (Haber–Bosch)".to_string(), synthetic);
             }
             for &(from, to, res, amount, turns_left) in &transfers {
                 if res != resource {

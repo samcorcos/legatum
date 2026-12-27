@@ -59,6 +59,8 @@ const REPLACEMENTS: Partial<Record<Faction, Partial<Record<BuildingKind, true>>>
 };
 
 export function buildingArtSlug(building: BuildingKind, faction?: Faction): string {
+  if (building === 'FertilizerWorks') return improvementArtSlug('Farm', true);
+  if (building === 'HaberBoschPlant') return buildingArtSlug('Factory');
   if (building === 'UpgradeWalls') return buildingArtSlug('Walls', faction);
   const base = `building-${building.toLowerCase()}`;
   return faction && REPLACEMENTS[faction]?.[building] ? `${base}-${faction.toLowerCase()}` : base;

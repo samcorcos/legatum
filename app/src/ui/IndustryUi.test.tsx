@@ -216,6 +216,23 @@ describe('Industry (Beta) Web UI', () => {
     expect(machinesTip).toContain('Limited by Steel: build another working Factory');
   });
 
+  it('reserves Steel during conversion and keeps the new buildings out of standard games', () => {
+    for (const building of ['FertilizerWorks', 'HaberBoschPlant'] as const) {
+      const item = { kind: 'Building' as const, building };
+      expect(availableToPlayer('Germany', item)).toBe(false);
+      expect(availableToPlayer('Germany', item, true)).toBe(true);
+    }
+    const view = makeView();
+    const city = view.cities[0]!;
+    city.detail!.producing = { kind: 'Building', building: 'HaberBoschPlant' };
+    expect(renderToStaticMarkup(<SteelTip view={view} />)).not.toContain('Factory in Berlin');
+    expect(renderToStaticMarkup(<CityPanel city={city} view={view} />)).toContain('Steel reserved for Haber–Bosch Plant');
+    city.detail!.producing = null;
+    city.detail!.buildings.push('HaberBoschPlant');
+    expect(renderToStaticMarkup(<SteelTip view={view} />)).not.toContain('Factory in Berlin');
+    expect(renderToStaticMarkup(<CityPanel city={city} view={view} />)).toContain('Synthetic ammonia · supplies 2 Niter');
+  });
+
   it('shows working Factory, blocked Tank refusal, and road-corridor transfer lines in CityPanel', () => {
     const view = makeView();
     const textOf = (html: string) => {

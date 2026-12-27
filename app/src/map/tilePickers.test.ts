@@ -29,6 +29,16 @@ function bareTerrainCityView(farmTile: Hex): PlayerView {
 }
 
 describe('improveOverlayFor + drawImproveHot', () => {
+  it('highlights all Farms in the fertilizer forecast without offering them as tile builds', () => {
+    const farms = Array.from({ length: 5 }, (_, q) => ({ q, r: 0 }));
+    const view = bareTerrainCityView(farms[0]);
+    const option = view.cities[0].detail!.options[0];
+    option.item = { kind: 'Building', building: 'FertilizerWorks' };
+    option.fertilizer_farms = farms;
+    const overlay = improveOverlayFor(view, { kind: 'city', id: 1 }, [], { hover: farms[0], pick: null, fertilizer: true });
+    expect(overlay?.candidates).toEqual([]);
+    expect([overlay?.hover, ...overlay?.otherFarms ?? []]).toEqual(farms);
+  });
   it('keeps the overlay alive and rings the hovered auto-selected bare-terrain tile with empty candidates', () => {
     const farmTile = { q: 3, r: 2 };
     const view = bareTerrainCityView(farmTile);
