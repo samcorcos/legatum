@@ -107,11 +107,15 @@ it('ticks visible solid movement at idle speed and stops when it leaves the came
   act(() => useGame.setState({ selection: null }));
   for (let i = 0; i < 30; i++) frame();
   const present = vi.spyOn(surface, 'draw');
-  surface.board.ambient = true;
+  surface.board.ambient = 4;
   for (let i = 0; i < 24; i++) frame();
   expect(present.mock.calls.length).toBeGreaterThan(0);
   expect(present.mock.calls.length).toBeLessThanOrEqual(2);
-  surface.board.ambient = false;
+  surface.board.ambient = 8;
+  present.mockClear();
+  for (let i = 0; i < 24; i++) frame();
+  expect(present).toHaveBeenCalledTimes(3);
+  surface.board.ambient = 0;
   present.mockClear();
   for (let i = 0; i < 24; i++) frame();
   expect(present).not.toHaveBeenCalled();

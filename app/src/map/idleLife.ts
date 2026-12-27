@@ -1,13 +1,7 @@
-// On the tabletop, the shared idle clock also runs while a visible figure breathes.
-// MapCanvas ticks more slowly when only figures move.
-
-// 2D water glints
-// Idle life: a held frame of the map is never dead (trailer research, 2026-10-24: "something moves in every frame").
-// In 2D, light glints on the water and visible rivers now and then. In 3D, water moves in its own shader (ground.wgsl)
-// without 2D glint strokes, sharing the same IDLE_FPS clock through `hasIdleWater`.
-// No ambient town smoke: smoke over a city always means it is damaged (smoulder.ts). The map loop redraws for idle
-// life at IDLE_FPS, not every frame, only while visible water or rivers are in view, and the Map animations toggle and
-// reduced motion turn it off (MapCanvas).
+// MapCanvas runs one idle clock for water and river glints in 2D and shader-driven water in 3D.
+// Visible Ancient Ruins use the same 8 fps for their gleam, even inland. Breathing figures alone
+// need only 4 fps. Map animations off and reduced motion both stop the clock.
+// Smoke over a city always means damage (smoulder.ts).
 import type { PlayerView } from '../types';
 import { hexToPixel, pixelToHex, tileIndex } from '../hex';
 import { rnd, type Pt } from './combatFx';

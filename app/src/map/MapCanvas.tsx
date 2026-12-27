@@ -1479,10 +1479,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // Idle life (idleLife.ts) redraws the map a few times a second, never every frame, with map animations on.
       const idleLife = !still;
       const spriteIdleActive = idleLife && spriteEnabled && spriteCfg.idle && spriteIdleInView;
-      const tableIdle = onTable && (idleInView || cam.current.table!.board.ambient);
-      // Breathing alone needs fewer pictures. Water and sprites keep their usual rate on the same clock.
-      const idleRate = tableIdle && !idleInView && !spriteIdleActive ? 4 : IDLE_FPS;
-      const idleTick = idleLife && (idleInView || tableIdle || spriteIdleActive) && t - lastIdle > 1000 / idleRate;
+      const modelRate = onTable ? cam.current.table!.board.ambient : 0;
+      const tableIdle = onTable && (idleInView || modelRate > 0);
+      const idleRate = idleInView || spriteIdleActive ? IDLE_FPS : Math.min(modelRate, IDLE_FPS);
+      const idleTick = idleLife && idleRate > 0 && t - lastIdle > 1000 / idleRate;
       if (idleTick) lastIdle = t;
       // Damaged cities smoulder while Map animations are on (about 20 frames a second is enough for smoke).
       let smoulderTick = false;

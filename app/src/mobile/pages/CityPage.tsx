@@ -10,6 +10,7 @@ import { cityAutomationFocus, setCityAutomation, storedCityAutomationFocus } fro
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
 import { capitalFallLine, publicCityBuy } from '../../buyCity';
 import { capitalLine, capitalMark } from '../../capitalMark';
+import { ProductionAdvice } from '../shared';
 import { plannedGrowth } from '../../citiesOverview';
 import { claimSummary, territoryCounts } from '../../cityProgress';
 import { tileBuyState } from '../../cityTileBuy';
@@ -46,7 +47,7 @@ import { useGame } from '../../store';
 import type { CityView, Order, PlayerView } from '../../types';
 import { Icon, Tip, YieldIcon } from '../../ui/index';
 import { purchasePreviews } from '../../ui/productionPurchases';
-import { cityOccupiedLine } from '../../ui/forecastWarnings';
+import { cityOccupiedLine, cityProductionWarning } from '../../ui/forecastWarnings';
 import { lockedWonders, otherWonderSite, ownWonder, yamRelayHint } from '../../wonderLocks';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderYieldWord } from '../../wonders';
 import { LineIcon } from '../kit/lineIcons';
@@ -113,7 +114,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const buying = orders.find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const buyingPrice = buying ? [...purchases.options.values()].find((p) => p.selected)?.cost ?? null : null;
   const tile = tileBuyState(city, view, orders, errors);
-  const { growth, taken: foodTaken, razing, turns: buildTurns } = plannedGrowth(view, city, orders);
+  const { planned, surplus, growth, taken: foodTaken, razing, turns: buildTurns } = plannedGrowth(view, city, orders);
   const claim = claimSummary(city, view);
   const counts = territoryCounts(d);
   const mark = capitalMark(view, city);
@@ -234,6 +235,10 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
       </header>
       <div className="m-sheet-body">
         <div className="m-cstats big" data-testid="city-page-yields"><CityStats city={city} view={view} big /></div>
+        {!done && !occupied && !unannexed && !provinceMember && !razing && city.owner === view.me && <ProductionAdvice key={city.id}
+          view={view} cityId={city.id} orders={orders} surplus={surplus} faction={faction} yields={planned} idle={d.idle_yields ?? d.yields} queue={act.queue}
+          producing={act.producing} turns={buildTurns} warning={cityProductionWarning(city, orders, faction, view)}
+          options={d.resistance > 0 ? [] : cards.flatMap(c => c.state === 'ready' && c.option ? [c.option] : [])} />}
 
         {unannexed && <>
           <h3 className="m-sec">{disp === 'Pending' ? 'Conquest disposition' : 'Occupied outpost'}</h3>
