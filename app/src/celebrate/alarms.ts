@@ -95,6 +95,7 @@ function scoredLines(events: readonly Event[], after: PlayerView, team: TeamId, 
   const members = new Set(empireMembers(after, team).map((p) => p.id));
   return events.filter((e) => (e.type === 'GreatWorkCompleted' && members.has(e.player))
     || (e.type === 'EraObjectiveScored' && members.has(e.player))
+    || (e.type === 'MissionCompleted' && members.has(e.player))
     || (e.type === 'FactionGoalCompleted' && members.has(e.player))).map(line);
 }
 
@@ -120,9 +121,10 @@ function vpLoss(events: readonly Event[], city: number, from: PlayerId): { text:
   // A wonder or goal lost in a turn with several captures cannot be placed in one city from the events alone.
   const works = captures === 1 ? events.reduce((n, x) => n + (x.type === 'GreatWorkLost' && x.player === from ? x.vp : 0), 0) : 0;
   const goal = captures === 1 ? events.reduce((n, x) => n + (x.type === 'FactionGoalLost' && x.player === from ? x.vp : 0), 0) : 0;
-  const total = capital + works + goal;
+  const missions = captures === 1 ? events.reduce((n, x) => n + (x.type === 'MissionLost' && x.player === from ? x.vp : 0), 0) : 0;
+  const total = capital + works + goal + missions;
   if (!total) return null;
-  const why = [capital ? 'it was a rival capital you held' : '', works ? 'its world wonder went with it' : '', goal ? 'your faction goal stood there' : ''].filter(Boolean).join(', and ');
+  const why = [capital ? 'it was a rival capital you held' : '', works ? 'its world wonder went with it' : '', goal ? 'your faction goal stood there' : '', missions ? 'its mission scored only while you held it' : ''].filter(Boolean).join(', and ');
   // A goal that stood there may be destroyed with the capture (the Walls of Constantinople), so only promise the rest back.
   const retake = !goal;
   return { text: `You lose ${total} VP: ${why}.${retake ? ` Retake the city and the ${total === 1 ? 'point returns' : 'points return'}.` : ''}`, retake };

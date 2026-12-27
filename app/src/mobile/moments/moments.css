@@ -293,3 +293,10 @@
 .m-vp-count { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; }
 .m-vp-count b { font: 600 28px/1 var(--display); font-variant-numeric: lining-nums tabular-nums; }
 .m-vp-count span { font-size: 14px; color: var(--ink-2); }
+/* Mission trees: a scored mission's history, and a chapter's three missions. */
+.m-plate-history { margin: 8px 0 6px; font: 500 17px/1.3 var(--display); }
+.m-plate-missions { display: grid; gap: 6px; margin: 10px 0 8px; padding: 0; list-style: none; text-align: left; }
+.m-plate-missions li { display: flex; align-items: center; gap: 10px; }
+.m-plate-missions .ms-art { flex: none; width: 66px; height: 44px; border: 1px solid var(--ink); }
+.m-plate-missions b { display: block; font: 600 18px/1.1 var(--display); }
+.m-plate-missions small { font: 600 13px/1.2 var(--sans); color: var(--y-gold); }

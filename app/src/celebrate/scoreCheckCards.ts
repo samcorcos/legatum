@@ -13,6 +13,7 @@ import { distance } from '../hex';
 import { roman } from '../brand/roman';
 import { isScoreGame } from '../score';
 import { RULES } from '../data';
+import { missionsOn } from '../missions/model';
 import { listEmpires, withThe } from '../resources';
 
 /** The points one VP adds in a score game (Blitz); undefined in a standard game. */
@@ -328,7 +329,7 @@ function wonderLine(view: PlayerView): SheetLine {
 
 /** Your faction goal (and any rival's held goal you hold). None for a faction without a goal. */
 function goalLine(view: PlayerView, faction: Faction): SheetLine | null {
-  if (view.missions) return null;
+  if (missionsOn(view)) return null;
   const vp = factionGoalVp(faction);
   const me = view.players.find((p) => p.id === view.me)!;
   const heldRival = me.vp_sources.filter(([s]) => s.kind === 'FactionGoal' && s.of !== view.me);
