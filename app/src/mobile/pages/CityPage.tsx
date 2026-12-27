@@ -9,7 +9,7 @@ import { cityAutomationFocus, setCityAutomation, storedCityAutomationFocus } fro
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
 import { capitalFallLine, publicCityBuy } from '../../buyCity';
 import { capitalLine, capitalMark } from '../../capitalMark';
-import { ProductionAdvice } from '../../ui/ProductionAdvice';
+import { ProductionAdvice } from '../shared';
 import { plannedGrowth } from '../../citiesOverview';
 import { claimSummary, territoryCounts } from '../../cityProgress';
 import { tileBuyState } from '../../cityTileBuy';
