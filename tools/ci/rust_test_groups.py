@@ -45,13 +45,13 @@ def group_of(target, ai_tests):
         if kind == "test":
             return f"ai-tests-{ai_tests.index(name) % AI_TEST_SPLIT + 1}"
         return "ai-tests-1"  # examples with tests, bins
-    if pkg == "legatum-sim":
-        return "sim"
+    if pkg in ("legatum-sim", "legatum-rl"):
+        return "sim"  # sim already depends on legatum-rl; keeps legatum-rl off the heavier render runner
     if pkg in ("legatum-native", "legatum-client"):
         return "native"
     if pkg in ("legatum-wasm", "legatum-archive", "legatum-analysis"):
         return "wasm"
-    return "platform"  # render, map-web, painted-map-web, rl, and any new crate
+    return "platform"  # render, map-web, painted-map-web, and any new crate
 
 
 def groups():

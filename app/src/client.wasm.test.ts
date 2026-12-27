@@ -64,7 +64,16 @@ function saves(): { name: string; text: string }[] {
   return [...plain, ...zipped];
 }
 
-const call = <T>(view: PlayerView, request: object): T => JSON.parse(Game.client_call(JSON.stringify(view), JSON.stringify(request))) as T;
+const viewJsonCache = new WeakMap<PlayerView, string>();
+const viewJson = (view: PlayerView): string => {
+  let cached = viewJsonCache.get(view);
+  if (cached === undefined) {
+    cached = JSON.stringify(view);
+    viewJsonCache.set(view, cached);
+  }
+  return cached;
+};
+const call = <T>(view: PlayerView, request: object): T => JSON.parse(Game.client_call(viewJson(view), JSON.stringify(request))) as T;
 const key = (h: Hex) => `${h.q},${h.r}`;
 /** Egypt's Chariot Archer: the TS reach prices terrain without its rule (crates/client/src/reach.rs). */
 const chariot = (view: PlayerView, u: UnitView) => u.kind === 'Archer' && view.players.find((p) => p.id === u.owner)?.faction === 'Egypt';

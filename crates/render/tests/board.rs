@@ -786,6 +786,42 @@ fn a_remembered_wonder_looks_remembered() {
     }
 }
 
+/// A gleam passes over a ruin's gold while the seat sees it. A remembered one keeps still, and so does every one while the
+/// clock stands at 0, as it does when nothing may move.
+#[test]
+fn a_ruin_gleams_only_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let [seen, remembered] = [true, false].map(|live| {
+        let tiles = vec![("Grassland", live, 0); count as usize];
+        let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+        let mut board = small_board(&gpu, &packet.to_string(), (size, inland.clone()));
+        let ruin = serde_json::json!([0, [{"tile": tile, "kind": "Ruin"}]]);
+        board.update_sites(&ruin.to_string()).unwrap();
+        gpu.packs(&mut board);
+        assert_eq!(board.works(), [tile as u32]);
+        board.set_view([x, y - 20.], 2.4, 50., 0., [360., 240.]).unwrap();
+        // One whole round of the gleam.
+        let still = gpu.picture(&mut board, [720, 480]);
+        let changed = |s: i32| {
+            let then = gpu.picture_at(&mut board, [720, 480], 0.5 * s as f32);
+            still.pixels().zip(then.pixels()).filter(|(a, b)| a != b).count()
+        };
+        (1..=14).map(changed).collect::<Vec<_>>()
+    });
+    println!("{seen:?} {remembered:?}");
+    // It comes, and it goes again.
+    assert!(seen.iter().any(|&n| n > 300) && seen.iter().filter(|&&n| n < 20).count() > 4);
+    assert!(remembered.iter().all(|&n| n == 0), "{remembered:?}");
+}
+
 /// What the page marks on a hex shows all over it, also where a wood stands, and on no other hex.
 #[test]
 fn a_wood_shows_the_marks_on_its_ground() {
@@ -1247,4 +1283,110 @@ fn a_thin_shadow_is_one_unbroken_line() {
             jumps / whole
         );
     }
+}
+
+/// A Desert hill keeps the sand's warm hue across its slopes—no green hill tint—while shading its lee side cleanly
+/// against flat sand.
+#[test]
+fn desert_hill_keeps_sand_colour_without_green_tint() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let hill = 4 * SIZE[0] + 5;
+    let flat = 4 * SIZE[0] + 3;
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|i| {
+            let terrain = if i == hill { "Hills" } else { "Desert" };
+            Some((terrain, true, 0u8))
+        })
+        .collect();
+    let packet = serde_json::json!({
+        "format": FORMAT,
+        "seat": 0,
+        "size": SIZE,
+        "tiles": tiles,
+        "wonders": [],
+    })
+    .to_string();
+    let size = [
+        ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+        (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+    ];
+    let dry = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    let mut board = small_board(&gpu, &packet, (size, dry));
+    let [hx, hy] = middle(hill);
+    let [fx, fy] = middle(flat);
+    let across = board
+        .set_view([(hx + fx) * 0.5, hy], 1.6, 50., 0., [720., 450.])
+        .unwrap();
+    let picture = gpu.picture(&mut board, [1440, 900]);
+
+    let sample_hex = |cx: f32, cy: f32| {
+        let mut pixels = Vec::new();
+        for iy in -10..=10 {
+            for ix in -10..=10 {
+                let (dx, dy) = (ix as f32 * 2.0, iy as f32 * 2.0);
+                if dx.hypot(dy) > 20. {
+                    continue;
+                }
+                let (x, y) = (cx + dx, cy + dy);
+                let p = across.project_point3(glam::vec3(x, y, board.ground(x, y)));
+                let u = ((0.5 + 0.5 * p.x) * 1440. - 0.5).round() as u32;
+                let v = ((0.5 - 0.5 * p.y) * 900. - 0.5).round() as u32;
+                pixels.push(picture.get_pixel(u, v).0);
+            }
+        }
+        pixels
+    };
+
+    let hill_px = sample_hex(hx, hy);
+    let flat_px = sample_hex(fx, fy);
+    let mean_rg = |ps: &[[u8; 4]]| {
+        ps.iter()
+            .map(|p| f32::from(p[0]) - f32::from(p[1]))
+            .sum::<f32>()
+            / ps.len() as f32
+    };
+    let mean_gb = |ps: &[[u8; 4]]| {
+        ps.iter()
+            .map(|p| f32::from(p[1]) - f32::from(p[2]))
+            .sum::<f32>()
+            / ps.len() as f32
+    };
+    let luma_range = |ps: &[[u8; 4]]| {
+        let mut ls: Vec<f32> = ps
+            .iter()
+            .map(|p| 0.299 * f32::from(p[0]) + 0.587 * f32::from(p[1]) + 0.114 * f32::from(p[2]))
+            .collect();
+        ls.sort_by(f32::total_cmp);
+        ls[ls.len() * 9 / 10] - ls[ls.len() / 10]
+    };
+
+    let (flat_rg, hill_rg) = (mean_rg(&flat_px), mean_rg(&hill_px));
+    let (flat_gb, hill_gb) = (mean_gb(&flat_px), mean_gb(&hill_px));
+    let min_hill_rg = hill_px
+        .iter()
+        .map(|p| i32::from(p[0]) - i32::from(p[1]))
+        .min()
+        .unwrap();
+    let (flat_spread, hill_spread) = (luma_range(&flat_px), luma_range(&hill_px));
+
+    // Warm desert sand stays strictly warmer than green/grey across the whole hill (no green tint).
+    assert!(
+        hill_rg >= flat_rg - 2.0,
+        "desert hill shifted away from sand warmth: hill R-G {hill_rg:.2} vs flat {flat_rg:.2}"
+    );
+    assert!(
+        min_hill_rg >= 8,
+        "desert hill has cool/grey/green pixel(s): min R-G {min_hill_rg} (flat mean {flat_rg:.2})"
+    );
+    assert!(
+        hill_gb >= flat_gb - 6.0,
+        "desert hill lost sand yellow-ochre chroma: hill G-B {hill_gb:.2} vs flat {flat_gb:.2}"
+    );
+    // Hill must still read with clear sunlit-brow vs shaded-lee contrast compared to flat sand.
+    assert!(
+        hill_spread > flat_spread + 18.0,
+        "desert hill shading too faint: hill spread {hill_spread:.1} vs flat {flat_spread:.1}"
+    );
 }

@@ -70,7 +70,7 @@ pub struct Stand {
 }
 
 /// How far behind itself a thing one unit high hides the ground in the normal view, 50 degrees above it.
-const NORMAL: f32 = 0.84;
+pub(super) const NORMAL: f32 = 0.84;
 /// The slope of the lowest view the camera takes, 20 degrees above the ground.
 const LOWEST: f32 = 0.364;
 /// Half the width of a road (`roads.rs`).
