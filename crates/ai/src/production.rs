@@ -1022,7 +1022,7 @@ impl Planner<'_> {
             .ctx
             .own_units
             .iter()
-            .filter(|u| u.military && !self.has_acted(u.id))
+            .filter(|u| data::pays_upkeep(u.kind) && !self.has_acted(u.id))
             .map(|u| {
                 (
                     self.unit_protected_by_allocation(u.id),
@@ -1119,7 +1119,9 @@ impl Planner<'_> {
                     .own_units
                     .iter()
                     .filter(|u| {
-                        u.military && !self.has_acted(u.id) && !self.campaign_protects(u.id)
+                        data::pays_upkeep(u.kind)
+                            && !self.has_acted(u.id)
+                            && !self.campaign_protects(u.id)
                     })
                     .filter(|_| {
                         self.engine_military_upkeep(army) > self.engine_military_upkeep(army - 1)
