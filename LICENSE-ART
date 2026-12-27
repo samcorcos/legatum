@@ -51,8 +51,9 @@ What this does not cover
   (CC0 1.0, CC BY 3.0, CC BY 4.0, CC BY-SA 3.0, and GPL 2.0 or later). See
   app/public/audio/CREDITS.md, app/public/audio/licenses/ and
   THIRD_PARTY_NOTICES.md.
-- The walk of the 3D map's foot soldiers: one CC0 1.0 movement by Quaternius,
-  carried over to Legatum's own figures. See THIRD_PARTY_NOTICES.md.
+- The walk of the 3D map's foot soldiers, and how some of them stand: CC0 1.0
+  movements by Quaternius, carried over to Legatum's own figures, and the copy
+  of them in tools/art/tabletop/. See THIRD_PARTY_NOTICES.md.
 - Fonts (Cormorant and Libre Franklin, SIL Open Font License 1.1), installed
   from npm through `@fontsource`. The .woff faces in
   app/public/terrain/fonts, for the native map and the iPhone app's own text,

@@ -1,0 +1,218 @@
+"""Give the 3D map's people their standing clip: a real idle, carried over in small to each unit's own stance.
+
+    python3 tools/art/tabletop/idle.py [UNIT ...]           write the clip into assets/tabletop/unit-<unit>/
+    python3 tools/art/tabletop/idle.py --verify             make every clip again and compare with the packs
+
+It needs numpy and nothing outside this repository. The movement is the idle of the Universal Animation Library (Quaternius, CC0),
+in ual.npz. The joints are not in a pack, but its march and its strike turn every bone about them, which says where they are.
+The clip goes in the last rows of poses.f32: the renderer looks for it there. Nothing else in a pack changes but a spear that
+its other clips hold half a turn about its shaft from the standing one (`unspun`). Run this again after building a pack."""
+from pathlib import Path
+import hashlib, json, sys
+import numpy as np
+
+HERE = Path(__file__).parent
+PACKS = HERE / '../../../assets/tabletop'
+ROWS, SECONDS = 24, 7.  # Two slow breaths and one shift of the weight.
+BONES = ['base', 'pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',
+         'upperarm_l', 'lowerarm_l', 'hand_l', 'thigh_l', 'calf_l', 'foot_l',
+         'upperarm_r', 'lowerarm_r', 'hand_r', 'thigh_r', 'calf_r', 'foot_r']
+TRUNK = BONES[1:7]
+PARENT = dict(zip(TRUNK[1:], TRUNK)) | {f'{b}_{s}': a if a in BONES else f'{a}_{s}' for s in 'lr' for a, b in (
+    ('spine_03', 'upperarm'), ('upperarm', 'lowerarm'), ('lowerarm', 'hand'), ('pelvis', 'thigh'), ('thigh', 'calf'), ('calf', 'foot'))}
+TURN, SHIFT = 3., np.array([9., 3., 1.5])  # How much of the library's own turns and of its hips' shift to take.
+
+# What each unit holds: the hands on it, its bones after the body's, and how much of the chest's movement it follows. The rest
+# is taken up by the elbows. One that stands on the ground only leans about its foot. Then the bones that hang on the chest.
+UNITS = {
+    'foot': ([('r', [19], .45, True), ('l', [20], .7, False)], [21, 22, 23]),
+    'archer': ([('lr', [19, 20, 21, 22, 23, 24], .8, False)], []),
+    'rifleman': ([('lr', [19, 20], .6, False)], []),
+}
+
+
+def turned(v):
+    """The rotation about v by its length."""
+    a = np.linalg.norm(v)
+    x, y, z = v / max(a, 1e-12)
+    k = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return np.eye(3) + np.sin(a) * k + (1 - np.cos(a)) * k @ k
+
+
+def onto(a, b):
+    """The shortest rotation from one direction to another."""
+    axis = np.cross(a, b)
+    size = np.linalg.norm(axis)
+    return turned(axis / max(size, 1e-12) * np.arctan2(size, a @ b))
+
+
+def about(turn, joint, place):
+    """A bone turned about its joint, which has moved to `place`."""
+    return np.c_[turn, place - turn @ joint]
+
+
+def at(bone, p):
+    return bone[:, :3] @ p + bone[:, 3]
+
+
+def library():
+    """The idle on the board's axes: each trunk bone's turn away from its mean, and the hips' shift as a share of a leg. A few
+    waves of each, so that the loop closes."""
+    data, rest = np.load(HERE / 'ual.npz'), json.loads((HERE / 'ual.json').read_text())['rest']
+    names, flip = list(data['names']), np.array([1., -1, 1])
+    turns, moves = data['R'][:75].astype(float), data['T'][:75].astype(float)
+
+    def waves(v):
+        f = np.fft.rfft(v - v.mean(0), axis=0) / len(v)
+        t = np.arange(ROWS) / ROWS
+        return sum(2 * np.real(f[k] * np.exp(2j * np.pi * k * t)[:, None]) for k in range(1, 5))
+
+    out = {}
+    for b in TRUNK:
+        r = turns[:, names.index(b)]
+        u, _, v = np.linalg.svd(r.mean(0))
+        d = r @ (u @ v).T
+        axis = np.stack([d[:, 2, 1] - d[:, 1, 2], d[:, 0, 2] - d[:, 2, 0], d[:, 1, 0] - d[:, 0, 1]], 1) / 2
+        out[b] = waves(-axis * flip)  # A mirrored axis turns the other way.
+    middle, k = np.array(rest['thigh_l']) * [0, 1, 1], names.index('pelvis')
+    leg = rest['thigh_l'][2] - rest['foot_l'][2]
+    return out, waves((turns[:, k] @ middle + moves[:, k]) * flip / leg)
+
+
+def joints(poses):
+    """Where each bone hangs on its parent in the standing pose: the one place that both carry alike in every other pose."""
+    out = {}
+    for b, a in PARENT.items():
+        d = poses[:, BONES.index(b)] - poses[:, BONES.index(a)]
+        out[b], left, rank, _ = np.linalg.lstsq(d[..., :3].reshape(-1, 3), -d[..., 3].ravel(), rcond=1e-3)
+        if rank < 3 or np.abs(np.einsum('nij,j->ni', d[..., :3], out[b]) + d[..., 3]).max() > 1e-3:
+            raise ValueError(f'{b} has no joint')
+    out['pelvis'] = (out['thigh_l'] + out['thigh_r']) / 2
+    return out
+
+
+def reach(J, bones, s, root, end):
+    """Two bones from a joint that `root` carries to one that `end` carries. The middle joint keeps to its own side."""
+    a, b, c = (f'{n}_{s}' for n in bones)
+    start, goal, knee = at(root, J[a]), at(end, J[c]), at(root, J[b])
+    upper, lower, far = np.linalg.norm(J[b] - J[a]), np.linalg.norm(J[c] - J[b]), np.linalg.norm(goal - start)
+    if far > upper + lower:
+        raise ValueError(f'{c} is out of reach')
+    along = (goal - start) / far
+    x = (upper ** 2 - lower ** 2 + far ** 2) / (2 * far)
+    side = knee - start - along * (along @ (knee - start))
+    knee = start + along * x + side / np.linalg.norm(side) * np.sqrt(max(upper ** 2 - x ** 2, 0))
+    r = root[:, :3]
+    one, two = (onto(r @ (J[q] - J[p]), t - f) @ r for p, q, f, t in ((a, b, start, knee), (b, c, knee, goal)))
+    return {a: about(one, J[a], start), b: about(two, J[b], knee)}
+
+
+def yaw(J, a, b):
+    """Which way he faces there, from the line between two joints, his left first."""
+    x, y = (J[a] - J[b])[:2]
+    c, s = np.array([x, y]) / np.hypot(x, y)
+    return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+
+
+def standing(poses, held, worn):
+    """The clip's rows for a pack's bones."""
+    J, (turns, shifts) = joints(poses), library()
+    hips, chest = yaw(J, 'thigh_l', 'thigh_r'), yaw(J, 'upperarm_l', 'upperarm_r')
+    legs = {s: [np.linalg.norm(J[f'{b}_{s}'] - J[f'{a}_{s}']) for a, b in (('thigh', 'calf'), ('calf', 'foot'))] for s in 'lr'}
+    out = np.tile(np.eye(3, 4), (ROWS, poses.shape[1], 1, 1))
+
+    def trunk(i, low):
+        m = {}
+        for b in TRUNK:
+            v = turns[b][i] * TURN @ (hips if b == 'pelvis' else chest).T
+            shift = shifts[i] * SHIFT * sum(legs['l']) @ hips.T - [0, 0, low]
+            m[b] = about(turned(v), J[b], J[b] + shift if b == 'pelvis' else at(m[PARENT[b]], J[b]))
+        return m
+
+    # The feet never move. Hips that sway want longer legs, so he stands as much lower as the farthest sway needs.
+    low = 0
+    while any(np.linalg.norm(at(trunk(i, low)['pelvis'], J[f'thigh_{s}']) - J[f'foot_{s}']) > .9985 * sum(legs[s])
+              for i in range(ROWS) for s in 'lr'):
+        low += .01
+    for i in range(ROWS):
+        m = trunk(i, low)
+        still = out[i, 0]
+        for s in 'lr':
+            m |= reach(J, ('thigh', 'calf', 'foot'), s, m['pelvis'], still)
+        # A weapon follows the chest a little late and not all of the way. The hands never move on it.
+        late = trunk((i - 1) % ROWS, low)['spine_03']
+        for hands, bones, share, stands in held:
+            grip = np.mean([J[f'hand_{s}'] for s in hands], 0)
+            v = turns['spine_03'][(i - 1) % ROWS] * TURN * share @ chest.T
+            moved = grip + share * (at(late, grip) - grip)
+            foot = grip * [1, 1, 0]
+            weapon = about(onto(grip - foot, moved - foot), foot, foot) if stands else about(turned(v), grip, moved)
+            for s in hands:
+                m[f'hand_{s}'] = weapon
+                m |= reach(J, ('upperarm', 'lowerarm', 'hand'), s, m['spine_03'], weapon)
+            out[i, bones] = weapon
+        out[i, worn] = m['spine_03']
+        for b, row in m.items():
+            out[i, BONES.index(b)] = row
+    return out
+
+
+def unspun(folder, listed, poses, bone):
+    """A shaft that march and strike hold half a turn about itself from how it stands. Halfway between two such poses it has no
+    width, and the renderer goes through there whenever one gives way to the other. Both its sides look the same, so turn it
+    back. A pack that has been here before stays as it is."""
+    clips = listed['clips']
+    if np.trace(poses[clips['strike']['first'], bone, :, :3]) > 0:
+        return poses
+    corner = np.dtype([('pos', '<f4', 3), ('rest', 'u1', 12)])
+    held = np.frombuffer((folder / 'skin.v').read_bytes(), 'u1').reshape(-1, 8)
+    points = np.frombuffer((folder / 'mesh.v').read_bytes(), corner)['pos'][(held[:, 0] == bone) & (held[:, 4] == 255)].astype(float)
+    # Across the shaft its middle is halfway between its sides, however its corners lie.
+    axis = np.linalg.svd(points - points.mean(0), full_matrices=False)[2]
+    middle = (points @ axis.T).min(0) / 2 + (points @ axis.T).max(0) / 2
+    half = about(turned(np.pi * axis[0]), middle @ axis, middle @ axis)
+    poses = poses.copy()
+    for name in ('march', 'strike'):
+        rows = poses[clips[name]['first']:][:clips[name]['count'], bone]
+        rows[:, :, 3] += rows[:, :, :3] @ half[:, 3]
+        rows[:, :, :3] = rows[:, :, :3] @ half[:, :3]
+    return poses
+
+
+def made(folder, unit):
+    """A pack's list and poses with the clip in them, whether or not they had it."""
+    listed = json.loads((folder / 'manifest.json').read_text())
+    poses = np.frombuffer((folder / 'poses.f32').read_bytes(), '<f4').reshape(-1, listed['bones'], 3, 4)
+    clips = listed['clips']
+    if old := clips.pop('idle', None):
+        poses = poses[:old['first']]
+    if len(poses) != max(c['first'] + c['count'] for c in clips.values()):
+        raise ValueError(f'{unit}: rows of no clip')
+    for _, bones, _, stands in UNITS[unit][0]:
+        if stands:
+            poses = unspun(folder, listed, poses, bones[0])
+    moving = np.concatenate([poses[c['first']:][:c['count']] for n, c in clips.items() if n != 'fall']).astype(float)
+    clips['idle'] = {'first': len(poses), 'count': ROWS, 'loop': True, 'seconds': SECONDS}
+    data = np.concatenate([poses, standing(moving, *UNITS[unit]).astype('<f4')])
+    listed['poses'] = len(data)
+    listed['sha256']['poses.f32'] = hashlib.sha256(data.tobytes()).hexdigest()
+    return data, listed
+
+
+if __name__ == '__main__':
+    verify = sys.argv[1:] == ['--verify']
+    for unit in UNITS if verify else sys.argv[1:] or UNITS:
+        folder = PACKS / f'unit-{unit}'
+        data, listed = made(folder, unit)
+        if verify:
+            had = np.frombuffer((folder / 'poses.f32').read_bytes(), '<f4')
+            # The last bits of a sine differ from one processor to the next.
+            if had.size != data.size or np.abs(had - data.ravel()).max() > 1e-4 or json.loads(
+                    (folder / 'manifest.json').read_text())['clips'] != listed['clips']:
+                sys.exit(f'unit-{unit} is not what the library makes')
+            continue
+        (folder / 'poses.f32').write_bytes(data.tobytes())
+        (folder / 'manifest.json').write_text(json.dumps(listed, sort_keys=True) + '\n')
+        print(unit, len(data), 'rows')
+    if verify:
+        print('Every clip is what the library makes')
