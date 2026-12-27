@@ -161,7 +161,11 @@ impl Ground {
             ),
             gpu::layout(d, &[gpu::float(D2Array), gpu::INTEGER, gpu::float(D2)]),
         ];
-        let parts = [include_str!("light.wgsl"), include_str!("ground.wgsl")];
+        let parts = [
+            include_str!("light.wgsl"),
+            include_str!("ground.wgsl"),
+            include_str!("water.wgsl"),
+        ];
         let module = gpu::module(d, "ground", &parts);
         let row = |array_stride, step_mode, attributes| wgpu::VertexBufferLayout {
             array_stride,

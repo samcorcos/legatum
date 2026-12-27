@@ -184,6 +184,7 @@ impl Models {
         let parts = [
             include_str!("light.wgsl"),
             include_str!("ground.wgsl"),
+            include_str!("water.wgsl"),
             include_str!("models.wgsl"),
         ];
         let module = gpu::module(d, "models", &parts);
