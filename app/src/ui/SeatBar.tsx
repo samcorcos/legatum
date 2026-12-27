@@ -197,7 +197,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
     cta = { label: connectionWord(net), sub: '', onClick: () => {}, kind: 'waiting', disabled: true };
   } else if (ready[seat]) {
     cta = {
-      label: waitingOn.length === 0 ? isPaused(net) ? 'Game paused' : 'Resolving…' : `Waiting for ${waitingOn.join(', ')}…`,
+      label: isPaused(net) ? 'Game paused' : waitingOn.length === 0 ? 'Resolving…' : `Waiting for ${waitingOn.join(', ')}…`,
       sub: coarsePointer() ? 'Tap to keep planning' : 'Click to keep planning',
       onClick: () => toggleReady(seat),
       kind: 'waiting',

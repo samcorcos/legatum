@@ -351,7 +351,7 @@ export function GameScreen({ phone }: { phone: boolean }) {
       ) : conn === 'closed' ? (
         <ClosedBanner />
       ) : conn === 'open' && paused ? (
-        <ConnBanner testId="paused-banner" why={<>{paused}<p>The turn can't end until someone resumes.</p></>}>
+        <ConnBanner testId="paused-banner" why={<>{paused}{away && !mobile && <p>{away}</p>}</>}>
           {resumable && <button className="btn" onClick={() => setPaused(false)}>Resume</button>}
         </ConnBanner>
       ) : conn === 'open' && away && !mobile ? (

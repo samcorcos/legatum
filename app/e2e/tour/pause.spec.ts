@@ -14,7 +14,7 @@ for (const size of SIZES) test(`pause an online game ${size.name}`, async ({ pag
       localStorage.setItem('legatum.intro.v1', 'off');
       localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
     });
-    await startOnline(host, guest);
+    await startOnline(host, guest, '600');
     await host.getByRole('button', { name: 'Menu', exact: true }).click();
     await shot(host, size, '01-pause-menu');
     await host.getByRole('button', { name: 'Pause the game' }).click();
@@ -22,6 +22,11 @@ for (const size of SIZES) test(`pause an online game ${size.name}`, async ({ pag
     await expect(guest.getByTestId('paused-banner')).toContainText('Ada paused the game.');
     await shot(host, size, '02-paused-host');
     await shot(guest, size, '03-paused-guest');
+
+    // The clock says it is stopped, and the turn button names the pause rather than the player who isn't Ready.
+    await expect(host.getByText(/^Paused with 9:\d\d left$/)).toBeVisible();
+    await host.evaluate(() => (window as unknown as { legatum: { getState(): { client: { setReady(r: boolean): boolean } } } }).legatum.getState().client.setReady(true));
+    await expect(host.getByText('Game paused', { exact: true })).toBeVisible();
 
     // Everyone Ready does not end the turn while it is paused.
     type W = { legatum: { getState(): { client: { setReady(r: boolean): boolean }; net: { seats: { connected: boolean; ready: boolean }[] } } } };
@@ -37,6 +42,14 @@ for (const size of SIZES) test(`pause an online game ${size.name}`, async ({ pag
       await expect(guest.getByTestId('paused-banner').getByRole('button', { name: 'Resume' })).toBeInViewport({ ratio: 1 });
       await guest.waitForTimeout(400);
       await guest.screenshot({ path: `test-results/pause-phone-${phone.width}-${size.name}.png` });
+      // An open unit tray takes the turn medallion's place.
+      await guest.evaluate(() => (window as unknown as { legatum: { setState(s: object): void } }).legatum.setState({ selection: null }));
+      await expect(guest.locator('.m-turn [role="timer"]')).toHaveText('Paused');
+      await guest.locator('.m-turn').click();
+      await expect(guest.getByText(/Paused with 9:\d\d left/)).toBeVisible();
+      await guest.waitForTimeout(400);
+      await guest.screenshot({ path: `test-results/pause-phone-turn-${phone.width}-${size.name}.png` });
+      await guest.keyboard.press('Escape');
       await guest.getByTestId('menu-medallion').click();
       await expect(guest.getByTestId('menu-pause')).toContainText('Resume the game');
       await guest.waitForTimeout(400);

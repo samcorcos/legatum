@@ -66,7 +66,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
     row('This Turn', 'Pending orders', 'decisions tasks', () => sidebar('turn')),
     row('Rivals', 'Victory race', 'standings leaderboard rankings', () => sidebar('race')),
     row('Settings', 'Menu', 'options audio music sound graphics preferences', () => menu('settings')),
-    row('Menu', 'Settings and files', 'game save file', () => menu('menu')),
+    row('Menu', 'Settings and files', 'game save file pause resume', () => menu('menu')),
     row('Map', 'Return to map', 'world', () => s.select(null)));
   if (accountsEnabled()) rows.push(row('Account', 'Menu', 'sign in', () => menu('account')));
   if (s.client?.kind === 'wasm' && view.turn > 1) rows.push(row('Earlier turns', 'Menu', 'autosaves', () => menu('earlier')));

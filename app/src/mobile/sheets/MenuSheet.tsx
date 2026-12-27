@@ -32,16 +32,20 @@ export function MenuMedallion({ open, onOpen }: { open: boolean; onOpen: () => v
   );
 }
 
-interface RowProps { icon: ReactNode; label: ReactNode; sub?: ReactNode; value?: ReactNode; onTap: () => void; className?: string; testid?: string; expanded?: boolean }
+interface RowProps {
+  icon: ReactNode; label: ReactNode; sub?: ReactNode; value?: ReactNode; onTap: () => void; className?: string; testid?: string; expanded?: boolean;
+  /** Does its job at the tap and opens nothing, so it has no chevron. */
+  acts?: boolean;
+}
 
-function Row({ icon, label, sub, value, onTap, className, testid, expanded }: RowProps) {
+function Row({ icon, label, sub, value, onTap, className, testid, expanded, acts }: RowProps) {
   return (
     <li>
       <button type="button" className={`m-row${className ? ` ${className}` : ''}`} data-testid={testid} aria-expanded={expanded} onClick={onTap}>
         <span className="m-row-art m-emblem">{icon}</span>
         <span className="m-row-text"><span className="m-row-line"><b>{label}</b></span>{sub && <small>{sub}</small>}</span>
         {value != null && <span className="m-row-val">{value}</span>}
-        {expanded === undefined ? <Icon name="ui-chevron-down" size={14} className="m-chev" />
+        {acts ? null : expanded === undefined ? <Icon name="ui-chevron-down" size={14} className="m-chev" />
           : <Icon name={expanded ? 'ui-chevron-up' : 'ui-chevron-down'} size={14} className="m-chev-v" />}
       </button>
     </li>
@@ -114,8 +118,8 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
   const row = (id: MenuRowId): ReactNode => {
     switch (id) {
       case 'pause': return isPaused(net)
-        ? <Row key={id} testid="menu-pause" icon={line('play')} label="Resume the game" sub="For every player" onTap={go(() => setPaused(false))} />
-        : <Row key={id} testid="menu-pause" icon={line('pause')} label="Pause the game" sub="For every player" onTap={go(() => setPaused(true))} />;
+        ? <Row key={id} acts testid="menu-pause" icon={line('play')} label="Resume the game" sub="For every player" onTap={go(() => setPaused(false))} />
+        : <Row key={id} acts testid="menu-pause" icon={line('pause')} label="Pause the game" sub="For every player" onTap={go(() => setPaused(true))} />;
       case 'settings': return <Row key={id} testid="menu-settings" icon={line('settings')} label="Settings" sub="Sound, advisor, display" onTap={dialog('settings')} />;
       case 'liveFeedback': return <Row key={id} testid="menu-live-feedback" icon={line('mic')} label="Live game feedback"
         sub="Voice notes saved with this game" value={liveFeedbackEnabled ? 'On' : 'Off'}

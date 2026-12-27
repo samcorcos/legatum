@@ -4,6 +4,7 @@
 // Someone watching AI empires has no turn to take: for them the sheet is the Turn report alone.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { endTurn } from '../../gameOutcome';
+import { isPaused } from '../../pause';
 import { automatedUnits } from '../../automation';
 import { calendarLabel, effectiveTurnLimit, itemName, showsTurnLimit } from '../../data';
 import { empireOfPlayer } from '../../empires';
@@ -231,7 +232,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   const whyVp = asking && !disconnected ? pointsWhy : null;
 
   const clock = remote && !view.finished && net.turnSecondsLeft != null
-    ? disconnected ? 'Timer unavailable' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')} left` : null;
+    ? disconnected ? 'Timer unavailable' : `${isPaused(net) ? 'Paused with ' : ''}${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')} left` : null;
   const needLabel = rows.length ? `${rows.length} need${rows.length === 1 ? 's' : ''} you` : 'All done';
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   return <>
@@ -239,8 +240,8 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     <section ref={sheet} tabIndex={-1} data-keys-pass="" className="m-fl m-sheet" role="dialog" aria-modal="true" aria-label={watching ? 'Turn report' : 'This turn'} data-testid="this-turn-sheet" data-tab={reportTab ? 'report' : 'need'}>
       <header className="m-sh">
         {watching ? <h2>Turn report</h2> : <><h2>Turn {endTurn(view)}{!view.continued_after_victory && showsTurnLimit(endTurn(view), effectiveTurnLimit(view.turn_limit)) && ` of ${effectiveTurnLimit(view.turn_limit)}`}</h2>
-        {/* "Timer unavailable" takes the date's place: on a 320 px phone both don't fit beside the close button. */}
-        {!(clock && disconnected) && <span className="m-mut">{calendarLabel(endTurn(view))}</span>}</>}
+        {/* "Timer unavailable" and "Paused with" take the date's place: on a 320 px phone both don't fit beside the close button. */}
+        {!(clock && (disconnected || isPaused(net))) && <span className="m-mut">{calendarLabel(endTurn(view))}</span>}</>}
         {clock && <span className="m-mut" role="timer">· {clock}</span>}
         <span className="m-grow" />
         <button type="button" className="m-x" aria-label={watching ? 'Close Turn report' : 'Close This turn'} onClick={close}><Icon name="ui-cross" size={16} /></button>
