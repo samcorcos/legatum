@@ -489,6 +489,17 @@ describe('the plates of towns', () => {
     }
   });
 
+  it('a wonder\'s label lowered for its pin steps aside from a second town below', () => {
+    const c: Camera = { ...hexToPixel({ q: 5, r: 5 }, HEX_SIZE), zoom: 0.75, table: { lean: 20, turn: 28, board: new Board(tableStandIn(20, 20, LEVEL_GROUND, () => LEVEL_GROUND)) } }, v = view([]), pills: Box[] = [], ends: { x: number; y: number }[] = [];
+    c.y += 280;
+    (v.tiles[tileIndex({ q: 5, r: 5 }, 20, 20)] as { wonder?: string }).wonder = 'Uluru';
+    const ctx = new Proxy({ measureText: () => ({ width: 27 }), roundRect: (x: number, y: number, w: number, h: number) => pills.push({ x, y, w, h }), moveTo: (x: number, y: number) => ends.push({ x, y }) }, { get: (o, k) => (o as Record<PropertyKey, unknown>)[k] ?? (() => {}), set: () => true });
+    const towns = [townCore(c, W, H, { q: 6, r: 4 }, 'hamlet'), townCore(c, W, H, { q: 3, r: 8 }, 'city')];
+    drawWonderBadges(ctx as unknown as CanvasRenderingContext2D, v, c, W, H, 1, false, [], [], new Set(), undefined, false, towns)();
+    expect(ends).not.toHaveLength(0);
+    for (const town of towns) expect(meet(pills[0]!, town)).toBe(0);
+  });
+
   it('a wonder\'s label stands clear over its peak, and not far over the wonder\'s own shape', () => {
     const raw = readFileSync('../assets/tabletop/wonders/high.u16'), size = raw.length / SHAPES.length;
     SHAPES.forEach((kind, k) => {
