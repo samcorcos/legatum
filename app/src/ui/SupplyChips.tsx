@@ -5,7 +5,7 @@
 // an alert mark and the idle count, never colour alone. The numbers and every line come from the core's `SupplyView`.
 import { coarsePointer } from './useCoarsePointer';
 import { useRef } from 'react';
-import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, levyClause, levyUntil, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
+import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, levyClause, levyUntil, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, unitNeedsFor, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
 import type { Breakdown, Hex, Order, OrderError, PlayerView, Resource, SupplyView } from '../types';
 import { placeName } from '../empires';
 import { BreakdownTable, Tip } from './index';
@@ -256,7 +256,9 @@ export function supplyChip(view: PlayerView, s: SupplyView, orders: readonly Ord
   const freedCount = pending?.freed.get(s.resource) ?? 0;
   const name = RESOURCE_INFO[s.resource].name;
   const blockedBuild = view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) => {
-    if (o.supply_need !== s.resource) return false;
+    const uses = o.supply_need === s.resource
+      || (!!view.rule_experiments?.industry && s.resource === 'Oil' && o.item.kind === 'Unit' && unitNeedsFor(view, o.item.unit).includes('Oil'));
+    if (!uses) return false;
     if (!pending) return !!o.resource_blocker;
     if (sameItem(o.item, pending.effectiveProducing.get(c.id) ?? null)) return false;
     return liveResourceBlocker(view, c, o, pending) !== null;

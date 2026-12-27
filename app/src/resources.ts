@@ -70,19 +70,54 @@ export const isStrategic = (r: Resource): boolean => RESOURCE_INFO[r].class === 
 /** The supply a unit uses while it exists (Pikeman: Iron). */
 export const unitNeed = (u: UnitKind): Resource | null => UNIT_NEEDS[u] ?? null;
 
+/** Machine Age / World War / Modern foot infantry & artillery that use Iron instead of Oil in Industry mode (core `industry::is_foot_infantry_or_artillery`). */
+const INDUSTRY_IRON_UNITS = new Set<UnitKind>(['TrenchInfantry', 'Infantry', 'MechanisedInfantry', 'Howitzer', 'Artillery', 'RocketArtillery']);
+/** Future Armour & Stealth aircraft that consume Oil (via Machines) alongside Silicon in Industry mode (core `resources::unit_uses_resource_in`). */
+const INDUSTRY_DUAL_OIL_UNITS = new Set<UnitKind>(['AutonomousArmour', 'StealthFighter', 'StealthBomber']);
+
+/** The primary supply a unit uses under the active rules (core `resources::unit_need_in`). */
+export const unitNeedFor = (view: Pick<PlayerView, 'rule_experiments'>, u: UnitKind): Resource | null =>
+  view.rule_experiments?.industry && INDUSTRY_IRON_UNITS.has(u) ? 'Iron' : unitNeed(u);
+
+/** All strategic supplies a unit consumes under the active rules (core `resources::unit_uses_resource_in`). */
+export function unitNeedsFor(view: Pick<PlayerView, 'rule_experiments'>, u: UnitKind): Resource[] {
+  const primary = unitNeedFor(view, u);
+  const out: Resource[] = primary ? [primary] : [];
+  if (view.rule_experiments?.industry && INDUSTRY_DUAL_OIL_UNITS.has(u) && primary !== 'Oil') out.push('Oil');
+  return out;
+}
+
 const FUSION_WAIVED = new Set<BuildingKind>(['Factory', 'StockExchange', 'ResearchLab']);
 
-/** The supply a building tier uses while it stands (core `resources::building_need_for`: Fusion Power waives Coal/Oil). */
-export const buildingNeedFor = (view: Pick<PlayerView, 'research'>, building: BuildingKind): Resource | null =>
-  FUSION_WAIVED.has(building) && view.research?.known?.includes('FusionPower') ? null : BUILDING_NEEDS[building] ?? null;
+/** The supply a building tier uses while it stands (core `resources::building_need_with_techs`: Industry limits building supply to Forge and Factory; Fusion Power waives Coal/Oil). */
+export function buildingNeedFor(view: Pick<PlayerView, 'research' | 'rule_experiments'>, building: BuildingKind): Resource | null {
+  const hasFusion = !!view.research?.known?.includes('FusionPower');
+  if (view.rule_experiments?.industry) {
+    if (building === 'Forge') return 'Iron';
+    if (building === 'Factory') return hasFusion ? null : 'Coal';
+    return null;
+  }
+  return FUSION_WAIVED.has(building) && hasFusion ? null : BUILDING_NEEDS[building] ?? null;
+}
 
-/** The supply a production item adds when it exists (core `resources::item_need_for`). */
-export const itemNeedFor = (view: Pick<PlayerView, 'research'>, item: ProductionItem | null | undefined): Resource | null => {
+/** The primary supply a production item adds when it exists (core `resources::item_need_in`). */
+export const itemNeedFor = (view: Pick<PlayerView, 'research' | 'rule_experiments'>, item: ProductionItem | null | undefined): Resource | null => {
   if (!item) return null;
-  if (item.kind === 'Unit') return unitNeed(item.unit);
+  if (item.kind === 'Unit') return unitNeedFor(view, item.unit);
   if (item.kind === 'Building') return buildingNeedFor(view, item.building);
   return null;
 };
+
+/** All strategic supplies a production item consumes under the active rules (core `resources::item_uses_resource_in`). */
+export function itemNeedsFor(view: Pick<PlayerView, 'research' | 'rule_experiments'>, item: ProductionItem | null | undefined): Resource[] {
+  if (!item) return [];
+  if (item.kind === 'Unit') return unitNeedsFor(view, item.unit);
+  if (item.kind === 'Building') {
+    const need = buildingNeedFor(view, item.building);
+    return need ? [need] : [];
+  }
+  return [];
+}
 
 const YIELD_WORD: [keyof Yields, string][] = [
   ['food', 'Food'],
@@ -202,7 +237,7 @@ export function usedEntries(view: PlayerView, s: SupplyView): UsedEntry[] {
       if (targets.length >= count) break;
       const key = `${siege ? 's' : 'u'}${u.id}`;
       if (taken.has(key) || !!u.siege !== siege || name(u.kind as UnitKind) !== unitName) continue;
-      if (!siege && unitNeed(u.kind as UnitKind) !== s.resource) continue;
+      if (!siege && !unitNeedsFor(view, u.kind as UnitKind).includes(s.resource)) continue;
       taken.add(key);
       targets.push({ kind: 'unit', id: u.id, hex: u.pos });
     }

@@ -7,7 +7,7 @@ import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands } from '../o
 import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
 import type { Breakdown, CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource, SupplyView } from '../types';
-import { itemNeedFor, RESOURCE_INFO, unitNeed, type SupplyTarget } from '../resources';
+import { itemNeedsFor, RESOURCE_INFO, unitNeedsFor, type SupplyTarget } from '../resources';
 import { thousands } from '../score';
 
 /** The refusal every other row shares once this city has a purchase pending. */
@@ -74,6 +74,18 @@ const phase = (order: SpendOrder) => order.type === 'UpgradeUnit' || order.type 
 /** "you have N", or, when queued orders already reserve part of the treasury, "N left after your queued orders". */
 export const goldOnHand = (gold: number, view: PlayerView) => gold === view.economy.gold ? `you have ${thousands(gold)}` : `${thousands(gold)} left after your queued orders`;
 
+/** Strategic supplies required for a city option, preferring `option.supply_need` verbatim when present so an explicit `null` (e.g. University in Industry mode) never falls back to default tables. */
+function optionNeeds(view: PlayerView, option: ProductionOption | undefined, item: ProductionItem): Resource[] {
+  if (!option) return itemNeedsFor(view, item);
+  const out: Resource[] = option.supply_need ? [option.supply_need] : [];
+  if (view.rule_experiments?.industry && item.kind === 'Unit') {
+    for (const r of unitNeedsFor(view, item.unit)) {
+      if (r === 'Oil' && !out.includes(r)) out.push(r);
+    }
+  }
+  return out;
+}
+
 /** Core `rules/mod.rs::resolve_turn`: unit orders (including Siege and land upgrades),
  * `cities::apply_city_orders` in list order, then `air::resolve_ranged_phase` upgrades by plane id.
  * Prices come only from the core view's quotes, never from copied game rules. */
@@ -82,8 +94,9 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   const disbandedAircraft = queuedAircraftDisbands(view, orders, errors);
   const released = new Map<Resource, number>();
   for (const aircraft of disbandedAircraft) {
-    const need = unitNeed(aircraft.kind);
-    if (need) released.set(need, (released.get(need) ?? 0) + 1);
+    for (const need of unitNeedsFor(view, aircraft.kind)) {
+      released.set(need, (released.get(need) ?? 0) + 1);
+    }
   }
   // Track each owned city's effective active build after non-rejected production orders so queued
   // builds reserve supply for other decisions on this turn and buying an active building does not double-count.
@@ -105,29 +118,33 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     const startItem = c.detail.producing ?? null;
     const endItem = effectiveProducing.get(c.id) ?? null;
     if (sameItem(startItem, endItem)) continue;
-    const startNeed = itemNeedFor(view, startItem);
-    const endNeed = itemNeedFor(view, endItem);
-    if (startNeed) citySupplyDelta.set(startNeed, (citySupplyDelta.get(startNeed) ?? 0) - 1);
-    if (endNeed) citySupplyDelta.set(endNeed, (citySupplyDelta.get(endNeed) ?? 0) + 1);
+    for (const startNeed of itemNeedsFor(view, startItem)) {
+      citySupplyDelta.set(startNeed, (citySupplyDelta.get(startNeed) ?? 0) - 1);
+    }
+    for (const endNeed of itemNeedsFor(view, endItem)) {
+      citySupplyDelta.set(endNeed, (citySupplyDelta.get(endNeed) ?? 0) + 1);
+    }
   }
-  const quote = (order: SpendOrder, index: number): { gold: number; supply: Resource | null } => {
+  const quote = (order: SpendOrder, index: number): { gold: number; supplies: Resource[] } => {
     if (order.type === 'UpgradeUnit') {
       const unit = units.find((u) => u.id === order.unit);
-      return { gold: unit?.upgrade_breakdown?.total ?? unit?.upgrade_cost ?? 0, supply: unit?.upgrade_need ?? null };
+      return { gold: unit?.upgrade_breakdown?.total ?? unit?.upgrade_cost ?? 0, supplies: unit?.upgrade_need ? [unit.upgrade_need] : [] };
     }
-    if (order.type === 'UpgradeSiege') return { gold: units.find((u) => u.id === order.unit)?.siege_offer?.price.total ?? 0, supply: SIEGE_USES_IRON ? 'Iron' : null };
+    if (order.type === 'UpgradeSiege') return { gold: units.find((u) => u.id === order.unit)?.siege_offer?.price.total ?? 0, supplies: SIEGE_USES_IRON ? ['Iron'] : [] };
     if (order.type === 'UpgradeAircraft') {
       const plane = view.aircraft?.find((a) => a.id === order.plane);
       const option = plane?.upgrade_options?.find((o) => (order.to ? o.via === order.to : true));
-      return { gold: option?.cost ?? plane?.upgrade_cost ?? 0, supply: option && plane && unitNeed(option.to) !== unitNeed(plane.kind) ? unitNeed(option.to) : null };
+      const oldNeeds = plane ? unitNeedsFor(view, plane.kind) : [];
+      const newNeeds = option ? unitNeedsFor(view, option.to) : [];
+      return { gold: option?.cost ?? plane?.upgrade_cost ?? 0, supplies: newNeeds.filter((r) => !oldNeeds.includes(r)) };
     }
-    if (order.type === 'BuyTile') return { gold: cities.find((c) => c.id === order.city)?.detail?.buyable_tiles.find((b) => hexEq(b.tile, order.tile))?.price ?? 0, supply: null };
+    if (order.type === 'BuyTile') return { gold: cities.find((c) => c.id === order.city)?.detail?.buyable_tiles.find((b) => hexEq(b.tile, order.tile))?.price ?? 0, supplies: [] };
     const option = cities.find((c) => c.id === order.city)?.detail?.options.find((o) => sameItem(o.item, order.item));
     const gold = option ? quotedBuyCost(option, orders, errors, index) ?? 0 : 0;
-    const need = option?.supply_need ?? itemNeedFor(view, order.item);
+    const needs = optionNeeds(view, option, order.item);
     // Buying the building this city is already constructing finishes that build instead of adding a second user.
     const buyingActiveBuilding = order.item.kind === 'Building' && sameItem(effectiveProducing.get(order.city) ?? null, order.item);
-    return { gold, supply: buyingActiveBuilding ? null : need };
+    return { gold, supplies: buyingActiveBuilding ? [] : needs };
   };
   const rank = (order: SpendOrder, index: number): [number, number] => [phase(order), order.type === 'UpgradeAircraft' ? order.plane : index];
   const earlier = (a: SpendOrder, ai: number, b: SpendOrder, bi: number) => {
@@ -142,7 +159,10 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   const entries = quoted.filter((entry) => { if (entry.gold > remaining) return false; remaining -= entry.gold; return true; });
   const before = (order: SpendOrder, index = orders.length) => {
     const preceding = entries.filter((entry) => earlier(entry.order, entry.index, order, index));
-    const map = preceding.reduce((acc, entry) => { if (entry.supply) acc.set(entry.supply, (acc.get(entry.supply) ?? 0) + 1); return acc; }, new Map<Resource, number>());
+    const map = preceding.reduce((acc, entry) => {
+      for (const r of entry.supplies) acc.set(r, (acc.get(r) ?? 0) + 1);
+      return acc;
+    }, new Map<Resource, number>());
     if (phase(order) >= 2) {
       for (const [r, delta] of citySupplyDelta) {
         if (delta > 0) map.set(r, (map.get(r) ?? 0) + delta);
@@ -151,7 +171,10 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     return { gold: (view.economy?.gold ?? 0) - preceding.reduce((n, entry) => n + entry.gold, 0), supply: map };
   };
   const gold = remaining;
-  const supply = entries.reduce((map, entry) => { if (entry.supply) map.set(entry.supply, (map.get(entry.supply) ?? 0) + 1); return map; }, new Map<Resource, number>());
+  const supply = entries.reduce((map, entry) => {
+    for (const r of entry.supplies) map.set(r, (map.get(r) ?? 0) + 1);
+    return map;
+  }, new Map<Resource, number>());
   for (const [r, delta] of citySupplyDelta) {
     if (delta > 0) supply.set(r, (supply.get(r) ?? 0) + delta);
   }
@@ -159,7 +182,9 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   const available = (order: SpendOrder, index = orders.length) => {
     const own = entries.find((entry) => entry.index === index && entry.order.type === order.type);
     const held = new Map(supply);
-    if (own?.supply) held.set(own.supply, (held.get(own.supply) ?? 0) - 1);
+    if (own) {
+      for (const r of own.supplies) held.set(r, (held.get(r) ?? 0) - 1);
+    }
     return { gold: gold + (own?.gold ?? 0), supply: held };
   };
   return { gold, supply, entries, before, available, disbandedAircraft, released, effectiveProducing, citySupplyDelta };
@@ -216,22 +241,24 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
     const startItem = c.detail.producing ?? null;
     const endItem = spend.effectiveProducing.get(c.id) ?? null;
     if (sameItem(startItem, endItem)) continue;
-    const startNeed = itemNeedFor(view, startItem);
-    const endNeed = itemNeedFor(view, endItem);
-    if (startNeed) {
+    const startNeeds = itemNeedsFor(view, startItem);
+    const endNeeds = itemNeedsFor(view, endItem);
+    if (startNeeds.length) {
       replacedCities.add(c.id);
-      add(net, startNeed, -1);
+      for (const startNeed of startNeeds) add(net, startNeed, -1);
     }
-    if (endNeed && endItem) {
-      add(net, endNeed, 1);
-      add(queued, endNeed, 1);
-      entries.push({
-        resource: endNeed,
-        delta: 1,
-        label: `Queued: ${itemName(endItem, faction)} in ${c.name}`,
-        targets: [{ kind: 'city', id: c.id, hex: c.pos }],
-        isBuild: true,
-      });
+    if (endItem) {
+      for (const endNeed of endNeeds) {
+        add(net, endNeed, 1);
+        add(queued, endNeed, 1);
+        entries.push({
+          resource: endNeed,
+          delta: 1,
+          label: `Queued: ${itemName(endItem, faction)} in ${c.name}`,
+          targets: [{ kind: 'city', id: c.id, hex: c.pos }],
+          isBuild: true,
+        });
+      }
     }
   }
 
@@ -242,8 +269,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
     if (!u) continue;
     const uName = itemName({ kind: 'Unit', unit: u.kind }, faction);
     const target: SupplyTarget[] = [{ kind: 'unit', id: u.id, hex: u.pos }];
-    const need = unitNeed(u.kind);
-    if (need) {
+    for (const need of unitNeedsFor(view, u.kind)) {
       add(net, need, -1);
       add(freed, need, 1);
       entries.push({ resource: need, delta: -1, label: `Disbanding ${uName}`, targets: target });
@@ -255,18 +281,20 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
     }
   }
   for (const a of spend.disbandedAircraft) {
-    const need = unitNeed(a.kind);
-    if (!need) continue;
+    const needs = unitNeedsFor(view, a.kind);
+    if (!needs.length) continue;
     const hangar = cities.find((c) => c.id === a.city);
     const aName = itemName({ kind: 'Unit', unit: a.kind }, faction);
-    add(net, need, -1);
-    add(freed, need, 1);
-    entries.push({
-      resource: need,
-      delta: -1,
-      label: `Disbanding ${aName}${hangar ? ` in ${hangar.name}` : ''}`,
-      targets: hangar ? [{ kind: 'air', id: a.id, hex: hangar.pos }] : [],
-    });
+    for (const need of needs) {
+      add(net, need, -1);
+      add(freed, need, 1);
+      entries.push({
+        resource: need,
+        delta: -1,
+        label: `Disbanding ${aName}${hangar ? ` in ${hangar.name}` : ''}`,
+        targets: hangar ? [{ kind: 'air', id: a.id, hex: hangar.pos }] : [],
+      });
+    }
   }
 
   // 3. Valid, affordable spend orders (`UpgradeUnit`, `UpgradeSiege`, `BuyItem`, `UpgradeAircraft`).
@@ -280,16 +308,21 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
       const toName = to ? itemName({ kind: 'Unit', unit: to }, faction) : null;
       const label = toName ? `Upgrading ${uName} to ${toName}` : `Upgrading ${uName}`;
       const target: SupplyTarget[] = [{ kind: 'unit', id: u.id, hex: u.pos }];
-      if (entry.supply) {
-        add(net, entry.supply, 1);
-        add(queued, entry.supply, 1);
-        entries.push({ resource: entry.supply, delta: 1, label, targets: target });
+      for (const r of entry.supplies) {
+        add(net, r, 1);
+        add(queued, r, 1);
+        entries.push({ resource: r, delta: 1, label, targets: target });
       }
-      const oldNeed = unitNeed(u.kind);
-      if (oldNeed && to && unitNeed(to) !== oldNeed) {
-        add(net, oldNeed, -1);
-        add(freed, oldNeed, 1);
-        entries.push({ resource: oldNeed, delta: -1, label, targets: target });
+      const oldNeeds = unitNeedsFor(view, u.kind);
+      const newNeeds = to ? unitNeedsFor(view, to) : [];
+      if (to) {
+        for (const oldNeed of oldNeeds) {
+          if (!newNeeds.includes(oldNeed)) {
+            add(net, oldNeed, -1);
+            add(freed, oldNeed, 1);
+            entries.push({ resource: oldNeed, delta: -1, label, targets: target });
+          }
+        }
       }
       if (u.siege && SIEGE_USES_IRON && to && builtInSiege(to)) {
         add(net, 'Iron', -1);
@@ -297,48 +330,56 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
         entries.push({ resource: 'Iron', delta: -1, label: `${label} (built-in Siege)`, targets: target });
       }
     } else if (order.type === 'UpgradeSiege') {
-      if (!entry.supply) continue;
+      if (!entry.supplies.length) continue;
       const u = units.find((x) => x.id === order.unit && x.owner === view.me);
       const uName = u ? itemName({ kind: 'Unit', unit: u.kind }, faction) : 'Unit';
-      add(net, entry.supply, 1);
-      add(queued, entry.supply, 1);
-      entries.push({
-        resource: entry.supply,
-        delta: 1,
-        label: `Equipping Siege on ${uName}`,
-        targets: u ? [{ kind: 'unit', id: u.id, hex: u.pos }] : [],
-      });
+      for (const r of entry.supplies) {
+        add(net, r, 1);
+        add(queued, r, 1);
+        entries.push({
+          resource: r,
+          delta: 1,
+          label: `Equipping Siege on ${uName}`,
+          targets: u ? [{ kind: 'unit', id: u.id, hex: u.pos }] : [],
+        });
+      }
     } else if (order.type === 'BuyItem') {
-      if (!entry.supply) continue;
+      if (!entry.supplies.length) continue;
       const c = cities.find((x) => x.id === order.city && x.owner === view.me);
-      add(net, entry.supply, 1);
-      add(queued, entry.supply, 1);
-      entries.push({
-        resource: entry.supply,
-        delta: 1,
-        label: `Buying ${itemName(order.item, faction)}${c ? ` in ${c.name}` : ''}`,
-        targets: c ? [{ kind: 'city', id: c.id, hex: c.pos }] : [],
-      });
+      for (const r of entry.supplies) {
+        add(net, r, 1);
+        add(queued, r, 1);
+        entries.push({
+          resource: r,
+          delta: 1,
+          label: `Buying ${itemName(order.item, faction)}${c ? ` in ${c.name}` : ''}`,
+          targets: c ? [{ kind: 'city', id: c.id, hex: c.pos }] : [],
+        });
+      }
     } else if (order.type === 'UpgradeAircraft') {
       const plane = view.aircraft?.find((a) => a.id === order.plane && a.owner === view.me);
       if (!plane) continue;
       const option = plane.upgrade_options?.find((o) => (order.to ? o.via === order.to : true));
-      const oldNeed = unitNeed(plane.kind);
-      const newNeed = option ? unitNeed(option.to) : null;
+      const oldNeeds = unitNeedsFor(view, plane.kind);
+      const newNeeds = option ? unitNeedsFor(view, option.to) : [];
       const hangar = cities.find((c) => c.id === plane.city);
       const target: SupplyTarget[] = hangar ? [{ kind: 'air', id: plane.id, hex: hangar.pos }] : [];
       const pName = itemName({ kind: 'Unit', unit: plane.kind }, faction);
       const toName = option ? itemName({ kind: 'Unit', unit: option.to }, faction) : null;
       const label = toName ? `Upgrading ${pName} to ${toName}` : `Upgrading ${pName}`;
-      if (newNeed && newNeed !== oldNeed) {
-        add(net, newNeed, 1);
-        add(queued, newNeed, 1);
-        entries.push({ resource: newNeed, delta: 1, label, targets: target });
+      for (const newNeed of newNeeds) {
+        if (!oldNeeds.includes(newNeed)) {
+          add(net, newNeed, 1);
+          add(queued, newNeed, 1);
+          entries.push({ resource: newNeed, delta: 1, label, targets: target });
+        }
       }
-      if (oldNeed && oldNeed !== newNeed) {
-        add(net, oldNeed, -1);
-        add(freed, oldNeed, 1);
-        entries.push({ resource: oldNeed, delta: -1, label, targets: target });
+      for (const oldNeed of oldNeeds) {
+        if (!newNeeds.includes(oldNeed)) {
+          add(net, oldNeed, -1);
+          add(freed, oldNeed, 1);
+          entries.push({ resource: oldNeed, delta: -1, label, targets: target });
+        }
       }
     }
   }
@@ -362,20 +403,31 @@ export function liveResourceBlocker(
   option: ProductionOption,
   pending: PendingSupply,
 ): string | null {
-  const need = option.supply_need;
-  if (option.resource_blocker && (!need || option.resource_blocker.startsWith("This city's "))) {
+  const needs = optionNeeds(view, option, option.item);
+  if (
+    option.resource_blocker
+    && (!needs.length || option.resource_blocker.startsWith("This city's ") || option.resource_blocker.includes('Machines'))
+  ) {
     return option.resource_blocker;
   }
-  if (!need) return option.resource_blocker ?? null;
-  const delta = pending.net.get(need) ?? 0;
-  const startOwn = itemNeedFor(view, city.detail?.producing ?? null) === need ? 1 : 0;
-  const curOwn = itemNeedFor(view, pending.effectiveProducing.get(city.id) ?? null) === need ? 1 : 0;
-  if (delta === 0 && startOwn === curOwn) return option.resource_blocker ?? null;
-  const s = view.supply?.find((entry) => entry.resource === need);
-  if (!s?.revealed) return option.resource_blocker ?? null;
-  const avail = s.spare - delta + curOwn;
-  if (avail > 0) return null;
-  return option.resource_blocker ?? `No ${RESOURCE_INFO[need].name} to spare after your queued orders.`;
+  if (!needs.length) return option.resource_blocker ?? null;
+  const startNeeds = itemNeedsFor(view, city.detail?.producing ?? null);
+  const curNeeds = itemNeedsFor(view, pending.effectiveProducing.get(city.id) ?? null);
+  let anyChanged = false;
+  for (const need of needs) {
+    const delta = pending.net.get(need) ?? 0;
+    const startOwn = startNeeds.includes(need) ? 1 : 0;
+    const curOwn = curNeeds.includes(need) ? 1 : 0;
+    if (delta === 0 && startOwn === curOwn) continue;
+    const s = view.supply?.find((entry) => entry.resource === need);
+    if (!s?.revealed) return option.resource_blocker ?? null;
+    anyChanged = true;
+    const avail = s.spare - delta + curOwn;
+    if (avail <= 0) {
+      return option.resource_blocker ?? `No ${RESOURCE_INFO[need].name} to spare after your queued orders.`;
+    }
+  }
+  return anyChanged ? null : option.resource_blocker ?? null;
 }
 
 /**
@@ -416,19 +468,33 @@ export function purchasePreviews(client: GameClient | null, city: CityView, view
     if (!local) {
       const air = o.item.kind === 'Unit' && isAircraft(o.item.unit);
       const hangarFreed = air && o.buy_block === 'no_spawn_tile' && slotFreed;
-      const need = o.supply_need;
+      const needs = optionNeeds(view, o, o.item);
+      const machinesBlocked = !!(o.resource_blocker?.includes('Machines') || o.buy_blocker?.includes('Machines'));
       const effectiveBuild = spend.effectiveProducing.get(city.id) ?? null;
       const startReservation = city.detail?.producing && sameItem(city.detail.producing, o.item) ? 1 : 0;
       const ownReservation = sameItem(effectiveBuild, o.item) ? 1 : 0;
-      const pendingDelta = need && supplyState ? supplyState.net.get(need) ?? 0 : 0;
-      const ownBuy = selected && need && spend.entries.some((e) => e.index === index && e.order.type === 'BuyItem' && e.supply === need) ? 1 : 0;
-      const supplyChanged = !!need && (pendingDelta !== 0 || ownReservation !== startReservation || ownBuy > 0);
+      const supplyChanged = !machinesBlocked && needs.some((need) => {
+        const pendingDelta = supplyState ? supplyState.net.get(need) ?? 0 : 0;
+        const ownBuy = selected && spend.entries.some((e) => e.index === index && e.order.type === 'BuyItem' && e.supplies.includes(need)) ? 1 : 0;
+        return pendingDelta !== 0 || ownReservation !== startReservation || ownBuy > 0;
+      });
       if (hangarFreed || (supplyChanged && (!viewBlocker || o.buy_block === 'resource'))) {
-        const resource = need ? view.supply?.find((entry) => entry.resource === need) : undefined;
-        const avail = (resource?.spare ?? 0) - pendingDelta + ownReservation + ownBuy;
-        viewBlocker = !need || (resource?.revealed && avail > 0)
-          ? null
-          : o.resource_blocker ?? (o.buy_block === 'resource' ? o.buy_blocker : `No ${RESOURCE_INFO[need].name} to spare after your queued orders.`);
+        if (!needs.length) {
+          viewBlocker = null;
+        } else {
+          let blocked: string | null = null;
+          for (const need of needs) {
+            const pendingDelta = supplyState ? supplyState.net.get(need) ?? 0 : 0;
+            const ownBuy = selected && spend.entries.some((e) => e.index === index && e.order.type === 'BuyItem' && e.supplies.includes(need)) ? 1 : 0;
+            const resource = view.supply?.find((entry) => entry.resource === need);
+            const avail = (resource?.spare ?? 0) - pendingDelta + ownReservation + ownBuy;
+            if (!resource?.revealed || avail <= 0) {
+              blocked = o.resource_blocker ?? (o.buy_block === 'resource' ? o.buy_blocker : `No ${RESOURCE_INFO[need].name} to spare after your queued orders.`);
+              break;
+            }
+          }
+          viewBlocker = blocked;
+        }
       }
     }
     const gold = spend.available(buy, before).gold;

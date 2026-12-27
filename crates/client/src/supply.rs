@@ -361,7 +361,7 @@ pub fn used_entries(view: &PlayerView, s: &SupplyView) -> Vec<UsedEntry> {
                 if taken.contains(&key) || u.siege != siege || unit_name(u.kind, faction) != name {
                     continue;
                 }
-                if !siege && resources::unit_need(u.kind) != Some(s.resource) {
+                if !siege && !unit_needs_for_view(view, u.kind).contains(&s.resource) {
                     continue;
                 }
                 taken.push(key);
@@ -823,21 +823,53 @@ pub struct SupplyChip {
     pub idle: usize,
 }
 
-fn item_need_for_view(view: &PlayerView, item: Option<ProductionItem>) -> Option<Resource> {
-    let item = item?;
-    match item {
-        ProductionItem::Unit { unit } => resources::unit_need(unit),
-        ProductionItem::Building { building } => {
-            if resources::fusion_waives(building)
-                && view.research.known.contains(&TechId::FusionPower)
-            {
-                None
-            } else {
-                resources::building_need(building)
-            }
-        }
-        _ => None,
+fn unit_needs_for_view(view: &PlayerView, unit: UnitKind) -> Vec<Resource> {
+    let mut out = Vec::new();
+    if let Some(r) = resources::unit_need_in(view.rule_experiments, unit) {
+        out.push(r);
     }
+    if view.rule_experiments.industry
+        && legatum_core::industry::unit_machines_need(unit)
+        && !out.contains(&Resource::Oil)
+    {
+        out.push(Resource::Oil);
+    }
+    out
+}
+
+fn item_needs_for_view(view: &PlayerView, item: Option<ProductionItem>) -> Vec<Resource> {
+    let Some(item) = item else {
+        return Vec::new();
+    };
+    match item {
+        ProductionItem::Unit { unit } => unit_needs_for_view(view, unit),
+        ProductionItem::Building { building } => resources::building_need_with_techs(
+            view.rule_experiments,
+            view.research.known.contains(&TechId::FusionPower),
+            building,
+        )
+        .into_iter()
+        .collect(),
+        _ => Vec::new(),
+    }
+}
+
+fn option_needs_for_view(
+    view: &PlayerView,
+    option: Option<&legatum_core::view::ProductionOption>,
+    item: ProductionItem,
+) -> Vec<Resource> {
+    let Some(option) = option else {
+        return item_needs_for_view(view, Some(item));
+    };
+    let mut out: Vec<Resource> = option.supply_need.into_iter().collect();
+    if view.rule_experiments.industry
+        && legatum_core::industry::item_machines_need(item)
+        && !out.contains(&Resource::Oil)
+    {
+        out.push(Resource::Oil);
+    }
+    out
 }
 
 /// Strategic supply committed or freed by this turn's valid queued orders (TS `pendingSupply`).
@@ -909,25 +941,30 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
         if start_item == end_item {
             continue;
         }
-        if let Some(start_need) = item_need_for_view(view, start_item) {
+        let start_needs = item_needs_for_view(view, start_item);
+        if !start_needs.is_empty() {
             out.replaced_cities.insert(c.id);
-            *out.net.entry(start_need).or_default() -= 1;
+            for start_need in start_needs {
+                *out.net.entry(start_need).or_default() -= 1;
+            }
         }
-        if let (Some(end_need), Some(item)) = (item_need_for_view(view, end_item), end_item) {
-            *out.net.entry(end_need).or_default() += 1;
-            *out.queued.entry(end_need).or_default() += 1;
-            out.entries.push((
-                end_need,
-                UsedEntry {
-                    label: format!("Queued: {} in {}", item_name(&item, faction), c.name),
-                    count: 1,
-                    targets: vec![SupplyTarget::City {
-                        id: c.id.0,
-                        hex: c.pos,
-                    }],
-                    idle: None,
-                },
-            ));
+        if let Some(item) = end_item {
+            for end_need in item_needs_for_view(view, Some(item)) {
+                *out.net.entry(end_need).or_default() += 1;
+                *out.queued.entry(end_need).or_default() += 1;
+                out.entries.push((
+                    end_need,
+                    UsedEntry {
+                        label: format!("Queued: {} in {}", item_name(&item, faction), c.name),
+                        count: 1,
+                        targets: vec![SupplyTarget::City {
+                            id: c.id.0,
+                            hex: c.pos,
+                        }],
+                        idle: None,
+                    },
+                ));
+            }
         }
     }
 
@@ -953,7 +990,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                 id: u.id.0,
                 hex: u.pos,
             }];
-            if let Some(need) = resources::unit_need(u.kind) {
+            for need in unit_needs_for_view(view, u.kind) {
                 *out.net.entry(need).or_default() -= 1;
                 *out.freed.entry(need).or_default() += 1;
                 out.entries.push((
@@ -983,31 +1020,35 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             .aircraft
             .iter()
             .find(|a| a.id == unit_id && a.owner == view.me)
-            && let Some(need) = resources::unit_need(a.kind)
         {
-            let hangar = view.cities.iter().find(|c| c.id == a.city);
-            let name = unit_name(a.kind, faction);
-            *out.net.entry(need).or_default() -= 1;
-            *out.freed.entry(need).or_default() += 1;
-            out.entries.push((
-                need,
-                UsedEntry {
-                    label: match hangar {
-                        Some(h) => format!("Disbanding {name} in {}", h.name),
-                        None => format!("Disbanding {name}"),
-                    },
-                    count: -1,
-                    targets: hangar
-                        .map(|h| {
-                            vec![SupplyTarget::Air {
-                                id: a.id.0,
-                                hex: h.pos,
-                            }]
-                        })
-                        .unwrap_or_default(),
-                    idle: None,
-                },
-            ));
+            let needs = unit_needs_for_view(view, a.kind);
+            if !needs.is_empty() {
+                let hangar = view.cities.iter().find(|c| c.id == a.city);
+                let name = unit_name(a.kind, faction);
+                for need in needs {
+                    *out.net.entry(need).or_default() -= 1;
+                    *out.freed.entry(need).or_default() += 1;
+                    out.entries.push((
+                        need,
+                        UsedEntry {
+                            label: match hangar {
+                                Some(h) => format!("Disbanding {name} in {}", h.name),
+                                None => format!("Disbanding {name}"),
+                            },
+                            count: -1,
+                            targets: hangar
+                                .map(|h| {
+                                    vec![SupplyTarget::Air {
+                                        id: a.id.0,
+                                        hex: h.pos,
+                                    }]
+                                })
+                                .unwrap_or_default(),
+                            idle: None,
+                        },
+                    ));
+                }
+            }
         }
     }
 
@@ -1112,20 +1153,24 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                         },
                     ));
                 }
-                if let (Some(old_need), Some(to_kind)) = (resources::unit_need(u.kind), to)
-                    && resources::unit_need(to_kind) != Some(old_need)
-                {
-                    *out.net.entry(old_need).or_default() -= 1;
-                    *out.freed.entry(old_need).or_default() += 1;
-                    out.entries.push((
-                        old_need,
-                        UsedEntry {
-                            label: label.clone(),
-                            count: -1,
-                            targets: target.clone(),
-                            idle: None,
-                        },
-                    ));
+                if let Some(to_kind) = to {
+                    let old_needs = unit_needs_for_view(view, u.kind);
+                    let new_needs = unit_needs_for_view(view, to_kind);
+                    for old_need in old_needs {
+                        if !new_needs.contains(&old_need) {
+                            *out.net.entry(old_need).or_default() -= 1;
+                            *out.freed.entry(old_need).or_default() += 1;
+                            out.entries.push((
+                                old_need,
+                                UsedEntry {
+                                    label: label.clone(),
+                                    count: -1,
+                                    targets: target.clone(),
+                                    idle: None,
+                                },
+                            ));
+                        }
+                    }
                 }
                 if u.siege && data::SIEGE_USES_IRON && to.is_some_and(data::built_in_siege) {
                     *out.net.entry(Resource::Iron).or_default() -= 1;
@@ -1172,41 +1217,51 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                 ));
             }
             Order::BuyItem { city, item } => {
-                let Some(need) = item_need_for_view(view, Some(*item)) else {
+                let c = view
+                    .cities
+                    .iter()
+                    .find(|c| c.id == *city && c.owner == view.me);
+                let option = c
+                    .and_then(|city_v| city_v.detail.as_ref())
+                    .and_then(|d| d.options.iter().find(|o| o.item == *item));
+                let needs = option_needs_for_view(view, option, *item);
+                if needs.is_empty() {
                     continue;
-                };
+                }
                 let buying_active_building = matches!(item, ProductionItem::Building { .. })
                     && out.effective_producing.get(city).copied().flatten() == Some(*item);
                 if buying_active_building {
                     continue;
                 }
-                let c = view
-                    .cities
-                    .iter()
-                    .find(|c| c.id == *city && c.owner == view.me);
-                *out.net.entry(need).or_default() += 1;
-                *out.queued.entry(need).or_default() += 1;
-                out.entries.push((
-                    need,
-                    UsedEntry {
-                        label: match c {
-                            Some(city_v) => {
-                                format!("Buying {} in {}", item_name(item, faction), city_v.name)
-                            }
-                            None => format!("Buying {}", item_name(item, faction)),
+                for need in needs {
+                    *out.net.entry(need).or_default() += 1;
+                    *out.queued.entry(need).or_default() += 1;
+                    out.entries.push((
+                        need,
+                        UsedEntry {
+                            label: match c {
+                                Some(city_v) => {
+                                    format!(
+                                        "Buying {} in {}",
+                                        item_name(item, faction),
+                                        city_v.name
+                                    )
+                                }
+                                None => format!("Buying {}", item_name(item, faction)),
+                            },
+                            count: 1,
+                            targets: c
+                                .map(|city_v| {
+                                    vec![SupplyTarget::City {
+                                        id: city_v.id.0,
+                                        hex: city_v.pos,
+                                    }]
+                                })
+                                .unwrap_or_default(),
+                            idle: None,
                         },
-                        count: 1,
-                        targets: c
-                            .map(|city_v| {
-                                vec![SupplyTarget::City {
-                                    id: city_v.id.0,
-                                    hex: city_v.pos,
-                                }]
-                            })
-                            .unwrap_or_default(),
-                        idle: None,
-                    },
-                ));
+                    ));
+                }
             }
             Order::UpgradeAircraft { plane, to } => {
                 let Some(a) = view
@@ -1220,8 +1275,10 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     .upgrade_options
                     .iter()
                     .find(|o| to.is_none_or(|v| o.via == v));
-                let old_need = resources::unit_need(a.kind);
-                let new_need = option.and_then(|o| resources::unit_need(o.to));
+                let old_needs = unit_needs_for_view(view, a.kind);
+                let new_needs = option
+                    .map(|o| unit_needs_for_view(view, o.to))
+                    .unwrap_or_default();
                 let hangar = view.cities.iter().find(|c| c.id == a.city);
                 let target = hangar
                     .map(|h| {
@@ -1236,35 +1293,35 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     Some(opt) => format!("Upgrading {p_name} to {}", unit_name(opt.to, faction)),
                     None => format!("Upgrading {p_name}"),
                 };
-                if let Some(need) = new_need
-                    && new_need != old_need
-                {
-                    *out.net.entry(need).or_default() += 1;
-                    *out.queued.entry(need).or_default() += 1;
-                    out.entries.push((
-                        need,
-                        UsedEntry {
-                            label: label.clone(),
-                            count: 1,
-                            targets: target.clone(),
-                            idle: None,
-                        },
-                    ));
+                for need in &new_needs {
+                    if !old_needs.contains(need) {
+                        *out.net.entry(*need).or_default() += 1;
+                        *out.queued.entry(*need).or_default() += 1;
+                        out.entries.push((
+                            *need,
+                            UsedEntry {
+                                label: label.clone(),
+                                count: 1,
+                                targets: target.clone(),
+                                idle: None,
+                            },
+                        ));
+                    }
                 }
-                if let Some(need) = old_need
-                    && old_need != new_need
-                {
-                    *out.net.entry(need).or_default() -= 1;
-                    *out.freed.entry(need).or_default() += 1;
-                    out.entries.push((
-                        need,
-                        UsedEntry {
-                            label,
-                            count: -1,
-                            targets: target,
-                            idle: None,
-                        },
-                    ));
+                for need in &old_needs {
+                    if !new_needs.contains(need) {
+                        *out.net.entry(*need).or_default() -= 1;
+                        *out.freed.entry(*need).or_default() += 1;
+                        out.entries.push((
+                            *need,
+                            UsedEntry {
+                                label: label.clone(),
+                                count: -1,
+                                targets: target.clone(),
+                                idle: None,
+                            },
+                        ));
+                    }
                 }
             }
             _ => {}
@@ -1305,7 +1362,11 @@ pub fn supply_chip_with_orders(
         c.owner == view.me
             && c.detail.as_ref().is_some_and(|d| {
                 d.options.iter().any(|o| {
-                    if o.supply_need != Some(s.resource) {
+                    let uses = o.supply_need == Some(s.resource)
+                        || (view.rule_experiments.industry
+                            && s.resource == Resource::Oil
+                            && legatum_core::industry::item_machines_need(o.item));
+                    if !uses {
                         return false;
                     }
                     let Some(p) = &pending else {
@@ -1315,17 +1376,18 @@ pub fn supply_chip_with_orders(
                         return false;
                     }
                     if let Some(b) = &o.resource_blocker
-                        && b.starts_with("This city's ")
+                        && (b.starts_with("This city's ") || b.contains("Machines"))
                     {
                         return true;
                     }
                     let start_own =
-                        i32::from(item_need_for_view(view, d.producing) == Some(s.resource));
+                        i32::from(item_needs_for_view(view, d.producing).contains(&s.resource));
                     let cur_own = i32::from(
-                        item_need_for_view(
+                        item_needs_for_view(
                             view,
                             p.effective_producing.get(&c.id).copied().flatten(),
-                        ) == Some(s.resource),
+                        )
+                        .contains(&s.resource),
                     );
                     if delta == 0 && start_own == cur_own {
                         return o.resource_blocker.is_some();
@@ -1589,5 +1651,186 @@ mod tests {
         );
         assert_eq!(tip_err.spare, 1);
         assert_eq!(tip_err.queued.len(), 1);
+    }
+
+    #[test]
+    fn industry_mode_supply_rules_match_engine_for_university_forge_and_infantry() {
+        for industry in [true, false] {
+            let mut setup =
+                legatum_core::GameSetup::standard(700_002, [Faction::India, Faction::Rome]);
+            setup.industry = industry;
+            let mut s = legatum_core::game::new_game(&setup);
+            let p0 = legatum_core::PlayerId(0);
+            // Ensure p0 has two cities, Library in city A, Workshop in city B, all techs, gold,
+            // and exactly 1 spare Iron (one unimproved Iron deposit = 2 Iron, minus 1 Pikeman).
+            let mut city_ids: Vec<CityId> = s.cities_of(p0).map(|c| c.id).collect();
+            if city_ids.is_empty() {
+                let settler = s
+                    .units_of(p0)
+                    .find(|u| u.kind == UnitKind::Settler)
+                    .map(|u| u.id)
+                    .unwrap();
+                let mut orders = BTreeMap::new();
+                orders.insert(p0, vec![Order::FoundCity { unit: settler }]);
+                s = legatum_core::rules::resolve_turn(&s, &orders).0;
+                city_ids = s.cities_of(p0).map(|c| c.id).collect();
+            }
+            let c1 = city_ids[0];
+            let c1_pos = s.cities.get(&c1).unwrap().pos;
+            let c2_pos = s
+                .map
+                .all_hexes()
+                .find(|&h| {
+                    h.distance(c1_pos) >= 6
+                        && s.map.get(h).is_some_and(|t| {
+                            t.terrain.is_land()
+                                && t.terrain.move_cost().is_some()
+                                && t.city.is_none()
+                        })
+                })
+                .unwrap();
+            let c2 = CityId(s.next_city_id);
+            s.next_city_id += 1;
+            let mut city2 = legatum_core::state::City::new(c2, p0, "City B".into(), c2_pos, 1);
+            city2.buildings.add_building(BuildingKind::Workshop);
+            s.cities.insert(c2, city2);
+            s.map.get_mut(c2_pos).unwrap().city = Some(c2);
+            s.map.get_mut(c2_pos).unwrap().owner = Some(p0);
+            for n in c2_pos.neighbors() {
+                if let Some(t) = s.map.get_mut(n) {
+                    t.owner = Some(p0);
+                }
+            }
+            s.cities
+                .get_mut(&c1)
+                .unwrap()
+                .buildings
+                .add_building(BuildingKind::Library);
+            s.cities.get_mut(&c1).unwrap().producing = None;
+            s.cities.get_mut(&c2).unwrap().producing = None;
+            // Clear existing strategic resources & units for p0, then place exactly 1 unimproved Iron
+            // deposit (+2 Iron) and 1 Pikeman (-1 Iron) so spare Iron == 1.
+            for h in s.map.all_hexes() {
+                if let Some(t) = s.map.get_mut(h) {
+                    if t.owner == Some(p0) {
+                        t.resource = None;
+                        t.improved = false;
+                    }
+                }
+            }
+            let iron_hex = c1_pos
+                .neighbors()
+                .into_iter()
+                .find(|&h| {
+                    s.map
+                        .get(h)
+                        .is_some_and(|t| t.owner == Some(p0) && t.city.is_none())
+                })
+                .unwrap();
+            s.map.get_mut(iron_hex).unwrap().resource = Some(Resource::Iron);
+            s.units.retain(|_, u| u.owner != p0);
+            let pike_id = UnitId(s.next_unit_id);
+            s.next_unit_id += 1;
+            s.units.insert(
+                pike_id,
+                legatum_core::state::Unit::new(pike_id, p0, UnitKind::Pikeman, iron_hex),
+            );
+            let player = s.player_mut(p0);
+            player.gold = 5000;
+            for tech in TechId::ALL {
+                player.techs.insert(tech);
+            }
+            legatum_core::resources::update_supply(&mut s, p0);
+
+            let view = legatum_core::view::player_view(&s, p0);
+            let iron = view
+                .supply
+                .iter()
+                .find(|x| x.resource == Resource::Iron)
+                .unwrap();
+            assert_eq!(iron.spare, 1, "industry={industry}");
+
+            let university = ProductionItem::Building {
+                building: BuildingKind::University,
+            };
+            let forge = ProductionItem::Building {
+                building: BuildingKind::Forge,
+            };
+
+            // 1. Queue University in c1 -> Forge in c2 (build and buy) vs core validation.
+            let build_uni = vec![Order::SetProductionQueue {
+                city: c1,
+                queue: vec![university],
+            }];
+            let build_both = vec![
+                Order::SetProductionQueue {
+                    city: c1,
+                    queue: vec![university],
+                },
+                Order::SetProductionQueue {
+                    city: c2,
+                    queue: vec![forge],
+                },
+            ];
+            let buy_uni = vec![Order::BuyItem {
+                city: c1,
+                item: university,
+            }];
+            let buy_then_forge = vec![
+                Order::BuyItem {
+                    city: c1,
+                    item: university,
+                },
+                Order::SetProductionQueue {
+                    city: c2,
+                    queue: vec![forge],
+                },
+            ];
+            let build_errs = legatum_core::orders::validate_orders(&s, p0, &build_both);
+            let buy_errs = legatum_core::orders::validate_orders(&s, p0, &buy_then_forge);
+            let tip_build = supply_tip_with_orders(&view, iron, &build_uni, &[]);
+            let tip_buy = supply_tip_with_orders(&view, iron, &buy_uni, &[]);
+
+            if industry {
+                assert!(
+                    build_errs.is_empty(),
+                    "Industry ON should allow University + Forge: {build_errs:?}"
+                );
+                assert!(
+                    buy_errs.is_empty(),
+                    "Industry ON should allow Buy University + Forge: {buy_errs:?}"
+                );
+                assert_eq!(tip_build.spare, 1);
+                assert!(tip_build.queued.is_empty());
+                assert_eq!(tip_buy.spare, 1);
+                assert!(tip_buy.queued.is_empty());
+            } else {
+                assert!(
+                    build_errs.iter().any(|e| e.index == 1),
+                    "Industry OFF should reject Forge after University"
+                );
+                assert!(
+                    buy_errs.iter().any(|e| e.index == 1),
+                    "Industry OFF should reject Forge after Buy University"
+                );
+                assert_eq!(tip_build.spare, 0);
+                assert_eq!(tip_build.queued.len(), 1);
+                assert!(tip_build.chip.short);
+                assert_eq!(tip_buy.spare, 0);
+                assert_eq!(tip_buy.queued.len(), 1);
+            }
+
+            // 2. TrenchInfantry uses Iron in Industry mode and Oil in Standard mode.
+            let trench = ProductionItem::Unit {
+                unit: UnitKind::TrenchInfantry,
+            };
+            let queue_trench = vec![Order::SetProductionQueue {
+                city: c1,
+                queue: vec![trench],
+            }];
+            let tip_trench_iron = supply_tip_with_orders(&view, iron, &queue_trench, &[]);
+            assert_eq!(tip_trench_iron.spare, if industry { 0 } else { 1 });
+            assert_eq!(tip_trench_iron.queued.len(), usize::from(industry));
+        }
     }
 }

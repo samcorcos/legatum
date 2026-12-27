@@ -14,6 +14,7 @@ import { FakeSocket } from '../test/fakeSocket';
 import type { Order, OrderError, PlayerView, ProductionItem, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
 import { liveResourceBlocker, pendingSpend, pendingSupply, purchasePreviews, tilePurchasePreview } from './productionPurchases';
+import { supplyChip } from './SupplyChips';
 
 const spearman: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
 const settler: ProductionItem = { kind: 'Unit', unit: 'Settler' };
@@ -399,11 +400,13 @@ describe('purchase previews', () => {
 const wasmAvailable = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
 describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritative Rust engine', () => {
   let makeCore: () => WasmClient;
+  let clientCall: <T>(view: PlayerView, call: Record<string, unknown>) => T;
   beforeAll(async () => {
     const path = '../wasm-pkg/legatum.js';
     const mod = await import(/* @vite-ignore */ path);
     await mod.default({ module_or_path: readFileSync(fileURLToPath(new URL('../wasm-pkg/legatum_bg.wasm', import.meta.url))) });
     makeCore = () => new WasmClient(mod.Game);
+    clientCall = <T,>(view: PlayerView, call: Record<string, unknown>) => JSON.parse(mod.client_call(JSON.stringify(view), JSON.stringify(call))) as T;
   });
 
   it.each(['Peace', 'War'] as const)('matches Rust validation and resolution when disbanding the only foreign spawn tile at %s', (relation) => {
@@ -520,6 +523,124 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(Boolean(localA)).toBe(true);
     expect(remoteB).toBeNull();
     expect(localB).toBeNull();
+  });
+
+  it.each([true, false] as const)('paired Industry=%s University -> Forge availability and TrenchInfantry Iron override match the engine and Rust client (#3347)', (industry) => {
+    const setup = makeStandardSetup('700002', 'Athens', 'India', 'P0', 'P1');
+    setup.width = setup.height = 20;
+    setup.players = setup.players.slice(0, 3).map((p) => ({ ...p, is_human: true }));
+    setup.rule_experiments = { ...setup.rule_experiments, industry };
+    const initial = createState(setup);
+    initial.units = [];
+    initial.nextUnitId = 0;
+    initial.terrain.fill('Grassland');
+    initial.resource!.fill(null);
+    initial.ruin.fill(0);
+    initial.owner.fill(-1);
+    initial.tileCity.fill(-1);
+    for (const p of initial.players) {
+      p.gold = 5000;
+      p.techs = [...TECHS];
+      p.explored.fill(1);
+    }
+    initial.cities = [4, 13].map((col, i): MCity => ({
+      id: i + 1, owner: 0, founder: 0, name: `City ${i + 1}`, pos: fromOffset(col, 4),
+      population: 8, food: 0, prod: 0, producing: null, bought: null,
+      buildings: i === 0 ? ['Library'] : ['Workshop'],
+      hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: i === 0, foundedTurn: 1, resistance: 0,
+    }));
+    initial.nextCityId = 3;
+    for (const c of initial.cities) {
+      for (const h of [c.pos, ...neighbors(c.pos)]) {
+        initial.owner[idxOf(initial, h)] = c.owner;
+        initial.tileCity[idxOf(initial, h)] = c.id;
+      }
+    }
+    // One unimproved Iron deposit gives 2 Iron; 1 Pikeman uses 1 Iron -> exactly 1 spare Iron.
+    const ironDeposit = neighbors(initial.cities[0]!.pos)[0]!;
+    initial.resource![idxOf(initial, ironDeposit)] = 'Iron';
+    spawnUnit(initial, 0, 'Pikeman', fromOffset(8, 8), false);
+
+    const wasm = makeCore();
+    wasm.load(coreFixture(initial));
+    const view = wasm.view(0);
+    const iron = view.supply!.find((e) => e.resource === 'Iron')!;
+    expect(iron.supplied.total).toBe(2);
+    expect(iron.spare).toBe(1);
+
+    const c1 = view.cities.find((c) => c.id === 1)!;
+    const c2 = view.cities.find((c) => c.id === 2)!;
+    const university: ProductionItem = { kind: 'Building', building: 'University' };
+    const forge: ProductionItem = { kind: 'Building', building: 'Forge' };
+    const trench: ProductionItem = { kind: 'Unit', unit: 'TrenchInfantry' };
+    const c2ForgeOpt = c2.detail!.options.find((o) => sameItem(o.item, forge))!;
+
+    // 1. Building University in City 1 -> Forge availability in City 2 (compared against the real engine).
+    const queueUni: Order[] = [{ type: 'SetProductionQueue', city: 1, queue: [university] }];
+    const queueUniAndForge: Order[] = [...queueUni, { type: 'SetProductionQueue', city: 2, queue: [forge] }];
+    const engineBuildErrs = wasm.validate(0, queueUniAndForge);
+    const pendingBuild = pendingSupply(view, queueUni, []);
+    const tsBuildBlocker = liveResourceBlocker(view, c2, c2ForgeOpt, pendingBuild);
+    const tsBuildChip = supplyChip(view, iron, queueUni, []);
+    const rustBuildIron = clientCall<{ chip: { resource: string; short: boolean }; spare: number; queued?: unknown[] }[]>(view, { m: 'supply', orders: queueUni, errors: [] })
+      .find((t) => t.chip.resource === 'Iron')!;
+
+    // 2. Buying University in City 1 -> Forge build & remote BuyItem availability in City 2.
+    const buyUni: Order[] = [{ type: 'BuyItem', city: 1, item: university }];
+    const buyUniAndForge: Order[] = [...buyUni, { type: 'SetProductionQueue', city: 2, queue: [forge] }];
+    const buyUniAndBuyForge: Order[] = [...buyUni, { type: 'BuyItem', city: 2, item: forge }];
+    const engineBuyBuildErrs = wasm.validate(0, buyUniAndForge);
+    const engineBuyBuyErrs = wasm.validate(0, buyUniAndBuyForge);
+    const pendingBuy = pendingSupply(view, buyUni, []);
+    const tsBuyBlocker = liveResourceBlocker(view, c2, c2ForgeOpt, pendingBuy);
+    const remoteBuyForge = purchasePreviews(remote(), c2, view, buyUni, []).options.get(itemKey(forge))?.reason;
+    const localBuyForge = purchasePreviews(wasm, c2, view, buyUni, []).options.get(itemKey(forge))?.reason;
+    const rustBuyIron = clientCall<{ chip: { resource: string; short: boolean }; spare: number; queued?: unknown[] }[]>(view, { m: 'supply', orders: buyUni, errors: [] })
+      .find((t) => t.chip.resource === 'Iron')!;
+
+    if (industry) {
+      // Industry ON: University uses no Iron, so 1 Iron stays spare and City 2's Forge stays available.
+      expect(engineBuildErrs).toEqual([]);
+      expect(engineBuyBuildErrs).toEqual([]);
+      expect(engineBuyBuyErrs).toEqual([]);
+      expect(pendingBuild.effectiveSupply(iron).spare).toBe(1);
+      expect(rustBuildIron.spare).toBe(1);
+      expect(tsBuildChip.spare).toBe(1);
+      expect(tsBuildBlocker).toBeNull();
+      expect(pendingBuy.effectiveSupply(iron).spare).toBe(1);
+      expect(rustBuyIron.spare).toBe(1);
+      expect(tsBuyBlocker).toBeNull();
+      expect(remoteBuyForge).toBeNull();
+      expect(localBuyForge).toBeNull();
+    } else {
+      // Industry OFF: University consumes that last Iron, so 0 Iron stays spare and City 2's Forge is blocked.
+      expect(engineBuildErrs.some((e) => e.index === 1)).toBe(true);
+      expect(engineBuyBuildErrs.some((e) => e.index === 1)).toBe(true);
+      expect(engineBuyBuyErrs.some((e) => e.index === 1)).toBe(true);
+      expect(pendingBuild.effectiveSupply(iron).spare).toBe(0);
+      expect(rustBuildIron.spare).toBe(0);
+      expect(tsBuildChip.spare).toBe(0);
+      expect(tsBuildChip.short).toBe(true);
+      expect(rustBuildIron.chip.short).toBe(true);
+      expect(tsBuildBlocker).toBeTruthy();
+      expect(pendingBuy.effectiveSupply(iron).spare).toBe(0);
+      expect(rustBuyIron.spare).toBe(0);
+      expect(tsBuyBlocker).toBeTruthy();
+      expect(remoteBuyForge).toBeTruthy();
+      expect(localBuyForge).toBeTruthy();
+    }
+
+    // 3. Industry infantry override (`unit_need_in`): TrenchInfantry consumes Iron under Industry, not under Standard.
+    const queueTrench: Order[] = [{ type: 'SetProductionQueue', city: 1, queue: [trench] }];
+    const queueTrenchAndForge: Order[] = [...queueTrench, { type: 'SetProductionQueue', city: 2, queue: [forge] }];
+    const engineTrenchErrs = wasm.validate(0, queueTrenchAndForge);
+    const pendingTrench = pendingSupply(view, queueTrench, []);
+    const rustTrenchIron = clientCall<{ chip: { resource: string }; spare: number }[]>(view, { m: 'supply', orders: queueTrench, errors: [] })
+      .find((t) => t.chip.resource === 'Iron')!;
+    expect(pendingTrench.effectiveSupply(iron).spare).toBe(industry ? 0 : 1);
+    expect(rustTrenchIron.spare).toBe(industry ? 0 : 1);
+    expect(Boolean(liveResourceBlocker(view, c2, c2ForgeOpt, pendingTrench))).toBe(industry);
+    expect(engineTrenchErrs.some((e) => e.index === 1)).toBe(industry);
   });
 });
 
