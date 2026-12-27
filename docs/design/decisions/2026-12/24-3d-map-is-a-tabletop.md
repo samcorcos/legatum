@@ -1,5 +1,7 @@
 # The 3D map is a tabletop (2026-12-24)
 
+**Replaced in part (2026-12-27)** by `27-3d-towns-stand-in-the-land.md`: towns stand in the land, without a disc.
+
 **Decision (user).** "Yes, make 3-D the table top." He had seen a film and stills of solid painted miniatures and towns on a
 sculpted board, drawn by the game's own renderer from a late-game save, with a view that comes down, leans and turns.
 

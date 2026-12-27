@@ -1159,9 +1159,7 @@ fn remembered_land_is_not_mistaken_for_land_in_sight() {
     );
 }
 
-/// A square pole on a hex's middle, as a town's pack. Returns its files.
-///
-/// As the Walls of a town without houses it stands on the middle of its hex, once for each side.
+/// A square pole on a hex's middle, as the Walls of a town without houses. Returns the files of its pack.
 fn pole(wide: f32, high: f32) -> BTreeMap<String, Vec<u8>> {
     let (mut corners, mut order) = (Vec::new(), Vec::new());
     for [x, y] in [[1., 0.], [0., 1.], [-1., 0.], [0f32, -1.]] {
@@ -1181,7 +1179,7 @@ fn pole(wide: f32, high: f32) -> BTreeMap<String, Vec<u8>> {
     }
     let level = serde_json::json!({"corners": [0, 16], "indices": [0, 24]});
     let model = serde_json::json!({"radius": wide, "high": high, "levels": [level]});
-    let list = serde_json::json!({"format": 1, "paint": {"size": [4, 4]}, "models": {"wall": model, "town-0": model}, "lots": []});
+    let list = serde_json::json!({"format": 1, "paint": {"size": [4, 4]}, "models": {"wall": model}, "lots": []});
     BTreeMap::from([
         ("mesh.v".into(), corners),
         ("mesh.i".into(), order),

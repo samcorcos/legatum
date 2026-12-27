@@ -428,6 +428,7 @@ impl Models {
                 manifest: Default::default(),
             },
             clips: BTreeMap::new(),
+            idle: Default::default(),
             base: None,
             corners: buffer(
                 d,
