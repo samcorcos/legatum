@@ -843,7 +843,7 @@ impl ClientSession {
                     .map_or("a mission", |(p, slot)| slot.mission(p.faction).name);
                 city(*id, format!("Begins the mission {name}"))
             }
-            Order::PursueMission { city: None, .. } => return None,
+            Order::PursueMission { city: None, .. } => None,
             Order::SetProvinceSeat { city: id, active } => city(
                 *id,
                 if *active {

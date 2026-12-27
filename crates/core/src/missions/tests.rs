@@ -23,7 +23,7 @@ fn every_tree_can_be_played_and_fits_its_card() {
                 say(format!("branch name too long: {}", b.name));
             }
         }
-        let (mut work, mut garrison, mut great) = (0, 0, 0);
+        let (mut work, mut garrison, mut great, mut peace) = (0, 0, 0, 0);
         let mut sets: BTreeMap<String, &str> = BTreeMap::new();
         for (slot, m) in deeds(f) {
             let mut say = |what: String| bad.push(format!("{f:?} {}: {what}", m.name));
@@ -66,6 +66,24 @@ fn every_tree_can_be_played_and_fits_its_card() {
             if capital && (m.site.len() > 1 || m.deeds.contains(&Deed::Road)) {
                 say("the capital with another site or a road to itself".into());
             }
+            if capital
+                && m.deeds
+                    .iter()
+                    .any(|d| matches!(d, Deed::Build(_) | Deed::Improve(..) | Deed::Reach(_)))
+            {
+                say("a capital that already has it could never begin this".into());
+            }
+            let waits =
+                |d: &Deed| matches!(d, Deed::Work(..) | Deed::Peace(_) | Deed::Garrison { .. });
+            if m.deeds.iter().all(waits) {
+                say("nothing but waiting".into());
+            }
+            if m.site
+                .iter()
+                .any(|s| matches!(s, Site::Distant(n) if *n > if slot.chapter < 3 { 6 } else { 7 }))
+            {
+                say("farther than a small empire can reach".into());
+            }
             if m.site.contains(&Site::Provincial)
                 && m.site.iter().any(|s| matches!(s, Site::Distant(_)))
             {
@@ -88,7 +106,21 @@ fn every_tree_can_be_played_and_fits_its_card() {
                             say(format!("garrison of {units} for {turns}"));
                         }
                     }
-                    Deed::Peace(turns) if turns > 20 => say(format!("{turns} turns of Peace")),
+                    Deed::Peace(turns) => {
+                        peace += 1;
+                        if turns > 20 {
+                            say(format!("{turns} turns of Peace"));
+                        }
+                    }
+                    Deed::Friends(n) if n > 2 => {
+                        say("few games leave that many friends to make".into())
+                    }
+                    Deed::Found(n) if slot.chapter == 4 || n > 2 => {
+                        say("the map is full by then".into())
+                    }
+                    Deed::Repel(_) if capital && slot.chapter == 1 => {
+                        say("waits for barbarians to come to the capital".into())
+                    }
                     Deed::Build(b) => {
                         let item = ProductionItem::Building { building: b };
                         if let Some(why) = data::faction_unavailable_reason(item, f) {
@@ -141,10 +173,27 @@ fn every_tree_can_be_played_and_fits_its_card() {
             }
         }
         let mut say = |what: String| bad.push(format!("{f:?}: {what}"));
-        if work > 3 || garrison > 4 || great > 1 {
+        if work > 3 || garrison > 4 || great > 1 || peace > 2 {
             say(format!(
-                "{work} projects, {garrison} garrisons, {great} great deeds"
+                "{work} projects, {garrison} garrisons, {great} great deeds, {peace} of Peace"
             ));
+        }
+        if t.branches.iter().any(|b| {
+            b.missions
+                .iter()
+                .filter(|m| m.site.contains(&Site::Highland))
+                .count()
+                > 2
+        }) {
+            say("a branch that needs Hills from end to end".into());
+        }
+        let fights = |m: &Mission| {
+            m.deeds
+                .iter()
+                .any(|d| matches!(d, Deed::Conquer(_) | Deed::Raid(_)))
+        };
+        if !t.branches.iter().any(|b| b.missions.iter().any(fights)) {
+            say("no mission that marches on a rival".into());
         }
         let any_branch = |test: &dyn Fn(&Mission) -> bool| {
             t.branches.iter().any(|b| b.missions.iter().all(test))
