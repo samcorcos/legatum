@@ -9,8 +9,8 @@ player's first look at the world was grey. The 2D map only lays paper over the s
 
 **How strong.** Five strengths were compared beside the fog of unknown land (#3401), near and far, on grass, desert, snow and sea. The paper is
 a little darker than the fog, or remembered land starts to look like thin fog. Over dark things the paper takes some of their own colour:
-plain paper turned the woods into grey stones. They stay clearly paler than woods in sight, because a wood is the plainest sign of where
-sight ends.
+plain paper turned the woods into grey stones. It takes only half of what was tried first, because a wood is the plainest sign of where
+sight ends, and with more green that edge was hard to find.
 
 **What stays.** Remembered land must be plain to tell from land in sight at a glance, near and far. It keeps the hatching, and nothing
 on it moves. The 2D map does not change.
