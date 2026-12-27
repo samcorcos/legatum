@@ -26,11 +26,12 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
     const pending = pendingUnitOrder(orders, u.id);
     const order: Order = { type: 'UpgradeUnit', unit: u.id };
     const balance = spend.available(order);
-    const check = upgradeCheck(u, view, balance.gold, balance.supply);
+    const check = upgradeCheck(u, view, balance.gold, balance.supply, balance.machines);
     const status = unitStatus(u, orders);
-    return { id: u.id, air: false, name: name(u.kind), class: unitClass(u.kind) ?? 'Civilian', era: unitEraTier(u.kind), hp: u.hp, status, heldBack: u.upgrade_held_back ? `${name(u.upgrade_held_back.to)} needs ${u.upgrade_held_back.need}` : undefined,
+    const held = check ? check.heldBack : u.upgrade_held_back;
+    return { id: u.id, air: false, name: name(u.kind), class: unitClass(u.kind) ?? 'Civilian', era: unitEraTier(u.kind), hp: u.hp, status, heldBack: held ? `${name(held.to)} needs ${held.need}` : undefined,
       offers: check ? [{ order, name: name(check.to), cost: check.cost, need: check.need,
-        blocker: pending ? 'Cancel the queued order in the unit card first.' : check.blocker ?? (u.upgrade_cost === null ? 'Upgrade unavailable here.' : null) }] : [] };
+        blocker: pending ? 'Cancel the queued order in the unit card first.' : check.blocker ?? (check.cost === null ? 'Upgrade unavailable here.' : null) }] : [] };
   });
   const air = (view.aircraft ?? []).filter((u) => u.owner === view.me).map((u): ArmyUnitRow => {
     const pending = pendingAirOrder(orders, u.id);

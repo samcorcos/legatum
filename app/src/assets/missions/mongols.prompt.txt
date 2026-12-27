@@ -1,0 +1,98 @@
+# Mongols Mission Tree Paintings (Issue #3430)
+
+Date: 2026-12-27
+Tool: Antigravity `image-generator` (`generate_image`, Google Gemini Nano Banana / `gemini-nano-banana-3`, AspectRatio `3:2`, native output 1248x832 JPEG RGB converted losslessly to 1248x832 PNG masters and Lanczos-resized to 768x512 WebP at quality 82, method 6)
+Style anchors: `app/src/assets/art/people-mongols-512.png`, `russia/russia-1-1.png`
+Status: All 12 complete. Original Gemini batch followed by OpenAI additions below.
+Provenance note: Generated via Google Gemini image generation (`gemini-nano-banana-3`); images carry Google's invisible SynthID watermark.
+
+---
+
+## Branch 1: The imperial post
+
+### mongols-1-1 — A change of horses
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A crisp, luminous early-morning view of a Mongol imperial Yam post relay station along a sweeping steppe road in the 13th century. Beside two neat round white-felt Mongol gers (yurts) with dark wooden lattice doors and a long rustic wooden hitching rail on the left-center, three sturdy shaggy Mongolian steppe ponies stand saddled and ready in morning mist. In the foreground beside the rail, a Mongol imperial messenger in a belted deep-indigo woollen deel coat, leather boots, and fur-trimmed cap swings briskly onto a fresh saddled bay relay horse while a station keeper in a warm russet coat holds the reins of the weary chestnut mount the courier just dismounted. Behind them, the broad dusty post-track winds away across vast golden-green undulating steppe grasslands toward distant mineral-blue mountain ridges under a glowing pale rose-and-amber dawn sky. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No flags, banners, horsetail standards, emblems, text, borders, or frames.
+
+### mongols-1-2 — A share in the caravan
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A warm golden late-afternoon vista along the ochre desert foothills of the 13th-century Silk Road. Stretching diagonally across the sunlit sandy-gravel trail from the left foreground toward a sturdy pale-ochre mudbrick caravanserai archway framed by slender Lombardy poplars in the middle right is a stately Silk Road merchant caravan of four heavy two-humped Bactrian camels draped in woven russet-and-ochre saddlecloths and strapped with silk bales and wooden crates. Beside the lead camel in the foreground, two partner merchants — a Central Asian trader in a muted saffron robe and simple cloth turban and a Mongol investor in a fur-trimmed indigo-blue deel coat — examine a folded bolt of raw silk and confer calmly beside stacked crates. Distant arid amber mesas and pale turquoise desert ridges glow under a warm parchment-gold late-afternoon sky. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No flags, banners, emblems, text, borders, or frames.
+
+### mongols-1-3 — The silver pass
+Completed in the OpenAI batch below.
+
+### mongols-1-4 — Insuring the herd
+Completed in the OpenAI batch below.
+
+---
+
+## Branch 2: Court and countryside
+
+### mongols-2-1 — The four gates
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A crisp bright late-morning vista outside a monumental arched gateway of 13th-century Karakorum, the Mongol imperial capital. Rising solidly across the upper-left and middle distance are Karakorum's massive battered pale-ochre rammed-earth city walls pierced by a broad timber-and-mudbrick gateway crowned by a wide curved dark-grey Chinese-influenced hipped tiled gatehouse roof (no flags, banners, horsetail standards, or inscribed lintel plaques). Across the sunlit dusty market square stretching in front of the open gate, Mongol, Turkic, and Chinese merchants trade lively livestock and produce: on the right, sturdy wooden two-wheeled steppe ox-carts piled with pale burlap grain sacks and timber crates; on the lower-left, herders tend a compact flock of fat-tailed steppe sheep and shaggy goats; beyond the city wall rise pale felt gers and rolling blue-ochre Orkhon valley hills under a high luminous summer sky. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting.
+
+### mongols-2-2 — The silver tree
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+Inside the grand, serene wooden-pillared reception hall of Möngke Khan's palace at Karakorum in 1254, lit by warm slanted shafts of morning daylight entering high clerestory windows. Rising boldly as the singular sculptural centerpiece at the middle of the paved stone hall stands the legendary monumental hammered-silver tree fountain: a gleaming slender silver trunk branching gracefully overhead into delicately wrought silver boughs, leaves, and fruit (plain sculpted silver summit — no religious cross or banner), while crouching symmetrically around its silver roots stand four sculpted silver lions from whose open mouths arch four slender gleaming streams of pale cream-white mares' milk (airag) splashing cleanly into four wide hammered silver catch-basins on the stepped octagonal plinth below. Standing respectfully to either side in the shadowy colonnade, two dignified court attendants in richly woven muted indigo and burnt-sienna silk deels hold plain silver drinking cups. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No fantasy glow, crosses, flags, text, borders, or frames.
+
+### mongols-2-3 — The ring of stupas
+Completed in the OpenAI batch below.
+
+### mongols-2-4 — Sunlight for the ger
+Completed in the OpenAI batch below.
+
+---
+
+## Branch 3: Armies on the move
+
+### mongols-3-1 — Spare mounts
+Completed in the OpenAI batch below.
+
+### mongols-3-2 — The captive craftsmen
+Completed in the OpenAI batch below.
+
+### mongols-3-3 — The road to Urga
+Completed in the OpenAI batch below.
+
+### mongols-3-4 — Volunteers abroad
+Completed in the OpenAI batch below.
+
+
+Additional paintings #3430 — mongols
+OpenAI built-in image_gen.imagegen (tools.image_gen__imagegen), model ID undisclosed by tool. transparent_background=false. Style references in order: mongols/mongols-1-1.webp, mongols/mongols-1-2.webp, mongols/mongols-2-1.webp. Original PNG copied, Lanczos WebP 768x512 quality 82 method 6.
+
+mongols-1-3 (1536, 1024)
+Thirteenth century Mongol relay post. Close still life of a round dark iron paiza travel pass with raised silver rim and suspension lug threaded on a leather cord lying angled on a weathered leather saddlebag. On the iron disc, a few vertical streaks of worn silver inlay obscured by angled sunlight, no actual writing. Behind, through a felt tent doorway just one solitary distant mounted messenger approaches across yellow grass. No fence or other animals. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+mongols-1-4 (1536, 1024)
+Modern Mongolian winter on the steppe, livestock insurance survey. Two small figures from behind, a herder in bulky blue winter deel, fur hat, and an assessor in a modern olive padded jacket holding a plain clipboard at side. They look at a scattered flock of shaggy sheep on patchy snow by a low corral. Distant white ger and blue hills. Low wintry sunlight. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+mongols-2-3 (1536, 1024)
+Erdene Zuu monastery, Mongolia. Sweep of brilliant white Tibetan-style Buddhist stupas with stepped bases and slender tapering gold spires linked by a continuous white stone wall forming an enclosure across tawny steppe. One large stupa near right, others recede to left. Mongol red temple with upturned green tiled roofs inside, tiny ochre robed monks. Clear summer noon, broad blue sky. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+mongols-2-4 (1536, 1024)
+Mongolian steppe about 2010. A single modern portable rectangular blue photovoltaic panel on a short angled stand beside an ivory felt ger with an open orange door, one electric bulb glowing inside. Seen from outside in cool lavender twilight, first stars above ochre hills. Simple thin cable to ger. No people, no lettering. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+mongols-3-1 (1536, 1024)
+Spare mounts in 13th century Mongolia. A solitary cavalry rider in brown lamellar over blue deel and low helmet pauses on a stocky bay pony at left, in middle distance. Two free unbridled unsaddled riderless remounts grazing separately at right, one dun, one chestnut. Clear space between the three horses, no ropes connecting them. Broad windswept steppe, luminous sunlight under storm clouds. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+mongols-3-2 (1536, 1024)
+Bukhara in 1220. Side view at a distance of two weary captive craftsmen in long faded robes and turbans carrying a small wooden tool chest and bundles, escorted on foot by a single Mongol guard in lamellar with upright spear. They walk from left to right in profile OUT of a plain adobe gate on the far LEFT towards empty barren desert on the RIGHT. Heads bowed. Low baked brick town with flat roofs, no tiled domes or later monuments. Dusty muted evening light. No other figures or animals. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+mongols-3-3 (1536, 1024)
+Approach to Urga Mongolia July 1921. Wide panorama looking down from a grassy ridge towards a valley full of white gers, low wooden compounds and colourful Buddhist temple roofs. Two small Mongolian revolutionaries from behind, one wearing khaki early Soviet field tunic and plain peaked cap, one in dark blue belted deel and boots with fur hat, long rifles slung across backs, walking down winding track towards town. Bright summer clouds. No emblems. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+mongols-3-4 (1536, 1024)
+World War II circa 1943. Mongolian volunteers leaving for the Soviet front at a remote rail siding in Siberia. Three anonymous Mongolian recruits at middle distance from behind in plain khaki Soviet greatcoats and unmarked ushanka hats with canvas packs walking toward open sliding door of dark red wooden freight wagon on steel railway tracks. Steam in the background, first snow, birch woods, warm light. Completely blank wagon sides, no badges or signs. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+Rejected trials
+1-3 Thirteenth century Mongol relay post. Intimate still life. A single palm-sized round dark iron paiza travel pass with raised silver rim and suspension lug threaded on a leather cord lies angled on a weathered leather saddlebag. On the iron disc, a few vertical streaks of worn silver inlay obscured by angled sunlight, no actual writing. Behind, through a felt tent doorway a distant rider approaches across yellow grass. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+3-1 Early 13th century Mongolia. A solitary cavalry rider in brown lamellar armour over a blue deel and low conical helmet travelling across open windswept steppe with spare mounts. Wide lateral view, three clearly separated stocky Mongolian horses walking towards left in single file, rider on lead bay, two riderless remounts one pale dun and one dark chestnut following. All hooves visible. Sun breaks through grey storm clouds. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+3-2 Samarkand 1220. Captive craftsmen leaving the city under guard. Two central Asian artisans in worn long robes and turbans carrying a small wooden tool chest and bundles walk away from us down a dusty road. A Mongol guard in lamellar and fur trimmed cap beside them with upright spear. Distant adobe city gate, blue tiled dome and haze behind. Subdued sorrowful daylight, no wounds, chains or fighting. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.

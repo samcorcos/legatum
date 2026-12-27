@@ -15,7 +15,7 @@ const SHOTS = process.env.LEGATUM_SHOTS_DIR;
  * With `coal`, it also owns two Coal deposits and knows every technology up to the Renaissance plus
  * Industrialization (which reveals Coal), so it is in the Industrial era and Coal is its era resource.
  */
-async function ironScenario(page: Page, { coal = false, deposit = true, ironUnits = false }: { coal?: boolean; deposit?: boolean; ironUnits?: boolean } = {}) {
+async function ironScenario(page: Page, { coal = false, deposit = true, ironUnits = false, gold }: { coal?: boolean; deposit?: boolean; ironUnits?: boolean; gold?: number } = {}) {
   // Screenshots should show the resource UI without the advisor or the people's introduction.
   await page.addInitScript(skipPeopleIntro);
   await page.addInitScript(() => {
@@ -28,7 +28,7 @@ async function ironScenario(page: Page, { coal = false, deposit = true, ironUnit
   await endPlanning(page);
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   if (await page.locator('.moment-card, [data-celebrate-delta]').count()) await page.keyboard.press('Escape');
-  const city = await page.evaluate(async ({ coal, deposit, ironUnits }) => {
+  const city = await page.evaluate(async ({ coal, deposit, ironUnits, gold }) => {
     const { useGame } = await import('/src/store.ts' as string) as typeof import('../src/store');
     const { eraTechs } = await import('/src/data.ts' as string) as typeof import('../src/data');
     const s = useGame.getState();
@@ -37,6 +37,11 @@ async function ironScenario(page: Page, { coal = false, deposit = true, ironUnit
     const state = JSON.parse(raw.replace(/([:,[]\s*)(-?\d{16,})(?=\s*[,\]}])/g, '$1"__n$2"'));
     delete state.archive;
     const me = state.players[0];
+    if (gold !== undefined) {
+      me.gold = gold;
+      me.researching = 'Mathematics';
+      me.research_queue = ['Mathematics'];
+    }
     // The era is the first with an unknown technology: every Ancient one known is the Classical era, every one up to the Renaissance the Industrial.
     const known = [0].concat(coal ? [1, 2, 3] : []).flatMap((era) => eraTechs(era));
     me.techs = [...new Set([...me.techs, ...known, 'IronWorking', 'BronzeWorking', 'Masonry', 'Feudalism', ...(coal ? ['Industrialization'] : [])])];
@@ -51,7 +56,7 @@ async function ironScenario(page: Page, { coal = false, deposit = true, ironUnit
     const game = JSON.stringify(state).replace(/"__n(-?\d+)"/g, '$1');
     await s.loadSave({ format: 'legatum-save', version: 1, client: 'wasm', savedAt: '', turn: state.turn, names: ['Player 1'], game });
     return capital.id;
-  }, { coal, deposit, ironUnits });
+  }, { coal, deposit, ironUnits, gold });
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   await expect(page.locator('.loading-screen')).toHaveCount(0);
   return city;
@@ -196,6 +201,46 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     await expect(page.locator('.supply-tip')).toContainText('No Iron deposit inside your borders yet');
     await page.keyboard.press('Escape');
     await shot(page, `blocked-pikeman-${look}-${size.name}`);
+    expect(errors).toEqual([]);
+  });
+
+  test('top-bar Iron chip counts down immediately as builds and buys are queued this turn (#3347)', async ({ page }) => {
+    test.setTimeout(90_000);
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const city = await ironScenario(page, { gold: 600 });
+    await expect(page.getByTestId('supply-Iron')).toHaveText('2/2');
+    await page.evaluate(async (id) => {
+      const { useGame } = await import('/src/store.ts' as string) as typeof import('../src/store');
+      useGame.getState().select({ kind: 'city', id }, true);
+    }, city);
+    await expect(page.locator('.city-panel')).toBeVisible();
+    const firstIronUnit = page.locator('.city-panel .production-choice').filter({ hasText: 'Uses 1 Iron' }).first();
+    await expect(firstIronUnit).toBeVisible();
+    // Queue 1 Iron build -> top bar drops from 2/2 to 1/2 immediately.
+    await firstIronUnit.getByRole('button', { name: /^Build / }).click();
+    await expect(page.getByTestId('supply-Iron')).toHaveText('1/2');
+    await shot(page, `supply-queued-1-${size.name}`);
+    // Re-select the city and queue a Buy on an Iron unit -> top bar drops from 1/2 to 0/2 immediately.
+    await page.evaluate(async (id) => {
+      const { useGame } = await import('/src/store.ts' as string) as typeof import('../src/store');
+      useGame.getState().select({ kind: 'city', id }, true);
+    }, city);
+    const buyIronUnit = page.locator('.city-panel .production-choice').filter({ hasText: 'Uses 1 Iron' }).first();
+    await buyIronUnit.getByRole('button', { name: /^Buy / }).click();
+    await expect(page.getByTestId('supply-Iron')).toHaveText('0/2');
+    // Top bar stays within viewport with no horizontal overflow.
+    expect(await page.locator('.topbar').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    // Open the Iron chip breakdown: both queued orders and 0 spare are listed.
+    const chip = page.locator('.supply-stat.supply-iron');
+    await chip.click();
+    const tip = page.locator('.supply-tip');
+    await expect(tip).toBeVisible();
+    await expect(tip).toContainText('Queued:');
+    await expect(tip).toContainText('Buying');
+    await expect(tip.locator('.bd-total').first()).toContainText('Spare');
+    await expect(tip.locator('.bd-total').first()).toContainText('0');
+    await shot(page, `supply-queued-0-tip-${size.name}`);
     expect(errors).toEqual([]);
   });
 });

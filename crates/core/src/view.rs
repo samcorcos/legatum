@@ -684,6 +684,11 @@ pub struct UnitView {
     /// (`rules::units::upgrade_held_back`): that form and why it can't be supplied.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub upgrade_held_back: Option<UpgradeHeldBack>,
+    /// Full researched upgrade path and price breakdown when `upgrade_to` stopped short of a newer
+    /// researched form at turn start, so clients can project the unlocked upgrade when an earlier
+    /// queued disband frees strategic supply or Machines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub upgrade_full_plan: Option<UpgradeFullPlan>,
     /// The unit has bought Siege (`Unit::siege`): its attacks on a city ignore the Walls its owner's
     /// technology reaches. Public: the siege gear is drawn beside it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -748,6 +753,7 @@ impl UnitView {
             unsupplied_loss: self.unsupplied_loss,
             upgrade_supply_blocker: None,
             upgrade_held_back: None,
+            upgrade_full_plan: None,
             siege: self.siege,
             siege_offer: self.siege_offer.clone(),
             sight: self.sight,
@@ -766,6 +772,14 @@ pub struct UpgradeHeldBack {
     pub need: crate::resources::Resource,
     /// The first sentence of the supply refusal ("No Niter to spare."); the fix is on the build card.
     pub reason: String,
+}
+
+/// Full researched upgrade path and price quote when `UnitView::upgrade_to` stopped short at turn start.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpgradeFullPlan {
+    pub to: UnitKind,
+    pub steps: Vec<UnitKind>,
+    pub breakdown: Shared<Breakdown>,
 }
 
 /// Military upkeep effect of building one more of this unit, for the production picker card
@@ -3364,7 +3378,7 @@ pub enum ViewDetail {
     /// - `EconomyView::upkeep_breakdown`, `ResearchView::schedule`,
     ///   `PlayerView::objective_accounting`, and `DiplomacyView::exploration`;
     /// - build options' `buy_quote` and `upkeep` previews, and `CityDetail::population_unlocks`;
-    /// - `UnitView::name`, `record`, `resting_heal`, `upgrade_steps`, and `upgrade_held_back`;
+    /// - `UnitView::name`, `record`, `resting_heal`, `upgrade_steps`, `upgrade_held_back`, and `upgrade_full_plan`;
     /// - the words of blocks the AI only checks for (`ProductionOption::buy_blocker` and
     ///   `resource_blocker`, `UnavailableOption::reason`, `UnitView::upgrade_supply_blocker`,
     ///   and `SiegeOffer::blocker`): set
@@ -4538,6 +4552,18 @@ fn unit_view(
             })
             .flatten()
             .map(|(to, need, reason)| UpgradeHeldBack { to, need, reason }),
+        upgrade_full_plan: (full && own)
+            .then(|| {
+                let planned_to = plan.as_ref()?.0;
+                let (to, steps, breakdown) =
+                    crate::rules::units::upgrade_plan(state, u.owner, u.kind)?;
+                (to != planned_to).then(|| UpgradeFullPlan {
+                    to,
+                    steps,
+                    breakdown: breakdown.into(),
+                })
+            })
+            .flatten(),
 
         unsupplied,
         unsupplied_steel,

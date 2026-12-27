@@ -139,7 +139,7 @@ it('each idle entry with a place offers Show on map; one without a place does no
 });
 
 // ---- Each era is defined by its resource: the era chip, the missing alert, who holds the deposits ----
-import type { PlayerView, Resource } from '../types';
+import type { Order, PlayerView, Resource } from '../types';
 import { SupplyChips, chipSupplies, holdersText, isMissing, missingText } from './SupplyChips';
 import { depositHolders, eraResource, idleEntries, lackedResources, listEmpires, needText, unitNeed } from '../resources';
 import { hexAt } from '../hex';
@@ -404,6 +404,89 @@ it('a Levy with nothing to take keeps the ordinary no-source advice', () => {
   const s: SupplyView = { ...base, deposits: undefined, supplied: { total: 0, parts: [] } };
   expect(levyUntil(view!, s)).toBeNull();
   expect(spareText({ ...s, idle: [] }, 6, 'Switzerland', levyUntil(view!, s))).toBe('Bring a Coal deposit inside your borders.');
+});
+
+it('top-bar supply chips and tooltips reflect builds, upgrades, Siege, buys, and disbands queued this turn (#3347)', () => {
+  const musket = { kind: 'Unit' as const, unit: 'Musketman' as const };
+  const granary = { kind: 'Building' as const, building: 'Granary' as const };
+  const bank = { kind: 'Building' as const, building: 'Bank' as const };
+  const makeView = (niterSpare = 2, ironSpare = 2, bernProducing: typeof musket | typeof bank | null = null, held: string[] = []): PlayerView => ({
+    me: 0, width: 8, height: 8,
+    economy: { gold: 500, gold_per_turn: { total: 10, parts: [] }, science_per_turn: { total: 10, parts: [] } },
+    research: { era: 3, known: ['IronWorking', 'Gunpowder'] },
+    players: [{ id: 0, name: 'Ada', faction: 'India', team: 0, era: 4, alive: true }],
+    supply: [
+      supplyOf('Iron', { supplied: { total: 4, parts: [['Iron near Bern', 4]] }, used: { total: 2, parts: [['Pikeman ×2', 2]] }, spare: ironSpare }),
+      supplyOf('Niter', { supplied: { total: 2, parts: [['Niter near Bern', 2]] }, used: { total: 0, parts: [] }, held, spare: niterSpare }),
+    ],
+    units: [
+      { id: 10, owner: 0, kind: 'Pikeman', pos: { q: 1, r: 0 }, upgrade_to: 'Musketman', upgrade_need: 'Niter', upgrade_cost: 80, upgrade_breakdown: { total: 80, parts: [['Base upgrade Gold', 80]] } },
+      { id: 11, owner: 0, kind: 'Pikeman', pos: { q: 2, r: 0 }, upgrade_to: 'Musketman', upgrade_need: 'Niter', upgrade_cost: 80, upgrade_breakdown: { total: 80, parts: [['Base upgrade Gold', 80]] } },
+      { id: 12, owner: 0, kind: 'Pikeman', pos: { q: 3, r: 0 }, upgrade_to: 'Musketman', upgrade_need: 'Niter', upgrade_cost: 80, upgrade_breakdown: { total: 80, parts: [['Base upgrade Gold', 80]] }, siege_offer: { price: { total: 60, parts: [['Siege', 60]] }, blocker: null } },
+    ],
+    cities: [
+      { id: 1, owner: 0, name: 'Bern', pos: { q: 0, r: 0 }, detail: { producing: bernProducing, options: [{ item: musket, supply_need: 'Niter', resource_blocker: null, buy_cost: 120 }, { item: bank, supply_need: 'Niter', resource_blocker: null, buy_cost: 150 }, { item: granary, supply_need: null, resource_blocker: null, buy_cost: 80 }] } },
+      { id: 2, owner: 0, name: 'Zurich', pos: { q: 4, r: 0 }, detail: { producing: null, options: [{ item: musket, supply_need: 'Niter', resource_blocker: null, buy_cost: 120 }] } },
+      { id: 3, owner: 0, name: 'Geneva', pos: { q: 6, r: 0 }, detail: { producing: null, options: [{ item: musket, supply_need: 'Niter', resource_blocker: null, buy_cost: 120 }] } },
+    ],
+    tiles: [],
+  }) as unknown as PlayerView;
+
+  const view = makeView();
+  // Queuing 2 cities to build Musketmen drops Niter from 2/2 -> 1/2 -> 0/2.
+  const oneBuild: Order[] = [{ type: 'SetProductionQueue', city: 1, queue: [musket] }];
+  const twoBuilds: Order[] = [...oneBuild, { type: 'SetProductionQueue', city: 2, queue: [musket] }];
+  const renderChips = (orders: Order[], errors: { index: number; message: string }[] = []) => {
+    const root = document.createElement('div');
+    root.innerHTML = renderToStaticMarkup(<SupplyChips view={view} orders={orders} errors={errors} />);
+    return root;
+  };
+  expect(renderChips([]).querySelector('[data-testid="supply-Niter"]')?.textContent).toBe('2/2');
+  expect(renderChips(oneBuild).querySelector('[data-testid="supply-Niter"]')?.textContent).toBe('1/2');
+  const zeroRoot = renderChips(twoBuilds);
+  expect(zeroRoot.querySelector('[data-testid="supply-Niter"]')?.textContent).toBe('0/2');
+  expect(zeroRoot.querySelector('[data-testid="supply-Niter"]')?.getAttribute('data-spare')).toBe('0');
+  expect(zeroRoot.querySelector('.supply-niter')?.classList.contains('supply-short')).toBe(true);
+
+  // Hover summary and tooltip breakdown explain both queued builds and show 0 spare.
+  const niterChip = supplyChip(view, view.supply![1]!, twoBuilds, []);
+  expect(niterChip.summary).toContain('2 queued this turn, 0 to spare');
+  const tipHtml = renderToStaticMarkup(niterChip.tip);
+  expect(tipHtml).toContain('Queued: Musketman in Bern');
+  expect(tipHtml).toContain('Queued: Musketman in Zurich');
+  expect(tipHtml).toContain('<span>Spare</span><span>0</span>');
+  expect(tipHtml.replace(/<[^>]*>/g, '')).not.toMatch(/stockpile|stored|a turn|\busers?\b/i);
+
+  // Rejected orders do not consume supply.
+  expect(renderChips(twoBuilds, [{ index: 1, message: 'No Niter to spare' }]).querySelector('[data-testid="supply-Niter"]')?.textContent).toBe('1/2');
+
+  // Queuing 2 Pikeman -> Musketman upgrades commits 2 Niter (2/2 -> 0/2) and frees 2 Iron (2/4 -> 4/4).
+  const twoUpgrades: Order[] = [{ type: 'UpgradeUnit', unit: 10 }, { type: 'UpgradeUnit', unit: 11 }];
+  const upRoot = renderChips(twoUpgrades);
+  expect(upRoot.querySelector('[data-testid="supply-Niter"]')?.textContent).toBe('0/2');
+  expect(upRoot.querySelector('[data-testid="supply-Iron"]')?.textContent).toBe('4/4');
+  const ironChip = supplyChip(view, view.supply![0]!, twoUpgrades, []);
+  expect(ironChip.summary).toContain('2 freed this turn, 4 to spare');
+  expect(renderToStaticMarkup(ironChip.tip)).toContain('Upgrading Pikeman to Musketman');
+
+  // Equipping Siege takes 1 Iron; disbanding a Pikeman frees 1 Iron.
+  const siegeAndDisband: Order[] = [{ type: 'UpgradeSiege', unit: 12 }, { type: 'DisbandUnit', unit: 10 }];
+  expect(renderChips(siegeAndDisband).querySelector('[data-testid="supply-Iron"]')?.textContent).toBe('2/4');
+
+  // Switching a city off a start-of-turn held build frees its supply and removes the stale held row.
+  const heldView = makeView(1, 2, musket, ['Musketman in Bern']);
+  const switchOff: Order[] = [{ type: 'SetProductionQueue', city: 1, queue: [granary] }];
+  const freedChip = supplyChip(heldView, heldView.supply![1]!, switchOff, []);
+  expect(freedChip.fraction).toBe('2/2');
+  expect(renderToStaticMarkup(freedChip.tip)).not.toContain('Saved for the Musketman in Bern');
+
+  // Buying a Building the city is already constructing does not double-count supply.
+  const bankHeldView = makeView(1, 2, bank, ['Bank in Bern']);
+  const buyActiveBank: Order[] = [{ type: 'BuyItem', city: 1, item: bank }];
+  expect(supplyChip(bankHeldView, bankHeldView.supply![1]!, buyActiveBank, []).fraction).toBe('1/2');
+  // Buying a Unit while also building one takes 1 extra supply.
+  const buyMusket: Order[] = [{ type: 'BuyItem', city: 1, item: musket }];
+  expect(supplyChip(heldView, heldView.supply![1]!, buyMusket, []).fraction).toBe('0/2');
 });
 
 it('distinguishes an unguarded Occupied outpost deposit from an enemy-blocked tile, both with and without demand', () => {

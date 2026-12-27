@@ -410,7 +410,10 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
       steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(ready.pos) },
         { instruction: `${click(touch)} Siege.`, target: { kind: 'control', name: 'siege' } }] };
   }
-  const blockers = byDistance.map((u) => u.siege_offer?.blocker ?? '');
+  const blockers = byDistance.map((u) => {
+    const { gold, supply } = spend.available({ type: 'UpgradeSiege', unit: u.id });
+    return siegeBlocker(u, v, gold, supply) ? (u.siege_offer?.blocker ?? '') : '';
+  });
   // A unit outside your borders is told about the territory first (core `rules/siege.rs`), so its blocker never
   // names Iron. Walking it home is no use with none to spare, so the Iron is checked here as well.
   const spareIron = v.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0;
@@ -667,10 +670,11 @@ function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id
   for (const id of planned) {
     const unit = v.units.find((u) => u.id === id && u.owner === v.me && u.occupation_lock == null);
     if (!unit) continue;
+    const { gold, supply, machines } = spend.available({ type: 'UpgradeUnit', unit: id });
+    const check = upgradeCheck(unit, v, gold, supply, machines);
+    const liveTarget = check && !check.blocker && check.cost != null ? check.to : null;
     // A doomed unit's card offers no Upgrade (#1632), unless the upgrade itself saves it.
-    if (cityFireIsLethal(v, unit) && !upgradeSaves(v, unit)) continue;
-    const { gold, supply } = spend.available({ type: 'UpgradeUnit', unit: id });
-    const check = upgradeCheck(unit, v, gold, supply);
+    if (cityFireIsLethal(v, unit) && !upgradeSaves(v, unit, liveTarget)) continue;
     if (!check || check.blocker || check.cost == null) continue;
     const name = itemName({ kind: 'Unit', unit: unit.kind }, faction), to = itemName({ kind: 'Unit', unit: check.to }, faction);
     const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${thousands(check.cost)} Gold`;

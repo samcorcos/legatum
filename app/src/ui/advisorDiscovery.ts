@@ -425,10 +425,11 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   ];
   // A unit walled-city fire destroys before anyone moves is offered no Upgrade or Siege (its card has none, #1632),
   // unless the upgrade itself saves it (it lands before the shot).
-  if (selected && available('modernize') && (!cityFireIsLethal(v, unit) || upgradeSaves(v, unit))) {
+  if (selected && available('modernize')) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeUnit', unit: unit.id }, ctx.orders.length);
-    const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply);
-    if (upgrade && !upgrade.blocker && upgrade.cost != null) {
+    const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply, balance.machines);
+    const liveTarget = upgrade && !upgrade.blocker && upgrade.cost != null ? upgrade.to : null;
+    if (upgrade && !upgrade.blocker && upgrade.cost != null && (!cityFireIsLethal(v, unit) || upgradeSaves(v, unit, liveTarget))) {
       const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${thousands(upgrade.cost)} Gold`;
       return lesson('modernize', 'Upgrade your experienced units',
         `Upgrade this unit to ${itemName({ kind: 'Unit', unit: upgrade.to }, faction)} ${priceText}. It keeps its promotions.`,

@@ -95,7 +95,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const done = view.finished;
   const noGold = isNoGoldPlayer(view);
   const automated = !!cityAutomationFocus(city.id, view, orders);
-  const now = cityNow({ view, city, orders }, automated);
+  const now = cityNow({ view, city, orders, errors }, automated);
   const occupied = cityOccupiedLine(view, city);
   const unannexed = Boolean(view.rule_experiments?.provinces) && isUnannexedOutpost(city);
   const provinceMember = !unannexed && isProvinceManagedMember(view, city, orders);
@@ -109,7 +109,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const garrisoned = unannexed && disp === 'Occupied' ? outpostGarrisoned(view, city) : false;
   const canOccupy = !city.original_capital && !city.is_capital && city.founder !== view.me;
   const dispRazeBlocked = Boolean(d.raze_blocker || city.original_capital);
-  const cards = occupied || unannexed ? [] : buildCards({ view, city, orders }, null);
+  const cards = occupied || unannexed ? [] : buildCards({ view, city, orders, errors }, null);
   const refused = errorsWhere(orders, errors, (o) => isProductionOrder(o, city.id))[0];
   const buying = orders.find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const buyingPrice = buying ? [...purchases.options.values()].find((p) => p.selected)?.cost ?? null : null;
