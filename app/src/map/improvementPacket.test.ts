@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { neighbors, tileIndex } from '../hex';
 import { leaks } from '../test/surfaceAudit';
 import type { PlayerView } from '../types';
-import { improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
+import { fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
 
 const kinds = ['Farm', 'Pasture', 'Mine', 'Quarry', 'LumberMill', 'SaltpetreWorks', 'OilWell', 'QuartzMine'];
 const land = () => ({
@@ -96,4 +96,16 @@ it('sends a wonder being built with its stage, one row a tile, and leaves out Wa
   expect(told(rows)).toEqual([]);
   // The check itself finds one that is further on than the view says, and one told as finished.
   for (const row of [[2, 'MaribDam', 3], [2, 'MaribDam'], [4, 'Fab18', 1], [5, 'GreatLibrary', 3, 'Desert']]) expect(told([row]), String(row)).toHaveLength(1);
+});
+
+it('sends Fish in sight alone, and the audit catches any other', () => {
+  const view = land();
+  view.tiles.forEach((t) => { t.terrain = 'Coast'; t.resource = 'Fish'; });
+  view.tiles[1].visible = false;
+  Object.assign(view.tiles[2], { visible: false, explored: false });
+  view.tiles[3].resource = null;
+  view.tiles[4].resource = 'Iron';
+  expect(fishPacket(view)).toEqual([0, 5, 6, 7]);
+  expect(leaks(view, 'update_fish', [JSON.stringify([0, fishPacket(view)])])).toEqual([]);
+  for (const tile of [1, 2, 3, 4]) expect(leaks(view, 'update_fish', [JSON.stringify([0, [tile]])]), `tile ${tile}`).not.toEqual([]);
 });

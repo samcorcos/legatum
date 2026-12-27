@@ -18,3 +18,6 @@
   wonder's paint fades out at its edge, that rock came through as purple patches. `ground.wgsl::painted` now lays open ground there.
 - **A script that changes a finished pack must start from its own source.** `bay.py` bent Ha Long's isle inside the published pack, so each build
   bent it again. It now starts from `halong.npz`. The check: run `natural_wonders.py` twice and compare the files' hashes.
+- **One number of the shores means two things.** It is the depth of the sea, but in a river inland it is the way the river runs
+  (`27-rivers-know-which-way-they-run.md`). `Bay::opened` wrote a depth over all it lowered and would have turned the rivers beside a bay.
+  Whoever lowers the shores leaves that number alone inland (`CLEAR_OF_SEA` in `land.rs`), and sets a new depth where a river's texel becomes sea.

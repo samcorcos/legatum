@@ -130,6 +130,10 @@ pub fn shore_part([x, y, w, h]: [usize; 4]) -> Rect {
     ]
 }
 
+/// From this far inland a texel in a river tells which way it runs, where others tell the depth of the sea (`DRY` in
+/// shoreField.ts, `run_at` in water.wgsl).
+const CLEAR_OF_SEA: u8 = 128 + 8 * 3;
+
 /// The shores round a bay that lies on a land hex, as the page told them.
 struct Bay {
     place: [usize; 4],
@@ -175,9 +179,12 @@ impl Bay {
             let inland = wonders::bay(wonder, [x, y], sea, roads);
             let byte = (128. + 8. * inland).round().clamp(0., 255.) as u8;
             if byte < t[0] {
+                if byte < CLEAR_OF_SEA {
+                    // Shallow water, as along any coast. The way a river ran here is no depth.
+                    let way = t[0] >= CLEAR_OF_SEA && t[1] > 80 && t[3] > 0;
+                    t[2] = if way { 150 } else { t[2].max(150) };
+                }
                 t[0] = byte;
-                // Shallow water, as along any coast.
-                t[2] = t[2].max(150);
             }
         }
         texels
@@ -715,7 +722,9 @@ impl Land {
                     true => self.crag(sight, x, y),
                     false => 0.,
                 };
-                z = SEA + (z - SEA) * smooth(-1.5, 7. - 3.6 * crag, inland);
+                // A river comes down to the sea over a longer way, or the drop at its mouth would shade its own water.
+                let eased = 8. * (1. - smooth(-0.4, 7.2, river));
+                z = SEA + (z - SEA) * smooth(-1.5, 7. - 3.6 * crag + eased, inland);
                 if crag > 0. {
                     // Boulders along the waterline, and a few that stand out in the surf.
                     let lump = swell(x / 4.8, y / 4.8, 91) + 0.4 * swell(x / 2.2, y / 2.2, 92);
@@ -1361,6 +1370,37 @@ mod tests {
         assert_eq!(land.at(0., 0.), SEA);
         assert_eq!(land.at(400., 200.), far);
         assert!(squares < 180 * 180, "{squares}");
+    }
+
+    /// A river beside a bay still runs the way the page says, and none of its bearings is taken for a depth.
+    #[test]
+    fn a_bay_keeps_the_way_a_river_runs() {
+        const TILE: u32 = 2 * 6 + 2;
+        let sight = sight([6, 5], |_, _| Some(Terrain::Plains));
+        let place = [40, 40, 90, 60];
+        let opened = |wonder, texel: [u8; 4]| {
+            let raw = vec![texel; place[2] * place[3]];
+            Bay { place, raw }.opened((TILE, wonder), &sight, 0)
+        };
+        for wonder in [Wonder::GiantsCauseway, Wonder::HaLongBay] {
+            for way in [0, 64, 200, 255] {
+                let [mut dry, mut wet] = [0, 0];
+                for t in opened(wonder, [255, 160, way, 64]) {
+                    assert_eq!([t[1], t[3]], [160, 64]);
+                    if t[0] >= CLEAR_OF_SEA {
+                        assert_eq!(t[2], way, "{wonder:?}: the river turned at {t:?}");
+                        dry += usize::from(t[0] < 255);
+                    } else {
+                        assert_eq!(t[2], 150, "{wonder:?}: a bearing is a depth at {t:?}");
+                        wet += 1;
+                    }
+                }
+                assert!(dry > 0 && wet > 0, "{wonder:?}: {dry} dry, {wet} wet");
+            }
+            // The sea's own depth stays where it is shallower.
+            let sea = opened(wonder, [140, 0, 220, 0]);
+            assert!(sea.iter().any(|t| t[0] < 140) && sea.iter().all(|t| t[2] == 220));
+        }
     }
 
     /// A bay on the land is open to the sea the seat knows, and to nothing else.

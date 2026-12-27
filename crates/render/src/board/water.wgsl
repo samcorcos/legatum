@@ -95,3 +95,38 @@ fn surf_at(p: vec2f, here: Shore, seconds: f32, zoom: f32) -> vec3f {
     let swell = sin(6.2831853*(v-.32))*smoothstep(-15.5,-8.,d)*(1.-smoothstep(-3.,-1.,d));
     return vec3(clamp(foam,0.,1.),film,swell);
 }
+
+// ---- rivers
+// Which way a river runs here. The page says so in the river's own texels, clear of the sea, where the third number is a
+// bearing and not a depth. Each texel has to pass the test it was written by (`DRY` in shoreField.ts), or a depth is taken for
+// a way. Ways are mixed and not the numbers, which start again at the east. Nothing where no texel tells a way.
+fn run_at(p: vec2f) -> vec2f {
+    let last = vec2i(textureDimensions(shore))-1;
+    let at = (p+vec2(31.176915,36.))/2.-.5;
+    let first = vec2i(floor(at));
+    let t = fract(at);
+    var way = vec2f(0.);
+    for (var k = 0; k < 4; k++) {
+        let o = vec2i(k&1,k>>1);
+        let s = textureLoad(shore,clamp(first+o,vec2i(0),last),0);
+        let share = mix(1.-t,t,vec2f(o));
+        let told = s.w > 0. && s.x*255. > 151.5 && s.y*255. > 80.5;
+        let a = s.z*255.*.024543693;
+        way += share.x*share.y*f32(told)*vec2(cos(a),sin(a));
+    }
+    return way/max(length(way),1e-3);
+}
+// Long streaks that slide downstream, from about -.3 to .3. Two sets take turns, each fading out before it has gone far, so
+// that a bend never tears them.
+fn stream(p: vec2f, run: vec2f, seconds: f32, zoom: f32) -> f32 {
+    var out = 0.;
+    for (var k = 0; k < 2; k++) {
+        let own = f32(k);
+        let f = fract(seconds*.42+.5*own+grain(p,.021,zoom));
+        let q = p-run*(f-.5)*5.+own*vec2(37.3,11.9);
+        var streak = 0.;
+        for (var s = -3; s <= 3; s++) { streak += grain(q+run*f32(s)*.95,.95,zoom); }
+        out += streak*.143*(1.-abs(2.*f-1.));
+    }
+    return out;
+}

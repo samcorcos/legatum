@@ -3998,7 +3998,7 @@ impl Planner<'_> {
     /// treating them as walls would send the sighting unit under the city's guns for nothing.
     /// Sight radius is the caller's check.
     pub(crate) fn sees_city_from(&self, from: Hex, target: Hex) -> bool {
-        legatum_core::los::visible(from, target, |h| {
+        legatum_core::los::sees(from, target, |h| {
             Some(
                 self.view()
                     .tile(h)
