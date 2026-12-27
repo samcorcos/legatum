@@ -431,9 +431,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     function leaveInspection() {
       const shown = visibleCamera();
       if (Math.max(shown.zoom, cam.current.zoom, cameraDriver.zoomTarget()?.zoom ?? 0) <= MAX_ZOOM) return;
-      cameraDriver.cancel();
+      jumpTo({ x: shown.x, y: shown.y, zoom: Math.min(shown.zoom, MAX_ZOOM) });
       clearPointerGesture();
-      Object.assign(cam.current, shown, {zoom: Math.min(shown.zoom, MAX_ZOOM)});
     }
     // The flat map takes over: nothing may ask the renderer's view again.
     function leaveTable() {
