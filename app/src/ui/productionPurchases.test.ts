@@ -1606,6 +1606,96 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       clientCall<{ chip: { resource: string }; spare: number; deposits: { total: number } }[]>(gv, { m: 'supply', orders: gerBuyTile, errors: [] })
         .find((t) => t.chip.resource === 'Iron'),
     ).toMatchObject({ spare: 4, deposits: { total: 8 } });
+
+    // 4. Active export lease takes newly bought deposit Iron first (2 existing exported + 1 of new 2 -> 0/1 spare).
+    const { st: exportBase } = buildDepositState('700014', 'Athens', true);
+    exportBase.units = [];
+    exportBase.nextUnitId = 0;
+    spawnUnit(exportBase, 0, 'Pikeman', fromOffset(8, 8), false); // 1 Pikeman needs 1 Iron
+    const exportSave = coreFixture(exportBase).replace(
+      '"diplomacy":{',
+      '"diplomacy":{"resource_deals":[{"from":0,"to":2,"resource":"Iron","amount":3,"turns_left":10}],',
+    );
+    const exportWasm = makeCore();
+    exportWasm.load(exportSave);
+    const ev = exportWasm.view(0);
+    const eIron = ev.supply!.find((s) => s.resource === 'Iron')!;
+    expect(eIron.supplied.total).toBe(0);
+    expect(eIron.spare).toBe(-1);
+    const ec2 = ev.cities.find((c) => c.id === 2)!;
+    const buyExportTile: Order[] = [{ type: 'BuyTile', city: 1, tile: fromOffset(6, 4) }];
+    // Engine rejects follow-up City 2 Pikeman because 3 of 4 Iron go to the active export lease, leaving 1 for the existing Pikeman.
+    const exportProbe = exportWasm.validate(0, [...buyExportTile, { type: 'BuyItem', city: 2, item: pikeman }]);
+    expect(exportProbe).toHaveLength(1);
+    expect(exportProbe[0]!.index).toBe(1);
+    const chipExport = supplyChip(ev, eIron, buyExportTile, []);
+    expect(chipExport.fraction).toBe('0/1');
+    expect(chipExport.supplied).toBe(1);
+    expect(chipExport.idle).toBe(0);
+    expect(purchasePreviews(exportWasm, ec2, ev, buyExportTile, []).options.get(itemKey(pikeman))?.reason).toContain('Iron');
+    expect(purchasePreviews(remote(), ec2, ev, buyExportTile, []).options.get(itemKey(pikeman))?.reason).toContain('Iron');
+    const exportTipHtml = renderToStaticMarkup(chipExport.tip);
+    expect(exportTipHtml).toContain('Buying Iron deposit in City 1');
+    expect(exportTipHtml).toContain('Additional export to');
+    expect(
+      clientCall<{ chip: { resource: string; idle: number }; spare: number; deposits: { total: number } }[]>(ev, { m: 'supply', orders: buyExportTile, errors: [] })
+        .find((t) => t.chip.resource === 'Iron'),
+    ).toMatchObject({ spare: 0, deposits: { total: 1 }, chip: { idle: 0 } });
+    // Undo & rejection revert export projection cleanly.
+    const rejExport: OrderError[] = [{ index: 0, message: 'Not enough Gold' }];
+    expect(supplyChip(ev, eIron, [], []).fraction).toBe('0/0');
+    expect(supplyChip(ev, eIron, buyExportTile, rejExport).fraction).toBe('0/0');
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number; deposits: { total: number } }[]>(ev, { m: 'supply', orders: buyExportTile, errors: rejExport })
+        .find((t) => t.chip.resource === 'Iron'),
+    ).toMatchObject({ spare: 0, deposits: { total: 0 } });
+
+    // 5. Restored supply clears contradictory idle and shortage warnings when BuyTile covers all 3 Pikemen.
+    const { st: idleState } = buildDepositState('700015', 'Athens', true);
+    idleState.units = [];
+    idleState.nextUnitId = 0;
+    const p1 = spawnUnit(idleState, 0, 'Pikeman', fromOffset(8, 8), false);
+    const p2 = spawnUnit(idleState, 0, 'Pikeman', fromOffset(9, 8), false);
+    const p3 = spawnUnit(idleState, 0, 'Pikeman', fromOffset(10, 8), false);
+    idleState.players[0]!.supply = [
+      { user: { kind: 'Unit', unit: p1.id }, resource: 'Iron', since: 1, idle: false },
+      { user: { kind: 'Unit', unit: p2.id }, resource: 'Iron', since: 2, idle: false },
+      { user: { kind: 'Unit', unit: p3.id }, resource: 'Iron', since: 3, idle: true },
+    ];
+    const idleWasm = makeCore();
+    idleWasm.load(coreFixture(idleState));
+    const idv = idleWasm.view(0);
+    const idIron = idv.supply!.find((s) => s.resource === 'Iron')!;
+    expect(idIron.supplied.total).toBe(2);
+    expect(idIron.spare).toBe(-1);
+    expect(idIron.idle).toHaveLength(1);
+    const idc2 = idv.cities.find((c) => c.id === 2)!;
+    const buyRestoreTile: Order[] = [{ type: 'BuyTile', city: 1, tile: fromOffset(6, 4) }];
+    expect(idleWasm.validate(0, [...buyRestoreTile, { type: 'BuyItem', city: 2, item: pikeman }])).toEqual([]);
+    const chipRestored = supplyChip(idv, idIron, buyRestoreTile, []);
+    expect(chipRestored.fraction).toBe('1/4');
+    expect(chipRestored.short).toBe(false);
+    expect(chipRestored.idle).toBe(0);
+    const restoredTipText = renderToStaticMarkup(chipRestored.tip).replace(/<[^>]+>/g, '');
+    expect(restoredTipText).toContain('3 of 4 Iron at work');
+    expect(restoredTipText).not.toContain('Short by');
+    expect(restoredTipText).not.toContain('1 idle');
+    expect(purchasePreviews(remote(), idc2, idv, buyRestoreTile, []).options.get(itemKey(pikeman))?.reason).toBeNull();
+    expect(
+      clientCall<{ chip: { resource: string; short: boolean; idle: number }; spare: number; atWork: number; deposits: { total: number } }[]>(idv, { m: 'supply', orders: buyRestoreTile, errors: [] })
+        .find((t) => t.chip.resource === 'Iron'),
+    ).toMatchObject({ spare: 1, atWork: 3, deposits: { total: 4 }, chip: { short: false, idle: 0 } });
+
+    // Undo and rejection restore the original idle shortage warning.
+    expect(supplyChip(idv, idIron, [], []).short).toBe(true);
+    expect(supplyChip(idv, idIron, [], []).idle).toBe(1);
+    const rejRestore: OrderError[] = [{ index: 0, message: 'Not enough Gold' }];
+    expect(supplyChip(idv, idIron, buyRestoreTile, rejRestore).short).toBe(true);
+    expect(supplyChip(idv, idIron, buyRestoreTile, rejRestore).idle).toBe(1);
+    expect(
+      clientCall<{ chip: { resource: string; short: boolean; idle: number }; spare: number; deposits: { total: number } }[]>(idv, { m: 'supply', orders: buyRestoreTile, errors: rejRestore })
+        .find((t) => t.chip.resource === 'Iron'),
+    ).toMatchObject({ spare: 0, deposits: { total: 2 }, chip: { short: true, idle: 1 } });
   });
 });
 

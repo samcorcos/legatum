@@ -1127,15 +1127,25 @@ impl PendingSupply {
     pub fn effective_view(&self, s: &SupplyView) -> SupplyView {
         let delta = self.net.get(&s.resource).copied().unwrap_or(0);
         let added = self.added_supply.get(&s.resource).copied().unwrap_or(0);
-        if delta == 0 && added == 0 {
+        let freed = self.freed.get(&s.resource).copied().unwrap_or(0);
+        let parts = self.added_supply_parts.get(&s.resource);
+        if delta == 0 && added == 0 && freed == 0 && parts.is_none_or(Vec::is_empty) {
             s.clone()
         } else {
             let mut out = s.clone();
-            if added != 0 {
+            if let Some(parts) = parts
+                && !parts.is_empty()
+            {
                 out.supplied.total += added;
-                if let Some(parts) = self.added_supply_parts.get(&s.resource) {
-                    out.supplied.parts.extend(parts.iter().cloned());
-                }
+                out.supplied.parts.extend(parts.iter().cloned());
+            }
+            let effective_existing_used = (s.used.total - freed).max(0);
+            if freed != 0 {
+                out.used.total = effective_existing_used;
+            }
+            let shortfall = (effective_existing_used - out.supplied.total).max(0) as usize;
+            if shortfall < out.idle.len() {
+                out.idle.truncate(shortfall);
             }
             out.spare += added - delta;
             out
@@ -1262,6 +1272,49 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
     let mut bought_buildings_in_city: BTreeSet<CityId> = BTreeSet::new();
     let mut bought_tiles: BTreeSet<legatum_core::Hex> = BTreeSet::new();
     let mut mined_tiles: BTreeSet<legatum_core::Hex> = BTreeSet::new();
+    let mut unfilled_exports: BTreeMap<Resource, Vec<(String, u32, i32)>> = BTreeMap::new();
+    if !view.diplomacy.resource_deals.is_empty() {
+        let mut rem_start: BTreeMap<Resource, i32> = BTreeMap::new();
+        for sv in &view.supply {
+            let exported: i32 = sv
+                .supplied
+                .parts
+                .iter()
+                .filter(|(label, v)| label.starts_with("Exported to ") && *v < 0)
+                .map(|(_, v)| -*v)
+                .sum();
+            if exported > 0 {
+                rem_start.insert(sv.resource, exported);
+            }
+        }
+        for deal in &view.diplomacy.resource_deals {
+            if deal.from != view.me
+                || deal.turns_left == 0
+                || deal.amount <= 0
+                || !resources::is_strategic(deal.resource)
+                || levied_resources.contains(&deal.resource)
+            {
+                continue;
+            }
+            let Some(target) = view.players.iter().find(|p| p.id == deal.to) else {
+                continue;
+            };
+            if !target.alive || crate::rel::at_war(view, deal.to) {
+                continue;
+            }
+            let already = rem_start.entry(deal.resource).or_default();
+            let delivered_start = deal.amount.min(*already);
+            *already -= delivered_start;
+            let unfilled = deal.amount - delivered_start;
+            if unfilled > 0 {
+                unfilled_exports.entry(deal.resource).or_default().push((
+                    data::faction_name(target.faction).to_string(),
+                    deal.turns_left,
+                    unfilled,
+                ));
+            }
+        }
+    }
     for c in &view.cities {
         if c.owner == view.me
             && let Some(d) = &c.detail
@@ -1578,12 +1631,36 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                         imp.kind == legatum_core::improvements::kind_for(r) && !imp.pillaged
                     });
                     let gain = deposit_supply_gain(mined);
-                    *running_added.entry(r).or_default() += gain;
-                    *out.added_supply.entry(r).or_default() += gain;
-                    out.added_supply_parts
-                        .entry(r)
-                        .or_default()
-                        .push((format!("Buying {} deposit in {}", rname(r), c.name), gain));
+                    let parts = out.added_supply_parts.entry(r).or_default();
+                    parts.push((format!("Buying {} deposit in {}", rname(r), c.name), gain));
+                    let mut export_taken = 0;
+                    if let Some(deals) = unfilled_exports.get_mut(&r) {
+                        let mut left = gain;
+                        for (to_faction, turns_left, rem) in deals.iter_mut() {
+                            if left <= 0 {
+                                break;
+                            }
+                            let taken = left.min(*rem);
+                            if taken <= 0 {
+                                continue;
+                            }
+                            *rem -= taken;
+                            left -= taken;
+                            export_taken += taken;
+                            let turns_word = if *turns_left == 1 { "turn" } else { "turns" };
+                            parts.push((
+                                format!(
+                                    "Additional export to {to_faction} ({turns_left} {turns_word})"
+                                ),
+                                -taken,
+                            ));
+                        }
+                    }
+                    let net_gain = gain - export_taken;
+                    if net_gain > 0 {
+                        *running_added.entry(r).or_default() += net_gain;
+                        *out.added_supply.entry(r).or_default() += net_gain;
+                    }
                 }
             }
             Order::BuyItem { city, item } if affordable_indices.contains(&idx) => {
@@ -1637,12 +1714,39 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     if !already_mined {
                         mined_tiles.insert(tile);
                         let gain = mine_supply_gain();
-                        *running_added.entry(r).or_default() += gain;
-                        *out.added_supply.entry(r).or_default() += gain;
-                        out.added_supply_parts.entry(r).or_default().push((
+                        let parts = out.added_supply_parts.entry(r).or_default();
+                        parts.push((
                             format!("Buying {} in {}", item_name(item, faction), c.name),
                             gain,
                         ));
+                        let mut export_taken = 0;
+                        if let Some(deals) = unfilled_exports.get_mut(&r) {
+                            let mut left = gain;
+                            for (to_faction, turns_left, rem) in deals.iter_mut() {
+                                if left <= 0 {
+                                    break;
+                                }
+                                let taken = left.min(*rem);
+                                if taken <= 0 {
+                                    continue;
+                                }
+                                *rem -= taken;
+                                left -= taken;
+                                export_taken += taken;
+                                let turns_word = if *turns_left == 1 { "turn" } else { "turns" };
+                                parts.push((
+                                    format!(
+                                        "Additional export to {to_faction} ({turns_left} {turns_word})"
+                                    ),
+                                    -taken,
+                                ));
+                            }
+                        }
+                        let net_gain = gain - export_taken;
+                        if net_gain > 0 {
+                            *running_added.entry(r).or_default() += net_gain;
+                            *out.added_supply.entry(r).or_default() += net_gain;
+                        }
                     }
                 }
                 if industry

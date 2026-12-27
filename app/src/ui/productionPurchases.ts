@@ -1,5 +1,5 @@
 import type { GameClient } from '../client';
-import { BUILDING_STATS, buildingFamily, builtInSiege, greatWorkRequirement, itemKey, itemName, moveCost, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS } from '../data';
+import { BUILDING_STATS, buildingFamily, builtInSiege, FACTION_INFO, greatWorkRequirement, itemKey, itemName, moveCost, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS } from '../data';
 import { isAircraft } from '../airText';
 import { isBarbarian } from '../barbarians';
 import { atWar, canEnter } from '../diplomacy';
@@ -177,12 +177,59 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   const boughtTiles = new Set<string>();
   const minedTiles = new Set<string>();
   const hexKey = (h: Hex) => `${h.q},${h.r}`;
-  const addSupplyGain = (r: Resource, amount: number, label: string) => {
+  // Track remaining unfilled outgoing export lease capacity per resource (core `effective_resource_transfers`):
+  // newly bought deposits/mines expand exportable deposit supply and feed active unfilled leases first;
+  // synthetic Haber–Bosch Niter is not exportable (`deposits_only`).
+  const unfilledExports = new Map<Resource, { toFaction: string; turnsLeft: number; remaining: number }[]>();
+  const resourceDeals = view.diplomacy?.resource_deals ?? [];
+  if (resourceDeals.length) {
+    const startExported = new Map<Resource, number>();
+    for (const sv of view.supply ?? []) {
+      const exported = sv.supplied.parts
+        .filter(([label, v]) => label.startsWith('Exported to ') && v < 0)
+        .reduce((sum, [, v]) => sum - v, 0);
+      if (exported > 0) startExported.set(sv.resource, exported);
+    }
+    const remStart = new Map(startExported);
+    for (const deal of resourceDeals) {
+      if (deal.from !== view.me || deal.turns_left <= 0 || deal.amount <= 0 || !isStrategic(deal.resource)) continue;
+      if (leviedResources.has(deal.resource)) continue;
+      const target = (view.players ?? []).find((p) => p.id === deal.to);
+      if (!target?.alive || atWar(view, deal.to)) continue;
+      const already = remStart.get(deal.resource) ?? 0;
+      const deliveredStart = Math.min(deal.amount, already);
+      remStart.set(deal.resource, already - deliveredStart);
+      const unfilled = deal.amount - deliveredStart;
+      if (unfilled > 0) {
+        const list = unfilledExports.get(deal.resource) ?? [];
+        list.push({ toFaction: FACTION_INFO[target.faction]?.name ?? target.faction, turnsLeft: deal.turns_left, remaining: unfilled });
+        unfilledExports.set(deal.resource, list);
+      }
+    }
+  }
+  const addSupplyGain = (r: Resource, amount: number, label: string, exportable = false) => {
     if (amount <= 0) return;
-    runningAdded.set(r, (runningAdded.get(r) ?? 0) + amount);
     const list = supplyAddedParts.get(r) ?? [];
     list.push([label, amount]);
+    let exportTaken = 0;
+    if (exportable) {
+      let left = amount;
+      for (const deal of unfilledExports.get(r) ?? []) {
+        if (left <= 0) break;
+        const taken = Math.min(left, deal.remaining);
+        if (taken <= 0) continue;
+        deal.remaining -= taken;
+        left -= taken;
+        exportTaken += taken;
+        const turnsWord = deal.turnsLeft === 1 ? 'turn' : 'turns';
+        list.push([`Additional export to ${deal.toFaction} (${deal.turnsLeft} ${turnsWord})`, -taken]);
+      }
+    }
     supplyAddedParts.set(r, list);
+    const netAmount = amount - exportTaken;
+    if (netAmount > 0) {
+      runningAdded.set(r, (runningAdded.get(r) ?? 0) + netAmount);
+    }
   };
   for (const c of cities) {
     if (c.owner !== view.me || !c.detail) continue;
@@ -192,7 +239,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     if (c.detail.buildings?.includes('HaberBoschPlant') || isPlant(c.detail.producing)) runningDiverted.add(c.id);
   }
   const buildingSatisfies = (built: BuildingKind, required: BuildingKind): boolean => {
-    for (let b: BuildingKind | undefined = built; b; b = BUILDING_STATS[b].predecessor) {
+    for (let b: BuildingKind | undefined = built; b; b = BUILDING_STATS[b]?.predecessor) {
       if (b === required) return true;
     }
     return false;
@@ -231,7 +278,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   };
   for (const unitId of disbandedUnits) {
     const u = units.find((x) => x.id === unitId && x.owner === view.me);
-    if (!u) continue;
+    if (!u || !u.kind) continue;
     for (const need of unitNeedsFor(view, u.kind)) bump(runningNet, need, -1);
     if (industry && unitMachinesNeed(u.kind)) runningMachinesDelta -= 1;
     if (u.siege && SIEGE_USES_IRON) bump(runningNet, 'Iron', -1);
@@ -242,8 +289,8 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     if (entry.order.type === 'UpgradeUnit') {
       const unitId = entry.order.unit;
       const u = units.find((x) => x.id === unitId && x.owner === view.me);
-      if (u) {
-        const to = u.upgrade_to ?? UNIT_STATS[u.kind].upgradesTo;
+      if (u && u.kind) {
+        const to = u.upgrade_to ?? UNIT_STATS[u.kind]?.upgradesTo;
         if (industry && to && unitMachinesNeed(to) && !unitMachinesNeed(u.kind)) runningMachinesDelta += 1;
         const oldNeeds = unitNeedsFor(view, u.kind);
         const newNeeds = to ? unitNeedsFor(view, to) : [];
@@ -394,7 +441,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
           && !depositSuppressed(c)
         ) {
           const mined = Boolean(t.improvement && t.improvement.kind === improvementKindFor(r) && !t.improvement.pillaged);
-          addSupplyGain(r, depositSupplyGain(mined), `Buying ${RESOURCE_INFO[r].name} deposit in ${c.name}`);
+          addSupplyGain(r, depositSupplyGain(mined), `Buying ${RESOURCE_INFO[r].name} deposit in ${c.name}`, true);
         }
       }
     } else if (o.type === 'BuyItem' && affordableSpend.has(i)) {
@@ -428,7 +475,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
           const alreadyMined = isCentre || Boolean(t.improvement && t.improvement.kind === impKind && !t.improvement.pillaged);
           if (!alreadyMined) {
             minedTiles.add(tk);
-            addSupplyGain(r, mineSupplyGain(), `Buying ${itemName(o.item, faction)} in ${c.name}`);
+            addSupplyGain(r, mineSupplyGain(), `Buying ${itemName(o.item, faction)} in ${c.name}`, true);
           }
         }
       }
@@ -689,8 +736,8 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
     const { order } = entry;
     if (order.type === 'UpgradeUnit') {
       const u = units.find((x) => x.id === order.unit && x.owner === view.me);
-      if (!u) continue;
-      const to = u.upgrade_to ?? UNIT_STATS[u.kind].upgradesTo;
+      if (!u || !u.kind) continue;
+      const to = u.upgrade_to ?? UNIT_STATS[u.kind]?.upgradesTo;
       const uName = itemName({ kind: 'Unit', unit: u.kind }, faction);
       const toName = to ? itemName({ kind: 'Unit', unit: to }, faction) : null;
       const label = toName ? `Upgrading ${uName} to ${toName}` : `Upgrading ${uName}`;
@@ -808,12 +855,17 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   const effectiveSupply = (s: SupplyView): SupplyView => {
     const delta = net.get(s.resource) ?? 0;
     const added = supplyAdded.get(s.resource) ?? 0;
-    if (delta === 0 && added === 0) return s;
+    const freedCount = freed.get(s.resource) ?? 0;
     const addedParts = spend.supplyAddedParts.get(s.resource) ?? [];
-    const supplied = added
+    if (delta === 0 && added === 0 && freedCount === 0 && addedParts.length === 0) return s;
+    const supplied = addedParts.length
       ? { total: s.supplied.total + added, parts: [...s.supplied.parts, ...addedParts] }
       : s.supplied;
-    return { ...s, supplied, spare: s.spare + added - delta };
+    const effectiveExistingUsed = Math.max(0, s.used.total - freedCount);
+    const used = freedCount ? { ...s.used, total: effectiveExistingUsed } : s.used;
+    const projectedShortfall = Math.max(0, effectiveExistingUsed - supplied.total);
+    const idle = s.idle && projectedShortfall < s.idle.length ? s.idle.slice(0, projectedShortfall) : s.idle;
+    return { ...s, supplied, used, spare: s.spare + added - delta, ...(idle !== undefined ? { idle } : {}) };
   };
 
   return {
