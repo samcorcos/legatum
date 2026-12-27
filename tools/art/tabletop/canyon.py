@@ -33,7 +33,7 @@ def layers():
     return c
 
 
-def scarp(path, at, side, top, foot, spread, seed, brow=3.6, jag=1., low=(0, 1), hem=0.):
+def scarp(path, at, side, top, foot, spread, seed, brow=3.6, jag=1., low=(0, 1), hem=None):
     """One side of the canyon, from a strip of the land behind its rim down to the floor in ledges."""
     out, n = off(path, side), len(path)
     luck = np.random.default_rng(seed)
@@ -61,10 +61,13 @@ def scarp(path, at, side, top, foot, spread, seed, brow=3.6, jag=1., low=(0, 1),
         uv = on_rock(LAYERS, u[:, None] + 0 * share[None], np.broadcast_to(low[0] + (low[1] - low[0]) * share, (len(i), len(share))), 1e3)
         parts.append(ribbon(path[i], out[i], reach[i], high[i], uv))
     if np.any(brow):
-        rim = np.zeros((n, 3 if hem else 2, 2)) + [(LAYERS[0] + 4) / SHEET[0], (LAYERS[1] + 4) / SHEET[1]]
+        rim = np.zeros((n, 2 if hem is None else 3, 2)) + [(LAYERS[0] + 4) / SHEET[0], (LAYERS[1] + 4) / SHEET[1]]
         back = np.broadcast_to(-np.asarray(brow, float), n)
-        # Its hem dips under the board's ground behind the rim, so that it ends without an edge.
-        parts.append(ribbon(path, out, np.c_[back - hem, back, reach[:, 0]][:, -rim.shape[1]:], np.c_[top + .06 - .43 * hem, top + .06, top + .02][:, -rim.shape[1]:], rim, (0, 0, 255, 0)))
+        far, up = np.c_[back, reach[:, 0]], np.c_[top + .06, top + .02]
+        if hem is not None:
+            # Its hem dips under the board's ground behind the rim, so that it ends without an edge.
+            far, up = np.c_[back - hem[0], far], np.c_[np.minimum(hem[2], top) - .45, np.minimum(hem[1], top) + .1, up[:, 1]]
+        parts.append(ribbon(path, out, far, up, rim, (0, 0, 255, 0)))
     return joined(parts)
 
 
@@ -125,6 +128,8 @@ def canyon(pack):
     inner = np.where(shrunk(np.where(from_river < half(x), -1., 0.), 11) < 0, shrunk(inner, 11), inner)
     ground = np.where(cut > .02, np.minimum(high, inner), high)
     ground = np.where((shrunk(-cut, 11) < -.02) & (cut <= .02), np.minimum(shrunk(ground, 11), BENCH * ends(x)), ground)
+    # Past the canyon's two ends the ground is whole.
+    ground = mixed(high[..., None], ground[..., None], smooth(27.2, 25.4, abs(x)))[..., 0]
 
     sand = texture('desert/texture-variety-1024')
     c = mixed(rgb(222, 184, 132) * sand, rgb(206, 150, 100) * sand, smooth(-.6, 1.2, big + .4 * mid))
@@ -154,7 +159,11 @@ def canyon(pack):
     for path, at, seed in ((north, n_at, 21), (south, s_at, 22)):
         side = side_of(path, middle)
         foot = sampled(bench, path, off(path, side), 2.6) - .5
-        parts.append(scarp(path, at, side, sampled(high, path, off(path, -side), 1.4), foot, .04 + .36 * ends(path[:, 0]), seed, brow=2.2 + 1.4 * ends(path[:, 0]), jag=.75 * ends(path[:, 0]), hem=1.3))
+        tip = smooth(26.9, 25.4, abs(path[:, 0]))
+        brow, wide = .25 + 1.95 * tip + 1.4 * ends(path[:, 0]), .15 + 1.3 * tip
+        behind = (sampled(high, path, off(path, -side), w[:, None]) for w in (brow, brow + wide))
+        parts.append(scarp(path, at, side, sampled(high, path, off(path, -side), 1.4), foot, .04 + .36 * ends(path[:, 0]), seed, brow=brow,
+                           jag=.75 * ends(path[:, 0]), hem=(wide, *behind)))
     for side, seed in ((1, 23), (-1, 24)):
         rim = river + off(river, side) * half(river[:, 0])[:, None]
         parts.append(scarp(rim, r_at, -side, at_brink(rim, off(river, side)), deep(river[:, 0]), .17 * ends(river[:, 0]) + .01, seed, brow=.2 + 2 * ends(river[:, 0]), jag=.25, low=(.5, 1)))
