@@ -77,13 +77,17 @@ export function tombSiteAt(view: Pick<PlayerView, 'tomb_sites'>, city: CityId): 
 /** A planned tomb's hover line: "Egypt's Royal Tomb will stand here in 9 turns: 2 VP to whoever holds the city.",
  *  "Your Royal Tomb will stand here in 9 turns.", or, paused, "Egypt's Royal Tomb will stand here: 2 VP to whoever holds the city. Paused at 6 of 15 turns." */
 export function tombSiteLine(view: NameView, g: Pick<GoalCity, 'of'>): string {
-  const whoScores = goalVp(view, 'tomb') ? `: ${goalVp(view, 'tomb')} VP to whoever holds the city` : '';
+  // 0 with mission trees on: the tomb is only a deed, so nobody scores for holding it.
+  const vp = goalVp(view, 'tomb');
   const p = view.players.find((x) => x.id === g.of);
   const st = p ? tombStatus(p) : null;
   const whose = goalCityName(view, { kind: 'tomb', of: g.of });
-  if (st && !st.working) return g.of === view.me ? `${whose}, paused at ${st.turns} of ${st.target} turns, will stand here.` : `${whose} will stand here${whoScores}. Paused at ${st.turns} of ${st.target} turns.`;
+  if (st && !st.working) {
+    if (g.of === view.me) return `${whose}, paused at ${st.turns} of ${st.target} turns, will stand here.`;
+    return vp ? `${whose} will stand here: ${vp} VP to whoever holds the city. Paused at ${st.turns} of ${st.target} turns.` : `${whose} will stand here. Paused at ${st.turns} of ${st.target} turns.`;
+  }
   const when = st ? ` in ${st.left} ${st.left === 1 ? 'turn' : 'turns'}` : '';
-  return g.of === view.me ? `${whose} will stand here${when}.` : `${whose} will stand here${when}${whoScores}.`;
+  return g.of === view.me || !vp ? `${whose} will stand here${when}.` : `${whose} will stand here${when}: ${vp} VP to whoever holds the city.`;
 }
 
 /** The seal a city's banner wears: a standing goal city (the tomb first if a city holds both), else a planned tomb, dashed. */
