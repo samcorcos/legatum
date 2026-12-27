@@ -15,6 +15,7 @@ import { useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { DeedProgress, Event, MissionStatus, MissionView, Order, PlayerView } from '../types';
 import { strategyTip } from '../ui/advisorTips';
+import { FactionSheetView, MissionsSetup } from '../ui/FactionPicker';
 import { CHAPTERS, missionText, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
@@ -100,6 +101,13 @@ describe('the model', () => {
 });
 
 describe('what missions replace', () => {
+  it('a people’s sheet names its mission tree in place of its goal when the game being set up has missions', () => {
+    const sheet = (on: boolean) => renderToStaticMarkup(<MissionsSetup.Provider value={on}><FactionSheetView faction="Russia" sheetId="s" /></MissionsSetup.Provider>);
+    const title = missionTrees()!.get('Russia')!.title;
+    expect(sheet(true)).toContain(title);
+    expect(sheet(true)).not.toContain('fs-goal-location');
+    expect(sheet(false)).not.toContain(title);
+  });
   it('no Age card, no goal VP and no goal point is on offer', () => {
     expect(ageCards(view)).toEqual([]);
     expect(goalVpIn(view, 'Russia')).toBe(0);
