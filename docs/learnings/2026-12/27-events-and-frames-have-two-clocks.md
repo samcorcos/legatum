@@ -10,14 +10,14 @@
   joined the first and the pause between them.
   Two keys held against each other cancel out, and that time stays cancelled when one is let go: with the first one's interval thrown away, the
   other was counted for all of it, and a view at rest ran off by 94 px.
-- Going back to the frame shown is for a view that eases. With animations off a tap has moved the map before any frame shows it, and going back
-  undid the tap.
-- The camera can be ahead of the screen: it moves on while the renderer puts a frame off (`defer`). What takes over from a moving view must
-  start from the frame last shown (`presented`), or the next frame jumps (`grabTable`).
-- The same holds without `defer`: a glide's own callback can run after the map's draw in one frame, so the camera is one step past the
-  screen. So the camera driver goes back to the frame shown whenever anything ends a
-  movement (`createCameraDriver(toShown)`), and a new movement reads its start from there (`startCamera`). Fixing it at each gesture missed one
-  three times: a pinch on a Mac arrives as a wheel event, a key can take over from a jump, and so can another jump.
+- The camera can be ahead of the screen: it moves on while the renderer puts a frame off (`defer`), and a glide's own callback can run after
+  the map's draw in one frame. So there is one rule for whatever moves the view next, and one place for it (`MapCanvas.tsx::startCamera`): it
+  starts from the frame last shown, or the next frame jumps. The camera driver applies it whenever anything takes over.
+- What moved at once is the exception: a jump on the minimap, and with animations off everything. The player asked to be there, and going back
+  to the frame shown would undo it. `jumpTo` notes where a jump went until a frame shows it.
+- We first asked which movements are under way (`moving`, `landing`) and fixed each handoff as it was found. That missed one five times: a pinch
+  on a Mac arrives as a wheel event, a key can take over from a jump, so can another jump, and a drag whose last move no frame had
+  shown did not count as a movement. `MapCanvas.table.test.ts` now tries every way to move the view against every way to take it over.
 - A zoom or a turn that changes its goal keeps its driver and its speed, so nothing takes it back to the frame shown. Turned back while frames were
   late, it first jumped on, the wrong way. `toward` is told what the player sees, and starts from there if the new goal lies behind.
 - A driver can outlive the input that started it (a released key coasts), and reads the animations setting afresh in every step, not once.

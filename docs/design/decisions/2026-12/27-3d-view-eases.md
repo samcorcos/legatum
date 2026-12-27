@@ -14,7 +14,7 @@ full speed, and a jump to a unit started with a jerk. Issue #3485.
   A quick tap moves the view about 12 px, however short it is.
 - **A glide** to a unit, a city or a fight takes as long as before, but sets off softly.
 - **The player always wins.** A drag, with Option or without, stops a zoom, a turn or a glide and takes hold of the view as it was last
-  drawn. An Option drag leaves the glide to a fight alone, as it leaves the fights. A click acts on the view as it is drawn, never on the one
+  drawn. An Option drag leaves a held key and the glide to a fight alone, as it leaves the fights. A click acts on the view as it is drawn, never on the one
   it is on its way to, and no order waits for the view.
 
 With animations Off or reduced motion the view jumps, as before. Switched on halfway, it ends a zoom or a turn in the next frame.

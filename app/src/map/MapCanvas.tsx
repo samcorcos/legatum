@@ -223,16 +223,20 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const dirty = useRef(true);
   const hoverDirty = useRef(false);
   const cameraDriverRef = useRef<CameraDriverController | null>(null);
-  /** The 3D table as the player sees it. Its camera is a step or more ahead while something moves the view. */
-  const toShown = () => {
-    const { x, y, zoom, table } = visibleCamera();
-    if (table && cam.current.table) Object.assign(cam.current, { x, y, zoom });
-  };
-  const cameraDriver = cameraDriverRef.current ??= createCameraDriver(() => { if (!tableStill()) toShown(); });
-  /** The camera as a new movement will find it, once it has stopped the one under way. */
+  /** Where a jump has put the view since the last frame drawn. */
+  const jumped = useRef<Camera | null>(null);
+  /** Where whatever moves the view next sets off from. Easing and drags run ahead of the frames drawn, so on the 3D table that is the view the
+   * player sees. What moved at once stays: a jump, and with animations off everything. */
   const startCamera = (): Camera => {
-    const { x, y, zoom, table } = visibleCamera();
-    return { ...cam.current, ...table && cam.current.table && cameraDriver.moving && { x, y, zoom } };
+    const { x, y, zoom, table } = jumped.current ?? visibleCamera();
+    return { ...cam.current, ...table && cam.current.table && !tableStill() && { x, y, zoom } };
+  };
+  const toStart = () => { Object.assign(cam.current, startCamera()); };
+  const cameraDriver = cameraDriverRef.current ??= createCameraDriver(toStart);
+  const jumpTo = (to: Point & { zoom?: number }) => {
+    cameraDriver.cancel();
+    jumped.current = { ...Object.assign(cam.current, to) };
+    dirty.current = true;
   };
   const pointerDriverToken = useRef(0);
   // Tracks an active mouse secondary press so a camera takeover suppresses its late contextmenu.
@@ -956,10 +960,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const t0 = performance.now();
     // First focus of a game snaps instead of flying across the planet.
     if (still || focus.seq <= 1 || (start.x === 0 && start.y === 0)) {
-      cameraDriver.cancel();
-      cam.current.x = p.x;
-      cam.current.y = p.y;
-      dirty.current = true;
+      jumpTo({ x: p.x, y: p.y });
       return;
     }
     const token = cameraDriver.enterGlide('focus', (tok, setRaf, done) => {
@@ -1006,12 +1007,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     if (!fitWorldSeq) return;
     const v = useGame.getState().views?.[useGame.getState().seat];
     if (!v || !size.current.w || !size.current.h) return;
-    cameraDriver.cancel();
-    const fitted = fitWorldCamera(worldBounds(v), size.current, undefined, cam.current.table);
-    cam.current.x = fitted.x;
-    cam.current.y = fitted.y;
-    cam.current.zoom = fitted.zoom;
-    dirty.current = true;
+    const { x, y, zoom } = fitWorldCamera(worldBounds(v), size.current, undefined, cam.current.table);
+    jumpTo({ x, y, zoom });
   }, [fitWorldSeq]);
 
   // A click can open the left panel over its own unit. Once selection/focus motion settles,
@@ -1304,19 +1301,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const unregister = registerMapCamera({
       viewport: () => ({ ...visibleCamera(), w: size.current.w, h: size.current.h }),
       center: (x, y, smooth) => {
-        if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
-          cameraDriver.cancel();
-          cam.current.x = x;
-          cam.current.y = y;
-          dirty.current = true;
-          return;
-        }
         const from = startCamera();
-        if (Math.hypot(x - from.x, y - from.y) < 1) {
-          cameraDriver.cancel();
-          cam.current.x = x;
-          cam.current.y = y;
-          dirty.current = true;
+        if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled) || Math.hypot(x - from.x, y - from.y) < 1) {
+          jumpTo({ x, y });
           return;
         }
         const t0 = performance.now();
@@ -1765,7 +1752,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         const inspecting = underlay && cam.current.zoom > MAX_ZOOM;
         if (inspecting !== ((presented.current?.zoom ?? 0) > MAX_ZOOM)) canvas.toggleAttribute('data-inspection', inspecting);
         presented.current = underlay ? { ...cam.current } : null;
-        cameraDriver.shown();
+        jumped.current = null;
       }
       // Tell the minimap where the map looks, only when that changed.
       const where = `${cam.current.x},${cam.current.y},${cam.current.zoom},${cam.current.table?.lean},${cam.current.table?.turn},${size.current.w},${size.current.h}`;
@@ -1911,7 +1898,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       drift?.halt(way);
       if (!against(ahead) || !unseen()) return;
       ahead = way.x ? { x: 0, y: ahead.y } : { x: ahead.x, y: 0 };
-      toShown();
+      toStart();
       shift(ahead);
     };
     // Which way each key moves the ground.
@@ -2030,10 +2017,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   // The player takes the 3D table in hand as it shows, though its next frame, not drawn yet, is further on its way.
   const grabTable = () => {
-    const shown = visibleCamera();
-    if (!shown.table) return;
-    toShown();
-    turnTable.current?.stop(shown.table);
+    const { table } = visibleCamera(), { kind } = cameraDriver.state;
+    if (!table) return;
+    // Under an Option press a held key and the glide to a fight run on.
+    if (kind !== 'keyboard' && kind !== 'glide') toStart();
+    turnTable.current?.stop(tableStill() ? stance.current : table);
     dirty.current = true;
   };
 
@@ -2055,12 +2043,12 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const zoomAt = (sx: number, sy: number, factor: number, smooth = false, pinch = false) => {
     if (cam.current.table && !tableStill()) {
-      const c = cam.current, shown = visibleCamera(), now = frameAt.current, on = zooming.current && cameraDriver.is(zooming.current.token) ? zooming.current.way : undefined;
+      const c = cam.current, seen = { ...startCamera(), table: visibleCamera().table ?? c.table }, now = frameAt.current, on = zooming.current && cameraDriver.is(zooming.current.token) ? zooming.current.way : undefined;
       // It takes over from a glide or a held key where the player sees the view, and holds the ground they see under the pointer.
-      if (!on) toShown();
+      if (!on) toStart();
       const goal = Math.max(effectiveMinZoom(), Math.min(effectiveMaxZoom(), (on?.goal ?? c.zoom) * factor));
-      const way = on && Math.hypot(on.at.x - sx, on.at.y - sy) < 1 ? on : new Zooming(c.zoom, groundUnder(shown.table ? shown : c, size.current, { x: sx, y: sy }), { x: sx, y: sy }, now, on);
-      way.toward(goal, pinch, shown.zoom);
+      const way = on && Math.hypot(on.at.x - sx, on.at.y - sy) < 1 ? on : new Zooming(c.zoom, groundUnder(seen, size.current, { x: sx, y: sy }), { x: sx, y: sy }, now, on);
+      way.toward(goal, pinch, seen.zoom);
       const target = { ...c, zoom: goal };
       zooming.current = { way, token: cameraDriver.enterZoom({ ...c }, { ...target, ...aimedAt(target, size.current, way.ground, way.at) }, performance.now(), () => {}) };
       dirty.current = true;
