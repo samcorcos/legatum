@@ -489,7 +489,7 @@ export interface State {
   continueAfterVictory(): void;
   /** Watch the staging room (host lobby and join screen). */
   enterStaging(host?: boolean): void;
-  exitStaging(): void;
+  exitStaging(leaveSeat?: boolean): void;
   takeStagingSeat(seat: number, name: string): boolean;
   releaseStagingSeat(seat: number): void;
   /** Host only: take a remote player out of a room seat; the seat stays closed. */
@@ -2773,9 +2773,10 @@ export const useGame = create<State>((set, get) => {
       staging.connect();
     },
 
-    exitStaging: () => {
+    exitStaging: (leaveSeat = false) => {
       disarmAutoStagingSeat();
-      staging?.disconnect();
+      if (leaveSeat) staging?.leaveAndDisconnect();
+      else staging?.disconnect();
       staging = null;
       set({ staging: null, stagingSeat: null, stagingRoomId: null, stagingConnected: false, stagingClaiming: false, stagingLeaving: false });
     },

@@ -8,6 +8,8 @@ import { configFromLobby, type StagingState } from '../staging';
 import { useGame } from '../store';
 import { FakeSocket } from '../test/fakeSocket';
 import { StagingScreen } from './StagingScreen';
+import { GuestRoom } from '../mobile/pregame/GameRoom';
+import { setJoinCode } from '../remote';
 
 vi.mock('./HexBackdrop', () => ({ HexBackdrop: () => null }));
 
@@ -37,6 +39,7 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', Socket);
   Socket.all = [];
   sessionStorage.clear();
+  setJoinCode('');
   document.body.innerHTML = '';
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
@@ -306,4 +309,80 @@ it('recovers end-to-end when a confirmed seat disappears in a later snapshot of 
   act(() => sock.push({ type: 'staging_left', room_id: 'r1' }));
   expect(useGame.getState().stagingSeat).toBeNull();
   expect(rememberedSeat()).toBeNull();
+});
+
+it.each(['seated', 'claiming'] as const)('desktop Back while %s sends staging_leave before closing and clears the saved seat', (stage) => {
+  const room = makeRoom(false);
+  const seatedRoom = makeRoom(true);
+  act(() => root.render(<StagingScreen />));
+  const sock = Socket.all[0];
+  act(() => {
+    sock.open();
+    sock.push({ type: 'staging', state: room });
+  });
+  expect(sock.sent).toEqual([
+    { type: 'staging_watch' },
+    expect.objectContaining({ type: 'staging_take', seat: 1 }),
+  ]);
+  if (stage === 'seated') {
+    act(() => {
+      sock.push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'seat-secret' });
+      sock.push({ type: 'staging', state: seatedRoom });
+    });
+    expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'seat-secret' });
+  }
+
+  act(() => button('Back')!.click());
+  expect(sock.sent.at(-1)).toEqual({ type: 'staging_leave' });
+  expect(sock.readyState).toBe(3);
+  expect(rememberedSeat()).toBeNull();
+  expect(useGame.getState().screen).toBe('title');
+});
+
+it('unmounting StagingScreen without pressing Back preserves the saved seat for reload/reconnect', () => {
+  const room = makeRoom(false);
+  const seatedRoom = makeRoom(true);
+  act(() => root.render(<StagingScreen />));
+  const sock = Socket.all[0];
+  act(() => {
+    sock.open();
+    sock.push({ type: 'staging', state: room });
+    sock.push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'seat-secret' });
+    sock.push({ type: 'staging', state: seatedRoom });
+  });
+
+  act(() => root.unmount());
+  expect(sock.sent.some((m) => m.type === 'staging_leave')).toBe(false);
+  expect(sock.readyState).toBe(3);
+  expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'seat-secret' });
+});
+
+it.each(['seated', 'claiming'] as const)('phone GuestRoom Back while %s sends staging_leave before closing and clears the saved seat', (stage) => {
+  const room = makeRoom(false);
+  const seatedRoom = makeRoom(true);
+  act(() => root.render(<GuestRoom />));
+  const sock = Socket.all[0];
+  act(() => {
+    sock.open();
+    sock.push({ type: 'staging', state: room });
+  });
+  expect(sock.sent).toEqual([
+    { type: 'staging_watch' },
+    expect.objectContaining({ type: 'staging_take', seat: 1 }),
+  ]);
+  if (stage === 'seated') {
+    act(() => {
+      sock.push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'seat-secret' });
+      sock.push({ type: 'staging', state: seatedRoom });
+    });
+    expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'seat-secret' });
+  }
+
+  const backBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!;
+  expect(backBtn).not.toBeNull();
+  act(() => backBtn.click());
+  expect(sock.sent.at(-1)).toEqual({ type: 'staging_leave' });
+  expect(sock.readyState).toBe(3);
+  expect(rememberedSeat()).toBeNull();
+  expect(useGame.getState().screen).toBe('title');
 });

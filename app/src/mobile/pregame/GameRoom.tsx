@@ -248,7 +248,7 @@ export function GuestRoom() {
   const [picking, setPicking] = useState(false);
   useEffect(() => { if (mySeat !== null && staging?.occupants[mySeat]) setName(staging.occupants[mySeat]!.name); }, [mySeat, staging?.room_id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { g().enterStaging(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const back = () => { g().exitStaging(); g().goto('title'); };
+  const back = () => { g().exitStaging(true); g().goto('title'); };
 
   if (!staging) {
     return <Page title="Game room" onBack={back} className="m-room" testid="game-room">

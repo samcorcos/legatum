@@ -406,8 +406,14 @@ fn started_on(team: bool, map: Option<&str>) -> World {
     w.call(1, json!({ "m": "join", "room": ROOM }));
     let v = w.view(1);
     assert_eq!(v["screen"], "room", "{v}");
-    // Joining an unlocked room automatically fills the first open seat.
-    assert_eq!(v["room"]["my_seat"], 1, "{v}");
+    let seats = v["room"]["seats"].as_array().unwrap().clone();
+    assert!(seats[1]["can_take"] == true, "{seats:?}");
+    assert!(
+        seats[1]["faction"].is_null(),
+        "an open seat shows no people's portrait: {seats:?}"
+    );
+    w.call(1, json!({ "m": "room_take", "seat": 1 }));
+    assert_eq!(w.view(1)["room"]["my_seat"], 1);
     if team {
         let seats = w.view(1)["room"]["seats"].clone();
         assert_eq!(
@@ -636,16 +642,9 @@ fn a_room_seat_is_left_and_a_late_guest_takes_an_open_game_seat() {
     w.call(0, json!({ "m": "host" }));
     w.call(1, json!({ "m": "list", "on": true }));
     w.call(1, json!({ "m": "join", "room": ROOM }));
-    assert_eq!(w.view(1)["room"]["my_seat"], 1);
+    w.call(1, json!({ "m": "room_take", "seat": 1 }));
     w.call(1, json!({ "m": "room_leave" }));
-    let left_view = w.view(1);
-    assert!(left_view["room"]["my_seat"].is_null());
-    let seats = left_view["room"]["seats"].as_array().unwrap().clone();
-    assert!(seats[1]["can_take"] == true, "{seats:?}");
-    assert!(
-        seats[1]["faction"].is_null(),
-        "an open seat shows no people's portrait: {seats:?}"
-    );
+    assert!(w.view(1)["room"]["my_seat"].is_null());
     w.call(1, json!({ "m": "room_take", "seat": 1 }));
     // Remove, meant for a player who left the seat before the tap arrived, takes out no one else.
     let view = w.call(0, json!({ "m": "remove", "seat": 1, "name": "Cy" }));
@@ -734,7 +733,6 @@ fn a_guest_sees_the_hosts_room_changes_at_once() {
     w.call(0, json!({ "m": "host" }));
     w.call(1, json!({ "m": "list", "on": true }));
     w.call(1, json!({ "m": "join", "room": ROOM }));
-    assert_eq!(w.view(1)["room"]["my_seat"], 1);
     assert_eq!(w.view(1)["room"]["seats"][1]["team"], "Team 2");
     w.call(0, json!({ "m": "room_change", "change": { "m": "set_slot", "seat": 1, "patch": { "team": 0 } } }));
     assert_eq!(
@@ -743,6 +741,7 @@ fn a_guest_sees_the_hosts_room_changes_at_once() {
         "{}",
         w.view(1)["room"]
     );
+    w.call(1, json!({ "m": "room_take", "seat": 1 }));
     let mine = w.view(1)["room"]["seats"][1].clone();
     assert_eq!(mine["who"], "You", "{mine}");
     assert_eq!(w.view(0)["room"]["seats"][1]["who"], "Bo");
@@ -1036,6 +1035,7 @@ fn a_teammates_queued_war_ends_the_offer_a_guest_was_asked_about() {
             relation_version: relation.version,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: vec![],
             consents: vec![],
             needs: vec![],

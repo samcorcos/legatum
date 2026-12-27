@@ -1484,9 +1484,6 @@ impl Online {
                 }
             }
         }
-        if !playing && !locked {
-            link.auto_take_open_seat();
-        }
         let url = self.guest_url(&room);
         self.role = Some(Role::Guest { room, locked });
         self.link = Some(link);

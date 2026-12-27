@@ -527,6 +527,16 @@ export class StagingClient {
     return this.send({ type: 'staging_remove', seat });
   }
 
+  /** Explicitly leave the game room (Back): free any claimed or held seat before closing so
+   *  the host is not left with a disconnected reservation, and forget its saved room credential. */
+  leaveAndDisconnect() {
+    if (this._seatPhase.kind === 'seated' || this._seatPhase.kind === 'claiming') {
+      this.send({ type: 'staging_leave' });
+    }
+    if (this._seatPhase.kind !== 'watching') this.forget();
+    this.disconnect();
+  }
+
   /** Keep ownership until the server acknowledges release; never queue an offline or unconfirmed leave. */
   leave(): boolean {
     if (this._seatPhase.kind !== 'seated') return false;
