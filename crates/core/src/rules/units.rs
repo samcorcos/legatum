@@ -397,6 +397,28 @@ pub(crate) fn lowercase_first(s: &str) -> String {
         .map_or_else(String::new, |c| c.to_lowercase().chain(chars).collect())
 }
 
+/// Whether `pos` is a valid location for `player` to upgrade a land unit (shared by validation and view previews).
+pub(crate) fn upgrade_location_blocker(
+    state: &GameState,
+    player: PlayerId,
+    pos: Hex,
+) -> Option<String> {
+    if crate::provinces::in_unannexed_outpost_territory(state, player, pos) {
+        return Some("units cannot upgrade in an occupied outpost".into());
+    }
+    if data::no_gold_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(player).faction,
+    ) {
+        if !state.cities_of(player).any(|c| c.pos == pos) {
+            return Some("Units upgrade only in your own cities.".into());
+        }
+    } else if state.map.get(pos).and_then(|t| t.owner) != Some(player) {
+        return Some("units upgrade only in own territory".into());
+    }
+    None
+}
+
 /// Why this unit cannot upgrade now with `gold`, or (new kind, cost).
 pub fn check_upgrade(
     state: &GameState,
@@ -430,15 +452,8 @@ pub(crate) fn check_upgrade_with(
             data::tech_name(t)
         ));
     }
-    if data::no_gold_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(player).faction,
-    ) {
-        if !state.cities_of(player).any(|c| c.pos == u.pos) {
-            return Err("Units upgrade only in your own cities.".into());
-        }
-    } else if state.map.get(u.pos).and_then(|t| t.owner) != Some(player) {
-        return Err("units upgrade only in own territory".into());
+    if let Some(reason) = upgrade_location_blocker(state, player, u.pos) {
+        return Err(reason);
     }
     let (to, _, price) =
         supplied_upgrade_plan(state, player, u, &earlier).expect("researched upgrade");

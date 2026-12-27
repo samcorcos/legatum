@@ -297,7 +297,7 @@ pub fn reached(state: &GameState, p: PlayerId) -> bool {
 pub fn inca_net_food(state: &GameState, p: PlayerId) -> i32 {
     state
         .cities_of(p)
-        .filter(|c| c.resistance == 0)
+        .filter(|c| c.resistance == 0 && !crate::provinces::is_unannexed_outpost(state, c))
         .map(|c| crate::economy::city_totals(state, c).food - data::FOOD_PER_POP * c.population)
         .sum()
 }

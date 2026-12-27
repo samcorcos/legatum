@@ -10,6 +10,7 @@ import { coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from 
 import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
+import { isUnannexedOutpost } from './forecastWarnings';
 import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
@@ -200,7 +201,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // After the opening, offer delegation when city management becomes repetitive. A large,
   // mature empire reaches this sooner; a late-era small empire can benefit too.
   if (!ctx.placingBuild && available('cityAutomation') && ((v.turn >= 80 && cities.length >= 3) || v.research.era >= 4)) {
-    const city = cities.find((c) => c.population >= 4 && c.detail && c.detail.resistance === 0 && c.occupation_lock == null
+    const city = cities.find((c) => c.population >= 4 && c.detail && c.detail.resistance === 0 && c.occupation_lock == null && !isUnannexedOutpost(c)
       && !cityAutomationFocus(c.id, v, ctx.orders) && !cityOrder(c.id) && safe(c.pos)
       && (!ctx.selection || ctx.selection.kind === 'city' && ctx.selection.id === c.id));
     if (city) return lesson('cityAutomation', `Let ${city.name} manage its economy`,
@@ -212,7 +213,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (!ctx.placingBuild && faction === 'Egypt' && available('egyptGrow') && v.turn >= 4 && !tombOnAfterOrders(v, ctx.orders)) {
     const egyptCity = cities.find((c) => {
       const d = c.detail;
-      if (!d || c.population > 2 || d.resistance > 0 || c.occupation_lock != null) return false;
+      if (!d || c.population > 2 || d.resistance > 0 || c.occupation_lock != null || isUnannexedOutpost(c)) return false;
       if (d.attacked_last_turn || d.heal_blocked || d.walls_blocked || !safe(c.pos)) return false;
       if (cityAutomationFocus(c.id, v, ctx.orders) || cityOrder(c.id)) return false;
       if (!d.producing || isGrow(d.producing)) return false;
@@ -231,7 +232,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       ctx.selection?.kind === 'city' && ctx.selection.id === egyptCity.id ? 1 : 0);
   }
   const city = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
-  if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
+  if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !isUnannexedOutpost(city) && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
     const d = city.detail;
     const improvement = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
     // On the phone a terrain improvement with several free tiles opens the tile aim: the lesson then walks the tile too.

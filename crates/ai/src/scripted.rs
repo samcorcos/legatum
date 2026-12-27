@@ -969,6 +969,7 @@ impl ScriptedBrain {
         p.operation_buys();
         p.plan_siege_buys();
         p.plan_cities();
+        p.plan_provinces();
         p.plan_raze();
         p.pass("plan_settlers");
         p.plan_settlers();

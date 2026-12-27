@@ -127,6 +127,11 @@ pub(crate) fn city(s: &mut GameState, owner: u8, at: Hex) -> CityId {
             resistance: 0,
             razing: false,
             campaign_reinforcement: None,
+            province_seat: false,
+            province_programme: None,
+            province_pattern: Vec::new(),
+            province_manual_override: false,
+            disposition: legatum_core::CityDisposition::Annexed,
         },
     );
     for h in at.within(1) {

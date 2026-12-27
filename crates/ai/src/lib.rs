@@ -75,6 +75,7 @@ mod opportunity;
 mod params;
 pub mod plan;
 mod production;
+mod provinces;
 pub use economic_automation::choose as city_automation_choice;
 mod proxy_playbook;
 mod purchase_defense;

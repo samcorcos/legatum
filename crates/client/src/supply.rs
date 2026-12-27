@@ -677,15 +677,93 @@ pub fn supply_fraction(s: &SupplyView) -> String {
     format!("{}/{}", s.spare.max(0), s.supplied.total)
 }
 
+/// TS `inactiveDepositAdvice`: advice naming an owned deposit currently supplying 0
+/// (ungarrisoned outpost, enemy-occupied, or both), preferring 1-step recoveries over
+/// 2-step contested outposts, and always pairing a contested deposit with its own city and hex.
+fn inactive_deposit_advice(s: &SupplyView, view: Option<&PlayerView>) -> Option<(String, Hex)> {
+    let name = rname(s.resource);
+    let city_name_of = |city_id: Option<legatum_core::CityId>| {
+        let id = city_id?;
+        view?
+            .cities
+            .iter()
+            .find(|c| c.id == id)
+            .map(|c| c.name.as_str())
+    };
+
+    let unblocked_outposts: Vec<_> = s
+        .deposits
+        .iter()
+        .filter(|d| !d.blocked && d.unguarded_outpost)
+        .collect();
+    if let Some(first_outpost) = unblocked_outposts.first() {
+        let mut city_names: Vec<&str> = Vec::new();
+        for d in &unblocked_outposts {
+            if let Some(cname) = city_name_of(d.city)
+                && !city_names.contains(&cname)
+            {
+                city_names.push(cname);
+            }
+        }
+        let target = first_outpost
+            .city
+            .and_then(|id| view?.cities.iter().find(|c| c.id == id).map(|c| c.pos))
+            .unwrap_or(first_outpost.hex);
+        let text = match city_names.as_slice() {
+            [one] => format!("Garrison {one} with one of your military units to use its {name}."),
+            many if many.len() > 1 => format!(
+                "Garrison {} with one of your military units to use their {name}.",
+                many.join(" or ")
+            ),
+            _ => format!(
+                "Garrison your occupied outpost with one of your military units to use its {name}."
+            ),
+        };
+        return Some((text, target));
+    }
+
+    let has_outpost = s.deposits.iter().any(|d| d.unguarded_outpost);
+    if (s.supplied.total == 0 || has_outpost)
+        && let Some(first_blocked) = s
+            .deposits
+            .iter()
+            .find(|d| d.blocked && !d.unguarded_outpost)
+    {
+        let where_clause = match city_name_of(first_blocked.city) {
+            Some(cname) => format!(" near {cname}"),
+            None => String::new(),
+        };
+        return Some((
+            format!("Clear the enemy from the {name} deposit{where_clause} to use its {name}."),
+            first_blocked.hex,
+        ));
+    }
+
+    if let Some(first_contested) = s.deposits.iter().find(|d| d.blocked && d.unguarded_outpost) {
+        let text = match city_name_of(first_contested.city) {
+            Some(cname) => format!(
+                "Clear the enemy from the {name} deposit near {cname} and garrison {cname} with one of your military units."
+            ),
+            None => format!(
+                "Clear the enemy from the {name} deposit and garrison your occupied outpost with one of your military units."
+            ),
+        };
+        return Some((text, first_contested.hex));
+    }
+
+    None
+}
+
 /// TS `supplySummary`: the one line, without its last period.
-pub fn supply_summary(s: &SupplyView, levy: Option<u32>) -> String {
-    supply_summary_with_pending(s, levy, 0, 0)
+pub fn supply_summary(s: &SupplyView, levy: Option<u32>, view: Option<&PlayerView>) -> String {
+    supply_summary_with_pending(s, levy, view, 0, 0)
 }
 
 /// TS `supplySummary` with counts of orders queued and freed this turn.
 pub fn supply_summary_with_pending(
     s: &SupplyView,
     levy: Option<u32>,
+    view: Option<&PlayerView>,
     queued: i32,
     freed: i32,
 ) -> String {
@@ -706,7 +784,18 @@ pub fn supply_summary_with_pending(
         return match levy {
             Some(t) => format!("{name}: the Levy takes all your {name} until turn {t}"),
             None if supplies_any(s) => format!("{name}: all of it is leased out"),
-            None => format!("{name}: no deposit inside your borders yet"),
+            None => match inactive_deposit_advice(s, view) {
+                Some((text, _)) => {
+                    let trimmed = text.trim_end_matches('.');
+                    let mut chars = trimmed.chars();
+                    let lower = match chars.next() {
+                        Some(c) => format!("{}{}", c.to_lowercase(), chars.as_str()),
+                        None => String::new(),
+                    };
+                    format!("{name}: {lower}")
+                }
+                None => format!("{name}: no deposit inside your borders yet"),
+            },
         };
     }
     let mut pending = Vec::new();
@@ -743,10 +832,16 @@ pub fn deposit_rows(s: &SupplyView, view: &PlayerView, faction: Option<Faction>)
         let cause: Vec<&str> = [
             d.pillaged.then_some("pillaged"),
             d.blocked.then_some("occupied by the enemy"),
+            d.unguarded_outpost.then_some("outpost needs a garrison"),
         ]
         .into_iter()
         .flatten()
         .collect();
+        let sep = if d.blocked && d.unguarded_outpost {
+            "; "
+        } else {
+            " and "
+        };
         let label = format!(
             "{name}{}, {}{}",
             if d.mined {
@@ -758,7 +853,7 @@ pub fn deposit_rows(s: &SupplyView, view: &PlayerView, faction: Option<Faction>)
             if cause.is_empty() {
                 String::new()
             } else {
-                format!(" ({})", cause.join(" and "))
+                format!(" ({})", cause.join(sep))
             }
         );
         if faction == Some(Faction::Germany) && d.supply % 2 == 0 {
@@ -805,8 +900,9 @@ pub fn spare_text(
     era: Option<u8>,
     faction: Option<Faction>,
     levy: Option<u32>,
+    view: Option<&PlayerView>,
 ) -> String {
-    spare_text_in(s, era, faction, levy, false)
+    spare_text_in(s, era, faction, levy, view.is_some_and(is_industry), view)
 }
 
 pub fn spare_text_in(
@@ -815,6 +911,7 @@ pub fn spare_text_in(
     faction: Option<Faction>,
     levy: Option<u32>,
     industry: bool,
+    view: Option<&PlayerView>,
 ) -> String {
     let users = match era {
         None => resource_users_in(s.resource, faction, industry)
@@ -829,10 +926,13 @@ pub fn spare_text_in(
             format!("Enough for {} more {list}, in any mix.", s.spare)
         };
     }
-    match levy {
-        Some(t) => levy_clause(s.resource, t),
-        None => fix_clause(s.resource, supplies_any(s), faction),
+    if let Some(t) = levy {
+        return levy_clause(s.resource, t);
     }
+    if let Some((text, _)) = inactive_deposit_advice(s, view) {
+        return text;
+    }
+    fix_clause(s.resource, supplies_any(s), faction)
 }
 
 /// TS `MissingNote`.
@@ -856,15 +956,27 @@ fn taken_text(view: &PlayerView, s: &SupplyView) -> Option<String> {
 pub fn missing_note(view: &PlayerView, s: &SupplyView) -> MissingNote {
     let r = s.resource;
     let taken = taken_text(view, s);
+    let inactive = taken
+        .is_none()
+        .then(|| inactive_deposit_advice(s, Some(view)))
+        .flatten();
     let users = resource_users_in(r, me_faction(view), is_industry(view))
         .unwrap_or_else(|| "your buildings and units".into());
+    let target = if taken.is_some() {
+        None
+    } else {
+        inactive
+            .as_ref()
+            .map(|(_, h)| *h)
+            .or_else(|| deposit_holders(view, r).nearest)
+    };
+    let holders = taken
+        .or_else(|| inactive.map(|(text, _)| text))
+        .unwrap_or_else(|| holders_text(view, r));
     MissingNote {
         users: format!("{} need it.", crate::report::cap(&users)),
-        target: match taken {
-            Some(_) => None,
-            None => deposit_holders(view, r).nearest,
-        },
-        holders: taken.unwrap_or_else(|| holders_text(view, r)),
+        holders,
+        target,
     }
 }
 
@@ -882,7 +994,9 @@ fn no_deposit_text(s: &SupplyView, missing: bool) -> Option<String> {
 
 /// TS `missingLine`.
 pub fn missing_line(view: &PlayerView, s: &SupplyView) -> String {
-    let tail = taken_text(view, s).unwrap_or_else(|| holders_text(view, s.resource));
+    let tail = taken_text(view, s)
+        .or_else(|| inactive_deposit_advice(s, Some(view)).map(|(text, _)| text))
+        .unwrap_or_else(|| holders_text(view, s.resource));
     format!(
         "{} {tail}",
         missing_text_in(s.resource, me_faction(view), is_industry(view))
@@ -1569,6 +1683,7 @@ pub fn supply_chip_with_orders(
                 supply_summary_with_pending(
                     &effective,
                     levy_until(view, &effective),
+                    Some(view),
                     queued,
                     freed
                 )
@@ -1655,6 +1770,7 @@ pub fn supply_tip_with_orders(
             faction,
             levy,
             is_industry(view),
+            Some(view),
         ),
         deposits: deposit_rows(&effective, view, faction),
         signed: signed_rows(&effective),
@@ -1699,11 +1815,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            supply_summary(&leased, None),
+            supply_summary(&leased, None, None),
             "Iron: all of it is leased out"
         );
         assert_eq!(
-            spare_text(&leased, None, None, None),
+            spare_text(&leased, None, None, None, None),
             fix_clause(Resource::Iron, true, None)
         );
         assert_eq!(empire_holds(&["Mongols".into()]), "The Mongols hold");
@@ -1974,6 +2090,46 @@ mod tests {
             assert_eq!(tip_trench_iron.spare, if industry { 0 } else { 1 });
             assert_eq!(tip_trench_iron.queued.len(), usize::from(industry));
         }
+    }
+
+    #[test]
+    fn inactive_deposit_advice_prefers_one_step_and_pairs_contested_city() {
+        let lausanne_mine = Hex::new(-2, 10);
+        let geneva_mine = Hex::new(9, 5);
+        let two_contested: SupplyView = serde_json::from_str(
+            r#"{"resource":"Iron","revealed_by":null,"revealed":true,"supplied":{"total":0,"parts":[["Iron",0],["Iron",0]]},"used":{"total":0,"parts":[]},"spare":0,"deposits":[{"hex":{"q":-2,"r":10},"city":2,"mined":true,"blocked":true,"unguarded_outpost":true,"supply":0},{"hex":{"q":9,"r":5},"city":3,"mined":true,"blocked":true,"unguarded_outpost":true,"supply":0}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            inactive_deposit_advice(&two_contested, None),
+            Some((
+                "Clear the enemy from the Iron deposit and garrison your occupied outpost with one of your military units.".into(),
+                lausanne_mine,
+            ))
+        );
+        let one_step_blocked: SupplyView = serde_json::from_str(
+            r#"{"resource":"Iron","revealed_by":null,"revealed":true,"supplied":{"total":0,"parts":[["Iron",0],["Iron",0]]},"used":{"total":0,"parts":[]},"spare":0,"deposits":[{"hex":{"q":9,"r":5},"city":3,"mined":true,"blocked":true,"unguarded_outpost":true,"supply":0},{"hex":{"q":-2,"r":10},"city":2,"mined":true,"blocked":true,"unguarded_outpost":false,"supply":0}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            inactive_deposit_advice(&one_step_blocked, None),
+            Some((
+                "Clear the enemy from the Iron deposit to use its Iron.".into(),
+                lausanne_mine,
+            ))
+        );
+        let one_step_outpost: SupplyView = serde_json::from_str(
+            r#"{"resource":"Iron","revealed_by":null,"revealed":true,"supplied":{"total":0,"parts":[["Iron",0],["Iron",0]]},"used":{"total":0,"parts":[]},"spare":0,"deposits":[{"hex":{"q":-2,"r":10},"city":2,"mined":true,"blocked":true,"unguarded_outpost":true,"supply":0},{"hex":{"q":9,"r":5},"city":3,"mined":true,"blocked":false,"unguarded_outpost":true,"supply":0}]}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            inactive_deposit_advice(&one_step_outpost, None),
+            Some((
+                "Garrison your occupied outpost with one of your military units to use its Iron."
+                    .into(),
+                geneva_mine,
+            ))
+        );
     }
 
     #[test]
