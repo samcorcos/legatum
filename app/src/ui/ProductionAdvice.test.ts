@@ -85,3 +85,31 @@ it('respects active, queued and paused Royal Tomb work in Egypt', () => {
   const idle = viewFromFixture(goalCitiesFixture('egyptIdle').fixture, 0);
   expect(productionAdvice({ ...input, view: idle, orders: [tomb(true)] }).why).toContain('Royal Tomb');
 });
+
+it.each(['egyptWork', 'egyptPaused'] as const)('reports a purchase before the build forecast in %s', mode => {
+  const view = viewFromFixture(goalCitiesFixture(mode).fixture, 0);
+  const city = view.cities.find(c => c.owner === view.me && c.detail?.producing?.kind === 'Building')!;
+  const plan = plannedGrowth(view, city, []);
+  const item = plan.producing!;
+  const buy = { type: 'BuyItem' as const, city: city.id, item };
+  const input = { ...facts, view, cityId: city.id, faction: 'Egypt' as const, producing: item,
+    yields: plan.planned, surplus: plan.surplus, turns: plan.turns, orders: [buy] };
+  expect(productionAdvice(input).keep).toContain('Royal Granary with Gold. It arrives when the turn ends');
+  expect(productionAdvice({ ...input, producing: null, queue: [item] }).keep).toContain('bought');
+  expect(productionAdvice({ ...input, orders: [{ ...buy, city: city.id + 1 }] }).keep).not.toContain('bought');
+  expect(productionAdvice({ ...input, orders: [{ ...buy, item: mine.item }] }).keep).not.toContain('bought');
+});
+
+it('recognizes a fully funded queue head while the tomb takes new Food', () => {
+  const view = viewFromFixture(goalCitiesFixture('egyptWork').fixture, 0);
+  const city = view.cities.find(c => c.owner === view.me && c.detail)!;
+  const option = city.detail!.options.find(o => o.item.kind === 'Unit' && !o.resource_blocker && !o.no_room)!;
+  const input = { ...facts, view, cityId: city.id, faction: 'Egypt' as const, queue: [option.item], options: [] };
+  option.production_stored = option.cost;
+  expect(productionAdvice(input).keep).toContain('still finishes');
+  option.production_stored--;
+  expect(productionAdvice(input).keep).toContain('waits');
+  option.production_stored++;
+  option.resource_blocker = 'Needs Iron';
+  expect(productionAdvice(input).keep).toContain('waits');
+});

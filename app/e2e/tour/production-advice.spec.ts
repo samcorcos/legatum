@@ -55,5 +55,14 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await expect(advice.getByRole('button')).toHaveCount(0);
     await advice.scrollIntoViewIfNeeded();
     await page.screenshot({ path: 'test-results/tomb-' + width + '.png' });
+    await page.evaluate(city => {
+      const game = (window as unknown as GameWindow).legatum.getState();
+      game.editOrders((orders, view) => [...orders, {
+        type: 'BuyItem', city, item: view.cities.find(c => c.id === city)!.detail!.producing!,
+      }]);
+    }, b);
+    await expect(advice).toContainText('Royal Granary with Gold. It arrives when the turn ends.');
+    await expect(advice).not.toContainText('Granary waits');
+    await page.screenshot({ path: 'test-results/bought-' + width + '.png' });
   });
 });

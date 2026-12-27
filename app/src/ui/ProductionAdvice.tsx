@@ -29,14 +29,22 @@ const duration = (n: number) => n === 1 ? '1 turn' : n + ' turns';
 // yields describe the build in progress, not the income after it finishes.
 export function productionAdvice({ view, cityId, orders, surplus, faction, yields, idle, options, queue, producing, turns, warning }: Facts) {
   const egypt = faction === 'Egypt';
+  const next = producing ?? queue[0];
+  const bought = (item: ProductionItem) => orders.some(order =>
+    order.type === 'BuyItem' && order.city === cityId && sameItem(order.item, item));
+  const purchase = next && bought(next) ? 'You bought the ' + itemName(next, faction) + ' with Gold. It arrives when the turn ends.' : null;
   // The Nile line is gross Food converted to progress. The tomb takes it back,
   // even when Build was just ordered. Only a fully funded build can finish.
   if (egypt && tombOnAfterOrders(view, orders)) {
-    const next = producing ?? queue[0];
-    const keep = producing && turns === 1 && producing.kind !== 'Project'
-      ? itemName(producing, faction) + ' is already paid for and still finishes this turn.'
+    // The suggestion list omits some queued items, including units. Check the full forecast.
+    const waiting = !producing && next
+      ? view.cities.find(c => c.id === cityId)?.detail?.options.find(o => sameItem(o.item, next)) : null;
+    const funded = producing ? turns === 1 : waiting && !waiting.resource_blocker && !waiting.no_room
+      && waiting.production_stored >= waiting.cost;
+    const keep = purchase ?? (next && next.kind !== 'Project' && funded
+      ? itemName(next, faction) + ' is already paid for and still finishes this turn.'
       : next ? itemName(next, faction) + ' waits until you pause or finish the tomb.'
-      : 'You can leave this city idle until you pause or finish the tomb.';
+      : 'You can leave this city idle until you pause or finish the tomb.');
     return { tomb: true as const, why: 'The Royal Tomb takes this city’s surplus Food. No new progress goes into local builds.', keep, pick: undefined };
   }
   const key = egypt ? 'food' : 'production';
@@ -48,14 +56,14 @@ export function productionAdvice({ view, cityId, orders, surplus, faction, yield
     ? 'Grow is selected. Your Food balance is ' + food + ' per turn.'
     : producing ? food + ' Food goes into this build each turn.' : 'Your Food balance is ' + food + ' per turn.')
     : 'You get ' + yields.total.production + ' Production per turn' + (sources.length ? ' (' + sources.join(', ') + ')' : '') + '.';
-  const keep = producing?.kind === 'Project'
+  const keep = purchase ?? (producing?.kind === 'Project'
     ? growing ? 'Grow puts surplus Food into population growth.' : itemName(producing, faction) + ' runs until you switch.'
     : producing ? itemName(producing, faction) + (turns && turns > 0 ? ' should finish in ' + duration(turns) + ' at this pace.' : ' has no finish date yet.')
     : queue[0] ? itemName(queue[0], faction) + ' is next in your queue.'
-    : 'There’s no active build. Choose one in the list below.';
+    : 'There’s no active build. Choose one in the list below.');
   const picks = options.flatMap(o => {
     if (!(o.turns > 0) || o.resource_blocker || o.no_room || sameItem(o.item, producing) || queue.some(item => sameItem(item, o.item))) return [];
-    if (orders.some(order => order.type === 'BuyItem' && order.city === cityId && sameItem(order.item, o.item))) return [];
+    if (bought(o.item)) return [];
     const tile = o.improvement;
     const after = o.item.kind === 'Building' && view.research.unlocks.find(u => sameItem(u.item, o.item))?.cities?.find(c => c.city === cityId && !c.blocker);
     const gain = tile ? nileYields(faction, tile.gain)[key] : after ? after.yields_after.total[key] - idle.total[key] : 0;
@@ -67,7 +75,7 @@ export function productionAdvice({ view, cityId, orders, surplus, faction, yield
   // Keep the first category on a tie. A tile gain and a city forecast have different baselines.
   const pick = picks.reduce<typeof picks[number] | undefined>((best, p) =>
     !best || p.turns < best.turns || (p.turns === best.turns && p.tile === best.tile && p.gain > best.gain) ? p : best, undefined);
-  return { tomb: false as const, why, keep, pick, warning, active: !!producing || queue.length > 0, project: producing?.kind === 'Project' };
+  return { tomb: false as const, why, keep, pick, warning: purchase ? null : warning, purchased: !!purchase, active: !!producing || queue.length > 0, project: producing?.kind === 'Project' };
 }
 
 export function ProductionAdvice(props: Facts) {
@@ -87,7 +95,7 @@ function Answer(advice: ReturnType<typeof productionAdvice>) {
   return <BuildAnswer {...advice} />;
 }
 
-function BuildAnswer({ why, keep, pick, warning, active, project }: Extract<ReturnType<typeof productionAdvice>, { tomb: false }>) {
+function BuildAnswer({ why, keep, pick, warning, purchased, active, project }: Extract<ReturnType<typeof productionAdvice>, { tomb: false }>) {
   const [ring, setRing] = useState('');
   useEffect(() => {
     if (!ring) return;
@@ -123,7 +131,7 @@ function BuildAnswer({ why, keep, pick, warning, active, project }: Extract<Retu
     }}>Show me</button>}
     {ring && ring === pick?.value && createPortal(<AdvisorRing target={{ kind: 'control', name: 'build', value: ring }} still />, document.body)}
     <details><summary>{active ? 'What if I keep my plan?' : 'What am I building?'}</summary><p>{keep}</p></details>
-    {active ? <details><summary>What if I switch?</summary><p>{project ? 'Choosing a build stops the project.' : 'Building something else first delays your current plan. Progress stays with each item.'}</p></details>
+    {active ? <details><summary>What if I switch?</summary><p>{purchased ? 'Switching builds does not cancel your purchase.' : project ? 'Choosing a build stops the project.' : 'Building something else first delays your current plan. Progress stays with each item.'}</p></details>
       : <details><summary>Where do I start?</summary><p>Look below for a build you want. Check how many turns it takes before you choose it.</p></details>}
   </>;
 }
