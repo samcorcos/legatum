@@ -43,8 +43,14 @@ HORSE, CREW = 0.58, 0.49
 # The map hangs a chariot's flag just over 27 units (`pieceHeight` in app/src/map/tableMarks.ts): heads stay under it, the bow beside it.
 BIGGER = 1.10
 # The bow is drawn longer and thicker than life, or it can't be seen at the size the map is played at.
-# It is held aslant, its top toward the driver, which turns its curve to the map's own side and keeps most of it clear of the flag.
-LONGER, THICKER, ASLANT = 1.5, (0.20, 0.42, 0.62), math.radians(38)
+LONGER, THICKER = 1.5, (0.20, 0.42, 0.62)
+# Between orders the Archer stands turned out over the open side of the car, so that the bow is seen against the ground and not
+# against the crew. For the shot he turns to the front, where the bow leans in toward the driver to clear the horses' plumes.
+# Degrees: his feet and hips, which stay; his upper body; how far the bow leans.
+FEET_AT, WATCHES, SHOOTS = 50, (100, -20), (0, 38)
+# The game sends the arrow off 0.35 of the way through a shot (CONTACT in app/src/map/unitPoses.ts): a whole row of the clip.
+# He starts to turn back at the last row, when the bow has risen clear of the wheel.
+ROWS, LOOSES, BACK = 61, 21, 46
 HORSES = {"left": (-4.9, 6.2), "right": (4.9, 6.2)}
 FLOOR = 8.2
 RADIUS = 4.9
@@ -842,12 +848,22 @@ def crew_place(x, y, stride=True):
     return place
 
 
-ARCHER_AT, DRIVER_AT = (-2.5, -11.0), (1.95, -9.5)
+ARCHER_AT, DRIVER_AT = (-2.77, -11.91), (2.59, -9.14)
+
+
+def outward_turn(degrees):
+    return about((0, 0, 1), math.radians(degrees), (*ARCHER_AT, 0))
+
+
+def archer_place(stride=True):
+    """He is built turned as far as his feet are. His waist then twists half as far either way, to watch and to shoot."""
+    put, m = crew_place(*ARCHER_AT, stride), outward_turn(FEET_AT)
+    return lambda p: put(p) @ m[:, :3].T + m[:, 3]
 
 
 def long_bow(archer):
     """Stretches space along the bow and turns it about the arrow, from the arrow's place on the string: a 3x4 matrix in the
-    Archer's measures."""
+    Archer's measures. Also that place, and the arrow's way."""
     p, tips = archer.take(STRINGS).p, archer.take(BOW).p
     ends = np.linalg.eigh(np.cov((tips - tips.mean(0)).T))[1][:, 2]
     along = p @ ends
@@ -858,8 +874,9 @@ def long_bow(archer):
     stretch = np.eye(3) + (LONGER - 1) * np.outer(axis, axis)
     shaft = archer.take(ARROW).p
     way = np.linalg.eigh(np.cov((shaft - shaft.mean(0)).T))[1][:, 2]
-    stretch = about(way * np.sign(way[1]), ASLANT, (0, 0, 0))[:, :3] @ stretch
-    return np.c_[stretch, middle - stretch @ middle]
+    way = way * np.sign(way[1])
+    stretch = about(way, math.radians(SHOOTS[1]), (0, 0, 0))[:, :3] @ stretch
+    return np.c_[stretch, middle - stretch @ middle], middle, way
 
 
 def thicker(part, by):
@@ -1171,11 +1188,11 @@ def build(level, sheet, parts, horseman, archer, elephant):
               "arms": (0.32, 0.18, 0.18), "bracers": (0.24, 0.13, 0.10), "legs": (0.07, 0.035, 0.01), "quiver": (0.28, 0.14, 0.08),
               "bow": (0.75, 0.45, 0.3), "strings": (1, 1, 0.6), "arrow": (1, 0.7, 0.6)}
     welds = {"vest": (0.24, 0.42, 0.62), "face": (0, 0.16, 0.36)}
-    place, drawn = crew_place(*ARCHER_AT), long_bow(archer)
+    place, drawn = archer_place(), long_bow(archer)[0]
     for name, ratio in ratios.items():
         if name in ("bow", "strings"):
             p = thicker(parts[name], THICKER[level] if name == "bow" else THICKER[level] * 0.45)
-            p = crew_place(*ARCHER_AT, stride=False)(p @ drawn[:, :3].T + drawn[:, 3])
+            p = archer_place(stride=False)(p @ drawn[:, :3].T + drawn[:, 3])
         else:
             p = place(parts[name].p)
         add_part(model, parts[name], p, spread(parts[name], ARCHER), ratio[level], 65, weld=welds.get(name, (0, 0, 0))[level])
@@ -1204,50 +1221,80 @@ def pulse(t, start, top, end):
     return k * k * (3 - 2 * k)
 
 
-def movements(archer, elephant, points):
+def posed(p, holds, pose):
+    m = (pose[holds["bones"]] * (holds["shares"][:, :, None, None] / 255.0)).sum(1)
+    return np.einsum("nij,nj->ni", m[:, :, :3], p) + m[:, :, 3]
+
+
+def smooth(k):
+    k = min(max(k, 0), 1)
+    return k * k * (3 - 2 * k)
+
+
+def movements(archer, elephant, points, holds):
     """Standing, then the shot, then the fall."""
     still = np.tile(np.eye(3, 4), (len(BONES), 1, 1))
     shot = archer.listed["clips"]["strike"]
-    rows = [still]
     # The Archer's own shot, carried over to where this one stands. Points move by M; here space is scaled and shifted by S.
     shift = np.array([*ARCHER_AT, FLOOR]) - np.array([2.4, 0, STONE]) * CREW
     source = {"chest": 4, "head": 6, "arm": 7, "forearm": 8, "hand": 9, "draw_arm": 13, "draw_forearm": 14, "draw_hand": 15, "bow": 19,
               "bow_top": 20, "bow_foot": 21, "string_top": 22, "string_foot": 23, "arrow": 24}
     necks = {s: np.array([HORSES[s][0], HORSES[s][1] + HORSE * 8.0, STONE + (26.0 - STONE) * HORSE]) for s in HORSES}
-    # Every second pose of the source: the renderer moves smoothly between two.
-    count = shot["count"] // 2
     # The longer bow bends and turns in the hand as the Archer's does, so its pull is taken relative to the hand.
     space = lambda m: np.r_[m, [[0, 0, 0, 1.0]]]
     put = space(np.c_[np.eye(3) * CREW, shift])
-    drawn = put @ space(long_bow(archer)) @ np.linalg.inv(put)
-    for i in range(count):
-        m, t = still.copy(), i / (count - 1)
+    drawn, nock, way = long_bow(archer)
+    drawn, nock = put @ space(drawn) @ np.linalg.inv(put), nock * CREW + shift
+    built = np.linalg.inv(space(outward_turn(FEET_AT)))
+
+    def pose(own, share):
+        """The Archer in pose `own` of his shot, turned from the front (0) to the open side (1)."""
+        m = still.copy()
         for name, bone in source.items():
-            own = archer.poses[shot["first"] + 2 * i, bone]
-            m[B[name]] = np.c_[own[:, :3], own[:, 3] * CREW + shift - own[:, :3] @ shift]
+            k = archer.poses[shot["first"] + own, bone]
+            m[B[name]] = np.c_[k[:, :3], k[:, 3] * CREW + shift - k[:, :3] @ shift]
         hand = space(m[B["hand"]])
+        leans = space(about(way, math.radians((WATCHES[1] - SHOOTS[1]) * share), nock))
         for name in ("bow", "bow_top", "bow_foot", "string_top", "string_foot"):
-            m[B[name]] = (hand @ drawn @ np.linalg.inv(hand) @ space(m[B[name]]) @ np.linalg.inv(drawn))[:3]
+            m[B[name]] = (hand @ leans @ drawn @ np.linalg.inv(hand) @ space(m[B[name]]) @ np.linalg.inv(drawn))[:3]
+        turn = space(outward_turn(SHOOTS[0] + (WATCHES[0] - SHOOTS[0]) * share))
+        for name in source:
+            m[B[name]] = (turn @ space(m[B[name]]) @ built)[:3]
+        return m
+
+    rest = pose(0, 1)
+    rows = [rest]
+    for i in range(ROWS):
+        # He turns to the front, looses, takes the next arrow a pose of his shot to a row (every second one of the source: the
+        # renderer moves smoothly between two), and turns back as he draws.
+        own = min(max(i - LOOSES + 2, 0), shot["count"] // 2 - 1)
+        share = 1 - smooth(i / (LOOSES - 4)) if i < LOOSES else smooth((i - BACK) / (ROWS - 1 - BACK))
+        m = pose(2 * own, share)
+        t = own / (shot["count"] // 2 - 1)
         # The string's crack makes the team toss their heads, one after the other, and the driver takes up the reins.
         for side, late in (("left", 0.0), ("right", 0.07)):
             m[B[f"head_{side}"]] = about((1, 0, 0), math.radians(6.5) * (pulse(t, 0.12 + late, 0.24 + late, 0.46 + late)
                                          - 0.45 * pulse(t, 0.40 + late, 0.55 + late, 0.8 + late)), necks[side])
-        m[B["driver"]] = about((1, 0, 0), math.radians(2.6) * pulse(t, 0.14, 0.30, 0.62), (DRIVER_AT[0], DRIVER_AT[1], FLOOR + 14 * CREW))
+        # He also leans aside while the Archer's quiver swings past his shoulder.
+        hips = (*DRIVER_AT, FLOOR + 14 * CREW)
+        m[B["driver"]] = after(about((0, 1, 0), math.radians(7) * smooth(min(share / 0.35, (1 - share) / 0.12)), hips),
+                               about((1, 0, 0), math.radians(2.6) * pulse(t, 0.14, 0.30, 0.62), hips))
         rows.append(m)
     # Everything goes over together, as the other mounted pieces do, and comes to rest on the stone.
     fall = elephant.listed["clips"]["fall"]
-    body = points[points[:, 2] > STONE + 1e-3]
+    body = posed(points, holds, rest)
+    body = body[body[:, 2] > STONE + 1e-3]
     for i in range(fall["count"]):
         own = elephant.poses[fall["first"] + i, 1][:, :3]
         q = body @ own.T
         k = math.degrees(math.acos(np.clip((np.trace(own) - 1) / 2, -1, 1))) / 87
         middle = -(q[:, 0].min() + q[:, 0].max()) / 2 * min(k, 1)
-        m = still.copy()
+        m = rest.copy()
         if i:
-            m[1:] = np.c_[own, (middle, 0, STONE - q[:, 2].min())]
+            m[1:] = [after(np.c_[own, (middle, 0, STONE - q[:, 2].min())], k) for k in rest[1:]]
         rows.append(m)
-    clips = {"strike": {"count": count, "first": 1, "hit": shot["hit"], "seconds": shot["seconds"]},
-             "fall": {"count": fall["count"], "first": 1 + count, "seconds": fall["seconds"]}}
+    clips = {"strike": {"count": ROWS, "first": 1, "hit": LOOSES / (ROWS - 1), "seconds": 1.0},
+             "fall": {"count": fall["count"], "first": 1 + ROWS, "seconds": fall["seconds"]}}
     return np.array(rows), clips
 
 
@@ -1271,7 +1318,8 @@ def main():
     rows, order = np.concatenate(rows), np.concatenate(order)
     p = rows["c"]["p"].astype(float)
     first = p[:levels[0]["corners"][1]]
-    poses, clips = movements(archer, elephant, first[rows["h"]["bones"][:len(first), 0] > 0])
+    fine = rows["h"][:len(first)]
+    poses, clips = movements(archer, elephant, first[fine["bones"][:, 0] > 0], fine[fine["bones"][:, 0] > 0])
     # The team and its movements made bigger together, about the middle of the stone's top.
     middle = np.array([0, 0, STONE])
     team = rows["h"]["bones"][:, 0] > 0
@@ -1279,6 +1327,7 @@ def main():
     rows["c"]["p"] = p
     turns = poses[:, 1:, :, :3] @ middle
     poses[:, 1:, :, 3] = middle - turns + BIGGER * (turns + poses[:, 1:, :, 3] - middle)
+    stands = posed(p, rows["h"], poses[0])
     out.mkdir(parents=True, exist_ok=True)
     (out / "mesh.v").write_bytes(rows["c"].tobytes())
     (out / "skin.v").write_bytes(rows["h"].tobytes())
@@ -1288,16 +1337,16 @@ def main():
     files = ("mesh.i", "mesh.v", "paint.webp", "poses.f32", "skin.v")
     listed = {
         "base": {"high": STONE, "radius": 20.0, "rest": -0.8}, "bones": len(BONES), "clips": clips, "format": 1,
-        "models": {"chariot": {"high": round(float(p[:, 2].max()), 3), "levels": levels,
-                               "radius": round(float(np.hypot(p[:, 0], p[:, 1]).max()), 3)}},
+        "models": {"chariot": {"high": round(float(stands[:, 2].max()), 3), "levels": levels,
+                               "radius": round(float(np.hypot(stands[:, 0], stands[:, 1]).max()), 3)}},
         "paint": {"quality": QUALITY, "size": [SHEET, SHEET]}, "poses": len(poses),
         "sha256": {f: hashlib.sha256((out / f).read_bytes()).hexdigest() for f in files},
     }
     (out / "manifest.json").write_text(json.dumps(listed, sort_keys=True) + "\n")
     size = sum((out / f).stat().st_size for f in (*files, "manifest.json"))
     assert size <= 1_000_000, f"{size} bytes: the limit is 1.0 MB (#3476)"
-    print("total", size, "bytes, high", p[:, 2].max(), "low", p[:, 2].min(),
-          "reach", p.min(0).round(1), p.max(0).round(1))
+    print("total", size, "bytes, high", stands[:, 2].max(), "low", stands[:, 2].min(),
+          "reach", stands.min(0).round(1), stands.max(0).round(1))
 
 
 main()

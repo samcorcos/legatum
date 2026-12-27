@@ -21,8 +21,14 @@
   bow and string, a gilt archer, four broad stripes instead of five fine ones, and a bow half as long again.
 - **The flag's height is set by a table, not by the model.** `pieceHeight` (`app/src/map/tableMarks.ts`) gives a chariot 27 units, and the
   flag hangs just over that at the middle of the stone. Anything taller there is hidden, so the crew's heads stop at about 28.
-- **Tilt decides whether a bow shows.** Seen from the map's own side an upright bow lay almost in line with its arrow, so it looked like
-  a spear. Turned 38 degrees about the arrow, toward the driver, its curve faces the camera and most of it clears the flag.
-- **Count only what is seen against open ground.** At 1.25x the chariot's bow is as long on screen as the common Archer's (24 px), yet only
-  5.5 px² of it lies against the grass, where the Archer's has 19.8, and it isn't recognised. Moving the archer out and back made that 1.0:
-  he goes behind his own crew. Swapping the crew (9.6) or hanging the flag 6 units higher (10.1) would help about half way.
+- **Count only what is seen against open ground.** At 1.25x the first bow was as long on screen as the common Archer's (24 px), yet 5.5 px² of
+  it lay against the grass, where the Archer's has 19.8, and it wasn't recognised. Tilting it helped little and moving the archer out made it
+  worse: he went behind his own crew. What worked was the stance. Turned 100 degrees out over the open side of the car, he shows 21.9
+  (middle copy) and 25.0 (coarse), and turns to the front only for the shot.
+- **Build a figure halfway through its turn.** Skinning averages the turns of the bones it shares, so a waist twisted 100 degrees from the way
+  it was built shrinks by about a third. This archer is built at 50 degrees, between his standing and his shot, and pose zero turns him out.
+  A pack with bones is always drawn through its poses, so pose zero need not match the mesh.
+- **A shot's clip must let go 0.35 of the way through.** The page sends the arrow off then (`CONTACT` in `app/src/map/unitPoses.ts`) and plays
+  the rows evenly; nothing reads the manifest's `hit`. With 61 rows that is row 21 exactly.
+- **The first shot has its run-up only in the fights that play one by one**, which open with `BEAT_LEAD_MS` (400 ms). Other empires' fights and
+  a replay start their first shot within 40 ms, so there the archer is at the front at once instead of turning.
