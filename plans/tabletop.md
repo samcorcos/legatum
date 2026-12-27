@@ -55,7 +55,7 @@ and judge the normal view, the unit size and the controls. The full set of looks
 - The same point on the board gives the same hex, pick and target in both maps.
 - In the normal view the player can find everything 2D shows. Turning is never needed to learn something.
 - Both maps are built from the same seat view. No land shape, shore, shadow, tree, peak or mark depends on anything that seat has
-  not seen. Unexplored land is bare table, and remembered land looks plainly different from land in sight. Shores and edges beside
+  not seen. Unexplored land and all past the map's edge lie under one fog of war, with a soft edge (`docs/design/decisions/2026-12/27-3d-fog-of-war.md`), and remembered land looks plainly different from land in sight. Shores and edges beside
   unexplored hexes have their own test.
 
 ## The packs of solid models
