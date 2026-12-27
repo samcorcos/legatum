@@ -79,7 +79,7 @@ import { type ConfirmMark, drawConfirmMark } from './confirmMark';
 import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawTileCandidates, type AirOverlay } from './airOverlay';
 import { shownPlane } from './aircraftHud';
 import { standardBox, traceStandard } from './unitStandard';
-import { bySeal, badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, shortNames, plateNow, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { bySeal, badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
 
@@ -2280,7 +2280,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
 
 /**
  * On the 3D table each plate stands against its own town, and steps aside for units instead of fading behind them. In a crowd a
- * foreign city keeps its name and Walls, then its mark, the start of its name and Walls, then nothing; the selected one and any under attack, hurt
+ * foreign city keeps its name and Walls, then its mark, first letter and Walls, then nothing; the selected one and any under attack, hurt
  * or being razed stay whole, and so do the player's own wherever that leaves the plate of a city under attack alone.
  */
 /** The plates on the 3D table, kept from one turn to the next: which side of its town each stands, on its way there or not, and the view they last took their places in. */
@@ -2305,11 +2305,9 @@ function platesOnTable(items: ReturnType<typeof cityBanners>, view: PlayerView, 
     const size = solid?.has(tileIndex(c.pos, view.width, view.height)) ? cityTier(c.population) : null, bare = !meters.length && !(c.visible && barHurt(c, c.hp)), must = matters(item) > 0 || !bare, calm = c.owner === view.me && !siege.has(c.id) && !spec.selected && !c.razing && !(c.visible && barHurt(c, c.hp));
     const whole = { w: cover.w + 2 * edge(c.id), h: cover.h + 2 * edge(c.id) };
     const name = { ...spec, pop: null, wallUpgrades: 0 };
-    const [start, letter] = shortNames(spec.name), cut = (short: string) => ({ ...name, name: short, capital: null, goal: null });
-    const smaller = must && !calm ? [] : [...(calm && meters.length ? [spec] : []), ...(spec.pop !== null || spec.wallUpgrades ? [name] : []), cut(letter!)];
-    names.set(c.id, [spec, ...smaller, cut(start!)]);
-    const room = (s: BannerSpec) => { const r = bannerRect(look, s, x, y, fs, dpr); return { w: r.w, h: r.h }; };
-    return { id: c.id, pos: c.pos, town: townBox(cam, w, h, c.pos, size), forms: [whole, ...smaller.map(room)], longer: smaller.length ? room(cut(start!)) : undefined, must, asks: siege.has(c.id) || spec.selected || meters.some((m) => m.bad), alarm: siege.has(c.id), rank: matters(item) };
+    const smaller = must && !calm ? [] : [...(calm && meters.length ? [spec] : []), ...(spec.pop !== null || spec.wallUpgrades ? [name] : []), { ...name, name: [...spec.name][0]!, capital: null, goal: null }];
+    names.set(c.id, [spec, ...smaller]);
+    return { id: c.id, pos: c.pos, town: townBox(cam, w, h, c.pos, size), forms: [whole, ...smaller.map((s) => { const r = bannerRect(look, s, x, y, fs, dpr); return { w: r.w, h: r.h }; })], must, asks: siege.has(c.id) || spec.selected || meters.some((m) => m.bad), alarm: siege.has(c.id), rank: matters(item) };
   });
   // The ones that matter first, then the nearest, so in a crowd it is a far city that goes without.
   rooms.sort((a, b) => Number(b.must) - Number(a.must) || b.rank - a.rank || Math.round(b.town.y - a.town.y) || a.id - b.id);
@@ -2322,12 +2320,16 @@ function platesOnTable(items: ReturnType<typeof cityBanners>, view: PlayerView, 
   for (const id of slides.keys()) if (!placed.has(id)) slides.delete(id);
   let slide = false;
   for (const item of items) {
-    const { at, slides: onItsWay } = plateNow(slides, item.c.id, sides.get(item.c.id)!, towns.get(item.c.id)!, placed.get(item.c.id)!, now), from = { ...item.cover };
-    slide ||= onItsWay;
+    const at = placed.get(item.c.id)!, off = slidePlate(slides, item.c.id, sides.get(item.c.id)!, towns.get(item.c.id)!, at, now), from = { ...item.cover };
     if (at.form) {
       item.spec = names.get(item.c.id)![at.form]!;
       item.meters = [];
       Object.assign(from, bannerRect(look, item.spec, item.x, item.y, item.fs, dpr));
+    }
+    if (off) {
+      slide = true;
+      at.x += off.x;
+      at.y += off.y;
     }
     // To the nearest pixel of the screen, as a unit's badge is: a sharp screen has two or more to a pixel of the page.
     const x = Math.round((at.x + edge(item.c.id)) * dpr) / dpr, y = Math.round((at.y + edge(item.c.id)) * dpr) / dpr;

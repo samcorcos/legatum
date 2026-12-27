@@ -119,10 +119,9 @@ export function restingBadges(view: PlayerView, cam: Camera, w: number, h: numbe
 
 /**
  * Where a plate may lie. The rule is right over its town, `push`ed along by a share of what still touches it, and in a crowd cut
- * down to a smaller `form`. Anywhere else is an exception, `lift` px off, and has a stem to its town. In its smallest form it may be drawn
- * `longer`, pushed along by that much instead.
+ * down to a smaller `form`. Anywhere else is an exception, `lift` px off, and has a stem to its town.
  */
-export interface PlateSide { side: 'above' | 'below' | 'beside'; push: number; lift: number; form: number; longer?: number }
+export interface PlateSide { side: 'above' | 'below' | 'beside'; push: number; lift: number; form: number }
 const OVER = [0, 0.35, -0.35, 0.7, -0.7, 1, -1].map((push) => ({ side: 'above', push, lift: 0 }) as const);
 const AWAY = [0, 22, 44, 66, 88, 110, 132].flatMap((lift) => [...[0, 0.7, -0.7, 1.4, -1.4].flatMap((push) => [...(lift ? [{ side: 'above', push, lift } as const] : []), { side: 'below', push, lift } as const]),
   { side: 'beside', push: 1, lift }, { side: 'beside', push: -1, lift }] as const);
@@ -134,12 +133,10 @@ const CLEARLY = 0.3;
 const GRAZE = 4;
 /** As near as this, in px, to another town, a plate that stands off seems to name that one. */
 const NAMES = 12;
-/** The town a plate names on the screen, and the room the plate needs: whole with its bars first, then in each form it may shrink to. One that need not show (`must`) goes without a plate where there is no room near its town. One that must stays whole while it can, and shrinks or goes only for want of any other place. One that `asks` for something comes out from under a panel in full, and one under attack (`alarm`) makes way for no other plate. `longer`: what its smallest form may grow to where nothing at all is in the way. */
-export interface PlateRoom { id: number; pos: Hex; town: Rect; forms: readonly { w: number; h: number }[]; must: boolean; asks?: boolean; alarm?: boolean; longer?: { w: number; h: number } }
+/** The town a plate names on the screen, and the room the plate needs: whole with its bars first, then in each form it may shrink to. One that need not show (`must`) goes without a plate where there is no room near its town. One that must stays whole while it can, and shrinks or goes only for want of any other place. One that `asks` for something comes out from under a panel in full, and one under attack (`alarm`) makes way for no other plate. */
+export interface PlateRoom { id: number; pos: Hex; town: Rect; forms: readonly { w: number; h: number }[]; must: boolean; asks?: boolean; alarm?: boolean }
 /** What a plate keeps clear of: a unit's piece with its badge, or a natural wonder with its. The whole piece counts as much as a badge while the player has it in hand (`held`). */
 export interface PieceBox { pos: Hex; rect: Rect; badge: Rect; held?: boolean }
-/** Where a plate lies, in which form, and for one drawn longer where it lies in its smallest. */
-export type Plate = Rect & { form: number; short?: Rect & { form: number } };
 const GAP = 3;
 const shared = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 const part = (a: Rect, b: Rect) => shared(a, b) / (b.w * b.h);
@@ -154,28 +151,23 @@ const weight = (r: PlateRoom) => r.alarm ? 2 : r.must ? 1 : 0;
  * once the view `rests`, it changes to one that is better by a clear margin, or that brings it closer or shows more of it; and then, the view
  * lying `still`, it stays there until something comes to lie under it. A
  * plate keeps out from under the `panels` too, unless its town is under one. Of the places just as near its town it takes one that hides
- * none of the `built` wonders, but it lies over one sooner than over anything else. Once every plate has its place, those in their smallest
- * form grow `longer` into free space; that never moves or shortens another. Their form is then the one after the last. While the view moves
- * they keep their length too, but for one that lies where a town just come into view has its plate.
+ * none of the `built` wonders, but it lies over one sooner than over anything else.
  */
-export function placePlates(rooms: readonly PlateRoom[], units: readonly PieceBox[], sides: Map<number, PlateSide | null>, panels: readonly Rect[] = [], motion: 'moves' | 'rests' | 'still' = 'rests', built: readonly Rect[] = []): Map<number, Plate> {
-  const placed = new Map<number, Plate>();
+export function placePlates(rooms: readonly PlateRoom[], units: readonly PieceBox[], sides: Map<number, PlateSide | null>, panels: readonly Rect[] = [], motion: 'moves' | 'rests' | 'still' = 'rests', built: readonly Rect[] = []): Map<number, Rect & { form: number }> {
+  const placed = new Map<number, Rect & { form: number }>();
   const around = rooms.map(({ pos, town }) => {
     const garrison = units.filter((u) => hexEq(u.pos, pos)).map((u) => u.rect);
     return { garrison, top: Math.min(town.y, ...garrison.map((r) => r.y)), bottom: Math.max(town.y + town.h, ...garrison.map((r) => r.y + r.h)) };
   });
   const put = (i: number, s: PlateSide): Rect & { form: number } => {
-    const { town, forms, longer } = rooms[i]!, { top, bottom } = around[i]!, grown = s.longer !== undefined && longer, form = grown ? forms.length : Math.min(s.form, forms.length - 1), size = grown || forms[form]!, gap = GAP + s.lift;
+    const { town, forms } = rooms[i]!, { top, bottom } = around[i]!, form = Math.min(s.form, forms.length - 1), size = forms[form]!, gap = GAP + s.lift;
     if (s.side === 'beside') return { x: s.push > 0 ? town.x + town.w + gap : town.x - gap - size.w, y: town.y + town.h / 2 - size.h / 2, ...size, form };
     // Even pushed to one side it still touches its town.
     const push = Math.max(0, size.w / 2 - town.w / 4);
-    return { x: town.x + town.w / 2 + (grown ? s.longer! : s.push) * push - size.w / 2, y: s.side === 'above' ? top - gap - size.h : bottom + gap, ...size, form };
+    return { x: town.x + town.w / 2 + s.push * push - size.w / 2, y: s.side === 'above' ? top - gap - size.h : bottom + gap, ...size, form };
   };
   // One that comes back into view chooses anew.
   for (const id of sides.keys()) if (!rooms.some((r) => r.id === id)) sides.delete(id);
-  // The places are settled with every plate at its shortest.
-  const before = new Map(sides);
-  for (const [id, side] of sides) if (side?.longer !== undefined) sides.set(id, { ...side, longer: undefined });
   // They are where they were until one moves.
   rooms.forEach(({ id }, i) => { const side = sides.get(id); if (side) placed.set(id, put(i, side)); });
   // Twice, so the first plates placed also make way for the last.
@@ -210,7 +202,7 @@ export function placePlates(rooms: readonly PlateRoom[], units: readonly PieceBo
       return sum;
     };
     const wonders = built.filter((r) => shared(reach, r) > 0), hidden = (side: PlateSide) => Math.max(0, ...wonders.map((r) => part(at(side), r)));
-    // Right over the town first, then cut to its name, then its name off to one side, and last its mark and the start of its name.
+    // Right over the town first, then cut to its name, then its name off to one side, and last its mark and first letter.
     const all = forms.flatMap((_, form) => {
       const close = OVER.map((s) => ({ ...s, form })), away = AWAY.map((s) => ({ ...s, form }));
       return form === 0 && forms.length > 1 && !must ? [close] : [close, away];
@@ -252,29 +244,6 @@ export function placePlates(rooms: readonly PlateRoom[], units: readonly PieceBo
     if (side) placed.set(id, at(side));
     else placed.delete(id);
   }
-  const fresh = rooms.flatMap((r) => { const p = before.get(r.id) ? undefined : placed.get(r.id); return p ? [p] : []; });
-  for (const [i, { id, town, forms, longer }] of rooms.entries()) {
-    const side = sides.get(id), was = before.get(id);
-    if (!side || !longer || side.form !== forms.length - 1) continue;
-    if (motion === 'moves') {
-      if (was?.longer === undefined || fresh.some((p) => shared(put(i, was), p) > 0)) continue;
-      sides.set(id, was);
-      placed.set(id, { ...put(i, was), short: put(i, side) });
-      continue;
-    }
-    const blocked = [...units.flatMap((u) => [u.rect, u.badge]), ...rooms.flatMap((o) => o.id === id ? [] : [o.town, ...(placed.has(o.id) ? [placed.get(o.id)!] : [])]), ...panels, ...built];
-    const stems = rooms.flatMap((o, k) => { const p = o.id !== id && placed.get(o.id); return p ? [plateStem(o.town, p, around[k]!.garrison)] : []; });
-    const clear = (r: Rect) => {
-      const stem = plateStem(town, r, around[i]!.garrison);
-      return !blocked.some((b) => shared(r, b) > 0 || stem && leaves(stem, b) !== null) && !stems.some((s) => s && leaves(s, r) !== null)
-        && !(side.lift && rooms.some((o) => o.id !== id && apart(r, o.town) < NAMES));
-    };
-    const pushes = side.side === 'beside' ? [side.push] : [side.push, ...(side.lift || side.side === 'below' ? [0, 0.7, -0.7, 1.4, -1.4] : OVER.map((s) => s.push))];
-    const push = pushes.find((longer) => clear(put(i, { ...side, longer })));
-    if (push === undefined) continue;
-    sides.set(id, { ...side, longer: push });
-    placed.set(id, { ...put(i, { ...side, longer: push }), short: put(i, side) });
-  }
   return placed;
 }
 
@@ -292,12 +261,6 @@ export function slidePlate(slides: Map<number, PlateSlide>, id: number, { side, 
     slides.set(id, { side: key, x, y, dx: off.x, dy: off.y, since: now });
   } else slides.set(id, { side: key, x, y, dx: last?.dx ?? 0, dy: last?.dy ?? 0, since: last?.since ?? -Infinity });
   return off.x || off.y ? off : null;
-}
-
-/** Where a plate is drawn `now`, and whether it is on its way. It slides in its smallest form and grows longer once it is there, so that on its way it covers no more. */
-export function plateNow(slides: Map<number, PlateSlide>, id: number, side: PlateSide, town: Rect, plate: Plate, now: number | null): { at: Plate; slides: boolean } {
-  const short = plate.short ?? plate, off = slidePlate(slides, id, side, town, short, now);
-  return off ? { at: { ...short, x: short.x + off.x, y: short.y + off.y }, slides: true } : { at: plate, slides: false };
 }
 
 /** How much of a line lies before it leaves a box for good, from 0 to 1. Null if it never meets it. */
@@ -330,12 +293,6 @@ export function drawPlateStem(ctx: CanvasRenderingContext2D, { from, to }: NonNu
     ctx.beginPath(); ctx.moveTo(from.x, from.y); ctx.lineTo(to.x, to.y); ctx.stroke();
     ctx.beginPath(); ctx.arc(from.x, from.y, dot, 0, Math.PI * 2); ctx.fill();
   }
-}
-
-/** What a plate in a crowd shows of its city's name: four letters where they fit, or else the first alone. */
-export function shortNames(name: string): string[] {
-  const letters = [...name];
-  return [letters.length > 5 ? `${letters.slice(0, 4).join('').replace(/[ .]+$/, '')}.` : name, letters[0]!];
 }
 
 /** What a town covers for a mark beside it. The corners of its box are bare ground, as the town is round. */

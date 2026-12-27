@@ -4,7 +4,7 @@ import { hexToPixel, tileIndex } from '../hex';
 import type { Faction, Hex, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier } from './cityArt';
 import { HEX_SIZE } from './grid';
-import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateNow, plateStem, restingBadges, shortNames, slidePlate, TOWN_SCALE, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, TOWN_SCALE, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
 import { drawUnitStandard, standardBox, symbolInk } from './unitStandard';
 import { FACTION_PALETTE } from '../theme';
 import { mapFactionColor, mapPlayerColor } from './style';
@@ -511,93 +511,6 @@ describe('the plates of towns', () => {
     const free = at([]), compass = { x: free.x - 20, y: free.y - 50, w: 80, h: 80 };
     expect(meet(at([compass]), compass)).toBe(0);
     expect(at([compass]).y).toBeGreaterThan(free.y);
-  });
-
-  it('show the start of a name in a crowd, and its first letter where that does not fit', () => {
-    expect(['Nagasaki', 'Pylos', 'St. Gallen', 'Ürümqi', 'Ur'].map(shortNames)).toEqual([['Naga.', 'N'], ['Pylos', 'P'], ['St.', 'S'], ['Ürüm.', 'Ü'], ['Ur', 'U']]);
-  });
-
-  describe('in their smallest form', () => {
-    const hex = (id: number) => ({ q: 3 * id, r: 0 }), box = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
-    const rooms = (...towns: Box[]) => towns.map((town, id) => ({ id, pos: hex(id), town, must: false, forms: [{ w: 150, h: 28 }, { w: 50, h: 28 }], longer: { w: 90, h: 28 } }));
-    const short = (all: ReturnType<typeof rooms>) => all.map((r) => ({ ...r, longer: undefined }));
-    const unit = (rect: Box, badge = rect): PieceBox => ({ pos: { q: 1, r: 0 }, rect, badge });
-    const only = [box(0, 0, 75, 500), box(165, 0, 500, 500)];
-
-    it('show four letters where nothing is in the way', () => {
-      const sides = new Map<number, PlateSide | null>(), at = placePlates(rooms(box(100, 100, 40, 40)), [], sides, only);
-      expect(at.get(0)).toMatchObject({ form: 2, w: 90 });
-      // The same while the view moves, whatever comes under it, and shorter again only once it rests.
-      const under = [unit({ ...at.get(0)!, w: 20, x: at.get(0)!.x + 70 })];
-      expect(placePlates(rooms(box(100, 100, 40, 40)), under, sides, only, 'moves').get(0)).toMatchObject({ form: 2, w: 90 });
-      expect(placePlates(rooms(box(100, 100, 40, 40)), under, sides, only).get(0)).toMatchObject({ form: 1, w: 50 });
-    });
-
-    it('never take the place of another town\'s plate', () => {
-      const two = rooms(box(100, 100, 40, 40), box(200, 100, 40, 40)), units = [unit(box(156, 103, 28, 30))];
-      const panels = [box(0, 0, 90, 500), box(233, 0, 500, 500), box(0, 140, 500, 300), box(0, 0, 500, 68)];
-      expect([...placePlates(short(two), units, new Map(), panels).keys()]).toEqual([0, 1]);
-      const at = placePlates(two, units, new Map(), panels);
-      expect([...at.keys()]).toEqual([0, 1]);
-      expect(meet(at.get(0)!, at.get(1)!)).toBe(0);
-    });
-
-    it('never cover a piece to grow longer', () => {
-      const piece = unit(box(160, 69, 30, 40), box(170, 69, 20, 20)), at = placePlates(rooms(box(100, 100, 40, 40)), [piece], new Map(), only).get(0)!;
-      expect(meet(at, piece.rect)).toBe(0);
-    });
-
-    it('make way for the plate of a town that comes into view while it moves, and else keep their length', () => {
-      const two = rooms(box(100, 100, 40, 40), box(180, 100, 40, 40)), units = [unit(box(147, 103, 28, 30))], sides = new Map<number, PlateSide | null>();
-      const panels = [box(0, 0, 90, 500), box(213, 0, 500, 500), box(0, 140, 500, 300), box(0, 0, 500, 68)];
-      expect(placePlates(two.slice(0, 1), units, sides, panels).get(0)).toMatchObject({ x: 99.5, w: 90 });
-      expect(placePlates(two.slice(0, 1), units, sides, panels, 'moves').get(0)).toMatchObject({ x: 99.5, w: 90 });
-      for (const motion of ['moves', 'moves', 'rests'] as const) {
-        const at = placePlates(two, units, sides, panels, motion);
-        expect(at.get(0)).toMatchObject({ x: 95, w: 50 }); expect(at.get(1)).toMatchObject({ x: 160, w: 50 });
-      }
-    });
-
-    it.each([
-      ['grows where it is', { left: 75, right: 165 }, { left: 60, right: 165 }, box(155, 69, 30, 40), box(155, 69, 20, 20)],
-      ['moves and grows', { left: 110, right: 195 }, { left: 40, right: 130 }, box(165, 69, 30, 40), box(165, 69, 30, 40)],
-    ])('cover no piece in any frame while one %s', (_, first, then, rect, badge) => {
-      const town = box(100, 100, 40, 40), piece = unit(rect, badge);
-      const run = (long: boolean) => {
-        const sides = new Map<number, PlateSide | null>(), slides = new Map<number, PlateSlide>(), all = long ? rooms(town) : short(rooms(town));
-        const frames = [[first, 0], ...[500, 516, 560, 620, 648, 660, 700].map((now) => [then, now]), ...[900, 916, 980, 1060].map((now) => [first, now])] as [typeof first, number][];
-        return frames.map(([{ left, right }, now]) => {
-          const plate = placePlates(all, [piece], sides, [box(0, 0, left, 500), box(right, 0, 500, 500)]).get(0)!;
-          return plateNow(slides, 0, sides.get(0)!, town, plate, now);
-        });
-      };
-      const long = run(true), plain = run(false);
-      expect(long.map((f) => f.at.w)).toContain(90);
-      long.forEach(({ at, slides }, i) => {
-        expect(meet(at, piece.rect)).toBe(0);
-        // On its way it is the plate that it was before there were longer ones.
-        expect(slides).toBe(plain[i]!.slides);
-        if (slides) expect(at).toEqual(plain[i]!.at);
-      });
-    });
-
-    it('leave every plate its town, side and form in a crowd, view after view', () => {
-      const plain = new Map<number, PlateSide | null>(), grown = new Map<number, PlateSide | null>();
-      let longer = 0;
-      for (let step = 0; step < 40; step++) {
-        const all = rooms(...Array.from({ length: 9 }, (_, i) => box(80 + 95 * (i % 3) + 7 * Math.sin(i + step), 120 + 70 * Math.floor(i / 3) + 5 * Math.cos(2 * i + step), 40, 30)));
-        const units = Array.from({ length: 5 }, (_, i) => unit(box(60 + 70 * i + 9 * Math.sin(3 * i + step), 100 + 40 * (i % 4), 24, 34))), motion = (['rests', 'moves', 'moves', 'still'] as const)[step % 4]!, seen = (r: { id: number }) => (r.id + Math.floor(step / 2)) % 5 !== 0;
-        const a = placePlates(short(all).filter(seen), units, plain, [], motion), b = placePlates(all.filter(seen), units, grown, [], motion);
-        expect([...b.keys()]).toEqual([...a.keys()]);
-        for (const [id, side] of plain) expect(grown.get(id)).toEqual(side && { ...side, longer: grown.get(id)!.longer });
-        if (motion !== 'moves') for (const [id, at] of b) if (at.form === 2) {
-          longer++;
-          for (const u of units) expect(meet(at, u.rect)).toBe(0);
-          for (const [other, o] of b) if (other !== id) expect(meet(at, o)).toBe(0);
-        }
-      }
-      expect(longer).toBeGreaterThan(0);
-    });
   });
 
   it('keep a stem to a town they do not lie right over', () => {
