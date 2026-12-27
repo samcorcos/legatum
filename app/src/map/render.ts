@@ -51,18 +51,19 @@ import { drawLens } from './drawLens';
 import { artFadeFor, DEFAULT_OVERLAYS, type OverlaySet } from './overlays';
 import { drawYieldIcons, foldedBonuses, yieldClusterRects } from './yieldIcons';
 import { drawImprovements } from './improvementArt';
+import { afresh, type Held, holding } from './hold';
 import { drawResourceIcons, medallionTop, resourceDetail, type Cover } from './resourceIcons';
 import { drawRoads } from './roadArt';
 import { drawCorridorCutMarkers, drawCorridorLines } from './corridorOverlay';
-import { layFlat, worldToScreen, type Camera } from './view';
+import { layFlat, worldToScreen, type Camera, type Point } from './view';
 export type { Camera } from './view';
 export { worldToScreen } from './view';
 import { drawClosedLand } from './sakokuLand';
 import { drawStationBadge, drawStationLand, stationBadgeAt, stationSites } from './yamRelayStation';
-import { drawBehindTowns, drawWonderArt, drawWonderBadges, builtBoxes, wonderBoxes } from './wonderArt';
+import { type BadgeSpot, drawBehindTowns, drawWonderArt, drawWonderBadges, builtBoxes, wonderBoxes } from './wonderArt';
 import { deathPos, hpAt, type CombatPlan, type FxDeath, type FxGhost, type FxUnitMotion } from './combatFx';
 import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, drawTownFires, siegeAmbientBox, townFiresBox, type FxView } from './combatFxDraw';
-import { drawTableFx } from './combatFxTable';
+import { drawTableFx, groundUnder } from './combatFxTable';
 import { smoulderVisible } from './smoulder';
 import type { March, MomentHold, MomentPlan } from './momentFx';
 import { drawWaterGlints, embarkedSwellOffset, hasIdleWater, idleBoxes, type IdleView } from './idleLife';
@@ -78,7 +79,7 @@ import { type ConfirmMark, drawConfirmMark } from './confirmMark';
 import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawTileCandidates, type AirOverlay } from './airOverlay';
 import { shownPlane } from './aircraftHud';
 import { standardBox, traceStandard } from './unitStandard';
-import { badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { bySeal, badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
 
@@ -700,7 +701,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       && bc.cityFocuses === inp.cityFocuses && bc.cityBuilds === inp.cityBuilds && bc.cityPlans === inp.cityPlans && bc.tombOrder === inp.tombOrder && bc.solid === solidTowns && (!table || bc.panels === inp.panels && bc.moves === inp.viewMoves && bc.unit === inp.selectedUnit) && bc.epoch === spriteEpoch) {
       return { banners: bc.items, bannerCovers: bc.covers, liftCovers: bc.liftCovers };
     }
-    const banners = cityBanners(bannerView, cam, w, h, dpr, look, inp.selectedCity, siege, focusOf, moments?.hold.unscored, inp.cityBuilds, inp.cityPlans, inp.tombOrder);
+    const flags = table && isFar(hexPx) ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile).map((p) => p.badge) : [];
+    const banners = cityBanners(bannerView, cam, w, h, dpr, look, inp.selectedCity, siege, focusOf, moments?.hold.unscored, inp.cityBuilds, inp.cityPlans, inp.tombOrder, flags, !!inp.viewMoves);
     if (table && !isFar(hexPx)) platesSlide = platesOnTable(banners, bannerView, cam, w, h, dpr, look, solidTowns, siege, [...pieces, ...wonderBoxes(view, cam, w, h)], inp.panels, builtBoxes(view, cam, w, h, solidLandmarks ?? new Set()), !!inp.viewMoves, inp.reducedMotion ? null : inp.time);
     // What labels, badges and medallions keep clear of: the banners as drawn this frame (screen px).
     const bannerCovers = banners.map((b) => b.cover);
@@ -749,7 +751,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const faction = factionOf.get(u.owner);
     const spot = pieceSpot(cam, w, h, inp.modeledUnits?.get(u.id) ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceHeight(view, u, faction));
     // Zoomed out a city's own seal fills its hex, so its units sit at the seal's lower right.
-    if (far && vc.cityHexes.has(`${u.pos.q},${u.pos.r}`)) { const p = S2(u.pos); spot.badge = { x: p.x + sealRadius(hexPx) * 0.8 + 3, y: p.y + sealRadius(hexPx) * 0.7 + 3 }; }
+    if (far && vc.cityHexes.has(`${u.pos.q},${u.pos.r}`)) spot.badge = bySeal(S2(u.pos), hexPx);
     return { faction, spot };
   };
   // Improvements change the land itself: drawn on it, under every lens, overlay, unit and banner.
@@ -791,11 +793,15 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     vc.townCovers = { camX: cam.x, camY: cam.y, table, zoom: z, w, h, covers: townCovers };
   }
   const mapCovers = [...bannerCovers, ...townCovers];
+  // On the 3D table no mark looks for a new place while the view moves, nor while the plates slide to theirs.
+  const moves = !!inp.viewMoves || platesSlide;
+  if (heldMarks.game !== gameOf(view)) heldMarks = { game: gameOf(view), zoom: 0, at: new Map() };
+  const steady = (mark: string) => table ? holding(heldMarks.at, mark, moves) : afresh;
   // New improvements and roads draw themselves in (momentFx.ts): the land from before outside what they have reached.
   const reveal = moments && momentView ? revealAt(moments.plan, moments.t, view, momentView) : null;
   let displacedImpCovers: Rect[] = [];
-  if (reveal?.improves) drawRevealed(ctx, dpr, w, h, reveal.improves, view, (v) => { displacedImpCovers = drawImprovements(ctx, v, cam, w, h, dpr, look, mapCovers, solidWorks); });
-  else displacedImpCovers = drawImprovements(ctx, view, cam, w, h, dpr, look, mapCovers, solidWorks);
+  if (reveal?.improves) drawRevealed(ctx, dpr, w, h, reveal.improves, view, (v) => { displacedImpCovers = drawImprovements(ctx, v, cam, w, h, dpr, look, mapCovers, solidWorks, steady('works')); });
+  else displacedImpCovers = drawImprovements(ctx, view, cam, w, h, dpr, look, mapCovers, solidWorks, steady('works'));
   // Detailed towns overhang neighbouring tiles. Restore visible roofs above improvements painted in screen space.
   if (!far && vc.besideImprovement.size) {
     terrain.stampTowns(ctx, cam, w, h, dpr, (tile) => !solidTowns?.has(tile) && vc.besideImprovement.has(tile) && view.tiles[tile]?.visible === true);
@@ -867,24 +873,26 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // Where the yield icons show and there is room, a wonder tile's "+25%" folds into its cluster (after the boosted yield) and
   // the tile gets no pill; a cramped or unit-covered cluster leaves the bonus to the pill (foldedBonuses).
   const yieldCovers = displacedImpCovers.length ? [...mapCovers, ...displacedImpCovers] : mapCovers;
-  const folded = overlays.yields ? foldedBonuses(inp.yieldTiles ?? [], cam, w, h, view.width, yieldCovers, tokenCovers) : new Set<number>();
+  // On the 3D table the pill has places of its own, over the wonder and at its foot, and keeps to them.
+  const folded = overlays.yields && !table ? foldedBonuses(inp.yieldTiles ?? [], cam, w, h, view.width, yieldCovers, tokenCovers) : new Set<number>();
   const yieldTiles = (inp.yieldTiles ?? []).map((t) => t.bonus && !folded.has(t.index) ? { ...t, bonus: undefined } : t);
-  if (yieldTiles.length) drawYieldIcons(ctx, yieldTiles, cam, w, h, view.width, dpr, look, inp.lens === 'settle', yieldCovers);
+  if (yieldTiles.length) drawYieldIcons(ctx, yieldTiles, cam, w, h, view.width, dpr, look, inp.lens === 'settle', yieldCovers, steady('yields'));
   // Banner positions are known up front so the resource medallions below them can keep clear.
   const bannerMotion = moments?.hold.banner;
   // Known resources, on every lens (as in Civ): top of the hex, under units and banners.
   const iconView = moments?.hold.resources.size
     ? { ...view, tiles: view.tiles.map((tile, i) => moments.hold.resources.has(i) ? { ...tile, resource: null } : tile) }
     : view;
-  drawResourceIcons(ctx, iconView, cam, w, h, dpr, look, bannerCovers, townCovers, solidWorks, pieces.map((p) => p.rect));
+  drawResourceIcons(ctx, iconView, cam, w, h, dpr, look, bannerCovers, townCovers, solidWorks, pieces.map((p) => p.rect), steady('resource'));
   // On the table a wonder's name keeps clear of the plates, with the alarm round a city under attack, and of the pieces and pills.
   const named = table && !isFar(hexPx) && landmarksOf(view).length > 0;
   if (named && tableNames.game !== gameOf(view)) tableNames = { game: gameOf(view), spots: new Map() };
-  const names = !named ? undefined : { ...tableNames, moves: !!inp.viewMoves, covers: [...banners.map(({ c, cover: r }) => siege.has(c.id) ? { x: r.x - 14, y: r.y - 14, w: r.w + 28, h: r.h + 28 } : r), ...pieces.map((p) => p.rect), ...wonderBoxes(view, cam, w, h).map((b) => b.badge)] };
+  const names = !named ? undefined : { ...tableNames, moves, covers: [...banners.map(({ c, cover: r }) => siege.has(c.id) ? { x: r.x - 14, y: r.y - 14, w: r.w + 28, h: r.h + 28 } : r), ...pieces.map((p) => p.rect), ...wonderBoxes(view, cam, w, h).map((b) => b.badge)] };
   // An unpainted wonder's seal sits above the medallions and farms it may lean over in a crowd (landmarks.ts).
   drawLandmarkSeals(ctx, view, toScreen, hexPx, w, h, dpr, building.length ? (l) => building.some((b) => b.city === l.city) : undefined, fixedLandmarkBoxes, solidLandmarks, names);
   // A natural wonder's bonus, on its tile: above the lens tint and yield icons, under units and banners (folded or as its pill).
-  const wonderPillsOverUnits = drawWonderBadges(ctx, view, cam, w, h, dpr, overlays.yields, inp.compass ? [...mapCovers, inp.compass] : mapCovers, tokenCovers, folded);
+  if (table && wonderSpots.game !== gameOf(view)) wonderSpots = { game: gameOf(view), spots: new Map() };
+  const wonderPillsOverUnits = drawWonderBadges(ctx, view, cam, w, h, dpr, overlays.yields, inp.compass ? [...mapCovers, inp.compass] : mapCovers, tokenCovers, folded, table && wonderSpots.spots, moves);
 
   // World transform for vector overlays.
   const worldT = () => ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (w / 2 - cam.x * z), dpr * (h / 2 - cam.y * z));
@@ -904,7 +912,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     screenT();
     // A gap beside each panel, so a label never reads as part of a chip above it.
     const panels = (inp.lensAvoid ?? []).map((b) => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 }));
-    labelRects.push(...drawAirLabels(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, [...panels, ...bannerCovers]));
+    labelRects.push(...drawAirLabels(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, [...panels, ...bannerCovers], steady('air')));
     worldT();
   };
   if (table) {
@@ -944,12 +952,16 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const kept: Rect[] = [];
     const clear = (r: Rect, others: readonly Rect[]) => others.every((o) => r.x + r.w + 4 <= o.x || o.x + o.w + 4 <= r.x || r.y + r.h + 2 <= o.y || o.y + o.h + 2 <= r.y);
     const avoid = isFar(hexPx) ? bannerCovers : [];
-    for (const l of sortedLabels) {
+    // At one zoom a name that shows, or does not, stays so while the table moves.
+    const letters = table ? holding(heldMarks.at, 'letters', moves && heldMarks.zoom === z) : afresh;
+    heldMarks.zoom = z;
+    for (const [i, l] of sortedLabels.entries()) {
       const p = worldToScreen(cam, w, h, l.x, l.y);
       // The table's sea is deep and painted: pale letters with a dark edge read on it, on its shallows and on remembered water.
       const pale = !!table && l.kind === 'sea', color = pale ? S.ink.deepSea : l.kind === 'sea' ? S.ink.sea : S.ink.land, edge = pale ? S.ink.deepSeaEdge : undefined;
       const rect = drawLabel(ctx, look, l.kind, l.text, color, p.x, p.y, l.angle, lscale, dpr, false, edge);
-      if (!clear(rect, kept) || !clear(rect, avoid)) continue;
+      const shows = () => clear(rect, kept) && clear(rect, avoid);
+      if (!letters(i, z, shows)) continue;
       kept.push(rect);
       if (p.x < -300 || p.x > w + 300 || p.y < -60 || p.y > h + 60) continue;
       labelRects.push(drawLabel(ctx, look, l.kind, l.text, color, p.x, p.y, l.angle, lscale, dpr, true, edge));
@@ -1419,14 +1431,15 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // (steady under reduced motion) and a siege badge, on top of the banner or seal at both zoom levels.
   const inHand = table ? inHandBoxes(inp, pieces, S2) : [];
   const touchBanners = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
-  for (const { c, spec, x, y, fs, alpha, meters, cover, far: city } of banners) {
+  for (const { c, spec, x, y, fs, alpha, meters, cover, far: city, off } of banners) {
     const level = siege.get(c.id);
     if (city) {
       if (!level) continue;
       const rad = sealRadius(hexPx);
       drawSiegeSealRing(ctx, city.x, city.y, rad, level, inp.pulseTime ?? inp.time, inp.reducedMotion);
       ambient.push(siegeSealRingBox(city.x, city.y, rad));
-      drawSiegeBadge(ctx, city.x + rad * 0.85, city.y - rad * 0.85, 8, dpr);
+      const mark = table ? alarmBy(city) : { x: 1, y: -1 };
+      drawSiegeBadge(ctx, city.x + mark.x * rad * 0.85, city.y + mark.y * rad * 0.85, 8, dpr);
     } else {
       const motion = bannerMotion?.get(c.id);
       const overlapAlpha = table ? plateAlpha(cover, c.pos, inHand) : bannerUnitOverlapAlpha(cover, c.pos, c.id === inp.selectedCity, drawnUnits, inp.hover, inp.selectedUnit, touchBanners);
@@ -1435,6 +1448,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       if (drawAlpha <= 0.01) continue;
       const healthAlpha = overlapAlpha < 1 ? Math.max(overlapAlpha, BANNER_HEALTH_MIN_ALPHA) * baseAlpha : baseAlpha;
       ctx.save();
+      if (off) ctx.translate(off.x, off.y);
       if (motion && motion.sx !== 1) { ctx.translate(x, 0); ctx.scale(motion.sx, 1); ctx.translate(-x, 0); }
       const r = drawBanner(ctx, look, spec, x, y + (motion?.dy ?? 0), fs, dpr, drawAlpha);
       if (level) {
@@ -1447,6 +1461,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           drawBannerMeters(ctx, look, meters, x, barY + SIEGE_BAR_H + 4, dpr);
         }
         ctx.globalAlpha = healthAlpha;
+        if (off) ctx.translate(-off.x, -off.y);
         drawSiegeRing(ctx, cover, level, inp.pulseTime ?? inp.time, inp.reducedMotion);
         ambient.push(siegeRingBox(cover));
         ctx.globalAlpha = healthAlpha;
@@ -1518,7 +1533,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const cityAt = vc.townTiles;
     const unitsAt = vc.unitsAtTile;
     drawLens(ctx, inp.lensTiles, cam, w, h, W, dpr, look, 'labels', unitBottoms, [...(inp.lensAvoid ?? []), ...bannerCovers],
-      (i) => medallions && view.tiles[i]?.resource && view.tiles[i]?.explored ? medallionTop(hexPx, cityAt.has(i), (unitsAt.get(i) ?? 0) > 1) : 0, { yieldsOn: overlays.yields, yieldRects: overlays.yields && inp.lensTiles.some((t) => t.rank) ? yieldClusterRects(yieldTiles, cam, w, h, W, mapCovers) : [] });
+      (i) => medallions && view.tiles[i]?.resource && view.tiles[i]?.explored ? medallionTop(hexPx, cityAt.has(i), (unitsAt.get(i) ?? 0) > 1) : 0, { yieldsOn: overlays.yields, yieldRects: overlays.yields && inp.lensTiles.some((t) => t.rank) ? yieldClusterRects(yieldTiles, cam, w, h, W, mapCovers) : [], hold: steady('site') });
   }
 
   if (inp.reportArrow && inp.reportArrow.alpha > 0) {
@@ -1577,7 +1592,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     };
     const fell = (d: FxDeath) => deathPos(inp.fx!.plan, d);
     if (table) drawTableFx(ctx, inp.fx.plan, inp.fx.t, { ...fxView, plates: bannerCovers, up: (p, rise) => worldToScreen(cam, w, h, p.x, p.y, rise),
-      wet: (p) => { const land = view.tiles[tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height)]?.terrain; return land === 'Coast' || land === 'Ocean'; } }, fell);
+      ground: (p) => groundUnder(view.tiles[tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height)]?.terrain) }, fell);
     else drawCombatFx(ctx, inp.fx.plan, inp.fx.t, fxView, fell);
     const fms = performance.now() - f0;
     perf.fxFrames++;
@@ -1748,10 +1763,10 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // idle: whether idle life has anything in view to move (the loop stops ticking for it when not).
   return { pending, platesSlide, labelRects, bannerRects: banners.map((b) => b.cover),
     bannerHits: banners.map((b) => {
-      const rect = b.far ? b.cover : bannerRect(look, b.spec, b.x, b.y, b.fs, dpr);
+      const at = { x: b.x + (b.off?.x ?? 0), y: b.y + (b.off?.y ?? 0) }, rect = b.far ? b.cover : bannerRect(look, b.spec, at.x, at.y, b.fs, dpr);
       // What is drawn: the plate, then the strip under it (meters, siege bar or HP bar), centred and no wider than they are.
       const under = Math.max(b.meters.length ? bannerMetersSize(look, b.meters, dpr).w : 0, siege.has(b.c.id) ? Math.min(Math.max(rect.w - 8, 64), 128) : 0, barHurt(b.c, cityHp(b.c)) ? Math.min(rect.w - 16, 72) : 0);
-      const parts = b.far ? [b.cover] : [rect, { x: b.x - under / 2, y: rect.y + rect.h, w: under, h: b.cover.h - rect.h }];
+      const parts = b.far ? [b.cover] : [rect, { x: at.x - under / 2, y: rect.y + rect.h, w: under, h: b.cover.h - rect.h }];
       return { city: b.c, rect, cover: b.cover, parts, far: !!b.far };
     }),
     liftedHits, unitHits,
@@ -2209,7 +2224,7 @@ export function bannerOffScreen(p: { x: number; y: number }, w: number, h: numbe
 }
 
 /** Every on-screen city banner: its spec, anchor and the screen rect it covers (health bar included). Zoomed out, the banner is a seal and a name instead. */
-export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number, dpr: number, look: LookId, selectedCity: number | null, siege: ReadonlyMap<number, SiegeLevel>, focusOf: (c: CityView) => CityBuildFocus | null, unscored?: ReadonlySet<number>, builds?: ReadonlyMap<number, ProductionItem>, plans?: ReadonlyMap<number, CityPlan>, tombOrder: boolean | null = null) {
+export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number, dpr: number, look: LookId, selectedCity: number | null, siege: ReadonlyMap<number, SiegeLevel>, focusOf: (c: CityView) => CityBuildFocus | null, unscored?: ReadonlySet<number>, builds?: ReadonlyMap<number, ProductionItem>, plans?: ReadonlyMap<number, CityPlan>, tombOrder: boolean | null = null, flags: readonly Rect[] = [], moves = false) {
   const hexPx = HEX_SIZE * cam.zoom;
   const far = isFar(hexPx);
   const fs = Math.round(Math.max(11, Math.min(16, hexPx * 0.42)) * 2) / 2;
@@ -2219,6 +2234,8 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
   const factions = factionsOnMap(view);
   const items = view.cities.flatMap((c) => {
     const p = worldToScreen(cam, w, h, hexToPixel(c.pos, HEX_SIZE).x, hexToPixel(c.pos, HEX_SIZE).y);
+    // `platesOnTable` moves a plate as one piece, so its parts start on whole pixels: rounded one by one, they shook against each other.
+    if (cam.table && !far) p.x = Math.round(p.x);
     const townScale = cityDrawScale(cityStem(Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1), cityTier(c.population)));
     if (bannerOffScreen(p, w, h, hexPx, townScale)) return [];
     const mine = c.owner === view.me;
@@ -2234,7 +2251,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
       const seal = sealSprite(look, spec, r, dpr);
       const farCity: FarCity = { x: p.x, y: p.y - hexPx * 0.1, seal, name: null };
       const cover = { x: farCity.x - seal.ax, y: farCity.y - seal.ay, w: seal.w, h: seal.h + (siege.has(c.id) ? 10 : 0) };
-      return [{ c, spec, x: p.x, y: p.y, fs, alpha, cover, meters: [] as BannerMeter[], far: farCity, stem: null as ReturnType<typeof plateStem> }];
+      return [{ c, spec, x: p.x, y: p.y, fs, alpha, cover, meters: [] as BannerMeter[], far: farCity, stem: null as ReturnType<typeof plateStem>, off: null as Point | null }];
     }
     // Own cities get growth & production meters; any visible city being razed (own or rival)
     // shows its razing countdown so everyone with sight sees it (Pillar 5).
@@ -2246,7 +2263,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
           : [])
       : [];
     const { y, cover } = bannerBlock(c, spec, meters, p, hexPx, fs, look, dpr, siege, townScale);
-    return [{ c, spec, x: p.x, y, fs, alpha, meters, cover, far: null as FarCity | null, stem: null as ReturnType<typeof plateStem> }];
+    return [{ c, spec, x: p.x, y, fs, alpha, meters, cover, far: null as FarCity | null, stem: null as ReturnType<typeof plateStem>, off: null as Point | null }];
   });
   // The Yam Relay Station's badge sits beside its city's seal: names keep clear of it.
   const badges = far ? stationSites(view).map(({ city }) => {
@@ -2254,7 +2271,8 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
     const b = stationBadgeAt(q, hexPx);
     return { x: b.x - b.r, y: b.y - b.r, w: b.r * 2, h: b.r * 2 };
   }) : [];
-  if (far) placeFarNames(items, view.me, selectedCity, dpr, look, badges);
+  if (cam.table && farNames.game !== gameOf(view)) farNames = { game: gameOf(view), spots: new Map() };
+  if (far) placeFarNames(items, view.me, selectedCity, dpr, look, badges, flags, cam.table && farNames.spots, moves);
   return items;
 }
 
@@ -2268,6 +2286,12 @@ let tablePlates = { game: '', view: '', sides: new Map<number, PlateSide | null>
 const gameOf = (view: PlayerView) => [view.me, view.width, view.height].join();
 /** The spots of the wonders' names on the 3D table, kept the same way. */
 let tableNames = { game: '', spots: new Map<number, number | null>() };
+/** The places of the medallions and yield icons on the 3D table, kept the same way. */
+let heldMarks = { game: '', zoom: 0, at: new Map<string, Held>() };
+/** The places of the natural wonders' badges on the 3D table, kept the same way. */
+let wonderSpots = { game: '', spots: new Map<number, BadgeSpot>() };
+/** Which side of its seal each city's name stands on, zoomed out on the 3D table, so that none changes over while the view moves. */
+let farNames = { game: '', spots: new Map<number, number | null>() };
 
 function platesOnTable(items: ReturnType<typeof cityBanners>, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, look: LookId, solid: ReadonlySet<number> | undefined, siege: ReadonlyMap<number, SiegeLevel>, pieces: readonly PieceBox[], panels: readonly Rect[] = [], built: readonly Rect[], moves: boolean, now: number | null): boolean {
   // The alarm round a city under attack needs room too.
@@ -2305,10 +2329,13 @@ function platesOnTable(items: ReturnType<typeof cityBanners>, view: PlayerView, 
       at.x += off.x;
       at.y += off.y;
     }
-    const dx = Math.round(at.x + edge(item.c.id) - from.x), dy = Math.round(at.y + edge(item.c.id) - from.y);
+    // To the nearest pixel of the screen, as a unit's badge is: a sharp screen has two or more to a pixel of the page.
+    const x = Math.round((at.x + edge(item.c.id)) * dpr) / dpr, y = Math.round((at.y + edge(item.c.id)) * dpr) / dpr;
+    const dx = Math.round(x - from.x), dy = Math.round(y - from.y);
     item.x += dx;
     item.y += dy;
-    item.cover = { ...from, x: from.x + dx, y: from.y + dy };
+    item.off = { x: x - from.x - dx, y: y - from.y - dy };
+    item.cover = { ...from, x, y };
     item.stem = plateStem(towns.get(item.c.id)!, at, pieces.filter((p) => hexEq(p.pos, item.c.pos)).map((p) => p.rect));
   }
   return slide;
@@ -2407,8 +2434,14 @@ export function referenceBannerCovers(view: PlayerView, look: LookId, siege: Rea
   return covers;
 }
 
-/** Names beside the seals, own and capital cities first: right of the seal, else left, below, above; no name where all four would print over another seal or name. */
-function placeFarNames(items: { c: CityView; cover: { x: number; y: number; w: number; h: number }; far: FarCity | null; spec: { name: string } }[], me: number, selected: number | null, dpr: number, look: LookId, keepClear: { x: number; y: number; w: number; h: number }[] = []) {
+/** Which corner of a seal on the 3D table its alarm takes, by the city's name: the upper right, else one that the name is not on, nor the garrison's flag at the lower right. */
+export function alarmBy(city: Pick<FarCity, 'x' | 'y'> & { name?: Point | null }): Point {
+  const above = !!city.name && city.name.y < city.y;
+  return { x: above || !!city.name && city.name.x > city.x ? -1 : 1, y: above ? 1 : -1 };
+}
+
+/** Names beside the seals, own and capital cities first: right of the seal, else left, below, above; no name where all four would print over another seal or name. A side clear of the units' `flags` comes before one that is not, and the side it had (`kept`) before any other as good. While the view `moves`, each stays as it was, whatever comes under it. */
+export function placeFarNames(items: { c: CityView; cover: { x: number; y: number; w: number; h: number }; far: FarCity | null; spec: { name: string } }[], me: number, selected: number | null, dpr: number, look: LookId, keepClear: Rect[] = [], flags: readonly Rect[] = [], kept?: Map<number, number | null>, moves = false) {
   const taken = [...items.map((i) => ({ ...i.cover })), ...keepClear];
   const own = new Map(items.map((i, k) => [i, k]));
   const order = [...items].sort((a, b) => Number(b.c.id === selected) - Number(a.c.id === selected) || Number(b.c.owner === me) - Number(a.c.owner === me)
@@ -2423,7 +2456,10 @@ function placeFarNames(items: { c: CityView; cover: { x: number; y: number; w: n
       { x: f.x, y: f.y + ry + sprite.h / 2 - 1 }, { x: f.x, y: f.y - ry - sprite.h / 2 + 1 },
     ];
     const self = own.get(item)!;
-    const at = spots.find((s) => free({ x: s.x - sprite.w / 2, y: s.y - sprite.h / 2, w: sprite.w, h: sprite.h }, self));
+    const last = kept?.get(item.c.id), box = (s: Point) => ({ x: s.x - sprite.w / 2, y: s.y - sprite.h / 2, w: sprite.w, h: sprite.h });
+    const open = (last == null ? spots : [spots[last]!, ...spots]).filter((s) => free(box(s), self));
+    const at = moves && last !== undefined ? last === null ? undefined : spots[last] : open.find((s) => !flags.some((f) => rectsMeet(box(s), f))) ?? open[0];
+    kept?.set(item.c.id, at ? spots.indexOf(at) : null);
     if (!at) continue;
     f.name = { sprite, x: at.x, y: at.y };
     const rect = { x: at.x - sprite.w / 2, y: at.y - sprite.h / 2, w: sprite.w, h: sprite.h };

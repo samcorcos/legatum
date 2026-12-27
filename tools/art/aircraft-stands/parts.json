@@ -1,0 +1,18 @@
+{
+  "reference": "app/src/assets/units/{biplane,bomber,jet-fighter}-panel.png, 512 px",
+  "part": "ivory stand between the hull and the stone disc, one curved blade, broad at the foot and narrow at the neck",
+  "aircraft_width_px": {"biplane": 474, "bomber": 473, "jet-fighter": 473},
+  "blade_width_px": {
+    "note": "Horizontal run of the blade, both visible faces. Rows run from the neck to the foot.",
+    "biplane": {"neck": 19, "middle": 32, "foot": 64},
+    "bomber": {"neck": 19, "middle": 35, "foot": 72},
+    "jet-fighter": {"neck": 22, "middle": 31, "foot": 68}
+  },
+  "sweep": {
+    "biplane": "tip leans toward the tail, nose at the left of the picture; the stand is turned half round",
+    "bomber": "tip leans toward the nose, nose at the right",
+    "jet-fighter": "tip leans toward the nose, nose at the right"
+  },
+  "attaches_to": {"biplane": "underside of the lower wing at the hull", "bomber": "belly at the wing", "jet-fighter": "belly at the wing"},
+  "colour": "pale ivory, sheet swatch at (736, 177), RGB 226, 216, 194"
+}

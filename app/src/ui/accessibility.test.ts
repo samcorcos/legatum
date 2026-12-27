@@ -235,7 +235,7 @@ it.each(['Close button', 'native cancel', 'native close', 'external close', 'unm
 // A parent that keeps the seat's faction, as the lobby does: the picker is controlled.
 function PickerHarness({ initial, onChange, label = 'Seat 1 faction' }: { initial: FactionChoice; onChange: (f: FactionChoice) => void; label?: string }) {
   const [value, setValue] = useState<FactionChoice>(initial);
-  return createElement(FactionPicker, { value, label, onChange: (f: FactionChoice) => { setValue(f); onChange(f); } });
+  return createElement(FactionPicker, { value, label, own: true, onChange: (f: FactionChoice) => { setValue(f); onChange(f); } });
 }
 
 it('the faction stage shows one sheet at a time, never stacked tooltips', () => {
@@ -314,7 +314,7 @@ it('the faction stage names its value; arrows, Home and End pick as they move; R
   expect(trigger.getAttribute('aria-label')).toContain(FACTION_INFO[FACTIONS.at(-2)!].name);
 });
 
-it('clicking a faction tile picks it and the stage stays open; Close, Return and Escape keep the choice; there is no Play button', () => {
+it('clicking a faction tile picks it and the stage stays open; the button names the choice, and it, Return and Escape all keep it', () => {
   vi.useFakeTimers();
   const onChange = vi.fn();
   render(createElement(PickerHarness, { initial: 'India', onChange }));
@@ -323,8 +323,8 @@ it('clicking a faction tile picks it and the stage stays open; Close, Return and
   const options = () => [...container.querySelectorAll<HTMLButtonElement>('[role="option"]')];
   const tile = (name: string) => options().find((o) => o.textContent?.includes(name))!;
   click(trigger);
-  expect(container.querySelector('.fs-play')).toBeNull();
-  expect([...container.querySelectorAll('dialog button')].some((b) => /^Play/.test(b.textContent ?? ''))).toBe(false);
+  const confirm = () => container.querySelector<HTMLButtonElement>('.fs-confirm')!;
+  expect(confirm().textContent).toContain('Play as India');
   // A click is the selection: the seat changes at once, the tile is current and the dialog stays.
   click(tile('Mongols'));
   expect(onChange).toHaveBeenCalledExactlyOnceWith('Mongols');
@@ -332,24 +332,25 @@ it('clicking a faction tile picks it and the stage stays open; Close, Return and
   expect(tile('Mongols').getAttribute('aria-selected')).toBe('true');
   expect(tile('India').getAttribute('aria-selected')).toBe('false');
   expect(container.querySelector('.fs-sheet')!.textContent).toContain('Mongols');
-  expect(container.querySelector('[data-testid="faction-chosen"]')!.textContent).toContain('Mongols');
+  expect(confirm().textContent).toContain('Play as Mongols');
   // Clicking another tile toggles the choice again; Random is a gallery entry like any other.
   click(tile('Random'));
   expect(onChange).toHaveBeenLastCalledWith('Random');
+  expect(confirm().textContent).toContain('Play a random empire');
   expect(container.querySelector('.fs-sheet')!.textContent).toContain('Could be any of these');
   click(tile('Byzantium'));
   expect(onChange).toHaveBeenLastCalledWith('Byzantium');
-  // Close keeps the current choice and returns focus to the seat.
+  // The button keeps the current choice and returns focus to the seat.
   onChange.mockClear();
-  click([...container.querySelectorAll<HTMLButtonElement>('.fs-close')][0]);
+  click(confirm());
   expect(dialog.open).toBe(false);
   expect(onChange).not.toHaveBeenCalled();
   expect(document.activeElement).toBe(trigger);
   expect(trigger.getAttribute('aria-label')).toMatch(/Byzantium/);
-  // Tab only visits Close and the chosen tile, so the wrap keeps focus inside the dialog.
+  // Tab only visits the button and the chosen tile, so the wrap keeps focus inside the dialog.
   click(trigger);
   const stops = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled):not([tabindex="-1"])')];
-  expect(stops.map((b) => b.className.includes('fs-close') || b.getAttribute('aria-selected') === 'true')).toEqual([true, true]);
+  expect(stops.map((b) => b.className.includes('fs-confirm') || b.getAttribute('aria-selected') === 'true')).toEqual([true, true]);
   // A click on the backdrop (the dialog element itself) closes and keeps the choice.
   click(dialog);
   expect(dialog.open).toBe(false);
@@ -369,7 +370,7 @@ it('faction picker restores focus to its seat button even when activated without
     render(createElement(PickerHarness, { initial: 'India', onChange: vi.fn() }));
     const trigger = container.querySelector<HTMLButtonElement>('.faction-current')!;
     const dialog = container.querySelector('dialog')!;
-    const closeBtn = () => container.querySelector<HTMLButtonElement>('.fs-close')!;
+    const closeBtn = () => container.querySelector<HTMLButtonElement>('.fs-confirm')!;
 
     for (const dismiss of [
       () => act(() => { dialog.dispatchEvent(new Event('cancel', { cancelable: true })); }),
