@@ -651,7 +651,7 @@ impl Planner<'_> {
                     _ if !home => continue,
                     Deed::Grow(_) => {
                         want(building(B::Granary), 65);
-                        let project = if self.faction == Faction::Egypt {
+                        let project = if self.faction == legatum_core::Faction::Egypt {
                             IndustryProject::Grow
                         } else {
                             IndustryProject::Food

@@ -124,6 +124,13 @@ describe('an empire you have not met', () => {
     expect(notices).toHaveLength(2);
     for (const n of notices) expect(n.text).toBe('It completed a mission. Take the city and they lose these VP.');
   });
+  it('once met, a city you have not seen has no name, and the mission still has one', () => {
+    const unseen = events(3).map((e) => ('name' in e ? { ...e, name: '' } : e)) as Event[];
+    const title = missionText(rival().faction, 3, 1)!.name;
+    const lines = formatEvents(unseen.slice(1), contextFromViews(met(), met()));
+    for (const l of lines) { expect(l.text).toContain(title); expect(l.text).not.toMatch(/ in [:(]|lost (and|,)|undefined/); }
+    expect(rivalPointNotices(unseen, met())[0]!.text).toBe(`Mission: ${title}. Take the city and they lose these VP.`);
+  });
   it('once met, both name them', () => {
     const lines = formatEvents(events(1), contextFromViews(met(), met()));
     expect(lines).toHaveLength(5);

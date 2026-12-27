@@ -1,3 +1,4 @@
+import { useMissionsUi } from '../missions/state';
 import { WonderHistory } from '../ui/WonderHistory';
 import { useGuide } from '../ui/guideState';
 import { MomentFilm } from './MomentFilm';
@@ -87,7 +88,9 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const reopened = useGame((s) => s.unlockReopen);
   const reopenedEra = useGame((s) => s.eraReopen);
   const reopenSeq = useGame((s) => s.unlockReopenSeq);
-  const dialogOpen = useDialogOpen();
+  // Choosing a mission's city on the map holds the cards behind it, as a dialog does.
+  const picking = useMissionsUi((s) => !!s.picking);
+  const dialogOpen = useDialogOpen() || picking;
   const dialogOpenRef = useRef(dialogOpen);
   dialogOpenRef.current = dialogOpen;
   // Your fights play first (#2097 Part 2): the turn's story waits for the engagement queue, as the Losses card does, so
@@ -207,7 +210,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
       const card = active.unlock;
       const eraUp = active.eraUp;
       const held = (e: KeyboardEvent) => {
-        if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+        if (e.defaultPrevented || dialogOpenRef.current || document.querySelector('dialog[open]')) return;
         // Film, raid combat-wait, and card guards can mount after this listener when the queue advances.
         // Their ownership must not depend on capture-listener registration order.
         if (document.querySelector('.moment-lane .et-cine')) return;
@@ -263,7 +266,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     // Escape peels one layer: skipping the story must not also cancel the report it was holding.
     const key = (e: KeyboardEvent) => {
       // A deferred moment must leave Escape to the open dialog; it resumes afterward.
-      if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      if (e.defaultPrevented || dialogOpenRef.current || document.querySelector('dialog[open]')) return;
       if (postFilmSettlingRef.current && (e.key === 'Enter' || e.key === 'Escape')) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       // Out of sight, it leaves Escape to the fight (Skip) and Return to the game; Return takes the player on (a
       // production picker, the next turn), so the story ends there as it does on a map press. Return on the strip's own
