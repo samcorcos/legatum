@@ -197,7 +197,7 @@ function acklam(p: number): number {
   return ((((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q) / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
 }
 
-const blurRadius = (sigma: number) => Math.max(1, Math.ceil(sigma * 3));
+export const blurRadius = (sigma: number) => Math.max(1, Math.ceil(sigma * 3));
 
 /** Separable gaussian blur of a scalar field in place (edges clamp). */
 export function blurField(f: Float32Array, w: number, h: number, sigma: number) {
