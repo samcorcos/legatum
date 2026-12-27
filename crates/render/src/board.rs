@@ -1188,7 +1188,7 @@ impl Board {
                     i as u32,
                     towns.contains(&i),
                     wonder(i),
-                    self.roads[i],
+                    (self.roads[i], self.strays(i)),
                     |at| from_work(i, at),
                     river,
                 );
