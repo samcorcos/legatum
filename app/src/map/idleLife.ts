@@ -1,3 +1,7 @@
+// On the tabletop, the shared idle clock also runs while a visible figure breathes.
+// MapCanvas ticks more slowly when only figures move.
+
+// 2D water glints
 // Idle life: a held frame of the map is never dead (trailer research, 2026-10-24: "something moves in every frame").
 // In 2D, light glints on the water and visible rivers now and then. In 3D, water moves in its own shader (ground.wgsl)
 // without 2D glint strokes, sharing the same IDLE_FPS clock through `hasIdleWater`.

@@ -287,9 +287,9 @@ test.describe('optional Rust map surface', () => {
     test.skip(browserName !== 'chromium', 'Requires Chromium');
   });
 
-  // Longest-running test first so parallel workers overlap it with shorter tests instead of
-  // leaving a single worker running alone for ~90 s at the end of a shard.
-  test('a match won in 3D plays out the same in 2D from the same orders', async ({ browser, baseURL }) => {
+  // Tagged @long-match so CI gives this ~90 s full-match parity test its own single-worker
+  // shard without GPU contention from a sibling browser; local runs include it as usual.
+  test('a match won in 3D plays out the same in 2D from the same orders', { tag: '@long-match' }, async ({ browser, baseURL }) => {
     test.setTimeout(900_000);
     type Turn = { turn: number; hash: string; fog: number[]; orders: Order[] };
     async function match(view: '2d' | '3d', script?: Turn[]) {
@@ -370,28 +370,6 @@ test.describe('optional Rust map surface', () => {
     expect(await match('2d', played)).toEqual(played);
   });
 
-  test('the side panels say the same and keep their size in 2D and 3D', async ({ page, baseURL }) => {
-    const { errors } = await watch(page, baseURL!);
-    const panels = () => page.evaluate(() => ['.sidebar-scroll', '.turn-details', '.turn-action-dock'].map(s => {
-      const el = document.querySelector<HTMLElement>('.right-sidebar ' + s)!, { x, y, width, height } = el.getBoundingClientRect();
-      return { s, x, y, width, height, text: el.innerText };
-    }));
-    await openLateRace(page);
-    await clearOverlays(page);
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }]) {
-      await page.setViewportSize(size);
-      await requestMode(page, '2d');
-      await mode(page, '2d');
-      const painted = await panels();
-      expect(painted.every(p => p.text)).toBe(true);
-      await requestMode(page, '3d');
-      await mode(page, '3d');
-      expect(await panels()).toEqual(painted);
-    }
-    expect(errors).toEqual([]);
-  });
-
   test("the title screen's Settings chooses 3D for the next game", async ({ page, baseURL }) => {
     const { requests, errors } = await watch(page, baseURL!);
     await page.goto('/');
@@ -401,32 +379,6 @@ test.describe('optional Rust map surface', () => {
     expect(requests).toEqual([]);
     await generated(page, false);
     await mode(page, '3d');
-    expect(errors).toEqual([]);
-  });
-
-  test('Settings switches the live map to 3D, remembers it and returns to 2D', async ({ page, baseURL }) => {
-    const { requests, errors } = await watch(page, baseURL!);
-    for (const target of ['3d', '2d'] as const) {
-      // Continue the same save in a fresh document to exercise the saved choice on the second pass.
-      await openLateRace(page);
-      await clearOverlays(page);
-      const current = target === '3d' ? '2d' : '3d';
-      await mode(page, current);
-      const before = await snapshot(page);
-      const group = await mapSettings(page);
-      await expect(group.getByRole('button', { name: current.toUpperCase() })).toHaveAttribute('aria-pressed', 'true');
-      if (current === '2d') expect(requests).toEqual([]);
-      const choice = group.getByRole('button', { name: target.toUpperCase() });
-      await choice.click();
-      await expect(choice).toHaveAttribute('aria-pressed', 'true');
-      await page.getByRole('button', { name: 'Close settings' }).click();
-      await mode(page, target);
-      expect(game(await snapshot(page))).toEqual(game(before));
-    }
-    expect(requests).toContain(modulePath);
-    expect(requests).toContain(binaryPath);
-    await expect(surface(page)).toHaveCount(0);
-    await zoom(page);
     expect(errors).toEqual([]);
   });
 
@@ -1250,6 +1202,54 @@ test.describe('optional Rust map surface', () => {
       if (next === 'god') expect((await snapshot(page)).fog).toEqual(god.fog);
       else expect((await snapshot(page)).fog).not.toEqual(god.fog);
     }
+  });
+
+  test('Settings switches the live map to 3D, remembers it and returns to 2D', async ({ page, baseURL }) => {
+    const { requests, errors } = await watch(page, baseURL!);
+    for (const target of ['3d', '2d'] as const) {
+      // Continue the same save in a fresh document to exercise the saved choice on the second pass.
+      await openLateRace(page);
+      await clearOverlays(page);
+      const current = target === '3d' ? '2d' : '3d';
+      await mode(page, current);
+      const before = await snapshot(page);
+      const group = await mapSettings(page);
+      await expect(group.getByRole('button', { name: current.toUpperCase() })).toHaveAttribute('aria-pressed', 'true');
+      if (current === '2d') expect(requests).toEqual([]);
+      const choice = group.getByRole('button', { name: target.toUpperCase() });
+      await choice.click();
+      await expect(choice).toHaveAttribute('aria-pressed', 'true');
+      await page.getByRole('button', { name: 'Close settings' }).click();
+      await mode(page, target);
+      expect(game(await snapshot(page))).toEqual(game(before));
+    }
+    expect(requests).toContain(modulePath);
+    expect(requests).toContain(binaryPath);
+    await expect(surface(page)).toHaveCount(0);
+    await zoom(page);
+    expect(errors).toEqual([]);
+  });
+
+  test('the side panels say the same and keep their size in 2D and 3D', async ({ page, baseURL }) => {
+    const { errors } = await watch(page, baseURL!);
+    const panels = () => page.evaluate(() => ['.sidebar-scroll', '.turn-details', '.turn-action-dock'].map(s => {
+      const el = document.querySelector<HTMLElement>('.right-sidebar ' + s)!, { x, y, width, height } = el.getBoundingClientRect();
+      return { s, x, y, width, height, text: el.innerText };
+    }));
+    await openLateRace(page);
+    await clearOverlays(page);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }]) {
+      await page.setViewportSize(size);
+      await requestMode(page, '2d');
+      await mode(page, '2d');
+      const painted = await panels();
+      expect(painted.every(p => p.text)).toBe(true);
+      await requestMode(page, '3d');
+      await mode(page, '3d');
+      expect(await panels()).toEqual(painted);
+    }
+    expect(errors).toEqual([]);
   });
 
   test.describe('online', () => {

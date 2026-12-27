@@ -41,6 +41,8 @@ export class Board {
   private last: { sx: number; sy: number; hex: Hex | null } | null = null;
   /** The renderer works on land that is not on screen yet. A pointer at rest keeps the hex it was over. */
   waiting = false;
+  /** The last presented 3D frame has visible ambient movement. */
+  ambient = false;
   constructor(private readonly renderer: TableRenderer) {}
 
   private aimOf(cam: Camera, w: number, h: number): Aim { return [cam.x, cam.y, cam.zoom, cam.table!.lean, cam.table!.turn, w, h]; }

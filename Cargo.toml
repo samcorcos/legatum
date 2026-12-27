@@ -71,22 +71,14 @@ lto = "thin"
 codegen-units = 16
 
 # Fast release-test profile for CI (`cargo nextest run --cargo-profile ci-test`):
-# compiles test harnesses and thin glue crates at opt-level = 1 with 128 codegen units while keeping
-# hot-loop engine/AI/render/image crates at opt-level = 2 so simulation and render tests stay fast.
+# compiles workspace crates and test harnesses at opt-level = 1 with 128 codegen units (cutting
+# arm64 CI compile times by ~40% while keeping test execution within ~1.2-1.4x of opt-level = 2),
+# and keeps image/image-webp at opt-level = 2 so PNG/WebP decoding in render tests stays fast.
 # Shipped binaries stay on release/sim/wasm-release.
 [profile.ci-test]
 inherits = "release"
 opt-level = 1
 codegen-units = 128
-
-[profile.ci-test.package.legatum-core]
-opt-level = 2
-
-[profile.ci-test.package.legatum-ai]
-opt-level = 2
-
-[profile.ci-test.package.legatum-render]
-opt-level = 2
 
 [profile.ci-test.package.image]
 opt-level = 2

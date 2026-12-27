@@ -271,9 +271,9 @@ for (const size of SIZES) testWithFailingRequests.describe(`online co-op ${size.
     await shot(guest, size, '41-guest-list-live');
     await row.getByRole('button', { name: /^Join/ }).click();
     await expect(guest.getByRole('heading', { name: 'Game room', exact: true })).toBeVisible();
+    await expect(guest.getByLabel('Your name', { exact: true })).toBeVisible();
     await guest.mouse.move(5, 5);
     await shot(guest, size, '42-guest-room-arrived');
-    await guest.getByRole('row').nth(2).getByRole('button', { name: 'Take seat', exact: true }).click();
     await guest.getByLabel('Your name', { exact: true }).fill('Alice');
     await guest.mouse.move(5, 5);
     await shot(guest, size, '43-guest-room-seated');

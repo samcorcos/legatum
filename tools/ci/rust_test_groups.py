@@ -18,7 +18,6 @@ import subprocess
 import sys
 
 AI = "legatum-ai"
-AI_TEST_SPLIT = 2  # the AI crate's integration tests are the largest share of the build
 
 
 def test_targets():
@@ -35,31 +34,28 @@ def test_targets():
     return sorted(out)
 
 
-def group_of(target, ai_tests):
-    pkg, kind, name = target
+def group_of(target):
+    pkg, kind, _ = target
     if pkg == "legatum-core":
         return "core"
     if pkg == AI:
         if kind == "lib":
             return "ai-lib"  # separate from integration tests so legatum-ai isn't compiled twice in one runner
-        if kind == "test":
-            return f"ai-tests-{ai_tests.index(name) % AI_TEST_SPLIT + 1}"
-        return "ai-tests-1"  # examples with tests, bins
+        return "ai-tests"  # integration tests, examples with tests, bins (~2.4m under ci-test opt-level 1)
     if pkg in ("legatum-sim", "legatum-rl"):
         return "sim"  # sim already depends on legatum-rl; keeps legatum-rl off the heavier render runner
-    if pkg in ("legatum-native", "legatum-client"):
+    if pkg == "legatum-native":
         return "native"
     if pkg in ("legatum-wasm", "legatum-archive", "legatum-analysis"):
         return "wasm"
-    return "platform"  # render, map-web, painted-map-web, and any new crate
+    return "platform"  # client, render, map-web, painted-map-web, and any new crate
 
 
 def groups():
     targets = test_targets()
-    ai_tests = sorted(n for p, k, n in targets if p == AI and k == "test")
     out = {}
     for t in targets:
-        out.setdefault(group_of(t, ai_tests), []).append(t)
+        out.setdefault(group_of(t), []).append(t)
     return out
 
 
