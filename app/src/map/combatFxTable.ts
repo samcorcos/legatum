@@ -23,7 +23,7 @@ const HAND = 26, CHEST = 16, WALL = 10;
 
 type Thrown = 'earth' | 'chip' | 'spray';
 const THROWN: Record<Thrown, readonly [string, string, string]> = {
-  earth: ['#a5835a', '#6d5035', '#3d2b1d'], chip: ['#c3b597', '#8c7e66', '#4f4538'], spray: ['#eef4f2', '#b9cfd0', '#7f9fa5'],
+  earth: ['#8d6d48', '#5a412a', '#2f2117'], chip: ['#c3b597', '#8c7e66', '#4f4538'], spray: ['#eef4f2', '#b9cfd0', '#7f9fa5'],
 };
 
 /** A lump lit from the left, as the pieces are. */
@@ -213,7 +213,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     if (v.far) {
       const k = (t - s.launch) / s.flight;
       if (k > 0 && k < 1) stamp(round(false), a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k - Math.hypot(b.x - a.x, b.y - a.y) * ARC[s.kind] * 4 * k * (1 - k), 1.8, 1.8, 1);
-      if (s.hit) glow(s.launch + s.flight, b.x, b.y, 6, 170);
+      if (s.hit && !volley) glow(s.launch + s.flight, b.x, b.y, 6, 170);
       cloud(ctx, 'dust', s.seed, t, s.launch + s.flight, 480, b.x, b.y, 2, 1.5, 4, 3, { x: 0, y: -2 }, 0.7 * thick, veil);
       return;
     }
