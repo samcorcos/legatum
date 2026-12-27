@@ -11,7 +11,7 @@ const SPANS: [(&str, f32); 5] = [
     ("bridge4", 12.3),
 ];
 /// Whatever crosses stands this far over the banks, clear of the parapets.
-const OVER: f32 = 3.5;
+const OVER: f32 = 2.7;
 
 /// How far from the middle of a hex's side a river may wander.
 const WANDERS: f32 = 24.;
@@ -191,7 +191,7 @@ mod tests {
         assert!((bridge.at[0] - x - geom::HEX_W / 2.).abs() < 1.);
         assert!((bridge.at[1] - y).abs() < 0.01);
         assert!(land.river_from(bridge.at[0], y) < -1.);
-        assert!(lift(&all, bridge.at, 13.) > 3. && lift(&all, [x, y], 13.) == 0.);
+        assert!(lift(&all, bridge.at, 13.) > 2. && lift(&all, [x, y], 13.) == 0.);
     }
 
     /// Packets as the web page writes them: a road over a river on each side of one hex.
