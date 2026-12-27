@@ -60,8 +60,8 @@ def lorry():
     box("Bonnet", TEAL, (-1.77, 0, 1.09), (1.13, 1.04, 0.84), 0.13)
     box("Radiator surround", GOLD, (-2.32, 0, 1.09), (0.13, 0.99, 0.82), 0.07)
     box("Radiator", IRON, (-2.39, 0, 1.09), (0.04, 0.83, 0.67))
-    for i in range(-3, 4):
-        box("Fin", STEEL, (-2.42, i * 0.105, 1.09), (0.03, 0.025, 0.61))
+    for i in range(-1, 2):
+        box("Fin", STEEL, (-2.42, i * 0.23, 1.09), (0.03, 0.07, 0.61))
     box("Bumper", IRON, (-2.45, 0, 0.55), (0.14, 1.85, 0.15), 0.03)
     box("Cab", TEAL, (-0.79, 0, 1.02), (1.1, 1.53, 0.93), 0.06)
     box("Windows", GLASS, (-0.79, 0, 1.76), (1.02, 1.45, 0.6), 0.04)
@@ -77,8 +77,8 @@ def lorry():
         box("Headlamp", CREAM, (-2.32, side * 0.68, 1.17), (0.2, 0.24, 0.24), 0.075)
         for i in range(3):
             z = 1.13 + 0.195 * i
-            box("Plank", OAK, (1.14, side * 0.83, z), (2.71, 0.075, 0.16))
-            box("End board", OAK, (1.14 + side * 1.315, 0, z), (0.075, 1.6, 0.16))
+            box("Plank", OAK, (1.14, side * 0.83, z), (2.71, 0.075, 0.13))
+            box("End board", OAK, (1.14 + side * 1.315, 0, z), (0.075, 1.6, 0.13))
         for i in range(4):
             box(
                 "Stake",
@@ -89,21 +89,26 @@ def lorry():
         for i in range(4):
             x = 0.19 + 0.63 * i
             y = side * 0.37
-            z = 1.45 + 0.07 * ((i + side) % 3)
+            z = 1.44 + 0.016 * ((i + side) % 3)
             bpy.ops.mesh.primitive_uv_sphere_add(
                 segments=10, ring_count=7, location=(x, y, z)
             )
             sack = finish("Grain sack", ("dca85e", "f0cd88", "cb9146")[i % 3])
-            sack.scale = (0.34, 0.39, 0.53)
-            sack.rotation_euler.y = 0.14 * side
+            sack.scale = (0.36, 0.39, 0.46)
+            lean = (0.21, -0.12, 0.1, -0.22)[i] * side
+            sack.rotation_euler.y = lean
+            for vertex in sack.data.vertices:
+                taper = 1 - 0.36 * vertex.co.z
+                vertex.co.x *= taper
+                vertex.co.y *= taper
             bpy.ops.mesh.primitive_cone_add(
                 vertices=8,
                 radius1=0.06,
                 radius2=0.13,
-                depth=0.16,
-                location=(x + 0.07 * side, y, z + 0.54),
+                depth=0.10,
+                location=(x + 0.45 * lean, y, z + 0.47),
             )
-            finish("Gathered cloth", "ba7736")
+            finish("Gathered cloth", "e1b568")
 
 
 def semi():
@@ -111,8 +116,8 @@ def semi():
     box("Trailer frame", IRON, (0.95, 0, 0.75), (5.97, 1.05, 0.17))
     box("Fifth wheel", IRON, (-1.43, 0, 0.63), (0.75, 0.92, 0.13))
     box("Bogie", IRON, (3, 0, 0.49), (1.12, 1.08, 0.38))
-    for x in (-3.19, -1.79, -1.1, 2.65, 3.34):
-        wheelset(x, 0.65, 0.325, STEEL)
+    for x in (-3.19, -1.87, -1.07, 2.6, 3.4):
+        wheelset(x, 0.65, 0.355, STEEL)
     box("Cab", RED, (-3.16, 0, 1.03), (1.66, 1.61, 0.8), 0.11)
     box("Sleeper", RED, (-2.59, 0, 1.73), (0.57, 1.6, 1.05), 0.08)
     box("Wraparound glass", GLASS, (-3.39, 0, 1.73), (1.1, 1.54, 0.67), 0.09)
@@ -132,14 +137,14 @@ def semi():
         box("Mirror arm", IRON, (-3.77, side * 0.87, 1.87), (0.05, 0.28, 0.05))
         box("Mirror", IRON, (-3.77, side * 0.99, 1.74), (0.09, 0.13, 0.29), 0.025)
         box("Stripe", GOLD, (-3.16, side * 0.807, 1.28), (1.51, 0.03, 0.1))
-        box("Tank", STEEL, (-2.43, side * 0.62, 0.43), (0.52, 0.36, 0.4), 0.055)
+        box("Tank", STEEL, (-2.5, side * 0.62, 0.43), (0.52, 0.36, 0.4), 0.055)
         box("Skirt", IRON, (0.77, side * 0.72, 0.57), (2.84, 0.12, 0.55))
-        for i in range(19):
+        for i in range(7):
             box(
                 "Flute",
                 "dfceb0",
-                (-1.95 + 0.318 * i, side * 0.85, 1.93),
-                (0.043, 0.027, 1.25),
+                (-1.92 + 0.95 * i, side * 0.85, 1.93),
+                (0.12, 0.027, 1.25),
             )
         box("Freight band", GOLD, (0.93, side * 0.851, 1.17), (6.1, 0.032, 0.24))
         box("Rail", STEEL, (0.93, side * 0.85, 0.89), (6.12, 0.05, 0.1))

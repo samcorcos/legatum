@@ -21,12 +21,16 @@ def build(name, out):
 
         horse.build(name == "wagon")
     scene = bpy.context.scene
+    # Welding split corners from the mounted unit can leave coincident faces.
+    for obj in scene.objects:
+        if obj.type == "MESH":
+            obj.data.validate()
     bpy.context.view_layer.update()
     corners = [
-        o.matrix_world @ Vector(p)
-        for o in scene.objects
-        if o.type == "MESH"
-        for p in o.bound_box
+        obj.matrix_world @ vertex.co
+        for obj in scene.objects
+        if obj.type == "MESH"
+        for vertex in obj.data.vertices
     ]
     low, high = (Vector(tuple(map(fn, zip(*corners)))) for fn in (min, max))
     center = (low + high) / 2
@@ -53,13 +57,22 @@ def build(name, out):
     bpy.ops.object.camera_add()
     camera = scene.camera = bpy.context.object
     camera.data.type = "ORTHO"
-    camera.data.ortho_scale = length * 1.29
+    aspect = scene.render.resolution_x / scene.render.resolution_y
     for view, direction in dict(
         front=(-0.72, -1, 0.59), back=(0.88, 1, 1.3), side=(0, -1, 0.01)
     ).items():
         camera.location = center + Vector(direction) * length
         camera.rotation_euler = (
             (center - camera.location).to_track_quat("-Z", "Y").to_euler()
+        )
+        # Fit the projected silhouette, including tall loads viewed from above.
+        inverse = camera.rotation_euler.to_matrix().transposed()
+        projected = [inverse @ (point - center) for point in corners]
+        width, height, _ = [max(axis) - min(axis) for axis in zip(*projected)]
+        offset = Vector(tuple((min(axis) + max(axis)) / 2 for axis in zip(*projected)))
+        camera.location += inverse.transposed() @ offset
+        camera.data.ortho_scale = max(
+            length * 1.29, width * 1.06, height * aspect * 1.06
         )
         scene.render.filepath = str(out / f"{name}-{view}.png")
         bpy.ops.render.render(write_still=True)

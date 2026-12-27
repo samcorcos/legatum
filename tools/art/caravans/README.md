@@ -5,13 +5,15 @@ Build from the repository root with Blender 4.0.2, its glTF add-on, NumPy and CP
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 \
-  -P tools/art/caravans/build.py -- /tmp/freight lorry semi
+  -P tools/art/caravans/build.py -- /tmp/freight packhorse wagon lorry semi
 ```
 
 Each model produces an editable GLB with named parts and three orthographic PNGs.
 Blender coordinates use Z up, the nose points toward negative X and the wheels
 sit on Z = 0. The previews fit each model independently. Use the dimensions in
-the parts lists when comparing sizes. The lorry and semi are original geometry.
+the parts lists when comparing sizes. The horse comes from the existing Horseman
+pack in `assets/tabletop/unit-horseman`. The cargo, wagon, lorry and semi are
+original geometry.
 The ochre band marks the cab on both and continues along the semi trailer.
 
 These are static source models. Decide map scale, simplify for repeated instances,
