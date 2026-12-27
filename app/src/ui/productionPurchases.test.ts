@@ -13,6 +13,8 @@ import { coreFixture } from '../test/coreFixture';
 import { FakeSocket } from '../test/fakeSocket';
 import type { Order, OrderError, PlayerView, ProductionItem, UnitKind } from '../types';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { cancelSelected, upgradeSelected } from '../commands';
+import { useGame } from '../store';
 import { WasmClient } from '../wasmClient';
 import { liveResourceBlocker, pendingSpend, pendingSupply, purchasePreviews, tilePurchasePreview } from './productionPurchases';
 import { industryChips, supplyChip } from './SupplyChips';
@@ -1848,8 +1850,16 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
   });
 
   it('Cavalry to Autonomous Armour upgrade accounts for Oil, Silicon, and Machines, blocks a second upgrade when Machines runs out, and preserves Silicon-only fallback', () => {
-    const buildUpgradeFixture = (seed: string, factories: 1 | 2, siliconUsers: number, unitsToSpawn: UnitKind[], gold = 20000) => {
-      const setup = makeStandardSetup(seed, 'Athens', 'India', 'P0', 'P1');
+    const buildUpgradeFixture = (
+      seed: string,
+      factories: 1 | 2,
+      siliconUsers: number,
+      unitsToSpawn: UnitKind[],
+      gold = 20000,
+      faction: 'Athens' | 'Inca' = 'Athens',
+      lastUnitInCity = false,
+    ) => {
+      const setup = makeStandardSetup(seed, faction, 'India', 'P0', 'P1');
       setup.width = setup.height = 20;
       setup.players = setup.players.slice(0, 3).map((p) => ({ ...p, is_human: true }));
       setup.rule_experiments = { ...setup.rule_experiments, industry: true };
@@ -1890,7 +1900,10 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       for (let i = 0; i < siliconUsers; i++) {
         spawnUnit(st, 0, 'HunterKiller', fromOffset(8 + i, 8), false);
       }
-      const ids = unitsToSpawn.map((kind, i) => spawnUnit(st, 0, kind, ring[3 + i]!, false).id);
+      const ids = unitsToSpawn.map((kind, i) => {
+        const pos = lastUnitInCity && i === unitsToSpawn.length - 1 ? st.cities[0]!.pos : ring[3 + i]!;
+        return spawnUnit(st, 0, kind, pos, false).id;
+      });
       const wasm = makeCore();
       wasm.load(coreFixture(st));
       return { wasm, view: wasm.view(0), ids };
@@ -2229,6 +2242,76 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       blocker: null,
       heldBack: { to: 'AutonomousArmour', need: 'Silicon' },
     });
+
+    // 5. Command-level dispatch (`upgradeSelected` / U key) for a unit whose turn-start `upgrade_cost`
+    // was null due to a Machines shortage until an earlier Tank disband frees the only Machine.
+    const machFix = buildUpgradeFixture('700021', 1, 0, ['Tank', 'Cavalry']);
+    const [mTankId, mCav2Id] = machFix.ids as [number, number];
+    const mCav2 = machFix.view.units.find((u) => u.id === mCav2Id)!;
+    expect(mCav2.upgrade_cost).toBeNull();
+    expect(mCav2.upgrade_supply_blocker).toContain('Machines');
+    const disbandTank: Order[] = [{ type: 'DisbandUnit', unit: mTankId }];
+    expect(machFix.wasm.validate(0, [...disbandTank, { type: 'UpgradeUnit', unit: mCav2Id }])).toEqual([]);
+    expect(machFix.wasm.validate(0, [{ type: 'UpgradeUnit', unit: mCav2Id }, ...disbandTank])).toHaveLength(1);
+
+    const prevGame = useGame.getState();
+    try {
+      // Before disbanding Tank: upgradeSelected refuses with the Machines blocker and queues nothing.
+      useGame.setState({
+        client: machFix.wasm,
+        views: [machFix.view],
+        humans: [0],
+        seat: 0,
+        orders: [[]],
+        errors: [[]],
+        selection: { kind: 'unit', id: mCav2Id },
+        error: null,
+      });
+      upgradeSelected();
+      expect(useGame.getState().orders[0]).toEqual([]);
+      expect(useGame.getState().error).toContain('Machines');
+
+      // After queuing DisbandUnit(Tank): upgradeSelected queues UpgradeUnit(Cavalry), stays error-free on re-issue, and cancelSelected clears it cleanly.
+      useGame.setState({ orders: [disbandTank], errors: [[]], error: null });
+      upgradeSelected();
+      expect(useGame.getState().orders[0]).toEqual([...disbandTank, { type: 'UpgradeUnit', unit: mCav2Id }]);
+      expect(useGame.getState().error).toBeNull();
+      upgradeSelected();
+      expect(useGame.getState().orders[0]).toEqual([...disbandTank, { type: 'UpgradeUnit', unit: mCav2Id }]);
+      expect(useGame.getState().error).toBeNull();
+      cancelSelected();
+      expect(useGame.getState().orders[0]).toEqual(disbandTank);
+
+      // Same scenario for moneyless Inca standing in its own city: disband clears null-cost Machines refusal without blaming city location.
+      const incaFix = buildUpgradeFixture('700021', 1, 0, ['Tank', 'Cavalry'], 0, 'Inca', true);
+      const [iTankId, iCavId] = incaFix.ids as [number, number];
+      const iCav = incaFix.view.units.find((u) => u.id === iCavId)!;
+      expect(iCav.upgrade_cost).toBeNull();
+      expect(iCav.upgrade_supply_blocker).toContain('Machines');
+      const disbandIncaTank: Order[] = [{ type: 'DisbandUnit', unit: iTankId }];
+      expect(incaFix.wasm.validate(0, [...disbandIncaTank, { type: 'UpgradeUnit', unit: iCavId }])).toEqual([]);
+      const iBal = pendingSpend(incaFix.view, disbandIncaTank, []).available({ type: 'UpgradeUnit', unit: iCavId });
+      expect(upgradeCheck(iCav, incaFix.view, iBal.gold, iBal.supply, iBal.machines)).toMatchObject({
+        to: 'AutonomousArmour',
+        cost: 0,
+        blocker: null,
+      });
+      useGame.setState({
+        client: incaFix.wasm,
+        views: [incaFix.view],
+        humans: [0],
+        seat: 0,
+        orders: [disbandIncaTank],
+        errors: [[]],
+        selection: { kind: 'unit', id: iCavId },
+        error: null,
+      });
+      upgradeSelected();
+      expect(useGame.getState().orders[0]).toEqual([...disbandIncaTank, { type: 'UpgradeUnit', unit: iCavId }]);
+      expect(useGame.getState().error).toBeNull();
+    } finally {
+      useGame.setState(prevGame, true);
+    }
   });
 });
 

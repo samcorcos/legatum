@@ -231,7 +231,7 @@ export function upgradeCheck(
     : !inSpot ? (noGold ? UPGRADE_INCA_CITY : UPGRADE_TERRITORY)
     : !noGold && cost !== null && !affordable ? `Needs ${thousands(cost)} Gold (${goldOnHand(gold, view)})`
     : supplyBlocker
-    ?? (noGold && unit.upgrade_cost === null ? UPGRADE_INCA_CITY : null);
+    ?? (noGold && unit.upgrade_cost === null && !unit.upgrade_supply_blocker ? UPGRADE_INCA_CITY : null);
   return { to, steps, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, breakdown, needs, blocker, need, heldBack };
 }
 

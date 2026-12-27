@@ -492,7 +492,7 @@ export function upgradeSelected() {
   const check = upgradeCheck(u, v, balance.gold, balance.supply, balance.machines);
   if (!check) return;
   if (check.blocker && at < 0) { refuse(check.blocker); return; }
-  if (u.upgrade_cost === null && at < 0) return;
+  if (check.cost === null && at < 0) return;
   issue(order, false);
 }
 
