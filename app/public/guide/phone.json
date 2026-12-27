@@ -742,6 +742,10 @@
     },
     {
      "k": "p",
+     "t": "Swiss units can cross Mountains for 2 moves, or 1 on a road. Swiss Roadworks can connect Swiss cities across a range. Only Swiss units can enter, even by road. Other armies can attack a military unit on a Mountain from the tile next to it. The attack costs the same as entering Hills, but the attacker stays on its side even if it wins. A Swiss Settler there stays safe from capture unless another Swiss army reaches it. No one can found a city on a Mountain."
+    },
+    {
+     "k": "p",
      "t": "Order a military unit into an enemy unit or city to attack in melee. Both sides can take damage, and wounds normally reduce a unit’s strength. Spartan infantry ignore that penalty. Forests and hills help defenders, but not Mongol military units. Fortification helps every faction. Armies that meet while moving get no terrain or fortification bonus."
     },
     {
@@ -1695,6 +1699,10 @@
     {
      "k": "p",
      "t": "**Price:** Lose a city and its captor takes that city’s share of your treasury, by population (twice that for your capital)."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Swiss units cross Mountains at the same movement cost as Hills."
     },
     {
      "k": "p",

@@ -64,6 +64,7 @@ pub struct Collector {
     investments: BTreeMap<u8, EmpireInvestments>,
     bounty_gold_received: BTreeMap<u8, i64>,
     swiss_treasury: Vec<SwissTreasury>,
+    pub alpine: AlpineUsage,
     research_turns: BTreeMap<u8, BTreeMap<String, u32>>,
     /// The resolved turn each empire entered each era (`Event::EraEntered`).
     era_entries: BTreeMap<u8, BTreeMap<u8, u32>>,
@@ -780,6 +781,17 @@ impl Collector {
     /// Call once after Session::step, using the turn number from BEFORE that step.
     pub fn observe_resolved_turn(&mut self, resolved_turn: u32, state: &GameState) {
         self.holds.observe_resolved_turn(resolved_turn);
+        self.alpine.sheltered_settler_turns += state
+            .units
+            .values()
+            .filter(|u| {
+                u.kind == UnitKind::Settler
+                    && state
+                        .map
+                        .get(u.pos)
+                        .is_some_and(|t| t.terrain == legatum_core::Terrain::Mountains)
+            })
+            .count() as u32;
         if resolved_turn.is_multiple_of(BALANCE_EVERY) || state.setup.rule_experiments.score_victory
         {
             self.balance.push(balance_row(resolved_turn, state));
@@ -835,12 +847,7 @@ impl Collector {
             let Some(city) = state.cities.get(&aircraft.city) else {
                 continue;
             };
-            if legatum_core::resources::unit_need(aircraft.kind).is_some()
-                && state.player(city.owner).supply.iter().any(|record| {
-                    record.user == legatum_core::resources::SupplyUser::Unit { unit: aircraft.id }
-                        && record.idle
-                })
-            {
+            if legatum_core::resources::aircraft_is_unsupplied(state, aircraft) {
                 *self
                     .unsupplied_aircraft_turns
                     .entry(city.owner.0)
@@ -1096,6 +1103,7 @@ impl Collector {
             great_works_bought: self.great_works_bought.clone(),
             bounty_gold_received: self.bounty_gold_received.clone(),
             swiss_treasury: self.swiss_treasury.clone(),
+            alpine: self.alpine.clone(),
             goal_cities: self.goal_cities.finish(),
             celts_razes: self.celts_razes.clone(),
             byzantium: self.byzantium.clone(),
@@ -1385,6 +1393,33 @@ pub struct EmpireFlowTelemetry {
     pub upkeep_paid: i64,
 }
 
+/// Actual Alpine Passes use. A crossing counts once on entering a ridge, even
+/// if the unit spends several turns there or eventually returns the same way.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlpineUsage {
+    pub ridge_entries: u32,
+    pub peak_battles: u32,
+    pub sheltered_settler_turns: u32,
+}
+
+impl AlpineUsage {
+    pub fn observe(&mut self, state: &GameState, event: &Event) {
+        let peak = |h| {
+            state
+                .map
+                .get(h)
+                .is_some_and(|t| t.terrain == legatum_core::Terrain::Mountains)
+        };
+        match event {
+            Event::UnitMoved { from, to, .. } if peak(*to) && !peak(*from) => {
+                self.ridge_entries += 1
+            }
+            Event::Battle { at, .. } if peak(*at) => self.peak_battles += 1,
+            _ => {}
+        }
+    }
+}
+
 /// Turns after whose resolution a Switzerland seat's treasury is recorded.
 const SWISS_TREASURY_TURNS: [u32; 4] = [50, 100, 150, 200];
 
@@ -1484,6 +1519,8 @@ pub struct GameTelemetry {
     /// 200 (`SWISS_TREASURY_TURNS`). Absent on reports from before the uncapped-interest rule.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub swiss_treasury: Vec<SwissTreasury>,
+    #[serde(default)]
+    pub alpine: AlpineUsage,
     /// Rome's Colonia Victrix and Egypt's royal tomb, per Rome or Egypt seat
     /// (`goal_city_telemetry`). Older reports omit it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

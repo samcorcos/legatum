@@ -575,6 +575,7 @@ pub(crate) fn exportable_spare_all(
     }
     let mut used = vec![[0i32; Resource::ALL.len()]; n_players];
     let mut reserved_counts = vec![[0i32; Resource::ALL.len()]; n_players];
+    let rules = state.setup.rule_experiments;
     for c in state.cities.values() {
         let idx = c.owner.0 as usize;
         if idx >= n_players || !alive[idx] {
@@ -583,13 +584,17 @@ pub(crate) fn exportable_spare_all(
         let p = &state.players[idx];
         for tier in SUPPLY_TIERS {
             if c.buildings.has_building(tier)
-                && let Some(r) = building_need_for(p, tier)
+                && let Some(r) = building_need_in(rules, p, tier)
             {
                 used[idx][r as usize] += 1;
             }
         }
-        if let Some(r) = c.producing.and_then(|item| item_need_for(p, item)) {
-            reserved_counts[idx][r as usize] += 1;
+        if let Some(item) = c.producing {
+            for r in Resource::STRATEGIC {
+                if item_uses_resource_in(rules, p, item, r) {
+                    reserved_counts[idx][r as usize] += 1;
+                }
+            }
         }
     }
     for u in state.units.values() {
@@ -597,8 +602,10 @@ pub(crate) fn exportable_spare_all(
         if idx >= n_players || !alive[idx] {
             continue;
         }
-        if let Some(r) = unit_need(u.kind) {
-            used[idx][r as usize] += 1;
+        for r in Resource::STRATEGIC {
+            if unit_uses_resource_in(rules, u.kind, r) {
+                used[idx][r as usize] += 1;
+            }
         }
         if u.siege
             && let Some(r) = siege_need()
@@ -611,11 +618,12 @@ pub(crate) fn exportable_spare_all(
             continue;
         };
         let idx = c.owner.0 as usize;
-        if idx < n_players
-            && alive[idx]
-            && let Some(r) = unit_need(a.kind)
-        {
-            used[idx][r as usize] += 1;
+        if idx < n_players && alive[idx] {
+            for r in Resource::STRATEGIC {
+                if unit_uses_resource_in(rules, a.kind, r) {
+                    used[idx][r as usize] += 1;
+                }
+            }
         }
     }
     let mut out = BTreeMap::new();
@@ -756,10 +764,56 @@ pub fn building_need_for(player: &Player, building: BuildingKind) -> Option<Reso
     }
 }
 
+/// Rule-aware building strategic supply need given only `rules` and whether `FusionPower` is
+/// known (shared by core and `PlayerView`-based AI callers so building supply rules have one
+/// canonical source).
+pub fn building_need_with_techs(
+    rules: crate::experiments::RuleExperiments,
+    has_fusion: bool,
+    building: BuildingKind,
+) -> Option<Resource> {
+    if !rules.industry {
+        return if has_fusion && fusion_waives(building) {
+            None
+        } else {
+            building_need(building)
+        };
+    }
+    match building {
+        BuildingKind::Forge => Some(Resource::Iron),
+        BuildingKind::Factory => (!has_fusion).then_some(Resource::Coal),
+        _ => None,
+    }
+}
+
+/// Rule-aware building strategic supply need: in `industry` mode, `University`, `Bank`,
+/// `StockExchange`, and `ResearchLab` consume no strategic supply, while `Forge` (Iron) and
+/// `Factory` (Coal, waived by Fusion Power) remain the industrial foundation.
+pub fn building_need_in(
+    rules: crate::experiments::RuleExperiments,
+    player: &Player,
+    building: BuildingKind,
+) -> Option<Resource> {
+    building_need_with_techs(rules, player.techs.contains(&TechId::FusionPower), building)
+}
+
 pub fn item_need_for(player: &Player, item: ProductionItem) -> Option<Resource> {
     match item {
         ProductionItem::Building { building } => building_need_for(player, building),
         _ => item_need(item),
+    }
+}
+
+/// Rule-aware primary strategic supply need for `item`.
+pub fn item_need_in(
+    rules: crate::experiments::RuleExperiments,
+    player: &Player,
+    item: ProductionItem,
+) -> Option<Resource> {
+    match item {
+        ProductionItem::Building { building } => building_need_in(rules, player, building),
+        ProductionItem::Unit { unit } => unit_need_in(rules, unit),
+        _ => None,
     }
 }
 
@@ -774,6 +828,47 @@ pub fn unit_need(unit: UnitKind) -> Option<Resource> {
     data::unit_class(unit)?;
     let era = data::unit_era_tier(unit);
     era_resource(era)
+}
+
+/// Rule-aware primary strategic supply need for `unit`: in `industry` mode, Machine Age through
+/// Modern foot infantry and artillery (`TrenchInfantry..RocketArtillery`) use `Iron`.
+pub fn unit_need_in(
+    rules: crate::experiments::RuleExperiments,
+    unit: UnitKind,
+) -> Option<Resource> {
+    if rules.industry && crate::industry::is_foot_infantry_or_artillery(unit) {
+        return Some(Resource::Iron);
+    }
+    unit_need(unit)
+}
+
+/// Whether `unit` consumes `resource` under `rules` (in `industry` mode, Future Armour & Stealth
+/// aircraft consume both `Silicon` and `Oil` via `Machines`).
+pub(crate) fn unit_uses_resource_in(
+    rules: crate::experiments::RuleExperiments,
+    unit: UnitKind,
+    resource: Resource,
+) -> bool {
+    unit_need_in(rules, unit) == Some(resource)
+        || (rules.industry
+            && resource == Resource::Oil
+            && crate::industry::unit_machines_need(unit))
+}
+
+/// Whether `item` consumes `resource` under `rules`.
+pub(crate) fn item_uses_resource_in(
+    rules: crate::experiments::RuleExperiments,
+    player: &Player,
+    item: ProductionItem,
+    resource: Resource,
+) -> bool {
+    match item {
+        ProductionItem::Building { building } => {
+            building_need_in(rules, player, building) == Some(resource)
+        }
+        ProductionItem::Unit { unit } => unit_uses_resource_in(rules, unit, resource),
+        _ => false,
+    }
 }
 
 /// The supply an item adds when it exists (one of the resource, for as long as it stands).
@@ -808,6 +903,12 @@ pub enum SupplyUser {
     Siege {
         unit: UnitId,
     },
+    /// Continuous `Machines` (`Steel` + `Oil`) supply used by a dual-requirement Future Armour or
+    /// Stealth aircraft in `industry` mode, tracked separately from its `Silicon` `Unit` record so
+    /// a `Machines` shortage never falsely blames `Silicon`.
+    Machines {
+        unit: UnitId,
+    },
 }
 
 /// An empire's record of one supply user: since when it has used the supply (newest go idle
@@ -824,11 +925,12 @@ pub struct SupplyRecord {
 
 /// What uses supply in this empire now, in `SupplyUser` order.
 pub fn current_users(state: &GameState, p: PlayerId) -> Vec<(SupplyUser, Resource)> {
+    let rules = state.setup.rule_experiments;
     let mut out = Vec::new();
     for c in state.cities_of(p) {
         for tier in SUPPLY_TIERS {
             if c.buildings.has_building(tier)
-                && let Some(r) = building_need_for(state.player(p), tier)
+                && let Some(r) = building_need_in(rules, state.player(p), tier)
             {
                 out.push((
                     SupplyUser::Building {
@@ -841,8 +943,11 @@ pub fn current_users(state: &GameState, p: PlayerId) -> Vec<(SupplyUser, Resourc
         }
     }
     for u in state.units_of(p) {
-        if let Some(r) = unit_need(u.kind) {
+        if let Some(r) = unit_need_in(rules, u.kind) {
             out.push((SupplyUser::Unit { unit: u.id }, r));
+            if rules.industry && r != Resource::Oil && crate::industry::unit_machines_need(u.kind) {
+                out.push((SupplyUser::Machines { unit: u.id }, Resource::Oil));
+            }
         }
         if u.siege
             && let Some(r) = siege_need()
@@ -853,9 +958,12 @@ pub fn current_users(state: &GameState, p: PlayerId) -> Vec<(SupplyUser, Resourc
     // Aircraft live in hangars, not on the map; they share the unit id space.
     for a in state.aircraft.iter() {
         if state.cities.get(&a.city).is_some_and(|c| c.owner == p)
-            && let Some(r) = unit_need(a.kind)
+            && let Some(r) = unit_need_in(rules, a.kind)
         {
             out.push((SupplyUser::Unit { unit: a.id }, r));
+            if rules.industry && r != Resource::Oil && crate::industry::unit_machines_need(a.kind) {
+                out.push((SupplyUser::Machines { unit: a.id }, Resource::Oil));
+            }
         }
     }
     out.sort();
@@ -864,6 +972,7 @@ pub fn current_users(state: &GameState, p: PlayerId) -> Vec<(SupplyUser, Resourc
 
 /// How many of this empire's buildings and units use `resource` now.
 pub fn in_use(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
+    let rules = state.setup.rule_experiments;
     let buildings: i32 = state
         .cities_of(p)
         .map(|c| {
@@ -871,7 +980,7 @@ pub fn in_use(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
                 .into_iter()
                 .filter(|&tier| {
                     c.buildings.has_building(tier)
-                        && building_need_for(state.player(p), tier) == Some(resource)
+                        && building_need_in(rules, state.player(p), tier) == Some(resource)
                 })
                 .count() as i32
         })
@@ -880,7 +989,7 @@ pub fn in_use(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
     let units: i32 = state
         .units_of(p)
         .map(|u| {
-            i32::from(unit_need(u.kind) == Some(resource))
+            i32::from(unit_uses_resource_in(rules, u.kind, resource))
                 + i32::from(u.siege && siege_need() == Some(resource))
         })
         .sum();
@@ -888,7 +997,7 @@ pub fn in_use(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
         .aircraft
         .iter()
         .filter(|a| state.cities.get(&a.city).is_some_and(|c| c.owner == p))
-        .filter(|a| unit_need(a.kind) == Some(resource))
+        .filter(|a| unit_uses_resource_in(rules, a.kind, resource))
         .count() as i32;
     buildings + units + aircraft
 }
@@ -901,12 +1010,13 @@ pub fn reserved(
     resource: Resource,
     except: Option<CityId>,
 ) -> Vec<(CityId, ProductionItem)> {
+    let rules = state.setup.rule_experiments;
     state
         .cities_of(p)
         .filter(|c| Some(c.id) != except)
         .filter_map(|c| {
             let item = c.producing?;
-            (item_need_for(state.player(p), item) == Some(resource)).then_some((c.id, item))
+            item_uses_resource_in(rules, state.player(p), item, resource).then_some((c.id, item))
         })
         .collect()
 }
@@ -988,22 +1098,29 @@ impl ViewSupply {
             }
         }
         // Single pass over cities for building in_use and producing reservations.
+        let rules = state.setup.rule_experiments;
         for city in state.cities_of(player) {
             for tier in SUPPLY_TIERS {
                 if city.buildings.has_building(tier)
-                    && let Some(r) = building_need_for(p, tier)
+                    && let Some(r) = building_need_in(rules, p, tier)
                 {
                     used_counts[r as usize] += 1;
                 }
             }
-            if let Some(resource) = city.producing.and_then(|item| item_need_for(p, item)) {
-                reserved_counts[resource as usize] += 1;
+            if let Some(item) = city.producing {
+                for r in Resource::STRATEGIC {
+                    if item_uses_resource_in(rules, p, item, r) {
+                        reserved_counts[r as usize] += 1;
+                    }
+                }
             }
         }
         // Single pass over units and aircraft for in_use.
         for u in state.units_of(player) {
-            if let Some(r) = unit_need(u.kind) {
-                used_counts[r as usize] += 1;
+            for r in Resource::STRATEGIC {
+                if unit_uses_resource_in(rules, u.kind, r) {
+                    used_counts[r as usize] += 1;
+                }
             }
             if u.siege
                 && let Some(r) = siege_need()
@@ -1012,10 +1129,12 @@ impl ViewSupply {
             }
         }
         for a in &state.aircraft {
-            if state.cities.get(&a.city).is_some_and(|c| c.owner == player)
-                && let Some(r) = unit_need(a.kind)
-            {
-                used_counts[r as usize] += 1;
+            if state.cities.get(&a.city).is_some_and(|c| c.owner == player) {
+                for r in Resource::STRATEGIC {
+                    if unit_uses_resource_in(rules, a.kind, r) {
+                        used_counts[r as usize] += 1;
+                    }
+                }
             }
         }
         Self {
@@ -1045,7 +1164,13 @@ impl ViewSupply {
             .filter(|city| city.owner == player)
             .and_then(|city| {
                 let item = city.producing?;
-                (item_need_for(state.player(player), item) == Some(resource)).then_some(1)
+                item_uses_resource_in(
+                    state.setup.rule_experiments,
+                    state.player(player),
+                    item,
+                    resource,
+                )
+                .then_some(1)
             })
             .unwrap_or(0);
         let cached = self.supplied[resource as usize]
@@ -1069,12 +1194,26 @@ pub(crate) fn is_idle(player: &Player, user: SupplyUser) -> bool {
     record(player, user).is_some_and(|r| r.idle)
 }
 
+pub(crate) fn is_idle_for(player: &Player, user: SupplyUser, resource: Resource) -> bool {
+    record(player, user).is_some_and(|r| r.resource == resource && r.idle)
+}
+
 /// Why this building tier in `city` yields nothing this turn: the resource it is short of.
 /// A tier works only while every supplied tier below it does too (a Factory needs its Forge).
 pub fn idle_tier(player: &Player, city: CityId, tier: BuildingKind) -> Option<Resource> {
+    idle_tier_in(Default::default(), player, city, tier)
+}
+
+/// Rule-aware `idle_tier` (respects `industry` building supply simplification).
+pub fn idle_tier_in(
+    rules: crate::experiments::RuleExperiments,
+    player: &Player,
+    city: CityId,
+    tier: BuildingKind,
+) -> Option<Resource> {
     let mut at = Some(tier);
     while let Some(building) = at {
-        if let Some(r) = building_need_for(player, building)
+        if let Some(r) = building_need_in(rules, player, building)
             && is_idle(player, SupplyUser::Building { city, building })
         {
             return Some(r);
@@ -1086,26 +1225,109 @@ pub fn idle_tier(player: &Player, city: CityId, tier: BuildingKind) -> Option<Re
 
 /// The idle building tiers of a city, lowest tier first.
 pub fn idle_tiers(player: &Player, city: &City) -> Vec<(BuildingKind, Resource)> {
+    idle_tiers_in(Default::default(), player, city)
+}
+
+/// Rule-aware `idle_tiers`.
+pub fn idle_tiers_in(
+    rules: crate::experiments::RuleExperiments,
+    player: &Player,
+    city: &City,
+) -> Vec<(BuildingKind, Resource)> {
     if player.supply.is_empty() {
         return Vec::new();
     }
     SUPPLY_TIERS
         .into_iter()
         .filter(|t| city.buildings.has_building(*t))
-        .filter_map(|t| idle_tier(player, city.id, t).map(|r| (t, r)))
+        .filter_map(|t| idle_tier_in(rules, player, city.id, t).map(|r| (t, r)))
         .collect()
+}
+
+/// Whether `building` in `city` is currently working: the city is not in resistance, has
+/// `building`, and neither `building` nor any supplied tier below it (`idle_tier_in`) is idle.
+/// Single canonical check shared by `industry`, `objectives::levy_users`, and supply accounting.
+pub fn building_is_working(state: &GameState, city: &City, building: BuildingKind) -> bool {
+    city.resistance == 0
+        && city.buildings.has_building(building)
+        && idle_tier_in(
+            state.setup.rule_experiments,
+            state.player(city.owner),
+            city.id,
+            building,
+        )
+        .is_none()
 }
 
 /// The resource this unit is short of, if its owner's supply can't cover it.
 pub fn unit_unsupplied(state: &GameState, unit: &Unit) -> Option<Resource> {
+    let rules = state.setup.rule_experiments;
     let player = state.player(unit.owner);
-    unit_need(unit.kind)
+    unit_need_in(rules, unit.kind)
         .filter(|_| is_idle(player, SupplyUser::Unit { unit: unit.id }))
+        .or_else(|| {
+            (rules.industry
+                && crate::industry::unit_machines_need(unit.kind)
+                && is_idle(player, SupplyUser::Machines { unit: unit.id }))
+            .then_some(Resource::Oil)
+        })
         .or_else(|| {
             siege_need()
                 .filter(|_| unit.siege)
                 .filter(|_| is_idle(player, SupplyUser::Siege { unit: unit.id }))
         })
+}
+
+/// The resource this based aircraft is short of, if its owner's supply can't cover it.
+pub fn aircraft_unsupplied(
+    state: &GameState,
+    aircraft: &crate::state::Aircraft,
+) -> Option<Resource> {
+    let owner = state.cities.get(&aircraft.city)?.owner;
+    let rules = state.setup.rule_experiments;
+    let player = state.player(owner);
+    unit_need_in(rules, aircraft.kind)
+        .filter(|_| is_idle(player, SupplyUser::Unit { unit: aircraft.id }))
+        .or_else(|| {
+            (rules.industry
+                && crate::industry::unit_machines_need(aircraft.kind)
+                && is_idle(player, SupplyUser::Machines { unit: aircraft.id }))
+            .then_some(Resource::Oil)
+        })
+}
+
+/// Whether `unit` is short of `Steel` (working `Factory` capacity) in `industry` mode, separate
+/// from raw `Oil` / `Silicon` supply.
+pub fn unit_unsupplied_steel(state: &GameState, unit: &Unit) -> bool {
+    state.setup.rule_experiments.industry
+        && state
+            .player(unit.owner)
+            .steel_idle
+            .binary_search(&unit.id)
+            .is_ok()
+}
+
+/// Whether `aircraft` is short of `Steel` (working `Factory` capacity) in `industry` mode.
+pub fn aircraft_unsupplied_steel(state: &GameState, aircraft: &crate::state::Aircraft) -> bool {
+    state.setup.rule_experiments.industry
+        && state.cities.get(&aircraft.city).is_some_and(|c| {
+            state
+                .player(c.owner)
+                .steel_idle
+                .binary_search(&aircraft.id)
+                .is_ok()
+        })
+}
+
+/// Whether `unit` suffers the unsupplied combat penalty for any reason (missing raw resource or
+/// missing `Steel` / working `Factory` in `industry` mode).
+pub fn unit_is_unsupplied(state: &GameState, unit: &Unit) -> bool {
+    unit_unsupplied(state, unit).is_some() || unit_unsupplied_steel(state, unit)
+}
+
+/// Whether `aircraft` suffers the unsupplied combat penalty for any reason.
+pub fn aircraft_is_unsupplied(state: &GameState, aircraft: &crate::state::Aircraft) -> bool {
+    aircraft_unsupplied(state, aircraft).is_some() || aircraft_unsupplied_steel(state, aircraft)
 }
 
 /// Strength lost by an unsupplied unit: `UNSUPPLIED_STRENGTH_PERCENT` of its base strength.
@@ -1122,15 +1344,69 @@ pub fn add_unsupplied(
     shooting: bool,
     missing: Option<Resource>,
 ) {
-    if let Some(r) = missing {
-        let stats = data::unit_stats_for(faction, kind);
-        let base = if shooting {
-            stats.ranged
-        } else {
-            stats.strength
-        };
-        b.add(format!("No {} supply", name(r)), -unsupplied_penalty(base));
+    add_unsupplied_with_steel(b, faction, kind, shooting, missing, false);
+}
+
+/// Like [`add_unsupplied`], also distinguishing a `Steel` (working `Factory`) shortage in
+/// `industry` mode from a raw `Oil` or `Silicon` shortage while applying the −25% penalty once.
+pub fn add_unsupplied_with_steel(
+    b: &mut Breakdown,
+    faction: Faction,
+    kind: UnitKind,
+    shooting: bool,
+    missing: Option<Resource>,
+    missing_steel: bool,
+) {
+    let label = match (missing, missing_steel) {
+        (Some(r), false) => format!("No {} supply", name(r)),
+        (None, true) => "No Steel supply (needs a working Factory)".into(),
+        (Some(Resource::Oil), true) => {
+            "No Machines supply (needs Oil and a working Factory)".into()
+        }
+        (Some(r), true) => format!("No {} or Steel supply", name(r)),
+        (None, false) => return,
+    };
+    let stats = data::unit_stats_for(faction, kind);
+    let base = if shooting {
+        stats.ranged
+    } else {
+        stats.strength
+    };
+    b.add(label, -unsupplied_penalty(base));
+}
+
+/// Stable priority order within one resource (and for `Steel` in `industry` mode):
+/// Buildings first, then units (`Unit` and `Machines` both compare by `UnitId` so upgrading a
+/// `Machines`-using unit into a Future form never changes same-turn tie-break priority), then
+/// Siege.
+fn supply_priority_key(user: SupplyUser) -> (u8, u32, Option<BuildingKind>) {
+    match user {
+        SupplyUser::Building { city, building } => (0, city.0, Some(building)),
+        SupplyUser::Unit { unit } | SupplyUser::Machines { unit } => (1, unit.0, None),
+        SupplyUser::Siege { unit } => (2, unit.0, None),
     }
+}
+
+/// Previous turn `user` started using `resource`, preserving continuity when a `Machines`-using
+/// unit upgrades into a Future form (moving its `Oil` entry from `Unit` to `Machines` while its
+/// new `Silicon` entry starts at the current turn).
+fn previous_since(player: &Player, user: SupplyUser, resource: Resource) -> Option<u32> {
+    if let Some(r) = record(player, user).filter(|r| r.resource == resource) {
+        return Some(r.since);
+    }
+    if resource == Resource::Oil {
+        let alt = match user {
+            SupplyUser::Machines { unit } => Some(SupplyUser::Unit { unit }),
+            SupplyUser::Unit { unit } => Some(SupplyUser::Machines { unit }),
+            _ => None,
+        };
+        if let Some(alt_user) = alt
+            && let Some(r) = record(player, alt_user).filter(|r| r.resource == Resource::Oil)
+        {
+            return Some(r.since);
+        }
+    }
+    None
 }
 
 /// Count supply at the end of a turn: every user keeps its `since`, new ones start now, and
@@ -1145,7 +1421,7 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
     for p in ids {
         let users = current_users(state, p);
         let player = state.player(p);
-        if users.is_empty() && player.supply.is_empty() {
+        if users.is_empty() && player.supply.is_empty() && player.steel_idle.is_empty() {
             continue;
         }
         let turn = state.turn;
@@ -1154,15 +1430,19 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
             .map(|&(user, resource)| SupplyRecord {
                 user,
                 resource,
-                // A unit that upgraded into another era's resource is a new user of it.
-                since: record(player, user)
-                    .filter(|r| r.resource == resource)
-                    .map_or(turn, |r| r.since),
+                // A unit that upgraded into another era's resource is a new user of it, while a
+                // Machines-using unit upgrading into a Future form preserves its Oil start turn.
+                since: previous_since(player, user, resource).unwrap_or(turn),
                 idle: false,
             })
             .collect();
         let mut changes = Vec::new();
         let mut cached_supply: Option<ViewSupply> = None;
+        let mut steel_idle: Vec<UnitId> = Vec::new();
+        // Resolve every raw strategic resource against its true raw supply. In `industry` mode,
+        // `steel_supply` is derived below from working Factories and tracked separately in
+        // `Player::steel_idle` with `Event::SteelShortage`, so a Steel/Factory bottleneck never
+        // fabricates a false "0 Oil supplied" shortage when Oil deposits are plentiful.
         for resource in Resource::STRATEGIC {
             let mut order: Vec<usize> = (0..records.len())
                 .filter(|i| records[*i].resource == resource)
@@ -1179,7 +1459,7 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                 .get_or_insert_with(|| ViewSupply::new(state, p))
                 .supplied(p, resource);
             debug_assert_eq!(supply, supplied(state, p, resource));
-            order.sort_by_key(|i| (records[*i].since, records[*i].user));
+            order.sort_by_key(|i| (records[*i].since, supply_priority_key(records[*i].user)));
             for (rank, i) in order.iter().enumerate() {
                 records[*i].idle = rank as i32 >= supply;
             }
@@ -1194,7 +1474,66 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                 });
             }
         }
-        state.player_mut(p).supply = records;
+        if state.setup.rule_experiments.industry {
+            let building_idle = |city: CityId, building: BuildingKind| -> bool {
+                let target = SupplyUser::Building { city, building };
+                records
+                    .binary_search_by(|r| r.user.cmp(&target))
+                    .ok()
+                    .is_some_and(|i| records[i].idle)
+            };
+            let working_factories = state
+                .cities_of(p)
+                .filter(|c| {
+                    c.resistance == 0
+                        && c.buildings.has_building(BuildingKind::Factory)
+                        && !building_idle(c.id, BuildingKind::Forge)
+                        && !building_idle(c.id, BuildingKind::Factory)
+                })
+                .count() as i32;
+            let steel_supply = working_factories * crate::industry::STEEL_PER_FACTORY;
+            let mut steel_order: Vec<(u32, SupplyUser, UnitId)> = records
+                .iter()
+                .filter_map(|r| {
+                    if r.resource != Resource::Oil {
+                        return None;
+                    }
+                    match r.user {
+                        SupplyUser::Machines { unit } => Some((r.since, r.user, unit)),
+                        SupplyUser::Unit { unit } => state
+                            .units
+                            .get(&unit)
+                            .map(|u| u.kind)
+                            .or_else(|| {
+                                state.aircraft.iter().find(|a| a.id == unit).map(|a| a.kind)
+                            })
+                            .is_some_and(crate::industry::unit_machines_need)
+                            .then_some((r.since, r.user, unit)),
+                        _ => None,
+                    }
+                })
+                .collect();
+            steel_order.sort_by_key(|&(since, user, _)| (since, supply_priority_key(user)));
+            for (rank, &(_, _, unit)) in steel_order.iter().enumerate() {
+                if rank as i32 >= steel_supply {
+                    steel_idle.push(unit);
+                }
+            }
+            steel_idle.sort();
+            let was_steel_idle = player.steel_idle.len() as u32;
+            let now_steel_idle = steel_idle.len() as u32;
+            if now_steel_idle != was_steel_idle {
+                changes.push(Event::SteelShortage {
+                    player: p,
+                    idle: now_steel_idle,
+                    supplied: steel_supply,
+                    used: steel_order.len() as u32,
+                });
+            }
+        }
+        let player_mut = state.player_mut(p);
+        player_mut.supply = records;
+        player_mut.steel_idle = steel_idle;
         events.extend(changes);
     }
 }
@@ -1220,15 +1559,30 @@ pub(crate) fn start_check_with_supply<R: crate::economy::Reason>(
     item: ProductionItem,
     supply: Option<&ViewSupply>,
 ) -> Option<R> {
-    let need = item_need_for(state.player(city.owner), item)?;
+    let rules = state.setup.rule_experiments;
+    if rules.industry && crate::industry::item_machines_need(item) {
+        if let Some(reason) =
+            crate::industry::machines_shortage::<R>(state, city.owner, Some(city.id), 0)
+        {
+            return Some(reason);
+        }
+        // Future Armour/Stealth aircraft also need Silicon on top of Machines.
+        if let Some(need) = item_need_in(rules, state.player(city.owner), item)
+            && need != Resource::Oil
+        {
+            return shortage_after_with_supply(state, city.owner, need, Some(city.id), 0, supply);
+        }
+        return None;
+    }
+    let need = item_need_in(rules, state.player(city.owner), item)?;
     if let ProductionItem::Building { building } = item
         && let Some(below) = data::building_predecessor(building)
-        && let Some(r) = idle_tier(state.player(city.owner), city.id, below)
+        && let Some(r) = idle_tier_in(rules, state.player(city.owner), city.id, below)
     {
         return Some(R::word(|| {
             let faction = state.player(city.owner).faction;
             let mut lower = below;
-            while building_need_for(state.player(city.owner), lower) != Some(r)
+            while building_need_in(rules, state.player(city.owner), lower) != Some(r)
                 || !is_idle(
                     state.player(city.owner),
                     SupplyUser::Building {
@@ -1273,8 +1627,23 @@ pub(crate) fn buy_check_with_supply<R: crate::economy::Reason>(
     item: ProductionItem,
     supply: Option<&ViewSupply>,
 ) -> Option<R> {
-    let need = item_need_for(state.player(city.owner), item)?;
+    let rules = state.setup.rule_experiments;
+    if rules.industry && crate::industry::item_machines_need(item) {
+        // Buying a unit does NOT cancel `city.producing` (`rules/cities.rs`), so preserve any
+        // active training reservation on `city` and require another Machines (and Silicon) slot
+        // for the separate purchase.
+        if let Some(reason) = crate::industry::machines_shortage::<R>(state, city.owner, None, 0) {
+            return Some(reason);
+        }
+        if let Some(need) = item_need_in(rules, state.player(city.owner), item)
+            && need != Resource::Oil
+        {
+            return shortage_after_with_supply(state, city.owner, need, None, 0, supply);
+        }
+        return None;
+    }
     let except = (city.producing == Some(item)).then_some(city.id);
+    let need = item_need_in(rules, state.player(city.owner), item)?;
     shortage_after_with_supply(state, city.owner, need, except, 0, supply)
 }
 
@@ -1298,20 +1667,80 @@ pub(crate) fn upgrade_blocker_with_supply(
     earlier: i32,
     supply: Option<&ViewSupply>,
 ) -> Option<String> {
-    let need = unit_upgrade_need_to(unit, to)?;
-    shortage_after_with_supply(state, p, need, None, earlier, supply)
+    upgrade_blocker_with_fn(state, p, unit, to, |_| earlier, supply)
 }
 
-/// Whether `unit` upgrading to `to` has enough supply, without formatting a reason string.
-pub(crate) fn upgrade_has_supply(
+/// Like [`upgrade_blocker_with_supply`], taking a per-resource `earlier` counter so dual-need
+/// `industry` upgrades (`Machines` + `Silicon`) track Oil/Machines and Silicon independently.
+pub(crate) fn upgrade_blocker_with_fn(
     state: &GameState,
     p: PlayerId,
     unit: &Unit,
     to: UnitKind,
-    earlier: i32,
+    earlier: impl Fn(Resource) -> i32,
+    supply: Option<&ViewSupply>,
+) -> Option<String> {
+    let rules = state.setup.rule_experiments;
+    if rules.industry && crate::industry::unit_machines_need(to) {
+        if crate::industry::unit_machines_need(unit.kind) {
+            if let Some(reason) = crate::industry::existing_machines_blocker(state, p, unit.id) {
+                return Some(reason);
+            }
+        } else if let Some(reason) =
+            crate::industry::machines_shortage::<String>(state, p, None, earlier(Resource::Oil))
+        {
+            return Some(reason);
+        }
+        if let Some(need) = unit_upgrade_need_to_in(rules, unit, to)
+            && need != Resource::Oil
+        {
+            return shortage_after_with_supply(state, p, need, None, earlier(need), supply);
+        }
+        return None;
+    }
+    let need = unit_upgrade_need_to_in(rules, unit, to)?;
+    shortage_after_with_supply(state, p, need, None, earlier(need), supply)
+}
+
+/// Whether `unit` upgrading to `to` has enough supply, without formatting a reason string.
+/// `earlier` counts earlier upgrades in the same order list per resource independently.
+pub(crate) fn upgrade_has_supply_with(
+    state: &GameState,
+    p: PlayerId,
+    unit: &Unit,
+    to: UnitKind,
+    earlier: impl Fn(Resource) -> i32,
     supply: Option<&ViewSupply>,
 ) -> bool {
-    let Some(need) = unit_upgrade_need_to(unit, to) else {
+    let rules = state.setup.rule_experiments;
+    if rules.industry && crate::industry::unit_machines_need(to) {
+        if crate::industry::unit_machines_need(unit.kind) {
+            if !crate::industry::existing_machines_covered(state, p, unit.id) {
+                return false;
+            }
+        } else {
+            if !known_to(Resource::Oil, &state.player(p).techs) {
+                return false;
+            }
+            if crate::industry::machines_spare(state, p, None) - earlier(Resource::Oil) < 1 {
+                return false;
+            }
+        }
+        if let Some(need) = unit_upgrade_need_to_in(rules, unit, to)
+            && need != Resource::Oil
+        {
+            if !known_to(need, &state.player(p).techs) {
+                return false;
+            }
+            let avail = supply.map_or_else(
+                || spare(state, p, need, None),
+                |s| s.spare(state, p, need, None),
+            );
+            return avail - earlier(need) >= 1;
+        }
+        return true;
+    }
+    let Some(need) = unit_upgrade_need_to_in(rules, unit, to) else {
         return true;
     };
     if !known_to(need, &state.player(p).techs) {
@@ -1321,12 +1750,21 @@ pub(crate) fn upgrade_has_supply(
         || spare(state, p, need, None),
         |s| s.spare(state, p, need, None),
     );
-    avail - earlier >= 1
+    avail - earlier(need) >= 1
 }
 
 /// Additional supply for the final form of a multi-step upgrade.
 pub fn unit_upgrade_need_to(unit: &Unit, to: UnitKind) -> Option<Resource> {
     unit_need(to).filter(|need| unit_need(unit.kind) != Some(*need))
+}
+
+/// Rule-aware `unit_upgrade_need_to`.
+pub fn unit_upgrade_need_to_in(
+    rules: crate::experiments::RuleExperiments,
+    unit: &Unit,
+    to: UnitKind,
+) -> Option<Resource> {
+    unit_need_in(rules, to).filter(|need| unit_need_in(rules, unit.kind) != Some(*need))
 }
 
 /// "No Iron to spare: …" when no supply is left for one more user.
@@ -1614,18 +2052,20 @@ fn user_label(state: &GameState, user: SupplyUser) -> String {
                 city_name(state, Some(city))
             )
         }
-        SupplyUser::Unit { unit } => state.units.get(&unit).map_or_else(
-            || {
-                state.aircraft.iter().find(|a| a.id == unit).map_or_else(
-                    || "Unit".into(),
-                    |a| {
-                        let owner = state.cities[&a.city].owner;
-                        data::unit_name_for(state.player(owner).faction, a.kind).to_string()
-                    },
-                )
-            },
-            |u| data::unit_name_for(state.made_by(u), u.kind).to_string(),
-        ),
+        SupplyUser::Unit { unit } | SupplyUser::Machines { unit } => {
+            state.units.get(&unit).map_or_else(
+                || {
+                    state.aircraft.iter().find(|a| a.id == unit).map_or_else(
+                        || "Unit".into(),
+                        |a| {
+                            let owner = state.cities[&a.city].owner;
+                            data::unit_name_for(state.player(owner).faction, a.kind).to_string()
+                        },
+                    )
+                },
+                |u| data::unit_name_for(state.made_by(u), u.kind).to_string(),
+            )
+        }
         SupplyUser::Siege { unit } => state.units.get(&unit).map_or_else(
             || "Siege".into(),
             |u| {
@@ -1803,10 +2243,15 @@ pub(crate) fn supply_views_detail(
             }
             let mut used = Breakdown::default();
             let mut units: BTreeMap<String, i32> = BTreeMap::new();
-            for (user, _) in users.iter().filter(|(_, x)| *x == resource) {
+            for (user, res) in users.iter() {
+                if *res != resource {
+                    continue;
+                }
                 match user {
                     SupplyUser::Building { .. } => used.add(user_label(state, *user), 1),
-                    SupplyUser::Unit { .. } | SupplyUser::Siege { .. } => {
+                    SupplyUser::Unit { .. }
+                    | SupplyUser::Siege { .. }
+                    | SupplyUser::Machines { .. } => {
                         *units.entry(user_label(state, *user)).or_default() += 1
                     }
                 }
@@ -1826,7 +2271,7 @@ pub(crate) fn supply_views_detail(
                 .iter()
                 .filter(|x| x.resource == resource && x.idle)
                 .collect();
-            idle.sort_by_key(|x| std::cmp::Reverse((x.since, x.user)));
+            idle.sort_by_key(|x| std::cmp::Reverse((x.since, supply_priority_key(x.user))));
             let reserved_items = reserved(state, p, resource, None);
             let reserved_len = reserved_items.len() as i32;
             let held: Vec<String> = reserved_items

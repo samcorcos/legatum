@@ -107,6 +107,11 @@ impl UnitOrderState {
         self.put_off.retain(|u| *u != unit);
     }
 
+    /// Whether the player put off choosing `unit`'s promotion this turn.
+    pub(crate) fn is_put_off(&self, unit: UnitId) -> bool {
+        self.put_off.contains(&unit)
+    }
+
     /// The attack the open prompt asks about, for `Snapshot::place`.
     pub(crate) fn war_place(&self) -> Option<(Option<UnitId>, Hex)> {
         self.war.map(|w| (w.unit, w.target))

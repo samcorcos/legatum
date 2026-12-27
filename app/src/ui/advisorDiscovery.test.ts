@@ -33,6 +33,17 @@ async function fixture() {
 const seen = ['welcome', 'report', 'howToWin'];
 
 describe('feature discovery', () => {
+  it('explains crossing a nearby ridge once when a Swiss unit is selected', async () => {
+    const { ctx, scout, view } = await fixture();
+    view.players.find((p) => p.id === view.me)!.faction = 'Switzerland';
+    const peak = neighbors(scout.pos).find((h) => tileIndex(h, view.width, view.height) >= 0)!;
+    view.tiles[tileIndex(peak, view.width, view.height)].terrain = 'Mountains';
+    ctx.selection = { kind: 'unit', id: scout.id };
+    const seen = DISCOVERY_IDS.filter((id) => id !== 'alpinePasses');
+    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'alpinePasses', steps: [{ target: { kind: 'tile', hex: peak } }] });
+    expect(discoverySuggestion(ctx, seen, ['alpinePasses'], {})).toBeNull();
+  });
+
   it('offers mature city automation, follows the city, and respects completion and dismissal', async () => {
     const { ctx, city } = await fixture();
     const advice = discoverySuggestion(ctx, seen, [], {});
@@ -208,6 +219,30 @@ describe('feature discovery', () => {
     fire.lethal = false;
     view.economy.gold = 0;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
+  });
+
+  it('does not teach upgrade when upgrade_supply_blocker blocks a same-resource Machines upgrade', async () => {
+    const { ctx, view, city, scout } = await fixture();
+    ctx.selection = { kind: 'unit', id: scout.id };
+    view.research.known.push('CompositeArmour');
+    view.economy.gold = 5000;
+    scout.kind = 'EarlyTank';
+    scout.pos = { ...city.pos };
+    scout.upgrade_to = 'MainBattleTank';
+    scout.upgrade_need = null;
+    scout.upgrade_cost = null;
+    scout.upgrade_breakdown = { total: 160, parts: [['Base upgrade Gold', 160]] };
+    scout.upgrade_supply_blocker = 'Needs 1 Machines: build a working Factory for Steel.';
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
+
+    // Once Coal/Steel returns, the advisor teaches the legal 160 Gold upgrade.
+    scout.upgrade_supply_blocker = null;
+    scout.upgrade_cost = 160;
+    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({
+      id: 'modernize',
+      why: expect.stringContaining('160 Gold'),
+      steps: [{ target: { name: 'upgrade' } }],
+    });
   });
 
   it('teaches Heal on a damaged aircraft first, until it heals or takes an order', async () => {

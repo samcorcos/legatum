@@ -94,7 +94,10 @@ fn walk_turns(v: &PlayerView, u: &UnitView, path: &[Hex]) -> Option<i32> {
     let mut turns = if path.is_empty() { 0 } else { 1 };
     let mut moves = u.max_moves;
     for &h in path {
-        let cost = v.tile(h)?.move_cost()?;
+        if v.tile(h)?.terrain == Some(legatum_core::Terrain::Coast) {
+            return None;
+        }
+        let cost = v.tile_move_cost_for(u.owner, h)?;
         if !can_step(moves, u.max_moves, cost) {
             turns += 1;
             moves = u.max_moves;
@@ -544,7 +547,8 @@ impl Planner<'_> {
                 };
                 if taken.contains(&i)
                     || (h != u.pos && blocked[i])
-                    || v.tiles[i].terrain.and_then(|t| t.move_cost()).is_none()
+                    || v.tile_move_cost_at_for(u.owner, i).is_none()
+                    || v.tiles[i].terrain == Some(legatum_core::Terrain::Coast)
                 {
                     return;
                 }
@@ -1389,6 +1393,7 @@ mod sparta_wound_tests {
     #[test]
     fn movement_regions_for_matches_movement_path_with_reachability() {
         let mut view = ViewBuilder::new(14, 10)
+            .faction(Faction::Rome)
             .city(1, ME, off(2, 4), 3)
             .city(2, crate::fixture::ENEMY, off(10, 4), 3)
             .build();

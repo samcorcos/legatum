@@ -98,6 +98,7 @@ fn fighter<'a>(state: &GameState, u: &'a crate::state::Unit) -> combat::Fighter<
         homeland: data::is_cossack_rules(off, made_by, u.kind)
             && combat::in_or_adjacent_own_territory(state, u.owner, u.pos),
         unsupplied: crate::resources::unit_unsupplied(state, u),
+        unsupplied_steel: crate::resources::unit_unsupplied_steel(state, u),
         barbarian: u.owner.is_barbarian(),
     }
 }
@@ -1634,6 +1635,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     c.occupied_from = occupied_from;
     c.owner = captor;
     c.razing = false;
+    c.campaign_reinforcement = None;
     c.build_automation = None;
     c.last_auto_pick = None;
     c.auto_queued = None;

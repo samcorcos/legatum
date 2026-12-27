@@ -173,6 +173,7 @@ faction_rules! {
     // needs population 2 to train a land military unit, so a population-1 start left only a
     // Granary or a Scout on turn 1 (`game::try_new_game`). Later cities still found at 1.
     RussiaStartPopulation => ("russia_start_population", Russia, Strength),
+    SwissAlpinePasses => ("swiss_alpine_passes", Switzerland, Strength),
 }
 
 impl FactionRule {
@@ -396,6 +397,16 @@ pub struct RuleExperiments {
     /// (`scoring::score_parts`). A Blitz game sets it (`blitz::apply`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub score_victory: bool,
+    /// Industry (Beta) (`industry`, #3333): uneven Coal/Oil fields, Steel/Machines industrial
+    /// chain, Factory-gated Armour & Aircraft, stripped-yield Workshop line for Egypt, and
+    /// contestable road production corridors.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub industry: bool,
+    /// Opt-in Industry (Beta) Slice 3A (#3333): enables Campaign `"Maintain this force"`
+    /// automatic replacement feeding once `TechId::MassMobilisation` is researched. Off by
+    /// default in Standard and Blitz games.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mobilization: bool,
 }
 
 fn is_zero(n: &u8) -> bool {
@@ -476,13 +487,22 @@ impl RuleExperiments {
         self.faction_rules_off.contains(rule)
     }
 
-    /// `data::building_stats_for` with the switched-off faction rules applied.
+    /// `data::building_stats_for` with the switched-off faction rules and `industry` applied.
     pub fn building_stats_for(
         self,
         faction: crate::Faction,
         kind: crate::BuildingKind,
     ) -> crate::data::BuildingStats {
-        crate::data::building_stats_for_rules(self.faction_rules_off, faction, kind)
+        let mut stats =
+            crate::data::building_stats_for_rules(self.faction_rules_off, faction, kind);
+        if self.industry
+            && faction == crate::Faction::Egypt
+            && self.egypt_nile()
+            && crate::data::is_workshop_line_building(kind)
+        {
+            stats.yields.production = 0;
+        }
+        stats
     }
 
     /// `data::unit_stats_for` with the switched-off faction rules applied.
@@ -523,14 +543,14 @@ impl RuleExperiments {
         crate::data::min_city_gap_rules(self.faction_rules_off, faction)
     }
 
-    /// `data::available_to_player` with the switched-off faction rules applied.
+    /// `data::available_to_player` with the switched-off faction rules and `industry` applied.
     pub fn available_to_player(
         self,
         faction: crate::Faction,
         era: u8,
         item: crate::ProductionItem,
     ) -> bool {
-        crate::data::available_to_player_rules(self.faction_rules_off, faction, era, item)
+        crate::data::available_to_player_for(self, faction, era, item)
     }
 
     /// The proportional rate of decadence.
@@ -580,6 +600,8 @@ impl RuleExperiments {
             "wall-masonry" => self.wall_masonry = true,
             "start-met" => self.start_met = true,
             "score-victory" => self.score_victory = true,
+            "industry" => self.industry = true,
+            "mobilization" => self.mobilization = true,
             _ => {
                 let (name, value) = flag
                     .split_once('=')

@@ -14,7 +14,7 @@
 //! where its new road plus the trip along the existing network to the Station is cheapest, so
 //! branches share trunks and every road leads towards the Station (a shortest-path tree grown
 //! outward). Costs, in 64ths of a move: a new road tile costs 64 x its terrain cost (water and
-//! mountains are impassable, so roads use passes), a step along existing road costs 48 (joining
+//! mountains are impassable except for Swiss city pairs, where peaks cost as much as Hills), a step along existing road costs 48 (joining
 //! a trunk beats building a parallel one), and a tile off the straight line from the city to
 //! the Station costs a little more (about 1 per 0.4 tile of distance), so a road runs as a
 //! straight line rather than a zig-zag or an L.
@@ -63,7 +63,7 @@ pub fn linked(map: &Map, from: Hex, to: Hex) -> bool {
 
 /// Steps along the existing network from every road tile to `hub` (BFS over links); -1 where
 /// a road tile is not joined to it.
-fn network_steps(map: &Map, hub: Hex) -> Vec<i32> {
+fn network_steps(map: &Map, hub: Hex, alpine: bool) -> Vec<i32> {
     let mut steps = vec![-1; map.len()];
     let Some(start) = map.index(hub) else {
         return steps;
@@ -79,6 +79,7 @@ fn network_steps(map: &Map, hub: Hex) -> Vec<i32> {
             }
             if let Some(i) = map.index(nb)
                 && steps[i] < 0
+                && (alpine || map.tiles[i].terrain != crate::types::Terrain::Mountains)
             {
                 steps[i] = here + 1;
                 queue.push_back(nb);
@@ -90,12 +91,12 @@ fn network_steps(map: &Map, hub: Hex) -> Vec<i32> {
 
 #[cfg(test)]
 pub fn network_steps_for_tests(map: &Map, hub: Hex) -> Vec<i32> {
-    network_steps(map, hub)
+    network_steps(map, hub, false)
 }
 
 /// Lays the road from `city` to the network rooted at `hub`: the cheapest new road plus network
 /// trip (see the module doc). Returns false when no road tile is reachable over land.
-fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32]) -> bool {
+fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32], alpine: bool) -> bool {
     let n = map.len();
     let (ax, ay) = plane(city);
     let (hx, hy) = plane(hub);
@@ -136,7 +137,12 @@ fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32]) -> bool {
         }
         for nb in here.neighbors() {
             let Some(j) = map.index(nb) else { continue };
-            let Some(terrain) = map.tiles[j].terrain.move_cost() else {
+            let terrain = map.tiles[j].terrain;
+            let Some(terrain) = (if alpine && terrain == crate::types::Terrain::Mountains {
+                Some(crate::data::mountain_cost(false))
+            } else {
+                terrain.move_cost()
+            }) else {
                 continue;
             };
             let step = if map.tiles[j].is_road() {
@@ -166,35 +172,238 @@ fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32]) -> bool {
 /// Joins every city of `cities` that is not yet on a road to the network rooted at `hub`
 /// (marked as road itself), nearest to the hub first. Returns how many it joined.
 pub fn connect(map: &mut Map, hub: Hex, cities: &[Hex]) -> usize {
+    connect_for(map, hub, cities.iter().map(|&city| (city, false)).collect())
+}
+
+fn connect_for(map: &mut Map, hub: Hex, mut pending: Vec<(Hex, bool)>) -> usize {
     if let Some(t) = map.get_mut(hub) {
         t.road |= NODE;
         map.roaded = true;
     }
-    let mut pending: Vec<Hex> = cities.to_vec();
-    pending.sort_by_key(|&c| (c.distance(hub), c));
-    if pending.is_empty() {
-        return 0;
-    }
-    let mut net = network_steps(map, hub);
+    pending.sort_by_key(|&(c, _)| (c.distance(hub), c));
+    // Keep nearest-first trunk sharing across both kinds of destination. Each
+    // new link can change either network, so rebuild lazily on the next query.
+    let mut networks = [None, None];
     let mut joined = 0;
-    for city in pending {
+    for (city, alpine) in pending {
+        let net =
+            networks[usize::from(alpine)].get_or_insert_with(|| network_steps(map, hub, alpine));
         // Already on the hub's network (a road laid for an earlier city may pass through it).
         if map.index(city).is_some_and(|i| net[i] >= 0) {
             continue;
         }
-        if connect_one(map, hub, city, &net) {
+        if connect_one(map, hub, city, net, alpine) {
             joined += 1;
-            net = network_steps(map, hub);
+            networks = [None, None];
         }
     }
     joined
+}
+
+/// Result of checking a contestable road link between two tiles for `player`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RoadLinkStatus {
+    /// Connected by an unblocked road path (`from` to `to`, inclusive).
+    Connected { path: Vec<Hex> },
+    /// Connected by road through passable territory, but every road route is interrupted by at-War
+    /// military units (or hostile barbarians) standing on these road tiles.
+    Blocked { blockers: Vec<Hex> },
+    /// No road path exists through allowed territory.
+    Disconnected,
+}
+
+/// Deterministic contestable road connectivity check (`industry`, #3333): traverses `Tile::road`
+/// links through tiles owned by `player`, a teammate, an ally/open-borders/Yam-open empire (never
+/// at-War enemy land), or unowned tiles. Any at-War military unit (or hostile barbarian) standing
+/// on a road tile interrupts that tile for the turn: if an unblocked alternate road route exists,
+/// returns `Connected { path }`; otherwise if a road route exists only through interdicted tiles,
+/// returns `Blocked { blockers }` naming the blocking hexes; otherwise returns `Disconnected`.
+///
+/// Uses true world state; call during turn resolution only. Views and forecasts must use
+/// [`connected_unblocked_visible`] so unexplored roads and hidden hostile units never leak.
+pub fn connected_unblocked(
+    state: &crate::state::GameState,
+    player: crate::types::PlayerId,
+    from: Hex,
+    to: Hex,
+) -> RoadLinkStatus {
+    connected_unblocked_inner(state, player, from, to, None)
+}
+
+/// Fog-of-war-safe variant of [`connected_unblocked`] for `PlayerView` and turn forecasts:
+/// traverses only road tiles explored by `player` (`visible`, `explored`, or `tile_memory`) and
+/// treats only hostile military units currently visible to `player`'s team (or attack-revealed
+/// this turn) as blockers.
+pub fn connected_unblocked_visible(
+    state: &crate::state::GameState,
+    player: crate::types::PlayerId,
+    from: Hex,
+    to: Hex,
+    visible: &crate::bitset::BitSet,
+) -> RoadLinkStatus {
+    connected_unblocked_inner(state, player, from, to, Some(visible))
+}
+
+fn connected_unblocked_inner(
+    state: &crate::state::GameState,
+    player: crate::types::PlayerId,
+    from: Hex,
+    to: Hex,
+    visible: Option<&crate::bitset::BitSet>,
+) -> RoadLinkStatus {
+    let map = &state.map;
+    if !map.has_roads() || !map.is_road(from) || !map.is_road(to) {
+        return RoadLinkStatus::Disconnected;
+    }
+    let Some(start) = map.index(from) else {
+        return RoadLinkStatus::Disconnected;
+    };
+    let Some(goal) = map.index(to) else {
+        return RoadLinkStatus::Disconnected;
+    };
+    let owner_player = state.player(player);
+    let team = owner_player.team;
+    let tile_allowed = |idx: usize| -> bool {
+        if let Some(vis) = visible {
+            let known = vis.get(idx)
+                || owner_player.explored.get(idx)
+                || owner_player
+                    .tile_memory
+                    .get(idx)
+                    .and_then(Option::as_ref)
+                    .is_some();
+            if !known {
+                return false;
+            }
+        }
+        let t = &map.tiles[idx];
+        t.is_road()
+            && (t.terrain != crate::types::Terrain::Mountains || state.can_cross_mountains(player))
+            && t.owner.is_none_or(|o| {
+                state.same_team(player, o)
+                    || (!state.at_war(player, o)
+                        && state.passage_allowed(player, crate::types::UnitKind::Settler, Some(o)))
+            })
+    };
+    if !tile_allowed(start) || !tile_allowed(goal) {
+        return RoadLinkStatus::Disconnected;
+    }
+
+    let n = map.len();
+    let mut interdicted = vec![false; n];
+    for u in state.units.values() {
+        if crate::rules::is_military(u.kind)
+            && crate::rules::is_threat(state, player, u.owner)
+            && let Some(idx) = map.index(u.pos)
+        {
+            let seen = match visible {
+                None => true,
+                Some(vis) => vis.get(idx) || crate::visibility::attack_revealed_to(state, team, u),
+            };
+            if seen {
+                interdicted[idx] = true;
+            }
+        }
+    }
+
+    if start == goal {
+        return if interdicted[start] {
+            RoadLinkStatus::Blocked {
+                blockers: vec![from],
+            }
+        } else {
+            RoadLinkStatus::Connected { path: vec![from] }
+        };
+    }
+
+    // Pass 1: shortest unblocked road path via deterministic BFS over Tile::road links.
+    if !interdicted[start] && !interdicted[goal] {
+        let mut prev = vec![usize::MAX; n];
+        let mut visited = vec![false; n];
+        visited[start] = true;
+        let mut queue = std::collections::VecDeque::from([start]);
+        while let Some(cur) = queue.pop_front() {
+            if cur == goal {
+                let mut path = Vec::new();
+                let mut at = goal;
+                while at != usize::MAX {
+                    path.push(map.hex_at(at));
+                    at = prev[at];
+                }
+                path.reverse();
+                return RoadLinkStatus::Connected { path };
+            }
+            let h = map.hex_at(cur);
+            let mask = map.tiles[cur].road;
+            for (d, nb) in h.neighbors().into_iter().enumerate() {
+                if mask & (1 << d) == 0 {
+                    continue;
+                }
+                if let Some(j) = map.index(nb)
+                    && !visited[j]
+                    && tile_allowed(j)
+                    && !interdicted[j]
+                {
+                    visited[j] = true;
+                    prev[j] = cur;
+                    queue.push_back(j);
+                }
+            }
+        }
+    }
+
+    // Pass 2: minimum-blockers Dijkstra over allowed road tiles to distinguish Blocked vs
+    // Disconnected and report the deterministic blocking hexes.
+    let mut best = vec![(u32::MAX, u32::MAX); n];
+    let mut prev = vec![usize::MAX; n];
+    let start_cost = (u32::from(interdicted[start]), 0u32);
+    best[start] = start_cost;
+    let mut open: BinaryHeap<Reverse<((u32, u32), usize)>> = BinaryHeap::new();
+    open.push(Reverse((start_cost, start)));
+    while let Some(Reverse((cost, cur))) = open.pop() {
+        if cost > best[cur] {
+            continue;
+        }
+        if cur == goal {
+            let mut blockers = Vec::new();
+            let mut at = goal;
+            while at != usize::MAX {
+                if interdicted[at] {
+                    blockers.push(map.hex_at(at));
+                }
+                at = prev[at];
+            }
+            blockers.sort();
+            blockers.dedup();
+            return RoadLinkStatus::Blocked { blockers };
+        }
+        let h = map.hex_at(cur);
+        let mask = map.tiles[cur].road;
+        for (d, nb) in h.neighbors().into_iter().enumerate() {
+            if mask & (1 << d) == 0 {
+                continue;
+            }
+            if let Some(j) = map.index(nb)
+                && tile_allowed(j)
+            {
+                let next = (cost.0 + u32::from(interdicted[j]), cost.1 + 1);
+                if next < best[j] {
+                    best[j] = next;
+                    prev[j] = cur;
+                    open.push(Reverse((next, j)));
+                }
+            }
+        }
+    }
+
+    RoadLinkStatus::Disconnected
 }
 
 /// Every standing Roadworks city links itself to every city within `ROADWORKS_RANGE` hexes, any
 /// empire's, that its road network does not reach yet. Run every turn, so a city founded or
 /// captured later within range is linked automatically. Roads outlive their Roadworks.
 pub fn extend_roadworks(state: &mut crate::state::GameState) {
-    let works: Vec<(Hex, i32)> = state
+    let works: Vec<_> = state
         .cities
         .values()
         .filter(|c| crate::data::has_building(&c.buildings, crate::types::BuildingKind::Roadworks))
@@ -203,6 +412,7 @@ pub fn extend_roadworks(state: &mut crate::state::GameState) {
             let has_railways = owner.techs.contains(&crate::types::TechId::Railways);
             (
                 c.pos,
+                c.owner,
                 crate::data::roadworks_range_rules(
                     state.setup.rule_experiments.faction_rules_off,
                     owner.faction,
@@ -214,14 +424,15 @@ pub fn extend_roadworks(state: &mut crate::state::GameState) {
     if works.is_empty() {
         return;
     }
-    let cities: Vec<Hex> = state.cities.values().map(|c| c.pos).collect();
-    for (hub, range) in works {
-        let near: Vec<Hex> = cities
-            .iter()
-            .copied()
-            .filter(|c| *c != hub && c.distance(hub) <= range)
+    for (hub, owner, range) in works {
+        let alpine = state.can_cross_mountains(owner);
+        let near = state
+            .cities
+            .values()
+            .filter(|c| c.pos != hub && c.pos.distance(hub) <= range)
+            .map(|c| (c.pos, alpine && c.owner == owner))
             .collect();
-        connect(&mut state.map, hub, &near);
+        connect_for(&mut state.map, hub, near);
     }
 }
 
@@ -242,7 +453,7 @@ pub fn extend(state: &mut crate::state::GameState, events: &mut Vec<crate::event
     let hub = state.map.road_hub.unwrap_or(pos);
     let cities: Vec<Hex> = state.cities.values().map(|c| c.pos).collect();
     if !first && state.map.roaded {
-        let net = network_steps(&state.map, hub);
+        let net = network_steps(&state.map, hub, false);
         if cities
             .iter()
             .all(|&c| state.map.index(c).is_some_and(|i| net[i] >= 0))

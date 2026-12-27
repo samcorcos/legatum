@@ -22,6 +22,9 @@ pub fn legacy_seats(args: &[String]) -> Result<[bool; 8], String> {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SeatRecord {
+    /// Cumulative observer counters after each reached checkpoint, Rome seats only.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub rome_opening: BTreeMap<String, crate::rome_opening::Snapshot>,
     /// Competition rank by final individual VP; tied VP has tied rank.
     pub rank: u32,
     pub won: bool,
@@ -101,6 +104,7 @@ impl Default for SeatRecord {
     fn default() -> Self {
         Self {
             rank: 0,
+            rome_opening: BTreeMap::new(),
             won: false,
             cities_at_turns: [25, 50, 75, 100]
                 .into_iter()

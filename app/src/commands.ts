@@ -11,7 +11,7 @@ import { hasRangedShot, rangedEnemyAt, shootsOnTap } from './rangedTargets';
 import { cityFireIsLethal, lethalCityName, upgradeSaves } from './cityFire';
 import { feel } from './feel';
 import { attacksInMelee, canAutoExplore } from './data';
-import { joinRoute, previewPath, suresToClear } from './path';
+import { joinRoute, previewPath, shelterNotice, suresToClear } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
@@ -203,11 +203,14 @@ export function moveSelected(to: Hex, waypoint = false) {
   const view = seatView()!;
   // A unit that fights only at range shoots a target it can hit, as in Civ 6; it never walks in to melee by accident.
   // A War declared this turn opens before the shots land (#2099), so its targets count.
-  if (shootsOnTap(withQueuedWars(view, queuedWarTeams(view, st().orders[st().seat] ?? [])), u, to, st().mode)) {
+  const planned = withQueuedWars(view, queuedWarTeams(view, st().orders[st().seat] ?? []));
+  if (shootsOnTap(planned, u, to, st().mode)) {
     rangedSelected(to);
     return;
   }
   if (lockedRefusal(u)) return;
+  const shelter = shelterNotice(planned, to);
+  if (shelter) return refuse(shelter);
   const peace = u.military ? peacefulAt(view, to) : null;
   if (peace) {
     // Never a silent bounce: attacking a team at Peace is a decision, asked for explicitly.

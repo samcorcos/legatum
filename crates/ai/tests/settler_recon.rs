@@ -23,7 +23,11 @@ fn border_game(trapped: bool) -> (GameState, UnitId, Hex, Hex) {
         16,
         Terrain::Grassland,
         [Faction::Switzerland, Faction::Byzantium],
-        |_| {},
+        |setup| {
+            if trapped {
+                common::impassable_mountains(setup);
+            }
+        },
     );
     found_cities(&mut state, &[(ME, at(4, 8)), (ENEMY, at(13, 8))]);
     let site = at(10, 8);

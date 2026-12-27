@@ -17,7 +17,7 @@ use legatum_core::orders::Action;
 use legatum_core::{
     AttackMode, Order, PlayerView, TechId, UnitKind, VeteranPerk, data, forecast_attack_mode_quiet,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 mod coverage;
 pub(crate) mod front;
@@ -418,13 +418,98 @@ pub(crate) fn air_orders_with_offense_and_floor(
     policy: FrontPolicy,
     gold_floor: i32,
 ) -> Vec<Order> {
+    air_orders_with_offense_floor_and_held(
+        view,
+        fighters_strike,
+        marginal_strikes,
+        ground_orders,
+        defense,
+        rebase,
+        prize_guard,
+        forward_rebase,
+        policy,
+        gold_floor,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn air_orders_with_offense_floor_and_held(
+    view: &PlayerView,
+    fighters_strike: bool,
+    marginal_strikes: bool,
+    ground_orders: &[Order],
+    defense: i32,
+    rebase: bool,
+    prize_guard: bool,
+    forward_rebase: bool,
+    policy: FrontPolicy,
+    gold_floor: i32,
+    held_planes: Option<&BTreeSet<legatum_core::UnitId>>,
+) -> Vec<Order> {
     let front = (policy.rebase || policy.hold != 0 || policy.upgrade)
         .then(|| front::front(view, policy.by_era))
         .flatten();
     // Air promotions are free actions (they never use the aircraft's one order): take each one
     // as soon as it is ready, so this turn's strike or interception already has it.
     let mut orders = promotion_orders(view);
+    let mut excluded_planes: BTreeSet<legatum_core::UnitId> = ground_orders
+        .iter()
+        .filter_map(|o| match *o {
+            Order::AirStrike { plane, .. }
+            | Order::Rebase { plane, .. }
+            | Order::AirRecon { plane, .. }
+            | Order::UpgradeAircraft { plane, .. } => Some(plane),
+            _ => None,
+        })
+        .collect();
+    if let Some(held) = held_planes {
+        excluded_planes.extend(held.iter().copied());
+    }
     let mut committed: BTreeMap<legatum_core::Hex, i32> = BTreeMap::new();
+    // Rules 147: strikes planned to carry past a fallen city's garrison, one population each.
+    let mut spilled: BTreeMap<legatum_core::Hex, i32> = BTreeMap::new();
+    // Cities whose Air Defence an earlier strike of ours already meets this turn, keyed by the
+    // lowest aircraft ID that meets it: strikes resolve in aircraft id order, so a pre-ordered
+    // strike only marks Air Defence drawn for planes with a strictly higher ID. When a pre-ordered
+    // strike is initially marked as the Air Defence drawer, remember its unopposed landing damage
+    // and spill in `pending_intercepted` so that if a lower-ID free plane later draws that defence
+    // in the main loop, the displaced pre-ordered strike's landed damage/spill is credited once.
+    let mut drawn_by: BTreeMap<legatum_core::Hex, legatum_core::UnitId> = BTreeMap::new();
+    let mut pending_intercepted: BTreeMap<legatum_core::Hex, (legatum_core::UnitId, i32, bool)> =
+        BTreeMap::new();
+    let mut pre_air_strikes: Vec<(legatum_core::UnitId, legatum_core::Hex)> = ground_orders
+        .iter()
+        .filter_map(|o| match *o {
+            Order::AirStrike { plane, target } => Some((plane, target)),
+            _ => None,
+        })
+        .collect();
+    pre_air_strikes.sort_by_key(|&(plane, _)| plane);
+    for (plane, target) in pre_air_strikes {
+        if let Some(f) = legatum_core::forecast::forecast_air_strike(view, plane, target) {
+            let already_drawn = drawn_by.get(&target).is_some_and(|&drawer| drawer < plane);
+            let strike_damage = f
+                .bombard
+                .as_ref()
+                .map_or(f.expected_damage_to_defender, |b| b.population_lost);
+            let strike_spills = f.spill.is_some();
+            if f.air_defence.is_some() && !already_drawn {
+                drawn_by
+                    .entry(target)
+                    .and_modify(|d| *d = (*d).min(plane))
+                    .or_insert(plane);
+                if marginal_strikes {
+                    pending_intercepted.insert(target, (plane, strike_damage, strike_spills));
+                }
+            } else if marginal_strikes {
+                *committed.entry(target).or_default() += strike_damage;
+                if strike_spills {
+                    *spilled.entry(target).or_default() += 1;
+                }
+            }
+        }
+    }
     if marginal_strikes {
         for order in ground_orders {
             if let Order::RangedAttack { unit, target } = order
@@ -435,11 +520,6 @@ pub(crate) fn air_orders_with_offense_and_floor(
             }
         }
     }
-    // Rules 147: strikes planned to carry past a fallen city's garrison, one population each.
-    let mut spilled: BTreeMap<legatum_core::Hex, i32> = BTreeMap::new();
-    // Cities whose Air Defence an earlier strike of ours already meets this turn: it meets one,
-    // and strikes resolve in aircraft id order, the order planned here.
-    let mut drawn: Vec<legatum_core::Hex> = Vec::new();
     let mut gold_left = view.economy.gold - planned_gold_spent(view, ground_orders);
     let net_gold = crate::funding::projected_net_gold(view, ground_orders, 0);
     // Supply left after the ground and city orders; each upgrade below takes its share.
@@ -488,6 +568,9 @@ pub(crate) fn air_orders_with_offense_and_floor(
     // Upgrades resolve in aircraft id order, so they take spare supply in that order.
     planes.sort_by_key(|a| a.id);
     for (i, plane) in planes.iter().copied().enumerate() {
+        if excluded_planes.contains(&plane.id) {
+            continue;
+        }
         let base_city = view.cities.iter().find(|c| c.id == plane.city);
         let threatened_by_air = rival_air_evidence
             || base_city.is_some_and(|c| bombers_likely(view, c, UnitKind::Fighter));
@@ -549,7 +632,7 @@ pub(crate) fn air_orders_with_offense_and_floor(
         let drawing = |pos: legatum_core::Hex, value: i32| {
             let after = planes[i + 1..]
                 .iter()
-                .filter(|p| follows(view, p, pos))
+                .filter(|p| !excluded_planes.contains(&p.id) && follows(view, p, pos))
                 .count() as i32;
             value * after / (after + 1)
         };
@@ -562,7 +645,8 @@ pub(crate) fn air_orders_with_offense_and_floor(
                 return;
             }
             if let Some(f) = forecast_attack_mode_quiet(view, plane.id, pos, AttackMode::Ranged) {
-                let duel = f.air_defence.as_ref().filter(|_| !drawn.contains(&pos));
+                let already_drawn = drawn_by.get(&pos).is_some_and(|&drawer| drawer < plane.id);
+                let duel = f.air_defence.as_ref().filter(|_| !already_drawn);
                 // Never give an aircraft away to draw the defence.
                 if duel.is_some_and(|d| d.loss_chance >= 100) {
                     return;
@@ -697,25 +781,17 @@ pub(crate) fn air_orders_with_offense_and_floor(
             stopped,
         }) = best
         {
+            let combined_orders: Vec<Order> =
+                ground_orders.iter().chain(orders.iter()).cloned().collect();
             let guard = if defense > 0 {
-                coverage::guard_value(
-                    view,
-                    city,
-                    Some(plane.id),
-                    &ground_orders
-                        .iter()
-                        .chain(orders.iter())
-                        .cloned()
-                        .collect::<Vec<_>>(),
-                ) * defense
-                    / 100
+                coverage::guard_value(view, city, Some(plane.id), &combined_orders) * defense / 100
             } else if bombers_likely(view, city, plane.kind) {
                 GUARD_VALUE
             } else {
                 0
             };
             let guard = guard.max(if prize_guard && data::is_fighter(plane.kind) {
-                coverage::prize_guard_value(view, city, Some(plane.id), &orders)
+                coverage::prize_guard_value(view, city, Some(plane.id), &combined_orders)
             } else {
                 0
             });
@@ -727,7 +803,26 @@ pub(crate) fn air_orders_with_offense_and_floor(
                 });
                 // A stopped strike does no damage; the next one there lands.
                 if stopped {
-                    drawn.push(target);
+                    drawn_by
+                        .entry(target)
+                        .and_modify(|d| *d = (*d).min(plane.id))
+                        .or_insert(plane.id);
+                    // If a higher-ID pre-ordered strike was previously marked as the Air Defence
+                    // drawer on `target`, this lower-ID free plane now absorbs the defence instead
+                    // (ascending aircraft-ID resolution in core), so credit that displaced
+                    // pre-ordered strike's unopposed landing damage/spill at most once.
+                    if pending_intercepted
+                        .get(&target)
+                        .is_some_and(|&(prev_plane, _, _)| prev_plane > plane.id)
+                        && let Some((_, prev_dmg, prev_spills)) =
+                            pending_intercepted.remove(&target)
+                        && marginal_strikes
+                    {
+                        *committed.entry(target).or_default() += prev_dmg;
+                        if prev_spills {
+                            *spilled.entry(target).or_default() += 1;
+                        }
+                    }
                     continue;
                 }
                 *committed.entry(target).or_default() += damage;
@@ -748,6 +843,7 @@ pub(crate) fn air_orders_with_offense_and_floor(
             forward_rebase,
             front.as_ref().filter(|_| policy.rebase),
             &policy.avoid,
+            &excluded_planes,
         );
     }
     orders
@@ -865,6 +961,16 @@ fn hold_or_upgrade(
     };
     let explicit_via = (option.via != default_option.via).then_some(option.via);
     let (to, cost) = (option.to, option.cost);
+    if view.rule_experiments.industry && legatum_core::industry::unit_machines_need(to) {
+        let ind = view.industry.as_ref()?;
+        if !ind.factory_cities.contains(&plane.city)
+            || ind.machines_supply < 1
+            || plane.unsupplied == Some(legatum_core::resources::Resource::Oil)
+            || plane.unsupplied_steel
+        {
+            return None;
+        }
+    }
     let need = crate::supply::aircraft_upgrade_need(plane, explicit_via);
     let supplied = match (&spare, need) {
         (Some(spare), Some(resource)) => spare.get(&resource).copied().unwrap_or(0) > 0,
@@ -1705,6 +1811,7 @@ mod tests {
             upgrade_cost: None,
             upgrade_options: vec![],
             unsupplied: None,
+            unsupplied_steel: false,
             resting_heal: Default::default(),
         });
         assert!(off(2, 8).distance(off(35, 7)) > 25);

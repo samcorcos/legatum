@@ -269,6 +269,16 @@ pub struct EmpirePage {
     pub deal_queued: Option<QueuedDeal>,
 }
 
+impl EmpirePage {
+    /// The id of the first unanswered, non-ended offer or call to arms waiting in the dock.
+    pub fn waiting_id(&self) -> Option<ProposalId> {
+        self.answers
+            .iter()
+            .find(|c| c.answered.is_none() && !c.ended)
+            .map(|c| c.id)
+    }
+}
+
 /// A queued deal's trace: "Offering Trade" over "You give 40 Gold; they give 2 Iron", the full sentence spoken.
 #[derive(Debug, Serialize)]
 pub struct QueuedDeal {
@@ -300,7 +310,7 @@ pub struct AnswerCard {
     pub accept: String,
     /// Your queued answer: true accepted, false declined.
     pub answered: Option<bool>,
-    /// The queued answer in words ("Peace accepted when you end the turn").
+    /// The queued answer in words ("Accept Peace: when you end the turn").
     pub answered_line: Option<String>,
     /// The queued Join will do nothing: its line says why, with an alert mark instead of the check.
     pub lapses: bool,
@@ -905,11 +915,8 @@ pub fn empire_page(
             accept: format!("Accept {}", treaty_name(p.kind)),
             answered: answered(orders, p.id),
             answered_line: answered(orders, p.id).map(|yes| {
-                if yes {
-                    format!("{} accepted when you end the turn", treaty_name(p.kind))
-                } else {
-                    "Declined when you end the turn".into()
-                }
+                let verb = if yes { "Accept" } else { "Decline" };
+                format!("{verb} {}: when you end the turn", treaty_name(p.kind))
             }),
             replaces: replaces(
                 view,
@@ -930,28 +937,27 @@ pub fn empire_page(
             .calls
             .iter()
             .filter(|c| c.ally == team)
-            .map(|c| AnswerCard {
-                id: c.id,
-                call: true,
-                title: format!(
-                    "{} {} you to war with {}",
-                    cap(&them),
-                    verb_for(&name, "call"),
-                    names(view, &[c.target])
-                ),
-                lines: vec![format!("Answer by turn {}.", c.respond_by)],
-                accept: "Join the war".into(),
-                answered: answered(orders, c.id),
-                answered_line: answered(orders, c.id).map(|yes| {
-                    if yes {
-                        "Joining the war when you end the turn".into()
-                    } else {
-                        "Declined when you end the turn".into()
-                    }
-                }),
-                replaces: None,
-                lapses: false,
-                ended: false,
+            .map(|c| {
+                let target = names(view, &[c.target]);
+                AnswerCard {
+                    id: c.id,
+                    call: true,
+                    title: format!(
+                        "{} {} you to war with {target}",
+                        cap(&them),
+                        verb_for(&name, "call"),
+                    ),
+                    lines: vec![format!("Answer by turn {}.", c.respond_by)],
+                    accept: "Join the war".into(),
+                    answered: answered(orders, c.id),
+                    answered_line: answered(orders, c.id).map(|yes| {
+                        let verb = if yes { "Join" } else { "Decline" };
+                        format!("{verb} the war on {target}: when you end the turn")
+                    }),
+                    replaces: None,
+                    lapses: false,
+                    ended: false,
+                }
             }),
     );
     let team_plan = team_orders(view, orders);
@@ -980,7 +986,14 @@ pub fn empire_page(
         };
         let Some(why) = why else { continue };
         if card.answered.is_some() {
-            card.answered_line = Some(format!("Joining the war won't happen. {why}"));
+            let target = view
+                .diplomacy
+                .calls
+                .iter()
+                .find(|c| c.id == card.id)
+                .map(|c| names(view, &[c.target]))
+                .unwrap_or_else(|| "them".into());
+            card.answered_line = Some(format!("Join the war on {target}: won't happen. {why}"));
             card.lapses = true;
         } else {
             card.lines = vec![format!("{why} You don't need to reply.")];

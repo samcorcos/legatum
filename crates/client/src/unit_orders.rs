@@ -332,7 +332,7 @@ pub fn route_leg(
 /// `MapCards.tsx` still draws.
 pub fn route_steps(view: &PlayerView, unit: &UnitView, path: &[Hex]) -> Vec<PathStep> {
     let cost = ViewCost::new(view, unit);
-    let terrain = |h: Hex, prev: Option<Hex>| cost.cost(h, prev);
+    let terrain = |h: Hex, prev: Option<Hex>| cost.route_cost(h, prev, path.last().copied());
     let start = TurnStart::new(view, unit.owner);
     let first_moves = unit.max_moves + start.bonus(unit.pos);
     path_turns(

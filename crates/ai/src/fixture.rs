@@ -294,6 +294,7 @@ impl ViewBuilder {
                 }
                 .into(),
                 supply: Default::default(),
+                industry: None,
                 research: ResearchView {
                     science_conversion: Default::default(),
                     era: 0,
@@ -473,6 +474,7 @@ impl ViewBuilder {
             upgrade_cost: None,
             upgrade_options: Vec::new(),
             unsupplied: None,
+            unsupplied_steel: false,
             resting_heal: Default::default(),
         });
         self
@@ -490,6 +492,7 @@ impl ViewBuilder {
             upgrade_breakdown: None,
             upgrade_need: None,
             unsupplied: None,
+            unsupplied_steel: false,
             unsupplied_loss: None,
             upgrade_supply_blocker: None,
             upgrade_held_back: None,
@@ -686,6 +689,7 @@ impl ViewBuilder {
             build_automation: None,
             last_auto_pick: None,
             auto_queued: None,
+            campaign_reinforcement: None,
             production_stored: 0,
             production_cost: None,
             turns_to_complete: None,
@@ -927,7 +931,8 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                 let t = view.tile(*to).expect("target on map");
                 assert!(t.explored, "move target unexplored: {to:?}");
                 assert!(
-                    t.terrain.and_then(|t| t.move_cost()).is_some(),
+                    view.tile_move_cost_for(u.owner, *to).is_some()
+                        || view.can_attack_peak(u.owner, u.kind, *to),
                     "move target impassable"
                 );
             }
@@ -983,6 +988,11 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
             }
             Order::SetCampaign { unit, .. } => {
                 own_unit(*unit);
+            }
+            Order::SetCampaignMaintain { suppliers, .. } => {
+                for sup in suppliers {
+                    own_city(*sup);
+                }
             }
             Order::RenameUnit { unit, .. } => {
                 let u = own_unit(*unit);

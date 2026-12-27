@@ -43,6 +43,7 @@ fn bought_plane(owner: legatum_core::PlayerId, city: CityId, kind: UnitKind) -> 
         upgrade_cost: None,
         upgrade_options: Vec::new(),
         unsupplied: None,
+        unsupplied_steel: false,
         resting_heal: Default::default(),
     }
 }

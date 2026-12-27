@@ -108,20 +108,24 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
     assert_eq!(row["faction"], "Switzerland");
 
     // Declining it is queued and settles the decision; cancelling brings it back.
-    call(
+    let opened = call(
         &mut session,
         json!({ "m": "open_empire", "team": SWITZERLAND }),
     );
+    // Standalone presentation of an empire page with a waiting offer plays `sheet` once, not on redraw.
+    assert_eq!(opened["feel"], "sheet");
+    assert!(call(&mut session, json!({ "m": "snapshot" }))["feel"].is_null());
     let s = call(
         &mut session,
         json!({ "m": "answer", "proposal": OFFER, "accept": false }),
     );
     assert!(s["notice"].is_null(), "{}", s["notice"]);
+    assert_eq!(s["feel"], "commit");
     assert_eq!(orders_of(&s, "RespondToProposal").len(), 1);
     assert_eq!(s["empire"]["answers"][0]["answered"], false);
     assert_eq!(
         s["empire"]["answers"][0]["answered_line"],
-        "Declined when you end the turn"
+        "Decline Alliance: when you end the turn"
     );
     // The other actions toward Switzerland say, before the tap, that they would replace the answer.
     assert_eq!(
@@ -139,8 +143,11 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
         &mut session,
         json!({ "m": "cancel_diplomacy", "team": SWITZERLAND }),
     );
+    // Cancelling the answer restores the waiting offer, but order feedback keeps priority (one cue per action).
+    assert_eq!(s["feel"], "commit");
     assert!(orders_of(&s, "RespondToProposal").is_empty());
     assert_eq!(s["decisions"][0]["kind"], "diplomacy");
+    assert!(call(&mut session, json!({ "m": "snapshot" }))["feel"].is_null());
 
     // Declaring War on them settles the offer too (playtest 8.9.2: the offer must not come back as a decision),
     // and a decline after it leaves the War in place.
@@ -196,6 +203,10 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
     assert!(orders_of(&s, "DeclareWar").is_empty());
     assert_eq!(orders_of(&s, "RespondToProposal").len(), 1);
     assert_eq!(s["empire"]["answers"][0]["answered"], true);
+    assert_eq!(
+        s["empire"]["answers"][0]["answered_line"],
+        "Accept Alliance: when you end the turn"
+    );
 
     // End turn with it: the Alliance is signed and the page is put away.
     let s = call(&mut session, json!({ "m": "end_turn" }));
@@ -560,4 +571,162 @@ fn a_finished_game_leaves_an_empires_page_with_nothing_to_order() {
             assert_eq!(page[part], before[part], "{part}");
         }
     }
+}
+
+/// Every incoming offer kind (Alliance, Peace, Open Borders, Trade — including offers with Gold or Gold a turn)
+/// answers in the web's one-line form ("Accept <treaty>: when you end the turn" / "Decline <treaty>: when you end
+/// the turn") and cancels cleanly back to the pending offer.
+#[test]
+fn answered_offer_copy_matches_web_for_every_treaty_and_price() {
+    use legatum_core::diplomacy::{PeaceProposal, ProposalId, TreatyKind};
+    use legatum_core::{Order, PlayerId, TeamId};
+    use legatum_native::rivals::empire_page;
+
+    let save: Value = serde_json::from_str(ALLIANCE_LOOP).unwrap();
+    let game = legatum_wasm::Game::from_save_json(save["game"].as_str().unwrap()).unwrap();
+    let me = game.first_human().unwrap();
+    let base_view = game.player_view(me).unwrap();
+    let switzerland = TeamId(SWITZERLAND as u8);
+
+    let cases = [
+        (TreatyKind::Alliance, 0, 0, "Alliance"),
+        (TreatyKind::Alliance, -40, 0, "Alliance"),
+        (TreatyKind::Peace, 50, 0, "Peace"),
+        (TreatyKind::OpenBorders, -25, 0, "Open Borders"),
+        (TreatyKind::Trade, -30, 5, "Trade"),
+    ];
+
+    for (i, (kind, gold, gpt, label)) in cases.into_iter().enumerate() {
+        let mut view = base_view.clone();
+        let id = ProposalId(200 + i as u32);
+        view.diplomacy.proposals = vec![PeaceProposal {
+            explanation: None,
+            id,
+            kind,
+            from: switzerland,
+            to: view.team,
+            proposer: PlayerId(SWITZERLAND as u8),
+            created_turn: view.turn,
+            respond_by: view.turn + 2,
+            relation_version: 0,
+            gold,
+            gold_per_turn: gpt,
+            resources: Vec::new(),
+            consents: vec![switzerland],
+            needs: vec![view.team],
+            required_teams: vec![switzerland, view.team],
+        }];
+
+        // Pending: full offer lines (including any Gold / Gold a turn price) and no answered_line.
+        let pending = empire_page(&view, &[], switzerland, &mut |_, _| None).unwrap();
+        let card = &pending.answers[0];
+        assert_eq!(card.accept, format!("Accept {label}"));
+        assert_eq!(card.answered, None);
+        assert_eq!(card.answered_line, None);
+        if gold < 0 {
+            assert!(
+                card.lines
+                    .iter()
+                    .any(|l| l == &format!("You pay {} Gold.", -gold))
+            );
+        } else if gold > 0 {
+            assert!(
+                card.lines
+                    .iter()
+                    .any(|l| l == &format!("They pay you {gold} Gold."))
+            );
+        }
+        if gpt > 0 {
+            assert!(
+                card.lines
+                    .iter()
+                    .any(|l| l.starts_with(&format!("They pay you {gpt} Gold a turn")))
+            );
+        }
+
+        // Accepted and declined: compact web copy ("Accept/Decline <treaty>: when you end the turn").
+        for (accept, verb) in [(true, "Accept"), (false, "Decline")] {
+            let orders = [Order::RespondToProposal {
+                proposal: id,
+                accept,
+                explanation: None,
+            }];
+            let page = empire_page(&view, &orders, switzerland, &mut |_, _| None).unwrap();
+            let card = &page.answers[0];
+            assert_eq!(card.answered, Some(accept));
+            assert_eq!(
+                card.answered_line.as_deref(),
+                Some(format!("{verb} {label}: when you end the turn").as_str())
+            );
+        }
+
+        // Cancelled (empty orders): back to the unanswered offer.
+        let cancelled = empire_page(&view, &[], switzerland, &mut |_, _| None).unwrap();
+        assert_eq!(cancelled.answers[0].answered, None);
+        assert_eq!(cancelled.answers[0].answered_line, None);
+    }
+}
+
+/// The edited save used by the `rival-offer-price` tour page (`PortraitPages.swift::showPricedOffer`): turning deals
+/// on and giving Switzerland's Alliance offer a 40 Gold price loads cleanly, shows the price line, accepts with the
+/// compact web line, cancels back to pending, and deducts the 40 Gold when the turn ends.
+#[test]
+fn edited_priced_offer_save_loads_answers_and_resolves_cleanly() {
+    let mut envelope: Value = serde_json::from_str(ALLIANCE_LOOP).unwrap();
+    let mut game: Value = serde_json::from_str(envelope["game"].as_str().unwrap()).unwrap();
+    game["setup"]["deals"] = json!(true);
+    game["diplomacy"]["proposals"][0]["gold"] = json!(-40);
+    envelope["game"] = json!(game.to_string());
+
+    let mut session = load(&envelope.to_string());
+    let before = call(
+        &mut session,
+        json!({ "m": "open_empire", "team": SWITZERLAND }),
+    );
+    let card = &before["empire"]["answers"][0];
+    assert_eq!(card["title"], "Switzerland offers Alliance");
+    assert_eq!(
+        card["lines"],
+        json!(["You pay 40 Gold.", "Answer by turn 22."])
+    );
+    assert!(card["answered"].is_null());
+
+    // Accept -> compact web line; Cancel -> back to pending offer with price.
+    let accepted = call(
+        &mut session,
+        json!({ "m": "answer", "proposal": OFFER, "accept": true }),
+    );
+    assert!(accepted["notice"].is_null(), "{}", accepted["notice"]);
+    assert_eq!(accepted["empire"]["answers"][0]["answered"], true);
+    assert_eq!(
+        accepted["empire"]["answers"][0]["answered_line"],
+        "Accept Alliance: when you end the turn"
+    );
+
+    let cancelled = call(
+        &mut session,
+        json!({ "m": "cancel_diplomacy", "team": SWITZERLAND }),
+    );
+    assert!(cancelled["empire"]["answers"][0]["answered"].is_null());
+    assert!(cancelled["empire"]["answers"][0]["answered_line"].is_null());
+    assert_eq!(
+        cancelled["empire"]["answers"][0]["lines"],
+        json!(["You pay 40 Gold.", "Answer by turn 22."])
+    );
+
+    // Re-accept and end the turn: the Alliance forms cleanly.
+    call(
+        &mut session,
+        json!({ "m": "answer", "proposal": OFFER, "accept": true }),
+    );
+    let mut after = call(&mut session, json!({ "m": "end_turn" }));
+    assert_eq!(after["turn"], 21);
+    while !after["moment"].is_null() {
+        after = call(&mut session, json!({ "m": "dismiss_moment" }));
+    }
+    let page = call(
+        &mut session,
+        json!({ "m": "open_empire", "team": SWITZERLAND }),
+    );
+    assert_eq!(page["empire"]["relation"], "Alliance");
 }

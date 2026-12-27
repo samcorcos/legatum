@@ -322,7 +322,7 @@ impl Planner<'_> {
             return false;
         }
         let earlier = crate::purchase_defense::city_attacks(v, city, &|e, h| {
-            self.ctx.reachable(e.pos, h) && crate::door::strike_turns(e, h) < turns
+            self.ctx.enemy_reachable(e, h) && crate::door::strike_turns(e, h) < turns
         });
         if crate::purchase_defense::city_risk_with(v, city, None, &earlier).falls {
             return false;
@@ -335,7 +335,7 @@ impl Planner<'_> {
                 e.military
                     && !e.owner.is_barbarian()
                     && v.at_war(v.me, e.owner)
-                    && self.ctx.reachable(e.pos, city.pos)
+                    && self.ctx.enemy_reachable(e, city.pos)
             })
             .map(|e| crate::door::strike_turns(e, city.pos))
             .filter(|&arrival| arrival >= turns && arrival <= crate::door::DOOR_TURNS)
@@ -344,7 +344,7 @@ impl Planner<'_> {
             return false;
         };
         let approaching = crate::purchase_defense::city_attacks(v, city, &|e, h| {
-            self.ctx.reachable(e.pos, h) && crate::door::strike_turns(e, h) <= arrival
+            self.ctx.enemy_reachable(e, h) && crate::door::strike_turns(e, h) <= arrival
         });
         let before = crate::purchase_defense::city_risk_with(v, city, None, &approaching);
         if !before.falls {
@@ -411,8 +411,9 @@ impl Planner<'_> {
         let to = u.upgrade_to?;
         let cost = u.upgrade_breakdown.as_ref()?.total;
         let before = self.modernization_power(u.kind, u.level, u.hp, u.unsupplied.is_some(), u.pos);
-        let still_unsupplied =
-            u.unsupplied.is_some() && resources::unit_need(to) == resources::unit_need(u.kind);
+        let rules = self.view().rule_experiments;
+        let still_unsupplied = u.unsupplied.is_some()
+            && resources::unit_need_in(rules, to) == resources::unit_need_in(rules, u.kind);
         let after = self.modernization_power(to, u.level, u.hp, still_unsupplied, u.pos);
         let gain = after - before;
         (gain > 0).then_some((gain, cost, 1))
@@ -587,6 +588,7 @@ impl Planner<'_> {
             if self.has_acted(u.id)
                 || self.unit_protected_by_allocation(u.id)
                 || self.bomber_oil_blocks_upgrade(u)
+                || (!byz_cap && self.industry_reserve_blocks_upgrade(u))
                 || (byz_cap
                     && (self.gold_left < immediate
                         || self.gold_left - immediate < self.defend_protected_gold_min()

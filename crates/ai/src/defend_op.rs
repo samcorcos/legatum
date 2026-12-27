@@ -137,7 +137,7 @@ impl<'a> Planner<'a> {
                         .cities
                         .iter()
                         .any(|c| c.pos == e.pos && v.same_team(e.owner, c.owner))
-                    && self.ctx.reachable(e.pos, city.pos)
+                    && self.ctx.enemy_reachable(e, city.pos)
             })
             .collect()
     }
@@ -4737,6 +4737,96 @@ mod tests {
         assert!(
             violations.is_empty(),
             "surviving-order reserve must never trigger a gold_floor breach: {violations:?}"
+        );
+    }
+
+    #[test]
+    fn industry_emergency_frontline_upgrade_keeps_coal_exception() {
+        use legatum_core::{BuildingKind, Resource, TechId};
+
+        let home = off(8, 6);
+        let mut v = at_war_view(
+            ViewBuilder::new(24, 16)
+                .faction(Faction::Athens)
+                .gold(800)
+                .city(1, ME, home, 6)
+                .unit(1, ME, UnitKind::Musketman, off(9, 6))
+                .unit(10, ENEMY, UnitKind::Rifleman, off(10, 6))
+                .unit(11, ENEMY, UnitKind::Rifleman, off(10, 7))
+                .known_techs(&[TechId::Industrialization, TechId::Rifling])
+                .build(),
+        );
+        v.rule_experiments.industry = true;
+        v.players[ME.0 as usize].era = 4;
+        v.turn = 140;
+        v.economy.gold_per_turn.total = 60;
+        // City 1 has a pop-6 Workshop and empire has Iron supply, so discretionary Coal reserve is 1
+        // for the upcoming Factory while immediate frontline defense must retain its exception.
+        v.cities[0].detail.as_mut().unwrap().buildings = vec![BuildingKind::Workshop];
+        v.supply = vec![
+            legatum_core::resources::SupplyView {
+                resource: Resource::Iron,
+                revealed_by: None,
+                revealed: true,
+                supplied: legatum_core::types::Breakdown {
+                    total: 2,
+                    parts: Vec::new(),
+                },
+                deposits: Vec::new(),
+                used: Default::default(),
+                idle: Vec::new(),
+                held: Vec::new(),
+                spare: 2,
+            },
+            legatum_core::resources::SupplyView {
+                resource: Resource::Coal,
+                revealed_by: None,
+                revealed: true,
+                supplied: legatum_core::types::Breakdown {
+                    total: 1,
+                    parts: Vec::new(),
+                },
+                deposits: Vec::new(),
+                used: Default::default(),
+                idle: Vec::new(),
+                held: Vec::new(),
+                spare: 1,
+            },
+        ]
+        .into();
+        let u1 = v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
+        u1.upgrade_to = Some(UnitKind::Rifleman);
+        u1.upgrade_cost = Some(120);
+        u1.upgrade_need = Some(Resource::Coal);
+        u1.upgrade_breakdown = Some(
+            legatum_core::types::Breakdown {
+                total: 120,
+                parts: Vec::new(),
+            }
+            .into(),
+        );
+
+        let u1 = v.units.iter().find(|u| u.id == UnitId(1)).unwrap();
+        let p = defend_planner(&v, CityId(1), 300, 6);
+        assert_eq!(
+            crate::supply_value::industry_building_reserve(&v, Resource::Coal),
+            1
+        );
+        assert!(
+            p.industry_reserve_blocks_upgrade(u1),
+            "discretionary upgrade must respect the Coal Factory reserve"
+        );
+        let foes: Vec<&UnitView> = p
+            .ctx
+            .enemy_units
+            .iter()
+            .copied()
+            .filter(|e| e.military && e.pos.distance(home) <= DEFEND_RING_RADIUS + 2)
+            .collect();
+        let chosen = p.defend_eligible_frontline_upgrades(&v.cities[0], &foes, 0);
+        assert!(
+            chosen.iter().any(|(uid, _, _)| *uid == UnitId(1)),
+            "immediate frontline defense upgrade must retain its exception over discretionary Coal reserve: {chosen:?}"
         );
     }
 }

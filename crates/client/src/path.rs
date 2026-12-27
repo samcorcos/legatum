@@ -49,6 +49,22 @@ impl<'a> ViewCost<'a> {
         }
     }
 
+    /// A hostile military unit on a peak can be attacked as the final step only.
+    pub fn route_cost(&self, h: Hex, from: Option<Hex>, goal: Option<Hex>) -> Option<i32> {
+        self.cost(h, from).or_else(|| {
+            if Some(h) == goal
+                && self
+                    .view
+                    .can_attack_peak(self.mover.owner, self.mover.kind, h)
+            {
+                self.view
+                    .mountain_attack_cost(self.mover, from.unwrap_or(h), h)
+            } else {
+                None
+            }
+        })
+    }
+
     pub fn cost(&self, h: Hex, from: Option<Hex>) -> Option<i32> {
         let i = self.view.index(h)?;
         if !self.view.tiles[i].explored || self.neutral[i] {

@@ -116,7 +116,7 @@ fn encode(order: &Order) -> Vec<i32> {
         Order::RenameUnit { .. } => {
             panic!("numeric profiling tape does not encode unit rename orders")
         }
-        Order::SetCampaign { .. } => {
+        Order::SetCampaign { .. } | Order::SetCampaignMaintain { .. } => {
             panic!("numeric profiling tape does not encode campaign orders")
         }
         Order::Pillage { unit } => [19, unit.0 as i32, 0, 0],

@@ -200,6 +200,17 @@ pub enum Order {
         unit: UnitId,
         city: Option<CityId>,
     },
+    /// Enable or disable automatic replacement feeding for an active campaign (`campaigns`, #3333).
+    /// Enabling requires `TechId::MassMobilisation` and at least one living member; disabling is
+    /// always allowed on an active campaign. Free action: never consumes a unit's turn. When
+    /// `suppliers` is empty, any eligible friendly city near the front may supply replacements;
+    /// when non-empty, only those owned cities do.
+    SetCampaignMaintain {
+        city: CityId,
+        maintain: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        suppliers: Vec<CityId>,
+    },
     /// Land military unit (not Scout, not occupation-locked) pillages an at-War empire's
     /// improved, non-pillaged resource tile (non-city-centre). Clears fortify; resolves after
     /// ranged fire and movement combat if the unit survives.

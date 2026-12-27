@@ -459,6 +459,7 @@ fn setup_for_game(seed: u64, index: usize, opts: &RunOpts) -> GameSetup {
         proxy.configure(&mut setup, index);
     }
     setup.rule_experiments = opts.rule_experiments;
+    setup.industry = opts.rule_experiments.industry;
     setup.barbarians = opts.barbarians;
     setup.turn_limit = opts.turn_limit;
     setup
@@ -513,6 +514,7 @@ fn observe_events(
         .unwrap_or_default();
     for (index, event) in events.iter().enumerate() {
         telemetry.observe_event(turn, event);
+        telemetry.alpine.observe(state, event);
         match event {
             Event::CityCaptured { from, .. }
                 if !from.is_barbarian()
@@ -745,6 +747,13 @@ fn play_with_brains(
         turns: Vec::new(),
     };
     let mut seat_records = vec![crate::seat_record::SeatRecord::default(); setup.players.len()];
+    let mut romans: Vec<_> = s
+        .state
+        .players
+        .iter()
+        .filter(|p| p.faction == legatum_core::Faction::Rome)
+        .map(|p| (p.id, crate::rome_opening::Observer::default()))
+        .collect();
     let mut eliminations = Vec::new();
     let mut played = 0u32;
     let mut city_captures = 0;
@@ -841,6 +850,11 @@ fn play_with_brains(
             train_turn(&s, &mut orders, &mut training_tracker, out);
         }
         telemetry.observe_decisions(&s.state, &orders);
+        if s.state.turn <= 100 {
+            for (id, observer) in &mut romans {
+                observer.before(&s.state, *id);
+            }
+        }
         let turn = s.state.turn;
         let events = match caught(|| s.step(&orders)) {
             Ok(events) => events,
@@ -897,6 +911,17 @@ fn play_with_brains(
         }
         for (seat, metrics) in seat_records.iter_mut().enumerate() {
             metrics.observe(legatum_core::PlayerId(seat as u8), turn, &s.state, &events);
+        }
+        if turn <= 100 {
+            for (id, observer) in &mut romans {
+                observer.after(
+                    *id,
+                    turn,
+                    &s.state,
+                    &events,
+                    &mut seat_records[id.0 as usize],
+                );
+            }
         }
         played += 1;
         telemetry.observe_resolved_turn(turn, &s.state);

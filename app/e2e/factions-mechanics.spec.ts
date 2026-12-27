@@ -166,6 +166,7 @@ test.describe('Switzerland', () => {
         const sheet = stage.getByTestId('faction-sheet');
         await expect(sheet.locator('.fs-sheet-name')).toContainText('Switzerland');
         await expect(sheet).toContainText(SENTENCE);
+        await expect(sheet).toContainText('Swiss units cross Mountains at the same movement cost as Hills.');
         await expect(sheet).not.toContainText(/complete pair|up to \+5|max 5|Gold held adds/i);
         expect(await sheet.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
         await page.mouse.move(size.width - 2, size.height - 2);

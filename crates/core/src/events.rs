@@ -348,6 +348,15 @@ pub enum Event {
         city: CityId,
         city_name: String,
     },
+    /// A replacement unit built for a maintained campaign completed and auto-enrolled
+    /// (`campaigns`, #3333). Team-visible only.
+    CampaignReinforcement {
+        player: PlayerId,
+        target: CityId,
+        unit: UnitId,
+        kind: UnitKind,
+        from_city: CityId,
+    },
     AutomationStopped {
         unit: UnitId,
         owner: PlayerId,
@@ -928,6 +937,14 @@ pub enum Event {
     SupplyShortage {
         player: PlayerId,
         resource: crate::resources::Resource,
+        idle: u32,
+        supplied: i32,
+        used: u32,
+    },
+    /// Industry (Beta) (#3333): the number of this empire's armoured and air units idle for lack
+    /// of `Steel` (working `Factory` capacity) changed, separate from raw `Oil` supply. Team-private.
+    SteelShortage {
+        player: PlayerId,
         idle: u32,
         supplied: i32,
         used: u32,

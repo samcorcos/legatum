@@ -25,9 +25,12 @@ public enum NativeScreens {
     /// The native screens' root. `onClassic` is called on the main thread to go back to the classic screens, with
     /// the reason when the native side failed (nil when the player chose to).
     public static func makeRoot(onClassic: @escaping (String?) -> Void) -> UIViewController {
-        // Every way off these screens passes here: the native music stops, so the classic screens' music plays alone
-        // and the app-return and interruption observers find no track to resume.
+        // Every way off these screens passes here: the native music, land loop, battle sounds and queued turn beats
+        // stop immediately, so the classic screens' audio plays alone and the app-return and interruption observers
+        // find nothing to resume.
         let game = NativeGame(onClassic: { reason in
+            Feel.stopTurn()
+            NativeSound.shared.stopMap()
             NativeSound.shared.stopMusic()
             onClassic(reason)
         })
@@ -159,6 +162,13 @@ struct TitleView: View {
                     .buttonStyle(AtlasButtonStyle(filled: true))
                     .disabled(waiting)
                 } else if let save = game.saved {
+                    if !save.hasOtherPlayers, let held = account.state?.held_offer {
+                        Text(held)
+                            .font(Atlas.body(14))
+                            .foregroundColor(Atlas.muted)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     // A game with other players carries on online: hosting it opens Multiplayer with it chosen.
                     Button {
                         if save.hasOtherPlayers { game.hostAutosave(save) } else { game.continueGame() }

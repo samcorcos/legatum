@@ -578,8 +578,25 @@ fn moves_line(view: &PlayerView, hex: Hex, tile: &TileView, terrain: Terrain) ->
             .contains(FactionRule::IncaTerrainMobility)
         && matches!(terrain, Terrain::Hills | Terrain::Forest);
     let cost = view.tile_move_cost_for(view.me, hex);
-    let off_road = if rough { Some(1) } else { terrain.move_cost() };
+    let off_road = if rough {
+        Some(1)
+    } else if terrain == Terrain::Mountains && view.can_cross_mountains(view.me) {
+        Terrain::Hills.move_cost()
+    } else {
+        terrain.move_cost()
+    };
     let moves = match (cost, off_road) {
+        (None, _)
+            if terrain == Terrain::Mountains
+                && !view
+                    .rule_experiments
+                    .faction_rules_off
+                    .contains(FactionRule::SwissAlpinePasses) =>
+        {
+            legatum_core::rules::units::shelter_notice(view, hex)
+                .unwrap_or("Only Swiss units can enter")
+                .into()
+        }
         (None, _) => "Land units can't enter".into(),
         (Some(_), Some(off)) if tile.road != 0 => format!("Road · costs 1 move ({off} off road)"),
         (Some(n), _) => format!("Costs {}", count(if rough { 1 } else { n }, "move")),

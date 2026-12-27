@@ -41,6 +41,7 @@ pub fn game_sized(
         rule_experiments: Default::default(),
         deals: true,
         blitz: false,
+        industry: false,
     };
     let mut state =
         legatum_core::game::blank_game(&setup, Map::new(width, height, Terrain::Grassland));
@@ -121,6 +122,7 @@ pub fn spawn_city(s: &mut GameState, owner: u8, name: &str, at: Hex) -> CityId {
             founded_turn: 1,
             resistance: 0,
             razing: false,
+            campaign_reinforcement: None,
         },
     );
     for h in at.within(1) {

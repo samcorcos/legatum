@@ -1304,8 +1304,13 @@ fn scout_uses_the_only_pass_through_a_mountain_wall() {
             b = b.terrain(off(11, row), Terrain::Mountains);
         }
     }
-    let orders = scripted(&b.build());
-    assert_eq!(move_target(&orders, 1), Some(off(11, 9)));
+    let mut view = b.build();
+    // With Alpine Passes the scout can head straight for the nearby frontier.
+    assert_eq!(move_target(&scripted(&view), 1), Some(off(11, 2)));
+    view.rule_experiments
+        .faction_rules_off
+        .insert(legatum_core::experiments::FactionRule::SwissAlpinePasses);
+    assert_eq!(move_target(&scripted(&view), 1), Some(off(11, 9)));
 }
 
 #[test]

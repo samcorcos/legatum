@@ -125,6 +125,7 @@ impl Tape {
                                     | "PromoteUnit"
                                     | "RenameUnit"
                                     | "SetCampaign"
+                                    | "SetCampaignMaintain"
                                     | "Pillage"
                                     | "AirStrike"
                                     | "Rebase"
@@ -579,6 +580,11 @@ mod tests {
                 unit: UnitId(33),
                 city: Some(CityId(25)),
             },
+            Order::SetCampaignMaintain {
+                city: CityId(25),
+                maintain: true,
+                suppliers: vec![CityId(1)],
+            },
             Order::Pillage { unit: UnitId(30) },
             Order::AirStrike {
                 plane: UnitId(23),
@@ -611,7 +617,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 38;
+    const ORDER_VARIANTS: usize = 39;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -653,6 +659,7 @@ mod tests {
             Order::PromoteUnit { .. } => 35,
             Order::RenameUnit { .. } => 36,
             Order::SetCampaign { .. } => 37,
+            Order::SetCampaignMaintain { .. } => 38,
         }
     }
 

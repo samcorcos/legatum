@@ -1454,9 +1454,7 @@ fn units_can_reach_for_view(
     r: i32,
 ) -> Result<String, String> {
     let ids: Vec<u32> = serde_json::from_str(units_json).map_err(|e| e.to_string())?;
-    let Some(index) = view.index(Hex::new(q, r)) else {
-        return to_json(&Vec::<u32>::new());
-    };
+    let target = Hex::new(q, r);
     let mut alone = view.clone();
     let reach: Vec<u32> = ids
         .into_iter()
@@ -1464,10 +1462,8 @@ fn units_can_reach_for_view(
             let Some(unit) = view.units.iter().find(|u| u.id == UnitId(id)) else {
                 return false;
             };
-            let mut unit = unit.clone();
-            unit.ranged = 0;
-            alone.units = vec![unit].into();
-            legatum_core::settlement::known_threats(&alone)[index] > 0
+            alone.units = vec![unit.clone()].into();
+            legatum_core::settlement::melee_threat_at(&alone, unit, target)
         })
         .collect();
     to_json(&reach)
@@ -2210,19 +2206,19 @@ mod tests {
     fn legacy_plain_and_experimental_hard_saves_and_tapes_load_and_replay() {
         use std::collections::BTreeMap;
         // Historical Rules 106 setups (before #1022): plain Hard (no `experimental` key) and
-        // opt-in Hard (experimental) (`"experimental":true`). Both must preserve their canonical
-        // `initial_hash` and replay recorded legacy plain-Hard turns bit-identically, while
-        // continuing a loaded live save adopts the promoted Hard AI.
+        // opt-in Hard (experimental) (`"experimental":true`). Preserve their initial hashes.
+        // The three turns use current rules and AI for Switzerland and India, so their
+        // pins can change with gameplay. Replay and save/load must agree on each hash.
         for (legacy_experimental, pinned_initial, pinned_turn3) in [
             (
                 false,
                 2_449_366_369_708_347_003u64,
-                6_474_304_711_724_422_127u64,
+                88_608_605_799_765_871u64,
             ),
             (
                 true,
                 17_452_456_952_397_912_727u64,
-                6_746_094_354_484_833_235u64,
+                12_284_726_575_503_424_243u64,
             ),
         ] {
             let mut setup = GameSetup::all_ai(7_100_010);
@@ -2240,7 +2236,7 @@ mod tests {
             let parsed: GameSetup = serde_json::from_str(&setup_json).unwrap();
             assert_eq!(parsed, setup);
 
-            // Simulate the historical build's plain ScriptedBrain Hard recording 3 turns.
+            // Record three turns with plain ScriptedBrain Hard for both setups.
             let mut legacy_state = legatum_core::new_game(&parsed);
             let initial_hash = legacy_state.hash();
             assert_eq!(
@@ -2287,10 +2283,10 @@ mod tests {
             assert_eq!(
                 legacy_state.hash(),
                 pinned_turn3,
-                "turn-3 hash must match Rules 106 historical pin (experimental={legacy_experimental})"
+                "turn-3 hash must match the current gameplay pin (experimental={legacy_experimental})"
             );
 
-            // Recorded historical turns replay bit-identically with matching initial_hash.
+            // Recorded turns replay bit-identically with matching initial_hash.
             let tape_json = tape.to_json();
             let round_tripped = crate::tape::Tape::from_json(&tape_json).unwrap();
             let replayed = crate::tape::replay_checked(&round_tripped).unwrap();
@@ -2298,7 +2294,7 @@ mod tests {
             assert_eq!(replayed.initial_hash, pinned_initial);
             assert_eq!(replayed.hashes.last().copied(), Some(pinned_turn3));
 
-            // Loading a historical save preserves its exact state hash and continues live play
+            // Loading the turn-three save preserves its exact state hash and continues live play
             // under the promoted Hard AI.
             let saved = json::state_to_json(&legacy_state);
             let mut reloaded = Game::from_save_json(&saved).unwrap();
@@ -2427,6 +2423,97 @@ mod tests {
         let finishing_plan: CityAutomationPlan =
             serde_json::from_str(&city_automation_orders_json(&finishing, "[]").unwrap()).unwrap();
         assert!(finishing_plan.orders.iter().any(|o| matches!(o, Order::SetProductionQueue { city: id, queue } if *id == city && queue.first() == Some(&current) && queue.len() == 2)));
+
+        // A city whose finishing build is a campaign reinforcement must not have its tag stripped
+        // by city automation, while a manual SetProductionQueue still overrides it.
+        game.session.state.setup.rule_experiments.mobilization = true;
+        let p0_team = game.session.state.team_of(first.me);
+        let enemy_city = game
+            .session
+            .state
+            .cities
+            .values()
+            .find(|c| game.session.state.team_of(c.owner) != p0_team)
+            .unwrap()
+            .id;
+        let enemy_owner = game.session.state.cities[&enemy_city].owner;
+        let enemy_team = game.session.state.team_of(enemy_owner);
+        if let Some(d) = game.session.state.diplomacy.as_mut() {
+            for rel in &mut d.relations {
+                if (rel.a == p0_team && rel.b == enemy_team)
+                    || (rel.a == enemy_team && rel.b == p0_team)
+                {
+                    rel.state = legatum_core::diplomacy::RelationState::War;
+                }
+            }
+        }
+        let n = game.session.state.map.tiles.len();
+        for i in 0..n {
+            game.session.state.players[0].explored.set(i);
+        }
+        let p0_pos = game.session.state.cities[&city].pos;
+        let member = legatum_core::game::spawn_unit(
+            &mut game.session.state,
+            first.me,
+            UnitKind::Spearman,
+            p0_pos,
+        );
+        legatum_core::campaigns::apply(&mut game.session.state, first.me, member, Some(enemy_city));
+        game.session
+            .state
+            .cities
+            .get_mut(&city)
+            .unwrap()
+            .campaign_reinforcement = Some(enemy_city);
+        game.invalidate_view();
+        let reinf_view = game.view_json(0).unwrap();
+        let reinf_plan: CityAutomationPlan =
+            serde_json::from_str(&city_automation_orders_json(&reinf_view, "[]").unwrap()).unwrap();
+        assert!(
+            !reinf_plan.orders.iter().any(|o| matches!(
+                o,
+                Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. }
+                    if *id == city
+            )),
+            "city automation must not overwrite a campaign_reinforcement build: {:?}",
+            reinf_plan.orders
+        );
+        // Resolving with the automation orders completes the unit and auto-enrolls it.
+        let (after_auto, auto_events) = legatum_core::resolve_turn(
+            &game.session.state,
+            &std::collections::BTreeMap::from([(first.me, reinf_plan.orders.clone())]),
+        );
+        assert!(
+            auto_events.iter().any(|e| matches!(
+                e,
+                legatum_core::Event::CampaignReinforcement {
+                    player,
+                    target,
+                    from_city,
+                    ..
+                } if *player == first.me && *target == enemy_city && *from_city == city
+            )),
+            "automated city must still enroll completed campaign reinforcement: {auto_events:?}"
+        );
+        assert_eq!(after_auto.cities[&city].campaign_reinforcement, None);
+        // Manual SetProductionQueue still overrides and clears campaign_reinforcement.
+        let (after_manual, manual_events) = legatum_core::resolve_turn(
+            &game.session.state,
+            &std::collections::BTreeMap::from([(
+                first.me,
+                vec![Order::SetProductionQueue {
+                    city,
+                    queue: vec![current],
+                }],
+            )]),
+        );
+        assert!(
+            !manual_events
+                .iter()
+                .any(|e| matches!(e, legatum_core::Event::CampaignReinforcement { .. })),
+            "manual queue override must clear campaign_reinforcement: {manual_events:?}"
+        );
+        assert_eq!(after_manual.cities[&city].campaign_reinforcement, None);
 
         // Save through a real turn: direct test mutations above intentionally leave the
         // replay archive unchanged, and archived games correctly reject that mismatch.
@@ -3766,7 +3853,12 @@ pub fn city_automation_orders_json(view_json: &str, orders_json: &str) -> Result
             && detail.production_queue.len() == 1
             && detail.auto_queued == detail.production_queue.first().copied();
         // A city frozen by the occupation lock builds nothing, so it is never a choice to make.
-        if detail.resistance > 0 || city.occupation_lock.is_some() || (!detail.production_queue.is_empty() && !replacing_automatic_tail)
+        // Skip cities currently building a campaign reinforcement so automated queueing never
+        // strips `City::campaign_reinforcement` before the replacement completes and enrolls.
+        if detail.resistance > 0
+            || city.occupation_lock.is_some()
+            || detail.campaign_reinforcement.is_some()
+            || (!detail.production_queue.is_empty() && !replacing_automatic_tail)
             || orders.iter().any(|o| matches!(o, Order::SetProduction { city: id, .. } | Order::SetProductionQueue { city: id, .. } if *id == city.id))
         { continue }
         let next = match detail.producing {

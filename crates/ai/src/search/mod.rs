@@ -71,12 +71,14 @@ impl RolloutContinuation {
             collapse: false,
             omniscient: false,
             op_ranker: false,
+            joint_tactics_air: false,
             rollout_continuation: Self::LegacyPlain,
             ..outer
         };
         match self {
             Self::LegacyPlain => outer.fitted_plan.then_some(SearchConfig {
                 joint_tactics: false,
+                joint_tactics_max_turn: None,
                 joint_tactics_budget: 0,
                 value_fn: false,
                 win_plan: false,
@@ -85,6 +87,7 @@ impl RolloutContinuation {
             Self::MacroRefined => (outer.fitted_plan || outer.value_fn || outer.win_plan)
                 .then_some(SearchConfig {
                     joint_tactics: false,
+                    joint_tactics_max_turn: None,
                     joint_tactics_budget: 0,
                     ..base
                 }),
@@ -191,6 +194,15 @@ pub struct SearchConfig {
     /// top-2 basin beam descent, and bounded pair-swap coordination polish).
     #[serde(default)]
     pub joint_tactics_depth: u8,
+    /// `jta`: opt-in Tactical v3 lightweight air-aware `joint_tactics::Arena` (own aircraft in
+    /// strike/guard range, visible enemy `air_sightings`, `has_air_defence`, bounded 3-policy
+    /// theater air knob + enemy air response in 4-mode rollouts). Strictly opt-in (`false` by
+    /// default) so `jtd=0..=3` without `jta` stays bit-identical.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub joint_tactics_air: bool,
+    /// `jtu=N` runs deep tactics through turn N, then uses ordinary joint tactics.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub joint_tactics_max_turn: Option<u32>,
     /// `vf`: Layer 3 Calibrated Position Value Function (tactical leaf calibration + fast
     /// O(cities*K) macro production scoring, strictly PlayerView-only).
     #[serde(default)]
@@ -244,6 +256,8 @@ impl Default for SearchConfig {
             joint_tactics: false,
             joint_tactics_budget: 0,
             joint_tactics_depth: 0,
+            joint_tactics_air: false,
+            joint_tactics_max_turn: None,
             value_fn: false,
             win_plan: false,
             rollout_continuation: RolloutContinuation::LegacyPlain,
@@ -253,6 +267,17 @@ impl Default for SearchConfig {
 }
 
 impl SearchConfig {
+    /// Change the tactical profile on a copy, keeping the brain and its plans intact.
+    pub(crate) fn tactics_at(mut self, turn: u32) -> Self {
+        if self.joint_tactics_max_turn.is_some_and(|last| turn > last) {
+            self.joint_tactics_depth = 0;
+            self.joint_tactics_budget = 0;
+            self.joint_tactics_air = false;
+            self.joint_tactics_max_turn = None;
+        }
+        self
+    }
+
     /// Opt-in Hard (experimental) Layer 2 config: pure Joint-Army Tactical Search on contested
     /// fronts (no macro plan rollouts), strictly PlayerView-only and budgeted for WASM.
     pub fn experimental_tactics() -> Self {
@@ -332,6 +357,8 @@ impl SearchConfig {
                 "jt" => c.joint_tactics = true,
                 "jtb" => c.joint_tactics_budget = num()?.min(u16::MAX as u32) as u16,
                 "jtd" => c.joint_tactics_depth = num()?.min(3) as u8,
+                "jta" => c.joint_tactics_air = true,
+                "jtu" => c.joint_tactics_max_turn = Some(num()?),
                 "vf" => c.value_fn = true,
                 "wp" => c.win_plan = true,
                 "opr" => c.op_ranker = true,
@@ -350,13 +377,21 @@ impl SearchConfig {
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, jtd, vf, wp, opr, rc, omniscient)"
+                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, jtd, jta, jtu, vf, wp, opr, rc, omniscient)"
                     ));
                 }
             }
         }
+        if let Some(last) = c.joint_tactics_max_turn
+            && (last == 0 || !c.joint_tactics || c.joint_tactics_depth == 0)
+        {
+            return Err("jtu requires a positive turn, jt and jtd>=1".to_string());
+        }
         if c.joint_tactics_depth > 0 && !c.joint_tactics {
             return Err("jtd requires jt".to_string());
+        }
+        if c.joint_tactics_air && (!c.joint_tactics || c.joint_tactics_depth == 0) {
+            return Err("jta requires jt and jtd>=1".to_string());
         }
         Ok(c)
     }
@@ -418,6 +453,12 @@ impl SearchConfig {
                 }
             } else if self.joint_tactics_budget > 0 {
                 s += &format!("{}", self.joint_tactics_budget);
+            }
+            if self.joint_tactics_air {
+                s += "-jta";
+            }
+            if let Some(last) = self.joint_tactics_max_turn {
+                s += &format!("-jtu{last}");
             }
         }
         if self.value_fn {
@@ -1196,3 +1237,6 @@ pub(crate) fn map_jobs<T: Sync, R: Send>(jobs: &[T], f: impl Fn(&T) -> R + Sync)
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod cutoff_tests;
