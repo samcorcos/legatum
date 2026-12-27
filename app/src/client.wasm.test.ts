@@ -667,7 +667,7 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
       );
     }
 
-    const rustSupply = call<{ chip: { resource: string }; users: { label: string; targets: unknown[] }[]; spareText: string }[]>(indView, { m: 'supply' });
+    const rustSupply = call<{ chip: { resource: string; short: boolean }; users: { label: string; targets: unknown[] }[]; spareText: string }[]>(indView, { m: 'supply' });
     const ironTip = rustSupply.find((t) => t.chip.resource === 'Iron')!;
     const oilTip = rustSupply.find((t) => t.chip.resource === 'Oil')!;
     expect(ironTip.users[0]?.targets).toHaveLength(1);
@@ -677,5 +677,33 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
     const faction = indView.players.find((p) => p.id === indView.me)?.faction;
     expect(ironTip.spareText).toBe(spareText(indView.supply![0]!, indView.research.era, faction, null, true));
     expect(oilTip.spareText).toBe(spareText(indView.supply![1]!, indView.research.era, faction, null, true));
+
+    // Oil chip short warning parity: Steel/Factory-limited Machines must NOT mark Oil short,
+    // while genuinely Oil-limited Machines MUST mark Oil short in both Rust and web.
+    const ownCity = baseView.cities.find((c) => c.owner === baseView.me && c.detail)!;
+    const baseOpt = ownCity.detail!.options[0]!;
+    const checkOilShort = (blocker: string, expectedShort: boolean) => {
+      const oilView: PlayerView = {
+        ...indView,
+        supply: [
+          indView.supply![0]!,
+          { resource: 'Oil', revealed: true, revealed_by: 'Combustion', supplied: { total: 2, parts: [['Oil field', 2]] }, used: { total: 2, parts: [['Early Tank', 2]] }, idle: [], held: [], spare: 0 },
+          { resource: 'Silicon', revealed: true, revealed_by: 'AutonomousSystems', supplied: { total: 3, parts: [['Silicon', 3]] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 3 },
+        ],
+        cities: baseView.cities.map((c) => c.id !== ownCity.id ? c : {
+          ...c,
+          detail: {
+            ...c.detail!,
+            options: [{ ...baseOpt, item: { kind: 'Unit', unit: 'EarlyTank' }, supply_need: 'Oil', resource_blocker: blocker }],
+          },
+        }),
+      };
+      const rustOil = call<{ chip: { resource: string; short: boolean } }[]>(oilView, { m: 'supply' }).find((t) => t.chip.resource === 'Oil')!;
+      const webOil = supplyChip(oilView, oilView.supply![1]!);
+      expect(rustOil.chip.short).toBe(expectedShort);
+      expect(webOil.short).toBe(expectedShort);
+    };
+    checkOilShort('No Machines to spare: build another working Factory.', false);
+    checkOilShort('No Machines to spare: all 2 of your Oil are in use.', true);
   });
 });

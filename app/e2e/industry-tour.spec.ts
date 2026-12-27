@@ -153,7 +153,10 @@ for (const vp of VIEWPORTS) {
         const s = (window as unknown as GameWindow).legatum.getState();
         const v0 = s.views![s.seat]! as PlayerView;
         const cap = v0.cities.find((c) => c.owner === v0.me)!;
-        const idx = (q: number, r: number) => r * v0.width + q;
+        const idx = (q: number, r: number) => {
+          const col = q + (r - (r & 1)) / 2;
+          return col >= 0 && r >= 0 && col < v0.width && r < v0.height ? r * v0.width + col : -1;
+        };
         const roadHexes = [
           { q: cap.pos.q, r: cap.pos.r },
           { q: cap.pos.q + 1, r: cap.pos.r },
@@ -167,7 +170,7 @@ for (const vp of VIEWPORTS) {
         const tiles = v0.tiles.map((t) => ({ ...t }));
         for (const h of [...roadHexes, donor2Pos, passHex, recip2Pos]) {
           const i = idx(h.q, h.r);
-          if (tiles[i]) {
+          if (i >= 0 && tiles[i]) {
             tiles[i] = { ...tiles[i]!, explored: true, visible: true, terrain: 'Plains', road: 64 | 1 | 8 };
           }
         }
@@ -187,32 +190,20 @@ for (const vp of VIEWPORTS) {
                 production_cost: 160,
                 turns_to_complete: 5,
                 buildings: ['Workshop' as const, 'Forge' as const],
-                options: [
+                unavailable: [
                   {
                     item: { kind: 'Unit' as const, unit: 'EarlyTank' as const },
                     cost: 140,
-                    production_stored: 0,
+                    reason: 'Needs a working Factory',
                     production_banked: 0,
-                    buy_cost: 280,
-                    buy_blocker: 'Needs a working Factory',
-                    yields: cap.detail.yields,
-                    turns: 9,
-                    supply_need: 'Oil' as const,
-                    resource_blocker: 'Needs a working Factory',
-                  } as ProductionOption,
+                  },
                   {
                     item: { kind: 'Unit' as const, unit: 'Biplane' as const },
                     cost: 120,
-                    production_stored: 0,
+                    reason: 'Needs a working Factory',
                     production_banked: 0,
-                    buy_cost: 240,
-                    buy_blocker: 'Needs a working Factory',
-                    yields: cap.detail.yields,
-                    turns: 8,
-                    supply_need: 'Oil' as const,
-                    resource_blocker: 'Needs a working Factory',
-                  } as ProductionOption,
-                  ...cap.detail.options,
+                  },
+                  ...cap.detail.unavailable,
                 ],
               }
             : null,
@@ -244,6 +235,19 @@ for (const vp of VIEWPORTS) {
                 ...cap.detail,
                 producing: { kind: 'Project' as const, project: 'Gold' as const },
                 buildings: ['Workshop' as const, 'Forge' as const, 'Factory' as const],
+                options: [
+                  {
+                    item: { kind: 'Unit' as const, unit: 'EarlyTank' as const },
+                    cost: 140,
+                    production_stored: 0,
+                    production_banked: 0,
+                    buy_cost: 280,
+                    yields: cap.detail.yields,
+                    turns: 9,
+                    supply_need: 'Oil' as const,
+                  } as ProductionOption,
+                  ...cap.detail.options,
+                ],
               }
             : null,
         };
@@ -346,19 +350,19 @@ for (const vp of VIEWPORTS) {
       await expect(steelChip).toHaveText('1/2');
       await expect(machinesChip).toHaveText('1/2');
 
-      // Verify CityPanel on recipient city shows road corridor transfer & blocked Tank/Biplane.
+      // Verify CityPanel on recipient city shows road corridor transfer & unavailable Tank/Biplane.
       await expect(page.getByTestId('city-corridor-in')).toContainText(`+12`);
       await expect(page.getByTestId('city-corridor-in')).toContainText(`by road from ${staged.capName}`);
       await expect(page.locator('.city-panel')).toContainText('Needs a working Factory');
-      await expect(page.locator('.city-panel')).toContainText('Uses 1 Machines');
       await shot(page, `industry-city-corridor-${vp.name}`);
 
-      // Select donor city to verify Working Factory badge & outgoing corridor.
+      // Select donor city to verify Working Factory badge, Machines unit option, & outgoing corridor.
       await page.evaluate((id) => {
         (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true);
       }, staged.donorId);
       await expect(page.getByTestId('city-working-factory')).toContainText('Working Factory · supplies 1 Steel');
       await expect(page.getByTestId('city-corridor-out')).toContainText('Sending 12');
+      await expect(page.locator('.city-panel')).toContainText('Uses 1 Machines');
 
       // Select second donor city (Cologne) to verify interrupted corridor to Dresden.
       await page.evaluate((id) => {
@@ -398,6 +402,11 @@ for (const vp of VIEWPORTS) {
         const nextView: PlayerView = {
           ...cur,
           units: [...cur.units, starvedTank],
+          supply: (cur.supply ?? []).map((s) =>
+            s.resource === 'Oil'
+              ? { ...s, used: { total: 2, parts: [['Early Tank', 2]] }, spare: 2 }
+              : s,
+          ),
           industry: {
             ...cur.industry!,
             steel_supply: 1,
@@ -474,32 +483,37 @@ for (const vp of VIEWPORTS) {
   });
 }
 
-test.describe('Industry (Beta) phone supply rail at 320x568', () => {
-  test.use({ viewport: { width: 320, height: 568 } });
+test.describe('Industry (Beta) phone supply rail & aircraft stats at 320x568', () => {
+  test.use({ viewport: { width: 320, height: 568 }, hasTouch: true });
 
-  test('Steel and Machines coins stay above the city tray and accept real taps with all 5 raw supplies revealed', async ({ page }) => {
+  test('Steel and Machines coins stay above the city tray, accept real touch taps, and 6 Stealth Fighter stats do not clip', async ({ page }) => {
     test.setTimeout(120_000);
     await openSave(page, germanyIndustrySave);
     await expect(page.locator('.m-top')).toBeVisible({ timeout: 30_000 });
 
-    await page.evaluate(() => {
+    const planeId = await page.evaluate(() => {
       const s = (window as unknown as GameWindow).legatum.getState();
       const v0 = s.views![s.seat]! as PlayerView;
       const cap = v0.cities.find((c) => c.owner === v0.me)!;
+      const stealthId = 960;
       const nextView: PlayerView = {
         ...v0,
+        aircraft: [
+          ...(v0.aircraft ?? []),
+          { id: stealthId, owner: v0.me, kind: 'StealthFighter', city: cap.id, hp: 100, unsupplied: null, unsupplied_steel: false },
+        ],
         research: {
           ...v0.research,
           era: 8,
           era_name: 'Future',
-          known: [...new Set<TechId>([...v0.research.known, 'IronWorking', 'Gunpowder', 'Industrialization', 'Combustion', 'AutonomousSystems'])],
+          known: [...new Set<TechId>([...v0.research.known, 'IronWorking', 'Gunpowder', 'Industrialization', 'Combustion', 'Flight', 'AutonomousSystems'])],
         },
         supply: [
           { resource: 'Iron', revealed: true, revealed_by: 'IronWorking', supplied: { total: 4, parts: [['Iron', 4]] }, used: { total: 1, parts: [] }, idle: [], held: [], spare: 3 },
           { resource: 'Niter', revealed: true, revealed_by: 'Gunpowder', supplied: { total: 4, parts: [['Niter', 4]] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 4 },
           { resource: 'Coal', revealed: true, revealed_by: 'Industrialization', supplied: { total: 4, parts: [['Coal', 4]] }, used: { total: 1, parts: [] }, idle: [], held: [], spare: 3 },
-          { resource: 'Oil', revealed: true, revealed_by: 'Combustion', supplied: { total: 4, parts: [['Oil', 4]] }, used: { total: 1, parts: [] }, idle: [], held: [], spare: 3 },
-          { resource: 'Silicon', revealed: true, revealed_by: 'AutonomousSystems', supplied: { total: 2, parts: [['Silicon', 2]] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 2 },
+          { resource: 'Oil', revealed: true, revealed_by: 'Combustion', supplied: { total: 4, parts: [['Oil', 4]] }, used: { total: 1, parts: [['Stealth Fighter', 1]] }, idle: [], held: [], spare: 3 },
+          { resource: 'Silicon', revealed: true, revealed_by: 'AutonomousSystems', supplied: { total: 2, parts: [['Silicon', 2]] }, used: { total: 1, parts: [['Stealth Fighter', 1]] }, idle: [], held: [], spare: 1 },
         ],
         industry: {
           steel_supply: 1,
@@ -514,6 +528,7 @@ test.describe('Industry (Beta) phone supply rail at 320x568', () => {
       };
       s.set({ views: s.views!.map((v, i) => (i === s.seat ? nextView : v)) });
       s.select({ kind: 'city', id: cap.id }, true);
+      return stealthId;
     });
 
     const tray = page.getByTestId('city-tray');
@@ -530,13 +545,32 @@ test.describe('Industry (Beta) phone supply rail at 320x568', () => {
     expect(machinesBox.y + machinesBox.height).toBeLessThan(trayBox.y);
     await shot(page, 'industry-mobile-320x568');
 
-    // Real clicks (no force) verify neither coin is covered by `.m-city-host` / `.m-tray`.
-    await steel.click();
+    // Real touch taps (no force) and close button verify neither coin is covered by `.m-city-host` / `.m-tray`.
+    await steel.tap();
     await expect(page.getByTestId('steel-tip')).toBeVisible();
-    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Close' }).first().tap();
     await expect(page.getByTestId('steel-tip')).toHaveCount(0);
-    await machines.click();
+    await machines.tap();
     await expect(page.getByTestId('machines-tip')).toBeVisible();
+    await expect(page.getByTestId('machines-tip')).toContainText('Stealth Fighter');
     await shot(page, 'industry-mobile-machines-320x568');
+    await page.getByRole('button', { name: 'Close' }).first().tap();
+    await expect(page.getByTestId('machines-tip')).toHaveCount(0);
+
+    // Open Stealth Fighter's More page and verify all 6 stat tiles (Health, Range, Strength, Hangar, Machines, Silicon) fit without label clipping.
+    await page.evaluate((id) => {
+      (window as unknown as GameWindow).legatum.getState().select({ kind: 'air', id }, true);
+    }, planeId);
+    await page.getByTestId('air-tray').locator('.m-orb', { hasText: 'More' }).tap();
+    const wing = page.getByTestId('air-wing-page');
+    await expect(wing).toBeVisible();
+    const labels = await wing.getByTestId('air-stat-tiles').locator('.m-tile small').evaluateAll((els) =>
+      els.map((el) => ({ text: el.textContent, scroll: el.scrollWidth, client: el.clientWidth })),
+    );
+    expect(labels.map((l) => l.text)).toEqual(['Health', 'Range', 'Strength', 'Hangar', 'Machines', 'Silicon']);
+    for (const l of labels) {
+      expect(l.scroll, `label "${l.text}" clipped at 320px`).toBeLessThanOrEqual(l.client + 1);
+    }
+    await shot(page, 'industry-mobile-air-320x568');
   });
 });

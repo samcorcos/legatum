@@ -892,14 +892,38 @@ pub struct SupplyChip {
     pub idle: usize,
 }
 
+/// Mirror TS `whereToBuild.ts::blockerChip` + `SupplyChips.tsx::supplyChip`: return true only
+/// when `blocker` actually attributes the refusal to `target` (never blame Oil for a Steel/Factory
+/// bottleneck on Machines, and never blame a raw resource for a local "Needs a working Factory").
+fn blocker_blames_resource(blocker: &str, need: Option<Resource>, target: Resource) -> bool {
+    if let Some(rest) = blocker.strip_prefix("This city's ")
+        && let Some((_, tail)) = rest.split_once(" is idle (no ")
+        && let Some((res_name, _)) = tail.split_once(')')
+    {
+        return rname(target) == res_name;
+    }
+    if blocker.starts_with("Needs a working Factory") {
+        return false;
+    }
+    if blocker
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|w| w == "Machines")
+    {
+        return target == Resource::Oil && blocker.contains("Oil");
+    }
+    need == Some(target)
+}
+
 /// TS `supplyChip`.
 pub fn supply_chip(view: &PlayerView, s: &SupplyView) -> SupplyChip {
     let blocked_build = view.cities.iter().any(|c| {
         c.owner == view.me
             && c.detail.as_ref().is_some_and(|d| {
-                d.options
-                    .iter()
-                    .any(|o| o.supply_need == Some(s.resource) && o.resource_blocker.is_some())
+                d.options.iter().any(|o| {
+                    o.resource_blocker
+                        .as_deref()
+                        .is_some_and(|b| blocker_blames_resource(b, o.supply_need, s.resource))
+                })
             })
     });
     let upgrade_short = blocked_upgrade(view, s.resource);
@@ -1023,5 +1047,44 @@ mod tests {
 
         let niter_era3 = resource_users_this_era_in(Resource::Niter, 3, None, true);
         assert!(!niter_era3.contains("Banks"));
+    }
+
+    #[test]
+    fn blocker_blames_resource_distinguishes_steel_and_oil_machines_bottlenecks() {
+        assert!(!blocker_blames_resource(
+            "No Machines to spare: build another working Factory.",
+            Some(Resource::Oil),
+            Resource::Oil,
+        ));
+        assert!(!blocker_blames_resource(
+            "Needs 1 Machines: build a working Factory for Steel.",
+            Some(Resource::Silicon),
+            Resource::Silicon,
+        ));
+        assert!(!blocker_blames_resource(
+            "Needs a working Factory",
+            Some(Resource::Oil),
+            Resource::Oil,
+        ));
+        assert!(blocker_blames_resource(
+            "No Machines to spare: all 2 of your Oil are in use.",
+            Some(Resource::Oil),
+            Resource::Oil,
+        ));
+        assert!(blocker_blames_resource(
+            "Needs 1 Machines: you have no Oil yet.",
+            Some(Resource::Oil),
+            Resource::Oil,
+        ));
+        assert!(blocker_blames_resource(
+            "This city's Forge is idle (no Iron). A Factory needs a working Forge",
+            Some(Resource::Coal),
+            Resource::Iron,
+        ));
+        assert!(!blocker_blames_resource(
+            "This city's Forge is idle (no Iron). A Factory needs a working Forge",
+            Some(Resource::Coal),
+            Resource::Coal,
+        ));
     }
 }

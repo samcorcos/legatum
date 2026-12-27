@@ -1331,10 +1331,11 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                 const underAttack = !!d.walls_blocked && isWallsWork(item);
                 const growTail = isGrow(item) ? (i < queue.length - 1 ? 'Grow once (+1 pop)' : 'Keeps growing') : null;
                 const unavail = !queued && !nthWalls ? unavailable.find((u) => sameItem(u.item, item)) : undefined;
+                const unavailPrereq = unavail ? (unavail.prerequisite_building ?? (/^Needs a working Factory\b/.test(unavail.reason) ? 'Factory' : null)) : null;
                 const noTurns = tombStopped ? { label: 'waits for the tomb', title: 'Egypt’s Royal Tomb stops every city’s build while it is under way.' }
                   : unavail ? {
-                    label: unavail.prerequisite_building && queue.slice(0, i).some((q) => q.kind === 'Building' && q.building === unavail.prerequisite_building)
-                      ? `after ${itemName({ kind: 'Building', building: unavail.prerequisite_building }, faction)}`
+                    label: unavailPrereq && queue.slice(0, i).some((q) => q.kind === 'Building' && q.building === unavailPrereq)
+                      ? `after ${itemName({ kind: 'Building', building: unavailPrereq }, faction)}`
                       : lowerFirst(whyUnavailable(unavail).short).replace(/\.$/, ''),
                     title: whyUnavailable(unavail).full,
                   }

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { CityView, PlayerView, SupplyView, UnitView } from '../types';
 import { SupplyChips, SteelTip, MachinesTip, SupplyTip } from './SupplyChips';
+import { GuideContent } from './GuideContent';
 import { CityPanel } from './CityPanel';
 import { UnitPanel } from './UnitPanel';
 import { AirWing } from './AirWing';
@@ -67,7 +68,24 @@ function makeView(over: Partial<PlayerView> = {}): PlayerView {
       idle_production_waste: 0,
       buy_cost: null,
       buildings: ['Workshop', 'Forge', 'Factory'],
-      options: [],
+      options: [
+        {
+          item: { kind: 'Unit', unit: 'EarlyTank' },
+          cost: 140,
+          production_stored: 0,
+          production_banked: 0,
+          buy_cost: 280,
+          yields: {
+            total: { food: 10, production: 14, gold: 8, science: 6 },
+            worked: [],
+            sources: [],
+            focus: 'Balanced',
+            focus_reason: '',
+          },
+          turns: 10,
+          supply_need: 'Oil',
+        },
+      ],
       unavailable: [],
       production_banked: [],
       territory: [{ q: 1, r: 1 }],
@@ -90,18 +108,13 @@ function makeView(over: Partial<PlayerView> = {}): PlayerView {
       production_cost: 160,
       turns_to_complete: 6,
       buildings: ['Workshop', 'Forge'],
-      options: [
+      options: [],
+      unavailable: [
         {
           item: { kind: 'Unit', unit: 'EarlyTank' },
           cost: 140,
-          production_stored: 0,
+          reason: 'Needs a working Factory',
           production_banked: 0,
-          buy_cost: 280,
-          buy_blocker: 'Needs a working Factory',
-          yields: berlin.detail!.yields,
-          turns: 10,
-          supply_need: 'Oil',
-          resource_blocker: 'Needs a working Factory',
         },
       ],
     },
@@ -213,11 +226,11 @@ describe('Industry (Beta) Web UI', () => {
     const donorText = textOf(renderToStaticMarkup(<CityPanel city={view.cities[0]!} view={view} />));
     expect(donorText).toContain('Working Factory · supplies 1 Steel');
     expect(donorText).toContain('Sending 12 Production by road to Munich');
+    expect(donorText).toContain('Uses 1 Machines');
 
     const recipText = textOf(renderToStaticMarkup(<CityPanel city={view.cities[1]!} view={view} />));
     expect(recipText).toContain('+12 Production by road from Berlin');
     expect(recipText).toContain('Needs a working Factory');
-    expect(recipText).toContain('Uses 1 Machines');
   });
 
   it('shows Egypt 0-Production Workshop/Forge/Factory note in Industry mode', () => {
@@ -299,7 +312,6 @@ describe('Industry (Beta) Web UI', () => {
           { kind: 'Unit', unit: 'AutonomousArmour' },
         ],
         options: [
-          ...munich.detail!.options,
           {
             item: { kind: 'Unit', unit: 'AutonomousArmour' },
             cost: 240,
@@ -311,6 +323,14 @@ describe('Industry (Beta) Web UI', () => {
             turns: 14,
             supply_need: 'Silicon',
             resource_blocker: futureBlocker,
+          },
+        ],
+        unavailable: [
+          {
+            item: { kind: 'Unit', unit: 'EarlyTank' },
+            cost: 140,
+            reason: 'Needs a working Factory',
+            production_banked: 0,
           },
         ],
       },
@@ -326,18 +346,35 @@ describe('Industry (Beta) Web UI', () => {
     expect(panelHtml).not.toContain('Open Oil supply');
     expect(panelHtml).not.toContain('Open Silicon supply');
     expect(panelHtml).toContain('Open Machines supply');
-    expect(panelHtml).toContain('needs a working Factory');
-    expect(panelHtml).toContain('needs ');
+    expect(panelHtml).toContain('after Factory');
 
     const cards = buildCards({ view: v2, city: munichWithQueue, orders: [] }, null);
     expect(cards.find((c) => c.key === 'u:EarlyTank')?.why).toBe('Needs a working Factory');
     expect(cards.find((c) => c.key === 'u:AutonomousArmour')?.why).toBe('Needs Machines');
-    const now = cityNow({ view: v2, city: munichWithQueue, orders: [] });
-    expect(now.rows[0]?.note).toContain('Needs a working Factory');
-    expect(now.rows[0]?.note).not.toContain('Needs Oil');
-    expect(now.rows[1]?.note).toContain('Needs Machines');
-    expect(now.rows[1]?.note).not.toContain('Needs Silicon');
-    expect(waitReason(munichWithQueue, { kind: 'Unit', unit: 'EarlyTank' })).toBe('needs a working Factory');
+    const nowBehindFactory = cityNow({ view: v2, city: munichWithQueue, orders: [] });
+    expect(nowBehindFactory.rows[0]?.note).toBe('After Factory');
+    expect(nowBehindFactory.rows[0]?.note).not.toContain('Needs Oil');
+    expect(nowBehindFactory.rows[1]?.note).toContain('Needs Machines');
+    expect(nowBehindFactory.rows[1]?.note).not.toContain('Needs Silicon');
+
+    // When EarlyTank is queued without Factory ahead of it, phone queue preserves "Needs a working Factory".
+    const munichNoFactory: CityView = {
+      ...munichWithQueue,
+      detail: {
+        ...munichWithQueue.detail!,
+        producing: { kind: 'Building', building: 'Granary' },
+        production_queue: [{ kind: 'Unit', unit: 'EarlyTank' }],
+      },
+    };
+    const nowNoFactory = cityNow({ view: { ...v2, cities: [view.cities[0]!, munichNoFactory] }, city: munichNoFactory, orders: [] });
+    expect(nowNoFactory.rows[0]?.note).toBe('Needs a working Factory');
+    expect(waitReason(munichWithQueue, { kind: 'Unit', unit: 'AutonomousArmour' })).toBe('needs Machines');
+
+    // Phone web Guide uses phone setup paths rather than desktop "Advanced settings".
+    const phoneGuideHtml = renderToStaticMarkup(<GuideContent section="cities" phone />);
+    expect(phoneGuideHtml).toContain('More options → Optional rules');
+    expect(phoneGuideHtml).toContain('Game settings → Optional rules');
+    expect(phoneGuideHtml).not.toContain('Advanced settings');
   });
 
   it('computes exact engine aircraft strength penalty (57 for Jet Fighter) and shows Machines on phone AirWingPage', () => {

@@ -144,7 +144,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
         <button type="button" className="m-x" aria-label={`Close ${name}`} data-testid="air-wing-close" onClick={onClose}><Icon name="ui-cross" size={16} /></button>
       </header>
       <div className="m-sheet-body">
-        <div className="m-tiles" data-testid="air-stat-tiles">
+        <div className={`m-tiles${tiles.length >= 5 ? ' m-tiles-many' : ''}`} data-testid="air-stat-tiles">
           {tiles.map((t) => <Tip key={t.key} className="m-tile" content={t.tip} summary={`${t.word} ${t.value}`}>
             <span className="m-tile-num"><Icon name={t.icon} size={15} /><b className={t.bad ? 'm-neg' : undefined}>{t.value}</b></span>
             <small>{t.word}</small>

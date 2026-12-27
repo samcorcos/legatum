@@ -338,14 +338,24 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     if (isUpgradeWalls(q)) walled++;
     if (i === 0) return [];
     const o = d.options.find((x) => sameItem(x.item, q));
+    const u = !o ? (d.unavailable ?? []).find((x) => sameItem(x.item, q)) : undefined;
     // Walls can't finish under attack, so nothing from them on has a turn to give.
     const underAttack = !!d.walls_blocked && isWallsWork(q);
     done = done !== null && o && o.turns > 0 && !o.resource_blocker && !underAttack && q.kind !== 'Project' ? done + o.turns : null;
-    const when = o?.resource_blocker ? shortReason(o.resource_blocker, o.supply_need) : underAttack ? (attackSaid && isUpgradeWalls(q) && manyWalls ? '' : 'Under attack') : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
+    const unavailPrereq = u ? (u.prerequisite_building ?? (/^Needs a working Factory\b/.test(u.reason) ? 'Factory' : null)) : null;
+    const unavailNote = !u ? ''
+      : unavailPrereq && queue.slice(0, i).some((prev) => prev.kind === 'Building' && prev.building === unavailPrereq)
+        ? `After ${itemName({ kind: 'Building', building: unavailPrereq }, faction)}`
+        : shortWhy(u.reason);
+    const when = o?.resource_blocker ? shortReason(o.resource_blocker, o.supply_need)
+      : underAttack ? (attackSaid && isUpgradeWalls(q) && manyWalls ? '' : 'Under attack')
+      : u ? unavailNote
+      : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
       : done !== null ? `Done in ${done} turns` : o && o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'} once started` : '';
     if (when === 'Under attack') attackSaid = true;
     const bank = (d.production_banked ?? []).find((b) => sameItem(b.item, q));
-    const kept = bank && o && !rows0.has(itemKey(q)) ? `${costInFactionYield(faction ?? 'India', bank.progress)} of ${costInFactionYield(faction ?? 'India', o.cost)} kept` : '';
+    const bankCost = o?.cost ?? u?.cost;
+    const kept = bank && bankCost !== undefined && !rows0.has(itemKey(q)) ? `${costInFactionYield(faction ?? 'India', bank.progress)} of ${costInFactionYield(faction ?? 'India', bankCost)} kept` : '';
     rows0.add(itemKey(q));
     const note = [isUpgradeWalls(q) ? level(walled) : '', kept, when].filter(Boolean).join(' · ');
     return [{ index: i, item: q, key: `${i}-${itemKey(q)}`, name: itemLabel(view, city, q, isUpgradeWalls(q) ? walled : 1), note }];
