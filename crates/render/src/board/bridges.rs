@@ -1,5 +1,5 @@
 //! Bridges: one wherever a road crosses a river, so the player sees at a glance where crossing costs nothing extra.
-use super::{land::Land, packets::Sight, plan, relief::smooth, wonders};
+use super::{land::Land, packets::Sight, plan, relief::smooth, scatter, wonders};
 use crate::{geom, noise};
 
 /// The models, and how much water each spans.
@@ -33,7 +33,14 @@ pub struct Bridge {
 
 /// A hex's own road from the middle of side `e` inward, in steps of about a quarter of a unit (`from_road` in
 /// ground.wgsl).
-fn road_in(i: usize, w: i32, bits: u8, e: usize, square: Option<[f32; 2]>) -> Vec<[f32; 2]> {
+fn road_in(
+    i: usize,
+    w: i32,
+    bits: u8,
+    e: usize,
+    square: Option<[f32; 2]>,
+    strays: [f32; 2],
+) -> Vec<[f32; 2]> {
     let [x, y] = geom::center(i as i32 % w, i as i32 / w);
     let side = |e: usize| {
         let (sin, cos) = (e as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
@@ -54,7 +61,14 @@ fn road_in(i: usize, w: i32, bits: u8, e: usize, square: Option<[f32; 2]>) -> Ve
                 let (n, t) = (usize::from(k >= 100), (2. * t) % 1. + f32::from(k == 200));
                 [0, 1].map(|i| (1. - t) * way[n][i] + t * way[n + 1][i])
             }
-            None => [0, 1].map(|n| (1. - t) * (1. - t) * from[n] + t * t * to[n]),
+            None => {
+                let own = [0, 1].map(|n| (1. - t) * (1. - t) * from[n] + t * t * to[n]);
+                // The place that `from_road` draws aside to here.
+                (0..12).fold(own, |at, _| {
+                    let part = scatter::aside(at[0].hypot(at[1]));
+                    [0, 1].map(|n| own[n] + part * strays[n])
+                })
+            }
         };
         [x + a, y + b]
     };
@@ -64,12 +78,13 @@ fn road_in(i: usize, w: i32, bits: u8, e: usize, square: Option<[f32; 2]>) -> Ve
 }
 
 /// Every bridge on the land the seat knows. `roads` is a byte a hex, a bit for each edge from the east clockwise.
-/// `square` is where a hex's town has its square, if one stands there.
+/// `square` is where a hex's town has its square, if one stands there, and `strays` how far any other hex's road strays.
 pub fn bridges(
     sight: &Sight,
     land: &Land,
     roads: &[u8],
     square: impl Fn(usize) -> Option<[f32; 2]>,
+    strays: impl Fn(usize) -> [f32; 2],
 ) -> Vec<Bridge> {
     let [w, h] = sight.size;
     let mut out = Vec::new();
@@ -97,11 +112,15 @@ pub fn bridges(
                 continue;
             }
             // Only over known land: whatever lies under the rest is not for the seat to see.
-            let mut way = road_in(i, w, roads[i], e, square(i));
+            let mut way = road_in(i, w, roads[i], e, square(i), strays(i));
             let gate = way.len() - 1;
             way.reverse();
             if other.is_some() {
-                way.extend(road_in(j, w, roads[j], back, square(j)).into_iter().skip(1));
+                way.extend(
+                    road_in(j, w, roads[j], back, square(j), strays(j))
+                        .into_iter()
+                        .skip(1),
+                );
             }
             let water: Vec<bool> = way
                 .iter()
@@ -197,12 +216,12 @@ mod tests {
     fn a_road_over_a_river_gets_one_bridge_in_the_middle_of_the_water() {
         let (sight, land) = board(|_| true);
         let mut roads = [0u8; 24];
-        assert!(bridges(&sight, &land, &roads, |_| None).is_empty());
+        assert!(bridges(&sight, &land, &roads, |_| None, |_| [0.; 2]).is_empty());
         // A road that stays on its bank needs none.
         (roads[8], roads[7]) = (0b001000, 0b000001);
-        assert!(bridges(&sight, &land, &roads, |_| None).is_empty());
+        assert!(bridges(&sight, &land, &roads, |_| None, |_| [0.; 2]).is_empty());
         (roads[8], roads[9]) = (0b001001, 0b001000);
-        let all = bridges(&sight, &land, &roads, |_| None);
+        let all = bridges(&sight, &land, &roads, |_| None, |_| [0.; 2]);
         let [x, y] = geom::center(2, 1);
         let [bridge] = &all[..] else {
             panic!("{all:?}")
@@ -330,7 +349,7 @@ mod tests {
             land.see(sight.clone());
             land.shores([172, 144], [0, 0, 172, 144], &texels).unwrap();
             land.raise(usize::MAX);
-            let all = bridges(&sight, &land, &f.roads, |_| None);
+            let all = bridges(&sight, &land, &f.roads, |_| None, |_| [0.; 2]);
             let [bridge] = &all[..] else {
                 panic!("direction {}: {all:?}", f.direction)
             };
@@ -344,7 +363,7 @@ mod tests {
         let (sight, land) = board(|i| i != 9);
         let mut roads = [0u8; 24];
         roads[8] = 1;
-        let all = bridges(&sight, &land, &roads, |_| None);
+        let all = bridges(&sight, &land, &roads, |_| None, |_| [0.; 2]);
         assert_eq!(all.len(), 1);
         let (col, row) = geom::tile_at(all[0].at[0], all[0].at[1]);
         assert_eq!((col, row, all[0].tile), (2, 1, 8));

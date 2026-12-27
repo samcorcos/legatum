@@ -1759,7 +1759,7 @@ impl PublicDiplomacy {
 /// Like [`view`], skipping `coalition::exploration` (a UI-only sight tally never read by AI
 /// brains) when `full` is false (`view::ViewDetail::Decisions`).
 pub(crate) fn view_detail(state: &GameState, me: PlayerId, full: bool) -> DiplomacyView {
-    view_detail_with_public(state, me, full, None)
+    view_detail_with_public(state, me, full, None, None)
 }
 
 pub(crate) fn view_detail_with_public(
@@ -1767,6 +1767,7 @@ pub(crate) fn view_detail_with_public(
     me: PlayerId,
     full: bool,
     public: Option<&PublicDiplomacy>,
+    visible: Option<&crate::bitset::BitSet>,
 ) -> DiplomacyView {
     let team = state.team_of(me);
     let Some(d) = &state.diplomacy else {
@@ -2012,7 +2013,18 @@ pub(crate) fn view_detail_with_public(
     };
     let mut commercial_partners = Vec::new();
     let mut exportable_food = Vec::new();
-    if state.setup.deals && state.cities_of(me).any(|c| state.map.is_road(c.pos)) {
+    let shared_sight = ((state.setup.deals
+        && state.cities_of(me).any(|c| state.map.is_road(c.pos)))
+        || !d.food_deals.is_empty())
+    .then(|| match visible {
+        Some(vis) => crate::roads::CommercialSight::with_visible(state, me, vis.clone()),
+        None => crate::roads::CommercialSight::new(state, Some(me)),
+    });
+    if state.setup.deals
+        && let Some(sight) = &shared_sight
+        && state.cities_of(me).any(|c| state.map.is_road(c.pos))
+    {
+        let mut base_batch: Option<crate::food::ExportBatch> = None;
         for q in state
             .players
             .iter()
@@ -2022,16 +2034,45 @@ pub(crate) fn view_detail_with_public(
                 continue;
             }
             let market = trade_market(state, team, q.team);
-            if crate::roads::commercial_connected_visible(&market, me, q.id, me) {
+            if crate::roads::commercial_connected_with_sight(&market, me, q.id, sight) {
                 commercial_partners.push(q.id);
-                exportable_food.push((q.id, available_food(&market, me, q.id, true, &[])));
+                let amt = match &market {
+                    std::borrow::Cow::Borrowed(_) => {
+                        let batch = base_batch.get_or_insert_with(|| {
+                            let reservations = pending_food_reservations(state, me, sight);
+                            crate::food::ExportBatch::new(state, me, Some(me), &reservations, sight)
+                        });
+                        batch.exportable_to(state, sight, q.id)
+                    }
+                    std::borrow::Cow::Owned(m) => {
+                        let reservations = pending_food_reservations(m, me, sight);
+                        crate::food::exportable_with_reservations_and_sight(
+                            m,
+                            me,
+                            q.id,
+                            Some(me),
+                            &reservations,
+                            sight,
+                        )
+                    }
+                };
+                debug_assert_eq!(
+                    amt,
+                    available_food(&market, me, q.id, true, &[]),
+                    "cached exportable food"
+                );
+                exportable_food.push((q.id, amt));
             }
         }
     }
     let effective_food_transfers = if d.food_deals.is_empty() {
         Vec::new()
     } else {
-        crate::food::effective_food_transfers_visible(state, me)
+        let transfers = match &shared_sight {
+            Some(sight) => crate::food::effective_food_transfers_with_sight(state, me, sight),
+            None => crate::food::effective_food_transfers_visible(state, me),
+        };
+        transfers
             .into_iter()
             .filter_map(|(from, to, amount)| {
                 if amount <= 0 {
@@ -3675,6 +3716,31 @@ fn food_payment(p: &PeaceProposal, accepter: PlayerId) -> Option<ActiveFoodDeal>
         food_per_turn: p.food_per_turn.abs(),
         turns_left: FOOD_DEAL_TURNS,
     })
+}
+
+fn pending_food_reservations(
+    state: &GameState,
+    from: PlayerId,
+    sight: &crate::roads::CommercialSight,
+) -> Vec<(PlayerId, i32)> {
+    let mut reservations = Vec::new();
+    if let Some(d) = &state.diplomacy {
+        for p in d
+            .proposals
+            .iter()
+            .filter(|p| p.proposer == from && p.food_per_turn > 0)
+        {
+            let market = trade_market(state, p.from, p.to);
+            if let Some(q) = state.players.iter().find(|q| {
+                q.team == p.to
+                    && q.alive
+                    && crate::roads::commercial_connected_with_sight(&market, from, q.id, sight)
+            }) {
+                reservations.push((q.id, p.food_per_turn));
+            }
+        }
+    }
+    reservations
 }
 
 fn available_food(
