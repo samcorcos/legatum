@@ -15,6 +15,9 @@ const OVER: f32 = 2.9;
 /// How far a bridge reaches over the bank at either end (`ramp` in tools/art/bridge/build.py).
 const RAMP: f32 = 3.3;
 
+/// From the middle of a bridge's road to the outer face of its walls (`INNER` and `WALL` there).
+const WALLS: f32 = 3.5;
+
 /// How far from the middle of a hex's side a river may wander.
 const WANDERS: f32 = 24.;
 
@@ -133,14 +136,23 @@ pub fn bridges(
     out
 }
 
-/// How far a piece with this base is lifted over the banks as it crosses a bridge.
+/// How far a piece with this base is lifted over the banks as it crosses a bridge: only as far as the stone under its base
+/// asks for, so that a piece beside a bridge keeps to the ground.
 pub fn lift(bridges: &[Bridge], [x, y]: [f32; 2], base: f32) -> f32 {
     let up = |b: &Bridge| {
-        let near = (b.at[0] - x).hypot(b.at[1] - y);
-        let span = SPANS.iter().find(|s| s.0 == b.model).map_or(0., |s| s.1);
-        // Whole while any of its base is over the crown, then down as the walls slope to the end of the ramp.
-        let ends = base + span / 2. + RAMP + 1.2;
-        OVER * (1. - smooth(base + span / 4., ends, near))
+        let (sin, cos) = b.turn.sin_cos();
+        let [dx, dy] = [x - b.at[0], y - b.at[1]];
+        let [along, across] = [dx * cos + dy * sin, dy * cos - dx * sin].map(f32::abs);
+        let clear = (across - WALLS).max(0.);
+        if clear >= base {
+            return 0.;
+        }
+        // How near the bridge's middle its base comes, on the line of the nearer wall.
+        let near = along - (base * base - clear * clear).sqrt();
+        let half = SPANS.iter().find(|s| s.0 == b.model).map_or(0., |s| s.1) / 2.;
+        // Whole over the crown, then down as the walls slope to the end of the ramp.
+        let slope = 1. - smooth(half - 0.5, half + RAMP, near);
+        OVER * slope * smooth(0., 2., base - clear)
     };
     bridges.iter().map(up).fold(0., f32::max)
 }
@@ -241,6 +253,45 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// Only a base that lies over the stone is lifted, whichever way the bridge runs, and never by a jump.
+    #[test]
+    fn a_piece_beside_a_bridge_keeps_to_the_ground() {
+        let bridge = |at, turn, model| Bridge {
+            tile: 0,
+            at,
+            turn,
+            model,
+        };
+        for (model, span) in SPANS {
+            for turn in [0., 0.7, 2.3] {
+                let (sin, cos) = f32::sin_cos(turn);
+                let all = [bridge([5., -9.], turn, model)];
+                let at = |along: f32, across: f32| {
+                    let [x, y] = [along * cos - across * sin, along * sin + across * cos];
+                    lift(&all, [5. + x, y - 9.], 20.)
+                };
+                assert!(at(0., 0.) > 0.999 * OVER);
+                for across in [23.51, 25., -25., 40.] {
+                    assert!((0..60).all(|n| at(n as f32 * 0.5, across) == 0.));
+                }
+                assert!(at(20. + span / 2. + RAMP + 0.01, 0.) == 0.);
+                for (a, b) in (0..80).flat_map(|a| (0..60).map(move |b| (a, b))) {
+                    let [a, b] = [a, b].map(|n| n as f32 * 0.5);
+                    let step = (at(a + 0.1, b) - at(a, b)).abs();
+                    let aside = (at(a, b + 0.1) - at(a, b)).abs();
+                    assert!(step < 0.3 && aside < 0.6, "{model} {a} {b}: {step} {aside}");
+                }
+            }
+        }
+        // One it is clear of changes nothing about the one it crosses.
+        let one = [bridge([0.; 2], 0., "bridge2")];
+        let two = [one[0].clone(), bridge([0., 26.], 0., "bridge4")];
+        for x in 0..60 {
+            let at = [x as f32 * 0.5, 0.];
+            assert_eq!(lift(&one, at, 20.), lift(&two, at, 20.));
         }
     }
 
