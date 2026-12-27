@@ -23,3 +23,6 @@
   flag hangs just over that at the middle of the stone. Anything taller there is hidden, so the crew's heads stop at about 28.
 - **Tilt decides whether a bow shows.** Seen from the map's own side an upright bow lay almost in line with its arrow, so it looked like
   a spear. Turned 38 degrees about the arrow, toward the driver, its curve faces the camera and most of it clears the flag.
+- **Count only what is seen against open ground.** At 1.25x the chariot's bow is as long on screen as the common Archer's (24 px), yet only
+  5.5 px² of it lies against the grass, where the Archer's has 19.8, and it isn't recognised. Moving the archer out and back made that 1.0:
+  he goes behind his own crew. Swapping the crew (9.6) or hanging the flag 6 units higher (10.1) would help about half way.
