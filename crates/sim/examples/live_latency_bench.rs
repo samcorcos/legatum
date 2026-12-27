@@ -93,7 +93,7 @@ struct Cli {
     /// Comma-separated player counts in 2..=8.
     #[arg(long, value_delimiter = ',', default_values_t = vec![6usize, 8usize])]
     players: Vec<usize>,
-    /// Repeatable SearchConfig spec (`shipped`/`fast`, `in-app`, or `SearchConfig::parse`).
+    /// Repeatable SearchConfig spec (`fast` [jtd=0], `live` [jtd=3,jta], `in-app`, or `SearchConfig::parse`).
     #[arg(long = "search")]
     search: Vec<String>,
     /// Consecutive seeds per (players, config) cell.
@@ -392,7 +392,8 @@ fn system_load_avg() -> Option<[f64; 3]> {
 
 fn parse_search_spec(spec: &str, players: usize) -> Result<SearchConfig, String> {
     match spec.trim().to_ascii_lowercase().as_str() {
-        "shipped" | "fast" => Ok(SearchConfig::experimental_full()),
+        "fast" => Ok(SearchConfig::fast_hard()),
+        "live" => Ok(SearchConfig::live_hard()),
         "in-app" | "in_app" => Ok(SearchConfig::in_app(players)),
         _ => SearchConfig::parse(spec.trim()),
     }
@@ -792,11 +793,11 @@ fn attach_g3_baselines(cells: &mut [CellReport], explicit: &BTreeMap<usize, f64>
         }
         return;
     }
-    // Without an explicit external baseline, emit informational relative % only (no PASS/FAIL).
-    let shipped = SearchConfig::experimental_full();
+    // Without an explicit external baseline, emit informational relative % vs Fast Hard only (no PASS/FAIL).
+    let fast_baseline = SearchConfig::fast_hard();
     let mut in_run = BTreeMap::new();
     for c in cells.iter() {
-        if c.config == shipped
+        if c.config == fast_baseline
             && let Some(tps) = c.throughput.cpu_turns_per_sec
             && tps.is_finite()
             && tps > 0.0
@@ -1040,10 +1041,14 @@ mod tests {
         assert!(cli.deals() && !cli.all_ai_seats);
         assert!(!test_cli(&["--no-deals"]).deals());
 
-        let shipped = SearchConfig::experimental_full();
-        assert_eq!(parse_search_spec("shipped", 6).unwrap(), shipped);
-        assert_eq!(parse_search_spec("fast", 8).unwrap(), shipped);
-        assert_eq!(parse_search_spec("k=0,jt,vf,wp", 6).unwrap(), shipped);
+        let fast = SearchConfig::fast_hard();
+        assert_eq!(parse_search_spec("fast", 8).unwrap(), fast);
+        assert_eq!(
+            parse_search_spec("live", 6).unwrap(),
+            SearchConfig::live_hard()
+        );
+        assert_eq!(parse_search_spec("k=0,jt,vf,wp", 6).unwrap(), fast);
+        assert!(parse_search_spec("shipped", 6).is_err());
         assert_eq!(
             parse_search_spec("in-app", 6).unwrap(),
             SearchConfig::in_app(6)

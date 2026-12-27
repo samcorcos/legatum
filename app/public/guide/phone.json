@@ -504,11 +504,23 @@
     },
     {
      "k": "p",
-     "t": "**Steel and Machines.** Each non-resisting city of yours with a working Forge and Factory supplies 1 Steel. Once you know Combustion, each 1 Steel paired with 1 Oil supplies 1 Machines. Armour and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. Future Autonomous Armour and Stealth aircraft also use 1 Silicon. Machine Age through Modern infantry and artillery use Iron instead."
+     "t": "**Steel and Machines.** Each non-resisting city of yours with a working Forge and Factory supplies 1 Steel unless you commit it to a Haber–Bosch Plant. Once you know Combustion, each 1 Steel paired with 1 Oil supplies 1 Machines. Armour and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. Future Autonomous Armour and Stealth aircraft also use 1 Silicon. Machine Age through Modern infantry and artillery use Iron instead."
     },
     {
      "k": "p",
      "t": "**Egypt.** In Industry mode, Egypt does not skip Bronze Working or Assembly Line. Its cities still pay in Food to build Workshops, Forges and Factories. Those buildings give 0 Production, but unlock Steel, Machines, tanks and aircraft."
+    },
+    {
+     "k": "p",
+     "t": "**Niter and fertilizer.** Banks no longer use Niter. After Industrialization, build **Fertilizer Works** in a city with a Mill and a working Farm. It commits 1 Niter. Every worked, unpillaged Farm here adds 2 extra Food per turn, including Wheat Farms. Five Farms add 10 extra Food, six add 12. Losing Niter stops the bonus."
+    },
+    {
+     "k": "p",
+     "t": "With Mass Mobilisation, build a **Haber–Bosch Plant** to switch a working Factory permanently from 1 Steel to 2 Niter. Construction reserves the Steel immediately. You lose its road support and may have fewer Machines for tanks and aircraft. The plant supplies your own farms and army while the Factory runs. You can lease only mined Niter to other empires."
+    },
+    {
+     "k": "p",
+     "t": "In 1913 the Oppau plant began making ammonia from nitrogen in the air and hydrogen. When war cut Germany off from Chilean nitrate, synthetic ammonia helped supply farms and munitions factories. In the game, Niter represents both natural nitrates and this new source of nitrogen."
     },
     {
      "k": "p",

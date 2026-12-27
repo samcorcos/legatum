@@ -43,6 +43,9 @@ export function improveOverlayFor(
   const queued = productionQueue(orders ?? [], selection.id, d.producing, d.production_queue ?? []);
   const building = queued.flatMap((item) => item?.kind === 'Improvement' ? [item.tile] : []);
   const sites = queued.flatMap((item) => item?.kind === 'Wonder' ? [item.tile] : []);
+  const farms = improve.fertilizer ? d.options.find(o => o.fertilizer_farms?.length)?.fertilizer_farms : undefined;
+  if (farms?.length && improve.hover && hexEq(farms[0], improve.hover))
+    return { candidates: tiles, building, sites, hover: farms[0], pick: improve.pick, otherFarms: farms.slice(1) };
   const hover = improve.hover && (
     d.options.some((o) => o.item.kind === 'Improvement' && hexEq(o.item.tile, improve.hover!))
     || building.some((t) => hexEq(t, improve.hover!))

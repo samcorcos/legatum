@@ -1,5 +1,7 @@
 # Legatum
 
+**[Web first](CONTRIBUTING.md#web-first).** Ship and verify on the web. Park actual native iPhone follow-ups in separate closed `deferred:iphone` tickets. Skip iPhone-only work, builds, Simulator reviews and TestFlight until the maintainer explicitly requests a separate session. Keep responsive browser and shared CI checks.
+
 The full project instructions for AI agents are in [CLAUDE.md](CLAUDE.md) and `.claude/skills/`; this is the short version.
 
 A historical 4X on a hex map. Rust engine, React/TypeScript UI. Read [CONTRIBUTING.md](CONTRIBUTING.md) for

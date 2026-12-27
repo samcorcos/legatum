@@ -736,6 +736,9 @@ impl ViewBuilder {
                         full
                     };
                     ProductionOption {
+                        fertilizer_food: None,
+                        fertilizer_farms: Vec::new(),
+                        plant_machines_after: None,
                         wonder: None,
                         item,
                         cost,

@@ -549,7 +549,11 @@ fn build_hard_setup(seed: u64, players: usize, max_turns: u32) -> GameSetup {
 
 fn play_one_game(seed: u64, players: usize, max_turns: u32, sample_every: u32) -> GameResult {
     let setup = build_hard_setup(seed, players, max_turns);
-    let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+    let mut session = Session::new_with_hard_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        legatum_ai::search::SearchConfig::fast_hard(),
+    );
     let stride = sample_every.max(1);
     let mut pending: Vec<PendingTransition> = Vec::new();
     let mut order_stats = OrderStats::default();

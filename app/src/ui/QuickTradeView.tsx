@@ -30,7 +30,6 @@ import { StarDivider } from './premium';
 import { RelationBadge, TreatyEmblem } from './ringMedallion';
 import { useCoarsePointer } from './useCoarsePointer';
 
-type QuickDealsTab = 'treaties' | 'sell' | 'buy';
 
 /** Price summary for a 30-turn strategic resource offer (Lump Gold or Gold a turn). */
 function resourcePriceSummary(row: ResourceTradeRow): { tone: 'gain' | 'cost' | 'free' | 'muted'; headline: string; detail?: string } {
@@ -345,7 +344,8 @@ export function QuickTradeView({ view, orders, unmetCount, onOpenDeal }: {
 }) {
   useEffect(() => { useAdvisor.getState().markSeen('quickTrade', view.turn); }, [view.turn]);
   const touch = useCoarsePointer();
-  const [subTab, setSubTab] = useState<QuickDealsTab>('treaties');
+  const subTab = useGame((s) => s.dealsTab);
+  const setSubTab = (dealsTab: typeof subTab) => useGame.getState().set({ dealsTab });
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('lump');
   const errors = useGame((s) => s.errors[s.seat]);
   const rows = useTradeRows(view, orders);

@@ -17,7 +17,7 @@ import { nileYields } from '../../resources';
 import { shortReason } from '../../whereToBuild';
 import type { CityView, Faction, ImprovementKind, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
 import { hallStands } from '../../ui/goalText';
-import { isPermanentlyUnavailable, progressWord, siteOption, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
+import { industryForecast, isPermanentlyUnavailable, progressWord, siteOption, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
 
 export type CardKind = 'unit' | 'building' | 'improvement' | 'wonder' | 'project';
 // Buildings, improvements and wonders before units (Civ's own order); within units, one card per upgrade line.
@@ -466,7 +466,7 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
   const industry = isIndustryMode(view);
   const effect = isUpgradeWalls(item) ? (wallsRepairing(city, view.players.find((p) => p.id === city.owner)?.era ?? 1) ? `Repairs the ${wallsName} to ${city.walls_max_hp}` : `+${WALL_UPGRADE_BONUS_PERCENT}% ${wallsName} health, up to +${MAX_WALL_UPGRADES * WALL_UPGRADE_BONUS_PERCENT}%`)
     : itemSummary(item, faction, industry) + (item.kind === 'Unit' && unitClass(item.unit) === 'Air' && siegeBonusOf(item.unit) > 0 ? `. +${siegeBonusOf(item.unit)} against city health` : '');
-  return { classLine, tiles: tiles.slice(0, 5), effect };
+  return { classLine, tiles: tiles.slice(0, 5), effect: (o && industryForecast(o, city.id, view.industry)) ?? effect };
 }
 
 /** The head's figures: Food left after eating, Production (Egypt: what its Food builds), Gold (not for the Inca), Science,

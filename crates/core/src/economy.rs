@@ -94,6 +94,31 @@ pub fn worked_tiles(state: &GameState, city: &City) -> Vec<Hex> {
     worked_tiles_for(state, city)
 }
 
+/// Additional Food per worked Farm before city modifiers, including Wheat Farms.
+pub const FOOD_PER_FERTILIZED_FARM: i32 = 2;
+
+fn working_farm(state: &GameState, tile: &crate::state::Tile) -> bool {
+    tile.improved
+        && !tile.pillaged
+        && tile.landmark.is_none()
+        && crate::improvements::tile_kind(state, tile) == Some(ImprovementKind::Farm)
+}
+
+/// Potential recipients. The city centre never counts, even if founded on Wheat.
+pub(crate) fn fertilizer_farms(state: &GameState, city: &City) -> Vec<Hex> {
+    if !state.setup.rule_experiments.industry || city.resistance > 0 {
+        return Vec::new();
+    }
+    let mut farms = worked_tiles(state, city);
+    farms.retain(|h| state.map.get(*h).is_some_and(|t| working_farm(state, t)));
+    farms
+}
+
+/// Potential extra Food from a supplied Fertilizer Works in this city.
+pub fn fertilizer_food(state: &GameState, city: &City) -> i32 {
+    fertilizer_farms(state, city).len() as i32 * FOOD_PER_FERTILIZED_FARM
+}
+
 /// Tile yields for this city's owner, including resources it knows (or is about to learn).
 pub(crate) fn owner_tile_yields(
     state: &GameState,
@@ -963,9 +988,15 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     let mut improvements = Yields::ZERO;
     let mut names = Vec::new();
     let mut imp_names = Vec::new();
+    let has_works = state.setup.rule_experiments.industry
+        && city.buildings.has_building(BuildingKind::FertilizerWorks);
+    let mut farms = 0;
     let mut add_tile_bonus = |tile: &crate::state::Tile, is_centre: bool| {
         if tile.landmark.is_some() {
             return;
+        }
+        if has_works && !is_centre && working_farm(state, tile) {
+            farms += 1;
         }
         let bonus = crate::improvements::tile_improvement_yields(tile, is_centre, knows);
         if bonus != Yields::ZERO {
@@ -1096,6 +1127,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
             )
         },
         &mut y,
+        farms,
     );
     y.y
 }
@@ -1121,6 +1153,7 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
     occupied: bool,
     occupied_label: impl FnOnce() -> String,
     y: &mut YieldsBuilder<FULL>,
+    fertilized_farms: i32,
 ) {
     // Keep low-production starts moving without accelerating already productive cities.
     // Buildings still add their full output; the final floor survives India modifiers.
@@ -1138,8 +1171,22 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
     for &b in buildings {
         let mut tier = Some(b);
         while let Some(building) = tier {
-            let yields = rules.building_stats_for(faction, building).yields;
-            y.add(data::building_name_for(faction, building), yields);
+            let yields = if building == BuildingKind::FertilizerWorks && rules.industry {
+                let bonus = Yields::new(fertilized_farms * FOOD_PER_FERTILIZED_FARM, 0, 0, 0);
+                y.add(
+                    || {
+                        format!(
+                            "Fertilizer Works ({fertilized_farms} × {FOOD_PER_FERTILIZED_FARM} Food)"
+                        )
+                    },
+                    bonus,
+                );
+                bonus
+            } else {
+                let yields = rules.building_stats_for(faction, building).yields;
+                y.add(data::building_name_for(faction, building), yields);
+                yields
+            };
             // Short of strategic supply, the tier yields nothing until supply returns.
             if let Some(r) = idle_tier(building) {
                 y.add(
@@ -1311,6 +1358,7 @@ pub struct CityYieldInputs<'a> {
     pub tomb_work: bool,
     pub inca_food_upkeep: i32,
     pub corridor_export: i32,
+    pub fertilized_farms: i32,
     pub item: Option<ProductionItem>,
 }
 
@@ -1354,6 +1402,7 @@ pub fn city_totals_from_tiles(
         inputs.occupied,
         String::new,
         &mut y,
+        inputs.fertilized_farms,
     );
     apply_yields_item_modifiers::<false>(
         inputs.rules,
@@ -3053,6 +3102,25 @@ fn building_check_at_era<R: Reason>(
             )
         }));
     }
+    if building == BuildingKind::FertilizerWorks {
+        if !city.buildings.has_building(BuildingKind::Mill) {
+            return Some(R::word(|| {
+                format!(
+                    "Requires {}",
+                    data::building_name_for(state.player(city.owner).faction, BuildingKind::Mill)
+                )
+            }));
+        }
+        if starting && fertilizer_food(state, city) == 0 {
+            return Some(R::word(|| "Requires a worked, unpillaged Farm".into()));
+        }
+    }
+    if building == BuildingKind::HaberBoschPlant
+        && starting
+        && !crate::industry::city_has_working_factory(state, city)
+    {
+        return Some(R::word(|| crate::industry::NEEDS_WORKING_FACTORY.into()));
+    }
     let required = data::building_min_population(building);
     if (starting
         || (state.player(city.owner).faction == Faction::Egypt
@@ -3804,6 +3872,7 @@ mod tests {
                 tomb_work: owner.tomb_work,
                 inca_food_upkeep: inca_upkeep,
                 corridor_export: 0,
+                fertilized_farms: fertilizer_farms(&s, c).len() as i32,
                 item: c.producing,
             };
             let got = city_totals_from_tiles(&inputs, tile_totals, knows, |b| {

@@ -576,8 +576,8 @@ impl Game {
     /// Opt-in override for the `SearchConfig` used by non-training `Hard` AI seats (for real-WASM
     /// challenger benchmarking). Parses `spec` with `SearchConfig::parse` and returns its canonical
     /// label on success; invalid specs leave the game unchanged. Not persisted by `save_json` /
-    /// `from_save_json` (reloaded saves run shipped Hard and safely refuse mismatched
-    /// `adopt_planned`).
+    /// `from_save_json` (a reloaded save always runs `SearchConfig::live_hard()` — even if
+    /// overridden to `fast_hard()` before saving — and safely refuses mismatched `adopt_planned`).
     pub fn set_hard_search_spec_inner(&mut self, spec: &str) -> Result<String, String> {
         self.session.set_hard_search_spec(spec)
     }
@@ -1846,8 +1846,9 @@ impl Game {
 
     /// Override the `SearchConfig` used by every non-training `Hard` AI seat (opt-in challenger
     /// benchmarking; returns canonical `SearchConfig::label()`). Invalid specs leave the game
-    /// untouched. Not persisted by `save` / `from_save` (reloaded saves run shipped Hard and
-    /// safely refuse mismatched `adopt_planned_turn`).
+    /// untouched. Not persisted by `save` / `from_save` (reloaded saves always run
+    /// `SearchConfig::live_hard()` — even if the session was overridden to `fast_hard()` before
+    /// saving — and safely refuse mismatched `adopt_planned_turn`).
     pub fn set_hard_search_spec(&mut self, spec: &str) -> Result<String, BindErr> {
         js(guard(|| self.set_hard_search_spec_inner(spec)))
     }
@@ -3653,34 +3654,77 @@ mod bicycle_two_tests {
 
     #[test]
     fn game_set_hard_search_spec_validates_and_replays_deterministically() {
-        let mut setup = legatum_core::GameSetup::all_ai(7_100_044);
+        let mut setup = legatum_core::GameSetup::all_ai(7_100_003);
         setup.players.truncate(4);
         setup.width = 40;
         setup.height = 26;
         for p in &mut setup.players {
             p.difficulty = legatum_core::AiDifficulty::Hard;
         }
-        let setup_json = json::setup_to_value(&setup).to_string();
+        // Warm up to T60 on `fast_hard()` so the Live Hard replay exercises active combat theaters.
+        let mut warmup = Session::new_with_hard_search(
+            &setup,
+            |_| BrainKind::Scripted,
+            legatum_ai::search::SearchConfig::fast_hard(),
+        );
+        warmup.history = None;
+        for _ in 0..60 {
+            let orders = warmup.ai_orders();
+            warmup.step(&orders);
+        }
+        let mid_war_save = warmup.save_json();
 
-        let mut g1 = Game::from_setup_json(&setup_json).unwrap();
-        let mut g2 = Game::from_setup_json(&setup_json).unwrap();
+        let mut g1 = Game::from_save_json(&mid_war_save).unwrap();
+        let mut g2 = Game::from_save_json(&mid_war_save).unwrap();
 
         assert!(g1.set_hard_search_spec_inner("").is_err());
         assert!(g1.set_hard_search_spec_inner("bogus=1").is_err());
         assert!(g1.set_hard_search_spec_inner("omniscient").is_err());
 
-        let spec = "k=0,jt,jtd=2,vf,wp";
+        let spec = "fast";
         let label1 = g1.set_hard_search_spec_inner(spec).unwrap();
         let label2 = g2.set_hard_search_spec_inner(spec).unwrap();
         assert_eq!(label1, label2);
-        assert!(label1.contains("jtd2"));
+        assert_eq!(
+            label1,
+            legatum_ai::search::SearchConfig::fast_hard().label()
+        );
 
-        for turn in 0..3 {
+        let live_label = g1.set_hard_search_spec_inner("live").unwrap();
+        assert_eq!(
+            live_label,
+            legatum_ai::search::SearchConfig::live_hard().label()
+        );
+        assert!(live_label.contains("jtd3-jta"));
+        g2.set_hard_search_spec_inner("live").unwrap();
+
+        for turn in 0..4 {
             while g1.session.plan_ahead() > 0 {}
             let r1 = g1.end_turn_json("{}").unwrap();
             let r2 = g2.end_turn_json("{}").unwrap();
             assert_eq!(r1, r2, "turn {turn}");
         }
+
+        let jt_events: usize = g1
+            .session
+            .state
+            .players
+            .iter()
+            .filter_map(|p| g1.session.brain(p.id))
+            .map(|b| {
+                b.search_events()
+                    .iter()
+                    .filter(|e| e.trigger == "joint_tactics" && e.horizon == 4)
+                    .count()
+            })
+            .sum();
+        assert!(
+            jt_events > 0,
+            "Game::set_hard_search_spec live replay must exercise active jtd=3+jta joint_tactics theaters (got 0)"
+        );
+        eprintln!(
+            "live_hard Game::set_hard_search_spec active jtd=3+jta joint_tactics events: {jt_events}"
+        );
     }
 }
 

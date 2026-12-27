@@ -18,16 +18,19 @@ and score ledger (`app/src/lobby.ts::newLobby,rememberDifficulty,buildSetup`,
 `crates/core/src/view.rs::public_view`, `app/src/ui/DiplomacyPanel.tsx`, `app/src/ui/VpTrack.tsx`,
 `app/src/ui/ScoreLedger.tsx`).
 
-**AI levels (2026-11-21; 3-layer search stack promoted to default Hard 2026-12-06, #1018):**
+**AI levels (2026-11-21; 3-layer search stack promoted to default Hard 2026-12-06, #1018; Asymmetric Compute Budget Fast/Live split 2026-12-26, RFC #3236):**
 players are offered **Easy, Normal and Hard**, and all three plan only from the seat's own
-`PlayerView`. Hard is the default: `make_brain` wraps every non-Training Hard seat in
-`SearchBrain` with `SearchConfig::experimental_full()` (win plan, joint army tactics and the fitted
-position value, `crates/ai/src/search/`). A browser that remembers the retired `HardExperimental`
-preference opens on Hard. `PlayerSetup::experimental` stays as a retired `serde(default,
-skip_serializing_if)` compatibility field (omitted on new setups, ignored by `make_brain`):
-historical Rules 106 tapes (plain Hard or `"experimental": true`) preserve their `initial_hash` and
-replay their recorded orders bit-identically, while continuing a loaded old Hard save adopts the
-promoted Hard opponent policy for subsequent turns.
+`PlayerView`. Hard is the default: for human-facing live games (browser WASM `Session`, online
+`Host`, native desktop/iOS), `make_brain` wraps every non-Training Hard seat in `SearchBrain` with
+`SearchConfig::live_hard()` (win plan, deeper `jtd=3,jta` air-aware LiveTactical joint army tactics, and the fitted position
+value, `crates/ai/src/search/`). Headless batch simulations (`legatum-sim`), CI tape pins, and
+training sweeps explicitly construct `SearchConfig::fast_hard()` (`experimental_full()`, `jtd=0`, `jta=false`)
+to keep batch throughput high while human-facing play uses the deeper Live Hard profile. A browser
+that remembers the retired `HardExperimental` preference opens on Hard. `PlayerSetup::experimental`
+stays as a retired `serde(default, skip_serializing_if)` compatibility field (omitted on new setups,
+ignored by `make_brain`): historical Rules 106 tapes (plain Hard or `"experimental": true`) preserve
+their `initial_hash` and replay their recorded orders bit-identically, while continuing a loaded old
+Hard save adopts the current Live Hard opponent policy for subsequent turns.
 
 **Training is a research tool, not a level a player can choose:**
 its battle study reads the true state, including units the seat cannot see, so no production build

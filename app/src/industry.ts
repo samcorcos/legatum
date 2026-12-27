@@ -1,6 +1,6 @@
 // Industry (Beta) (#3333) view helpers shared across HUD, panels, map overlays, and tests.
 import { hexEq } from './hex';
-import type { BuildingKind, CorridorView, Faction, Hex, PlayerView, ProductionItem, UnitKind } from './types';
+import type { BuildingKind, CityView, CorridorView, Faction, Hex, PlayerView, ProductionItem, UnitKind } from './types';
 
 /** Armour and aircraft that require 1 Machines supply and a working Factory in Industry (Beta) mode. */
 export const MACHINES_UNITS: readonly UnitKind[] = [
@@ -81,7 +81,13 @@ export function showIndustryChips(view: Pick<PlayerView, 'industry' | 'cities' |
   );
 }
 
-/** Whether `cityId` currently supplies 1 Steel via a working Factory. */
+export function ammoniaPlant(city: CityView): 'working' | 'building' | null {
+  const d = city.detail;
+  if (d?.buildings.includes('HaberBoschPlant')) return 'working';
+  return d?.producing?.kind === 'Building' && d.producing.building === 'HaberBoschPlant' ? 'building' : null;
+}
+
+/** Working Factories include those devoted to ammonia. */
 export const cityHasWorkingFactory = (view: Pick<PlayerView, 'industry'>, cityId: number): boolean =>
   Boolean(view.industry?.factory_cities?.includes(cityId));
 

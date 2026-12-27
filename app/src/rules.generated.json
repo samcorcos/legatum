@@ -34,10 +34,12 @@
     "BletchleyPark": "Bletchley Park",
     "Fab18": "Fab 18",
     "Factory": "Factory",
+    "FertilizerWorks": "Fertilizer Works",
     "Forge": "Forge",
     "Granary": "Granary",
     "GrandCanal": "Grand Canal",
     "GreatLibrary": "Library of Alexandria",
+    "HaberBoschPlant": "Haber–Bosch Plant",
     "HighlandParkFordPlant": "Highland Park Ford Plant",
     "ImperialDiwan": "Imperial Diwan",
     "KennedySpaceCenter": "Kennedy Space Center",
@@ -132,6 +134,18 @@
         "science": 0
       }
     },
+    "FertilizerWorks": {
+      "cityStrength": 0,
+      "cost": 220,
+      "requires": "Industrialization",
+      "warBuilding": false,
+      "yields": {
+        "food": 0,
+        "gold": 0,
+        "production": 0,
+        "science": 0
+      }
+    },
     "Forge": {
       "cityStrength": 0,
       "cost": 320,
@@ -178,6 +192,18 @@
         "gold": 0,
         "production": 0,
         "science": 1
+      }
+    },
+    "HaberBoschPlant": {
+      "cityStrength": 0,
+      "cost": 360,
+      "requires": "MassMobilisation",
+      "warBuilding": false,
+      "yields": {
+        "food": 0,
+        "gold": 0,
+        "production": 0,
+        "science": 0
       }
     },
     "HighlandParkFordPlant": {
@@ -1604,6 +1630,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -1650,6 +1688,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -1966,6 +2016,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -2012,6 +2074,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -2328,6 +2402,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -2374,6 +2460,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -2690,6 +2788,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -2736,6 +2846,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -3052,6 +3174,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -3098,6 +3232,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -3414,6 +3560,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -3460,6 +3618,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -3776,6 +3946,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -3822,6 +4004,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -4138,6 +4332,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -4184,6 +4390,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -4500,6 +4718,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -4546,6 +4776,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -4862,6 +5104,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -4908,6 +5162,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -5224,6 +5490,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -5270,6 +5548,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -5586,6 +5876,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -5632,6 +5934,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -5948,6 +6262,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -5994,6 +6320,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -12207,7 +12545,7 @@
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 173,
+  "saveVersion": 174,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -12335,6 +12673,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -12381,6 +12731,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -12697,6 +13059,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -12743,6 +13117,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -13059,6 +13445,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -13105,6 +13503,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -13421,6 +13831,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -13467,6 +13889,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -13783,6 +14217,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -13829,6 +14275,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -14145,6 +14603,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -14191,6 +14661,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -14507,6 +14989,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -14553,6 +15047,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -14869,6 +15375,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -14915,6 +15433,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -15231,6 +15761,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -15277,6 +15819,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -15593,6 +16147,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -15639,6 +16205,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -15955,6 +16533,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -16001,6 +16591,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -16317,6 +16919,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -16363,6 +16977,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {
@@ -16679,6 +17305,18 @@
           "science": 0
         }
       },
+      "FertilizerWorks": {
+        "cityStrength": 0,
+        "cost": 220,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "Forge": {
         "cityStrength": 0,
         "cost": 320,
@@ -16725,6 +17363,18 @@
           "gold": 0,
           "production": 0,
           "science": 1
+        }
+      },
+      "HaberBoschPlant": {
+        "cityStrength": 0,
+        "cost": 360,
+        "requires": "MassMobilisation",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
         }
       },
       "HighlandParkFordPlant": {

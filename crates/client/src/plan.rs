@@ -846,72 +846,101 @@ impl SimSupply {
             supplied_total[idx] = sv.supplied.total;
             deposit_before_levy[idx] = sv.deposits.iter().map(|d| d.supply).sum();
         }
+        if view.rule_experiments.industry && has_supply {
+            let synthetic_niter = view
+                .cities
+                .iter()
+                .filter(|c| {
+                    c.owner == view.me
+                        && c.detail.as_ref().is_some_and(|d| {
+                            d.resistance == 0
+                                && !(view.rule_experiments.provinces
+                                    && d.disposition != CityDisposition::Annexed)
+                                && data::has_building(&d.buildings, BuildingKind::Factory)
+                                && data::has_building(&d.buildings, BuildingKind::HaberBoschPlant)
+                                && !d.idle_buildings.iter().any(|ib| {
+                                    matches!(
+                                        ib.building,
+                                        BuildingKind::Forge | BuildingKind::Factory
+                                    )
+                                })
+                        })
+                })
+                .count() as i32
+                * industry::NITER_PER_PLANT;
+            deposit_before_levy[Resource::Niter as usize] += synthetic_niter;
+        }
         let mut levied = [false; Resource::ALL.len()];
         if let Some(levy) = me_player.and_then(|p| p.levy.as_ref()) {
             for &r in &levy.resources {
                 levied[r as usize] = true;
             }
         }
-        let (has_industry, steel_supply, machines_used, machines_reserved) =
-            if let Some(iv) = view.industry.as_ref() {
-                (
-                    view.rule_experiments.industry,
-                    iv.steel_supply,
-                    iv.machines_used,
-                    iv.machines_reserved,
-                )
-            } else if view.rule_experiments.industry && has_supply {
-                let techs: KindSet<TechId> = view.research.known.iter().copied().collect();
-                let working_factories = view
-                    .cities
+        let (has_industry, steel_supply, machines_used, machines_reserved) = if let Some(iv) =
+            view.industry.as_ref()
+        {
+            (
+                view.rule_experiments.industry,
+                iv.steel_supply,
+                iv.machines_used,
+                iv.machines_reserved,
+            )
+        } else if view.rule_experiments.industry && has_supply {
+            let techs: KindSet<TechId> = view.research.known.iter().copied().collect();
+            let working_factories = view
+                .cities
+                .iter()
+                .filter(|c| {
+                    c.owner == view.me
+                        && c.detail.as_ref().is_some_and(|d| {
+                            d.resistance == 0
+                                && !(view.rule_experiments.provinces
+                                    && d.disposition != CityDisposition::Annexed)
+                                && data::has_building(&d.buildings, BuildingKind::Factory)
+                                && !industry::steel_diverted_for(
+                                    d.producing,
+                                    data::has_building(&d.buildings, BuildingKind::HaberBoschPlant),
+                                )
+                                && resources::idle_tier_with(
+                                    view.rule_experiments,
+                                    &techs,
+                                    BuildingKind::Factory,
+                                    |b| d.idle_buildings.iter().any(|ib| ib.building == b),
+                                )
+                                .is_none()
+                        })
+                })
+                .count() as i32;
+            let used = view
+                .units
+                .iter()
+                .filter(|u| u.owner == view.me && industry::unit_machines_need(u.kind))
+                .count() as i32
+                + view
+                    .aircraft
                     .iter()
-                    .filter(|c| {
-                        c.owner == view.me
-                            && c.detail.as_ref().is_some_and(|d| {
-                                d.resistance == 0
-                                    && !(view.rule_experiments.provinces
-                                        && d.disposition != CityDisposition::Annexed)
-                                    && data::has_building(&d.buildings, BuildingKind::Factory)
-                                    && resources::idle_tier_with(
-                                        view.rule_experiments,
-                                        &techs,
-                                        BuildingKind::Factory,
-                                        |b| d.idle_buildings.iter().any(|ib| ib.building == b),
-                                    )
-                                    .is_none()
-                            })
-                    })
+                    .filter(|a| a.owner == view.me && industry::unit_machines_need(a.kind))
                     .count() as i32;
-                let used = view
-                    .units
-                    .iter()
-                    .filter(|u| u.owner == view.me && industry::unit_machines_need(u.kind))
-                    .count() as i32
-                    + view
-                        .aircraft
-                        .iter()
-                        .filter(|a| a.owner == view.me && industry::unit_machines_need(a.kind))
-                        .count() as i32;
-                let reserved = view
-                    .cities
-                    .iter()
-                    .filter(|c| {
-                        c.owner == view.me
-                            && c.detail
-                                .as_ref()
-                                .and_then(|d| d.producing)
-                                .is_some_and(industry::item_machines_need)
-                    })
-                    .count() as i32;
-                (
-                    true,
-                    working_factories * industry::STEEL_PER_FACTORY,
-                    used,
-                    reserved,
-                )
-            } else {
-                (false, 0, 0, 0)
-            };
+            let reserved = view
+                .cities
+                .iter()
+                .filter(|c| {
+                    c.owner == view.me
+                        && c.detail
+                            .as_ref()
+                            .and_then(|d| d.producing)
+                            .is_some_and(industry::item_machines_need)
+                })
+                .count() as i32;
+            (
+                true,
+                working_factories * industry::STEEL_PER_FACTORY,
+                used,
+                reserved,
+            )
+        } else {
+            (false, 0, 0, 0)
+        };
         Self {
             has_supply,
             has_industry,
@@ -944,6 +973,7 @@ impl SimSupply {
         rules: legatum_core::experiments::RuleExperiments,
         techs: &KindSet<TechId>,
         item: ProductionItem,
+        diverts_steel: bool,
     ) {
         if !self.has_supply {
             return;
@@ -957,6 +987,9 @@ impl SimSupply {
         if self.has_industry && industry::item_machines_need(item) {
             self.machines_reserved += 1;
         }
+        if self.has_industry && item == industry::PLANT && diverts_steel {
+            self.steel_supply -= industry::STEEL_PER_FACTORY;
+        }
     }
 
     fn release_item(
@@ -964,6 +997,7 @@ impl SimSupply {
         rules: legatum_core::experiments::RuleExperiments,
         techs: &KindSet<TechId>,
         item: ProductionItem,
+        releases_steel: bool,
     ) {
         if !self.has_supply {
             return;
@@ -976,6 +1010,9 @@ impl SimSupply {
         }
         if self.has_industry && industry::item_machines_need(item) {
             self.machines_reserved -= 1;
+        }
+        if self.has_industry && item == industry::PLANT && releases_steel {
+            self.steel_supply += industry::STEEL_PER_FACTORY;
         }
     }
 
@@ -1025,6 +1062,7 @@ impl SimSupply {
         resisting: bool,
         had_factory: bool,
         factory_idle: bool,
+        factory_online: bool,
     ) {
         if !self.has_industry {
             return;
@@ -1042,6 +1080,21 @@ impl SimSupply {
             && !factory_idle
         {
             self.steel_supply += industry::STEEL_PER_FACTORY;
+        }
+        if item == industry::PLANT && factory_online {
+            self.add_synthetic_niter(industry::NITER_PER_PLANT);
+        }
+    }
+
+    fn add_synthetic_niter(&mut self, delta: i32) {
+        if !self.has_supply || !self.has_industry || delta == 0 {
+            return;
+        }
+        let idx = Resource::Niter as usize;
+        self.deposit_before_levy[idx] += delta;
+        if !self.levied[idx] {
+            self.supplied_total[idx] += delta;
+            self.spare[idx] += delta;
         }
     }
 
@@ -1080,9 +1133,11 @@ impl SimSupply {
     }
 
     /// Mirrors `legatum_core::resources::buy_check_with_supply` (including Industry `Machines`
-    /// preserving any active city training reservation on unit purchases).
+    /// preserving any active city training reservation on unit purchases and Haber–Bosch Steel
+    /// diversion).
     fn can_supply_buy(
         &self,
+        view: &PlayerView,
         rules: legatum_core::experiments::RuleExperiments,
         techs: &KindSet<TechId>,
         sim: &SimCity<'_>,
@@ -1090,6 +1145,16 @@ impl SimSupply {
     ) -> bool {
         if !self.has_supply {
             return true;
+        }
+        if self.has_industry && item == industry::PLANT {
+            return sim.has_working_factory(view, techs)
+                && !industry::plant_steel_blocked(
+                    self.steel_supply,
+                    self.machines_used,
+                    self.machines_reserved,
+                    sim.steel_diverted(),
+                    false,
+                );
         }
         if self.has_industry && industry::item_machines_need(item) {
             if !self.revealed[Resource::Oil as usize] || self.machines_spare() < 1 {
@@ -1231,6 +1296,38 @@ impl<'a> SimCity<'a> {
         })
         .is_some()
     }
+
+    fn has_working_factory(&self, view: &PlayerView, known_techs: &KindSet<TechId>) -> bool {
+        self.view.detail.as_ref().is_some_and(|d| d.resistance == 0)
+            && !self.is_unannexed_outpost(view)
+            && data::has_building(&self.buildings, BuildingKind::Factory)
+            && !self.is_idle_tier(view.rule_experiments, known_techs, BuildingKind::Factory)
+    }
+
+    /// Mirrors `resources::factory_online` using the turn-start supply snapshot in `idle_buildings`.
+    fn factory_online(&self, view: &PlayerView) -> bool {
+        self.view.detail.as_ref().is_some_and(|d| {
+            d.resistance == 0
+                && !self.is_unannexed_outpost(view)
+                && data::has_building(&self.buildings, BuildingKind::Factory)
+                && !d
+                    .idle_buildings
+                    .iter()
+                    .any(|ib| matches!(ib.building, BuildingKind::Forge | BuildingKind::Factory))
+        })
+    }
+
+    fn steel_diverted(&self) -> bool {
+        industry::steel_diverted_for(
+            self.producing,
+            data::has_building(&self.buildings, BuildingKind::HaberBoschPlant),
+        )
+    }
+
+    fn can_divert_factory_steel(&self, view: &PlayerView, known_techs: &KindSet<TechId>) -> bool {
+        self.has_working_factory(view, known_techs)
+            && !data::has_building(&self.buildings, BuildingKind::HaberBoschPlant)
+    }
 }
 
 #[derive(Clone, Default)]
@@ -1308,6 +1405,40 @@ fn sim_tile_potential(
         potential.gold = 0;
     }
     potential
+}
+
+/// Count worked, unpillaged, non-center, non-landmark Farms in `sim`'s territory (mirrors
+/// `legatum_core::economy::fertilizer_farms`).
+fn sim_working_farms(view: &PlayerView, sim: &SimCity<'_>, edits: &SimMapEdits) -> i32 {
+    let c = sim.view;
+    let mut farms = 0;
+    for &h in &sim.territory {
+        if h == c.pos || h.distance(c.pos) > data::CITY_WORK_RADIUS {
+            continue;
+        }
+        let Some(tile) = view.tile(h) else {
+            continue;
+        };
+        if tile.blocked
+            || tile_occupied_by_enemy_view(view, edits, h)
+            || tile.landmark.is_some()
+            || edits.new_landmarks.contains(&h)
+        {
+            continue;
+        }
+        let is_farm = if let Some(&(kind, _)) = edits.improved_tiles.get(&h) {
+            kind == ImprovementKind::Farm
+        } else if edits.cleared_improvements.contains(&h) {
+            false
+        } else {
+            tile.improvement
+                .is_some_and(|imp| !imp.pillaged && imp.kind == ImprovementKind::Farm)
+        };
+        if is_farm {
+            farms += 1;
+        }
+    }
+    farms
 }
 
 /// Sum a city's raw tile yields (`city center + fresh water + worked tiles + river tiles +
@@ -1434,6 +1565,13 @@ fn sim_city_yields_with_tile_bonus(
     } else {
         None
     };
+    let fertilized_farms = if view.rule_experiments.industry
+        && data::has_building(&sim.buildings, BuildingKind::FertilizerWorks)
+    {
+        sim_working_farms(view, sim, edits)
+    } else {
+        0
+    };
     let inputs = economy::CityYieldInputs {
         rules: &view.rule_experiments,
         faction,
@@ -1451,6 +1589,7 @@ fn sim_city_yields_with_tile_bonus(
         tomb_work: tomb_stopped,
         inca_food_upkeep,
         corridor_export,
+        fertilized_farms,
         item,
     };
     economy::city_totals_from_tiles(
@@ -1600,6 +1739,13 @@ fn hidden_tile_yield_bounds(
     // 3. If Code of Laws was also learned in the same ChooseFreeTechs, hidden deposits on unowned
     //    ring-2 tiles could alter `border_pull` and change which ring-2 tile this city claimed.
     if let Some(claimed_hex) = code_of_laws_claimed {
+        let has_working_works = view.rule_experiments.industry
+            && data::has_building(&sim.buildings, BuildingKind::FertilizerWorks)
+            && !sim.is_idle_tier(
+                view.rule_experiments,
+                known_techs,
+                BuildingKind::FertilizerWorks,
+            );
         let tile_yield_of = |h: Hex, allow_hidden: bool| -> Yields {
             let Some(tile) = view.tile(h) else {
                 return Yields::ZERO;
@@ -1628,6 +1774,9 @@ fn hidden_tile_yield_bounds(
                 None
             };
             if let Some(kind) = imp_kind {
+                if has_working_works && kind == ImprovementKind::Farm {
+                    y.food += economy::FOOD_PER_FERTILIZED_FARM;
+                }
                 if let Some(r) = tile.resource
                     && improvements::kind_for(r) == kind
                 {
@@ -1839,6 +1988,16 @@ fn city_reveal_reachable_builds(
             }
             let need = resources::item_need_with(view.rule_experiments, known_techs, q_item);
             let needs_machines = supply.has_industry && industry::item_machines_need(q_item);
+            let plant_blocked = supply.has_industry
+                && q_item == industry::PLANT
+                && sim_start_supply_blocked(
+                    view,
+                    view.rule_experiments,
+                    known_techs,
+                    sim_pre,
+                    q_item,
+                    supply,
+                );
             let idle_tier_blocked = matches!(
                 q_item,
                 ProductionItem::Building { building }
@@ -1854,6 +2013,7 @@ fn city_reveal_reachable_builds(
                             || supply.machines_spare() < 1)));
             let impossibly_unsupplied = idle_tier_blocked
                 || machines_impossible
+                || plant_blocked
                 || need.is_some_and(|r| {
                     supply.has_supply
                         && !newly_revealed.contains(&r)
@@ -1899,8 +2059,9 @@ fn city_reveal_reachable_builds(
                         edits,
                         true,
                     ));
-            let definitely_supplied =
-                !idle_tier_blocked && ((need.is_none() && !needs_machines) || !supply.has_supply);
+            let definitely_supplied = !idle_tier_blocked
+                && !plant_blocked
+                && ((need.is_none() && !needs_machines) || !supply.has_supply);
             if !possibly_invalid && definitely_supplied && !placement_risk {
                 return;
             }
@@ -2308,6 +2469,19 @@ fn sim_item_invalid(
         }))
         || matches!(
             item,
+            ProductionItem::Building {
+                building: BuildingKind::FertilizerWorks
+            } if view.rule_experiments.industry
+                && data::has_building(buildings, BuildingKind::Mill)
+                && (view.tiles.is_empty() || sim_working_farms(view, sim, edits) > 0)
+                && d.unavailable.iter().any(|u| u.item == item)
+        )
+        || (item == industry::PLANT
+            && view.rule_experiments.industry
+            && has_working_factory
+            && d.unavailable.iter().any(|u| u.item == item))
+        || matches!(
+            item,
             ProductionItem::Unit { unit }
                 if view.rule_experiments.industry
                     && industry::unit_machines_need(unit)
@@ -2331,6 +2505,21 @@ fn sim_item_invalid(
         ProductionItem::Building {
             building: BuildingKind::UpgradeWalls,
         } => false,
+        ProductionItem::Building {
+            building: BuildingKind::FertilizerWorks,
+        } => {
+            !view.rule_experiments.industry
+                || data::has_building(buildings, BuildingKind::FertilizerWorks)
+                || !data::has_building(buildings, BuildingKind::Mill)
+                || (starting && !view.tiles.is_empty() && sim_working_farms(view, sim, edits) == 0)
+        }
+        ProductionItem::Building {
+            building: BuildingKind::HaberBoschPlant,
+        } => {
+            !view.rule_experiments.industry
+                || data::has_building(buildings, BuildingKind::HaberBoschPlant)
+                || (starting && !has_working_factory)
+        }
         ProductionItem::Building { building } => {
             data::has_building(buildings, building)
                 || (check_building_pop && data::building_min_population(building) > sim.population)
@@ -2404,22 +2593,46 @@ fn sim_placement_blocked(
 }
 
 /// Whether starting `item` in `sim` is blocked by strategic supply, Industry `Machines` supply,
-/// or an idle lower building tier (mirrors `legatum_core::resources::start_check_with_supply`).
+/// Haber–Bosch Steel diversion, or an idle lower building tier (mirrors
+/// `legatum_core::resources::start_check_with_supply`).
 fn sim_start_supply_blocked(
+    view: &PlayerView,
     rules: legatum_core::experiments::RuleExperiments,
     known_techs: &KindSet<TechId>,
     sim: &SimCity<'_>,
     item: ProductionItem,
     supply: &SimSupply,
 ) -> bool {
+    if supply.has_industry && item == industry::PLANT {
+        if !sim.has_working_factory(view, known_techs) {
+            return true;
+        }
+        if !supply.has_supply {
+            return false;
+        }
+        return industry::plant_steel_blocked(
+            supply.steel_supply,
+            supply.machines_used,
+            supply.machines_reserved,
+            sim.steel_diverted(),
+            sim.producing.is_some_and(industry::item_machines_need),
+        );
+    }
     if supply.has_industry && industry::item_machines_need(item) {
         if !supply.has_supply {
             return false;
         }
+        let returned_steel = i32::from(
+            sim.producing == Some(industry::PLANT)
+                && sim.can_divert_factory_steel(view, known_techs),
+        ) * industry::STEEL_PER_FACTORY;
         let returned_machine = i32::from(sim.producing.is_some_and(industry::item_machines_need));
-        if !supply.revealed[Resource::Oil as usize]
-            || supply.machines_spare() + returned_machine < 1
-        {
+        let eff_machines_supply = (supply.steel_supply + returned_steel)
+            .min(supply.supplied_total[Resource::Oil as usize]);
+        let eff_machines_spare =
+            eff_machines_supply - supply.machines_used - supply.machines_reserved
+                + returned_machine;
+        if !supply.revealed[Resource::Oil as usize] || eff_machines_spare < 1 {
             return true;
         }
         // Future Armour/Stealth aircraft also need Silicon on top of Machines.
@@ -2484,12 +2697,13 @@ fn advance_sim_queue(
             continue;
         }
         if sim_placement_blocked(view, units, aircraft_counts, air_cap, sim, edits, item)
-            || sim_start_supply_blocked(view.rule_experiments, known_techs, sim, item, supply)
+            || sim_start_supply_blocked(view, view.rule_experiments, known_techs, sim, item, supply)
         {
             skipped.push(item);
             continue;
         }
-        supply.reserve_item(view.rule_experiments, known_techs, item);
+        let diverts_steel = sim.can_divert_factory_steel(view, known_techs);
+        supply.reserve_item(view.rule_experiments, known_techs, item, diverts_steel);
         let egypt = matches!(item, ProductionItem::Building { .. })
             && faction == Faction::Egypt
             && view.rule_experiments.egypt_construction();
@@ -2710,11 +2924,16 @@ fn raze_forecast_internal(
                 }
             }
             if supply.has_industry
-                && sim.view.detail.as_ref().is_some_and(|d| d.resistance == 0)
-                && data::has_building(&sim.buildings, BuildingKind::Factory)
-                && !sim.is_idle_tier(view.rule_experiments, known_techs, BuildingKind::Factory)
+                && sim.has_working_factory(view, known_techs)
+                && !sim.steel_diverted()
             {
                 supply.steel_supply += industry::STEEL_PER_FACTORY;
+            }
+            if supply.has_industry
+                && data::has_building(&sim.buildings, BuildingKind::HaberBoschPlant)
+                && sim.factory_online(view)
+            {
+                supply.add_synthetic_niter(industry::NITER_PER_PLANT);
             }
             for sv in &view.supply {
                 for dep in &sv.deposits {
@@ -2782,7 +3001,12 @@ fn raze_forecast_internal(
                             sim.disposition = CityDisposition::Occupied;
                             sim.razing = false;
                             if let Some(prev) = sim.producing {
-                                supply.release_item(view.rule_experiments, &known_techs, prev);
+                                supply.release_item(
+                                    view.rule_experiments,
+                                    &known_techs,
+                                    prev,
+                                    false,
+                                );
                             }
                             sim.switch_production_for(None, false);
                             sim.production_queue.clear();
@@ -2829,6 +3053,7 @@ fn raze_forecast_internal(
                 }
                 if sim.producing != Some(*item) {
                     if sim_start_supply_blocked(
+                        view,
                         view.rule_experiments,
                         &known_techs,
                         sim,
@@ -2837,10 +3062,11 @@ fn raze_forecast_internal(
                     ) {
                         continue;
                     }
+                    let can_divert = sim.can_divert_factory_steel(view, &known_techs);
                     if let Some(prev) = sim.producing {
-                        supply.release_item(view.rule_experiments, &known_techs, prev);
+                        supply.release_item(view.rule_experiments, &known_techs, prev, can_divert);
                     }
-                    supply.reserve_item(view.rule_experiments, &known_techs, *item);
+                    supply.reserve_item(view.rule_experiments, &known_techs, *item, can_divert);
                     let egypt = matches!(item, ProductionItem::Building { .. })
                         && faction == Faction::Egypt
                         && view.rule_experiments.egypt_construction();
@@ -2877,6 +3103,7 @@ fn raze_forecast_internal(
                     if index == 0
                         && !continuing
                         && sim_start_supply_blocked(
+                            view,
                             view.rule_experiments,
                             &known_techs,
                             sim,
@@ -2915,11 +3142,12 @@ fn raze_forecast_internal(
                 }
                 let next = queue.first().copied();
                 if sim.producing != next {
+                    let can_divert = sim.can_divert_factory_steel(view, &known_techs);
                     if let Some(prev) = sim.producing {
-                        supply.release_item(view.rule_experiments, &known_techs, prev);
+                        supply.release_item(view.rule_experiments, &known_techs, prev, can_divert);
                     }
                     if let Some(item) = next {
-                        supply.reserve_item(view.rule_experiments, &known_techs, item);
+                        supply.reserve_item(view.rule_experiments, &known_techs, item, can_divert);
                     }
                     let egypt = next.is_some_and(|item| {
                         matches!(item, ProductionItem::Building { .. })
@@ -3029,7 +3257,7 @@ fn raze_forecast_internal(
                 if consumes_pop && sim.population < data::SETTLER_MIN_POP {
                     continue;
                 }
-                if !supply.can_supply_buy(view.rule_experiments, &known_techs, sim, *item) {
+                if !supply.can_supply_buy(view, view.rule_experiments, &known_techs, sim, *item) {
                     continue;
                 }
                 let buy_cost = if let Some(o) = opt {
@@ -3130,6 +3358,9 @@ fn raze_forecast_internal(
                     live_settlers += 1;
                 }
                 let had_factory = data::has_building(&sim.buildings, BuildingKind::Factory);
+                let had_plant = data::has_building(&sim.buildings, BuildingKind::HaberBoschPlant);
+                let had_working_factory = sim.has_working_factory(view, &known_techs);
+                let was_producing_plant = sim.producing == Some(industry::PLANT);
                 match *item {
                     ProductionItem::Building {
                         building: BuildingKind::UpgradeWalls,
@@ -3146,6 +3377,17 @@ fn raze_forecast_internal(
                             )
                         {
                             supply.steel_supply += industry::STEEL_PER_FACTORY;
+                        }
+                        if supply.has_industry
+                            && building == BuildingKind::HaberBoschPlant
+                            && !had_plant
+                        {
+                            if had_working_factory && !was_producing_plant {
+                                supply.steel_supply -= industry::STEEL_PER_FACTORY;
+                            }
+                            if sim.factory_online(view) {
+                                supply.add_synthetic_niter(industry::NITER_PER_PLANT);
+                            }
                         }
                     }
                     ProductionItem::Wonder { building, tile } => {
@@ -3174,7 +3416,7 @@ fn raze_forecast_internal(
                 if let ProductionItem::Unit { unit } = *item {
                     supply.add_unit(view.rule_experiments, unit);
                 } else if !was_active {
-                    supply.reserve_item(view.rule_experiments, &known_techs, *item);
+                    supply.reserve_item(view.rule_experiments, &known_techs, *item, false);
                 }
                 if is_non_unit {
                     if was_active {
@@ -3275,7 +3517,7 @@ fn raze_forecast_internal(
                 sim.disposition = CityDisposition::Occupied;
                 sim.razing = false;
                 if let Some(prev) = sim.producing {
-                    supply.release_item(view.rule_experiments, &known_techs, prev);
+                    supply.release_item(view.rule_experiments, &known_techs, prev, false);
                 }
                 sim.switch_production_for(None, false);
                 sim.production_queue.clear();
@@ -3370,6 +3612,8 @@ fn raze_forecast_internal(
                 air_cap = data::air_base_cap(&known_techs);
                 has_military_science = known_techs.contains(&TechId::MilitaryScience);
                 if !had_fusion && known_techs.contains(&TechId::FusionPower) && supply.has_supply {
+                    let mut pre_fusion_techs = known_techs.clone();
+                    pre_fusion_techs.remove(&TechId::FusionPower);
                     for sim in sim_cities.values() {
                         if !sim.is_unannexed_outpost(view) {
                             for tier in resources::SUPPLY_TIERS {
@@ -3383,6 +3627,13 @@ fn raze_forecast_internal(
                                 {
                                     supply.spare[r as usize] += 1;
                                 }
+                            }
+                            if supply.has_industry
+                                && !sim.has_working_factory(view, &pre_fusion_techs)
+                                && sim.has_working_factory(view, &known_techs)
+                                && !sim.steel_diverted()
+                            {
+                                supply.steel_supply += industry::STEEL_PER_FACTORY;
                             }
                         }
                         if let Some(ProductionItem::Building { building }) = sim.producing
@@ -3645,7 +3896,11 @@ fn raze_forecast_internal(
                                 {
                                     continue;
                                 }
-                                for b in [BuildingKind::Forge, BuildingKind::Factory] {
+                                for b in [
+                                    BuildingKind::Forge,
+                                    BuildingKind::Factory,
+                                    BuildingKind::FertilizerWorks,
+                                ] {
                                     if data::has_building(&sim.buildings, b)
                                         && !sim.is_idle_tier(rules, &known_techs, b)
                                         && let Some(r) =
@@ -4004,17 +4259,9 @@ fn raze_forecast_internal(
                 let donors: Vec<(CityId, Hex, i32)> = own_cities
                     .iter()
                     .filter_map(|c| {
-                        let d = c.detail.as_ref()?;
                         let sim = &sim_cities[&c.id];
-                        let working_factory = d.resistance == 0
-                            && !sim.is_unannexed_outpost(view)
-                            && data::has_building(&sim.buildings, BuildingKind::Factory)
-                            && !sim.is_idle_tier(
-                                view.rule_experiments,
-                                &known_techs,
-                                BuildingKind::Factory,
-                            );
-                        if !working_factory || c.occupation_lock.is_some() {
+                        let working_factory = sim.has_working_factory(view, &known_techs);
+                        if !working_factory || sim.steel_diverted() || c.occupation_lock.is_some() {
                             return None;
                         }
                         if !matches!(sim.producing, None | Some(ProductionItem::Project { .. })) {
@@ -4277,7 +4524,8 @@ fn raze_forecast_internal(
                 ) {
                     break;
                 }
-                supply.release_item(view.rule_experiments, &known_techs, item);
+                let can_divert = sim.can_divert_factory_steel(view, &known_techs);
+                supply.release_item(view.rule_experiments, &known_techs, item, can_divert);
                 sim.switch_production_for(None, false);
                 advance_sim_queue(
                     view,
@@ -4297,7 +4545,8 @@ fn raze_forecast_internal(
                 && !sim.production_queue.is_empty()
                 && sim_placement_blocked(view, &units, &aircraft_counts, air_cap, sim, &edits, item)
             {
-                supply.release_item(view.rule_experiments, &known_techs, item);
+                let can_divert = sim.can_divert_factory_steel(view, &known_techs);
+                supply.release_item(view.rule_experiments, &known_techs, item, can_divert);
                 sim.switch_production_for(None, false);
                 sim.production_queue.insert(0, item);
                 advance_sim_queue(
@@ -4473,11 +4722,13 @@ fn raze_forecast_internal(
                             &known_techs,
                             BuildingKind::Factory,
                         );
+                        let factory_online = sim.factory_online(view);
                         supply.complete_item(
                             producing,
                             d.resistance > 0,
                             had_factory,
                             factory_idle,
+                            factory_online,
                         );
                         let egypt_now = matches!(producing, ProductionItem::Building { .. })
                             && faction == Faction::Egypt
@@ -5368,5 +5619,321 @@ mod tests {
             city: outpost,
             disposition: CityDispositionChoice::Annex,
         }]));
+    }
+
+    /// Under Strategic Industry (#3384), converting a working Factory to a Haber–Bosch Plant
+    /// (via `SetProduction` or `BuyItem`) immediately diverts its Steel so a later `SetProduction`
+    /// for a `Machines`-using unit (Tank) is blocked, leaving a razing city on its completing
+    /// Settler — matching `projected_raze_lost_aircraft` and `resolve_turn`.
+    #[test]
+    fn haber_bosch_steel_diversion_and_synthetic_niter_match_core_raze_forecast() {
+        use legatum_core::state::Aircraft;
+        use legatum_core::{player_view, resolve_turn};
+
+        let p0 = PlayerId(0);
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let tank = ProductionItem::Unit {
+            unit: UnitKind::Tank,
+        };
+        let works = ProductionItem::Building {
+            building: BuildingKind::FertilizerWorks,
+        };
+
+        // --- Part 1: Haber–Bosch Steel diversion blocks switching dest off Settler to Tank ---
+        let build_steel_case = || {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Germany, Faction::Rome],
+                RelationState::Peace,
+            );
+            s.setup.industry = true;
+            s.setup.rule_experiments.industry = true;
+            s.player_mut(p0).techs.extend(TechId::ALL);
+            s.player_mut(p0).techs.remove(&TechId::FusionPower);
+            s.player_mut(p0).gold = 5000;
+
+            let _enemy = city(&mut s, 1, hex(12, 8));
+            let factory_city = city(&mut s, 0, hex(2, 2));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            // Give factory_city Iron, Coal, Oil (0 Niter) and a working Factory.
+            let [iron_h, coal_h, oil_h, ..] = s.cities[&factory_city].pos.neighbors();
+            for (h, r) in [
+                (iron_h, Resource::Iron),
+                (coal_h, Resource::Coal),
+                (oil_h, Resource::Oil),
+            ] {
+                let t = s.map.get_mut(h).unwrap();
+                t.owner = Some(p0);
+                t.city = Some(factory_city);
+                t.resource = Some(r);
+                t.improved = true;
+            }
+            economy::install_building(
+                s.cities.get_mut(&factory_city).unwrap(),
+                BuildingKind::Factory,
+            );
+
+            // Give dest a working Factory too? No — only factory_city has a Factory so total
+            // Steel supply is 1. Give dest a Factory? If dest needs a Factory to build Tank,
+            // give BOTH cities a Factory (2 Steel, 2 Oil) and place 1 existing Tank (1 Machines
+            // used -> 1 spare Steel). Then diverting factory_city's Steel leaves 0 spare Steel!
+            let [iron2, coal2, oil2, ..] = s.cities[&dest].pos.neighbors();
+            for (h, r) in [
+                (iron2, Resource::Iron),
+                (coal2, Resource::Coal),
+                (oil2, Resource::Oil),
+            ] {
+                let t = s.map.get_mut(h).unwrap();
+                t.owner = Some(p0);
+                t.city = Some(dest);
+                t.resource = Some(r);
+                t.improved = true;
+            }
+            {
+                let d = s.cities.get_mut(&dest).unwrap();
+                d.resistance = 0;
+                d.razing = true;
+                d.population = 2;
+                economy::install_building(d, BuildingKind::Factory);
+                d.producing = Some(settler);
+            }
+            // One existing Fighter consumes 1 of the 2 Machines slots, leaving exactly 1 spare Steel.
+            let plane = UnitId(s.next_unit_id);
+            s.next_unit_id += 1;
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: dest,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            resources::update_supply(&mut s, &mut Vec::new());
+            let cost = economy::city_production_cost(&s, &s.cities[&dest], settler);
+            s.cities.get_mut(&dest).unwrap().production_stored = cost - 1;
+            (s, factory_city, dest, plane)
+        };
+
+        for (label, orders_for) in [
+            (
+                "no plant conversion -> Tank switch succeeds -> survives",
+                false,
+            ),
+            (
+                "SetProduction(HaberBoschPlant) diverts Steel -> Tank blocked -> razed",
+                true,
+            ),
+        ] {
+            let (s, factory_city, dest, plane) = build_steel_case();
+            let mut orders = Vec::new();
+            if orders_for {
+                orders.push(Order::SetProduction {
+                    city: factory_city,
+                    item: industry::PLANT,
+                });
+            }
+            orders.push(Order::SetProduction {
+                city: dest,
+                item: tank,
+            });
+            let view = player_view(&s, p0);
+            let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
+            let client_razed = is_razing_final_turn(&view, dest_view, &orders);
+            let core_lost =
+                legatum_core::rules::cities::projected_raze_lost_aircraft(&s, p0, dest, &orders);
+            let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders.clone())]));
+            let actually_razed = !after.cities.contains_key(&dest);
+            assert_eq!(client_razed, orders_for, "{label}");
+            assert_eq!(client_razed, !core_lost.is_empty(), "{label}");
+            assert_eq!(client_razed, actually_razed, "{label}");
+            if orders_for {
+                assert_eq!(core_lost, vec![plane], "{label}");
+            }
+        }
+
+        // Buying HaberBoschPlant in factory_city also diverts Steel and blocks Tank in dest.
+        {
+            let (s, factory_city, dest, plane) = build_steel_case();
+            let orders = vec![
+                Order::BuyItem {
+                    city: factory_city,
+                    item: industry::PLANT,
+                },
+                Order::SetProduction {
+                    city: dest,
+                    item: tank,
+                },
+            ];
+            let view = player_view(&s, p0);
+            let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
+            assert!(is_razing_final_turn(&view, dest_view, &orders));
+            assert_eq!(
+                legatum_core::rules::cities::projected_raze_lost_aircraft(&s, p0, dest, &orders),
+                vec![plane]
+            );
+            let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
+            assert!(!after.cities.contains_key(&dest));
+        }
+
+        // --- Part 2: Buying HaberBoschPlant supplies synthetic Niter -> BuyItem(FertilizerWorks)
+        // in an earlier pop-1 city adds +2 Food per worked Farm, making it grow to pop 2 and
+        // complete its Settler, which raises the razing destination's Settler cost so it survives ---
+        let build_fertilizer_case = || {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Germany, Faction::Rome],
+                RelationState::Peace,
+            );
+            s.setup.industry = true;
+            s.setup.rule_experiments.industry = true;
+            s.player_mut(p0).techs.extend(TechId::ALL);
+            s.player_mut(p0).techs.remove(&TechId::FusionPower);
+            s.player_mut(p0).gold = 5000;
+
+            let _enemy = city(&mut s, 1, hex(12, 8));
+            let earlier = city(&mut s, 0, hex(2, 2));
+            let factory_city = city(&mut s, 0, hex(2, 8));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            let [iron_h, coal_h, oil_h, ..] = s.cities[&factory_city].pos.neighbors();
+            for (h, r) in [
+                (iron_h, Resource::Iron),
+                (coal_h, Resource::Coal),
+                (oil_h, Resource::Oil),
+            ] {
+                let t = s.map.get_mut(h).unwrap();
+                t.owner = Some(p0);
+                t.city = Some(factory_city);
+                t.resource = Some(r);
+                t.improved = true;
+            }
+            economy::install_building(
+                s.cities.get_mut(&factory_city).unwrap(),
+                BuildingKind::Factory,
+            );
+            let [iron2, coal2, ..] = s.cities[&dest].pos.neighbors();
+            for (h, r) in [(iron2, Resource::Iron), (coal2, Resource::Coal)] {
+                let t = s.map.get_mut(h).unwrap();
+                t.owner = Some(p0);
+                t.city = Some(dest);
+                t.resource = Some(r);
+                t.improved = true;
+            }
+            economy::install_building(s.cities.get_mut(&dest).unwrap(), BuildingKind::Factory);
+
+            // Put 2 worked Farms on `earlier`'s neighbors and give it a Mill + Settler ready to
+            // complete as soon as it grows from pop 1 to pop 2.
+            let farms = s.cities[&earlier].pos.neighbors();
+            for &h in &farms[..2] {
+                let t = s.map.get_mut(h).unwrap();
+                t.owner = Some(p0);
+                t.city = Some(earlier);
+                t.terrain = legatum_core::Terrain::Grassland;
+                t.improved = true;
+            }
+            {
+                let e = s.cities.get_mut(&earlier).unwrap();
+                e.population = 1;
+                economy::install_building(e, BuildingKind::Mill);
+                e.producing = None;
+                e.production_queue = vec![settler];
+            }
+            {
+                let d = s.cities.get_mut(&dest).unwrap();
+                d.resistance = 0;
+                d.razing = true;
+                d.population = 2;
+                d.producing = Some(settler);
+            }
+            let plane = UnitId(s.next_unit_id);
+            s.next_unit_id += 1;
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: dest,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            resources::update_supply(&mut s, &mut Vec::new());
+
+            // Tune `earlier`'s food_stored so it falls 2 Food short of growing without
+            // FertilizerWorks, and grows by +2 Food over threshold WITH FertilizerWorks (+4 Food).
+            let base_food = economy::city_totals(&s, &s.cities[&earlier]).food;
+            let base_surplus = base_food - data::FOOD_PER_POP * s.cities[&earlier].population;
+            let threshold = economy::decadence_growth(
+                data::growth_threshold(s.cities[&earlier].population),
+                legatum_core::scoring::decadence_percent(&s, p0),
+            );
+            assert!(
+                threshold > base_surplus + 2,
+                "expected threshold ({threshold}) > base_surplus + 2 ({})",
+                base_surplus + 2
+            );
+            s.cities.get_mut(&earlier).unwrap().food_stored = threshold - base_surplus - 2;
+
+            // Both cities can finish Settler at the initial cost, while `dest` falls short if
+            // `earlier` completes its Settler first and raises the cost.
+            let base_cost = economy::city_production_cost(&s, &s.cities[&dest], settler);
+            let earlier_prod = economy::city_totals(&s, &s.cities[&earlier]).production;
+            let dest_prod = economy::city_totals(&s, &s.cities[&dest]).production;
+            s.cities.get_mut(&earlier).unwrap().production_stored =
+                (base_cost - earlier_prod).max(0);
+            s.cities.get_mut(&dest).unwrap().production_stored = (base_cost - dest_prod).max(0);
+            (s, earlier, factory_city, dest, plane)
+        };
+
+        // Without HaberBoschPlant: 0 Niter -> BuyItem(FertilizerWorks) fails -> `earlier` stays
+        // pop 1 (cannot finish Settler) -> `dest` finishes Settler at base cost -> razed.
+        {
+            let (s, earlier, _factory_city, dest, plane) = build_fertilizer_case();
+            let orders = vec![Order::BuyItem {
+                city: earlier,
+                item: works,
+            }];
+            let view = player_view(&s, p0);
+            let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
+            assert!(is_razing_final_turn(&view, dest_view, &orders));
+            assert_eq!(
+                legatum_core::rules::cities::projected_raze_lost_aircraft(&s, p0, dest, &orders),
+                vec![plane]
+            );
+            let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
+            assert!(!after.cities.contains_key(&dest));
+        }
+
+        // With BuyItem(HaberBoschPlant) first: +2 synthetic Niter -> BuyItem(FertilizerWorks)
+        // succeeds -> `earlier` grows to pop 2 & completes Settler -> `dest` cost rises -> survives.
+        {
+            let (s, earlier, factory_city, dest, _plane) = build_fertilizer_case();
+            let orders = vec![
+                Order::BuyItem {
+                    city: factory_city,
+                    item: industry::PLANT,
+                },
+                Order::BuyItem {
+                    city: earlier,
+                    item: works,
+                },
+            ];
+            let view = player_view(&s, p0);
+            let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
+            assert!(!is_razing_final_turn(&view, dest_view, &orders));
+            assert!(
+                legatum_core::rules::cities::projected_raze_lost_aircraft(&s, p0, dest, &orders)
+                    .is_empty()
+            );
+            let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, orders)]));
+            assert!(after.cities.contains_key(&dest));
+        }
     }
 }

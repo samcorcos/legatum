@@ -182,9 +182,9 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-172 saved state as a current (rules-173) one, for analysis that starts from
+/// Read a rules-49 to rules-173 saved state as a current (rules-174) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
-/// (`save_version` 49 to 172) or a bare state line with no `save_version` (`audit_states` output; a
+/// (`save_version` 49 to 173) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
 /// `upgrade_value_from_49` and `upgrade_value_from_50` for what changes.
 pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
@@ -208,7 +208,7 @@ pub fn upgrade_from_49(json: &str) -> Result<GameState, String> {
         | Some(146) | Some(147) | Some(148) | Some(149) | Some(150) | Some(151) | Some(152)
         | Some(153) | Some(154) | Some(155) | Some(156) | Some(157) | Some(158) | Some(159)
         | Some(160) | Some(161) | Some(162) | Some(163) | Some(164) | Some(165) | Some(166)
-        | Some(167) | Some(168) | Some(169) | Some(170) | Some(171) | Some(172) => {
+        | Some(167) | Some(168) | Some(169) | Some(170) | Some(171) | Some(172) | Some(173) => {
             upgrade_value_from_50(v)
         }
         Some(49) => upgrade_value_from_49(v),
@@ -595,7 +595,8 @@ mod tests {
         // Rules 171: Industry (Beta) opt-in mode (#3333). Standard saves omit `industry`.
         // Rules 172: Swiss Alpine Passes (#3353).
         // Rules 173: Industry (Beta) Slice 2 provinces, standing programmes, paid Pattern blueprint, and Annex/Occupy/Raze disposition (#3333).
-        assert_eq!(legatum_core::RULES_VERSION, 173);
+        // Rules 174: Strategic Industry fertilizer and synthetic ammonia (#3375).
+        assert_eq!(legatum_core::RULES_VERSION, 174);
         let mut setup = GameSetup::all_ai(3);
         setup.players[0].faction = legatum_core::Faction::Egypt;
         let mut state = legatum_core::new_game(&setup);

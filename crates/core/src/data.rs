@@ -877,6 +877,8 @@ pub fn building_stats(kind: BuildingKind) -> BuildingStats {
         Library => (80, Yields::new(0, 0, 0, 3), 0, Some(TechId::Writing)),
         Walls => (100, Yields::ZERO, 10, Some(TechId::Masonry)),
         // Mill
+        FertilizerWorks => (220, Yields::ZERO, 0, Some(TechId::Industrialization)),
+        HaberBoschPlant => (360, Yields::ZERO, 0, Some(TechId::MassMobilisation)),
         Mill => (200, Yields::new(3, 0, 0, 0), 0, Some(TechId::Feudalism)),
         // Forge
         Forge => (
@@ -1696,6 +1698,14 @@ pub fn available_to_faction_for(
     faction: Faction,
     item: ProductionItem,
 ) -> bool {
+    if matches!(
+        item,
+        ProductionItem::Building {
+            building: BuildingKind::FertilizerWorks | BuildingKind::HaberBoschPlant
+        }
+    ) {
+        return rules.industry;
+    }
     if rules.industry
         && faction == Faction::Egypt
         && matches!(item, ProductionItem::Building { building } if is_workshop_line_building(building))
@@ -1894,6 +1904,8 @@ pub fn building_name(kind: BuildingKind) -> &'static str {
         BuildingKind::ImperialDiwan => "Imperial Diwan",
         BuildingKind::Roadworks => "Roadworks",
         BuildingKind::StockExchange => "Stock Exchange",
+        BuildingKind::FertilizerWorks => "Fertilizer Works",
+        BuildingKind::HaberBoschPlant => "Haber–Bosch Plant",
         BuildingKind::Supermarket => "Supermarket",
         BuildingKind::AirDefence => "Air Defence",
         BuildingKind::WallsOfConstantinople => "Walls of Constantinople",
@@ -2278,6 +2290,9 @@ pub fn faction_unavailable_reason(item: ProductionItem, faction: Faction) -> Opt
         ProductionItem::Building {
             building: BuildingKind::RiceStorehouse,
         } => "No people can build the Rice Storehouse yet".into(),
+        ProductionItem::Building {
+            building: BuildingKind::FertilizerWorks | BuildingKind::HaberBoschPlant,
+        } => "Requires Strategic Industry (Beta)".into(),
         ProductionItem::Building {
             building: BuildingKind::ImperialDiwan,
         } => "Only India can build the Imperial Diwan".into(),

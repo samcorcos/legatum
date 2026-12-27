@@ -298,7 +298,7 @@ mod tests {
     fn holds_retired_buildings() {
         let mut held = KindSet::from(BuildingKind::ALL);
         assert!(held.insert(BuildingKind::Castle) && held.insert(BuildingKind::StarFort));
-        assert_eq!(held.iter().max(), Some(&BuildingKind::KennedySpaceCenter));
+        assert_eq!(held.iter().max(), Some(&BuildingKind::HaberBoschPlant));
         assert_eq!(held.len(), BuildingKind::KINDS.len());
     }
 

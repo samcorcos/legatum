@@ -91,7 +91,11 @@ fn setup(s: Scenario, seed: u64) -> GameSetup {
 fn play(s: Scenario, seed: u64) -> (u32, u64) {
     let setup = setup(s, seed);
     let cap = legatum_core::data::EXPECTED_GAME_TURNS * 4;
-    let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+    let mut session = Session::new_with_hard_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        legatum_ai::search::SearchConfig::fast_hard(),
+    );
     session.history = None;
     let mut turns = 0;
     while !session.state.finished && turns < cap {
@@ -115,7 +119,11 @@ fn rollouts(
 ) -> Option<(f64, u64, f64, u64)> {
     use legatum_core::{ViewCache, ViewDetail, player_view_cached, public_view, resolve_turn};
     let setup = setup(s, seed);
-    let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+    let mut session = Session::new_with_hard_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        legatum_ai::search::SearchConfig::fast_hard(),
+    );
     session.history = None;
     while session.state.turn < mid {
         if session.state.finished {
@@ -140,7 +148,14 @@ fn rollouts(
         let mut brains: Vec<_> = state
             .players
             .iter()
-            .map(|p| legatum_wasm::session::make_brain(BrainKind::Scripted, &state, p.id))
+            .map(|p| {
+                legatum_wasm::session::make_brain_with_hard_search(
+                    BrainKind::Scripted,
+                    &state,
+                    p.id,
+                    legatum_ai::search::SearchConfig::fast_hard(),
+                )
+            })
             .collect();
         for _ in 0..horizon {
             if state.finished {
@@ -198,7 +213,11 @@ fn view_digest(s: Scenario, games: u64, turns: u32) -> u64 {
     let mut digest = 0xcbf2_9ce4_8422_2325u64;
     for seed in FIRST_SEED..FIRST_SEED + games {
         let setup = setup(s, seed);
-        let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+        let mut session = Session::new_with_hard_search(
+            &setup,
+            |_| BrainKind::Scripted,
+            legatum_ai::search::SearchConfig::fast_hard(),
+        );
         session.history = None;
         // Full views through a cache kept across the game: the digest proves cached views
         // are byte-identical to fresh ones (compare with an older build's digest).
@@ -232,7 +251,11 @@ fn view_digest(s: Scenario, games: u64, turns: u32) -> u64 {
 fn timed_game(s: Scenario, seed: u64) -> (f64, f64, u64) {
     let setup = setup(s, seed);
     let cap = legatum_core::data::EXPECTED_GAME_TURNS * 4;
-    let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+    let mut session = Session::new_with_hard_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        legatum_ai::search::SearchConfig::fast_hard(),
+    );
     session.history = None;
     let (start, mut slowest) = (Instant::now(), 0f64);
     let mut turns = 0;
@@ -272,7 +295,11 @@ fn search_game(seed: u64) -> (u32, u64, u64) {
     use legatum_core::{PlayerId, ViewCache, ViewDetail, player_view_cached, public_view};
     let setup = setup(SMALL, seed);
     let cap = legatum_core::data::EXPECTED_GAME_TURNS * 4;
-    let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+    let mut session = Session::new_with_hard_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        legatum_ai::search::SearchConfig::fast_hard(),
+    );
     session.history = None;
     let mut state = session.state;
     let config = legatum_ai::search::SearchConfig {

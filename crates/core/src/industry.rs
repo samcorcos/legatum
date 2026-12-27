@@ -9,7 +9,9 @@
 //!   consume no strategic supply; `Forge` (1 Iron) and `Factory` (1 Coal, waived by Fusion Power)
 //!   remain the industrial foundation.
 //! - Processed Goods (continuous supply, zero stockpiles): each owned, non-resisting city with a
-//!   working `Factory` supplies `1 Steel` (`STEEL_PER_FACTORY`). Each `1 Steel + 1 spare Oil`
+//!   working `Factory` supplies `1 Steel` unless converted to ammonia. A Haber–Bosch Plant
+//!   reserves that Steel during construction and then provides 2 domestic Niter. Fertilizer
+//!   Works commits one Niter for its city's Farms. Each `1 Steel + 1 spare Oil`
 //!   (once `Combustion` is known) yields `1 Machines`.
 //! - Hard military progression: Armour and Aircraft require `1 Machines` supply (plus `1 Silicon`
 //!   for Future Autonomous Armour / Stealth aircraft) AND a working `Factory` in the building city
@@ -34,8 +36,66 @@ use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Continuous Steel supply provided by each owned, non-resisting city with a working Factory.
+/// Steel output of a working Factory that has not been specialized for ammonia.
 pub const STEEL_PER_FACTORY: i32 = 1;
+
+/// Ammonia from one specialized Factory, measured in domestic Niter supply.
+pub const NITER_PER_PLANT: i32 = 2;
+
+pub const PLANT: ProductionItem = ProductionItem::Building {
+    building: BuildingKind::HaberBoschPlant,
+};
+
+/// Whether a city's Factory Steel is diverted to ammonia synthesis (either converting or built).
+pub fn steel_diverted_for(producing: Option<ProductionItem>, has_plant: bool) -> bool {
+    producing == Some(PLANT) || has_plant
+}
+
+/// Conversion holds the Factory's Steel from the start, but yields Niter only on completion.
+pub(crate) fn steel_diverted(city: &City) -> bool {
+    steel_diverted_for(
+        city.producing,
+        city.buildings.has_building(BuildingKind::HaberBoschPlant),
+    )
+}
+
+/// Pure Steel-availability check for starting or buying a Haber–Bosch Plant. Shared by
+/// [`plant_check`] and client-side forecasts (`crates/client/src/plan.rs`).
+pub fn plant_steel_blocked(
+    steel_supply: i32,
+    machines_used: i32,
+    machines_reserved: i32,
+    already_diverted: bool,
+    replacing_machines: bool,
+) -> bool {
+    let released = i32::from(replacing_machines);
+    let diverted = if already_diverted {
+        0
+    } else {
+        STEEL_PER_FACTORY
+    };
+    steel_supply - diverted < machines_used + machines_reserved - released
+}
+
+/// The proposed conversion replaces the current production order.
+pub fn plant_blocker(state: &GameState, city: &City) -> Option<&'static str> {
+    plant_check(state, city, true)
+}
+
+pub(crate) fn plant_check(state: &GameState, city: &City, replacing: bool) -> Option<&'static str> {
+    if !city_has_working_factory(state, city) {
+        return Some(NEEDS_WORKING_FACTORY);
+    }
+    let summary = supply_summary(state, city.owner);
+    plant_steel_blocked(
+        summary.steel_supply,
+        summary.machines_used,
+        summary.machines_reserved,
+        steel_diverted(city),
+        replacing && city.producing.is_some_and(item_machines_need),
+    )
+    .then_some("This Factory’s Steel is needed for existing or reserved Machines")
+}
 
 /// Refusal wording when a city tries to train or buy Armour/Aircraft without a working Factory.
 pub const NEEDS_WORKING_FACTORY: &str = "Needs a working Factory";
@@ -142,13 +202,25 @@ impl IndustrySupply {
 
 /// Compute continuous Steel and Machines supply for `player`.
 pub fn supply_summary(state: &GameState, player: PlayerId) -> IndustrySupply {
+    supply_except(state, player, None)
+}
+
+/// Replacing a build releases both Machines reservations and unfinished plant conversions.
+fn supply_except(state: &GameState, player: PlayerId, except: Option<CityId>) -> IndustrySupply {
     let mut factory_cities: Vec<CityId> = state
         .cities_of(player)
         .filter(|c| city_has_working_factory(state, c))
         .map(|c| c.id)
         .collect();
     factory_cities.sort();
-    let steel_supply = factory_cities.len() as i32 * STEEL_PER_FACTORY;
+    let steel_supply = factory_cities
+        .iter()
+        .filter(|&&id| {
+            let city = &state.cities[&id];
+            !steel_diverted(city) || (Some(id) == except && city.producing == Some(PLANT))
+        })
+        .count() as i32
+        * STEEL_PER_FACTORY;
     let oil_supply = resources::supplied(state, player, Resource::Oil);
     let machines_supply = steel_supply.min(oil_supply);
 
@@ -166,7 +238,7 @@ pub fn supply_summary(state: &GameState, player: PlayerId) -> IndustrySupply {
 
     let machines_reserved = state
         .cities_of(player)
-        .filter(|c| c.producing.is_some_and(item_machines_need))
+        .filter(|c| Some(c.id) != except && c.producing.is_some_and(item_machines_need))
         .count() as i32;
 
     IndustrySupply {
@@ -182,12 +254,7 @@ pub fn supply_summary(state: &GameState, player: PlayerId) -> IndustrySupply {
 /// Spare `Machines` supply for `player`, returning the reservation held by `except` if that city
 /// is currently producing a `Machines`-using item.
 pub fn machines_spare(state: &GameState, player: PlayerId, except: Option<CityId>) -> i32 {
-    let summary = supply_summary(state, player);
-    let returned = except
-        .and_then(|id| state.cities.get(&id))
-        .filter(|c| c.owner == player && c.producing.is_some_and(item_machines_need))
-        .map_or(0, |_| 1);
-    summary.machines_spare() + returned
+    supply_except(state, player, except).machines_spare()
 }
 
 /// Whether an existing `Machines`-using unit or aircraft (`unit_id`) currently holds a covered
@@ -268,16 +335,12 @@ pub fn machines_shortage<R: Reason>(
             "Needs Machines: Combustion reveals Oil on the map".into()
         }));
     }
-    if machines_spare(state, player, except) - earlier >= 1 {
+    let summary = supply_except(state, player, except);
+    if summary.machines_spare() - earlier >= 1 {
         return None;
     }
     Some(R::word(|| {
-        let summary = supply_summary(state, player);
-        let returned = except
-            .and_then(|id| state.cities.get(&id))
-            .filter(|c| c.owner == player && c.producing.is_some_and(item_machines_need))
-            .map_or(0, |_| 1);
-        let needed = summary.machines_used + summary.machines_reserved - returned + earlier + 1;
+        let needed = summary.machines_used + summary.machines_reserved + earlier + 1;
         let oil_supply = resources::supplied(state, player, Resource::Oil);
         if summary.steel_supply < needed {
             if summary.steel_supply == 0 {
@@ -423,7 +486,7 @@ fn corridors_for_player_with(
         .iter()
         .filter_map(|&cid| {
             let c = state.cities.get(&cid)?;
-            if crate::rules::occupation::city_freeze(state, c).is_some() {
+            if steel_diverted(c) || crate::rules::occupation::city_freeze(state, c).is_some() {
                 return None;
             }
             let eligible_build = matches!(c.producing, None | Some(ProductionItem::Project { .. }));

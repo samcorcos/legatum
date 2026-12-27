@@ -358,7 +358,11 @@ fn build_paired_session(
     op_turns: u32,
     strike_radius: i32,
 ) -> Session {
-    let mut session = Session::from_state(pos.state.clone(), |_| BrainKind::Scripted);
+    let mut session = Session::from_state_with_hard_search(
+        pos.state.clone(),
+        |_| BrainKind::Scripted,
+        SearchConfig::fast_hard(),
+    );
     session.history = None;
 
     for player in &pos.state.players {
@@ -503,7 +507,8 @@ fn collect_selfplay_positions(
     }
     let setup = setup_selfplay(seed, players);
     let max_turn = *sample_turns.last().unwrap_or(&100);
-    let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+    let mut session =
+        Session::new_with_hard_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_hard());
     session.history = None;
 
     let mut positions = Vec::new();
@@ -1125,7 +1130,8 @@ fn record_test_tape(seed: u64, players: usize, human_indices: &[usize], turns: u
     for &idx in human_indices {
         setup.players[idx].is_human = true;
     }
-    let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+    let mut session =
+        Session::new_with_hard_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_hard());
     while !session.state.finished && session.state.turn <= turns {
         let orders = session.ai_orders();
         session.step(&orders);
@@ -1258,7 +1264,8 @@ fn run_self_test() -> Result<(), String> {
 
     // 1. Run uninterrupted 6-player control Session with recording enabled to `check_until`.
     let setup = setup_selfplay(seed, 6);
-    let mut control = Session::new(&setup, |_| BrainKind::Scripted);
+    let mut control =
+        Session::new_with_hard_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_hard());
 
     let mut snap_state: Option<GameState> = None;
     let mut snap_memories: BTreeMap<PlayerId, OpponentMemory> = BTreeMap::new();

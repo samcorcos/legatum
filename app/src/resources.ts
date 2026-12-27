@@ -48,7 +48,7 @@ export const RESOURCE_USERS: Partial<Record<Resource, string>> = {
 
 const INDUSTRY_RESOURCE_USERS: Partial<Record<Resource, string>> = {
   Iron: 'your Classical, Medieval, Machine Age, World War and Modern foot infantry and artillery units, and Forges',
-  Niter: 'your gunpowder units',
+  Niter: 'your gunpowder units and Fertilizer Works',
   Coal: 'your Industrial units and Factories',
   Oil: 'your armour and aircraft (paired with Steel for Machines)',
   Silicon: 'your Future units',
@@ -69,7 +69,7 @@ export function resourceUsersThisEra(resource: Resource, era: number, faction?: 
       : era === 6 ? `Infantry, Artillery, ${forges} and Siege`
       : era === 7 ? `Mechanised Infantry, Rocket Artillery, ${forges} and Siege`
       : `${forges}, Siege and Iron units from other eras`;
-    if (resource === 'Niter') return era === 3 ? 'Musketmen, Arquebusiers and Cuirassiers' : 'gunpowder units from earlier eras';
+    if (resource === 'Niter') return era === 3 ? 'Musketmen, Arquebusiers and Cuirassiers' : 'Fertilizer Works and gunpowder units';
     if (resource === 'Coal') return era === 4 ? 'Riflemen, Field Cannons, Cavalry and Factories' : 'Factories and Industrial units from earlier eras';
     if (resource === 'Oil') return era === 5 ? 'Early Tanks and Biplanes (with Steel for Machines)'
       : era === 6 ? 'Tanks, Fighters and Bombers (with Steel for Machines)'
@@ -325,7 +325,7 @@ export function tileYields(faction: Faction, tile: Pick<TileView, 'terrain' | 'r
     : tile.resource && imp.kind === improvementKindFor(tile.resource)
       ? improvedTileBonus(tile.resource, !!imp.upgraded, !!imp.railways)
       : improvedTerrainBonus(imp.kind, !!imp.upgraded, !!imp.railways);
-  return nileYields(faction, { food: t.food + riverFood + b.food, production: t.production + b.production, gold: t.gold + b.gold, science: t.science + b.science });
+  return nileYields(faction, { food: t.food + riverFood + b.food + (imp?.fertilizer_food ?? 0), production: t.production + b.production, gold: t.gold + b.gold, science: t.science + b.science });
 }
 
 /** The Nile (core `economy::nile`) and Inca Mit'a (core `economy::mita_city`): Egypt has no Production (+50% Food); Inca has no Gold (+25% Production). */

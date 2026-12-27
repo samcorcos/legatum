@@ -45,7 +45,11 @@ fn play_one(seed: u64, players: usize, cap: u32) -> (bool, Vec<(SampleRow, bool)
         player.faction = faction;
         player.difficulty = AiDifficulty::Hard;
     }
-    let mut s = Session::new(&setup, |_| BrainKind::Scripted);
+    let mut s = Session::new_with_hard_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        legatum_ai::search::SearchConfig::fast_hard(),
+    );
     let mut samples = Vec::new();
     while !s.state.finished && s.state.turn <= cap {
         if SAMPLE_TURNS.contains(&s.state.turn) {

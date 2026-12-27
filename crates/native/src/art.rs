@@ -82,6 +82,8 @@ fn building_slug(building: BuildingKind, faction: Faction) -> String {
     use BuildingKind as B;
     use Faction as F;
     let building = match building {
+        B::FertilizerWorks => return improvement_slug(ImprovementKind::Farm, true).into(),
+        B::HaberBoschPlant => B::Factory,
         B::UpgradeWalls => B::Walls,
         other => other,
     };

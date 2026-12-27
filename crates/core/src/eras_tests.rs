@@ -950,7 +950,7 @@ fn identifiers_renamed_in_rules_52_load_from_their_old_names() {
         ("CourierHall", BuildingKind::YamRelayStation),
     ];
     let pascal = |name: &str| -> String {
-        name.split([' ', '-'])
+        name.split([' ', '-', '–'])
             .map(|word| {
                 let mut letters = word.chars();
                 let first = letters.next().map(|c| c.to_ascii_uppercase());

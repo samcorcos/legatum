@@ -57,16 +57,7 @@ const IMPROVEMENT_PIECES = (['Farm', 'Pasture', 'Quarry', 'Mine', 'FishingBoats'
 const GREAT_WORK_PIECES = GREAT_WORKS.map((b) => ({ slug: buildingArtSlug(b), name: RULES.buildingNames[b], icon: buildingIconName(b) }));
 
 
-export const GUIDE_SECTIONS: { id: GuideSection; label: string }[] = [
-  { id: 'start', label: 'Begin your campaign' },
-  { id: 'turns', label: 'Your first turns' },
-  { id: 'cities', label: 'Cities & research' },
-  { id: 'combat', label: 'Simultaneous combat' },
-  { id: 'victory', label: 'The victory race' },
-  { id: 'factions', label: 'The peoples' },
-  { id: 'controls', label: 'Controls & saves' },
-  { id: 'credits', label: 'Credits' },
-];
+export { GUIDE_SECTIONS } from './guideState';
 
 /** The era table: each era, its resource and what uses it (the era's new units and its key building). */
 const ERA_USERS: [string, Resource | null, string][] = [
@@ -255,8 +246,11 @@ export function GuideContent({ section, phone = false, native = false }: { secti
       <p>Known deposits have resource icons on the map. {!native && 'The map lens bar has Default and Settle; Yields (Y) can show tile yields over either. '}Borders grow toward known strategic deposits, and {native ? <>the Settle lens (Lens, on the right edge above the turn button) shades each site by how good it is and rings the top three. It adds {STRATEGIC_SITE_VALUE} for each known strategic deposit within {WORK_RADIUS} tiles that no rival owns. Selecting a Settler turns it on.</> : <>the Settle lens counts known resources (+{STRATEGIC_SITE_VALUE} for each known strategic deposit within {WORK_RADIUS} tiles that no rival owns).</>}</p>
       <h3>Industry (Beta)</h3>
       <p>{native ? 'Industry is an optional late-game logistics mode available when starting a Standard game in the browser or on Classic screens.' : phone ? 'Turn on Industry under More options → Optional rules in solo setup (or Game settings → Optional rules when hosting) for an optional late-game logistics mode.' : 'Turn on Industry under Advanced settings in a Standard game lobby for an optional late-game logistics mode.'} Coal and Oil appear in uneven borderland fields worth fighting over. Universities, Banks, Stock Exchanges and Research Labs need no strategic supply.</p>
-      <p><b>Steel and Machines.</b> Each non-resisting city of yours with a working Forge and Factory supplies 1 Steel. Once you know Combustion, each 1 Steel paired with 1 Oil supplies 1 Machines. Armour and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. Future Autonomous Armour and Stealth aircraft also use 1 Silicon. Machine Age through Modern infantry and artillery use Iron instead.</p>
+      <p><b>Steel and Machines.</b> Each non-resisting city of yours with a working Forge and Factory supplies 1 Steel unless you commit it to a Haber–Bosch Plant. Once you know Combustion, each 1 Steel paired with 1 Oil supplies 1 Machines. Armour and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. Future Autonomous Armour and Stealth aircraft also use 1 Silicon. Machine Age through Modern infantry and artillery use Iron instead.</p>
       <p><b>Egypt.</b> In Industry mode, Egypt does not skip Bronze Working or Assembly Line. Its cities still pay in Food to build Workshops, Forges and Factories. Those buildings give 0 Production, but unlock Steel, Machines, tanks and aircraft.</p>
+      <p><b>Niter and fertilizer.</b> Banks no longer use Niter. After Industrialization, build <b>Fertilizer Works</b> in a city with a Mill and a working Farm. It commits 1 Niter. Every worked, unpillaged Farm here adds 2 extra Food per turn, including Wheat Farms. Five Farms add 10 extra Food, six add 12. Losing Niter stops the bonus.</p>
+      <p>With Mass Mobilisation, build a <b>Haber–Bosch Plant</b> to switch a working Factory permanently from 1 Steel to 2 Niter. Construction reserves the Steel immediately. You lose its road support and may have fewer Machines for tanks and aircraft. The plant supplies your own farms and army while the Factory runs. You can lease only mined Niter to other empires.</p>
+      <p>In 1913 the Oppau plant began making ammonia from nitrogen in the air and hydrogen. When war cut Germany off from Chilean nitrate, synthetic ammonia helped supply farms and munitions factories. In the game, Niter represents both natural nitrates and this new source of nitrogen.</p>
       <p><b>Road corridors.</b> A working Factory city that is idle or running a project with spare Steel sends its Production along an open road. It speeds up a friendly city building a Workshop, Forge or Factory. An enemy military unit standing on the road cuts the link until cleared, unless another open road connects the two cities.</p>
       <h3>Improvements: resources and terrain</h3>
       <GuideArtRow label="The improvements and their upgrades" pieces={IMPROVEMENT_PIECES} />
@@ -531,6 +525,7 @@ export function GuideContent({ section, phone = false, native = false }: { secti
         <div><dt>Ctrl+plus / Ctrl+minus</dt><dd>Zoom the whole page for larger text (Cmd on a Mac).</dd></div>
         <div><dt>Space</dt><dd>Skip the selected unit or aircraft for this turn. Aircraft return to the order cycle next turn; a Fighter still intercepts while on guard. In AI vs AI observer mode, Space plays or pauses.</dd></div>
         {!shell && <div><dt>AI vs AI observer</dt><dd><>In setup, switch Seat 1 from You to AI to watch an AI-only match. Use the playback bar to step backward or forward, and press <kbd>Space</kbd> to play or pause. Press <kbd>F</kbd> to fit the whole map, <kbd>H</kbd> to hide the panels for a clean view, choose 8× to skip turn animations, or click Rec to save a map video. Switch between God view and any empire’s fogged view from the bar or the rivals list, and press <kbd>L</kbd> for the Turn report. The advisor stays off because spectators give no orders.</></dd></div>}
+        <div><dt>⌘K or Ctrl+K</dt><dd>Open the command bar. Type a screen, city, empire or unit name. Use the arrow keys to choose, Enter to go there or Escape to cancel.</dd></div>
         <div><dt>Tab / Shift+Tab</dt><dd>Move between controls. Use “Cities seen” in This Turn to select any known city, including foreign ones.</dd></div>
         <div><dt>Research</dt><dd>Click a technology to switch your research path to it, with anything it needs queued ahead of it. Shift+click or click + to add it to your queue. Its details open beside the tree.</dd></div>
         <div><dt>E</dt><dd>Toggle Auto-explore for a Scout or any land military unit. The A badge marks an exploring unit; manual orders take control.</dd></div>

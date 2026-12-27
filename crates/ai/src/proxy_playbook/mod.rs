@@ -1421,7 +1421,8 @@ impl Plan<'_> {
                     }
                     University => 530,
                     Forge => 450,
-                    Mill | Supermarket => 420,
+                    Mill | Supermarket | FertilizerWorks => 420,
+                    HaberBoschPlant => crate::supply_value::plant_value(self.ctx.view, &[]),
                     Bank | StockExchange => 430,
                     RiceStorehouse => {
                         if c.is_capital && self.goal_pending(Faction::Germany) {

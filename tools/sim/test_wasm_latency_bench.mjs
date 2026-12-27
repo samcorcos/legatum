@@ -596,6 +596,10 @@ test('buildGameSetup creates live-matching deterministic setups and honest basel
     profileKind: 'shipped_hard_baseline',
     profileLabel: 'Shipped Hard baseline',
   });
+  assert.deepEqual(profileMetadataForDifficulty('Hard', 'live'), {
+    profileKind: 'live_hard_baseline_explicit',
+    profileLabel: 'Live Hard baseline (live)',
+  });
   assert.deepEqual(profileMetadataForDifficulty('Hard', 'k=0,jt,jtd=2,vf,wp'), {
     profileKind: 'live_search_challenger',
     profileLabel: 'Hard search challenger (k=0,jt,jtd=2,vf,wp)',
@@ -1308,6 +1312,7 @@ test('buildJsonReport and formatSummaryTable emit honest baseline, SHA-256, aliv
   const table = formatSummaryTable(roundTripped);
   assert.match(table, /Shipped Hard baseline/);
   assert.match(table, /profileKind=shipped_hard_baseline/);
+  assert.match(table, /SearchConfig::live_hard\(\)/);
   assert.match(table, /verified=YES/);
   assert.match(table, new RegExp(`WASM SHA-256: ${fakeSha}`));
   assert.match(table, /AliveAI/);
@@ -1319,7 +1324,17 @@ test('buildJsonReport and formatSummaryTable emit honest baseline, SHA-256, aliv
   assert.match(table, /G4 WASM Verdict \(6p\): PASS/);
   assert.match(table, /OVERALL G4 WASM VERDICT: PASS/);
 
-  // Non-Hard baseline summary must NOT mislabel Easy/Normal runs as shipped Hard SearchConfig::experimental_full().
+  // Unverified/external WASM builds must NOT claim SearchConfig::live_hard() in the summary.
+  const unverifiedReport = buildJsonReport({
+    config: roundTripped.config,
+    environment: { ...roundTripped.environment, buildVerified: false, buildStamp: null },
+    lobbies: roundTripped.lobbies,
+  });
+  const unverifiedTable = formatSummaryTable(unverifiedReport);
+  assert.match(unverifiedTable, /default WASM Hard \[unverified build\]/);
+  assert.doesNotMatch(unverifiedTable, /SearchConfig::live_hard/);
+
+  // Non-Hard baseline summary must NOT mislabel Easy/Normal runs as shipped Hard SearchConfig::live_hard().
   const normalReport = buildJsonReport({
     config: { ...roundTripped.config, difficulty: 'Normal', profileKind: undefined, profileLabel: undefined },
     environment: roundTripped.environment,
@@ -1328,7 +1343,7 @@ test('buildJsonReport and formatSummaryTable emit honest baseline, SHA-256, aliv
   const normalTable = formatSummaryTable(normalReport);
   assert.match(normalTable, /Shipped Normal \(non-gating\)/);
   assert.match(normalTable, /scripted Normal AI/);
-  assert.doesNotMatch(normalTable, /SearchConfig::experimental_full/);
+  assert.doesNotMatch(normalTable, /SearchConfig::(live_hard|experimental_full)/);
 });
 
 test('runSingleGame drives plan_ahead, advisor stand-in, end_turn, peakRssMb, and frees Game', () => {
