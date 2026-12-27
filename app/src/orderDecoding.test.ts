@@ -21,3 +21,14 @@ it('keeps a Gold gift, so an online gift reaches the host', () => {
 it('keeps a Raze order, so a guest who reconnects still sees the city it ordered razed', () => {
   expect(decodeOrders([{ type: 'Raze', city: 7 }])).toEqual([{ type: 'Raze', city: 7 }]);
 });
+
+it('keeps aircraft repairs and province orders together on reconnect', () => {
+  const orders = [
+    { type: 'SetProvinceSeat', city: 4, active: true },
+    { type: 'SetProvinceProgramme', seat: 4, programme: 'Fortify' },
+    { type: 'AirHeal', plane: 901 },
+    { type: 'SetCityProvinceOverride', city: 5, manual: true },
+    { type: 'SetCityDisposition', city: 6, disposition: 'Annex' },
+  ];
+  expect(decodeOrders(orders)).toEqual(orders);
+});

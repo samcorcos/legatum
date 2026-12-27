@@ -103,6 +103,17 @@ describe('an air strike met in the air', () => {
     expect(interceptPoses(aa, aa.tMeet).fighter).toBeNull();
   });
 
+  it('places a dogfight over the raid and leaves its Bomber result open', () => {
+    const v = view();
+    v.aircraft![0].kind = 'Fighter';
+    const duel = intercept({ meeting: true, attacker_hp_after: 50, defender_hp_after: 50, damage_to_attacker: 50, damage_to_defender: 50 });
+    const scene = buildCombatPlan([duel], v, v)!.intercepts[0];
+    expect(scene.meetHex).toEqual({ q: 9, r: 3 });
+    expect(interceptCaption(scene)).toBe('Both Fighters engaged');
+    expect(interceptBad(scene)).toBe(false);
+    expect(battleCues([duel], v)).toMatchObject([{ text: 'Dogfight', tone: 'neutral' }]);
+  });
+
   it('sounds engines, machine guns and a blast, never a sword clash or a soldier’s fall', () => {
     const plan = buildCombatPlan([intercept(), destroyed(40, 0, 'JetBomber', { q: 3, r: 3 })], view(), view({ air: false }))!;
     const sounds = battleSoundCues(plan).map((c) => c.sound);

@@ -741,7 +741,7 @@ impl ClientSession {
                 title: self.plane_called(id),
                 line,
                 open: Some(json!({ "m": "open_air", "plane": id })),
-                marked: true,
+                marked: !matches!(order, Order::AirHeal { .. }),
             })
         };
         let city = |id: CityId, line: String| {
@@ -985,6 +985,7 @@ impl ClientSession {
             Order::AirStrike { plane: id, target } => {
                 plane(*id, format!("Strikes {}", self.target(*target)))
             }
+            Order::AirHeal { plane: id } => plane(*id, "Healing this turn".into()),
             Order::AirRecon { plane: id, target } => {
                 plane(*id, format!("Scouts {}", self.target(*target)))
             }

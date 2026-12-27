@@ -34,8 +34,8 @@ import type { Orb } from './unitOrbs';
 
 const setAir = (plane: number | null, what: AirPick | null, hover: Hex | null = null) => useGame.getState().set({ air: { plane, what, hover } });
 
-/** Short orb labels: the card's "Stay on guard" and "Wait for target" are the same answer, said in one word. */
-const holdWord = (label: string) => (label === 'Stay on guard' ? 'Guard' : label === 'Wait for target' ? 'Wait' : label);
+/** Keep the same action name as the card, shortening only Wait. */
+const holdWord = (label: string) => (label === 'Wait for target' ? 'Wait' : label);
 
 /** The forecasts for what this aircraft can hit now (core `forecast_air_strike`), best first. */
 function useStrikeTargets(view: PlayerView, plane: AircraftView, reach: ReturnType<typeof airChoices>['reach'], enabled: boolean): StrikeTarget[] {
@@ -109,7 +109,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
     else {
       if (c.inReach > 0) orbs.push({ key: 'strike', label: 'Strike', sub: c.reach.hostile.length || !c.reach.peaceful.length ? `${c.reach.hostile.length} target${c.reach.hostile.length === 1 ? '' : 's'}` : upperFirst(peaceWord(view, c.reach.peaceful)), icon: 'unit-bomber', primary: !promote && c.strikePrimary, onClick: () => pick('strike') });
       if (c.healOffered && c.healPrimary) orbs.push({ key: 'heal', label: 'Heal', icon: 'mark-heal', primary: !promote, on: c.healing, onClick: () => s.healAir(plane.id) });
-      if (c.showHold) orbs.push({ key: 'hold', label: holdWord(c.holdLabel), icon: c.fighter && !c.asleep ? 'fortify' : 'mark-sleep', primary: !promote && c.holdPrimary, on: c.answered,
+      if (c.showHold) orbs.push({ key: 'hold', label: holdWord(c.holdLabel), icon: c.fighter ? 'fortify' : 'mark-sleep', primary: !promote && c.holdPrimary, on: c.answered || (c.fighter && c.asleep),
         onClick: () => (c.holdSleeps ? s.sleepAir(plane.id) : s.holdAir(plane.id)) });
       if (c.healOffered && !c.healPrimary) orbs.push({ key: 'heal', label: 'Heal', icon: 'mark-heal', on: c.healing, onClick: () => s.healAir(plane.id) });
       if (c.showSkip) orbs.push({ key: 'skip', label: 'Skip turn', icon: 'mark-skip', on: c.answered, onClick: () => s.holdAir(plane.id) });

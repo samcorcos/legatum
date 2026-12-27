@@ -617,7 +617,9 @@ fn orders_with_prospective_raze(city: CityId, orders: &[Order]) -> Vec<Order> {
 /// production) is destroyed on this turn's raze tick; larger cities survive the tick and lose no
 /// aircraft this turn. Runs the exact same pre-city unit-phase projection, city-order validation,
 /// Phase 1 validated action phase (`actions::apply_actions`), Phase 2 air rebase and aircraft-upgrade
-/// resolution, and Phase 6 ordered city growth/production (`process_city_step`) as turn resolution.
+/// resolution, and Phase 6 ordered city growth/production (`process_city_step`) as turn resolution,
+/// using `player`'s start-of-turn planning visibility for road-corridor interdiction so unseen
+/// hostile units in fog never leak.
 pub fn projected_raze_lost_aircraft(
     state: &GameState,
     player: PlayerId,
@@ -674,7 +676,13 @@ pub fn projected_raze_lost_aircraft(
             )
         })
         .collect();
-    let (corridor_in, corridor_out) = crate::industry::corridor_transfers(&sim, &pre_phase_yields);
+    // Use start-of-turn planning visibility for road-corridor interdiction so neither hidden
+    // enemies in fog nor newly bought units can leak unseen map state through Confirm Raze
+    // (`resolve_turn` keeps omniscient `industry::corridor_transfers`).
+    let visible = crate::visibility::visible_tiles(state, state.team_of(player));
+    let (corridor_in, corridor_out) = crate::industry::transfers_from_corridors(
+        &crate::industry::corridors_for_player_visible(&sim, player, &pre_phase_yields, &visible),
+    );
     for (&cid, &exported) in &corridor_out {
         if exported > 0
             && let Some(c) = sim.cities.get(&cid)

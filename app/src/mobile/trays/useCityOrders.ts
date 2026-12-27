@@ -28,7 +28,8 @@ export function useCityOrders(city: CityView, view: PlayerView) {
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   const say = (key: string, label: string) => { setFlash({ key, label }); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setFlash(null), 1500); };
-  const changeQueue = (items: ProductionItem[]) => editOrders((o) => setProductionQueue(o, city.id, items), 'queue');
+  const standingQueue = [...(d.producing ? [d.producing] : []), ...(d.production_queue ?? [])];
+  const changeQueue = (items: ProductionItem[]) => editOrders((o) => setProductionQueue(o, city.id, items, standingQueue), 'queue');
 
   /** Build completes the city's decision: the turn moves on to the next one, as the old panel's Build did. */
   const advance = () => {
@@ -42,7 +43,7 @@ export function useCityOrders(city: CityView, view: PlayerView) {
   const build = (item: ProductionItem): boolean => {
     const next = queueAfterBuild(queue, producing, item);
     if (producing && !sameItem(producing, item)) {
-      answerDecision(`${city.name} now builds ${name(item)} instead of ${name(producing)}.`, (o) => setProductionQueue(o, city.id, next), undefined, 'queue');
+      answerDecision(`${city.name} now builds ${name(item)} instead of ${name(producing)}.`, (o) => setProductionQueue(o, city.id, next, standingQueue), undefined, 'queue');
       return true;
     }
     changeQueue(next);

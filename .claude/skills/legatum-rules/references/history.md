@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+**Rules 175 (2026-12-27).** Air Superiority (#3355). Pair covering Fighters before intercepting Bombers. Add 20 damage in Fighter duels, remove Bomber return fire and add the AirHeal order. Save shape unchanged.
+
 **Rules 174 (#3375).** Strategic Industry adds Fertilizer Works and Haber–Bosch Plants. See `economy-and-purchases.md` for their commitments and supply resolution.
 
 **Rules 173 (2026-12-27).** Industry (Beta) Slice 2 (#3333; behind `RuleExperiments::provinces` and `legatum-sim --provinces`; `cities-and-production.md`, `combat.md`): provincial Seats (`Feudalism` + `Roadworks`/Inca `Tambos`, radius 6 / 10 with `Railways`), standing programmes (`Develop`, `Industrialize`, `Fortify`), paid Pattern blueprint mirroring, opt-in per-city manual override (`Order::SetProvinceSeat`, `SetProvinceProgramme`, `SetCityProvinceOverride`), and `Annex`/`Occupy`/`Raze` conquest disposition (`Order::SetCityDisposition`, `CityDisposition::Pending`/`Occupied`, zero yields/growth/upkeep/dormant supply drain, owner-garrisoned-only deposit & road supply, unanswered `Pending` auto-resolves to `Occupied`). Events `ProvinceFormed` and `CityDispositionSet`; `PlayerView::provinces`, `DepositView::unguarded_outpost`, and `CityDetail` province/disposition fields. All new save/view fields are omitted when default so standard games (`provinces = false`) keep identical behavior and serialization.

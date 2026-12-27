@@ -20,6 +20,7 @@ pub enum Lens {
     #[default]
     Default,
     Settle,
+    Air,
 }
 
 impl Lens {
@@ -28,6 +29,7 @@ impl Lens {
         match self {
             Lens::Default => "Default",
             Lens::Settle => "Settle",
+            Lens::Air => "Air",
         }
     }
 }

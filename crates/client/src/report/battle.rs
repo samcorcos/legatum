@@ -484,12 +484,13 @@ fn city_shot(ctx: &Ctx, b: &Battle, city: CityId) -> ReportLine {
         .whole(true)
 }
 
-/// TS `interceptionLine`: a Fighter on guard met an air strike.
+/// Mobile aircraft meet over the target. Only a battery defends from its home city.
 fn interception(ctx: &Ctx, b: &Battle, attacker: UnitId, fighter: UnitKind) -> ReportLine {
     let (guard, raider) = (b.defender_owner(), b.attacker_owner);
+    let dogfight = b.air_strike && b.meeting && b.damage_to_defender > 0;
     let home = ctx
         .place(b.at)
-        .filter(|p| !p.contains(" of "))
+        .filter(|p| !b.meeting && !p.contains(" of "))
         .map(|p| format!(" from {p}"))
         .unwrap_or_default();
     let kind = ctx.unit_kind(attacker);
@@ -499,7 +500,9 @@ fn interception(ctx: &Ctx, b: &Battle, attacker: UnitId, fighter: UnitKind) -> R
     });
     let fighter_name = legatum_core::data::unit_name(fighter);
     let fighter = format!("{} {fighter_name}{home}", ctx.whose(guard));
-    let lost = if b.defender_hp_after <= 0 {
+    let lost = if b.defender_hp_after <= 0 && b.attacker_hp_after <= 0 {
+        " Both aircraft were shot down.".into()
+    } else if b.defender_hp_after <= 0 {
         format!(" The {fighter_name} was shot down.")
     } else if b.attacker_hp_after <= 0 {
         let name = kind.map_or("aircraft", legatum_core::data::unit_name);
@@ -507,7 +510,13 @@ fn interception(ctx: &Ctx, b: &Battle, attacker: UnitId, fighter: UnitKind) -> R
     } else {
         String::new()
     };
-    let text = if ctx.mine(guard) {
+    let text = if dogfight {
+        let first = kind.map_or_else(
+            || format!("{} Fighter", ctx.possessive(raider)),
+            |_| cap(&strike),
+        );
+        format!("{first} fought {fighter} in a dogfight.{lost}")
+    } else if ctx.mine(guard) {
         let strike = strike.strip_prefix("your ").unwrap_or(&strike);
         format!(
             "{} intercepted {strike}: the strike did not land.{lost}",
@@ -522,6 +531,8 @@ fn interception(ctx: &Ctx, b: &Battle, attacker: UnitId, fighter: UnitKind) -> R
         format!("{} was intercepted by {fighter}.{lost}", cap(&strike))
     };
     let tone = match (ctx.mine(guard), ctx.mine(raider)) {
+        _ if dogfight && (b.defender_hp_after <= 0) == (b.attacker_hp_after <= 0) => Tone::Neutral,
+        _ if dogfight => battle_tone(ctx, b),
         (true, false) => Tone::Good,
         (false, true) => Tone::Bad,
         _ => Tone::Neutral,

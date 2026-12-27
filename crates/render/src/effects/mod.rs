@@ -252,6 +252,7 @@ impl Fx<'_> {
         let ink = match c.tone {
             Tone::Bad => SPARK,
             Tone::Good => GOOD,
+            Tone::Neutral => atlas::INK,
         };
         let key = format!("c|{}|{px}|{}", c.text, ink.key());
         let Some((pm, origin)) = self.art.painted(key, |art, dpr| {

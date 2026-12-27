@@ -879,6 +879,7 @@ fn scope(o: &Order) -> Scope {
         Order::AirStrike { plane, .. }
         | Order::Rebase { plane, .. }
         | Order::AirRecon { plane, .. }
+        | Order::AirHeal { plane }
         | Order::UpgradeAircraft { plane, .. } => Scope::Unit(plane.0),
         Order::Action {
             action: Action::RetireVeteran { unit },

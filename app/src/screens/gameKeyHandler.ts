@@ -5,8 +5,9 @@ import { readyAndPass } from '../ui/SeatBar';
 import { pendingDecisions } from '../turnFlow';
 import { useAdvisor } from '../ui/advisorModel';
 import { toggleOverlay } from '../map/overlays';
-import { airState, rebaseOptions, reconBlocker } from '../airWing';
+import { airState, isFighter, rebaseOptions, reconBlocker } from '../airWing';
 import { cityAutomationFocus, setCityAutomation } from '../automation';
+import { isProvinceManagedMember, isUnannexedOutpost } from '../provinces';
 import { pendingAirOrder } from '../orders';
 import {
   toggleAutoExploreSelected,
@@ -48,7 +49,7 @@ export function handleAircraftKey(e: KeyboardEvent) {
         e.stopPropagation();
         if (!hasOrder) {
           const state = airState(view, selectedCity, plane, validOrders, s.airHeld[view.me]);
-          (key === 'f' && state.kind !== 'ready' ? s.sleepAir : s.holdAir)(plane.id);
+          (key === 'f' && (isFighter(plane.kind) || state.kind !== 'ready') ? s.sleepAir : s.holdAir)(plane.id);
         }
         return;
       }
@@ -215,10 +216,11 @@ export function handleGameKey(e: KeyboardEvent) {
     case 'i':
     case 'I': {
       const view = s.views?.[s.seat];
+      const curOrders = s.orders[s.seat] ?? [];
       const city = s.selection?.kind === 'city' ? view?.cities.find((c) => c.id === s.selection?.id && c.owner === view.me) : undefined;
-      if (view && city) {
+      if (view && city && !isUnannexedOutpost(city) && !isProvinceManagedMember(view, city, curOrders) && city.occupation_lock == null) {
         e.preventDefault();
-        const focus = cityAutomationFocus(city.id, view, s.orders[s.seat] ?? []);
+        const focus = cityAutomationFocus(city.id, view, curOrders);
         s.editOrders((orders) => setCityAutomation(orders, city.id, focus ? null : 'Economy'));
       }
       break;

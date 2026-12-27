@@ -59,6 +59,9 @@ pub struct Marks {
     /// The Settle lens: one per scored site, in tile order (row by row), as `buildLensTiles` lists them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settle: Vec<SettleMark>,
+    /// Friendly air superiority lens: explored hexes and the number of Fighters in reach.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub coverage: Vec<(Hex, u16)>,
     /// The Yields overlay: one per explored tile that yields something (`legatum_client::lens::yield_tiles`). The
     /// web's Rust map only, for now.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -514,7 +517,19 @@ impl Overlay {
         let mut t = Mesh::default();
         let mut tq = Vec::new();
 
-        // The Settle lens (`drawLens`, its tint pass), under everything else here as on the web.
+        // The air and settlement lenses (`drawLens`, its tint pass), under everything else here as on the web.
+        for &(hex, count) in &marks.coverage {
+            let ink = if count == 1 {
+                Ink::hex(0x57c5ed)
+            } else {
+                Ink::hex(0x1353a1)
+            };
+            let wash = ink.alpha((0.26 + 0.12 * f32::from(count)).min(0.7));
+            m.polygon(
+                &hex_corners(geom::hex_center(hex), HEX_SIZE * 0.96),
+                rgba(wash),
+            );
+        }
         for site in &marks.settle {
             settle_site(&mut m, site, k, hex_px as f32);
         }

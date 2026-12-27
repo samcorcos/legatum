@@ -2,6 +2,7 @@
 // (on a phone, the shell's Lens sheet), and the Settle lens's words on a tile: its site card and, on land that is not
 // a site, why not.
 import { useMemo } from 'react';
+import { isFighter } from '../airText';
 import { itemName } from '../data';
 import { isColoniaFounder } from '../goalCities';
 import { tileIndex } from '../hex';
@@ -21,7 +22,8 @@ type MapLensState = ReturnType<typeof useMapLens>;
 export function MapLensBar({ view, ownSel, lens, phone, desk, onInspect }: { view: PlayerView | null; ownSel: UnitView | null; lens: MapLensState; phone: boolean; desk: boolean; onInspect(): void }) {
   const selection = useGame((s) => s.selection);
   const { settleUnit } = lens;
-  const bar = <LensSwitcher players={view?.players ?? []} me={view?.me} lens={lens.lens} collapsed={!!selection || desk} docked={!phone && !desk} shell={phone}
+  const bar = <LensSwitcher hasFighters={view?.aircraft?.some((a) => a.owner === view.me && isFighter(a.kind))}
+    hasCoverage={lens.lens === 'air' && !!lens.lensTiles.length} players={view?.players ?? []} me={view?.me} lens={lens.lens} collapsed={!!selection || desk} docked={!phone && !desk} shell={phone}
     onChange={(next) => { clearTouch(); lens.setLens(next); }} sites={lens.sites} settlerId={settleUnit?.id ?? null}
     founderInHand={!!settleUnit && ownSel?.id === settleUnit.id} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)}
     founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined}
@@ -49,5 +51,13 @@ export function useSettleCard(view: PlayerView | null, lens: MapLensState, inspe
     if (lens.lens !== 'settle' || !view || !hover || !hoverTile?.explored || !hoverTile.terrain || !scoreUnit || siteAt(hover)) return undefined;
     return settleTileNote(view, hover);
   }, [lens.lens, view, hover?.q, hover?.r, hoverTile, scoreUnit, sitesByHex]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (lens.lens === 'air' && view && inspectedHex) {
+    const index = tileIndex(inspectedHex, view.width, view.height);
+    if (view.tiles[index]?.explored) {
+      const count = lens.lensTiles.find((tile) => tile.index === index)?.fighters ?? 0;
+      const note = count === 1 ? 'One of your Fighters can reach this tile.' : count ? `${count} of your Fighters can reach this tile.` : 'None of your Fighters can reach this tile.';
+      return { inspectedSite, blockedSiteNote: note };
+    }
+  }
   return { inspectedSite, blockedSiteNote };
 }

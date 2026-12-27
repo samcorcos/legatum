@@ -83,6 +83,7 @@ export function orderUnit(o: Order): UnitId | null {
 }
 
 export function orderCity(o: Order): CityId | null {
+  if (o.type === 'SetProvinceProgramme') return o.seat;
   return 'city' in o ? o.city : null;
 }
 
@@ -123,8 +124,19 @@ export function pendingRenameOrder(orders: Order[], unit: UnitId): RenameOrder |
   return orders.find((o): o is RenameOrder => o.type === 'RenameUnit' && o.unit === unit);
 }
 
-export function setProductionQueue(orders: Order[], city: CityId, queue: ProductionItem[]): Order[] {
+export function setProductionQueue(
+  orders: Order[],
+  city: CityId,
+  queue: ProductionItem[],
+  standing?: readonly ProductionItem[],
+): Order[] {
   const rest = orders.filter((o) => !((o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city));
+  // Reverting an initially empty queue drops the redundant empty-queue order so core's provincial
+  // scheduler still runs; non-empty queues (such as Resume after a lost wonder race) always emit
+  // an explicit SetProductionQueue so the waiting head starts.
+  if (standing?.length === 0 && queue.length === 0) {
+    return rest;
+  }
   const buy = rest.findIndex((o) => isPurchase(o, city));
   const index = buy < 0 ? rest.length : buy;
   return [...rest.slice(0, index), { type: 'SetProductionQueue', city, queue }, ...rest.slice(index)];
@@ -432,6 +444,8 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       return `${unit(o.unit)}: rename to ${o.name}`;
     case 'SetCampaign':
       return `${unit(o.unit)}: ${o.city === null ? 'leave its campaign' : `join the campaign of ${city(o.city)}`}`;
+    case 'SetCampaignMaintain':
+      return `Campaign of ${city(o.city)}: ${o.maintain ? (o.suppliers?.length ? `maintain force from ${o.suppliers.map(city).join(', ')}` : 'maintain force') : 'stop maintaining force'}`;
     case 'Raze':
       return o.razing === false ? `Stop razing ${city(o.city)}` : `Raze ${city(o.city)}`;
     case 'Pillage': {
@@ -441,6 +455,7 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       return `${unit(o.unit)}: pillage${gain}`;
     }
     case 'AirStrike': return `${plane(o.plane)}: air strike on ${target(o.target)}`;
+    case 'AirHeal': return `${plane(o.plane)}: healing in the hangar`;
     case 'AirRecon': return `${plane(o.plane)}: recon of ${target(o.target)}`;
     case 'Rebase': return `${plane(o.plane)}: rebase to ${city(o.to)}`;
     case 'UpgradeAircraft': {

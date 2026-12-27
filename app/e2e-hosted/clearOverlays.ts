@@ -18,7 +18,6 @@ const OVERLAY_DISMISS_SELECTORS = [
   'dialog[open] button:has-text("Keep the Peace")',
   'dialog[open] button:has-text("Keep looking at the map")',
   '.menu[data-game-overlay] > button[aria-label="Menu"]',
-  '.minimap-overview-scrim[data-game-overlay] .minimap-close',
 ] as const;
 const MODAL_FLAGS = ['techOpen', 'citiesOpen', 'diplomacyOpen', 'vpExpanded', 'diplomacyTakeover', 'freeTechsOpen'] as const;
 

@@ -1,0 +1,232 @@
+/* Provinces & Conquest Disposition cards inside CityPanel: paper, ink, and hairline rules. */
+.cp-disposition,
+.cp-outpost,
+.cp-province {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--frame);
+  background: var(--panel-2);
+}
+
+.cp-disposition {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
+}
+
+.cp-prov-kicker {
+  font: 600 var(--label-size, 11px)/1.2 var(--sans);
+  letter-spacing: var(--label-track, 0.06em);
+  text-transform: uppercase;
+  color: var(--kicker-color, var(--accent));
+}
+
+.cp-prov-title {
+  margin: 2px 0 0;
+  font: var(--head-font, 600 16px/1.2 var(--display));
+  color: var(--ink);
+}
+
+.cp-prov-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cp-prov-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border: 1px solid var(--frame);
+  background: var(--panel);
+  font: 700 11px/1.3 var(--sans);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+
+.cp-outpost-guard {
+  font: 600 12px/1.35 var(--sans);
+}
+.cp-outpost-guard.good { color: var(--good); }
+.cp-outpost-guard.warn { color: var(--bad); }
+
+.cp-prov-note {
+  margin: 0;
+  font: 400 12px/1.4 var(--sans);
+  color: var(--ink-2);
+}
+
+.cp-prov-queued {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--rule);
+  background: var(--panel);
+  font: 400 12px/1.35 var(--sans);
+  color: var(--ink);
+}
+
+.cp-disp-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cp-disp-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--frame);
+  background: var(--panel);
+  text-align: left;
+  cursor: pointer;
+}
+.cp-disp-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.cp-disp-btn.on {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+}
+.cp-disp-btn.danger .cp-disp-name { color: var(--bad); }
+.cp-disp-name {
+  font: 700 13px/1.2 var(--sans);
+  color: var(--ink);
+}
+.cp-disp-desc {
+  font: 400 12px/1.35 var(--sans);
+  color: var(--ink-2);
+}
+@media (hover: hover) {
+  .cp-disp-btn:not(:disabled):hover {
+    border-color: var(--accent);
+    background: var(--panel-3);
+  }
+}
+
+.cp-prov-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cp-prov-actions .btn {
+  flex: 1 1 110px;
+}
+
+.cp-prov-programmes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.cp-prog-btn {
+  padding: 6px 6px;
+  border: 1px solid var(--frame);
+  background: var(--panel);
+  font: 600 12px/1.2 var(--sans);
+  color: var(--ink);
+  cursor: pointer;
+}
+.cp-prog-btn.on {
+  background: var(--primary-bg);
+  color: var(--primary-ink);
+  border-color: var(--frame);
+}
+.cp-prog-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.cp-prov-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--rule);
+}
+
+.cp-prov-pair {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font: 400 12px/1.35 var(--sans);
+}
+.cp-prov-pair > span:first-child { color: var(--muted); }
+.cp-prov-pair > span:last-child { color: var(--ink); text-align: right; font-weight: 500; }
+
+.cp-prov-seat-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+
+.cp-prov-seat-link {
+  font: 700 14px/1.2 var(--sans);
+}
+
+.cp-prov-prog-tag {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--frame);
+  background: var(--panel);
+  font: 600 11px/1.3 var(--sans);
+  color: var(--ink-2);
+}
+
+.cp-prov-members {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid var(--rule);
+}
+
+.cp-prov-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cp-prov-chip {
+  padding: 3px 8px;
+  border: 1px solid var(--frame);
+  background: var(--panel);
+  font: 500 12px/1.2 var(--sans);
+  color: var(--ink);
+  cursor: pointer;
+}
+.cp-prov-chip.manual {
+  border-style: dashed;
+  color: var(--accent);
+}
+@media (hover: hover) {
+  .cp-prov-chip:hover {
+    border-color: var(--accent);
+    background: var(--panel-3);
+  }
+}
+
+.cp-reinforcement-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--rule));
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  font: 500 12px/1.35 var(--sans);
+  color: var(--ink);
+}

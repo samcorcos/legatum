@@ -686,6 +686,7 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
             format!("aircraft {}", plane.0),
             format!("rebase to {}", city(to)),
         ),
+        Order::AirHeal { plane } => (format!("aircraft {}", plane.0), "heal".into()),
         Order::AirRecon { plane, target } => (
             format!("aircraft {}", plane.0),
             format!("recon {}", place(target)),

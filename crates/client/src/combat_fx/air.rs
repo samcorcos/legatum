@@ -44,12 +44,12 @@ pub(super) fn is_interception(e: &Event) -> bool {
     )
 }
 
-/// Where an interception happens: out from the Fighter's base toward the striker's, two tiles when it comes from far
-/// enough, else one; on the base when the striker's base is unseen or next door. None for any other event.
+/// Mobile aircraft meet over the raid target. A battery meets its attacker on approach to the city.
 pub fn interception_hex(e: &Event) -> Option<Hex> {
     let Event::Battle {
         at,
         attacker_at,
+        meeting,
         ranged: false,
         air_strike: true,
         ..
@@ -57,6 +57,9 @@ pub fn interception_hex(e: &Event) -> Option<Hex> {
     else {
         return None;
     };
+    if *meeting {
+        return Some(*at);
+    }
     let Some(from) = attacker_at.filter(|f| f.distance(*at) >= 2) else {
         return Some(*at);
     };
@@ -82,6 +85,7 @@ pub fn interception_hex(e: &Event) -> Option<Hex> {
 pub(super) fn rival_strike_craft(
     owner: PlayerId,
     attacker_at: Option<Hex>,
+    dogfight: bool,
     before: Option<&PlayerView>,
     after: &PlayerView,
 ) -> UnitKind {
@@ -117,7 +121,13 @@ pub(super) fn rival_strike_craft(
         .first()
         .filter(|c| c.0 + 1 >= after.turn)
         .map(|c| c.2);
-    from_base.or(latest).unwrap_or_else(|| {
+    let named = from_base.or(latest);
+    if dogfight {
+        return named
+            .filter(|&k| legatum_core::data::is_fighter(k))
+            .unwrap_or(UnitKind::Fighter);
+    }
+    named.unwrap_or_else(|| {
         let era = after
             .players
             .iter()

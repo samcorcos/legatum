@@ -2,7 +2,7 @@
 //!
 //! Aircraft live in a city's hangar (`GameState::aircraft`, two slots or three after Stealth
 //! Technology), never on a map tile: they are not garrison, cannot be attacked on a tile, never
-//! capture, and are lost with their city. Four orders, one per aircraft per turn:
+//! capture, and are lost with their city. One order per aircraft per turn:
 //! - `Order::AirStrike`: strike a visible enemy unit or city within `data::BOMBER_RANGE` (Bomber)
 //!   or `data::FIGHTER_STRIKE_RANGE` (Fighter, its own strength, no city bonus) of its city. It
 //!   resolves in the ranged phase with no retaliation, like any shot.
@@ -15,13 +15,11 @@
 //!   its target the same way, so a follow-up strike needs no separate Recon.
 //! - `Order::UpgradeAircraft`: upgrade a based aircraft to its newest researched form (a Biplane
 //!   to a Fighter or a Bomber, the player's choice; a Fighter or Bomber to its Stealth form).
+//! - `Order::AirHeal`: stand down for repairs instead of covering raids.
 //!
-//! A Fighter on guard intercepts: a strike on a tile within `data::fighter_guard_radius` of an enemy
-//! Fighter's city does not land. Strikes are taken in aircraft-id order and each Fighter intercepts
-//! one per turn, lowest id first; the striker and the Fighter then trade damage like a melee
-//! exchange (the striker's strength against the Fighter's). A Fighter with a valid strike order has
-//! used its turn and cannot intercept (one order per aircraft). Deterministic: ids and the usual
-//! derived rolls.
+//! Fighters on Air Superiority automatically duel one-on-one over raids in reach. Each
+//! combatant is spent for the turn. Only unpaired guards can intercept a Bomber, which
+//! never fires back. A Fighter with a valid strike cannot also provide automatic cover.
 //!
 //! An Air Defence (`BuildingKind::AirDefence`, the Modern era) intercepts a strike on its own
 //! city's tile the same way, one strike per turn, with no hangar slot: a Jet Fighter's strength
@@ -32,6 +30,8 @@
 //! Resolution reuses the unit machinery: an aircraft that acts this turn becomes a temporary map
 //! unit at its city for the ranged phase (same id, `rules::is_military` is false for aircraft so it
 //! is never a garrison or target) and is written back to the hangar afterwards.
+
+mod superiority;
 
 use super::{battle, hostile};
 use crate::data;
@@ -117,6 +117,7 @@ pub(super) fn mission_plane(order: &Order) -> Option<UnitId> {
     match *order {
         Order::AirStrike { plane, .. }
         | Order::Rebase { plane, .. }
+        | Order::AirHeal { plane }
         | Order::AirRecon { plane, .. }
         | Order::UpgradeAircraft { plane, .. } => Some(plane),
         _ => None,
@@ -237,6 +238,7 @@ pub(crate) fn validate_orders_with_evacuations(
                 rebases.push((plane, *to, index));
                 continue;
             }
+            Order::AirHeal { .. } => own_plane(state, player, plane).map(|_| ()),
             Order::AirRecon { target, .. } => validate_recon(state, player, plane, *target),
             Order::UpgradeAircraft { to, .. } => {
                 // Resolution takes the first order for each aircraft, so this one holds it.
@@ -547,6 +549,7 @@ pub(crate) fn resolve_ranged_phase_with_evacuations(
                 o,
                 Order::AirStrike { .. }
                     | Order::Rebase { .. }
+                    | Order::AirHeal { .. }
                     | Order::AirRecon { .. }
                     | Order::UpgradeAircraft { .. }
             )
@@ -589,7 +592,7 @@ pub fn resting_heal(state: &GameState, plane: &Aircraft) -> crate::types::Breakd
     result
 }
 
-/// Aircraft that had no order this turn and fought no interception heal in their hangar, as a
+/// Aircraft at rest (including AirHeal) that fought no interception heal in their hangar, as a
 /// resting ground unit does (rules 135). Before, an aircraft regained health only on a level-up.
 fn heal_resting(state: &mut GameState, busy: &BTreeSet<UnitId>) {
     let heals: Vec<(UnitId, i32)> = state
@@ -605,8 +608,7 @@ fn heal_resting(state: &mut GameState, busy: &BTreeSet<UnitId>) {
     }
 }
 
-/// The air orders of the ranged phase. `busy` collects every aircraft that had an order (valid
-/// or not) or fought an interception, so it does not rest this turn.
+/// `busy` collects aircraft with a non-healing order or an engagement, so they cannot rest.
 fn resolve_air_actions(
     state: &mut GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
@@ -619,6 +621,7 @@ fn resolve_air_actions(
     let mut rebases = Vec::new();
     let mut upgrades = Vec::new();
     let mut recons = Vec::new();
+    let mut healing = BTreeSet::new();
     let mut seen = evacuated.clone();
     for (player, list) in orders {
         for order in list.iter() {
@@ -632,6 +635,17 @@ fn resolve_air_actions(
                 Order::Rebase { plane, to } if seen.insert((*player, *plane)) => {
                     rebases.push((*plane, *player, *to));
                 }
+                Order::AirHeal { plane } if seen.insert((*player, *plane)) => {
+                    match own_plane(state, *player, *plane) {
+                        Ok(_) => {
+                            healing.insert(*plane);
+                        }
+                        Err(reason) => events.push(Event::OrderFailed {
+                            player: *player,
+                            reason,
+                        }),
+                    }
+                }
                 Order::AirRecon { plane, target } if seen.insert((*player, *plane)) => {
                     recons.push((*plane, *player, *target));
                 }
@@ -642,7 +656,9 @@ fn resolve_air_actions(
             }
         }
     }
-    busy.extend(seen.iter().map(|(_, plane)| *plane));
+    busy.extend(seen.iter().filter_map(|&(player, plane)| {
+        (!healing.contains(&plane) && own_plane(state, player, plane).is_ok()).then_some(plane)
+    }));
     if strikes.is_empty() && rebases.is_empty() && upgrades.is_empty() {
         let held = battle::resolve_ranged(state, &ranged, events);
         settle_recon(state, recons, events);
@@ -678,6 +694,8 @@ fn resolve_air_actions(
         .filter(|(plane, _, _)| find(state, *plane).is_some_and(|a| data::is_fighter(a.kind)))
         .map(|(plane, _, _)| *plane)
         .collect();
+    used_fighters.extend(healing);
+    let mut raids = Vec::new();
     let mut duels = Vec::new();
     let mut defences: BTreeSet<CityId> = BTreeSet::new();
     let mut defence_units: BTreeSet<UnitId> = BTreeSet::new();
@@ -695,53 +713,55 @@ fn resolve_air_actions(
             let interceptor = unit_with_id(state, id, owner, AIR_DEFENCE_INTERCEPTOR, pos);
             state.units.insert(id, interceptor);
             defence_units.insert(id);
-            ghost(state, plane, &mut ghosts);
-            duels.push((plane, id));
-            continue;
+            duels.push((plane, id, target));
+        } else {
+            raids.push((plane, player, target));
         }
-        let interceptor = state
-            .aircraft
-            .iter()
-            .filter(|f| {
-                data::is_fighter(f.kind)
-                    && (find(state, plane)
-                        .is_none_or(|striker| striker.kind != UnitKind::StealthBomber)
-                        || f.kind == UnitKind::StealthFighter)
-                    && !used_fighters.contains(&f.id)
-                    && owner_of(state, f).is_some_and(|o| hostile(state, player, o))
-                    && state.cities.get(&f.city).is_some_and(|c| {
-                        c.pos.distance(target) <= data::fighter_guard_radius(f.kind)
-                    })
-            })
-            .map(|f| f.id)
-            .min();
         ghost(state, plane, &mut ghosts);
-        match interceptor {
-            Some(fighter) => {
-                used_fighters.insert(fighter);
-                ghost(state, fighter, &mut ghosts);
-                duels.push((plane, fighter));
-            }
-            None => ranged.push((player, plane, target)),
-        }
     }
+    superiority::allocate(state, raids, used_fighters, &mut duels, &mut ranged);
     if !duels.is_empty() {
-        let fights: Vec<_> = duels
-            .iter()
-            .map(|(bomber, fighter)| {
-                let mut fight = battle::plan_fight(
-                    state,
-                    *bomber,
-                    battle::Target::Unit(*fighter),
-                    battle::FightKind::Melee,
-                );
-                if defence_units.contains(fighter) {
-                    fight.damage_to_defender = 0;
+        let mut fights = Vec::new();
+        let mut returning = Vec::new();
+        for (plane, fighter, target) in duels {
+            let battery = defence_units.contains(&fighter);
+            if !battery {
+                // Both temporary units fight over the raid, never at a hidden air base.
+                for id in [plane, fighter] {
+                    ghost(state, id, &mut ghosts);
+                    let unit = state.units.get_mut(&id).expect("aircraft in flight");
+                    returning.push((id, unit.pos));
+                    unit.pos = target;
                 }
-                fight
-            })
-            .collect();
+            }
+            let mut fight = battle::plan_fight(
+                state,
+                plane,
+                battle::Target::Unit(fighter),
+                if battery {
+                    battle::FightKind::Melee
+                } else {
+                    battle::FightKind::Meeting
+                },
+            );
+            if battery || data::is_bomber(state.units[&plane].kind) {
+                fight.damage_to_defender = 0;
+            } else {
+                // Equal aircraft deal 50. Add rather than multiply so a veteran's
+                // strength advantage does not also multiply this bonus.
+                const DOGFIGHT_DAMAGE_BONUS: i32 = 20;
+                fight.damage_to_defender += DOGFIGHT_DAMAGE_BONUS;
+                fight.damage_to_attacker += DOGFIGHT_DAMAGE_BONUS;
+            }
+            fights.push(fight);
+        }
         battle::apply_fights(state, &fights, events);
+        // An airborne temporary unit must not grant ground shooters sight at the target.
+        for (id, home) in returning {
+            if let Some(unit) = state.units.get_mut(&id) {
+                unit.pos = home;
+            }
+        }
         for id in &defence_units {
             state.units.remove(id);
         }
@@ -887,6 +907,125 @@ mod tests {
 
     fn plane_hp(s: &GameState, id: UnitId) -> Option<i32> {
         find(s, id).map(|a| a.hp)
+    }
+
+    #[test]
+    fn reciprocal_raids_pair_once_and_both_bombers_pass() {
+        let (mut s, a, b) = arena();
+        unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
+        unit(&mut s, 1, UnitKind::Scout, hex(4, 5));
+        for city in [a, b] {
+            base_new(&mut s, city, UnitKind::Bomber);
+            base_new(&mut s, city, UnitKind::Fighter);
+        }
+        let [our_bomber, our_fighter, their_bomber, their_fighter] =
+            std::array::from_fn(|i| s.aircraft[i].id);
+        let mut raids = strike(our_bomber, hex(7, 4));
+        raids.insert(
+            P1,
+            vec![Order::AirStrike {
+                plane: their_bomber,
+                target: hex(3, 4),
+            }],
+        );
+        let (quiet, _) = resolve_tactical_turn(&s, &BTreeMap::new());
+        assert_eq!(plane_hp(&quiet, our_fighter), Some(100));
+        assert_eq!(plane_hp(&quiet, their_fighter), Some(100));
+        let (next, events) = resolve_tactical_turn(&s, &raids);
+        for id in [our_fighter, their_fighter] {
+            assert_eq!(plane_hp(&next, id), Some(50));
+        }
+        for city in [a, b] {
+            assert!(next.cities[&city].hp < s.cities[&city].hp, "{events:?}");
+        }
+        assert_eq!(
+            events
+                .iter()
+                .filter(|e| matches!(
+                    e,
+                    Event::Battle {
+                        air_strike: true,
+                        ranged: false,
+                        ..
+                    }
+                ))
+                .count(),
+            1
+        );
+        // Neither the order of the hangar list nor the order of the players can buy a second fight.
+        s.aircraft.reverse();
+        assert_eq!(resolve_tactical_turn(&s, &raids).1, events);
+    }
+
+    #[test]
+    fn one_duel_per_pair_and_only_spare_guards_intercept() {
+        for (escorts, guards) in [(1usize, 5usize), (5, 1), (2, 2), (2, 3)] {
+            let (mut s, a, b) = arena();
+            unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
+            base_new(&mut s, a, UnitKind::Bomber);
+            let bomber = s.aircraft[0].id;
+            let west = [
+                a,
+                city(&mut s, 0, hex(5, 1), 2),
+                city(&mut s, 0, hex(5, 7), 2),
+            ];
+            let east = [
+                b,
+                city(&mut s, 1, hex(9, 1), 2),
+                city(&mut s, 1, hex(9, 7), 2),
+            ];
+            for i in 0..escorts {
+                base_new(&mut s, west[i.div_ceil(2)], UnitKind::Fighter);
+            }
+            for i in 0..guards {
+                base_new(&mut s, east[i / 2], UnitKind::Fighter);
+            }
+            let (next, _) = resolve_tactical_turn(&s, &strike(bomber, hex(7, 4)));
+            let lands = escorts >= guards;
+            assert_eq!(next.cities[&b].hp < 200, lands);
+            assert_eq!(plane_hp(&next, bomber) == Some(100), lands);
+            let fighters: Vec<_> = next
+                .aircraft
+                .iter()
+                .filter(|f| f.kind == UnitKind::Fighter)
+                .collect();
+            assert_eq!(fighters.len(), escorts + guards);
+            assert_eq!(
+                fighters.iter().filter(|f| f.hp == 50).count(),
+                2 * escorts.min(guards)
+            );
+            assert!(fighters.iter().all(|f| f.hp == 50 || f.hp == 100));
+        }
+    }
+
+    #[test]
+    fn air_heal_stands_down_even_under_attack_and_respects_ownership() {
+        let (mut s, a, b) = arena();
+        unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
+        base_new(&mut s, a, UnitKind::Bomber);
+        base_new(&mut s, b, UnitKind::Fighter);
+        let (bomber, guard) = (s.aircraft[0].id, s.aircraft[1].id);
+        s.aircraft[1].hp = 50;
+        let heal = Order::AirHeal { plane: guard };
+        assert!(validate_orders(&s, P1, std::slice::from_ref(&heal)).is_empty());
+        assert_eq!(
+            validate_orders(&s, P0, std::slice::from_ref(&heal)).len(),
+            1
+        );
+        assert_eq!(
+            validate_orders(&s, P1, &[heal.clone(), heal.clone()]).len(),
+            1
+        );
+        for owner in [P0, P1] {
+            let mut os = strike(bomber, hex(7, 4));
+            os.entry(owner).or_default().push(heal.clone());
+            let (next, _) = resolve_tactical_turn(&s, &os);
+            assert_eq!(
+                plane_hp(&next, guard),
+                Some(if owner == P1 { 70 } else { 50 })
+            );
+            assert_eq!(next.cities[&b].hp < 200, owner == P1);
+        }
     }
 
     #[test]
@@ -1108,6 +1247,7 @@ mod tests {
                 to: rival_city,
             },
             Order::UpgradeAircraft { plane, to: None },
+            Order::AirHeal { plane },
         ] {
             let mut os = orders(0, vec![rival_order]);
             os.insert(
@@ -1484,7 +1624,7 @@ mod tests {
                 ..
             }
         )));
-        // The lowest-id Bomber was intercepted: the Fighter and it traded damage, its strike did not land.
+        // The lowest-id Bomber was intercepted. It cannot shoot back.
         let duel = events.iter().find_map(|e| match e {
             Event::Battle {
                 attacker,
@@ -1499,9 +1639,10 @@ mod tests {
             _ => None,
         });
         let (taken, dealt) = duel.expect("the Fighter met the first Bomber");
-        assert!(taken > 0 && dealt > 0, "they trade damage");
+        assert!(taken > 0);
+        assert_eq!(dealt, 0);
         assert!(plane_hp(&next, first).is_none_or(|hp| hp < 100));
-        assert!(plane_hp(&next, fighter).is_none_or(|hp| hp < 100));
+        assert_eq!(plane_hp(&next, fighter), Some(100));
         assert!(
             next.air_contacts[&crate::PlayerId(0)]
                 .iter()
@@ -1571,8 +1712,7 @@ mod tests {
             .insert(BuildingKind::AirDefence);
         let hangar_before = s.aircraft.len();
         let city_hp = s.cities[&b].hp;
-        // One Bomber: the Air Defence meets it, the strike does not land and the two trade damage
-        // (the Bomber takes some, the building none and no hangar aircraft is hit).
+        // The battery stops one Bomber. Neither the building nor hangar aircraft take damage.
         let (met, events) = resolve_tactical_turn(&s, &strike(first, hex(7, 4)));
         assert_eq!(met.cities[&b].hp, city_hp, "the strike did not land");
         let duel = events.iter().find_map(|e| match e {
@@ -1748,14 +1888,16 @@ mod tests {
             met_f.units.get(&victim).is_none_or(|u| u.hp == 100),
             "intercepted: the strike did not land"
         );
-        // The enemy Fighter on guard meets the Bomber's strike on its own city...
+        // The idle friendly Fighter now engages the guard, opening a way for the Bomber.
         let (met, _) = resolve_tactical_turn(&s, &strike(bomber, hex(7, 4)));
         assert!(plane_hp(&met, guard).is_none_or(|hp| hp < 100));
         assert_eq!(
-            met.cities[&b].hp, 200,
-            "intercepted: the strike did not land"
+            plane_hp(&met, mine),
+            Some(50),
+            "the escort traded damage with the guard"
         );
-        // ...but not when that Fighter strikes this turn: one order per aircraft.
+        assert!(met.cities[&b].hp < 200);
+        // A striking Fighter cannot also intercept that turn.
         let mut both = strike(bomber, hex(7, 4));
         both.insert(
             P1,
@@ -2193,7 +2335,7 @@ mod tests {
         );
         assert_eq!(
             xp_of(&next, guard),
-            promotion::unit_fight_xp(strength, strength, false, false, false)
+            promotion::unit_fight_xp(strength, strength, false, false, true)
         );
     }
 
@@ -3154,8 +3296,8 @@ mod tests {
         );
         assert!(
             find(&next, bomber).is_none_or(|p| p.hp < data::UNIT_HP)
-                && find(&next, fighter).is_none_or(|p| p.hp < data::UNIT_HP),
-            "Stealth Bomber and intercepting Stealth Fighter should trade damage"
+                && plane_hp(&next, fighter) == Some(data::UNIT_HP),
+            "Stealth Bomber cannot shoot back"
         );
     }
 

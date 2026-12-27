@@ -2010,6 +2010,330 @@ fn raze_aircraft_preserves_fog_under_egypt_royal_tomb_r14() {
     }
 }
 
+/// R16 Finding 1: Confirm Raze (`projected_raze_lost_aircraft`) must use the viewer's planning
+/// visibility for Industry road-corridor interdiction so an unseen enemy unit standing on a road
+/// in fog never leaks through either local WASM or online `NetHost`. When a friendly Scout spots
+/// the enemy, both boundaries report the distinct interdicted result. True interdiction in
+/// `resolve_turn` is preserved in every case.
+#[test]
+fn raze_confirmation_uses_planning_visibility_for_road_corridor_blockers_r16() {
+    use legatum_core::diplomacy::RelationState;
+    use legatum_core::game::{blank_game, spawn_unit};
+    use legatum_core::resources::Resource;
+    use legatum_core::state::{Aircraft, BankedProduction, City, Map, PlayerSetup};
+    use legatum_core::types::{BuildingKind, CityId, ProductionItem, TeamId, Terrain, UnitKind};
+    use legatum_core::validation::check_state;
+    use legatum_core::{GameState, Hex, player_view, resolve_turn, validate_orders};
+    use std::collections::BTreeMap;
+
+    let hex = Hex::from_offset;
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    let settler = ProductionItem::Unit {
+        unit: UnitKind::Settler,
+    };
+    let workshop = ProductionItem::Building {
+        building: BuildingKind::Workshop,
+    };
+
+    let build_world = |enemy_on_road: bool, plane_at_home: bool, scout_spots_enemy: bool| {
+        let mut rule_experiments = legatum_core::experiments::RuleExperiments::default();
+        legatum_core::industry::rules(&mut rule_experiments);
+        let setup = GameSetup {
+            seed: 1,
+            width: 12,
+            height: 14,
+            players: vec![
+                PlayerSetup {
+                    name: "P0".into(),
+                    faction: Faction::Russia,
+                    team: TeamId(0),
+                    is_human: true,
+                    difficulty: Default::default(),
+                    search: false,
+                    experimental: false,
+                },
+                PlayerSetup {
+                    name: "P1".into(),
+                    faction: Faction::Rome,
+                    team: TeamId(1),
+                    is_human: true,
+                    difficulty: Default::default(),
+                    search: false,
+                    experimental: false,
+                },
+            ],
+            turn_limit: None,
+            legacy_all_war: false,
+            ai_alliances: false,
+            barbarians: false,
+            rule_experiments,
+            deals: false,
+            blitz: false,
+            industry: true,
+        };
+        let mut s = blank_game(&setup, Map::new(12, 14, Terrain::Plains));
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            r.state = RelationState::War;
+        }
+        for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
+            s.player_mut(p0).techs.insert(t.id);
+        }
+        s.player_mut(p0).gold = 5000;
+
+        let mut add_city = |owner: PlayerId, at: Hex| -> CityId {
+            let id = s.alloc_city_id();
+            let first = !s.cities.values().any(|c| c.founder == owner);
+            s.cities.insert(
+                id,
+                City {
+                    last_attacked_turn: None,
+                    id,
+                    owner,
+                    founder: owner,
+                    name: format!("City {}", id.0),
+                    pos: at,
+                    population: 1,
+                    food_stored: 0,
+                    production_stored: 0,
+                    producing: None,
+                    bought: None,
+                    production_queue: Vec::new(),
+                    build_automation: None,
+                    last_auto_pick: None,
+                    auto_queued: None,
+                    production_banked: Vec::new(),
+                    production_queue_notified: Default::default(),
+                    wonder_lost: None,
+                    last_purchase_turn: None,
+                    buildings: Default::default(),
+                    walls_level: 0,
+                    walls_upgrades: 0,
+                    walls_damage: 0,
+                    hp: legatum_core::data::CITY_HP,
+                    grown_tiles: Vec::new(),
+                    tiles_claimed: 0,
+                    is_capital: first,
+                    original_capital: first,
+                    greece_captive_paid: Default::default(),
+                    occupied_from: None,
+                    walls_breached_by: None,
+                    founded_turn: 1,
+                    resistance: 0,
+                    razing: false,
+                    campaign_reinforcement: None,
+                    province_seat: false,
+                    province_programme: None,
+                    province_pattern: Vec::new(),
+                    province_manual_override: false,
+                    disposition: legatum_core::provinces::CityDisposition::Annexed,
+                },
+            );
+            for h in at.within(1) {
+                if let Some(t) = s.map.get_mut(h) {
+                    t.owner = Some(owner);
+                    t.city = Some(id);
+                }
+            }
+            id
+        };
+
+        let _enemy_cap = add_city(p1, hex(1, 12));
+        let home = add_city(p0, hex(2, 2));
+        let dest = add_city(p1, hex(8, 2));
+        let recip = add_city(p0, hex(8, 12));
+        legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+        for (at, res) in [
+            (hex(3, 2), Resource::Oil),
+            (hex(1, 2), Resource::Iron),
+            (hex(2, 1), Resource::Coal),
+        ] {
+            let t = s.map.get_mut(at).unwrap();
+            t.owner = Some(p0);
+            t.city = Some(home);
+            t.resource = Some(res);
+            t.improved = true;
+        }
+        {
+            let h = s.cities.get_mut(&home).unwrap();
+            h.population = 4;
+            h.food_stored = 5;
+            h.buildings.insert(BuildingKind::Factory);
+        }
+        {
+            let c = s.cities.get_mut(&dest).unwrap();
+            c.resistance = 0;
+            c.occupied_from = None;
+            c.population = 2;
+            c.razing = false;
+            c.buildings.insert(BuildingKind::Factory);
+            c.producing = None;
+            c.production_queue = vec![settler];
+            c.production_banked.push(BankedProduction {
+                item: settler,
+                progress: 152,
+            });
+        }
+        {
+            let r = s.cities.get_mut(&recip).unwrap();
+            r.population = 5;
+            r.producing = Some(workshop);
+            r.production_stored = 0;
+        }
+        assert!(legatum_core::roads::connect(&mut s.map, hex(8, 2), &[hex(8, 12)]) > 0);
+        // Verify (7,7) lies on the road and (8,7) is off the road.
+        assert!(s.map.is_road(hex(7, 7)), "(7,7) must be on the road");
+        assert!(!s.map.is_road(hex(8, 7)), "(8,7) must be off the road");
+
+        let plane = s.alloc_unit_id();
+        s.aircraft.push(Aircraft {
+            id: plane,
+            kind: UnitKind::Fighter,
+            city: if plane_at_home { home } else { dest },
+            hp: 100,
+            xp: 0,
+            promotions: Vec::new(),
+            name: None,
+            record: Default::default(),
+        });
+
+        legatum_core::visibility::reveal_all_to_team(&mut s, p0);
+        let enemy_pos = if enemy_on_road { hex(7, 7) } else { hex(8, 7) };
+        spawn_unit(&mut s, p1, UnitKind::Spearman, enemy_pos);
+        if scout_spots_enemy {
+            spawn_unit(&mut s, p0, UnitKind::Scout, hex(8, 6));
+        }
+
+        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        legatum_core::visibility::update_explored(&mut s);
+        assert_eq!(
+            legatum_core::economy::production_cost(&s, p0, settler),
+            153,
+            "3-city Settler cost should be 153"
+        );
+        check_state(&s).expect("R16 Finding 1 fixture must satisfy check_state");
+        (s, dest, plane)
+    };
+
+    let query_both = |state: &GameState, city: CityId, orders: &[Order]| -> (Value, Value) {
+        let state_json = game_json::state_to_json(state);
+        let wasm_game = legatum_wasm::Game::from_save_json(&state_json).expect("load wasm game");
+        let orders_json = serde_json::to_string(orders).unwrap();
+        let wasm_reply: Value = serde_json::from_str(
+            &wasm_game
+                .player_raze_lost_aircraft_json(p0.0, city.0, &orders_json)
+                .expect("wasm raze preview"),
+        )
+        .unwrap();
+
+        let root = Disk::new();
+        let server = Running::start(&root);
+        assert_eq!(server.load(&state_json).status(), 200);
+        let (mut peer, _) = server.join(0);
+        peer.send(json!({
+            "type": "raze_aircraft",
+            "req_id": 88,
+            "city": city,
+            "orders": orders,
+        }));
+        let reply = peer.until("raze_aircraft");
+        assert_eq!(reply["req_id"], 88);
+        assert!(
+            reply.as_object().is_some_and(|m| m.contains_key("lost")),
+            "online host RazeAircraft reply must explicitly include `lost`"
+        );
+        (wasm_reply, reply["lost"].clone())
+    };
+
+    for (label, plane_at_home) in [
+        ("Fighter based at dest, empty orders", false),
+        ("Fighter based at home, queued rebase", true),
+    ] {
+        // 1. Hidden enemy (no Scout): both (8,7) and (7,7) are out of sight and PlayerViews are
+        // byte-identical. Neither local WASM nor NetHost may reveal the hidden blocker.
+        let (off_road, dest, plane) = build_world(false, plane_at_home, false);
+        let (on_road, dest_on, plane_on) = build_world(true, plane_at_home, false);
+        assert_eq!((dest, plane), (dest_on, plane_on));
+        let v_off = player_view(&off_road, p0);
+        let v_on = player_view(&on_road, p0);
+        assert!(
+            !v_off.tile(hex(8, 7)).unwrap().visible && !v_off.tile(hex(7, 7)).unwrap().visible,
+            "{label}: both candidate enemy hexes must be out of sight"
+        );
+        assert_eq!(
+            serde_json::to_string(&v_off).unwrap(),
+            serde_json::to_string(&v_on).unwrap(),
+            "{label}: hidden off-road and on-road PlayerViews must be byte-identical"
+        );
+
+        let orders: Vec<Order> = if plane_at_home {
+            vec![Order::Rebase { plane, to: dest }]
+        } else {
+            Vec::new()
+        };
+        let mut with_raze = orders.clone();
+        with_raze.push(Order::Raze {
+            city: dest,
+            razing: true,
+        });
+        assert!(validate_orders(&off_road, p0, &with_raze).is_empty());
+        assert!(validate_orders(&on_road, p0, &with_raze).is_empty());
+
+        let (wasm_off, host_off) = query_both(&off_road, dest, &orders);
+        let (wasm_on, host_on) = query_both(&on_road, dest, &orders);
+        assert_eq!(wasm_off, json!([]), "{label}: hidden off-road wasm");
+        assert_eq!(host_off, json!([]), "{label}: hidden off-road host");
+        assert_eq!(
+            wasm_on,
+            json!([]),
+            "{label}: hidden on-road wasm must not leak"
+        );
+        assert_eq!(
+            host_on,
+            json!([]),
+            "{label}: hidden on-road host must not leak"
+        );
+
+        // True interdiction in turn resolution is preserved.
+        let (after_off, _) = resolve_turn(&off_road, &BTreeMap::from([(p0, with_raze.clone())]));
+        assert!(
+            after_off.cities.contains_key(&dest)
+                && after_off.aircraft.iter().any(|a| a.id == plane),
+            "{label}: off-road resolution must export Production and save Fighter"
+        );
+        let (after_on, _) = resolve_turn(&on_road, &BTreeMap::from([(p0, with_raze)]));
+        assert!(
+            !after_on.cities.contains_key(&dest)
+                && !after_on.aircraft.iter().any(|a| a.id == plane),
+            "{label}: on-road resolution must preserve true interdiction and destroy Fighter"
+        );
+
+        // 2. Visible enemy (Scout at (8,6)): distinct answers `[]` vs `[plane]` are appropriate
+        // on both boundaries.
+        let (vis_off, dest_v, plane_v) = build_world(false, plane_at_home, true);
+        let (vis_on, _, _) = build_world(true, plane_at_home, true);
+        assert!(
+            player_view(&vis_on, p0).tile(hex(7, 7)).unwrap().visible,
+            "{label}: Scout at (8,6) must spot Spearman on road (7,7)"
+        );
+        let vis_orders: Vec<Order> = if plane_at_home {
+            vec![Order::Rebase {
+                plane: plane_v,
+                to: dest_v,
+            }]
+        } else {
+            Vec::new()
+        };
+        let (wasm_v_off, host_v_off) = query_both(&vis_off, dest_v, &vis_orders);
+        let (wasm_v_on, host_v_on) = query_both(&vis_on, dest_v, &vis_orders);
+        assert_eq!(wasm_v_off, json!([]), "{label}: visible off-road wasm");
+        assert_eq!(host_v_off, json!([]), "{label}: visible off-road host");
+        assert_eq!(wasm_v_on, json!([plane_v]), "{label}: visible on-road wasm");
+        assert_eq!(host_v_on, json!([plane_v]), "{label}: visible on-road host");
+    }
+}
+
 #[test]
 fn bad_messages_validation_forecasts_and_host_load_preserve_protocol() {
     let root = Disk::new();

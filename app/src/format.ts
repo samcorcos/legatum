@@ -32,7 +32,7 @@ import { foundCityBlocker } from './settlement';
 import { claimedTile, growthUnlocks } from './milestones';
 import { eventIcon } from './reportIcons';
 import { HOLD_TURNS, holdRule, turnsWord } from './victoryHold';
-import { isAircraft, isFighter, readyNotice } from './airText';
+import { isAircraft, isDogfight, isFighter, readyNotice } from './airText';
 import { wonderLostLine } from './wonderRace';
 import { renameSeats } from './buyCity';
 import { pluralName, pluralPeople, upperFirst, verbFor } from './plural';
@@ -639,8 +639,7 @@ function cityShotLine(e: Battle, city: number, ctx: ReportContext, mine: Mine): 
  * attacker's order ("Needs orders"), and a unit hit while pulling back either got away (the attacker takes its tile) or was stopped.
  */
 /**
- * A Fighter on guard met an air strike (core `air::resolve_ranged_phase`): the strike did not land and the two
- * aircraft traded damage. Aircraft never stand on the map, so this is the only report of the meeting. A rival's
+ * Only a Fighter duel trades damage. A Bomber caught by a free Fighter cannot fire back. A rival's
  * hangar is hidden, so the striker's kind may be unknown ("an air strike").
  */
 function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
@@ -648,25 +647,32 @@ function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine
   const attacker = e.attacker as number;
   const fighterOwner = d.owner, strikerOwner = e.attacker_owner;
   const city = ctx.place?.(e.at);
-  const home = city && !city.includes(' of ') ? ` from ${city}` : '';
+  const home = !e.meeting && city && !city.includes(' of ') ? ` from ${city}` : '';
   const kind = ctx.unitKind(attacker);
   const striker = (owner: PlayerId) => (kind ? `${unitLabel(ctx, attacker, owner, kind)}` : `${possessive(ctx, owner)} air strike`);
   const lowerStriker = (owner: PlayerId) => striker(owner).replace(/^Your /, 'your ');
   const fighter = (owner: PlayerId) => `${owner === ctx.me ? 'your' : possessiveOf(who(ctx, owner))} ${UNIT_NAME[d.unit_kind]}${home}`;
   const toFighter = hpLoss(e.damage_to_defender, fighterOwner, strikerOwner, mine);
   const toStriker = hpLoss(e.damage_to_attacker, strikerOwner, fighterOwner, mine);
-  const lost = e.defender_hp_after <= 0 ? ` The ${UNIT_NAME[d.unit_kind]} was shot down.` : e.attacker_hp_after <= 0 ? ` The ${kind ? UNIT_NAME[kind] : 'aircraft'} was shot down.` : '';
-  const text = mine(fighterOwner)
+  const lost = e.defender_hp_after <= 0 && e.attacker_hp_after <= 0 ? ' Both aircraft were shot down.'
+    : e.defender_hp_after <= 0 ? ` The ${UNIT_NAME[d.unit_kind]} was shot down.` : e.attacker_hp_after <= 0 ? ` The ${kind ? UNIT_NAME[kind] : 'aircraft'} was shot down.` : '';
+  const dogfight = isDogfight(e);
+  const text = dogfight
+    ? `${kind ? cap(lowerStriker(strikerOwner)) : cap(possessive(ctx, strikerOwner)) + ' Fighter'} fought ${fighter(fighterOwner)} in a dogfight.${lost}`
+    : mine(fighterOwner)
     ? `${cap(fighter(fighterOwner))} intercepted ${lowerStriker(strikerOwner).replace(/^your /, '')}: the strike did not land.${lost}`
     : mine(strikerOwner)
       ? `${cap(lowerStriker(strikerOwner))} was intercepted by ${fighter(fighterOwner)}: the strike did not land.${lost}`
       : `${cap(lowerStriker(strikerOwner))} was intercepted by ${fighter(fighterOwner)}.${lost}`;
-  const tone: Tone = mine(fighterOwner) === mine(strikerOwner) ? 'neutral' : mine(fighterOwner) ? 'good' : 'bad';
+  const evenDuel = dogfight && (e.defender_hp_after <= 0) === (e.attacker_hp_after <= 0);
+  const defenderWon = !dogfight || e.attacker_hp_after <= 0;
+  const tone: Tone = evenDuel || mine(fighterOwner) === mine(strikerOwner) ? 'neutral' : mine(fighterOwner) === defenderWon ? 'good' : 'bad';
   return line('combat', text, {
-    at: e.at, players: [strikerOwner, fighterOwner], weight: mine(fighterOwner) || mine(strikerOwner) ? 2 : 1, tone, hp: [toFighter, toStriker],
-    details: [`The ${UNIT_NAME[d.unit_kind]} and the striking aircraft traded damage: ${UNIT_NAME[d.unit_kind]} ${toFighter.text}, striker ${toStriker.text}.`,
+    at: e.at, players: [strikerOwner, fighterOwner], weight: mine(fighterOwner) || mine(strikerOwner) ? 2 : 1, tone, hp: e.damage_to_defender ? [toFighter, toStriker] : [toStriker],
+    details: [dogfight ? `Both Fighters spent their turn. ${UNIT_NAME[d.unit_kind]} ${toFighter.text}, opponent ${toStriker.text}.`
+      : `The intercepted aircraft lost ${e.damage_to_attacker} health.${e.meeting ? ' Bombers cannot fire back.' : ''}`,
       `Strength ${formatBreakdown(e.attacker_strength)} vs ${formatBreakdown(e.defender_strength)}`,
-      'A Fighter on guard meets one air strike a turn within its range; only a Stealth Fighter can meet a Stealth Bomber. A Fighter that strikes does not intercept.'],
+      'Fighters duel first. Each free Fighter can stop one Bomber. Only Stealth Fighters can stop Stealth Bombers.'],
   });
 }
 
@@ -1588,6 +1594,27 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('orders', `${e.owner === ctx.me ? 'Your' : possessiveOf(who(ctx, e.owner))} campaign on ${e.city_name} has stalled: no damage to the city for ${turnsWord(CAMPAIGN_STALL_TURNS)}.${e.owner === ctx.me ? ' Send more units, bring Siege, or give orders yourself.' : ''}`, {
         players: [e.owner], weight: 2, tone: toneFor(e.owner, false), icon: 'mark-campaign',
       });
+    case 'CampaignReinforcement': {
+      const unit = unitName(ctx, e.unit, e.player, e.kind);
+      const from = ctx.cityName(e.from_city);
+      const dest = ctx.cityName(e.target);
+      const text = e.player === ctx.me
+        ? `${from} reinforced your campaign on ${dest} with ${unit}.`
+        : `${from} reinforced ${possessiveOf(who(ctx, e.player))} campaign on ${dest} with ${unit}.`;
+      return line('orders', text, {
+        players: [e.player], weight: 1, tone: toneFor(e.player), icon: 'mark-campaign',
+      });
+    }
+    case 'ProvinceFormed':
+      return line('cities', `${who(ctx, e.owner)} formed a province seated at ${e.name}`, {
+        at: e.at, players: [e.owner], weight: 2, tone: toneFor(e.owner),
+      });
+    case 'CityDispositionSet': {
+      const verb = e.disposition === 'Annex' ? 'annexed' : e.disposition === 'Occupy' ? 'occupied' : 'began razing';
+      return line('cities', `${who(ctx, e.owner)} ${verb} ${ctx.cityName(e.city)}`, {
+        at: ctx.cityPos(e.city), players: [e.owner], weight: 2, tone: toneFor(e.owner),
+      });
+    }
     case 'UnitDisbanded':
       // The reason is the news: never hide it behind the expander (F10).
       return line('orders', `${unitLabel(ctx, e.unit, e.owner)} was disbanded${e.reason === 'Disbanded by order' ? '' : `: ${e.reason}`}`, {

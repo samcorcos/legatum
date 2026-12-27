@@ -12,7 +12,7 @@ together (`crates/core/src/rules/mod.rs::resolve_turn`). No "active player."
 diplomacy (`DeclareWar{against,breach}`, `BreakTreaty` = leave an Alliance or Open Borders,
 `ProposeTreaty`, `Coalition{against,join}`, `RespondToProposal`, `WithdrawProposal`, `GiveGold{to,amount}`); units (`SetAutomation`, `SetAutoFire`, `MoveUnit{to}`,
 `MoveUnitPath{to,path,stop_on_block}`, `SleepUnit{until_healed}`, `SkipUnit`,
-`FoundCity`, `Pillage`, `DisbandUnit`, `RangedAttack`, `UpgradeUnit`, `UpgradeSiege`, plus free actions `PromoteUnit{unit,perk}`, `RenameUnit{unit,name}`, `SetCampaign{unit,city}`, `SetCampaignMaintain{city,maintain,suppliers}`); aircraft (`AirStrike`, `AirRecon`, `Rebase`,
+`FoundCity`, `Pillage`, `DisbandUnit`, `RangedAttack`, `UpgradeUnit`, `UpgradeSiege`, plus free actions `PromoteUnit{unit,perk}`, `RenameUnit{unit,name}`, `SetCampaign{unit,city}`, `SetCampaignMaintain{city,maintain,suppliers}`); aircraft (`AirStrike`, `AirHeal`, `AirRecon`, `Rebase`,
 `UpgradeAircraft{plane,to}`, `DisbandUnit`; see `air.md`); city (`SetProduction`, `SetProductionQueue`, `BuyItem`, `BuyTile{city,tile}`,
 `Raze{city,razing}`, `SetCityAutomation`, plus `RuleExperiments::provinces` orders `SetProvinceSeat{city,active}`, `SetProvinceProgramme{seat,programme}`, `SetCityProvinceOverride{city,manual}`, and `SetCityDisposition{city,disposition}`); research (`SetResearch`, `SetResearchQueue`, `SetResearchGoal`,
 `SetScienceConversion` after the last technology);

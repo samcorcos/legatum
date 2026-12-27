@@ -228,6 +228,24 @@ pub(super) fn plan_for(
             .min(STAGGER_CAP_MS / (shot_count - 1) as f64)
             .max(60.0)
     };
+    // Let the last visible dogfight finish before the bombing pass (web combatFx.ts).
+    let air_clear = events
+        .iter()
+        .filter(|e| is_interception(e))
+        .enumerate()
+        .filter_map(|(i, e)| {
+            matches!(
+                e,
+                Event::Battle {
+                    meeting: true,
+                    damage_to_defender: 1..,
+                    ..
+                }
+            )
+            .then_some(i as f64 * INTERCEPT_GAP_MS + INTERCEPT_APPROACH_MS + INTERCEPT_EXCHANGE_MS)
+        })
+        .last()
+        .unwrap_or_default();
     // When each battle lands, by event.
     let mut impact: BTreeMap<usize, f64> = BTreeMap::new();
     for (i, e) in events.iter().enumerate() {
@@ -280,7 +298,7 @@ pub(super) fn plan_for(
                 0.0
             }
             + if kind == ShotKind::Bombs {
-                flight * 1.3
+                air_clear + flight * 1.3
             } else {
                 0.0
             };
@@ -313,7 +331,7 @@ pub(super) fn plan_for(
             shooter: if city.is_some() { None } else { id },
             craft: (kind == ShotKind::Bombs).then(|| {
                 as_craft(id.and_then(|id| craft_of.get(&id).copied()), || {
-                    rival_strike_craft(*attacker_owner, *attacker_at, before, after)
+                    rival_strike_craft(*attacker_owner, *attacker_at, false, before, after)
                 })
             }),
             seed,
@@ -346,6 +364,7 @@ pub(super) fn plan_for(
             damage_to_defender,
             attacker_hp_after,
             defender_hp_after,
+            meeting,
             ..
         } = e
         else {
@@ -357,7 +376,8 @@ pub(super) fn plan_for(
         let striker = attacker_unit(attacker);
         let (meet, base) = (world(meet_hex), world(*at));
         // A city's Air Defence fights in a Jet Fighter's place and takes no damage.
-        let air_defence = *unit_kind == UnitKind::JetFighter
+        let air_defence = !*meeting
+            && *unit_kind == UnitKind::JetFighter
             && *damage_to_defender == 0
             && city_at(*at).is_some_and(|c| c.has_air_defence);
         // An unseen base: the striker comes in from a little way off, on the side away from the Fighter's base.
@@ -380,7 +400,13 @@ pub(super) fn plan_for(
         let t_meet = t0 + INTERCEPT_APPROACH_MS;
         plan.intercepts.push(Intercept {
             striker: as_craft(striker.and_then(|id| craft_of.get(&id).copied()), || {
-                rival_strike_craft(*attacker_owner, *attacker_at, before, after)
+                rival_strike_craft(
+                    *attacker_owner,
+                    *attacker_at,
+                    *meeting && *damage_to_defender > 0,
+                    before,
+                    after,
+                )
             }),
             fighter: (!air_defence).then(|| as_craft(Some(*unit_kind), || UnitKind::Fighter)),
             striker_from,

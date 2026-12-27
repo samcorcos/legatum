@@ -54,6 +54,15 @@ describe('the phone city list: what needs you', () => {
   it('puts the red rows first under Needs you, then the soonest done', () => {
     expect(sortCityList(rows, 'build').map((r) => r.row.name)).toEqual(['Biel', 'Thun', 'Bern', 'Basel', 'Lucerne', 'Zug']);
   });
+
+  it('uses disposition, outpost, and province status without false Idle alerts', () => {
+    const empty = { item: null, name: '', status: '' };
+    expect(doingOf(empty, false, false, { disposition: 'Pending', pendingDisposition: null })).toEqual({ item: null, text: 'Choose disposition', turns: null, bad: true });
+    expect(doingOf(empty, false, false, { disposition: 'Pending', pendingDisposition: 'Occupy' })).toEqual({ item: null, text: 'Occupy', turns: null, bad: false });
+    expect(doingOf(empty, false, false, { disposition: 'Occupied', pendingDisposition: null })).toEqual({ item: null, text: 'Outpost', turns: null, bad: false });
+    expect(doingOf(empty, false, false, { disposition: 'Occupied', pendingDisposition: 'Annex' })).toEqual({ item: null, text: 'Annex', turns: null, bad: false });
+    expect(doingOf(empty, false, false, { disposition: 'Annexed', provinceManaged: true })).toEqual({ item: null, text: 'Province', turns: null, bad: false });
+  });
 });
 
 describe('the phone army list', () => {

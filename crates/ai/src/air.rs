@@ -3,7 +3,7 @@
 //! Aircraft are a hangar mechanic (`legatum_core::rules::air`): a Bomber strikes the best target
 //! within eight hexes of its city every turn (no retaliation, so it always shoots when it can), and
 //! the AI bases a Bomber where a war is within reach, plus a Fighter to cover its Bombers once it
-//! has some. A Fighter either strikes (five hexes, units and cities) or stays on guard to intercept (one
+//! has some. A Fighter either strikes (five hexes, units and cities) or stays ready to escort or intercept (one
 //! order per aircraft): it guards while a rival at war that has reached the Flight era has a city
 //! near enough for its Bombers to strike around this one, unless a strike is worth more than the
 //! guard. Targets are scored by value: damage dealt in Production-equivalent HP (cost-weighted),
@@ -125,8 +125,8 @@ impl AirMemory {
 /// The air genes of issue 2205, each off by default.
 #[derive(Clone, Default)]
 pub(crate) struct FrontPolicy {
-    /// `bomber_avoid_cover`: targets where a strike was intercepted lately; nothing strikes
-    /// within a Fighter's guard radius of one.
+    /// `bomber_avoid_cover`: targets where a strike was intercepted lately. Only escorted
+    /// Bombers fly into remembered cover.
     pub avoid: Vec<legatum_core::Hex>,
     /// `air_front_era`: 1 counts a rival in Air Power's era, 2 (default) one in Flight's era,
     /// as basing aircraft unseen.
@@ -458,6 +458,7 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
         .filter_map(|o| match *o {
             Order::AirStrike { plane, .. }
             | Order::Rebase { plane, .. }
+            | Order::AirHeal { plane }
             | Order::AirRecon { plane, .. }
             | Order::UpgradeAircraft { plane, .. } => Some(plane),
             _ => None,
@@ -567,8 +568,15 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
         .collect();
     // Upgrades resolve in aircraft id order, so they take spare supply in that order.
     planes.sort_by_key(|a| a.id);
-    for (i, plane) in planes.iter().copied().enumerate() {
+    let mut available = Vec::new();
+    for &plane in &planes {
         if excluded_planes.contains(&plane.id) {
+            continue;
+        }
+        // At half health another equal duel can destroy a Fighter. Without an explicit
+        // rest order it could be called into that duel and miss its repairs.
+        if data::is_fighter(plane.kind) && plane.hp <= REST_BELOW_HP {
+            orders.push(Order::AirHeal { plane: plane.id });
             continue;
         }
         let base_city = view.cities.iter().find(|c| c.id == plane.city);
@@ -613,8 +621,31 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
                 }
             }
             orders.push(order);
+        } else {
+            available.push(plane);
+        }
+    }
+    // Plan raids before Fighter sorties when cover is remembered. Keep aircraft ID
+    // order within each group. Only a raid that gets past the battery needs an escort.
+    if !policy.avoid.is_empty() {
+        available.sort_by_key(|a| data::is_fighter(a.kind));
+    }
+    let mut escorts = BTreeMap::new();
+    let planes = available;
+    for (i, plane) in planes.iter().copied().enumerate() {
+        if escorts.contains_key(&plane.id) {
             continue;
         }
+        let escort = |pos| {
+            planes
+                .iter()
+                .find(|a| {
+                    data::is_fighter(a.kind)
+                        && escorts.get(&a.id).is_none_or(|&target| target == pos)
+                        && coverage::covers(view, a.city, pos, a.kind)
+                })
+                .map(|a| a.id)
+        };
         let stats = data::unit_stats(plane.kind);
         if stats.ranged <= 0 || (data::is_fighter(plane.kind) && !fighters_strike) {
             continue;
@@ -632,7 +663,7 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
         let drawing = |pos: legatum_core::Hex, value: i32| {
             let after = planes[i + 1..]
                 .iter()
-                .filter(|p| !excluded_planes.contains(&p.id) && follows(view, p, pos))
+                .filter(|p| follows(view, p, pos))
                 .count() as i32;
             value * after / (after + 1)
         };
@@ -641,7 +672,9 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
             if !data::has_unlimited_air_range(plane.kind) && pos.distance(city.pos) > stats.range {
                 return;
             }
-            if covered(&policy.avoid, pos) {
+            if covered(&policy.avoid, pos)
+                && (!data::is_bomber(plane.kind) || escort(pos).is_none())
+            {
                 return;
             }
             if let Some(f) = forecast_attack_mode_quiet(view, plane.id, pos, AttackMode::Ranged) {
@@ -797,6 +830,12 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
             });
             let guarding = data::is_fighter(plane.kind) && value <= guard;
             if !guarding {
+                if !stopped
+                    && covered(&policy.avoid, target)
+                    && let Some(id) = escort(target)
+                {
+                    escorts.insert(id, target);
+                }
                 orders.push(Order::AirStrike {
                     plane: plane.id,
                     target,

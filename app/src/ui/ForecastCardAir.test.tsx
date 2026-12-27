@@ -58,10 +58,13 @@ describe('an air strike on a walled city', () => {
     const met = { ...strike, air_defence: { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance: 0 } };
     render(<ForecastCard forecast={strike} ranged view={v} unit={bomber} target={city.pos} />);
     expect(container.textContent).toContain(capture);
+    expect(container.querySelector('[data-testid="forecast-air-superiority"]')?.textContent).toContain('Fighters duel first');
     render(<ForecastCard forecast={met} ranged view={v} unit={bomber} target={city.pos} />);
     expect(container.textContent).not.toContain(capture);
+    expect(container.querySelector('[data-testid="forecast-air-superiority"]')).toBeNull();
     render(<ForecastCard forecast={{ ...met, air_defence_teammate: true }} ranged view={v} unit={bomber} target={city.pos} />);
     expect(container.textContent).toContain(capture);
+    expect(container.querySelector('[data-testid="forecast-air-superiority"]')?.textContent).toContain('Fighters duel first');
   });
 
   it('a stopped strike shows the strengths of its duel with the Air Defence, on the card, the strip and Why? (#2519)', async () => {

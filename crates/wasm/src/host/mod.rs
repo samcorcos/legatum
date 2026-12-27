@@ -2074,18 +2074,26 @@ mod tests {
     fn staging_industry_defaults_off_and_reaches_the_setup_when_enabled() {
         let legacy = room_config();
         assert!(!legacy.industry);
+        assert!(!legacy.provinces);
+        assert!(!legacy.mobilization);
         assert!(!Room::new("ind-off".into(), legacy.clone()).setup().industry);
-        assert!(
-            serde_json::to_value(&legacy)
-                .unwrap()
-                .get("industry")
-                .is_none()
-        );
+        let serialized = serde_json::to_value(&legacy).unwrap();
+        assert!(serialized.get("industry").is_none());
+        assert!(serialized.get("provinces").is_none());
+        assert!(serialized.get("mobilization").is_none());
         let mut on = legacy;
         on.industry = true;
+        on.provinces = true;
+        on.mobilization = true;
         let room = Room::new("ind-on".into(), on);
-        assert!(room.setup().industry);
-        assert!(room.state(false).config.industry);
+        let setup = room.setup();
+        assert!(setup.industry);
+        assert!(setup.rule_experiments.provinces);
+        assert!(setup.rule_experiments.mobilization);
+        let state = room.state(false);
+        assert!(state.config.industry);
+        assert!(state.config.provinces);
+        assert!(state.config.mobilization);
     }
 
     #[test]

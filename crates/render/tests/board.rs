@@ -55,9 +55,9 @@ impl Gpu {
     /// The 2D map's own paintings, installed by name.
     fn grounds(&self, board: &mut Board) {
         for (name, file) in [
-            ("Plains", "plains/texture-1024.png"),
-            ("Grassland", "grassland/texture-variety-1024.png"),
-            ("Desert", "desert/texture-variety-1024.png"),
+            ("Plains", "plains/texture-1024.webp"),
+            ("Grassland", "grassland/texture-variety-1024.webp"),
+            ("Desert", "desert/texture-variety-1024.webp"),
             ("Tundra", "tundra/texture-1024.webp"),
         ] {
             let tile = image::open(app().join("terrain/ground").join(file))

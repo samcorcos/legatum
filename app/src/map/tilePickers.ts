@@ -143,11 +143,12 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
 export function useAirPicker(client: Pick<GameClient, 'forecast'> | null | undefined, view: PlayerView | null, selection: Selection, orders: Order[] | undefined,
   orderErrors: OrderErrors | undefined, hover: Hex | null | undefined, forecastTick: number, pingMode: boolean) {
   const air = useGame((s) => s.air);
+  const airHeld = useGame((s) => view ? s.airHeld[view.me] : undefined);
   const airOverlay = useMemo(() => {
     if (!view || !selection) return null;
     const cityId = selection.kind === 'city' ? selection.id : selection.kind === 'air' ? view.aircraft?.find((a) => a.id === selection.id)?.city : null;
-    return cityId == null ? null : airOverlayFor(view, cityId, air, orders, orderErrors);
-  }, [selection, view, air, orders, orderErrors]);
+    return cityId == null ? null : airOverlayFor(view, cityId, air, orders, orderErrors, airHeld);
+  }, [selection, view, air, orders, orderErrors, airHeld]);
   // Hovering a strike candidate on the map shows the same forecast card a ground unit's shot does.
   const airShot: { plane: { id: number }; unit: UnitView } | null = useMemo(() => {
     if (!view || !airOverlay || airOverlay.pickKind !== 'strike' || !hover || !airOverlay.candidates.some((c) => hexEq(c, hover))) return null;

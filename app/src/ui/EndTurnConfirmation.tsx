@@ -32,7 +32,7 @@ export function endTurnPrimaryLabel(first: PendingDecision | null | undefined, a
     case 'treasury': return 'Fix the treasury';
     case 'unit': return `Give the ${(first.label.split(':')[0] ?? '').replace(/ #\d+$/, '')} orders`;
     case 'air': return 'Review the aircraft';
-    case 'city': return 'Choose production';
+    case 'city': return first.disposition ? 'Decide conquered city' : 'Choose production';
     case 'research': return 'Choose research';
   }
 }
