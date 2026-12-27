@@ -2,6 +2,7 @@
 // (beside the token where a city banner covers the top), under units, banners and routes. The painting says which resource; the rim says the category
 // (bonus: a paper ring; strategic: an iron-red double rule). The view already hides strategic
 // resources the viewer hasn't revealed, so this draws exactly what the tiles list.
+import { afresh, type Hold } from './hold';
 import type { LookId } from '../brand/look';
 import { MAP_STYLES } from './style';
 import { resourceArtSprite, resourceArtUrl } from '../icons';
@@ -208,7 +209,7 @@ function clearOfPieces(x: number, cy: number, r: number, p: Slot, covers: readon
 }
 
 /** Draw every known resource before units, banners and routes. */
-export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, look: LookId, covers: readonly Cover[] = [], towns: readonly (Cover & { tile: number })[] = [], improvements?: ReadonlySet<number>, pieces: readonly Cover[] = []) {
+export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, look: LookId, covers: readonly Cover[] = [], towns: readonly (Cover & { tile: number })[] = [], improvements?: ReadonlySet<number>, pieces: readonly Cover[] = [], hold: Hold = afresh) {
   const r = HEX_SIZE * cam.zoom;
   const detail = resourceDetail(r);
   const art = improvementDetail(r) === 'art';
@@ -242,15 +243,17 @@ export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerVie
     const slots = cities.has(i) ? town : open;
     // A neighbouring town's art counts as a cover (its own tile keeps its town slots).
     const near = towns.length ? [...covers, ...towns.filter((c) => c.tile !== i)] : covers;
-    let p = pickSlot(x, cy, (counts.get(i) ?? 0) > 1 ? { top: slots.stacked, side: slots.side } : slots, near);
-    if (improvements?.has(i) && t.improvement) {
-      const kind = t.improvement.kind;
-      // Works move their medallion aside. Painted fields keep it where the 2D map puts it.
-      if (kind !== 'FishingBoats' && kind !== 'Aquaculture' && kind !== 'Farm' && kind !== 'Pasture') {
-        p = improvementSlot(x, cy, r, p, near, kind === 'OilWell' || kind === 'LumberMill', counts.get(i));
+    const p = hold(i, r, () => {
+      let p = pickSlot(x, cy, (counts.get(i) ?? 0) > 1 ? { top: slots.stacked, side: slots.side } : slots, near);
+      if (improvements?.has(i) && t.improvement) {
+        const kind = t.improvement.kind;
+        // Works move their medallion aside. Painted fields keep it where the 2D map puts it.
+        if (kind !== 'FishingBoats' && kind !== 'Aquaculture' && kind !== 'Farm' && kind !== 'Pasture') {
+          p = improvementSlot(x, cy, r, p, near, kind === 'OilWell' || kind === 'LumberMill', counts.get(i));
+        }
       }
-    }
-    if (pieces.length) p = clearOfPieces(x, cy, r, p, [...near, ...pieces]);
+      return pieces.length ? clearOfPieces(x, cy, r, p, [...near, ...pieces]) : p;
+    }, (p, by) => ({ dx: p.dx * by, dy: p.dy * by, radius: p.radius * by }));
     const s = resourceArtSprite(res, 2 * p.radius * dpr);
     if (!s) {
       // No painted medallion (still loading, or none made for this resource): its far-tier mark stands in, so the deposit is never invisible.

@@ -1755,16 +1755,6 @@ impl Board {
                 }
             }
         }
-        // What grows gives way to the wind where the seat sees it, and near enough to be seen moving.
-        let blows = self.drawn > 0.;
-        let mut grow = |pack, model: &pack::Model, mut plant: Stand, fine, share| {
-            if blows && plant.tint[3] > 0 {
-                plant.blend = wind::give(share, model.high * plant.scale, near(plant.at));
-            }
-            if stand(pack, model, plant, fine, 1.) && plant.blend[0] > 0 {
-                self.ambient = self.ambient.max(wind::RATE);
-            }
-        };
         // What grows on a hex that neither the eye nor the sun sees is left out, and the rest looks only at the pieces near it.
         let growth: Vec<_> = (self.growth.iter())
             .filter(|g| shows(g.feet.0, g.feet.1 + GROWN))
@@ -1775,6 +1765,35 @@ impl Board {
                 (g, room.iter().filter(near).copied().collect::<Vec<_>>())
             })
             .collect();
+        if let Some((pack, loaded)) = models.find(deposits::PACK_NAME) {
+            for ((z, outcrop), room) in growth
+                .iter()
+                .flat_map(|(g, r)| g.deposits.iter().map(move |o| (o, r)))
+            {
+                let Some(scale) = outcrop.clear_scale(room) else {
+                    continue;
+                };
+                if let Some(model) = loaded.pack.models.get(outcrop.model()) {
+                    let [x, y] = outcrop.at;
+                    let body = Stand {
+                        scale,
+                        rows: [scatter::PROP, 0],
+                        ..Stand::new([x, y, *z], outcrop.turn, live(outcrop.tile))
+                    };
+                    stand(pack, model, body, [0.; 2], 1.);
+                }
+            }
+        }
+        // What grows gives way to the wind where the seat sees it, and near enough to be seen moving.
+        let blows = self.drawn > 0.;
+        let mut grow = |pack, model: &pack::Model, mut plant: Stand, fine, share| {
+            if blows && plant.tint[3] > 0 {
+                plant.blend = wind::give(share, model.high * plant.scale, near(plant.at));
+            }
+            if stand(pack, model, plant, fine, 1.) && plant.blend[0] > 0 {
+                self.ambient = self.ambient.max(wind::RATE);
+            }
+        };
         if let Some((pack, loaded)) = models.find("trees") {
             for ((z, tree), room) in growth
                 .iter()
@@ -1830,25 +1849,6 @@ impl Board {
                         ..seen
                     };
                     grow(pack, model, body, [f32::MAX, 0.], wind::HEDGE);
-                }
-            }
-        }
-        if let Some((pack, loaded)) = models.find(deposits::PACK_NAME) {
-            for ((z, outcrop), room) in growth
-                .iter()
-                .flat_map(|(g, r)| g.deposits.iter().map(move |o| (o, r)))
-            {
-                let Some(scale) = outcrop.clear_scale(room) else {
-                    continue;
-                };
-                if let Some(model) = loaded.pack.models.get(outcrop.model()) {
-                    let [x, y] = outcrop.at;
-                    let body = Stand {
-                        scale,
-                        rows: [scatter::PROP, 0],
-                        ..Stand::new([x, y, *z], outcrop.turn, live(outcrop.tile))
-                    };
-                    stand(pack, model, body, [0.; 2], 1.);
                 }
             }
         }
