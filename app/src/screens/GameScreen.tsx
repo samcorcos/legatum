@@ -2,6 +2,7 @@ import { awayLine, awayPlayers } from '../awayPlayers';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { PeopleIntro } from '../celebrate/PeopleIntro';
 import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useOpeningFilmUp } from '../celebrate/openingFilm';
 import { warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
 import { MapCanvas } from '../map/MapCanvas';
@@ -260,7 +261,9 @@ export function GameScreen({ phone }: { phone: boolean }) {
   const spectating = useGame((s) => s.spectator.unlocked);
   const desk = !phone && deskShellOn() && !observerActive && !spectating;
 
+  const filmUp = useOpeningFilmUp() && !mobile;
   useEffect(() => {
+    if (filmUp) return;
     const warm = (s: ReturnType<typeof useGame.getState>) => {
       const v = s.views?.[s.seat];
       // In the order a player is likely to need them: each set waits for the one before it.
@@ -268,7 +271,7 @@ export function GameScreen({ phone }: { phone: boolean }) {
     };
     warm(useGame.getState());
     return useGame.subscribe(warm);
-  }, [mobile]);
+  }, [mobile, filmUp]);
 
   useEffect(() => {
     // Capture phase first: Return and Escape close what covers the map before any panel or bubble listener sees them.
