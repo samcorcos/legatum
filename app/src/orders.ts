@@ -16,6 +16,7 @@ import type {
   UnitView,
   VeteranPerk,
 } from './types';
+import { sentOfferGold } from './deals';
 import { RULES, TECH_NAME, UNIT_NAME, itemName, sameItem } from './data';
 import { hexEq, tileIndex, toOffset } from './hex';
 import { atWar, diplomaticCost, joinLapse, offerLabel, queuedWarTeams, teamName, treatyLabel, withQueuedWars } from './diplomacy';
@@ -394,9 +395,8 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       const scope = action && peaceScopeForAction(view, action);
       const label = scope ? [`Offer ${scope.title}.`, scope.reason].filter(Boolean).join(' ')
         : `Offer ${treatyLabel(o.kind)} to ${them(o.to)}`;
-      // Deal Gold: positive we pay it, negative we ask for it, when they accept.
-      const deal = !o.gold ? '' : o.gold > 0 ? ` · you pay ${o.gold} Gold if accepted` : ` · asks ${-o.gold} Gold`;
-      return `${label}${deal}${cost} on activation · arrives turn ${view.turn + 1}`;
+      const terms = sentOfferGold(o);
+      return `${label}${cost ? `${cost} on activation` : ''}${terms ? ` · ${terms}` : ''} · arrives turn ${view.turn + 1}`;
     }
     case 'RespondToProposal':
       if (call) {

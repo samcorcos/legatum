@@ -69,3 +69,44 @@ opt-level = 3
 inherits = "wasm-release"
 lto = "thin"
 codegen-units = 16
+
+# Fast release-test profile for CI (`cargo nextest run --cargo-profile ci-test`):
+# compiles test harnesses and thin glue crates at opt-level = 1 with 128 codegen units while keeping
+# hot-loop engine/AI/render/image crates at opt-level = 2 so simulation and render tests stay fast.
+# Shipped binaries stay on release/sim/wasm-release.
+[profile.ci-test]
+inherits = "release"
+opt-level = 1
+codegen-units = 128
+
+[profile.ci-test.package.legatum-core]
+opt-level = 2
+
+[profile.ci-test.package.legatum-ai]
+opt-level = 2
+
+[profile.ci-test.package.legatum-render]
+opt-level = 2
+
+[profile.ci-test.package.image]
+opt-level = 2
+
+[profile.ci-test.package.image-webp]
+opt-level = 2
+
+# Fast CI WASM build (LEGATUM_CI_PROFILE=1, see scripts/build-wasm.sh and scripts/build-map-web.sh):
+# disables LTO completely (`lto = "off"`), strips symbols (which also drops `target_features`, so
+# wasm-ci must be built with `LEGATUM_WASM_NO_OPT=1` / `--no-opt`) to stay well under Cloudflare
+# Pages' 25 MiB limit (~15 MB), and uses 64 codegen units while keeping legatum-core and legatum-ai
+# at opt-level = 2 so Vitest and Playwright turn resolution stay fast. Shipped stays wasm-release.
+[profile.wasm-ci]
+inherits = "wasm-playtest"
+lto = "off"
+strip = "symbols"
+codegen-units = 64
+
+[profile.wasm-ci.package.legatum-core]
+opt-level = 2
+
+[profile.wasm-ci.package.legatum-ai]
+opt-level = 2

@@ -98,10 +98,14 @@ pub(crate) enum ClientMessage {
         req_id: Value,
         to: PlayerId,
         kind: TreatyKind,
-        /// The offer's 10-turn Gold a turn (positive: the sender pays). Only sent when the
+        /// The offer's 30-turn Gold a turn (positive: the sender pays). Only sent when the
         /// host's `welcome` said `deal_quote_gpt`; older clients leave it out (none).
         #[serde(default)]
         gold_per_turn: i32,
+        #[serde(default)]
+        resources: Vec<legatum_core::diplomacy::ResourceTerm>,
+        #[serde(default)]
+        food_per_turn: i32,
     },
     Ping,
     /// A map ping for the sender's teammates (never stored in the game). Only sent when the
@@ -186,6 +190,9 @@ pub(crate) enum ServerMessage {
         /// This host's `deal_quote` counts the offer's Gold a turn (`gold_per_turn`).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         deal_quote_gpt: bool,
+        /// Quotes include strategic resource and Food terms.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        deal_quote_trade: bool,
         /// This host unlocks full-map observer mode and `observer_perspective` once a seat's
         /// entire team (human and AI) is eliminated.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]

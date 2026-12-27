@@ -12545,7 +12545,7 @@
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 175,
+  "saveVersion": 176,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -22444,6 +22444,7 @@
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
+      "Refrigeration": true,
       "ReplaceableParts": true,
       "Rifling": true,
       "Robotics": true,
@@ -22496,6 +22497,7 @@
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
+      "Refrigeration": true,
       "ReplaceableParts": true,
       "Rifling": true,
       "Robotics": true,
@@ -22548,6 +22550,7 @@
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
+      "Refrigeration": true,
       "ReplaceableParts": true,
       "Rifling": true,
       "Robotics": true,
@@ -22600,6 +22603,7 @@
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
+      "Refrigeration": true,
       "ReplaceableParts": true,
       "Rifling": true,
       "Robotics": true,
@@ -22652,6 +22656,7 @@
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
+      "Refrigeration": true,
       "ReplaceableParts": true,
       "Rifling": true,
       "Robotics": true,
@@ -22704,6 +22709,7 @@
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
+      "Refrigeration": true,
       "ReplaceableParts": true,
       "Rifling": true,
       "Robotics": true,
@@ -22756,6 +22762,7 @@
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
+      "Refrigeration": true,
       "ReplaceableParts": true,
       "Rifling": true,
       "Robotics": true,
@@ -22808,6 +22815,7 @@
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
+      "Refrigeration": true,
       "ReplaceableParts": true,
       "Rifling": true,
       "Robotics": true,
@@ -22860,6 +22868,7 @@
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
+      "Refrigeration": true,
       "ReplaceableParts": true,
       "Rifling": true,
       "Robotics": true,
@@ -22912,6 +22921,7 @@
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
+      "Refrigeration": true,
       "ReplaceableParts": true,
       "Rifling": true,
       "Robotics": true,
@@ -22964,6 +22974,7 @@
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
+      "Refrigeration": true,
       "ReplaceableParts": true,
       "Rifling": true,
       "Robotics": true,
@@ -23016,6 +23027,7 @@
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
+      "Refrigeration": true,
       "ReplaceableParts": true,
       "Rifling": true,
       "Robotics": true,
@@ -23068,6 +23080,7 @@
       "PrintingPress": true,
       "Railways": true,
       "RecursiveAi": true,
+      "Refrigeration": true,
       "ReplaceableParts": true,
       "Rifling": true,
       "Robotics": true,
@@ -23212,11 +23225,15 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles"
+        "Roadworks link cities within 12 tiles",
+        "Shared Food bonus rises to +20%"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
+      ],
+      "Refrigeration": [
+        "Shared Food bonus rises to +30%"
       ],
       "ReplaceableParts": [
         "Riflemen can upgrade to Trench Infantry",
@@ -23374,11 +23391,15 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles"
+        "Roadworks link cities within 12 tiles",
+        "Shared Food bonus rises to +20%"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
+      ],
+      "Refrigeration": [
+        "Shared Food bonus rises to +30%"
       ],
       "ReplaceableParts": [
         "Riflemen can upgrade to Trench Infantry",
@@ -23542,11 +23563,15 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles"
+        "Roadworks link cities within 12 tiles",
+        "Shared Food bonus rises to +20%"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
+      ],
+      "Refrigeration": [
+        "Shared Food bonus rises to +30%"
       ],
       "ReplaceableParts": [
         "Riflemen can upgrade to Trench Infantry",
@@ -23710,11 +23735,15 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles"
+        "Roadworks link cities within 12 tiles",
+        "Shared Food bonus rises to +20%"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
+      ],
+      "Refrigeration": [
+        "Shared Food bonus rises to +30%"
       ],
       "ReplaceableParts": [
         "Riflemen can upgrade to Trench Infantry",
@@ -23867,10 +23896,14 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles"
+        "Roadworks link cities within 12 tiles",
+        "Shared Food bonus rises to +20%"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight"
+      ],
+      "Refrigeration": [
+        "Shared Food bonus rises to +30%"
       ],
       "ReplaceableParts": [
         "Riflemen can upgrade to Trench Infantry",
@@ -24032,11 +24065,15 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles"
+        "Roadworks link cities within 12 tiles",
+        "Shared Food bonus rises to +20%"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
+      ],
+      "Refrigeration": [
+        "Shared Food bonus rises to +30%"
       ],
       "ReplaceableParts": [
         "Riflemen can upgrade to Trench Infantry",
@@ -24193,11 +24230,15 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles"
+        "Roadworks link cities within 12 tiles",
+        "Shared Food bonus rises to +20%"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
+      ],
+      "Refrigeration": [
+        "Shared Food bonus rises to +30%"
       ],
       "ReplaceableParts": [
         "Riflemen can upgrade to Trench Infantry",
@@ -24361,11 +24402,15 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles"
+        "Roadworks link cities within 12 tiles",
+        "Shared Food bonus rises to +20%"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
+      ],
+      "Refrigeration": [
+        "Shared Food bonus rises to +30%"
       ],
       "ReplaceableParts": [
         "Riflemen can upgrade to Trench Infantry",
@@ -24529,11 +24574,15 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles"
+        "Roadworks link cities within 12 tiles",
+        "Shared Food bonus rises to +20%"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
+      ],
+      "Refrigeration": [
+        "Shared Food bonus rises to +30%"
       ],
       "ReplaceableParts": [
         "Riflemen can upgrade to Trench Infantry",
@@ -24697,11 +24746,15 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles"
+        "Roadworks link cities within 12 tiles",
+        "Shared Food bonus rises to +20%"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
+      ],
+      "Refrigeration": [
+        "Shared Food bonus rises to +30%"
       ],
       "ReplaceableParts": [
         "Riflemen can upgrade to Trench Infantry",
@@ -24865,11 +24918,15 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles"
+        "Roadworks link cities within 12 tiles",
+        "Shared Food bonus rises to +20%"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
+      ],
+      "Refrigeration": [
+        "Shared Food bonus rises to +30%"
       ],
       "ReplaceableParts": [
         "Riflemen can upgrade to Trench Infantry",
@@ -25033,11 +25090,15 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles"
+        "Roadworks link cities within 12 tiles",
+        "Shared Food bonus rises to +20%"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
+      ],
+      "Refrigeration": [
+        "Shared Food bonus rises to +30%"
       ],
       "ReplaceableParts": [
         "Riflemen can upgrade to Trench Infantry",
@@ -25201,11 +25262,15 @@
       ],
       "Railways": [
         "Units that start a turn on a road get +2 moves",
-        "Roadworks link cities within 12 tiles"
+        "Roadworks link cities within 12 tiles",
+        "Shared Food bonus rises to +20%"
       ],
       "RecursiveAi": [
         "Reveal the whole map to your team; units still need sight",
         "+20% Production in every city"
+      ],
+      "Refrigeration": [
+        "Shared Food bonus rises to +30%"
       ],
       "ReplaceableParts": [
         "Riflemen can upgrade to Trench Infantry",
@@ -25281,6 +25346,7 @@
     "ArmouredWarfare",
     "AirPower",
     "Electronics",
+    "Refrigeration",
     "MechanisedWarfare",
     "CompositeArmour",
     "GuidedMissiles",
@@ -25656,6 +25722,15 @@
       "prerequisites": [
         "Robotics",
         "Electronics"
+      ]
+    },
+    "Refrigeration": {
+      "cost": 720,
+      "era": 6,
+      "name": "Refrigeration",
+      "prerequisites": [
+        "Electricity",
+        "Railways"
       ]
     },
     "ReplaceableParts": {

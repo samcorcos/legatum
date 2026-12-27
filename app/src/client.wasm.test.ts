@@ -91,7 +91,7 @@ function around(view: PlayerView, at: Hex, radius: number): Hex[] {
 function withDeals(view: PlayerView): PlayerView {
   const spare: Record<number, Record<string, number>> = {};
   for (const p of view.players) if (p.alive) spare[p.id] = p.id % 2 ? { Iron: 2, Oil: 1 } : { Iron: p.id % 3 };
-  return { ...view, diplomacy: { ...view.diplomacy, deals: true, spare_supply: spare } } as PlayerView;
+  return { ...view, diplomacy: { ...view.diplomacy, deals: true, spare_supply: spare, commercial_partners: Object.keys(spare).map(Number) } } as PlayerView;
 }
 
 /** The view with `team` at `vp` of its target: a runaway the coalition's call names. */

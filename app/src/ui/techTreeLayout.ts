@@ -25,7 +25,7 @@ const ROWS: TechId[][] = [
   ['Gunpowder', 'MilitaryEngineering', 'Metallurgy', 'Banking', 'PrintingPress'],
   ['Rifling', 'Cannonry', 'MilitaryScience', 'Industrialization', 'Railways', 'SteamPower'],
   ['ReplaceableParts', 'Steel', 'Combustion', 'Flight', 'Electricity', 'AssemblyLine'],
-  ['MassMobilisation', 'Rocketry', 'ArmouredWarfare', 'AirPower', 'Electronics'],
+  ['MassMobilisation', 'Rocketry', 'ArmouredWarfare', 'AirPower', 'Electronics', 'Refrigeration'],
   ['MechanisedWarfare', 'GuidedMissiles', 'CompositeArmour', 'JetEngines', 'GreenRevolution'],
   ['Robotics', 'AutonomousSystems', 'FusionPower', 'StealthTechnology', 'RecursiveAi'],
 ];

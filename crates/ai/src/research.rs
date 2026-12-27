@@ -79,6 +79,7 @@ fn is_growth_tech(tech: TechId) -> bool {
             | PrintingPress
             | Industrialization
             | Electricity
+            | Refrigeration
             | FusionPower
             | RecursiveAi
     )
@@ -370,14 +371,15 @@ impl Planner<'_> {
 
     /// Fixed per technology and seat, so a re-evaluation never flips equal technologies.
     fn stable_jitter(&self, tech: TechId) -> i32 {
-        // Preserve pre-108 jitter keys for the 49 existing technologies after inserting Sailing
-        // before Currency so paired research comparisons stay unconfounded by discriminant shift.
-        let key = if tech == TechId::Sailing {
-            49
-        } else if (tech as u64) > (TechId::Sailing as u64) {
-            tech as u64 - 1
-        } else {
-            tech as u64
+        // Keep existing jitter keys when inserting technologies into earlier eras.
+        let key = match tech {
+            TechId::Sailing => 49,
+            TechId::Refrigeration => 50,
+            _ => {
+                tech as u64
+                    - u64::from(tech > TechId::Sailing)
+                    - u64::from(tech > TechId::Refrigeration)
+            }
         };
         let mut r = legatum_core::rng::Rng::derive(
             self.seed,
@@ -844,6 +846,7 @@ impl Planner<'_> {
                 TechId::Electricity => 80 + k.economy + k.science / 2 + if broke { 120 } else { 0 },
                 // The Research Lab.
                 TechId::Electronics => 100 + k.economy + k.science,
+                TechId::Refrigeration => 35 + k.economy / 2 + 20 * stalled_growth.min(3),
                 // The Supermarket, the Food line's third building.
                 TechId::GreenRevolution => 70 + k.economy + 60 * stalled_growth.min(3),
                 TechId::FusionPower => 100 + k.economy + self.ctx.own_cities.len() as i32 * 12,

@@ -417,9 +417,9 @@ pub(crate) fn upgrade_held_back_with_supply(
         // `UpgradeHeldBack` names a single raw `Resource`; when `Machines` (Steel + Oil) is the
         // missing link, omit the raw-resource hint instead of blaming Silicon or Oil falsely.
         let machines_ok = if crate::industry::unit_machines_need(unit.kind) {
-            crate::industry::existing_machines_covered(state, player, unit.id)
+            crate::industry::existing_machines_covered(state, player, unit.id, supply)
         } else {
-            crate::industry::machines_shortage::<String>(state, player, None, 0).is_none()
+            crate::industry::machines_shortage::<String>(state, player, None, 0, supply).is_none()
         };
         if !machines_ok {
             return None;
@@ -482,7 +482,7 @@ pub fn check_upgrade(
     unit: UnitId,
     gold: i32,
 ) -> Result<(UnitKind, i32), String> {
-    check_upgrade_with(state, player, unit, gold, |_| 0)
+    check_upgrade_with(state, player, unit, gold, |_| 0, None)
 }
 
 /// Like [`check_upgrade`], accounting for strategic supply already claimed by earlier upgrades
@@ -494,6 +494,7 @@ pub(crate) fn check_upgrade_with(
     unit: UnitId,
     gold: i32,
     earlier: impl Fn(crate::resources::Resource) -> i32,
+    supply: Option<&crate::resources::ViewSupply>,
 ) -> Result<(UnitKind, i32), String> {
     let u = &state.units[&unit];
     let Some(first) = data::unit_stats(u.kind).upgrades_to else {
@@ -511,14 +512,14 @@ pub(crate) fn check_upgrade_with(
     if let Some(reason) = upgrade_location_blocker(state, player, u.pos) {
         return Err(reason);
     }
-    let (to, _, price) =
-        supplied_upgrade_plan(state, player, u, &earlier).expect("researched upgrade");
+    let (to, _, price) = supplied_upgrade_plan_with_supply(state, player, u, &earlier, supply)
+        .expect("researched upgrade");
     let cost = price.total;
     if gold < cost {
         return Err(format!("upgrade costs {cost} Gold, you have {gold}"));
     }
     if let Some(reason) =
-        crate::resources::upgrade_blocker_with_fn(state, player, u, to, &earlier, None)
+        crate::resources::upgrade_blocker_with_fn(state, player, u, to, &earlier, supply)
     {
         return Err(format!(
             "upgrading to {}: {}",
@@ -697,7 +698,14 @@ pub(crate) fn validate_unit_order(
         }
         Order::UpgradeUnit { .. } => {
             let cur = projected.as_ref().unwrap_or(state);
-            let (to, cost) = check_upgrade(cur, player, id, *gold)?;
+            let (to, cost) = check_upgrade_with(
+                cur,
+                player,
+                id,
+                *gold,
+                |_| 0,
+                crate::resources::ViewSupply::planning(cur, player).as_ref(),
+            )?;
             *gold -= cost;
             let proj = projected.get_or_insert_with(|| state.clone());
             proj.player_mut(player).gold = *gold;
@@ -711,7 +719,14 @@ pub(crate) fn validate_unit_order(
         }
         Order::UpgradeSiege { .. } => {
             let cur = projected.as_ref().unwrap_or(state);
-            let price = super::siege::check(cur, player, id, *gold, 0)?;
+            let price = super::siege::check_with_supply(
+                cur,
+                player,
+                id,
+                *gold,
+                0,
+                crate::resources::ViewSupply::planning(cur, player).as_ref(),
+            )?;
             *gold -= price.total;
             let proj = projected.get_or_insert_with(|| state.clone());
             proj.player_mut(player).gold = *gold;

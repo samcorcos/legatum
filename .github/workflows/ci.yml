@@ -1,9 +1,14 @@
 name: CI
 
-# Where the time went (2026-11-21): one job on a 2-core runner took about 75 minutes. 49 of them were one release
-# build of every test target, and 42% of that build was the 125 example tools that have no tests (clippy already
-# compiles them). Now the release tests build only test targets, split into groups that build and run on separate
-# runners (tools/ci/rust_test_groups.py), and the app tests share one WASM build across three shards.
+# Where the time went (2026-11-21 -> 2026-12-27):
+# - One 2-core job used to take ~75m; splitting Rust tests into groups cut that to ~12-16m, but
+#   the 9-crate `platform` group, 5m+ `wasm-opt`, serial `map-3d` (10.5m + macOS queue), uncached
+#   WebP builds, slow scrub, and full-history `changes` checkouts still left PR CI at 27-43m.
+# - Now: blobless `changes` checkout, `ubuntu-24.04-arm` + `lld` + `ci-test` profile across 8 balanced
+#   Rust groups, parallel `wasm-engine` + `wasm-map` jobs (`wasm-ci`, `lto = "off"`, no `wasm-opt`,
+#   master-saved pruned exact-input WASM cache; production `deploy-web.yml` still ships full
+#   `wasm-release` + `wasm-opt`), 4 arm64 Vitest shards, master-saved pruned WebP cache, and parallel
+#   Playwright workers (`--workers=4` for `e2e-smoke`, 2 shards x `LEGATUM_HOSTED_WORKERS=2` for `map-3d`).
 on:
   push:
     branches: [master]
@@ -24,7 +29,7 @@ env:
 jobs:
   changes:
     # Docs-only changes (Markdown outside crates/ and app/) skip the builds and tests. Everything else runs them all.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     outputs:
       code: ${{ steps.diff.outputs.code }}
       art: ${{ steps.diff.outputs.art }}
@@ -33,6 +38,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - id: diff
         run: |
@@ -48,7 +54,7 @@ jobs:
             echo "art=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          files="$(git diff --name-only "$base"...HEAD)"
+          files="$(git diff --name-only --no-renames "$base"...HEAD)"
           echo "$files"
           if [ -n "$files" ] && ! echo "$files" | grep -vqE '^(docs|plans|\.claude)/.*\.md$|^[^/]+\.md$'; then
             echo "code=false" >> "$GITHUB_OUTPUT"
@@ -65,21 +71,23 @@ jobs:
         id: groups
         run: |
           python3 tools/ci/rust_test_groups.py check
+          node tools/ci/app_test_shard.mjs check 4
           echo "names=$(python3 tools/ci/rust_test_groups.py names)" >> "$GITHUB_OUTPUT"
 
   gates:
     # The static pre-merge gates (tools/gates/check.py): secrets, personal data, saves, large binaries,
-    # engine invariants. The separate peer-review check verifies current-commit reviewer verdicts;
-    # the lead still runs specialist reviews and the art check before merging.
+    # engine invariants. Uses a full clone so git diff/show never depend on lazy network blob fetches.
     if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Review gate regression tests
-        run: python3 -m unittest discover -s tools/gates -p 'test_*.py'
+      - name: Review gate and script regression tests
+        run: |
+          python3 -m unittest discover -s tools/gates -p 'test_*.py'
+          python3 -m unittest discover -s scripts -p 'test_*.py'
       - name: Pre-merge gates
         # fetch-depth 0 already brings origin/<base>; a second fetch would need the credentials we don't keep.
         run: |
@@ -90,7 +98,7 @@ jobs:
   lint:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -101,22 +109,22 @@ jobs:
         run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: lint
+          key: lint-arm
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - name: Rust format
         run: cargo fmt --all --check
       - name: Rust lint
-        # --all-targets also compiles every example, so the release test build can skip the ones without tests.
+        # --all-targets also compiles every example, so the test builds can skip the ones without tests.
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Doctests
         # nextest does not run doctests.
         run: cargo test --workspace --doc
 
   rust-test:
-    # Release-mode tests, one group of test targets per runner. Each group builds only what it needs.
+    # Optimized tests (`ci-test` profile), one group of test targets per runner. Each group builds only what it needs.
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     strategy:
       fail-fast: false
       matrix:
@@ -126,26 +134,37 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+      - name: Install fast linker (lld)
+        run: |
+          if ! command -v ld.lld >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends lld
+          fi
       - name: Install pinned Rust toolchain
         run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: release-${{ matrix.group }}
+          key: ci-test-arm-${{ matrix.group }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: cargo-nextest@0.9.100
           fallback: none
       - name: Rust tests (${{ matrix.group }})
+        env:
+          RUSTFLAGS: -C link-arg=-fuse-ld=lld
         run: |
           args="$(python3 tools/ci/rust_test_groups.py args '${{ matrix.group }}')"
-          echo "cargo nextest run --cargo-profile release $args"
-          cargo nextest run --cargo-profile release $args --no-fail-fast
+          echo "cargo nextest run --cargo-profile ci-test $args"
+          cargo nextest run --cargo-profile ci-test $args --no-fail-fast
 
-  wasm:
+  wasm-engine:
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
+    env:
+      LEGATUM_CI_PROFILE: 1
+      LEGATUM_WASM_NO_OPT: 1
+      LEGATUM_WASM_CACHE_PRUNE: 1
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -154,36 +173,101 @@ jobs:
         run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: wasm
+          shared-key: wasm-engine-arm
           save-if: ${{ github.ref == 'refs/heads/master' }}
       - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: wasm-pack@0.15.0
           fallback: none
+      - name: Compute exact-input WASM engine cache key
+        id: key
+        run: |
+          k="$(python3 scripts/wasm-cache-key.py --crate legatum-wasm --profile-args='--profile wasm-ci' --no-opt=1 --script scripts/build-wasm.sh)"
+          echo "key=$k" >> "$GITHUB_OUTPUT"
+      - name: Restore exact-input WASM engine cache
+        id: wasm-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/wasm-engine-cache
+          key: wasm-engine-ci-arm-${{ steps.key.outputs.key }}
+          restore-keys: |
+            wasm-engine-ci-arm-
       - name: Build WebAssembly engine
-        # Thin LTO (wasm-playtest): the same engine, built in a fraction of the fat-LTO time.
+        # No-LTO CI profile without wasm-opt (deploy-web.yml still ships full wasm-release + wasm-opt).
         run: scripts/build-wasm.sh
         env:
-          LEGATUM_PLAYTEST_PROFILE: 1
-      - name: Build the 3D map
-        # In the same artifact as the engine: a site takes the two only from one build.
-        run: scripts/build-map-web.sh
-        env:
-          LEGATUM_PLAYTEST_PROFILE: 1
+          LEGATUM_WASM_CACHE_DIR: ${{ runner.temp }}/wasm-engine-cache
+      - name: Save pruned WASM engine cache on master
+        if: github.ref == 'refs/heads/master' && steps.wasm-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/wasm-engine-cache
+          key: ${{ steps.wasm-cache.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: wasm-pkg
+          name: wasm-engine
           path: app/src/wasm-pkg
           retention-days: 1
 
+  wasm-map:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04-arm
+    env:
+      LEGATUM_CI_PROFILE: 1
+      LEGATUM_WASM_NO_OPT: 1
+      LEGATUM_WASM_CACHE_PRUNE: 1
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: wasm-map-arm
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: wasm-pack@0.15.0
+          fallback: none
+      - name: Compute exact-input 3D map WASM cache key
+        id: key
+        run: |
+          k="$(python3 scripts/wasm-cache-key.py --crate legatum-map-web --profile-args='--profile wasm-ci --no-opt' --no-opt=1 --script scripts/build-map-web.sh)"
+          echo "key=$k" >> "$GITHUB_OUTPUT"
+      - name: Restore exact-input 3D map WASM cache
+        id: map-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/wasm-map-cache
+          key: wasm-map-ci-arm-${{ steps.key.outputs.key }}
+          restore-keys: |
+            wasm-map-ci-arm-
+      - name: Build the 3D map
+        run: scripts/build-map-web.sh --map-only
+        env:
+          LEGATUM_WASM_CACHE_DIR: ${{ runner.temp }}/wasm-map-cache
+      - name: Save pruned 3D map WASM cache on master
+        if: github.ref == 'refs/heads/master' && steps.map-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/wasm-map-cache
+          key: ${{ steps.map-cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: wasm-map
+          path: app/src/wasm-pkg/map
+          retention-days: 1
+
   app-test:
-    needs: wasm
-    runs-on: ubuntu-latest
+    needs: wasm-engine
+    runs-on: ubuntu-24.04-arm
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
-    name: app-test (${{ matrix.shard }} of 3)
+        shard: [1, 2, 3, 4]
+    name: app-test (${{ matrix.shard }} of 4)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -195,18 +279,20 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: wasm-pkg
+          name: wasm-engine
           path: app/src/wasm-pkg
       - name: Install app dependencies
-        run: npm ci
+        run: npm ci --prefer-offline --no-audit --no-fund
         working-directory: app
-      - name: App tests (shard ${{ matrix.shard }} of 3)
-        run: npm test -- --shard=${{ matrix.shard }}/3 --exclude src/artDistinct.test.ts
+      - name: App tests (shard ${{ matrix.shard }} of 4)
+        run: |
+          mapfile -t files < <(node ../tools/ci/app_test_shard.mjs ${{ matrix.shard }} 4)
+          npm test -- "${files[@]}"
         working-directory: app
 
   art-distinct:
     # Headless Chromium art distinctness check; runs when art assets, wonders, art tools, app test/dep config, or CI change.
-    needs: [changes, wasm]
+    needs: [changes, wasm-engine]
     if: needs.changes.outputs.art == 'true'
     runs-on: ubuntu-24.04
     steps:
@@ -220,10 +306,10 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: wasm-pkg
+          name: wasm-engine
           path: app/src/wasm-pkg
       - name: Install app dependencies
-        run: npm ci
+        run: npm ci --prefer-offline --no-audit --no-fund
         working-directory: app
       - name: Install Chromium for the art render tests
         run: npx playwright install --with-deps chromium
@@ -233,8 +319,8 @@ jobs:
         working-directory: app
 
   app-build:
-    needs: wasm
-    runs-on: ubuntu-latest
+    needs: wasm-engine
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -246,10 +332,10 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: wasm-pkg
+          name: wasm-engine
           path: app/src/wasm-pkg
       - name: Install app dependencies
-        run: npm ci
+        run: npm ci --prefer-offline --no-audit --no-fund
         working-directory: app
       - name: Build app
         run: npm run build
@@ -260,7 +346,7 @@ jobs:
   e2e-smoke:
     # Browser smoke tests on the built site with the real relay: play, autosave and Continue, Exit to title,
     # online host and join, turn flow, label contrast. The full Playwright suite runs nightly (e2e-nightly.yml).
-    needs: wasm
+    needs: [wasm-engine, wasm-map]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -275,25 +361,49 @@ jobs:
             infra/relay/package-lock.json
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: wasm-pkg
+          name: wasm-engine
           path: app/src/wasm-pkg
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: wasm-map
+          path: app/src/wasm-pkg/map
+      - name: Write engine + 3D map receipt
+        run: scripts/build-map-web.sh --write-receipt
       - name: Install pinned Rust toolchain
         # The build's licence notices read `cargo metadata`.
         run: rustup show
       - name: Install app and relay dependencies
         run: |
-          npm ci --prefix app
-          npm ci --prefix infra/relay
+          npm ci --prefer-offline --no-audit --no-fund --prefix app
+          npm ci --prefer-offline --no-audit --no-fund --prefix infra/relay
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
         working-directory: app
+      - name: Restore WebP art conversion cache
+        id: webp-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          # Workspace-relative path so Linux (e2e-smoke) and macOS (map-3d) hash the same cache path version.
+          path: app/.webp-cache
+          key: webp-v1-${{ hashFiles('app/vite-plugin-webp.ts', 'app/package-lock.json', 'app/src/assets/**/*.png') }}
+          restore-keys: |
+            webp-v1-
       - name: Build the site for the local relay
         run: scripts/build-web.sh --skip-wasm
         env:
           LEGATUM_RELAY_URL: http://127.0.0.1:8787
           LEGATUM_WEB_MAP: 1 # as on the live site (deploy-web.yml)
+          LEGATUM_WEBP_CACHE_DIR: ${{ github.workspace }}/app/.webp-cache
+          LEGATUM_WEBP_CACHE_PRUNE: 1
+      - name: Save pruned WebP cache on master
+        if: github.ref == 'refs/heads/master' && steps.webp-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/.webp-cache
+          key: ${{ steps.webp-cache.outputs.cache-primary-key }}
       - name: Browser smoke tests
-        run: npx playwright test --trace off --reporter=list e2e/game.spec.ts e2e/exit-to-title.spec.ts e2e/turn-flow.spec.ts e2e/contrast.spec.ts
+        # Only game.spec.ts uses the relay fixture on port 8787; the other three specs use ephemeral static servers.
+        run: npx playwright test --workers=4 --trace off --reporter=list e2e/game.spec.ts e2e/exit-to-title.spec.ts e2e/turn-flow.spec.ts e2e/contrast.spec.ts
         working-directory: app
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
@@ -305,9 +415,14 @@ jobs:
   map-3d:
     # The optional 3D map on the built site, under the live site's headers. It needs a graphics card, which the Linux
     # runners lack: there Chromium's software one loses the device on the second picture.
-    needs: wasm
+    needs: [wasm-engine, wasm-map]
     runs-on: macos-26
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    name: map-3d (${{ matrix.shard }} of 2)
     env:
       LEGATUM_WEB_MAP: 1
     steps:
@@ -321,36 +436,52 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          name: wasm-pkg
+          name: wasm-engine
           path: app/src/wasm-pkg
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: wasm-map
+          path: app/src/wasm-pkg/map
+      - name: Write engine + 3D map receipt
+        run: scripts/build-map-web.sh --write-receipt
       - name: Install pinned Rust toolchain
         # The build's licence notices read `cargo metadata`.
         run: rustup show
       - name: Install app dependencies
-        run: npm ci
+        run: npm ci --prefer-offline --no-audit --no-fund
         working-directory: app
       - name: Install Chromium
         run: npx playwright install chromium
         working-directory: app
+      - name: Restore WebP art conversion cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: app/.webp-cache
+          key: webp-v1-${{ hashFiles('app/vite-plugin-webp.ts', 'app/package-lock.json', 'app/src/assets/**/*.png') }}
+          restore-keys: |
+            webp-v1-
       - name: Build the site with the 3D map
         run: scripts/build-web.sh --skip-wasm
         env:
           LEGATUM_RELAY_URL: none
-      - name: 3D map tests
-        run: npm run e2e:hosted -- mapSurface --reporter=list
+          LEGATUM_WEBP_CACHE_DIR: ${{ github.workspace }}/app/.webp-cache
+      - name: 3D map tests (shard ${{ matrix.shard }} of 2)
+        run: npm run e2e:hosted -- mapSurface --shard=${{ matrix.shard }}/2 --reporter=list
         working-directory: app
+        env:
+          LEGATUM_HOSTED_WORKERS: 2
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
-          name: map-3d-results
+          name: map-3d-results-${{ matrix.shard }}
           path: app/test-results
           retention-days: 7
 
   ci-ok:
     # One check to require in branch protection: green when every job passed or was skipped for a docs-only change.
     if: always()
-    needs: [changes, gates, lint, rust-test, wasm, app-test, art-distinct, app-build, e2e-smoke, map-3d]
-    runs-on: ubuntu-latest
+    needs: [changes, gates, lint, rust-test, wasm-engine, wasm-map, app-test, art-distinct, app-build, e2e-smoke, map-3d]
+    runs-on: ubuntu-24.04-arm
     steps:
       - run: |
           echo '${{ toJSON(needs) }}'

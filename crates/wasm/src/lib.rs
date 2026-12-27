@@ -1134,7 +1134,7 @@ impl Game {
 
     /// Read-only valuation query: ask an AI seat `to` what Gold term makes an incoming treaty
     /// offer of `kind_str` from `from` acceptable, with `gold_per_turn` (signed like the Gold:
-    /// positive, `from` pays) already in the offer. Reads only `to`'s fogged `PlayerView`.
+    /// positive, `from` pays) already in the offer. The AI prices the deal from its own view.
     pub fn suggest_deal_gold_json(
         &self,
         from: u8,
@@ -1142,10 +1142,10 @@ impl Game {
         kind_str: &str,
         gold_per_turn: i32,
     ) -> Result<String, String> {
-        self.suggest_trade_gold_json(from, to, kind_str, gold_per_turn, "[]")
+        self.suggest_trade_gold_json(from, to, kind_str, gold_per_turn, "[]", 0)
     }
 
-    /// Read-only valuation query with optional strategic resource terms (JSON array of
+    /// Read-only valuation query with optional Food and strategic resource terms (JSON array of
     /// `{ resource, amount }`; positive = `from` supplies, negative = `to` supplies).
     pub fn suggest_trade_gold_json(
         &self,
@@ -1154,6 +1154,7 @@ impl Game {
         kind_str: &str,
         gold_per_turn: i32,
         resources_json: &str,
+        food_per_turn: i32,
     ) -> Result<String, String> {
         let from_id = self.check_player(from)?;
         let to_id = self.check_player(to)?;
@@ -1172,25 +1173,15 @@ impl Game {
             kind,
             gold_per_turn,
             &resources,
+            food_per_turn,
         ))
     }
 }
 
 /// Ask AI player `to` what Gold term makes a treaty offer of `kind` from `from` acceptable,
-/// given the offer's `gold_per_turn` (positive: `from` pays it).
-/// Reads only `to`'s fogged `PlayerView`; a human `to` gives "not acceptable". Shared by the local
-/// engine and the online host (`deal_quote`), so both give the same answer.
-#[cfg(feature = "browser")]
-pub(crate) fn suggest_deal(
-    session: &Session,
-    from_id: PlayerId,
-    to_id: PlayerId,
-    kind: legatum_core::diplomacy::TreatyKind,
-    gold_per_turn: i32,
-) -> DealSuggestionJson {
-    suggest_deal_with_resources(session, from_id, to_id, kind, gold_per_turn, &[])
-}
-
+/// given its recurring Gold, Food and strategic goods (positive means `from` supplies them).
+/// Check each side's route and export capacity from its own view before AI valuation.
+/// Shared by the local engine and the online host (`deal_quote`).
 pub(crate) fn suggest_deal_with_resources(
     session: &Session,
     from_id: PlayerId,
@@ -1198,16 +1189,10 @@ pub(crate) fn suggest_deal_with_resources(
     kind: legatum_core::diplomacy::TreatyKind,
     gold_per_turn: i32,
     resources: &[legatum_core::diplomacy::ResourceTerm],
+    food_per_turn: i32,
 ) -> DealSuggestionJson {
     let Some(brain) = session.brain(to_id) else {
-        return DealSuggestionJson {
-            acceptable: false,
-            gold: 0,
-            affordable: false,
-            no_answer: false,
-            unavailable: false,
-            reason: None,
-        };
+        return DealSuggestionJson::default();
     };
     let clamped_gpt = gold_per_turn.clamp(
         -legatum_core::diplomacy::MAX_DEAL_GPT,
@@ -1219,14 +1204,7 @@ pub(crate) fn suggest_deal_with_resources(
         && clamped_gpt > 0
         && clamped_gpt > legatum_core::diplomacy::available_gpt(&session.state, from_id)
     {
-        return DealSuggestionJson {
-            acceptable: false,
-            gold: 0,
-            affordable: false,
-            no_answer: false,
-            unavailable: false,
-            reason: None,
-        };
+        return DealSuggestionJson::default();
     }
     if !resources.is_empty() {
         let mut seen = std::collections::BTreeSet::new();
@@ -1240,14 +1218,7 @@ pub(crate) fn suggest_deal_with_resources(
                 || !seen.insert(t.resource)
                 || !legatum_core::resources::known_to(t.resource, from_techs)
             {
-                return DealSuggestionJson {
-                    acceptable: false,
-                    gold: 0,
-                    affordable: false,
-                    no_answer: false,
-                    unavailable: false,
-                    reason: None,
-                };
+                return DealSuggestionJson::default();
             }
             if t.amount > 0
                 && legatum_core::diplomacy::available_resource_for_new_deal(
@@ -1256,19 +1227,35 @@ pub(crate) fn suggest_deal_with_resources(
                     t.resource,
                 ) < t.amount
             {
-                return DealSuggestionJson {
-                    acceptable: false,
-                    gold: 0,
-                    affordable: false,
-                    no_answer: false,
-                    unavailable: false,
-                    reason: None,
-                };
+                return DealSuggestionJson::default();
             }
         }
     }
     let ai_view = player_view(&session.state, to_id);
     let requester_view = player_view(&session.state, from_id);
+    // A quote is for this exact pair of players, even if their teammates have other
+    // connections. Check only what each side can see about its own supply.
+    let connected = requester_view
+        .diplomacy
+        .commercial_partners
+        .contains(&to_id)
+        && ai_view.diplomacy.commercial_partners.contains(&from_id);
+    let exports = |view: &PlayerView, partner| {
+        view.diplomacy
+            .exportable_food
+            .iter()
+            .find(|(id, _)| *id == partner)
+            .map_or(0, |(_, n)| *n)
+    };
+    let limit = legatum_core::diplomacy::MAX_DEAL_FOOD;
+    if (!connected
+        && legatum_core::diplomacy::requires_route(kind, 0, clamped_gpt, food_per_turn, resources))
+        || !(-limit..=limit).contains(&food_per_turn)
+        || food_per_turn > exports(&requester_view, to_id)
+        || -food_per_turn > exports(&ai_view, from_id)
+    {
+        return DealSuggestionJson::default();
+    }
     let to_team = ai_view.team;
     let from_team = ai_view.team_of(from_id);
     let off = session.state.setup.rule_experiments.faction_rules_off;
@@ -1278,19 +1265,16 @@ pub(crate) fn suggest_deal_with_resources(
         session.state.players.iter().any(|p| {
             p.team == to_team && p.alive && legatum_core::data::no_gold_rules(off, p.faction)
         });
-    let no_gold_deal = from_no_gold || to_team_no_gold;
+    let no_gold_deal = from_no_gold
+        || to_team_no_gold
+        || (!connected && legatum_core::diplomacy::requires_route(kind, 1, 0, 0, &[]));
     if no_gold_deal
         && (clamped_gpt != 0
-            || (kind == legatum_core::diplomacy::TreatyKind::Trade && resources.is_empty()))
+            || (kind == legatum_core::diplomacy::TreatyKind::Trade
+                && resources.is_empty()
+                && food_per_turn == 0))
     {
-        return DealSuggestionJson {
-            acceptable: false,
-            gold: 0,
-            affordable: false,
-            no_answer: false,
-            unavailable: false,
-            reason: None,
-        };
+        return DealSuggestionJson::default();
     }
     let max_payer_gold = if no_gold_deal {
         0
@@ -1307,25 +1291,19 @@ pub(crate) fn suggest_deal_with_resources(
     } else {
         ai_view.economy.gold.max(0)
     };
-    match brain.suggest_deal_gold_with_resources(
+    match brain.suggest_deal_gold_with_food(
         &ai_view,
         from_team,
         kind,
         clamped_gpt,
         resources,
+        food_per_turn,
         max_payer_gold,
         max_receiver_gold,
     ) {
         legatum_ai::DealSuggestion::Accepted { gold, affordable } => {
             if no_gold_deal && gold != 0 {
-                DealSuggestionJson {
-                    acceptable: false,
-                    gold: 0,
-                    affordable: false,
-                    no_answer: false,
-                    unavailable: false,
-                    reason: None,
-                }
+                DealSuggestionJson::default()
             } else {
                 DealSuggestionJson {
                     acceptable: true,
@@ -1366,7 +1344,7 @@ pub(crate) fn suggest_deal_with_resources(
     }
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Default, Serialize)]
 pub(crate) struct DealSuggestionJson {
     acceptable: bool,
     gold: i32,
@@ -1877,7 +1855,7 @@ impl Game {
 
     /// Read-only valuation query: ask an AI seat `to` what Gold term makes a treaty offer from
     /// `from` acceptable (`{ acceptable, gold, affordable }`), given the offer's 30-turn Gold a
-    /// turn (`gold_per_turn`, signed like the Gold; omitted = none). Uses `to`'s fogged view only.
+    /// turn (`gold_per_turn`, signed like the Gold; omitted = none). The AI prices the deal from its own view.
     pub fn suggest_deal_gold(
         &self,
         from: u8,
@@ -1890,7 +1868,7 @@ impl Game {
         }))
     }
 
-    /// Read-only valuation query with optional strategic resource lease terms (JSON array of
+    /// Read-only valuation query with optional Food and strategic resource lease terms (JSON array of
     /// `{ resource, amount }`; positive = `from` supplies, negative = `to` supplies).
     pub fn suggest_trade_gold(
         &self,
@@ -1899,6 +1877,7 @@ impl Game {
         kind: &str,
         gold_per_turn: Option<i32>,
         resources_json: Option<String>,
+        food_per_turn: Option<i32>,
     ) -> Result<String, BindErr> {
         js(guard(|| {
             self.suggest_trade_gold_json(
@@ -1907,6 +1886,7 @@ impl Game {
                 kind,
                 gold_per_turn.unwrap_or(0),
                 resources_json.as_deref().unwrap_or("[]"),
+                food_per_turn.unwrap_or(0),
             )
         }))
     }
@@ -2107,12 +2087,58 @@ mod tests {
         assert!(game.suggest_deal_gold_json(99, 2, "Peace", 0).is_err());
     }
 
+    pub(super) fn connect_trade_partners(state: &mut legatum_core::GameState) {
+        let hub = state.cities_of(PlayerId(2)).next().unwrap().pos;
+        let towns = [0, 1].map(|id| state.cities_of(PlayerId(id)).next().unwrap().pos);
+        legatum_core::roads::connect(&mut state.map, hub, &towns);
+        for p in &mut state.players {
+            for i in 0..p.explored.len() {
+                if state.map.tiles[i].is_road() {
+                    p.explored.set(i);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn food_quotes_require_a_road_and_the_exporters_own_surplus() {
+        let mut setup = GameSetup::standard(7, [Faction::Athens, Faction::Byzantium]);
+        setup.deals = true;
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        let ai = PlayerId(2);
+        let team = game.session.state.player(ai).team;
+        game.session
+            .state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .meet(TeamId(0), team);
+        let quote = |game: &Game, food| {
+            serde_json::from_str::<Value>(
+                &game
+                    .suggest_trade_gold_json(0, 2, "Trade", 0, "[]", food)
+                    .unwrap(),
+            )
+            .unwrap()
+        };
+        assert_eq!(quote(&game, 1)["acceptable"], false);
+        connect_trade_partners(&mut game.session.state);
+        let before = game.session.state_hash();
+        for amount in [999, -999, i32::MIN, i32::MAX] {
+            assert_eq!(quote(&game, amount)["acceptable"], false);
+        }
+        assert_eq!(game.session.state_hash(), before);
+    }
+
     #[test]
     fn hard_ai_quotes_deals_through_search_brain() {
         use legatum_core::{PlayerId, TeamId, diplomacy::TreatyKind};
 
         let mut setup = GameSetup::standard(7, [Faction::Athens, Faction::Byzantium]);
         setup.deals = true;
+        // Exploring the road exposes both capitals. Keep the proposer on a solo
+        // team so a stronger nearby army does not veto the Open Borders offer.
+        setup.players[1].team = TeamId(6);
         setup.players[2].difficulty = legatum_core::AiDifficulty::Hard;
         let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
         // Ensure team 0 and player 2's team have met and can afford an Open Borders deal.
@@ -2125,14 +2151,20 @@ mod tests {
             .meet(TeamId(0), ai_team);
         game.session.state.player_mut(PlayerId(0)).gold = 500;
         game.session.state.player_mut(PlayerId(2)).gold = 500;
+        connect_trade_partners(&mut game.session.state);
 
+        assert!(legatum_core::roads::commercial_connected(
+            &game.session.state,
+            PlayerId(0),
+            PlayerId(2)
+        ));
         let quote: Value =
             serde_json::from_str(&game.suggest_deal_gold_json(0, 2, "OpenBorders", 0).unwrap())
                 .unwrap();
         assert_eq!(
             quote["acceptable"],
             Value::Bool(true),
-            "promoted Hard (SearchBrain) must forward deal quotes to its inner Hard brain"
+            "promoted Hard (SearchBrain) must forward deal quotes to its inner Hard brain: {quote}"
         );
         // Verify the quote matches plain ScriptedBrain directly.
         let ai_view = legatum_core::player_view(&game.session.state, PlayerId(2));
@@ -2178,6 +2210,7 @@ mod tests {
             .meet(TeamId(0), TeamId(1));
         game.session.state.player_mut(PlayerId(0)).gold = 500;
         game.session.state.player_mut(PlayerId(2)).gold = 500;
+        connect_trade_partners(&mut game.session.state);
 
         // P0 (Rome) with an Inca teammate CAN legally quote a Gold/GPT Trade with non-Inca AI.
         let rome_trade: Value =
@@ -2222,6 +2255,7 @@ mod tests {
             .meet(TeamId(0), TeamId(1));
         game2.session.state.player_mut(PlayerId(0)).gold = 500;
         game2.session.state.player_mut(PlayerId(2)).gold = 500;
+        connect_trade_partners(&mut game2.session.state);
 
         let to_mixed_trade: Value =
             serde_json::from_str(&game2.suggest_deal_gold_json(0, 2, "Trade", 1).unwrap()).unwrap();
@@ -3158,7 +3192,15 @@ mod tests {
         let setup = standard_setup_json("7", "India", "Byzantium", "A", "B").unwrap();
         let g = Game::from_setup_json(&setup).unwrap();
         let view: Value = serde_json::from_str(&g.view_json(0).unwrap()).unwrap();
-        assert_eq!(view["research"]["catalog"].as_array().unwrap().len(), 50);
+        let catalog = view["research"]["catalog"].as_array().unwrap();
+        assert_eq!(catalog.len(), legatum_core::TechId::ALL.len());
+        for tech in legatum_core::TechId::ALL {
+            let id = serde_json::json!(tech);
+            assert!(
+                catalog.iter().any(|entry| entry["tech"] == id),
+                "missing {id}"
+            );
+        }
         assert_eq!(view["research"]["unlocks"].as_array().unwrap().len(), 55);
         let unlocks = view["research"]["unlocks"].as_array().unwrap();
         let core = unlocks

@@ -319,6 +319,34 @@ pub trait Brain: Send {
         }
     }
 
+    /// Quote a deal including Food per turn, signed like Gold per turn.
+    #[allow(clippy::too_many_arguments)]
+    fn suggest_deal_gold_with_food(
+        &self,
+        view: &PlayerView,
+        from_team: legatum_core::TeamId,
+        kind: legatum_core::diplomacy::TreatyKind,
+        gold_per_turn: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+        food_per_turn: i32,
+        max_payer_gold: i32,
+        max_receiver_gold: i32,
+    ) -> DealSuggestion {
+        if food_per_turn == 0 {
+            self.suggest_deal_gold_with_resources(
+                view,
+                from_team,
+                kind,
+                gold_per_turn,
+                resources,
+                max_payer_gold,
+                max_receiver_gold,
+            )
+        } else {
+            DealSuggestion::Unavailable
+        }
+    }
+
     /// Decision parameters and Hard-mode flag for goal actions in the shared `Brain::orders`
     /// pipeline. Defaults to shared non-Hard defaults; wrapper brains override only where
     /// difficulty-scoped goal actions are enabled.

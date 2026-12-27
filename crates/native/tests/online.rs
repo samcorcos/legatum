@@ -1035,6 +1035,7 @@ fn a_teammates_queued_war_ends_the_offer_a_guest_was_asked_about() {
             relation_version: relation.version,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: vec![],
             consents: vec![],
             needs: vec![],

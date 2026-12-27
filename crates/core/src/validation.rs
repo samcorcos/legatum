@@ -371,6 +371,22 @@ fn check_references(state: &GameState) -> Result<(), String> {
         }) {
             return fail("a Gold-per-turn deal has invalid empires, amount or duration");
         }
+        let bad_food = |p: &crate::diplomacy::PeaceProposal| {
+            !(-crate::diplomacy::MAX_DEAL_FOOD..=crate::diplomacy::MAX_DEAL_FOOD)
+                .contains(&p.food_per_turn)
+        };
+        if d.proposals.iter().any(bad_food)
+            || d.replies.iter().any(|r| bad_food(&r.proposal))
+            || d.food_deals.iter().any(|g| {
+                !player(g.from)
+                    || !player(g.to)
+                    || g.from == g.to
+                    || !(1..=crate::diplomacy::MAX_DEAL_FOOD).contains(&g.food_per_turn)
+                    || !(1..=crate::diplomacy::FOOD_DEAL_TURNS).contains(&g.turns_left)
+            })
+        {
+            return fail("invalid Food trade");
+        }
         let bad_proposal_resources = |p: &crate::diplomacy::PeaceProposal| {
             let mut seen = BTreeSet::new();
             p.resources.iter().any(|t| {
@@ -732,6 +748,55 @@ mod tests {
         state.players[2].team = state.players[1].team;
         state.setup.players[2].team = state.players[1].team;
         check_state(&state).expect("stale city and team references load");
+    }
+
+    #[test]
+    fn food_deals_require_known_parties_positive_food_and_a_valid_term() {
+        use crate::diplomacy::{ActiveFoodDeal, FOOD_DEAL_TURNS, MAX_DEAL_FOOD};
+        use crate::types::PlayerId;
+        let mut state: GameState = serde_json::from_value(saved()).unwrap();
+        let deal = ActiveFoodDeal {
+            from: PlayerId(0),
+            to: PlayerId(1),
+            food_per_turn: 3,
+            turns_left: FOOD_DEAL_TURNS,
+        };
+        state
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .food_deals
+            .push(deal.clone());
+        check_state(&state).unwrap();
+        for bad in [
+            ActiveFoodDeal {
+                to: deal.from,
+                ..deal
+            },
+            ActiveFoodDeal {
+                from: PlayerId(250),
+                ..deal
+            },
+            ActiveFoodDeal {
+                food_per_turn: 0,
+                ..deal
+            },
+            ActiveFoodDeal {
+                food_per_turn: MAX_DEAL_FOOD + 1,
+                ..deal
+            },
+            ActiveFoodDeal {
+                turns_left: 0,
+                ..deal
+            },
+            ActiveFoodDeal {
+                turns_left: FOOD_DEAL_TURNS + 1,
+                ..deal
+            },
+        ] {
+            state.diplomacy.as_mut().unwrap().food_deals[0] = bad;
+            assert!(check_state(&state).is_err());
+        }
     }
 
     #[test]

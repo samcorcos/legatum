@@ -63,7 +63,7 @@ import { aircraftPassProgress, drawCombatFx, drawSiegeAmbient, drawTownFires, si
 import { drawTableFx } from './combatFxTable';
 import { smoulderVisible } from './smoulder';
 import type { March, MomentHold, MomentPlan } from './momentFx';
-import { drawWaterGlints, embarkedSwellOffset, idleBoxes, type IdleView } from './idleLife';
+import { drawWaterGlints, embarkedSwellOffset, hasIdleWater, idleBoxes, type IdleView } from './idleLife';
 import { fogRevealAlpha } from './fogReveal';
 import { drawLandmarks, drawLandmarkSeals, LANDMARK_REF_ZOOM, landmarkBoxes, landmarksOf, referenceMarkContext, townCover } from './landmarks';
 import { drawConstructionSites } from './constructionFx';
@@ -654,7 +654,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const cityBar = (c: CityView) => bannerBarOf(c, cityHp(c), cityWalls(c), Math.max(c.walls_max_hp ?? 0, fxNow?.plan.wallBars.get(c.id)?.max ?? 0));
   const idleView: IdleView | null = inp.idle ? { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far: isFar(hexPx), w, h, dpr } : null;
   const idleT = inp.idleT ?? inp.time;
-  const idleLive = idleView ? drawWaterGlints(ctx, view, idleT, idleView) : 0;
+  // The 3D sea and rivers move in their own shader (ground.wgsl); never draw 2D glint strokes over them,
+  // but still report visible water so the shared IDLE_FPS clock keeps advancing the 3D surface.
+  const idleLive = !idleView ? 0 : table ? (hasIdleWater(view, idleView) ? 1 : 0) : drawWaterGlints(ctx, view, idleT, idleView);
   // Parchment veil lifting smoothly off newly explored tiles (fogReveal.ts).
   if (inp.fogReveals?.length) {
     ctx.save();
@@ -2438,6 +2440,7 @@ export function ringClipRect(ring: SelectionRing, dpr: number, pad = 2): { x: nu
 
 /** Where idle life paints at `t` (CSS px), for the view as the camera shows it: what an idle tick repaints. */
 export function idleClipBoxes(view: PlayerView, cam: Camera, w: number, h: number, t: number): Rect[] {
+  if (cam.table) return [];
   const hexPx = HEX_SIZE * cam.zoom;
   return idleBoxes(view, t, { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far: isFar(hexPx), w, h, dpr: 1 });
 }

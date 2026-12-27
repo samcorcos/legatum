@@ -1094,6 +1094,7 @@ fn hard_byzantium_win_plan_overrides_prior_peace_decline_unless_vp_threat() {
             relation_version: 1,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
             consents: vec![enemy_team],
             needs: vec![my_team],

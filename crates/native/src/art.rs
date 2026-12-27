@@ -217,6 +217,9 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
     // The rule's own building, never a faction's replacement of it, as on the web.
     let building = |b: BuildingKind| unlock(format_args!("building-{}", lower(b)));
     let starts = |s: &str| label.starts_with(s);
+    if starts("Shared Food bonus") {
+        return unlock("project-food");
+    }
     match tech {
         T::RecursiveAi if starts("Reveal the whole map") => {
             return unlock("effect-recursiveai-map");

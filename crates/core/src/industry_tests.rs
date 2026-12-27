@@ -2436,6 +2436,32 @@ mod nitrogen {
     }
 
     #[test]
+    fn synthetic_niter_covers_local_works_but_only_deposits_can_be_leased() {
+        let mut s = fixture();
+        install(&mut s, FACTORY, BuildingKind::HaberBoschPlant);
+        install(&mut s, FIELDS, BuildingKind::FertilizerWorks);
+        resources::update_supply(&mut s, &mut vec![]);
+        let niter = Resource::Niter;
+        assert_eq!(resources::spare(&s, OWNER, niter, None), 1);
+        assert_eq!(resources::exportable_spare(&s, OWNER, niter), 0);
+        put_deposit(&mut s, OWNER, FACTORY, Hex::from_offset(4, 5), niter);
+        resources::update_supply(&mut s, &mut vec![]);
+        let exports = resources::exportable_spare_all(&s, &[]);
+        // The improved deposit gets Germany's supply bonus. The plant's excess stays domestic.
+        let mined = resources::deposit_supply(
+            s.player(OWNER).faction,
+            s.setup.rule_experiments.faction_rules_off,
+            true,
+        );
+        assert_eq!(resources::spare(&s, OWNER, niter, None), mined + 1);
+        assert_eq!(exports[&OWNER][niter as usize], mined);
+        assert_eq!(
+            resources::exportable_spare_visible(&s, OWNER, niter, OWNER),
+            mined
+        );
+    }
+
+    #[test]
     fn lease_expiry_idles_works_until_domestic_synthesis() {
         let mut s = fixture();
         farm_tiles(&mut s);
@@ -2448,6 +2474,12 @@ mod nitrogen {
             Resource::Niter,
         );
         s.player_mut(seller).techs.insert(TechId::Gunpowder);
+        // Keep the lease deliverable until expiry.
+        crate::roads::connect(
+            &mut s.map,
+            s.cities[&FIELDS].pos,
+            &[s.cities[&CityId(3)].pos],
+        );
         let deals = s.diplomacy.as_mut().unwrap();
         for r in &mut deals.relations {
             r.state = crate::diplomacy::RelationState::Peace;

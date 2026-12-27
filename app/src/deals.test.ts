@@ -21,6 +21,7 @@ import {
   theirExportableResource,
   withDealTerms,
 } from './deals';
+import { describeOrder } from './orders';
 import { canEnter, endsOffers, sameDiplomaticAction } from './diplomacy';
 import { diplomacySpends } from './ui/CostChip';
 import { formatEvents, type ReportContext } from './format';
@@ -32,6 +33,38 @@ const view = (gold: number, open: [number, number][] = [], gpt = 15) => ({
   diplomacy: { deals: true, open_borders: open, legacy: false,
     relations: [{ a: 0, b: 1, state: 'Peace' }, { a: 0, b: 2, state: 'Peace' }] },
 }) as unknown as PlayerView;
+
+it('shows food terms from the correct side and drops a removed shipment', () => {
+  const order = { type: 'ProposeTreaty', to: 1, kind: 'Trade' } as const;
+  expect(withDealTerms({ ...order, food_per_turn: -7 }, 0)).toEqual(order);
+  expect(withDealTerms(order, 0, 0, [], 1200)).toEqual({ ...order, food_per_turn: 999 });
+  expect(incomingOfferHeadline('Sparta', { kind: 'Trade', gold: 20, food_per_turn: -3 }))
+    .toBe('Sparta offers 20 Gold for 3 Food a turn for 30 turns');
+  expect(sentOfferGold({ food_per_turn: -3 })).toBe('You ask them for 3 Food a turn for 30 turns.');
+});
+
+it('reserves suspended outgoing payments without subtracting live transfers twice', () => {
+  const v = view(50, [], 20);
+  v.diplomacy.commercial_partners = [1];
+  v.diplomacy.gpt_deals = [
+    { from: 0, to: 1, gold_per_turn: 5, turns_left: 10 },
+    { from: 0, to: 2, gold_per_turn: 6, turns_left: 10 },
+    { from: 2, to: 0, gold_per_turn: 3, turns_left: 10 },
+  ];
+  expect(freeGpt(v, [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold_per_turn: 4 }])).toBe(10);
+});
+
+it('describes both sides of queued shipments and recurring payments', () => {
+  const v = view(50);
+  v.diplomacy.actions = [];
+  v.players[1].faction = 'Sparta';
+  v.turn = 3;
+  const line = describeOrder({ type: 'ProposeTreaty', to: 1, kind: 'Trade', food_per_turn: -3,
+    gold_per_turn: 4, resources: [{ resource: 'Iron', amount: 1 }] }, v);
+  expect(line).toContain('4 Gold a turn for 30 turns');
+  expect(line).toContain('1 Iron for 30 turns');
+  expect(line).toContain('ask them for 3 Food a turn for 30 turns');
+});
 
 describe('deal Gold', () => {
   it('clamps to whole Gold within 999 either way, and drops 0 from the order', () => {

@@ -320,7 +320,14 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
                 .suggest_deal_gold(a.u8(0)?, a.u8(1)?, a.s(2)?, a.oi32(3)?)
                 .and_then(s),
             "suggest_trade_gold" => g
-                .suggest_trade_gold(a.u8(0)?, a.u8(1)?, a.s(2)?, a.oi32(3)?, a.os(4)?)
+                .suggest_trade_gold(
+                    a.u8(0)?,
+                    a.u8(1)?,
+                    a.s(2)?,
+                    a.oi32(3)?,
+                    a.os(4)?,
+                    a.oi32(5)?,
+                )
                 .and_then(s),
             "save" => g.save().and_then(s),
             "archive" => g.archive().and_then(s),

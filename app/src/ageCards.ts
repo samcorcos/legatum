@@ -160,7 +160,7 @@ const FOOD_PER_POP = 2;
 export function tributeFoodPerTurn(view: PlayerView): number {
   return view.cities
     .filter((c) => c.owner === view.me && c.detail && (c.detail.resistance ?? 0) === 0)
-    .reduce((sum, c) => sum + Math.max(0, c.detail!.yields.total.food - FOOD_PER_POP * c.population), 0);
+    .reduce((sum, c) => sum + Math.max(0, c.detail!.yields.total.food - (c.detail!.shared_food ?? 0) - FOOD_PER_POP * c.population), 0);
 }
 
 function factsOf(view: PlayerView, card: Omit<AgeCard, 'facts'>): string[] {

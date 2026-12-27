@@ -458,7 +458,9 @@ pub fn resolve_turn(
     // 0. Surprise wars at plain Peace begin now, before ranged fire and movement (G20).
     let resource_deals_before = s.diplomacy.as_ref().map_or(0, |d| d.resource_deals.len());
     let surprise = crate::diplomacy::declare_surprise_wars(&mut s, &orders, &mut events);
-    if s.diplomacy.as_ref().map_or(0, |d| d.resource_deals.len()) != resource_deals_before {
+    // A war against a transit state suspends third-party supply even when
+    // the contract survives. Combat must use the new supply immediately.
+    if resource_deals_before > 0 && !surprise.is_empty() {
         crate::resources::update_supply(&mut s, &mut events);
     }
     // 1. Orders (barbarians choose their moves from the same start-of-turn state).

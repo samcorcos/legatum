@@ -168,7 +168,7 @@ pub fn cancel_age_payment(orders: &[Order]) -> Vec<Order> {
         .collect()
 }
 
-/// The Food a turn an Inca Tribute takes: each city's Food beyond what its people eat (TS `tributeFoodPerTurn`).
+/// The Food a turn an Inca Tribute takes: each city's local surplus before road transfers (TS `tributeFoodPerTurn`).
 pub fn tribute_food_per_turn(view: &PlayerView) -> i32 {
     view.cities
         .iter()
@@ -176,7 +176,8 @@ pub fn tribute_food_per_turn(view: &PlayerView) -> i32 {
         .filter_map(|c| c.detail.as_ref().map(|d| (c, d)))
         .filter(|(_, d)| d.resistance == 0)
         .map(|(c, d)| {
-            (d.yields.total.food - legatum_core::data::FOOD_PER_POP * c.population).max(0)
+            (d.yields.total.food - d.shared_food - legatum_core::data::FOOD_PER_POP * c.population)
+                .max(0)
         })
         .sum()
 }

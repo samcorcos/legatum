@@ -9,8 +9,8 @@
 import { useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { resourceArtUrl } from '../../../icons';
-import { clampDealGold, DEAL_GOLD_STEP, DEAL_GPT_STEP, MAX_DEAL_GOLD, MAX_DEAL_GPT, RESOURCE_DEAL_TURNS, type DealForecast } from '../../../deals';
-import { dealName, dealSubject, kindReasons, useDealDraft, type AddableResource, type SideResource } from '../../../dealDraft';
+import { clampDealGold, DEAL_GOLD_STEP, DEAL_GPT_STEP, FOOD_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, RESOURCE_DEAL_TURNS, type DealForecast } from '../../../deals';
+import { dealName, dealSubject, kindReasons, useDealDraft, type AddableResource, type SideFood, type SideResource } from '../../../dealDraft';
 import { relationWith, treatyLabel } from '../../../diplomacy';
 import { agreeLines } from '../../../diplomacyTerms';
 import { empireMembers } from '../../../empires';
@@ -84,12 +84,12 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
       {whyLines.length > 0 && <p className="m-vr-why" data-testid="deal-kinds-why">{whyLines.join(' ')}</p>}
       {d.engineBlocked && !(atWar && whyLines.length && d.kind !== 'Peace') && <p className="m-vr-why" data-testid="deal-blocked">{d.engineBlocked}</p>}
       {d.deals ? <>
-        <Side title="You give" faction={face(view.team)} testId="deal-you-give" gold={Math.max(0, d.gold)} gpt={Math.max(0, d.gpt)} resources={d.ours} addable={d.ourAddable} goldForecast={d.goldForecast} gptForecast={d.gptForecast}
-          onGold={d.gold < 0 || !d.goldBoth ? null : (n) => d.setGold(n)} onGpt={d.gpt < 0 || !d.goldBoth ? null : (n) => d.setGpt(n)} onResource={(r, n) => d.setResource(r, n)}
+        <Side title="You give" faction={face(view.team)} testId="deal-you-give" food={d.ourFood} gold={Math.max(0, d.gold)} gpt={Math.max(0, d.gpt)} resources={d.ours} addable={d.ourAddable} goldForecast={d.goldForecast} gptForecast={d.gptForecast}
+          onGold={d.gold < 0 || (!d.gold && (!d.goldBoth || (!d.connected && d.kind !== 'Peace'))) ? null : (n) => d.setGold(n)} onGpt={d.gpt < 0 || (!d.gpt && (!d.goldBoth || (!d.connected))) ? null : (n) => d.setGpt(n)} onResource={(r, n) => d.setResource(r, n)}
           startGold={Math.max(1, Math.min(50, d.freeGold))} startGpt={Math.max(1, Math.min(5, d.freeGpt))}
           note={d.goldBoth ? `You have ${d.freeGold.toLocaleString('en-US')} Gold to spend${d.freeGpt > 0 ? ` · +${d.freeGpt} a turn` : ''}` : undefined} />
-        <Side title={`${they} give`} faction={face(team)} testId="deal-they-give" gold={Math.max(0, -d.gold)} gpt={Math.max(0, -d.gpt)} resources={d.theirs} addable={d.theirAddable} goldForecast={d.goldForecast} gptForecast={d.gptForecast}
-          onGold={d.gold > 0 || !d.goldBoth ? null : (n) => d.setGold(-n)} onGpt={d.gpt > 0 || !d.goldBoth ? null : (n) => d.setGpt(-n)} onResource={(r, n) => d.setResource(r, -n)}
+        <Side title={`${they} give`} faction={face(team)} testId="deal-they-give" food={d.theirFood} gold={Math.max(0, -d.gold)} gpt={Math.max(0, -d.gpt)} resources={d.theirs} addable={d.theirAddable} goldForecast={d.goldForecast} gptForecast={d.gptForecast}
+          onGold={d.gold > 0 || (!d.gold && (!d.goldBoth || (!d.connected && d.kind !== 'Peace'))) ? null : (n) => d.setGold(-n)} onGpt={d.gpt > 0 || (!d.gpt && (!d.goldBoth || (!d.connected))) ? null : (n) => d.setGpt(-n)} onResource={(r, n) => d.setResource(r, -n)}
           startGold={50} startGpt={5} />
       </> : <p className="m-vr-why">Gold trades are off in this game.</p>}
       {d.kind && <div className="m-dl-explain">
@@ -122,19 +122,20 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
   </section>;
 }
 
-function Side({ title, faction, testId, gold, gpt, resources, addable, goldForecast, gptForecast, onGold, onGpt, onResource, startGold, startGpt, note }: {
-  title: string; faction?: Faction; testId: string; gold: number; gpt: number; resources: SideResource[]; addable: AddableResource[];
+function Side({ title, faction, testId, gold, gpt, food, resources, addable, goldForecast, gptForecast, onGold, onGpt, onResource, startGold, startGpt, note }: {
+  title: string; faction?: Faction; testId: string; gold: number; gpt: number; food?: SideFood; resources: SideResource[]; addable: AddableResource[];
   goldForecast: DealForecast | null; gptForecast: DealForecast | null;
   /** null: that term sits on the other side, so it can't be added here. */
   onGold: ((n: number) => void) | null; onGpt: ((n: number) => void) | null; onResource: (r: Resource, n: number) => void;
   startGold: number; startGpt: number; note?: string;
 }) {
-  const empty = gold <= 0 && gpt <= 0 && resources.length === 0;
+  const empty = gold <= 0 && gpt <= 0 && !food?.amount && resources.length === 0;
   return <section className="m-dl-side" data-testid={testId} aria-label={title}>
     <h2 className="m-vr-sec m-dl-head"><Portrait faction={faction} size={28} />{title}</h2>
     <ul className="m-rows">
       {gold > 0 && onGold && <Term label={`${title}: Gold`} unit="Gold" value={gold} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} forecast={goldForecast} onChange={onGold} />}
       {gpt > 0 && onGpt && <Term label={`${title}: Gold a turn`} unit="Gold a turn" value={gpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} forecast={gptForecast} onChange={onGpt} />}
+      {food && food.amount > 0 && <Term label={`${title}: Food a turn`} unit={`Food a turn, ${FOOD_DEAL_TURNS} turns`} value={food.amount} max={food.max} step={1} food forecast={food.forecast} onChange={food.setAmount} />}
       {resources.map((r) => <Term key={r.resource} label={`${title}: ${r.resource}`} unit={`${r.resource}, ${RESOURCE_DEAL_TURNS} turns`} value={r.amount} max={r.max} step={1}
         resource={r.resource} forecast={r.forecast} onChange={(n) => onResource(r.resource, n)} />)}
       {empty && <li className="m-dl-nothing">Nothing yet.</li>}
@@ -142,6 +143,7 @@ function Side({ title, faction, testId, gold, gpt, resources, addable, goldForec
     {note && <p className="m-mut m-dl-note">{note}</p>}
     <div className="m-chips m-dl-add">
       {gold <= 0 && onGold && <button type="button" className="m-chip" data-testid={`${testId}-add-gold`} onClick={() => { onGold(startGold); feel.select(); }}>+ Gold</button>}
+      {food && !food.amount && <button type="button" className="m-chip" data-testid={`${testId}-add-food`} onClick={() => { food.setAmount(1); feel.select(); }}>+ Food a turn{food.spare !== undefined && ` (${food.spare} spare)`}</button>}
       {gpt <= 0 && onGpt && <button type="button" className="m-chip" onClick={() => { onGpt(startGpt); feel.select(); }}>+ Gold a turn</button>}
       {addable.map((r) => <button key={r.resource} type="button" className="m-chip" data-testid={`deal-add-${r.resource.toLowerCase()}`} onClick={() => { onResource(r.resource, 1); feel.select(); }}>
         + {r.resource} ({r.spare} spare)
@@ -151,10 +153,10 @@ function Side({ title, faction, testId, gold, gpt, resources, addable, goldForec
 }
 
 /** One term: what it is, − amount +, × to take it off the table (0 removes it), and what it means under it. */
-function Term({ label, unit, value, max, step, resource, forecast, onChange }: { label: string; unit: string; value: number; max: number; step: number; resource?: Resource; forecast?: DealForecast | null; onChange(n: number): void }) {
+function Term({ label, unit, value, max, step, resource, food, forecast, onChange }: { label: string; unit: string; value: number; max: number; step: number; resource?: Resource; food?: boolean; forecast?: DealForecast | null; onChange(n: number): void }) {
   const art = resource ? resourceArtUrl(resource, 32) : null;
   return <li className="m-dl-term" data-testid="deal-term">
-    <span className="m-dl-unit">{art ? <img src={art} alt="" width={20} height={20} /> : <Icon name="yield-gold" size={18} />}{unit}</span>
+    <span className="m-dl-unit">{art ? <img src={art} alt="" width={20} height={20} /> : <Icon name={food ? "yield-food" : "yield-gold"} size={18} />}{unit}</span>
     <span className="m-stepper m-dl-stepper" role="group" aria-label={label}>
       <button type="button" className="m-x" aria-label={`${step} less`} disabled={value <= 1} onClick={() => { onChange(Math.max(1, value - step)); feel.select(); }}><b>−</b></button>
       <b className="m-dl-amount" data-testid="deal-amount">{value}</b>

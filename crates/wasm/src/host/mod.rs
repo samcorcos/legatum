@@ -1260,6 +1260,7 @@ impl Host {
                 map_pings: true,
                 deal_quotes: true,
                 deal_quote_gpt: true,
+                deal_quote_trade: true,
                 observer_perspectives: true,
                 combined_forecast: true,
                 raze_aircraft: true,
@@ -1437,6 +1438,8 @@ impl Host {
                 to,
                 kind,
                 gold_per_turn,
+                resources,
+                food_per_turn,
             } => {
                 // Bind the offer to this connection's seat. Use that seat's view to check
                 // contact and the same living AI representative the Diplomacy screen uses.
@@ -1454,7 +1457,15 @@ impl Host {
                             && living.all(|q| !q.is_human)
                     });
                 let quote = if eligible {
-                    crate::suggest_deal(&game.session, from, to, kind, gold_per_turn)
+                    crate::suggest_deal_with_resources(
+                        &game.session,
+                        from,
+                        to,
+                        kind,
+                        gold_per_turn,
+                        &resources,
+                        food_per_turn,
+                    )
                 } else {
                     // Identical to an ordinary refusal, including for unknown player IDs.
                     crate::DealSuggestionJson {
@@ -2917,6 +2928,7 @@ mod tests {
             .find(|m| m["type"] == "welcome")
             .unwrap();
         assert_eq!(welcome["deal_quotes"], true);
+        assert_eq!(welcome["deal_quote_trade"], true);
         let (hash, save) = {
             let game = host.game.as_ref().unwrap();
             (game.session.state.hash(), game.session.save_json())
@@ -2933,6 +2945,8 @@ mod tests {
                     to: ai,
                     kind,
                     gold_per_turn: 0,
+                    food_per_turn: 0,
+                    resources: vec![],
                 },
             )
             .unwrap();
@@ -2943,7 +2957,8 @@ mod tests {
             assert_eq!(got.len(), 1);
             assert_eq!(got[0]["req_id"], 7);
             let game = host.game.as_ref().unwrap();
-            let local = crate::suggest_deal(&game.session, PlayerId(0), ai, kind, 0);
+            let local =
+                crate::suggest_deal_with_resources(&game.session, PlayerId(0), ai, kind, 0, &[], 0);
             assert_eq!(got[0]["quote"], serde_json::to_value(&local).unwrap());
         }
         let game = host.game.as_ref().unwrap();
@@ -2961,23 +2976,26 @@ mod tests {
                 Vec::new()
             }
 
-            fn suggest_deal_gold(
+            fn suggest_deal_gold_with_food(
                 &self,
                 _: &PlayerView,
                 from: TeamId,
                 _: TreatyKind,
                 gold_per_turn: i32,
+                _: &[legatum_core::diplomacy::ResourceTerm],
+                food_per_turn: i32,
                 _: i32,
                 _: i32,
             ) -> legatum_ai::DealSuggestion {
                 legatum_ai::DealSuggestion::Accepted {
-                    gold: 10 * i32::from(from.0) + gold_per_turn,
+                    gold: 10 * i32::from(from.0) + gold_per_turn + food_per_turn,
                     affordable: true,
                 }
             }
         }
 
         let mut setup = GameSetup::standard(7, [Faction::India, Faction::Byzantium]);
+        setup.deals = true;
         setup.players[1].team = TeamId(6);
         setup.players[3].team = TeamId(1);
         setup.players[4].team = TeamId(0);
@@ -2989,6 +3007,7 @@ mod tests {
         diplomacy.contacts.as_mut().unwrap().clear();
         diplomacy.meet(TeamId(6), TeamId(0));
         diplomacy.meet(TeamId(6), TeamId(1));
+        crate::tests::connect_trade_partners(&mut game.session.state);
         for id in [2, 3, 4] {
             game.session.replace_brain(PlayerId(id), Box::new(Quote));
         }
@@ -3009,6 +3028,8 @@ mod tests {
                     to: PlayerId(to),
                     kind: TreatyKind::Alliance,
                     gold_per_turn: 3,
+                    food_per_turn: 1,
+                    resources: vec![],
                 },
             )
             .unwrap();
@@ -3021,7 +3042,7 @@ mod tests {
         };
         assert_eq!(
             ask(guest, &guest_messages, 2),
-            serde_json::json!({"acceptable": true, "gold": 63, "affordable": true})
+            serde_json::json!({"acceptable": true, "gold": 64, "affordable": true})
         );
         let refused = serde_json::json!({"acceptable": false, "gold": 0, "affordable": false});
         assert_eq!(ask(local, &local_messages, 2), refused, "unmet by caller");

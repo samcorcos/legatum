@@ -102,6 +102,7 @@ const UNIT_BY_PLURAL: [RegExp, UnitKind][] = [
  * ("Spearmen can upgrade to Phalangites") shows the unit it upgrades to; an improvement upgrade
  * line its upgraded improvement; every other effect its own painting. */
 export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string } | { unit: UnitKind } | null {
+  if (label.startsWith('Shared Food bonus')) return { slug: 'project-food' };
   if (tech === 'RecursiveAi' && /reveal.*map/i.test(label)) return { slug: 'effect-recursiveai-map' };
   if (tech === 'StealthTechnology') {
     if (/^Jet Fighters can upgrade/.test(label)) return { unit: 'StealthFighter' };

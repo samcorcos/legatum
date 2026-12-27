@@ -13,6 +13,7 @@ account id, an address, a name) are never tracked: they are read, when the file 
 one regex per line (see .private.example/scrub-patterns.txt). Hits print as `path:line: [class] text`; exit 1 on any.
 Standard library only, and it runs under `python3 -I`.
 """
+from concurrent.futures import ProcessPoolExecutor
 import os
 import re
 import subprocess
@@ -141,13 +142,10 @@ def files_under(root, tracked):
     return sorted(found)
 
 
-def scan(root, tracked=False, rules=None):
-    """[(path, line number, class, text)] for every hit under ROOT."""
-    rules = rules or load()
+def _scan_files(args):
+    root, files, rules = args
     hits = []
-    for rel in files_under(root, tracked):
-        if SKIP_NAME.search(os.path.basename(rel)) or SELF.search(rel):
-            continue
+    for rel in files:
         try:
             with open(os.path.join(root, rel), "rb") as f:
                 data = f.read()
@@ -155,13 +153,49 @@ def scan(root, tracked=False, rules=None):
             continue
         if b"\0" in data[:8000] or len(data) > 5_000_000:
             continue
-        for n, line in enumerate(data.decode("utf-8", "replace").split("\n"), 1):
-            hit = rules.match(rel, line)
-            if hit:
-                hits.append((rel, n, hit[0], line.strip()))
-            for _ in emails(rel, line):
-                hits.append((rel, n, "email", line.strip()))
+        text = data.decode("utf-8", "replace")
+        has_at = "@" in text
+        active = [
+            (name, c["patterns"])
+            for name, c in rules.classes.items()
+            if not any(a.search(rel) for a in c["allow"])
+        ]
+        for n, line in enumerate(text.split("\n"), 1):
+            for name, pats in active:
+                matched = False
+                for p in pats:
+                    if p.search(line):
+                        hits.append((rel, n, name, line.strip()))
+                        matched = True
+                        break
+                if matched:
+                    break
+            if has_at and "@" in line:
+                for _ in emails(rel, line):
+                    hits.append((rel, n, "email", line.strip()))
     return hits
+
+
+def scan(root, tracked=False, rules=None):
+    """[(path, line number, class, text)] for every hit under ROOT."""
+    rules = rules or load()
+    files = [
+        rel for rel in files_under(root, tracked)
+        if not SKIP_NAME.search(os.path.basename(rel)) and not SELF.search(rel)
+    ]
+    workers = min(os.cpu_count() or 1, 8)
+    if workers > 1 and len(files) >= 64:
+        # Interleave files across workers to balance large-file cost, then restore original file order.
+        order = {rel: i for i, rel in enumerate(files)}
+        chunks = [(root, files[i::workers], rules) for i in range(workers)]
+        try:
+            with ProcessPoolExecutor(max_workers=workers) as ex:
+                hits = [hit for sub in ex.map(_scan_files, chunks) for hit in sub]
+            hits.sort(key=lambda h: (order[h[0]], h[1]))
+            return hits
+        except (OSError, PermissionError):
+            pass
+    return _scan_files((root, files, rules))
 
 
 def main(argv):

@@ -15,6 +15,7 @@ use crate::pickers::unit_name;
 use legatum_core::data;
 use legatum_core::economy::{self, BuyBlock};
 use legatum_core::experiments::FactionRule;
+use legatum_core::food;
 use legatum_core::goals;
 use legatum_core::improvements;
 use legatum_core::industry;
@@ -839,6 +840,147 @@ fn project_pre_city_unit_orders(
     }
 }
 
+fn player_at_war_view(view: &PlayerView, a: PlayerId, b: PlayerId) -> bool {
+    if a == b {
+        return false;
+    }
+    if a.is_barbarian() || b.is_barbarian() {
+        return true;
+    }
+    match (crate::rel::team_of(view, a), crate::rel::team_of(view, b)) {
+        (Some(ta), Some(tb)) if ta != tb => view.teams_at_war(ta, tb),
+        _ => false,
+    }
+}
+
+fn player_is_threat_view(view: &PlayerView, observer: PlayerId, other: PlayerId) -> bool {
+    if !player_at_war_view(view, observer, other) {
+        return false;
+    }
+    if other.is_barbarian()
+        && !view
+            .rule_experiments
+            .rule_off(FactionRule::CeltsBarbarianPeace)
+        && view
+            .players
+            .iter()
+            .find(|p| p.id == observer)
+            .is_some_and(|p| p.faction == Faction::Celts)
+    {
+        return false;
+    }
+    true
+}
+
+/// Commercial road components for `(a, b)` under `view`'s start-of-turn planning visibility,
+/// sharing `legatum_core::roads::commercial_components_from` with `CommercialSight::networks`.
+fn commercial_components_view(
+    view: &PlayerView,
+    a: PlayerId,
+    b: PlayerId,
+    military_units: impl Iterator<Item = (PlayerId, Hex)>,
+    claimed_tiles: &BTreeSet<Hex>,
+    released_tiles: &BTreeSet<Hex>,
+) -> Vec<Option<usize>> {
+    if view.tiles.is_empty()
+        || !view.tiles.iter().any(|t| t.road != 0)
+        || player_at_war_view(view, a, b)
+    {
+        return vec![None; view.tiles.len()];
+    }
+    let mut closed = vec![false; view.tiles.len()];
+    for (owner, pos) in military_units {
+        if let Some(i) = view.index(pos)
+            && view.tiles[i].road != 0
+            && (player_is_threat_view(view, a, owner) || player_is_threat_view(view, b, owner))
+        {
+            closed[i] = true;
+        }
+    }
+    for (i, t) in view.tiles.iter().enumerate() {
+        if t.road == 0 || !t.explored {
+            closed[i] = true;
+            continue;
+        }
+        let h = Hex::from_offset((i as i32) % view.width, (i as i32) / view.width);
+        let eff_owner = if claimed_tiles.contains(&h) {
+            Some(view.me)
+        } else if released_tiles.contains(&h) {
+            None
+        } else {
+            t.owner
+        };
+        if eff_owner
+            .is_some_and(|o| player_at_war_view(view, a, o) || player_at_war_view(view, b, o))
+        {
+            closed[i] = true;
+        }
+    }
+    roads::commercial_components_from(
+        view.width,
+        view.height,
+        |i| view.tiles[i].road,
+        |i| closed[i],
+    )
+}
+
+fn commercial_connected_partners_from_endpoints(
+    view: &PlayerView,
+    own_endpoint_indices: &[usize],
+    partners: &BTreeSet<PlayerId>,
+    military_units: &[(PlayerId, Hex)],
+    claimed_tiles: &BTreeSet<Hex>,
+    released_tiles: &BTreeSet<Hex>,
+) -> BTreeSet<PlayerId> {
+    let mut connected = BTreeSet::new();
+    if own_endpoint_indices.is_empty()
+        || partners.is_empty()
+        || view.tiles.is_empty()
+        || !view.tiles.iter().any(|t| t.road != 0)
+    {
+        return connected;
+    }
+    for &partner in partners {
+        if partner == view.me
+            || !view
+                .players
+                .iter()
+                .find(|p| p.id == partner)
+                .is_some_and(|p| p.alive)
+            || player_at_war_view(view, view.me, partner)
+        {
+            continue;
+        }
+        let both = commercial_components_view(
+            view,
+            view.me,
+            partner,
+            military_units.iter().copied(),
+            claimed_tiles,
+            released_tiles,
+        );
+        let starts: BTreeSet<usize> = own_endpoint_indices
+            .iter()
+            .filter_map(|&i| both[i])
+            .collect();
+        if starts.is_empty() {
+            continue;
+        }
+        let reaches = view.cities.iter().any(|c| {
+            c.owner == partner
+                && !c.razing
+                && view
+                    .index(c.pos)
+                    .and_then(|i| both[i])
+                    .is_some_and(|g| starts.contains(&g))
+        });
+        if reaches {
+            connected.insert(partner);
+        }
+    }
+    connected
+}
+
 #[derive(Clone)]
 struct SimSupply {
     has_supply: bool,
@@ -850,8 +992,18 @@ struct SimSupply {
     /// Own non-blocked, non-suppressed deposit supply only (excludes imports and synthetic Niter),
     /// matching the exportable pool in `resources::effective_resource_transfers`.
     exportable_deposits: [i32; Resource::ALL.len()],
-    /// Sum of active outgoing lease commitments per resource (non-war, alive, mutually known).
+    /// Sum of commercially connected active outgoing lease commitments per resource.
     committed_exports: [i32; Resource::ALL.len()],
+    /// Eligible outgoing leases `(recipient, resource, amount)` regardless of current road link.
+    outgoing_leases: Vec<(PlayerId, Resource, i32)>,
+    /// Eligible incoming leases `(sender, resource) -> (initial_delivered, contract_amount)`.
+    incoming_leases: BTreeMap<(PlayerId, Resource), (i32, i32)>,
+    /// All counterparties appearing in `outgoing_leases` or `incoming_leases`.
+    lease_partners: BTreeSet<PlayerId>,
+    /// Lease counterparties commercially connected at start of turn.
+    initial_connected: BTreeSet<PlayerId>,
+    /// Lease counterparties currently commercially connected after applied orders.
+    connected_partners: BTreeSet<PlayerId>,
     deposit_before_levy: [i32; Resource::ALL.len()],
     steel_supply: i32,
     machines_used: i32,
@@ -866,6 +1018,9 @@ impl SimSupply {
         let mut supplied_total = [0i32; Resource::ALL.len()];
         let mut exportable_deposits = [0i32; Resource::ALL.len()];
         let mut committed_exports = [0i32; Resource::ALL.len()];
+        let mut outgoing_leases = Vec::new();
+        let mut incoming_leases: BTreeMap<(PlayerId, Resource), (i32, i32)> = BTreeMap::new();
+        let mut lease_partners = BTreeSet::new();
         let mut deposit_before_levy = [0i32; Resource::ALL.len()];
         for sv in view.supply.iter() {
             let idx = sv.resource as usize;
@@ -876,40 +1031,120 @@ impl SimSupply {
             exportable_deposits[idx] = dep_sum;
             deposit_before_levy[idx] = dep_sum;
         }
+        let mut initial_connected = BTreeSet::new();
         if has_supply && me_player.is_none_or(|p| p.alive) {
+            let partner_known = |other: PlayerId, r: Resource| -> bool {
+                if !view.diplomacy.deals || !revealed[r as usize] {
+                    true
+                } else {
+                    let other_team = view.team_of(other);
+                    if other_team != view.team && !view.diplomacy.met.contains(&other_team) {
+                        true
+                    } else {
+                        view.diplomacy
+                            .spare_supply
+                            .get(&other)
+                            .is_some_and(|m| m.contains_key(&r))
+                    }
+                }
+            };
             for deal in &view.diplomacy.resource_deals {
-                if deal.from != view.me
-                    || deal.turns_left == 0
+                if deal.turns_left == 0
                     || deal.amount <= 0
                     || !resources::is_strategic(deal.resource)
                 {
                     continue;
                 }
-                if !view
-                    .players
-                    .iter()
-                    .find(|p| p.id == deal.to)
-                    .is_some_and(|p| p.alive)
-                    || crate::rel::at_war(view, deal.to)
-                {
-                    continue;
-                }
-                let recipient_known = if !view.diplomacy.deals || !revealed[deal.resource as usize]
-                {
-                    true
-                } else {
-                    let to_team = view.team_of(deal.to);
-                    if to_team != view.team && !view.diplomacy.met.contains(&to_team) {
-                        true
-                    } else {
-                        view.diplomacy
-                            .spare_supply
-                            .get(&deal.to)
-                            .is_some_and(|m| m.contains_key(&deal.resource))
+                if deal.from == view.me {
+                    if !view
+                        .players
+                        .iter()
+                        .find(|p| p.id == deal.to)
+                        .is_some_and(|p| p.alive)
+                        || crate::rel::at_war(view, deal.to)
+                    {
+                        continue;
                     }
-                };
-                if recipient_known {
-                    committed_exports[deal.resource as usize] += deal.amount;
+                    if partner_known(deal.to, deal.resource) {
+                        outgoing_leases.push((deal.to, deal.resource, deal.amount));
+                        lease_partners.insert(deal.to);
+                    }
+                } else if deal.to == view.me {
+                    let Some(sender) = view.players.iter().find(|p| p.id == deal.from) else {
+                        continue;
+                    };
+                    if !sender.alive
+                        || crate::rel::at_war(view, deal.from)
+                        || sender
+                            .levy
+                            .as_ref()
+                            .is_some_and(|l| l.resources.contains(&deal.resource))
+                    {
+                        continue;
+                    }
+                    if revealed[deal.resource as usize] && partner_known(deal.from, deal.resource) {
+                        let entry = incoming_leases
+                            .entry((deal.from, deal.resource))
+                            .or_insert((0, 0));
+                        entry.1 += deal.amount;
+                        lease_partners.insert(deal.from);
+                    }
+                }
+            }
+            for &(other, r, delta) in &view.diplomacy.effective_resource_transfers {
+                if delta > 0
+                    && let Some(entry) = incoming_leases.get_mut(&(other, r))
+                {
+                    entry.0 += delta;
+                }
+            }
+            if !lease_partners.is_empty() {
+                if !view.tiles.is_empty() {
+                    let own_endpoints: Vec<usize> = view
+                        .cities
+                        .iter()
+                        .filter(|c| {
+                            c.owner == view.me
+                                && !c.razing
+                                && c.detail.as_ref().is_some_and(|d| {
+                                    d.resistance == 0
+                                        && !(view.rule_experiments.provinces
+                                            && d.disposition != CityDisposition::Annexed)
+                                })
+                        })
+                        .filter_map(|c| view.index(c.pos).filter(|&i| view.tiles[i].road != 0))
+                        .collect();
+                    let mil: Vec<(PlayerId, Hex)> = view
+                        .units
+                        .iter()
+                        .filter(|u| u.military)
+                        .map(|u| (u.owner, u.pos))
+                        .collect();
+                    let empty = BTreeSet::new();
+                    initial_connected = commercial_connected_partners_from_endpoints(
+                        view,
+                        &own_endpoints,
+                        &lease_partners,
+                        &mil,
+                        &empty,
+                        &empty,
+                    );
+                } else {
+                    for &p in &view.diplomacy.commercial_partners {
+                        if lease_partners.contains(&p) && !crate::rel::at_war(view, p) {
+                            initial_connected.insert(p);
+                        }
+                    }
+                    for &(p, _, delta) in &view.diplomacy.effective_resource_transfers {
+                        if delta != 0 && lease_partners.contains(&p) {
+                            initial_connected.insert(p);
+                        }
+                    }
+                }
+                for &(to, r, amount) in &outgoing_leases {
+                    if initial_connected.contains(&to) {
+                        committed_exports[r as usize] += amount;
+                    }
                 }
             }
         }
@@ -1017,6 +1252,11 @@ impl SimSupply {
             supplied_total,
             exportable_deposits,
             committed_exports,
+            outgoing_leases,
+            incoming_leases,
+            lease_partners,
+            connected_partners: initial_connected.clone(),
+            initial_connected,
             deposit_before_levy,
             steel_supply,
             machines_used,
@@ -1267,6 +1507,63 @@ impl SimSupply {
             self.supplied_total[idx] += net_delta;
             self.spare[idx] += net_delta;
         }
+    }
+
+    /// Update active outgoing and incoming strategic resource leases when `Order::Raze` or
+    /// `Order::SetCityDisposition` changes which counterparties have a commercial road endpoint.
+    fn sync_commercial_partners(&mut self, new_connected: BTreeSet<PlayerId>) {
+        if !self.has_supply || new_connected == self.connected_partners {
+            return;
+        }
+        let mut new_committed = [0i32; Resource::ALL.len()];
+        for &(to, r, amount) in &self.outgoing_leases {
+            if new_connected.contains(&to) {
+                new_committed[r as usize] += amount;
+            }
+        }
+        for r in Resource::STRATEGIC {
+            let idx = r as usize;
+            let old_comm = self.committed_exports[idx];
+            let next_comm = new_committed[idx];
+            if old_comm != next_comm {
+                self.committed_exports[idx] = next_comm;
+                if self.revealed[idx] && !self.levied[idx] {
+                    let old_deliv = resources::capped_outgoing_exports(
+                        self.exportable_deposits[idx],
+                        old_comm,
+                        false,
+                    );
+                    let new_deliv = resources::capped_outgoing_exports(
+                        self.exportable_deposits[idx],
+                        next_comm,
+                        false,
+                    );
+                    let net_delta = old_deliv - new_deliv;
+                    self.supplied_total[idx] += net_delta;
+                    self.spare[idx] += net_delta;
+                }
+            }
+        }
+        for (&(from, r), &(initial_delivered, contract_amount)) in &self.incoming_leases {
+            let idx = r as usize;
+            if !self.revealed[idx] || self.levied[idx] {
+                continue;
+            }
+            let was_conn = self.connected_partners.contains(&from);
+            let now_conn = new_connected.contains(&from);
+            if was_conn == now_conn {
+                continue;
+            }
+            let amount = if self.initial_connected.contains(&from) {
+                initial_delivered
+            } else {
+                contract_amount
+            };
+            let delta = if now_conn { amount } else { -amount };
+            self.supplied_total[idx] += delta;
+            self.spare[idx] += delta;
+        }
+        self.connected_partners = new_connected;
     }
 
     fn apply_levy(&mut self, resources: &[Resource]) {
@@ -3156,6 +3453,42 @@ fn raze_forecast_internal(
             );
         };
 
+    let sync_lease_roads = |sim_cities: &BTreeMap<CityId, SimCity<'_>>,
+                            units: &[(Option<UnitId>, PlayerId, Hex, bool)],
+                            claimed_tiles: &BTreeSet<Hex>,
+                            edits: &SimMapEdits,
+                            supply: &mut SimSupply| {
+        if supply.lease_partners.is_empty() || view.tiles.is_empty() {
+            return;
+        }
+        let own_endpoints: Vec<usize> = sim_cities
+            .values()
+            .filter(|sim| {
+                !sim.razing
+                    && sim.view.detail.as_ref().is_some_and(|d| d.resistance == 0)
+                    && !sim.is_unannexed_outpost(view)
+            })
+            .filter_map(|sim| {
+                view.index(sim.view.pos)
+                    .filter(|&i| view.tiles[i].road != 0)
+            })
+            .collect();
+        let mil: Vec<(PlayerId, Hex)> = units
+            .iter()
+            .filter(|&&(_, _, _, m)| m)
+            .map(|&(_, o, p, _)| (o, p))
+            .collect();
+        let next_connected = commercial_connected_partners_from_endpoints(
+            view,
+            &own_endpoints,
+            &supply.lease_partners,
+            &mil,
+            claimed_tiles,
+            &edits.released_tiles,
+        );
+        supply.sync_commercial_partners(next_connected);
+    };
+
     for order in orders {
         match order {
             Order::Raze { city: cid, razing } => {
@@ -3179,6 +3512,7 @@ fn raze_forecast_internal(
                         );
                     }
                 }
+                sync_lease_roads(&sim_cities, &units, &claimed_tiles, &edits, &mut supply);
             }
             Order::SetProvinceSeat { city: cid, active } if view.rule_experiments.provinces => {
                 let Some(sim) = sim_cities.get_mut(cid) else {
@@ -3289,6 +3623,7 @@ fn raze_forecast_internal(
                         }
                     }
                 }
+                sync_lease_roads(&sim_cities, &units, &claimed_tiles, &edits, &mut supply);
             }
             Order::SetScienceConversion { to } => {
                 if legatum_core::eras::all_researched(&known_techs)
@@ -4617,7 +4952,21 @@ fn raze_forecast_internal(
                     )
                     .food
                 } else {
-                    d.yields.total.food
+                    let was_egypt_build = d.producing.is_some_and(|item| {
+                        matches!(item, ProductionItem::Building { .. })
+                            && view.rule_experiments.egypt_construction()
+                            && !sim_item_invalid(
+                                view,
+                                sim,
+                                &sim.buildings,
+                                item,
+                                faction,
+                                &known_techs,
+                                &edits,
+                                false,
+                            )
+                    });
+                    d.yields.total.food - if was_egypt_build { 0 } else { d.shared_food }
                 };
                 if idle_food <= data::FOOD_PER_POP * sim.population {
                     continue;
@@ -4770,9 +5119,6 @@ fn raze_forecast_internal(
     let mut pre_phase_yields: BTreeMap<CityId, Yields> = BTreeMap::new();
     let mut pre_phase_inca_upkeep: BTreeMap<CityId, i32> = BTreeMap::new();
     for c in &own_cities {
-        if !view.rule_experiments.industry && c.id > city.id {
-            break;
-        }
         let Some(d) = c.detail.as_ref() else {
             continue;
         };
@@ -4808,6 +5154,27 @@ fn raze_forecast_internal(
                 .and_then(|item| d.options.iter().find(|x| x.item == item));
             let base_y = opt.map_or(d.yields.total, |o| o.yields.total);
             let mut y = base_y;
+            // Strip start-of-turn `shared_food` so `pre_phase_yields` holds local yields in both
+            // branches (Egypt's valid building options already omit `shared_food` in `view.rs`).
+            let item_for_shared = opt.map(|o| o.item).or(d.producing);
+            let item_is_valid_egypt = item_for_shared.is_some_and(|item| {
+                matches!(item, ProductionItem::Building { .. })
+                    && faction == Faction::Egypt
+                    && view.rule_experiments.egypt_construction()
+                    && !sim_item_invalid(
+                        view,
+                        sim,
+                        &sim.buildings,
+                        item,
+                        faction,
+                        &known_techs,
+                        &edits,
+                        false,
+                    )
+            });
+            if !item_is_valid_egypt {
+                y.food -= d.shared_food;
+            }
             if let Some(o) = opt {
                 y.production = option_production(o, tomb_stopped, tomb_toggled);
             } else if tomb_stopped {
@@ -5058,6 +5425,169 @@ fn raze_forecast_internal(
         }
     }
 
+    // Mirrors `legatum_core::food::adjustments_visible` after `corridor_out` export conservation:
+    // compute domestic road Food sharing and active Food trade deltas from post-Phase-1/2 state
+    // using `view`'s planning visibility.
+    let compute_shared_food = |cities_map: &BTreeMap<CityId, SimCity<'_>>,
+                               yields_map: &BTreeMap<CityId, Yields>,
+                               units_slice: &[(Option<UnitId>, PlayerId, Hex, bool)],
+                               claimed: &BTreeSet<Hex>,
+                               map_edits: &SimMapEdits|
+     -> BTreeMap<CityId, i32> {
+        if tomb_stopped || paying_food_tribute || !me_player.is_none_or(|p| p.alive) {
+            return BTreeMap::new();
+        }
+        if view.tiles.is_empty() {
+            let mut out = BTreeMap::new();
+            for c in &own_cities {
+                let Some(d) = c.detail.as_ref() else {
+                    continue;
+                };
+                if d.shared_food == 0 {
+                    continue;
+                }
+                let sim = &cities_map[&c.id];
+                let egypt = matches!(sim.producing, Some(ProductionItem::Building { .. }))
+                    && faction == Faction::Egypt
+                    && view.rule_experiments.egypt_construction();
+                let gate_open = sim.producing.is_some_and(|item| {
+                    !egypt
+                        || !sim_item_invalid(
+                            view,
+                            sim,
+                            &sim.buildings,
+                            item,
+                            faction,
+                            &known_techs,
+                            map_edits,
+                            false,
+                        )
+                });
+                if !sim.razing
+                    && d.resistance == 0
+                    && !sim.is_unannexed_outpost(view)
+                    && !(egypt && gate_open)
+                {
+                    out.insert(c.id, d.shared_food);
+                }
+            }
+            return out;
+        }
+        if !view.tiles.iter().any(|t| t.road != 0) {
+            return BTreeMap::new();
+        }
+        let mil = || {
+            units_slice
+                .iter()
+                .filter(|&&(_, _, _, m)| m)
+                .map(|&(_, o, p, _)| (o, p))
+        };
+        let own_components = commercial_components_view(
+            view,
+            view.me,
+            view.me,
+            mil(),
+            claimed,
+            &map_edits.released_tiles,
+        );
+        let mut own_sources = Vec::new();
+        let mut own_endpoints = Vec::new();
+        for c in &own_cities {
+            let Some(d) = c.detail.as_ref() else {
+                continue;
+            };
+            let sim = &cities_map[&c.id];
+            let Some(i) = view.index(c.pos) else {
+                continue;
+            };
+            if view.tiles[i].road == 0
+                || sim.razing
+                || d.resistance > 0
+                || sim.is_unannexed_outpost(view)
+            {
+                continue;
+            }
+            own_endpoints.push(i);
+            let Some(y) = yields_map.get(&c.id) else {
+                continue;
+            };
+            let egypt_valid = sim.producing.is_some_and(|item| {
+                matches!(item, ProductionItem::Building { .. })
+                    && faction == Faction::Egypt
+                    && view.rule_experiments.egypt_construction()
+                    && !sim_item_invalid(
+                        view,
+                        sim,
+                        &sim.buildings,
+                        item,
+                        faction,
+                        &known_techs,
+                        map_edits,
+                        false,
+                    )
+            });
+            if !egypt_valid {
+                own_sources.push((c.id, i, y.food - sim.population * data::FOOD_PER_POP));
+            }
+        }
+        let mut deals = Vec::new();
+        for deal in &view.diplomacy.food_deals {
+            if deal.turns_left == 0
+                || deal.food_per_turn <= 0
+                || deal.from == deal.to
+                || (deal.from != view.me && deal.to != view.me)
+            {
+                continue;
+            }
+            let outgoing = deal.from == view.me;
+            let partner = if outgoing { deal.to } else { deal.from };
+            if !view
+                .players
+                .iter()
+                .find(|p| p.id == partner)
+                .is_some_and(|p| p.alive)
+                || player_at_war_view(view, view.me, partner)
+            {
+                continue;
+            }
+            let both = commercial_components_view(
+                view,
+                deal.from,
+                deal.to,
+                mil(),
+                claimed,
+                &map_edits.released_tiles,
+            );
+            let partner_endpoints: Vec<usize> = view
+                .cities
+                .iter()
+                .filter(|c| c.owner == partner && !c.razing)
+                .filter_map(|c| view.index(c.pos))
+                .collect();
+            deals.push(food::ViewerFoodDeal {
+                outgoing,
+                amount: deal.food_per_turn,
+                both,
+                partner_endpoints,
+            });
+        }
+        food::viewer_adjustments_from(
+            view.turn,
+            food::bonus_percent_for_techs(&known_techs),
+            &own_sources,
+            &own_components,
+            &own_endpoints,
+            &deals,
+        )
+    };
+    let shared_food_deltas = compute_shared_food(
+        &sim_cities,
+        &pre_phase_yields,
+        &units,
+        &claimed_tiles,
+        &edits,
+    );
+
     let pre_phase6_live_settlers = live_settlers;
     let pre_phase6_snapshot = (!newly_revealed.is_empty()).then(|| {
         (
@@ -5105,6 +5635,8 @@ fn raze_forecast_internal(
                 )
         });
         let food = y.food;
+        let shared_food = shared_food_deltas.get(&c.id).copied().unwrap_or(0);
+        let harvest = food.saturating_add(shared_food);
         let surplus = (food - data::FOOD_PER_POP * sim.population).max(0);
         let razing = sim.razing;
         let (next_pop, grew) = projected_city_growth(
@@ -5112,7 +5644,7 @@ fn raze_forecast_internal(
             d,
             sim.population,
             sim.food_stored,
-            food,
+            harvest,
             razing,
             egypt,
             gate_open,
@@ -5486,6 +6018,86 @@ fn raze_forecast_internal(
     let mut earlier_can_spawn_land: BTreeSet<CityId> = BTreeSet::new();
     let mut earlier_must_spawn_land: BTreeSet<CityId> = BTreeSet::new();
 
+    let mut reveal_min_yields: BTreeMap<CityId, Yields> = BTreeMap::new();
+    let mut reveal_max_yields: BTreeMap<CityId, Yields> = BTreeMap::new();
+    let mut any_food_uncertain = false;
+    if !view.tiles.is_empty() {
+        for c in &own_cities {
+            let Some(d) = c.detail.as_ref() else {
+                continue;
+            };
+            let c_pre = &pre_phase6_cities[&c.id];
+            if d.resistance > 0 || c_pre.is_unannexed_outpost(view) {
+                continue;
+            }
+            let (min_delta, max_delta) = hidden_tile_yield_bounds(
+                view,
+                c_pre,
+                faction,
+                &newly_revealed,
+                &known_techs,
+                &pre_phase6_edits,
+                code_of_laws_claimed.get(&c.id).copied().flatten(),
+                &pre_phase6_claimed_tiles,
+            );
+            let c_inca = pre_phase_inca_upkeep.get(&c.id).copied().unwrap_or(0);
+            let c_export = corridor_out.get(&c.id).copied().unwrap_or(0);
+            let min_y = sim_city_yields_with_tile_bonus(
+                view,
+                c_pre,
+                c_pre.producing,
+                faction,
+                &known_techs,
+                effective_conversion,
+                tomb_stopped,
+                c_inca,
+                decadence_percent,
+                c_export,
+                &pre_phase6_edits,
+                min_delta,
+            );
+            let max_y = sim_city_yields_with_tile_bonus(
+                view,
+                c_pre,
+                c_pre.producing,
+                faction,
+                &known_techs,
+                effective_conversion,
+                tomb_stopped,
+                c_inca,
+                decadence_percent,
+                0,
+                &pre_phase6_edits,
+                max_delta,
+            );
+            if min_y.food != max_y.food {
+                any_food_uncertain = true;
+            }
+            reveal_min_yields.insert(c.id, min_y);
+            reveal_max_yields.insert(c.id, max_y);
+        }
+    }
+    let (reveal_shared_min, reveal_shared_max) = if any_food_uncertain {
+        (
+            compute_shared_food(
+                &pre_phase6_cities,
+                &reveal_min_yields,
+                &pre_phase6_units,
+                &pre_phase6_claimed_tiles,
+                &pre_phase6_edits,
+            ),
+            compute_shared_food(
+                &pre_phase6_cities,
+                &reveal_max_yields,
+                &pre_phase6_units,
+                &pre_phase6_claimed_tiles,
+                &pre_phase6_edits,
+            ),
+        )
+    } else {
+        (shared_food_deltas.clone(), shared_food_deltas.clone())
+    };
+
     for c in &own_cities {
         if c.id >= city.id {
             break;
@@ -5559,53 +6171,40 @@ fn raze_forecast_internal(
             continue;
         }
 
-        let (min_delta, max_delta) = hidden_tile_yield_bounds(
-            view,
-            c_pre,
-            faction,
-            &newly_revealed,
-            &known_techs,
-            &pre_phase6_edits,
-            code_of_laws_claimed.get(&c.id).copied().flatten(),
-            &pre_phase6_claimed_tiles,
-        );
-        let c_inca = pre_phase_inca_upkeep.get(&c.id).copied().unwrap_or(0);
         let c_export = corridor_out.get(&c.id).copied().unwrap_or(0);
         let c_import = corridor_in.get(&c.id).copied().unwrap_or(0);
-        let min_y = sim_city_yields_with_tile_bonus(
-            view,
-            c_pre,
-            c_pre.producing,
-            faction,
-            &known_techs,
-            effective_conversion,
-            tomb_stopped,
-            c_inca,
-            decadence_percent,
-            c_export,
-            &pre_phase6_edits,
-            min_delta,
-        );
-        let max_y = sim_city_yields_with_tile_bonus(
-            view,
-            c_pre,
-            c_pre.producing,
-            faction,
-            &known_techs,
-            effective_conversion,
-            tomb_stopped,
-            c_inca,
-            decadence_percent,
-            0,
-            &pre_phase6_edits,
-            max_delta,
-        );
+        let min_y = reveal_min_yields
+            .get(&c.id)
+            .copied()
+            .unwrap_or(Yields::ZERO);
+        let max_y = reveal_max_yields
+            .get(&c.id)
+            .copied()
+            .unwrap_or(Yields::ZERO);
+        let base_shared = shared_food_deltas.get(&c.id).copied().unwrap_or(0);
+        let lo_shared = reveal_shared_min
+            .get(&c.id)
+            .copied()
+            .unwrap_or(0)
+            .min(base_shared);
+        let hi_shared = reveal_shared_max
+            .get(&c.id)
+            .copied()
+            .unwrap_or(0)
+            .max(base_shared);
+        let harvest_min =
+            if any_food_uncertain && min_y.food < data::FOOD_PER_POP * c_pre.population {
+                min_y.food.saturating_add(lo_shared.min(0))
+            } else {
+                min_y.food.saturating_add(lo_shared)
+            };
+        let harvest_max = max_y.food.saturating_add(hi_shared);
         let (pop_min, _) = projected_city_growth(
             c,
             d,
             c_pre.population,
             c_pre.food_stored,
-            min_y.food,
+            harvest_min,
             c_razing,
             c_egypt,
             c_gate_open,
@@ -5617,7 +6216,7 @@ fn raze_forecast_internal(
             d,
             c_pre.population,
             c_pre.food_stored,
-            max_y.food,
+            harvest_max,
             c_razing,
             c_egypt,
             c_gate_open,

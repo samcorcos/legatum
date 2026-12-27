@@ -2,7 +2,7 @@
 // the leader screen and Quick deals). Local games ask the engine at once; online games ask the
 // host (`requestDealGold`) and show each price when it arrives.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { aiDealTarget, aiDealTargetForTerms, ASKING_FOR_PRICE, buildQuickTradeRows, canQuoteDeal, NO_HOST_REPLY, TRADE_TREATIES, type TradeRow } from '../quickTrade';
+import { aiDealTargetForTerms, ASKING_FOR_PRICE, buildQuickTradeRows, canQuoteDeal, NO_HOST_REPLY, TRADE_TREATIES, type TradeRow } from '../quickTrade';
 import { thousands } from '../score';
 import { useGame } from '../store';
 import type { DealSuggestion, Order, PlayerView, ResourceTerm, TeamId, TreatyKind } from '../types';
@@ -122,7 +122,7 @@ export function useHostQuotes(view: PlayerView, kind: TreatyKind): ((to: number)
     if (!sameQuoteScope(inFlight.current.scope, reqScope)) inFlight.current = { scope: reqScope, pending: new Map() };
     const reqPending = inFlight.current.pending;
     for (const s of view.standings) {
-      const to = s.team === view.team ? undefined : aiDealTarget(view, s.team)?.id;
+      const to = s.team === view.team ? undefined : aiDealTargetForTerms(view, s.team)?.id;
       if (to === undefined) continue;
       const k = `${reqScope.turn}:${kind}:${to}`;
       const existing = getCachedQuote(cacheRef.current, reqScope, k);
@@ -176,10 +176,11 @@ export function useDealQuote(
   kind: TreatyKind | null,
   goldPerTurn: number,
   resources: readonly ResourceTerm[] = [],
+  food = 0,
 ): [DealQuote, () => void] {
   const client = useGame((s) => s.client);
   const target = aiDealTargetForTerms(view, team, resources);
-  const needsTradeQuote = resources.length > 0 || kind === 'Trade';
+  const needsTradeQuote = food !== 0 || resources.length > 0 || kind === 'Trade';
   const local = typeof client?.suggestDealGold === 'function';
   const localTrade = typeof client?.suggestTradeGold === 'function';
   const online = !local && canQuoteDeal(client);
@@ -189,14 +190,17 @@ export function useDealQuote(
     () => {
       if (!target || !kind || view.finished) return null;
       if (needsTradeQuote) {
-        return localTrade ? client!.suggestTradeGold!(view.me, target.id, kind, goldPerTurn, [...resources]) : null;
+        if (!localTrade) return null;
+        return food ? client!.suggestTradeGold!(view.me, target.id, kind, goldPerTurn, [...resources], food)
+          : client!.suggestTradeGold!(view.me, target.id, kind, goldPerTurn, [...resources]);
       }
       return local ? client!.suggestDealGold!(view.me, target.id, kind, goldPerTurn) : null;
     },
-    [local, localTrade, needsTradeQuote, client, view, target?.id, kind, goldPerTurn, resKey],
+    [local, localTrade, needsTradeQuote, client, view, target?.id, kind, goldPerTurn, resKey, food],
   );
   const scope = useMemo<QuoteScope>(() => ({ client: client ?? null, player: view.me, turn: view.turn }), [client, view.me, view.turn]);
-  const key = target && kind && !needsTradeQuote ? `${scope.turn}:${target.id}:${kind}:${goldPerTurn}` : null;
+  const canPrice = !needsTradeQuote || !!client?.canQuoteDealTrade?.();
+  const key = target && kind && canPrice ? `${scope.turn}:${target.id}:${kind}:${goldPerTurn}:${resKey}:${food}` : null;
   const [cache, setCache] = useState<TurnQuoteCache>(() => emptyQuoteCache(scope));
   const cacheRef = useRef(cache);
   cacheRef.current = cache;
@@ -224,7 +228,10 @@ export function useDealQuote(
     }
     let live = true;
     const timer = setTimeout(() => {
-      reqClient.requestDealGold!(reqScope.player, target.id, kind, goldPerTurn).then(
+      const request = needsTradeQuote
+        ? reqClient.requestDealGold!(reqScope.player, target.id, kind, goldPerTurn, resources, food)
+        : reqClient.requestDealGold!(reqScope.player, target.id, kind, goldPerTurn);
+      request.then(
         (q) => {
           if (!live) return;
           setCache((c) => {
@@ -261,7 +268,7 @@ export function useDealQuote(
       ? [{ status: 'none', reason: 'unsupported' }, retry]
       : [{ status: 'done', quote: localQuote }, retry];
   }
-  if (needsTradeQuote) return [{ status: 'none', reason: 'resources' }, retry];
+  if (!canPrice) return [{ status: 'none', reason: 'resources' }, retry];
   if (!online) return [{ status: 'none', reason: 'no_quotes' }, retry];
   if (!gptOk) return [{ status: 'none', reason: 'gpt' }, retry];
   const state = key ? getCachedQuote(cache, scope, key) : undefined;

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Behavior Cloning + Value Net trainer and shard I/O for Legatum RL (Spike 3).
 
-Aligned to SCHEMA_VERSION = 2 (`crates/rl/src/{encoder,action}.rs`, PR #2314):
+Aligned to SCHEMA_VERSION = 3 (`crates/rl/src/{encoder,action}.rs`, PR #2314):
 - Spatial obs:  [N, 32, 48, 32] (float32, row-major H=32, W=48, C=32)
-- Global obs:   [N, 192]        (float32)
-- Research:     mask [N, 50],      target [N]
+- Global obs:   [N, 194]        (float32)
+- Research:     mask [N, 51],      target [N]
 - City Economy: mask [N, 16, 8],   target [N, 16]
 - Diplomacy:    mask [N, 7, 4],    target [N, 7]
 - Unit Tactics: mask [N, 32, 10],  target [N, 32]
@@ -289,7 +289,7 @@ def read_lbc_shard(
 
 
 def read_npz_shard(path: str | Path) -> Tuple[ShardHeader, Dict[str, Any]]:
-    """Read a `.npz` transition shard matching SCHEMA_VERSION = 2."""
+    """Read a `.npz` transition shard matching SCHEMA_VERSION = 3."""
     if not NUMPY_AVAILABLE:
         raise ImportError("NumPy is required to read .npz shards.")
     with np.load(path) as data:
@@ -669,7 +669,7 @@ def make_synthetic_smoke_dataset(
     # Inject clear signals so a small net converges quickly in smoke tests
     global_obs[idx, target_research] += 3.0
     for c in range(active_cities):
-        global_obs[idx, 50 + c * cfg.city_actions + target_economy[:, c]] += 2.5
+        global_obs[idx, cfg.research_actions + c * cfg.city_actions + target_economy[:, c]] += 2.5
     for r in range(cfg.max_rivals):
         global_obs[idx, 130 + r * cfg.diplo_actions + target_diplomacy[:, r]] += 2.5
     for u in range(active_units):

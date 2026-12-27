@@ -8,7 +8,7 @@ libraries are installed.
 Layout & Semantics:
 - Spatial observation buffer: `[num_envs, 6, 32, 48, 32]` (`f32`, stride
   `(y * 48 + x) * 32 + ch`), zero-padded on the right/bottom for smaller maps.
-- Global observation buffer: `[num_envs, 6, 192]` (`f32`).
+- Global observation buffer: `[num_envs, 6, 194]` (`f32`).
 - Auto-reset: when an environment finishes on a step, `dones[env] == 1`,
   `rewards[env]` holds the terminal step's rewards, and the terminal observation
   is discarded in-place and replaced by the fresh episode's initial observation.
@@ -80,7 +80,7 @@ SEAT_MODE_NEURAL = 0
 SEAT_MODE_HARD_SCRIPTED = 1
 SEAT_MODE_HARD_FULL = 2
 
-RESEARCH_ACTIONS = 50
+RESEARCH_ACTIONS = 51
 MAX_CITIES = 16
 CITY_ACTIONS = 8
 MAX_RIVALS = 7
@@ -96,7 +96,7 @@ MASK_LEN = (
 
 
 def unpack_flat_masks(masks_u8: Any) -> tuple[Any, Any, Any, Any]:
-    """Slice flat `[..., 526]` uint8 masks into 4 boolean head masks matching `model.py`."""
+    """Slice flat `[..., 527]` uint8 masks into 4 boolean head masks matching `model.py`."""
     o0 = RESEARCH_ACTIONS
     o1 = o0 + MAX_CITIES * CITY_ACTIONS
     o2 = o1 + MAX_RIVALS * DIPLO_ACTIONS
@@ -438,7 +438,7 @@ class LegatumVecEnv:
 
     @property
     def global_np(self) -> Any:
-        """Owned NumPy copy `[N, 6, 192]` (safe across `close()`)."""
+        """Owned NumPy copy `[N, 6, 194]` (safe across `close()`)."""
         self._ensure_open()
         if _np is None:
             return None
@@ -470,7 +470,7 @@ class LegatumVecEnv:
 
     @property
     def masks_np(self) -> Any:
-        """Owned NumPy copy `[N, 6, 526]` uint8 exact legality masks."""
+        """Owned NumPy copy `[N, 6, 527]` uint8 exact legality masks."""
         self._ensure_open()
         if _np is None or self._mk_ptr is None:
             return None
@@ -561,7 +561,7 @@ class LegatumVecEnv:
 
     @property
     def global_torch(self) -> Any:
-        """Owned PyTorch tensor `[N, 6, 192]` (safe across `close()`)."""
+        """Owned PyTorch tensor `[N, 6, 194]` (safe across `close()`)."""
         if _torch is None or _np is None:
             return None
         return _torch.from_numpy(self.global_np)

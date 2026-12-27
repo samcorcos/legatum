@@ -1,0 +1,12 @@
+{
+  "reference": "New ambient pieces without 2D counterparts. Provisional side elevations, in percent of length from nose. Ground at zero.",
+  "scale": "Smaller than playable units. Target CSS pixels at 1.25x and 2.4x pending map integration.",
+  "lorry": {
+    "pixels": [[27, 13], [52, 25]],
+    "parts": ["teal hood 3–25%, brass radiator", "teal upright cab 25–45%, dark glazed upper half, cream visor", "timber bed 45–99%, three side planks, four posts each side", "six flax sacks below and two on top", "two axles at 14%, 79%, red wheels"]
+  },
+  "semi": {
+    "pixels": [[42, 14], [81, 27]],
+    "parts": ["vermilion cab 0–21%, dark wraparound screen, roof fairing", "ivory box on fifth wheel 23–100%, ochre band, two rear doors", "five axles at 11%, 27%, 37%, 82%, 92%"]
+  }
+}

@@ -611,6 +611,7 @@ mod tests {
             relation_version: 0,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
             consents: Vec::new(),
             needs: Vec::new(),

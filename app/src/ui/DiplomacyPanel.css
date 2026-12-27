@@ -580,8 +580,7 @@ dialog.diplomacy-takeover::backdrop {
 
 /* Deals (rules 61): Gold a turn deals running, Give Gold, and the Open Borders mark. */
 .diplomacy-gpt-deal { margin: 4px 0 0; font-size: 13px; }
-.diplomacy-gpt-deal.cost .for-you-mark { color: var(--danger); font-weight: 700; }
-.diplomacy-gpt-deal.gain .for-you-mark { color: var(--good); font-weight: 700; }
+.diplomacy-gpt-deal.gain .for-you-mark { background: var(--gain); }
 .deal-gift { margin-top: 14px; border-top: 1px solid var(--rule); padding-top: 10px; }
 .deal-gift-title { margin: 0; font-size: 13px; }
 .deal-gift .muted { margin: 4px 0 0; font-size: 12px; }

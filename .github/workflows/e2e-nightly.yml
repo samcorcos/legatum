@@ -14,9 +14,13 @@ concurrency:
   group: e2e-nightly
   cancel-in-progress: true
 
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
 jobs:
   wasm:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -25,13 +29,14 @@ jobs:
         run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: wasm
+          shared-key: wasm-engine-arm
           save-if: false
       - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
         with:
           tool: wasm-pack@0.15.0
           fallback: none
       - name: Build WebAssembly engine
+        # Keep nightly on the thin-LTO + wasm-opt build so the optimized binary is still exercised end-to-end.
         run: scripts/build-wasm.sh
         env:
           LEGATUM_PLAYTEST_PROFILE: 1

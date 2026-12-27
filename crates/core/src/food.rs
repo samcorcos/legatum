@@ -1,0 +1,587 @@
+//! Automatic sharing of this turn's harvest. Stores never leave a city. The
+//! commercial road graph, local yields and all sales are frozen before growth.
+use crate::data::FOOD_PER_POP;
+use crate::state::GameState;
+use crate::types::{CityId, PlayerId, TechId, Yields};
+use crate::{economy, roads};
+use std::collections::{BTreeMap, BTreeSet};
+
+type Harvest = BTreeMap<CityId, Yields>;
+type Transfer = (PlayerId, PlayerId, i32);
+
+pub fn bonus_percent(state: &GameState, player: PlayerId) -> i32 {
+    bonus_percent_for_techs(&state.player(player).techs)
+}
+
+pub fn bonus_percent_for_techs(techs: &crate::kind_set::KindSet<TechId>) -> i32 {
+    if techs.contains(&TechId::Refrigeration) {
+        30
+    } else if techs.contains(&TechId::Railways) {
+        20
+    } else {
+        10
+    }
+}
+
+struct Source {
+    id: CityId,
+    net: i32,
+    retained_sale: i32,
+    shared_sale: i32,
+    contribution: i32,
+    available_share: i32,
+}
+
+#[derive(Default)]
+struct Network {
+    cities: Vec<Source>,
+    deficit: i32,
+    pool: i32,
+    // Conservative capacity excludes this turn's fractional rounding point.
+    available: i32,
+    available_pool: i32,
+    bought: i32,
+}
+
+impl Network {
+    fn prepare(&mut self, turn: u32, bonus: i32) {
+        let domestic = self.cities.len() > 1;
+        let mut shared = 0;
+        for city in &mut self.cities {
+            self.deficit += (-city.net).max(0);
+            self.available += city.net.max(0);
+            if domestic {
+                city.contribution = city.net.max(0) / 2;
+                // Attribute each whole bonus unit to its source exactly once
+                // so a separate, unsafe feeder cannot lend export capacity.
+                let before = shared * bonus / 100;
+                shared += city.contribution;
+                city.available_share = city.contribution + (shared * bonus / 100 - before);
+            }
+        }
+        let whole_bonus = shared * bonus / 100;
+        self.available = (self.available + whole_bonus - self.deficit).max(0);
+        self.available_pool = (shared + whole_bonus - self.deficit).max(0);
+        self.pool = shared + (shared * (bonus / 10) + (turn % 10) as i32) / 10;
+    }
+
+    // A sale cannot change how much Food a network shares, or relieve an
+    // existing shortage by pulling extra Food from a donor. First sell the
+    // eligible source's retained surplus 1:1, then any spare pooled harvest.
+    fn sell(&mut self, i: usize, amount: i32) -> i32 {
+        let city = &mut self.cities[i];
+        let limit = self.available.min(amount);
+        let local = limit.min(city.net.max(0) - city.contribution - city.retained_sale);
+        let pooled = (limit - local)
+            .min(self.available_pool)
+            .min(city.available_share - city.shared_sale);
+        city.retained_sale += local;
+        city.shared_sale += pooled;
+        self.available_pool -= pooled;
+        self.pool -= pooled;
+        self.available -= local + pooled;
+        local + pooled
+    }
+
+    fn distribute(self, turn: u32, out: &mut BTreeMap<CityId, i32>) {
+        let count = self.cities.len();
+        let mut changes: Vec<_> = self
+            .cities
+            .iter()
+            .map(|c| -c.contribution - c.retained_sale)
+            .collect();
+        let mut pool = self.pool + self.bought;
+        // First cover the most negative balances. Equal deficits and leftover
+        // growth points take turns so the oldest city cannot monopolize them.
+        let start = turn as usize % count;
+        let mut order: Vec<_> = (0..count).filter(|&i| self.cities[i].net < 0).collect();
+        order.sort_unstable_by_key(|&i| (self.cities[i].net, (i + count - start) % count));
+        for i in order {
+            let relief = pool.min(-self.cities[i].net);
+            changes[i] += relief;
+            pool -= relief;
+        }
+        for (i, city) in self.cities.into_iter().enumerate() {
+            let odd = (i + count - start) % count < pool as usize % count;
+            let delta = changes[i] + pool / count as i32 + i32::from(odd);
+            if delta != 0 {
+                out.insert(city.id, delta);
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct Plan {
+    viewer: Option<PlayerId>,
+    unfilled: Vec<Transfer>,
+    sight: roads::CommercialSight,
+    networks: BTreeMap<(PlayerId, usize), Network>,
+    transfers: Vec<Transfer>,
+}
+
+impl Plan {
+    fn new(state: &GameState, yields: &Harvest, viewer: Option<PlayerId>) -> Self {
+        Self::with_sight(
+            state,
+            yields,
+            viewer,
+            roads::CommercialSight::new(state, viewer),
+        )
+    }
+
+    fn with_sight(
+        state: &GameState,
+        yields: &Harvest,
+        viewer: Option<PlayerId>,
+        sight: roads::CommercialSight,
+    ) -> Self {
+        let mut plan = Self {
+            sight,
+            viewer,
+            ..Self::default()
+        };
+        if !state.map.has_roads() {
+            return plan;
+        }
+        for p in &state.players {
+            if !p.alive
+                || viewer.is_some_and(|v| v != p.id)
+                || p.food_tribute.is_some()
+                || p.tomb_work
+            {
+                continue;
+            }
+            let mut components = None;
+            for c in state.cities_of(p.id) {
+                let Some(y) = yields.get(&c.id) else { continue };
+                let Some(i) = state.map.index(c.pos) else {
+                    continue;
+                };
+                if !state.map.is_road(c.pos)
+                    || !plan.sight.endpoint(state, c, i)
+                    || c.producing.is_some_and(|item| {
+                        crate::rules::cities::egypt_building(state, c, item)
+                            && economy::production_blocker(state, c, item, false).is_none()
+                    })
+                {
+                    continue;
+                }
+                let labels =
+                    components.get_or_insert_with(|| plan.sight.components(state, p.id, p.id));
+                let Some(label) = labels[i] else { continue };
+                let network = plan.networks.entry((p.id, label)).or_default();
+                network.cities.push(Source {
+                    id: c.id,
+                    net: y.food - c.population * FOOD_PER_POP,
+                    retained_sale: 0,
+                    shared_sale: 0,
+                    contribution: 0,
+                    available_share: 0,
+                });
+            }
+        }
+        for (&(owner, _), net) in &mut plan.networks {
+            net.prepare(state.turn, bonus_percent(state, owner));
+        }
+        if let Some(d) = &state.diplomacy {
+            for deal in &d.food_deals {
+                if !d.contract_live(state, deal.from, deal.to, deal.turns_left)
+                    || viewer.is_some_and(|v| v != deal.from && v != deal.to)
+                {
+                    continue;
+                }
+                let delivered = plan.ship(state, deal.from, deal.to, deal.food_per_turn);
+                if delivered > 0 {
+                    plan.transfers.push((deal.from, deal.to, delivered));
+                }
+                if delivered < deal.food_per_turn {
+                    plan.unfilled
+                        .push((deal.from, deal.to, deal.food_per_turn - delivered));
+                }
+            }
+        }
+        plan
+    }
+
+    fn ship(&mut self, state: &GameState, from: PlayerId, to: PlayerId, amount: i32) -> i32 {
+        if from == to || amount <= 0 || state.at_war(from, to) {
+            return 0;
+        }
+        let both = self.sight.components(state, from, to);
+        self.route(state, from, to, amount, &both)
+    }
+
+    fn route(
+        &mut self,
+        state: &GameState,
+        from: PlayerId,
+        to: PlayerId,
+        amount: i32,
+        both: &[Option<usize>],
+    ) -> i32 {
+        let label = |id: &CityId| state.map.index(state.cities[id].pos).and_then(|i| both[i]);
+        // Visible forecasts know the contract and public endpoints, never
+        // another player's private harvest, production or competing sales.
+        let foreign = |p| self.viewer.is_some_and(|v| v != p);
+        let endpoints = |p| {
+            state
+                .cities_of(p)
+                .filter_map(|c| {
+                    let i = state.map.index(c.pos)?;
+                    both[i].filter(|_| self.sight.endpoint(state, c, i))
+                })
+                .collect::<BTreeSet<_>>()
+        };
+        // A public endpoint receives a promised shipment even if its private
+        // production choice prevents growth. Keep the debit (and reservation)
+        // on the seller. A city spending its surplus on Tribute, a Tomb or
+        // Egyptian construction can never turn imports into progress.
+        let mut destinations: BTreeMap<_, _> =
+            endpoints(to).into_iter().map(|l| (l, None)).collect();
+        for (&key, net) in &self.networks {
+            if key.0 == to {
+                for l in net.cities.iter().filter_map(|c| label(&c.id)) {
+                    destinations.insert(l, Some(key));
+                }
+            }
+        }
+        if foreign(from) {
+            let origins = endpoints(from);
+            if let Some(destination) = origins.iter().find_map(|l| destinations.get(l)) {
+                if let Some(key) = destination {
+                    self.networks.get_mut(key).expect("destination").bought += amount;
+                }
+                return amount;
+            }
+            return 0;
+        }
+        let mut left = amount;
+        let mut orders = Vec::new();
+        for (&(owner, _), net) in &mut self.networks {
+            if owner != from || net.available == 0 {
+                continue;
+            }
+            let count = net.cities.len();
+            for offset in 0..count {
+                let i = (state.turn as usize + offset) % count;
+                let Some(dest) = label(&net.cities[i].id).and_then(|l| destinations.get(&l)) else {
+                    continue;
+                };
+                let sent = net.sell(i, left);
+                if let Some(key) = dest
+                    && sent > 0
+                {
+                    orders.push((*key, sent));
+                }
+                left -= sent;
+                if left == 0 {
+                    break;
+                }
+            }
+            if left == 0 {
+                break;
+            }
+        }
+        for (dest, sent) in orders {
+            self.networks.get_mut(&dest).expect("destination").bought += sent;
+        }
+        amount - left
+    }
+}
+
+/// Signed deltas to apply after local yields (including Food projects, upkeep
+/// and Nile production), before growth. Omitted cities have zero adjustment.
+pub fn adjustments(
+    state: &GameState,
+    yields: &Harvest,
+    viewer: Option<PlayerId>,
+) -> BTreeMap<CityId, i32> {
+    let mut out = BTreeMap::new();
+    for network in Plan::new(state, yields, viewer).networks.into_values() {
+        network.distribute(state.turn, &mut out);
+    }
+    out
+}
+
+/// Planning-visibility variant of [`adjustments`] using a caller-supplied start-of-turn
+/// visibility mask (so newly bought units during order projection never reveal fogged blockers).
+pub(crate) fn adjustments_visible(
+    state: &GameState,
+    yields: &Harvest,
+    viewer: PlayerId,
+    visible: &crate::bitset::BitSet,
+) -> BTreeMap<CityId, i32> {
+    let sight = roads::CommercialSight::with_visible(state, viewer, visible.clone());
+    let mut out = BTreeMap::new();
+    for network in Plan::with_sight(state, yields, Some(viewer), sight)
+        .networks
+        .into_values()
+    {
+        network.distribute(state.turn, &mut out);
+    }
+    out
+}
+
+/// One live Food trade contract involving the viewer, for [`viewer_adjustments_from`].
+pub struct ViewerFoodDeal {
+    /// True when the viewer is the seller (`deal.from == me`), false when the viewer is the buyer.
+    pub outgoing: bool,
+    pub amount: i32,
+    /// Commercial road component labels for `(deal.from, deal.to)` under planning visibility.
+    pub both: Vec<Option<usize>>,
+    /// Counterparty public commercial endpoint tile indices (non-razing cities).
+    pub partner_endpoints: Vec<usize>,
+}
+
+/// Pure single-viewer shared Food harvest and Food-deal adjustment helper sharing [`Network`]
+/// math with [`adjustments`] for client-side forecasts (`crates/client/src/plan.rs`).
+pub fn viewer_adjustments_from(
+    turn: u32,
+    bonus: i32,
+    own_sources: &[(CityId, usize, i32)],
+    own_components: &[Option<usize>],
+    own_endpoints: &[usize],
+    deals: &[ViewerFoodDeal],
+) -> BTreeMap<CityId, i32> {
+    let mut networks: BTreeMap<usize, Network> = BTreeMap::new();
+    let mut city_tile: BTreeMap<CityId, usize> = BTreeMap::new();
+    for &(id, tile_idx, net) in own_sources {
+        let Some(label) = own_components.get(tile_idx).copied().flatten() else {
+            continue;
+        };
+        city_tile.insert(id, tile_idx);
+        networks.entry(label).or_default().cities.push(Source {
+            id,
+            net,
+            retained_sale: 0,
+            shared_sale: 0,
+            contribution: 0,
+            available_share: 0,
+        });
+    }
+    for net in networks.values_mut() {
+        net.prepare(turn, bonus);
+    }
+    for deal in deals {
+        if deal.amount <= 0 {
+            continue;
+        }
+        if !deal.outgoing {
+            let origins: BTreeSet<usize> = deal
+                .partner_endpoints
+                .iter()
+                .filter_map(|&i| deal.both.get(i).copied().flatten())
+                .collect();
+            let mut destinations: BTreeMap<usize, Option<usize>> = own_endpoints
+                .iter()
+                .filter_map(|&i| deal.both.get(i).copied().flatten())
+                .map(|l| (l, None))
+                .collect();
+            for (&own_label, net) in &networks {
+                for c in &net.cities {
+                    if let Some(l) = city_tile
+                        .get(&c.id)
+                        .and_then(|&i| deal.both.get(i).copied().flatten())
+                    {
+                        destinations.insert(l, Some(own_label));
+                    }
+                }
+            }
+            if let Some(Some(key)) = origins.iter().find_map(|l| destinations.get(l)) {
+                networks.get_mut(key).expect("destination").bought += deal.amount;
+            }
+        } else {
+            let destinations: BTreeSet<usize> = deal
+                .partner_endpoints
+                .iter()
+                .filter_map(|&i| deal.both.get(i).copied().flatten())
+                .collect();
+            let mut left = deal.amount;
+            for net in networks.values_mut() {
+                if net.available == 0 {
+                    continue;
+                }
+                let count = net.cities.len();
+                for offset in 0..count {
+                    let i = (turn as usize + offset) % count;
+                    let linked = city_tile
+                        .get(&net.cities[i].id)
+                        .and_then(|&idx| deal.both.get(idx).copied().flatten())
+                        .is_some_and(|l| destinations.contains(&l));
+                    if !linked {
+                        continue;
+                    }
+                    let sent = net.sell(i, left);
+                    left -= sent;
+                    if left == 0 {
+                        break;
+                    }
+                }
+                if left == 0 {
+                    break;
+                }
+            }
+        }
+    }
+    let mut out = BTreeMap::new();
+    for network in networks.into_values() {
+        network.distribute(turn, &mut out);
+    }
+    out
+}
+
+/// Reproduce the engine's pre-growth harvest, including Production already
+/// sent abroad from a Food project. Reuse the viewer's corridor work if known.
+fn harvest(
+    state: &GameState,
+    players: &BTreeSet<PlayerId>,
+    viewer: Option<PlayerId>,
+    exports: Option<&BTreeMap<CityId, i32>>,
+) -> Harvest {
+    let mut yields = Harvest::new();
+    if !state.map.has_roads() || players.is_empty() {
+        return yields;
+    }
+    let wonders = economy::map_wonders(state);
+    for &p in players {
+        if viewer.is_some_and(|v| v != p) {
+            continue;
+        }
+        let denials = economy::denial_sources(state, p);
+        for city in state.cities_of(p) {
+            let y = economy::city_totals_with_wonders_and_denials(state, city, &wonders, &denials);
+            yields.insert(city.id, y);
+        }
+        if !state.setup.rule_experiments.industry {
+            continue;
+        }
+        let owned;
+        let outgoing = if let Some(out) = exports.filter(|_| viewer == Some(p)) {
+            out
+        } else {
+            let corridors = if let Some(observer) = viewer {
+                let visible = crate::visibility::visible_tiles(state, state.team_of(observer));
+                crate::industry::corridors_for_player_visible(state, p, &yields, &visible)
+            } else {
+                crate::industry::corridors_for_player(state, p, &yields)
+            };
+            owned = crate::industry::transfers_from_corridors(&corridors).1;
+            &owned
+        };
+        for (&id, &export) in outgoing {
+            let city = &state.cities[&id];
+            if export > 0 && city.owner == p {
+                let y = economy::city_totals_with_wonders_denials_and_export(
+                    state, city, &wonders, &denials, export,
+                );
+                yields.insert(id, y);
+            }
+        }
+    }
+    yields
+}
+
+pub fn forecast(state: &GameState, viewer: PlayerId) -> BTreeMap<CityId, i32> {
+    forecast_inner(state, viewer, None)
+}
+
+pub fn forecast_with_exports(
+    state: &GameState,
+    viewer: PlayerId,
+    corridor_out: &BTreeMap<CityId, i32>,
+) -> BTreeMap<CityId, i32> {
+    forecast_inner(state, viewer, Some(corridor_out))
+}
+
+fn forecast_inner(
+    state: &GameState,
+    viewer: PlayerId,
+    exports: Option<&BTreeMap<CityId, i32>>,
+) -> BTreeMap<CityId, i32> {
+    if !state.map.has_roads() {
+        return BTreeMap::new();
+    }
+    let yields = harvest(state, &BTreeSet::from([viewer]), Some(viewer), exports);
+    let mut deltas = adjustments(state, &yields, Some(viewer));
+    deltas.retain(|id, _| state.cities[id].owner == viewer);
+    deltas
+}
+
+pub fn exportable(state: &GameState, from: PlayerId, to: PlayerId) -> i32 {
+    exportable_with_reservations(state, from, to, None, &[])
+}
+
+pub fn exportable_visible(
+    state: &GameState,
+    from: PlayerId,
+    to: PlayerId,
+    viewer: PlayerId,
+) -> i32 {
+    exportable_with_reservations(state, from, to, Some(viewer), &[])
+}
+
+pub fn exportable_with_reservations(
+    state: &GameState,
+    from: PlayerId,
+    to: PlayerId,
+    viewer: Option<PlayerId>,
+    reservations: &[(PlayerId, i32)],
+) -> i32 {
+    if !state.map.has_roads() || state.at_war(from, to) || viewer.is_some_and(|v| v != from) {
+        return 0;
+    }
+    // Only the seller's own harvest affects its available supply. Inbound
+    // contracts cannot be resold and a buyer's orders are private.
+    let yields = harvest(state, &BTreeSet::from([from]), viewer, None);
+    let mut plan = Plan::new(state, &yields, viewer);
+    // Reserve disrupted commitments only on the physical network that
+    // could supply them if the route reopened, never on unrelated roads.
+    let mut physical = None;
+    for (seller, buyer, owed) in std::mem::take(&mut plan.unfilled) {
+        if seller == from {
+            let labels = physical.get_or_insert_with(|| plan.sight.physical_components(state));
+            plan.route(state, from, buyer, owed, labels);
+        }
+    }
+    for &(buyer, amount) in reservations {
+        // A Peace offer reserves the route that will exist on signing,
+        // independently of the diplomatic state with the new buyer.
+        let market =
+            crate::diplomacy::trade_market(state, state.team_of(from), state.team_of(buyer));
+        plan.ship(&market, from, buyer, amount);
+    }
+    plan.ship(state, from, to, i32::MAX)
+}
+
+pub fn effective_food_transfers(state: &GameState) -> Vec<Transfer> {
+    transfers(state, None)
+}
+
+pub fn effective_food_transfers_visible(state: &GameState, viewer: PlayerId) -> Vec<Transfer> {
+    transfers(state, Some(viewer))
+}
+
+fn transfers(state: &GameState, viewer: Option<PlayerId>) -> Vec<Transfer> {
+    let Some(d) = state
+        .diplomacy
+        .as_ref()
+        .filter(|d| !d.food_deals.is_empty())
+    else {
+        return Vec::new();
+    };
+    let players = match viewer {
+        Some(p) => BTreeSet::from([p]),
+        None => d.food_deals.iter().flat_map(|f| [f.from, f.to]).collect(),
+    };
+    let yields = harvest(state, &players, viewer, None);
+    let mut result = Plan::new(state, &yields, viewer).transfers;
+    if let Some(p) = viewer {
+        result.retain(|&(a, b, _)| a == p || b == p);
+    }
+    result
+}
+
+#[cfg(test)]
+#[path = "food_tests.rs"]
+mod tests;

@@ -16,7 +16,7 @@ const P0: PlayerId = PlayerId(0);
 fn a_nine_era_game_researches_every_tech_in_order() {
     let mut s = game(&[0, 1]);
     assert_eq!(eras::ERA_COUNT, 9);
-    assert_eq!(TechId::ALL.len(), 50);
+    assert_eq!(TechId::ALL.len(), 51);
     while s.player(P0).techs.len() < TechId::ALL.len() {
         let next = TechId::ALL
             .into_iter()
@@ -24,11 +24,11 @@ fn a_nine_era_game_researches_every_tech_in_order() {
             .expect("at least one technology must remain researchable");
         s.player_mut(P0).techs.insert(next);
     }
-    assert_eq!(s.player(P0).techs.len(), 50);
+    assert_eq!(s.player(P0).techs.len(), 51);
     assert_eq!(s.era_of(P0), eras::LAST_ERA);
     assert_eq!(eras::era_name(7), "Modern");
     assert_eq!(eras::era_name(6), "World War");
-    // The strict gate: the new era's five techs are shut until the World War era is done.
+    // Mechanised Warfare requires both World War prerequisites.
     let mut early = game(&[0]);
     for tech in TechId::ALL
         .into_iter()
@@ -46,6 +46,7 @@ fn a_nine_era_game_researches_every_tech_in_order() {
         TechId::ArmouredWarfare,
         TechId::AirPower,
         TechId::Electronics,
+        TechId::Refrigeration,
     ]);
     for tech in [
         TechId::MechanisedWarfare,
@@ -61,6 +62,29 @@ fn a_nine_era_game_researches_every_tech_in_order() {
         early.player(P0),
         TechId::AutonomousSystems
     ));
+}
+
+#[test]
+fn refrigeration_requires_electricity_and_railways_and_replaces_the_bonus() {
+    let mut s = game(&[0]);
+    let p = s.player_mut(P0);
+    p.techs.extend(
+        TechId::ALL
+            .into_iter()
+            .filter(|&t| eras::era_of_tech(t) <= 4 && t != TechId::Railways),
+    );
+    assert_eq!(crate::food::bonus_percent(&s, P0), 10);
+    s.player_mut(P0).techs.insert(TechId::Railways);
+    assert_eq!(crate::food::bonus_percent(&s, P0), 20);
+    assert!(!eras::researchable(s.player(P0), TechId::Refrigeration));
+    s.player_mut(P0).techs.insert(TechId::Electricity);
+    assert!(eras::researchable(s.player(P0), TechId::Refrigeration));
+    s.player_mut(P0).techs.insert(TechId::Refrigeration);
+    assert_eq!(crate::food::bonus_percent(&s, P0), 30);
+    assert_eq!(
+        data::tech_card_effects(TechId::Refrigeration),
+        vec!["Shared Food bonus rises to +30%"]
+    );
 }
 
 #[test]
@@ -85,9 +109,10 @@ fn late_game_tech_costs_follow_the_steepened_curve() {
             TechId::ArmouredWarfare,
             TechId::AirPower,
             TechId::Electronics,
+            TechId::Refrigeration,
         ]
         .map(cost),
-        [680, 700, 720, 740, 760]
+        [680, 700, 720, 740, 760, 720]
     );
     assert_eq!(
         [

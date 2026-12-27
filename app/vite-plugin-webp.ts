@@ -11,12 +11,31 @@
 //    lossless alpha channel;
 //  - a file whose WebP would not be smaller stays PNG.
 // Deterministic: the same PNG always gives the same bytes (sharp and libwebp are pinned by package-lock.json). No network.
+// Set LEGATUM_WEBP_CACHE_DIR to enable content-addressed caching across builds; set LEGATUM_WEBP_CACHE_PRUNE=1 to prune
+// entries not touched by this build so CI caches stay bounded.
+import { createHash } from 'node:crypto';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Plugin } from 'vite';
 
 /** The longest side, in pixels, up to which an image is encoded losslessly. */
 export const LOSSLESS_MAX_SIDE = 300;
 /** Larger images with no more distinct colours than this are flat or pixel art, and stay lossless. */
 export const FLAT_ART_MAX_COLOURS = 4096;
+
+const WEBP_OPTIONS = {
+  lossless: { lossless: true, exact: true, effort: 6 },
+  lossy: { quality: 90, alphaQuality: 100, effort: 4, smartSubsample: true },
+} as const;
+
+let cacheTmpSeq = 0;
+
+/** Basic structural check for a complete RIFF/WEBP payload (rejects 0-byte or truncated cache files). */
+function isValidWebp(buf: Buffer): boolean {
+  if (buf.length < 12) return false;
+  if (buf.toString('ascii', 0, 4) !== 'RIFF' || buf.toString('ascii', 8, 12) !== 'WEBP') return false;
+  return buf.readUInt32LE(4) + 8 === buf.length;
+}
 
 /** True when the image has at most `limit` distinct RGBA values. */
 async function hasFewColours(png: Uint8Array, limit: number): Promise<boolean> {
@@ -39,9 +58,67 @@ export async function pngToWebp(png: Uint8Array): Promise<Buffer | null> {
   const { width = 0, height = 0 } = await img.metadata();
   const lossless = Math.max(width, height) <= LOSSLESS_MAX_SIDE || (await hasFewColours(png, FLAT_ART_MAX_COLOURS));
   const out = await img
-    .webp(lossless ? { lossless: true, exact: true, effort: 6 } : { quality: 90, alphaQuality: 100, effort: 4, smartSubsample: true })
+    .webp(lossless ? WEBP_OPTIONS.lossless : WEBP_OPTIONS.lossy)
     .toBuffer();
   return out.length < png.length ? out : null;
+}
+
+/** Content-addressed cache around `pngToWebp` when `cacheDir` is set (`LEGATUM_WEBP_CACHE_DIR`). */
+export async function cachedPngToWebp(
+  png: Uint8Array,
+  cacheDir?: string,
+  usedKeys?: Set<string>,
+): Promise<Buffer | null> {
+  if (!cacheDir) return pngToWebp(png);
+  const { default: sharp } = await import('sharp');
+  const header = JSON.stringify({
+    v: 1,
+    LOSSLESS_MAX_SIDE,
+    FLAT_ART_MAX_COLOURS,
+    WEBP_OPTIONS,
+    versions: {
+      sharp: sharp.versions.sharp ?? '',
+      vips: sharp.versions.vips ?? '',
+      webp: sharp.versions.webp ?? '',
+    },
+  });
+  const key = createHash('sha256').update(header).update('\0').update(png).digest('hex');
+  usedKeys?.add(key);
+
+  const webpPath = join(cacheDir, `${key}.webp`);
+  const skipPath = join(cacheDir, `${key}.skip`);
+  try {
+    const buf = readFileSync(webpPath);
+    if (isValidWebp(buf)) return buf;
+  } catch { /* cache miss or unreadable cache dir */ }
+  try {
+    readFileSync(skipPath);
+    return null;
+  } catch { /* cache miss or unreadable cache dir */ }
+
+  const out = await pngToWebp(png);
+  const target = out ? webpPath : skipPath;
+  const tmp = join(cacheDir, `.${key}.${process.pid}.${++cacheTmpSeq}.tmp`);
+  try {
+    mkdirSync(cacheDir, { recursive: true });
+    writeFileSync(tmp, out ?? Buffer.alloc(0));
+    renameSync(tmp, target);
+  } catch {
+    try { rmSync(tmp, { force: true }); } catch { /* ignore cleanup error */ }
+  }
+  return out;
+}
+
+/** Remove entries in `cacheDir` whose hex keys are not in `usedKeys`. */
+export function pruneWebpCache(cacheDir: string, usedKeys: Set<string>): void {
+  try {
+    for (const name of readdirSync(cacheDir)) {
+      const m = /^([0-9a-f]{64})\.(?:webp|skip)$/.exec(name);
+      if (m && !usedKeys.has(m[1])) {
+        try { rmSync(join(cacheDir, name), { force: true }); } catch { /* ignore */ }
+      }
+    }
+  } catch { /* ignore unreadable cache dir */ }
 }
 
 export function webpAssets(): Plugin {
@@ -56,14 +133,17 @@ export function webpAssets(): Plugin {
         .sort(([a], [b]) => (a < b ? -1 : 1));
       // A few encodes at a time: libwebp is single-threaded per image. Encoding is slow (lossy effort 6 took 20 minutes
       // here for under 3% less size), so lossy uses effort 4.
+      const cacheDir = process.env.LEGATUM_WEBP_CACHE_DIR || undefined;
+      const usedKeys = cacheDir && process.env.LEGATUM_WEBP_CACHE_PRUNE === '1' ? new Set<string>() : undefined;
       const results = new Map<string, Buffer | null>();
       let next = 0;
       await Promise.all(Array.from({ length: 4 }, async () => {
         while (next < pngs.length) {
           const [fileName, item] = pngs[next++];
-          results.set(fileName, await pngToWebp((item as { source: Uint8Array }).source));
+          results.set(fileName, await cachedPngToWebp((item as { source: Uint8Array }).source, cacheDir, usedKeys));
         }
       }));
+      if (cacheDir && usedKeys) pruneWebpCache(cacheDir, usedKeys);
       for (const [fileName] of pngs) {
         const webp = results.get(fileName);
         if (!webp) continue;

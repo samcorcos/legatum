@@ -19,7 +19,7 @@ use legatum_core::types::{
 use legatum_core::visibility;
 
 /// Number of technologies in the Research head (`TechId::ALL.len()`).
-pub const RESEARCH_ACTIONS: usize = 50;
+pub const RESEARCH_ACTIONS: usize = 51;
 
 const _: () = assert!(TechId::ALL.len() == RESEARCH_ACTIONS);
 /// Maximum own cities controlled by the City Economy head.
@@ -43,7 +43,7 @@ pub const UNIT_ACTIONS: usize = 10;
 pub const ACTION_DIM: usize = 1 + MAX_CITIES + MAX_RIVALS + MAX_UNITS;
 
 /// Flat `u8` legality mask length per player:
-/// `50 (research) + 16*8 (cities) + 7*4 (diplomacy) + 32*10 (units) = 526`.
+/// `51 (research) + 16*8 (cities) + 7*4 (diplomacy) + 32*10 (units) = 527`.
 pub const MASK_LEN: usize = RESEARCH_ACTIONS
     + MAX_CITIES * CITY_ACTIONS
     + MAX_RIVALS * DIPLO_ACTIONS
@@ -52,7 +52,7 @@ pub const MASK_LEN: usize = RESEARCH_ACTIONS
 /// Multi-head discrete action for one player on one turn.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlayerAction {
-    /// Tech index `0..50` or `-1` for no-op.
+    /// Tech index `0..51` or `-1` for no-op.
     pub research: i32,
     /// Per-city macro choice `0..8` (sorted by `CityId`).
     pub cities: [i32; MAX_CITIES],
@@ -164,7 +164,7 @@ impl Default for PlayerActionMasks {
     }
 }
 
-/// Compute exact legality mask for the 50-tech Research head.
+/// Compute exact legality mask for the 51-tech Research head.
 pub fn research_mask(state: &GameState, player: PlayerId) -> [u8; RESEARCH_ACTIONS] {
     let mut mask = [0u8; RESEARCH_ACTIONS];
     if (player.0 as usize) >= state.players.len() || !state.player(player).alive {
@@ -588,6 +588,7 @@ pub fn diplomacy_mask(state: &GameState, player: PlayerId, rival: PlayerId) -> [
         kind: TreatyKind::Peace,
         gold: 0,
         gold_per_turn: 0,
+        food_per_turn: 0,
         resources: Vec::new(),
     };
     if diplomacy::check_order(state, player, &peace_order).is_ok() {
@@ -962,6 +963,7 @@ pub fn decode_orders(state: &GameState, player: PlayerId, action: &PlayerAction)
                     kind: TreatyKind::Peace,
                     gold: 0,
                     gold_per_turn: 0,
+                    food_per_turn: 0,
                     resources: Vec::new(),
                 };
                 if diplomacy::check_order(state, player, &ord).is_ok() {

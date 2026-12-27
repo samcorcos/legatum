@@ -538,6 +538,7 @@ pub enum TechId {
     ArmouredWarfare,
     AirPower,
     Electronics,
+    Refrigeration,
     MechanisedWarfare,
     CompositeArmour,
     GuidedMissiles,
@@ -551,7 +552,7 @@ pub enum TechId {
 }
 
 impl TechId {
-    pub const ALL: [TechId; 50] = [
+    pub const ALL: [TechId; 51] = [
         TechId::Irrigation,
         TechId::BronzeWorking,
         TechId::Masonry,
@@ -592,6 +593,7 @@ impl TechId {
         TechId::ArmouredWarfare,
         TechId::AirPower,
         TechId::Electronics,
+        TechId::Refrigeration,
         TechId::MechanisedWarfare,
         TechId::CompositeArmour,
         TechId::GuidedMissiles,
@@ -649,6 +651,7 @@ impl TechId {
             "ArmouredWarfare" => TechId::ArmouredWarfare,
             "AirPower" => TechId::AirPower,
             "Electronics" => TechId::Electronics,
+            "Refrigeration" => TechId::Refrigeration,
             "MechanisedWarfare" => TechId::MechanisedWarfare,
             "CompositeArmour" => TechId::CompositeArmour,
             "GuidedMissiles" => TechId::GuidedMissiles,

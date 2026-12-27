@@ -509,6 +509,7 @@ fn deals_view(gold: i32, gpt: i32) -> PlayerView {
     let mut v = view_of(s, 0);
     v.economy.gold = gold;
     v.economy.gold_per_turn.total = gpt;
+    v.diplomacy.commercial_partners = vec![PlayerId(1), PlayerId(2)];
     v
 }
 
@@ -523,6 +524,7 @@ fn deals_clamping_with_deal_terms_gold_and_gpt_forecasts() {
         kind: TreatyKind::Peace,
         gold: 40,
         gold_per_turn: 10,
+        food_per_turn: 0,
         resources: vec![ResourceTerm {
             resource: Resource::Iron,
             amount: 1,
@@ -531,6 +533,7 @@ fn deals_clamping_with_deal_terms_gold_and_gpt_forecasts() {
     assert_eq!(
         with_deal_terms(
             &base,
+            0,
             0,
             0,
             &[ResourceTerm {
@@ -543,6 +546,7 @@ fn deals_clamping_with_deal_terms_gold_and_gpt_forecasts() {
             kind: TreatyKind::Peace,
             gold: 0,
             gold_per_turn: 0,
+            food_per_turn: 0,
             resources: Vec::new(),
         }
     );
@@ -582,6 +586,7 @@ fn deals_clamping_with_deal_terms_gold_and_gpt_forecasts() {
                 kind: TreatyKind::OpenBorders,
                 gold: 100,
                 gold_per_turn: 0,
+                food_per_turn: 0,
                 resources: Vec::new(),
             }]
         )
@@ -599,6 +604,7 @@ fn deals_clamping_with_deal_terms_gold_and_gpt_forecasts() {
                     kind: TreatyKind::OpenBorders,
                     gold: -100,
                     gold_per_turn: 0,
+                    food_per_turn: 0,
                     resources: Vec::new(),
                 },
                 Order::GiveGold {
@@ -654,6 +660,7 @@ fn deals_clamping_with_deal_terms_gold_and_gpt_forecasts() {
                 kind: TreatyKind::OpenBorders,
                 gold: 0,
                 gold_per_turn: 6,
+                food_per_turn: 0,
                 resources: Vec::new(),
             }]
         ),
@@ -721,6 +728,7 @@ fn deals_strategic_resource_leases_open_proposals_and_inca_gifts() {
                 kind: TreatyKind::Trade,
                 gold: 0,
                 gold_per_turn: 0,
+                food_per_turn: 0,
                 resources: vec![ResourceTerm {
                     resource: Resource::Iron,
                     amount: 1,
@@ -798,6 +806,7 @@ fn deals_strategic_resource_leases_open_proposals_and_inca_gifts() {
         RelationState::Peace,
     );
     let mut tv = view_of(s_team, 0);
+    tv.diplomacy.commercial_partners = vec![PlayerId(1), PlayerId(2)];
     let mut open_prop = proposal(7, TreatyKind::Trade, 0, 2, 0, 7);
     open_prop.resources = vec![ResourceTerm {
         resource: Resource::Iron,
@@ -1000,6 +1009,7 @@ fn diplomacy_relations_open_borders_truce_queue_path_and_queued_wars() {
         kind: TreatyKind::Peace,
         gold: 0,
         gold_per_turn: 0,
+        food_per_turn: 0,
         resources: Vec::new(),
     };
     assert_eq!(

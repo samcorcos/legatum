@@ -602,11 +602,16 @@ pub fn apply_order(
 
 /// Whether `city` can legally start `item` via provincial coordination (using paid local
 /// Production, respecting supply, Walls-under-attack, enemy-occupied tiles, and faction yields).
-fn can_schedule(state: &GameState, city: &City, item: ProductionItem) -> bool {
+fn can_schedule(
+    state: &GameState,
+    city: &City,
+    item: ProductionItem,
+    supply: Option<&resources::ViewSupply>,
+) -> bool {
     if economy::production_blocker(state, city, item, true).is_some() {
         return false;
     }
-    if resources::start_blocker(state, city, item).is_some() {
+    if resources::start_check_with_supply::<economy::Blocked>(state, city, item, supply).is_some() {
         return false;
     }
     match item {
@@ -712,6 +717,7 @@ fn best_improvement(
     state: &GameState,
     city: &City,
     mode: ImprovementMode,
+    supply: Option<&resources::ViewSupply>,
 ) -> Option<ProductionItem> {
     let player = state.player(city.owner);
     let faction = player.faction;
@@ -721,7 +727,7 @@ fn best_improvement(
     improvements::candidates(state, city)
         .into_iter()
         .filter_map(|item| {
-            if !can_schedule(state, city, item) {
+            if !can_schedule(state, city, item, supply) {
                 return None;
             }
             let ProductionItem::Improvement { improvement, tile } = item else {
@@ -866,7 +872,7 @@ pub fn choose_city_build_for_programme(
     city: &City,
     programme: ProvinceProgramme,
 ) -> Option<ProductionItem> {
-    choose_city_build_for_programme_inner(state, city, programme, true)
+    choose_city_build_for_programme_inner(state, city, programme, true, None)
 }
 
 fn choose_city_build_for_programme_inner(
@@ -874,6 +880,7 @@ fn choose_city_build_for_programme_inner(
     city: &City,
     programme: ProvinceProgramme,
     check_override: bool,
+    supply: Option<&resources::ViewSupply>,
 ) -> Option<ProductionItem> {
     if !enabled(state)
         || city.disposition != CityDisposition::Annexed
@@ -908,9 +915,9 @@ fn choose_city_build_for_programme_inner(
         city.walls_damage,
         city.walls_upgrades,
         never_walls,
-        |item| can_schedule(state, city, item),
+        |item| can_schedule(state, city, item, supply),
         |item| economy::city_production_cost(state, city, item),
-        |mode| best_improvement(state, city, mode),
+        |mode| best_improvement(state, city, mode, supply),
     )
 }
 
@@ -959,6 +966,25 @@ pub fn schedule_member_builds(state: &mut GameState) {
 /// Like [`schedule_member_builds`], skipping cities that received an explicit manual production
 /// order (`SetProduction` or `SetProductionQueue`, including an explicit empty queue) this turn.
 pub(crate) fn schedule_member_builds_except(state: &mut GameState, skip_cities: &BTreeSet<CityId>) {
+    schedule_member_builds_with_planning(state, skip_cities, None);
+}
+
+/// Planning-visibility variant of [`schedule_member_builds_except`] for `projected_raze_lost_aircraft`:
+/// schedules `player`'s idle member cities using start-of-turn visibility for strategic resource leases.
+pub(crate) fn schedule_member_builds_planning(
+    state: &mut GameState,
+    skip_cities: &BTreeSet<CityId>,
+    player: PlayerId,
+    visible: &crate::bitset::BitSet,
+) {
+    schedule_member_builds_with_planning(state, skip_cities, Some((player, visible)));
+}
+
+fn schedule_member_builds_with_planning(
+    state: &mut GameState,
+    skip_cities: &BTreeSet<CityId>,
+    planning: Option<(PlayerId, &crate::bitset::BitSet)>,
+) {
     if !enabled(state) {
         return;
     }
@@ -970,6 +996,11 @@ pub(crate) fn schedule_member_builds_except(state: &mut GameState, skip_cities: 
         let Some(c) = state.cities.get(&id) else {
             continue;
         };
+        if let Some((player, _)) = planning
+            && c.owner != player
+        {
+            continue;
+        }
         if c.producing.is_some()
             || !c.production_queue.is_empty()
             || c.province_manual_override
@@ -977,7 +1008,20 @@ pub(crate) fn schedule_member_builds_except(state: &mut GameState, skip_cities: 
         {
             continue;
         }
-        let Some(item) = choose_city_build(state, c) else {
+        let Some(seat_id) = governing_seat(state, c) else {
+            continue;
+        };
+        let Some(seat) = state.cities.get(&seat_id) else {
+            continue;
+        };
+        let programme = seat
+            .province_programme
+            .unwrap_or(ProvinceProgramme::Develop);
+        let supply = planning
+            .and_then(|(p, vis)| resources::ViewSupply::planning_with_visible(state, p, vis));
+        let Some(item) =
+            choose_city_build_for_programme_inner(state, c, programme, true, supply.as_ref())
+        else {
             continue;
         };
         let egypt = cities::egypt_building(state, c, item);
@@ -1000,13 +1044,16 @@ pub fn scheduled_programmes_for_city(state: &GameState, city: &City) -> Vec<Prov
     {
         return Vec::new();
     }
+    let supply = resources::ViewSupply::planning(state, city.owner);
     [
         ProvinceProgramme::Develop,
         ProvinceProgramme::Industrialize,
         ProvinceProgramme::Fortify,
     ]
     .into_iter()
-    .filter(|&prog| choose_city_build_for_programme_inner(state, city, prog, false).is_some())
+    .filter(|&prog| {
+        choose_city_build_for_programme_inner(state, city, prog, false, supply.as_ref()).is_some()
+    })
     .collect()
 }
 

@@ -5,6 +5,7 @@ node_modules/
 *.tsbuildinfo
 __pycache__/
 app/dist/
+app/.webp-cache/
 app/src/wasm-pkg/
 app/src/map-gpu-pkg/
 app/src/rustmap-pkg/

@@ -7176,6 +7176,13 @@ mod tests {
                 legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
                 let outpost = city(&mut s, 1, hex(2, 7));
                 legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
+                // Under #3378, active resource leases require a commercial road connecting P0 and P1.
+                legatum_core::roads::connect(&mut s.map, hex(2, 2), &[hex(10, 8)]);
+                for i in 0..s.map.len() {
+                    if s.map.tiles[i].is_road() {
+                        s.player_mut(p0).explored.set(i);
+                    }
+                }
 
                 // Iron & Coal in home; the ONLY improved Oil lies in the Occupied outpost at (3,7).
                 for (at, res) in [(hex(1, 2), Resource::Iron), (hex(2, 1), Resource::Coal)] {
@@ -7888,6 +7895,13 @@ mod tests {
                 legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
                 let outpost = city(&mut s, 1, hex(2, 7));
                 legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
+                // Under #3378, active resource leases require a commercial road connecting P0 and P1.
+                legatum_core::roads::connect(&mut s.map, hex(2, 2), &[hex(10, 8)]);
+                for i in 0..s.map.len() {
+                    if s.map.tiles[i].is_road() {
+                        s.player_mut(p0).explored.set(i);
+                    }
+                }
 
                 for (at, res) in [(hex(1, 2), Resource::Iron), (hex(2, 1), Resource::Coal)] {
                     let t = s.map.get_mut(at).unwrap();
@@ -8045,6 +8059,749 @@ mod tests {
                     "industry={industry_on} {label}: actual resolution survival"
                 );
             }
+        }
+    }
+
+    /// #3378 surplus Food sharing + fog-of-war parity:
+    /// - `feeder` (`CityId > dest`, `industry` OFF) shares surplus Food over an explored road with
+    ///   `earlier` (`CityId < dest`), pushing `earlier` from pop 1 -> 2 so `earlier` completes a
+    ///   Settler, escalates Settler cost, and saves `dest` (pop 2, razing, Settler banked at
+    ///   base_cost - 1) and the rebased Fighter.
+    /// - When a hostile P1 military unit stands on a fogged road tile between `feeder` and
+    ///   `earlier` (even when P0 queues `BuyItem` for a Scout near the road!), neither
+    ///   `rebase_options`, `projected_raze_lost_aircraft_view`, nor core's
+    ///   `projected_raze_lost_aircraft` leaks the hidden blocker: all three agree `dest` survives
+    ///   under planning visibility.
+    /// - When a start-of-turn P0 Scout reveals that hostile blocker, the road is visibly severed:
+    ///   `earlier` receives no shared Food and stays pop 1, `dest` completes its Settler and razes,
+    ///   and client forecast, core `projected_raze_lost_aircraft`, and `resolve_turn` all agree.
+    #[test]
+    fn rebase_options_and_projected_raze_account_for_shared_food_and_fog_3378() {
+        use crate::tests::{city, game_with, hex, unit};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::state::{Aircraft, BankedProduction};
+        use legatum_core::types::ImprovementKind;
+        use legatum_core::validation::check_state;
+        use legatum_core::{
+            Faction, ProductionItem, Terrain, player_view, resolve_turn, validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let p0 = PlayerId(0);
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let scout_item = ProductionItem::Unit {
+            unit: UnitKind::Scout,
+        };
+
+        for (label, has_enemy, reveal_enemy, expect_client_safe, expect_resolve_safe) in [
+            (
+                "open road: feeder shares Food -> earlier grows & completes Settler -> dest survives",
+                false,
+                false,
+                true,
+                true,
+            ),
+            (
+                "hidden enemy on fogged road + BuyItem Scout: planning visibility does not leak blocker",
+                true,
+                false,
+                true,
+                false,
+            ),
+            (
+                "visible enemy on road: road severed -> earlier stays pop 1 -> dest razes",
+                true,
+                true,
+                false,
+                false,
+            ),
+        ] {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Athens, Faction::Sparta],
+                RelationState::War,
+            );
+            s.player_mut(p0).gold = 2000;
+            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 5) {
+                s.player_mut(p0).techs.insert(t.id);
+            }
+            // Create P1's original capital first so `dest` is not an original capital and can raze.
+            let _enemy_cap = city(&mut s, 1, hex(10, 8));
+            let earlier = city(&mut s, 0, hex(0, 2));
+            let dest = city(&mut s, 1, hex(0, 7));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            let feeder = city(&mut s, 0, hex(11, 2));
+            assert!(earlier < dest && dest < feeder);
+
+            // Connect `earlier` and `feeder` directly by road (leaving `dest` off the road).
+            legatum_core::roads::connect(&mut s.map, hex(0, 2), &[hex(11, 2)]);
+            // Give `earlier` Desert neighbours so it has minimal local surplus, while `feeder`
+            // has Grassland Farms generating a large surplus to share along the road.
+            for h in hex(0, 2).neighbors() {
+                if let Some(t) = s.map.get_mut(h) {
+                    t.terrain = Terrain::Desert;
+                }
+            }
+            for h in hex(11, 2).neighbors() {
+                if let Some(t) = s.map.get_mut(h) {
+                    t.terrain = Terrain::Grassland;
+                    t.owner = Some(p0);
+                    t.city = Some(feeder);
+                    t.terrain_improvement = Some(ImprovementKind::Farm);
+                }
+            }
+            // Tune `earlier` at pop 1 so it falls 1 Food short of growing without shared Food,
+            // and grows to pop 2 with shared Food from `feeder`.
+            {
+                let f = s.cities.get_mut(&feeder).unwrap();
+                f.population = 3;
+                f.buildings
+                    .insert(legatum_core::types::BuildingKind::Granary);
+                f.producing = None;
+            }
+            {
+                let e = s.cities.get_mut(&earlier).unwrap();
+                e.population = 1;
+                e.producing = Some(settler);
+            }
+            let base_settler_cost = legatum_core::economy::production_cost(&s, p0, settler);
+            let earlier_local_y = legatum_core::economy::city_yield_totals(
+                &s,
+                &s.cities[&earlier],
+                Some(settler),
+                None,
+            );
+            let earlier_thresh =
+                legatum_core::economy::growth_threshold(&s, &s.cities[&earlier]).total;
+            let earlier_local_net = earlier_local_y.food - legatum_core::data::FOOD_PER_POP;
+            {
+                let e = s.cities.get_mut(&earlier).unwrap();
+                e.food_stored = (earlier_thresh - earlier_local_net - 1).max(0);
+                e.production_stored = base_settler_cost - 1;
+            }
+            {
+                let d = s.cities.get_mut(&dest).unwrap();
+                d.resistance = 0;
+                d.occupied_from = None;
+                d.population = 2;
+                d.razing = false;
+                d.producing = Some(settler);
+                d.production_stored = base_settler_cost - 1;
+                d.production_banked.push(BankedProduction {
+                    item: settler,
+                    progress: 0,
+                });
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: earlier,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+
+            // Pick a road tile midway between `earlier` (1,2) and `feeder` (10,2) that is
+            // outside both cities' sight radius.
+            let mid_road = hex(6, 2);
+            assert!(
+                s.map.is_road(mid_road),
+                "{label}: expected road on midpoint {mid_road:?}"
+            );
+            if has_enemy {
+                unit(&mut s, 1, UnitKind::Spearman, mid_road);
+            }
+            if reveal_enemy {
+                unit(&mut s, 0, UnitKind::Scout, hex(5, 2));
+            }
+            // Mark all road tiles explored so the road network itself is known to P0.
+            legatum_core::visibility::update_explored(&mut s);
+            for i in 0..s.map.len() {
+                if s.map.tiles[i].is_road() {
+                    s.player_mut(p0).explored.set(i);
+                }
+            }
+            check_state(&s).expect("shared-food test state must satisfy check_state");
+            if has_enemy && !reveal_enemy {
+                let vis = legatum_core::visibility::visible_tiles(&s, s.team_of(p0));
+                assert!(
+                    !vis.get(s.map.index(mid_road).unwrap()),
+                    "{label}: midpoint road blocker must be in fog"
+                );
+            }
+
+            let mut plan_orders = vec![Order::Raze {
+                city: dest,
+                razing: true,
+            }];
+            if has_enemy && !reveal_enemy {
+                // Buy a Scout in `earlier` to confirm newly bought units in order projection
+                // never expand visibility and leak the fogged road blocker.
+                plan_orders.push(Order::BuyItem {
+                    city: earlier,
+                    item: scout_item,
+                });
+            }
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
+
+            let view = player_view(&s, p0);
+            let opt = rebase_options(&view, earlier, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
+            let client_safe = !crate::plan::is_razing_final_turn(&view, dest_view, &turn_orders);
+            let core_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let resolved_safe =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(
+                opt.available, expect_client_safe,
+                "{label}: rebase_options={opt:?}"
+            );
+            assert_eq!(
+                client_safe, expect_client_safe,
+                "{label}: is_razing_final_turn mismatch"
+            );
+            assert_eq!(
+                core_lost.is_empty(),
+                expect_client_safe,
+                "{label}: core_lost={core_lost:?}"
+            );
+            assert_eq!(
+                resolved_safe, expect_resolve_safe,
+                "{label}: resolve_turn survival"
+            );
+        }
+    }
+
+    /// #3378 road-gated resource lease parity + fog-of-war:
+    /// - Case A: Disconnected outgoing Oil lease delivers 0 even after annexing an Oil outpost,
+    ///   so `SimSupply` keeps all 3 Oil, `EarlyTank` starts, and `dest` survives.
+    /// - Case B: Razing P0's sole commercial road endpoint (`dest`) disconnects P0's active Oil
+    ///   import lease from P1, dropping Oil to 0 so `EarlyTank` is supply-blocked and `dest`
+    ///   falls through to `Settler` and razes (destroying the Fighter).
+    /// - Case C: When a hidden hostile P2 unit sits on a fogged road tile carrying P0's active Oil
+    ///   import lease (with `home` also on the road), neither `rebase_options` nor core's
+    ///   `projected_raze_lost_aircraft` leaks the fogged blocker through `advance_queue`.
+    #[test]
+    fn rebase_options_and_projected_raze_account_for_road_gated_leases_and_fog_3378() {
+        use crate::tests::{city, game_with, hex, unit};
+        use legatum_core::diplomacy::{ActiveResourceDeal, RelationState};
+        use legatum_core::provinces::{CityDisposition, CityDispositionChoice};
+        use legatum_core::resources::Resource;
+        use legatum_core::state::{Aircraft, BankedProduction};
+        use legatum_core::types::{BuildingKind, ImprovementKind};
+        use legatum_core::validation::check_state;
+        use legatum_core::{
+            Faction, ProductionItem, Terrain, player_view, resolve_turn, validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let spearman = ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        };
+        let early_tank = ProductionItem::Unit {
+            unit: UnitKind::EarlyTank,
+        };
+
+        // --- Case A: Disconnected outgoing 2-Oil lease stays suspended on outpost Annex ---
+        {
+            let hill = hex(6, 2);
+            let desert = hex(10, 2);
+            let mine = ProductionItem::Improvement {
+                improvement: ImprovementKind::Mine,
+                tile: hill,
+            };
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Russia, Faction::Rome],
+                RelationState::Peace,
+            );
+            s.setup.deals = true;
+            s.setup.rule_experiments.provinces = true;
+            for p in [p0, p1] {
+                for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                    s.player_mut(p).techs.insert(t.id);
+                }
+            }
+            s.player_mut(p0).gold = 5000;
+            s.diplomacy
+                .as_mut()
+                .unwrap()
+                .resource_deals
+                .push(ActiveResourceDeal {
+                    from: p0,
+                    to: p1,
+                    resource: Resource::Oil,
+                    amount: 2,
+                    turns_left: 10,
+                });
+            let _enemy_cap = city(&mut s, 1, hex(10, 8));
+            let home = city(&mut s, 0, hex(2, 2));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+            let outpost = city(&mut s, 1, hex(2, 7));
+            legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
+            // Deliberately NO road between P0 and P1: lease is suspended!
+            {
+                let t = s.map.get_mut(hex(3, 7)).unwrap();
+                t.owner = Some(p0);
+                t.city = Some(outpost);
+                t.resource = Some(Resource::Oil);
+                t.improved = true;
+            }
+            for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
+                let t = s.map.get_mut(at).unwrap();
+                t.terrain = terrain;
+                t.owner = Some(p0);
+                t.city = Some(dest);
+            }
+            let settler_cost = legatum_core::economy::production_cost(&s, p0, settler);
+            {
+                let o = s.cities.get_mut(&outpost).unwrap();
+                o.resistance = 0;
+                o.occupied_from = None;
+                o.disposition = CityDisposition::Occupied;
+            }
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.disposition = CityDisposition::Annexed;
+                c.population = 3;
+                c.tiles_claimed = 2;
+                c.grown_tiles = vec![desert, hill];
+                c.producing = Some(mine);
+                c.production_queue = vec![early_tank, settler];
+                c.production_banked.push(BankedProduction {
+                    item: settler,
+                    progress: settler_cost - 1,
+                });
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+            legatum_core::visibility::update_explored(&mut s);
+            check_state(&s).expect("Case A state must satisfy check_state");
+
+            let plan_orders = vec![
+                Order::Raze {
+                    city: dest,
+                    razing: true,
+                },
+                Order::SetCityDisposition {
+                    city: outpost,
+                    disposition: CityDispositionChoice::Annex,
+                },
+                Order::BuyItem {
+                    city: dest,
+                    item: spearman,
+                },
+            ];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            assert!(validate_orders(&s, p0, &turn_orders).is_empty());
+
+            let view = player_view(&s, p0);
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let core_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            assert!(
+                opt.available,
+                "Case A: disconnected lease should leave Oil free: {opt:?}"
+            );
+            assert!(core_lost.is_empty(), "Case A: core_lost={core_lost:?}");
+            assert!(
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane),
+                "Case A: dest should survive"
+            );
+        }
+
+        // --- Case B & C: Active Oil import lease disconnected by razing sole road endpoint (B),
+        //     vs kept active under planning visibility when a hidden P2 enemy blocks the road (C) ---
+        for (label, connect_home, hidden_blocker, expect_client_safe, expect_resolve_safe) in [
+            (
+                "Case B: razing sole road endpoint disconnects Oil import -> EarlyTank blocked -> dest razes",
+                false,
+                false,
+                false,
+                false,
+            ),
+            (
+                "Case C: hidden P2 enemy on fogged road -> planning visibility keeps Oil import -> no fog leak",
+                true,
+                true,
+                true,
+                false,
+            ),
+        ] {
+            let hill = hex(6, 2);
+            let desert = hex(10, 2);
+            let mine = ProductionItem::Improvement {
+                improvement: ImprovementKind::Mine,
+                tile: hill,
+            };
+            let mut s = game_with(
+                &[0, 1, 2],
+                &[Faction::Russia, Faction::Rome, Faction::Sparta],
+                RelationState::Peace,
+            );
+            let p2 = PlayerId(2);
+            // P2 is at War with P0 (and Peace with P1), so a P2 military unit on a road blocks
+            // P0's commercial routes when visible/resolved.
+            let t0 = s.team_of(p0);
+            let t2 = s.team_of(p2);
+            if let Some(d) = s.diplomacy.as_mut() {
+                for r in &mut d.relations {
+                    if r.between(t0, t2) {
+                        r.state = RelationState::War;
+                    }
+                }
+            }
+            s.setup.deals = true;
+            for p in [p0, p1] {
+                for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                    s.player_mut(p).techs.insert(t.id);
+                }
+            }
+            s.player_mut(p0).gold = 5000;
+            // P1 leases 2 Oil to P0 (P0 has 0 own Oil deposits; Fighter uses 1 Oil, EarlyTank needs 2nd Oil).
+            s.diplomacy
+                .as_mut()
+                .unwrap()
+                .resource_deals
+                .push(ActiveResourceDeal {
+                    from: p1,
+                    to: p0,
+                    resource: Resource::Oil,
+                    amount: 2,
+                    turns_left: 10,
+                });
+            let p1_cap = city(&mut s, 1, hex(10, 8));
+            let _p2_cap = city(&mut s, 2, hex(10, 1));
+            let home = city(&mut s, 0, hex(1, 8));
+            let dest = city(&mut s, 1, hex(7, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            // Give P1 an improved Oil deposit (3 Oil) to fund the 2-Oil lease.
+            {
+                let t = s.map.get_mut(hex(9, 8)).unwrap();
+                t.owner = Some(p1);
+                t.city = Some(p1_cap);
+                t.resource = Some(Resource::Oil);
+                t.improved = true;
+            }
+            for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
+                let t = s.map.get_mut(at).unwrap();
+                t.terrain = terrain;
+                t.owner = Some(p0);
+                t.city = Some(dest);
+            }
+            // Connect road: in Case B only `dest` connects to `p1_cap` (`home` is off-road);
+            // in Case C `home` connects to `p1_cap` through a fogged midpoint at (6, 8).
+            if connect_home {
+                legatum_core::roads::connect(&mut s.map, hex(1, 8), &[hex(10, 8)]);
+            } else {
+                legatum_core::roads::connect(&mut s.map, hex(7, 2), &[hex(10, 8)]);
+            }
+            let settler_cost = legatum_core::economy::production_cost(&s, p0, settler);
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 3;
+                c.tiles_claimed = 2;
+                c.grown_tiles = vec![desert, hill];
+                c.buildings.insert(BuildingKind::Factory);
+                c.producing = Some(mine);
+                c.production_queue = vec![early_tank, settler];
+                c.production_banked.push(BankedProduction {
+                    item: settler,
+                    progress: settler_cost - 1,
+                });
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            if hidden_blocker {
+                let blocker_hex = hex(6, 8);
+                assert!(
+                    s.map.is_road(blocker_hex),
+                    "{label}: expected road at {blocker_hex:?}"
+                );
+                unit(&mut s, 2, UnitKind::Spearman, blocker_hex);
+            }
+            legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+            legatum_core::visibility::update_explored(&mut s);
+            for i in 0..s.map.len() {
+                if s.map.tiles[i].is_road() {
+                    s.player_mut(p0).explored.set(i);
+                }
+            }
+            check_state(&s).expect("Case B/C state must satisfy check_state");
+            if hidden_blocker {
+                let vis = legatum_core::visibility::visible_tiles(&s, s.team_of(p0));
+                assert!(
+                    !vis.get(s.map.index(hex(6, 8)).unwrap()),
+                    "{label}: P2 road blocker must stay in fog"
+                );
+            }
+
+            let plan_orders = vec![
+                Order::Raze {
+                    city: dest,
+                    razing: true,
+                },
+                Order::BuyItem {
+                    city: dest,
+                    item: spearman,
+                },
+            ];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            let errs = validate_orders(&s, p0, &turn_orders);
+            assert!(errs.is_empty(), "{label}: validate_orders = {errs:?}");
+
+            let view = player_view(&s, p0);
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
+            let client_safe = !crate::plan::is_razing_final_turn(&view, dest_view, &turn_orders);
+            let core_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let resolved_safe =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_client_safe, "{label}: picker={opt:?}");
+            assert_eq!(
+                client_safe, expect_client_safe,
+                "{label}: is_razing_final_turn mismatch"
+            );
+            assert_eq!(
+                core_lost.is_empty(),
+                expect_client_safe,
+                "{label}: core_lost={core_lost:?}"
+            );
+            assert_eq!(
+                resolved_safe, expect_resolve_safe,
+                "{label}: resolve_turn survival"
+            );
+        }
+    }
+
+    /// #3378 active `ActiveFoodDeal` over a commercial road: P1 ships Food per turn to P0's
+    /// road-connected `earlier` city, pushing `earlier` from pop 1 -> 2 so `earlier` completes its
+    /// Settler, escalates Settler cost, and saves `dest` (and the rebased Fighter).
+    #[test]
+    fn rebase_options_and_projected_raze_account_for_active_food_deal_3378() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::{ActiveFoodDeal, RelationState};
+        use legatum_core::state::Aircraft;
+        use legatum_core::types::ImprovementKind;
+        use legatum_core::validation::check_state;
+        use legatum_core::{
+            Faction, ProductionItem, Terrain, player_view, resolve_turn, validate_orders,
+        };
+        use std::collections::BTreeMap;
+
+        let p0 = PlayerId(0);
+        let p1 = PlayerId(1);
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+
+        for (label, with_food_deal, expect_safe) in [
+            (
+                "without Food deal: earlier stays pop 1 -> dest razes",
+                false,
+                false,
+            ),
+            (
+                "with active Food deal over road: earlier grows -> completes Settler -> dest survives",
+                true,
+                true,
+            ),
+        ] {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Athens, Faction::Athens],
+                RelationState::Peace,
+            );
+            s.setup.deals = true;
+            for p in [p0, p1] {
+                for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 5) {
+                    s.player_mut(p).techs.insert(t.id);
+                }
+            }
+            let p1_cap = city(&mut s, 1, hex(10, 2));
+            let earlier = city(&mut s, 0, hex(2, 2));
+            let dest = city(&mut s, 1, hex(2, 7));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            // Give P1 rich Grassland Farms + Granary so P1 has ample surplus to export 3 Food/turn.
+            for h in hex(10, 2).neighbors() {
+                if let Some(t) = s.map.get_mut(h) {
+                    t.terrain = Terrain::Grassland;
+                    t.owner = Some(p1);
+                    t.city = Some(p1_cap);
+                    t.terrain_improvement = Some(ImprovementKind::Farm);
+                }
+            }
+            legatum_core::roads::connect(&mut s.map, hex(2, 2), &[hex(10, 2)]);
+            if with_food_deal {
+                s.diplomacy
+                    .as_mut()
+                    .unwrap()
+                    .food_deals
+                    .push(ActiveFoodDeal {
+                        from: p1,
+                        to: p0,
+                        food_per_turn: 3,
+                        turns_left: 10,
+                    });
+            }
+            {
+                let c1 = s.cities.get_mut(&p1_cap).unwrap();
+                c1.population = 3;
+                c1.buildings
+                    .insert(legatum_core::types::BuildingKind::Granary);
+            }
+            {
+                let e = s.cities.get_mut(&earlier).unwrap();
+                e.population = 1;
+                e.producing = Some(settler);
+            }
+            let base_settler_cost = legatum_core::economy::production_cost(&s, p0, settler);
+            let earlier_local_y = legatum_core::economy::city_yield_totals(
+                &s,
+                &s.cities[&earlier],
+                Some(settler),
+                None,
+            );
+            let earlier_thresh =
+                legatum_core::economy::growth_threshold(&s, &s.cities[&earlier]).total;
+            let earlier_local_net = earlier_local_y.food - legatum_core::data::FOOD_PER_POP;
+            {
+                let e = s.cities.get_mut(&earlier).unwrap();
+                e.food_stored = (earlier_thresh - earlier_local_net - 1).max(0);
+                e.production_stored = base_settler_cost - 1;
+            }
+            {
+                let d = s.cities.get_mut(&dest).unwrap();
+                d.resistance = 0;
+                d.occupied_from = None;
+                d.population = 2;
+                d.razing = false;
+                d.producing = Some(settler);
+                d.production_stored = base_settler_cost - 1;
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: earlier,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::visibility::update_explored(&mut s);
+            for i in 0..s.map.len() {
+                if s.map.tiles[i].is_road() {
+                    s.player_mut(p0).explored.set(i);
+                }
+            }
+            check_state(&s).expect("food-deal test state must satisfy check_state");
+
+            let plan_orders = vec![Order::Raze {
+                city: dest,
+                razing: true,
+            }];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            assert!(validate_orders(&s, p0, &turn_orders).is_empty());
+
+            let view = player_view(&s, p0);
+            let opt = rebase_options(&view, earlier, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let dest_view = view.cities.iter().find(|c| c.id == dest).unwrap();
+            let client_safe = !crate::plan::is_razing_final_turn(&view, dest_view, &turn_orders);
+            let core_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+            let resolved_safe =
+                next.cities.contains_key(&dest) && next.aircraft.iter().any(|a| a.id == plane);
+
+            assert_eq!(opt.available, expect_safe, "{label}: picker={opt:?}");
+            assert_eq!(
+                client_safe, expect_safe,
+                "{label}: is_razing_final_turn mismatch"
+            );
+            assert_eq!(
+                core_lost.is_empty(),
+                expect_safe,
+                "{label}: core_lost={core_lost:?}"
+            );
+            assert_eq!(resolved_safe, expect_safe, "{label}: resolve_turn survival");
         }
     }
 }

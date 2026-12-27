@@ -42,7 +42,15 @@ fn choices(view: &PlayerView) -> Vec<Order> {
 
 /// Team 2 offers Team 0 a Peace carrying `gold` (resolved, so the offer is on the table).
 fn offered(s: &GameState, from: u8, kind: TreatyKind, gold: i32) -> GameState {
-    let (mut s, _) = resolve_player(s, PlayerId(from), vec![propose_treaty(0, kind, gold)]);
+    let mut market = s.clone();
+    if diplomacy::requires_route(kind, gold, 0, 0, &[]) {
+        let seller = PlayerId(from);
+        let source = market.cities_of(seller).next().unwrap().pos;
+        let target = market.cities_of(PlayerId(0)).next().unwrap().pos;
+        roads::connect(&mut market.map, source, &[target]);
+        visibility::reveal_all_to_team(&mut market, seller);
+    }
+    let (mut s, _) = resolve_player(&market, PlayerId(from), vec![propose_treaty(0, kind, gold)]);
     assert_eq!(s.diplomacy.as_ref().unwrap().proposals.len(), 1);
     for p in &mut s.players {
         p.gold = 500;

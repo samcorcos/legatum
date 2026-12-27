@@ -1354,6 +1354,7 @@ pub(crate) mod tests {
                 created_turn: 1,
                 gold: -100,
                 gold_per_turn: 0,
+                food_per_turn: 0,
                 resources: Vec::new(),
                 consents: vec![en],
                 needs: vec![me],
