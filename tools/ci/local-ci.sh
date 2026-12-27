@@ -47,7 +47,7 @@ rust_group() {
 step "Gate & script regression tests" bash -c "python3 -m unittest discover -s tools/gates -p 'test_*.py' && python3 -m unittest discover -s scripts -p 'test_*.py'"
 step "Gates (check.py --checks-only)" python3 tools/gates/check.py HEAD --base "$base" --checks-only --skip art
 step "Test groups cover every target" python3 tools/ci/rust_test_groups.py check
-step "App test shards cover every test file" node tools/ci/app_test_shard.mjs check 4
+step "App test shards cover every test file" node tools/ci/app_test_shard.mjs check 3
 step "Rust format" cargo fmt --all --check
 step "Rust lint (clippy --all-targets)" cargo clippy --workspace --all-targets -- -D warnings
 step "Doctests" cargo test --workspace --doc

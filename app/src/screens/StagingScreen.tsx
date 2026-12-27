@@ -41,7 +41,7 @@ export function StagingScreen() {
   }, []);
 
   const back = () => {
-    g().exitStaging();
+    g().exitStaging(true);
     g().goto('title');
   };
 

@@ -20,6 +20,10 @@ Every design decision is tested against these pillars:
 
 Target: 8 empires per game (2 humans + 6 AIs), Mac first, Windows and Linux from the same build (since superseded: the game is a web app). Personal project, built so a commercial release stays possible.
 
+### What makes the next era worth playing?
+
+Let the outputs of one era become the inputs to the next. Give players a reason to imagine what they could do with what they just built. Victory should feel like the culmination of that work. A good ambition is worth pursuing in its own right and inconvenient enough to change the player’s plan. See [the Russia playtest and two questions for evaluating a goal](decisions/2026-12/27-investment-and-victory.md).
+
 ## Cut list
 
 These are out by default. A feature comes back only if playtests show the game feels hollow without it.

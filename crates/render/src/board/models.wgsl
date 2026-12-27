@@ -34,6 +34,7 @@ struct Stand {
     @location(9) owner: vec4f,
     // Multiplies its paint, half for no change. Then 1 in sight, 0 for what is only remembered.
     @location(10) tint: vec4f,
+    @location(11) blend: vec4u,
 }
 struct Solid {
     @builtin(position) clip: vec4f,
@@ -56,11 +57,31 @@ fn bone(k: u32, row: u32) -> mat3x4f {
     let at = vec2(k*3u,row);
     return mat3x4f(textureLoad(poses,at,0),textureLoad(poses,at+vec2(1u,0u),0),textureLoad(poses,at+vec2(2u,0u),0));
 }
+fn between(k: u32, rows: vec2u, part: f32) -> mat3x4f {
+    return bone(k,rows.x)*(1.-part)+bone(k,rows.y)*part;
+}
+fn pose(k: u32, s: Stand) -> mat3x4f {
+    let gun = s.blend.z != 0u;
+    let part = f32(s.blend.y)/255.;
+    if gun && k == 2u {
+        // Turn about the axle first, then follow the carriage through recoil or a fall.
+        let wheel = between(k,s.blend.zw,part);
+        let carriage = between(1u,s.rows,s.owner.w);
+        return mat4x4f(wheel[0],wheel[1],wheel[2],vec4f(0.,0.,0.,1.))*carriage;
+    }
+    let moving = between(k,s.rows,s.owner.w);
+    if s.blend.x == 0u { return moving; }
+    // The last two rows are the breathing poses appended by idle::prepare.
+    let last = textureDimensions(poses).y-1u;
+    let rest = select(vec2u(last-1u,last),vec2u(0u),gun);
+    let weight = f32(s.blend.x)/255.;
+    return moving*(1.-weight)+between(k,rest,part)*weight;
+}
 fn bent(h: Hold, s: Stand) -> mat3x4f {
     var m = mat3x4f();
     for (var i = 0; i < 4; i++) {
         if h.shares[i] == 0. { continue; }
-        m += h.shares[i]*(bone(h.bones[i],s.rows.x)*(1.-s.owner.w)+bone(h.bones[i],s.rows.y)*s.owner.w);
+        m += h.shares[i]*pose(h.bones[i],s);
     }
     return m;
 }
