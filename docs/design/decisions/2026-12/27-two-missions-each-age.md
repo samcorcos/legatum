@@ -10,7 +10,7 @@ Sam, 2026-12-27, after a 100-turn game as Germany with mission trees on · [Issu
 2. Finishing either one opens the next Age's pair.
 3. VP come only from missions and captured original capitals. World wonders become a mission, tied to the people where one fits and any wonder where none does. Nobody competes for them. This reverses "let's keep wonders and captured capitals worth VP for now" from earlier the same day.
 4. Picking a city for a mission assigns the city to it. There is no separate switch. It can be cancelled.
-5. Later the same day, as a trial for the next playtest: "keep one big last mission at the bottom. we'll try it" (relayed by the agent he told). The Future Age keeps its pair. Its second mission (chapter 8, route 2) is drawn alone and largest as the tree's finish and has the tree's best prize. It is still worth 1 VP and opens like its partner.
+5. Later the same day, as a trial for the next playtest: "keep one big last mission at the bottom. we'll try it" (relayed by the agent he told). The Future Age keeps its pair. Its second mission (chapter 8, route 2) is drawn alone and largest as the tree's finish and has the tree's best prize. It is still worth 1 VP and opens like its partner. Sam agreed to this shape ("yes that sounds right to me", relayed by the same agent).
 
 He also floated one to three missions an Age, and 2 VP for Future ones. Not built: equal numbers are easier to read.
 
