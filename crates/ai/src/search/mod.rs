@@ -1235,3 +1235,6 @@ pub(crate) fn map_jobs<T: Sync, R: Send>(jobs: &[T], f: impl Fn(&T) -> R + Sync)
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod cutoff_tests;
