@@ -121,6 +121,12 @@ pub struct SeatLink {
     pub leaving: bool,
     /// A room seat to take once the connection opens (after a stop the player acted on).
     pending_take: Option<usize>,
+    /// Automatically claim the first open seat on initial arrival in an unlocked room.
+    auto_seat_armed: bool,
+    /// An automatic seat claim is currently awaiting the host's answer.
+    auto_seat_in_flight: bool,
+    /// Room seat indices already rejected during automatic seat-claim races.
+    tried_auto_seats: Vec<usize>,
     /// The room was closed by the host.
     pub room_closed: bool,
     /// In the game (after the room started, or when joining a game under way).
@@ -176,6 +182,9 @@ impl SeatLink {
             room_id: None,
             leaving: false,
             pending_take: None,
+            auto_seat_armed: false,
+            auto_seat_in_flight: false,
+            tried_auto_seats: Vec::new(),
             room_closed: false,
             in_game: false,
             seat: None,
@@ -211,7 +220,50 @@ impl SeatLink {
         self.seat = Some(seat);
         self.token = Some(token.to_string());
         self.opening = Opening::Join;
+        self.disarm_auto_seat();
         self
+    }
+
+    /// Arm automatic seat claiming on initial arrival into an unlocked room.
+    pub fn auto_take_open_seat(&mut self) {
+        if !self.local && self.room_seat.is_none() && self.room_token.is_none() {
+            self.auto_seat_armed = true;
+        }
+    }
+
+    fn disarm_auto_seat(&mut self) {
+        self.auto_seat_armed = false;
+        self.auto_seat_in_flight = false;
+        self.tried_auto_seats.clear();
+    }
+
+    fn try_auto_take_room_seat(&mut self) -> bool {
+        if !self.auto_seat_armed
+            || self.auto_seat_in_flight
+            || self.local
+            || self.room_seat.is_some()
+            || self.leaving
+            || self.code_needed
+            || self.conn != Conn::Open
+        {
+            return false;
+        }
+        let next = self.staging.as_ref().and_then(|state| {
+            let seats = state["config"]["seats"].as_array()?;
+            let occupants = state["occupants"].as_array()?;
+            seats.iter().enumerate().find_map(|(i, s)| {
+                let open = s["kind"].as_str() == Some("open");
+                let empty = occupants.get(i).is_none_or(Value::is_null);
+                (open && empty && !self.tried_auto_seats.contains(&i)).then_some(i)
+            })
+        });
+        let Some(seat) = next else {
+            return false;
+        };
+        self.tried_auto_seats.push(seat);
+        self.auto_seat_in_flight = true;
+        self.send_take_room_seat(seat);
+        true
     }
 
     fn send(&mut self, message: Value) {
@@ -266,6 +318,8 @@ impl SeatLink {
     /// The connection closed with this WebSocket code and reason (0 and "" when unknown).
     pub fn closed(&mut self, code: u16, reason: &str, now: f64) {
         self.reassembly.reset();
+        self.auto_seat_in_flight = false;
+        self.tried_auto_seats.clear();
         if self.taken {
             self.stopped = true;
             self.conn = Conn::Taken;
@@ -350,8 +404,10 @@ impl SeatLink {
             "staging" => {
                 self.staging = Some(msg["state"].clone());
                 self.room_closed = false;
+                self.try_auto_take_room_seat();
             }
             "staging_taken" => {
+                self.disarm_auto_seat();
                 self.room_seat = seat_of("seat");
                 self.room_token = str_of("token");
                 self.room_id = str_of("room_id");
@@ -360,11 +416,13 @@ impl SeatLink {
                 self.notice = None;
             }
             "staging_left" => {
+                self.disarm_auto_seat();
                 self.room_seat = None;
                 self.room_token = None;
                 self.leaving = false;
             }
             "staging_started" => {
+                self.disarm_auto_seat();
                 self.seat = seat_of("seat");
                 self.token = str_of("token");
                 self.game_id = str_of("game_id");
@@ -383,12 +441,14 @@ impl SeatLink {
                 }
             }
             "staging_seat_lost" => {
+                self.disarm_auto_seat();
                 self.room_seat = None;
                 self.room_token = None;
                 self.leaving = false;
                 self.notice = str_of("message");
             }
             "staging_closed" => {
+                self.disarm_auto_seat();
                 self.staging = None;
                 self.room_seat = None;
                 self.room_token = None;
@@ -488,6 +548,15 @@ impl SeatLink {
     }
 
     fn error(&mut self, code: Option<&str>, message: &str) {
+        let was_auto = self.auto_seat_in_flight;
+        self.auto_seat_in_flight = false;
+        if was_auto && matches!(code, Some("seat_occupied" | "not_open" | "seat_reserved")) {
+            if self.try_auto_take_room_seat() {
+                return;
+            }
+        } else {
+            self.disarm_auto_seat();
+        }
         match code {
             Some("seat_taken") => {
                 self.taken = true;
@@ -544,6 +613,11 @@ impl SeatLink {
     // ---- The room ----
 
     pub fn take_room_seat(&mut self, seat: usize) {
+        self.disarm_auto_seat();
+        self.send_take_room_seat(seat);
+    }
+
+    fn send_take_room_seat(&mut self, seat: usize) {
         if self.conn != Conn::Open {
             self.pending_take = Some(seat);
             return;
@@ -556,6 +630,7 @@ impl SeatLink {
     }
 
     pub fn leave_room_seat(&mut self) {
+        self.disarm_auto_seat();
         if self.room_seat.is_some() && self.conn == Conn::Open && !self.leaving {
             self.leaving = true;
             self.send(json!({ "type": "staging_leave" }));
@@ -719,5 +794,55 @@ mod tests {
         link.receive(r#"{"type":"error","code":"wrong_join_code","message":"That private code is not right."}"#);
         assert_eq!(link.code_refused.as_deref(), Some("abcd"));
         assert!(link.stopped);
+    }
+
+    #[test]
+    fn auto_take_claims_first_open_seat_retries_races_and_stops_after_leaving() {
+        let mut link = SeatLink::new("Alice", false);
+        link.auto_take_open_seat();
+        link.opened(0.0);
+        link.outbox.clear();
+
+        let room = json!({
+            "type": "staging",
+            "state": {
+                "room_id": "r1",
+                "config": {
+                    "seats": [
+                        { "kind": "host" },
+                        { "kind": "open" },
+                        { "kind": "open" }
+                    ]
+                },
+                "occupants": [
+                    { "name": "Host", "connected": true, "ready": false, "is_host": true },
+                    null,
+                    null
+                ]
+            }
+        })
+        .to_string();
+        link.receive(&room);
+        assert_eq!(link.outbox.len(), 1);
+        assert!(link.outbox[0].contains("\"type\":\"staging_take\""));
+        assert!(link.outbox[0].contains("\"seat\":1"));
+
+        // Seat 1 taken in a race: immediately falls back to seat 2 without setting an error notice.
+        link.outbox.clear();
+        link.receive(r#"{"type":"error","code":"seat_occupied","message":"Already taken"}"#);
+        assert!(link.notice.is_none());
+        assert_eq!(link.outbox.len(), 1);
+        assert!(link.outbox[0].contains("\"seat\":2"));
+
+        // Seat confirmed, then left: future room snapshots must not auto-reclaim.
+        link.receive(r#"{"type":"staging_taken","room_id":"r1","seat":2,"token":"tok"}"#);
+        assert_eq!(link.room_seat, Some(2));
+        link.outbox.clear();
+        link.leave_room_seat();
+        link.receive(r#"{"type":"staging_left","room_id":"r1"}"#);
+        assert_eq!(link.room_seat, None);
+        link.outbox.clear();
+        link.receive(&room);
+        assert!(link.outbox.is_empty());
     }
 }

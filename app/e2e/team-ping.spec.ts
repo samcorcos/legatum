@@ -27,7 +27,6 @@ async function startOnline(host: Page, guest: Page) {
   const row = guest.locator('.online-room').filter({ hasText: await listedGameName(host) });
   await expect(row).toHaveCount(1, { timeout: 20_000 });
   await row.getByRole('button', { name: /^Join/ }).click();
-  await guest.getByRole('row').nth(2).getByRole('button', { name: 'Take seat', exact: true }).click();
   await guest.getByLabel('Your name', { exact: true }).fill('Alice');
   await guest.getByRole('button', { name: /^Ready Lock/ }).click();
 

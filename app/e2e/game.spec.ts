@@ -171,9 +171,8 @@ test('Online: host in one browser, a guest joins from the game list, both Ready 
   await row.getByRole('button', { name: /^Join/ }).click();
   await expect(guest.getByRole('heading', { name: 'Game room', exact: true })).toBeVisible();
 
-  // The guest sees the host's settings: Seat 2 is the one open seat.
+  // The guest sees the host's settings and automatically takes the open Seat 2.
   await expect(guest.getByLabel('Map seed', { exact: true })).toHaveCount(0);
-  await guest.getByRole('row').nth(2).getByRole('button', { name: 'Take seat', exact: true }).click();
   await guest.getByLabel('Your name', { exact: true }).fill('Alice');
   await guest.getByRole('button', { name: /^Ready Lock/ }).click();
   await expect(guest.getByRole('button', { name: /^Ready/ })).toBeVisible();

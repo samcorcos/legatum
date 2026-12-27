@@ -26,7 +26,6 @@ for (const size of SIZES) test(`multiplayer turn timer ${size.name}`, async ({ p
     await guest.locator('.online-room').filter({ hasText: roomName }).getByRole('button', { name: /^Join/ }).click();
     await expect(guest.getByLabel('Turn timer', { exact: true })).toHaveValue('30');
     await expect(guest.getByLabel('Turn timer', { exact: true })).toBeDisabled();
-    await guest.getByRole('row').nth(2).getByRole('button', { name: 'Take seat', exact: true }).click();
     await guest.getByRole('button', { name: /^Ready Lock/ }).click();
     await guest.getByLabel('Turn timer', { exact: true }).scrollIntoViewIfNeeded();
     await shot(guest, size, '02-guest-timer');

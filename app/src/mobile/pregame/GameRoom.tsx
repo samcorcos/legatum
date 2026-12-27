@@ -236,6 +236,7 @@ export function GuestRoom() {
   const staging = useGame((s) => s.staging);
   const mySeat = useGame((s) => s.stagingSeat);
   const connected = useGame((s) => s.stagingConnected);
+  const claiming = useGame((s) => s.stagingClaiming);
   const leaving = useGame((s) => s.stagingLeaving);
   const error = useGame((s) => s.error);
   const locked = useGame((s) => !!s.net?.locked);
@@ -263,25 +264,27 @@ export function GuestRoom() {
   }
   const label = teamLabels(lobby);
   const allReady = everyoneReady(staging);
+  const seated = mySeat !== null && !!me;
+  const isClaiming = claiming && mySeat !== null && !me;
   const leaveReason = !connected ? connectionFirst('leave') : leaving ? 'Leaving your seat…' : null;
   const wrong = rejected !== null && codeText === rejected;
   // Once you hold a seat, Ready and its sub-line say what to do and what you wait for: no note above them.
   const readySub = !me?.ready ? 'Lock in your seat and people' : allReady ? 'Everyone is ready. Waiting for the host' : 'Waiting for the others. Tap to change your mind';
-  const needCode = locked && mySeat === null;
+  const needCode = locked && !seated;
   // One filled button: the first open seat's Take seat.
-  const firstOpen = mySeat === null ? lobby.slots.findIndex((s, i) => s.kind !== 'closed' && canTakeSeat(staging, i)) : -1;
+  const firstOpen = !seated && !isClaiming ? lobby.slots.findIndex((s, i) => s.kind !== 'closed' && canTakeSeat(staging, i)) : -1;
 
   return (
     <Page title="Game room" onBack={back} className="m-room" testid="game-room"
       dock={<>
-        {mySeat === null && <p className="m-dock-note" role="status">Take an open seat to play.</p>}
-        {mySeat !== null && me && <div className="m-dock-row">
+        {!seated && <p className="m-dock-note" role="status">{isClaiming ? 'Taking your seat…' : 'Take an open seat to play.'}</p>}
+        {seated && me && <div className="m-dock-row">
           <button type="button" className="m-btn" disabled={!!leaveReason} onClick={() => { touchHaptic('select'); g().leaveStagingSeat(); }}>Leave seat</button>
           <button type="button" className={`m-go${me.ready ? ' quiet' : ''}`} data-testid="room-ready" onClick={() => { touchHaptic(me.ready ? 'select' : 'commit'); g().setStagingReady(!me.ready); }}>
             {me.ready ? 'Ready ✓' : 'Ready'}<small role="status">{readySub}</small>
           </button>
         </div>}
-        {leaveReason && mySeat !== null && <p className="m-dock-note">{leaveReason}</p>}
+        {leaveReason && seated && <p className="m-dock-note">{leaveReason}</p>}
       </>}>
       {error && <p className={`m-alert${error === HOST_AWAY ? ' info' : ''}`} role="alert">{error}</p>}
       {needCode && <>
@@ -295,16 +298,16 @@ export function GuestRoom() {
         {lobby.slots.map((s, i) => {
           if (s.kind === 'closed') return null;
           const o = staging.occupants[i] ?? undefined;
-          const mine = i === mySeat;
-          const takeable = mySeat === null && canTakeSeat(staging, i);
+          const mine = seated && i === mySeat;
+          const takeable = !seated && canTakeSeat(staging, i);
           const t = seatText(s, o, i, mine);
           return <li key={i}>
             <div className={`m-row${mine ? ' mine' : ''}`} data-testid="room-seat">
               <Portrait url={t.open ? null : art(s)} large={s.faction === 'Random' || t.open ? null : leaderPortraitUrl(s.faction)} size={40} />
               <span className="m-row-text"><span className="m-row-line"><b>{t.title}</b></span><small>{t.who} · team {label(s.team)}</small></span>
               {mine ? <button type="button" className="m-btn" onClick={() => { touchHaptic('select'); setPicking(true); }}>Change</button>
-                : takeable ? <button type="button" className={`m-btn${i === firstOpen ? ' pri' : ''}`} disabled={needCode && !codeText} data-testid="room-take"
-                  onClick={() => { touchHaptic('commit'); g().takeStagingSeat(i, name.trim() || 'Player'); }}>Take seat</button>
+                : takeable ? <button type="button" className={`m-btn${i === firstOpen ? ' pri' : ''}`} disabled={isClaiming || !connected || (needCode && !codeText)} data-testid="room-take"
+                  onClick={() => { touchHaptic('commit'); g().takeStagingSeat(i, name.trim() || 'Player'); }}>{isClaiming && i === mySeat ? 'Taking seat…' : 'Take seat'}</button>
                 : (o?.ready || o?.is_host) && o.connected ? <Icon name="ui-check" size={18} className="m-good" /> : null}
             </div>
           </li>;
