@@ -41,8 +41,8 @@ export interface MomentView {
   factionOf(owner: number): Faction | undefined;
   /** Where a unit is drawn (world px, after any march or playback), and the counter's half size on screen. */
   unitAt(id: number): Pt | null;
-  /** On the 3D table, the unit's badge centre and glint radius in screen px; omitted in 2D. */
-  unitGlint?(id: number): { at: Pt; r: number } | null;
+  /** On the 3D table, the middle of the unit's badge, half its height and its outline, in screen px; omitted in 2D. */
+  unitGlint?(id: number): { at: Pt; r: number; trace: (ctx: CanvasRenderingContext2D) => void } | null;
   tokenHalf: number;
   /** Where a city's world wonder stands as a landmark (landmarks.ts), once built. */
   landmarkAt(city: number, building: string): Pt | null;
@@ -396,13 +396,14 @@ function drawGlint(ctx: CanvasRenderingContext2D, g: FxGlint, t: number, v: Mome
   if (dt < 0 || dt > GLINT_MS) return;
   const glint = v.unitGlint ? v.unitGlint(g.unit) : (() => {
     const w = v.unitAt(g.unit);
-    return w ? { at: v.toScreen(w), r: v.tokenHalf * 1.15 } : null;
+    return w ? { at: v.toScreen(w), r: v.tokenHalf * 1.15, trace: null } : null;
   })();
   if (!glint) return;
-  const { at: c, r } = glint;
+  const { at: c, r, trace } = glint;
   const k = dt / GLINT_MS;
   ctx.save();
-  ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); ctx.clip();
+  if (trace) trace(ctx); else { ctx.beginPath(); ctx.arc(c.x, c.y, r, 0, Math.PI * 2); }
+  ctx.clip();
   const sweep = -r * 1.6 + easeInOut(k) * r * 3.2;
   ctx.globalAlpha = 0.4 * Math.sin(Math.PI * k);
   ctx.fillStyle = '#fff6da';

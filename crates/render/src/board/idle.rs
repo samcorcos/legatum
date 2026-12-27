@@ -64,6 +64,28 @@ mod tests {
     use crate::board::{cast, pack};
 
     #[test]
+    fn a_foot_soldiers_head_moves_about_two_map_units_per_breath() {
+        let pack = pack::Pack::read(&pack::files("unit-foot")).unwrap();
+        let mut b = pack.bend.unwrap();
+        let head = b
+            .holds
+            .iter()
+            .zip(&pack.corners)
+            .filter(|(h, _)| h.bones[0] == 6 && h.shares[0] == 255)
+            .map(|(_, c)| glam::Vec3::from(c.position))
+            .max_by(|a, b| a.z.total_cmp(&b.z))
+            .unwrap()
+            .extend(1.);
+        let [low, high] = prepare("unit-foot", &mut b).unwrap().map(|row| {
+            let at = (usize::from(row) * b.bones as usize + 6) * 12;
+            let axis = |i| glam::Vec4::from_slice(&b.poses[at + i..]).dot(head);
+            glam::vec3(axis(0), axis(4), axis(8))
+        });
+        let travel = low.distance(high);
+        assert!((1.8..2.2).contains(&travel), "{travel}");
+    }
+
+    #[test]
     fn standing_keeps_the_base_and_legs_of_each_rig() {
         for piece in cast::PIECES {
             let name = format!("unit-{piece}");

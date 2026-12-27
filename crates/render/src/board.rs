@@ -103,8 +103,8 @@ pub struct Board {
     poses: Vec<Pose>,
     /// The clock at the last frame.
     drawn: f32,
-    /// A visible effect requested another slow frame. Rebuilt during each draw.
-    ambient: bool,
+    /// Highest idle frame rate requested by a visible model. Rebuilt during each draw.
+    ambient: u8,
     /// What grows on each hex, and the hexes that have to be planted again.
     growth: Vec<Growth>,
     bare: BTreeSet<u32>,
@@ -302,7 +302,7 @@ impl Board {
             units: vec![],
             poses: vec![],
             drawn: 0.,
-            ambient: false,
+            ambient: 0,
             growth: vec![],
             bare: BTreeSet::new(),
             feet: None,
@@ -1002,9 +1002,9 @@ impl Board {
 
     // ---- a frame
 
-    /// Does anything in the camera view need the ambient clock?
-    pub fn ambient(&self) -> bool {
-        self.drawn > 0. && self.ambient
+    /// Frames per second requested by visible models on the shared idle clock.
+    pub fn ambient(&self) -> u8 {
+        self.ambient
     }
 
     /// Whether the last frame left ground to paint, so that another should follow though nothing moves.
@@ -1251,7 +1251,6 @@ impl Board {
         let (sees, sun) = (view.sees(), light::Sun::over(&view, bounds));
         let passed = seconds - std::mem::replace(&mut self.drawn, seconds);
         self.lamp[0] = glide(self.lamp, passed);
-        self.ambient = false;
         self.crowd(&view, density, &sees, &sun.sees());
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
         self.hexes(d, q, &view, density, &sees, &sun.sees());
@@ -1445,6 +1444,7 @@ impl Board {
         sees: &impl Fn([f32; 3], f32) -> bool,
         sunlit: &impl Fn([f32; 3], f32) -> bool,
     ) {
+        self.ambient = 0;
         self.crowds.iter_mut().for_each(Crowd::clear);
         let pieces: Vec<_> = (self.poses.iter())
             .map(|p| (self.piece(p), self.stand(p.at)))
@@ -1476,12 +1476,14 @@ impl Board {
                 let pixels = near(middle) * model.high * stand.scale;
                 let last = model.levels.len() - 1;
                 let level = copy(pixels, fine);
-                if sees(middle, radius) {
+                let visible = sees(middle, radius);
+                if visible {
                     eye[0].add(pack, &model.levels[level.min(last)], stand);
                 }
                 if sunlit(middle, radius) {
                     sun[0].add(pack, &model.levels[(level + 1).min(last)], stand);
                 }
+                visible
             };
         let mut room = Vec::new();
         for (p, ((name, piece), [x, y])) in self.poses.iter().zip(pieces) {
@@ -1550,7 +1552,9 @@ impl Board {
                 if scale > 0. {
                     if idle.is_some() {
                         let middle = [x, y, at[2] + model.high / 2.];
-                        self.ambient |= sees(middle, model.radius.hypot(model.high / 2.));
+                        if sees(middle, model.radius.hypot(model.high / 2.)) {
+                            self.ambient = 4;
+                        }
                     }
                     stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
                 }
@@ -1683,11 +1687,15 @@ impl Board {
                     .collect();
                 under.sort_by(f32::total_cmp);
                 let z = under.get(under.len() / 2).copied().unwrap_or(0.);
+                let seen = live(tile);
                 let body = Stand {
                     rows: [works::fires(work.model, work.pillaged), 0],
-                    ..Stand::new([x, y, z], work.turn, live(tile))
+                    ..Stand::new([x, y, z], work.turn, seen)
                 };
-                stand(pack, model, body, [60., 0.], 1.);
+                let visible = stand(pack, model, body, [60., 0.], 1.);
+                if visible && seen && work.model == "ruin" && self.drawn > 0. {
+                    self.ambient = 8;
+                }
             }
         }
         // What grows on a hex that neither the eye nor the sun sees is left out, and the rest looks only at the pieces near it.
@@ -1987,6 +1995,38 @@ mod tests {
     }
 
     #[test]
+    fn only_a_ruin_in_sight_and_on_camera_requests_eight_frames_per_second() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+        board
+            .install_pack(d, q, "works", &pack::files("works"), &|_, _, _| Ok(()))
+            .unwrap();
+        let view = View::new(geom::center(2, 4), 1., 90., 0., [128., 128.]).unwrap();
+        let mut rate = |kind: &str, live: bool, eye: bool, shadow: bool, seconds| {
+            let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [8, 8],
+                "tiles": vec![("Plains",live,0);64], "wonders": []});
+            board.update(d, &land.to_string()).unwrap();
+            let sites = serde_json::json!([0, [{"tile": 34, "kind":kind}]]);
+            board.update_sites(&sites.to_string()).unwrap();
+            board.settle();
+            board.drawn = seconds;
+            board.crowd(&view, 1., &|_, _| eye, &|_, _| shadow);
+            board.ambient()
+        };
+        assert_eq!(rate("Ruin", true, true, false, 1.), 8);
+        assert_eq!(rate("Ruin", true, false, true, 1.), 0);
+        assert_eq!(rate("Ruin", true, false, false, 1.), 0);
+        assert_eq!(rate("Ruin", true, true, true, 1.), 8);
+        assert_eq!(rate("Ruin", false, true, true, 1.), 0);
+        assert_eq!(rate("Ruin", true, true, true, 0.), 0);
+        assert_eq!(rate("Camp", true, true, true, 1.), 0);
+    }
+
+    #[test]
     fn only_a_visible_breathing_figure_asks_for_another_frame() {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
@@ -2027,14 +2067,14 @@ mod tests {
             )
         };
         // Request, eye pass, shadow pass. Pan east so only the sun sees the figure.
-        assert_eq!(draw("Spearman", true, [x, y], 1.), (true, true, true));
+        assert_eq!(draw("Spearman", true, [x, y], 1.), (4, true, true));
         assert_eq!(
             draw("Spearman", true, [x + 122., y - 45.], 2.),
-            (false, false, true)
+            (0, false, true)
         );
-        assert_eq!(draw("Spearman", true, [x, y], 0.), (false, true, true));
-        assert_eq!(draw("FieldCannon", true, [x, y], 3.), (false, true, true));
-        assert_eq!(draw("Spearman", false, [x, y], 4.), (false, false, false));
+        assert_eq!(draw("Spearman", true, [x, y], 0.), (0, true, true));
+        assert_eq!(draw("FieldCannon", true, [x, y], 3.), (0, true, true));
+        assert_eq!(draw("Spearman", false, [x, y], 4.), (0, false, false));
     }
 
     #[test]

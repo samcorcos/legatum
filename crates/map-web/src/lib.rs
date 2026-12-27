@@ -429,8 +429,8 @@ mod wasm {
             self.board.gliding()
         }
 
-        /// Visible tabletop movement can use the page's slow idle tick.
-        pub fn ambient(&self) -> bool {
+        /// Frames per second requested by visible models on the page's idle tick.
+        pub fn ambient(&self) -> u8 {
             self.board.ambient()
         }
 
