@@ -1,3 +1,4 @@
+import { battleCues } from './map/cues';
 import { empireOfPlayer } from './empires';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addCity, addUnit, arenaView } from './test/arenaView';
@@ -529,6 +530,8 @@ describe('the turn report', () => {
       damage_to_attacker: 50, damage_to_defender: 50, attacker_hp_after: attacker, defender_hp_after: defender }, contextFromViews(v, v)).tone;
     expect(line.tone).toBe('neutral');
     expect(outcome(0, 0)).toBe('neutral');
+    expect(battleCues([{ ...event, damage_to_attacker: 50, damage_to_defender: 50, attacker_hp_after: 0, defender_hp_after: 0 }], v))
+      .toMatchObject([{ text: 'Shot down', tone: 'neutral' }]);
     expect(outcome(0, 50)).toBe('bad');
     expect(outcome(50, 0)).toBe('good');
     expect(line.text).not.toMatch(/from Bern|did not land/);
