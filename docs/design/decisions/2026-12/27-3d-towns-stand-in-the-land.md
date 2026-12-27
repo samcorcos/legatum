@@ -13,10 +13,12 @@ the plan in issue #3443: ground and layout together, then the Walls.
   same town looks the same on every visit. Every building and tree has ground of its own before any road comes, and nothing else
   is ever put there. So a new road moves or removes what stands in its way, and nothing else changes. Growing, a new age or new
   Walls lay a town out afresh.
-- **The price** is that full walled cities with many roads show fewer buildings. Against the whole set of a look, over 16 dry
-  hexes: with one road a walled town shows 71 to 100% on average, by look, with two 63 to 100%, and the emptiest one with two
-  roads 46%. Open towns show 91% or more on average with two roads. The greatest building has two places. With one road it nearly
-  always stands, with two in about four of five walled towns. The hamlet's farm is too long for its ring and usually goes.
+- **The price** is that full walled cities with many roads show fewer buildings. Over 16 dry hexes and 12 looks, against every
+  building the look has: with one road a walled town shows from about 70 to 100% on average, by look; with two, 62 to 100%, and
+  the emptiest one 46%. Open towns show about 91% or more on average with two roads. The greatest building looks for a second
+  place when a road could come through its first, and takes one if there is room. With two roads it stands in about 83% of walled
+  towns. The Ancient hamlet's farm fits inside its ring, but often finds no second place there, and is gone when a road takes its
+  first.
 - **Roads** run straight in through their gate and turn to the square inside.
 - **Walls, next.** The present ring stands until the second part replaces it with one that follows the town.
 

@@ -15,7 +15,7 @@ use std::f32::consts::{FRAC_PI_3, PI, TAU};
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Lot {
     pub model: String,
-    /// The piece of [`super::towns::pieces`] it was cut from.
+    /// The part of its look it was cut from: `town`, or one only some sizes (`less`, `more`) or ages (`early`, `late`) have.
     pub part: String,
     /// Half its size along its front, then from front to back. Its front looks south.
     pub half: [f32; 2],
@@ -401,8 +401,8 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
     // What each road that may still come through a place adds.
     let ways = |each: f32| move |s: &Spot| each * s.across.count_ones() as f32;
     // Each building's places, the one it likes best first. No other building or tree ever has the same ground, so a road changes
-    // only what stands in its way. The greatest three choose first, and the greatest of all, a temple or a cathedral, has its
-    // other place before anything else is built.
+    // only what stands in its way. The greatest three choose first, and the greatest of all, a temple or a cathedral, looks
+    // for its other place before anything else is built.
     let great = houses.len().min(3);
     let mut spots: Vec<Vec<Place>> = Vec::new();
     // Another place, for when a road comes through this one.
@@ -651,11 +651,9 @@ mod tests {
             let greatest = houses
                 .filter(|&l| lots[l].house)
                 .max_by(|&a, &b| size(a).total_cmp(&size(b)));
-            // Only the hamlet's own farm is too long for its ring.
-            // Only the hamlet's own farm is too long for its ring.
             let quiet = of(&lots, look, &Site { roads: 0, ..site });
             let stands = quiet.places.iter().any(|p| Some(p.lot) == greatest);
-            assert!(stands || look.0 == "ancient-hamlet", "{look:?}");
+            assert!(stands, "{look:?}");
             let all = plan.places.iter().flat_map(|p| p.corners(0.));
             assert!(all.into_iter().all(|[x, y]| x.hypot(y) <= court));
             assert!(plan.distance([0.; 2]) <= 0. && plan.distance([court + 4., 0.]) > 2.);

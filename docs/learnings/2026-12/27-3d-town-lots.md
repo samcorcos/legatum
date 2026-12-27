@@ -8,8 +8,9 @@
 - Trees swell the box of the house beside them, and the house then stands far from its road. Measure a lot by its walls alone.
 - The far copy of a pack is simplified on its own, so its shells don't match the near ones. Give each to the near thing that covers
   its middle. A lot the far copy lacks keeps its near mesh, so the limit for a far open town rose from 2,610 to 3,700 triangles.
-- Largest first is not enough to keep a cathedral: a road drawn later evicts it, and by then no gap is large enough. The greatest
-  building takes two places before anything else is built.
+- Largest first is not enough to keep a cathedral: a road drawn later evicts it, and by then no gap is large enough. Where a road
+  could come through the greatest building, it looks for a second place before anything else is built. In a small ring there is
+  often none.
 - To keep a town still when a road arrives, give every building and tree its places before any road is known, and never let two
   share ground. Only six roads can ever come, so test each place against all six; the real roads then only strike places out. Every
   softer rule failed on some hex: houses that look for a gap after the road, small houses that make room for a great one, houses on
