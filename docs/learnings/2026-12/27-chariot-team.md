@@ -13,3 +13,6 @@
 - **Look at the coarse copy by itself.** At 8% the Archer's upper arm collapsed and left his hand in the air. On an ordinary screen the
   coarse copy is the one drawn at 1.25x.
 - **Blender's `CONCAVE` packing of about a thousand small paint islands ran for minutes** without an end in sight. `AABB` takes seconds.
+- **A thinned copy can float even when the fine one touches.** The fall is set by the finest copy's lowest point. The coarse copy had lost
+  the outer edge of a forehoof, which is what the team rolls over on, and hung up to 0.44 units above the stone. Thin whatever a piece
+  stands or falls on no further than the copy that still touches, and measure the gap in every copy at every pose.

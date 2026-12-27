@@ -1080,7 +1080,7 @@ def build(level, sheet, parts, horseman, archer, elephant):
     parts["bare"] = only(body, ~hidden)
     skinned = horseman.take(BODY + BREAST).tree()
     for side, horse in team.items():
-        for name, ratio in (("bare", (0.40, 0.23, 0.18)), ("feet", (0.26, 0.16, 0.10)), ("breast", (0.30, 0.16, 0)),
+        for name, ratio in (("bare", (0.40, 0.23, 0.18)), ("feet", (0.26, 0.16, 0.16)), ("breast", (0.30, 0.16, 0)),
                             ("bridle", (0.60, 0.32, 0.22))):
             if ratio[level]:
                 add_part(model, parts[name], horse.place(parts[name].p), spread(parts[name], horse.names), ratio[level], 75, horse.flip < 0)
@@ -1093,7 +1093,7 @@ def build(level, sheet, parts, horseman, archer, elephant):
     tube(model, sheet, [AXLE - (WHEEL + 0.6, 0, 0), AXLE + (WHEEL + 0.6, 0, 0)], 0.42, "wood", model.sides(7, 5, 4))
     cases(model, sheet)
 
-    ratios = {"face": (0.45, 0.24, 0.12), "vest": (0.16, 0.08, 0.035), "shirt": (0.42, 0.16, 0.10), "kilt": (0.26, 0.15, 0.08),
+    ratios = {"face": (0.45, 0.24, 0.12), "vest": (0.16, 0.08, 0.035), "shirt": (0.42, 0.16, 0.10), "kilt": (0.24, 0.15, 0.08),
               "arms": (0.32, 0.18, 0.18), "bracers": (0.24, 0.13, 0.10), "legs": (0.07, 0.035, 0.01), "quiver": (0.28, 0.14, 0.08),
               "bow": (0.75, 0.45, 0.3), "strings": (1, 1, 0.6), "arrow": (1, 0.7, 0.6)}
     welds = {"vest": (0.24, 0.42, 0.62), "face": (0, 0.16, 0.36)}

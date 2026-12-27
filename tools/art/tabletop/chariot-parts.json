@@ -1,6 +1,11 @@
 {
   "reference": "app/src/assets/units/chariot-archer-panel.png",
   "crop": [39, 19, 474, 493],
+  "painted_size_css_px_wh": {
+    "still painting, the crop above": {"1.25x": [51.5, 56.0], "2.4x": [51.5, 56.0]},
+    "moving 2D sheet, standing": {"1.25x": [64.5, 57.6], "2.4x": [64.5, 57.6]},
+    "why the same at both": "tokenHalf (app/src/map/grid.ts) stops at 18 CSS px, reached at zoom 1.14; the token is 18 x 2.8 x 1.2 = 60.5 px square"
+  },
   "scale": "The base keeps the shipped radius of 20 map units, so the team is sized to it: about 37 units from nose to wheel and 28 high to the bow's tip.",
   "parts_in_crop_fraction_xywh": {
     "two dun horses at a trot, side by side, outer forefoot raised": [0.27, 0.32, 0.73, 0.57],
