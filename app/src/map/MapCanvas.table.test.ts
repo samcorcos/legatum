@@ -599,6 +599,44 @@ it('a badge picks its own unit, whatever hex is behind it', () => {
   expect(useGame.getState().selection).toEqual({ kind: 'unit', id: own.id });
 });
 
+const armed = { kind: 'Spearman' as const, military: true };
+it.each([
+  ['its own', () => own, armed, null, true], ["another own unit's", () => other, armed, null, true], ["a teammate's", () => enemy, armed, 'team', true], ["an ally's", () => enemy, armed, 'Alliance', true],
+  ["a rival's at Peace", () => enemy, armed, 'Peace', false], ["an enemy's", () => enemy, armed, 'War', false], ["an enemy's, for a Settler,", () => enemy, { kind: 'Settler' as const, military: false }, 'War', true],
+] as const)('hover and right-click through %s badge mean the same tile', (_, whose, kind, relation, through) => {
+  const land = { q: 7, r: 9 }, p = hook().toScreen(land), unit = whose();
+  vi.mocked(draw).mockReturnValue({ ...drawn, unitHits: [{ id: unit.id, hex: unit.pos, rect: { x: p.x - 8, y: p.y - 8, w: 16, h: 16 } }] } as never);
+  const [view] = useGame.getState().views!, rival = view.players.find((x) => x.team !== view.team)!;
+  const next = {
+    ...view,
+    units: view.units.map((u) => u.id === own.id ? { ...u, ...kind } : u.id === enemy.id ? { ...u, owner: rival.id } : u),
+    // Who else is there does not matter: a town of one's own stands behind the badge, and another rival beside its unit.
+    cities: view.cities.map((c) => ({ ...c, pos: land })),
+    players: relation === 'team' ? view.players.map((x) => x.id === rival.id ? { ...x, team: view.team } : x) : view.players,
+    diplomacy: { ...view.diplomacy!, legacy: false, relations: relation && relation !== 'team' ? [{ a: view.team, b: rival.team, state: relation, effective_turn: 0, guarantee_until: 0, version: 0, war_id: null, declarers: [] }] : [] } as never,
+  };
+  act(() => { useGame.setState({ views: [next], selection: null }); hook().redraw(); });
+  frame();
+  press('pointermove', p.x, p.y);
+  frame();
+  const hover = () => vi.mocked(draw).mock.lastCall![1].hover;
+  // Nothing to order: it shows what a click would pick.
+  expect(hover()).toEqual(unit.pos);
+  // Selected with a key, under a mouse that lies still.
+  act(() => useGame.setState({ selection: { kind: 'unit', id: own.id } }));
+  frame();
+  const to = through ? land : unit.pos;
+  expect(hover()).toEqual(to);
+  for (const shiftKey of [false, true]) {
+    act(() => useGame.setState({ orders: [[]], warPrompt: null }));
+    press('pointerdown', p.x, p.y, { button: 2, shiftKey }); press('pointerup', p.x, p.y, { button: 2, shiftKey });
+    act(() => { map.dispatchEvent(new MouseEvent('contextmenu', { clientX: p.x, clientY: p.y, button: 2, shiftKey, bubbles: true, cancelable: true })); });
+    const { orders, warPrompt } = useGame.getState();
+    if (relation === 'Peace') expect([orders[0], warPrompt?.target]).toEqual([[], to]);
+    else expect([orders[0]!.map((o) => 'unit' in o && 'to' in o && [o.unit, o.to]), warPrompt]).toEqual([[[own.id, to]], null]);
+  }
+});
+
 it.each([['Turn left', 50, 30], ['Turn right', 50, -30], ['View from above', 60, 0], ['View from the side', 40, 0]])('its %s button leans it to %i and turns it to %i', (name, lean, turn) => {
   act(() => [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === name)!.click());
   expect(useStance.getState().stance).toEqual({ lean, turn });
