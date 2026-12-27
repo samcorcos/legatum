@@ -37,7 +37,7 @@ HINGE = np.array([0, REAR, FLOOR]) * SCALE + SHIFT
 # Swatches: column and row on the sheet's 64-pixel grid.
 NIGHT, IRON, SOOT, MOSS = (0, 0), (2, 0), (4, 0), (6, 0)
 STEEL, OLIVE, LEAF = (1, 1), (3, 1), (5, 1)
-EARTH, KHAKI, STRAW, SAND = (0, 2), (1, 2), (3, 2), (5, 2)
+KHAKI, STRAW, SAND = (1, 2), (3, 2), (5, 2)
 
 
 def source(pack):
@@ -211,14 +211,14 @@ def ramp(near):
     left, right = ([on_ramp(e, a, b) for a, b in side] for e in (-half, half))
     for j, way in enumerate((up, down, -up, -down)):
         k = (j + 1) % 4
-        out.face([left[j], left[k], right[k], right[j]], OLIVE, 122, way)
-    out.face(left, OLIVE, 122, -x)
-    out.face(right, OLIVE, 122, x)
+        out.face([left[j], left[k], right[k], right[j]], MOSS, 122, way)
+    out.face(left, MOSS, 122, -x)
+    out.face(right, MOSS, 122, x)
     treads = 7 if near else 5
     for j in range(treads):
         at = 0.95 + j * (LONG - 1.5) / (treads - 1)
         skip = ((0, 1), (0, -1), (2, -1)) if near else ((0, 1), (0, -1), (2, -1), (1, -1))
-        out.box(on_ramp(0, at, TREAD / 2), (half - 0.55) * x, (0.17 if near else 0.24) * down, TREAD / 2 * up, STRAW, 127, skip=skip)
+        out.box(on_ramp(0, at, TREAD / 2), (half - 0.55) * x, (0.17 if near else 0.24) * down, TREAD / 2 * up, OLIVE, 127, skip=skip)
     for s in (1, -1):
         out.box(on_ramp(s * (half - 0.2), LONG / 2 + 0.1, 0.16), 0.2 * x, (LONG / 2 - 0.1) * down, 0.16 * up, LEAF, 127, skip=((2, -1),))
         # A strut from the door frame to the ramp's rim.
@@ -253,12 +253,12 @@ def ramp(near):
 # The soldier. Joints are named by the two bones that meet there.
 TORSO, HEAD = (1, 2, 3, 4), (5, 6)
 LIMBS = {"arm": ((7, 8, 9), (13, 14, 15)), "leg": ((10, 11, 12), (16, 17, 18))}
-SIZE = 0.285  # from the Infantry's own size to the ramp's
+SIZE = 0.305  # from the Infantry's own size to the ramp's
 # The pieces of each copy that are body and clothes, by the bones they hang on. The
 # beret, pack, pouches, rifle, grenade and base stay behind.
-CLOTHES = {TORSO: KHAKI, HEAD: SAND, (1, 10, 16): KHAKI, (16, 17, 18): KHAKI, (10, 11, 12): KHAKI,
-           (4, 7, 8): KHAKI, (4, 13, 14): KHAKI, (7, 8): KHAKI, (13, 14): KHAKI,
-           (8, 9): SAND, (14, 15): SAND, (11, 12): EARTH, (17, 18): EARTH}
+CLOTHES = {TORSO: STRAW, HEAD: SAND, (1, 10, 16): STRAW, (16, 17, 18): STRAW, (10, 11, 12): STRAW,
+           (4, 7, 8): STRAW, (4, 13, 14): STRAW, (7, 8): STRAW, (13, 14): STRAW,
+           (8, 9): SAND, (14, 15): SAND, (11, 12): SOOT, (17, 18): SOOT}
 
 
 def joints(q):
@@ -310,7 +310,7 @@ def turning(axis, degrees):
 SOLE = 2.9
 FORWARD = np.array([0, 1.0, 0])
 # How far down the ramp each ankle is, and how far across from its middle.
-STEPS = {18: (4.85, 0.7), 12: (2.35, -0.7)}
+STEPS = {18: (4.3, 0.75), 12: (1.75, -0.75)}
 
 
 def stance(J, march):
@@ -592,9 +592,11 @@ def limits(manifest, out):
             assert -0.02 <= boots[-1] <= 0.1, boots
         tyres = np.linalg.norm(w["p"][t[:, 0] == 3][:, 1:] - (np.array([0, -11.72 + 7.95, 6.482]) * SCALE + SHIFT)[1:], axis=1).max()
         assert abs(2 * np.pi * tyres - manifest["clips"]["march"]["stride"]) < 0.02
+        tall = np.ptp(man[:, 2]) if len(man) else 0
+        assert tall <= 12.5, tall
         print(f"{name}: {k // 3} triangles, {n} corners; slope {slope:.1f}; ramp and soldier reach {far[0]:.2f} at rest, "
               f"{far[strike].max():.2f} in the strike, {far.max():.2f} at most; whole vehicle {whole:.2f}; "
-              f"toe {above[0]:.2f} above the stone, {above[1]:.2f} at least; boots {boots} above the treads; tyre radius {tyres:.3f}")
+              f"toe {above[0]:.2f} above the stone, {above[1]:.2f} at least; soldier {tall:.2f} tall, boots {boots} above the treads; tyre radius {tyres:.3f}")
 
 
 def main():
