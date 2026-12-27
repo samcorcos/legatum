@@ -2823,7 +2823,7 @@ export class TerrainCache {
 
   private drawTerritory(g: Ctx2D, tiles: number[], x0: number, y0: number, s: number, px: number) {
     if (this.variant !== 'current') {
-      return this.drawBoldTerritory(g, tiles, this.marksOnly ? this.style.tableBorder : this.style.borders[this.variant], px);
+      return this.drawBoldTerritory(g, tiles, this.style.borders[this.variant], px);
     }
     const S = this.style;
     const owners = new Map<number, number[]>();
