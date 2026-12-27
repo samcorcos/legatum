@@ -27,6 +27,8 @@ const MACHINE_LIES = 0.35;
 /** How far a blow shoves what it strikes, in world units, and how long until it stands in its place again. */
 const SHOVE: Record<ShotKind, number> = { arrows: 2, bolts: 3, shot: 3, stone: 6, ball: 6, shell: 7, rocket: 8, drone: 5, bombs: 5 };
 const SHOVE_MS = 560, SHOVE_MOST = 9;
+/** The share of a shove that a machine gives, and that there is room for before a town's houses or beside a partner. */
+const HEAVY = 0.3, TIGHT = 0.35;
 /** How long before the blow a walk gives way to the strike. */
 const CHARGE_MS = 120;
 /** A body turns to its mark, and later back to rest. Both run on the frame clock. */
@@ -81,7 +83,7 @@ function beatsOf(plan: CombatPlan): Map<number, Beat[]> {
 }
 
 /** How far a piece stands from its place at `t` for the blows it took: driven back at once, and slowly up again. */
-function shoved(beats: readonly Beat[], t: number, death: number | undefined, machine: boolean): Pt {
+function shoved(beats: readonly Beat[], t: number, death: number | undefined, give: number): Pt {
   let x = 0, y = 0;
   for (const b of beats) {
     const dt = t - b.at;
@@ -91,7 +93,7 @@ function shoved(beats: readonly Beat[], t: number, death: number | undefined, ma
     x += Math.sin(b.heading) * k;
     y -= Math.cos(b.heading) * k;
   }
-  const far = Math.hypot(x, y), k = (machine ? 0.3 : 1) * Math.min(1, SHOVE_MOST / (far || 1));
+  const far = Math.hypot(x, y), k = give * Math.min(1, SHOVE_MOST / (far || 1));
   return { x: x * k, y: y * k };
 }
 
@@ -297,7 +299,7 @@ export function unitPoser() {
         settling ||= facing === undefined && !fallen && m.turn > 0 || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0;
         next.set(u.id, m);
 
-        const back = shoved(beats?.get(u.id) ?? [], t, death, MACHINES.has(u.kind));
+        const back = shoved(beats?.get(u.id) ?? [], t, death, (MACHINES.has(u.kind) ? HEAVY : 1) * (stacked || towns.has(key) ? TIGHT : 1));
         const place = { x: at.x + m.slip.x + back.x, y: at.y + m.slip.y + back.y };
         // The tile it stands on, by its own road rather than by a lunge or a place in a stack.
         const home = footing(view, leg ? pixelToHex(leg.share < 0.5 ? leg.a.x : leg.b.x, leg.share < 0.5 ? leg.a.y : leg.b.y, HEX_SIZE)

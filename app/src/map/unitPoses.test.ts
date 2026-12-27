@@ -328,6 +328,9 @@ it('shoves what a blow strikes away from it, by its weight, and lets it stand in
   // A machine hardly moves, and a crowd of blows moves nobody out of his hex.
   const tank = frame(plan(), 0, v => { v.units[3] = unit(4, 'Tank', 1, 38); });
   expect(off(4, 500, 38, tank)).toBeCloseTo(0.9, 1);
+  // Beside a partner, or before the houses of a town, there is less room.
+  const pair = frame(plan(), 0, v => { v.units.push(unit(8, 'Settler', 1, 38)); }), gate = frame(plan(), 0, v => { v.cities = [{ id: 1, pos: hex(38) }] as never; });
+  for (const p of [pair, gate]) expect(off(4, 500, 38, p) - off(4, 439, 38, p)).toBeCloseTo(3 * 0.35, 1);
   const crowd = frame({ ...plan(), shots: Array.from({ length: 9 }, () => plan().shots[0]!) }, 0);
   expect(off(4, 500, 38, crowd)).toBeCloseTo(9, 1);
 });
