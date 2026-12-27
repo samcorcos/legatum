@@ -49,6 +49,9 @@ fn every_tree_can_be_played_and_fits_its_card() {
                         | Deed::Veterans { .. }
                         | Deed::Friends(_)
                         | Deed::GreatDeed
+                        | Deed::Build(_)
+                        | Deed::Improve(..)
+                        | Deed::Reach(_)
                 )
             }) {
                 say("could be finished the turn it begins".into());
@@ -71,7 +74,15 @@ fn every_tree_can_be_played_and_fits_its_card() {
                     .iter()
                     .any(|d| matches!(d, Deed::Build(_) | Deed::Improve(..) | Deed::Reach(_)))
             {
-                say("a capital that already has it could never begin this".into());
+                say("the capital will already have it".into());
+            }
+            // Towns grow, so a late mission that wants a tiny one has nowhere to begin.
+            let smallest = [3, 6, 8, 10][usize::from(slot.chapter - 1)];
+            if m.site
+                .iter()
+                .any(|s| matches!(s, Site::Small(n) if *n < smallest))
+            {
+                say(format!("no town is under {smallest} by then"));
             }
             let waits =
                 |d: &Deed| matches!(d, Deed::Work(..) | Deed::Peace(_) | Deed::Garrison { .. });
@@ -486,4 +497,29 @@ fn rivals_see_a_mission_but_not_its_progress() {
     assert!(m.deeds.is_empty() && m.cities.is_empty());
     let i = s.map.index(s.cities[&town].pos).unwrap();
     assert_eq!(m.city.is_some(), s.player(P1).explored.get(i));
+}
+
+/// A town full of buildings must never close a branch: they count as done, the rest is still owed.
+#[test]
+fn a_building_already_there_counts_and_never_refuses_the_city() {
+    let (mut s, _, town) = game();
+    let mut seen = 0;
+    for x in Slot::all() {
+        let m = x.mission(Faction::Russia);
+        for (i, d) in m.deeds.iter().enumerate() {
+            let Deed::Build(b) = d else { continue };
+            seen += 1;
+            s.cities.get_mut(&town).unwrap().buildings.insert(*b);
+            let fresh = fresh_record(&s, P0, &s.cities[&town], m);
+            assert!(progress(&s, P0, &fresh, i, *d, None).done, "{}", m.name);
+            let why = city_blocker(&s, P0, x, town);
+            assert_ne!(
+                why.as_deref(),
+                Some("Nothing left to do here"),
+                "{}",
+                m.name
+            );
+        }
+    }
+    assert!(seen > 0);
 }

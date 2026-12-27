@@ -10,7 +10,7 @@ This reverses the earlier advice against faction mission trees. The objections w
 
 - Three branches of four missions for each people, worth 1, 1, 2 and 3 VP. That is 21 VP against a target of 10, so a player chooses a route and leaves the rest.
 - A chapter opens for everyone with its World Age, so the race keeps its pace and stays readable.
-- You begin a mission in a city you choose, and only what happens afterwards counts. An empire can't finish one by accident with what it already has.
+- You begin a mission in a city you choose, and every mission needs something that can only happen after that. An empire can't finish one by accident with what it already has. A building or road already there counts as done: the first design refused such a city, and in the first simulated game that closed a whole Swiss branch because every mountain town already had a Market.
 - The place is the inconvenience: a small town, a distant one, a frontier under threat. No mission destroys what the player built. Russia's Scorched Earth and the Aztecs' New Fire are therefore not in any tree; the other peoples' goals live on as one mission each.
 - The last two chapters score only while you hold the city, so rivals have somewhere to march.
 - Waiting is limited in every tree (projects, garrisons, turns of Peace), and a test checks the limits.

@@ -8,9 +8,9 @@ Code: `core::missions` (`mod.rs` engine, `grammar.rs` words, `trees/<people>.rs`
 
 **The tree.** Each people has three branches of four chapters, 12 missions. VP by chapter: 1, 1, 2, 3 (`CHAPTER_VP`). Chapters open for everyone when the world enters Age 2, 4, 6 and 8 (`CHAPTER_AGE`, read from `objectives::revealed_era`). A mission also needs the one above it in its branch to have been done once.
 
-**Beginning.** Name one of your own cities that fits every site (`city_blocker`). A city in resistance can't host. One mission at a time in each branch and in each city, so at most three at once. A city that already has the building, the population or the improvements a mission asks for is refused. The order costs nothing.
+**Beginning.** Name one of your own cities that fits every site (`city_blocker`). A city in resistance can't host. One mission at a time in each branch and in each city, so at most three at once. A city that already has a building, a road, Walls, improvements or the population a mission asks for keeps that part as done; every mission also has a part that starts from nothing (a test checks it). The order costs nothing.
 
-**Counting.** Everything counts from the turn it begins (`fresh_record`, `count`, `progress`):
+**Counting.** New effort counts from the turn it begins (`fresh_record`, `count`, `progress`):
 
 - Runs (`Garrison`, `Peace`, `Abroad`) go back to 0 when a turn fails, until they reach their target; then they stay done.
 - Totals (`Work`, `Conquer`, `Found`, `Camps`, `Repel`, `Raid`, `Gift`) only go up. Barbarians count for `Repel`. Taking back your own city is not a conquest, one city counts once, and a Celtic sack counts.

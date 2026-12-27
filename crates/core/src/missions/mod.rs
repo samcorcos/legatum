@@ -4,8 +4,8 @@
 //! where a mission can begin, what counts, when it scores.
 //!
 //! The rules in short: a chapter opens for everyone when its World Age begins, and a mission
-//! needs the one above it in its branch. It is begun in a city, and everything counts from that
-//! turn. One mission at a time in each branch and in each city. Chapters 1 and 2 score for good,
+//! needs the one above it in its branch. It is begun in a city: what stands there already counts
+//! as done, and new effort counts from that turn. One mission at a time in each branch and in each city. Chapters 1 and 2 score for good,
 //! chapters 3 and 4 while their city is held.
 
 pub mod grammar;
@@ -258,19 +258,14 @@ pub fn city_blocker(state: &GameState, p: PlayerId, slot: Slot, city: CityId) ->
         return Some(reason);
     }
     let fresh = fresh_record(state, p, c, mission);
-    mission.deeds.iter().enumerate().find_map(|(i, deed)| {
-        let done = || progress(state, p, &fresh, i, *deed, None).done;
-        match deed {
-            Deed::Build(b) if done() => {
-                Some(format!("Already has {}", text::a_building(faction, *b)))
-            }
-            Deed::Reach(n) if done() => Some(format!("Already at population {n}")),
-            Deed::Improve(kind, n) if done() => {
-                Some(format!("Already has {}", text::improvements(*kind, *n)))
-            }
-            _ => None,
-        }
-    })
+    // What the city already has counts as done, so something must be left to do. A test keeps at
+    // least one deed in every mission that only new effort can finish.
+    mission
+        .deeds
+        .iter()
+        .enumerate()
+        .all(|(i, deed)| progress(state, p, &fresh, i, *deed, None).done)
+        .then(|| "Nothing left to do here".into())
 }
 
 fn fresh_record(state: &GameState, p: PlayerId, c: &City, mission: &Mission) -> MissionRecord {

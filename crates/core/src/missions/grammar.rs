@@ -28,15 +28,16 @@ pub enum Site {
     Conquered,
 }
 
-/// One thing the chosen city (or the empire, from that city's mission) must do. Everything
-/// counts from the turn the mission begins, so nothing you already have can finish it.
+/// One thing the chosen city (or the empire, from that city's mission) must do. What is read
+/// from the board (a building, a road, Walls, a population) may already be true; the rest counts
+/// from the turn the mission begins. Every mission has at least one of the second kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deed {
     /// The city grows by this much above its population when the mission began.
     Grow(i32),
-    /// The city reaches this population. It must start below it.
+    /// The city has this population.
     Reach(i32),
-    /// The city builds this. It must start without it. An upgrade of it counts.
+    /// The city has this building. An upgrade of it counts.
     Build(BuildingKind),
     /// The city stands behind Walls with at least this many Walls upgrades (0: Walls alone).
     Fortify(u8),
