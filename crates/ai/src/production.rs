@@ -1366,6 +1366,9 @@ impl Planner<'_> {
         self.tag_buys("air_offense_buy");
         self.pass("air_offense_prod");
         self.plan_air_offense_production();
+        if self.plays_missions() {
+            self.mission_buys();
+        }
         self.plan_buy(&mut tally);
         self.tag_buys("routine");
 

@@ -29,7 +29,7 @@ pub const DEFINITIONS: Definitions = Definitions {
     battles: "One Event::Battle, including Scout encounters, ranged shots and meeting engagements; not a war, siege or submitted attack order.",
     captures: "City captures use the existing GameRecord.city_captures count of Event::CityCaptured (recaptures count again). Settler captures count Event::SettlerCaptured separately; neither is inferred from ownership or unit losses.",
     eliminations: "Count the existing GameRecord.eliminations entries, one per Event::PlayerEliminated; telemetry.elimination_count is their length. Never infer from final alive flags.",
-    scores: "Final-state VP: scored World Age cards or early missions are banked, late missions count while the city is held; held rival capitals count for their holder; Great Works and faction goals use their held core VpSource entries for the current holder. Player sources reconcile to core vp_total; team sources sum each member once and reconcile to core team_vp. Player, team and winning-team populations are separate views, never added together. Eliminated members retain banked VP, as in core scoring.",
+    scores: "Final-state VP: scored World Age cards and missions of the first three chapters are banked, missions from the Industrial Age on count while the city is held; held rival capitals count for their holder; Great Works and faction goals use their held core VpSource entries for the current holder. Player sources reconcile to core vp_total; team sources sum each member once and reconcile to core team_vp. Player, team and winning-team populations are separate views, never added together. Eliminated members retain banked VP, as in core scoring.",
     turn_50: "After resolution AND scoring of turn 50, when GameState.turn is 51, before turn-51 orders. Rank all initial TEAMS by core team_vp (sum every member once), matching the probe's all-seat population. Equal VP preserves the entire leader set: no population or ID tie-break. Games ending on turn 50 are eligible; games ending earlier are excluded. Turn-75 replay comeback data is independent.",
     openings: "Per initial empire, record the resolved turn (turn 1 is the first turn) of its first Event::ProductionCompleted for Soldier and Settler, and its second Event::CityFounded. Starting units and captured units do not count as production; purchases count only when production actually completes. City captures do not count as founding, and losing a city does not reset the founding count. Null means never reached by the end of observed play. Distributions pool reached empires only, using the report's existing percentile convention; reached and never counts include eliminated empires and safety-cap stops. Cap stops are censored, not proof a milestone could never happen. Only first plays count; panics and legacy records without opening telemetry are excluded, not never observations.",
     victory_holds: "A team wins by VP only after standing at its VP target at data::VP_HOLD_TURNS consecutive turn ends (10 Standard); the turn it reaches the target is the first held turn. Started = Event::VictoryHoldStarted; broken = Event::VictoryHoldBroken (dropped below the target or was eliminated); completed = the hold reached the full count (a VP win, or a draw when several teams complete with identical standings); unfinished = still running when the game ended otherwise (conquest, turn limit, safety cap). started = broken + completed + unfinished. Break rate = broken / started, and broken / (broken + completed) over resolved holds. First reach to win = win turn minus the first turn the winner ever stood at its target (includes broken holds); final hold start to win is always turns_needed - 1. A comeback is a hold win by a team that broke an earlier hold of its own; wins not first to reach are hold wins where another team first stood at its target strictly earlier. Only games with games[].telemetry.victory_holds count; panics and older reports are excluded, not zero. Outcome `vp` means a completed hold: a winner at or above its target at the turn limit without a completed hold is `turn_limit`.",
@@ -370,7 +370,7 @@ impl Collector {
             for p in state.players.iter().filter(|p| p.alive) {
                 let legal = state
                     .cities_of(p.id)
-                    .any(|c| missions::city_blocker(state, p.id, slot, c.id).is_none());
+                    .any(|c| missions::unfit(state, p.id, slot, c).is_none());
                 self.missions
                     .entry((p.id, slot.chapter, slot.route))
                     .or_default()
@@ -1160,10 +1160,20 @@ impl Collector {
                             .map(move |slot| MissionSlot {
                                 status: slot.status,
                                 progress: slot.deeds,
+                                // Where it could stand, busy cities and full hands aside.
                                 eligible_cities: slot
                                     .cities
                                     .iter()
-                                    .filter(|c| c.blocker.is_none())
+                                    .filter_map(|c| state.cities.get(&c.city))
+                                    .filter(|c| {
+                                        legatum_core::missions::Slot::new(slot.chapter, slot.route)
+                                            .is_some_and(|s| {
+                                                legatum_core::missions::unfit(
+                                                    state, p.id, s, c,
+                                                )
+                                                .is_none()
+                                            })
+                                    })
                                     .count(),
                                 seat: p.id.0,
                                 faction: p.faction,
@@ -2270,7 +2280,7 @@ mod tests {
             for player in s.players.iter().filter(|p| p.alive) {
                 let expected = s
                     .cities_of(player.id)
-                    .any(|c| missions::city_blocker(&s, player.id, slot, c.id).is_none());
+                    .any(|c| missions::unfit(&s, player.id, slot, c).is_none());
                 assert_eq!(
                     before[&(player.id, 2, slot.route)].legal_city_at_open,
                     Some(expected)
@@ -2323,7 +2333,10 @@ mod tests {
             );
         }
         let game = collector.finish(&s, 0).missions.unwrap();
-        assert_eq!(game.slots.len(), 36);
+        assert_eq!(
+            game.slots.len(),
+            s.players.len() * legatum_core::missions::Slot::all().count()
+        );
         let history = &game.slots[0].history;
         assert_eq!(history.begun, [10, 20]);
         assert_eq!(history.completed, Some(24));

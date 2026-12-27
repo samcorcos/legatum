@@ -462,7 +462,7 @@ pub fn city_blocker(state: &GameState, p: PlayerId, slot: Slot, city: CityId) ->
 }
 
 /// Why the city itself cannot host the mission, whatever else is under way.
-fn unfit(state: &GameState, p: PlayerId, slot: Slot, c: &City) -> Option<String> {
+pub fn unfit(state: &GameState, p: PlayerId, slot: Slot, c: &City) -> Option<String> {
     if c.resistance > 0 {
         return Some("Still resisting your rule".into());
     }

@@ -501,13 +501,17 @@ impl Planner<'_> {
                     }
                     14 * n
                         + if self.active_war_teams().is_empty() {
-                            35
+                            60
                         } else {
-                            0
+                            10
                         }
                 }
                 Deed::Gift(_) | Deed::Treasury(_) => n / v.economy.gold_per_turn.total.max(3),
-                Deed::Grow(_) => detail.turns_to_grow.unwrap_or(15).max(1) + 5 * (n - 1),
+                // Each citizen needs more Food than the last, and the first may be nearly fed.
+                Deed::Grow(_) => {
+                    let next = detail.turns_to_grow.unwrap_or(20).max(1);
+                    next + next.max(8) * (n - 1)
+                }
                 Deed::Work(..) => {
                     work += n;
                     0
@@ -530,8 +534,13 @@ impl Planner<'_> {
                         .filter(|o| matches!(o.item, Item::Improvement{improvement,..} if improvement==kind))
                         .map(|o|o.cost-o.production_stored).collect();
                     prices.sort();
-                    production += prices.get(..n as usize)?.iter().sum::<i32>();
-                    0
+                    let open = prices.len().min(n as usize);
+                    if open == 0 && p.have == 0 {
+                        return None;
+                    }
+                    production += prices[..open].iter().sum::<i32>();
+                    // The rest wait for the borders to grow.
+                    15 * (n - open as i32)
                 }
                 Deed::Garrison { units, .. } | Deed::Abroad { units, .. } => {
                     n + 3 * (units - p.now.map_or(0, |x| x.0)).max(0)
@@ -822,8 +831,13 @@ impl Planner<'_> {
             self.age_card_savings = v.economy.gold;
             // Keep later upgrades and air purchases from consuming the accumulated
             // treasury on quiet turns. Under siege the emergency passes may spend it.
-            if self.ctx.threat.iter().all(|&threat| threat == 0)
-                && self.active_defend_operation().is_none()
+            if self.active_defend_operation().is_none()
+                && !self
+                    .ctx
+                    .own_cities
+                    .iter()
+                    .enumerate()
+                    .any(|(i, c)| self.ctx.threat[i] > self.local_defense(c))
             {
                 self.allocation.gold_floor = self.allocation.gold_floor.max(v.economy.gold);
             }
@@ -852,155 +866,164 @@ impl Planner<'_> {
             && !self.orders.iter().any(|o|matches!(o,Order::SetProduction{item,..}|Order::BuyItem{item,..} if *item==settler))
     }
 
-    pub(crate) fn mission_production(&mut self) {
+    /// What city `i` should make for the missions under way, best first choice only.
+    fn mission_wish(&self, i: usize, c: &CityView) -> Option<Item> {
         use crate::victory::goals::GoalNeed;
         let v = self.view();
-        for (i, &c) in self.ctx.own_cities.iter().enumerate() {
-            let Some(detail) = c.detail.as_ref() else {
-                continue;
-            };
-            let busy = self
-                .orders
-                .iter()
-                .any(|o| matches!(o, Order::SetProduction{city,..} if *city==c.id));
-            if busy
-                || detail.resistance > 0
-                || self.defend_controls_production(c.id)
-                || self.ctx.threat[i] > self.local_defense(c)
-                || c.hp * 2 < c.max_hp
-            {
-                continue;
-            }
-            let mut wishes = Vec::new();
-            for (m, d, p) in active(v).filter(|(_, _, p)| !p.done) {
-                let home = m.city == Some(c.id);
-                let mut want = |item, value| wishes.push((item, value));
-                match d {
-                    Deed::GreatDeed => {
-                        // Price the existing goal adviser’s actual steps in every
-                        // eligible city, even when the host is elsewhere.
-                        for o in &detail.options {
-                            if let Item::Building { building } = o.item {
-                                let bonus =
-                                    if building == B::Agoge && self.agoge_site() == Some(c.id) {
-                                        self.agoge_value(c)
-                                    } else {
-                                        self.goal_building_bonus(c, building, o.turns)
-                                    };
-                                if bonus > 0 && building != B::Walls {
-                                    want(o.item, (bonus / 4).clamp(35, 120));
-                                }
+        let detail = c.detail.as_ref()?;
+        let busy = self
+            .orders
+            .iter()
+            .any(|o| matches!(o, Order::SetProduction{city,..} if *city==c.id));
+        if busy
+            || detail.resistance > 0
+            || self.defend_controls_production(c.id)
+            || self.ctx.threat[i] > self.local_defense(c)
+            || c.hp * 2 < c.max_hp
+        {
+            return None;
+        }
+        let mut wishes = Vec::new();
+        for (m, d, p) in active(v).filter(|(_, _, p)| !p.done) {
+            let home = m.city == Some(c.id);
+            let mut want = |item, value| wishes.push((item, value));
+            match d {
+                Deed::GreatDeed => {
+                    // Price the existing goal adviser’s actual steps in every
+                    // eligible city, even when the host is elsewhere.
+                    for o in &detail.options {
+                        if let Item::Building { building } = o.item {
+                            let bonus = if building == B::Agoge && self.agoge_site() == Some(c.id) {
+                                self.agoge_value(c)
+                            } else {
+                                self.goal_building_bonus(c, building, o.turns)
+                            };
+                            if bonus > 0 && building != B::Walls {
+                                want(o.item, (bonus / 4).clamp(35, 120));
                             }
                         }
                     }
-                    Deed::Found(_) if self.needs_settler() => want(
-                        Item::Unit {
-                            unit: UnitKind::Settler,
-                        },
-                        65,
-                    ),
-                    Deed::Found(_) => {}
-                    // The library or bank it stands on may be another city's work.
-                    Deed::Wonder(_) => {
-                        let Some(plan) = self.work_plan() else {
-                            continue;
-                        };
-                        for &(_, b) in plan.steps.iter().filter(|(city, _)| *city == c.id) {
-                            want(building(b), if home { 160 } else { 80 });
-                        }
-                        if home
-                            && let Some(o) = detail
-                                .options
-                                .iter()
-                                .filter(|o| {
-                                    matches!(o.item, Item::Wonder { building, .. }
-                                        if building == plan.building)
-                                })
-                                .min_by_key(|o| self.wonder_tile_penalty(o))
-                        {
-                            want(o.item, 160);
-                        }
+                }
+                Deed::Found(_) if self.needs_settler() => want(
+                    Item::Unit {
+                        unit: UnitKind::Settler,
+                    },
+                    65,
+                ),
+                Deed::Found(_) => {}
+                // The library or bank it stands on may be another city's work.
+                Deed::Wonder(_) => {
+                    let Some(plan) = self.work_plan() else {
+                        continue;
+                    };
+                    for &(_, b) in plan.steps.iter().filter(|(city, _)| *city == c.id) {
+                        want(building(b), if home { 160 } else { 80 });
                     }
-                    Deed::Road | Deed::Link(_) if !home => {
-                        if self
-                            .ctx
-                            .own_cities
+                    if home
+                        && let Some(o) = detail
+                            .options
                             .iter()
-                            .any(|city| Some(city.id) == m.city && city.pos.distance(c.pos) <= 10)
-                        {
-                            want(building(B::Roadworks), 45);
-                        }
+                            .filter(|o| {
+                                matches!(o.item, Item::Wonder { building, .. }
+                                        if building == plan.building)
+                            })
+                            .min_by_key(|o| self.wonder_tile_penalty(o))
+                    {
+                        want(o.item, 160);
                     }
-                    _ if !home => continue,
-                    Deed::Grow(_) => {
-                        want(building(B::Granary), 65);
-                        let project = if self.faction == legatum_core::Faction::Egypt {
-                            IndustryProject::Grow
-                        } else {
-                            IndustryProject::Food
-                        };
-                        want(Item::Project { project }, 32);
-                        for o in &detail.options {
-                            if matches!(
-                                o.item,
-                                Item::Improvement {
-                                    improvement: ImprovementKind::Farm,
-                                    ..
-                                }
-                            ) {
-                                want(o.item, 45)
+                }
+                Deed::Road | Deed::Link(_) if !home => {
+                    if self
+                        .ctx
+                        .own_cities
+                        .iter()
+                        .any(|city| Some(city.id) == m.city && city.pos.distance(c.pos) <= 10)
+                    {
+                        want(building(B::Roadworks), 45);
+                    }
+                }
+                _ if !home => continue,
+                // Saving is the empire's work; an idle host lends its hands.
+                Deed::Treasury(_) => want(
+                    Item::Project {
+                        project: IndustryProject::Gold,
+                    },
+                    25,
+                ),
+                Deed::Grow(_) => {
+                    want(building(B::Granary), 65);
+                    let project = if self.faction == legatum_core::Faction::Egypt {
+                        IndustryProject::Grow
+                    } else {
+                        IndustryProject::Food
+                    };
+                    want(Item::Project { project }, 32);
+                    for o in &detail.options {
+                        if matches!(
+                            o.item,
+                            Item::Improvement {
+                                improvement: ImprovementKind::Farm,
+                                ..
                             }
+                        ) {
+                            want(o.item, 45)
                         }
                     }
-                    Deed::Improve(kind, _) => {
+                }
+                Deed::Improve(kind, _) => {
+                    for o in &detail.options {
+                        if matches!(o.item,Item::Improvement{improvement,..} if improvement==kind) {
+                            want(o.item, 100)
+                        }
+                    }
+                }
+                Deed::Muster { class, .. } => {
+                    let raised = self
+                        .ctx
+                        .own_units
+                        .iter()
+                        .filter(|u| {
+                            qualifies(u, d, m.since)
+                                && (u.pos.distance(c.pos) <= 1
+                                    || (u.pos.distance(c.pos) <= 4
+                                        && u.goto.is_some_and(|h| h.distance(c.pos) <= 1)
+                                        && !Self::stuck(u)))
+                        })
+                        .count();
+                    let bought=self.orders.iter().filter(|o| matches!(o,Order::BuyItem{city,item:Item::Unit{unit}} if *city==c.id && data::unit_class(*unit)==Some(class))).count();
+                    if raised + bought < p.need as usize {
                         for o in &detail.options {
-                            if matches!(o.item,Item::Improvement{improvement,..} if improvement==kind)
+                            if matches!(o.item,Item::Unit{unit} if data::unit_class(unit)==Some(class))
                             {
                                 want(o.item, 100)
                             }
                         }
                     }
-                    Deed::Muster { class, .. } => {
-                        let raised = self
-                            .ctx
-                            .own_units
-                            .iter()
-                            .filter(|u| {
-                                qualifies(u, d, m.since)
-                                    && (u.pos.distance(c.pos) <= 1
-                                        || (u.pos.distance(c.pos) <= 4
-                                            && u.goto.is_some_and(|h| h.distance(c.pos) <= 1)
-                                            && !Self::stuck(u)))
-                            })
-                            .count();
-                        let bought=self.orders.iter().filter(|o| matches!(o,Order::BuyItem{city,item:Item::Unit{unit}} if *city==c.id && data::unit_class(*unit)==Some(class))).count();
-                        if raised + bought < p.need as usize {
-                            for o in &detail.options {
-                                if matches!(o.item,Item::Unit{unit} if data::unit_class(unit)==Some(class))
-                                {
-                                    want(o.item, 100)
-                                }
-                            }
-                        }
-                    }
-                    Deed::Garrison { units, .. }
-                        if self.ctx.own_units.iter().filter(|u| u.military).count()
-                            < units as usize =>
-                    {
-                        for o in &detail.options {
-                            if crate::production::is_military_unit(o.item) {
-                                want(o.item, 70)
-                            }
-                        }
-                    }
-                    _ => {
-                        if let Some(item) = required(d, c) {
-                            want(item, 100)
+                }
+                // Troops that stand here or near: the rest of the army has other work.
+                Deed::Garrison { units, .. }
+                    if self
+                        .ctx
+                        .own_units
+                        .iter()
+                        .filter(|u| u.military && u.pos.distance(c.pos) <= 3)
+                        .count()
+                        < units as usize =>
+                {
+                    for o in &detail.options {
+                        if crate::production::is_military_unit(o.item) {
+                            want(o.item, 70)
                         }
                     }
                 }
+                _ => {
+                    if let Some(item) = required(d, c) {
+                        want(item, 100)
+                    }
+                }
             }
-            let best = wishes
+        }
+        wishes
                 .into_iter()
                 .filter_map(|(item, value)| {
                     let GoalNeed::Build(first) = self.goal_need(c, item) else {
@@ -1024,8 +1047,14 @@ impl Planner<'_> {
                     }
                     Some((value * 100 / (10 + o.turns.max(1)), first))
                 })
-                .max_by_key(|x| x.0);
-            if let Some((_, item)) = best
+                .max_by_key(|x| x.0)
+                .map(|(_, item)| item)
+    }
+
+    pub(crate) fn mission_production(&mut self) {
+        for (i, &c) in self.ctx.own_cities.iter().enumerate() {
+            if let Some(item) = self.mission_wish(i, c)
+                && let Some(detail) = c.detail.as_ref()
                 && (detail.producing != Some(item) || matches!(item, Item::Project { .. }))
                 && (detail.producing.is_none()
                     || matches!(detail.producing, Some(Item::Project { .. }))
@@ -1033,6 +1062,41 @@ impl Planner<'_> {
             {
                 self.orders.push(Order::SetProduction { city: c.id, item });
             }
+        }
+    }
+
+    /// Spare Gold finishes what a mission waits for: one purchase a turn, the slowest first.
+    pub(crate) fn mission_buys(&mut self) {
+        if self.no_gold()
+            || self.mission_need(|d| matches!(d, Deed::Gift(_) | Deed::Treasury(_))) > 0
+        {
+            return;
+        }
+        let reserve = self.gold_reserve();
+        let best = self
+            .ctx
+            .own_cities
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| {
+                !self
+                    .orders
+                    .iter()
+                    .any(|o| matches!(o, Order::BuyItem { city, .. } if *city == c.id))
+            })
+            .filter_map(|(i, &c)| {
+                let item = self.mission_wish(i, c)?;
+                let o = c.detail.as_ref()?.options.iter().find(|o| o.item == item)?;
+                let cost = o.buy_cost.filter(|_| o.buy_block.is_none())?;
+                // The last few turns are cheaper to wait for.
+                (o.turns > 3 && self.gold_left - cost >= reserve)
+                    .then_some((o.turns, c.id, item, cost))
+            })
+            .max_by_key(|(turns, city, ..)| (*turns, std::cmp::Reverse(*city)));
+        if let Some((_, city, item, cost)) = best {
+            self.gold_left -= cost;
+            self.orders.push(Order::BuyItem { city, item });
+            self.tag_buys("mission");
         }
     }
 
