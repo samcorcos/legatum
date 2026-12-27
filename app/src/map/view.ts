@@ -34,6 +34,9 @@ const AWAY: Point = { x: -1e6, y: -1e6 };
 /** Ground is taken as going on no further than this many times the distance of the middle of the screen. */
 const REACH = 8;
 
+/** How high level ground lies on the 3D table (`land.rs::OPEN`). */
+export const LEVEL_GROUND = 4.3;
+
 /** The renderer's view as the page uses it. The renderer holds one view at a time, so every question names its camera. */
 export class Board {
   private readonly kept: { aim: Aim; m: Matrix }[] = [];
@@ -72,7 +75,12 @@ export class Board {
   }
 
   place(cam: Camera, w: number, h: number, x: number, y: number, rise = 0): Point {
-    const m = this.matrix(cam, w, h), z = this.renderer.ground(x, y) + rise;
+    return this.at(cam, w, h, x, y, this.renderer.ground(x, y) + rise);
+  }
+
+  /** The screen point over a place at height `z`, whatever the ground is there. Level ground lies at `LEVEL_GROUND`. */
+  at(cam: Camera, w: number, h: number, x: number, y: number, z: number): Point {
+    const m = this.matrix(cam, w, h);
     const at = (row: number) => m[row] * x + m[4 + row] * y + m[8 + row] * z + m[12 + row];
     const d = at(3);
     return d > 0 ? { x: (at(0) / d + 1) * w / 2, y: (1 - at(1) / d) * h / 2 } : AWAY;
@@ -167,10 +175,20 @@ export function zoomed(cam: Camera, size: Size, from: Point, to: Point, zoom: nu
 }
 
 /** The aim that shows, in the view `next`, the ground `cam` has under `from` under `to`. */
-function held(cam: Camera, next: Camera, { w, h }: Size, from: Point, to: Point): Point {
-  const board = cam.table!.board, z = board.height(cam, w, h, from);
-  const a = board.level(cam, w, h, from.x, from.y, z), b = board.level(next, w, h, to.x, to.y, z);
-  return { x: cam.x + a.x - b.x, y: cam.y + a.y - b.y };
+function held(cam: Camera, next: Camera, size: Size, from: Point, to: Point): Point {
+  return aimedAt(next, size, groundUnder(cam, size, from), to);
+}
+
+/** On the 3D table: the place of the ground under a screen point, and how high it lies. */
+export function groundUnder(cam: Camera, { w, h }: Size, at: Point): Point & { z: number } {
+  const board = cam.table!.board, z = board.height(cam, w, h, at);
+  return { ...board.level(cam, w, h, at.x, at.y, z), z };
+}
+
+/** On the 3D table: the aim that shows a place of the ground under a screen point. */
+export function aimedAt(cam: Camera, { w, h }: Size, ground: Point & { z: number }, at: Point): Point {
+  const under = cam.table!.board.level(cam, w, h, at.x, at.y, ground.z);
+  return { x: cam.x + ground.x - under.x, y: cam.y + ground.y - under.y };
 }
 
 /** The ground in view, as the four corners of the screen clockwise from the top left. */

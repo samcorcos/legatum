@@ -3,7 +3,10 @@ import type { Event, PlayerView } from '../types';
 /**
  * What a renderer upload shows that `view` does not: the one place the 3D map's privacy rule is checked. The unit tests
  * call it on recorded uploads and mapSurface.spec.ts serializes it into the hosted page, so it uses nothing outside its body.
- *   - Terrain is exactly the view's explored tiles, with unexplored ones sent as null and no extra field but its natural wonders.
+ *   - Terrain is exactly the view's explored tiles, with unexplored ones sent as null and no extra fields except its sorted natural
+ *     `wonders` and optional sorted `resources` list. In `resources`, mineral deposits (`Stone`, `Copper`, `Iron`, `Coal`, `Niter`,
+ *     `Silicon`) need the tile only explored (live or remembered, and already tech-revealed by `view`), while live-only entries (none
+ *     yet; future `Fish`) need the tile explored and in sight now.
  *   - Shores and rivers follow explored tiles only (`shore`).
  *   - A unit stands on a tile in sight now.
  *   - A town is one the view lists on that explored tile, in sight or remembered: its size, its health, its owner's age and whether Walls
@@ -115,10 +118,10 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     return found;
   }
   if (method === 'update') {
-    const sent = JSON.parse(args[0] as string) as { seat: number; size: number[]; tiles: unknown[]; wonders?: [number, string][] };
+    const sent = JSON.parse(args[0] as string) as { seat: number; size: number[]; tiles: unknown[]; wonders?: [number, string][]; resources?: [number, string][] };
     seat(sent.seat);
     if (sent.size[0] !== width || sent.size[1] !== height || sent.tiles.length !== tiles.length) return [...found, 'terrain of another map'];
-    const extra = Object.keys(sent).filter((k) => !['format', 'seat', 'size', 'tiles', 'wonders'].includes(k));
+    const extra = Object.keys(sent).filter((k) => !['format', 'seat', 'size', 'tiles', 'wonders', 'resources'].includes(k));
     if (extra.length) found.push('terrain fields ' + extra.join());
     tiles.forEach((t, i) => {
       const known = t.explored ? JSON.stringify([t.terrain, t.visible, sides(t.river)]) : 'null';
@@ -126,6 +129,10 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     });
     const known = tiles.flatMap((t, i) => t.explored && t.wonder ? [[i, t.wonder]] : []);
     if (JSON.stringify(sent.wonders ?? []) !== JSON.stringify(known)) found.push(`natural wonders ${JSON.stringify(sent.wonders)}, the view has ${JSON.stringify(known)}`);
+    const drawn = new Set(['Stone', 'Copper', 'Iron', 'Coal', 'Niter', 'Silicon']);
+    const liveOnly = new Set<string>();
+    const knownResources = tiles.flatMap((t, i) => t.explored && t.resource && drawn.has(t.resource) && (!liveOnly.has(t.resource) || t.visible) ? [[i, t.resource]] : []);
+    if (JSON.stringify(sent.resources ?? []) !== JSON.stringify(knownResources)) found.push(`resources ${JSON.stringify(sent.resources)}, the view has ${JSON.stringify(knownResources)}`);
     return found;
   }
   if (method === 'update_roads') {
