@@ -58,7 +58,7 @@ The college opened on 6 January 1536. Betanzos objected that Latinists could exp
 
 The Oztoticpac map, with Nahuatl writing, was drawn for a land case about 1540. The page also describes skilful use of Spanish courts. [Library of Congress](https://www.loc.gov/exhibits/exploring-the-early-americas/conflict-and-accommodation.html). A half real tax funded legal aides. [Wikipedia, General Indian Court](https://en.wikipedia.org/wiki/General_Indian_Court_(New_Spain)).
 
-**Disputed** That map concerned a noble estate, not a whole town. The 1590s date for the court comes from a search extract of a review of Borah’s history, not from the page linked.
+**Disputed** That map concerned a noble estate, not a whole town. The page on the court gives no date, but its founder Luis de Velasco was viceroy from [1590 to 1595](https://en.wikipedia.org/wiki/Luis_de_Velasco,_1st_Marquess_of_Salinas_del_R%C3%ADo_Pisuerga).
 
 **Trade-off** A people made for war keeps the peace for twenty turns.
 

@@ -30,9 +30,9 @@ Possibly 300,000 peasants were conscripted in 1819, with 12,000 to 100,000 casua
 
 ### The price of bread
 
-The cuts covered bread, cooking oil, sugar and tea. [Egyptian Streets](https://egyptianstreets.com/2022/01/18/45-years-on-remembering-the-egyptian-bread-intifada/). They were announced on 17 January 1977 and cancelled on the night of the 19th. [Libcom](https://libcom.org/article/1977-egypts-bread-intifada).
+The cuts covered bread, cooking oil, sugar and tea. [Egyptian Streets](https://egyptianstreets.com/2022/01/18/45-years-on-remembering-the-egyptian-bread-intifada/). They were announced on 17 January 1977 and cancelled on the night of the 19th. [Libcom](https://libcom.org/article/1977-egypts-bread-intifada). Aish means both bread and life. [Wiktionary](https://en.wiktionary.org/wiki/%D8%B9%D9%8A%D8%B4).
 
-**Disputed** The two meanings of aish come from a search extract of [The National](https://www.thenationalnews.com/mena/2021/08/13/why-ending-bread-subsidies-feels-like-an-existential-threat-to-egyptians); the opened page did not show the sentence. The number killed is disputed and is not on the card.
+**Disputed** The number killed is disputed and is not on the card.
 
 **Trade-off** The capital stops building to grow, and the treasury may not be spent.
 
