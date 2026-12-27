@@ -691,8 +691,12 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
     let here = shore_at(p);
     let wet = clamp(.7-here.inland/4.2,0.,1.);
     let channel = clamp(.46+here.inside*select(.167,.45,here.inside > 0.),0.,1.);
-    var base = pow(land(p,hex,n.hex,lay_at(p,scale),scale),vec3(2.2));
     let wonder = n.hex.z>>4u;
+    var lie = lay_at(p,scale);
+    // The board counts a natural wonder as bare rock, for the borders (`natural` in land.rs). Where its paint thins out there is
+    // open ground under it.
+    if wonder != 0u { lie.w = 0.; }
+    var base = pow(land(p,hex,n.hex,lie,scale),vec3(2.2));
     if wonder != 0u && wonder != BAY && wonder != REEF && wonder != BUILT { base = wondered(base,p-middle(hex),wonder,scale); }
     // Burnt soil hides what was trodden.
     if (n.hex.x&BURNT) == 0u { base = worn(base,p,p-middle(hex),n.hex.w,scale); }
