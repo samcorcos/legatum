@@ -8,6 +8,7 @@ import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
 import type { Breakdown, CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource, SupplyView } from '../types';
 import { itemNeedsFor, RESOURCE_INFO, unitNeedsFor, type SupplyTarget } from '../resources';
+import { isIndustryMode } from '../industry';
 import { thousands } from '../score';
 
 /** The refusal every other row shares once this city has a purchase pending. */
@@ -78,7 +79,7 @@ export const goldOnHand = (gold: number, view: PlayerView) => gold === view.econ
 function optionNeeds(view: PlayerView, option: ProductionOption | undefined, item: ProductionItem): Resource[] {
   if (!option) return itemNeedsFor(view, item);
   const out: Resource[] = option.supply_need ? [option.supply_need] : [];
-  if (view.rule_experiments?.industry && item.kind === 'Unit') {
+  if (isIndustryMode(view) && item.kind === 'Unit') {
     for (const r of unitNeedsFor(view, item.unit)) {
       if (r === 'Oil' && !out.includes(r)) out.push(r);
     }
@@ -406,7 +407,12 @@ export function liveResourceBlocker(
   const needs = optionNeeds(view, option, option.item);
   if (
     option.resource_blocker
-    && (!needs.length || option.resource_blocker.startsWith("This city's ") || option.resource_blocker.includes('Machines'))
+    && (
+      !needs.length
+      || option.resource_blocker.startsWith("This city's ")
+      || option.resource_blocker.startsWith('Needs a working Factory')
+      || option.resource_blocker.includes('Machines')
+    )
   ) {
     return option.resource_blocker;
   }
@@ -489,7 +495,7 @@ export function purchasePreviews(client: GameClient | null, city: CityView, view
             const resource = view.supply?.find((entry) => entry.resource === need);
             const avail = (resource?.spare ?? 0) - pendingDelta + ownReservation + ownBuy;
             if (!resource?.revealed || avail <= 0) {
-              blocked = o.resource_blocker ?? (o.buy_block === 'resource' ? o.buy_blocker : `No ${RESOURCE_INFO[need].name} to spare after your queued orders.`);
+              blocked = o.resource_blocker ?? (o.buy_block === 'resource' ? o.buy_blocker ?? null : `No ${RESOURCE_INFO[need].name} to spare after your queued orders.`);
               break;
             }
           }

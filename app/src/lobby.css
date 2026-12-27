@@ -748,3 +748,61 @@ select.lobby-select option {
   font-weight: 400;
   color: var(--muted);
 }
+
+/* Optional Beta rules under Advanced settings (Industry, future Provinces). */
+.lobby-mode-list {
+  display: grid;
+  gap: 8px;
+}
+.lobby-mode-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: 5px;
+  background: var(--field);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.lobby-mode-row.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+}
+.lobby-mode-row.disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+@media (hover: hover) {
+  .lobby-mode-row:hover:not(.disabled) {
+    border-color: var(--control-border);
+    background: var(--tip-bg);
+  }
+  .lobby-mode-row.on:hover:not(.disabled) {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+  }
+}
+.lobby-mode-row input[type='checkbox'] {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  accent-color: var(--accent);
+  cursor: inherit;
+}
+.lobby-mode-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+.lobby-mode-copy .seg-label b {
+  font: var(--display-weight) 16px/1.15 var(--display);
+  color: var(--ink);
+}
+.lobby-mode-desc {
+  font: 400 12.5px/1.35 var(--sans);
+  color: var(--ink-2);
+}

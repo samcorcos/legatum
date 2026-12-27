@@ -43,6 +43,8 @@ export interface StagingConfig {
   ai_alliances?: boolean;
   /** Deals (rules 61); hosts from before deals omit it (read as off). New rooms turn it on. */
   deals?: boolean;
+  /** Industry (Beta) (#3333); omitted when off. */
+  industry?: boolean;
   seats: StagingSeat[];
 }
 
@@ -143,6 +145,7 @@ export function configFromLobby(l: Lobby): StagingConfig {
     ...(l.turnTimerSeconds ? { turn_timer_seconds: l.turnTimerSeconds } : {}),
     // Deals are on in every new game, online too (the host's WASM passes it to the setup).
     deals: true,
+    ...(l.industry && !l.blitz ? { industry: true } : {}),
     seats: l.slots.map((s) => ({ kind: KIND[s.kind], name: s.name, faction: s.faction, team: s.team, difficulty: s.kind === 'ai' ? l.difficulty : s.difficulty, ...(s.kind === 'ai' && levelOf(l) === 'Training' ? { search: true } : {}) })),
   };
 }
@@ -163,6 +166,7 @@ export function lobbyFromStaging(st: StagingState, includeOccupants = true): Lob
     turnTimerSeconds: c.turn_timer_seconds ?? 0,
     seed: st.seed ?? 'Hidden',
     mapSize,
+    ...(c.industry ? { industry: true } : {}),
     ...fields,
     slots: c.seats.map((s, i) => {
       const o = includeOccupants ? st.occupants[i] : null;
@@ -218,7 +222,7 @@ export function settingsAcknowledged(config: StagingConfig, acknowledged: Stagin
   // The turn limit is left out: new lobbies always send none, and a room saved with a custom last
   // turn keeps it until the host's next edit rather than blocking Start.
   const canon = (c: Omit<StagingConfig, 'seed'> | undefined) => c && JSON.stringify({
-    width: c.width, height: c.height, turn_timer_seconds: c.turn_timer_seconds ?? 0, barbarians: c.barbarians !== false, ai_alliances: c.ai_alliances === true, seats: c.seats,
+    width: c.width, height: c.height, turn_timer_seconds: c.turn_timer_seconds ?? 0, barbarians: c.barbarians !== false, ai_alliances: c.ai_alliances === true, industry: c.industry === true, seats: c.seats,
   });
   const { seed, ...settings } = config;
   return config === acknowledged && !!host?.connected &&

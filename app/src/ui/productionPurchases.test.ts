@@ -406,7 +406,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     const mod = await import(/* @vite-ignore */ path);
     await mod.default({ module_or_path: readFileSync(fileURLToPath(new URL('../wasm-pkg/legatum_bg.wasm', import.meta.url))) });
     makeCore = () => new WasmClient(mod.Game);
-    clientCall = <T,>(view: PlayerView, call: Record<string, unknown>) => JSON.parse(mod.client_call(JSON.stringify(view), JSON.stringify(call))) as T;
+    clientCall = <T,>(view: PlayerView, call: Record<string, unknown>) => JSON.parse(mod.Game.client_call(JSON.stringify(view), JSON.stringify(call))) as T;
   });
 
   it.each(['Peace', 'War'] as const)('matches Rust validation and resolution when disbanding the only foreign spawn tile at %s', (relation) => {
@@ -568,7 +568,6 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(iron.supplied.total).toBe(2);
     expect(iron.spare).toBe(1);
 
-    const c1 = view.cities.find((c) => c.id === 1)!;
     const c2 = view.cities.find((c) => c.id === 2)!;
     const university: ProductionItem = { kind: 'Building', building: 'University' };
     const forge: ProductionItem = { kind: 'Building', building: 'Forge' };
