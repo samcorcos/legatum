@@ -8,7 +8,7 @@ import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
 import type { Breakdown, CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource, SupplyView } from '../types';
 import { itemNeedsFor, RESOURCE_INFO, unitNeedsFor, type SupplyTarget } from '../resources';
-import { isIndustryMode } from '../industry';
+import { isIndustryMode, itemMachinesNeed, unitMachinesNeed } from '../industry';
 import { thousands } from '../score';
 
 /** The refusal every other row shares once this city has a purchase pending. */
@@ -214,6 +214,16 @@ export interface PendingSupply {
   replacedCities: Set<number>;
   /** Effective active build per owned city after valid SetProduction/SetProductionQueue orders. */
   effectiveProducing: Map<number, ProductionItem | null>;
+  /** Net change to committed Machines in Industry mode (> 0 reduces spare, < 0 frees spare). */
+  machinesDelta: number;
+  /** Count of orders committing Machines this turn. */
+  machinesQueued: number;
+  /** Count of existing-user Machines releases this turn (disbands). */
+  machinesFreed: number;
+  /** Itemized breakdown rows for MachinesTip. */
+  machinesEntries: { label: string; count: 1 | -1; targets: SupplyTarget[] }[];
+  /** Owned cities whose start-of-turn Machines build was replaced or cleared this turn. */
+  replacedMachinesCities: Set<number>;
   /** Adjust a start-of-turn SupplyView to reflect live spare supply left for decisions this turn. */
   effectiveSupply: (s: SupplyView) => SupplyView;
 }
@@ -226,6 +236,7 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   const orderList = [...orders];
   const errorList = [...errors];
   const spend = pendingSpend(view, orderList, errorList);
+  const industry = isIndustryMode(view);
   const cities = view.cities ?? [];
   const units = view.units ?? [];
   const faction = (view.players ?? []).find((p) => p.id === view.me)?.faction;
@@ -234,6 +245,11 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   const freed = new Map<Resource, number>();
   const entries: PendingSupplyItem[] = [];
   const replacedCities = new Set<number>();
+  let machinesDelta = 0;
+  let machinesQueued = 0;
+  let machinesFreed = 0;
+  const machinesEntries: { label: string; count: 1 | -1; targets: SupplyTarget[] }[] = [];
+  const replacedMachinesCities = new Set<number>();
   const add = (map: Map<Resource, number>, r: Resource, n: number) => map.set(r, (map.get(r) ?? 0) + n);
 
   // 1. City production switches (`SetProduction` / `SetProductionQueue`).
@@ -261,6 +277,21 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
         });
       }
     }
+    if (industry) {
+      if (startItem && itemMachinesNeed(startItem)) {
+        replacedMachinesCities.add(c.id);
+        machinesDelta -= 1;
+      }
+      if (endItem && itemMachinesNeed(endItem)) {
+        machinesDelta += 1;
+        machinesQueued += 1;
+        machinesEntries.push({
+          label: `Queued: ${itemName(endItem, faction)} in ${c.name}`,
+          count: 1,
+          targets: [{ kind: 'city', id: c.id, hex: c.pos }],
+        });
+      }
+    }
   }
 
   // 2. Unit & aircraft disbands freeing existing supply.
@@ -275,6 +306,11 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
       add(freed, need, 1);
       entries.push({ resource: need, delta: -1, label: `Disbanding ${uName}`, targets: target });
     }
+    if (industry && unitMachinesNeed(u.kind)) {
+      machinesDelta -= 1;
+      machinesFreed += 1;
+      machinesEntries.push({ label: `Disbanding ${uName}`, count: -1, targets: target });
+    }
     if (u.siege && SIEGE_USES_IRON) {
       add(net, 'Iron', -1);
       add(freed, 'Iron', 1);
@@ -283,18 +319,21 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   }
   for (const a of spend.disbandedAircraft) {
     const needs = unitNeedsFor(view, a.kind);
-    if (!needs.length) continue;
+    const usesMachines = industry && unitMachinesNeed(a.kind);
+    if (!needs.length && !usesMachines) continue;
     const hangar = cities.find((c) => c.id === a.city);
     const aName = itemName({ kind: 'Unit', unit: a.kind }, faction);
+    const target: SupplyTarget[] = hangar ? [{ kind: 'air', id: a.id, hex: hangar.pos }] : [];
+    const label = `Disbanding ${aName}${hangar ? ` in ${hangar.name}` : ''}`;
     for (const need of needs) {
       add(net, need, -1);
       add(freed, need, 1);
-      entries.push({
-        resource: need,
-        delta: -1,
-        label: `Disbanding ${aName}${hangar ? ` in ${hangar.name}` : ''}`,
-        targets: hangar ? [{ kind: 'air', id: a.id, hex: hangar.pos }] : [],
-      });
+      entries.push({ resource: need, delta: -1, label, targets: target });
+    }
+    if (usesMachines) {
+      machinesDelta -= 1;
+      machinesFreed += 1;
+      machinesEntries.push({ label, count: -1, targets: target });
     }
   }
 
@@ -313,6 +352,11 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
         add(net, r, 1);
         add(queued, r, 1);
         entries.push({ resource: r, delta: 1, label, targets: target });
+      }
+      if (industry && to && unitMachinesNeed(to) && !unitMachinesNeed(u.kind)) {
+        machinesDelta += 1;
+        machinesQueued += 1;
+        machinesEntries.push({ label, count: 1, targets: target });
       }
       const oldNeeds = unitNeedsFor(view, u.kind);
       const newNeeds = to ? unitNeedsFor(view, to) : [];
@@ -345,17 +389,18 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
         });
       }
     } else if (order.type === 'BuyItem') {
-      if (!entry.supplies.length) continue;
       const c = cities.find((x) => x.id === order.city && x.owner === view.me);
+      const label = `Buying ${itemName(order.item, faction)}${c ? ` in ${c.name}` : ''}`;
+      const targets: SupplyTarget[] = c ? [{ kind: 'city', id: c.id, hex: c.pos }] : [];
       for (const r of entry.supplies) {
         add(net, r, 1);
         add(queued, r, 1);
-        entries.push({
-          resource: r,
-          delta: 1,
-          label: `Buying ${itemName(order.item, faction)}${c ? ` in ${c.name}` : ''}`,
-          targets: c ? [{ kind: 'city', id: c.id, hex: c.pos }] : [],
-        });
+        entries.push({ resource: r, delta: 1, label, targets });
+      }
+      if (industry && itemMachinesNeed(order.item)) {
+        machinesDelta += 1;
+        machinesQueued += 1;
+        machinesEntries.push({ label, count: 1, targets });
       }
     } else if (order.type === 'UpgradeAircraft') {
       const plane = view.aircraft?.find((a) => a.id === order.plane && a.owner === view.me);
@@ -390,7 +435,138 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
     return delta === 0 ? s : { ...s, spare: s.spare - delta };
   };
 
-  return { net, queued, freed, entries, replacedCities, effectiveProducing: spend.effectiveProducing, effectiveSupply };
+  return {
+    net,
+    queued,
+    freed,
+    entries,
+    replacedCities,
+    effectiveProducing: spend.effectiveProducing,
+    machinesDelta,
+    machinesQueued,
+    machinesFreed,
+    machinesEntries,
+    replacedMachinesCities,
+    effectiveSupply,
+  };
+}
+
+type SupplyCheckMode =
+  | { kind: 'build' }
+  | { kind: 'buy'; selectedOwnBuy: boolean; fallbackBlocker: string | null };
+
+/**
+ * Shared live strategic-supply and Industry Machines availability check for both city builds
+ * (`core::resources::start_check_with_supply`) and remote purchases (`buy_check_with_supply`).
+ *
+ * Engine reservation-credit exceptions:
+ * - Builds always get `city`'s active build credit (`except = Some(city.id)`).
+ * - In Industry mode, buying a Machines unit does not cancel `city.producing`, so it gets NO
+ *   own-build credit for either Machines or Silicon (`core::resources::buy_check_with_supply`).
+ * - Non-Machines buys reuse `city`'s active build reservation only when buying the exact same item.
+ * - An already-selected `BuyItem` gets its own buy credit back so it remains cancellable.
+ */
+function liveSupplyBlocker(
+  view: PlayerView,
+  city: CityView,
+  option: ProductionOption,
+  pending: PendingSupply,
+  mode: SupplyCheckMode,
+): string | null {
+  const baseBlocker = mode.kind === 'build' ? option.resource_blocker ?? null : mode.fallbackBlocker;
+  // Unrelated / local-city blockers that queued supply orders elsewhere cannot clear.
+  if (
+    baseBlocker
+    && (
+      baseBlocker.startsWith("This city's ")
+      || baseBlocker.startsWith('Needs a working Factory')
+      || baseBlocker.includes('Combustion reveals Oil')
+    )
+  ) {
+    return baseBlocker;
+  }
+
+  const industry = isIndustryMode(view);
+  const isMachines = industry && itemMachinesNeed(option.item);
+  const needs = optionNeeds(view, option, option.item);
+  // Under Industry, Machines supply governs Steel+Oil jointly; non-Oil primary needs (Silicon)
+  // are checked independently, matching core `start_check_with_supply` / `buy_check_with_supply`.
+  const checkedNeeds = isMachines ? needs.filter((r) => r !== 'Oil') : needs;
+  if (!isMachines && !checkedNeeds.length) return baseBlocker;
+
+  const startItem = city.detail?.producing ?? null;
+  const curItem = pending.effectiveProducing.get(city.id) ?? null;
+
+  const buildCreditFor = (need: Resource): number => {
+    if (mode.kind === 'build') return itemNeedsFor(view, curItem).includes(need) ? 1 : 0;
+    if (isMachines) return 0;
+    return sameItem(curItem, option.item) ? 1 : 0;
+  };
+  const startBuildCreditFor = (need: Resource): number => {
+    if (mode.kind === 'build') return itemNeedsFor(view, startItem).includes(need) ? 1 : 0;
+    if (isMachines) return 0;
+    return sameItem(startItem, option.item) ? 1 : 0;
+  };
+
+  const startMachinesCredit = mode.kind === 'build' && startItem && itemMachinesNeed(startItem) ? 1 : 0;
+  const curMachinesCredit = mode.kind === 'build' && curItem && itemMachinesNeed(curItem) ? 1 : 0;
+  const ownBuyCredit = mode.kind === 'buy' && mode.selectedOwnBuy ? 1 : 0;
+
+  const machinesChanged = isMachines && (
+    pending.machinesDelta !== 0
+    || startMachinesCredit !== curMachinesCredit
+    || ownBuyCredit > 0
+    || (pending.net.get('Oil') ?? 0) !== 0
+  );
+  const needsChanged = checkedNeeds.some((need) =>
+    (pending.net.get(need) ?? 0) !== 0
+    || startBuildCreditFor(need) !== buildCreditFor(need)
+    || ownBuyCredit > 0,
+  );
+  if (!machinesChanged && !needsChanged) return baseBlocker;
+
+  // Once any relevant balance changes, recheck EVERY requirement (never skip an unchanged shortage).
+  if (isMachines) {
+    const iv = view.industry;
+    const oilView = view.supply?.find((entry) => entry.resource === 'Oil');
+    const oilRevealed = Boolean(oilView?.revealed || view.research?.known?.includes('Combustion'));
+    if (!oilRevealed) {
+      return baseBlocker?.includes('Machines')
+        ? baseBlocker
+        : 'Needs Machines: Combustion reveals Oil on the map';
+    }
+    if (iv) {
+      const startMachinesSpare = iv.machines_supply - iv.machines_used - (iv.machines_reserved ?? 0);
+      const machinesAvail = startMachinesSpare - pending.machinesDelta + curMachinesCredit + ownBuyCredit;
+      if (machinesAvail <= 0) {
+        return baseBlocker?.includes('Machines')
+          ? baseBlocker
+          : 'No Machines to spare after your queued orders.';
+      }
+    } else if (oilView) {
+      const oilDelta = pending.net.get('Oil') ?? 0;
+      const oilAvail = oilView.spare - oilDelta + curMachinesCredit + ownBuyCredit;
+      if (oilAvail <= 0) {
+        return baseBlocker?.includes('Machines')
+          ? baseBlocker
+          : 'No Machines to spare after your queued orders.';
+      }
+    }
+  }
+
+  for (const need of checkedNeeds) {
+    const s = view.supply?.find((entry) => entry.resource === need);
+    const delta = pending.net.get(need) ?? 0;
+    const avail = (s?.spare ?? 0) - delta + buildCreditFor(need) + ownBuyCredit;
+    if (!s?.revealed || avail <= 0) {
+      const resName = RESOURCE_INFO[need].name;
+      if (baseBlocker && !baseBlocker.includes('Machines') && baseBlocker.includes(resName)) {
+        return baseBlocker;
+      }
+      return `No ${resName} to spare after your queued orders.`;
+    }
+  }
+  return null;
 }
 
 /**
@@ -404,36 +580,7 @@ export function liveResourceBlocker(
   option: ProductionOption,
   pending: PendingSupply,
 ): string | null {
-  const needs = optionNeeds(view, option, option.item);
-  if (
-    option.resource_blocker
-    && (
-      !needs.length
-      || option.resource_blocker.startsWith("This city's ")
-      || option.resource_blocker.startsWith('Needs a working Factory')
-      || option.resource_blocker.includes('Machines')
-    )
-  ) {
-    return option.resource_blocker;
-  }
-  if (!needs.length) return option.resource_blocker ?? null;
-  const startNeeds = itemNeedsFor(view, city.detail?.producing ?? null);
-  const curNeeds = itemNeedsFor(view, pending.effectiveProducing.get(city.id) ?? null);
-  let anyChanged = false;
-  for (const need of needs) {
-    const delta = pending.net.get(need) ?? 0;
-    const startOwn = startNeeds.includes(need) ? 1 : 0;
-    const curOwn = curNeeds.includes(need) ? 1 : 0;
-    if (delta === 0 && startOwn === curOwn) continue;
-    const s = view.supply?.find((entry) => entry.resource === need);
-    if (!s?.revealed) return option.resource_blocker ?? null;
-    anyChanged = true;
-    const avail = s.spare - delta + curOwn;
-    if (avail <= 0) {
-      return option.resource_blocker ?? `No ${RESOURCE_INFO[need].name} to spare after your queued orders.`;
-    }
-  }
-  return anyChanged ? null : option.resource_blocker ?? null;
+  return liveSupplyBlocker(view, city, option, pending, { kind: 'build' });
 }
 
 /**
@@ -471,36 +618,16 @@ export function purchasePreviews(client: GameClient | null, city: CityView, view
     let viewBlocker = o.buy_blocker?.startsWith('Not enough Gold:')
       || (o.buy_blocker === SPAWN_BLOCKER && disbandFreesSpawn(city, view, o.item, disbanded)) ? null : o.buy_blocker;
     const buy = selected ? buying! : { type: 'BuyItem' as const, city: city.id, item: o.item };
-    if (!local) {
+    if (!local && supplyState) {
       const air = o.item.kind === 'Unit' && isAircraft(o.item.unit);
       const hangarFreed = air && o.buy_block === 'no_spawn_tile' && slotFreed;
-      const needs = optionNeeds(view, o, o.item);
-      const machinesBlocked = !!(o.resource_blocker?.includes('Machines') || o.buy_blocker?.includes('Machines'));
-      const effectiveBuild = spend.effectiveProducing.get(city.id) ?? null;
-      const startReservation = city.detail?.producing && sameItem(city.detail.producing, o.item) ? 1 : 0;
-      const ownReservation = sameItem(effectiveBuild, o.item) ? 1 : 0;
-      const supplyChanged = !machinesBlocked && needs.some((need) => {
-        const pendingDelta = supplyState ? supplyState.net.get(need) ?? 0 : 0;
-        const ownBuy = selected && spend.entries.some((e) => e.index === index && e.order.type === 'BuyItem' && e.supplies.includes(need)) ? 1 : 0;
-        return pendingDelta !== 0 || ownReservation !== startReservation || ownBuy > 0;
-      });
-      if (hangarFreed || (supplyChanged && (!viewBlocker || o.buy_block === 'resource'))) {
-        if (!needs.length) {
-          viewBlocker = null;
-        } else {
-          let blocked: string | null = null;
-          for (const need of needs) {
-            const pendingDelta = supplyState ? supplyState.net.get(need) ?? 0 : 0;
-            const ownBuy = selected && spend.entries.some((e) => e.index === index && e.order.type === 'BuyItem' && e.supplies.includes(need)) ? 1 : 0;
-            const resource = view.supply?.find((entry) => entry.resource === need);
-            const avail = (resource?.spare ?? 0) - pendingDelta + ownReservation + ownBuy;
-            if (!resource?.revealed || avail <= 0) {
-              blocked = o.resource_blocker ?? (o.buy_block === 'resource' ? o.buy_blocker ?? null : `No ${RESOURCE_INFO[need].name} to spare after your queued orders.`);
-              break;
-            }
-          }
-          viewBlocker = blocked;
-        }
+      const selectedOwnBuy = selected && spend.entries.some((e) => e.index === index && e.order.type === 'BuyItem');
+      if (hangarFreed || !viewBlocker || o.buy_block === 'resource') {
+        viewBlocker = liveSupplyBlocker(view, city, o, supplyState, {
+          kind: 'buy',
+          selectedOwnBuy,
+          fallbackBlocker: o.buy_block === 'resource' ? o.buy_blocker ?? null : hangarFreed ? o.resource_blocker ?? null : null,
+        });
       }
     }
     const gold = spend.available(buy, before).gold;

@@ -12,9 +12,10 @@ import { RemoteClient } from '../remote';
 import { coreFixture } from '../test/coreFixture';
 import { FakeSocket } from '../test/fakeSocket';
 import type { Order, OrderError, PlayerView, ProductionItem, UnitKind } from '../types';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { WasmClient } from '../wasmClient';
 import { liveResourceBlocker, pendingSpend, pendingSupply, purchasePreviews, tilePurchasePreview } from './productionPurchases';
-import { supplyChip } from './SupplyChips';
+import { industryChips, supplyChip } from './SupplyChips';
 
 const spearman: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
 const settler: ProductionItem = { kind: 'Unit', unit: 'Settler' };
@@ -640,6 +641,126 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(rustTrenchIron.spare).toBe(industry ? 0 : 1);
     expect(Boolean(liveResourceBlocker(view, c2, c2ForgeOpt, pendingTrench))).toBe(industry);
     expect(engineTrenchErrs.some((e) => e.index === 1)).toBe(industry);
+  });
+
+  it('preserves active Machines and Silicon training reservations on remote/local Industry purchases and live Machines chips (#3347)', () => {
+    const buildIndustryFixture = (factories: number, siliconDeposits: number) => {
+      const setup = makeStandardSetup('700003', 'Athens', 'India', 'P0', 'P1');
+      setup.width = setup.height = 20;
+      setup.players = setup.players.slice(0, 3).map((p) => ({ ...p, is_human: true }));
+      setup.rule_experiments = { ...setup.rule_experiments, industry: true };
+      const initial = createState(setup);
+      initial.units = [];
+      initial.nextUnitId = 0;
+      initial.terrain.fill('Grassland');
+      initial.resource!.fill(null);
+      initial.improved!.fill(0);
+      initial.ruin.fill(0);
+      initial.owner.fill(-1);
+      initial.tileCity.fill(-1);
+      for (const p of initial.players) {
+        p.gold = 10000;
+        p.techs = [...TECHS];
+        p.explored.fill(1);
+      }
+      initial.cities = [4, 13].map((col, i): MCity => ({
+        id: i + 1, owner: 0, founder: 0, name: `City ${i + 1}`, pos: fromOffset(col, 4),
+        population: 10, food: 0, prod: 0, producing: null, bought: null,
+        buildings: i < factories ? ['Workshop', 'Forge', 'Factory'] : ['Workshop', 'Forge'],
+        hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: i === 0, foundedTurn: 1, resistance: 0,
+      }));
+      initial.nextCityId = 3;
+      for (const c of initial.cities) {
+        for (const h of [c.pos, ...neighbors(c.pos)]) {
+          initial.owner[idxOf(initial, h)] = c.owner;
+          initial.tileCity[idxOf(initial, h)] = c.id;
+        }
+      }
+      const c1Ring = neighbors(initial.cities[0]!.pos);
+      const c2Ring = neighbors(initial.cities[1]!.pos);
+      // 2 Iron (with Mine -> 3 Iron, enough for 2 Forges), 2 Oil (1 unimproved Oil deposit),
+      // and optional Silicon (1 deposit = 2 Silicon, minus 1 HunterKiller -> 1 spare Silicon).
+      initial.resource![idxOf(initial, c1Ring[0]!)] = 'Iron';
+      initial.improved![idxOf(initial, c1Ring[0]!)] = 1;
+      initial.resource![idxOf(initial, c1Ring[1]!)] = 'Oil';
+      if (siliconDeposits > 0) {
+        initial.resource![idxOf(initial, c2Ring[0]!)] = 'Silicon';
+        spawnUnit(initial, 0, 'HunterKiller', fromOffset(8, 8), false);
+      }
+      const wasm = makeCore();
+      wasm.load(coreFixture(initial));
+      return wasm;
+    };
+
+    const tank: ProductionItem = { kind: 'Unit', unit: 'Tank' };
+    const armour: ProductionItem = { kind: 'Unit', unit: 'AutonomousArmour' };
+
+    // Case 1a: 1 working Factory (1 Machine), 2 Oil, 0 Machines used.
+    // Queue SetProduction Tank in City 1 -> BuyItem Tank in City 1 must be blocked in both local & remote.
+    const steelLimited = buildIndustryFixture(1, 0);
+    const v1 = steelLimited.view(0);
+    expect(v1.industry!.machines_supply).toBe(1);
+    expect(v1.supply!.find((s) => s.resource === 'Oil')!.spare).toBe(2);
+    const c1v1 = v1.cities.find((c) => c.id === 1)!;
+    const queueTank: Order[] = [{ type: 'SetProduction', city: 1, item: tank }];
+    const queueAndBuyTank: Order[] = [...queueTank, { type: 'BuyItem', city: 1, item: tank }];
+    expect(steelLimited.validate(0, queueAndBuyTank).some((e) => e.index === 1)).toBe(true);
+    expect(purchasePreviews(steelLimited, c1v1, v1, queueTank, []).options.get(itemKey(tank))?.reason).toBeTruthy();
+    expect(purchasePreviews(remote(), c1v1, v1, queueTank, []).options.get(itemKey(tank))?.reason).toBeTruthy();
+    // Cancelling the queued Tank restores BuyItem Tank, and an already-selected BuyItem Tank stays cancellable.
+    expect(purchasePreviews(remote(), c1v1, v1, [], []).options.get(itemKey(tank))?.reason).toBeNull();
+    const buyTankOnly: Order[] = [{ type: 'BuyItem', city: 1, item: tank }];
+    expect(purchasePreviews(remote(), c1v1, v1, buyTankOnly, []).options.get(itemKey(tank))).toMatchObject({ selected: true, reason: null });
+
+    // Live Machines chip and MachinesTip update when queuing Tank in the Steel-limited empire (Oil still has 1 spare).
+    const indQueued = industryChips(v1, queueTank, []);
+    expect(indQueued.machines.spare).toBe(0);
+    expect(indQueued.machines.used).toBe(1);
+    expect(indQueued.machines.summary).toContain('1 queued this turn, 0 to spare');
+    const tipHtml = renderToStaticMarkup(indQueued.machines.tip);
+    expect(tipHtml).toContain('Queued: Tank in City 1');
+    expect(tipHtml).toContain('<span>Spare</span><span>0</span>');
+    // And City 2 (if given a Factory) sees Tank blocked on Machines even while Oil has 1 spare.
+    const c2Factory = { ...v1.cities.find((c) => c.id === 2)!, detail: { ...c1v1.detail!, producing: null } };
+    const c2TankOpt = c2Factory.detail.options.find((o) => sameItem(o.item, tank))!;
+    expect(liveResourceBlocker(v1, c2Factory, c2TankOpt, pendingSupply(v1, queueTank, []))).toContain('Machines');
+    expect(liveResourceBlocker(v1, c2Factory, c2TankOpt, pendingSupply(v1, [], []))).toBeNull();
+
+    // Case 1b: 2 working Factories (2 Machines), 2 Oil, 1 spare Silicon.
+    // Queue SetProduction AutonomousArmour in City 1 -> BuyItem AutonomousArmour in City 1 must be blocked on Silicon.
+    const siliconLimited = buildIndustryFixture(2, 1);
+    const v2 = siliconLimited.view(0);
+    expect(v2.industry!.machines_supply).toBe(2);
+    expect(v2.supply!.find((s) => s.resource === 'Silicon')!.spare).toBe(1);
+    const c1v2 = v2.cities.find((c) => c.id === 1)!;
+    const queueArmour: Order[] = [{ type: 'SetProduction', city: 1, item: armour }];
+    const queueAndBuyArmour: Order[] = [...queueArmour, { type: 'BuyItem', city: 1, item: armour }];
+    expect(siliconLimited.validate(0, queueAndBuyArmour).some((e) => e.index === 1)).toBe(true);
+    expect(purchasePreviews(siliconLimited, c1v2, v2, queueArmour, []).options.get(itemKey(armour))?.reason).toBeTruthy();
+    expect(purchasePreviews(remote(), c1v2, v2, queueArmour, []).options.get(itemKey(armour))?.reason).toContain('Silicon');
+    // Selected BuyItem AutonomousArmour alone stays cancellable.
+    const buyArmourOnly: Order[] = [{ type: 'BuyItem', city: 1, item: armour }];
+    expect(purchasePreviews(remote(), c1v2, v2, buyArmourOnly, []).options.get(itemKey(armour))).toMatchObject({ selected: true, reason: null });
+
+    // Case 2: Unchanged Silicon shortage (2 free Machines, 2 spare Oil, 0 spare Silicon).
+    // Queue Tank in City 1 (Oil changes 2 -> 1, Silicon unchanged at 0) -> AutonomousArmour in City 2 stays blocked on Silicon!
+    const zeroSilicon = buildIndustryFixture(2, 0);
+    const v3 = zeroSilicon.view(0);
+    expect(v3.industry!.machines_supply).toBe(2);
+    expect(v3.supply!.find((s) => s.resource === 'Oil')!.spare).toBe(2);
+    expect(v3.supply!.find((s) => s.resource === 'Silicon')!.spare).toBe(0);
+    const c2v3 = v3.cities.find((c) => c.id === 2)!;
+    const c2ArmourOpt = c2v3.detail!.options.find((o) => sameItem(o.item, armour))!;
+    expect(c2ArmourOpt.resource_blocker).toContain('Silicon');
+    const queueTankAndArmour: Order[] = [
+      { type: 'SetProduction', city: 1, item: tank },
+      { type: 'SetProduction', city: 2, item: armour },
+    ];
+    expect(zeroSilicon.validate(0, queueTankAndArmour).some((e) => e.index === 1)).toBe(true);
+    const liveArmourBlocker = liveResourceBlocker(v3, c2v3, c2ArmourOpt, pendingSupply(v3, queueTank, []));
+    expect(liveArmourBlocker).toContain('Silicon');
+    // Cancelling Tank still keeps the original Silicon refusal intact.
+    expect(liveResourceBlocker(v3, c2v3, c2ArmourOpt, pendingSupply(v3, [], []))).toContain('Silicon');
   });
 });
 

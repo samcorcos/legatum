@@ -224,7 +224,9 @@ export function Hud({ menu, extras }: { menu: ReactNode; extras?: ReactNode }) {
   if (!view) return null;
   // God view is nobody's: no one empire's Gold, Research or supplies (as on the desktop bar). Research is in the menu.
   const chips = godView ? [] : chipSupplies(view);
-  const ind = !godView && showIndustryChips(view) ? industryChips(view) : null;
+  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]) ?? [];
+  const ind = !godView && showIndustryChips(view) ? industryChips(view, orders, errors) : null;
   return <>
     <header className="m-top" data-overlay-slot="top-bar">
       {!godView && <Treasury view={view} />}
