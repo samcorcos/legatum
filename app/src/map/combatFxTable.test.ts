@@ -1,9 +1,16 @@
 import { expect, it, vi } from 'vitest';
 import type { CombatPlan, FxShot, Pt, ShotKind } from './combatFx';
+import type { Ground } from './combatFxTable';
 import type { UnitView } from '../types';
 
 const brush = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => brush }) });
+/** Every sprite drawn, by the key it is kept under. */
+const keys = new Map<unknown, string>();
+vi.mock('./combatFxDraw', async (real) => {
+  const all = await real<typeof import('./combatFxDraw')>();
+  return { ...all, cachedSprite: (key: string, paint: (g: CanvasRenderingContext2D) => void) => { const made = all.cachedSprite(key, paint); keys.set(made, key); return made; } };
+});
 vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} });
 vi.mock('../unitArt', async (real) => ({ ...await real<object>(), airPlanImage: () => ({ naturalWidth: 100, naturalHeight: 60 }) }));
 const { drawTableFx } = await import('./combatFxTable');
@@ -21,7 +28,7 @@ const everything = () => plan({
 });
 
 /** Every call that `drawTableFx` makes at `t`, with the opacity and the line colour it is made with. */
-function calls(p: CombatPlan, t: number, over: { plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean } = {}) {
+function calls(p: CombatPlan, t: number, over: { plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground } = {}) {
   const state: Record<string, unknown> = { globalAlpha: 1 }, out: { name: string; args: number[]; alpha: number; stroke: unknown }[] = [];
   const ctx = new Proxy({}, {
     get: (_, name: string) => (...args: number[]) => { out.push({ name, args, alpha: state.globalAlpha as number, stroke: state.strokeStyle }); return { width: 10 }; },
@@ -29,8 +36,8 @@ function calls(p: CombatPlan, t: number, over: { plates?: { x: number; y: number
   });
   const flat = (q: Pt) => ({ x: q.x, y: q.y * 0.77 });
   drawTableFx(ctx as unknown as CanvasRenderingContext2D, p, t, {
-    toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), wet: () => over.wet ?? false, plates: over.plates ?? [],
-    hexPx: over.far ? 12 : 45, far: over.far ?? false, w: 1440, h: 900, colorOf: () => '#123456', cityGround: () => ({ x: 260, y: 170 }),
+    toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), ground: over.ground ?? (() => over.wet ? 'water' : 'earth'), plates: over.plates ?? [],
+    hexPx: over.hexPx ?? (over.far ? 12 : 45), far: over.far ?? false, w: 1440, h: 900, colorOf: () => '#123456', cityGround: () => ({ x: 260, y: 170 }),
   }, () => ({ x: 260, y: 200 }));
   return out;
 }
@@ -77,9 +84,54 @@ it('thins the smoke when many blows land on one hex', () => {
   expect(thickest(5)).toBeLessThan(thickest(1) * 0.85);
 });
 
-it('flashes only where powder goes off, also from far away', () => {
-  // The flash is the one sprite that a hit adds to a miss.
-  const drawn = (kind: ShotKind, hit: boolean) => calls(plan({ shots: [shot(kind, { hit })] }), 1720, { far: true }).filter((c) => c.name === 'drawImage').length;
-  for (const kind of ['arrows', 'bolts'] as const) expect(drawn(kind, true), kind).toBe(drawn(kind, false));
-  expect(drawn('shell', true)).toBeGreaterThan(drawn('shell', false));
+/** The kinds of sprite drawn between two moments. */
+function sprites(p: CombatPlan, t0: number, t1: number, over: Parameters<typeof calls>[2] = {}) {
+  const out = new Set<string>();
+  for (let t = t0; t <= t1; t += 15) for (const c of calls(p, t, over)) if (c.name === 'drawImage') out.add((keys.get(c.args[0]) ?? '').replace(/^table-/, '').replace(/\d$/, ''));
+  return out;
+}
+const clash = (at: Partial<CombatPlan['clashes'][number]> = {}) => plan({ clashes: [{ ...everything().clashes[0]!, guns: false, ...at }] });
+
+it('keeps its sprites apart from those of the 2D map', () => {
+  for (const wet of [false, true]) for (const far of [false, true]) for (let t = 900; t < 5000; t += 60) calls(everything(), t, { wet, far });
+  expect(keys.size).toBeGreaterThan(20);
+  for (const key of keys.values()) expect(key).toMatch(/^table-/);
+});
+
+it('flashes only where powder goes off, near and far', () => {
+  for (const far of [false, true]) {
+    for (const kind of KINDS) expect(sprites(plan({ shots: [shot(kind)] }), 1690, 1900, { far }).has('glow'), `${kind}, far ${far}`).toBe(['shell', 'rocket', 'drone', 'bombs'].includes(kind));
+    expect(sprites(clash(), 1600, 1800, { far }).has('glow'), `swords, far ${far}`).toBe(false);
+    expect(sprites(clash({ armour: true }), 1600, 1800, { far }).has('glow'), `tanks, far ${far}`).toBe(true);
+  }
+});
+
+it('stays within a hex from far away, down to the whole world in one view', () => {
+  for (const hexPx of [4, 10, 21]) for (const wet of [false, true]) for (let t = 900; t < 4000; t += 30) for (const c of calls(everything(), t, { far: true, hexPx, wet })) {
+    if (c.name === 'drawImage' && keys.get(c.args[0]) !== 'table-ball') expect(c.args[3], `${keys.get(c.args[0])} at ${hexPx}`).toBeLessThan(hexPx * Math.sqrt(3));
+  }
+});
+
+it('throws up the ground of what is struck, and the dust of the approach from the ground it crosses', () => {
+  const ground = (p: Pt): Ground => p.x < 130 ? 'sand' : 'snow';
+  const tank = sprites(clash({ armour: true, mounted: false }), 1600, 1700, { ground });
+  expect(tank.has('air-snow')).toBe(true);
+  expect(tank.has('air-sand') || tank.has('lump-sand')).toBe(false);
+  expect(sprites(clash(), 1450, 1560, { ground })).toEqual(new Set(['air-sand']));
+  expect(sprites(clash(), 1600, 1700, { ground, far: true })).toEqual(new Set(['air-snow']));
+});
+
+it('tells a fallen man, a burning machine and a sinking boat apart, near and far', () => {
+  const lost = (kind: string, over: Parameters<typeof calls>[2]) => sprites(plan({ deaths: [{ unit: { id: 2, kind } as UnitView, t: 1700, seed: 9 }] }), 1700, 2600, over);
+  for (const far of [false, true]) {
+    for (const kind of ['FieldCannon', 'Tank']) expect(lost(kind, { far }).has('air-soot'), kind).toBe(true);
+    expect([...lost('Spearman', { far })].filter((k) => k.startsWith('air'))).toEqual(['air-earth']);
+    for (const kind of ['Spearman', 'FieldCannon', 'Tank']) expect([...lost(kind, { far, wet: true })].filter((k) => k.startsWith('air')), kind).toEqual(['air-water']);
+  }
+});
+
+it('draws a bounded number of small pictures for one blow, on a unit or on a town', () => {
+  const most: Partial<Record<ShotKind, number>> = { bombs: 175, rocket: 100, shell: 72, drone: 55 };
+  for (const kind of KINDS) for (const atCity of [false, true]) for (let seed = 0; seed < 6; seed++) for (let t = 1700; t < 1960; t += 25)
+    expect(calls(plan({ shots: [shot(kind, { atCity, seed })] }), t).filter((c) => c.name === 'drawImage').length, `${kind}, town ${atCity}`).toBeLessThanOrEqual(most[kind] ?? 50);
 });
