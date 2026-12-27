@@ -1,0 +1,14 @@
+## 2026-12-27: the 3D Tank is rebuilt from its painting, by a script in the repository (#3477)
+
+- `tools/art/tabletop/tank/build.py` makes the whole pack with NumPy and Pillow, and `--check` compares it with the one checked in. The
+  same bytes came out with NumPy's newer processor features on and off. Pillow's WebP encoder writes `paint.webp`, so another version of
+  it may give another file: compare with Pillow 10.2 (libwebp 1.3.2) and NumPy 1.26.
+- **Shared corners pay for the shape.** The old Tank gave almost every triangle its own corners (flat shading), so the pack was heavy
+  and still looked faceted. Smooth shading below a chosen angle shares them: the near copy has 12,764 triangles on 10,011 corners,
+  where the old one had 3,722 on 7,179. A corner costs 32 bytes and a triangle 6.
+- **A box with worn edges needs no more corners than a hard one.** Give each corner the direction of its main face and let the narrow
+  bevel between two faces blend them.
+- **A small part takes its paint from a plain patch through a slanted projection** (`patch`), so no side is squeezed to a line and
+  the bevels don't smear.
+- The far copy is what players mostly see at 1.25x. Paint carries its louvres, track shoes and wheel holes; the outline carries the rest.
+- The tracks stay still: the Tank has no `march` clip, and turning wheels need shared renderer work (#3476).

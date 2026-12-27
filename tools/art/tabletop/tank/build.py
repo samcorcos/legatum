@@ -691,8 +691,13 @@ def dots(tris, apart):
     for i, j in np.unique(np.stack([n, m], 1), axis=0):
         own = (n == i) & (m == j)
         u, v = (g.ravel() for g in np.meshgrid(np.linspace(0, 1, i + 1), np.linspace(0, 1, j + 1)))
-        out.append((a[own][:, None] + u[:, None] * (b - a)[own][:, None] + (u * v)[:, None] * (c - b)[own][:, None]).reshape(-1, 3))
-    return np.concatenate(out)
+        side, end = (b - a)[own][:, None], (c - b)[own][:, None]
+        out.append((a[own][:, None] + u[:, None] * side + (u * v)[:, None] * end).reshape(-1, 3))
+    # Small parts are crowded with places: one is enough in each speck of space.
+    speck = apart / 2
+    at = np.round(np.concatenate(out) / speck).astype(np.int64) + 2048
+    at = np.unique(at[:, 0] << 24 | at[:, 1] << 12 | at[:, 2])
+    return (np.stack([at >> 24, at >> 12 & 4095, at & 4095], -1) - 2048) * speck
 
 
 def openness(tris, at, out, ways=64, cell=0.2):
