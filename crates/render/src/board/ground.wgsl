@@ -333,7 +333,7 @@ fn roaded(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, wonder: u32, scale: f3
     let on = select(1.,smoothstep(1.,16.,length(at)+4.*grain(p,.35,scale)),ways == 1u && open);
     // The gate is as large as its town.
     let town = f32(hex.x>>8u)/100.;
-    let wide = select(2.9,2.4,(bits&TOWN) != 0u);
+    let wide = select(2.55,1.9,(bits&TOWN) != 0u);
     let gate = select(wide,mix(1.15*town,wide,smoothstep(2.5*town,5.5*town,abs(length(at)-21.*town))),(bits&WALLED) != 0u);
     let half_ = max(gate*mix(.45,1.,on),1.3*pixel);
     let bank = max(select(.8,1.5,open),1.1*pixel);
