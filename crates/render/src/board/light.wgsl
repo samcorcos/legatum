@@ -89,9 +89,13 @@ fn lit(base: vec3f, n: vec3f, p: vec3f, at: vec2f, rough: f32, spec: f32, open: 
     return shown(base*(sky+s)+s*3.14159*d*vis*f+sky*gloss*(1.-rough)*.8);
 }
 
-// Land last seen earlier, and what is remembered on it: paler and greyer, under a paper wash.
+// Land last seen earlier, and what is remembered on it: its own colours still, but paler and quieter, under a paper wash as on
+// the painted map.
 fn washed(base: vec3f) -> vec3f {
     let c = sqrt(base);
-    let w = mix(mix(c,vec3(dot(c,vec3(.3,.59,.11))),.55),vec3(.80,.77,.69),.38);
+    let grey = dot(c,vec3(.3,.59,.11));
+    // Plain paper would turn dark woods grey, so over them it takes their colour.
+    let paper = vec3(.76,.75,.68)*mix(vec3(1.),c/max(grey,.05),.33*(1.-smoothstep(.35,.62,grey)));
+    let w = mix(mix(c,vec3(grey),.10),paper,.40);
     return w*w;
 }
