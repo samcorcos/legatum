@@ -860,6 +860,9 @@ pub struct RunMeta {
     /// `--all-factions`: the cyclic census rosters over every faction. Omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub all_factions: bool,
+    /// `--rival-search`: non-focal Hard AI search profile label. Omitted when unset.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rival_search: Option<String>,
     pub safety_cap: u32,
     pub turn_limit: Option<u32>,
     pub determinism: bool,
@@ -1066,6 +1069,9 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
             .replace('|', "\\u007c")
     );
 
+    if let Some(rival) = &meta.rival_search {
+        o += &format!("Rival Hard AI search profile (`--rival-search`): `{rival}`.\n\n");
+    }
     if let Some(offset) = meta.difficulty_rotation {
         let mirrored =
             records.iter().any(|r| r.mirrored) || meta.command.iter().any(|a| a == "--mirror");
@@ -1572,6 +1578,7 @@ mod tests {
             strategies: vec![],
             strategy_matchups: false,
             all_factions: false,
+            rival_search: None,
             difficulty_rotation: None,
             proxy: None,
             proxy_version: None,
@@ -1646,6 +1653,7 @@ mod tests {
             strategies: vec![],
             strategy_matchups: false,
             all_factions: false,
+            rival_search: None,
             difficulty_rotation: None,
             proxy: None,
             proxy_version: None,
@@ -1827,6 +1835,7 @@ mod tests {
             strategies: vec![],
             strategy_matchups: false,
             all_factions: false,
+            rival_search: None,
             difficulty_rotation: Some(1),
             proxy: None,
             proxy_version: None,

@@ -109,6 +109,7 @@ const GALLERY = `
 
 // The audit forces pseudo-states through the Chrome DevTools Protocol, which only Chromium has.
 test.skip(({ browserName }) => browserName !== 'chromium', 'contrast audit needs CDP (Chromium only)');
+test.describe.configure({ mode: 'parallel' });
 
 test(`${look}: every button variant keeps AA label contrast in every state, disabled included`, async ({ page }, testInfo) => {
   test.setTimeout(120_000);

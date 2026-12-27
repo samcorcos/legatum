@@ -73,6 +73,18 @@ describe('faction sheets', () => {
     expect(text).not.toMatch(/Company|Companies|levies|tribute|bought peace/i);
   });
 
+  it('lists Russia’s population cost and combat strength penalty as two separate drawbacks', () => {
+    const prices = FACTION_SHEETS.Russia.pairs.filter((p) => !p.onCard && p.price);
+    expect(prices.map((p) => p.price)).toEqual([
+      'Each land military unit costs 1 population.',
+      'Your land military units fight at −10% combat strength.',
+    ]);
+    expect(prices.map((p) => p.priceIcon)).toEqual([
+      'milestone-twenty-population',
+      'title-strongest-army',
+    ]);
+  });
+
   it('calibrates complexity by rule-break depth and gives Rome max aggression', () => {
     expect(FACTION_SHEETS.Rome.ratings.aggression).toBe(5);
     expect([FACTION_SHEETS.Rome, FACTION_SHEETS.Egypt, FACTION_SHEETS.Celts].map((s) => s.ratings.complexity)).toEqual([5, 5, 5]);

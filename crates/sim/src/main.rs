@@ -166,6 +166,13 @@ struct Cli {
     #[arg(long, value_parser = legatum_ai::search::SearchConfig::parse,
         conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     search: Option<legatum_ai::search::SearchConfig>,
+    /// Non-focal Hard AI search profile (default: `fast_hard()` when omitted). Accepts the same
+    /// spec as `--search` (e.g. `live`, `fast`, `k=0,jt,jtd=3,jta,vf,wp`). With
+    /// `--search-rotation`, the focal rotated seat uses `--search` while other eligible scripted
+    /// Hard seats use `--rival-search`.
+    #[arg(long, value_parser = parse_search_spec,
+        conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    rival_search: Option<legatum_ai::search::SearchConfig>,
     /// Fitted Phase 2 operation ranker weights JSON (from `fit_op_ranker.py --json-out`,
     /// `train_op_ranker_nn.py`, or per-family JSON) applied to Hard seats with `--search ...,opr`
     /// (enables G3 full-game benchmarks without recompiling; accepts a path or inline `{...}` JSON).
@@ -304,6 +311,14 @@ fn parse_difficulty(value: &str) -> Result<legatum_core::AiDifficulty, String> {
         "hard" => Ok(legatum_core::AiDifficulty::Hard),
         _ => Err("difficulty must be easy, normal, or hard".into()),
     }
+}
+
+pub(crate) fn parse_search_spec(spec: &str) -> Result<legatum_ai::search::SearchConfig, String> {
+    let trimmed = spec.trim();
+    if !trimmed.split(',').any(|part| !part.trim().is_empty()) {
+        return Err("search spec must not be empty".into());
+    }
+    legatum_ai::search::SearchConfig::parse(trimmed)
 }
 
 fn parse_entropy(value: &str) -> Result<f64, String> {
@@ -731,6 +746,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
                 && cli.difficulty != legatum_core::AiDifficulty::Normal)
                 .then_some(cli.difficulty),
             search: cli.search,
+            rival_search: cli.rival_search,
             op_ranker,
             search_rotation: cli.search_rotation,
             duel_matrix: cli.duel_matrix,
@@ -744,7 +760,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
             || cli.export_replays.is_some_and(|n| n > 0),
         determinism: cli.determinism,
     };
-    runner::validate_search_schedule(&opts)?;
+    runner::validate_search_schedule(&opts, games)?;
     if let Some(dir) = &cli.tape_out {
         fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
     }
@@ -917,6 +933,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         strategies: cli.strategies.clone(),
         strategy_matchups: cli.strategy_matchups,
         all_factions: cli.all_factions,
+        rival_search: cli.rival_search.map(|c| c.label()),
         safety_cap: opts.safety_cap(),
         turn_limit: opts.turn_limit,
         determinism: cli.determinism,
@@ -1713,5 +1730,97 @@ mod tests {
         assert!(with_opr.search.unwrap().op_ranker);
         assert_eq!(with_opr.search.unwrap().joint_tactics_depth, 1);
         assert_eq!(with_opr.op_ranker_margin, 25);
+    }
+
+    #[test]
+    fn cli_rival_search_parses_presets_custom_specs_and_rejects_invalid() {
+        let default = Cli::try_parse_from(["legatum-sim"]).unwrap();
+        assert_eq!(default.rival_search, None);
+
+        let live = Cli::try_parse_from(["legatum-sim", "--rival-search", "live"]).unwrap();
+        assert_eq!(
+            live.rival_search,
+            Some(legatum_ai::search::SearchConfig::live_hard())
+        );
+
+        let fast = Cli::try_parse_from(["legatum-sim", "--rival-search", "fast"]).unwrap();
+        assert_eq!(
+            fast.rival_search,
+            Some(legatum_ai::search::SearchConfig::fast_hard())
+        );
+
+        let custom = Cli::try_parse_from([
+            "legatum-sim",
+            "--search",
+            "live",
+            "--search-rotation",
+            "--rival-search",
+            "k=0,jt,jtd=2,vf,wp",
+        ])
+        .unwrap();
+        assert_eq!(
+            custom.search,
+            Some(legatum_ai::search::SearchConfig::live_hard())
+        );
+        assert_eq!(
+            custom.rival_search,
+            Some(legatum_ai::search::SearchConfig::parse("k=0,jt,jtd=2,vf,wp").unwrap())
+        );
+
+        for bad in ["", "   ", ",", "bogus", "jta", "live=1"] {
+            assert!(
+                Cli::try_parse_from(["legatum-sim", "--rival-search", bad]).is_err(),
+                "expected --rival-search {bad:?} to fail"
+            );
+        }
+        for incompatible in [
+            ["--replay", "game.tape"],
+            ["--replay-export", "game.tape"],
+            ["--tape-in", "tapes"],
+        ] {
+            let err = Cli::try_parse_from([
+                "legatum-sim",
+                "--rival-search",
+                "live",
+                incompatible[0],
+                incompatible[1],
+            ])
+            .unwrap_err();
+            assert_eq!(err.kind(), clap::error::ErrorKind::ArgumentConflict);
+        }
+
+        // RunMeta omits rival_search when None and records canonical label when Some.
+        let mut meta = RunMeta {
+            label: "t".into(),
+            date: "2026-12-27".into(),
+            started_at: "2026-12-27T00:00:00Z".into(),
+            games: 1,
+            first_seed: "1".into(),
+            threads: 1,
+            brain: "scripted".into(),
+            difficulty_rotation: None,
+            proxy: None,
+            proxy_version: None,
+            strategies: vec![],
+            strategy_matchups: false,
+            all_factions: false,
+            rival_search: None,
+            safety_cap: 600,
+            turn_limit: None,
+            determinism: false,
+            wall_ms: 10,
+            source: stats::SourceRevision::default(),
+            command: vec![],
+            first_setup: legatum_core::GameSetup::all_ai(1),
+        };
+        let unset_json = serde_json::to_value(&meta).unwrap();
+        assert!(unset_json.get("rival_search").is_none());
+
+        meta.rival_search = Some(legatum_ai::search::SearchConfig::live_hard().label());
+        let set_json = serde_json::to_value(&meta).unwrap();
+        assert_eq!(
+            set_json["rival_search"],
+            legatum_ai::search::SearchConfig::live_hard().label()
+        );
     }
 }

@@ -10,8 +10,8 @@ import { unitPiece, type UnitPiece } from './unitModel';
 // Solid pieces for the painted tokens' own clock and places. Every unit in sight gets one row on every frame, whatever
 // else is going on and however far away the view is.
 
-/** A unit on its way: the hexes it walks, and the eased share of them behind it. */
-export interface Walk { path: readonly Hex[]; share: number }
+/** A unit on its way: the hexes it walks, and the eased share behind the base and the linear share for the feet. */
+export interface Walk { path: readonly Hex[]; share: number; elapsed: number }
 
 /** crates/render/src/board.rs, `Pose::read`. */
 const enum Clip { Rest, Walk, Strike, Hit, Fall }
@@ -123,13 +123,12 @@ function members(view: PlayerView, plan: CombatPlan | undefined, plane: UnitView
 /** This frame's step along a walk: its two ends, the share between them, and the ground covered. */
 function legOf(path: readonly Pt[], share: number) {
   const legs = path.length - 1, e = clamp(share) * legs, i = Math.min(legs - 1, Math.floor(e));
-  let done = 0, total = 0;
+  let done = 0;
   for (let k = 0; k < legs; k++) {
     const own = span(path[k], path[k + 1]);
-    total += own;
     done += own * clamp(e - k);
   }
-  return { a: path[i], b: path[i + 1], share: e - i, done, total };
+  return { a: path[i], b: path[i + 1], share: e - i, done, across: e };
 }
 
 /** Which tiles hold more than one token, in the painter's order. The selected aircraft takes a place too. */
@@ -238,8 +237,13 @@ export function unitPoser() {
         let clip = Clip.Rest, progress = 0, total = 0, fade = 0;
         if (leg && !fighting) {
           clip = Clip.Walk;
-          progress = leg.done;
-          total = leg.total;
+          // The stone eases in and out. The figure completes one step per hex, even
+          // on a short combat move. A wait splits the last hex in two, so land
+          // a foot at the edge before holding the pose there.
+          const legs = road!.length - 1;
+          total = wait ? legs + 1 : legs;
+          progress = wait ? leg.across + Math.max(0, leg.across - (legs - 1))
+            : legs * (step ? clamp((t - step.t0) / (step.t1 - step.t0)) : walk!.elapsed);
           m.rolled += m.road === road ? Math.max(0, leg.done - m.done) : leg.done;
           m.done = leg.done;
         }

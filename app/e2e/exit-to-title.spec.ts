@@ -17,6 +17,8 @@ import { test, expect } from './fixtures';
 import { setMapSeed } from './mapSeed';
 import { endPlanning } from './turnActions';
 
+test.describe.configure({ mode: 'parallel' });
+
 test.beforeEach(async ({ page }) => {
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Single Player/ }).click();

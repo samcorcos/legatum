@@ -97,7 +97,7 @@ it('keeps each body under a lens, a target picker or an open order, and far out 
 it('stands wherever this seat sees, on land or water, and nowhere else', () => {
   const water = (tile: number) => (v: RenderInput['view']) => { v.tiles[tile]!.terrain = 'Coast'; };
   expect(one(quiet(water(33))(), 1)).toBeDefined();
-  const over = { id: 1, path: [hex(31), hex(32), hex(33)], share: 0.9 };
+  const over = { id: 1, path: [hex(31), hex(32), hex(33)], elapsed: 0.8, share: 0.9 };
   expect(one(quiet(water(32))(over), 1)).toBeDefined();
   expect(one(quiet()(over), 1)).toBeDefined();
   expect(one(quiet(v => { v.tiles[33]!.visible = false; })(), 1)).toBeUndefined();
@@ -122,7 +122,7 @@ it('keeps siege gear beside its unit and inside the hex, on a march and through 
     }
   }
   const still = one(quiet()(), 1)!, path = [hex(33), hex(34)];
-  const away = one(quiet()({ id: 1, path, share: 0.4 }), 1)!;
+  const away = one(quiet()({ id: 1, path, elapsed: 0.45, share: 0.4 }), 1)!;
   expect(away.gear.x - away.x).toBeCloseTo(still.gear.x - still.x, 3);
   const f = frame(plan(), 0), p = player();
   p.show(f.at(1500));
@@ -218,6 +218,14 @@ it('never brings a movement back, or turns anyone twice, from the first frame of
   }
 });
 
+it('lands a whole step at the edge while a body blocks the last half hex', () => {
+  const f = frame({ ...duel(), clashes: [] }, 0, killed(34));
+  for (const t of [1800, 2000, 2150]) {
+    const row = one(f.at(t), 1)!;
+    expect([row.clip, row.progress, row.total]).toEqual([WALK, 1, 2]);
+  }
+});
+
 it('lets the winner wait at the edge until the fallen one lies, and step in as he fades, within the same time', () => {
   const f = frame(duel(), 0, killed(34)), p = player(), hexes = pt(34).x - pt(33).x;
   let last = pt(33).x;
@@ -235,6 +243,18 @@ it('lets the winner wait at the edge until the fallen one lies, and step in as h
   expect(one(on.at(1830), 1)!.x).toBeCloseTo(pt(34).x, 3);
 });
 
+it('finishes the footfall on the combat clock even if frames are skipped', () => {
+  const path = [pt(32), pt(33)], t0 = 100, span = 280 * 0.94;
+  const step = { t0, t1: t0 + span, from: path[0]!, to: path[1]!, path };
+  const f = frame({ ...plan(), clashes: [], moves: new Map([[1, [step]]]) }, 0);
+  for (const fraction of [0, 0.25, 0.9, 1]) {
+    const row = one(f.at(t0 + fraction * span), 1)!;
+    expect([row.clip, row.total]).toEqual([WALK, 1]);
+    expect(row.progress).toBeCloseTo(fraction);
+  }
+  expect(one(f.at(step.t1 + 1), 1)!.clip).toBe(REST);
+});
+
 it('walks a bent road without a jump in place, heading or wheels, and turns back only once it is there', () => {
   // A modelled body turns through every heading. A painted one shows its next side at once.
   const path = [hex(35), hex(34), hex(49), hex(33)], p = player(), at = quiet(v => { v.units[0] = unit(1, 'HunterKiller', 0, 33); });
@@ -242,7 +262,7 @@ it('walks a bent road without a jump in place, heading or wheels, and turns back
   const seen: Row[] = [];
   for (let k = 0; k <= 120; k++) {
     const e = k / 120;
-    seen.push(p.show(at({ id: 1, path, share: e < 0.5 ? 2 * e * e : 1 - 2 * (1 - e) ** 2 })).get(1)!);
+    seen.push(p.show(at({ id: 1, path, elapsed: e, share: e < 0.5 ? 2 * e * e : 1 - 2 * (1 - e) ** 2 })).get(1)!);
   }
   // The turn is over: the same frames the map draws after a walk.
   for (let k = 0; k < 60; k++) seen.push(p.show(at()).get(1)!);
@@ -254,6 +274,11 @@ it('walks a bent road without a jump in place, heading or wheels, and turns back
     expect(row.rolled).toBeGreaterThanOrEqual(last.rolled);
     if (row.clip === WALK) expect(row.progress).toBeLessThanOrEqual(row.total);
     last = row;
+  }
+  // One step per hex, without the base's quadratic ease or a reset at the bend.
+  for (const k of [1, 20, 40, 60, 80, 119]) {
+    expect(seen[k]!.progress).toBeCloseTo(k / 40);
+    expect(seen[k]!.total).toBe(3);
   }
   expect(seen[110]!.turned).toBe(1);
   expect([last.clip, last.turned]).toEqual([REST, 0]);
@@ -274,7 +299,7 @@ it('stands in front of a town and beside its partner exactly where the painted t
 
 it('steps from the open hex into its place instead of jumping there', () => {
   const at = quiet(v => { v.units.push(unit(20, 'Archer', 0, 33)); }), p = player();
-  const arrived = p.show(at({ id: 1, path: [hex(32), hex(33)], share: 1 })).get(1)!;
+  const arrived = p.show(at({ id: 1, path: [hex(32), hex(33)], elapsed: 1, share: 1 })).get(1)!;
   const next = p.show(at()), row = next.get(1)!;
   expect(Math.abs(row.x - arrived.x)).toBeLessThan(3);
   expect(next.settling).toBe(true);
@@ -287,7 +312,7 @@ it('steps from the open hex into its place instead of jumping there', () => {
 it('holds still when the player asked for less motion', () => {
   const p = player(), still = (input: RenderInput) => Object.assign(input, { reducedMotion: true });
   const at = quiet(v => { v.units.push(unit(20, 'Archer', 0, 33)); });
-  p.show(still(at({ id: 1, path: [hex(32), hex(33)], share: 1 })));
+  p.show(still(at({ id: 1, path: [hex(32), hex(33)], elapsed: 1, share: 1 })));
   const after = p.show(still(at()));
   expect(after.settling).toBe(false);
   expect(after.get(1)!.turned).toBe(0);
