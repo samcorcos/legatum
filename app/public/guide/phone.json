@@ -56,7 +56,7 @@
     },
     {
      "k": "p",
-     "t": "A standard game ends at turn 500, when the team with the most VP wins. A Blitz game ends sooner, on score: see Victory. New games always have barbarians. Hard AI looks two turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "A standard game ends at turn 500, when the team with the most VP wins. A Blitz game ends sooner, on score: see Victory. New games always have barbarians. Hard AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
     }
    ]
   },
