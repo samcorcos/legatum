@@ -1,0 +1,78 @@
+# Germany Mission Tree Paintings (Issue #3430)
+
+Date: 2026-12-27
+Tool: Antigravity `image-generator` (`generate_image`, Google Gemini Nano Banana / `gemini-nano-banana-3`, AspectRatio `3:2`, native output 1248x832 JPEG RGB converted losslessly to 1248x832 PNG masters and Lanczos-resized to 768x512 WebP at quality 82, method 6)
+Style anchors: `app/src/assets/art/people-germany-512.png`, `russia/russia-1-1.png`
+Provenance note: Generated via Google Gemini image generation (`gemini-nano-banana-3`); images carry Google's invisible SynthID watermark. All 12 match the final `germany.rs` tree (`ac8788de2`).
+
+---
+
+## Branch 1: Water and iron
+
+### germany-1-1 — The monks' waterworks
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+In a quiet, misty spruce-forested valley of the Upper Harz mountains on an early autumn morning, a terraced medieval stone-and-earth mining reservoir pond sits high on the left hillside, feeding a crisp elevated wooden water flume (launder) that pours rushing silver water onto a tall moss-darkened wooden overshot waterwheel attached to a steep-roofed timber ore-stamping mill shed at center-right. Two medieval Cistercian monks in plain undyed parchment-grey woollen habits with simple cowls (strictly no crosses, crucifixes, rosaries, or emblems) stand along the dressed-slate sluiceway spillway inspecting the wooden sluice gate and water flow. Dark Harz spruce firs and golden autumn beeches frame the steep rocky valley slopes rising into cool morning mist. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No crosses, eagles, flags, emblems, text, borders, or frames.
+
+### germany-1-2 — Two kinds of water
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A sunlit late-morning view along Renaissance Augsburg's ingenious dual-level waterworks in the mid-16th century. Along the lower right flows a brisk stone-lined industrial Lech mill-canal turning two weathered wooden undershot waterwheels attached to timber-and-plaster Renaissance craft workshops with warm terracotta tiled roofs. Rising boldly on the left bank are two tall dignified Renaissance brick-and-plaster water towers (Rotes Tor waterworks style, hipped terracotta roofs, strictly no clocks with numerals, no eagles, no coats of arms) from which a clean stone arched drinking-water conduit aqueduct spans directly above the lower industrial canal, visibly separating pure spring water above from working river water below. Two small 16th-century townsfolk walk across a low timber footbridge in the foreground. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No eagles, crosses, coats of arms, flags, numerals, text, borders, or frames.
+
+### germany-1-3 — Völklingen ironworks
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A monumental industrial twilight view of the Völklingen ironworks circa 1912. Rising dramatically across the middle ground in a rhythmic dark silhouette are tall cylindrical riveted-iron blast-furnace hot-blast stoves (Cowper towers), thick overhead steel gas-pipes, and the iconic 1911 elevated steel suspended overhead monorail ore-bucket conveyor (Hängebahn) carrying small hanging iron ore skips diagonally up toward the furnace charging platform. Soft wisps of white steam rise calmly from brick-and-iron engine-hall vents below while warm muted amber furnace light glows inside open cast-house arches on the lower left. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No eagles, crosses, flags, company logos, lettering, numbers, borders, or frames.
+
+### germany-1-4 — Houses by the pit
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A crisp clear morning view in the Ruhr industrial basin showing the architectural unity of Essen's Zollverein Shaft XII complex and its neighbouring miners' settlement. Rising sharply and symmetrically in the upper-right center is the iconic Bauhaus-influenced double-trestle steel pithead winding tower (A-frame legs with twin spoked winding wheels — completely plain steel with strictly no sign, no "Zollverein" lettering, no emblems) towering above clean rectilinear red-brick and black-steel-framed modernist coal-washing halls. Sweeping cleanly through the middle ground are parallel gleaming steel railway tracks, while across the left foreground stand neat rows of modest red-brick-and-slate-roofed German miners' cottages with hedged vegetable gardens and budding spring fruit trees. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No lettering, flags, eagles, crosses, Nazi symbols, borders, or frames.
+
+---
+
+## Branch 2: The trading towns
+
+### germany-2-1 — Lübeck's hired men
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832 (repainted for final `germany.rs`: 1362 Lübeck hiring mercenary men-at-arms).
+Prompt:
+A crisp bright morning on a cobbled medieval Hanseatic courtyard square in 1362 Lübeck, framed on the left by tall North-German stepped-gable red-brick council and guild buildings with pointed Gothic brick arches. At a sturdy oak trestle table in the sunlit courtyard foreground, a fur-trimmed Lübeck city councillor in a dark charcoal wool gown counts small stacks of silver coins from an iron-bound strongbox beside a blank open parchment muster-roll (no readable letters or numerals). Lining up calmly before the table on the right are five 14th-century mercenary men-at-arms wearing period iron kettle hats and bascinets, muted quilted gambesons and riveted brigandines over chainmail (plain russet, slate-grey, and raw umber — strictly no crosses, eagles, heraldry, or flags), holding upright polearms calmly at rest as their bearded captain accepts a leather wage pouch. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No eagles, crosses, flags, coats of arms, text, borders, or frames.
+
+### germany-2-2 — Helsingborg holds out
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832 (repainted for final `germany.rs`: 1369 Hanseatic siege of Helsingborg).
+Prompt:
+A dramatic, cool late-summer coastal overcast view looking across the misty pewter-blue waters of the Øresund strait toward medieval Helsingborg under Hanseatic blockade in August 1369. Rising boldly on the coastal bluff in the upper-right center is the towering square medieval red-brick castle keep of Kärnan surrounded by low crenellated stone harbour walls and timber-roofed seaside houses (no flags, banners, or crosses). In the choppy slate-blue water on the left foreground, three dark broad-beamed medieval wooden Hanseatic cogs lie at anchor with plain unbleached square sails brailed up to their yards (no flags, pennants, or crests), maintaining a sea blockade while small dark timber siege pavises and pale canvas camp tents sit quietly along the sandy coastal approach below the bluff (quiet standoff — no gore, explosions, or fire). Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No flags, crosses, eagles, text, borders, or frames.
+
+### germany-2-3 — Speicherstadt
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A crisp golden-afternoon perspective looking right down the center of a narrow Fleet canal in Hamburg's Speicherstadt around 1900. Soaring symmetrically up both left and right sides of the canal are monumental Neo-Gothic red-brick warehouse facades with pointed arched window bays, decorative brick gable turrets, pale verdigris-green oxidized copper roof spires, and projecting iron hoist winches. Two elegant riveted iron-truss footbridges arch cleanly across the canyon of brick walls in the middle and far distance. Down on the calm reflective canal water glide two dark wooden flat-bottomed harbour cargo lighters (Schuten) stacked with burlap sacks, steered by small boatmen with long poles. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No warehouse signs, lettering, flags, eagles, crosses, borders, or frames.
+
+### germany-2-4 — The Berlin airlift
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832 (repainted for final `germany.rs`: 1948 Berlin civilian workers rapidly building Tegel airfield runway, with unmarked aircraft in the distance).
+Prompt:
+A wide, atmospheric late-autumn overcast afternoon on the vast sandy pine-edged flat of Tegel in West Berlin in autumn 1948, as civilian German labourers race to construct a new emergency airfield runway in three months. Stretching boldly from the lower-left foreground across the middle ground toward dark Brandenburg pine woods in the distance is a wide newly graded runway strip of pale crushed brick rubble and fresh grey concrete paving. Across the foreground and middle ground, ordinary 1948 Berlin civilian workers — men and women in plain worn postwar wool coats, aprons, cloth caps, and head-kerchiefs — push wooden wheelbarrows of crushed brick, shovel gravel, and level rubble beside a dark iron steamroller and wooden plank runs. High in the luminous pale pewter-and-ivory autumn sky in the upper-right distance, two small completely unmarked bare-metal propeller cargo planes bank cleanly along the air corridor toward Berlin (no stars, roundels, flags, or lettering). Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No military insignias, uniforms, Nazi symbols, eagles, crosses, text, borders, or frames.
+
+---
+
+## Branch 3: A republic of science
+
+### germany-3-1 — Colour by hand
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+Inside a sunlit late-medieval German craftsman's workshop in Mainz around 1455. Beside a tall leaded-glass window on the left casting warm natural daylight across a slanted oak illuminator's desk, a master rubricator/illuminator in a plain dark woollen doublet and linen apron leans carefully with a fine slender brush, hand-painting delicate vermilion-red, mineral-blue, and muted gold-leaf botanical vine borders around the margins of an open printed folio book page (text columns rendered only as fine abstract painterly horizontal ink strokes — strictly no readable letters, words, crosses, or religious scenes). On the oak desk beside the folio rest small ceramic pigment dishes (vermilion, ultramarine, ochre), gold leaf on a gilder's cushion, goose quills, and a knife. In the shaded right background stands a sturdy wooden 15th-century screw printing press with stacks of plain unbound printed paper sheets. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No readable text, crosses, crests, eagles, flags, borders, or frames.
+
+### germany-3-2 — The fourth faculty
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A serene spring morning inside the warm red-sandstone Gothic cloister courtyard of early Heidelberg University in the late 14th century. Pointed pale-terracotta sandstone cloister arches frame a sunlit inner quadrangle planted with neat raised timber beds of medicinal herbs (sage, lavender, rosemary); steep German terracotta-tiled roofs rise above the courtyard with the lush forested green slope of the Neckar hillside climbing beyond. Beside a carved stone courtyard well in the middle ground, three medieval scholars in plain muted academic wool gowns and soft hoods (charcoal-slate, deep russet, warm umber — no crosses or religious symbols) converse intently: two hold closed leather-bound volumes while the third physician-scholar holds a fresh sprig of medicinal herbs beside a wooden bench bearing a bronze mortar-and-pestle and glazed apothecary jars. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No crosses, eagles, coats of arms, flags, text, borders, or frames.
+
+### germany-3-3 — A common measure
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+Inside a tall, luminous 1887 Berlin-Charlottenburg physics and precision metrology laboratory lit by tall arched industrial-classical windows on the left. Running cleanly across the center foreground is a massive vibration-isolated dark-granite optical bench bearing gleaming brass-and-steel scientific measurement instruments: a twin-microscope optical comparator spanning a slender gleaming platinum standard metre bar resting in a velvet-lined wooden case, a glass-enclosed precision analytical brass balance scale, and cylindrical standard brass weights (strictly no readable numerals, engraved text, maker plaques, or eagles). Two dignified late-19th-century German physicists in plain dark wool frock coats, white collars, and clean linen work coats lean attentively to peer through the brass comparator eyepiece and adjust a micrometer screw with natural hands. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No eagles, crosses, imperial crests, flags, uniforms, text, numerals, borders, or frames.
+
+### germany-3-4 — The testing ground
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A crisp, bright February 1948 winter morning outside the understated early-modernist aerodynamics research complex in Göttingen. Anchoring the left-center middle ground is a distinctive large curved cylindrical grey-steel and concrete closed-circuit wind-tunnel return duct rising cleanly beside a modest warm red-brick and cream-plaster research clubhouse hall with tall clean rectangular windows (strictly no swastikas, eagles, military markings, Nazi symbols, lettering, or signs). Light clean February snow and winter frost dust the lawns and bare oak branches around a paved gravel path where four civilian German scientists in plain 1948 dark wool overcoats, scarves, and felt hats walk calmly together up the stone steps toward the lit warm-ochre doorway of the clubhouse carrying leather briefcases. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No Nazi state symbols, eagles, crosses, flags, uniforms, named portraits, text, borders, or frames.
