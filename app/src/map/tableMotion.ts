@@ -83,27 +83,37 @@ export class Zooming {
 const KEY_SPEED = 1200, KEY_START = 0.06, KEY_STOP = 0.035;
 
 /** A key let go sooner than this moves the view as if it had been held as long: about 12 px. */
-export const SHORT_PRESS_MS = 14;
+export const SHORT_PRESS_MS = 16;
 
-/** The view under held keys. `held`: which way they pull, each -1, 0 or 1. */
+/** A key that pulls the view one way (`x` and `y` each -1, 0 or 1) between two moments, by the clock of events. `until` is Infinity while it is held. */
+export interface Pull extends Point { from: number; until: number }
+
+/** The view under held keys. However long a frame takes, each key counts for just as long as it was held. */
 export class Drifting {
   private x = 0;
   private y = 0;
-  private last: number;
-  constructor(now: number) { this.last = now; }
+  constructor(private at: number) {}
   get resting(): boolean { return Math.hypot(this.x, this.y) < 12; }
+  /** Whether the view still runs the way a key pulls. */
+  along(way: Point): boolean { return this.x * way.x + this.y * way.y > 0; }
   /** How far the ground moves on the screen until `now`. */
-  step(held: Point, now: number): Point {
-    // Behind a long frame it goes on from where it was.
-    const seconds = Math.min(0.1, Math.max(0, now - this.last) / 1000);
-    this.last = Math.max(now, this.last);
-    const way = (from: number, pull: number): [speed: number, far: number] => {
-      const to = pull * KEY_SPEED, slow = pull ? KEY_START : KEY_STOP, left = (from - to) * Math.exp(-seconds / slow);
-      return [to + left, to * seconds + (from - to - left) * slow];
-    };
-    const [vx, x] = way(this.x, held.x), [vy, y] = way(this.y, held.y);
-    this.x = vx;
-    this.y = vy;
-    return { x, y };
+  step(pulls: readonly Pull[], now: number): Point {
+    const by = { x: 0, y: 0 };
+    for (const to of [...pulls.flatMap((p) => [p.from, p.until]).filter((t) => t > this.at && t < now).sort((a, b) => a - b), now]) {
+      const on = pulls.filter((p) => p.from <= this.at && p.until >= to), pull = (way: 'x' | 'y') => Number(on.some((p) => p[way] > 0)) - Number(on.some((p) => p[way] < 0));
+      // Behind a long frame it goes on from where it was.
+      const seconds = Math.min(0.1, Math.max(0, to - this.at) / 1000);
+      this.at = Math.max(to, this.at);
+      const go = (from: number, side: number): [speed: number, far: number] => {
+        const end = side * KEY_SPEED, slow = side ? KEY_START : KEY_STOP, left = (from - end) * Math.exp(-seconds / slow);
+        return [end + left, end * seconds + (from - end - left) * slow];
+      };
+      const [vx, x] = go(this.x, pull('x')), [vy, y] = go(this.y, pull('y'));
+      this.x = vx;
+      this.y = vy;
+      by.x += x;
+      by.y += y;
+    }
+    return by;
   }
 }

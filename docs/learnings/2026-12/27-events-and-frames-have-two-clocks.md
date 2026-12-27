@@ -2,8 +2,10 @@
 
 - A pointer or wheel event reads `performance.now()`, which can be later than the time the next `requestAnimationFrame` callback is handed
   (that is when the frame began). An ease started on the event's clock can then see no time pass, or negative time, in its first frame and
-  start a frame late. In `MapCanvas.tsx` the 3D map's zoom, turn and held keys start from the last frame's own time (`frameAt`). Glides
+  start a frame late. In `MapCanvas.tsx` the 3D map's zoom and turn start from the last frame's own time (`frameAt`). Glides
   still start on the event's clock.
+- Held keys are the other way round. How long a key was held is only in its events (`timeStamp`), so `Drifting.step` cuts each frame where a key
+  went down or up. Counted in whole frames, a quick tap before a 100 ms frame moved the view 95 px and not 12.
 - The camera can be ahead of the screen: it moves on while the renderer puts a frame off (`defer`). What takes over from a moving view must
   start from the frame last shown (`presented`), or the next frame jumps (`grabTable`).
 - The same holds without `defer`: a glide's own callback can run after the map's draw in one frame, so the camera is one step past the

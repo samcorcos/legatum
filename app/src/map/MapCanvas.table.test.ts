@@ -401,6 +401,48 @@ it.each([[0, 16], [1, 8], [0, 8]])('a short tap of a key moves the view the same
   expect(moved).toBeGreaterThan(8); expect(moved).toBeLessThan(20);
 });
 
+it.each([33, 100])('a short tap moves it no farther when the next frame takes %i ms', (ms) => {
+  const x = hook().camera.x;
+  key('keydown', 'ArrowRight');
+  key('keyup', 'ArrowRight');
+  now += ms - 16;
+  for (let i = 0; i < 60; i++) frame();
+  const moved = (hook().camera.x - x) * hook().camera.zoom;
+  expect(moved).toBeGreaterThan(8); expect(moved).toBeLessThan(20);
+});
+
+it.each([0, 4, 15])('a key the other way turns the view round at once after another is let go, %i frames behind', (late) => {
+  key('keydown', 'd');
+  for (let i = 0; i < 40; i++) frame();
+  key('keyup', 'd');
+  const land = hook().hexAt(600, 400), draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  for (let i = 0; i < late; i++) frame();
+  let last = hook().toScreen(land).x;
+  key('keydown', 'a');
+  draws.mockReturnValue(true);
+  for (let i = 0; i < 6; i++) {
+    frame();
+    expect(hook().toScreen(land).x).toBeGreaterThanOrEqual(last - 0.01);
+    last = hook().toScreen(land).x;
+  }
+  key('keyup', 'a');
+});
+
+it('a key pressed again while the view still runs keeps it going, and one held through another is not lost', () => {
+  const speed = () => { const { x } = hook().camera; frame(); return (hook().camera.x - x) * hook().camera.zoom; };
+  key('keydown', 'd');
+  for (let i = 0; i < 40; i++) frame();
+  key('keyup', 'd');
+  frame();
+  key('keydown', 'd');
+  expect(speed()).toBeGreaterThan(9);
+  key('keydown', 'a'); key('keyup', 'a');
+  for (let i = 0; i < 40; i++) frame();
+  expect(speed()).toBeCloseTo(1200 * 0.016, 0);
+  key('keyup', 'd');
+  rest();
+});
+
 it('a badge picks its own unit, whatever hex is behind it', () => {
   const p = hook().toScreen({ q: 6, r: 10 });
   vi.mocked(draw).mockReturnValue({ ...drawn, unitHits: [{ id: own.id, hex: own.pos, rect: { x: p.x - 30, y: p.y - 8, w: 16, h: 16 } }, { id: other.id, hex: other.pos, rect: { x: p.x - 8, y: p.y - 8, w: 16, h: 16 } }] } as never);

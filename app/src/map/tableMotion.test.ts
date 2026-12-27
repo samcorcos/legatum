@@ -20,8 +20,13 @@ describe('the moves of the 3D table', () => {
     const after = (fps: number) => { let m = { at: 0, speed: 0 }; for (let i = 0; i < fps / 5; i++) m = approach(m, 1, 12, 1 / fps); return m.at; };
     expect(after(60)).toBeCloseTo(after(120), 9);
     expect(after(60)).toBeCloseTo(after(30), 9);
-    const drift = (fps: number) => { const d = new Drifting(0); let far = 0; for (let i = 1; i <= fps / 5; i++) far += d.step({ x: 1, y: 0 }, i * 1000 / fps).x; return far; };
+    const drift = (fps: number) => { const d = new Drifting(0); let far = 0; for (let i = 1; i <= fps / 5; i++) far += d.step([{ x: 1, y: 0, from: 0, until: Infinity }], i * 1000 / fps).x; return far; };
     expect(drift(60)).toBeCloseTo(drift(120), 6);
+  });
+  it('a key counts for as long as it was held, however long the frames are', () => {
+    const far = (ms: number) => { const d = new Drifting(0), keys = [{ x: 1, y: 0, from: 5, until: 45 }, { x: 0, y: -1, from: 20, until: 60 }], sum = { x: 0, y: 0 }; for (let t = ms; t <= 400; t += ms) { const by = d.step(keys, t); sum.x += by.x; sum.y += by.y; } return sum; };
+    for (const ms of [8, 50, 100]) { expect(far(ms).x).toBeCloseTo(far(1).x, 6); expect(far(ms).y).toBeCloseTo(far(1).y, 6); }
+    expect(far(100).x).toBeCloseTo(-far(100).y, 2);
   });
   it('a glide sets off softly on the table and at full speed on the flat map, and both arrive', () => {
     for (const table of [true, false]) { expect(glideShare(0, table)).toBe(0); expect(glideShare(1, table)).toBe(1); }

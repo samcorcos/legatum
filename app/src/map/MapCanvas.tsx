@@ -77,7 +77,7 @@ import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
 import { createCameraDriver, notifyMapCamera, registerMapCamera, type CameraDriverController } from './camera';
 import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, worldToScreen, type Stance, type Table } from './view';
 import { dragged, NORMAL, setStance, useStance } from './stance';
-import { Drifting, glideShare, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
+import { Drifting, glideShare, type Pull, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
 import { followQueue } from './queueCamera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
@@ -1853,18 +1853,16 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Keyboard panning. `endCoast` stops the few pixels the 3D table still runs once no key is held.
   const endCoast = useRef(() => {});
   useEffect(() => {
-    const keys = new Set<string>();
+    // The keys held, and on the 3D table those let go since its last step.
+    const keys = new Map<string, Pull>(), allFree = () => [...keys.values()].every((k) => k.until < Infinity);
     // Pressed since the last step: a short press may come and go before any frame is drawn.
     const fresh = new Set<string>();
     let keyToken = 0;
-    // When each was pressed, by the frames' clock, and those let go too soon after that to have moved anything.
-    const since = new Map<string, number>(), brief = new Set<string>();
     // On the 3D table the view starts and stops softly under the keys.
     let drift: Drifting | null = null;
     const clearKeys = () => {
       keys.clear();
       fresh.clear();
-      brief.clear();
       keyToken = 0;
       drift = null;
     };
@@ -1873,7 +1871,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       clearKeys();
       if (tok) cameraDriver.cancelIf(tok);
     };
-    endCoast.current = () => { if ([...keys].every((k) => brief.has(k))) stop(); };
+    endCoast.current = () => { if (allFree()) stop(); };
     const step = () => {
       fresh.clear();
       const mid = { x: size.current.w / 2, y: size.current.h / 2 }, to = { ...mid };
@@ -1884,17 +1882,21 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       Object.assign(cam.current, panned(cam.current, size.current, mid, to));
       dirty.current = true;
     };
-    const panKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
+    // Which way each key moves the ground.
+    const north = { x: 0, y: 1 }, south = { x: 0, y: -1 }, west = { x: 1, y: 0 }, east = { x: -1, y: 0 };
+    const panKeys: Record<string, Point> = { w: north, a: west, s: south, d: east, arrowup: north, arrowleft: west, arrowdown: south, arrowright: east };
     const down = (e: KeyboardEvent) => {
       if (!gameplayKeyAllowed(e)) return;
       const k = e.key.toLowerCase();
-      if (!panKeys.includes(k)) return;
+      const way = Object.hasOwn(panKeys, k) && panKeys[k];
+      if (!way) return;
       e.preventDefault();
       // A held key displaced by another driver (e.g. snap or pointer takeover) must not reclaim
       // the camera on OS auto-repeat; require a fresh keydown press instead.
       if (e.repeat && !keys.has(k)) return;
+      // What still runs after the keys let go makes way for a key that pulls elsewhere.
+      if (drift && allFree() && !drift.along(way)) stop();
       if (!keys.size && !(drift && cameraDriver.is(keyToken))) {
-        const last = frameAt.current;
         keyToken = cameraDriver.enterKeyboard(clearKeys, (tok, setRaf, done) => {
           const tick = (now: number) => {
             if (!cameraDriver.is(tok)) return;
@@ -1902,36 +1904,34 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
             if (!gameplayFocusAllowed(document.activeElement, 'arrowup')) { stop(); return; }
             const c = cam.current;
             if (c.table && !tableStill()) {
-              const on = (a: string, b: string) => Number(keys.has(a) || keys.has(b)), mid = { x: size.current.w / 2, y: size.current.h / 2 };
-              drift ??= new Drifting(last);
-              const by = drift.step({ x: on('a', 'arrowleft') - on('d', 'arrowright'), y: on('w', 'arrowup') - on('s', 'arrowdown') }, now);
+              const mid = { x: size.current.w / 2, y: size.current.h / 2 };
+              drift ??= new Drifting(e.timeStamp);
+              const by = drift.step([...keys.values()], now);
               Object.assign(c, aimedAt(c, size.current, { ...screenToWorld(c, size.current.w, size.current.h, mid.x, mid.y), z: 0 }, { x: mid.x + by.x, y: mid.y + by.y }));
               dirty.current = true;
-              for (const k of brief) if (now - since.get(k)! >= SHORT_PRESS_MS) { keys.delete(k); brief.delete(k); }
+              fresh.clear();
+              for (const [k, { until }] of keys) if (until <= now) keys.delete(k);
               if (keys.size || !drift.resting) setRaf(requestAnimationFrame(tick));
               else { clearKeys(); done(); }
               return;
             }
             step();
-            for (const k of brief) keys.delete(k);
-            brief.clear();
+            for (const [k, { until }] of keys) if (until < Infinity) keys.delete(k);
             if (keys.size) setRaf(requestAnimationFrame(tick));
             else done();
           };
           setRaf(requestAnimationFrame(tick));
         });
       }
-      if (!keys.has(k)) { fresh.add(k); since.set(k, frameAt.current); }
-      brief.delete(k);
-      keys.add(k);
+      if (!keys.has(k)) fresh.add(k);
+      keys.set(k, { ...way, from: keys.get(k)?.from ?? e.timeStamp, until: Infinity });
     };
     const up = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase();
-      if (keys.has(k) && gameplayFocusAllowed(document.activeElement, 'arrowup')) {
-        // On the table a short press runs on for as long as it takes to be seen.
-        if (cam.current.table && !tableStill()) {
-          if (frameAt.current - since.get(k)! < SHORT_PRESS_MS) { brief.add(k); return; }
-        } else if (fresh.has(k)) step();
+      const k = e.key.toLowerCase(), held = keys.get(k);
+      if (held && gameplayFocusAllowed(document.activeElement, 'arrowup')) {
+        // On the table the next step still counts it for as long as it was held, and a short press for long enough to be seen.
+        if (cam.current.table && !tableStill()) { held.until = Math.max(e.timeStamp, held.from + SHORT_PRESS_MS); return; }
+        if (fresh.has(k)) step();
       }
       keys.delete(k);
       // The table runs out its last few pixels.
