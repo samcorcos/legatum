@@ -112,6 +112,8 @@
    Settings, Account and Load an earlier turn are modal dialogs: they cover the banner. */
 .mobile-game:has(.m-rpage, .m-rp) > .conn-banner { top: calc(env(safe-area-inset-top, 0px) + 60px); }
 .mobile-game:has(> .conn-banner) :is(.m-vr-nav, .m-rp-nav) { margin-bottom: calc(var(--conn-h) + 16px); }
+/* Play goes on while the game is paused, so the rail (who is away, the supply coins) and an alarm move below the banner. */
+.mobile-game:has(> [data-testid='paused-banner']) { --m-rail-drop: calc(var(--conn-h, 0px) + 18px); }
 .mobile-game:has(> .conn-banner) .m-ep-body { margin-top: calc(env(safe-area-inset-top, 0px) + var(--conn-h) + 68px); }
 /* A short window (a phone on its side): the banner is one line, and over a sheet it takes the top row, so the sheet
    keeps room for its contents. */

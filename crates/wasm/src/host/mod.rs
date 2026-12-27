@@ -354,6 +354,8 @@ enum TurnTimer {
     /// Timer is configured for `seconds` (30–600) but paused (waiting for initial joins, nobody
     /// eligible connected, between turns, or finished).
     Paused { seconds: u32 },
+    /// A player paused the game with exactly `left_ms` to go; the countdown resumes from there.
+    Held { seconds: u32, left_ms: f64 },
     /// Actively counting down toward `deadline_ms`, with `left` whole seconds last broadcast.
     Countdown {
         seconds: u32,
@@ -380,20 +382,48 @@ impl TurnTimer {
     fn configured_seconds(&self) -> u32 {
         match *self {
             Self::Unlimited => 0,
-            Self::Paused { seconds } | Self::Countdown { seconds, .. } => seconds,
+            Self::Paused { seconds }
+            | Self::Held { seconds, .. }
+            | Self::Countdown { seconds, .. } => seconds,
         }
     }
 
     fn seconds_left(&self) -> Option<u32> {
         match *self {
             Self::Unlimited | Self::Paused { .. } => None,
+            Self::Held { left_ms, .. } => Some((left_ms / 1000.0).ceil() as u32),
             Self::Countdown { left, .. } => Some(left),
         }
     }
 
     fn pause(&mut self) {
-        if let Self::Countdown { seconds, .. } = *self {
+        if let Self::Countdown { seconds, .. } | Self::Held { seconds, .. } = *self {
             *self = Self::Paused { seconds };
+        }
+    }
+
+    /// Stops a running countdown at `now` and keeps its exact remaining time (a player paused the
+    /// game). Whole seconds would hand the rest of a second back on every pause.
+    fn hold(&mut self, now: f64) {
+        if let Self::Countdown {
+            seconds,
+            deadline_ms,
+            ..
+        } = *self
+        {
+            let left_ms = (deadline_ms - now).clamp(0.0, f64::from(seconds) * 1000.0);
+            *self = Self::Held { seconds, left_ms };
+        }
+    }
+
+    /// Runs a held countdown again from `now`, the moment a player resumed.
+    fn resume(&mut self, now: f64) {
+        if let Self::Held { seconds, left_ms } = *self {
+            *self = Self::Countdown {
+                seconds,
+                deadline_ms: now + left_ms,
+                left: (left_ms / 1000.0).ceil() as u32,
+            };
         }
     }
 
@@ -402,7 +432,7 @@ impl TurnTimer {
             return TimerTick::Unchanged;
         }
         match *self {
-            Self::Unlimited => TimerTick::Unchanged,
+            Self::Unlimited | Self::Held { .. } => TimerTick::Unchanged,
             Self::Paused { seconds } => {
                 if !active {
                     return TimerTick::Unchanged;
@@ -470,6 +500,10 @@ struct Game {
     hash_key: (u64, u64),
     seats: Vec<Seat>,
     turn_timer: TurnTimer,
+    /// The name, when they paused, of the player who paused the game: their seat can pass to someone
+    /// else. While set, no turn resolves and the timer holds. Host-session state: never in the core
+    /// state, its hash or the recording.
+    paused_by: Option<String>,
 }
 
 impl Game {
@@ -504,6 +538,7 @@ impl Game {
             },
             seats,
             turn_timer: TurnTimer::Unlimited,
+            paused_by: None,
         })
     }
 
@@ -520,14 +555,26 @@ impl Game {
         Ok(TurnTimer::from_seconds(seconds))
     }
 
+    /// Who had the game paused when it was saved, so a host's reload keeps the pause.
+    fn saved_pause(&self, save: &str) -> Option<String> {
+        let value: serde_json::Value = serde_json::from_str(save).ok()?;
+        let name = value.get("online_paused_by")?.as_str()?;
+        (!self.session.state.finished).then(|| clean_name(name))
+    }
+
     fn save_json(&self) -> String {
         let save = self.session.save_json();
         let seconds = self.turn_timer.configured_seconds();
-        if seconds == 0 {
+        if seconds == 0 && self.paused_by.is_none() {
             return save;
         }
         let mut value: serde_json::Value = serde_json::from_str(&save).expect("session save JSON");
-        value["online_turn_timer_seconds"] = seconds.into();
+        if seconds != 0 {
+            value["online_turn_timer_seconds"] = seconds.into();
+        }
+        if let Some(name) = &self.paused_by {
+            value["online_paused_by"] = name.as_str().into();
+        }
         value.to_string()
     }
 
@@ -604,7 +651,7 @@ impl Game {
             .seats
             .iter()
             .filter(|s| self.session.state.player(s.player).alive);
-        if self.session.state.finished {
+        if self.session.state.finished || self.paused_by.is_some() {
             return false;
         }
         if living_seats.clone().next().is_none() {
@@ -634,6 +681,8 @@ pub(crate) struct Host {
     join_code: Option<String>,
     /// Wrong join codes from every connection, to bound how fast codes can be guessed.
     code_guard: CodeGuard,
+    /// The transport's clock at its latest tick, which runs just before each message.
+    clock_ms: f64,
 }
 
 impl Host {
@@ -650,6 +699,7 @@ impl Host {
                 Game::from_session(Session::from_save_json(save, |_| BrainKind::Scripted)?)
                     .and_then(|mut game| {
                         game.turn_timer = Game::saved_timer(save)?;
+                        game.paused_by = game.saved_pause(save);
                         Ok(game)
                     })
             })
@@ -672,6 +722,7 @@ impl Host {
             recordings: Vec::new(),
             join_code: None,
             code_guard: CodeGuard::default(),
+            clock_ms: 0.0,
         };
         host.checkpoint();
         Ok(host)
@@ -830,6 +881,8 @@ impl Host {
         let Some(game) = &mut self.game else {
             return;
         };
+        // A file saved during a pause starts unpaused: this is a new sitting.
+        game.paused_by = None;
         if let Some(history) = &mut game.session.history {
             let file_id = history.metadata.game_id.clone();
             history.fork();
@@ -949,6 +1002,7 @@ impl Host {
         let snapshot: Arc<str> = serde_json::to_string(&ServerMessage::Seats {
             seats: self.game.as_ref().map_or_else(Vec::new, Game::seat_status),
             turn_seconds_left: self.game.as_ref().and_then(|g| g.turn_timer.seconds_left()),
+            paused_by: self.game.as_ref().and_then(|g| g.paused_by.clone()),
         })
         .expect("protocol serializes")
         .into();
@@ -1266,6 +1320,7 @@ impl Host {
                 observer_perspectives: true,
                 combined_forecast: true,
                 raze_aircraft: true,
+                pause: true,
             };
             let view = game.seat_view_message(&game.seats[seat]);
             // The joined name is part of the saved history; save only when it changed.
@@ -1342,6 +1397,25 @@ impl Host {
                     return Err("The game is finished".into());
                 }
                 game.seats[seat_index].set_ready(ready);
+            }
+            ClientMessage::Pause { game_id, paused } => {
+                if game_id != game.id {
+                    return Err("This frame is for a different game. Refresh your view.".into());
+                }
+                if game.session.state.finished {
+                    return Err("The game is finished".into());
+                }
+                // A repeat changes nothing: the first player to pause stays named.
+                if paused == game.paused_by.is_some() {
+                    return Ok(());
+                }
+                game.paused_by = paused.then(|| game.seats[seat_index].name.clone());
+                if paused {
+                    game.turn_timer.hold(self.clock_ms);
+                } else {
+                    game.turn_timer.resume(self.clock_ms);
+                }
+                self.save = Some(game.save_json());
             }
             ClientMessage::Forecast {
                 req_id,
@@ -1524,10 +1598,11 @@ impl Host {
         if !now.is_finite() {
             return;
         }
+        self.clock_ms = now;
         let Some(game) = &mut self.game else {
             return;
         };
-        if game.session.state.finished {
+        if game.session.state.finished || game.paused_by.is_some() {
             return;
         }
         let active = game.can_resolve(true);
@@ -2477,6 +2552,191 @@ mod tests {
                 .configured_seconds(),
             30
         );
+    }
+
+    fn pause(host: &Host, paused: bool) -> ClientMessage {
+        ClientMessage::Pause {
+            game_id: host.game.as_ref().unwrap().id.clone(),
+            paused,
+        }
+    }
+
+    #[test]
+    fn a_pause_holds_the_timer_and_the_turn_until_any_player_resumes() {
+        let mut host = two_seat_host();
+        host.game.as_mut().unwrap().turn_timer = TurnTimer::from_seconds(30);
+        let (a, ra) = peer(&mut host);
+        let (b, rb) = peer(&mut host);
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+        host.tick_turn_timer(0.0);
+        host.tick_turn_timer(10_000.0);
+        let hash = host.game.as_ref().unwrap().session.state.hash();
+        // A guest can pause.
+        let name = host.game.as_ref().unwrap().seats[1].name.clone();
+        host.message(b, pause(&host, true)).unwrap();
+        for receiver in [&ra, &rb] {
+            let seats = drain(receiver)
+                .into_iter()
+                .rfind(|m| m["type"] == "seats")
+                .unwrap();
+            assert_eq!(seats["paused_by"], name);
+            assert_eq!(seats["turn_seconds_left"], 20);
+        }
+        // Pausing again does not rename the pause.
+        host.message(a, pause(&host, true)).unwrap();
+        assert_eq!(host.game.as_ref().unwrap().paused_by, Some(name));
+        // Neither the clock, everyone's Ready nor a dropped player ends the turn.
+        host.tick_turn_timer(900_000.0);
+        host.message(a, ready(&host, true)).unwrap();
+        host.message(b, ready(&host, true)).unwrap();
+        host.disconnect(b);
+        assert_eq!(host.status(true).turn, 1);
+        assert_eq!(host.game.as_ref().unwrap().session.state.hash(), hash);
+        // Another player resumes, and the turn everyone was ready for ends.
+        host.message(a, pause(&host, false)).unwrap();
+        assert_eq!(host.status(true).turn, 2);
+        let seats = drain(&ra)
+            .into_iter()
+            .rfind(|m| m["type"] == "seats")
+            .unwrap();
+        assert!(seats.get("paused_by").is_none());
+    }
+
+    #[test]
+    fn a_resumed_timer_continues_from_the_time_that_was_left() {
+        let mut host = two_seat_host();
+        host.game.as_mut().unwrap().turn_timer = TurnTimer::from_seconds(30);
+        let (a, _a) = peer(&mut host);
+        let (b, _b) = peer(&mut host);
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+        host.tick_turn_timer(0.0);
+        host.tick_turn_timer(10_000.0);
+        host.message(a, pause(&host, true)).unwrap();
+        host.tick_turn_timer(500_000.0);
+        assert_eq!(
+            host.game.as_ref().unwrap().turn_timer.seconds_left(),
+            Some(20)
+        );
+        host.message(a, pause(&host, false)).unwrap();
+        host.tick_turn_timer(500_001.0);
+        assert_eq!(
+            host.game.as_ref().unwrap().turn_timer.seconds_left(),
+            Some(20)
+        );
+        host.tick_turn_timer(519_999.0);
+        assert_eq!(host.status(true).turn, 1);
+        host.tick_turn_timer(520_000.0);
+        assert_eq!(host.status(true).turn, 2);
+    }
+
+    #[test]
+    fn a_late_tick_after_resuming_still_counts_from_the_resume() {
+        let mut host = two_seat_host();
+        host.game.as_mut().unwrap().turn_timer = TurnTimer::from_seconds(30);
+        let (a, _a) = peer(&mut host);
+        let (b, _b) = peer(&mut host);
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+        host.tick_turn_timer(0.0);
+        host.tick_turn_timer(29_000.0);
+        host.message(a, pause(&host, true)).unwrap();
+        host.tick_turn_timer(50_000.0);
+        host.message(a, pause(&host, false)).unwrap();
+        host.tick_turn_timer(55_000.0);
+        assert_eq!(host.status(true).turn, 2);
+    }
+
+    #[test]
+    fn pausing_again_and_again_does_not_stretch_the_timer() {
+        let mut host = two_seat_host();
+        host.game.as_mut().unwrap().turn_timer = TurnTimer::from_seconds(30);
+        let (a, _a) = peer(&mut host);
+        let (b, _b) = peer(&mut host);
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+        let mut now = 0.0;
+        host.tick_turn_timer(now);
+        // The transport ticks with the current time before it hands over each message.
+        for _ in 0..33 {
+            now += 900.0;
+            host.tick_turn_timer(now);
+            host.message(a, pause(&host, true)).unwrap();
+            now += 5_000.0;
+            host.tick_turn_timer(now);
+            host.message(b, pause(&host, false)).unwrap();
+        }
+        // 29.7 seconds played.
+        assert_eq!(host.status(true).turn, 1);
+        host.tick_turn_timer(now + 299.0);
+        assert_eq!(host.status(true).turn, 1);
+        host.tick_turn_timer(now + 300.0);
+        assert_eq!(host.status(true).turn, 2);
+    }
+
+    #[test]
+    fn a_pause_survives_the_hosts_reload_but_not_hosting_the_file_again() {
+        let mut host = two_seat_host();
+        let (a, _a) = peer(&mut host);
+        join(&mut host, a, 0);
+        host.take_save();
+        host.message(a, pause(&host, true)).unwrap();
+        let save = host.take_save().expect("a pause is saved");
+        let name = host.game.as_ref().unwrap().seats[0].name.clone();
+        let mut reloaded = Host::new(Some(&save), 5).unwrap();
+        assert_eq!(reloaded.game.as_ref().unwrap().paused_by, Some(name));
+        reloaded.open_guest_seats();
+        assert_eq!(reloaded.game.as_ref().unwrap().paused_by, None);
+        let mut bad: Value = serde_json::from_str(&save).unwrap();
+        bad["online_paused_by"] = 1.into();
+        let host = Host::new(Some(&bad.to_string()), 5).unwrap();
+        assert_eq!(host.game.unwrap().paused_by, None);
+    }
+
+    #[test]
+    fn a_pause_keeps_the_name_of_who_paused_when_their_seat_passes_on() {
+        let mut host = two_seat_host();
+        let (local, seen) = peer(&mut host);
+        host.connections.get_mut(&local).unwrap().local = true;
+        join_as(&mut host, local, 0, "Ada");
+        let (alice, _alice) = peer(&mut host);
+        join_as(&mut host, alice, 1, "Alice");
+        host.message(alice, pause(&host, true)).unwrap();
+        host.disconnect(alice);
+        host.message(local, ClientMessage::GameRelease { seat: 1 })
+            .unwrap();
+        let (bob, bobs) = peer(&mut host);
+        join_as(&mut host, bob, 1, "Bob");
+        for receiver in [&seen, &bobs] {
+            let seats = drain(receiver)
+                .into_iter()
+                .rfind(|m| m["type"] == "seats")
+                .unwrap();
+            assert_eq!(seats["seats"][1]["name"], "Bob");
+            assert_eq!(seats["paused_by"], "Alice");
+        }
+        // The name also survives the host's reload, and the newcomer can resume.
+        let save = host.game.as_ref().unwrap().save_json();
+        let reloaded = Host::new(Some(&save), 5).unwrap();
+        assert_eq!(reloaded.game.unwrap().paused_by.as_deref(), Some("Alice"));
+        host.message(bob, pause(&host, false)).unwrap();
+        assert_eq!(host.game.as_ref().unwrap().paused_by, None);
+    }
+
+    #[test]
+    fn only_a_seated_player_of_this_game_can_pause() {
+        let mut host = two_seat_host();
+        let (a, _a) = peer(&mut host);
+        let (stranger, _s) = peer(&mut host);
+        join(&mut host, a, 0);
+        assert!(host.message(stranger, pause(&host, true)).is_err());
+        let other = ClientMessage::Pause {
+            game_id: "another".into(),
+            paused: true,
+        };
+        assert!(host.message(a, other).is_err());
+        assert_eq!(host.game.as_ref().unwrap().paused_by, None);
     }
 
     #[test]

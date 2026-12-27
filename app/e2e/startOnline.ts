@@ -4,7 +4,7 @@ import { listedGameName } from './listedName';
 import { setMapSeed } from './mapSeed';
 
 /** Host a small game from one page, seat the other as Alice, and start it: both are on turn 1. Needs the relay fixture. */
-export async function startOnline(host: Page, guest: Page) {
+export async function startOnline(host: Page, guest: Page, turnTimer?: string) {
   await host.goto('/?client=wasm');
   await host.getByRole('button', { name: /^Multiplayer/ }).click();
   await host.getByLabel('Your name', { exact: true }).fill('Ada');
@@ -14,6 +14,7 @@ export async function startOnline(host: Page, guest: Page) {
   await small.click();
   await expect(small).toBeChecked();
   await setMapSeed(host, '9001');
+  if (turnTimer) await host.getByLabel('Turn timer', { exact: true }).selectOption(turnTimer);
 
   await guest.goto('/?client=wasm');
   await guest.getByRole('button', { name: /^Multiplayer/ }).click();

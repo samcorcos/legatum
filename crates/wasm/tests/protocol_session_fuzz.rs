@@ -1065,7 +1065,7 @@ fn net_host_adversarial_protocol_and_staging_stress_fuzzer() {
                 } else {
                     "wrong-token".into()
                 };
-                let msg = match rng.range(0, 21) {
+                let msg = match rng.range(0, 22) {
                     0 => r#"{"type":"ping"}"#.into(),
                     1 => json!({"type":"game_take","seat":seat,"code":"WRONG"}).to_string(),
                     2 => json!({"type":"game_take","seat":seat,"code":"ABCD"}).to_string(),
@@ -1092,6 +1092,7 @@ fn net_host_adversarial_protocol_and_staging_stress_fuzzer() {
                         2 => json!({"type":"staging_release","seat":seat}).to_string(),
                         _ => oversized.clone(),
                     },
+                    21 => json!({"type":"pause","game_id":"bad","paused":true}).to_string(),
                     _ => nested.clone(),
                 };
                 host.receive(conn, &msg, now);

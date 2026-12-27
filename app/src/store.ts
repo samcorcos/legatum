@@ -126,6 +126,8 @@ export interface NetState {
   mySeat: Seat | null;
   seats: SeatStatus[];
   turnSecondsLeft?: number | null;
+  /** The name of the player who paused the game, while it is paused (pause.ts). */
+  pausedBy?: string | null;
   conn: ConnState;
   /** Why a running game's connection is over (`conn` closed): the banner's reason, apart from any later notice. */
   closedReason?: string | null;
@@ -1929,11 +1931,11 @@ export const useGame = create<State>((set, get) => {
         if (conn === 'open') readyObserver();
       },
       // In online play this browser has exactly one local seat (index 0).
-      seats: (seats, secondsLeft) => {
+      seats: (seats, secondsLeft, pausedBy) => {
         if (!live()) return;
         const me = seats.find((x) => x.seat === rc.seat);
         if (me && active()) set({ ready: [me.ready] });
-        setNet({ seats, turnSecondsLeft: secondsLeft ?? null });
+        setNet({ seats, turnSecondsLeft: secondsLeft ?? null, pausedBy: pausedBy ?? null });
         queueMicrotask(readyObserver);
       },
       // A teammate's ping: only this turn's, only from someone on this team.

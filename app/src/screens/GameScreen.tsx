@@ -94,6 +94,7 @@ import { handleOverlayKey, notePointerDown, returnFocusAfterPointer } from '../g
 import { playerColor } from '../theme';
 import { Advisor } from '../ui/Advisor';
 import { ObserverBar } from '../ui/ObserverBar';
+import { canPause, pausedLine, setPaused } from '../pause';
 import { ReclaimSeatButton } from '../ui/ReclaimSeatButton';
 import '../ui/sidebar.css';
 import { phoneDraws } from '../mobile/moments/plateText';
@@ -249,6 +250,8 @@ export function GameScreen({ phone }: { phone: boolean }) {
   const observerCleanHud = useGame((s) => s.observer.active && s.observer.cleanHud);
   const conn = useGame((s) => (s.client?.kind === 'remote' ? s.net?.conn : null));
   const away = useGame((s) => awayLine(awayPlayers(s), 'until'));
+  const paused = useGame((s) => pausedLine(s.net));
+  const resumable = useGame(canPause);
   const credentialRejected = useGame((s) => s.client?.kind === 'remote' && s.net?.credentialRejected);
   // Every phone gets the phone-native shell, the iPhone app and a phone's browser alike, watching a game included
   // (its playback bar: mobile/shell/PlaybackBar.tsx).
@@ -356,6 +359,10 @@ export function GameScreen({ phone }: { phone: boolean }) {
         </ConnBanner>
       ) : conn === 'closed' ? (
         <ClosedBanner />
+      ) : conn === 'open' && paused ? (
+        <ConnBanner testId="paused-banner" why={<>{paused}{away && !mobile && <p>{away}</p>}</>}>
+          {resumable && <button className="btn" onClick={() => setPaused(false)}>Resume</button>}
+        </ConnBanner>
       ) : conn === 'open' && away && !mobile ? (
         // The phone shell says who is away on its supply rail (mobile/sheets/TurnExtras.tsx::AwayPlaque).
         <ConnBanner away testId="away-banner" why={away} />
