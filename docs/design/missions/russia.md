@@ -4,7 +4,7 @@
 
 ### Ostrog
 
-Yermak’s conquest and death, the fort of 1587 and the capture of Seid Akhmat in 1588 are in [Conquest of the Khanate of Sibir](https://en.wikipedia.org/wiki/Conquest_of_the_Khanate_of_Sibir). What an ostrog was: [Ostrog](https://en.wikipedia.org/wiki/Ostrog_(fortress)). Tribute in furs and forced labour followed across Siberia. [University of California Press, The Hunt for Furs in Siberia](https://content.ucpress.edu/chapters/12780.ch02.pdf#page=3), pp. 57 and 62.
+Yermak’s conquest and the legend of the tsar’s armour are in [Encyclopedia of Russian History, Yermak](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/yermak-timofeyevich). Tobolsk in 1587 is in [Presidential Library, Tobolsk](https://web.archive.org/web/2023/https://www.prlib.ru/en/history/619312). The capture of Seid Akhmat by a trick in 1588 is in [e-history.kz, The last khan of the Siberian land, p. 2](https://e-history.kz/storage/upload/library_en_files/iblock/244/24482feb9affc19ee6539b86142d8901.pdf#page=2), and the invitation in [Conquest of the Khanate of Sibir](https://en.wikipedia.org/wiki/Conquest_of_the_Khanate_of_Sibir). What an ostrog was: [Ostrog](https://en.wikipedia.org/wiki/Ostrog_%28fortress%29). Tribute in furs and forced labour followed across Siberia. [University of California Press, The Hunt for Furs in Siberia](https://content.ucpress.edu/chapters/12780.ch02.pdf#page=3), pp. 57 and 62.
 
 **Disputed or uncertain** The armour is a story that “may be true”, so the card says some said it.
 
@@ -20,7 +20,7 @@ The food, rest and horses are in [Taltsy Museum, Post station](https://talci-irk
 
 ### Trans-Siberian Railway
 
-The attack of 11 May is in [Ōtsu incident](https://en.wikipedia.org/wiki/%C5%8Ctsu_incident), and the stop at Vladivostok from 23 May to 2 June in [Eastern journey of Nicholas II](https://en.wikipedia.org/wiki/Eastern_journey_of_Nicholas_II). The wheelbarrow and the 2.5 million who moved between 1895 and 1916 are in [Encyclopedia of Russian History, Trans-Siberian Railway](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/trans-siberian-railway).
+The policeman’s attack at Ōtsu is in [Japan Center for Asian Historical Records](https://jacar.go.jp/english/exhibition/nichiro/cloud_nikorai2.htm), and Nicholas at Vladivostok on 31 May 1891 in [Russian Life, Siberia’s Iron Road](https://www.russianlife.com/magazine/may-june-2001/siberias-iron-road). The wheelbarrow and the 2.5 million who moved between 1895 and 1916 are in [Encyclopedia of Russian History, Trans-Siberian Railway](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/trans-siberian-railway).
 
 **Disputed or uncertain** Settlers had other reasons to go besides the railway.
 
@@ -38,7 +38,7 @@ The prisoners, the revival of March 1974, the fear of a Chinese attack, the spik
 
 ### Novgorod’s market
 
-The fence, the night rule, the bathhouse and the demand for wax are in [Peterhof, Novgorod](https://en.wikipedia.org/wiki/Peterhof_(Novgorod)). The fine for swearing is in [Gateway to Russia, German merchants in Novgorod](https://gw2ru.com/business/3706-german-merchants-old-russia-novgorod). The wider trade is in [Graumann and Affeldt, section I.5](https://files.eric.ed.gov/fulltext/EJ1254991.pdf#page=6).
+The fence, the night rule, the bathhouse and the demand for wax are in [Peterhof, Novgorod](https://en.wikipedia.org/wiki/Peterhof_%28Novgorod%29). The fine for swearing is in [Gateway to Russia, German merchants in Novgorod](https://gw2ru.com/business/3706-german-merchants-old-russia-novgorod). The wider trade is in [Graumann and Affeldt, section I.5](https://files.eric.ed.gov/fulltext/EJ1254991.pdf#page=6).
 
 **Disputed or uncertain** The rules changed over the centuries. The card does not date them.
 
@@ -80,7 +80,7 @@ The estates, the purge and the terms of service are in [Encyclopedia of Russian 
 
 ### Down the Volga
 
-The fortress made at Uglich is in [Sviyazhsk](https://en.wikipedia.org/wiki/Sviyazhsk). The fall of Kazan in 1552 is in [Encyclopedia of Russian History, Kazan](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/kazan).
+The logs cut near Uglich, the journey down the Volga and the four weeks are in [William Brumfield, Sviyazhsk](https://www.rbth.com/arts/2015/08/21/sviyazhsk_ivan_the_terribles_fortress_on_the_volga_48675.html). The fall of Kazan in 1552 is in [Encyclopedia of Russian History, Kazan](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/kazan).
 
 **Disputed or uncertain** Uglich and Kazan are not disputed. Accounts differ on how much timber was cut on the spot.
 

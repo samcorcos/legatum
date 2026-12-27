@@ -21,8 +21,8 @@ pub(super) const TREE: Tree = Tree {
                     deeds: &[Build(Forge), Improve(Farm, 2), Grow(3)],
                 },
                 Mission {
-                    name: "Völklingen ironworks",
-                    history: "Julius Buch’s works at Völklingen closed after six years, beaten by cheap British iron. Carl Röchling made it Germany’s biggest maker of iron girders. In the Second World War 12,393 people did forced labour there, and his heir Hermann was jailed for crimes against humanity.",
+                    name: "The St Antony ironworks",
+                    history: "In 1758 Franz von der Wenge, a cathedral canon, lit the Ruhr’s first blast furnace. Nuns downstream had sued to stop him, fearing for their fish, and lost. After his death an abbess’s men and an ironmaster fought over the works with weapons.",
                     site: &[Provincial],
                     deeds: &[GreatDeed, Improve(Mine, 3), Grow(4)],
                 },
@@ -88,13 +88,13 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "The fourth faculty",
-                    history: "Marsilius of Inghen left Paris to run a new university at Heidelberg. It opened in 1386 without medicine, which came two years later. In 1390 the elector drove out the town’s Jews and gave the university their houses, their manuscripts and their synagogue.",
+                    history: "Heidelberg’s university opened in 1386 with three faculties. Its charter promised a fourth, medicine, which came two years later. In 1474 the doctors bought two medical books, a purchase still on record, and in 1593 they planted a garden of healing herbs.",
                     site: &[Provincial, Small(7)],
                     deeds: &[Build(University), Link(2), Peace(15)],
                 },
                 Mission {
                     name: "A common measure",
-                    history: "Berlin wanted to know whether gas or electric street lamps were cheaper. An institute on land given by the industrialist Werner Siemens measured light so exactly that it overturned a law of physics. Max Planck’s “act of despair” to explain it began quantum physics.",
+                    history: "Berlin wanted to know whether gas or electric street lamps were cheaper. An institute on land given by the industrialist Werner Siemens measured light so exactly that it overturned a law of physics. Max Planck’s “act of desperation” to explain it began quantum physics.",
                     site: &[Distant(5)],
                     deeds: &[Build(Factory), Road, Treasury(850)],
                 },

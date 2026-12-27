@@ -18,11 +18,11 @@ The separation by 1545 is in [UNESCO, Water Management System of Augsburg](https
 
 **Trade-off** A river town builds a Forge, then needs two farms to feed three more people.
 
-### Völklingen ironworks
+### The St Antony ironworks
 
-Buch’s failure and Röchling’s success are in [Völklingen Ironworks, history](https://voelklinger-huette.org/de/weltkulturerbe/geschichte/). The number of forced labourers is in [Völklingen Ironworks](https://en.wikipedia.org/wiki/V%C3%B6lklingen_Ironworks), and the trial of 1948 in [Hermann Röchling](https://en.wikipedia.org/wiki/Hermann_R%C3%B6chling).
+The canon, the nuns’ lawsuit, the first firing on 18 October 1758 and the armed quarrel after 1788 are in [Route Industriekultur, St Antony ironworks](https://www.route-industriekultur.ruhr/en/ankerpunkte/lvr-industriemuseum-st-antony-huette/). That it was the first blast furnace in the Ruhr is in [LVR Industriemuseum, history of St Antony](https://web.archive.org/web/2022/https://industriemuseum.lvr.de/en/die_museen/st__antony/st__antony_huette_4/geschichte_10/geschichte.html). The bog ore, the charcoal and the stream that drove the bellows are in [KuLaDig, St Antony](https://web.archive.org/web/2022/https://www.kuladig.de/Objektansicht/O-8407-20110303-2). The lawsuit “partly fought with weapons” is in [Gottlob Jacobi](https://de.wikipedia.org/wiki/Gottlob_Jacobi).
 
-**Disputed or uncertain** The count of forced labourers includes prisoners of war. Forced labour was also used there in the First World War.
+**Disputed or uncertain** The abbess was Maria Kunigunde of Essen and the ironmaster Eberhard Pfandhöfer. The works later joined two neighbours, in 1808 or 1810 depending on the source.
 
 **Trade-off** Complete the great deed, and give three hills to mines in a town that must still grow by four.
 
@@ -46,7 +46,7 @@ The defeat and the execution of 1363 are in [Johann Wittenborg](https://en.wikip
 
 ### Helsingborg holds out
 
-The siege, Warendorp’s death and the surrender are in [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/sfz84517.html). The first defeat is in [Johann Wittenborg](https://en.wikipedia.org/wiki/Johann_Wittenborg), and the peace in [Treaty of Stralsund](https://en.wikipedia.org/wiki/Treaty_of_Stralsund_(1370)).
+The siege, Warendorp’s death and the surrender are in [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/sfz84517.html). The first defeat is in [Johann Wittenborg](https://en.wikipedia.org/wiki/Johann_Wittenborg), and the peace in [Treaty of Stralsund](https://en.wikipedia.org/wiki/Treaty_of_Stralsund_%281370%29).
 
 **Disputed or uncertain** A newer study says Warendorp died after another siege nearby, at Lindholmen. The card says only in the campaign. [Bruno von Warendorp](https://en.wikipedia.org/wiki/Bruno_von_Warendorp).
 
@@ -80,15 +80,15 @@ The trials in red and the buyers’ own craftsmen are in [Gutenberg Museum, The 
 
 ### The fourth faculty
 
-The opening, the rector and the wait for medicine are in [Heidelberg University, chronology](https://www.uni-heidelberg.de/en/university/history/chronology), and his move from Paris in [Heidelberg University, history](https://www.uni-heidelberg.de/en/university/history). The expulsion and the gift are in [Jewish Encyclopedia, Heidelberg](https://jewishencyclopedia.com/articles/7480-heidelberg).
+The three faculties of 1386 and medicine in 1388 are in [Heidelberg University, chronology](https://www.uni-heidelberg.de/en/university/history/chronology). The promise in the charter, the two books of 1474 and the herb garden of 1593 are in [Heidelberg Medical Faculty, history](https://www.medizinische-fakultaet-hd.uni-heidelberg.de/en/fakultaet/history-of-the-faculty/).
 
-**Disputed or uncertain** None on these points. The university’s own chronology, as we read it, does not mention the expulsion.
+**Disputed or uncertain** In 1390 the elector drove out the town’s Jews and gave the university their houses and synagogue. [Jewish Encyclopedia, Heidelberg](https://jewishencyclopedia.com/articles/7480-heidelberg). The card leaves this out on purpose, because it should not be a reward.
 
 **Trade-off** A small town gets a University and two roads, and you stay out of war for 15 turns.
 
 ### A common measure
 
-The street lamps, the measurements and Planck’s phrase are in [Physikalisch-Technische Bundesanstalt](https://en.wikipedia.org/wiki/Physikalisch-Technische_Bundesanstalt). The land and the founding of 1887 are in [PTB, history of the institute, p. 2](https://www.ptb.de/cms/fileadmin/internet/presse_aktuelles/broschueren/geschichte_ptb/PTR_and_PTB_History_of_an_Institution.pdf#page=2). The measurements that contradicted the law in 1900 are also in [Encyclopedia.com, Otto Lummer](https://www.encyclopedia.com/science/dictionaries-thesauruses-pictures-and-press-releases/lummer-otto-richard).
+The street lamps, the measurements and Planck’s “act of desperation” are in [PTB, history of the institute, p. 3](https://www.ptb.de/cms/fileadmin/internet/presse_aktuelles/broschueren/geschichte_ptb/PTR_and_PTB_History_of_an_Institution.pdf#page=3). The land and the founding of 1887 are on [p. 2](https://www.ptb.de/cms/fileadmin/internet/presse_aktuelles/broschueren/geschichte_ptb/PTR_and_PTB_History_of_an_Institution.pdf#page=2). Planck’s phrase is also in [Physics World, Max Planck](https://physicsworld.com/a/max-planck-the-reluctant-revolutionary/). The measurements that contradicted the law in 1900 are also in [Encyclopedia.com, Otto Lummer](https://www.encyclopedia.com/science/dictionaries-thesauruses-pictures-and-press-releases/lummer-otto-richard).
 
 **Disputed or uncertain** The street lamps were one reason for the work among several.
 

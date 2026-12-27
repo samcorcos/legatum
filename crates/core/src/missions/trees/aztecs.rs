@@ -22,7 +22,7 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "Years under water",
-                    history: "In 1629 the lake came back and stood in Mexico City for five years. Perhaps 30,000 died, most of them Indigenous or enslaved. The viceroy considered moving the capital to drier ground, then stayed.",
+                    history: "In 1629 the lake came back and stood in Mexico City for five years. Perhaps 30,000 people died. The viceroy considered moving the capital to drier ground, then stayed.",
                     site: &[Highland, Distant(5)],
                     deeds: &[Fortify(1), Link(2), Grow(4)],
                 },

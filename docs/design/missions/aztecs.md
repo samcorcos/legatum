@@ -14,7 +14,7 @@ Beds are staked out, built from lake sediment, branches and rotting plants, edge
 
 ### The ally’s dike
 
-Moctezuma I asked for Nezahualcoyotl’s help and the dike divided Lake Texcoco. [Wikipedia, Nezahualcoyotl](https://en.wikipedia.org/wiki/Nezahualcoyotl_(tlatoani)). It was about sixteen kilometres long. [TU Delft thesis](https://repository.tudelft.nl/record/uuid:2b98ce21-acdd-4397-8ca3-e23aed8f1a66).
+Moctezuma I asked for Nezahualcoyotl’s help and the dike divided Lake Texcoco. [Wikipedia, Nezahualcoyotl](https://en.wikipedia.org/wiki/Nezahualcoyotl_%28tlatoani%29). It was about sixteen kilometres long. [TU Delft thesis](https://repository.tudelft.nl/record/uuid:2b98ce21-acdd-4397-8ca3-e23aed8f1a66).
 
 **Disputed** Dates of about 1445 to 1450 are given.
 
@@ -22,7 +22,7 @@ Moctezuma I asked for Nezahualcoyotl’s help and the dike divided Lake Texcoco.
 
 ### Years under water
 
-The flood of 21 September 1629 covered most of the city for some five years. [Mexico City government, historical timeline](https://mexicocity.cdmx.gob.mx/historical-timeline-of-mexico-city/new-spain-the-colonial-period/?lang=en). The viceroy considered moving the capital to Coyoacán or Tacuba. [El Universal and BBC Mundo](https://www.eluniversal.com.mx/cultura/cuando-la-ciudad-de-mexico-desaparecio-por-una-grave-inundacion/). About 30,000 are thought to have died, mostly Indigenous people and slaves. [Matador, after the historian García Martínez](https://matadornetwork.com/es/la-ciudad-de-mexico-estuvo-inundada-durante-cinco-anos/).
+The flood of 21 September 1629 covered most of the city for some five years. [Mexico City government, historical timeline](https://mexicocity.cdmx.gob.mx/historical-timeline-of-mexico-city/new-spain-the-colonial-period/?lang=en). The viceroy considered moving the capital to Coyoacán or Tacuba. [El Universal and BBC Mundo](https://www.eluniversal.com.mx/cultura/cuando-la-ciudad-de-mexico-desaparecio-por-una-grave-inundacion/). The same article puts the dead at about 30,000, from drowning and disease. Scholars’ estimates of more than 30,000 are in [EBSCO, Draining of Lake Texcoco](https://ebsco.com/research-starters/history/draining-lake-texcoco).
 
 **Disputed** Deaths are hard to separate from flight, so the card says perhaps.
 
@@ -34,7 +34,7 @@ Some 20,922 chinampas were counted in 2019, with 3,586 in use. [FAO Mexico](http
 
 **Disputed** Counts of wild axolotls are old and uncertain.
 
-**Trade-off** Six farms and four roads go to a small far town when they could go to armies.
+**Trade-off** Four farms and four roads go to a small far town when they could go to armies.
 
 ## Painted books
 
@@ -44,7 +44,7 @@ The history “was burned when Itzcoatl ruled”, because it was “not necessar
 
 **Disputed** The burning was recorded after the conquest, and its motives are debated. Aztlan may be legend.
 
-**Trade-off** A new city and a library are both wanted in the opening race for land.
+**Trade-off** A tiny town stops to write its histories while the race for land needs it to send out Settlers.
 
 ### The priest’s bad Latin
 

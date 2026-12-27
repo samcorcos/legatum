@@ -28,7 +28,7 @@ The architects’ answer is in [Cassius Dio 60.11, tr. Foster](https://www.guten
 
 ### Water on arches
 
-The arches are in [Suetonius, Claudius 20](https://droitromain.univ-grenoble-alpes.fr/Anglica/Suetonius5_engl.gr.htm). The thefts and the year Frontinus took office, AD 97, are in [De aquaeductu](https://en.wikipedia.org/wiki/De_aquaeductu). The aqueduct was finished in AD 52. [Aqua Claudia](https://en.wikipedia.org/wiki/Aqua_Claudia).
+The arches are in [Suetonius, Claudius 20](https://droitromain.univ-grenoble-alpes.fr/Anglica/Suetonius5_engl.gr.htm). The thefts are in Frontinus’s own book: the landowners in chapter 75, the shops and garrets in 76, the workmen’s secret branch pipes in 115. [Frontinus, translated by Herschel](https://archive.org/stream/twobooksonwater00hersgoog/twobooksonwater00hersgoog_djvu.txt). He took office in AD 97. [De aquaeductu](https://en.wikipedia.org/wiki/De_aquaeductu). The aqueduct was finished in AD 52. [Aqua Claudia](https://en.wikipedia.org/wiki/Aqua_Claudia).
 
 **Disputed or uncertain** Frontinus is describing abuses he says he stopped.
 
@@ -66,7 +66,7 @@ The fund is in [Augustus, Res gestae 17](http://classics.mit.edu/Augustus/deeds.
 
 **Disputed or uncertain** Tacitus wrote about a century after the mutiny.
 
-**Trade-off** Gather three proven units and three fresh ones far from home and still hold 900 Gold.
+**Trade-off** Send three proven units to a far town, feed it, and leave 900 Gold unspent.
 
 ## Under arms
 

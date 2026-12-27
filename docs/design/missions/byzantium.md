@@ -30,7 +30,7 @@ The historian covers the climb, the guards and the barricaded gate. [Alexander v
 
 ### Ships under the station
 
-The magazine covers the station dig from 2004, the harbour and four rowed warships. [Archaeology, Yenikapı](https://archaeology.org/issues/online/collection/yenikapi-2/historys-10-greatest-wrecks/). UNESCO gives 37 ships. [UNESCO Silk Roads Programme, Yenikapı](https://en.unesco.org/silkroad/silk-road-themes/underwater-heritage/yenikapi-byzantine-harbor-and-wrecks). The delay is in [Yenikapı](https://en.wikipedia.org/wiki/Yenikap%C4%B1).
+The magazine covers the station dig from 2004, the harbour and four rowed warships. [Archaeology, Yenikapı](https://archaeology.org/issues/online/collection/yenikapi-2/historys-10-greatest-wrecks/). The 37 ships and the rowed warships are in [Institute of Nautical Archaeology, Yenikapı](https://nauticalarch.org/projects/yenikapi-byzantine-shipwrecks-project/). The wrecks held up the work for years. [The New Yorker, The Big Dig](https://www.newyorker.com/magazine/2015/08/31/the-big-dig).
 
 **Disputed or uncertain** Early reports count 29 or 34 ships. The later total is 37.
 
@@ -48,7 +48,7 @@ Procopius tells of the monks and says nothing of a cane. [Procopius, The Roman S
 
 ### Ani, given and lost
 
-Gagik was enticed to Constantinople, imperial forces took Ani and the Seljuks stormed it in 1064. [Armenia and the Near East, p. 264](https://runeberg.org/armenia/0300.html). The emperor turned the militia’s service into tax. [Iberia (theme)](https://en.wikipedia.org/wiki/Iberia_(theme)).
+Gagik was enticed to Constantinople, imperial forces took Ani and the Seljuks stormed it in 1064. [Armenia and the Near East, p. 264](https://runeberg.org/armenia/0300.html). The emperor turned the militia’s service into tax. [Iberia (theme)](https://en.wikipedia.org/wiki/Iberia_%28theme%29).
 
 **Disputed or uncertain** Estimates of the militia run from 5,000 to 50,000. Historians disagree on how far its loss opened the way to the Seljuks.
 
