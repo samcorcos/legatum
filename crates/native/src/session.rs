@@ -66,6 +66,7 @@ use legatum_client::{
 };
 use legatum_core::diplomacy::{Agreement, ProposalId, TreatyKind};
 use legatum_core::forecast::BattleForecast;
+use legatum_core::rules::units::shelter_notice;
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{
     AiDifficulty, CityId, Faction, GameSetup, Hex, Order, OrderError, PlayerId, PlayerSetup,
@@ -2746,8 +2747,9 @@ impl ClientSession {
             // The second tap on the previewed tile.
             MapTap::Order { .. } => self.confirm()?,
             MapTap::Unreachable => {
+                let reason = shelter_notice(&view, hex).unwrap_or("It can't get there.");
                 self.tap = None;
-                self.notice = Some("It can't get there.".into());
+                self.notice = Some(reason.into());
             }
             MapTap::Peaceful => {
                 self.tap = None;
@@ -2812,7 +2814,9 @@ impl ClientSession {
         let order = confirmed_order(&self.planning_view(), &self.plan.orders, &tap);
         let Some(order) = order else {
             self.tap = None;
-            self.notice = Some("It can't get there.".into());
+            let reason =
+                shelter_notice(&self.planning_view(), tap.target).unwrap_or("It can't get there.");
+            self.notice = Some(reason.into());
             return Ok(());
         };
         self.give(tap.unit, order)

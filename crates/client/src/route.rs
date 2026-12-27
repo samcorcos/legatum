@@ -188,6 +188,7 @@ pub fn sure_to_clear(
         || !friend.military
         || !legatum_core::data::attacks_in_melee(friend.kind)
         || friend.pos.distance(target) != 1
+        || view.can_attack_peak(friend.owner, friend.kind, target)
     {
         return false;
     }
@@ -260,7 +261,7 @@ pub fn preview_route_with(
     }
     let border = BorderSteps::new(view, kind);
     let view_cost = ViewCost::new(view, mover);
-    let terrain = |h: Hex, prev: Option<Hex>| view_cost.cost(h, prev);
+    let terrain = |h: Hex, prev: Option<Hex>| view_cost.route_cost(h, prev, Some(to));
     let start = TurnStart::new(view, mover.owner);
     let find = |a: Hex, b: Hex, cost: &dyn Fn(Hex, Option<Hex>) -> Option<i32>| {
         find_path(view, &border, a, b, cost)
@@ -332,7 +333,12 @@ pub fn preview_route_with(
             _ => match auto_path {
                 Some(p) => Some(p.clone()),
                 None if order.is_none() && !u.path.is_empty() => Some(u.path.clone()),
-                None => find(u.pos, target, &terrain),
+                None => {
+                    let cost = view_cost.for_unit(u);
+                    find(u.pos, target, &|h, prev| {
+                        cost.route_cost(h, prev, Some(target))
+                    })
+                }
             },
         };
         let route = route.unwrap_or_default();
@@ -549,6 +555,7 @@ pub fn preview_route_with(
         };
         let safe = safer_route(
             view,
+            mover,
             to,
             path,
             replan.then_some(&plan as &Replan),
@@ -606,6 +613,7 @@ struct Safer {
 /// only checked, never replaced.
 fn safer_route(
     view: &PlayerView,
+    mover: &UnitView,
     to: Hex,
     path: Vec<Hex>,
     replan: Option<&Replan>,
@@ -627,7 +635,9 @@ fn safer_route(
         let mut first = false;
         let mut hexes = Vec::new();
         for (i, s) in turns(p).iter().filter(|s| s.turn == 1).enumerate() {
-            if s.hex == to || !reach.threatened(s.hex, i as i32 + 1, s.ends_turn) {
+            if s.hex == to
+                || !reach.threatened_for(s.hex, i as i32 + 1, s.ends_turn, mover.military)
+            {
                 continue;
             }
             hexes.push(s.hex);

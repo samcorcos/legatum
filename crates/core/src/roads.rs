@@ -14,7 +14,7 @@
 //! where its new road plus the trip along the existing network to the Station is cheapest, so
 //! branches share trunks and every road leads towards the Station (a shortest-path tree grown
 //! outward). Costs, in 64ths of a move: a new road tile costs 64 x its terrain cost (water and
-//! mountains are impassable, so roads use passes), a step along existing road costs 48 (joining
+//! mountains are impassable except for Swiss city pairs, where peaks cost as much as Hills), a step along existing road costs 48 (joining
 //! a trunk beats building a parallel one), and a tile off the straight line from the city to
 //! the Station costs a little more (about 1 per 0.4 tile of distance), so a road runs as a
 //! straight line rather than a zig-zag or an L.
@@ -63,7 +63,7 @@ pub fn linked(map: &Map, from: Hex, to: Hex) -> bool {
 
 /// Steps along the existing network from every road tile to `hub` (BFS over links); -1 where
 /// a road tile is not joined to it.
-fn network_steps(map: &Map, hub: Hex) -> Vec<i32> {
+fn network_steps(map: &Map, hub: Hex, alpine: bool) -> Vec<i32> {
     let mut steps = vec![-1; map.len()];
     let Some(start) = map.index(hub) else {
         return steps;
@@ -79,6 +79,7 @@ fn network_steps(map: &Map, hub: Hex) -> Vec<i32> {
             }
             if let Some(i) = map.index(nb)
                 && steps[i] < 0
+                && (alpine || map.tiles[i].terrain != crate::types::Terrain::Mountains)
             {
                 steps[i] = here + 1;
                 queue.push_back(nb);
@@ -90,12 +91,12 @@ fn network_steps(map: &Map, hub: Hex) -> Vec<i32> {
 
 #[cfg(test)]
 pub fn network_steps_for_tests(map: &Map, hub: Hex) -> Vec<i32> {
-    network_steps(map, hub)
+    network_steps(map, hub, false)
 }
 
 /// Lays the road from `city` to the network rooted at `hub`: the cheapest new road plus network
 /// trip (see the module doc). Returns false when no road tile is reachable over land.
-fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32]) -> bool {
+fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32], alpine: bool) -> bool {
     let n = map.len();
     let (ax, ay) = plane(city);
     let (hx, hy) = plane(hub);
@@ -136,7 +137,12 @@ fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32]) -> bool {
         }
         for nb in here.neighbors() {
             let Some(j) = map.index(nb) else { continue };
-            let Some(terrain) = map.tiles[j].terrain.move_cost() else {
+            let terrain = map.tiles[j].terrain;
+            let Some(terrain) = (if alpine && terrain == crate::types::Terrain::Mountains {
+                Some(crate::data::mountain_cost(false))
+            } else {
+                terrain.move_cost()
+            }) else {
                 continue;
             };
             let step = if map.tiles[j].is_road() {
@@ -166,25 +172,29 @@ fn connect_one(map: &mut Map, hub: Hex, city: Hex, net: &[i32]) -> bool {
 /// Joins every city of `cities` that is not yet on a road to the network rooted at `hub`
 /// (marked as road itself), nearest to the hub first. Returns how many it joined.
 pub fn connect(map: &mut Map, hub: Hex, cities: &[Hex]) -> usize {
+    connect_for(map, hub, cities.iter().map(|&city| (city, false)).collect())
+}
+
+fn connect_for(map: &mut Map, hub: Hex, mut pending: Vec<(Hex, bool)>) -> usize {
     if let Some(t) = map.get_mut(hub) {
         t.road |= NODE;
         map.roaded = true;
     }
-    let mut pending: Vec<Hex> = cities.to_vec();
-    pending.sort_by_key(|&c| (c.distance(hub), c));
-    if pending.is_empty() {
-        return 0;
-    }
-    let mut net = network_steps(map, hub);
+    pending.sort_by_key(|&(c, _)| (c.distance(hub), c));
+    // Keep nearest-first trunk sharing across both kinds of destination. Each
+    // new link can change either network, so rebuild lazily on the next query.
+    let mut networks = [None, None];
     let mut joined = 0;
-    for city in pending {
+    for (city, alpine) in pending {
+        let net =
+            networks[usize::from(alpine)].get_or_insert_with(|| network_steps(map, hub, alpine));
         // Already on the hub's network (a road laid for an earlier city may pass through it).
         if map.index(city).is_some_and(|i| net[i] >= 0) {
             continue;
         }
-        if connect_one(map, hub, city, &net) {
+        if connect_one(map, hub, city, net, alpine) {
             joined += 1;
-            net = network_steps(map, hub);
+            networks = [None, None];
         }
     }
     joined
@@ -268,6 +278,7 @@ fn connected_unblocked_inner(
         }
         let t = &map.tiles[idx];
         t.is_road()
+            && (t.terrain != crate::types::Terrain::Mountains || state.can_cross_mountains(player))
             && t.owner.is_none_or(|o| {
                 state.same_team(player, o)
                     || (!state.at_war(player, o)
@@ -392,7 +403,7 @@ fn connected_unblocked_inner(
 /// empire's, that its road network does not reach yet. Run every turn, so a city founded or
 /// captured later within range is linked automatically. Roads outlive their Roadworks.
 pub fn extend_roadworks(state: &mut crate::state::GameState) {
-    let works: Vec<(Hex, i32)> = state
+    let works: Vec<_> = state
         .cities
         .values()
         .filter(|c| crate::data::has_building(&c.buildings, crate::types::BuildingKind::Roadworks))
@@ -401,6 +412,7 @@ pub fn extend_roadworks(state: &mut crate::state::GameState) {
             let has_railways = owner.techs.contains(&crate::types::TechId::Railways);
             (
                 c.pos,
+                c.owner,
                 crate::data::roadworks_range_rules(
                     state.setup.rule_experiments.faction_rules_off,
                     owner.faction,
@@ -412,14 +424,15 @@ pub fn extend_roadworks(state: &mut crate::state::GameState) {
     if works.is_empty() {
         return;
     }
-    let cities: Vec<Hex> = state.cities.values().map(|c| c.pos).collect();
-    for (hub, range) in works {
-        let near: Vec<Hex> = cities
-            .iter()
-            .copied()
-            .filter(|c| *c != hub && c.distance(hub) <= range)
+    for (hub, owner, range) in works {
+        let alpine = state.can_cross_mountains(owner);
+        let near = state
+            .cities
+            .values()
+            .filter(|c| c.pos != hub && c.pos.distance(hub) <= range)
+            .map(|c| (c.pos, alpine && c.owner == owner))
             .collect();
-        connect(&mut state.map, hub, &near);
+        connect_for(&mut state.map, hub, near);
     }
 }
 
@@ -440,7 +453,7 @@ pub fn extend(state: &mut crate::state::GameState, events: &mut Vec<crate::event
     let hub = state.map.road_hub.unwrap_or(pos);
     let cities: Vec<Hex> = state.cities.values().map(|c| c.pos).collect();
     if !first && state.map.roaded {
-        let net = network_steps(&state.map, hub);
+        let net = network_steps(&state.map, hub, false);
         if cities
             .iter()
             .all(|&c| state.map.index(c).is_some_and(|i| net[i] >= 0))

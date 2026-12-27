@@ -1,6 +1,7 @@
 // Taps and clicks on the map drawn by Rust (RustMap.tsx). What a tap does with the selected unit is decided in the
 // worker by the shared client logic the iPhone uses (`legatum_client::map_tap`); this file hands it what the player
 // has in hand and carries out its answer through the store and the same commands as the TypeScript map.
+import { shelterNotice } from '../path';
 import { withAirHealing } from '../airWing';
 import { feel } from '../feel';
 import { hexEq } from '../hex';
@@ -146,10 +147,12 @@ export function applyTap(answer: MapTap, hex: Hex, shell = false): TapOrder | nu
     case 'preview':
       feel.preview();
       return answer.order;
-    case 'unreachable':
-      s.set({ error: "It can't get there." });
+    case 'unreachable': {
+      const view = s.views?.[s.seat];
+      s.set({ error: (view && shelterNotice(view, hex)) ?? "It can't get there." });
       feel.invalid();
       return null;
+    }
     // A team at Peace asks about War; the unit's own tile drops its order. Both as a right-click on the ordinary map.
     case 'peaceful':
     case 'clear':

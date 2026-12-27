@@ -136,7 +136,10 @@ fn corridor(alternative: bool) -> (GameState, UnitId, UnitId) {
         18,
         map,
         &[Faction::Switzerland, Faction::Byzantium],
-        |setup| setup.barbarians = false,
+        |setup| {
+            setup.barbarians = false;
+            common::impassable_mountains(setup);
+        },
     );
     // A reconnaissance fixture: the guarding army is hostile, so start at War.
     war_all(&mut state);

@@ -1236,6 +1236,16 @@ impl Planner<'_> {
         })
     }
 
+    /// Keep land-only route searches optimistic under fog, including Swiss passes.
+    fn settler_land_cost(&self, s: &UnitView, h: Hex) -> Option<i32> {
+        let map = self.movement_map();
+        if map.get(h)?.terrain == legatum_core::Terrain::Mountains {
+            self.view().tile_move_cost_for(s.owner, h)
+        } else {
+            map.move_cost(h)
+        }
+    }
+
     /// Only issue a destination-only order when its ordinary route is safe. Confirm
     /// detours with stop-on-block so core retains the goal without unsafe rerouting.
     pub(crate) fn move_settler(&mut self, s: &UnitView, to: Hex) {
@@ -1258,7 +1268,7 @@ impl Planner<'_> {
         // The movement map reads an unexplored tile as Grassland, but core refuses a route over
         // land the empire has not explored, so a Settler's route stays on known tiles.
         let ordinary = find_path(map, s.pos, to, |h| {
-            map.move_cost(h).filter(|_| {
+            self.settler_land_cost(s, h).filter(|_| {
                 self.view().index(h).is_some_and(|i| {
                     !self.enemy_war_tile(h)
                         && !self.ctx.hostile_at[i]
@@ -1350,7 +1360,7 @@ impl Planner<'_> {
     pub(crate) fn retreat_settler(&mut self, s: &UnitView, to: Hex) {
         let map = self.movement_map();
         let enterable = |h| {
-            map.move_cost(h).filter(|_| {
+            self.settler_land_cost(s, h).filter(|_| {
                 self.view().index(h).is_some_and(|i| {
                     !self.enemy_war_tile(h)
                         && !self.ctx.hostile_at[i]
@@ -1361,7 +1371,7 @@ impl Planner<'_> {
         };
         let route = find_path(map, s.pos, to, enterable);
         let engine_route = find_path(map, s.pos, to, |h| {
-            map.move_cost(h).filter(|_| {
+            self.settler_land_cost(s, h).filter(|_| {
                 self.view()
                     .index(h)
                     .is_some_and(|i| !self.ctx.hostile_at[i] && !self.ctx.neutral_at[i])
@@ -1538,7 +1548,7 @@ impl Planner<'_> {
                 }
                 let step_cost = if !t.explored {
                     1
-                } else if let Some(cost) = t.move_cost() {
+                } else if let Some(cost) = v.tile_move_cost_for(u.owner, next_pos) {
                     cost
                 } else if embarked && t.terrain.is_some_and(|ter| !ter.is_land()) {
                     1
@@ -3545,11 +3555,18 @@ mod foreign_settler_race_tests {
         for n in foreign_pos.neighbors() {
             unreachable_builder = unreachable_builder.terrain(n, Terrain::Mountains);
         }
-        let unreachable_view = peace_view(unreachable_builder);
+        let mut unreachable_view = peace_view(unreachable_builder);
+        unreachable_view.players[ENEMY.0 as usize].faction = Faction::Rome;
         let p_unreachable = hard_planner(&unreachable_view);
         assert!(
             !p_unreachable.foreign_settler_beats_us(site, 2),
             "unreachable rival behind Mountains must not beat our Settler"
+        );
+
+        unreachable_view.players[ENEMY.0 as usize].faction = Faction::Switzerland;
+        assert!(
+            hard_planner(&unreachable_view).foreign_settler_beats_us(site, 2),
+            "a Swiss Settler can cross the same ridge in time"
         );
 
         // Slower rival: a Mountain wall between `foreign_pos` and `site` forces a detour

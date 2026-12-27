@@ -419,10 +419,30 @@ impl<'a> Planner<'a> {
         if have >= 3 {
             return;
         }
-        let mut iron = self.siege_iron_spare();
+        let mut iron = if self.view().rule_experiments.industry
+            && data::SIEGE_USES_IRON
+            && self
+                .view()
+                .supply
+                .iter()
+                .any(|s| s.resource == legatum_core::Resource::Iron)
+        {
+            self.remaining_spare_resource(legatum_core::Resource::Iron)
+        } else {
+            self.siege_iron_spare()
+        };
         if iron < 1 {
             return;
         }
+        let industry_floor = if self.view().rule_experiments.industry && data::SIEGE_USES_IRON {
+            crate::supply_value::industry_building_reserve_after(
+                self.view(),
+                &self.orders,
+                legatum_core::Resource::Iron,
+            )
+        } else {
+            0
+        };
         let keep = self.ordinary_gold_reserve();
         let mut buyers: Vec<&UnitView> = self
             .siege_buyable()
@@ -451,7 +471,7 @@ impl<'a> Planner<'a> {
             )
         });
         for u in buyers {
-            let reserve_iron = i32::from(self.view().turn < 45 && have >= 1);
+            let reserve_iron = i32::from(self.view().turn < 45 && have >= 1).max(industry_floor);
             if have >= 3 || iron <= reserve_iron {
                 break;
             }
@@ -946,6 +966,99 @@ mod tests {
                 .any(|o| matches!(o, Order::UpgradeSiege { unit } if *unit == UnitId(2))),
             "alternate recruit in own land should still receive 0-Gold peace UpgradeSiege: {:?}",
             orders
+        );
+    }
+
+    #[test]
+    fn industry_rome_peace_siege_does_not_displace_forge() {
+        use legatum_core::{BuildingKind, CityId, ProductionItem, Resource};
+
+        let home = off(6, 5);
+        let unit_pos = off(7, 5);
+        let mut view = ViewBuilder::new(16, 12)
+            .faction(legatum_core::Faction::Rome)
+            .known_techs(&[
+                TechId::BronzeWorking,
+                TechId::IronWorking,
+                TechId::Mathematics,
+            ])
+            .city_with_detail(1, ME, home, 6)
+            .unit(2, ME, UnitKind::Musketman, unit_pos)
+            .build();
+        view.rule_experiments.industry = true;
+        // `PlayerPublic::era` is 1-based (4 = Renaissance -> `view.era_of(me) == 3`).
+        view.players[ME.0 as usize].era = 4;
+        view.turn = 110;
+        view.diplomacy.legacy = false;
+        view.diplomacy.relations.clear();
+        view.cities[0].detail.as_mut().unwrap().buildings = vec![BuildingKind::Workshop];
+        view.units
+            .iter_mut()
+            .find(|u| u.id == UnitId(2))
+            .unwrap()
+            .siege_offer = Some(
+            SiegeOffer {
+                price: Breakdown::default(),
+                blocker: None,
+                waits_for_gold: false,
+            }
+            .into(),
+        );
+        view.supply.push(legatum_core::resources::SupplyView {
+            resource: Resource::Iron,
+            revealed_by: Some(TechId::IronWorking),
+            revealed: true,
+            supplied: Breakdown {
+                total: 1,
+                parts: Vec::new(),
+            },
+            deposits: Vec::new(),
+            used: Breakdown::default(),
+            idle: Vec::new(),
+            held: Vec::new(),
+            spare: 1,
+        });
+
+        // Case 1: Forge already ordered in `p.orders` with 1 spare Iron -> peace Siege must not
+        // append `UpgradeSiege` (which `within_budget` resolves ahead of `SetProduction`).
+        let mut p = planner(&view);
+        p.orders.push(Order::SetProduction {
+            city: CityId(1),
+            item: ProductionItem::Building {
+                building: BuildingKind::Forge,
+            },
+        });
+        p.plan_rome_peace_siege_buys();
+        let budgeted = crate::supply::within_budget(&view, p.orders);
+        assert!(
+            !budgeted
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeSiege { .. })),
+            "Rome peacetime Siege must not steal committed Forge Iron in Industry mode: {budgeted:?}"
+        );
+        assert!(
+            budgeted.iter().any(|o| matches!(
+                o,
+                Order::SetProduction {
+                    city: CityId(1),
+                    item: ProductionItem::Building {
+                        building: BuildingKind::Forge
+                    }
+                }
+            )),
+            "queued Forge must survive final supply budgeting: {budgeted:?}"
+        );
+
+        // Case 2: Even before Forge is queued, the Industry Iron reserve protects the pop-6
+        // Workshop city from discretionary peacetime Siege.
+        let mut p2 = planner(&view);
+        p2.plan_rome_peace_siege_buys();
+        assert!(
+            !p2.orders
+                .iter()
+                .any(|o| matches!(o, Order::UpgradeSiege { .. })),
+            "Rome peacetime Siege must respect Industry Iron reserve for waiting Forge: {:?}",
+            p2.orders
         );
     }
 }

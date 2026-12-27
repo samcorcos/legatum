@@ -1581,11 +1581,31 @@ impl GameState {
         !owner.is_barbarian() && self.player(owner).techs.contains(&crate::data::EMBARK_TECH)
     }
 
+    pub fn can_cross_mountains(&self, owner: PlayerId) -> bool {
+        !owner.is_barbarian()
+            && crate::data::alpine_passes(
+                self.setup.rule_experiments.faction_rules_off,
+                self.player(owner).faction,
+            )
+    }
+
+    /// Price only the final combat edge. Callers must verify a hostile military target.
+    pub fn mountain_attack_cost(&self, u: &Unit, from: Hex, to: Hex) -> Option<i32> {
+        let t = self.map.get(to)?;
+        if t.terrain != Terrain::Mountains || self.can_cross_mountains(u.owner) {
+            return None;
+        }
+        self.priced_step(u, from, to, crate::data::mountain_cost(t.road != 0))
+    }
+
     /// Movement cost for `owner` entering tile `index`, allowing Coast (cost 1, no road bonus)
     /// once `owner` knows `Currency`. Generic `Map::move_cost` stays strictly land-only.
     #[inline]
     pub fn tile_move_cost_at_for(&self, owner: PlayerId, index: usize) -> Option<i32> {
         let t = &self.map.tiles[index];
+        if t.terrain == Terrain::Mountains && self.can_cross_mountains(owner) {
+            return Some(crate::data::mountain_cost(t.road != 0));
+        }
         if t.terrain == Terrain::Coast && self.can_embark_coast(owner) {
             return Some(1);
         }
@@ -1606,7 +1626,10 @@ impl GameState {
     /// including rough terrain and Egyptian Chariot Archers) cost 1 move. Movement resolution and
     /// route previews both use this.
     pub fn unit_step_cost_from(&self, u: &Unit, from: Hex, to: Hex) -> Option<i32> {
-        let base = self.tile_move_cost_for(u.owner, to)?;
+        self.priced_step(u, from, to, self.tile_move_cost_for(u.owner, to)?)
+    }
+
+    fn priced_step(&self, u: &Unit, from: Hex, to: Hex, base: i32) -> Option<i32> {
         if self
             .map
             .get(from)
@@ -1618,15 +1641,18 @@ impl GameState {
         {
             return Some(1);
         }
-        let step = self.map.step_cost(from, to)?;
-        let river = step - base;
+        let river = i32::from(self.map.has_unbridged_river(from, to))
+            * crate::rivers::RIVER_CROSSING_MOVE_COST;
+        let step = base + river;
         Some(if self.is_chariot_archer(u) {
             crate::data::chariot_step_cost(base, self.unit_moves_of(u)) + river
         } else if self.ignores_rough_terrain(u)
-            && self
-                .map
-                .get(to)
-                .is_some_and(|t| matches!(t.terrain, Terrain::Hills | Terrain::Forest))
+            && self.map.get(to).is_some_and(|t| {
+                matches!(
+                    t.terrain,
+                    Terrain::Hills | Terrain::Forest | Terrain::Mountains
+                )
+            })
         {
             1 + river
         } else {

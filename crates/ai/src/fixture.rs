@@ -931,7 +931,8 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                 let t = view.tile(*to).expect("target on map");
                 assert!(t.explored, "move target unexplored: {to:?}");
                 assert!(
-                    t.terrain.and_then(|t| t.move_cost()).is_some(),
+                    view.tile_move_cost_for(u.owner, *to).is_some()
+                        || view.can_attack_peak(u.owner, u.kind, *to),
                     "move target impassable"
                 );
             }

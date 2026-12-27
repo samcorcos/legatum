@@ -5,6 +5,7 @@ import type {
   BuildingKind,
   Faction,
   ImprovementKind,
+  PlayerView,
   ProductionItem,
   RuleSwitches,
   TechId,
@@ -355,14 +356,25 @@ export function tileMoveCost(t: Terrain | null, road?: number | null): number | 
   return c !== null && road ? 1 : c;
 }
 
+export function alpinePassesEnabled(view: Pick<PlayerView, 'rule_experiments'>): boolean {
+  return !view.rule_experiments?.faction_rules_off?.includes('swiss_alpine_passes');
+}
+
+/** Core PlayerView::can_cross_mountains. Roads alone never grant passage. */
+export function canCrossMountains(view: Pick<PlayerView, 'me' | 'players' | 'rule_experiments'>, owner = view.me): boolean {
+  return view.players?.find((p) => p.id === owner)?.faction === 'Switzerland'
+    && alpinePassesEnabled(view);
+}
+
 /** Core `GameState::tile_move_cost_for`: Coast costs 1 (no road bonus) once `owner` knows `Sailing`. */
 export function unitTileMoveCost(
-  view: { me: number; research?: { known?: TechId[] } },
+  view: Pick<PlayerView, 'me' | 'players' | 'rule_experiments'> & { research?: { known?: TechId[] } },
   t: Terrain | null,
   road?: number | null,
   owner?: number,
 ): number | null {
   if (t === 'Coast' && canEmbarkCoast(view, owner)) return 1;
+  if (t === 'Mountains' && canCrossMountains(view, owner)) return tileMoveCost('Hills', road);
   return tileMoveCost(t, road);
 }
 
@@ -534,9 +546,10 @@ export const byzantiumBuyCityDetail = (): string => {
   ].join(' ');
 };
 export const BYZANTIUM_COLLAPSE_DETAIL = 'If a rival captures your capital, every other Byzantine city falls to it at the same moment, each captured as usual.';
-/** Switzerland's tolls in plain words: +1 Gold for every N people in a city (the number is core's `data::SWISS_TOLL_POPULATION`). */
+export const SWISS_PASSES = 'Swiss units cross Mountains at the same movement cost as Hills.';
 export const SWISS_CHEAP_BUYS = 'You buy buildings and units at 175% of their Production cost in Gold (others pay 200%).';
 export const SWISS_CAPTURE_RULE = 'Lose a city and its captor takes that city’s share of your treasury, by population (twice that for your capital).';
+/** Switzerland's tolls in plain words: +1 Gold for every N people in a city (the number is core's `data::SWISS_TOLL_POPULATION`). */
 export const swissTollRule = (): string => `Each city earns +1 Gold for every ${RULES.swissTollPopulation} population.`;
 /** Switzerland's interest in plain words: no maximum (user, 2026-10-17); the number is core's `data::SWISS_INTEREST_THRESHOLD`. */
 export const swissInterestRule = (): string => `Every ${RULES.swissInterestThreshold} Gold in your treasury earns +1 Gold a turn in interest.`;
@@ -740,7 +753,7 @@ export const isHorseMounted = (kind: UnitKind): boolean => HORSE_MOUNTED.include
 export const FACTION_INFO: Record<Faction, FactionInfo> = {
   Egypt: factionInfo('egypt', 'Egypt', 'The river builds everything.', `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food. Food beyond what their people eat builds whatever the city is working on, units and Settlers included${RULES.egyptNileBuildPercent === 100 ? '' : `: ${RULES.egyptNileBuildPercent} progress for every 100 Food`}.`, uniquePieceText(UNIQUE_PIECE.Egypt, 'Egypt'), goalLine('Egypt'), "Egypt has no Production. A city that is building doesn't grow: switch it to Grow to grow it."),
   Aztecs: factionInfo('aztecs', 'Aztecs', 'War feeds the city. Torches carry the New Fire.', FLOWER_WARS, '', goalLine('Aztecs'), AZTEC_NO_HORSES + '.'),
-  Switzerland: factionInfo("switzerland", "Switzerland", "Guard the passes. Keep the accounts.", `${swissTollRule()} ${swissInterestRule()} ${SWISS_CHEAP_BUYS}`, uniquePieceText(UNIQUE_PIECE.Switzerland), goalLine('Switzerland'), `Military unit upkeep is triple: 3 Gold a turn instead of 1. ${SWISS_CAPTURE_RULE}`),
+  Switzerland: factionInfo("switzerland", "Switzerland", "Guard the passes. Keep the accounts.", `${swissTollRule()} ${swissInterestRule()} ${SWISS_CHEAP_BUYS} ${SWISS_PASSES}`, uniquePieceText(UNIQUE_PIECE.Switzerland), goalLine('Switzerland'), `Military unit upkeep is triple: 3 Gold a turn instead of 1. ${SWISS_CAPTURE_RULE}`),
   India: factionInfo("india", "India", "Akbar's regional courts bind a populous empire.", `Cities can be founded 3 tiles apart. +1 Food in every city. Each other Indian city within ${RULES.indiaNetworkRadius} tiles adds ${RULES.indiaNetworkPercentPerCity}% to Food and Production. A city with a Revenue Office pays no city upkeep.`, uniquePieceText(UNIQUE_PIECE.India), goalLine('India'), `Corruption cuts all four city yields by ${RULES.indiaYieldPercentPerHex}% per tile beyond ${RULES.indiaCapitalRadius} from the capital, up to 100%. Production never falls below 3.`),
   Byzantium: factionInfo("byzantium", "Byzantium", "Hold Constantinople.", BYZANTIUM_BUY_CITY, BYZANTIUM_LEGIONARY, goalLine('Byzantium'), BYZANTIUM_COLLAPSE),
   Germany: factionInfo("germany", "Germany", "Coal, steel, and skilled hands.", `Your strategic deposits supply twice as much. Your Gold and Science projects pay more: ${RULES.germanyProjectGoldPercent}% and ${RULES.germanyProjectSciencePercent}% of a city’s Production. Other empires get ${RULES.projectGoldPercent}% and ${RULES.projectSciencePercent}%.`, uniquePieceText(UNIQUE_PIECE.Germany), goalLine('Germany'), 'Each Production building in a German city costs 1 Food.'),

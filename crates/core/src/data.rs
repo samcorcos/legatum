@@ -4,6 +4,18 @@ use crate::experiments::{FactionRule, FactionRuleSet};
 use crate::kind_set::KindSet;
 use crate::types::*;
 
+pub fn alpine_passes(off: FactionRuleSet, faction: Faction) -> bool {
+    faction == Faction::Switzerland && !off.contains(FactionRule::SwissAlpinePasses)
+}
+
+pub fn mountain_cost(road: bool) -> i32 {
+    if road {
+        1
+    } else {
+        Terrain::Hills.move_cost().expect("Hills are passable")
+    }
+}
+
 pub const UNIT_HP: i32 = 100;
 pub const CITY_HP: i32 = 200;
 pub const CITY_BASE_STRENGTH: i32 = 10;

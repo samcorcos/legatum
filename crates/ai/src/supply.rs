@@ -165,7 +165,7 @@ pub(crate) fn within_budget(view: &PlayerView, orders: Vec<Order>) -> Vec<Order>
     if view.supply.is_empty() {
         return orders;
     }
-    let (keep, _) = budget(view, &orders);
+    let (keep, _, _) = budget(view, &orders);
     orders
         .into_iter()
         .zip(keep)
@@ -176,6 +176,16 @@ pub(crate) fn within_budget(view: &PlayerView, orders: Vec<Order>) -> Vec<Order>
 /// Spare supply per resource once `orders` (trimmed by [`within_budget`]) have taken theirs.
 pub(crate) fn spare_after(view: &PlayerView, orders: &[Order]) -> BTreeMap<Resource, i32> {
     budget(view, orders).1
+}
+
+/// Spare per-resource supply and spare `Machines` once `orders` (trimmed by [`within_budget`])
+/// have taken theirs. Uses the same single accounting path as [`within_budget`].
+pub(crate) fn spare_after_with_machines(
+    view: &PlayerView,
+    orders: &[Order],
+) -> (BTreeMap<Resource, i32>, i32) {
+    let (_, spare, machines) = budget(view, orders);
+    (spare, machines)
 }
 
 /// Team slot used by an ordinary diplomatic order for first-order-per-pair precedence.
@@ -254,7 +264,7 @@ fn immediate_war_teams(view: &PlayerView, orders: &[Order]) -> Vec<legatum_core:
 }
 
 /// Which orders fit the spare supply, and what is left after them (see [`within_budget`]).
-fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource, i32>) {
+fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource, i32>, i32) {
     let mut spare = spare(view);
     // Surprise War declarations resolve before upgrades, purchases, and production, cancelling
     // active strategic resource leases (both imports and exports) with the target and any
@@ -472,7 +482,7 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
             .and_then(|a| aircraft_upgrade_need(a, via));
         keep[i] = take(&mut spare, need);
     }
-    (keep, spare)
+    (keep, spare, machines_spare)
 }
 
 #[cfg(test)]

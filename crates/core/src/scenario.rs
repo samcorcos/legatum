@@ -801,7 +801,7 @@ pub fn validate_state(state: &GameState) -> Vec<String> {
         }
         match state.map.get(u.pos) {
             None => errors.push(format!("{name} is off the map")),
-            Some(t) if t.terrain.move_cost().is_none() => {
+            Some(t) if state.tile_move_cost_for(u.owner, u.pos).is_none() => {
                 errors.push(format!("{name} stands on impassable {:?}", t.terrain))
             }
             Some(t) => {

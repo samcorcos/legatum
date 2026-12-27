@@ -29,7 +29,7 @@ fn f8_two_archers_with_clean_alternatives_both_arrive() {
 
 #[test]
 fn own_traffic_takes_turns_through_a_single_hex_choke() {
-    let mut s = game(&[0, 1]);
+    let mut s = game_with_mountain_walls(&[0, 1]);
     let middle = hex(5, 5);
     let starts = [middle.neighbor(0), middle.neighbor(5)];
     let goals = [middle.neighbor(2), middle.neighbor(3)];
@@ -57,7 +57,7 @@ fn own_traffic_takes_turns_through_a_single_hex_choke() {
 
 #[test]
 fn allied_unit_is_transit_only_in_a_single_hex_choke() {
-    let mut s = game(&[0, 1]);
+    let mut s = game_with_mountain_walls(&[0, 1]);
     for relation in &mut s.diplomacy.as_mut().unwrap().relations {
         relation.state = crate::diplomacy::RelationState::Alliance;
     }
@@ -850,7 +850,7 @@ fn review_waiting_traffic_does_not_retry_because_another_owner_moved() {
 
 #[test]
 fn review_terrain_fallback_cannot_turn_a_move_into_an_attack() {
-    let mut s = game(&[0, 1]);
+    let mut s = game_with_mountain_walls(&[0, 1]);
     let a = unit(&mut s, 0, UnitKind::Spearman, hex(3, 4));
     let b = unit(&mut s, 1, UnitKind::Spearman, hex(4, 4));
     for t in &mut s.map.tiles {
@@ -938,7 +938,7 @@ fn review_defeated_city_forecast_has_no_retaliation() {
 /// P0's unit was stranded), the city `c`, `beyond` (P1's land) and `exit` (unowned, open), plus
 /// the way round the city when `around` is set. Everything else is Mountains.
 fn stranded_beside_a_foreign_city(around: bool) -> (GameState, UnitId, Hex, Hex) {
-    let mut s = game(&[0, 1]);
+    let mut s = game_with_mountain_walls(&[0, 1]);
     for relation in &mut s.diplomacy.as_mut().unwrap().relations {
         relation.state = crate::diplomacy::RelationState::Peace;
     }
