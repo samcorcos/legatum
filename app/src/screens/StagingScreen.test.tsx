@@ -386,3 +386,26 @@ it.each(['seated', 'claiming'] as const)('phone GuestRoom Back while %s sends st
   expect(rememberedSeat()).toBeNull();
   expect(useGame.getState().screen).toBe('title');
 });
+
+it.each(['desktop', 'phone'] as const)('%s Back while disconnected preserves the saved seat so the player can rejoin', (surface) => {
+  const room = makeRoom(false);
+  const seatedRoom = makeRoom(true);
+  act(() => root.render(surface === 'desktop' ? <StagingScreen /> : <GuestRoom />));
+  const sock = Socket.all[0];
+  act(() => {
+    sock.open();
+    sock.push({ type: 'staging', state: room });
+    sock.push({ type: 'staging_taken', room_id: 'r1', seat: 1, token: 'seat-secret' });
+    sock.push({ type: 'staging', state: seatedRoom });
+  });
+  expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'seat-secret' });
+
+  act(() => sock.drop());
+  const backBtn = surface === 'desktop'
+    ? button('Back')!
+    : host.querySelector<HTMLButtonElement>('button[aria-label="Back"]')!;
+  act(() => backBtn.click());
+  expect(sock.sent.some((m) => m.type === 'staging_leave')).toBe(false);
+  expect(rememberedSeat()).toMatchObject({ seat: 1, roomId: 'r1', token: 'seat-secret' });
+  expect(useGame.getState().screen).toBe('title');
+});
