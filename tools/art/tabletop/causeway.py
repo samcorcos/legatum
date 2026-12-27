@@ -37,7 +37,9 @@ def columns(places, tops, shades, seed):
     """Six-sided columns, each a little out of true, from its top down under its neighbours."""
     luck, parts = np.random.default_rng(seed), []
     around = np.pi / 3 * np.arange(6) + np.pi / 6
-    for (x, y), top, shade in zip(places, tops, shades):
+    gap = np.hypot(places[:, None, 0] - places[None, :, 0], places[:, None, 1] - places[None, :, 1])
+    for k, ((x, y), top, shade) in enumerate(zip(places, tops, shades)):
+        higher = places[(gap[k] < 2 * WIDE) & (tops > top)] - [x, y]
         a = around + luck.uniform(-.10, .10, 6)
         r = WIDE * luck.uniform(.93, 1.04, 6)
         way = np.c_[np.cos(a), np.sin(a)]
@@ -52,7 +54,9 @@ def columns(places, tops, shades, seed):
         for i in range(6):
             j = (i + 1) % 6
             out = (way[i] + way[j]) / np.linalg.norm(way[i] + way[j])
-            for (p, zp), (q, zq), look, (v0, v1) in (((lip, top), (rim, top - .16), (*out * .7071068, .7071068), (2, 5)), ((rim, top - .16), (rim, top - deep), (*out, 0), (5, 58))):
+            # A side against a higher column does not show.
+            hidden = (higher @ out > .9 * 1.7320508 * WIDE).any()
+            for (p, zp), (q, zq), look, (v0, v1) in (((lip, top), (rim, top - .16), (*out * .7071068, .7071068), (2, 5)), ((rim, top - .16), (rim, top - deep), (*out, 0), (5, 58)))[:1 if hidden else 2]:
                 pos.append(np.array([(*p[i], zp), (*p[j], zp), (*q[j], zq), (*q[i], zq)]))
                 normal.append(np.tile(look, (4, 1)))
                 u = left + 4 + 8.5 * i
@@ -126,8 +130,7 @@ def causeway(pack):
     trees = [(px, py, s, ('oakB', 'oakD')[k % 2]) for k, (px, py, s) in enumerate(held[:26])]
     body = joined([cliff, steps])
     body['open'] = np.ones(len(body['pos']))
-    for name, own in (('GiantsCauseway', trees), ('GiantsCauseway-road', [t for t in trees if ring(t[0], t[1]) > 4.4])):
-        pack.model(name, finish(joined([body, *grove(pack, own, high, 115)]), ground))
+    pack.wooded('GiantsCauseway', body, trees, high, ground, 115, 4.4)
     pack.paint.paste(Image.fromarray((stones().clip(0, 1) * 255).round().astype(np.uint8)), (0, TOPS))
     # Its cliff's rock is Victoria Falls': whichever is built first puts it on the sheet.
     from falls import basalt
