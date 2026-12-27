@@ -252,6 +252,7 @@ impl<'a> Planner<'a> {
             let key = (
                 risk.falls,
                 risk.turns_to_fall.is_some(),
+                self.held_points(city),
                 city.is_capital,
                 city.max_hp - city.hp,
                 weighted_threat

@@ -12,7 +12,7 @@ use legatum_core::view::{CityView, ProductionOption};
 use legatum_core::{BuildingKind, CityId, Faction, Order, ProductionItem, UnitKind};
 use std::collections::BTreeSet;
 
-mod goals;
+pub(crate) mod goals;
 
 impl Planner<'_> {
     /// The 1 VP this seat would hold by capturing a rival's original capital (rules 50: held while
@@ -68,11 +68,10 @@ impl Planner<'_> {
     }
 
     pub(crate) fn goal_pending(&self) -> bool {
-        let rules = self.view().rule_experiments;
         self.view().players.iter().any(|p| {
             p.id == self.ctx.me
                 && !p.faction_goal_done
-                && !legatum_core::goals::rule_switched_off(rules, p.rule())
+                && crate::missions::goal_on(self.view(), p.rule())
         })
     }
 
@@ -207,6 +206,7 @@ impl Planner<'_> {
                 matches!(source, legatum_core::VpSource::CapitalTaken { capital } if *capital == city.id)
                     .then_some(*vp as i32)
             })).unwrap_or(0);
+        denied += self.held_points(city);
         if self.forge_denial_value(city) > 0 {
             denied += goal_vp(Faction::Germany);
         }
@@ -615,6 +615,9 @@ impl Planner<'_> {
     /// distant territory are not. Occupation/resistance and any missing granary still cost
     /// time, so this ranks campaigns without relaxing their combat safety threshold.
     pub(crate) fn conquest_victory_value(&self, city: &CityView) -> i32 {
+        if self.plays_missions() {
+            return self.mission_conquest(city);
+        }
         let objective = self.objective_capture_value(city);
         // A sacked city is nobody's: only the capture itself counts (`sack_vp_denied`
         // prices what the victim loses).

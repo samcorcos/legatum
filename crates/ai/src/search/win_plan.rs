@@ -805,7 +805,7 @@ fn refine_gold_spending(
     let hoard = goals::SWISS_HOARD_GOLD;
     let goal_spec = goals::spec(faction);
     let swiss_goal = is_swiss
-        && !goals::rule_switched_off(view.rule_experiments, goal_spec.rule)
+        && crate::missions::goal_on(view, goal_spec.rule)
         && view.faction_goal.as_ref().is_some_and(|g| g.live);
     let swiss_strict = swiss_goal
         && (view.faction_goal.as_ref().is_some_and(|g| g.done)

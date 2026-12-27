@@ -464,6 +464,9 @@ fn goal_actions_inner(
             push(Action::ChooseFreeTechs { techs });
         }
     }
+    if !legatum_core::missions::great_deed_allowed(view, view.faction_of(view.me)) {
+        return out;
+    }
     // Gene `aztecs_playbook` bit 2: the New Fire as the closer.
     let closer = view.faction_of(view.me) == Faction::Aztecs
         && decisions.aztecs_playbook & crate::production::AZTEC_CLOSER != 0;

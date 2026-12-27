@@ -52,7 +52,7 @@ impl Planner<'_> {
 
     /// Germany's Ruhr Foundries goal scores (an ablation can switch it off).
     pub(crate) fn germany_goal_on(&self) -> bool {
-        !goals::rule_switched_off(self.view().rule_experiments, goals::GoalRule::Factories)
+        crate::missions::goal_on(self.view(), goals::GoalRule::Factories)
     }
 
     pub(crate) fn forge_open(&self) -> bool {
@@ -67,7 +67,7 @@ impl Planner<'_> {
             return 0;
         }
         -LAST_FACTORY_VALUE_PER_VP
-            * goals::spec_in(self.view().rule_experiments, self.faction).vp as i32
+            * self.great_deed_points()
             * (1 + self.foundries_held_or_bought())
             / data::GERMANY_GOAL_CITIES
     }
@@ -104,7 +104,7 @@ impl Planner<'_> {
         {
             return 0;
         }
-        let vp = goals::spec_in(self.view().rule_experiments, self.faction).vp as i32;
+        let vp = self.great_deed_points();
         let missing = self.foundries_to_goal();
         LAST_FACTORY_VALUE_PER_VP * vp / missing
     }
@@ -125,9 +125,7 @@ impl Planner<'_> {
         if need <= spare {
             0
         } else {
-            LAST_FACTORY_VALUE_PER_VP
-                * goals::spec_in(self.view().rule_experiments, self.faction).vp as i32
-                / self.foundries_to_goal()
+            LAST_FACTORY_VALUE_PER_VP * self.great_deed_points() / self.foundries_to_goal()
         }
     }
 

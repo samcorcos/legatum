@@ -29,7 +29,7 @@ pub const DEFINITIONS: Definitions = Definitions {
     battles: "One Event::Battle, including Scout encounters, ranged shots and meeting engagements; not a war, siege or submitted attack order.",
     captures: "City captures use the existing GameRecord.city_captures count of Event::CityCaptured (recaptures count again). Settler captures count Event::SettlerCaptured separately; neither is inferred from ownership or unit losses.",
     eliminations: "Count the existing GameRecord.eliminations entries, one per Event::PlayerEliminated; telemetry.elimination_count is their length. Never infer from final alive flags.",
-    scores: "Final-state VP: scored World Age cards are banked; held rival capitals count for their holder; Great Works and faction goals use their held core VpSource entries for the current holder. Player sources reconcile to core vp_total; team sources sum each member once and reconcile to core team_vp. Player, team and winning-team populations are separate views, never added together. Eliminated members retain banked VP, as in core scoring.",
+    scores: "Final-state VP: scored World Age cards or early missions are banked, late missions count while the city is held; held rival capitals count for their holder; Great Works and faction goals use their held core VpSource entries for the current holder. Player sources reconcile to core vp_total; team sources sum each member once and reconcile to core team_vp. Player, team and winning-team populations are separate views, never added together. Eliminated members retain banked VP, as in core scoring.",
     turn_50: "After resolution AND scoring of turn 50, when GameState.turn is 51, before turn-51 orders. Rank all initial TEAMS by core team_vp (sum every member once), matching the probe's all-seat population. Equal VP preserves the entire leader set: no population or ID tie-break. Games ending on turn 50 are eligible; games ending earlier are excluded. Turn-75 replay comeback data is independent.",
     openings: "Per initial empire, record the resolved turn (turn 1 is the first turn) of its first Event::ProductionCompleted for Soldier and Settler, and its second Event::CityFounded. Starting units and captured units do not count as production; purchases count only when production actually completes. City captures do not count as founding, and losing a city does not reset the founding count. Null means never reached by the end of observed play. Distributions pool reached empires only, using the report's existing percentile convention; reached and never counts include eliminated empires and safety-cap stops. Cap stops are censored, not proof a milestone could never happen. Only first plays count; panics and legacy records without opening telemetry are excluded, not never observations.",
     victory_holds: "A team wins by VP only after standing at its VP target at data::VP_HOLD_TURNS consecutive turn ends (10 Standard); the turn it reaches the target is the first held turn. Started = Event::VictoryHoldStarted; broken = Event::VictoryHoldBroken (dropped below the target or was eliminated); completed = the hold reached the full count (a VP win, or a draw when several teams complete with identical standings); unfinished = still running when the game ended otherwise (conquest, turn limit, safety cap). started = broken + completed + unfinished. Break rate = broken / started, and broken / (broken + completed) over resolved holds. First reach to win = win turn minus the first turn the winner ever stood at its target (includes broken holds); final hold start to win is always turns_needed - 1. A comeback is a hold win by a team that broke an earlier hold of its own; wins not first to reach are hold wins where another team first stood at its target strictly earlier. Only games with games[].telemetry.victory_holds count; panics and older reports are excluded, not zero. Outcome `vp` means a completed hold: a winner at or above its target at the turn limit without a completed hold is `turn_limit`.",
@@ -40,6 +40,7 @@ pub const DEFINITIONS: Definitions = Definitions {
 /// Captures of cities and eliminations already have canonical fields.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Collector {
+    missions: BTreeMap<(PlayerId, u8, u8), MissionHistory>,
     pub proxy: Option<crate::proxy_benchmark::Game>,
     pub opponents: legatum_sim::opponent_telemetry::Observer,
     strategy: Option<legatum_sim::diversity::Collector>,
@@ -388,6 +389,32 @@ impl Collector {
     }
 
     pub fn observe_event(&mut self, resolved_turn: u32, event: &Event) {
+        match *event {
+            Event::MissionBegun {
+                player,
+                chapter,
+                route,
+                ..
+            } => {
+                self.missions
+                    .entry((player, chapter, route))
+                    .or_default()
+                    .begun
+                    .push(resolved_turn);
+            }
+            Event::MissionCompleted {
+                player,
+                chapter,
+                route,
+                again: false,
+                ..
+            } => {
+                let history = self.missions.entry((player, chapter, route)).or_default();
+                history.completed = Some(resolved_turn);
+                history.turns_taken = history.begun.last().map(|start| resolved_turn + 1 - start);
+            }
+            _ => {}
+        }
         self.holds.observe_event(resolved_turn, event);
         self.goal_cities.observe_event(resolved_turn, event);
         if let Event::ResourcesRevealed {
@@ -1090,6 +1117,38 @@ impl Collector {
 
     pub fn finish(&self, state: &GameState, elimination_count: usize) -> GameTelemetry {
         GameTelemetry {
+            missions: legatum_core::missions::enabled(state).then(|| MissionGame {
+                ignored_seats: Vec::new(),
+                victory_turn: state.winner.map(|_| state.turn.saturating_sub(1)),
+                slots: state
+                    .players
+                    .iter()
+                    .flat_map(|p| {
+                        let visible = legatum_core::visibility::visible_tiles(state, p.team);
+                        legatum_core::missions::views(state, p.id, &visible)
+                            .into_iter()
+                            .filter(move |m| m.player == p.id)
+                            .map(move |slot| MissionSlot {
+                                status: slot.status,
+                                progress: slot.deeds,
+                                eligible_cities: slot
+                                    .cities
+                                    .iter()
+                                    .filter(|c| c.blocker.is_none())
+                                    .count(),
+                                seat: p.id.0,
+                                faction: p.faction,
+                                chapter: slot.chapter,
+                                route: slot.route,
+                                history: self
+                                    .missions
+                                    .get(&(p.id, slot.chapter, slot.route))
+                                    .cloned()
+                                    .unwrap_or_default(),
+                            })
+                    })
+                    .collect(),
+            }),
             vp_race: None,
             opponent_assessment: Some(self.opponents.seats.clone()),
             sparta: self.sparta.clone(),
@@ -1454,7 +1513,37 @@ pub struct ByzantiumTelemetry {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissionGame {
+    pub ignored_seats: Vec<u8>,
+    victory_turn: Option<u32>,
+    slots: Vec<MissionSlot>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct MissionSlot {
+    status: legatum_core::missions::Status,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    progress: Vec<legatum_core::missions::DeedProgress>,
+    eligible_cities: usize,
+    seat: u8,
+    faction: legatum_core::Faction,
+    chapter: u8,
+    route: u8,
+    #[serde(flatten)]
+    history: MissionHistory,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct MissionHistory {
+    begun: Vec<u32>,
+    completed: Option<u32>,
+    turns_taken: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameTelemetry {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub missions: Option<MissionGame>,
     /// VP race observations (leaders, lead changes, decadence, era objectives).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vp_race: Option<crate::vp_race::VpRaceTelemetry>,
@@ -1599,10 +1688,16 @@ pub struct ScoreSources {
     /// VP v2: permanent points for scored Age cards.
     #[serde(default)]
     pub era_objectives: u64,
+    #[serde(default, skip_serializing_if = "is_zero_score")]
+    pub missions: u64,
     #[serde(default)]
     pub capitals_taken: u64,
     /// The core's total, independently checked against the source sum.
     pub total: u64,
+}
+
+fn is_zero_score(v: &u64) -> bool {
+    *v == 0
 }
 
 impl ScoreSources {
@@ -1617,6 +1712,11 @@ impl ScoreSources {
             faction_goals: vp
                 .iter()
                 .filter(|(source, _)| matches!(source, VpSource::FactionGoal { .. }))
+                .map(|(_, vp)| u64::from(*vp))
+                .sum(),
+            missions: vp
+                .iter()
+                .filter(|(source, _)| matches!(source, VpSource::Mission { .. }))
                 .map(|(_, vp)| u64::from(*vp))
                 .sum(),
             era_objectives: vp
@@ -1634,13 +1734,18 @@ impl ScoreSources {
     }
 
     pub fn source_sum(&self) -> u64 {
-        self.great_works + self.faction_goals + self.era_objectives + self.capitals_taken
+        self.great_works
+            + self.faction_goals
+            + self.era_objectives
+            + self.missions
+            + self.capitals_taken
     }
 
     fn add(&mut self, other: &Self) {
         self.great_works += other.great_works;
         self.faction_goals += other.faction_goals;
         self.era_objectives += other.era_objectives;
+        self.missions += other.missions;
         self.capitals_taken += other.capitals_taken;
         self.total += other.total;
     }
@@ -2031,6 +2136,7 @@ pub fn render_markdown(s: &TelemetrySummary) -> String {
     };
     row("Held Great Works", &|vp| vp.great_works);
     row("Faction goals", &|vp| vp.faction_goals);
+    row("Missions", &|vp| vp.missions);
     row("Era objectives", &|vp| vp.era_objectives);
     row("Capitals taken", &|vp| vp.capitals_taken);
     row("Total VP", &|vp| vp.total);
@@ -2112,6 +2218,46 @@ mod tests {
             player.faction = Faction::Athens;
         }
         state
+    }
+
+    #[test]
+    fn missions_record_restarts_and_keep_the_original_completion_after_recapture() {
+        let mut s = state();
+        let mut collector = Collector::default();
+        assert!(collector.finish(&s, 0).missions.is_none());
+        s.setup.rule_experiments.missions = true;
+        for t in [10, 20] {
+            collector.observe_event(
+                t,
+                &Event::MissionBegun {
+                    player: PlayerId(0),
+                    chapter: 1,
+                    route: 1,
+                    city: legatum_core::CityId(1),
+                    name: String::new(),
+                },
+            );
+        }
+        for (t, again) in [(24, false), (28, true)] {
+            collector.observe_event(
+                t,
+                &Event::MissionCompleted {
+                    player: PlayerId(0),
+                    chapter: 1,
+                    route: 1,
+                    city: legatum_core::CityId(1),
+                    name: String::new(),
+                    vp: 1,
+                    again,
+                },
+            );
+        }
+        let game = collector.finish(&s, 0).missions.unwrap();
+        assert_eq!(game.slots.len(), 36);
+        let history = &game.slots[0].history;
+        assert_eq!(history.begun, [10, 20]);
+        assert_eq!(history.completed, Some(24));
+        assert_eq!(history.turns_taken, Some(5));
     }
 
     fn snapshot(state: &mut GameState) -> GameTelemetry {
