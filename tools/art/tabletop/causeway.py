@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 from bay import waterline
 from falls import BASALT, wall
 from mountains import halved, scattered
-from wonder_kit import (PAINT, SHEET, distance, edge, field, finish, grove, joined, line, mixed, noise, off, rgb, ring, sampled, shrunk,
+from wonder_kit import (PAINT, SHEET, distance, edge, field, joined, line, mixed, noise, off, rgb, sampled, shrunk,
                         side_of, smooth, texture, wound)
 
 # Where the tops and the sides of its columns lie on the sheet: so many squares across, from wet and dark to dry and pale.

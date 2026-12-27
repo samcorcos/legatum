@@ -2,7 +2,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 from falls import BASALT, curtain, stream, wall
-from wonder_kit import (HIGH, PAINT, distance, edge, field, finish, grove, joined, line, mixed, noise, off, rgb, ring, sampled, shrunk,
+from wonder_kit import (HIGH, PAINT, distance, edge, field, joined, line, mixed, noise, off, rgb, sampled, shrunk,
                         side_of, smooth, texture)
 
 
@@ -96,14 +96,13 @@ def iguazu(pack):
     places = luck.uniform(-31, 31, (3200, 2))
     i, j = (((places[:, k] + 36) / 72 * PAINT).astype(int) for k in (1, 0))
     up = places[:, 1] < lip[i, j]
-    size = luck.uniform(.24, .40, len(places)) * np.where(up, .85, 1)
+    size = luck.uniform(.27, .43, len(places)) * np.where(up, .85, 1)
     free = (out[i, j] < .95) & (cut[i, j] == 0) & (river[i, j] < .1) & (isle[i, j] > 9.4) & (rims[i, j] > 1.5)
     held = np.zeros((0, 3))
     for (px, py), s in zip(places[free], size[free]):
-        if (np.hypot(held[:, 0] - px, held[:, 1] - py) > 1.1 + 2.7 * np.maximum(held[:, 2], s)).all():
+        if (np.hypot(held[:, 0] - px, held[:, 1] - py) > 1.2 + 3.1 * np.maximum(held[:, 2], s)).all():
             held = np.r_[held, [[px, py, s]]]
             trees.append((px, py, s, ('oakA', 'oakB', 'oakD', 'oakB')[len(trees) % 4]))
     body = joined(parts)
     body['open'] = np.ones(len(body['pos']))
-    for name, own in (('IguazuFalls', trees), ('IguazuFalls-road', [t for t in trees if ring(t[0], t[1]) > 4.4])):
-        pack.model(name, finish(joined([body, *grove(pack, own, high, 39)]), ground))
+    pack.wooded('IguazuFalls', body, trees, high, ground, 39, 4.4)
