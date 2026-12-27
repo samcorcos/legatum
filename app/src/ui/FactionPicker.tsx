@@ -1,8 +1,8 @@
 // A TI4-style faction picker: a full-screen gallery of crests plus a detail sheet for the chosen
 // faction (lore, playstyle pips, strengths paired with their price, the painted cards of its special
 // unit and buildings, its goal in one block, and its counter). The click is the selection: clicking a tile (or arrowing to it) makes
-// it the seat's faction at once and shows its sheet. There is no hover preview and no confirm
-// button; Close (or Return, or Esc) just closes the dialog and the choice stays.
+// it the seat's faction at once and shows its sheet. There is no hover preview. The one button names the choice
+// ("Play as Germany"); it, Return and Esc all close the dialog and the choice stays.
 import { createContext, useContext, useId, useRef, useState } from 'react';
 import { useMissionTree } from '../missions/catalog';
 import { MISSION_ICON } from '../missions/model';
@@ -38,12 +38,15 @@ export function FactionPicker({
   value,
   onChange,
   label,
+  own = false,
   disabled,
   locked,
 }: {
   value: FactionChoice;
   onChange: (f: FactionChoice) => void;
   label: string;
+  /** The seat is the player's own: the button says "Play as …", else "Choose …". */
+  own?: boolean;
   disabled?: boolean;
   /** A human seat when paid factions are switched on (`purchases.ts`): factions this seat may not start with are dimmed,
    *  say "Paid" in place of their tagline, and open their sheet to read without becoming the seat's choice. */
@@ -100,6 +103,11 @@ export function FactionPicker({
 
   const shown: FactionChoice = preview ?? value;
   const shownLocked = isLocked(shown);
+  // Always the seat's real choice, never a paid faction opened only to read; a seat left on a paid faction it can't
+  // start with gets no "Play as".
+  const confirm = isLocked(value) ? 'Close' : value === 'Random'
+    ? `${own ? 'Play' : 'Choose'} a random empire`
+    : `${own ? 'Play as' : 'Choose'} ${FACTION_INFO[value].name}`;
 
   return (
     <div className="faction-picker">
@@ -124,13 +132,9 @@ export function FactionPicker({
         data-testid="faction-stage"
       >
         <header className="fs-head">
-          <h1 id={titleId}>Choose your empire</h1>
-          <span className="fs-chosen" role="status" data-testid="faction-chosen">
-            <Icon name="ui-check" size={14} className="ui-mark" />
-            <span>Chosen: <strong>{value === 'Random' ? 'Random' : FACTION_INFO[value].name}</strong></span>
-          </span>
-          <button className="btn primary fs-close" onClick={close} aria-label="Close faction picker">
-            Close {!touch && <Kbd>Return</Kbd>}
+          <h1 id={titleId}>{own ? 'Choose your empire' : 'Choose an empire'}</h1>
+          <button className="btn primary fs-confirm" onClick={close} data-testid="faction-confirm">
+            {confirm} {!touch && <Kbd>Return</Kbd>}
           </button>
         </header>
         <div className="fs-body">
