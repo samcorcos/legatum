@@ -173,7 +173,8 @@ struct River { color: vec3f, water: vec3f, far: f32, wet: f32 }
 fn rivered(ground: vec3f, p: vec2f, here: Shore, road: f32, keep: f32, scale: f32) -> River {
     let pixel = 1./scale;
     let half_ = max(half_river(here),.9*pixel);
-    let far = from_river(here,half_)+.5*grain(p,.31,scale)+.2*grain(p,.93,scale);
+    // Its edge is uneven, but a thin one never breaks up.
+    let far = from_river(here,half_)+(.5*grain(p,.31,scale)+.2*grain(p,.93,scale))*min(1.,.6*half_);
     let east = shore_at(p+vec2(1.,0.)).inside-shore_at(p-vec2(1.,0.)).inside;
     let south = shore_at(p+vec2(0.,1.)).inside-shore_at(p-vec2(0.,1.)).inside;
     let way = half_turn(double(vec2(-south,east)+vec2(1e-4,0.)));
@@ -181,7 +182,10 @@ fn rivered(ground: vec3f, p: vec2f, here: Shore, road: f32, keep: f32, scale: f3
     let over = brushed_on(p,way,vec2(4.3,.62),.12,31u,scale);
     let under = brushed_on(p,way,vec2(4.,.45),.12,37u,scale);
     var c = pow(ground,vec3(1./2.2));
-    let bank = (1.-smoothstep(1.44,2.38,far+.5*over.shade*over.cover))*(1.-road)*keep;
+    // A bar of sand and pebbles lies along one bank and gives way to grass that stands right over the water. Which bank it
+    // is changes on the way down.
+    let bar = smoothstep(-.14,.2,grain(p,.043,scale)+.22*dot(normalize(vec2(east,south)+vec2(1e-4,0.)),vec2(.5,.866))*sign(grain(p,.017,scale)));
+    let bank = (1.-smoothstep(mix(.1,2.2,bar),mix(.7,3.6,bar),far+.5*over.shade*over.cover))*(1.-road)*keep;
     // It comes out of the grass with no sand round it.
     let sandy = smoothstep(.55,1.,here.half_width);
     let strip = (1.-smoothstep(.72,1.6*half_+3.6,far))*(1.-road)*keep;
@@ -190,13 +194,15 @@ fn rivered(ground: vec3f, p: vec2f, here: Shore, road: f32, keep: f32, scale: f3
     c = mix(c,growth,strip*dot(kind,vec3(.18,.7,.3))*smoothstep(-.35,.25,grain(p,.28,scale)+strip-.5));
     let sand = mat3x3f(vec3(206.,194.,158.),vec3(186.,160.,114.),vec3(160.,162.,156.))*kind/255.;
     c = mix(c,sand*(1.+.16*over.shade*over.cover-.14*under.cover*step(.2,under.shade)),.94*bank*sandy);
+    let pebble = stones(p*.95,scale/.95);
+    c = mix(c,mix(vec3(120.,116.,106.),vec3(188.,182.,168.),pebble.z)/255.*(1.+.35*pebble.y),pebble.x*bank*sandy*bar);
     let aa = .1+.5*pixel;
-    c = mix(c,vec3(62.,64.,48.)/255.,.55*(1.-smoothstep(.07-aa,.5+aa,far))*keep);
+    c = mix(c,vec3(62.,64.,48.)/255.,mix(.72,.3,bar)*(1.-smoothstep(.07-aa,mix(.75,.4,bar)+aa,far))*keep);
     let edge = mat3x3f(vec3(126.,162.,158.),vec3(122.,156.,142.),vec3(146.,180.,190.))*kind/255.;
-    let deep = mat3x3f(vec3(74.,112.,114.),vec3(76.,110.,102.),vec3(88.,126.,140.))*kind/255.;
-    var water = mix(edge,deep,.85*smoothstep(.05*half_,.75*half_,-far));
+    let deep = mat3x3f(vec3(86.,124.,126.),vec3(88.,121.,112.),vec3(98.,135.,147.))*kind/255.;
+    var water = mix(edge,deep,mix(.95,.8,bar)*smoothstep(.05*half_,mix(.5,1.05,bar)*half_,-far));
     // It pales toward the sea.
-    water = mix(vec3(157.,195.,187.)/255.,water,smoothstep(-1.,12.,here.inland+3.*grain(p,.12,scale)));
+    water = mix(vec3(150.,187.,172.)/255.,water,smoothstep(-1.,12.,here.inland+3.*grain(p,.12,scale)));
     water *= 1.+.10*over.cover*over.shade;
     water *= 1.+.34*under.cover*smoothstep(.45,.8,under.shade)-.13*under.cover*smoothstep(.45,.8,-under.shade);
     let wet = 1.-smoothstep(-aa,aa,far);

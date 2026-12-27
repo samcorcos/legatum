@@ -154,6 +154,10 @@ it('ends with the rivers of a fresh map after any run of towns and rivers that c
     view = { ...view, tiles };
     const towns = new Set(Array.from({ length: roll(3) }, (_, k) => at(2 + 4 * k, 1 + roll(H - 2))));
     c.add(field.update(view, towns));
-    expect(Buffer.compare(rivers(c.all), rivers(whole(view, towns).all)), `step ${step}`).toBe(0);
+    const fresh = whole(view, towns).all;
+    expect(Buffer.compare(rivers(c.all), rivers(fresh)), `step ${step}`).toBe(0);
+    // Clear of the sea, the water also runs the same way.
+    const turned = fresh.findIndex((v, i) => i % 4 === 2 && v !== c.all[i] && fresh[i - 1] > 128 - 32 && fresh[i - 2] > 160);
+    expect(turned, `the way a river runs at step ${step}`).toBe(-1);
   }
 });
