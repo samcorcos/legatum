@@ -8,20 +8,25 @@ Slot is <Age chapter 1-8>-<mission 1-2>. The older record under this section num
 | mongols-1-2 | Fill the four gates | existing | The four gates |
 | mongols-2-1 | Build the horse post | existing | A change of horses |
 | mongols-2-2 | Seize the craftsmen | existing | The captive craftsmen |
-| mongols-3-1 | Carry rice to the north | NEEDS PAINTING |  |
+| mongols-3-1 | Carry rice to the north | existing |  |
 | mongols-3-2 | Back a caravan | existing | A share in the caravan |
 | mongols-4-1 | Raise a ring of stupas | existing | The ring of stupas |
 | mongols-4-2 | Carry the khan’s pass | existing | The silver pass |
-| mongols-5-1 | Mint the tögrög | NEEDS PAINTING |  |
+| mongols-5-1 | Mint the tögrög | existing |  |
 | mongols-5-2 | Take back Urga | existing | The road to Urga |
-| mongols-6-1 | Pay for a tank brigade | NEEDS PAINTING |  |
+| mongols-6-1 | Pay for a tank brigade | existing |  |
 | mongols-6-2 | Send volunteers west | existing | Volunteers abroad |
 | mongols-7-1 | Insure the herd | existing | Insuring the herd |
-| mongols-7-2 | Return the wild horses | NEEDS PAINTING |  |
+| mongols-7-2 | Return the wild horses | existing |  |
 | mongols-8-1 | Power every ger | existing | Sunlight for the ger |
-| mongols-8-2 | Keep the peace abroad | NEEDS PAINTING |  |
+| mongols-8-2 | Keep the peace abroad | existing |  |
 
-## Prompts for the paintings still needed
+## OpenAI paintings for #3522
+
+2026-12-27 · OpenAI built-in image_gen.imagegen, transparent_background=false. PNG masters resized with Lanczos to 768×512 WebP, quality 82, method 6.
+
+Appended to each prompt in this section exactly as a new line:
+No national cross, coat of arms or flag. No text, numerals, emblems, gore, frames or signatures. Anatomically natural figures. One clear silhouette readable at 300 pixels. Restrained natural colours, luminous atmosphere and subtle painterly edges like a nineteenth-century academic oil.
 
 ### mongols-3-1: Carry rice to the north
 mongols-3-1 (1536, 1024)
