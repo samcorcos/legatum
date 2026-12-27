@@ -1826,6 +1826,7 @@ impl ScriptedBrain {
         let orders = match self
             .search
             .filter(|c| c.joint_tactics && self.difficulty == AiDifficulty::Hard)
+            .map(|config| config.tactics_at(view.turn))
         {
             Some(config) => {
                 let before = trace.before(&orders);
