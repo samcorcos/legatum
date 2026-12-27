@@ -12,6 +12,8 @@ const SPANS: [(&str, f32); 5] = [
 ];
 /// Whatever crosses stands this far over the banks, clear of the parapets.
 const OVER: f32 = 2.9;
+/// How far a bridge reaches over the bank at either end (`ramp` in tools/art/bridge/build.py).
+const RAMP: f32 = 3.3;
 
 /// How far from the middle of a hex's side a river may wander.
 const WANDERS: f32 = 24.;
@@ -133,9 +135,14 @@ pub fn bridges(
 
 /// How far a piece with this base is lifted over the banks as it crosses a bridge.
 pub fn lift(bridges: &[Bridge], [x, y]: [f32; 2], base: f32) -> f32 {
-    let far = |b: &Bridge| (b.at[0] - x).hypot(b.at[1] - y);
-    let near = bridges.iter().map(far).fold(f32::MAX, f32::min);
-    OVER * (1. - smooth(0.4 * base, base + 4., near))
+    let up = |b: &Bridge| {
+        let near = (b.at[0] - x).hypot(b.at[1] - y);
+        let span = SPANS.iter().find(|s| s.0 == b.model).map_or(0., |s| s.1);
+        // Whole while any of its base is over the crown, then down as the walls slope to the end of the ramp.
+        let ends = base + span / 2. + RAMP + 1.2;
+        OVER * (1. - smooth(base + span / 4., ends, near))
+    };
+    bridges.iter().map(up).fold(0., f32::max)
 }
 
 #[cfg(test)]
@@ -192,7 +199,49 @@ mod tests {
         assert!((bridge.at[0] - x - geom::HEX_W / 2.).abs() < 1.);
         assert!((bridge.at[1] - y).abs() < 0.01);
         assert!(land.river_from(bridge.at[0], y) < -1.);
-        assert!(lift(&all, bridge.at, 13.) > 2. && lift(&all, [x, y], 13.) == 0.);
+        assert!(lift(&all, bridge.at, 13.) == OVER && lift(&all, [x, y], 13.) == 0.);
+    }
+
+    /// Every corner of the walls stays under the flat base of whatever crosses, all the way on and off.
+    #[test]
+    fn no_base_cuts_into_a_wall() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/tabletop");
+        let read = |name: &str| std::fs::read(root.join("bridge").join(name)).unwrap();
+        let listed: serde_json::Value = serde_json::from_slice(&read("manifest.json")).unwrap();
+        let mesh = read("mesh.v");
+        for (model, _) in SPANS {
+            let part = &listed["models"][model]["levels"][0]["corners"];
+            let [from, count] = [0, 1].map(|n| part[n].as_u64().unwrap() as usize);
+            let corners: Vec<[f32; 3]> = mesh[24 * from..24 * (from + count)]
+                .as_chunks::<24>()
+                .0
+                .iter()
+                .map(|c| [0, 4, 8].map(|n| f32::from_le_bytes(c[n..n + 4].try_into().unwrap())))
+                .collect();
+            let all = [Bridge {
+                tile: 0,
+                at: [0.; 2],
+                turn: 0.,
+                model,
+            }];
+            // The bases of the units, from the narrowest to the widest.
+            for base in [10.836, 13., 15.62, 18., 20.] {
+                for step in 0..180 {
+                    for aside in [-1.5, 0., 1.5] {
+                        let at = [step as f32 * 0.25, aside];
+                        let up = lift(&all, at, base);
+                        let under = |c: &&[f32; 3]| (c[0] - at[0]).hypot(c[1] - at[1]) < base;
+                        // The deck's ends lie a little under the bank, and a piece on the bank stands on the land.
+                        let high = corners
+                            .iter()
+                            .filter(under)
+                            .map(|c| c[2])
+                            .fold(0., f32::max);
+                        assert!(up >= high, "{model} {base} {at:?}: {up} under {high}");
+                    }
+                }
+            }
+        }
     }
 
     /// Packets as the web page writes them: a road over a river on each side of one hex.

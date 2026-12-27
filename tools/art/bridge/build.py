@@ -83,9 +83,13 @@ class Mesh:
         if size < 1e-6:
             return
         flat = flat / size
+        face = np.array(normals[0], float) if normals is not None else flat
+        # The board wants the cross product of a triangle to point inward. Where two corners fall together only one is left.
+        tris = ((0, 2, 1), (0, 3, 2)) if flat @ face > 0 else ((0, 1, 2), (0, 2, 3))
+        tris = [t for t in tris if np.linalg.norm(np.cross(p[t[1]] - p[t[0]], p[t[2]] - p[t[0]])) > 1e-6]
         base = int(min(u for u, _ in uv) // UNITS) * UNITS
-        ids = []
-        for i in range(4):
+        ids = {}
+        for i in sorted({k for t in tris for k in t}):
             n = np.array(normals[i], float) if normals is not None else flat
             n = n / np.linalg.norm(n)
             u = np.clip((uv[i][0] - base) / UNITS, 0, 1)
@@ -96,11 +100,8 @@ class Mesh:
             if corner not in self.known:
                 self.known[corner] = len(self.corners)
                 self.corners.append(corner)
-            ids.append(self.known[corner])
-        face = np.array(normals[0], float) if normals is not None else flat
-        # The board wants the cross product of a triangle to point inward.
-        order = (0, 2, 1, 0, 3, 2) if flat @ face > 0 else (0, 1, 2, 0, 2, 3)
-        self.indices += [ids[k] for k in order]
+            ids[i] = self.known[corner]
+        self.indices += [ids[k] for t in tris for k in t]
 
 
 def bridge(span, fine):
@@ -153,8 +154,10 @@ def bridge(span, fine):
         for s in (-1, 1):
             oa, ob = ia + WALL, ib + WALL
             lip = 0.09 if fine else 0
-            m.quad([(a, s * ia, za), (a, s * ia, ta), (b, s * ib, tb), (b, s * ib, zb)],
-                   [(a + 40, share(za)), (a + 40, share(ta)), (b + 40, share(tb)), (b + 40, share(zb))], STONE,
+            # The inner face ends where the wall sinks under the deck.
+            ha, hb = max(ta, za), max(tb, zb)
+            m.quad([(a, s * ia, za), (a, s * ia, ha), (b, s * ib, hb), (b, s * ib, zb)],
+                   [(a + 40, share(za)), (a + 40, share(ha)), (b + 40, share(hb)), (b + 40, share(zb))], STONE,
                    [(0, -s, 0)] * 4, sky=(0.6, 0.95, 0.95, 0.6))
             m.quad([(a, s * (ia - lip), ta), (a, s * (oa + lip), ta), (b, s * (ob + lip), tb), (b, s * (ib - lip), tb)],
                    [(a + 40, 0.1), (a + 40, 0.9), (b + 40, 0.9), (b + 40, 0.1)], CAP, up)

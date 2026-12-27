@@ -6,7 +6,7 @@ One table for every class of asset the game ships. `LICENSE-ART` (repository roo
 
 The date range is the range of dates the repository's own records give (prompt headers, READMEs, design notes). The git history was squashed into one snapshot, so it carries no per-file dates.
 
-The rows that begin "3D map" name scripts and lists in `tools/art/tabletop/`. Only the standing clips' script (`idle.py`, with `ual.npz` and `ual.json`) and the one that moved the Phalangite's shield (`phalangite_shield.py`) are in the repository so far, so nobody can rebuild the rest of these packs from it.
+The rows that begin "3D map" name scripts and lists in `tools/art/tabletop/`. Only the standing clips' script (`idle.py`, with `ual.npz` and `ual.json`) and the one that moved the Phalangite's shield (`phalangite_shield.py`) are in the repository so far, so nobody can rebuild the rest of these packs from it. The stone bridges are the exception: one script outside that folder makes their whole pack, as their row says.
 
 | Asset class | Path | How made | Prompts stored? | Dates on record |
 | --- | --- | --- | --- | --- |
