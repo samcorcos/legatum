@@ -697,7 +697,7 @@ export interface CityView {
 }
 
 /** One way a player scored: the core's `types::VpSource`. A held goal (a capturable item) scores for whoever holds it, so the goal names its empire (`of`). */
-export type VpSource = { kind: 'Mission'; chapter: number } | { kind: 'GreatWork'; of: PlayerId } | { kind: 'FactionGoal'; of: PlayerId } | { kind: 'EraObjective'; era: number } | { kind: 'CapitalTaken'; capital: CityId };
+export type VpSource = { kind: 'Mission'; chapter: number; route: number } | { kind: 'GreatWork'; of: PlayerId } | { kind: 'FactionGoal'; of: PlayerId } | { kind: 'EraObjective'; era: number } | { kind: 'CapitalTaken'; capital: CityId };
 
 /** Core `goals::GoalRule`: which rule a goal follows (the Aztecs use the Swarm rule for the New Fire). */
 export type GoalRule = 'None' | 'Hoard' | 'Swarm' | 'Sakoku' | 'Diwan' | 'Walls' | 'Factories' | 'Wild' | 'Retire' | 'Hall' | 'Broadcast' | 'Colonia' | 'Tomb' | 'ScorchedEarth';
@@ -1329,25 +1329,52 @@ export interface IndustryView {
   active_corridors?: CorridorView[];
 }
 
+/** Where a mission stands for its empire (core `missions::Status`). `lost`: done once, but its city is held no longer. */
+export type MissionStatus = 'locked' | 'available' | 'active' | 'scored' | 'lost';
+
+/** One deed's progress (core `missions::DeedProgress`), in the order of the mission's `deeds` in the catalog. */
+export interface DeedProgress {
+  have: number;
+  need: number;
+  done: boolean;
+  /** A Garrison: the units standing there this turn, and how many it asks for. */
+  now?: [number, number];
+}
+
+/** One of your own cities as a place for a mission: legal and nearest to done first, the rest with the reason. */
+export interface MissionCity {
+  city: CityId;
+  blocker?: string;
+  /** Where each deed would stand on the first turn; only for a city that can host it. */
+  deeds?: DeedProgress[];
+}
+
+/**
+ * A mission as the view shows it: all 12 of your own; for another empire only what is begun or done. Its words (name,
+ * history, rules) are the engine's static catalog, `missions/catalog.ts`.
+ */
 export interface MissionView {
   player: PlayerId;
+  /** 1 to 4. */
   chapter: number;
+  /** The branch, 1 to 3. */
   route: number;
-  name: string;
-  history: string;
-  rule: string;
-  vp: number;
-  age: number;
-  held: boolean;
-  status: 'locked' | 'available' | 'active' | 'scored' | 'lost' | 'closed';
-  progress: string;
-  city?: CityId | null;
-  city_name?: string | null;
-  candidates: CityId[];
+  status: MissionStatus;
+  /** Why it is locked. */
+  blocker?: string;
+  /** Its city: always for your team, for a rival only where you have explored its tile. */
+  city?: CityId;
+  city_name?: string;
+  /** The turn it began, or for a finished one the turn it was first done. */
+  since?: number;
+  /** Your team's missions under way. */
+  deeds?: DeedProgress[];
+  /** Your own cities, for a mission you can begin or move. */
+  cities?: MissionCity[];
 }
 
 export interface PlayerView {
-  /** Public chapters in the Mission trees beta. Only our own missions expose eligible cities. */
+  /** Mission trees (Beta, #3430): absent or empty with the beta off. */
   missions?: MissionView[];
   /** Only this player's open campaigns. */
   campaigns?: CampaignView[];
@@ -1518,7 +1545,8 @@ export type Chronicle =
 export type AirPick = 'strike' | 'rebase' | 'recon';
 
 export type Order =
-  | { type: 'PursueMission'; chapter: number; route: number; city: CityId }
+  /** Mission trees: begin a mission in a city, move it to another (it starts over), or stop it (`city: null`). Free. */
+  | { type: 'PursueMission'; chapter: number; route: number; city: CityId | null }
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
   /** Byzantium only, at War with `to`: pay the quoted price and begin an enforced Peace this turn. */
   | { type: 'BreakTreaty'; with: TeamId; agreement: Agreement }
@@ -1749,6 +1777,12 @@ export type Event =
   /** `again`: a Live goal regained (absent on a first completion). */
   | { type: 'FactionGoalCompleted'; player: PlayerId; faction: Faction; vp: number; again?: boolean }
   | { type: 'FactionGoalLost'; player: PlayerId; faction: Faction; vp: number }
+  /** Mission trees: work on a mission began in `city`, called `name`. Your own team only. */
+  | { type: 'MissionBegun'; player: PlayerId; chapter: number; route: number; city: CityId; name: string }
+  /** A mission scored. `again`: it was done before and its city is held again. Public. */
+  | { type: 'MissionCompleted'; player: PlayerId; chapter: number; route: number; city: CityId; name: string; vp: number; again?: boolean }
+  /** `name` is the city. `vp` 0: unfinished work ended with its city (your own team only); otherwise a held mission's VP went (public). */
+  | { type: 'MissionLost'; player: PlayerId; chapter: number; route: number; name: string; vp: number }
   | { type: 'FlowerWars'; city: CityId; owner: PlayerId; population: number }
   | { type: 'SwarmUnleashed'; player: PlayerId; cities: SwarmLoss[] }
   | { type: 'ScorchedEarth'; player: PlayerId; improvements_destroyed: number; strategic_destroyed: number }

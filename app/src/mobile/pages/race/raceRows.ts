@@ -49,7 +49,7 @@ export function ledgerEmpires(model: VpModel): { row: VpRow; e: VpEmpire }[] {
   return [...all.filter((x) => x.e.isMe), ...all.filter((x) => !x.e.isMe && !x.e.unmet)];
 }
 
-const ORDER: Record<LedgerLine['kind'], number> = { age: 0, work: 1, capital: 2, goal: 3 };
+const ORDER: Record<LedgerLine['kind'], number> = { age: 0, mission: 0, work: 1, capital: 2, goal: 3 };
 /** An empire's ways to score in the spec's order: Ages, world wonders, rival capitals, then its faction goal. */
 export function ledgerRows(model: VpModel, e: VpEmpire): LedgerLine[] {
   return ledgerLines(model, e).map((l, i) => ({ l, i })).sort((a, b) => ORDER[a.l.kind] - ORDER[b.l.kind] || a.i - b.i).map((x) => x.l);

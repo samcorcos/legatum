@@ -1,0 +1,163 @@
+/* The mission tree, its cards and the city picker (missions/). Atlas paper and ink: gilt is won, a solid ink edge can be
+   acted on, a faint edge is still locked, the accent is a loss. Shared by the desktop page and the phone's; the phone's
+   own sizes are under .ms-phone at the end. */
+.ms-art { position: relative; display: block; overflow: hidden; background: var(--panel-3); }
+.ms-art img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 40%; }
+.ms-art.blank { display: grid; place-items: center; background: radial-gradient(ellipse at center, var(--tip-bg), var(--panel-2) 55%, var(--panel-3)); }
+.ms-art.blank > * { opacity: .5; }
+.ms-mark { flex: none; vertical-align: -1px; }
+.ms-mark.scored { color: var(--y-gold); }
+.ms-mark.lost { color: var(--accent); }
+
+/* The page */
+.ms-tabs { flex: none; display: flex; gap: 4px; padding: 0 20px; border-bottom: 1px solid var(--ink); background: var(--panel-2); }
+.ms-tabs button { min-height: 34px; padding: 0 14px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink-2); font: 600 13px/1 var(--sans); cursor: pointer; }
+.ms-tabs button:hover { color: var(--ink); background: var(--panel-3); }
+.ms-tabs button.on { color: var(--ink); border-bottom-color: var(--ink); }
+.ms-head { flex: none; display: flex; align-items: center; gap: 16px; padding: 8px 20px 6px; }
+.ms-head > div:first-child { flex: 1 1 auto; min-width: 0; }
+.ms-head h2 { margin: 0; font: 600 26px/1.05 var(--display); }
+.ms-ambition { margin: 2px 0 0; font: italic 500 15px/1.25 var(--display); color: var(--ink-2); }
+.ms-owners { flex: none; display: flex; gap: 6px; }
+.ms-owners button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.ms-owners button:hover { box-shadow: 0 0 0 2px var(--rule-2); }
+.ms-owners button.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--ink); }
+.ms-page { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(310px, 30vw, 430px); border-top: 1px solid var(--rule); }
+.ms-scroll { min-height: 0; overflow: auto; padding: 6px 20px 14px 14px; }
+
+/* The tree */
+.ms-tree { display: grid; grid-template-rows: auto repeat(4, minmax(98px, 1fr)); gap: 16px; min-height: 100%; box-sizing: border-box; }
+.ms-heads, .ms-row { display: grid; grid-template-columns: 82px repeat(3, minmax(0, 1fr)); gap: 0 14px; }
+.ms-heads { margin-bottom: -10px; }
+.ms-heads h3 { margin: 0; text-align: center; font: 600 16px/1.2 var(--display); }
+.ms-age { align-self: center; font: 600 13px/1.2 var(--sans); color: var(--ink-2); }
+.ms-age b { display: block; font: 600 16px/1.1 var(--display); }
+.ms-age small { font-size: 12px; font-weight: 500; }
+.ms-row.open .ms-age b { color: var(--ink); }
+.ms-node { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 0; border: 1px solid var(--rule-2); border-radius: 3px; background: var(--tip-bg); color: var(--ink); text-align: left; font: 500 12px/1.25 var(--sans); cursor: pointer; }
+.ms-node .ms-art { flex: 1 1 0; min-height: 34px; border-radius: 2px 2px 0 0; }
+.ms-node-text { flex: none; display: block; padding: 3px 8px 5px; border-top: 1px solid var(--rule); }
+.ms-node-text b { display: block; font: 600 15px/1.1 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-node-text small { display: block; margin-top: 1px; font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-node-text small .ms-mark { margin-right: 4px; }
+.ms-vp { position: absolute; top: 5px; right: 5px; padding: 3px 6px; border: 1px solid var(--ink); border-radius: 9px; background: var(--tip-bg); font: 700 12px/1 var(--sans); font-variant-numeric: lining-nums tabular-nums; }
+.ms-node:hover { background: var(--panel-2); border-color: var(--ink); }
+.ms-node:is(.available, .active, .lost) { border-color: var(--ink); }
+.ms-node:is(.locked, .unknown) .ms-art { filter: grayscale(.75) sepia(.25) opacity(.55); }
+.ms-node:is(.locked, .unknown) b { color: var(--ink-2); }
+.ms-node.available small { color: var(--ink); font-weight: 600; }
+.ms-node.active small { color: var(--ink); }
+.ms-node.scored { border-color: var(--y-gold); box-shadow: inset 0 0 0 1px var(--y-gold); }
+.ms-node.scored .ms-art { margin: 1px 1px 0; }
+.ms-node.scored .ms-vp { background: var(--y-gold); border-color: var(--y-gold); color: var(--spend-ink); }
+.ms-node.lost { border-color: var(--accent); }
+.ms-node.lost small { color: var(--accent); font-weight: 600; }
+.ms-node.on { outline: 2px solid var(--ink); outline-offset: 2px; }
+.ms-node:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* The ink arrow from the mission above. */
+.ms-node.after::before { content: ''; position: absolute; left: 50%; top: -15px; height: 9px; border-left: 1.5px solid var(--ink); }
+.ms-node.after::after { content: ''; position: absolute; left: calc(50% - 3.75px); top: -8px; border: 4.5px solid transparent; border-top: 6px solid var(--ink); border-bottom: 0; }
+.ms-node.after:is(.locked, .unknown)::before { border-left-color: var(--rule-2); }
+.ms-node.after:is(.locked, .unknown)::after { border-top-color: var(--rule-2); }
+.ms-pips { display: flex; gap: 3px; margin-top: 4px; }
+.ms-pips i { flex: 1 1 0; height: 5px; border-radius: 1px; background: var(--panel-3); box-shadow: inset 0 0 0 1px var(--rule-2); overflow: hidden; }
+.ms-pips em { display: block; height: 100%; background: var(--y-gold); }
+
+/* The card */
+.ms-card { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--ink); background: var(--tip-bg); }
+.ms-card-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.ms-art.big { height: clamp(104px, 19vh, 260px); border-bottom: 1px solid var(--ink); }
+.ms-card-text { padding: 10px 18px 14px; font: 500 14px/1.4 var(--sans); }
+.ms-card-text h3 { margin: 0; font: 600 25px/1.05 var(--display); }
+.ms-card-text h4 { margin: 10px 0 2px; font: 600 17px/1.2 var(--display); }
+.ms-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: 5px 0 0; font-weight: 600; font-size: 13px; }
+.ms-gilt { color: var(--y-gold); }
+.ms-state { display: inline-flex; align-items: center; gap: 4px; }
+.ms-state.lost { color: var(--accent); }
+.ms-history { margin: 8px 0 0; font: 500 16px/1.3 var(--display); }
+.ms-site { display: flex; flex-wrap: wrap; margin: 0; padding: 0; list-style: none; }
+.ms-site li + li::before { content: '·'; margin: 0 6px; }
+.ms-keep { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
+.ms-deeds { display: grid; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
+.ms-deeds li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+.ms-box { display: grid; place-items: center; width: 16px; height: 16px; margin-top: 1px; border: 1.5px solid var(--ink); border-radius: 2px; }
+.ms-deeds .done .ms-box { background: var(--y-gold); border-color: var(--y-gold); color: var(--spend-ink); }
+.ms-count { font-size: 13px; text-align: right; font-variant-numeric: lining-nums tabular-nums; }
+.ms-bar { display: block; height: 4px; margin-top: 4px; border-radius: 1px; background: var(--panel-3); overflow: hidden; }
+.ms-bar i { display: block; height: 100%; background: var(--y-gold); }
+.ms-foot { flex: none; padding: 10px 18px 12px; border-top: 1px solid var(--ink); background: var(--panel); }
+.ms-foot > .btn { width: 100%; }
+.ms-acts { display: flex; gap: 8px; }
+.ms-acts > :last-child { flex: 1 1 auto; }
+.ms-why { margin: 0 0 6px; font: 500 14px/1.35 var(--sans); color: var(--ink-2); }
+.ms-why.warn { color: var(--bad); font-weight: 600; }
+.ms-locked .ms-why:last-child { margin: 0; }
+.ms-trace { display: flex; align-items: center; gap: 10px; }
+.ms-trace > span { flex: 1 1 auto; min-width: 0; font: 500 14px/1.3 var(--sans); }
+.ms-trace small { display: block; font-size: 12px; color: var(--ink-2); }
+.ms-x { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--ink); border-radius: 50%; background: var(--tip-bg); color: var(--ink); font: 500 20px/1 var(--sans); cursor: pointer; }
+.ms-x:hover { background: var(--panel-3); }
+
+/* The city picker, over the map */
+.ms-pick { display: flex; flex-direction: column; color: var(--ink); font: 500 14px/1.35 var(--sans); }
+.ms-pick.panel { position: absolute; left: 12px; top: 56px; bottom: 12px; z-index: 30; width: 312px; height: fit-content; max-height: calc(100% - 68px); border: 1px solid var(--ink); background: var(--panel); box-shadow: 0 2px 8px rgb(43 36 25 / .3); }
+.ms-pick header { flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px 8px; border-bottom: 1px solid var(--rule); }
+.ms-pick header > div { flex: 1 1 auto; min-width: 0; }
+.ms-pick h3 { margin: 0; font: 600 21px/1.1 var(--display); }
+.ms-pick header p { margin: 2px 0 0; font-size: 13px; color: var(--ink-2); }
+.ms-pick > .ms-why { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--rule); font-size: 13px; }
+.ms-cities { flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.ms-cities > li + li { border-top: 1px solid var(--rule); }
+.ms-cities li > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 12px; border: 0; background: none; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.ms-cities li > button:hover { background: var(--panel-2); }
+.ms-cities li > button > span:first-child { flex: 1 1 auto; min-width: 0; }
+.ms-cities > li > button b { font: 600 17px/1.1 var(--display); }
+.ms-cities small { display: block; font-size: 13px; color: var(--ink-2); }
+.ms-cities li.on { background: var(--tip-bg); box-shadow: inset 0 0 0 2px var(--ink); }
+.ms-cities li.blocked b { color: var(--ink-2); }
+.ms-cities .ms-deeds { padding: 0 12px 10px; font-size: 13px; }
+.ms-start { flex: none; font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+.ms-pick footer { flex: none; padding: 10px 12px; border-top: 1px solid var(--ink); }
+.ms-pick footer button { width: 100%; }
+
+/* The sidebar's card, and a mission on a city's panel */
+.ms-side { padding: 8px 10px; font: 500 13px/1.3 var(--sans); }
+.ms-side header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.ms-side h3 { margin: 0; font: 600 17px/1.1 var(--display); }
+.ms-side p { margin: 4px 0 0; color: var(--ink-2); }
+.ms-side-row { display: block; width: 100%; margin-top: 5px; padding: 5px 7px 7px; border: 1px solid var(--rule-2); border-radius: 3px; background: var(--tip-bg); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.ms-side-row:hover, .ms-side-ready:hover { border-color: var(--ink); background: var(--panel-2); }
+.ms-side-name { display: flex; justify-content: space-between; gap: 8px; }
+.ms-side-name b { min-width: 0; font: 600 15px/1.15 var(--display); }
+.ms-side-name i { flex: none; font-style: normal; font-weight: 700; color: var(--y-gold); }
+.ms-side-row small { font-size: 12px; color: var(--ink-2); }
+.ms-side-ready { display: flex; justify-content: space-between; width: 100%; margin-top: 6px; padding: 7px; border: 1px solid var(--rule-2); border-radius: 3px; background: none; color: var(--ink); font: 600 13px/1.2 var(--sans); cursor: pointer; }
+.ms-city-line { display: block; width: 100%; }
+
+/* The phone: the same tree in three narrow columns, the Age as a line over its row. */
+.ms-phone .ms-tree { grid-template-rows: none; min-height: 0; gap: 20px; margin-top: 10px; }
+.ms-phone .ms-heads, .ms-phone .ms-row { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px 8px; }
+.ms-phone .ms-heads { margin-bottom: -14px; }
+.ms-phone .ms-heads > span { display: none; }
+.ms-phone .ms-heads h3 { font-size: 15px; line-height: 1.05; align-self: end; }
+.ms-phone .ms-age { grid-column: 1 / -1; display: flex; align-items: baseline; gap: 8px; border-bottom: 1px solid var(--rule); }
+.ms-phone .ms-node .ms-art { flex: none; aspect-ratio: 3 / 2; }
+.ms-phone .ms-node-text { flex: 1 1 auto; padding: 4px 5px 6px; }
+.ms-phone .ms-node-text b { white-space: normal; font-size: clamp(13px, 4vw, 15px); line-height: 1.15; hyphens: auto; overflow-wrap: anywhere; }
+.ms-phone .ms-node-text small { white-space: normal; line-height: 1.2; margin-top: 2px; }
+.ms-phone .ms-node .ms-in { display: none; }
+.ms-phone .ms-node.on { outline: 0; }
+.ms-phone .ms-node.after::before, .ms-phone .ms-node.after::after { display: none; }
+.ms-phone .ms-vp { top: 3px; right: 3px; padding: 2px 5px; }
+.ms-phone .ms-head { padding: 10px 0 0; flex-wrap: wrap; gap: 8px; }
+.ms-phone .ms-owners button { width: 44px; height: 44px; }
+.ms-mpage .m-page-body { padding: 0; }
+.ms-mpage .ms-card-body { overflow: visible; }
+.ms-mpage .ms-art.big { height: auto; aspect-ratio: 3 / 2; max-height: 34vh; width: 100%; }
+.ms-mpage .ms-acts .m-btn { padding-inline: 12px; }
+.ms-mpage .m-dock > .m-btn { width: 100%; }
+.ms-pick .ms-x, .ms-mpage .ms-x { width: 44px; height: 44px; }
+.ms-pick.panel .ms-x { width: 32px; height: 32px; }
+.ms-pick.phone { max-height: 58vh; padding: 0; overflow: hidden; }
+.ms-mpage .ms-history { font-size: 17px; }
+.ms-pick.phone .ms-cities { overscroll-behavior: contain; }

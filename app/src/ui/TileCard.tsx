@@ -1,3 +1,4 @@
+import { goalVpIn } from '../missions/model';
 import type { Faction, Hex, Order, OrderError, PlayerView, UnitKind, Yields } from '../types';
 import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, unitTileMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
@@ -18,7 +19,7 @@ import { cityFireStatus } from '../format';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { BARBARIAN_INK, campAt, CAMP_CLEAR_GOLD, isBarbarian } from '../barbarians';
 import { isReadOnlyObserver, useGame } from '../store';
-import { GREAT_WORK_VP, buildingIconName, factionGoalVp, isGrow, sameItem, wallLevelLabel, wonderTileText, MAX_WALL_UPGRADES } from '../data';
+import { GREAT_WORK_VP, buildingIconName, isGrow, sameItem, wallLevelLabel, wonderTileText, MAX_WALL_UPGRADES } from '../data';
 import { atWar, relationKindOf } from '../diplomacy';
 import { WONDER_INFO, cityWonders, holdingCity, wonderArt, wonderBonusParts, wonderDiscoveryLine, wonderYieldWord } from '../wonders';
 import { FactionSeal } from '../brand/ornaments';
@@ -37,7 +38,8 @@ export const tileDefenceText = (bonus: number) => `+${bonus} defence`;
 
 /** The Walls of Constantinople on a city's tile: whose goal they are, and what a capture does. */
 export function constantinopleWallsLine(view: PlayerView, city: { owner: number }): string {
-  const vp = factionGoalVp('Byzantium');
+  const vp = goalVpIn(view, 'Byzantium');
+  if (!vp) return `Walls of Constantinople. ${city.owner === view.me ? 'Lose the city and they are destroyed' : 'Take the city and they are destroyed'}`;
   return city.owner === view.me
     ? `Walls of Constantinople: ${vp} VP while they stand. Lose the city and they are destroyed`
     : `Walls of Constantinople: ${vp} VP to ${isUnseated(view) ? empireOfPlayer(view, city.owner) : empireIfMet(view, city.owner)}. ${isUnseated(view) ? 'Taking the city destroys them' : 'Take the city and they are destroyed'}`;

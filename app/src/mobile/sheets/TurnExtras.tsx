@@ -29,7 +29,7 @@ export function GoalTurnRow({ view, decisions, onLeave }: { view: PlayerView; de
   const row = goalRow(view, orders ?? []);
   if (!row || decisions.some((d) => d.kind === 'goal' && d.action !== 'Colonia')) return null;
   const seen = () => ({ goalDecisionSeen: { ...useGame.getState().goalDecisionSeen, [view.me]: true } });
-  const vp = <span className="m-row-vp"> · +{row.vp} VP</span>;
+  const vp = row.vp > 0 && <span className="m-row-vp"> · +{row.vp} VP</span>;
   if (row.type === 'standing') {
     return <li data-testid="goal-row" data-goal-row="standing">
       <button type="button" className="m-row" onClick={() => { onLeave(); useGame.getState().jumpTo(row.at, true); feel.select(); }}>

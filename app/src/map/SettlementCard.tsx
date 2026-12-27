@@ -1,3 +1,4 @@
+import { useGame } from '../store';
 import type { SettlementSite } from '../types';
 import { WONDER_INFO, WONDER_PERCENT, wonderYieldWord } from '../wonders';
 import { useState } from 'react';
@@ -5,10 +6,16 @@ import type { Yields } from '../types';
 import { Icon, YieldIcon, signed } from '../ui/bits';
 import { Amounts } from '../ui/Amounts';
 import { scrollToTopWithin } from '../diplomacyTerms';
-import { COLONIA_SITE_LEAD } from '../goalCities';
+import { coloniaSiteLead } from '../goalCities';
 import { counted } from '../plural';
 import { usePlacedCard, type CardAnchor } from '../ui/usePlacedCard';
 import { bandRange, bandTitle, qualityLines, qualityParts, settleSummary, siteVerdict, SETTLE_BANDS } from './settleAdvice';
+
+/** What founding a Colonia here gives, in this game's rules. */
+function ColoniaLead() {
+  const view = useGame((s) => s.views?.[s.seat] ?? null);
+  return <Amounts text={coloniaSiteLead(view)} />;
+}
 
 /** Unclaimed natural wonders a city here could own: each with its bonus, as a block of its own under the quality lines. */
 function NearbyWonders({ site }: { site: SettlementSite }) {
@@ -24,7 +31,7 @@ function SettlementSummary({ site, faction }: { site: SettlementSite; faction?: 
   const verdict = siteVerdict(site, faction);
   return <>
     {/* Rome's goal leads the card: a city founded here is the Colonia Victrix. */}
-    {site.colonia && <p className="settlement-colonia" data-testid="settle-colonia"><Icon name="goal-colonia" size={16} /><span><Amounts text={COLONIA_SITE_LEAD} /></span></p>}
+    {site.colonia && <p className="settlement-colonia" data-testid="settle-colonia"><Icon name="goal-colonia" size={16} /><span><ColoniaLead /></span></p>}
     <p className="settlement-summary" data-settle-band={site.band} title={bandTitle(site)}><i className={`settle-swatch band-${site.band.toLowerCase()}`} aria-hidden="true" /><span><b>{verdict.head}:</b> {verdict.rest}</span></p>
     <ul className="settlement-reasons" aria-label="Key numbers for this spot">{qualityLines(site).map((line) => <li key={line.id} data-settle-line={line.id}><Amounts text={line.text} /></li>)}</ul>
     <NearbyWonders site={site} />

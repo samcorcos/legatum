@@ -1,3 +1,4 @@
+import { openLedger } from '../missions/state';
 import { GoalActionRow } from './GoalActions';
 import { useGame } from '../store';
 import { Amounts } from './Amounts';
@@ -87,7 +88,7 @@ export function SidebarFactionGoal({ view }: { view: PlayerView }) {
       )}
       <div className="goal-chip-links">
         {where && <button type="button" className="link" onClick={() => useGame.getState().jumpTo(where.pos)}>Show on map</button>}
-        <button type="button" className="link" onClick={() => useGame.getState().set({ vpExpanded: true })}>Score ledger</button>
+        <button type="button" className="link" onClick={openLedger}>Score ledger</button>
       </div>
     </div>
   </details>;

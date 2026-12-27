@@ -5,6 +5,7 @@
 // Only an attack at hand, or else a purchase, is filled, and neither once an online connection is over (the banner's
 // Rejoin leads). The rules are shared with the desktop's city card
 // (foreignCity.ts, buyCity.ts).
+import { cityMissionLines, MISSION_ICON } from '../../missions/model';
 import { cityExposedLine } from '../../bombard';
 import { buyChoice, capitalFallLine, renameSeats, withBuy, withoutBuy } from '../../buyCity';
 import { capitalLine, capitalMark, replacementKickerLine, unseated, type CapitalMark } from '../../capitalMark';
@@ -91,7 +92,7 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
   const warOpen = !!choice && (choice.atWar || choice.declared || 'action' in choice.war);
   const mark = capitalMark(reader, city);
   const fall = capitalFallLine(reader, city);
-  const goal = goalCitiesAt(view, city.id)[0];
+  const goal = goalCitiesAt(view, city.id)[0], mission = cityMissionLines(view, city.id)[0];
   const replaced = replacementKickerLine(view, city);
   const exposed = city.visible ? cityExposedLine(reader, city) : null;
   // Core's reason is a sentence: the line says it short, and the reason is a tap away.
@@ -108,6 +109,7 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
     : noWar && !buy ? noWar
     : exposed ? <p className="m-line warn" data-testid="look-exposed">{exposed}</p>
     : fall ? <p className="m-line" data-testid="look-fall"><Icon name="capital" size={14} /> {fall}</p>
+    : mission ? <p className="m-line" data-testid="look-mission"><Icon name={MISSION_ICON} size={14} /> {mission}</p>
     : goal ? <p className="m-line" data-testid={`look-goal-${goal.kind}`}><Icon name={GOAL_CITY_ICON[goal.kind]} size={14} /> {goalCityLine(reader, goal)}</p>
     : mark ? <p className="m-line" data-testid="look-capital"><Tip content={capitalLine(reader, mark)} summary={capitalShort(mark, watching)}><span className="m-look-why">{capitalShort(mark, watching)}</span></Tip></p>
     : replaced ? <p className="m-line" data-testid="look-replaced"><Tip content={replaced} summary="Capturing it scores no VP"><span className="m-look-why">Not the original capital: no VP for taking it</span></Tip></p>

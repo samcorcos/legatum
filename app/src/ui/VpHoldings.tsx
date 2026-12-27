@@ -1,7 +1,7 @@
 // The race panel's chips and hold strips: the public facts a rivals-table row carries beside its name
 // (a closed country, Egypt's tomb work, lead and decadence, a fallen capital) and the countdown strips of
 // a team holding its VP target. Every way to score, token by token, lives in the Score ledger.
-import { useGame } from '../store';
+import { openLedger } from '../missions/state';
 import type { PlayerView } from '../types';
 import { holdBreakdown, lossToReset } from '../holdSources';
 import { Star } from '../brand/ornaments';
@@ -132,7 +132,7 @@ export function HoldStrips({ view, model, limit = 2, named = false }: { view: Pl
           <small>{row.isMine || named ? `Holding ${row.vp} of ${row.target} VP` : `${row.label} · holding ${row.vp} of ${row.target} VP`}</small>
         </span>
         <HoldMeter row={row} />
-        <button type="button" className="link vhc-reset" onClick={() => useGame.getState().set({ vpExpanded: true })}>
+        <button type="button" className="link vhc-reset" onClick={openLedger}>
           <span className="vhc-reset-why">{holdSummary(view, row)} · </span>See points
         </button>
       </div>

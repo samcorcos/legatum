@@ -4,11 +4,12 @@
 // Quick deals when an offer waits for your answer. An offer's Answer opens its sheet over whichever page is up, and
 // Make a deal (`diplomacyTakeover` in deal mode) the deal table's page over everything. Declare War (`diplomacyTakeover`
 // in war mode, or `warPrompt` from the coalition button or an attack at Peace) is the full-screen war plate.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { cancelWarPrompt, declareWarAndAttack } from '../../../commands';
 import { incomingCalls, incomingOffers, queueDiplomacy } from '../../../diplomacy';
 import { hiddenEmpire } from '../../../offerStatus';
 import { useGame } from '../../../store';
+import { useMissionsUi } from '../../../missions/state';
 import type { PlayerView } from '../../../types';
 import { markPeaceOfferSeen, usePeaceOffer } from '../../../usePeaceOffer';
 import { warAction, warAttackOutcome, warPromptTerms } from '../../../warPlate';
@@ -38,6 +39,9 @@ export function RaceLayer({ view, under }: { view: PlayerView; under?: string })
   // An attack at Peace still shows its forecast on the plate (pillar 5): worked out once per prompt.
   const outcome = useMemo(() => (prompt && client ? warAttackOutcome(client, prompt, orders) : null), [prompt, client]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tab, setTab] = useState<RaceTab>('race');
+  // A link to the missions opens their tab.
+  const wanted = useMissionsUi((s) => s.wanted);
+  useLayoutEffect(() => { if (vp && wanted) { setTab('missions'); useMissionsUi.setState({ wanted: false }); } }, [vp, wanted]);
   const [answering, setAnswering] = useState<number | null>(null);
   const met = team !== null && team !== view.team && view.standings.some((s) => s.team === team) && !hiddenEmpire(view, team, orders, errors);
   const empire = diplomacy && met;

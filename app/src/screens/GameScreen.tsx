@@ -66,6 +66,8 @@ const MemoAlarmScreen = lazyPanel(
   () => useGame((s) => !!s.report || !!s.holdReopen),
   () => import('../celebrate/AlarmScreen').then((m) => ({ default: m.AlarmScreen })),
 );
+import { MissionPicker } from '../missions/MissionPicker';
+import { missionsOn } from '../missions/model';
 import { LiveFeedbackPill } from '../ui/LiveFeedbackPill';
 
 import { PingControl } from '../ui/PingControl';
@@ -212,6 +214,12 @@ const SelectionDock = memo(function SelectionDock() {
   );
 });
 
+/** Choosing a mission's city, over the map (the phone shell mounts its own at the foot). */
+const MissionPick = memo(function MissionPick() {
+  const view = useGame((s) => s.views?.[s.seat] ?? null);
+  return view && missionsOn(view) ? <MissionPicker view={view} /> : null;
+});
+
 const BusyOverlay = memo(function BusyOverlay() {
   const busy = useGame((s) => s.busy);
   const trainingWaiting = useGame((s) => !!s.training?.waiting);
@@ -302,6 +310,7 @@ export function GameScreen({ phone }: { phone: boolean }) {
       {!mobile && <MemoDiplomacyPanel />}
       {!observerActive && !mobile && <MemoDeclareWarPrompt />}
       {/* The phone shell orders the faction goal on a plate (mobile/sheets/GoalPlate.tsx). */}
+      {!observerActive && !mobile && <MissionPick />}
       {!observerActive && !mobile && <MemoGoalActionDialog />}
       {/* The phone shell has its own Pay plate (mobile/moments/PayPlate.tsx) and free-technology page
           (mobile/pages/research/FreeTechPage.tsx). */}
