@@ -1,6 +1,6 @@
 # Mission trees (beta): Hard AI benchmark, 2026-12-27
 
-Six Hard AI empires, all 13 peoples, Standard, rules 177, commit `a8d49d926`. Later changes are not in these runs: new wording on a few German and Aztec cards, two Inca missions that went from five farms to four, and one Swiss mission from three mines to two.
+Six Hard AI empires, all 13 peoples, Standard, rules 177, commit `a8d49d926`. Later changes are not in these runs: new wording on a few German and Aztec cards, two Inca missions that went from five farms to four, one Swiss mission from three mines to two, and a city where a late mission scores now costs double to buy.
 
 ## Are missions worth playing?
 
@@ -35,7 +35,7 @@ Wins per seat, in percent (a fair share is 16.7; about 1.9 points of standard er
 | Mongols | 11.1 | 8.2 |
 | Celts | 9.8 | 18.9 |
 
-Winners hold 8.0 VP from missions on average, the others 4.4.
+Winners hold 8.0 VP from missions on average, the others 4.2.
 
 ## How many missions get done
 

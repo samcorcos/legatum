@@ -18,13 +18,19 @@ export const missionsOn = (view: Pick<PlayerView, 'rule_experiments'> | null | u
 
 /** What a people's great deed (its old faction goal) scores by itself: nothing in a missions game, where it is only a deed. */
 export const goalVpIn = (view: Pick<PlayerView, 'rule_experiments'> | null | undefined, faction: Faction): number => (missionsOn(view) ? 0 : factionGoalVp(faction));
+/** The mission under way that asks for the people's great deed. */
+const deedMission = (view: Pick<PlayerView, 'missions' | 'me' | 'players'>) => {
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  return view.missions?.filter((m) => m.player === view.me && m.status === 'active')
+    .map((m) => missionText(faction, m.chapter, m.route)).find((t) => t?.great_deed !== undefined);
+};
 /** What the great deed is for in a missions game: the mission under way that asks for it, by name. */
 export function forMission(view: Pick<PlayerView, 'missions' | 'me' | 'players'>): string {
-  const faction = view.players.find((p) => p.id === view.me)?.faction;
-  const name = view.missions?.filter((m) => m.player === view.me && m.status === 'active')
-    .map((m) => missionText(faction, m.chapter, m.route)).find((t) => t?.great_deed !== undefined)?.name;
+  const name = deedMission(view)?.name;
   return `Counts toward your mission${name ? `: ${name}` : ''}`;
 }
+/** Whether the people's own act (its old faction goal) can be ordered at all: in a missions game, only while a mission under way asks for it. */
+export const greatDeedOpen = (view: Pick<PlayerView, 'rule_experiments' | 'missions' | 'me' | 'players'>): boolean => !missionsOn(view) || !!deedMission(view);
 
 /** The World Age now, 1-based: the newest one any empire has entered. */
 export const worldAge = (view: Pick<PlayerView, 'eras'>): number => Math.max(1, ...(view.eras ?? []).map((e) => e.era));

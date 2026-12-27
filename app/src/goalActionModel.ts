@@ -2,7 +2,7 @@
 // ordered, the row that offers it and the confirm that orders it. The desktop draws it in ui/GoalActions.tsx (the race
 // panel's row and GoalActionDialog); the phone as a This turn row and a plate (mobile/sheets/GoalPlate.tsx).
 // No markup and no store here: every number comes from the view, the wording of the goal from `FACTION_GOAL`.
-import { goalVpIn } from './missions/model';
+import { goalVpIn, greatDeedOpen } from './missions/model';
 import { FACTION_GOAL, RULES, SWARM_GOAL, itemName, type FactionGoal } from './data';
 import { empireIfMet } from './empires';
 import { pendingAction, pendingRetire, retireEntry, setAction } from './goalActions';
@@ -17,6 +17,7 @@ export type GoalDialog = 'Swarm' | 'Sakoku' | 'SakokuReopen' | 'Broadcast' | 'Ca
 
 /** Which of the viewer's goal actions exists (the faction's) and whether it can be ordered. */
 export function goalActionState(view: PlayerView, orders: readonly Order[]): { kind: GoalKind; blocker: string | null; ordered: boolean } | null {
+  if (!greatDeedOpen(view)) return null;
   const swarm = view.actions?.swarm, sakoku = view.actions?.sakoku, broadcast = view.actions?.broadcast, wild = view.actions?.wild, tomb = view.actions?.tomb, se = view.actions?.scorched_earth;
   const kind: GoalKind | null = swarm ? 'Swarm' : sakoku ? 'Sakoku' : broadcast ? 'Broadcast' : wild ? 'CallTheWild' : tomb ? 'Tomb' : se ? 'ScorchedEarth' : null;
   if (!kind) return null;
@@ -126,7 +127,7 @@ export type GoalRow =
 
 export function goalRow(view: PlayerView, orders: readonly Order[]): GoalRow | null {
   const me = view.players.find((p) => p.id === view.me);
-  if (!me || view.finished || !me.alive) return null;
+  if (!me || view.finished || !me.alive || !greatDeedOpen(view)) return null;
   const vp = goalVpIn(view, me.faction);
   const st = goalActionState(view, orders);
   if (!st) {

@@ -97,7 +97,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'turn': return target.value === 'end'
       ? first('.seatbar .cta', '[data-advisor-target="turn-end"]')
       : first('.seatbar .cta', '[data-advisor-target="turn-next"]', '[data-advisor-target="turn-end"]');
-    case 'race': return first('.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '[data-advisor-target="race"]');
+    // The phone's race page open: its Missions tab, else its tabs, never the pill under the page.
+    case 'race': return onTop('[data-testid="race-tab-missions"]') ?? onTop('.m-vr-seg') ?? first('.game .panel.vp .leader-ribbon', '.game .panel.vp .rivals', '[data-advisor-target="race"]');
     case 'diplomacy': return onTop('[data-advisor-target="quick-deals"]') ?? first('.game .panel.vp .rivals-foot button', '.game .panel.vp [data-testid="leader-ribbon-toggle"]', '[data-advisor-target="race"]');
     case 'coalition': return onTop('[data-advisor-target="coalition"]') ?? first('.game .panel.vp [data-testid="pledge-coalition"]', '.game .panel.vp [data-testid="join-coalition"]', '.game .panel.vp [data-testid="coalition-strip"]', '[data-advisor-target="race"]');
     // The phone shell's empire page: its Make a deal or Give Gold, once that empire's page is the one on top; else its row.

@@ -668,6 +668,17 @@ fn a_city_that_holds_a_missions_vp_costs_double_to_buy() {
         !held(&s),
         "chapter 2 is kept for good, wherever the city goes"
     );
+    // A goal's city holds no VP by itself here, even while a mission asks for the goal.
+    let mut colonia = s.clone();
+    colonia.player_mut(P1).colonia_city = Some(town);
+    let deed = Slot::all()
+        .find(|x| x.mission(Faction::Rome).deeds.contains(&Deed::GreatDeed))
+        .unwrap();
+    let rome = colonia.capital_of(P1).unwrap();
+    let r = fresh_record(&colonia, P1, rome, deed.mission(Faction::Rome));
+    colonia.player_mut(P1).missions.insert(deed.key(), r);
+    assert!(great_deed_open(&colonia, P1));
+    assert!(!held(&colonia));
     finish(&mut s, slot(3, 1), town);
     assert!(held(&s));
 }

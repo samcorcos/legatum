@@ -14,3 +14,6 @@ A second review read every card and toured the live game, and playing 130 turns 
 - **Turning a system off leaves its lessons on.** Age cards score nothing in a missions game, but the advisor's Breach lesson still read their progress. Search the advisor and the Guide for every reader of the state that stays filled in.
 - **A fixed sentence about a changing state goes stale.** The chapter 2 screen told players to finish the mission above after they had.
 - **A `span` rule in a list also hits the spans inside its words**: `.m-plate-unlocks span` stacked every icon of a phone unlock row. Use `li > span`.
+- **A blocked act still gets a row.** The core keeps sending a people's act with the reason "switched off", so This turn listed it all game. Ask whether the act can be ordered at all before showing it (`greatDeedOpen`).
+- **A `flex: none` row never wraps**, whatever its `flex-wrap`: it is as wide as its contents. And CI's e2e-smoke does not run `missions.spec.ts`: run it by hand on the built app.
+- **Test the element, not its name.** The advisor test passed the word `'race-page'`, while the live lookup still found the pill under the page.

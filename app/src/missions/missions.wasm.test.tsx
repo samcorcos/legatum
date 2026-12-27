@@ -9,6 +9,7 @@ import { ageCards } from '../ageCards';
 import { heldMoment, momentsForTurn } from '../celebrate/moments';
 import { FACTIONS } from '../data';
 import { contextFromViews, formatEvents } from '../format';
+import { goalRow } from '../goalActionModel';
 import { describeOrder } from '../orders';
 import { pointsAvailable } from '../pointsAvailable';
 import { rivalPointNotices } from '../rivalNotices';
@@ -152,6 +153,14 @@ describe('the great deed', () => {
     expect(forMission(india)).toBe(`Counts toward your mission: ${asks.name}`);
     expect(forMission(view)).toBe('Counts toward your mission');
   });
+  it('is not listed at all until then, so no row says it is switched off', () => {
+    const asks = missionTrees()!.get('Celts')!.branches.flatMap((b) => b.missions).find((m) => m.great_deed !== undefined)!;
+    const celts = (status: MissionStatus): PlayerView => ({ ...stand({ [`${asks.chapter}.${asks.route}`]: [status, { city: home }] }),
+      players: view.players.map((p) => (p.id === 0 ? { ...p, faction: 'Celts' as const } : p)),
+      actions: { ...view.actions!, wild: { blocker: null, sites: [], with_camp: 0, cities: 1 } } });
+    expect(goalRow(celts('available'), [])).toBeNull();
+    expect(goalRow(celts('active'), [])).toMatchObject({ kind: 'CallTheWild', vp: 0 });
+  });
 });
 
 describe('what missions replace', () => {
@@ -227,6 +236,14 @@ describe('the first lesson on winning', () => {
     expect(s.target).toEqual({ kind: 'control', name: 'race' });
     expect(s.instruction).toMatch(/^Tap the Victory race to see your missions\./);
     expect(stepInstruction(s, 'race-page')).toBe('Missions, world wonders and rival capitals score VP.');
+    // The top bar's pill is still mounted under the page: the step resolves to the page, not to the pill.
+    document.body.innerHTML = '<button class="m-race" data-advisor-target="race"></button><div class="m-rpage"><div class="m-seg m-vr-seg"><button data-testid="race-tab-missions"></button><button data-testid="race-tab-race"></button></div></div>';
+    const el = targetElement({ kind: 'control', name: 'race' });
+    expect(el?.dataset.testid).toBe('race-tab-missions');
+    expect(stepInstruction(s, el)).toBe('Missions, world wonders and rival capitals score VP.');
+    document.querySelector('.m-rpage')!.remove();
+    expect(stepInstruction(s, targetElement({ kind: 'control', name: 'race' }))).toMatch(/^Tap the Victory race/);
+    document.body.innerHTML = '';
   });
   // Which mission to begin is the player's ambition: the card offers the choice (`missionTip`), never the AI's pick.
   it('never passes on the mission the Hard plan would begin', () => {
@@ -256,7 +273,7 @@ describe('the screens', () => {
     for (const section of ['victory', 'factions', 'combat', 'controls', 'cities'] as const) {
       await show(<GuideContent section={section} />);
       expect(host.textContent!.length, section).toBeGreaterThan(200);
-      expect(host.textContent, section).not.toMatch(/faction goal|goal action|goal’s VP|Age cards? (?:is|are|scores?|paid)/i);
+      expect(host.textContent, section).not.toMatch(/faction goal|goal action|goal’s VP|whoever holds its city scores|Age cards? (?:is|are|scores?|paid)/i);
     }
   });
   it('a rival’s card never speaks to you as its owner', async () => {

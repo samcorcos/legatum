@@ -26,6 +26,7 @@ import { coloniaFoundLabel, isColoniaFounder } from '../goalCities';
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
 import { pendingRetire, retireEntry } from '../goalActions';
+import { greatDeedOpen } from '../missions/model';
 
 /** The unit card's one primary order. The phone's short sheet and the full card both ask this, so they never disagree. */
 export type UnitLead = 'promote' | 'upgrade' | 'siege' | 'explore' | 'found' | 'move' | 'ranged' | null;
@@ -113,7 +114,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   const fromLabel = itemName({ kind: 'Unit', unit: unit.kind }, madeBy);
   const col = playerInk(unit.owner);
   // The Sparta's one-time unit action: a veteran (at RULES.spartaRetireLevel or higher) is offered retirement, valid only in a city with an Agoge.
-  const veteran = mine ? retireEntry(view, unit.id) : undefined;
+  const veteran = mine && greatDeedOpen(view) ? retireEntry(view, unit.id) : undefined;
   const retiring = !!pendingRetire(orders, unit.id);
   const locked = mine && unit.occupation_lock != null;
   // Walled enemy cities shoot before anyone moves, whatever this unit is ordered to do. A lethal total

@@ -80,7 +80,7 @@ export function MissionsPage({ view, close, closeRef, ledger }: { view: PlayerVi
     {tabs}
     <header className="ms-head">
       <div>
-        <h2 id="vh-sheet-title">{p.mine ? tree?.title ?? 'Missions' : `${possessiveName(withThe(empireOfPlayer(view, p.player)))} missions: ${tree?.title ?? ''}`}</h2>
+        <h2 id="vh-sheet-title">{p.mine ? tree?.title ?? 'Missions' : upperFirst(`${possessiveName(withThe(empireOfPlayer(view, p.player)))} missions: ${tree?.title ?? ''}`)}</h2>
         {tree && <p className="ms-ambition">{tree.ambition}</p>}
       </div>
       <TreeOwners view={view} owners={p.owners} player={p.player} onPick={(id) => ui.set({ player: id, slot: null })} />

@@ -5,7 +5,7 @@
 // ordered (and the map marks it), and the order stays pending, undoable, until the turn ends.
 // Rules live in the core (`rules::actions`); every number here comes from the view, and the
 // wording of the goal from `FACTION_GOAL`.
-import { forMission, goalVpIn, missionsOn } from '../missions/model';
+import { forMission, goalVpIn, greatDeedOpen, missionsOn } from '../missions/model';
 import { useEffect, useId, useRef } from 'react';
 import { FACTION_GOAL, FACTION_INFO, RULES, SWARM_GOAL, factionGoalRule, factionGoalTerms, itemName } from '../data';
 import { empireIfMet, empireOfPlayer, unmetPlayer } from '../empires';
@@ -41,7 +41,7 @@ export function GoalActionRow() {
   const editOrders = useGame((s) => s.editOrders);
   const touch = useCoarsePointer();
   const me = view?.players.find((p) => p.id === view.me);
-  if (!view || !me || view.finished || !me.alive) return null;
+  if (!view || !me || view.finished || !me.alive || !greatDeedOpen(view)) return null;
   const st = goalActionState(view, orders);
   if (!st) return view.actions?.retire ? <RetireProgressRow view={view} orders={orders} /> : null;
   const goal = st.kind === 'Swarm' ? SWARM_GOAL : FACTION_GOAL[me.faction];
@@ -192,7 +192,7 @@ export function useGoalActionKey() {
       const t = e.target as HTMLElement | null;
       if (t?.closest?.('input, textarea, select, dialog[open], [contenteditable="true"], [data-game-overlay]')) return;
       const s = useGame.getState(), view = s.views?.[s.seat];
-      if (s.observer.active) return;
+      if (s.observer.active || (view && !greatDeedOpen(view))) return;
       const st = view && goalActionState(view, s.orders[s.seat] ?? []);
       if (!st && view?.actions?.retire) {
         const veteran = view.actions.retire.veterans.find((v) => !v.blocker && !pendingRetire(s.orders[s.seat] ?? [], v.unit));

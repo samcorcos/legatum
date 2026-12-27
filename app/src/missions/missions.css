@@ -153,7 +153,7 @@
 .ms-phone .ms-node.after::before, .ms-phone .ms-node.after::after { display: none; }
 .ms-phone .ms-vp { top: 3px; right: 3px; padding: 2px 5px; }
 .ms-phone .ms-head { padding: 10px 0 0; flex-wrap: wrap; gap: 8px; }
-.ms-phone .ms-owners { flex-wrap: wrap; }
+.ms-phone .ms-owners { flex: 0 1 auto; flex-wrap: wrap; }
 .ms-phone .ms-owners button { width: 44px; height: 44px; }
 @media (max-width: 359px) { .ms-phone .ms-node-text { padding-inline: 3px; } }
 .ms-mpage .m-page-body { padding: 0; }
