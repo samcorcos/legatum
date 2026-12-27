@@ -639,8 +639,7 @@ function cityShotLine(e: Battle, city: number, ctx: ReportContext, mine: Mine): 
  * attacker's order ("Needs orders"), and a unit hit while pulling back either got away (the attacker takes its tile) or was stopped.
  */
 /**
- * A Fighter on guard met an air strike (core `air::resolve_ranged_phase`): the strike did not land and the two
- * aircraft traded damage. Aircraft never stand on the map, so this is the only report of the meeting. A rival's
+ * Only a Fighter duel trades damage. A Bomber caught by a free Fighter cannot fire back. A rival's
  * hangar is hidden, so the striker's kind may be unknown ("an air strike").
  */
 function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
@@ -667,7 +666,7 @@ function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine
       : `${cap(lowerStriker(strikerOwner))} was intercepted by ${fighter(fighterOwner)}.${lost}`;
   const tone: Tone = dogfight || mine(fighterOwner) === mine(strikerOwner) ? 'neutral' : mine(fighterOwner) ? 'good' : 'bad';
   return line('combat', text, {
-    at: e.at, players: [strikerOwner, fighterOwner], weight: mine(fighterOwner) || mine(strikerOwner) ? 2 : 1, tone, hp: [toFighter, toStriker],
+    at: e.at, players: [strikerOwner, fighterOwner], weight: mine(fighterOwner) || mine(strikerOwner) ? 2 : 1, tone, hp: e.damage_to_defender ? [toFighter, toStriker] : [toStriker],
     details: [dogfight ? `Both Fighters spent their turn. ${UNIT_NAME[d.unit_kind]} ${toFighter.text}, opponent ${toStriker.text}.`
       : `The intercepted aircraft lost ${e.damage_to_attacker} health.${e.meeting ? ' Bombers cannot fire back.' : ''}`,
       `Strength ${formatBreakdown(e.attacker_strength)} vs ${formatBreakdown(e.defender_strength)}`,

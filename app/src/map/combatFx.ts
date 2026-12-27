@@ -213,10 +213,8 @@ export function shotKindFor(kind: UnitKind | null, era: number, siege: string | 
 export const isInterception = (e: Event): boolean => e.type === 'Battle' && !e.ranged && !!e.air_strike;
 
 /**
- * Where an interception happens, as a hex: out from the Fighter's base toward the striker's base, two tiles when the
- * striker comes from far enough, else one (the strike's target is always within the Fighter's guard range, so the
- * meeting is near its base and short of the target); on the base when the striker's base is unseen or next door. The
- * map cue and the animation both use it.
+ * Mobile aircraft meet over the target. For a battery, place the encounter on the approach to the city
+ * when the attacker’s origin is visible. The map cue and animation share this position.
  */
 export function interceptionHex(e: Extract<Event, { type: 'Battle' }>): Hex {
   if (e.meeting) return e.at;

@@ -112,6 +112,28 @@ for (const size of SIZES) {
   test.describe(size.name, () => {
     test.use({ viewport: { width: size.width, height: size.height } });
 
+    test('Air lens toggles friendly coverage and overlap', async ({ page }) => {
+      await start(page, { planes: [{ id: 900, kind: 'Biplane' }, PLANES[1]] });
+      const lenses = page.locator('.map-lenses');
+      const choose = async (name: string) => {
+        const toggle = lenses.locator('.lens-toggle');
+        if (await toggle.isVisible()) await toggle.click();
+        await lenses.getByRole('radio', { name, exact: true }).click();
+      };
+      await expect(lenses).toBeVisible();
+      await choose('Air');
+      await expect(lenses).toHaveAttribute('data-lens', 'air');
+      await expect(lenses.locator('.lens-legend')).toContainText('Deeper blue');
+      await shot(page, size.name, 'air-lens');
+      await page.mouse.move(size.width / 2, size.height / 2);
+      await page.mouse.wheel(0, 360);
+      await shot(page, size.name, 'air-lens-zoomed-out');
+      await choose('Default');
+      await expect(lenses).toHaveAttribute('data-lens', 'default');
+      await expect(lenses.locator('.lens-legend')).toHaveCount(0);
+      await shot(page, size.name, 'air-lens-off');
+    });
+
     test('the city keeps a compact hangar; selecting a plane opens the left unit card and its map art', async ({ page }) => {
       const setup = await start(page);
       await openCity(page, setup.own);

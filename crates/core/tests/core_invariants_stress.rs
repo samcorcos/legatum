@@ -1362,7 +1362,9 @@ fn generate_exhaustive_fuzz_orders(
             plane: sample_plane,
             to: pick_city(&mut rng, &own_cities),
         });
-        list.push(Order::AirHeal { plane: sample_plane });
+        list.push(Order::AirHeal {
+            plane: sample_plane,
+        });
         list.push(Order::AirRecon {
             plane: sample_plane,
             target: pick_hex(&mut rng, sample_city_pos),

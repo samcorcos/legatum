@@ -510,7 +510,16 @@ describe('the turn report', () => {
     expect(line.text).toMatch(/^Your Fighter intercepted Athens' Bomber: the strike did not land\.$/);
     expect(line.tone).toBe('good');
     expect(line.details[0]).toContain('Bombers cannot fire back');
-    expect(line.hp?.at(-1)?.text).toBe('−21 health');
+    expect(line.hp?.map((mark) => mark.text)).toEqual(['−21 health']);
+  });
+
+  it('reports an escort duel without suggesting the Bomber was stopped or naming a hidden base', () => {
+    const { v, city } = wing();
+    const event = duel(city, 50, 0, 2) as Extract<Event, { type: 'Battle' }>;
+    const line = formatEvent({ ...event, damage_to_attacker: 50, damage_to_defender: 50, attacker_hp_after: 50, defender_hp_after: 50 }, contextFromViews(v, v));
+    expect(line.text).toContain('dogfight');
+    expect(line.text).not.toMatch(/from Bern|did not land/);
+    expect(line.hp?.map((mark) => mark.text)).toEqual(['−50 health', '−50 health']);
   });
 
   it('says your Bomber was intercepted, and names an unseen striker as an air strike', () => {

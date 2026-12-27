@@ -22,7 +22,8 @@ type MapLensState = ReturnType<typeof useMapLens>;
 export function MapLensBar({ view, ownSel, lens, phone, desk, onInspect }: { view: PlayerView | null; ownSel: UnitView | null; lens: MapLensState; phone: boolean; desk: boolean; onInspect(): void }) {
   const selection = useGame((s) => s.selection);
   const { settleUnit } = lens;
-  const bar = <LensSwitcher hasFighters={view?.aircraft?.some((a) => a.owner === view.me && isFighter(a.kind))} hasCoverage={lens.lens === 'air' && !!lens.lensTiles.length} players={view?.players ?? []} me={view?.me} lens={lens.lens} collapsed={!!selection || desk} docked={!phone && !desk} shell={phone}
+  const bar = <LensSwitcher hasFighters={view?.aircraft?.some((a) => a.owner === view.me && isFighter(a.kind))}
+    hasCoverage={lens.lens === 'air' && !!lens.lensTiles.length} players={view?.players ?? []} me={view?.me} lens={lens.lens} collapsed={!!selection || desk} docked={!phone && !desk} shell={phone}
     onChange={(next) => { clearTouch(); lens.setLens(next); }} sites={lens.sites} settlerId={settleUnit?.id ?? null}
     founderInHand={!!settleUnit && ownSel?.id === settleUnit.id} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)}
     founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined}

@@ -313,7 +313,7 @@ pub(super) fn plan_for(
             shooter: if city.is_some() { None } else { id },
             craft: (kind == ShotKind::Bombs).then(|| {
                 as_craft(id.and_then(|id| craft_of.get(&id).copied()), || {
-                    rival_strike_craft(*attacker_owner, *attacker_at, before, after)
+                    rival_strike_craft(*attacker_owner, *attacker_at, false, before, after)
                 })
             }),
             seed,
@@ -382,10 +382,13 @@ pub(super) fn plan_for(
         let t_meet = t0 + INTERCEPT_APPROACH_MS;
         plan.intercepts.push(Intercept {
             striker: as_craft(striker.and_then(|id| craft_of.get(&id).copied()), || {
-                if *meeting && *damage_to_defender > 0 {
-                    return UnitKind::Fighter;
-                }
-                rival_strike_craft(*attacker_owner, *attacker_at, before, after)
+                rival_strike_craft(
+                    *attacker_owner,
+                    *attacker_at,
+                    *meeting && *damage_to_defender > 0,
+                    before,
+                    after,
+                )
             }),
             fighter: (!air_defence).then(|| as_craft(Some(*unit_kind), || UnitKind::Fighter)),
             striker_from,

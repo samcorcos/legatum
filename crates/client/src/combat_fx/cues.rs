@@ -22,6 +22,7 @@ pub const CUE_DRIFT: f64 = 10.0;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Tone {
+    Neutral,
     Good,
     Bad,
 }
@@ -112,7 +113,11 @@ pub fn battle_cues(events: &[Event], view: &PlayerView) -> Vec<Cue> {
         } else {
             attacker_owner
         });
-        put(cue(hex, text.into(), mine, true), true);
+        let mut result = cue(hex, text.into(), mine, true);
+        if !striker_lost && !fighter_lost && *meeting && *damage_to_defender > 0 {
+            result.tone = Tone::Neutral;
+        }
+        put(result, true);
     }
     for e in events {
         match e {

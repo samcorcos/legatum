@@ -520,7 +520,7 @@ export interface State {
   openDecision(decision: PendingDecision): void;
   /** Keep an aircraft as it is this turn: a Fighter stays on guard, a Bomber holds. It leaves the Return queue until next turn. */
   holdAir(plane: number): void;
-  /** Put an aircraft to sleep: it asks nothing until an enemy is in reach. */
+  /** Keep a Fighter patrolling until damaged or a Bomber waiting until enemies come within reach. */
   sleepAir(plane: number): void;
   /** Heal (H): rest a damaged aircraft in its hangar until full health; again to stop. */
   healAir(plane: number): void;
@@ -2891,7 +2891,7 @@ export const useGame = create<State>((set, get) => {
       const error = isRemote ? s.error : reconcileValidationError(s.error, prevSeatErrors, seatErrors);
       const r = [...ready];
       r[seat] = false; // editing orders un-readies the seat (the server does the same)
-      // A new aircraft action wakes a plane waiting on guard.
+      // A new aircraft action replaces its standing posture.
       const held = get().airHeld;
       const owner = view.me;
       const changedPlanes = changed.flatMap((i) => {

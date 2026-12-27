@@ -137,7 +137,7 @@ export function airState(view: PlayerView, city: CityView, plane: AircraftView, 
   const spared = barbariansSpareMe(view);
   // An empty camp can be struck from the picker but never asks for an answer on its own.
   const hostile = struck.filter((s) => !s.camp && !(spared && isBarbarian(s.owner)));
-  // Asleep until an enemy is in reach; held for this turn only.
+  // A patrol continues through enemy sightings. Only a waiting Bomber wakes for a target.
   const asleep = isAsleep(held, plane.id) && (isFighter(plane.kind) || !hostile.length);
   // Healing holds it until full health even with a target in reach: the point is to sit the fight out.
   const healing = isHealing(held, plane);
@@ -430,7 +430,7 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
   const healPrimary = healOffered && !healing && unanswered && !canStrike && !picking;
   const holdLabel = fighter ? 'Air superiority' : asleep ? 'Wake' : 'Wait for target';
   // Hold and Skip end in the same order when a target is in reach, so only the one that names the aircraft's job shows.
-  const showHold = asleep || (unanswered && (!ready || fighter)) || (answered && fighter);
+  const showHold = fighter ? state.kind !== 'ordered' : asleep || (unanswered && !ready);
   const showSkip = (unanswered && !(ready && fighter)) || (answered && !fighter);
   // One primary answer: Strike when it can lead to one, otherwise Heal or Hold.
   const strikePrimary = unanswered && canStrike && shown !== 'rebase';
@@ -451,7 +451,7 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
     : state.kind === 'guard' && unanswered ? `Needs orders · on guard over ${guardRange(plane.kind)} tiles around ${city.name}`
     : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? `${upperFirst(peaceWord(view, state.peaceful))} with ${peaceWith(view, state.peaceful).join(' and ').replace(/(an|\d+) unknown/, '$1\u00a0unknown')}` : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
     : headline;
-  // Asleep, or not yet answered with nothing to strike: the hold puts it to sleep; otherwise it holds for this turn.
+  // The Fighter button always toggles a standing patrol, even with targets in range.
   const holdSleeps = fighter || asleep || (unanswered && !ready);
   return { refused, stopped, status, holdSleeps, state, fighter, unlimited, reach, inReach, canStrike, heldNow, asleep, healing, unanswered, ready, answered, rebases, canRebase, reconWhy, healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary };
 }

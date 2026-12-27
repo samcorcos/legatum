@@ -517,7 +517,7 @@ impl Overlay {
         let mut t = Mesh::default();
         let mut tq = Vec::new();
 
-        // The Settle lens (`drawLens`, its tint pass), under everything else here as on the web.
+        // The air and settlement lenses (`drawLens`, its tint pass), under everything else here as on the web.
         for &(hex, count) in &marks.coverage {
             let ink = if count == 1 {
                 Ink::hex(0x57c5ed)

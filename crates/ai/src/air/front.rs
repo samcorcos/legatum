@@ -261,7 +261,7 @@ mod tests {
             .aircraft(30, UnitKind::Fighter, 2)
             .aircraft(31, UnitKind::Bomber, 2)
             .build();
-        let plan = |v, existing: &[Order]| {
+        let plan = |v: &legatum_core::view::PlayerView, existing: &[Order]| {
             air_orders_with_offense(
                 v,
                 true,

@@ -1166,6 +1166,7 @@ impl MapSession {
         marks.air_targets.retain(|t| on_map(t.hex));
         marks.air_targets.truncate(MAX_PENDING_LINES);
         marks.settle.retain(|s| on_map(s.hex));
+        marks.coverage.retain(|&(hex, _)| on_map(hex));
         marks.tags.retain(|t| on_map(t.hex));
         marks.tags.truncate(MAX_TARGET_TAGS);
         let sans_face = self

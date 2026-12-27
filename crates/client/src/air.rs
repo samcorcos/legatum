@@ -941,6 +941,13 @@ pub struct AirOverlay {
     pub hover: Option<Hex>,
 }
 
+/// A plane standing down for repairs contributes no range ring until it resumes.
+pub fn healing(orders: &[Order], id: UnitId) -> bool {
+    orders
+        .iter()
+        .any(|o| matches!(o, Order::AirHeal { plane } if *plane == id))
+}
+
 /// TS `airOverlayFor`: the viewer's city `city` with aircraft in its hangar, while the game goes on. `plane` and `what`
 /// are the picker open on one of them (the web's `air` in its store).
 pub fn air_overlay(
@@ -964,7 +971,11 @@ pub fn air_overlay(
         return None;
     }
     let open = planes.iter().find(|a| Some(a.id) == plane).zip(what);
-    let kinds: Vec<UnitKind> = planes.iter().map(|a| a.kind).collect();
+    let kinds: Vec<UnitKind> = planes
+        .iter()
+        .filter(|a| !healing(orders, a.id) || open.is_some_and(|(selected, _)| selected.id == a.id))
+        .map(|a| a.kind)
+        .collect();
     Some(AirOverlay {
         center: base.pos,
         rings: air_rings(&kinds),

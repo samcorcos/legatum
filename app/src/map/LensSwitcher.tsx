@@ -122,7 +122,7 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
       onChange(choices[index]);
       e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="radio"]')[index].focus();
     }}>
-      {choices.map((id) => <button key={id} type="button" title={id === 'air' ? 'Air superiority' : undefined} role="radio"  aria-checked={id === lens} tabIndex={id === lens ? 0 : -1} onClick={() => { onChange(id); if (compact) close(); }}>{LENS_NAMES[id]}</button>)}
+      {choices.map((id) => <button key={id} type="button" title={id === 'air' ? 'Air superiority' : undefined} role="radio" aria-checked={id === lens} tabIndex={id === lens ? 0 : -1} onClick={() => { onChange(id); if (compact) close(); }}>{LENS_NAMES[id]}</button>)}
     </div>
     {phone ? yieldsToggle : <Tip className="overlay-tip" placement="top" content={yieldsTooltip}>{yieldsToggle}</Tip>}
     </div>
@@ -133,7 +133,7 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
     {lens === 'air' && <div className="lens-legend" aria-live="polite">
       <p>{hasCoverage ? 'Blue shows your Fighter coverage. Deeper blue means more Fighters in reach. Each can fight once.' : 'No Fighters available for air superiority this turn.'}</p>
     </div>}
-    {lens === 'settle' && <div className="lens-legend"  aria-live="polite">
+    {lens === 'settle' && <div className="lens-legend" aria-live="polite">
       <>
         {!persistentLegend && settleLegend}
         {best.length ? <><p className="settle-top-key" data-testid="settle-top-key">{settlerId === null ? 'Top three from your capital, marked on the map:' : coloniaBest ? `Top three Colonia sites for ${whose} veteran, marked on the map:` : `Top three for ${whose} ${founderName}, marked on the map:`}</p><div className="settle-recommendations" aria-label="Recommended settlement sites">{best.map((s) => <button className={`btn${s.colonia ? ' colonia' : ''}`} key={s.rank} data-settle-rank={s.rank} onClick={() => { if (compact) close(); onInspect(s.pos); }} aria-label={s.rank === 1 ? (s.colonia ? 'Inspect best Colonia site' : 'Inspect best spot') : `Inspect recommended site ${s.rank}`}>{s.rank === 1 ? (s.colonia ? 'Best Colonia site' : 'Best spot') : `#${s.rank}`}</button>)}</div></>

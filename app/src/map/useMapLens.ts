@@ -32,7 +32,7 @@ export function useMapLens(view: PlayerView | null, ownSel: UnitView | null, sea
     ? settlementScores(scoreView, scoreUnit, reserved) : [], [scoreView, scoreUnit, lens, reserved]);
   const sitesByHex = useMemo(() => new Map(sites.map((s) => [`${s.pos.q},${s.pos.r}`, s])), [sites]);
   const siteAt = (h: Hex) => sitesByHex.get(`${h.q},${h.r}`);
-  const held = useGame((s) => s.airHeld[seat]);
+  const held = useGame((s) => view ? s.airHeld[view.me] : undefined);
   const lensTiles = useMemo(() => {
     if (!view) return [];
     return lens === 'air' ? airCoverage(view, orders, held) : buildLensTiles(view, lens, sites);

@@ -1034,6 +1034,7 @@ impl ClientSession {
             .aircraft
             .iter()
             .filter(|a| a.city == city.id && a.owner == view.me)
+            .filter(|a| !legatum_client::air::healing(&self.plan.orders, a.id))
             .map(|a| a.kind)
             .collect();
         // While aiming, only the aiming aircraft's ring (a Fighter covers its strike range); on its page, the

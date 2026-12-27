@@ -8903,19 +8903,19 @@ mod tests {
                 );
                 let mut sim = arena_t.state.clone();
                 play_tactical_turn(&mut sim, &orders_map);
-                let fighter_fought = sim
+                let fighter_unhurt = sim
                     .aircraft
                     .iter()
                     .find(|a| a.id == held_f)
-                    .is_none_or(|a| a.hp < data::UNIT_HP);
+                    .is_some_and(|a| a.hp == data::UNIT_HP);
                 let bomber_fought = sim
                     .aircraft
                     .iter()
                     .find(|a| a.id == arena_eb)
                     .is_none_or(|a| a.hp < data::UNIT_HP);
                 assert!(
-                    fighter_fought && bomber_fought,
-                    "held Fighter must passively intercept enemy Bomber in subsequent theater"
+                    fighter_unhurt && bomber_fought,
+                    "held Fighter must intercept the Bomber without taking return fire"
                 );
                 assert_eq!(
                     sim.cities[&target_cid].hp, city_hp_before,
@@ -8986,7 +8986,7 @@ mod tests {
                     .aircraft
                     .iter()
                     .find(|a| a.id == held_f)
-                    .is_none_or(|a| a.hp < data::UNIT_HP)
+                    .is_some_and(|a| a.hp == data::UNIT_HP)
                     && sim_rev
                         .aircraft
                         .iter()
@@ -9033,13 +9033,13 @@ mod tests {
                 .iter()
                 .find(|a| a.id == eb2)
                 .is_some_and(|a| a.hp == data::UNIT_HP);
-            let fighter_engaged = state_core
+            let fighter_unhurt = state_core
                 .aircraft
                 .iter()
                 .find(|a| a.id == held_f)
-                .is_none_or(|a| a.hp < data::UNIT_HP);
+                .is_some_and(|a| a.hp == data::UNIT_HP);
             assert!(
-                eb1_intercepted && eb2_unintercepted && fighter_engaged,
+                eb1_intercepted && eb2_unintercepted && fighter_unhurt,
                 "core must intercept ONLY lower-ID eb1 in ascending aircraft-ID order while eb2 lands unintercepted"
             );
             assert!(

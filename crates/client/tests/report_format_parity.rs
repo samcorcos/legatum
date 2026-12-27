@@ -4015,10 +4015,19 @@ fn interception_report_lines_and_helper_formatters() {
         *damage_to_attacker = 50;
         *damage_to_defender = 50;
     }
+    let events = std::slice::from_ref(&over_bern);
+    let plan = legatum_client::combat_fx::build_combat_plan(events, None, &v, false).unwrap();
+    assert_eq!(plan.intercepts[0].striker, UnitKind::Fighter);
+    assert_eq!(plan.intercepts[0].meet_hex, hex(4, 4));
+    assert_eq!(
+        legatum_client::combat_fx::battle_cues(events, &v)[0].text,
+        "Dogfight"
+    );
     let escort = format_one(&v, over_bern.clone());
+    assert_eq!(escort.tone, Tone::Neutral);
     assert_eq!(
         escort.text,
-        "Dogfight over Bern: Athens' Fighter (−50 health) and your Fighter (−50 health)."
+        "Athens' Fighter fought your Fighter in a dogfight."
     );
     if let Event::Battle {
         damage_to_defender, ..
@@ -4029,7 +4038,7 @@ fn interception_report_lines_and_helper_formatters() {
     let stopped = format_one(&v, over_bern);
     assert_eq!(
         stopped.text,
-        "Your Fighter over Bern intercepted Athens' air strike: the strike did not land."
+        "Your Fighter intercepted Athens' air strike: the strike did not land."
     );
 
     // Public helper utilities in `report`.

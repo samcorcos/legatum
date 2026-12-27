@@ -125,6 +125,7 @@ fn encode(order: &Order) -> Vec<i32> {
         Order::AirStrike { .. }
         | Order::Rebase { .. }
         | Order::AirRecon { .. }
+        | Order::AirHeal { .. }
         | Order::UpgradeAircraft { .. } => {
             panic!("numeric profiling tape does not encode air orders")
         }

@@ -859,7 +859,7 @@ mod tests {
     fn reciprocal_raids_pair_once_and_both_bombers_pass() {
         let (mut s, a, b) = arena();
         unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
-        unit(&mut s, 1, UnitKind::Scout, hex(5, 5));
+        unit(&mut s, 1, UnitKind::Scout, hex(4, 5));
         for city in [a, b] {
             base_new(&mut s, city, UnitKind::Bomber);
             base_new(&mut s, city, UnitKind::Fighter);
@@ -905,15 +905,26 @@ mod tests {
 
     #[test]
     fn one_duel_per_pair_and_only_spare_guards_intercept() {
-        for (escorts, guards) in [(1, 5), (5, 1), (2, 2), (2, 3)] {
+        for (escorts, guards) in [(1usize, 5usize), (5, 1), (2, 2), (2, 3)] {
             let (mut s, a, b) = arena();
             unit(&mut s, 0, UnitKind::Scout, hex(5, 4));
             base_new(&mut s, a, UnitKind::Bomber);
             let bomber = s.aircraft[0].id;
-            for (base, count) in [(a, escorts), (b, guards)] {
-                for _ in 0..count {
-                    base_new(&mut s, base, UnitKind::Fighter);
-                }
+            let west = [
+                a,
+                city(&mut s, 0, hex(5, 1), 2),
+                city(&mut s, 0, hex(5, 7), 2),
+            ];
+            let east = [
+                b,
+                city(&mut s, 1, hex(9, 1), 2),
+                city(&mut s, 1, hex(9, 7), 2),
+            ];
+            for i in 0..escorts {
+                base_new(&mut s, west[i.div_ceil(2)], UnitKind::Fighter);
+            }
+            for i in 0..guards {
+                base_new(&mut s, east[i / 2], UnitKind::Fighter);
             }
             let (next, _) = resolve_tactical_turn(&s, &strike(bomber, hex(7, 4)));
             let lands = escorts >= guards;

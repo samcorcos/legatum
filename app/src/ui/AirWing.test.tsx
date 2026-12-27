@@ -176,11 +176,13 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(fighter.textContent).toMatch(/\d+ targets? within 5 tiles/);
     expect(fighter.textContent).toContain('establish air superiority');
     expect([...fighter.querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Strike…S', 'Recon…A', 'Air superiorityF', 'HealH', 'Rebase…R', 'Disband']);
-    // Staying on guard answers it for this turn.
+    // The standing posture persists even with targets in range.
     act(() => button(/Air superiority/, fighter).click());
     expect(card(901).getAttribute('data-air-state')).toBe('guard');
     expect(card(901).textContent).toContain('Air superiority: covers 5 tiles around Waypost Seven');
     expect(card(901).textContent).toContain('Fighters duel one-on-one over raids');
+    expect(useGame.getState().airHeld[0].asleep).toEqual([901]);
+    expect(useGame.getState().airHeld[0].planes).toEqual([]);
     // A strike order says it used the turn.
     act(() => button(/^Strike/, card(901)).click());
     const row = container.querySelector<HTMLButtonElement>('.air-target')!;
@@ -205,6 +207,14 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(card(901).textContent).toContain('Air superiority');
     expect([...card(901).querySelectorAll('button')].map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Recon…A', 'Air superiorityF', 'HealH', 'Rebase…R', 'Disband']);
     expect(useGame.getState().airHeld[0].asleep).toEqual([901]);
+  });
+
+  it('a Fighter can leave Heal for air superiority even with a target in range', () => {
+    render(undefined, 901);
+    act(() => button(/^Heal/, card(901)).click());
+    expect(card(901).textContent).toContain('Cannot fight while healing');
+    act(() => button(/^Air superiority/, card(901)).click());
+    expect(useGame.getState().airHeld[0]).toMatchObject({ asleep: [901], healing: [] });
   });
 
   it('a Bomber with no target says why', () => {

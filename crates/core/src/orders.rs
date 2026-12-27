@@ -240,7 +240,9 @@ pub enum Order {
         target: Hex,
     },
     /// Stand down for this turn, including during raids, to repair in the hangar.
-    AirHeal { plane: UnitId },
+    AirHeal {
+        plane: UnitId,
+    },
     /// Upgrade a based aircraft to its newest researched form for Gold (and a spare of the new
     /// form's resource when it changes): a Fighter or Bomber to its Stealth form, a Biplane to a
     /// Fighter or a Bomber. `to` picks the line where there is a choice (the Biplane's: Fighter

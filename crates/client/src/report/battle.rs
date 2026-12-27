@@ -490,54 +490,19 @@ fn interception(ctx: &Ctx, b: &Battle, attacker: UnitId, fighter: UnitKind) -> R
     let dogfight = b.air_strike && b.meeting && b.damage_to_defender > 0;
     let home = ctx
         .place(b.at)
-        .filter(|p| !p.contains(" of "))
-        .map(|p| {
-            if b.meeting {
-                format!(" over {p}")
-            } else {
-                format!(" from {p}")
-            }
-        })
+        .filter(|p| !b.meeting && !p.contains(" of "))
+        .map(|p| format!(" from {p}"))
         .unwrap_or_default();
     let kind = ctx.unit_kind(attacker);
-    if dogfight {
-        let craft = |owner, kind, hp: i32, damage| {
-            let name = legatum_core::data::unit_name(kind);
-            let outcome = if hp <= 0 {
-                "shot down".into()
-            } else {
-                format!("−{damage} health")
-            };
-            format!("{} {name} ({outcome})", ctx.whose(owner))
-        };
-        let first = craft(
-            raider,
-            kind.unwrap_or(UnitKind::Fighter),
-            b.attacker_hp_after,
-            b.damage_to_attacker,
-        );
-        let second = craft(guard, fighter, b.defender_hp_after, b.damage_to_defender);
-        return line(
-            Category::Combat,
-            format!("Dogfight{home}: {first} and {second}."),
-        )
-        .at(b.at)
-        .players([raider, guard])
-        .weight(if ctx.mine(guard) || ctx.mine(raider) {
-            2
-        } else {
-            1
-        })
-        .tone(battle_tone(ctx, b))
-        .whole(true);
-    }
     let strike = lower(match kind {
         Some(_) => ctx.unit(attacker, raider, kind),
         None => format!("{} air strike", ctx.possessive(raider)),
     });
     let fighter_name = legatum_core::data::unit_name(fighter);
     let fighter = format!("{} {fighter_name}{home}", ctx.whose(guard));
-    let lost = if b.defender_hp_after <= 0 {
+    let lost = if b.defender_hp_after <= 0 && b.attacker_hp_after <= 0 {
+        " Both aircraft were shot down.".into()
+    } else if b.defender_hp_after <= 0 {
         format!(" The {fighter_name} was shot down.")
     } else if b.attacker_hp_after <= 0 {
         let name = kind.map_or("aircraft", legatum_core::data::unit_name);
@@ -545,7 +510,13 @@ fn interception(ctx: &Ctx, b: &Battle, attacker: UnitId, fighter: UnitKind) -> R
     } else {
         String::new()
     };
-    let text = if ctx.mine(guard) {
+    let text = if dogfight {
+        let first = kind.map_or_else(
+            || format!("{} Fighter", ctx.possessive(raider)),
+            |_| cap(&strike),
+        );
+        format!("{first} fought {fighter} in a dogfight.{lost}")
+    } else if ctx.mine(guard) {
         let strike = strike.strip_prefix("your ").unwrap_or(&strike);
         format!(
             "{} intercepted {strike}: the strike did not land.{lost}",
@@ -560,6 +531,7 @@ fn interception(ctx: &Ctx, b: &Battle, attacker: UnitId, fighter: UnitKind) -> R
         format!("{} was intercepted by {fighter}.{lost}", cap(&strike))
     };
     let tone = match (ctx.mine(guard), ctx.mine(raider)) {
+        _ if dogfight => Tone::Neutral,
         (true, false) => Tone::Good,
         (false, true) => Tone::Bad,
         _ => Tone::Neutral,

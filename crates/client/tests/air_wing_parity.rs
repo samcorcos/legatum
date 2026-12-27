@@ -528,6 +528,21 @@ fn ordered_strikes_air_defence_priority_and_teammate_ordering() {
     );
     assert!(air_order_line(&v, &strike_b).unwrap().attack);
 
+    set_air_order(&v, &mut orders, f_id, Some(Order::AirHeal { plane: f_id }));
+    assert_eq!(orders, [Order::AirHeal { plane: f_id }]);
+    assert!(air_order_line(&v, &orders[0]).is_none());
+    let rings = |orders: &[Order]| {
+        air_overlay(&v, city_id, None, None, None, orders)
+            .unwrap()
+            .rings
+    };
+    assert_eq!(rings(&orders), air_rings(&[UnitKind::Bomber]));
+    set_air_order(&v, &mut orders, f_id, None);
+    assert_eq!(
+        rings(&orders),
+        air_rings(&[UnitKind::Fighter, UnitKind::Bomber])
+    );
+
     // City with Air Defence (#2519, #2532).
     let mut s_ad = game_sized(
         22,

@@ -31,6 +31,27 @@ fn with_settler(save: &str) -> ClientSession {
 }
 
 #[test]
+fn the_air_lens_marks_only_friendly_fighter_coverage() {
+    let mut session = load(include_str!(
+        "../../wasm/tests/fixtures/saves/p892-sea-rect-t141-air.current.legatum"
+    ));
+    assert!(session.marks().coverage.is_empty());
+    let snapshot = call(&mut session, json!({"m":"set_lens", "lens":"air"}));
+    assert_eq!(snapshot["lens"]["has_fighters"], true);
+    let marks = session.marks();
+    assert!(marks.settle.is_empty());
+    assert!(!marks.coverage.is_empty());
+    assert!(
+        marks
+            .coverage
+            .iter()
+            .all(|(hex, count)| *count == 1 && hex.distance(legatum_core::Hex::new(9, 23)) <= 5)
+    );
+    call(&mut session, json!({"m":"set_lens", "lens":"default"}));
+    assert!(session.marks().coverage.is_empty());
+}
+
+#[test]
 fn the_settle_lens_ranks_the_best_sites_and_marks_them_on_the_map() {
     let mut session = load(ZOOM_SCOUT);
     let s = call(&mut session, json!({ "m": "snapshot" }));
