@@ -14,6 +14,9 @@ export interface MissionText {
   site: string[];
   /** Each deed as a full instruction, in the order of `MissionView.deeds`. */
   deeds: string[];
+  /** The same two lists as a rival reads them: "their capital" for "your capital". */
+  rival_site: string[];
+  rival_deeds: string[];
   /** Which of `deeds` is the people's great deed (its old faction goal); absent when none is. */
   great_deed?: number;
   vp: number;

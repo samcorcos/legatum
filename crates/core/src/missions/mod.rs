@@ -200,7 +200,11 @@ fn site_blocker(state: &GameState, p: PlayerId, c: &City, site: Site) -> Option<
         return None;
     }
     Some(match site {
-        Site::Distant(n) => format!("Only {} tiles from your capital, needs {n}", from_capital()),
+        Site::Distant(_) if c.is_capital => "This is your capital".into(),
+        Site::Distant(n) => match from_capital() {
+            1 => format!("Only 1 tile from your capital, needs {n}"),
+            d => format!("Only {d} tiles from your capital, needs {n}"),
+        },
         Site::Small(n) => format!("Population {}, needs {n} or less", c.population),
         Site::Provincial => "This is your capital".into(),
         Site::Capital => "Only in your capital".into(),
@@ -803,6 +807,17 @@ fn count(
             _ => n,
         };
     }
+}
+
+/// Whether some empire's finished mission scores only while it holds `city`.
+pub(crate) fn scores_for_holding(state: &GameState, city: CityId) -> bool {
+    state.setup.rule_experiments.missions
+        && state.players.iter().any(|p| {
+            Slot::all().any(|slot| {
+                slot.held()
+                    && record(state, p.id, slot).is_some_and(|r| r.scoring && r.city == city)
+            })
+        })
 }
 
 /// VP from missions, for `scoring::each_vp`.

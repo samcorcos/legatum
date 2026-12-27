@@ -61,6 +61,10 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) t
     await expect(page.locator('.ms-node')).toHaveCount(12);
     expect(await cut(page)).toEqual([]);
     expect(await sideways(page)).toBeLessThanOrEqual(0);
+    // Every rival's tree can be reached, whatever the number of empires met.
+    const owners = await page.locator('[data-testid^="mission-owner-"]').evaluateAll((all) => all.map((o) => o.getBoundingClientRect().right));
+    expect(owners.length).toBeGreaterThan(5);
+    expect(Math.max(...owners)).toBeLessThanOrEqual(size.width);
     await page.getByTestId('mission-3-1').tap();
     const go = page.getByTestId('mission-choose');
     expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(44);

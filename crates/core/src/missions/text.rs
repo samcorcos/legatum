@@ -44,14 +44,36 @@ pub fn improvements(kind: ImprovementKind, n: i32) -> String {
     count(n, name, &many)
 }
 
+/// Whose tree the words describe: the reader's own, or a rival's.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Whose {
+    Yours,
+    Theirs,
+}
+
+impl Whose {
+    /// "your" or "their".
+    fn own(self) -> &'static str {
+        self.pick("your", "their")
+    }
+    /// "you" or "they".
+    fn subject(self) -> &'static str {
+        self.pick("you", "they")
+    }
+    fn pick(self, yours: &'static str, theirs: &'static str) -> &'static str {
+        if self == Whose::Yours { yours } else { theirs }
+    }
+}
+
 /// Where the mission's city must be.
-pub fn site(site: Site) -> String {
+pub fn site(whose: Whose, site: Site) -> String {
+    let own = whose.own();
     match site {
-        Site::Provincial => "not your capital".into(),
-        Site::Capital => "your capital".into(),
+        Site::Provincial => format!("not {own} capital"),
+        Site::Capital => format!("{own} capital"),
         Site::Frontier(n) => format!("within {n} tiles of a rival’s land"),
-        Site::Distant(n) => format!("at least {n} tiles from your capital"),
-        Site::Small(n) => format!("population {n} or less when you begin"),
+        Site::Distant(n) => format!("at least {n} tiles from {own} capital"),
+        Site::Small(n) => format!("population {n} or less when {} begin", whose.subject()),
         Site::Coastal => "on the coast".into(),
         Site::River => "on a river".into(),
         Site::Highland => "next to Hills or Mountains".into(),
@@ -60,7 +82,8 @@ pub fn site(site: Site) -> String {
 }
 
 /// What must be done.
-pub fn deed(faction: Faction, deed: Deed) -> String {
+pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
+    let own = whose.own();
     match deed {
         Deed::Grow(n) => format!("Grow the city by {n} population"),
         Deed::Build(b) => format!("Build {}", a_building(faction, b)),
@@ -70,7 +93,7 @@ pub fn deed(faction: Faction, deed: Deed) -> String {
             a_building(faction, BuildingKind::Walls),
             count(i32::from(n), "upgrade", "upgrades")
         ),
-        Deed::Road => "Join the city to your capital by road".into(),
+        Deed::Road => format!("Join the city to {own} capital by road"),
         Deed::Garrison { units, turns } => format!(
             "Keep {} in or next to the city for {turns} turns in a row",
             count(units, "military unit", "military units")
@@ -83,7 +106,13 @@ pub fn deed(faction: Faction, deed: Deed) -> String {
                 UnitClass::Air => "air",
             };
             format!(
-                "Train or buy {} and have {} in or next to the city",
+                "{} {} and have {} in or next to the city",
+                // The Inca use no Gold, so they buy nothing.
+                if faction == Faction::Inca {
+                    "Train"
+                } else {
+                    "Train or buy"
+                },
                 count(
                     units,
                     &format!("new {class} unit"),
@@ -117,7 +146,11 @@ pub fn deed(faction: Faction, deed: Deed) -> String {
         Deed::Found(n) => format!("Found {}", count(n as i32, "new city", "new cities")),
         Deed::Link(n) => format!(
             "Join the city by road to {}",
-            count(n, "other city of yours", "other cities of yours")
+            count(
+                n,
+                whose.pick("other city of yours", "other city of theirs"),
+                whose.pick("other cities of yours", "other cities of theirs")
+            )
         ),
         Deed::Repel(n) => format!(
             "Destroy {} within {REPEL_RANGE} tiles of the city",
@@ -133,7 +166,11 @@ pub fn deed(faction: Faction, deed: Deed) -> String {
             count(units, "military unit", "military units")
         ),
         Deed::Treasury(n) => {
-            format!("Have {n} more Gold than when the mission began, not counting gifts to you")
+            format!(
+                "Have {} more Gold than when the mission began, not counting gifts to {}",
+                goals::thousands(n),
+                whose.pick("you", "them")
+            )
         }
         Deed::Improve(kind, n) => {
             format!("Have {} on the city’s land", improvements(kind, n))
@@ -148,27 +185,29 @@ pub fn deed(faction: Faction, deed: Deed) -> String {
                 IndustryProject::Grow => "Grow",
             }
         ),
-        Deed::GreatDeed => great_deed(faction),
+        Deed::GreatDeed => great_deed(own, whose.subject(), faction),
     }
 }
 
 /// The faction goal (`goals`) as a deed.
-fn great_deed(faction: Faction) -> String {
+fn great_deed(own: &str, subject: &str, faction: Faction) -> String {
     match goals::default_rule(faction) {
         goals::GoalRule::Hoard => format!(
-            "Have {} Gold in your treasury",
+            "Have {} Gold in {own} treasury",
             goals::thousands(goals::SWISS_HOARD_GOLD)
         ),
         goals::GoalRule::Diwan => {
             "Put a Revenue Office in every city, then build the Imperial Diwan".into()
         }
-        goals::GoalRule::Walls => "Raise the Walls of Constantinople in your first capital".into(),
+        goals::GoalRule::Walls => {
+            format!("Raise the Walls of Constantinople in {own} first capital")
+        }
         goals::GoalRule::Factories => format!(
             "Have a Ruhr Foundry in every city, in at least {} cities",
             data::GERMANY_GOAL_CITIES
         ),
         goals::GoalRule::Wild => {
-            "Raise the Warbands: a warband camp on the land of every city you own".into()
+            format!("Raise the Warbands: a warband camp on the land of every city {subject} own")
         }
         goals::GoalRule::Retire => format!(
             "Retire {} veterans (level {} or higher) in a city with an Agoge",
@@ -177,11 +216,14 @@ fn great_deed(faction: Faction) -> String {
         ),
         goals::GoalRule::Hall => "Build the Yam Relay Station and keep it".into(),
         goals::GoalRule::Broadcast => {
-            "Share your learning: every rival gains free technologies".into()
+            format!(
+                "Share the Learning: every rival gains {} free technologies",
+                goals::SIGNAL_FREE_TECHS
+            )
         }
         goals::GoalRule::Colonia => {
             format!(
-                "Found a Colonia Victrix with a level {} veteran within {} tiles of rival land",
+                "Found a Colonia Victrix with a level {} melee veteran within {} tiles of rival land",
                 goals::COLONIA_LEVEL,
                 goals::COLONIA_BORDER_REACH
             )
@@ -191,7 +233,7 @@ fn great_deed(faction: Faction) -> String {
             goals::TOMB_TURNS
         ),
         goals::GoalRule::ImperialGranaries => format!(
-            "Make {} more Food a turn than your cities eat",
+            "Make {} more Food a turn than {own} cities eat",
             goals::INCA_GRANARIES_NET_FOOD
         ),
         goals::GoalRule::Swarm
@@ -211,6 +253,9 @@ pub struct MissionText {
     pub site: Vec<String>,
     /// Each deed as a full instruction, in the order of `MissionView::deeds`.
     pub deeds: Vec<String>,
+    /// The same two lists for a rival reading this tree: "their capital" for "your capital".
+    pub rival_site: Vec<String>,
+    pub rival_deeds: Vec<String>,
     /// Which of `deeds` is the people's great deed (its old faction goal), if one is.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub great_deed: Option<usize>,
@@ -239,6 +284,8 @@ pub struct TreeText {
 
 pub fn tree(faction: Faction) -> TreeText {
     let t = trees::tree(faction);
+    let sites = |whose, m: &Mission| m.site.iter().map(|s| site(whose, *s)).collect();
+    let deeds = |whose, m: &Mission| m.deeds.iter().map(|d| deed(whose, faction, *d)).collect();
     TreeText {
         faction,
         title: t.title,
@@ -255,8 +302,10 @@ pub fn tree(faction: Faction) -> TreeText {
                             route,
                             name: m.name,
                             history: m.history,
-                            site: m.site.iter().map(|s| site(*s)).collect(),
-                            deeds: m.deeds.iter().map(|d| deed(faction, *d)).collect(),
+                            site: sites(Whose::Yours, m),
+                            deeds: deeds(Whose::Yours, m),
+                            rival_site: sites(Whose::Theirs, m),
+                            rival_deeds: deeds(Whose::Theirs, m),
                             great_deed: m.deeds.iter().position(|d| *d == Deed::GreatDeed),
                             vp: slot.vp(),
                             age: slot.age(),

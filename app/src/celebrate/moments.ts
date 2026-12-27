@@ -570,7 +570,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if (!own || !text) break;
         push(i, e.player, { tier: 'major', at: cities.get(e.city)?.pos ?? null, kicker: e.again ? 'A mission scores again' : 'Mission completed', title: text.name, effect: `+${e.vp} VP`,
           lore: '', details: [], deltas: [{ counter: 'vp', amount: e.vp }], emblem: 'milestone',
-          gain: { name: text.name, how: e.again ? `${You(e.player)} hold ${e.name} again.` : `${You(e.player)} completed this mission in ${e.name}.`,
+          gain: { name: text.name, how: e.again ? `${You(e.player)} scored this mission again in ${e.name}.` : `${You(e.player)} completed this mission in ${e.name}.`,
             keep: text.held ? ownHeldWith(e.name, e.vp) : KEPT, mission: { faction: own, text } } });
         break;
       }
@@ -581,7 +581,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         push(i, e.player, { tier: e.vp ? 'major' : 'notable', at: null, kicker: e.vp ? 'A mission is lost' : 'A mission has ended', title: text.name,
           effect: e.vp ? `−${e.vp} VP · ${e.name} is no longer yours` : `${e.name} is no longer yours`, lore: '',
           details: [e.vp ? `Retake ${e.name} to get the VP back, or do the mission in another city.` : 'You can begin it again in another city.'],
-          deltas: e.vp ? [{ counter: 'vp', amount: -e.vp }] : [], loss: true, emblem: 'milestone' });
+          deltas: e.vp ? [{ counter: 'vp', amount: -e.vp }] : [], loss: true, keepDetails: true, emblem: 'milestone' });
         break;
       }
       // A Live goal regained is a normal report line, not the legendary first completion.

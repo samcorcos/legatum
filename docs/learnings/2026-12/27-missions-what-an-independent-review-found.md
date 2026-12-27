@@ -7,3 +7,10 @@
 - **An event can leak what the view hides.** `PlayerView` hid a rival's unseen city, but the "mission completed" event named it. When a view hides a fact, check every event that carries it (`event_visibility`).
 - **"One branch no rival can refuse" must count every deed a rival can refuse.** Gifts are refused by staying at War, and were left out of the test, so the Celts, the Swiss and the Mongols had no such branch.
 - Judge a map requirement by the worst city that passes the site test: a far hill town may have a single hill, so four Mines could be impossible.
+
+A second review read every card and toured the live game, and playing 130 turns by hand-driven browser found more:
+
+- **Words written for the player are read by rivals too.** "Your capital" on a rival's card is false. Whoever writes a rule line decides whose it is (`text::Whose`).
+- **Turning a system off leaves its lessons on.** Age cards score nothing in a missions game, but the advisor's Breach lesson still read their progress. Search the advisor and the Guide for every reader of the state that stays filled in.
+- **A fixed sentence about a changing state goes stale.** The chapter 2 screen told players to finish the mission above after they had.
+- **A `span` rule in a list also hits the spans inside its words**: `.m-plate-unlocks span` stacked every icon of a phone unlock row. Use `li > span`.

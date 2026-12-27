@@ -32,9 +32,9 @@ export function deedCount(d: DeedProgress): string | null {
 }
 
 /** The checklist: every deed as an instruction, ticked when done, with its live number. */
-export function Deeds({ text, deeds, scored }: { text: MissionText; deeds?: readonly DeedProgress[]; scored?: boolean }) {
+export function Deeds({ words, deeds, scored }: { words: readonly string[]; deeds?: readonly DeedProgress[]; scored?: boolean }) {
   return <ul className="ms-deeds">
-    {text.deeds.map((deed, i) => {
+    {words.map((deed, i) => {
       const d = deeds?.[i], done = scored || !!d?.done, count = d && !done ? deedCount(d) : null;
       return <li key={i} className={done ? 'done' : ''}>
         <span className="ms-box" role="img" aria-label={done ? 'Done' : 'Not done'}>{done && <Icon name="ui-check" size={12} />}</span>

@@ -22,7 +22,7 @@ export function showMissionCity(view: PlayerView, node: MissionNode): void {
 }
 
 export function MissionCardBody({ view, node, faction, mine, heading = true }: { view: PlayerView; node: MissionNode; faction: Faction; mine: boolean; heading?: boolean }) {
-  const { text } = node;
+  const { text } = node, site = mine ? text.site : text.rival_site;
   const city = node.state === 'active' || node.state === 'scored' || node.state === 'lost' ? cityOf(view, node.view) : null;
   const words = stateWords(node, mine);
   return <div className="ms-card-body">
@@ -32,9 +32,9 @@ export function MissionCardBody({ view, node, faction, mine, heading = true }: {
       <p className="ms-line"><b className="ms-gilt">{text.vp} VP</b><span className={`ms-state ${node.state}`}><StateMark state={node.state} />{words}</span>{city && <span>{node.state === 'lost' ? 'Last in' : ''} {city}</span>}</p>
       <p className="ms-history">{text.history}</p>
       <h4>Where to begin</h4>
-      <ul className="ms-site">{(text.site.length ? text.site : ['any city of yours']).map((s) => <li key={s}>{upperFirst(s)}</li>)}</ul>
+      <ul className="ms-site">{(site.length ? site : [`any city of ${mine ? 'yours' : 'theirs'}`]).map((s) => <li key={s}>{upperFirst(s)}</li>)}</ul>
       <h4>What to do</h4>
-      <Deeds text={text} deeds={node.view?.deeds} scored={node.state === 'scored'} />
+      <Deeds words={mine ? text.deeds : text.rival_deeds} deeds={node.view?.deeds} scored={node.state === 'scored'} />
       <p className="ms-keep">{text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} the city.` : 'Kept for good once scored.'}</p>
     </div>
   </div>;

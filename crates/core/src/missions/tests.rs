@@ -643,6 +643,46 @@ fn a_building_already_there_counts_and_never_refuses_the_city() {
 }
 
 #[test]
+fn a_rivals_tree_never_says_your_and_the_inca_buy_nothing() {
+    for f in Faction::ALL {
+        for m in text::tree(f).branches.into_iter().flat_map(|b| b.missions) {
+            for line in m.rival_site.iter().chain(&m.rival_deeds) {
+                let own = line
+                    .split(|c: char| !c.is_alphabetic())
+                    .any(|w| ["you", "your", "yours"].contains(&w));
+                assert!(!own, "{f:?} {}: {line}", m.name);
+            }
+            if f == Faction::Inca {
+                assert!(m.deeds.iter().all(|d| !d.contains("buy")), "{}", m.name);
+            }
+        }
+    }
+}
+
+#[test]
+fn a_city_that_holds_a_missions_vp_costs_double_to_buy() {
+    let (mut s, _, town) = game();
+    let held = |s: &GameState| crate::buy_city::holds_goal_vp(s, &s.cities[&town]);
+    finish(&mut s, slot(2, 1), town);
+    assert!(
+        !held(&s),
+        "chapter 2 is kept for good, wherever the city goes"
+    );
+    finish(&mut s, slot(3, 1), town);
+    assert!(held(&s));
+}
+
+#[test]
+fn a_far_site_names_the_capital_instead_of_no_distance() {
+    let (s, ..) = game();
+    let c = s.capital_of(P0).unwrap();
+    assert_eq!(
+        site_blocker(&s, P0, c, Site::Distant(6)).unwrap(),
+        "This is your capital"
+    );
+}
+
+#[test]
 fn the_words_mark_the_great_deed_and_leave_it_out_elsewhere() {
     for f in Faction::ALL {
         for m in text::tree(f).branches.into_iter().flat_map(|b| b.missions) {

@@ -73,7 +73,7 @@ export function rivalPointNotices(events: readonly Event[], view: PlayerView, tu
         const p = view.players.find((x) => x.id === e.player);
         // An empire not met: its city would tell which people it is, as the mission's name would.
         const met = !!p && !unmetTeam(view, p.team), text = met ? missionText(p.faction, e.chapter, e.route) : null;
-        const held = e.chapter >= 3 ? ' Take the city and they lose these VP.' : '';
+        const held = e.chapter >= 3 ? ' Take the city to end these VP.' : '';
         // A city you do not know comes without a name.
         const place = met && e.name ? e.name : '';
         add(i, e.player, e.vp, `${text ? `Mission: ${text.name}${place && `, in ${place}`}.` : `It completed a mission${place && ` in ${place}`}.`}${held}`);

@@ -478,6 +478,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
   - A mission is never suggested as the best one (user, 2026-10-06: "I should be able to figure that out myself"). The UI and the advisor say only how many can begin.
   - A rival's tree is read only and shows nothing about an empire you have not met.
   - In a missions game no screen, Guide line or advisor tip mentions Age cards or the faction goal; in any other game none mentions missions.
+  - A rival's card says "their", never "your" (the engine writes both lists). While a mission's city is being chosen, the advisor and the moments stand down. A new chapter's screen says which of its missions you can begin now, never a rule you have already met.
   - Paintings are 768×512 and must read at 120×80, the tree's size on a phone. A missing painting shows the people's seal, never an empty frame.
 - **An Age card shows its ask (2026-11-22):** a row, report line or notice that names an Age card gives its name and its ask ("Emigration, 2 cities lose half their people"); the name alone only where the ask is on screen nearby. One-off "stamp in" animations are decided once when the element mounts (not per render) and keyed by seat.
 - **A painting on a moment card is sized to the card (2026-11-22):** where a building or wonder painting replaces an emblem on a legendary card, its box grows (156 px square above 960x700), because plinth paintings carry wide transparent margins. A loss card shows the same painting as its gain, greyed like a fallen leader's portrait.

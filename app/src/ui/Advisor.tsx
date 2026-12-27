@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { createPortal } from 'react-dom';
 import { useCelebration } from '../celebrate/MomentLane';
 import { useLossesShown } from '../celebrate/LossesCard';
+import { useMissionsUi } from '../missions/state';
 import { useCombatFx } from '../feel';
 import { hexToPixel, pixelToHex } from '../hex';
 import { mapViewport, slideMap, type MapViewport } from '../map/camera';
@@ -319,7 +320,7 @@ function reachableInstruction(
     if (kind === 'race-pill') return shell;
     // Another empire's page is on top: its back control returns to the race, where the row is.
     if (kind === 'empire-page') return shell.replace(/^(?:Open|Tap) the Victory race(?: and tap|, then tap|, then|,) /, 'Tap back, then tap ');
-    return shell.replace(/^Tap the Victory race to see the score\. /, '').replace(/^(?:Open|Tap) the Victory race(?: and tap|, then tap|, then|,) /, 'Tap ');
+    return shell.replace(/^Tap the Victory race to see (?:the score|your missions)\. /, '').replace(/^(?:Open|Tap) the Victory race(?: and tap|, then tap|, then|,) /, 'Tap ');
   }
   if (kind === 'strip-faces' && step.target?.kind === 'control' && step.target.name !== 'race') return `${/\b[Tt]ap\b/.test(step.instruction) ? 'Tap' : 'Click'} the faces at the top right. ${step.instruction}`;
   if (step.target?.kind === 'control' && step.target.name === 'rivalRow') {
@@ -757,6 +758,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const { active: celebration, holding } = useCelebration();
   // The turn's Losses card sits where the advisor's card does: it stands down until the card is closed.
   const lossesShown = useLossesShown((s) => s.shown);
+  // Choosing a mission's city is a question of its own: the card stands down until it is answered, as the moments do.
+  const pickingMission = useMissionsUi((s) => !!s.picking);
   // Your fights playing one at a time (#2097): the card would cover the playback strip and its Skip.
   const fightsPlaying = useFightsPlaying();
   // Before the fights start, while their sprite sheets load, it stands down too, so it never flashes up first.
@@ -781,7 +784,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
     void loadWasmModule().then(() => { if (active) refreshPlan((n) => n + 1); }).catch(() => { /* Basic guidance remains available. */ });
     return () => { active = false; };
   }, [view, enabled]);
-  const hidden = paused || blockingOverlay || guideOpen || holding || !!celebration || lossesShown || fightsPlaying || fightsLoading || !enabled || !view || view.finished;
+  const hidden = paused || blockingOverlay || guideOpen || holding || !!celebration || lossesShown || fightsPlaying || fightsLoading || pickingMission || !enabled || !view || view.finished;
   const turnLabel = document.querySelector<HTMLElement>('.seatbar .cta-label')?.textContent?.trim()
     ?? document.querySelector<HTMLElement>('[data-advisor-target="turn-next"]')?.getAttribute('aria-label')?.replace(/^Next decision: /, '') ?? undefined;
   // A timed game's Turn medallion shows its clock in place of "Turn" (mobile/shell/CommandCluster.tsx).
@@ -959,7 +962,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
           return !atSlot.length || !!topsFor(atSlot).find(clearOf(atSlot));
         };
         // The edges belong to the free map: never slide over the Victory race sidebar, Age cards, This Turn, minimap, an open unit or city panel, or the connection banner.
-        const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .age-cards, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel, .game .conn-banner')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+        const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .age-cards, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel, .game .conn-banner')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         // Named units count when an edge can clear them too; otherwise the card places as if they were not named.
         const others = every.filter((r) => !named.includes(r));
         // The card keeps its place while it covers nothing. While the map moves it also stays over a banner or the map

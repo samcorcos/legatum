@@ -16,9 +16,12 @@ import { useGame } from '../store';
 import { unmetTeam } from '../empires';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { DeedProgress, Event, MissionStatus, MissionView, Order, PlayerView } from '../types';
+import { stepInstruction, targetElement } from '../ui/Advisor';
+import { advisorSuggestion, howToWin } from '../ui/advisorModel';
 import { strategyTip } from '../ui/advisorTips';
+import { GuideContent } from '../ui/GuideContent';
 import { FactionSheetView, MissionsSetup } from '../ui/FactionPicker';
-import { CHAPTERS, missionText, missionTrees, ROUTES } from './catalog';
+import { CHAPTERS, missionText, missionTree, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
 import { cityChoices, forMission, goalVpIn, lostProgress, missionNode, missionRows, missionSeal, missionSummary, stateWords, treeOwners, withMission, withoutMission } from './model';
@@ -122,14 +125,14 @@ describe('an empire you have not met', () => {
     }
     const notices = rivalPointNotices(events(3), view);
     expect(notices).toHaveLength(2);
-    for (const n of notices) expect(n.text).toBe('It completed a mission. Take the city and they lose these VP.');
+    for (const n of notices) expect(n.text).toBe('It completed a mission. Take the city to end these VP.');
   });
   it('once met, a city you have not seen has no name, and the mission still has one', () => {
     const unseen = events(3).map((e) => ('name' in e ? { ...e, name: '' } : e)) as Event[];
     const title = missionText(rival().faction, 3, 1)!.name;
     const lines = formatEvents(unseen.slice(1), contextFromViews(met(), met()));
     for (const l of lines) { expect(l.text).toContain(title); expect(l.text).not.toMatch(/ in [:(]|lost (and|,)|undefined/); }
-    expect(rivalPointNotices(unseen, met())[0]!.text).toBe(`Mission: ${title}. Take the city and they lose these VP.`);
+    expect(rivalPointNotices(unseen, met())[0]!.text).toBe(`Mission: ${title}. Take the city to end these VP.`);
   });
   it('once met, both name them', () => {
     const lines = formatEvents(events(1), contextFromViews(met(), met()));
@@ -174,6 +177,10 @@ describe('what missions replace', () => {
 
 describe('moments', () => {
   const done = (more: object = {}): Event => ({ type: 'MissionCompleted', player: 0, chapter: 1, route: 1, city: home, name: 'Moscow', vp: 1, ...more });
+  it('a mission done over in another city does not claim you held it before', () => {
+    const [m] = momentsForTurn([done({ again: true })], 0, null, view);
+    expect(m!.vp!.how).toBe('You scored this mission again in Moscow.');
+  });
   it('a scored mission is a held takeover with its history', () => {
     const [m] = momentsForTurn([done()], 0, null, view);
     expect(heldMoment(m)).toBe(true);
@@ -206,6 +213,30 @@ describe('the advisor', () => {
   });
 });
 
+describe('the first lesson on winning', () => {
+  it('rings the missions line on a computer, whose See all it names', () => {
+    const s = howToWin(view).steps[0]!;
+    expect(s.target).toEqual({ kind: 'control', name: 'missions' });
+    expect(s.instruction).toContain('See all');
+    document.body.innerHTML = '<section data-testid="sidebar-missions"></section>';
+    expect(targetElement({ kind: 'control', name: 'missions' })?.dataset.testid).toBe('sidebar-missions');
+    document.body.innerHTML = '';
+  });
+  it('drops the way there once the phone’s race page is open', () => {
+    const s = howToWin(view, true).steps[0]!;
+    expect(s.target).toEqual({ kind: 'control', name: 'race' });
+    expect(s.instruction).toMatch(/^Tap the Victory race to see your missions\./);
+    expect(stepInstruction(s, 'race-page')).toBe('Missions, world wonders and rival capitals score VP.');
+  });
+  // Which mission to begin is the player's ambition: the card offers the choice (`missionTip`), never the AI's pick.
+  it('never passes on the mission the Hard plan would begin', () => {
+    const v = stand({ '1.1': ['available', open()] });
+    const plan: Order[] = [{ type: 'PursueMission', chapter: 1, route: 1, city: home }];
+    const s = advisorSuggestion({ view: v, orders: [], selection: null, humans: 1, touch: false, plan } as Parameters<typeof advisorSuggestion>[0], ['welcome', 'report', 'howToWin'], [], {});
+    expect(JSON.stringify(s ?? {})).not.toContain(text(1, 1).name);
+  });
+});
+
 describe('the screens', () => {
   let root: Root, host: HTMLElement;
   const show = (node: React.ReactNode) => act(async () => root.render(node));
@@ -219,6 +250,24 @@ describe('the screens', () => {
     await show(<MissionCardBody view={v} node={missionNode(v, 0, text(1, 1))} faction="Russia" mine />);
     expect(host.textContent).toContain('1/77');
     expect(host.textContent).toContain(text(1, 1).history);
+  });
+  it('How to Play names no faction goal and no Age card', async () => {
+    load(view);
+    for (const section of ['victory', 'factions', 'combat', 'controls', 'cities'] as const) {
+      await show(<GuideContent section={section} />);
+      expect(host.textContent!.length, section).toBeGreaterThan(200);
+      expect(host.textContent, section).not.toMatch(/faction goal|goal action|goal’s VP|Age cards? (?:is|are|scores?|paid)/i);
+    }
+  });
+  it('a rival’s card never speaks to you as its owner', async () => {
+    for (const [f, tree] of missionTrees()!) for (const m of tree.branches.flatMap((b) => b.missions)) {
+      expect([...m.rival_site, ...m.rival_deeds].join(' '), `${f} ${m.name}`).not.toMatch(/\byou(r|rs)?\b/i);
+      expect(m.rival_deeds).toHaveLength(m.deeds.length);
+    }
+    const far = missionTree('India')!.branches.flatMap((b) => b.missions).find((m) => m.site.some((s) => s.includes('from your capital')))!;
+    await show(<MissionCardBody view={view} node={missionNode(view, 1, far)} faction="India" mine={false} />);
+    expect(host.textContent).toContain('from their capital');
+    expect(host.textContent!.replace(far.history, '')).not.toMatch(/\byour?\b/);
   });
   it('stopping asks first, and Keep going is the filled button', async () => {
     const v = stand({ '1.1': ['active', { city: home, deeds: [deed(2, 2), deed(0, 1)] }] });

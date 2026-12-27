@@ -3,7 +3,7 @@
 import { useEffect, type ReactNode, type RefObject } from 'react';
 import { feel } from '../feel';
 import { hiddenEmpire } from '../offerStatus';
-import { possessiveName } from '../plural';
+import { possessiveName, upperFirst } from '../plural';
 import { withThe } from '../resources';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { PlayerId, PlayerView } from '../types';
@@ -45,7 +45,7 @@ export function TreeOwners({ view, owners, player, onPick }: { view: PlayerView;
   return <div className="ms-owners" role="group" aria-label="Whose missions">
     {owners.map((id) => {
       const p = view.players.find((x) => x.id === id)!;
-      const name = id === view.me ? 'Your missions' : `${possessiveName(withThe(empireOfPlayer(view, id)))} missions`;
+      const name = id === view.me ? 'Your missions' : upperFirst(`${possessiveName(withThe(empireOfPlayer(view, id)))} missions`);
       return <button key={id} type="button" aria-pressed={id === player} className={id === player ? 'on' : ''} aria-label={name} title={name} data-testid={`mission-owner-${id}`} onClick={() => { onPick(id); feel.select(); }}>
         <PortraitRoundel faction={p.faction} size={30} color={playerInk(id)} />
       </button>;

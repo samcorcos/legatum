@@ -15,6 +15,7 @@ import { isUnannexedOutpost } from './forecastWarnings';
 import { effectiveProvinceSeat, isProvinceManagedMember } from '../provinces';
 import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
+import { missionsOn } from '../missions/model';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
 import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
@@ -77,7 +78,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const safe = (pos: { q: number; r: number }) => !v.units.some((u) => u.military && isThreat(v, u.owner) && distance(pos, u.pos) <= 6);
   const cities = v.cities.filter((c) => c.owner === v.me);
   const cityOrder = (id: number) => ctx.orders.some((o) => 'city' in o && o.city === id && (o.type === 'SetProduction' || o.type === 'SetProductionQueue'));
-  if (!ctx.placingBuild && available('breachWalls')) {
+  // Age cards score nothing in a missions game.
+  if (!ctx.placingBuild && !missionsOn(v) && available('breachWalls')) {
     const breachActive = v.objective_progress?.some((p) =>
       p.entered
       && !p.era_scored

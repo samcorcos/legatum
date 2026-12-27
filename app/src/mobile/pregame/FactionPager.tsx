@@ -8,6 +8,7 @@ import { RANDOM_PORTRAIT_URL, largePortraitUrl, leaderPortraitUrl } from '../../
 import type { FactionChoice } from '../../lobby';
 import type { Faction } from '../../types';
 import { useMissionTree } from '../../missions/catalog';
+import { MISSION_ICON } from '../../missions/model';
 import { Amounts } from '../../ui/Amounts';
 import { useGuide } from '../../ui/guideState';
 import { Icon } from '../../ui/index';
@@ -77,7 +78,7 @@ export function FactionPager({ value, choices = ROSTER_CHOICES, seat, onPick, on
             {card.note && <li><Icon name="ui-random" size={20} /><span>{card.note}</span></li>}
             {card.strengths.map((text, i) => <li key={`s${i}`}><Icon name="ui-trend-up" size={20} className="m-good" /><span><Amounts text={text} /></span></li>)}
             {card.price && <li><Icon name="ui-trend-down" size={20} className="m-bad" /><span><Amounts text={card.price} /></span></li>}
-            {tree && <li className="m-pager-goal"><Icon name="vp" size={20} /><span><b>{tree.title}</b> · Missions</span></li>}
+            {tree && <li className="m-pager-goal"><Icon name={MISSION_ICON} size={20} /><span><b>{tree.title}</b> · Missions</span></li>}
             {card.goal && !seat.missions && <li className="m-pager-goal"><Icon name="vp" size={20} /><span><b>{card.goal.name}</b> · <Amounts text={card.goal.terms} /></span></li>}
             {locked && <li><Icon name="mark-lock" size={20} /><span>A paid faction. AI empires can play it.</span></li>}
           </ul>

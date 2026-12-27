@@ -412,7 +412,7 @@
     },
     {
      "k": "p",
-     "t": "The price is 75 Gold, plus 25 Gold per population and 20% of the Gold price of its buildings. Each Walls level adds 25%. Each military unit of the owner’s team in the city or next to it adds 20%. A city that holds a goal’s VP costs double. Each city Byzantium has already bought raises future prices by 50%. Its page lists every part of the price."
+     "t": "The price is 75 Gold, plus 25 Gold per population and 20% of the Gold price of its buildings. Each Walls level adds 25%. Each military unit of the owner’s team in the city or next to it adds 20%. A city that holds VP costs double. Each city Byzantium has already bought raises future prices by 50%. Its page lists every part of the price."
     },
     {
      "k": "p",
@@ -1846,7 +1846,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Buy a rival’s city that touches your land while you are at Peace or allied with its owner. Capitals and original capitals are never for sale, nor is a city still resisting its capture. The price is 75 Gold, plus 25 per population and 20% of the Gold price of its buildings. Each Walls level adds 25%, and each military unit of the owner’s team in or next to the city adds 20%. A city that holds a goal’s VP costs double. Each city you have already bought raises future prices by 50%. The sale completes when the turn ends: the city is yours with its population, buildings and land, and its owner gets the Gold. You can buy one city per turn."
+     "t": "**Strength:** Buy a rival’s city that touches your land while you are at Peace or allied with its owner. Capitals and original capitals are never for sale, nor is a city still resisting its capture. The price is 75 Gold, plus 25 per population and 20% of the Gold price of its buildings. Each Walls level adds 25%, and each military unit of the owner’s team in or next to the city adds 20%. A city that holds VP costs double. Each city you have already bought raises future prices by 50%. The sale completes when the turn ends: the city is yours with its population, buildings and land, and its owner gets the Gold. You can buy one city per turn."
     },
     {
      "k": "p",

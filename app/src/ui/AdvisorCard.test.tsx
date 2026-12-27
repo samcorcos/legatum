@@ -6,6 +6,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey, TECH_NAME } from '../data';
+import { useMissionsUi } from '../missions/state';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView, VeteranPerk } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
@@ -294,6 +295,17 @@ it('logs a tip when it shows, and Not now puts it away for the turn', () => {
   // A tip with a ring is dismissed by a quiet Not now; the ring is the call to action.
   fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
   expect(screen.queryByTestId('advisor')?.dataset.advisorId).not.toBe('tip:gold');
+});
+
+it('stands down while a mission’s city is being chosen', () => {
+  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
+  act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, supply: [] }] }));
+  render(<Advisor />);
+  expect(screen.getByTestId('advisor')).toBeTruthy();
+  act(() => useMissionsUi.setState({ picking: { chapter: 1, route: 1 } }));
+  expect(screen.queryByTestId('advisor')).toBeNull();
+  act(() => useMissionsUi.setState({ picking: null }));
+  expect(screen.getByTestId('advisor')).toBeTruthy();
 });
 
 it('a new game starts the tip log over and counts each kind', () => {
