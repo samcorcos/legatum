@@ -6,15 +6,13 @@ import unittest
 from pathlib import Path
 
 PACK = Path(__file__).resolve().parents[1] / "assets/tabletop/unit-chariot"
-CHEST, STRINGS, ARROW = 2, {13, 14}, 15  # BONES in tools/art/tabletop/chariot.py
+CHEST, BOW, STRINGS, ARROW = 2, {10, 11, 12}, {13, 14}, 15  # BONES in tools/art/tabletop/chariot.py
 PARTS = 4
 # Rows of the shot: the loosed arrow is gone from the first to the last of GONE, and the next one is on the string at NOCKED.
 GONE, NOCKED = (25, 35), 48
 
 # The quiver's tube alone, and with the feathers standing in it, from its foot to the top.
 TUBE, QUIVER = 7.9, 9.2
-# Of what moves with the chest alone, only the feathers lie wholly above this.
-FEATHERS = 24.0
 # How far the tube may be from him, corner to surface. Where two edges pass, that is a little more than the true gap: 0.31 at most in this
 # pack, for a true 0.23. The tuft that hung in the air was 0.57 off.
 TOUCH = 0.4
@@ -111,60 +109,72 @@ class Shot(unittest.TestCase):
                 if row <= looses or row >= NOCKED:
                     self.assertLess(math.dist(self.at(nock, row), self.at(end, row)), 0.15, f"level {n}, row {row}")
 
-    def pieces(self, triangles):
-        """The triangles sorted into pieces whose corners share places."""
-        joined = {}
-
-        def end(p):
-            while joined.setdefault(p, p) != p:
-                p = joined[p]
-            return p
-
-        for t in triangles:
-            for c in t[1:]:
-                joined[end(self.places[c])] = end(self.places[t[0]])
-        out = {}
-        for t in triangles:
-            out.setdefault(end(self.places[t[0]]), []).append(t)
-        return list(out.values())
-
-    def high(self, piece):
-        return [self.places[c][2] for t in piece for c in t]
-
     def quiver(self, level):
-        """The tube, and the feathers standing in it."""
-        rigid = self.pieces([t for t in level if all(self.holds[c] == {CHEST: 1} for c in t)])
-        tube = max(rigid, key=lambda piece: max(self.high(piece)) - min(self.high(piece)))
-        return tube, [t for piece in rigid if piece is not tube and min(self.high(piece)) > FEATHERS for t in piece]
+        """The tube, and each feather standing in it. Told by the order the builder adds its parts in, never by where they are:
+        the quiver is the run of triangles held by the chest alone just before the bow."""
+        end = next(i for i, t in enumerate(level) if any(BOW & set(self.holds[c]) for c in t))
+        start = end
+        while all(self.holds[c] == {CHEST: 1} for c in level[start - 1]):
+            start -= 1
+        # The feathers touch the tube at single corners, so only a shared edge joins two triangles.
+        sheets = []
+        for t in level[start:end]:
+            places = [self.places[c] for c in t]
+            edges = {frozenset((places[k], places[k - 1])) for k in range(3)}
+            joined = [s for s in sheets if s[0] & edges]
+            sheets = [s for s in sheets if not s[0] & edges]
+            sheets.append((edges.union(*(s[0] for s in joined)), [q for s in joined for q in s[1]] + [t]))
+        self.assertTrue(sheets, "no quiver just before the bow")
+        tube = max((s[1] for s in sheets), key=len)
+        return tube, [s[1] for s in sheets if s[1] is not tube]
 
-    def gap(self, level, rows, off=(0, 0, 0)):
-        """The furthest the tube is from the archer in any of the poses, with the whole quiver moved by `off`."""
-        tube, feathers = self.quiver(level)
-        own = {c for t in tube + feathers for c in t}
-        body = [t for t in level if any(CHEST in self.holds[c] for c in t) and not own & set(t)]
-        still, near = (0, 0, 0), []
-        for ones, others, a, b in ((tube, body, off, still), (body, tube, still, off)):
-            corners = sorted({c for t in ones for c in t})
-            found = nearest([self.at(c, 0, a) for c in corners], [[self.at(c, 0, b) for c in t] for t in others])
-            near += [(corners[i], others[j], a, b) for _, i, j in found]
+    def gap(self, ones, others, rows):
+        """The furthest two pieces are from each other in any of the poses."""
+        near = []
+        for a, b in ((ones, others), (others, ones)):
+            corners = sorted({c for t in a for c in t})
+            found = nearest([self.at(c, 0) for c in corners], [[self.at(c, 0) for c in t] for t in b])
+            near += [(corners[i], b[j]) for _, i, j in found]
         # One of the places nearest as he stands must touch in every pose.
-        return max(min(apart(self.at(c, row, a), [self.at(k, row, b) for k in t]) for c, t, a, b in near) for row in rows)
+        return max(min(apart(self.at(c, row), [self.at(k, row) for k in t]) for c, t in near) for row in rows)
+
+    def off_his_back(self, level, rows):
+        """How far the tube is from the rest of what his chest holds. The quiver's own feathers don't count."""
+        tube, feathers = self.quiver(level)
+        own = {t for piece in (tube, *feathers) for t in map(tuple, piece)}
+        return self.gap(tube, [t for t in level if tuple(t) not in own and any(CHEST in self.holds[c] for c in t)], rows)
 
     def test_the_whole_quiver_stays_on_the_archers_back(self):
         """Thinned together with its feathers, the tube was gone and they hung in the air behind him."""
         for n, level in enumerate(self.levels):
             with self.subTest(level=n):
                 tube, feathers = self.quiver(level)
-                self.assertGreater(max(self.high(tube)) - min(self.high(tube)), TUBE, "the tube is cut short")
-                self.assertGreater(max(self.high(tube + feathers)) - min(self.high(tube)), QUIVER, "the feathers are missing")
-                self.assertLess(self.gap(level, range(len(self.poses))), TOUCH, "the quiver is off his back")
+                tall = [self.places[c][2] for t in tube for c in t]
+                top = max(self.places[c][2] for piece in (tube, *feathers) for t in piece for c in t)
+                self.assertGreater(max(tall) - min(tall), TUBE, "the tube is cut short")
+                self.assertGreater(top - min(tall), QUIVER, "the feathers are missing")
+                self.assertLess(self.off_his_back(level, range(len(self.poses))), TOUCH, "the quiver is off his back")
+
+    def test_the_feathers_stand_in_the_quiver(self):
+        for n, level in enumerate(self.levels):
+            tube, feathers = self.quiver(level)
+            for k, feather in enumerate(feathers):
+                with self.subTest(level=n, feather=k):
+                    self.assertLess(self.gap(feather, tube, [0]), TOUCH)
 
     def test_a_quiver_moved_off_his_back_is_noticed(self):
-        """Its own feathers go with it, so they must not count as his back."""
+        """Its corners are moved in the pack itself, before anything tells what is the quiver and what is his back."""
+        ways = [(10, 0, 0), (-10, 0, 0), (0, 10, 0), (0, -10, 0), (0, 0, 10), (0, 0, -10),
+                (10, 10, -0.5), (10, -10, -0.5), (-10, 10, -0.5), (-10, -10, -0.5)]
+        whole = self.places
         for n, level in enumerate(self.levels):
-            for off in ((10, 0, 0), (-10, 0, 0), (0, 10, 0), (0, -10, 0), (0, 0, 10), (0, 0, -10)):
-                with self.subTest(level=n, off=off):
-                    self.assertGreater(self.gap(level, [0], off), TOUCH)
+            tube, feathers = self.quiver(level)
+            own = {c for piece in (tube, *feathers) for t in piece for c in t}
+            for way in ways:
+                self.places = [tuple(a + b for a, b in zip(p, way)) if c in own else p for c, p in enumerate(whole)]
+                with self.subTest(level=n, way=way):
+                    self.assertGreater(self.off_his_back(level, [0]), TOUCH)
+        self.places = whole
 
 
 if __name__ == "__main__":
