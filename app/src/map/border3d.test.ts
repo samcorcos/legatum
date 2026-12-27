@@ -4,7 +4,8 @@ import { drawTargets } from './render';
 import { ATLAS } from './style';
 import { TerrainCache } from './terrain';
 
-it('draws the same borders on the 3D table as on the painted map, in the same strength', () => {
+// The renderer keeps the wash off bare rock itself, so the page gives a mountain's foot the same as any land.
+it('draws the same borders on the 3D table as on the painted map, in the same strength, on mountains too', () => {
   vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} });
   try {
     const marks = (marksOnly: boolean, zoom: number) => {
@@ -16,7 +17,7 @@ it('draws the same borders on the 3D table as on the painted map, in the same st
       };
       const cache = Object.assign(Object.create(TerrainCache.prototype), {
         variant: 'c', marksOnly, style: ATLAS, w: 3, h: 1, ownerOf: (i: number) => [0, 1, null][i], unmet: new Set([1]),
-        tiles: [{ explored: true, visible: true }, { explored: true, visible: false }, { explored: true, visible: true }],
+        tiles: [{ explored: true, visible: true, terrain: 'Mountains' }, { explored: true, visible: false }, { explored: true, visible: true }],
       });
       cache.drawTerritory(g, [0, 1, 2], 0, 0, zoom * 2, 1 / zoom);
       return drawn;

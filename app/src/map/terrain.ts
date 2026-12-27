@@ -2929,14 +2929,8 @@ export class TerrainCache {
       const col = mapBorderColor(owner);
       const area = new Path2D();
       for (const i of idx) hexPath(area, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 0.4 * K);
-      // On the 3D table a mountain keeps its own rock: only the line crosses its foot.
-      let soft = area;
-      if (this.marksOnly) {
-        soft = new Path2D();
-        for (const i of idx) if (this.tiles[i].terrain !== 'Mountains') hexPath(soft, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 0.4 * K);
-      }
       g.fillStyle = rgba(col, spec.tint);
-      g.fill(soft);
+      g.fill(area);
       const free = new Path2D();
       const shared = new Path2D();
       const all = new Path2D();
@@ -2963,15 +2957,13 @@ export class TerrainCache {
       // The inner band: a stack of strokes, each narrower than the last, fading from the boundary inward.
       const depth = floor(spec.band, spec.bandMin);
       const steps = 6;
-      g.save();
-      if (soft !== area) g.clip(soft);
       g.strokeStyle = col;
       g.globalAlpha = spec.bandAlpha / steps;
       for (let k = 0; k < steps; k++) {
         g.lineWidth = 2 * depth * (1 - k / steps);
         g.stroke(all);
       }
-      g.restore();
+      g.globalAlpha = 1;
       const outerCol = spec.outer > 0 ? mixHex(col, S.tone.vellum, spec.outerMix) : col;
       for (const [path, mul] of [[free, 1], [shared, spec.shared]] as const) {
         const inkW = floor(spec.ink, spec.inkMin) * mul;
