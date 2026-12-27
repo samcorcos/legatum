@@ -22,19 +22,19 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "The Long Walls",
-                    history: "Walls about six kilometres long joined Athens to its port. When plague struck, country people sheltering in the city died in stifling huts. After Athens surrendered, the walls came down to the music of flutes.",
+                    history: "Walls about six kilometres long joined Athens to its port. When Athens surrendered to Sparta, they were pulled down to the music of flutes. Later they were rebuilt with Persian help.",
                     site: &[Provincial, Coastal],
                     deeds: &[Fortify(1), Road, Grow(3)],
                 },
                 Mission {
                     name: "Room for the refugees",
                     history: "After the war of 1919 to 1922, refugees from Asia Minor crowded into Athens. In the Municipal Theatre a family lived on every balcony. Those who settled at Nea Ionia built up a carpet trade.",
-                    site: &[Provincial, Small(8)],
+                    site: &[Frontier(5), Small(8)],
                     deeds: &[Build(Factory), Improve(Farm, 2), Grow(6)],
                 },
                 Mission {
                     name: "A girl called Myrtis",
-                    history: "In 1994 and 1995, digging for a metro station at Kerameikos uncovered a mass grave from the great plague of Athens. The station there was cancelled. From one skull, scientists rebuilt the face of a girl of about eleven and called her Myrtis.",
+                    history: "In 1994 and 1995, digging for a metro station at Kerameikos uncovered a mass grave, probably from the great plague of Athens. The station there was cancelled. From one skull, scientists rebuilt the face of a girl of about eleven and named her Myrtis.",
                     site: &[Provincial],
                     deeds: &[Link(4), Work(Science, 12)],
                 },
@@ -51,7 +51,7 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "Philosophers in Persia",
-                    history: "In 529 the emperor Justinian put an end to the teaching of philosophy in Athens. The historian Agathias says seven philosophers left for Persia and disliked it. A peace treaty in 532 let them go home and keep their beliefs.",
+                    history: "A chronicler says the emperor Justinian ended the teaching of philosophy in Athens in 529. The historian Agathias says seven philosophers left for Persia and disliked it. A peace treaty in 532 let them go home and keep their beliefs.",
                     site: &[Distant(4)],
                     deeds: &[Build(University), Friends(1), Gift(250)],
                 },
@@ -65,7 +65,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "The radio at the gates",
                     history: "In November 1973 students at the Athens Polytechnic built a radio transmitter and called for help against the military junta. A tank broke down their gate. A later study named 24 dead, struck down in streets and homes across the city.",
                     site: &[Provincial],
-                    deeds: &[Build(ResearchLab), Friends(1), Repel(3)],
+                    deeds: &[Build(ResearchLab), Repel(3), Grow(4)],
                 },
             ],
         },
@@ -74,7 +74,7 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "Nine Ways",
-                    history: "Athens sent ten thousand settlers to Nine Ways in Thrace, and Thracians wiped them out. A second colony there became Amphipolis. When Sparta took it, the commander who came too late was exiled: Thucydides, the historian.",
+                    history: "Athens and its allies sent ten thousand settlers to Nine Ways in Thrace. When they pushed inland, Thracians wiped them out. A second colony became Amphipolis. When Sparta took it, the commander who came too late was exiled: Thucydides, the historian.",
                     site: &[Frontier(5)],
                     deeds: &[Fortify(0), Repel(2), Grow(1)],
                 },

@@ -1,6 +1,7 @@
 // The Victory race in words, for every surface that draws it (the desktop race panel and Score ledger, the phone's
 // Race page): an empire's relation as its race row says it, the hold countdown's wording, and what each empire scores
 // with, one line per way to score. Pure: no JSX, no store.
+import { MISSION_ICON } from './missions/model';
 import { relationWith, warDeclaration } from './diplomacy';
 import { declaredWarTeams, UNKNOWN_EMPIRE } from './empires';
 import { RULES } from './data';
@@ -64,7 +65,7 @@ export function holdHeadline(row: VpRow): string {
 /** One way an empire scores, in words: its icon, what it is, what it holds or has done, its VP, and your own progress. */
 export interface LedgerLine {
   key: string;
-  kind: 'goal' | 'work' | 'capital' | 'age';
+  kind: 'goal' | 'work' | 'capital' | 'age' | 'mission';
   icon: string;
   label: string;
   value: string;
@@ -97,7 +98,10 @@ export function ledgerLines(model: VpModel, e: VpEmpire): LedgerLine[] {
   const g = e.goal;
   const ownScored = goals.some((s) => s.id === g.id);
   for (const s of goals) lines.push({ key: s.id, kind: 'goal', icon: s.icon, label: s.only && s.only !== e.id ? 'Held goal' : 'Faction goal', value: `${s.name}${s.live || s.held ? ` · held, ${lostHow(s.faction)}` : ' · done'}`, vp: s.vp });
-  if (!ownScored) {
+  const missions = model.missions.filter((s) => s.owners.includes(e.id));
+  for (const s of missions) lines.push({ key: s.id, kind: 'mission', icon: s.icon, label: s.name, value: [s.facts[0]?.label, s.terms].filter(Boolean).join(' · '), vp: s.vp });
+  if (model.missionsOn && !missions.length) lines.push({ key: 'missions', kind: 'mission', icon: MISSION_ICON, label: 'Missions', value: 'None scored yet', vp: 0 });
+  if (!ownScored && !model.missionsOn) {
     const done = g.owners.length > 0;
     const progress = e.isMe && !done ? g.progress : undefined;
     // Your progress line already says it isn't done.

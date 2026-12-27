@@ -1,10 +1,12 @@
+import type { Faction } from '../types';
+import { useMissionTree } from '../missions/catalog';
 import { altKeyName } from '../platform/altKey';
 import { previewEnabled } from '../platform/mapDisplay';
 import { WonderHistory } from './WonderHistory';
 import { CAMPAIGN_GATHER_RADIUS, CAMPAIGN_OFFER_AT, CAMPAIGN_OFFER_TURN, CAMPAIGN_STALL_TURNS, PREPARED_PERCENT, PREPARED_TURNS } from '../campaigns';
 import { STRONG_ARMY_RATIO } from './RivalsTable';
 import { COALITION_LEAD } from '../rivalWin';
-import { uniquePieceBare, ARTILLERY_RULE, SIEGE_RULE, SIEGE_USES_IRON, interceptRule, siegeBonusOf, unitStatsFor, KESHIG_KIND, TANK_MOVES, EARLY_TANK_MOVES, AUTONOMOUS_ARMOUR_MOVES, swissInterestRule, swissTollRule, BUILDING_STATS, COAST_MOVES, UNIT_STATS, UNIT_NAME, itemKey, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, FIRST_GROWTH, MOUNTED_MOVES, START_GOLD, CITY_UPKEEP_FREE, CITY_UPKEEP_RATE_CAP, IMPROVEMENT_INFO, FACTIONS, FACTION_INFO, factionGoalVp, RULES, TECH_NAME, buildingStatsFor, CAPTURE_RESISTANCE_TURNS, SETTLER_COST_STEP, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, TECH_DIFFUSION_MAX, TECH_DIFFUSION_PER_EMPIRE, DECADENCE_FOOD_RULE, decadencePercent, decadenceRules, GREAT_WORKS, buildingIconName, HOPLITE_PHALANX_STRENGTH, SPECIAL_UNIT, specialUnitName, specialUnitEdge, specialUnitGuideNote, MAX_WALL_UPGRADES } from '../data';
+import { ageName, uniquePieceBare, ARTILLERY_RULE, SIEGE_RULE, SIEGE_USES_IRON, interceptRule, siegeBonusOf, unitStatsFor, KESHIG_KIND, TANK_MOVES, EARLY_TANK_MOVES, AUTONOMOUS_ARMOUR_MOVES, swissInterestRule, swissTollRule, BUILDING_STATS, COAST_MOVES, UNIT_STATS, UNIT_NAME, itemKey, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, FIRST_GROWTH, MOUNTED_MOVES, START_GOLD, CITY_UPKEEP_FREE, CITY_UPKEEP_RATE_CAP, IMPROVEMENT_INFO, FACTIONS, FACTION_INFO, factionGoalVp, RULES, TECH_NAME, buildingStatsFor, CAPTURE_RESISTANCE_TURNS, SETTLER_COST_STEP, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, TECH_DIFFUSION_MAX, TECH_DIFFUSION_PER_EMPIRE, DECADENCE_FOOD_RULE, decadencePercent, decadenceRules, GREAT_WORKS, buildingIconName, HOPLITE_PHALANX_STRENGTH, SPECIAL_UNIT, specialUnitName, specialUnitEdge, specialUnitGuideNote, MAX_WALL_UPGRADES } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { OUTCOME_TURNS } from '../offerStatus';
 import { comparedItems, comparisonSentence, pieceComparison } from '../pieceCompare';
@@ -72,11 +74,34 @@ const ERA_USERS: [string, Resource | null, string][] = [
   ['Future', 'Silicon', 'Hunter-Killers, Combat Drones, Autonomous Armour and Stealth aircraft'],
 ];
 
+/** Mission trees (Beta): how they play, in the open game's victory rules. */
+function MissionGuide() {
+  // The Ages that open each chapter are the engine's; every people's tree has the same ones.
+  const ages = useMissionTree('Rome')?.branches[0]!.missions.map((m) => ageName(m.age_name)) ?? [];
+  if (!ages.length) return null;
+  return <section data-testid="guide-missions">
+    <h3>Missions</h3>
+    <p>This game scores missions in place of Age cards and faction goals. Your people have a tree of 12: three branches, each four missions long. The whole tree is on the Missions page from turn 1.</p>
+    <p><b>Opening.</b> The first mission of each branch opens with the {ages[0]}. The later ones open with the {ages[1]}, the {ages[2]} and the {ages[3]}. Finish a mission to reach the next in its branch.</p>
+    <p><b>Beginning.</b> Choose one of your cities that fits the mission. It is free and takes no unit or build. You can have one under way in each branch, and one in each city. A deed that counts something counts from the turn the mission begins.</p>
+    <p><b>Moving.</b> You can move a mission to another city or stop it at any time. Its deeds start over.</p>
+    <p><b>Scoring.</b> A mission scores when all its deeds are done: 1 VP for the first and second in a branch, 2 for the third and 3 for the fourth. The first two are kept for good. The third and fourth score only while you hold the city.</p>
+    <p><b>Losing the city.</b> A mission under way ends. A held one stops scoring until you retake the city or do the mission in another.</p>
+    <p>Every empire sees which missions its rivals have begun and scored. Open a rival’s tree from its portrait on the Missions page.</p>
+  </section>;
+}
+/** A people's tree, in place of its goal. */
+function MissionPeople({ faction }: { faction: Faction }) {
+  const tree = useMissionTree(faction);
+  return tree && <p className="guide-goal">Missions: <b>{tree.title}</b>. {tree.ambition}</p>;
+}
+
 /** `phone`: read on a phone, where the game is the phone-native shell (its How to Play page passes it).
  * `native`: the iPhone app's native screens (with `phone`), read from app/public/guide/phone.json
  * (guideExport.test.tsx): their own lines where their controls differ from the web phone layout. */
 export function GuideContent({ section, phone = false, native = false }: { section: GuideSection; phone?: boolean; native?: boolean }) {
   const ruleSwitches = useGame((s) => s.views?.[s.seat]?.rule_experiments);
+  const missionGame = !!ruleSwitches?.missions && !native;
   const decadence = decadenceRules(ruleSwitches);
   const cut = (lead: number) => decadencePercent(lead, decadence);
   const alliance = allianceTerms();
@@ -108,7 +133,7 @@ export function GuideContent({ section, phone = false, native = false }: { secti
       <p>Set factions, teams and how many empires play; on a computer, also names and human or AI seats. The same team means shared vision, shared victory and no friendly attacks. Other teams start at Peace, with closed borders.{native ? ' Tap a rival in the Victory race to negotiate or declare War.' : ' Open Diplomacy from the Victory race to negotiate or declare War.'}</p>
       <p>{native ? 'Pick a map size and AI level; Map seed, under Map, sets the map. ' : 'Pick a map size and AI level; Advanced settings hold the map seed. '}Every empire’s first city gets the same Food and Production from its start tile and the tiles next to it: 8 of each. What lies farther out differs, so scout for your next resources. Most games end between turn 140 and 220, when an empire reaches the VP target. Movement, combat and yields follow the rules described below.</p>
       <p>A standard game ends at turn {RULES.defaultTurnLimit}, when the team with the most VP wins. A Blitz game ends sooner, on score: see Victory. {!native && 'After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. '}New games always have barbarians.{!native && ' The lobby shows each team’s victory target.'} Hard AI looks two turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses.</p>
-      {!native && <div className="guide-note">If you join a waiting room, take a seat, choose your name and faction, then press Ready. The host starts once everyone is ready. If the host has already started, choose a seat in the running game.</div>}
+      {!native && <div className="guide-note">When you join a waiting room, you get an open seat. If the game is locked, type its private code and take a seat. Choose your name and faction, then press Ready. The host starts once everyone is ready. If the host has already started, choose a seat in the running game.</div>}
       {!native && <p>In a browser, Lockdown Mode on iPhone, iPad and Mac stops the game from starting. If you turn it off only for Legatum, the game starts, but each turn can take 30 seconds. For normal speed, turn Lockdown Mode off. If your browser cannot run the game for another reason, use a current version of Chrome, Safari, Edge or Firefox.</p>}
     </>;
     case 'turns': return <>
@@ -415,6 +440,8 @@ export function GuideContent({ section, phone = false, native = false }: { secti
       <h3>Winning · hold the last capital</h3>
       <p>Each empire’s first capital is its original capital. A team <b>holds its own</b> while one of its members’ original capitals stands in the hands of that team. Capturing it or destroying it by bombardment makes it fall; retaking it restores it. No empire can raze an original capital, including the Celts. A team wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on.{!native && ' The Victory race shows each empire’s capital as standing or fallen.'}</p>
       {decadence.decadenceSlope > 0 && <p><b>Decadence.</b> The further ahead of the pack you are, the more complacent your people grow. Your Power is your total yields (Food, Production, Gold and Science), averaged over the last {RULES.decadence.powerWindowTurns} turns, so a conquest raises it gradually. The average empire is the mean of everyone still alive, you included. One rate applies to every city alike, set by how far your Power is above the average. It slows growth (smaller families) and cuts Production (sloth), Gold (luxury) and Science (complacency) by the same percent. The rate is in proportion to your lead, with no maximum: twice as far ahead, twice the rate. It is {cut(30)}% at 30% ahead, {cut(60)}% at 60% ahead, {cut(100)}% at double the average and {cut(200)}% at triple. At or below the average there is no cut. The same rate is taken from income that is not a city yield, such as Switzerland&rsquo;s interest, and its Gold breakdown shows that cut as its own line. {DECADENCE_FOOD_RULE} A city&rsquo;s Production, Gold and Science breakdowns show each cut as its own &ldquo;Decadence&rdquo; line. Its growth bar&rsquo;s breakdown shows the Food part, and the Victory race shows every empire&rsquo;s lead and rate. Decadence never makes units desert by itself. But if the Gold it leaves you cannot pay your units&rsquo; upkeep, a unit deserts each turn, and the treasury forecast warns you before it happens.</p>}
+      {missionGame && <MissionGuide />}
+      {!missionGame && <>
       <h3>World Ages · <Amount n={1} unit="VP" /> or <Amount n={2} unit="VP" /> per Age, kept for good</h3>
       <p data-testid="guide-age-cards"><b>One card per Age.</b> The first empire to enter an era begins that era’s Age. If several enter it on the same turn, a random draw picks the first. From that turn every empire sees the Age’s one card, drawn at random. A kind comes again only in the last Age, and never right after itself.</p>
       <p><b>A card is a price.</b> Pay it and you keep its VP for good. Nothing scores by accident: you choose whether to pay, and when. Every empire can pay the same card, once each.</p>
@@ -438,6 +465,7 @@ export function GuideContent({ section, phone = false, native = false }: { secti
       <p>Breach and Humble the mighty count only captures made after the Age begins, and never a capital or wonder city. For Humble the mighty, at 6–6–5 VP, the two leaders can score against each other. Neither can score against the team on 5 VP.</p>
       <p>For Breach, breaking a city’s Walls keeps it eligible for your team during the same war. Capturing the city or signing Peace clears that remembered breach. Rebuilding Walls also clears the remembered breach, though standing Walls still count.</p>
       {!native && <p>The Victory race shows every open card and its price or goal. A card you can pay now shows a Pay button. Each VP you gain is shown full screen with how you earned it, and a banner tells you when a rival gains one.</p>}
+      </>}
       <h3>Original capitals · <Amount sign="+" n={1} unit="VP" /> each while you hold it</h3>
       <p>The first city an empire founds is its original capital. Hold a rival’s first capital: 1 VP while you hold it. The point moves with the city. Original capitals cannot be razed, even by the Celts. If anyone takes the city from you, or it is destroyed by bombardment, you lose the point that turn, and a victory hold it was part of can break. Take it again and the point comes back. The founder and its teammates never score their own capital. A star marks every original capital on the map for the whole game, in the colour of the empire that founded it, even after it changes hands. A hollow star means you hold it now. A city that became a capital only after the original was lost has no star and scores nothing.{touch ? '' : ' Hover a starred city to read the rule.'}</p>
       <h3>World wonders</h3>
@@ -461,6 +489,7 @@ export function GuideContent({ section, phone = false, native = false }: { secti
       <details className="guide-wonder-history"><summary>World wonders in history</summary>
         {GREAT_WORKS.map(kind => <WonderHistory key={kind} kind={kind} />)}
       </details>
+      {!missionGame && <>
       <h3>Faction goals</h3>
       <p>Every faction has a goal worth {factionGoalVp('Switzerland')} VP. Sparta’s, Athens’, the Aztecs’ and Russia’s goals are earned once and kept for good. India’s, the Mongols’, Rome’s and Egypt’s goals go to whoever holds a particular prize, even a rival. Byzantium scores while its Walls of Constantinople stand in its first capital. Other goals score only while their condition holds. Switzerland’s Reserve, for example, scores only while its treasury holds the target amount.</p>
       <p><b>Rome:</b> A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed. Rome cannot train or buy Settlers. Captured Settlers still work. Roman units gain +{RULES.romeBarbarianBonusPercent}% combat strength against barbarians. Clearing a camp with a Roman combat unit (not a Scout) founds a city on a valid site instead of paying Gold. Barbarians spawn extra camps on Rome’s frontier and prefer raiding Roman cities. A Legionary replaces the Phalangite and starts its new city at population 2. A Castrum replaces Walls; upgrading a melee unit in its city restores 50 health, up to full health, once per order. Founding follows combat, so a wounded founder stays a unit.</p>
@@ -482,7 +511,8 @@ export function GuideContent({ section, phone = false, native = false }: { secti
       <p><b>The Walls of Constantinople (Byzantium):</b> Byzantium scores {factionGoalVp('Byzantium')} VP while they stand in its first capital. Only that city can build them, not a later capital. They cost {BUILDING_STATS.WallsOfConstantinople.cost} Production, need Engineering and cannot be bought. They replace the city’s Walls and fire at enemies like Walls. Their Walls bar is bigger than ordinary Walls and grows with your era: {CONSTANTINOPLE_WALLS_HP[1]} in the Classical era, {CONSTANTINOPLE_WALLS_HP[4]} in the Industrial era and {CONSTANTINOPLE_WALLS_HP[8]} in the Future era. The bar grows when your era does, but the damage stays.</p>
       <p>The bar never mends while the city is under attack. Once {CONSTANTINOPLE_WALLS_QUIET_TURNS} full turns pass with no hit on the city, it mends {CONSTANTINOPLE_WALLS_RECOVERY_PERCENT}% of the full bar at the end of each turn. Breached Walls of Constantinople rise again the same way, starting at {CONSTANTINOPLE_WALLS_RECOVERY_PERCENT}%. If the city is captured, they are destroyed: the captor gets no VP and no Walls, and Byzantium must build them again if it retakes the city.</p>
       <p><b>The Yam Network (Mongols):</b> follows the Yam Relay Station’s tile. {native ? 'It stands on an owned land tile within three tiles of its city. Its row in the build list names the tile. Open it to choose another. The station replaces' : 'Choose an owned land tile within three tiles of its city when queuing it; the station replaces'} that tile’s yield and improvement. It costs {BUILDING_STATS.YamRelayStation.cost} Production, or Gold. Each Mongol empire gets one and can rebuild it if destroyed. Finishing it lays roads between every city on the map and the station’s city, including enemy cities (see Roads). Whoever holds its tile scores {factionGoalVp('Mongols')} VP and opens their land at Peace to all empires’ units. Capturing the city takes the tile, points and open road; a Celtic sack destroys the station. When the holder changes, units standing on land that has just closed must move out.</p>
-      <div className="guide-note">Your team score is the sum of its members’ faction goals, scored Age cards, held rival original capitals, and held world wonders. You lose points when you lose a held goal, capital or wonder.</div>
+      </>}
+      <div className="guide-note">Your team score is the sum of its members’ {missionGame ? 'scored missions' : 'faction goals, scored Age cards'}, held rival original capitals, and held world wonders. You lose points when you lose a held {missionGame ? 'mission' : 'goal'}, capital or wonder.</div>
       <h3>When the race ends</h3>
       <p>If several teams finish holding their target on the same turn, the higher VP wins, then the higher population. An exact tie is a draw. A team still counting down when the last turn arrives does not win early. The team with the most VP at that turn wins instead, and tied leaders draw. The last surviving team also wins.</p>
     </>;
@@ -503,7 +533,7 @@ export function GuideContent({ section, phone = false, native = false }: { secti
               const c = pieceComparison(faction, item);
               return c && <p key={itemKey(item)} className="guide-piece-vs"><Amounts text={comparisonSentence(c)} /></p>;
             })}
-            <p className="guide-goal">Goal: <Amounts text={info.goal} /></p>
+            {missionGame ? <MissionPeople faction={faction} /> : <p className="guide-goal">Goal: <Amounts text={info.goal} /></p>}
           </section>;
         })}
       </div>

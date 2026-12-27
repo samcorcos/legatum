@@ -1,0 +1,16 @@
+/* A chapter of the mission tree opens (ChapterTakeover.tsx): the Age's painting, three missions on paper cards. */
+.era-takeover.ch-takeover { display: block; }
+.ch-wash { position: absolute; inset: 0; background: linear-gradient(180deg, rgb(21 15 8 / .55), rgb(21 15 8 / .82)); }
+.ch-body { position: relative; box-sizing: border-box; height: 100%; max-width: 980px; margin: 0 auto; padding: 24px 32px; display: flex; flex-direction: column; justify-content: safe center; gap: 12px; overflow-y: auto; color: var(--et-paper); text-align: center; }
+.ch-kicker { margin: 0; font: 600 17px/1.2 var(--display); color: var(--et-gold); }
+.ch-body h2 { margin: 0; font: 700 clamp(30px, 7vh, 52px)/1.05 var(--display); text-wrap: balance; }
+.ch-body ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 8px 0 0; padding: 0; list-style: none; }
+.ch-body li { display: flex; flex-direction: column; background: var(--panel); color: var(--ink); border: 1px solid var(--ink); }
+.ch-body li .ms-art { aspect-ratio: 3 / 2; border-bottom: 1px solid var(--ink); }
+.ch-body li b { padding: 8px 10px 0; font: 600 20px/1.1 var(--display); }
+.ch-body li > span:last-child { padding: 3px 10px 10px; font: 600 13px/1.2 var(--sans); color: var(--y-gold); }
+.ch-rule { margin: 0; font: 500 14px/1.35 var(--sans); }
+.ch-body footer { display: flex; justify-content: center; gap: 12px; margin-top: 4px; }
+/* A scored mission's painting and history, in the VP takeover's right column. */
+.vp-mission .ms-art { aspect-ratio: 3 / 2; border-bottom: 1px solid var(--ink); }
+.vp-mission p { margin: 0; padding: 10px 14px 12px; font: 500 17px/1.32 var(--display); }

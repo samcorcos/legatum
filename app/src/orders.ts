@@ -33,6 +33,7 @@ import { peaceScope, peaceScopeForAction } from './peaceScope';
 import { ageCards, paymentWords } from './ageCards';
 import { perkName } from './promotion';
 import { sweepNext } from './sweep';
+import { missionText } from './missions/catalog';
 
 export const UNIT_ACTIONS = new Set<Order['type']>([
   'SetAutomation',
@@ -468,8 +469,10 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
     case 'SetCityAutomation':
       return `${city(o.city)}: ${o.focus ? `automate${o.picked ? ` · chose ${itemName(o.picked, cityFaction(o.city))}` : ''}` : 'stop building automatically'}`;
     case 'PursueMission': {
-      const mission = view.missions?.find((m) => m.player === view.me && m.chapter === o.chapter && m.route === o.route);
-      return `${city(o.city)}: pursue ${mission?.name ?? 'chapter ' + o.chapter}`;
+      const name = missionText(view.players.find((p) => p.id === view.me)?.faction, o.chapter, o.route)?.name ?? 'a mission';
+      const now = view.missions?.find((m) => m.player === view.me && m.chapter === o.chapter && m.route === o.route && m.status === 'active');
+      if (o.city === null) return `${now?.city !== undefined ? `${city(now.city)}: ` : ''}stop the mission ${name}`;
+      return `${city(o.city)}: ${now ? 'move the mission' : 'begin the mission'} ${name}${now ? ' here' : ''}`;
     }
     case 'SetProvinceSeat':
       return `${city(o.city)}: ${o.active ? 'designate provincial Seat' : 'retire provincial Seat'}`;

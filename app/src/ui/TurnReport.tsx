@@ -1,3 +1,4 @@
+import { openLedger } from '../missions/state';
 import { CALENDAR_NOTE, calendarLabel } from '../data';
 import { useCelebration } from '../celebrate/MomentLane';
 import { useFightsPlaying } from '../celebrate/FightStrip';
@@ -315,7 +316,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
                     {l.at && <button className="link rline-show-map" onClick={() => show(l)}>Show on map</button>}
                     {l.reopenTech && <button className="link rline-show-card" onClick={() => useGame.getState().reopenUnlock(l.reopenTech!)}>Show card</button>}
                     {l.reopenEra && <button className="link rline-show-card" onClick={() => useGame.getState().reopenEra(l.reopenEra!.era, l.reopenEra!.first, l.reopenEra!.age)}>{l.reopenEra.age != null ? 'Show score check' : 'Show card'}</button>}
-                    {l.openLedger && <button className="link rline-show-card" onClick={() => set({ vpExpanded: true })}>Score ledger</button>}
+                    {l.openLedger && <button className="link rline-show-card" onClick={openLedger}>Score ledger</button>}
                     {l.reopenHold && <button className="link rline-show-card" onClick={() => set({ holdReopen: l.reopenHold! })}>Show card</button>}
                     {l.openInboxTeam !== undefined && <button className="btn" onClick={() => set({
                       diplomacyOpen: true, diplomacyTeam: l.openInboxTeam!, reportOpen: false,

@@ -1,4 +1,5 @@
 /** The advisor explains one decision from a Hard plan made from this seat's own view. */
+import { missionsOn } from '../missions/model';
 import { create } from 'zustand';
 import { aimSteps } from './advisorAim';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
@@ -41,7 +42,7 @@ export const PROVINCE_ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(
   'SetProvinceSeat',
   'SetCityProvinceOverride',
 ]);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'provinceOverride' | 'provinceProgramme' | 'conquestDisposition' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'provinceOverride' | 'provinceProgramme' | 'conquestDisposition' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction' | 'missions'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -419,7 +420,8 @@ export function howToWin(v: PlayerView, shell = false): Suggestion {
   return { id: 'howToWin', title: 'How to win', current: 0, acknowledge: true,
     why: `Get ${target} victory points (VP)${team} and keep them for ${HOLD_TURNS} turns. If nobody does by turn ${effectiveTurnLimit(v.turn_limit)}, the most VP then wins.`,
     // The phone shell rings the race pill, so its line names that control first.
-    steps: [{ instruction: shell ? 'Tap the Victory race to see the score. Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal.'
+    steps: [{ instruction: missionsOn(v) ? (shell ? 'Tap the Victory race to see your missions. They score VP, as do world wonders and rival capitals.' : 'Your missions score VP, as do world wonders and rival capitals. See all opens the whole tree.')
+      : shell ? 'Tap the Victory race to see the score. Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal.'
       : 'Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal. The Victory race shows the score.', target: control('race') }] };
 }
 

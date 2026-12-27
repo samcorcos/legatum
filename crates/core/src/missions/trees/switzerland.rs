@@ -16,11 +16,11 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "The lost purse",
-                    history: "In March 1608 a horse carrying Hugh O’Neill’s money slipped into the Schöllenen Gorge by the Devil’s Bridge. The travellers recovered the horse. A search the next day failed to recover the money.",
+                    history: "In March 1608 the exiled Irish earl Hugh O’Neill crossed the Alps. A horse carrying his money slipped into the Schöllenen Gorge by the Devil’s Bridge. The horse was saved. A search the next day did not find the money.",
                     site: &[Highland, Provincial],
                     deeds: &[
                         Road,
-                        Treasury(450),
+                        Gift(300),
                         Muster {
                             class: Mounted,
                             units: 2,
@@ -30,14 +30,14 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "Victims of labour",
                     history: "Vincenzo Vela commemorated the men who died building the Gotthard railway tunnel. His relief shows workers carrying a dead colleague away, one holding a miner’s lamp over him.",
-                    site: &[Distant(5)],
-                    deeds: &[Build(Factory), Link(2), Grow(3)],
+                    site: &[Distant(6)],
+                    deeds: &[Link(3), Improve(Mine, 3), Grow(4)],
                 },
                 Mission {
                     name: "Beneath the Alps",
                     history: "The Gotthard Base Tunnel opened to traffic in 2016. Two separate tubes run for 57 kilometres under the Alps, cutting about 30 kilometres off the route between Uri and Ticino.",
                     site: &[Highland, Distant(6)],
-                    deeds: &[Link(4), Friends(1), Gift(450)],
+                    deeds: &[Link(4), Improve(Mine, 4), Grow(5)],
                 },
             ],
         },
@@ -66,7 +66,14 @@ pub(super) const TREE: Tree = Tree {
                     name: "Two head offices",
                     history: "Before the Swiss National Bank opened in 1907, politicians had to agree on a home for it. The compromise gave it two head offices, one in Bern and one in Zurich.",
                     site: &[Distant(5)],
-                    deeds: &[GreatDeed, Treasury(900), Road],
+                    deeds: &[
+                        GreatDeed,
+                        Road,
+                        Garrison {
+                            units: 4,
+                            turns: 12,
+                        },
+                    ],
                 },
             ],
         },
@@ -110,7 +117,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "The Geneva Convention",
                     history: "In 1864 a committee in Geneva persuaded governments to agree that armies must care for wounded soldiers whichever side they fought on. The treaty also gave medical services a common emblem.",
                     site: &[Provincial, Small(12)],
-                    deeds: &[Gift(650), Build(Supermarket), Work(Food, 12)],
+                    deeds: &[Gift(650), Build(University), Work(Food, 12)],
                 },
             ],
         },

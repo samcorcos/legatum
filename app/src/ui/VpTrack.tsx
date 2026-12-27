@@ -14,6 +14,9 @@ import { LeaderRibbon } from './LeaderRibbon';
 import { SidebarAgeCards } from './EraObjectives';
 import { SidebarFactionGoal } from './FactionGoalProgress';
 import { useRowsBelow } from './useRowsBelow';
+import { missionsOn } from '../missions/model';
+import { SidebarMissions } from '../missions/SidebarMissions';
+import { openLedger } from '../missions/state';
 
 /** Always-visible victory race (pillar 4): Civ 6 horizontal leader ribbon at top-right with on-demand Rivals table popover and 1-click Score ledger. */
 export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
@@ -142,7 +145,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
         });
         feel.select();
       }}
-      onOpenScoreLedger={() => { setRivalsOpen(false); set({ vpExpanded: true }); feel.select(); }}
+      onOpenScoreLedger={() => { setRivalsOpen(false); openLedger(); feel.select(); }}
       incomingDiplomacy={finished || readOnly ? 0 : incoming}
     />
     <div ref={sidebarScroll} className="sidebar-scroll" tabIndex={0} aria-label="Race and turn details">
@@ -151,7 +154,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
           <header className="lr-popover-head vhc-head">
             <h3>Victory race</h3>
             <div className="lr-popover-head-actions">
-              <button type="button" className="link" aria-haspopup="dialog" onClick={() => { setRivalsOpen(false); set({ vpExpanded: true }); }}>{ledgerName(view)}</button>
+              <button type="button" className="link" aria-haspopup="dialog" onClick={() => { setRivalsOpen(false); openLedger(); }}>{ledgerName(view)}</button>
               <button type="button" className="lr-popover-close" aria-label="Close Rivals table" onClick={() => { setRivalsOpen(false); restoreOpenerFocus(); }}>×</button>
             </div>
           </header>
@@ -194,8 +197,9 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
           <CoalitionStrip view={view} rival={rival} />
         </div>
       )}
-      {!view.missions && !rivalsOpen && showGoal && !finished && !readOnly && <SidebarFactionGoal view={view} />}
-      {!view.missions && !rivalsOpen && !finished && !readOnly && model && <SidebarAgeCards view={view} />}
+      {missionsOn(view) && !rivalsOpen && showGoal && <SidebarMissions view={view} />}
+      {!missionsOn(view) && !rivalsOpen && showGoal && !finished && !readOnly && <SidebarFactionGoal view={view} />}
+      {!missionsOn(view) && !rivalsOpen && !finished && !readOnly && model && <SidebarAgeCards view={view} />}
       {empiresBelow > 0 && <button type="button" className="sidebar-more" data-testid="sidebar-more" onClick={() => sidebarScroll.current?.scrollBy({ top: sidebarScroll.current.clientHeight * 0.8, behavior: 'smooth' })}>+{empiresBelow} more {empiresBelow === 1 ? 'empire' : 'empires'}</button>}
     </div>
   </>;

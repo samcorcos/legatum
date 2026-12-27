@@ -1,7 +1,8 @@
 // The words on the faction goal's plate (mobile/sheets/GoalPlate.tsx), as plain data so they are tested without a
 // browser: what the action gains, what it costs, and a row per city it touches. Board-game style: each line is the
 // short rule with its number; the Guide carries the nuance. The numbers are the desktop confirm's (ui/GoalActions.tsx).
-import { FACTION_GOAL, RULES, factionGoalVp, itemName } from '../../data';
+import { FOR_MISSION, goalVpIn } from '../../missions/model';
+import { FACTION_GOAL, RULES, itemName } from '../../data';
 import { empireOfPlayer, unmetPlayer } from '../../empires';
 import { retireEntry, retireProgress, sakokuDiffusion, swarmRows, wildRows } from '../../goalActions';
 import type { GoalDialog } from '../../goalActionModel';
@@ -24,10 +25,11 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 export function goalPlateText(view: PlayerView, dialog: GoalDialog, unit: UnitId | null, orders: readonly Order[]): GoalPlateText {
   const me = view.players.find((p) => p.id === view.me);
-  const vp = me ? factionGoalVp(me.faction) : 0;
+  const vp = me ? goalVpIn(view, me.faction) : 0;
+  const gain = (words: string) => (vp ? words : FOR_MISSION);
   const a = view.actions;
   const when = dialog === 'RetireVeteran' ? 'It happens when the turn ends. Until then, cancel it on the unit.' : 'It happens when the turn ends. Until then, cancel it in This turn.';
-  const kept = `+${vp} VP, kept for good`;
+  const kept = gain(`+${vp} VP, kept for good`);
   switch (dialog) {
     case 'Swarm': {
       const rows = swarmRows(view);
@@ -43,7 +45,7 @@ export function goalPlateText(view: PlayerView, dialog: GoalDialog, unit: UnitId
     case 'Sakoku': {
       const d = sakokuDiffusion(view);
       return {
-        gains: [`+${vp} VP after ${a?.sakoku?.target ?? 0} turns closed`],
+        gains: [gain(`+${vp} VP after ${a?.sakoku?.target ?? 0} turns closed`)],
         costs: ["You can't declare war or join an Alliance", d.techs ? `Technologies others know stop getting cheaper: ${plural(d.techs, 'technology costs', 'technologies cost')} ${d.science} more Science` : 'Technologies others know stop getting cheaper for you',
           'No foreign unit may enter your land at Peace'],
         rows: [], when,
@@ -53,7 +55,7 @@ export function goalPlateText(view: PlayerView, dialog: GoalDialog, unit: UnitId
       const s = a?.sakoku;
       return {
         gains: ['War, Alliances and tech diffusion again'],
-        costs: [s?.holding ? `−${vp} VP now, and your ${plural(s.turns ?? 0, 'closed turn', 'closed turns')} are lost` : `Your ${plural(s?.turns ?? 0, 'closed turn', 'closed turns')} are lost`],
+        costs: [s?.holding && vp ? `−${vp} VP now, and your ${plural(s.turns ?? 0, 'closed turn', 'closed turns')} are lost` : `Your ${plural(s?.turns ?? 0, 'closed turn', 'closed turns')} are lost`],
         rows: [], when,
       };
     }
@@ -71,7 +73,7 @@ export function goalPlateText(view: PlayerView, dialog: GoalDialog, unit: UnitId
       const sites = wildRows(view);
       const none = view.cities.filter((c) => c.owner === view.me && !sites.some((r) => r.city.id === c.id));
       return {
-        gains: [`+${vp} VP while every city has a camp`, "Barbarians don't attack the Celts"],
+        gains: [gain(`+${vp} VP while every city has a camp`), "Barbarians don't attack the Celts"],
         costs: [...(sites.length ? [`−${sites.length * RULES.celtsWarbandFeedGold} Gold a turn to feed the warbands`] : []), 'Camp tiles give no yield',
           `Then wait ${RULES.wildCooldownTurns} turns to call again`],
         rows: [...sites.map((r) => ({ name: r.city.name, what: `+1 camp · ${plural(r.hexes, 'tile', 'tiles')} out`, tone: 'gain' as const })),
@@ -85,7 +87,7 @@ export function goalPlateText(view: PlayerView, dialog: GoalDialog, unit: UnitId
       const site = tombSiteName(view);
       const cities = view.cities.filter((c) => c.owner === view.me).sort((x, y) => x.id - y.id);
       return {
-        gains: [`Once built: +${vp} VP while you hold ${site ?? 'its city'}`],
+        gains: [gain(`Once built: +${vp} VP while you hold ${site ?? 'its city'}`)],
         costs: [`${cities.length === 1 ? 'Your city stops' : `All ${cities.length} cities stop`} building and growing for ${plural(left, 'turn', 'turns')}`],
         notes: [...(t && t.turns > 0 ? [`${t.turns} of ${t.target} turns are done; ${left} to go`] : []), 'Gold and Science still come in; pause at any time'],
         rows: cities.map((c) => {

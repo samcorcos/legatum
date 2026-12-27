@@ -4,6 +4,7 @@
 // A build row opens the build's detail in the tray (where a costly building is compared across your cities and an
 // upgrade queues after its building). A captured city ends with Raze, which lists what it destroys before it is ordered.
 // The desktop's full city panel is not opened from here: everything it lets you do is on this page or the tray.
+import { cityMissionLines, MISSION_ICON } from '../../missions/model';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { cityAutomationFocus, setCityAutomation, storedCityAutomationFocus } from '../../automation';
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
@@ -522,6 +523,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           {fire && <Row art={<Emblem><Icon name="mark-autofire" size={18} /></Emblem>} line={fire.text} />}
           {exposed && <li><Tip as="div" className="m-row alarm" content={BOMBARD_RULE}><span className="m-row-art m-emblem alarm"><Icon name="ui-alert" size={18} /></span><span className="m-row-text"><span className="m-row-line">{exposed}</span></span></Tip></li>}
           {mark && <Row art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={<b>Original capital</b>} sub={capitalLine(view, mark)} />}
+          {cityMissionLines(view, city.id, orders).map((l) => <Row key={l} testId="city-mission" art={<Emblem><Icon name={MISSION_ICON} size={18} /></Emblem>} line={l} />)}
           {goalCitiesAt(view, city.id).map((g) => <Row key={g.kind} testId={`city-goal-${g.kind}`} art={<Emblem><Icon name={GOAL_CITY_ICON[g.kind]} size={18} /></Emblem>} line={goalCityLine(view, g)} />)}
           {now.tomb && <Row testId="city-tomb-work" art={<Emblem><Icon name="goal-royal-tomb" size={18} /></Emblem>} line={<b>Royal Tomb</b>} sub={tombCityNote(growth?.state === 'growing', buildTurns === 1)} />}
           {fall && <Row art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={fall} />}

@@ -429,6 +429,11 @@ mod wasm {
             self.board.gliding()
         }
 
+        /// Visible tabletop movement can use the page's slow idle tick.
+        pub fn ambient(&self) -> bool {
+            self.board.ambient()
+        }
+
         /// A pending turn can use the second slot for the next seat-visible view.
         pub fn has_pending_frame(&self) -> bool {
             self.pending.has_pending()

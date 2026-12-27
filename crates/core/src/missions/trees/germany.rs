@@ -24,7 +24,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "Völklingen ironworks",
                     history: "A suspended conveyor installed in 1911 survives at Völklingen ironworks. Gas from the blast furnaces powered six great engines that pumped compressed air back towards the furnaces.",
                     site: &[Provincial],
-                    deeds: &[Build(Factory), GreatDeed, Treasury(400)],
+                    deeds: &[GreatDeed, Improve(Mine, 3), Grow(4)],
                 },
                 Mission {
                     name: "Houses by the pit",
@@ -67,7 +67,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "Speicherstadt",
                     history: "Hamburg built its warehouse district on narrow islands in the Elbe between 1885 and 1927. The islands together stretch barely more than a kilometre.",
                     site: &[River, Provincial],
-                    deeds: &[Link(2), Build(Bank), Treasury(550)],
+                    deeds: &[Link(3), Build(StockExchange), Gift(500)],
                 },
                 Mission {
                     name: "The Berlin airlift",

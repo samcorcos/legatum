@@ -258,7 +258,7 @@ export function buildMomentPlan(events: readonly Event[], before: PlayerView | n
       seals.push({ kind, at: c.pos, owner: player, vp, t: t + Math.min(seals.filter((x) => x.kind === kind).length * STAGGER, STAGGER_CAP), seed: 71 + i * 3, slot: 0 });
     };
     if (e.type === 'EraObjectiveScored') seal('vp', e.player, 1, scoreAt);
-    else if (e.type === 'FactionGoalCompleted') seal('vp', e.player, e.vp, scoreAt);
+    else if (e.type === 'FactionGoalCompleted' || e.type === 'MissionCompleted') seal('vp', e.player, e.vp, scoreAt);
     else if (e.type === 'GreatWorkCompleted') seal('vp', e.player, e.vp, scoreAt);
     else if (e.type === 'CapitalTaken') { seal('vp', e.captor, 1, scoreAt); capitals.push({ city: e.capital, t: (seals.find((x) => x.kind === 'vp' && x.owner === e.captor)?.t ?? scoreAt) + CAPITAL_STAR_LAND }); }
     else if (e.type === 'TreatyActivated' || e.type === 'WarDeclared' || e.type === 'PeaceEstablished') {

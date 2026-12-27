@@ -23,14 +23,14 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "Years under water",
                     history: "In 1629 the lake came back and stood in Mexico City for five years. Perhaps 30,000 died, most of them Indigenous or enslaved. The viceroy considered moving the capital to drier ground, then stayed.",
-                    site: &[Provincial, Highland],
-                    deeds: &[Road, Grow(5)],
+                    site: &[Highland, Distant(5)],
+                    deeds: &[Fortify(1), Link(2), Grow(4)],
                 },
                 Mission {
                     name: "The last chinampas",
                     history: "Mexico City drained its lake and pumped water from Xochimilco’s springs. In 2019 a UN study counted some 20,900 chinampas, with about 3,600 still farmed. Wild axolotls live in the canals.",
-                    site: &[Provincial, Small(10)],
-                    deeds: &[Improve(Farm, 5), Build(Supermarket), Grow(4)],
+                    site: &[Distant(6), Small(10)],
+                    deeds: &[Improve(Farm, 6), Link(4), Grow(4)],
                 },
             ],
         },
@@ -45,9 +45,9 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "The priest’s bad Latin",
-                    history: "A Spanish priest told a Nahua student that his Latin was wrong: natus should be nato. The student asked him, in Latin, what case nato was. The priest had no Latin, and the student was right.",
+                    history: "In a story from colonial Mexico, a Spanish priest tells a Nahua student that his Latin is wrong: natus should be nato. The student asks, in Latin, what case nato is. The priest knows no Latin, and the student was right.",
                     site: &[Provincial, Small(6)],
-                    deeds: &[Build(University), Friends(1), Grow(3)],
+                    deeds: &[Build(University), Gift(250), Grow(3)],
                 },
                 Mission {
                     name: "The painted bill",
@@ -99,7 +99,7 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "Zapata’s tin box",
-                    history: "Anenecuilco kept its old land papers in a tin box. Zapata studied them, and a priest translated the Nahuatl words. He hid the box in the church before going to war for the fields.",
+                    history: "The village of Anenecuilco kept its old land papers in a tin box. Emiliano Zapata studied them, and a priest translated the Nahuatl words. Zapata hid the box in the church before going to war for the fields.",
                     site: &[Frontier(5), Small(10)],
                     deeds: &[
                         Muster {

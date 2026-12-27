@@ -13,6 +13,7 @@ import { inScoreOrder, isScoreGame, ledgerName, ordinal, scoreChip, teamScores, 
 import type { RowRelation } from './VpHoldings';
 import { MAX_CRESTS, STRONG_ARMY_RATIO, shortNumber, teamStats } from './RivalsTable';
 import './leaderRibbon.css';
+import { missionsOn } from '../missions/model';
 
 const exact = (n: number) => n.toLocaleString('en-US');
 
@@ -239,7 +240,7 @@ export function LeaderRibbon({
             aria-label={ledgerName(view)}
             onClick={onOpenScoreLedger}
           >
-            {view.missions ? 'Missions' : 'Ledger'}
+            {missionsOn(view) ? 'Missions' : 'Ledger'}
           </button>
         </Tip>
       </div>

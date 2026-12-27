@@ -1,0 +1,4 @@
+## 2026-12-27: Plain Hills on the 3D tabletop
+
+- **Unmasked grain leaks rock tint onto rock-free ground.** In `crates/render/src/board/ground.wgsl`, `smoothstep(.10, .32, lie.w*2. + .18*grain(...) + .1*grain(...))` exceeds `0.10` at grain peaks even when `lie.w == 0.0`, mottling rock-free hills with faint stone colour. Weighting the grain term by `smoothstep(0., .06, lie.w)` keeps rock-free slopes purely in their own ground paint while leaving mountains and river springs unchanged.
+- **Plain hills stay legible across all four biomes without bare rock** when the heightfield keeps gentle, calmer rolling humps (`relief.rs`) and `ground.wgsl`'s `rise` shading uses each biome's own lit brow and lee-slope palette (olive-sage on grass/plains, ochre-sand on desert, cool slate-frost on tundra) instead of applying one earth tint to every ground.

@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react';
 import { useGame } from '../../store';
 import { factionColor } from '../../theme';
-import { FactionPicker } from '../../ui/FactionPicker';
+import { FactionPicker, MissionsSetup } from '../../ui/FactionPicker';
 import { OpenSeatButton, RemoveSeatButton } from '../../ui/HostSeatButtons';
 import { Icon } from '../../ui/bits';
 import { Tip } from '../../ui/Tip';
@@ -41,6 +41,7 @@ export function SeatsTable({
   // Single Player: only your own seat has a name, so it sits beside "You" and the faction gets the width.
   const compact = lobby.mode === 'solo';
   return (
+    <MissionsSetup.Provider value={Boolean(lobby.missions && !lobby.blitz)}>
     <section className="lobby-card lobby-seats">
       <div className="lobby-card-head">
         <h3>Empires</h3>
@@ -78,6 +79,7 @@ export function SeatsTable({
         </button>
       )}
     </section>
+    </MissionsSetup.Provider>
   );
 }
 

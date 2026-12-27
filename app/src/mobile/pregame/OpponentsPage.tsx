@@ -78,7 +78,7 @@ export function OpponentsPage({ lobby, teamsOn, onToggleTeams, onChange, onClose
       return (
         <PeopleRoster
           value={slot.faction}
-          seat={{ title: seatTitle, own: seat === 0 && !watching, locked: seat === 0 && !watching ? lockedFor(you) : undefined }}
+          seat={{ title: seatTitle, own: seat === 0 && !watching, locked: seat === 0 && !watching ? lockedFor(you) : undefined, missions: lobby.missions && !lobby.blitz }}
           onPick={(faction: FactionChoice) => { onChange(setSlot(lobby, seat, { faction })); setModal({ kind: 'none' }); }}
           onClose={() => setModal({ kind: 'none' })}
         />

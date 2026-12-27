@@ -5,6 +5,8 @@ import { dismissInterstitials, endPlanning } from './turnActions';
 import { turnFlowFixture } from '../src/test/turnFlowFixture';
 import { coreFixture } from '../src/test/coreFixture';
 
+test.describe.configure({ mode: 'parallel' });
+
 test.beforeEach(async ({ page }) => {
   const fixture = turnFlowFixture();
   fixture.players[1].isHuman = false;

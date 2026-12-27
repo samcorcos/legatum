@@ -2,6 +2,7 @@
 // (one a turn, core `rules::actions::ONE_AGE_CARD_A_TURN`) and a one-time faction act that scores at once (Scorched
 // Earth, the New Fire, Share the Learning). The top bar's chip, the end-turn check and the advisor all read this, and
 // `recommendedCard` is the one choice of Age card behind all three (issue 2107).
+import { missionsOn } from './missions/model';
 import { ageCards, pendingAgePayment, tributeFoodPerTurn, type AgeCard } from './ageCards';
 import { advisorOrders } from './automation';
 import { factionGoalVp } from './data';
@@ -59,6 +60,7 @@ export function recommendedCard(view: PlayerView, cards: readonly AgeCard[], pla
 /** Scorched Earth destroys your improvements and Share the Learning hands every rival free technologies, so each counts
  *  only once its VP would win: the window the turn's offer, the advisor and the Hard plan use (`goalDecision.ts`). */
 function instantGoal(view: PlayerView, orders: readonly Order[], vp: number): InstantGoal | null {
+  if (missionsOn(view)) return null;
   const a = view.actions;
   const kind: InstantGoal | null = a?.scorched_earth && !a.scorched_earth.blocker && closeToVictory(view, vp, BROADCAST_OFFER_SLACK) ? 'ScorchedEarth'
     : a?.swarm && !a.swarm.blocker ? 'Swarm'

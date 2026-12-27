@@ -5,6 +5,7 @@ import { counted, possessiveName } from './plural';
 import { placeName } from './empires';
 import { thousands } from './score';
 import type { AgeCardKind, AgePrice, GameAction, Order, OrderError, PlayerId, PlayerPublic, PlayerView, Resource, UnitId } from './types';
+import { missionsOn } from './missions/model';
 
 /** From this Age on a card is worth 2 VP (core `objectives::TWO_VP_FROM_ERA`). */
 export const TWO_VP_FROM_ERA = 8;
@@ -215,6 +216,8 @@ export function activeAgePayment(player: PlayerPublic | undefined, era: number) 
 
 /** Every Age begun so far as a card for the viewer, oldest Age first. `orders` and `errors` mark a payment ordered this turn. */
 export function ageCards(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []): AgeCard[] {
+  // Mission trees (Beta): missions score in place of the Age cards.
+  if (missionsOn(view)) return [];
   const me = view.players.find((p) => p.id === view.me);
   const queued = pendingAgePayment(orders, errors);
   return [...(view.eras ?? [])].sort((a, b) => a.era - b.era).flatMap((ev): AgeCard[] => {

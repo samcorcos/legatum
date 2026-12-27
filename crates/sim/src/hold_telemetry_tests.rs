@@ -234,6 +234,7 @@ fn meta() -> RunMeta {
         strategies: vec![],
         strategy_matchups: false,
         all_factions: false,
+        rival_search: None,
         difficulty_rotation: None,
         proxy: None,
         proxy_version: None,

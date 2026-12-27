@@ -2,6 +2,7 @@
 // title: what still needs you, one row per decision, and last turn's report, one row per event. Each row is one tap
 // target that goes where it happened. The foot ends the turn early on a second tap, with no dialog.
 // Someone watching AI empires has no turn to take: for them the sheet is the Turn report alone.
+import { MissionRows } from './MissionRows';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { endTurn } from '../../gameOutcome';
 import { automatedUnits } from '../../automation';
@@ -285,6 +286,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
             </button>
           </li>)}</ul>
         </>}
+        <MissionRows view={view} onLeave={close} />
         <ul className="m-rows" aria-label="Your faction goal"><GoalTurnRow view={view} decisions={decisions} onLeave={close} /></ul>
         {extras}
         <CampaignRows view={view} onGo={close} />

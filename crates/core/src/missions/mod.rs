@@ -15,7 +15,7 @@ pub mod trees;
 pub use grammar::*;
 
 use crate::bitset::BitSet;
-use crate::events::Event;
+use crate::events::{Defender, Event};
 use crate::hex::Hex;
 use crate::state::{City, GameState};
 use crate::types::*;
@@ -93,6 +93,10 @@ pub struct MissionRecord {
     /// Rival cities already counted, so trading one city back and forth counts once.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub taken: BTreeSet<CityId>,
+    /// While it is done again elsewhere: the city it was completed in, and its name. Giving up
+    /// goes back to that city, so a new city never scores without its deeds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done_in: Option<(CityId, String)>,
 }
 
 fn is_zero(n: &i32) -> bool {
@@ -153,8 +157,8 @@ pub fn status(state: &GameState, p: PlayerId, slot: Slot) -> Status {
 pub fn locked(state: &GameState, p: PlayerId, slot: Slot) -> Option<String> {
     if objectives::revealed_era(state) < slot.age() {
         return Some(format!(
-            "Opens when the {} Age begins",
-            text::age_name(slot.age())
+            "Opens when the {} begins",
+            text::age_title(slot.age())
         ));
     }
     let above = slot.above()?;
@@ -197,11 +201,11 @@ fn site_blocker(state: &GameState, p: PlayerId, c: &City, site: Site) -> Option<
         return None;
     }
     Some(match site {
-        Site::Distant(n) => format!("{} of {n} tiles from your capital", from_capital()),
+        Site::Distant(n) => format!("Only {} tiles from your capital, needs {n}", from_capital()),
         Site::Small(n) => format!("Population {}, needs {n} or less", c.population),
         Site::Provincial => "This is your capital".into(),
         Site::Capital => "Only in your capital".into(),
-        Site::Frontier(n) => format!("No rival land within {n} tiles"),
+        Site::Frontier(n) => format!("No rival land seen within {n} tiles"),
         Site::Coastal => "Not on the coast".into(),
         Site::River => "No river here".into(),
         Site::Highland => "No Hills or Mountains next to it".into(),
@@ -244,7 +248,10 @@ pub fn city_blocker(state: &GameState, p: PlayerId, slot: Slot, city: CityId) ->
     if let Some(other) = Slot::all()
         .find(|s| *s != slot && record(state, p, *s).is_some_and(|r| r.active && r.city == city))
     {
-        return Some(format!("Busy with {}", other.mission(faction).name));
+        return Some(format!(
+            "Already has a mission: {}",
+            other.mission(faction).name
+        ));
     }
     if c.resistance > 0 {
         return Some("Still resisting your rule".into());
@@ -280,6 +287,7 @@ fn fresh_record(state: &GameState, p: PlayerId, c: &City, mission: &Mission) -> 
         scoring: false,
         counts: vec![0; mission.deeds.len()],
         taken: BTreeSet::new(),
+        done_in: None,
     }
 }
 
@@ -318,7 +326,14 @@ pub(crate) fn apply_order(
     events: &mut Vec<Event>,
 ) {
     let slot = Slot::new(chapter, route).expect("checked");
-    let done = record(state, p, slot).and_then(|r| r.done);
+    let (done, done_in) = record(state, p, slot).map_or((None, None), |r| {
+        let here = || (r.city, r.city_name.clone());
+        (
+            r.done,
+            r.done
+                .and_then(|_| r.done_in.clone().or_else(|| Some(here()))),
+        )
+    });
     let Some(city) = city else {
         stop(state, p, slot);
         return;
@@ -326,6 +341,7 @@ pub(crate) fn apply_order(
     let mission = slot.mission(state.player(p).faction);
     let mut fresh = fresh_record(state, p, &state.cities[&city], mission);
     fresh.done = done;
+    fresh.done_in = done_in;
     events.push(Event::MissionBegun {
         player: p,
         chapter,
@@ -345,6 +361,9 @@ fn stop(state: &mut GameState, p: PlayerId, slot: Slot) {
         } else {
             r.active = false;
             r.scoring = false;
+            if let Some((city, name)) = r.done_in.take() {
+                (r.city, r.city_name) = (city, name);
+            }
         }
     }
 }
@@ -591,6 +610,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     r.scoring = true;
                     r.counts.clear();
                     r.taken.clear();
+                    r.done_in = None;
                     news.push(Event::MissionCompleted {
                         player: p,
                         chapter: slot.chapter,
@@ -629,6 +649,24 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
     events.extend(news);
 }
 
+/// Whether `p` had a part this turn in fighting `unit`: a kill by somebody else is not its deed.
+fn fought(events: &[Event], p: PlayerId, unit: UnitId) -> bool {
+    events.iter().any(|e| match e {
+        Event::Battle {
+            attacker,
+            attacker_owner,
+            defender,
+            ..
+        } => match defender {
+            Defender::Unit {
+                unit: hit, owner, ..
+            } => (*attacker_owner == p && *hit == unit) || (*owner == p && *attacker == unit),
+            Defender::City { owner, .. } => *owner == p && *attacker == unit,
+        },
+        _ => false,
+    })
+}
+
 /// Add this turn to the deeds that are counted. A run that has reached its target stays reached.
 fn count(
     state: &GameState,
@@ -652,10 +690,11 @@ fn count(
             Deed::Abroad { units, turns } => run(turns, units_abroad(state, p) >= units),
             Deed::Repel(_) => {
                 n + seen(&|e| {
-                    matches!(e, Event::UnitDestroyed { owner, at, .. }
+                    matches!(e, Event::UnitDestroyed { unit, owner, at, .. }
                         if !state.same_team(p, *owner)
                             && state.at_war(p, *owner)
-                            && at.distance(c.pos) <= REPEL_RANGE)
+                            && at.distance(c.pos) <= REPEL_RANGE
+                            && fought(events, p, *unit))
                 })
             }
             Deed::Raid(_) => {

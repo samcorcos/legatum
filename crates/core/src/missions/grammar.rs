@@ -111,8 +111,8 @@ pub struct Tree {
 pub const REPEL_RANGE: i32 = 3;
 pub const CHAPTERS: u8 = 4;
 pub const BRANCHES: u8 = 3;
-/// The World Age that opens each chapter: Classical, Renaissance, Machine Age, Modern.
-pub const CHAPTER_AGE: [u8; CHAPTERS as usize] = [2, 4, 6, 8];
+/// The World Age that opens each chapter: Classical, Renaissance, Machine Age, World War.
+pub const CHAPTER_AGE: [u8; CHAPTERS as usize] = [2, 4, 6, 7];
 /// VP for a mission of each chapter.
 pub const CHAPTER_VP: [u32; CHAPTERS as usize] = [1, 1, 2, 3];
 /// From this chapter on, a finished mission scores only while you hold its city.

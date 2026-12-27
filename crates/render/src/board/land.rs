@@ -280,8 +280,7 @@ impl Land {
         for &(i, mountain) in tiles {
             self.hills.remove(&i);
             if plain(i) && matches!(sight.tile(i), Some((Terrain::Hills, ..))) {
-                let roads = self.roads.get(i as usize).copied().unwrap_or(0);
-                let hill = Hill::new(i as i32 % w, i as i32 / w, roads);
+                let hill = Hill::new(i as i32 % w, i as i32 / w);
                 self.hills.insert(i, hill);
             }
             if mountain {
@@ -377,18 +376,11 @@ impl Land {
         Ok(part)
     }
 
-    /// Take the roads: no hill keeps a rock in the way of one.
+    /// Take the roads: a wonder's bridge or approach may move with them.
     pub fn pave(&mut self, roads: &[u8]) {
         let old = std::mem::replace(&mut self.roads, roads.to_vec());
         let w = self.width();
         let bits = |all: &[u8], tile: u32| all.get(tile as usize).copied().unwrap_or(0);
-        for tile in self.hills.keys().copied().collect::<Vec<_>>() {
-            if bits(&old, tile) != bits(roads, tile) {
-                let hill = Hill::new(tile as i32 % w, tile as i32 / w, bits(roads, tile));
-                self.hills.insert(tile, hill);
-                self.mark(around(tile, w, NEAR), true);
-            }
-        }
         let sight = self.sight.take();
         for (tile, _) in sight
             .iter()
@@ -755,22 +747,22 @@ fn natural(near: &Near, x: f32, y: f32) -> [f32; 2] {
 fn risen(near: &Near, x: f32, y: f32) -> [f32; 2] {
     let roll = 0.6 * swell(x * 0.021, y * 0.021, 5) + 0.3 * swell(x * 0.055, y * 0.055, 6);
     let flat = 4.3 + 3.4 * (roll + 0.1 * swell(x * 0.17, y * 0.17, 7));
-    let (mut z, mut rock) = (flat, 0f32);
+    let mut z = flat;
     for ([cx, cy], hill) in &near.hills {
         let (dx, dy) = (x - cx, y - cy);
         if dx.abs() < REACH && dy.abs() < REACH {
-            let [high, bare] = hill.at(dx, dy);
+            let high = hill.at(dx, dy);
             if high > 0. {
-                (z, rock) = (z.max(high + 2.8), rock.max(bare / 2.));
+                z = z.max(high + 2.8);
             }
         }
     }
     if near.mountains.is_empty() {
-        return [z, rock];
+        return [z, 0.];
     }
     let here = geom::tile_at(x, y);
     let Some((_, peak)) = near.mountains.iter().find(|(at, _)| *at == here) else {
-        return [z, rock];
+        return [z, 0.];
     };
     let rise = peak.at([x, y]);
     [z.max(flat + rise.high), (rise.rock + rise.snow) / 2.]
@@ -881,6 +873,20 @@ mod tests {
         assert!((2.0..7.).contains(&top(0, 0)));
         assert!((9. ..24.).contains(&top(1, 2)));
         assert!((30. ..crate::view::HIGHEST).contains(&top(3, 2)));
+        // Plain hills stay covered in their own ground: no bare rock pokes through.
+        let peak_rock = |c, r| {
+            let [x, y] = geom::center(c, r);
+            (0..900)
+                .map(|k| {
+                    let i = (x + (k % 30) as f32 - 15. + MARGIN) as usize;
+                    let j = (y + (k / 30) as f32 - 15. + MARGIN) as usize;
+                    land.lay(i, j)[3]
+                })
+                .max()
+                .unwrap_or(0)
+        };
+        assert_eq!(peak_rock(1, 2), 0, "plain hill should have no bare rock");
+        assert!(peak_rock(3, 2) > 100, "mountain should keep bare rock");
         let [x, y] = geom::center(5, 2);
         assert_eq!(land.at(x, y), 0.);
         assert_eq!(land.at(-400., 9000.), 0.);

@@ -29,8 +29,8 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "The milk strike",
                     history: "In 1946 dairy farmers around Anand stopped selling their milk until the government let them run their own dairy. By their account it gave in after fifteen days. Their cooperative became Amul.",
-                    site: &[Provincial, Small(10)],
-                    deeds: &[Build(Supermarket), Link(4), Grow(5)],
+                    site: &[Distant(6), Small(10)],
+                    deeds: &[Build(Factory), Treasury(1000), Grow(5)],
                 },
             ],
         },
@@ -46,8 +46,8 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "Fatehpur Sikri",
                     history: "Akbar built a new capital beside a holy man’s home. In its house of worship Muslims, Hindus, Jains, Zoroastrians and Jesuits argued before him. After about fourteen years the court moved away.",
-                    site: &[Provincial, Small(6)],
-                    deeds: &[Found(1), Friends(1), Grow(3)],
+                    site: &[Distant(5), Small(6)],
+                    deeds: &[Build(University), Friends(1), Grow(3)],
                 },
                 Mission {
                     name: "Savitribai’s second sari",

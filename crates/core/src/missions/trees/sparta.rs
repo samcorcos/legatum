@@ -77,7 +77,14 @@ pub(super) const TREE: Tree = Tree {
                     name: "Sparta drawn again",
                     history: "After independence the new Greek state built Sparta again on its ancient site, with wide streets and squares. Most people left Mystras, ruined in the war, and came back down to the valley.",
                     site: &[Provincial, Small(10)],
-                    deeds: &[Build(Mill), Link(3), Grow(6)],
+                    deeds: &[
+                        Link(4),
+                        Grow(6),
+                        Garrison {
+                            units: 5,
+                            turns: 15,
+                        },
+                    ],
                 },
             ],
         },
@@ -98,7 +105,7 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "One more obol",
-                    history: "Sparta needed a fleet to beat Athens, and Persia paid for it. When Prince Cyrus asked Lysander what would please him most, he asked for one more obol a day for the sailors.",
+                    history: "Sparta needed a fleet to beat Athens, and Persia paid for it. When Prince Cyrus asked Lysander what would please him most, he asked for one more obol, a small silver coin, a day for each sailor.",
                     site: &[Coastal],
                     deeds: &[
                         Friends(1),
@@ -117,7 +124,7 @@ pub(super) const TREE: Tree = Tree {
                 },
                 Mission {
                     name: "The long run",
-                    history: "In 490 BC an Athenian runner begged Sparta for help against Persia. The Spartans said their law made them wait for the full moon. In 1982 British airmen ran his route in under two days.",
+                    history: "In 490 BC an Athenian runner begged Sparta for help against Persia. The Spartans said their law made them wait for the full moon. In 1982 British airmen retraced the run in under two days.",
                     site: &[Distant(6)],
                     deeds: &[
                         Road,

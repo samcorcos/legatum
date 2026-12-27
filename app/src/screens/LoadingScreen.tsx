@@ -17,7 +17,7 @@ const TIPS = [
   'Ancient ruins dot the land. The first unit to explore one is rewarded.',
   'A city’s forecast shows what it will make before you commit to it.',
   'A Mongol Keshig shoots or charges each turn, never both.',
-  'Scored Age cards are kept for good; world wonders, held goals and rival capitals can be lost.',
+  'World wonders and rival capitals score only while you hold them.',
   'Spartan soldiers start as veterans, but Settlers and non-military buildings cost Sparta 50% more.',
 ];
 

@@ -23,14 +23,14 @@ pub(super) const TREE: Tree = Tree {
                 Mission {
                     name: "The sunken ship",
                     history: "At Ostia, Claudius sank the ship that had carried an obelisk from Egypt. It became the foundation for a harbour structure bearing a lighthouse modelled on the one at Alexandria.",
-                    site: &[Coastal, Provincial],
-                    deeds: &[Road, Improve(Farm, 2), Grow(4)],
+                    site: &[Coastal, Distant(4)],
+                    deeds: &[Link(3), Gift(400), Grow(3)],
                 },
                 Mission {
                     name: "Water on arches",
                     history: "Claudius brought water into Rome on stone arches. At the other end of the aqueducts, the water ran into a series of decorated pools.",
-                    site: &[River],
-                    deeds: &[Link(4), Build(Supermarket), Grow(6)],
+                    site: &[River, Provincial],
+                    deeds: &[Link(4), Improve(Farm, 5), Grow(6)],
                 },
             ],
         },
@@ -96,7 +96,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "A market under canvas",
                     history: "Inside a Roman camp Josephus found space for a market, workshops and even a court where officers settled disputes. The general’s tent stood in the middle.",
                     site: &[Distant(5)],
-                    deeds: &[Build(Market), Build(Workshop), Camps(1)],
+                    deeds: &[Build(Market), Build(Forge), Repel(2)],
                 },
                 Mission {
                     name: "The crossing to Mona",

@@ -15,7 +15,7 @@ export function soundHooksForMoments(moments: readonly Moment[], events: readonl
     const name: FeelName | null = e?.type === 'RuinExplored' || e?.type === 'WonderDiscovered' ? 'discovery' : e?.type === 'TechResearched' || e?.type === 'EraEntered' ? 'techComplete'
       : e?.type === 'CityFounded' ? 'cityFounded' : e?.type === 'CityCaptured' ? 'cityCaptured'
       : e?.type === 'ProductionCompleted' ? m.tier === 'legendary' ? 'greatWork' : 'buildingComplete'
-      : e?.type === 'EraObjectiveScored' || e?.type === 'FactionGoalCompleted' ? 'greatWork'
+      : e?.type === 'EraObjectiveScored' || e?.type === 'MissionCompleted' || e?.type === 'FactionGoalCompleted' ? 'greatWork'
       // Your unit earning its name: the great-work lift, voiced by the major sting.
       : e?.type === 'UnitNamed' ? 'greatWork'
       // A treaty taking effect for your team: the small lift, voiced by its card's tier sting.

@@ -6,6 +6,7 @@ import { ageName } from '../data';
 import { upperFirst } from '../plural';
 import { thousands } from '../score';
 import type { AgeCardKind, AgePrice, ObjectiveProgress, ObjectiveView, PlayerId, PlayerView } from '../types';
+import { missionsOn } from '../missions/model';
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -76,6 +77,7 @@ export interface AgeCardState {
 
 /** Every Age that has begun, oldest first, with its one card. An Age not begun yet has no price and is left out. */
 export function ageCards(view: PlayerView, of: PlayerId = view.me): AgeCardState[] {
+  if (missionsOn(view)) return [];
   const player = view.players.find((p) => p.id === of);
   return (view.eras ?? []).flatMap((era): AgeCardState[] => {
     const o: ObjectiveView | undefined = era.objectives[0];

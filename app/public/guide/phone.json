@@ -2226,7 +2226,11 @@
     },
     {
      "k": "p",
-     "t": "**Price:** A city needs population 2 or more to train or buy a land military unit, which takes 1 population. All your land military units fight at −10% combat strength, except Scouts and Aircraft."
+     "t": "**Price:** A city needs population 2 or more to train or buy a land military unit, which takes 1 population."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** All your land military units fight at −10% combat strength, except Scouts and Aircraft."
     },
     {
      "k": "p",

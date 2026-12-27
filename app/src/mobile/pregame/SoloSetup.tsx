@@ -72,7 +72,7 @@ export function SoloSetup() {
     return (
       <PeopleRoster
         value={you.faction}
-        seat={{ title: watching ? 'Choose an empire' : 'Your people', own: !watching, locked: !watching ? lockedFor(you) : undefined }}
+        seat={{ title: watching ? 'Choose an empire' : 'Your people', own: !watching, locked: !watching ? lockedFor(you) : undefined, missions: lobby.missions && !lobby.blitz }}
         onPick={pickYou}
         onClose={() => setPickingYou(false)}
       />
