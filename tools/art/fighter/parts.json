@@ -1,0 +1,14 @@
+{
+  "reference": "app/src/assets/units/fighter-256.png",
+  "plan": "app/src/assets/units/air/fighter-plan.png",
+  "colours_rgb_median": {"olive": [117,108,68], "bare metal": [157,148,138], "glass": "dark and smoky, with one pale streak"},
+  "parts": {
+    "olive": "spinner, top of the nose, spine, fin, and the tops of wings and tailplane",
+    "bare metal": "fuselage sides from beside the canopy down (a band shows from above, as in the plan), belly, undersides",
+    "canopy": "one drop of glass in thin olive bars: windscreen, two hoops, sill rails",
+    "dark": "guns, exhausts, propeller blades with yellow tips"
+  },
+  "scale": "Keep the shipped size: 36.85 across, 33.74 long, 27.42 high, on the 13-unit stone.",
+  "targets": "Olive on top at 1.25x beside the brown Bomber, the Biplane and the silver Jet Fighter. No white collar behind the spinner and no silver spine. Same bones, clips and stone. The stand's tip stays inside the hull in all 67 poses, and its foot stays still.",
+  "kept": "The model has the two propeller blades of the plan. The panel painting shows four."
+}
