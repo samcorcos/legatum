@@ -27,13 +27,13 @@ const HAND = 26, CHEST = 16, WALL = 10;
 
 type Thrown = Ground;
 const THROWN: Record<Thrown, readonly [string, string, string]> = {
-  earth: ['#a38a62', '#6b553a', '#3b2e20'], sand: ['#e2c793', '#b8965f', '#7d6038'], snow: ['#ffffff', '#d5dee2', '#94a4ae'],
+  earth: ['#9c8c69', '#61543c', '#352d22'], sand: ['#e2c793', '#b8965f', '#7d6038'], snow: ['#ffffff', '#d5dee2', '#94a4ae'],
   stone: ['#d2c6aa', '#968970', '#574c40'], water: ['#f4f8f6', '#bfd3d4', '#83a3aa'],
 };
 /** What hangs in the air after a hit, from its lit side to its shaded one. */
 type Air = Ground | 'smoke' | 'soot' | 'fire';
 const AIR: Record<Air, readonly [string, string, string]> = {
-  earth: ['196,170,128', '130,106,74', '68,53,36'], sand: ['238,216,170', '208,180,130', '150,122,80'], snow: ['255,255,255', '226,233,237', '164,178,190'],
+  earth: ['190,172,134', '122,106,78', '62,53,39'], sand: ['238,216,170', '208,180,130', '150,122,80'], snow: ['255,255,255', '226,233,237', '164,178,190'],
   stone: ['224,214,192', '176,165,143', '112,102,88'], water: ['252,254,253', '214,227,227', '150,176,182'],
   smoke: ['240,238,230', '203,202,196', '136,138,140'], soot: ['128,118,106', '74,67,60', '34,30,27'], fire: ['255,226,150', '240,146,54', '122,52,26'],
 };

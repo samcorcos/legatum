@@ -1,0 +1,17 @@
+# On the 3D map a blow lands with weight, in its own ground (2026-12-27)
+
+**Decision (lead, issue 3484).** A heavy hit on the 3D map throws up the land it strikes: earth, sand, snow, stone or water, as a rising
+sheaf with clods that fall back and dust that rolls low and settles. Only powder brings fire: a short burst, then soot that climbs and thins.
+
+**Each weapon reads as itself.** A gun gives a tongue of flame along its barrel and a pale bank of smoke that drifts off. A rocket leaves
+its trail hanging along the whole path. Bombs walk round the base of what they strike.
+
+**Beside the piece, not on it.** A single heavy shot lands at the side it came from, and on a town at the wall that faces the gun. The struck
+piece, its banner and the damage number stay in sight, and an attack on a town reads as an attack on its walls.
+
+**A loss is plain.** Dust goes up as the body comes down, and the dark column stands taller than after a hit. A lost machine burns.
+
+**Rejected.** Dark smoke over every hit: it hid the piece and made a scratch look like a loss.
+
+**What stays the same.** What is shown, and when, comes from the one plan (`app/src/map/combatFx.ts`); no turn takes longer, and the 2D map
+is untouched. The ground under a hit is read only where the plan already shows one. Marks: `app/src/map/combatFxTable.ts`.
