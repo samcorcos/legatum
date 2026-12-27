@@ -248,7 +248,8 @@ pub(crate) enum ServerMessage {
     },
     RazeAircraft {
         req_id: Value,
-        lost: Vec<UnitId>,
+        /// `None` when a queued free-technology reveal makes the outcome uncertain under fog.
+        lost: Option<Vec<UnitId>>,
     },
     DealQuote {
         req_id: Value,

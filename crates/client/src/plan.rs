@@ -4132,6 +4132,79 @@ pub(crate) fn is_razing_final_turn(view: &PlayerView, city: &CityView, orders: &
     )
 }
 
+/// Whether the aircraft destroyed by prospectively razing `city` this turn cannot be settled from
+/// `view` without disclosing hidden strategic deposits revealed by a queued `ChooseFreeTechs`
+/// action.
+///
+/// Mirrors `legatum_core::rules::cities::projected_raze_lost_aircraft`'s prospective
+/// `Order::Raze { city, razing: true }` and reuses `raze_forecast_with_rebase` so player-facing
+/// raze-loss previews never leak fog-masked resources.
+pub fn prospective_raze_is_uncertain(view: &PlayerView, orders: &[Order], city: CityId) -> bool {
+    let has_free_tech = orders.iter().any(|o| {
+        matches!(
+            o,
+            Order::Action {
+                action: Action::ChooseFreeTechs { .. }
+            }
+        )
+    });
+    if !has_free_tech {
+        return false;
+    }
+    let Some(c) = view
+        .cities
+        .iter()
+        .find(|c| c.id == city && c.owner == view.me)
+    else {
+        return false;
+    };
+    let Some(detail) = c.detail.as_ref() else {
+        return false;
+    };
+    if !c.razing && (!detail.captured || detail.raze_blocker.is_some()) {
+        return false;
+    }
+    let mut prospective: Vec<Order> = orders
+        .iter()
+        .filter(|o| !matches!(o, Order::Raze { city: cid, .. } if *cid == city))
+        .cloned()
+        .collect();
+    prospective.push(Order::Raze { city, razing: true });
+    match raze_forecast_with_rebase(view, c, &prospective, None) {
+        RazeForecast::Uncertain => true,
+        RazeForecast::Survives => false,
+        RazeForecast::Razed => {
+            // Even when `city` is guaranteed to be razed this turn (e.g. pop 1), a queued
+            // revealing free tech could still change whether an aircraft in `city`'s queue
+            // completes in Phase 6 (and is therefore destroyed with `city`).
+            if detail.resistance > 0 || c.occupation_lock.is_some() {
+                return false;
+            }
+            let initial_known: KindSet<TechId> = view.research.known.iter().copied().collect();
+            let mut after_known = initial_known.clone();
+            for o in orders {
+                if let Order::Action {
+                    action: Action::ChooseFreeTechs { techs },
+                } = o
+                {
+                    for &t in techs {
+                        after_known.insert(t);
+                    }
+                }
+            }
+            let reveals_resource = Resource::STRATEGIC.into_iter().any(|r| {
+                !resources::known_to(r, &initial_known) && resources::known_to(r, &after_known)
+            });
+            if !reveals_resource {
+                return false;
+            }
+            production_queue(orders, city, detail.producing, &detail.production_queue)
+                .iter()
+                .any(|item| matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(*unit)))
+        }
+    }
+}
+
 /// The native subset of TS `pendingDecisions`: offers and calls to arms to answer, free technologies to
 /// choose, units' promotions to choose, units needing orders, idle cities and an empty research queue with no goal to fill it, in the TS order (offers first; on
 /// turn 1 the capital's build comes before the units). Not yet here: sieges, goals, the treasury,

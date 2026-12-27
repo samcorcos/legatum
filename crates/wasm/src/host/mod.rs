@@ -1406,12 +1406,30 @@ impl Host {
                 if orders.len() > MAX_STAGED_ORDERS {
                     return Err(format!("Too many orders (at most {MAX_STAGED_ORDERS})"));
                 }
-                let lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
-                    &game.session.state,
-                    game.seats[seat_index].player,
-                    city,
-                    &orders,
-                );
+                let player = game.seats[seat_index].player;
+                let has_free_tech = orders.iter().any(|o| {
+                    matches!(
+                        o,
+                        Order::Action {
+                            action: legatum_core::orders::Action::ChooseFreeTechs { .. }
+                        }
+                    )
+                });
+                let lost = if has_free_tech
+                    && legatum_client::plan::prospective_raze_is_uncertain(
+                        &game.view(player),
+                        &orders,
+                        city,
+                    ) {
+                    None
+                } else {
+                    Some(legatum_core::rules::cities::projected_raze_lost_aircraft(
+                        &game.session.state,
+                        player,
+                        city,
+                        &orders,
+                    ))
+                };
                 self.send(connection, &ServerMessage::RazeAircraft { req_id, lost });
             }
             ClientMessage::DealQuote {

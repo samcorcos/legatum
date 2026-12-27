@@ -923,6 +923,41 @@ impl Game {
         city_fire_on_unit_for_view(&view, unit)
     }
 
+    fn player_raze_lost_aircraft_for(
+        &self,
+        player: PlayerId,
+        city: CityId,
+        orders: &[Order],
+    ) -> Option<Vec<UnitId>> {
+        let has_free_tech = orders.iter().any(|o| {
+            matches!(
+                o,
+                Order::Action {
+                    action: legatum_core::orders::Action::ChooseFreeTechs { .. }
+                }
+            )
+        });
+        if has_free_tech {
+            #[cfg(feature = "browser")]
+            {
+                let view = self.forecast_view(player);
+                if legatum_client::plan::prospective_raze_is_uncertain(&view, orders, city) {
+                    return None;
+                }
+            }
+            #[cfg(not(feature = "browser"))]
+            {
+                return None;
+            }
+        }
+        Some(legatum_core::rules::cities::projected_raze_lost_aircraft(
+            &self.session.state,
+            player,
+            city,
+            orders,
+        ))
+    }
+
     pub fn player_raze_lost_aircraft_json(
         &self,
         player: u8,
@@ -933,12 +968,7 @@ impl Game {
         json::check_json_size(orders_json)?;
         let orders: Vec<Order> =
             serde_json::from_str(orders_json).map_err(|e| format!("invalid orders: {e}"))?;
-        let lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
-            &self.session.state,
-            p,
-            CityId(city),
-            &orders,
-        );
+        let lost = self.player_raze_lost_aircraft_for(p, CityId(city), &orders);
         to_json(&lost)
     }
 

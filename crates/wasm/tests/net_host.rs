@@ -866,6 +866,428 @@ fn raze_aircraft_answers_for_the_senders_own_city_only() {
 }
 
 #[test]
+fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
+    use legatum_core::diplomacy::RelationState;
+    use legatum_core::orders::Action;
+    use legatum_core::resources::Resource;
+    use legatum_core::state::{Aircraft, City, Map};
+    use legatum_core::validation::check_state;
+    use legatum_core::{
+        BuildingKind, CityId, GameState, Hex, ImprovementKind, PlayerSetup, ProductionItem, TeamId,
+        Terrain, data, resolve_turn, validate_orders,
+    };
+
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    let hex = |col, row| Hex::from_offset(col, row);
+    let settler = ProductionItem::Unit {
+        unit: UnitKind::Settler,
+    };
+    let mine_9_2 = ProductionItem::Improvement {
+        improvement: ImprovementKind::Mine,
+        tile: hex(9, 2),
+    };
+
+    let build_fixture = |has_tile_silicon: bool,
+                         start_stored: i32|
+     -> (GameState, CityId, CityId, legatum_core::UnitId) {
+        let setup = GameSetup {
+            seed: 7,
+            width: 12,
+            height: 10,
+            players: vec![
+                PlayerSetup {
+                    name: "P0".into(),
+                    faction: Faction::Russia,
+                    team: TeamId(0),
+                    is_human: true,
+                    difficulty: Default::default(),
+                    search: false,
+                    experimental: false,
+                },
+                PlayerSetup {
+                    name: "P1".into(),
+                    faction: Faction::Athens,
+                    team: TeamId(1),
+                    is_human: false,
+                    difficulty: Default::default(),
+                    search: false,
+                    experimental: false,
+                },
+            ],
+            turn_limit: Some(150),
+            legacy_all_war: false,
+            ai_alliances: false,
+            barbarians: false,
+            rule_experiments: Default::default(),
+            deals: false,
+            blitz: false,
+        };
+        let mut s = legatum_core::game::blank_game(&setup, Map::new(12, 10, Terrain::Grassland));
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            r.state = RelationState::Peace;
+        }
+        s.turn = 5;
+        for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 7) {
+            s.player_mut(p0).techs.insert(t.id);
+        }
+
+        let mut add_city = |owner: u8, at: Hex| -> CityId {
+            let id = s.alloc_city_id();
+            let first = !s.cities.values().any(|c| c.founder == PlayerId(owner));
+            s.cities.insert(
+                id,
+                City {
+                    last_attacked_turn: None,
+                    id,
+                    owner: PlayerId(owner),
+                    founder: PlayerId(owner),
+                    name: format!("City {}", id.0),
+                    pos: at,
+                    population: 3,
+                    food_stored: 5,
+                    production_stored: 7,
+                    producing: None,
+                    bought: None,
+                    production_queue: Vec::new(),
+                    build_automation: None,
+                    last_auto_pick: None,
+                    auto_queued: None,
+                    production_banked: Vec::new(),
+                    production_queue_notified: Default::default(),
+                    wonder_lost: None,
+                    last_purchase_turn: None,
+                    buildings: Default::default(),
+                    walls_level: 0,
+                    walls_upgrades: 0,
+                    walls_damage: 0,
+                    hp: data::CITY_HP,
+                    grown_tiles: Vec::new(),
+                    tiles_claimed: 0,
+                    is_capital: first,
+                    original_capital: first,
+                    greece_captive_paid: Default::default(),
+                    occupied_from: None,
+                    walls_breached_by: None,
+                    founded_turn: 1,
+                    resistance: 0,
+                    razing: false,
+                    campaign_reinforcement: None,
+                },
+            );
+            for h in at.within(1) {
+                if let Some(t) = s.map.get_mut(h) {
+                    t.owner = Some(PlayerId(owner));
+                    t.city = Some(id);
+                }
+            }
+            id
+        };
+
+        let _athens_cap = add_city(1, hex(10, 8));
+        let base = add_city(0, hex(2, 8));
+        let dest = add_city(1, hex(8, 2));
+        legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+        s.cities.get_mut(&base).unwrap().population = 4;
+        {
+            let c = s.cities.get_mut(&dest).unwrap();
+            c.resistance = 0;
+            c.occupied_from = None;
+            c.population = 5;
+            c.buildings.insert(BuildingKind::Factory);
+            c.producing = Some(settler);
+            c.production_stored = start_stored;
+        }
+        s.map.get_mut(hex(8, 2)).unwrap().terrain = Terrain::Hills;
+        {
+            let t = s.map.get_mut(hex(9, 2)).unwrap();
+            t.terrain = Terrain::Hills;
+            t.resource = has_tile_silicon.then_some(Resource::Silicon);
+        }
+        s.map.get_mut(hex(3, 8)).unwrap().resource = Some(Resource::Oil);
+        s.map.get_mut(hex(2, 7)).unwrap().resource = Some(Resource::Iron);
+
+        let plane = s.alloc_unit_id();
+        s.aircraft.push(Aircraft {
+            id: plane,
+            kind: UnitKind::Fighter,
+            city: base,
+            hp: 100,
+            xp: 0,
+            promotions: Vec::new(),
+            name: None,
+            record: Default::default(),
+        });
+        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        legatum_core::visibility::update_explored(&mut s);
+        legatum_core::scoring::update(&mut s, &mut Vec::new());
+
+        for turn_idx in 0..4 {
+            let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
+            if turn_idx == 0 {
+                orders.insert(
+                    p0,
+                    vec![Order::Raze {
+                        city: dest,
+                        razing: true,
+                    }],
+                );
+            }
+            if turn_idx == 3 {
+                orders.insert(
+                    p0,
+                    vec![
+                        Order::Raze {
+                            city: dest,
+                            razing: false,
+                        },
+                        Order::Rebase { plane, to: dest },
+                    ],
+                );
+                orders.insert(
+                    p1,
+                    vec![Order::Action {
+                        action: Action::Broadcast,
+                    }],
+                );
+            }
+            let (next, _) = resolve_turn(&s, &orders);
+            s = next;
+        }
+        check_state(&s).expect("R12 fixture must satisfy check_state");
+        (s, base, dest, plane)
+    };
+
+    let query_both_boundaries =
+        |state: &GameState, city: CityId, orders: &[Order]| -> (Value, Value) {
+            let state_json = game_json::state_to_json(state);
+            // (a) Local WASM boundary (`Game::player_raze_lost_aircraft_json`)
+            let wasm_game =
+                legatum_wasm::Game::from_save_json(&state_json).expect("load wasm game");
+            let orders_json = serde_json::to_string(orders).unwrap();
+            let wasm_reply: Value = serde_json::from_str(
+                &wasm_game
+                    .player_raze_lost_aircraft_json(p0.0, city.0, &orders_json)
+                    .expect("wasm raze preview"),
+            )
+            .unwrap();
+
+            // (b) Online host boundary (`ClientMessage::RazeAircraft` -> `ServerMessage::RazeAircraft`)
+            let root = Disk::new();
+            let server = Running::start(&root);
+            assert_eq!(server.load(&state_json).status(), 200);
+            let (mut peer, _) = server.join(0);
+            peer.send(json!({
+                "type": "raze_aircraft",
+                "req_id": 42,
+                "city": city,
+                "orders": orders,
+            }));
+            let reply = peer.until("raze_aircraft");
+            assert_eq!(reply["req_id"], 42);
+            let host_reply = reply["lost"].clone();
+            (wasm_reply, host_reply)
+        };
+
+    let assert_fog_pair = |label: &str,
+                           with_si: &GameState,
+                           no_si: &GameState,
+                           city: CityId,
+                           orders: &[Order],
+                           expect_oracle_si: Vec<legatum_core::UnitId>,
+                           expect_oracle_no: Vec<legatum_core::UnitId>| {
+        // Confirm byte-identical PlayerViews so any difference would be a fog leak.
+        let view_si = serde_json::to_string(&player_view(with_si, p0)).unwrap();
+        let view_no = serde_json::to_string(&player_view(no_si, p0)).unwrap();
+        assert_eq!(
+            view_si, view_no,
+            "{label}: PlayerViews must be byte-identical"
+        );
+
+        // Confirm orders + prospective Raze are legal on both states.
+        let mut with_raze = orders.to_vec();
+        with_raze.push(Order::Raze { city, razing: true });
+        assert!(
+            validate_orders(with_si, p0, &with_raze).is_empty(),
+            "{label}: orders must validate on with_si"
+        );
+        assert!(
+            validate_orders(no_si, p0, &with_raze).is_empty(),
+            "{label}: orders must validate on no_si"
+        );
+
+        // Internal exact oracle diverges across the fog pair.
+        assert_eq!(
+            legatum_core::rules::cities::projected_raze_lost_aircraft(with_si, p0, city, orders),
+            expect_oracle_si,
+            "{label}: internal oracle mismatch on with_si"
+        );
+        assert_eq!(
+            legatum_core::rules::cities::projected_raze_lost_aircraft(no_si, p0, city, orders),
+            expect_oracle_no,
+            "{label}: internal oracle mismatch on no_si"
+        );
+
+        // Both player-facing boundaries return unknown (`null`) identically on both states.
+        let (wasm_si, host_si) = query_both_boundaries(with_si, city, orders);
+        let (wasm_no, host_no) = query_both_boundaries(no_si, city, orders);
+        assert_eq!(
+            wasm_si,
+            Value::Null,
+            "{label}: local WASM must return null on with_si"
+        );
+        assert_eq!(
+            wasm_no,
+            Value::Null,
+            "{label}: local WASM must return null on no_si"
+        );
+        assert_eq!(
+            host_si,
+            Value::Null,
+            "{label}: online host must return null on with_si"
+        );
+        assert_eq!(
+            host_no,
+            Value::Null,
+            "{label}: online host must return null on no_si"
+        );
+    };
+
+    // 1. Mine + Settler with AutonomousSystems (54 stored) and AutonomousSystems + FusionPower (42 stored),
+    // plus idle queue with banked Settler and no-reveal control.
+    for (label, start_stored, techs) in [
+        ("auto_only", 54, vec![TechId::AutonomousSystems]),
+        (
+            "auto_plus_fusion",
+            42,
+            vec![TechId::AutonomousSystems, TechId::FusionPower],
+        ),
+    ] {
+        let (with_si, _base, dest, plane) = build_fixture(true, start_stored);
+        let (no_si, _, _, _) = build_fixture(false, start_stored);
+        assert_eq!(with_si.cities[&dest].population, 2);
+        assert!(!with_si.cities[&dest].razing);
+        assert!(
+            with_si
+                .aircraft
+                .iter()
+                .any(|a| a.id == plane && a.city == dest)
+        );
+
+        let choose = Order::Action {
+            action: Action::ChooseFreeTechs { techs },
+        };
+        let active_orders = vec![
+            Order::SetProductionQueue {
+                city: dest,
+                queue: vec![mine_9_2, settler],
+            },
+            choose.clone(),
+        ];
+        assert_fog_pair(
+            &format!("{label}_active"),
+            &with_si,
+            &no_si,
+            dest,
+            &active_orders,
+            vec![plane],
+            vec![],
+        );
+
+        // Idle queue with banked Settler: producing = None, queue = [Mine at (9,2), Settler].
+        let make_idle = |base_state: &GameState| {
+            let mut s = base_state.clone();
+            let c = s.cities.get_mut(&dest).unwrap();
+            c.switch_production(None);
+            c.production_queue = vec![mine_9_2, settler];
+            check_state(&s).expect("idle fixture must satisfy check_state");
+            s
+        };
+        let idle_si = make_idle(&with_si);
+        let idle_no = make_idle(&no_si);
+        assert_fog_pair(
+            &format!("{label}_idle"),
+            &idle_si,
+            &idle_no,
+            dest,
+            &[choose],
+            vec![plane],
+            vec![],
+        );
+
+        // Control: omitting ChooseFreeTechs returns exact known list `[]` at both boundaries.
+        let no_reveal_orders = vec![Order::SetProductionQueue {
+            city: dest,
+            queue: vec![mine_9_2, settler],
+        }];
+        let (wasm_si, host_si) = query_both_boundaries(&with_si, dest, &no_reveal_orders);
+        let (wasm_no, host_no) = query_both_boundaries(&no_si, dest, &no_reveal_orders);
+        assert_eq!(wasm_si, json!([]), "{label} control: local WASM");
+        assert_eq!(wasm_no, json!([]), "{label} control: local WASM");
+        assert_eq!(host_si, json!([]), "{label} control: online host");
+        assert_eq!(host_no, json!([]), "{label} control: online host");
+    }
+
+    // 2. Earlier-city Settler escalation: hidden Silicon at earlier city `base` center `hex(2, 8)`
+    // lets `base` complete a Settler first, raising `dest`'s Settler cost so `dest` survives on
+    // with_si and is razed on no_si.
+    {
+        let (mut with_si, base, dest, plane) = build_fixture(false, 54);
+        let (mut no_si, _, _, _) = build_fixture(false, 54);
+        for (s, has_si) in [(&mut with_si, true), (&mut no_si, false)] {
+            {
+                let t = s.map.get_mut(hex(2, 8)).unwrap();
+                t.terrain = Terrain::Hills;
+                t.resource = has_si.then_some(Resource::Silicon);
+            }
+            {
+                let b = s.cities.get_mut(&base).unwrap();
+                b.producing = Some(settler);
+                b.production_stored = 100;
+            }
+            {
+                let d = s.cities.get_mut(&dest).unwrap();
+                d.producing = Some(settler);
+                d.production_stored = 100;
+            }
+            legatum_core::resources::update_supply(s, &mut Vec::new());
+            check_state(s).expect("earlier-city fixture must satisfy check_state");
+        }
+        let earlier_orders = vec![Order::Action {
+            action: Action::ChooseFreeTechs {
+                techs: vec![TechId::AutonomousSystems],
+            },
+        }];
+        assert_fog_pair(
+            "earlier_city_settler",
+            &with_si,
+            &no_si,
+            dest,
+            &earlier_orders,
+            vec![],
+            vec![plane],
+        );
+    }
+
+    // 3. Known outcome control with ChooseFreeTechs still returns exact `[plane]` when pop == 1
+    // and no aircraft is in the city's production queue.
+    {
+        let (mut pop1, _base, dest, plane) = build_fixture(false, 54);
+        pop1.cities.get_mut(&dest).unwrap().population = 1;
+        check_state(&pop1).expect("pop1 control must satisfy check_state");
+        let orders = vec![Order::Action {
+            action: Action::ChooseFreeTechs {
+                techs: vec![TechId::AutonomousSystems],
+            },
+        }];
+        let (wasm_reply, host_reply) = query_both_boundaries(&pop1, dest, &orders);
+        assert_eq!(wasm_reply, json!([plane]));
+        assert_eq!(host_reply, json!([plane]));
+    }
+}
+
+#[test]
 fn bad_messages_validation_forecasts_and_host_load_preserve_protocol() {
     let root = Disk::new();
     let server = Running::start(&root);
