@@ -12,4 +12,5 @@ heap of gold hid the gold from most sides.
 
 **How it behaves.** It faces south where roads and rivers let it, as the Royal Tomb does, so that its door shows in the normal view. A soft
 gleam passes over the gold every seven seconds while the ruin is in sight. Nothing moves when Map animations are off or reduced motion is
-on, and a remembered ruin is pale and still. Rules, rewards and the name do not change, and neither does 2D.
+on, and a remembered ruin is pale and still. An idle board draws new frames only when it must (today, with water in view), so inland the gleam
+waits for the shared clock of #3393; the gold shines steadily until then. Rules, rewards and the name do not change, and neither does 2D.
