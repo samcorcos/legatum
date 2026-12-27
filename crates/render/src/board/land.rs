@@ -783,8 +783,7 @@ fn risen(near: &Near, x: f32, y: f32) -> [f32; 2] {
     };
     let rise = peak.at([x, y]);
     // A hill beside a mountain keeps its own ground.
-    let [cx, cy] = geom::center(here.0, here.1);
-    let hill = near.hills.iter().any(|(at, _)| *at == [cx, cy]);
+    let hill = near.hills.iter().any(|(at, _)| *at == here);
     let rock = if hill { 0. } else { rise.rock + rise.snow };
     [z.max(flat + rise.high), rock / 2.]
 }
