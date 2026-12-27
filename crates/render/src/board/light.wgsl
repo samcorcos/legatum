@@ -84,7 +84,9 @@ fn lit(base: vec3f, n: vec3f, p: vec3f, at: vec2f, rough: f32, spec: f32, open: 
     // In the shade the eye makes out more: the sunlit land lights it from below, and pale things light their own hollows.
     let grey = dot(base,vec3(.3,.6,.1));
     let sees = max(open,((open*(2.0404*grey-.3324)-4.7951*grey+.6417)*open+2.7552*grey+.6903)*open);
-    let sky = mix(mix(vec3(.56,.51,.45),vec3(.39,.42,.46),up)*sees,bright,on);
+    // The sky is brighter on the sun's side, so a side in the shade still has a form.
+    let side = mix(.72,1.1,smoothstep(-1.,.7,dot(n,l)));
+    let sky = mix(mix(vec3(.56,.51,.45),vec3(.39,.42,.46),up)*sees*side,bright,on);
     let gloss = spec+(1.-spec)*.35*pow(1.-nv,5.);
     return shown(base*(sky+s)+s*3.14159*d*vis*f+sky*gloss*(1.-rough)*.8);
 }
