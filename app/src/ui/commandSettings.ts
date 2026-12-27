@@ -1,0 +1,47 @@
+import { useCampaignOffers } from '../campaigns';
+import { feel, useCombatFx, useHaptics, useSound } from '../feel';
+import { hapticsAvailable } from '../feel/haptics';
+import { fullscreenSupported, installApp, runningInstalled, setFullscreen, useDisplay } from '../platform/display';
+import { chooseMap, gpuSupported, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
+import { useAdvisor } from './advisorModel';
+import type { Destination } from './commandDestinations';
+import { useReducedMotion } from './useReducedMotion';
+
+/** The Settings dialog's switches, each shown only where the dialog shows it. Volumes stay in the dialog. */
+export function useSettingRows(openSettings: () => void): Destination[] {
+  const advisor = useAdvisor();
+  const campaigns = useCampaignOffers();
+  const haptics = useHaptics();
+  const sound = useSound();
+  const animations = useCombatFx();
+  const reduced = useReducedMotion();
+  const map = useMapDisplay();
+  const display = useDisplay();
+  // The bar stays open on a switch, so its row shows the new state.
+  const toggle = (name: string, aliases: string, on: boolean, set: (on: boolean) => void): Destination => ({
+    name, label: (on ? 'Turn off ' : 'Turn on ') + name, detail: 'Settings · ' + (on ? 'On' : 'Off'), aliases: aliases + ' turn on turn off toggle',
+    stays: true, go: () => set(!on),
+  });
+  // A switch that can't work here opens Settings, which says why.
+  const blocked = (label: string, aliases: string): Destination => ({ label, detail: 'Settings', aliases, go: openSettings });
+  const rows: Destination[] = [];
+  if (previewEnabled) {
+    const aliases = '3d 2d map view graphics toggle';
+    rows.push(gpuSupported ? {
+      label: map.enabled ? 'Switch to the 2D map' : 'Switch to the 3D map', detail: 'Settings · Map view', aliases,
+      go: () => { feel.select(); chooseMap(map.enabled ? '2d' : '3d'); },
+    } : blocked('Map view', aliases));
+  }
+  rows.push(
+    toggle('the advisor', 'advisor hints tips tutorial', advisor.enabled, advisor.setEnabled),
+    toggle('campaign offers', 'campaigns', campaigns.enabled, campaigns.setEnabled),
+    toggle('sound', 'audio mute unmute', !sound.muted, (on) => sound.update({ muted: !on })),
+    reduced ? blocked('Map animations', 'motion combat')
+      : toggle('map animations', 'motion combat', animations.enabled, (enabled) => animations.update({ enabled })));
+  if (hapticsAvailable()) rows.push(toggle('haptics', 'vibration', haptics.enabled, haptics.setEnabled));
+  if (fullscreenSupported()) rows.push(toggle('full screen', 'fullscreen window', display.fullscreen, (on) => { feel.select(); void setFullscreen(on); }));
+  if (display.installPrompt && !runningInstalled()) rows.push({
+    label: 'Install Legatum', detail: 'Settings · Play in its own window', aliases: 'app', go: () => { feel.select(); void installApp(); },
+  });
+  return rows;
+}

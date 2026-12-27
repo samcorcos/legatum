@@ -28,7 +28,7 @@ pub mod towns;
 mod wonders;
 pub mod works;
 
-use crate::{forest, geom, noise, view::View};
+use crate::{forest, geom, view::View};
 use glam::Mat4;
 use landmarks::{Landmark, Place};
 use legatum_core::types::{ImprovementKind, PlayerId, Terrain};
@@ -39,6 +39,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use wgpu::{
     BindGroup, BindingResource, BufferUsages, Color, Device, LoadOp, Operations, Queue, StoreOp,
     TextureFormat, TextureUsages, TextureView,
+};
+
+/// The middle tone of the fog of war (`fog` in ground.wgsl), past the end of its floor.
+const FOG: Color = Color {
+    r: 0.85,
+    g: 0.81,
+    b: 0.73,
+    a: 0.,
 };
 
 /// Numbers in a row of [`Board::pose_units`].
@@ -57,8 +65,6 @@ struct Uniform {
     shadow_texel: f32,
     reach: [f32; 4],
     marks: [f32; 4],
-    lamp: [f32; 4],
-    planks: [f32; 4],
 }
 
 struct Light {
@@ -83,12 +89,6 @@ pub struct Board {
     view: Option<View>,
     /// Left, top, width and height of the page's marks.
     marks: [f32; 4],
-    /// Where the lamp over the table hangs, as the middle of the land it lights and how far that reaches, and where it is
-    /// going: over the known land.
-    lamp: [[f32; 4]; 2],
-    /// Where that middle was when the seat's land first came. The table's planks are laid out from there, or they would
-    /// tell how far off the map's edges lie.
-    planks: [f32; 2],
     cities: Vec<City>,
     improvements: Vec<Improvement>,
     /// What each hex is tilled for: 0 nothing, 1 a farm, 2 a watered farm, 3 grazing.
@@ -229,20 +229,6 @@ impl Pose {
     }
 }
 
-/// The lamp a frame later, on its way from the first place to the second: most of the way in two seconds, however far it is.
-/// On a stopped clock it goes at sixty frames a second.
-fn glide([from, to]: [[f32; 4]; 2], passed: f32) -> [f32; 4] {
-    let passed = if passed > 0. {
-        passed.min(0.1)
-    } else {
-        1. / 60.
-    };
-    let share = 1. - (-passed / 0.9).exp();
-    let next = std::array::from_fn(|i| from[i] + (to[i] - from[i]) * share);
-    let there = (0..4).all(|i| (to[i] - next[i]).abs() < 0.5);
-    if there { to } else { next }
-}
-
 impl Board {
     pub fn new(d: &Device, format: TextureFormat) -> Self {
         let uniform = d.create_buffer(&wgpu::BufferDescriptor {
@@ -295,8 +281,6 @@ impl Board {
             pages: Default::default(),
             view: None,
             marks: [0.; 4],
-            lamp: [[0.; 4]; 2],
-            planks: [0.; 2],
             cities: vec![],
             improvements: vec![],
             fields: vec![],
@@ -342,11 +326,8 @@ impl Board {
     pub fn update(&mut self, d: &Device, json: &str) -> Result<(), String> {
         let sight = Sight::read(json)?;
         let size = sight.size;
-        self.lamp[1] = sight.middle();
         let (changed, another) = self.land.see(sight);
         if another {
-            self.lamp[0] = self.lamp[1];
-            self.planks = [self.lamp[0][0], self.lamp[0][1]];
             self.pages.clear();
             self.ground.resize(d, &self.land, size);
             (self.cities, self.improvements, self.sites) = Default::default();
@@ -970,7 +951,7 @@ impl Board {
         self.view.as_ref()
     }
 
-    /// The height of the drawn ground. Land this seat does not know is the bare table, at 0.
+    /// The height of the drawn ground. Land this seat does not know lies under the fog of war, at 0.
     pub fn ground(&self, x: f32, y: f32) -> f32 {
         self.land.at(x, y)
     }
@@ -1027,11 +1008,6 @@ impl Board {
         self.pages.waiting()
     }
 
-    /// Whether the lamp is still on its way to land that has come to be known, so the next frame looks a little different.
-    pub fn gliding(&self) -> bool {
-        self.lamp[0] != self.lamp[1]
-    }
-
     /// Do a small part of what the next frame would have to do first, and say whether it is all done. A whole new map is too
     /// much for one frame, so the host asks until it is, before it shows the board.
     pub fn get_ready(&mut self, d: &Device, q: &Queue) -> bool {
@@ -1085,6 +1061,7 @@ impl Board {
             let town = |c: &City| (c.tile as usize, [bits(c) | yard(c) << 8, large(c) << 8]);
             let towns: BTreeMap<usize, [u16; 2]> = self.cities.iter().map(town).collect();
             let built: BTreeSet<u32> = self.landmarks().into_iter().collect();
+            let worked: BTreeSet<u32> = self.improvements.iter().map(|w| w.tile).collect();
             let hex = |i: usize| match sight.tiles[i] {
                 Some((terrain, live, _)) => {
                     let ground = land::open_ground(sight, i as u32).map_or(255, |k| k as u16);
@@ -1105,8 +1082,13 @@ impl Board {
                     let [town, large] = towns.get(&i).copied().unwrap_or([0; 2]);
                     // `BURNT` in ground.wgsl.
                     let burnt = 4 * u16::from(self.burnt.contains(&(i as u32)));
-                    let seen = 1 + u16::from(live) + burnt + large;
+                    // `EDGE` there.
+                    let edge = 8 * u16::from(sight.open(i as u32).next().is_some());
                     let work = self.works.get(&(i as u32));
+                    // `BARE_SEA` there.
+                    let sea = matches!(terrain, Terrain::Coast | Terrain::Ocean);
+                    let bare = 16 * u16::from(sea && wonder == 0 && !worked.contains(&(i as u32)));
+                    let seen = 1 + u16::from(live) + burnt + edge + bare + large;
                     let yard = work.map_or(0, |w| works::worn(w.model, w.turn));
                     let roads = u16::from(self.roads[i] & 63);
                     let square = if town > 0 { plan::square_byte(i) } else { 0 };
@@ -1270,8 +1252,7 @@ impl Board {
             geom::ROW_H * h as f32 - 10.,
         ];
         let (sees, sun) = (view.sees(), light::Sun::over(&view, bounds));
-        let passed = seconds - std::mem::replace(&mut self.drawn, seconds);
-        self.lamp[0] = glide(self.lamp, passed);
+        self.drawn = seconds;
         self.crowd(&view, density, &sees, &sun.sees());
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
         self.spray.rise(d, q, &self.falls, seconds);
@@ -1291,8 +1272,6 @@ impl Board {
                 view.depth() * density,
             ],
             marks: self.marks,
-            lamp: self.lamp[0],
-            planks: [self.planks[0], self.planks[1], 0., 0.],
         };
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
         let mut encoder = d.create_command_encoder(&Default::default());
@@ -1310,12 +1289,7 @@ impl Board {
                 depth_slice: None,
                 resolve_target: Some(&targets.picture),
                 ops: Operations {
-                    load: LoadOp::Clear(Color {
-                        r: 0.05,
-                        g: 0.03,
-                        b: 0.02,
-                        a: 1.,
-                    }),
+                    load: LoadOp::Clear(FOG),
                     store: StoreOp::Discard,
                 },
             };
@@ -1398,7 +1372,7 @@ impl Board {
         self.pages.next(view, density, bounds, steep, bare)
     }
 
-    /// The hexes in sight, each as fine as its land and its size on the screen ask for, and the sides they show.
+    /// The hexes in sight, each as fine as its land and its size on the screen ask for, and their sides that face the unknown.
     fn hexes(
         &mut self,
         d: &Device,
@@ -1413,7 +1387,7 @@ impl Board {
         };
         let [w, h] = sight.size;
         let near = scale(view, density);
-        /// The hexes at each of three finenesses, and the cut sides of the board.
+        /// The hexes at each of three finenesses, then their sides that face the unknown.
         type Lists = ([Vec<[f32; 2]>; 3], Vec<[f32; 3]>);
         let mut lists: [Lists; 2] = Default::default();
         for i in 0..w * h {
@@ -1442,10 +1416,7 @@ impl Board {
                 Terrain::Ocean | Terrain::Coast => 2,
                 _ => finer(7., 2.),
             };
-            let next = |e| noise::neighbor_index(i as usize, e, w, h);
-            let open = |e: &usize| next(*e).is_none_or(|n| sight.tiles[n].is_none());
-            let sides: Vec<_> = (0..6)
-                .filter(open)
+            let sides: Vec<_> = (sight.open(i as u32))
                 .map(|e| [at[0], at[1], e as f32 * std::f32::consts::FRAC_PI_3])
                 .collect();
             for (list, _) in lists.iter_mut().zip(shown).filter(|(_, shown)| *shown) {
@@ -1453,11 +1424,11 @@ impl Board {
                 list.1.extend(&sides);
             }
         }
-        for (shown, (hexes, cuts)) in self.shown.iter_mut().zip(lists) {
+        for (shown, (hexes, open)) in self.shown.iter_mut().zip(lists) {
             for (rows, list) in shown.hexes.iter_mut().zip(hexes) {
                 rows.set(d, q, &list);
             }
-            shown.cuts.set(d, q, &cuts);
+            shown.open.set(d, q, &open);
         }
     }
 
@@ -1679,13 +1650,11 @@ impl Board {
             let known = land.sight.as_ref().and_then(|s| s.tile(*tile)).is_some();
             let z = if known { land.at(x, y) } else { land::OPEN };
             if let Some(model) = loaded.pack.models.get(&mark.model(known)) {
-                stand(
-                    pack,
-                    model,
-                    Stand::new([x, y, z], 0., live(*tile)),
-                    [1.8 * model.high, 0.],
-                    1.,
-                );
+                let mut here = Stand::new([x, y, z], 0., live(*tile));
+                if !known {
+                    here.rows[0] = landmarks::PLOT;
+                }
+                stand(pack, model, here, [1.8 * model.high, 0.], 1.);
             }
         }
         if let Some((pack, loaded)) = models.find("bridge") {
@@ -1793,6 +1762,7 @@ impl Board {
                         scale,
                         owner: [128, 128, 128, (127. * far) as u8],
                         tint: [shade, shade, shade, seen.tint[3]],
+                        rows: [scatter::PROP, 0],
                         ..seen
                     };
                     stand(pack, model, body, [f32::MAX, 0.], 1.);
@@ -1825,6 +1795,7 @@ impl Board {
                     scale: tuft.scale * size,
                     owner: [128, 128, 128, ground],
                     tint: [r, g, b, seen.tint[3]],
+                    rows: [scatter::PROP, 0],
                     ..seen
                 };
                 stand(pack, model, body, [0.; 2], 1.);
@@ -1940,19 +1911,27 @@ fn age(city: &City) -> usize {
 mod tests {
     use super::*;
 
+    /// Every mark that stands in the place of a town's fires tells the shader one thing only.
     #[test]
-    fn the_lamp_glides_to_new_land_and_comes_to_rest() {
-        let to = [500., -120., 300., 90.];
-        // A sharp screen, a slow one, and a stopped clock.
-        for (passed, frames) in [(1. / 60., 480), (0.05, 160), (0., 480)] {
-            let mut at = [0.; 4];
-            for n in 0..frames {
-                let next = glide([at, to], passed);
-                let step = (next[0] - at[0]) / to[0];
-                assert!((0. ..0.06).contains(&step), "frame {n} jumps by {step}");
-                at = next;
-            }
-            assert_eq!(at, to);
+    fn no_two_marks_share_a_number() {
+        let shader = include_str!("board/models.wgsl");
+        let marks = [
+            ("GIFTS", works::fires("ruin", false)),
+            ("TREE", scatter::TREE),
+            ("PILLAGED", works::PILLAGED),
+            ("PLOT", landmarks::PLOT),
+            ("PROP", scatter::PROP),
+            ("WATER", wonders::WATER),
+        ];
+        let numbers: std::collections::BTreeSet<_> = marks.iter().map(|m| m.1).collect();
+        assert_eq!(numbers.len(), marks.len());
+        for (name, number) in marks {
+            assert!(
+                shader.contains(&format!("const {name} = {number}u;")),
+                "{name}"
+            );
+            // A town that burns has 1 to 4 here.
+            assert!(!(1..=4).contains(&(number & 7)), "{name}");
         }
     }
 
@@ -2157,7 +2136,7 @@ mod tests {
         let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
         let count = (SIZE[0] * SIZE[1]) as u32;
         let toss = |step: u32, salt: i64, of: u32| {
-            ((noise::rnd(i64::from(step), salt, 31) * f64::from(of)) as u32).min(of - 1)
+            ((crate::noise::rnd(i64::from(step), salt, 31) * f64::from(of)) as u32).min(of - 1)
         };
         let shore = [
             ((SIZE[0] as f32 + 0.5) * geom::HEX_W / 2.).ceil() as u32,

@@ -3,10 +3,12 @@
 // where that map has them. The host sends the shores and rivers.
 @group(1) @binding(0) var heights: texture_2d<f32>;
 @group(1) @binding(1) var lay: texture_2d<f32>;
-// A hex: 0 unknown, 1 remembered or 2 in sight, and `BURNT` where its work was pillaged. Its painted ground (`NONE` at sea). `WOOD`, `HILLS` or `PEAKS`, and four times its
-// field: 1 a farm, 2 a watered farm, 3 grazing. Sixteen times its natural wonder, from 1. Its roads, a bit for each edge from the east clockwise, with `TOWN` and `WALLED`, and
-// 256 times its yard: which way its land work is turned, from 1, and eight times the work's layer in `yards`. For a town,
-// its place among the towns' own layers, from 1, and in the first number 256 times how large it stands, in hundredths.
+// A hex: 0 unknown, 1 remembered or 2 in sight, with `BURNT` where its work was pillaged, `EDGE` beside land the seat does
+// not know or the end of the map, and `BARE_SEA` on water where nothing stands. Its painted ground (`NONE` at sea). `WOOD`, `HILLS` or `PEAKS`, and four times its
+// field: 1 a farm, 2 a watered farm, 3 grazing. Sixteen times its natural wonder, from 1. Its roads, a bit for each edge
+// from the east clockwise, with `TOWN` and `WALLED`, and 256 times its yard: which way its land work is turned, from 1, and
+// eight times the work's layer in `yards`. For a town, its place among the towns' own layers, from 1, and in the first
+// number 256 times how large it stands, in hundredths.
 @group(1) @binding(2) var hexes: texture_2d<u32>;
 // Distance inland, distance inside a river's bank, share of shallow sea, half that river's width.
 @group(1) @binding(3) var shore: texture_2d<f32>;
@@ -29,11 +31,12 @@ const LEAD = 64.;
 const FINEST = 10.;
 const LEVELS = 5;
 const NONE = 255u;
-const DESERT = 2;
 const WOOD = 1u;
 const HILLS = 2u;
 const PEAKS = 3u;
 const BURNT = 4u;
+const EDGE = 8u;
+const BARE_SEA = 16u;
 const TOWN = 64u;
 const WALLED = 128u;
 // The layers of `yards` that are land works' (`works::YARDS`). Then one for each town.
@@ -778,6 +781,72 @@ struct Sheet { @builtin(position) clip: vec4f, @location(0) p: vec2f, @location(
     return painted(v.p-out,v.scale);
 }
 
+// ---- fog of war
+// It lies over all the player does not know. Its colour comes from the line of sight alone, as if painted on two flat
+// sheets, so it is one unbroken fog over whatever land, skirt or floor it hides, and tells nothing of them.
+fn cloud(at: vec2f, pixels: f32) -> f32 {
+    let bent = at+90.*vec2(raw_swell(at*.0061).x,raw_swell(at.yx*.0057+31.).x);
+    var p = bent;
+    var sum = 0.;
+    var share = 1.;
+    var each = .0052;
+    for (var i = 0; i < 5; i++) {
+        sum += share*raw_swell(p*each).x*smoothstep(.7,2.5,pixels/each);
+        p = vec2(.8*p.x-.6*p.y,.6*p.x+.8*p.y)+vec2(71.,-43.);
+        each *= 2.07;
+        share *= .5;
+    }
+    return sum;
+}
+fn fog(p: vec3f) -> vec3f {
+    let ray = p-board.eye;
+    let far = length(ray);
+    let down = max(-ray.z/far,.02);
+    // The low sheet lies on the land and the high one drifts across it as the view turns.
+    let away = vec2(board.eye.z,max(board.eye.z-34.,1.))/down;
+    let pixels = board.reach.w*down/away;
+    let low = cloud(board.eye.xy+ray.xy/far*away.x,pixels.x);
+    let high = cloud((board.eye.xy+ray.xy/far*away.y)*.8+vec2(517.,263.),pixels.y/.8);
+    // From far off it is calmer, so that the land stands out.
+    let light = clamp(.5+(.62*low+.42*high)*mix(.5,1.,smoothstep(.3,1.2,pixels.x)),0.,1.);
+    return mix(vec3(.745,.700,.605),vec3(.950,.925,.855),light);
+}
+// How deep the fog lies at a place, by how much of what lies round it is unknown: the hexes with their middles near by, the
+// nearer the more. That share is a third where three hexes meet round a corner of known land and more along its sides, so
+// all the fog lies there and past them. Further in its lines run smooth, and do not follow the hexes. On land it stops
+// short, to leave clear what stands there and what the page marks. Bare sea has little to hide, and shows every bay in
+// the line: there it looks further round, and lies deeper and smoother.
+fn fog_on(p: vec2f, n: Near) -> f32 {
+    if n.hex.x == 0u { return 1.; }
+    if (n.hex.x&EDGE) == 0u { return 0.; }
+    let row = i32(round(p.y/DOWN));
+    // On land, then on bare sea.
+    var hidden = vec2f(0.);
+    var all = vec2f(0.);
+    var water = 0.;
+    for (var r = row-1; r <= row+1; r++) {
+        let col = i32(round(p.x/ACROSS-.5*f32(r&1)));
+        for (var c = col-1; c <= col+1; c++) {
+            let off = p-middle(vec2(c,r));
+            let near_by = max(1.-dot(off,off)/vec2(3136.,4900.),vec2(0.));
+            let share = near_by*near_by*near_by;
+            let hex = hex_at(vec2(c,r));
+            all += share;
+            if hex.x == 0u { hidden += share; } else if (hex.x&BARE_SEA) != 0u { water += share.y; }
+        }
+    }
+    let ragged = clamp(.5+2.*raw_swell(p*.027).x+1.3*raw_swell(p*.075+9.).x,0.,1.);
+    let deep = smoothstep(mix(vec2(.1,.13),vec2(.05,.035),ragged),mix(vec2(.325),vec2(.26,.15),ragged),hidden/all);
+    return mix(deep.x,deep.y,smoothstep(.3,.8,water/(all.y-hidden.y)));
+}
+// The same on the plain plot of a wonder on unknown land, `at` from its middle. It ends in fog all round.
+fn fog_on_plot(at: vec3f, p: vec2f) -> f32 {
+    let far = max(abs(at.x),max(abs(dot(at.xy,vec2(.5,.8660254))),abs(dot(at.xy,vec2(.5,-.8660254)))));
+    let deep = 31.176915-far;
+    // What is built on it stands out of the fog.
+    return (1.-smoothstep(0.,13.+12.*raw_swell(p*.055).x,deep))*(1.-smoothstep(.3,2.,at.z));
+}
+
 // ---- in every frame
 // The hex's middle goes along flat, and has to: with none but blended values, a busy graphics chip gives the pixels on the
 // edges of triangles slightly other values from some hex onward, so one and the same board makes two pictures.
@@ -816,6 +885,7 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
 }
 @fragment fn ground_color(v: Ground) -> @location(0) vec4f {
     let p = v.at.xy+v.hex;
+    let own = near(p);
     var mark = marks_at(p);
     let lie = textureSample(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)));
     // Bare rock keeps its own colours: of the page's marks it takes lines, not the tint of a whole country.
@@ -833,7 +903,7 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     var base = c.rgb;
     if c.a > .004 {
         // Water moves only where it is in sight.
-        let live = board.seconds*f32((near(p).hex.x&3u) == 2u);
+        let live = board.seconds*f32((own.hex.x&3u) == 2u);
         let large = grain(p,.065,zoom);
         let mid = grain(p.yx+vec2(13.,9.),.26,zoom);
         let swell = swell_at(vec2(dot(p,vec2(.128,.034)),dot(p,vec2(-.095,.357)))+vec2(.06,.43)*live+vec2(large,mid)*.43,zoom*2.65);
@@ -844,56 +914,27 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         base *= 1.+c.a*.5*(.42*drift+.005*(swell.x+.54*ripple.x)+.0035*slope);
         n = normalize(mix(n,vec3(.1*vec2(.174*slope-.056*ripple.y,.272*slope+.046*ripple.y),1.),c.a));
     }
-    return vec4(mark.rgb+lit(base*base,n,vec3(p,v.at.z),v.clip.xy,mix(.9,.34,c.a),.03,1.)*(1.-mark.a),1.);
+    var color = lit(base*base,n,vec3(p,v.at.z),v.clip.xy,mix(.9,.34,c.a),.03,1.);
+    let veil = fog_on(p,own);
+    if veil > 0. {
+        color = mix(color,fog(vec3(p,v.at.z)),veil);
+        // A country's border shows through the fog, and its tint fades into it.
+        mark *= 1.-veil*(1.-smoothstep(.5,.85,mark.a));
+    }
+    return vec4(mark.rgb+color*(1.-mark.a),1.-veil);
 }
 
-// ---- the cut side of the board, wherever known land ends, down to the table
-struct Cut { @builtin(position) clip: vec4f, @location(0) p: vec3f, @location(1) @interpolate(flat) n: vec3f }
-fn cut_at(i: u32, edge: vec3f) -> vec3f {
+// ---- the fog's own ground: a skirt from the edge of known land down to a floor that runs past the horizon. The skirt keeps
+// a low view from looking under the land.
+struct Veil { @builtin(position) clip: vec4f, @location(0) p: vec3f }
+@vertex fn skirt(@builtin(vertex_index) i: u32, @location(1) edge: vec3f) -> Veil {
     let t = vec2(cos(edge.z),sin(edge.z));
     let at = t*31.176915+vec2(-t.y,t.x)*36.*(f32(i>>1u)/24.-.5);
-    return vec3(edge.xy+at,select(-14.,rim_height(at,edge.xy),(i&1u) == 1u));
+    let p = vec3(edge.xy+at,select(-14.,rim_height(at,edge.xy),(i&1u) == 1u));
+    return Veil(board.view*vec4(p,1.),p);
 }
-@vertex fn cut(@builtin(vertex_index) i: u32, @location(1) edge: vec3f) -> Cut {
-    let p = cut_at(i,edge);
-    return Cut(board.view*vec4(p,1.),p,vec3(cos(edge.z),sin(edge.z),0.));
-}
-@vertex fn cut_sun(@builtin(vertex_index) i: u32, @location(1) edge: vec3f) -> @builtin(position) vec4f {
-    return board.sun_view*vec4(cut_at(i,edge),1.);
-}
-@fragment fn cut_color(v: Cut) -> @location(0) vec4f {
-    let t = textureSample(grounds,repeated,vec2(dot(v.p.xy,vec2(-v.n.y,v.n.x)),v.p.z*2.)*.012,DESERT).rgb;
-    return vec4(lit(vec3(.075,.048,.030)*(.5+t.g),v.n,v.p,v.clip.xy,.8,.03,smoothstep(-15.,-2.,v.p.z)),1.);
-}
-
-// ---- the table under it
-struct Table { @builtin(position) clip: vec4f, @location(0) p: vec3f }
-@vertex fn table(@builtin(vertex_index) i: u32) -> Table {
+@vertex fn floor_of_fog(@builtin(vertex_index) i: u32) -> Veil {
     let p = vec3(vec2(f32(i32(i&1u)*2-1),f32(i32(i>>1u)*2-1))*40000.+board.eye.xy,-14.);
-    return Table(board.view*vec4(p,1.),p);
+    return Veil(board.view*vec4(p,1.),p);
 }
-// Oiled boards laid side by side, in a pool of lamplight round the known land.
-const PLANK = 210.;
-@fragment fn table_color(v: Table) -> @location(0) vec4f {
-    let p = v.p.xy-board.planks.xy;
-    let pixel = max(abs(dpdx(p)),abs(dpdy(p)));
-    let row = floor(p.y/PLANK);
-    let along = p.x/3400.+.618*row;
-    // Each board is cut from another tree: its tone, how close its rings lie and how strongly they show.
-    let own = seeds(vec2(row,3.*floor(along)));
-    let strong = .12+.88*smoothstep(-.35,.5,own.x);
-    let across = p.y-(row+.5)*PLANK;
-    let joint = (.5-abs(fract(along)-.5))*3400.;
-    // Long rings, drawn out into arches where the saw ran along the heart.
-    let bend = raw_swell(vec2(p.x*.0011,across*.011+31.*own.y)).x+.22*raw_swell(vec2(p.x*.004,across*.05)).x;
-    let rings = across*(.032+.022*own.y)+2.6*bend+5.*own.z;
-    let clear = 1.-smoothstep(.15,.5,pixel.y*.13);
-    let line = pow(.5+.5*cos(rings*12.566),3.)*clear+.3*(1.-clear);
-    let pores = grain(vec2(p.x*.035,p.y),.9,1./pixel.y);
-    let gap = (1.-smoothstep(.5,1.1+pixel.y,.5*PLANK-abs(across)))+(1.-smoothstep(.4,.9+pixel.x,joint));
-    var c = mix(vec3(.112,.069,.043),vec3(.056,.032,.020),clamp(.34+.42*strong*line+.50*pores,0.,1.));
-    c *= (1.+.42*own.w)*(1.-.75*min(gap,1.));
-    let off = length(max(abs(v.p.xy-board.lamp.xy)-board.lamp.zw,vec2(0.)))/430.;
-    c *= .09+1.05/(1.+off*off*(1.+.6*off));
-    return vec4(lit(c,vec3(0.,0.,1.),v.p,v.clip.xy,.55,.03,1.),1.);
-}
+@fragment fn veil_color(v: Veil) -> @location(0) vec4f { return vec4(fog(v.p),0.); }

@@ -62,16 +62,15 @@ pub struct Ground {
 struct Pipes {
     ground: RenderPipeline,
     ground_sun: RenderPipeline,
-    cut: RenderPipeline,
-    cut_sun: RenderPipeline,
-    table: RenderPipeline,
+    skirt: RenderPipeline,
+    floor: RenderPipeline,
 }
 
-/// One frame's hexes at each fineness, then the board's cut sides, for the eye or for the sun.
+/// One frame's hexes at each fineness, then the sides of them that face the unknown, for the eye or for the sun.
 #[derive(Default)]
 pub struct Shown {
     pub hexes: [Rows; 3],
-    pub cuts: Rows,
+    pub open: Rows,
 }
 
 fn data(d: &Device, label: &str, size: [u32; 2], format: TextureFormat) -> Texture {
@@ -202,9 +201,8 @@ impl Ground {
         let pipes = Pipes {
             ground: draw("ground", Some("ground_color"), &hexes, false),
             ground_sun: unlit("ground_sun", None, &hexes, false, Into::Sun),
-            cut: draw("cut", Some("cut_color"), &edges, true),
-            cut_sun: unlit("cut_sun", None, &edges, true, Into::Sun),
-            table: draw("table", Some("table_color"), &[], true),
+            skirt: draw("skirt", Some("veil_color"), &edges, true),
+            floor: draw("floor_of_fog", Some("veil_color"), &[], true),
         };
         let page = unlit("page", Some("paint_page"), &spots, true, Into::Flat(plain));
         let halver = Halver::new(d);
@@ -574,22 +572,20 @@ impl Ground {
         gpu::write(q, &self.ready, [0, 0, w, h], bytemuck::cast_slice(&table));
     }
 
-    /// Draw the hexes and the board's cut sides, and for the eye the table under them.
+    /// Draw the hexes, and for the eye the fog past them.
     pub fn draw(&self, pass: &mut RenderPass, shown: &Shown, sun: bool) {
         let Some([land, store]) = &self.groups else {
             return;
         };
-        let pick = |lit, unlit| if sun { unlit } else { lit };
         pass.set_bind_group(1, land, &[]);
         if !sun {
             pass.set_bind_group(2, store, &[]);
         }
-        if let Some(rows) = shown.cuts.get() {
-            pass.set_pipeline(pick(&self.pipes.cut, &self.pipes.cut_sun));
-            pass.set_vertex_buffer(0, rows.slice(..));
-            pass.draw(0..50, 0..shown.cuts.count);
-        }
-        pass.set_pipeline(pick(&self.pipes.ground, &self.pipes.ground_sun));
+        pass.set_pipeline(if sun {
+            &self.pipes.ground_sun
+        } else {
+            &self.pipes.ground
+        });
         for (mesh, hexes) in self.meshes.iter().zip(&shown.hexes) {
             if let Some(rows) = hexes.get() {
                 pass.set_vertex_buffer(0, mesh.corners.slice(..));
@@ -599,7 +595,12 @@ impl Ground {
             }
         }
         if !sun {
-            pass.set_pipeline(&self.pipes.table);
+            if let Some(rows) = shown.open.get() {
+                pass.set_pipeline(&self.pipes.skirt);
+                pass.set_vertex_buffer(0, rows.slice(..));
+                pass.draw(0..50, 0..shown.open.count);
+            }
+            pass.set_pipeline(&self.pipes.floor);
             pass.draw(0..4, 0..1);
         }
     }
