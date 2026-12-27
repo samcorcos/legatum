@@ -134,7 +134,7 @@ fn completed_route_releases_its_city_for_the_cheapest_remaining_work() {
 
 #[test]
 fn a_camp_makes_a_quiet_city_a_viable_repel_site() {
-    // No current tree contains Camps. Its estimate and Repel both use visible camp sites.
+    // The Camps estimate and Repel both use visible camp sites.
     let mut v = fixture(|d| matches!(d, Deed::Repel(_)));
     assert_eq!(hard(&v).camp_turns(1), None);
     let mut p = hard(&v);
@@ -294,8 +294,10 @@ fn peace_partners_gifts_and_savings() {
 fn great_deed_requires_the_active_slot() {
     let mut v = fixture(|d| d == Deed::GreatDeed);
     assert!(hard(&v).goal_pending());
+    assert!(great_deed_finishes(&v));
     v.missions[0].status = Status::Scored;
     assert!(!hard(&v).goal_pending());
+    assert!(!great_deed_finishes(&v));
 }
 
 #[test]
@@ -337,6 +339,9 @@ fn raid_makes_even_a_full_health_farm_pillage_worthwhile() {
     let mut p = hard(&v);
     p.pillage_standing(&[&v.units[1]]);
     assert!(p.orders.contains(&Order::Pillage { unit: UnitId(2) }));
+    let mut full = hard(&v);
+    full.plan_military();
+    assert!(full.orders.contains(&Order::Pillage { unit: UnitId(2) }));
     v.rule_experiments.missions = false;
     let mut p = hard(&v);
     p.pillage_standing(&[&v.units[1]]);
@@ -416,4 +421,184 @@ fn moves_a_doomed_project_to_a_safe_host() {
             ..
         }]
     ));
+}
+
+#[test]
+fn raid_ignores_bare_deposits_and_water_and_prices_only_a_weaker_enemy() {
+    let mut v = fixture(|d| matches!(d, Deed::Raid(_)));
+    v.diplomacy.legacy = true;
+    let farm = off(13, 3);
+    for (x, kind) in [
+        (7, None),
+        (8, Some(ImprovementKind::FishingBoats)),
+        (13, Some(ImprovementKind::Farm)),
+    ] {
+        let i = v.index(off(x, 3)).unwrap();
+        let tile = &mut v.tiles[i];
+        tile.owner = Some(ENEMY);
+        tile.resource = Some(legatum_core::Resource::Iron);
+        tile.improvement = kind.map(|kind| legatum_core::view::TileImprovement {
+            kind,
+            upgraded: false,
+            railways: false,
+            pillaged: false,
+            fertilizer_food: 0,
+        });
+    }
+    crate::fixture::set_armies(&mut v, &[(ME, 200), (ENEMY, 100)]);
+    let mut p = hard(&v);
+    p.raid_enemy_resources(&[&v.units[1]]);
+    assert!(
+        p.orders.contains(&Order::MoveUnit {
+            unit: UnitId(2),
+            to: farm
+        }),
+        "{:?}",
+        p.orders
+    );
+    assert!(p.raid_value(&v.cities[1]) > 0);
+    crate::fixture::set_army(&mut v, ENEMY, 400);
+    assert_eq!(hard(&v).raid_value(&v.cities[1]), 0);
+}
+
+#[test]
+fn muster_counts_inbound_recruits_but_not_unrelated_marches() {
+    let mut v = fixture(|d| {
+        matches!(
+            d,
+            Deed::Muster {
+                class: UnitClass::Ranged,
+                ..
+            }
+        )
+    });
+    v.units[0].created_turn = Some(13);
+    v.units[0].pos = off(6, 4);
+    v.units[0].goto = Some(off(10, 4));
+    assert!(matches!(build(&v), Some(Item::Unit { .. })));
+    v.units[0].goto = Some(off(4, 3));
+    v.units[0].moves_left = 0;
+    assert_eq!(build(&v), None);
+    let mut p = hard(&v);
+    p.mission_troops(&[&v.units[0]]);
+    assert!(
+        p.orders
+            .iter()
+            .any(|o| matches!(o,Order::MoveUnit{to,..} if to.distance(v.cities[0].pos)<=1))
+    );
+}
+
+#[test]
+fn abroad_keeps_arrivals_until_the_counter_finishes() {
+    let mut v = fixture(|d| matches!(d, Deed::Abroad { .. }));
+    let i = v.index(v.units[1].pos).unwrap();
+    v.tiles[i].owner = Some(ENEMY);
+    v.diplomacy.open_borders.push((v.team, TeamId(2)));
+    let mut p = hard(&v);
+    p.mission_troops(&[&v.units[1]]);
+    assert!(p.has_acted(UnitId(2)));
+    assert!(!p.orders.iter().any(|o| matches!(o, Order::MoveUnit { .. })));
+    for d in &mut v.missions[0].deeds {
+        d.done = true;
+    }
+    let mut p = hard(&v);
+    p.mission_troops(&[&v.units[1]]);
+    assert!(!p.has_acted(UnitId(2)));
+}
+
+#[test]
+fn stalled_branch_yields_only_when_another_route_can_use_the_city() {
+    let mut v = fixture(|d| matches!(d, Deed::Raid(_)));
+    let mut capital = v.cities[0].clone();
+    capital.is_capital = true;
+    capital.pos = off(12, 5);
+    capital.id = CityId(4);
+    v.cities[0].is_capital = false;
+    v.cities.push(capital);
+    v.turn = 60;
+    assert!(!hard(&v).release_stalled(&v.missions[0]));
+    let mut other = v.missions[0].clone();
+    other.status = Status::Available;
+    other.city = None;
+    v.missions.push(other);
+    let choice = Slot::all().find(|s| {
+        v.missions[1].chapter = s.chapter;
+        v.missions[1].route = s.route;
+        hard(&v).release_stalled(&v.missions[0])
+    });
+    assert!(choice.is_some());
+    v.turn = 20;
+    assert!(!hard(&v).release_stalled(&v.missions[0]));
+    v.turn = 60;
+    for d in &mut v.missions[0].deeds {
+        d.have = 1;
+    }
+    assert!(!hard(&v).release_stalled(&v.missions[0]));
+}
+
+#[test]
+fn great_deed_builds_goal_prerequisites_even_away_from_its_host() {
+    let mut v = fixture(|d| d == Deed::GreatDeed);
+    let f = Faction::Germany;
+    v.players[0].faction = f;
+    let s = Slot::all()
+        .find(|s| s.mission(f).deeds.contains(&Deed::GreatDeed))
+        .unwrap();
+    let m = &mut v.missions[0];
+    m.chapter = s.chapter;
+    m.route = s.route;
+    m.city = Some(CityId(3));
+    m.deeds = s
+        .mission(f)
+        .deeds
+        .iter()
+        .map(|d| DeedProgress {
+            done: *d != Deed::GreatDeed,
+            have: 0,
+            need: 1,
+            now: None,
+        })
+        .collect();
+    assert_eq!(build(&v), Some(building(B::Workshop)));
+    v.missions[0].status = Status::Scored;
+    assert_eq!(build(&v), None);
+}
+
+#[test]
+fn the_same_assignment_costs_more_without_permission_to_enter() {
+    let mut v = fixture(|d| matches!(d, Deed::Abroad { .. }));
+    let cost = |v: &PlayerView| {
+        hard(v)
+            .mission_cost(&v.cities[0], slot(&v.missions[0]), &v.missions[0].deeds)
+            .unwrap()
+    };
+    let closed = cost(&v);
+    v.diplomacy.open_borders.push((v.team, TeamId(2)));
+    assert!(cost(&v) < closed);
+}
+
+#[test]
+fn colonia_saves_one_student_before_the_mission_starts_and_rests_him() {
+    let mut v = fixture(|d| d == Deed::GreatDeed);
+    v.players[0].faction = Faction::Rome;
+    let s = Slot::all()
+        .find(|s| s.mission(Faction::Rome).deeds.contains(&Deed::GreatDeed))
+        .unwrap();
+    let m = &mut v.missions[0];
+    m.chapter = s.chapter;
+    m.route = s.route;
+    m.status = Status::Available;
+    m.city = None;
+    v.units[1].level = 1;
+    v.units[1].hp = 65;
+    let mut p = hard(&v);
+    assert_eq!(p.colonia_student(), Some(v.units[1].id));
+    p.plan_military();
+    assert!(
+        !p.orders
+            .iter()
+            .any(|o| matches!(o,Order::MoveUnit{unit,..} if *unit==v.units[1].id))
+    );
+    v.units[1].level = legatum_core::goals::COLONIA_LEVEL;
+    assert_eq!(hard(&v).colonia_student(), None);
 }

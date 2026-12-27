@@ -41,6 +41,7 @@ pub const DEFINITIONS: Definitions = Definitions {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Collector {
     missions: BTreeMap<(PlayerId, u8, u8), MissionHistory>,
+    observed_mission_age: u8,
     pub proxy: Option<crate::proxy_benchmark::Game>,
     pub opponents: legatum_sim::opponent_telemetry::Observer,
     strategy: Option<legatum_sim::diversity::Collector>,
@@ -352,7 +353,34 @@ impl Collector {
         }
     }
 
+    // Take the snapshot before the first orders of a new chapter. Site
+    // eligibility is independent of finishing the previous chapter.
+    fn observe_mission_sites(&mut self, state: &GameState) {
+        use legatum_core::missions::{self, Slot};
+        if !missions::enabled(state) {
+            return;
+        }
+        let age = legatum_core::objectives::revealed_era(state);
+        let last = self.observed_mission_age;
+        if age <= last {
+            return;
+        }
+        self.observed_mission_age = age;
+        for slot in Slot::all().filter(|s| s.age() > last && s.age() <= age) {
+            for p in state.players.iter().filter(|p| p.alive) {
+                let legal = state
+                    .cities_of(p.id)
+                    .any(|c| missions::city_blocker(state, p.id, slot, c.id).is_none());
+                self.missions
+                    .entry((p.id, slot.chapter, slot.route))
+                    .or_default()
+                    .legal_city_at_open = Some(legal);
+            }
+        }
+    }
+
     pub fn observe_initial(&mut self, state: &GameState) {
+        self.observe_mission_sites(state);
         self.goal_cities.observe_initial(state);
         for player in &state.players {
             self.empire_flow
@@ -807,6 +835,7 @@ impl Collector {
 
     /// Call once after Session::step, using the turn number from BEFORE that step.
     pub fn observe_resolved_turn(&mut self, resolved_turn: u32, state: &GameState) {
+        self.observe_mission_sites(state);
         self.holds.observe_resolved_turn(resolved_turn);
         self.alpine.sheltered_settler_turns += state
             .units
@@ -1535,6 +1564,9 @@ struct MissionSlot {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct MissionHistory {
+    /// Null if the chapter never opened while this seat was alive.
+    #[serde(default)]
+    legal_city_at_open: Option<bool>,
     begun: Vec<u32>,
     completed: Option<u32>,
     turns_taken: Option<u32>,
@@ -2218,6 +2250,43 @@ mod tests {
             player.faction = Faction::Athens;
         }
         state
+    }
+
+    #[test]
+    fn missions_snapshot_each_living_seat_once_even_if_the_branch_is_locked() {
+        use legatum_core::missions::{self, Slot};
+        let mut setup = GameSetup::all_ai(5300001);
+        setup.rule_experiments.missions = true;
+        let mut s = legatum_core::new_game(&setup);
+        let mut collector = Collector::default();
+        collector.observe_initial(&s);
+        assert!(collector.missions.is_empty());
+        let age = Slot::new(2, 1).unwrap().age();
+        s.players[0].eras.insert(age, Default::default());
+        s.players[1].alive = false;
+        collector.observe_resolved_turn(100, &s);
+        let before = collector.missions.clone();
+        for slot in Slot::all().filter(|slot| slot.chapter == 2) {
+            for player in s.players.iter().filter(|p| p.alive) {
+                let expected = s
+                    .cities_of(player.id)
+                    .any(|c| missions::city_blocker(&s, player.id, slot, c.id).is_none());
+                assert_eq!(
+                    before[&(player.id, 2, slot.route)].legal_city_at_open,
+                    Some(expected)
+                );
+            }
+        }
+        assert!(
+            !before
+                .keys()
+                .any(|(id, ch, _)| *id == PlayerId(1) || *ch > 2)
+        );
+        for c in s.cities.values_mut() {
+            c.resistance = 3;
+        }
+        collector.observe_resolved_turn(101, &s);
+        assert_eq!(collector.missions, before);
     }
 
     #[test]

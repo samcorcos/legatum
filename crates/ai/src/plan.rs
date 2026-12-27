@@ -1715,6 +1715,12 @@ impl Planner<'_> {
             terms.push(("Athenian technology".into(), p * captive_tech / 100));
         }
         if in_time {
+            if f.march <= 3 && p >= 50 && self.plays_missions() {
+                let raid = self.raid_value(city);
+                if raid > 0 {
+                    terms.push(("mission raids".into(), p * raid / 100));
+                }
+            }
             let objective_denial = self.rival_objective_denial(city);
             if objective_denial > 0 {
                 terms.push(("rival's next objective".into(), p * objective_denial / 100));

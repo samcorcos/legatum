@@ -57,6 +57,8 @@ impl Planner<'_> {
         let rome_barb_hunter =
             self.faction == Faction::Rome && self.hard_defense() && self.rome_wants_more_cities();
         let rome_camp_cities = self.rome_camp_cities_on();
+        let extra_range =
+            6 * self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Camps(_)));
         let mut camps: Vec<(bool, bool, i32, Hex, bool)> = self
             .view()
             .barbarian_camps
@@ -73,8 +75,7 @@ impl Planner<'_> {
                     0
                 };
                 let range = CAMP_RANGE
-                    + 2 * self
-                        .mission_need(|d| matches!(d, legatum_core::missions::Deed::Camps(_)))
+                    + extra_range
                     + rome_extra
                     + if denial { DENIAL_CAMP_RANGE } else { 0 };
                 (home <= range).then_some((!denial, !legal_city, home * 10, c.pos, c.visible))
@@ -109,7 +110,7 @@ impl Planner<'_> {
                 .into_iter()
                 .filter(|u| {
                     u.hp >= min_hp
-                        && u.pos.distance(pos) <= CLEAR_SEARCH
+                        && u.pos.distance(pos) <= CLEAR_SEARCH + extra_range
                         && (!legal_city || u.kind != UnitKind::Scout)
                 })
                 .filter(|u| self.ctx.reachable(u.pos, pos))

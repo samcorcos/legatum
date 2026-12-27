@@ -6518,7 +6518,7 @@ impl Planner<'_> {
         })
     }
 
-    fn goal_building_bonus(&self, c: &CityView, b: BuildingKind, turns: i32) -> i32 {
+    pub(crate) fn goal_building_bonus(&self, c: &CityView, b: BuildingKind, turns: i32) -> i32 {
         let done = self
             .view()
             .players
