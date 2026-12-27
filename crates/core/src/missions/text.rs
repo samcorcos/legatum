@@ -158,7 +158,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
                 UnitClass::Air => "air",
             };
             format!(
-                "{} {} in the city",
+                "{} {} in the city{}",
                 // The Inca use no Gold, so they buy nothing.
                 if faction == Faction::Inca {
                     "Train"
@@ -169,7 +169,13 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
                     units,
                     &format!("new {class} unit"),
                     &format!("new {class} units")
-                )
+                ),
+                // Mass Conscription (`data::is_conscript_unit`).
+                if faction == Faction::Russia {
+                    " (1 citizen each)"
+                } else {
+                    ""
+                }
             )
         }
         Deed::Veterans { level, units } => format!(
