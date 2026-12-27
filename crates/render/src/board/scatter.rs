@@ -40,6 +40,8 @@ pub struct Land<'a> {
     pub shown: &'a dyn Fn(usize) -> Option<f32>,
     /// The edges a tile's road leaves by, from the east clockwise, a bit for each.
     pub road: &'a dyn Fn(usize) -> u8,
+    /// How far that road strays from the middle ([`strays`]).
+    pub strays: &'a dyn Fn(usize) -> [f32; 2],
     /// The sides along which the marks page paints a line for the tile's owner, from the east clockwise, a bit for each.
     pub border: &'a dyn Fn(usize) -> u8,
     /// How far a place, counted from the tile's middle, lies from the tile's own work ([`super::works::Feet`]).
@@ -73,8 +75,8 @@ pub struct Stand {
 pub(super) const NORMAL: f32 = 0.84;
 /// The slope of the lowest view the camera takes, 20 degrees above the ground.
 const LOWEST: f32 = 0.364;
-/// Half the width of a road (`roads.rs`).
-pub(super) const ROAD: f32 = 0.085 * HEX_SIZE;
+/// Half the width of a road with its banks (`roaded` in ground.wgsl).
+pub(super) const ROAD: f32 = 4.;
 
 fn distance([x, y]: [f32; 2], [ax, ay]: [f32; 2], [bx, by]: [f32; 2]) -> f32 {
     let (dx, dy) = (bx - ax, by - ay);
@@ -83,9 +85,39 @@ fn distance([x, y]: [f32; 2], [ax, ay]: [f32; 2], [bx, by]: [f32; 2]) -> f32 {
     (x - ax - t * dx).hypot(y - ay - t * dy)
 }
 
+/// How far aside a tile's road runs in the middle of its hex, so that no way crosses the land like a ruled line. It goes
+/// farthest round a hill. In whole steps, so that ground.wgsl can read the same place from a byte ([`strays_byte`]).
+pub(super) fn strays(tile: usize, road: u8, hill: bool) -> [f32; 2] {
+    let dice = |salt| rnd(tile as i64, 1, salt) as f32;
+    let far = if hill { 6.5 } else { 3.5 + 2. * dice(951) };
+    let side = |a: usize| road >> a & 1 == 1 && road >> (a + 3) & 1 == 1;
+    let turn = match (0..3).find(|&a| side(a)) {
+        // Off to one side of a way that runs straight through.
+        Some(a) if road.count_ones() == 2 => {
+            let left = if dice(950) < 0.5 { 1.5 } else { -1.5 };
+            (a as f32 + left) * std::f32::consts::FRAC_PI_3
+        }
+        _ => dice(950) * std::f32::consts::TAU,
+    };
+    [turn.cos(), turn.sin()].map(|v| (v * far).round())
+}
+
+/// That place as `square_of` in ground.wgsl reads it.
+pub(super) fn strays_byte(strays: [f32; 2]) -> u16 {
+    let [x, y] = strays.map(|v| (v + 8.) as u16);
+    x | y << 4
+}
+
+/// How far a road is drawn aside at this distance from the middle of its hex: not at all where it leaves it.
+pub(super) fn aside(from_middle: f32) -> f32 {
+    1. - super::relief::smooth(6., 30., from_middle)
+}
+
 /// How far a place lies from the middle of a tile's own road, both counted from the tile's middle. The road runs as
-/// the 2D map draws it: a bend through the edges' middles, or a star where three or more meet.
-pub(super) fn from_road(at: [f32; 2], road: u8) -> f32 {
+/// the 2D map draws it, a bend through the edges' middles or a star where three or more meet, but strays on its way.
+pub(super) fn from_road(at: [f32; 2], road: u8, strays: [f32; 2]) -> f32 {
+    let part = aside(at[0].hypot(at[1]));
+    let at = [0, 1].map(|n| at[n] - part * strays[n]);
     let gate = |e: usize| {
         let a = e as f32 * std::f32::consts::FRAC_PI_3;
         [0.5 * HEX_W * a.cos(), 0.5 * HEX_W * a.sin()]
@@ -154,7 +186,7 @@ pub fn trees(tiles: &[usize], land: &Land) -> Vec<Tree> {
         let known = near.filter(|&j| (land.terrain)(j).is_some());
         for j in std::iter::once(tile).chain(known) {
             let [x, y] = middle(j);
-            if from_road([at[0] - x, at[1] - y], (land.road)(j)) < ROAD + clear {
+            if from_road([at[0] - x, at[1] - y], (land.road)(j), (land.strays)(j)) < ROAD + clear {
                 return;
             }
         }
@@ -259,6 +291,7 @@ mod tests {
             town: &none,
             shown: &|_| None,
             road: &|_| 0,
+            strays: &|_| [0.; 2],
             border: &|_| 0,
             works: &|_, _| f32::MAX,
             mill: &none,
@@ -336,6 +369,7 @@ mod tests {
         let works = |i: usize, [x, y]: [f32; 2]| if i == 80 { x.hypot(y) - 18. } else { f32::MAX };
         let land = Land {
             road: &road,
+            strays: &|i| strays(i, road(i), i % 2 == 0),
             river: &river,
             works: &works,
             ..bare(&wood)
@@ -346,7 +380,8 @@ mod tests {
             let crown = 0.6 * REACH[t.model as usize] * t.scale;
             for i in [HERE, next] {
                 let [x, y] = middle(i);
-                assert!(from_road([t.at[0] - x, t.at[1] - y], road(i)) >= ROAD + crown);
+                let own = strays(i, road(i), i % 2 == 0);
+                assert!(from_road([t.at[0] - x, t.at[1] - y], road(i), own) >= ROAD + crown);
             }
             assert!(river(t.at) >= crown);
             let [x, y] = middle(80);
@@ -433,11 +468,36 @@ mod tests {
     #[test]
     fn a_road_runs_through_the_middles_of_its_edges() {
         let half = 0.5 * HEX_W;
-        assert!(from_road([half, 0.], 1) < 1e-3 && from_road([0., 0.], 1) < 1e-3);
-        assert!(from_road([-half, 0.], 1) > half - 1e-3);
+        let from = |at, road| from_road(at, road, [0.; 2]);
+        assert!(from([half, 0.], 1) < 1e-3 && from([0., 0.], 1) < 1e-3);
+        assert!(from([-half, 0.], 1) > half - 1e-3);
         // A bend from east to south-east leaves the middle of the hex alone.
-        assert!(from_road([half, 0.], 0b11) < 1e-3 && from_road([0., 0.], 0b11) > 10.);
-        assert_eq!(from_road([0., 0.], 0), f32::MAX);
+        assert!(from([half, 0.], 0b11) < 1e-3 && from([0., 0.], 0b11) > 10.);
+        assert_eq!(from([0., 0.], 0), f32::MAX);
+    }
+
+    #[test]
+    fn a_road_strays_from_a_straight_line_but_never_from_its_edges() {
+        let half = 0.5 * HEX_W;
+        for tile in 0..200 {
+            for (side, road) in [0b1001u8, 0b10010, 0b100100].into_iter().enumerate() {
+                for hill in [false, true] {
+                    let own = strays(tile, road, hill);
+                    let (sin, cos) = (side as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
+                    for gate in [[half * cos, half * sin], [-half * cos, -half * sin]] {
+                        assert!(from_road(gate, road, own) < 1e-3);
+                        // It leaves the hex square to its edge, as the next hex's road does.
+                        let inward = gate.map(|v| v * (1. - 1.5 / half));
+                        assert!(from_road(inward, road, own) < 0.1, "{tile} {road:b}");
+                    }
+                    let off = from_road([0., 0.], road, own);
+                    assert!((2.5..8.).contains(&off), "{tile} {road:b} {off}");
+                    // The byte in ground.wgsl holds the same place.
+                    let byte = strays_byte(own);
+                    assert_eq!([byte & 15, byte >> 4].map(|v| f32::from(v) - 8.), own);
+                }
+            }
+        }
     }
 
     /// The share of a unit's figure a player sees, looking from this height above the ground and this side.

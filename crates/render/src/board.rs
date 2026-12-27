@@ -481,12 +481,12 @@ impl Board {
                 continue;
             };
             let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
-            let road = self.roads[tile as usize];
+            let (road, strays) = (self.roads[tile as usize], self.strays(tile as usize));
             let turn = match self.turns.get(&tile) {
                 Some(&(of, by, turn)) if (of, by) == (model, road) => turn,
                 _ => {
                     let river = |[a, b]: [f32; 2]| self.land.river_from(x + a, y + b);
-                    let turn = feet.turn(model, tile as usize, road, river);
+                    let turn = feet.turn(model, tile as usize, (road, strays), river);
                     self.turns.insert(tile, (model, road, turn));
                     turn
                 }
@@ -1050,6 +1050,15 @@ impl Board {
         self.follow(q, usize::MAX);
     }
 
+    /// How far a hex's road strays from its middle. A town's roads lead to its square instead.
+    fn strays(&self, i: usize) -> [f32; 2] {
+        let hill = |s: &Sight| matches!(s.tiles[i], Some((Terrain::Hills, ..)));
+        match self.roads[i] == 0 || self.cities.iter().any(|c| c.tile as usize == i) {
+            true => [0.; 2],
+            false => scatter::strays(i, self.roads[i], self.land.sight.as_ref().is_some_and(hill)),
+        }
+    }
+
     /// Settle what stands on the land, planting at most so many hexes.
     fn follow(&mut self, q: &Queue, most: usize) {
         let Some(sight) = &self.land.sight else {
@@ -1093,7 +1102,10 @@ impl Board {
                     let work = self.works.get(&(i as u32));
                     let yard = work.map_or(0, |w| works::worn(w.model, w.turn));
                     let roads = u16::from(self.roads[i] & 63);
-                    let square = if town > 0 { plan::square_byte(i) } else { 0 };
+                    let square = match town {
+                        0 => scatter::strays_byte(self.strays(i)),
+                        _ => plan::square_byte(i),
+                    };
                     [seen, ground | square << 8, kind, roads | town | yard << 8]
                 }
                 None => [0, 255, 0, 0],
@@ -1105,7 +1117,7 @@ impl Board {
             self.bridges = {
                 let town = |i: usize| self.cities.iter().any(|c| c.tile as usize == i);
                 let square = |i| town(i).then(|| plan::square(i));
-                bridges::bridges(sight, &self.land, &self.roads, square)
+                bridges::bridges(sight, &self.land, &self.roads, square, |i| self.strays(i))
             };
         }
         let next = self.bare.iter().nth(most).copied();
@@ -1161,6 +1173,7 @@ impl Board {
             town: &|i| towns.contains(&i),
             shown: &|i| shown.get(&i).copied(),
             road: &|i| self.roads[i],
+            strays: &|i| self.strays(i),
             border: &|i| self.borders[i],
             works: &|i, at| {
                 let from = from_work(i, at);
@@ -1208,7 +1221,7 @@ impl Board {
             let bare = tilled || burnt || wonder(i);
             let road = |at| match towns.contains(&i) {
                 true => plan::from_roads(at, plan::square(i), self.roads[i]),
-                false => scatter::from_road(at, self.roads[i]),
+                false => scatter::from_road(at, self.roads[i], self.strays(i)),
             };
             let clear = |[x, y]: [f32; 2]| {
                 let at = [x - mx, y - my];
