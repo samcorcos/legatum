@@ -108,3 +108,17 @@ a separate step for each half of the last hex.
 The page keeps its usual move and combat times. Legs follow the steps across bends, while the stone eases
 along the path. At either end the figure blends with its current standing pose over a quarter of a footfall.
 The gun crew steps independently of the wheels. See #3390 and the 27 December note on the tabletop march.
+
+## Fish
+
+A small school swims just below the surface of each Fish hex in sight (`crates/render/src/board/fish.rs`, `fish.wgsl`). The
+renderer draws the fish itself, so there is no pack. The page sends the tiles where the seat sees Fish now, and the board
+checks its sight again: remembered water has none. The school goes round open water in its own hex:
+`Haunt::find` tries the whole bodies of the outermost fish and the ripple all the way round, against the hex's edge, the shore,
+the Fishing Boats and the pens of Aquaculture. That search is kept for each hex, and done again only when its ground,
+its work or the seat's sight of it changes. A ship on the hex hides the fish under it. Now and then a faint ring spreads from
+one of the fish. There is no jump: it would last about five frames of the slow clock. On a stopped clock the fish are there and
+hold still. Far off they fade away as they get shorter than about five of the page's pixels (not the screen's, so that a plain
+screen and a sharp one show the same). While any show, `Board::ambient` asks for 8 Hz, also where the flat map is too far
+out to count its water. Once they are gone they ask for no frame. Beside
+unknown land they go into the fog of war with the water.

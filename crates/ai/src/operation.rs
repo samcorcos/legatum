@@ -1101,7 +1101,7 @@ impl Planner<'_> {
                         *h != u.pos
                             && self.free_tile_for(u, *h)
                             && self.reaches_this_turn(u, *h)
-                            && legatum_core::los::visible(*h, pos, |tile| {
+                            && legatum_core::los::sees(*h, pos, |tile| {
                                 v.tile(tile).and_then(|t| t.terrain)
                             })
                     })
