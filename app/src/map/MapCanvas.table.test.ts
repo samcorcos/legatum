@@ -8,6 +8,7 @@ import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
 import { FixtureClient, keepAliveCity, refreshVision } from '../test/fixtureEngine';
 import type { Event, Hex } from '../types';
+import { IDLE_FPS } from './idleLife';
 import { MapCanvas } from './MapCanvas';
 import { createMapSurface, type MapSurface } from './mapSurface';
 import { playedBoard } from './playedBoard';
@@ -272,4 +273,31 @@ it.each(['toggle', 'device loss'] as const)('repaints 2D banners and clears 3D h
   expect(mapHook.camera.table).toBeUndefined();
   expect(mapHook.banners[0]!.rect).toEqual(rect2d);
   expect(mapHook.unitBadges).toEqual([]);
+});
+
+it('does not enable 2D idle water strokes or schedule idle repaints in 3D, and restores them in 2D', () => {
+  // Even if draw reports water in view (e.g. from an earlier 2D frame), 3D keeps idle off and stays asleep.
+  vi.mocked(draw).mockReturnValue({ ...drawn, idle: true } as never);
+  const present = vi.spyOn(surface, 'draw');
+  act(() => useGame.setState({ selection: null }));
+  frame();
+  expect(vi.mocked(draw).mock.lastCall![1].idle).toBe(false);
+
+  vi.mocked(draw).mockClear();
+  present.mockClear();
+  const stepMs = Math.ceil(1000 / IDLE_FPS) + 50;
+  for (let i = 0; i < 4; i++) {
+    now += stepMs;
+    frame();
+  }
+  expect(vi.mocked(draw)).not.toHaveBeenCalled();
+  expect(present).not.toHaveBeenCalled();
+
+  // Returning to 2D re-enables idle life and its periodic repaints.
+  act(() => { window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail: '2d' })); });
+  expect(vi.mocked(draw).mock.lastCall![1].idle).toBe(true);
+  vi.mocked(draw).mockClear();
+  now = Math.max(now, performance.now()) + stepMs;
+  frame();
+  expect(vi.mocked(draw)).toHaveBeenCalledTimes(1);
 });

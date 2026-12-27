@@ -650,7 +650,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   };
   const cityHp = (c: CityView) => (fxNow ? hpAt(fxNow.plan, `c${c.id}`, fxNow.t) : undefined) ?? c.hp;
   const cityBar = (c: CityView) => bannerBarOf(c, cityHp(c), cityWalls(c), Math.max(c.walls_max_hp ?? 0, fxNow?.plan.wallBars.get(c.id)?.max ?? 0));
-  const idleView: IdleView | null = inp.idle ? { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far: isFar(hexPx), w, h, dpr } : null;
+  const idleView: IdleView | null = inp.idle && !table ? { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far: isFar(hexPx), w, h, dpr } : null;
   const idleT = inp.idleT ?? inp.time;
   const idleLive = idleView ? drawWaterGlints(ctx, view, idleT, idleView) : 0;
   // Parchment veil lifting smoothly off newly explored tiles (fogReveal.ts).
@@ -2392,6 +2392,7 @@ export function ringClipRect(ring: SelectionRing, dpr: number, pad = 2): { x: nu
 
 /** Where idle life paints at `t` (CSS px), for the view as the camera shows it: what an idle tick repaints. */
 export function idleClipBoxes(view: PlayerView, cam: Camera, w: number, h: number, t: number): Rect[] {
+  if (cam.table) return [];
   const hexPx = HEX_SIZE * cam.zoom;
   return idleBoxes(view, t, { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far: isFar(hexPx), w, h, dpr: 1 });
 }
