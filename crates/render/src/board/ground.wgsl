@@ -884,8 +884,9 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     var mark = marks_at(p);
     let lie = textureSample(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)));
     // Bare rock keeps its own colours: of the page's marks it takes lines, not the tint of a whole country.
-    // Mount Fuji's meadow runs on up its slope with no line of rock, so there the tint ends at the foot, by height.
-    let rise = select(0.,smoothstep(1.,7.,v.at.z),own.hex.z>>4u == FUJI);
+    // Mount Fuji's meadow runs on up its slope with no line of rock, so there the tint fades by height, from
+    // just over level ground (`OPEN` in land.rs) to a little way up the cone.
+    let rise = select(0.,smoothstep(5.,13.,v.at.z),own.hex.z>>4u == FUJI);
     mark *= 1.-max(smoothstep(.1,.4,lie.w),rise)*(1.-smoothstep(.5,.85,mark.a));
     let dx = dpdx(p);
     let dy = dpdy(p);
