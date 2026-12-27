@@ -38,8 +38,8 @@ pub(super) const TREE: Tree = Tree {
                     history: "Prisoners laid the first track. In 1974, fearing China could cut the older line, Brezhnev called for young volunteers. They drove in a golden spike in 1984 with most of the railway not yet working, and it was declared finished as the Soviet Union fell.",
                     site: &[Distant(7)],
                     deeds: &[
-                        Road,
-                        Build(Factory),
+                        Link(4),
+                        Grow(4),
                         Muster {
                             class: Melee,
                             units: 4,

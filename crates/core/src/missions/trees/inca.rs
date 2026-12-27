@@ -126,7 +126,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "No shoes, no Quechua",
                     history: "In the valleys around old Vilcabamba, landlords forbade their tenants to speak Quechua, wear shoes or build in adobe. From 1958 the tenants’ unions held strikes, and then took over the land.",
                     site: &[Frontier(5)],
-                    deeds: &[Conquer(1), Improve(Farm, 4)],
+                    deeds: &[Conquer(1), Improve(Farm, 4), Grow(5)],
                 },
             ],
         },

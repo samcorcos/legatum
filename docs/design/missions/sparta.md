@@ -102,7 +102,7 @@ Herodotus tells of the runner and the full moon. [Herodotus 6.105 to 6.106](http
 
 **Disputed or uncertain** Nobody knows his exact route.
 
-**Trade-off** Build a long road, raise four soldiers and trust two rival teams with your land.
+**Trade-off** Build a long road, keep four units waiting there for twelve turns, as Sparta waited for the moon, and trust two rival teams with your land.
 
 ## Three weakest missions
 

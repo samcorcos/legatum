@@ -518,7 +518,7 @@ impl Planner<'_> {
                 {
                     bids.entry(host.city)
                         .or_insert_with(Vec::new)
-                        .push((s, 10_000 * s.vp() as i32 / cost));
+                        .push((s, 10_000 * s.vp() as i32 / cost.max(1)));
                 }
             }
         }

@@ -56,6 +56,22 @@ fn every_tree_can_be_played_and_fits_its_card() {
             }) {
                 say("could be finished the turn it begins".into());
             }
+            // A finale is worth 3 VP: buying units or taking one city the turn it begins is not one.
+            let slow = |d: &Deed| {
+                matches!(d, Deed::Grow(n) if *n >= 3)
+                    || matches!(d, Deed::Repel(n) | Deed::Raid(n) if *n >= 3)
+                    || matches!(
+                        d,
+                        Deed::Work(..)
+                            | Deed::Garrison { .. }
+                            | Deed::Abroad { .. }
+                            | Deed::Peace(_)
+                            | Deed::Treasury(_)
+                    )
+            };
+            if slot.chapter == 4 && !m.deeds.iter().any(slow) {
+                say("a finale that can be bought in a turn".into());
+            }
             let works = m.deeds.iter().filter(|d| matches!(d, Deed::Work(..)));
             if works.count() > 1 {
                 say("two projects".into());

@@ -100,10 +100,10 @@ The plan is in [English Heritage, Description of Hadrian’s Wall](https://www.e
 
 **Disputed or uncertain** A gate there may have been removed later. No trace of one was found, so the card says seem.
 
-**Trade-off** Pay for three Walls upgrades and three roads, then win two fights beside them.
+**Trade-off** Pay for three Walls upgrades and three roads, then keep four units there for twelve turns.
 
 ## Three weakest missions
 
 - **Water on arches** uses roads for the channels that fed the city.
 - **The soldiers’ pension** can count a recruit who quickly gains two levels in both groups.
-- **A gate every mile** depends on opponents coming within range of the chosen fort.
+- **A gate every mile** ends in twelve quiet turns if nobody attacks the wall.

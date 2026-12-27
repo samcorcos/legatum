@@ -32,7 +32,7 @@ The prisoners, the revival of March 1974, the fear of a Chinese attack, the spik
 
 **Disputed or uncertain** The line was declared complete in 1991. Its longest tunnel opened only in 2003.
 
-**Trade-off** Build a Factory at the end of a very long road and raise four fresh units to guard it.
+**Trade-off** Four roads must meet in a very distant town, which grows by four while you raise four fresh units to guard it.
 
 ## Town and country
 

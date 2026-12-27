@@ -115,7 +115,14 @@ pub(super) const TREE: Tree = Tree {
                     name: "A gate every mile",
                     history: "Hadrian’s plan gave his wall a small fort with a gate through it every mile. At Sewingshields the mile ended on top of a 30-metre crag. The builders put up the little fort there all the same, and seem to have left out the gate.",
                     site: &[Distant(6)],
-                    deeds: &[Fortify(3), Link(3), Repel(2)],
+                    deeds: &[
+                        Fortify(3),
+                        Link(3),
+                        Garrison {
+                            units: 4,
+                            turns: 12,
+                        },
+                    ],
                 },
             ],
         },

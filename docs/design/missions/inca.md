@@ -102,7 +102,7 @@ Landlords forbade tenants to speak Quechua, wear shoes or build in adobe. About 
 
 **Disputed** How much credit belongs to Hugo Blanco and how much to the tenants themselves is argued over. The card names the unions.
 
-**Trade-off** Taking a city late in the game risks a war, and its reward is farm land.
+**Trade-off** Taking a city late in the game risks a war, and the border town must then feed five more people.
 
 ## Three weakest missions
 
