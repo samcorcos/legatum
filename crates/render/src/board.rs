@@ -1000,10 +1000,11 @@ impl Board {
     /// The hexes with something on them that no tree beside it may hide, each with how far from its middle that reaches.
     fn shown(&self) -> BTreeMap<usize, f32> {
         use packets::SiteKind::*;
-        let tomb = |s: &&Site| matches!(s.kind, TombStage1 | TombStage2 | TombStage3 | Tomb);
-        let tombs = self.sites.iter().filter(tomb).map(|s| s.tile);
+        // A ruin the seat only remembers opens the wood as well: a changed wood would tell that it was claimed.
+        let front = |s: &&Site| !matches!(s.kind, Camp);
+        let fronts = self.sites.iter().filter(front).map(|s| s.tile);
         let wonders = (self.land.sight.iter()).flat_map(|s| self.land.wonders.all(s));
-        let courts = tombs.chain(wonders.map(|w| w.0)).map(|t| (t, COURT));
+        let courts = fronts.chain(wonders.map(|w| w.0)).map(|t| (t, COURT));
         let built = self.landmarks().into_iter().map(|t| (t, LANDMARK));
         let towns = self.cities.iter().map(|c| (c.tile, RING * size(c)));
         courts
@@ -1044,11 +1045,8 @@ impl Board {
             border: &|i| self.borders[i],
             works: &|i, at| {
                 let from = from_work(i, at);
-                // No tree stands in a field, inside a stockade or before a tomb.
-                let site = self
-                    .sites
-                    .iter()
-                    .any(|s| s.tile as usize == i && s.kind != packets::SiteKind::Ruin);
+                // No tree stands in a field, inside a stockade or before a tomb or a ruin.
+                let site = self.sites.iter().any(|s| s.tile as usize == i);
                 let open = site || kinds.get(&i) == Some(&ImprovementKind::Farm);
                 if open {
                     from.min(at[0].hypot(at[1]) - 27.)
@@ -1662,13 +1660,13 @@ fn changed<T: PartialEq>(before: &[T], after: &[T], tile: impl Fn(&T) -> u32) ->
 /// How far a town's own Walls stand from its middle, and its outermost ones, before [`size`].
 const WALL: f32 = 21.;
 const RING: f32 = 23.;
-/// How far a tomb's court reaches from the middle, or a natural wonder.
+/// How far a tomb's court reaches from the middle, or a ruin's, or a natural wonder.
 const COURT: f32 = 26.;
 /// The same for a wonder an empire built.
 const LANDMARK: f32 = 30.;
 
 /// What one hex grows, each with the height of its foot.
-#[derive(Default, Debug, PartialEq)]
+#[derive(Clone, Default, Debug, PartialEq)]
 struct Growth {
     trees: Vec<(f32, Tree)>,
     bushes: Vec<(f32, u32, growth::Bush)>,
@@ -2033,7 +2031,8 @@ mod tests {
                     .update_improvements(&serde_json::json!([seat, rows]).to_string())
                     .unwrap();
                 let rows: Vec<_> = (camps.iter().filter(|t| on(t)))
-                    .map(|t| serde_json::json!({"tile": t, "kind": "Camp"}))
+                    .map(|t| (t, ["Camp", "Ruin"][*t as usize % 2]))
+                    .map(|(t, kind)| serde_json::json!({"tile": t, "kind": kind}))
                     .collect();
                 board
                     .update_sites(&serde_json::json!([seat, rows]).to_string())
@@ -2092,6 +2091,48 @@ mod tests {
         assert!(bridges > 1000, "only {bridges} bridges");
         assert!(stills > 20, "only {stills} towns changed");
         assert!(grew > 10_000, "only {grew} plants");
+    }
+
+    /// A wood opens before a ruin, on its own hex and the ones about it, and does so alike for a ruin in sight and one the
+    /// seat only remembers. Once the ruin is gone the wood closes again.
+    #[test]
+    fn no_tree_stands_before_a_ruin() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        const SIZE: [i32; 2] = [8, 7];
+        const RUIN: i32 = 3 * SIZE[0] + 3;
+        let [x, y] = geom::center(RUIN % SIZE[0], RUIN / SIZE[0]);
+        // How near the ruin's middle the ground is hidden by a tree, seen from any side in the normal view.
+        let hidden = |board: &Board| {
+            let trees = board.growth.iter().flat_map(|g| &g.trees);
+            let reach = trees.map(|(_, t)| {
+                let high = scatter::HIGH[t.model as usize] * t.scale;
+                (t.at[0] - x).hypot(t.at[1] - y) - scatter::NORMAL * high
+            });
+            reach.fold(f32::MAX, f32::min)
+        };
+        let mut opened = Vec::new();
+        for live in [true, false] {
+            let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+            let tiles = vec![("Forest", live, 0); (SIZE[0] * SIZE[1]) as usize];
+            let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+            board.update(d, &land.to_string()).unwrap();
+            board.prepare(d, q);
+            let wood = board.growth.clone();
+            assert!(hidden(&board) < 0., "no wood here to open");
+            let ruin = serde_json::json!([0, [{"tile": RUIN, "kind": "Ruin"}]]);
+            board.update_sites(&ruin.to_string()).unwrap();
+            board.prepare(d, q);
+            assert!(hidden(&board) >= COURT - 0.01, "{}", hidden(&board));
+            opened.push(board.growth.clone());
+            board.update_sites("[0, []]").unwrap();
+            board.prepare(d, q);
+            assert_eq!(board.growth, wood);
+        }
+        assert_eq!(opened[0], opened[1], "the wood tells what is in sight");
     }
 
     /// The last game's works face the way its own rivers had them. The next game's first frame may come before its rivers.
