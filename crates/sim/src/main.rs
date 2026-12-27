@@ -114,6 +114,9 @@ struct Cli {
     /// (comma list).
     #[arg(long, value_delimiter = ',', conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     legacy_hard: Vec<String>,
+    /// Hide mission opportunities from these seats (comma-separated, zero-based or all).
+    #[arg(long, value_delimiter = ',', conflicts_with_all = ["replay", "replay_export", "tape_in"])]
+    ignore_missions: Vec<String>,
     /// Number of games (seeds with --mirror, which produces twice this many games).
     #[arg(long, default_value_t = 10)]
     games: usize,
@@ -579,10 +582,10 @@ fn lobby_options(cli: &Cli) -> Result<lobby::Config, String> {
     if cli.mirror && cli.brain != BrainMode::Scripted {
         return Err("--mirror requires --brain scripted".into());
     }
-    for seat in &cli.legacy_hard {
+    for seat in cli.legacy_hard.iter().chain(&cli.ignore_missions) {
         if seat != "all" && seat.parse::<usize>().map_or(true, |s| s >= players) {
             return Err(format!(
-                "legacy Hard seat {seat} outside this {players}-player lobby"
+                "AI seat {seat} outside this {players}-player lobby"
             ));
         }
     }
@@ -719,6 +722,7 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         strategy_matchups: cli.strategy_matchups,
         rule_experiments,
         tuning: runner::Tuning {
+            ignore_missions: seat_record::legacy_seats(&cli.ignore_missions)?,
             legacy_hard: seat_record::legacy_seats(&cli.legacy_hard)?,
             params,
             opponent,

@@ -240,6 +240,13 @@ impl Planner<'_> {
         self.avoid_free_damage(&army);
         self.pass("defend_cities");
         self.defend_cities(&army);
+        let raid = self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Raid(_)));
+        if self.plays_missions() {
+            self.mission_troops(&army);
+            if raid > 0 {
+                self.raid_enemy_resources(&army);
+            }
+        }
         self.pass("seize_open_city");
         self.seize_open_city(&army);
         // Gene `war_siege`: after home defence, every war the plan fights sieges a city or
@@ -284,7 +291,9 @@ impl Planner<'_> {
         self.pass("hold_captures_late");
         self.hold_captures_late(&army);
         self.pass("raid_enemy_resources");
-        self.raid_enemy_resources(&army);
+        if raid == 0 {
+            self.raid_enemy_resources(&army);
+        }
         self.pass("collect_ruins");
         self.collect_ruins(&army, None);
         self.pass("commit_idle_defenders");
@@ -2785,6 +2794,7 @@ impl Planner<'_> {
                         || self.diwan_guard_city(c)
                         || self.goal_city_guard(c)
                         || self.wonder_guard_city(c)
+                        || self.held_points(c) > 0
                         || self.own_original_capital(c),
                 ),
                 std::cmp::Reverse(self.threat_exposure(c)),
@@ -4861,7 +4871,13 @@ impl Planner<'_> {
                 .tile(u.pos)
                 .and_then(|t| t.resource)
                 .is_some_and(legatum_core::resources::is_strategic);
-            if p.gold > 0 || p.food.is_some() || (p.heal > 0 && u.hp < 90) || strategic || mounted {
+            if self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Raid(_))) > 0
+                || p.gold > 0
+                || p.food.is_some()
+                || (p.heal > 0 && u.hp < 90)
+                || strategic
+                || mounted
+            {
                 self.unit_order(u.id, Order::Pillage { unit: u.id });
             }
         }
@@ -4873,6 +4889,7 @@ impl Planner<'_> {
     pub(crate) fn raid_enemy_resources(&mut self, army: &[&UnitView]) {
         let view = self.view();
         let mut candidates: Vec<(Hex, i32)> = Vec::new();
+        let raid = self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Raid(_)));
         for (i, t) in view.tiles.iter().enumerate() {
             if !t.explored {
                 continue;
@@ -4901,7 +4918,7 @@ impl Planner<'_> {
                 (false, true) => 50,
                 (false, false) => 0,
             };
-            candidates.push((hex, value));
+            candidates.push((hex, value + if pillageable && raid > 0 { 100 } else { 0 }));
         }
         if candidates.is_empty() {
             return;
@@ -4912,7 +4929,12 @@ impl Planner<'_> {
                 continue;
             }
             let mounted = data::unit_class(u.kind) == Some(legatum_core::UnitClass::Mounted);
-            let max_dist = if mounted {
+            if raid > 0 && self.last_garrison_under_attack(u) {
+                continue;
+            }
+            let max_dist = if raid > 0 {
+                u.max_moves * 3
+            } else if mounted {
                 u.max_moves * 2
             } else {
                 u.max_moves
@@ -4938,6 +4960,9 @@ impl Planner<'_> {
             if let Some(target) = best {
                 claimed.insert(target);
                 self.go_to(u, target);
+                if raid > 0 && claimed.len() >= raid as usize {
+                    break;
+                }
             }
         }
     }

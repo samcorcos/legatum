@@ -43,6 +43,7 @@ mod goal_sparta_wild;
 mod goal_tomb;
 mod gold_hold;
 mod intel;
+mod missions;
 mod objective_pursuit;
 pub mod opponents;
 pub use diplomacy::{
