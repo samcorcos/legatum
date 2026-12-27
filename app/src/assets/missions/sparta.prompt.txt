@@ -1,3 +1,47 @@
+# Sparta: the 16 slots
+
+Slots are `<Age 1 to 8>-<route 1 or 2>`, with 1 the Classical Age and 8 the Future.
+“Existing” means the painting is already in that slot; the name in brackets is the heading or subject it was painted under. The prompts further down keep their original numbering, which no longer matches the slots.
+
+| Slot | Mission | Painting |
+| --- | --- | --- |
+| sparta-1-1 | Send the rebels abroad | existing (Sons sent away) |
+| sparta-1-2 | Live without walls | existing (A city without walls) |
+| sparta-2-1 | Raise them hard | NEEDS PAINTING |
+| sparta-2-2 | Take the rich valley | existing (Half the harvest) |
+| sparta-3-1 | March the helots north | existing (The crowned helots) |
+| sparta-3-2 | Pay for a fleet | existing (One more obol) |
+| sparta-4-1 | Build from the spoils | NEEDS PAINTING |
+| sparta-4-2 | Hold the open city | existing (Smoke over the Eurotas) |
+| sparta-5-1 | Save a foreign army | existing (Xanthippus at Carthage) |
+| sparta-5-2 | Move up to the castle | existing (Uphill to Mystras) |
+| sparta-6-1 | Beat them on the beach | existing (The sickles of Diros) |
+| sparta-6-2 | Draw Sparta again | existing (Sparta drawn again) |
+| sparta-7-1 | Answer the runner | existing (The long run) |
+| sparta-7-2 | Press the olives | NEEDS PAINTING |
+| sparta-8-1 | Raise the freed city | existing (The city of freed helots) |
+| sparta-8-2 | Prove Thucydides wrong | NEEDS PAINTING |
+
+## Prompts for the slots that need a painting
+
+### sparta-2-1: Raise them hard (NEEDS PAINTING)
+Prompt:
+Classical Sparta, fifth century BC, cold dawn by the reed beds of the river Eurotas. One clear subject, a band of six lean boys of about twelve with close-cropped hair, each fully wrapped in one plain coarse dark red cloak from shoulder to knee, barefoot, seen from behind and at a distance, gathering armfuls of tall green rushes at the misty river bank. One adult trainer in a long dark cloak leaning on a plain staff stands apart on the bank with his back turned. Snowy Mount Taygetus catches the first pink light beyond. Quiet and austere, no violence. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, crosses, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### sparta-4-1: Build from the spoils (NEEDS PAINTING)
+Prompt:
+Marketplace of ancient Sparta under a wide bright sky. One clear subject, a long splendid Greek portico seen at a raking angle, its roof carried by a row of larger than life white marble statues of bearded Persian men in belted long-sleeved robes, trousers and soft caps, standing as pillars with arms raised to the beam. Deep cool shade behind them holds stacked bronze shields and wicker shields, plain and unmarked. Two small Spartans in dark red cloaks seen from behind look up at the figures. Low tiled houses, olive trees and Mount Taygetus beyond, warm late afternoon light. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, crosses, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### sparta-7-2: Press the olives (NEEDS PAINTING)
+Prompt:
+Olive harvest in modern Laconia, Greece, near Sparta, a bright December morning today. One clear subject, a great old olive tree with a twisted silver trunk, its branches heavy with dark fruit, a pale green net spread wide beneath it. Two adult pickers in ordinary modern work clothes, a rust jumper and a grey jacket, seen from behind, comb the branches with small plain hand rakes, and a full jute sack and wooden crate of olives stand in the foreground. Rows of olive groves run down to a small white and terracotta town in the valley, snow on Mount Taygetus. No branded goods or vehicles. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, crosses, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### sparta-8-2: Prove Thucydides wrong (NEEDS PAINTING)
+Prompt:
+The hill of ancient Sparta in our own time at golden evening. One clear subject, the broad curved stone seating of a ruined ancient theatre and a few low foundation blocks half lost among silver olive trees and wild grass in the foreground, with two tiny modern visitors in plain summer clothes seen from behind looking out over them. Beyond, the living modern town of Sparta spreads across the valley, pale walls and red roofs just beginning to glow with evening windows, beneath the great violet wall of Mount Taygetus. Spacious, thoughtful, honey and slate light. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, crosses, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+---
+
 Legatum #3430 — sparta
 OpenAI built-in image_gen.imagegen (tools.image_gen__imagegen), model ID undisclosed by tool. transparent_background=false. Style references in order: rome/rome-1-1.webp, russia/russia-1-1.webp, athens/athens-2-3.webp. Original PNG copied, Lanczos WebP 768x512 quality 82 method 6.
 

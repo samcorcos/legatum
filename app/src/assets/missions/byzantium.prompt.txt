@@ -1,3 +1,47 @@
+# Byzantium: the 16 slots
+
+Slots are `<Age 1 to 8>-<route 1 or 2>`, with 1 the Classical Age and 8 the Future.
+“Existing” means the painting is already in that slot; the name in brackets is the heading or subject it was painted under. The prompts further down keep their original numbering, which no longer matches the slots.
+
+| Slot | Mission | Painting |
+| --- | --- | --- |
+| byzantium-1-1 | Raise the fallen walls | existing (Sixty days) |
+| byzantium-1-2 | Steal the secret of silk | existing (The silkworm eggs) |
+| byzantium-2-1 | Endow the holy mountain | existing (The holy mountain) |
+| byzantium-2-2 | Give back the fields | existing (The soldier’s fields) |
+| byzantium-3-1 | Take the Armenian city | existing (Ani, given and lost) |
+| byzantium-3-2 | Teach at Mystras | existing (A student at Mystras) |
+| byzantium-4-1 | Make the city safe again | existing (The gate at night) |
+| byzantium-4-2 | Save the Greek books | existing (Bessarion’s crates) |
+| byzantium-5-1 | Speak for the sultan | existing (Masters of languages) |
+| byzantium-5-2 | Rebuild the old school | NEEDS PAINTING |
+| byzantium-6-1 | Reach the far bank | existing (The far bank) |
+| byzantium-6-2 | Replan the burnt city | NEEDS PAINTING |
+| byzantium-7-1 | Save the great church | NEEDS PAINTING |
+| byzantium-7-2 | Read the erased words | existing (Words under words) |
+| byzantium-8-1 | Find the lost harbour | existing (Ships under the station) |
+| byzantium-8-2 | Bring the saints home | NEEDS PAINTING |
+
+## Prompts for the slots that need a painting
+
+### byzantium-5-2: Rebuild the old school (NEEDS PAINTING)
+Prompt:
+Constantinople on the Golden Horn around 1883. One clear subject, a huge newly finished deep red brick school like a castle, with a tall central tower, a round observatory dome and pale stone window bands, standing high on a steep hillside above tumbling old wooden houses. Two small Greek schoolboys in dark 1880s jackets and caps, seen from behind, climb a steep cobbled lane towards it carrying strapped books. Glittering slate blue water and hazy far shore below, clear spring morning light on the red walls. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, crosses, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### byzantium-6-2: Replan the burnt city (NEEDS PAINTING)
+Prompt:
+Thessaloniki, Greece, about 1920, after the great fire. High view over a broad cleared field of pale ash-coloured ground and low broken walls, where one wide straight new avenue marked by survey stakes and taut string runs down to a blue gulf. One clear subject, a single surviving Byzantine church of banded red brick with a low tiled dome and small arched windows standing beside the new avenue. Two small surveyors in 1920 summer suits and straw hats seen from behind with a wooden tripod in the foreground. First arcaded buildings under light scaffolding near the sea, Mount Olympus faint beyond the water. Fresh hopeful morning light, no smoke or flames, no bodies. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, crosses, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### byzantium-7-1: Save the great church (NEEDS PAINTING)
+Prompt:
+Interior of Hagia Sophia, Istanbul, in the 1930s. One clear subject, a high curved gallery vault where a patient restorer in a plain grey smock and soft cap, seen from behind on a slender timber scaffold, lifts away dull ochre plaster to reveal a glowing field of gold Byzantine mosaic with a simple border of leaves. The immense dim space of the great dome opens beside him, a ring of small bright windows pouring long shafts of sun onto grey marble columns far below. Gold against slate shadow. No figures or faces in the mosaic, no calligraphy roundels in view. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, crosses, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### byzantium-8-2: Bring the saints home (NEEDS PAINTING)
+Prompt:
+Bosphorus at Istanbul, a clear cold November dusk in 2004. One clear subject, two small plain caskets of pale alabaster and clear crystal resting on yellow velvet, carried on a low wooden bier by four Orthodox clergy in simple black robes and flat-topped black cylindrical hats, seen from behind, up worn stone steps to the open lamplit doorway of a modest old stone church. A few townspeople in modern winter coats hold small candles at either side. Beyond a wall, slate blue water and a rose and amber sky with distant domes. Nothing visible inside the caskets but folded cloth. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, crosses, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+---
+
 Legatum #3430 — byzantium
 OpenAI built-in image_gen.imagegen, model ID undisclosed by tool. Original generations used Rome 1-1, Russia 1-1 and Athens 2-3 as style references. Local edits used the previous painting alone.
 

@@ -1,3 +1,47 @@
+# Rome: the 16 slots
+
+Slots are `<Age 1 to 8>-<route 1 or 2>`, with 1 the Classical Age and 8 the Future.
+“Existing” means the painting is already in that slot; the name in brackets is the heading or subject it was painted under. The prompts further down keep their original numbering, which no longer matches the slots.
+
+| Slot | Mission | Painting |
+| --- | --- | --- |
+| rome-1-1 | Feed the city | existing (Tickets for grain) |
+| rome-1-2 | Settle your veterans | existing (Land for service) |
+| rome-2-1 | Camp like a legion | existing (The square camp) |
+| rome-2-2 | Sail in winter | existing (Winter sailings) |
+| rome-3-1 | Fill the empty towns | existing (The empty allotments) |
+| rome-3-2 | Drill a slack army | existing (A market under canvas) |
+| rome-4-1 | Dig out a harbour | existing (The sunken ship) |
+| rome-4-2 | Pay off the army | existing (Cash on discharge) |
+| rome-5-1 | Settle among enemies | existing (Camulodunum) |
+| rome-5-2 | Carry water to the city | existing (Water on arches) |
+| rome-6-1 | Cross to the island | existing (The crossing to Mona) |
+| rome-6-2 | Guard the edge of empire | existing (A gate every mile) |
+| rome-7-1 | Raise the great dome | NEEDS PAINTING |
+| rome-7-2 | Finish the sun motorway | NEEDS PAINTING |
+| rome-8-1 | Dig under the old city | NEEDS PAINTING |
+| rome-8-2 | Unite old enemies | NEEDS PAINTING |
+
+## Prompts for the slots that need a painting
+
+### rome-7-1: Raise the great dome (NEEDS PAINTING)
+Prompt:
+A luminous early morning high above the rooftops of Rome around 1589, looking across at one clear subject: the colossal unfinished dome of the new basilica rising from its completed colonnaded stone drum. The great ribbed shell of pale brick and travertine is two-thirds closed, its tall curved ribs reaching up toward an open ring at the crown, wrapped in a light web of honey-coloured timber scaffolding, ramps and a large wooden treadwheel crane lifting a single pale stone block on ropes. Tiny masons in plain linen shirts, brown breeches and soft caps climb the ramps and give the dome its scale. Below, warm terracotta roofs, umbrella pines and the hazy blue Alban Hills fade into soft golden mist. No finished lantern and nothing at all on top of the dome. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting with confident visible brushwork, thin satin glazes, and parchment-compatible pigments. No lettering, inscriptions, numerals, SPQR, flags, crosses, eagles, emblems, logos, recognisable faces, borders, or frames.
+
+### rome-7-2: Finish the sun motorway (NEEDS PAINTING)
+Prompt:
+A wide clear summer morning in the Tuscan Apennines in 1964, with one bold subject: a tall slender new concrete arch viaduct carrying a pale empty two-carriageway motorway in a sweeping curve across a deep wooded valley from the lower left toward distant blue mountains. A single small rounded cream-coloured 1960s Italian family car and, far behind it, one plain ochre lorry with a canvas back cross the bridge in low golden sun, tiny against the great white arches. In the near foreground a stony hillside with olive trees, dry grass and a farmer in a straw hat seen from behind, resting on a hoe beside an old winding mule track that the new road leaves behind. Period-accurate early 1960s vehicles with blank number plates and no road signs. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting with confident visible brushwork, thin satin glazes, and parchment-compatible pigments. No lettering, inscriptions, numerals, SPQR, flags, crosses, eagles, emblems, logos, recognisable faces, borders, or frames.
+
+### rome-8-1: Dig under the old city (NEEDS PAINTING)
+Prompt:
+Inside a vast modern underground railway excavation beneath Rome around 2016, seen from a high walkway looking down. The single clear subject is a long row of small ancient Roman soldiers' rooms laid open like a honeycomb: low ochre brick and tufa walls either side of a straight central corridor, with worn black-and-white geometric mosaic floors glowing in a pool of warm lamplight. Two small archaeologists in plain unmarked white helmets and muted ochre work vests kneel, seen from behind, brushing dust from one mosaic. Around and above them rise dark slate-grey concrete retaining walls and heavy steel props, with one shaft of cool daylight falling from the street far overhead. No bones, no machinery labels, no safety signs. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting with confident visible brushwork, thin satin glazes, and parchment-compatible pigments. No lettering, inscriptions, numerals, SPQR, flags, crosses, eagles, emblems, logos, recognisable faces, borders, or frames.
+
+### rome-8-2: Unite old enemies (NEEDS PAINTING)
+Prompt:
+A grand Renaissance hall on the Capitoline Hill in Rome in March 1957, its high walls covered in large faded fresco scenes of ancient landscapes softened by distance. The single clear subject is one very long table draped in deep russet cloth, on which lies a great open leather-bound book, its broad cream pages completely blank, with a plain fountain pen resting across them in a shaft of pale window light. Beyond the table a row of anonymous statesmen in sober dark 1950s suits stands with backs turned or faces lost in shadow, two of them shaking hands. Rainy silver daylight falls through tall windows onto marble floor and gilded coffered ceiling. All pages, papers and walls free of writing. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting with confident visible brushwork, thin satin glazes, and parchment-compatible pigments. No lettering, inscriptions, numerals, SPQR, flags, crosses, eagles, emblems, logos, recognisable faces, borders, or frames.
+
+---
+
 # Rome Mission Tree Paintings (Issue #3430)
 
 Date: 2026-12-27
