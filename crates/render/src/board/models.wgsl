@@ -11,6 +11,8 @@ const PILLAGED = 7u;
 const TREE = 6u;
 // `works::GIFTS`: an Ancient Ruin, whose gold and lit door catch the eye until it is claimed.
 const GIFTS = 5u;
+// `wonders::WATER`: a natural wonder, whose falls and rapids move.
+const WATER = 13u;
 // `landmarks::PLOT`: a wonder on its plain plot, on land the seat does not know.
 const PLOT = 8u;
 // `scatter::PROP`: something small that belongs to the ground, and goes into the fog of war as a tree does.
@@ -183,6 +185,23 @@ fn gilt(shine: f32, at: vec3f, foot: vec3f, paint: vec3f) -> vec3f {
     let lamp = smoothstep(.95,.99,shine);
     return smoothstep(.85,.9,shine)*(paint*(.35+.5*lamp)+vec3(1.,.86,.45)*.8*gleam*(1.-lamp));
 }
+// How white a wonder's water is, `at` across and along its way in units, `run` further down it than when the clock stood.
+fn rushing(at: vec2f, run: f32, fine: vec2f, pixel: f32) -> f32 {
+    // Threads thinner than a pixel show as their middle tone.
+    let clear = 1.-smoothstep(vec2(.5),vec2(1.3),pixel*fine);
+    let broad = mix(.5,speck(vec2(at.x*fine.x,(at.y-run)*fine.x*.11)),clear.x);
+    return mix(broad,speck(vec2(at.x*fine.y+7.,(at.y-1.6*run)*fine.y*.1)),.45*clear.y);
+}
+// The paint of a wonder's water, whose place on the sheet is its place on its own way (`STRIP` in wonder_kit.py): white
+// threads down a fall, and foam that breaks over blue in the rapids.
+fn water_paint(uv: vec2f, falls: bool, live: bool, pixel: f32) -> vec3f {
+    let at = uv*128.;
+    let run = select(0.,board.seconds,live);
+    let threads = rushing(at,7.*run,vec2(1.1,2.9),pixel);
+    let foam = rushing(at*vec2(1.,3.4),6.*run,vec2(.7,1.7),pixel);
+    let fall = mix(vec3(.27,.40,.45),vec3(.93,.96,.95),smoothstep(.28,.62,threads));
+    return select(mix(vec3(.105,.215,.245),vec3(.84,.90,.88),smoothstep(.42,.66,foam)),fall,falls);
+}
 @fragment fn solid_color(v: Solid) -> @location(0) vec4f {
     var n = normalize(v.n.xyz);
     let own = textureSample(paint,repeated,v.uv);
@@ -190,7 +209,10 @@ fn gilt(shine: f32, at: vec3f, foot: vec3f, paint: vec3f) -> vec3f {
     var c = own.rgb;
     c = mix(c,c*pow(v.owner,vec3(2.2)),v.extra.x)*v.tint.rgb*1.9921875;
     var fire = vec3(0.);
-    if v.fires == GIFTS {
+    if v.fires == WATER {
+        let wet = water_paint(v.uv,v.extra.x > .75,v.tint.w > .5,1./(v.clip.w*board.reach.w));
+        c = select(own.rgb,wet,v.extra.x > .25);
+    } else if v.fires == GIFTS {
         if v.tint.w > .5 { fire = gilt(v.extra.y,v.p-v.foot,v.foot,c); }
     } else if v.fires != 0u && v.fires != TREE && v.fires != PLOT && v.fires != PROP {
         let black = charred(v.fires,v.p-v.foot);

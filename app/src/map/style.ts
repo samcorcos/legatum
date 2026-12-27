@@ -70,8 +70,6 @@ export interface MapStyle {
   border: { width: number; band: number; bandAlpha: number; tint: number; blur: number };
   /** The bolder border looks (see `borderVariant.ts`): every width is a world px, with a floor in CSS px so the line never thins out zoomed out. */
   borders: Record<'a' | 'b' | 'c', BorderSpec>;
-  /** On the 3D table the line does the work: the land under it keeps its own colour. */
-  tableBorder: BorderSpec;
   vignette: number;
   vignetteColor: string;
   /** Empire colours on the map are tints: the faction's UI colour mixed with umber so the hue stays and the chroma settles into the atlas palette. */
@@ -174,7 +172,6 @@ export const ATLAS: MapStyle = {
     // C: A with a clear tint over the whole territory and a heavier ink rule where two empires meet.
     c: { tint: 0.18, band: 14, bandMin: 6, bandAlpha: 0.5, line: 3.4, lineMin: 2.6, ink: 1.1, inkMin: 1, inkAlpha: 0.9, outer: 0, outerMin: 0, outerMix: 0, shared: 1.9 },
   },
-  tableBorder: { tint: 0.06, band: 8, bandMin: 3, bandAlpha: 0.32, line: 3.2, lineMin: 2.4, ink: 1.1, inkMin: 1, inkAlpha: 0.9, outer: 0, outerMin: 0, outerMix: 0, shared: 1.9 },
   vignette: 0.28,
   vignetteColor: '#5a4526',
   seat: {

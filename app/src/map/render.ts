@@ -54,7 +54,7 @@ import { drawImprovements } from './improvementArt';
 import { drawResourceIcons, medallionTop, resourceDetail, type Cover } from './resourceIcons';
 import { drawRoads } from './roadArt';
 import { drawCorridorCutMarkers, drawCorridorLines } from './corridorOverlay';
-import { layFlat, worldToScreen, type Camera } from './view';
+import { layFlat, worldToScreen, type Camera, type Point } from './view';
 export type { Camera } from './view';
 export { worldToScreen } from './view';
 import { drawClosedLand } from './sakokuLand';
@@ -1419,7 +1419,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // (steady under reduced motion) and a siege badge, on top of the banner or seal at both zoom levels.
   const inHand = table ? inHandBoxes(inp, pieces, S2) : [];
   const touchBanners = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
-  for (const { c, spec, x, y, fs, alpha, meters, cover, far: city } of banners) {
+  for (const { c, spec, x, y, fs, alpha, meters, cover, far: city, off } of banners) {
     const level = siege.get(c.id);
     if (city) {
       if (!level) continue;
@@ -1435,6 +1435,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       if (drawAlpha <= 0.01) continue;
       const healthAlpha = overlapAlpha < 1 ? Math.max(overlapAlpha, BANNER_HEALTH_MIN_ALPHA) * baseAlpha : baseAlpha;
       ctx.save();
+      if (off) ctx.translate(off.x, off.y);
       if (motion && motion.sx !== 1) { ctx.translate(x, 0); ctx.scale(motion.sx, 1); ctx.translate(-x, 0); }
       const r = drawBanner(ctx, look, spec, x, y + (motion?.dy ?? 0), fs, dpr, drawAlpha);
       if (level) {
@@ -1447,6 +1448,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           drawBannerMeters(ctx, look, meters, x, barY + SIEGE_BAR_H + 4, dpr);
         }
         ctx.globalAlpha = healthAlpha;
+        if (off) ctx.translate(-off.x, -off.y);
         drawSiegeRing(ctx, cover, level, inp.pulseTime ?? inp.time, inp.reducedMotion);
         ambient.push(siegeRingBox(cover));
         ctx.globalAlpha = healthAlpha;
@@ -1748,10 +1750,10 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // idle: whether idle life has anything in view to move (the loop stops ticking for it when not).
   return { pending, platesSlide, labelRects, bannerRects: banners.map((b) => b.cover),
     bannerHits: banners.map((b) => {
-      const rect = b.far ? b.cover : bannerRect(look, b.spec, b.x, b.y, b.fs, dpr);
+      const at = { x: b.x + (b.off?.x ?? 0), y: b.y + (b.off?.y ?? 0) }, rect = b.far ? b.cover : bannerRect(look, b.spec, at.x, at.y, b.fs, dpr);
       // What is drawn: the plate, then the strip under it (meters, siege bar or HP bar), centred and no wider than they are.
       const under = Math.max(b.meters.length ? bannerMetersSize(look, b.meters, dpr).w : 0, siege.has(b.c.id) ? Math.min(Math.max(rect.w - 8, 64), 128) : 0, barHurt(b.c, cityHp(b.c)) ? Math.min(rect.w - 16, 72) : 0);
-      const parts = b.far ? [b.cover] : [rect, { x: b.x - under / 2, y: rect.y + rect.h, w: under, h: b.cover.h - rect.h }];
+      const parts = b.far ? [b.cover] : [rect, { x: at.x - under / 2, y: rect.y + rect.h, w: under, h: b.cover.h - rect.h }];
       return { city: b.c, rect, cover: b.cover, parts, far: !!b.far };
     }),
     liftedHits, unitHits,
@@ -2219,6 +2221,8 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
   const factions = factionsOnMap(view);
   const items = view.cities.flatMap((c) => {
     const p = worldToScreen(cam, w, h, hexToPixel(c.pos, HEX_SIZE).x, hexToPixel(c.pos, HEX_SIZE).y);
+    // `platesOnTable` moves a plate as one piece, so its parts start on whole pixels: rounded one by one, they shook against each other.
+    if (cam.table && !far) p.x = Math.round(p.x);
     const townScale = cityDrawScale(cityStem(Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1), cityTier(c.population)));
     if (bannerOffScreen(p, w, h, hexPx, townScale)) return [];
     const mine = c.owner === view.me;
@@ -2234,7 +2238,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
       const seal = sealSprite(look, spec, r, dpr);
       const farCity: FarCity = { x: p.x, y: p.y - hexPx * 0.1, seal, name: null };
       const cover = { x: farCity.x - seal.ax, y: farCity.y - seal.ay, w: seal.w, h: seal.h + (siege.has(c.id) ? 10 : 0) };
-      return [{ c, spec, x: p.x, y: p.y, fs, alpha, cover, meters: [] as BannerMeter[], far: farCity, stem: null as ReturnType<typeof plateStem> }];
+      return [{ c, spec, x: p.x, y: p.y, fs, alpha, cover, meters: [] as BannerMeter[], far: farCity, stem: null as ReturnType<typeof plateStem>, off: null as Point | null }];
     }
     // Own cities get growth & production meters; any visible city being razed (own or rival)
     // shows its razing countdown so everyone with sight sees it (Pillar 5).
@@ -2246,7 +2250,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
           : [])
       : [];
     const { y, cover } = bannerBlock(c, spec, meters, p, hexPx, fs, look, dpr, siege, townScale);
-    return [{ c, spec, x: p.x, y, fs, alpha, meters, cover, far: null as FarCity | null, stem: null as ReturnType<typeof plateStem> }];
+    return [{ c, spec, x: p.x, y, fs, alpha, meters, cover, far: null as FarCity | null, stem: null as ReturnType<typeof plateStem>, off: null as Point | null }];
   });
   // The Yam Relay Station's badge sits beside its city's seal: names keep clear of it.
   const badges = far ? stationSites(view).map(({ city }) => {
@@ -2305,10 +2309,13 @@ function platesOnTable(items: ReturnType<typeof cityBanners>, view: PlayerView, 
       at.x += off.x;
       at.y += off.y;
     }
-    const dx = Math.round(at.x + edge(item.c.id) - from.x), dy = Math.round(at.y + edge(item.c.id) - from.y);
+    // To the nearest pixel of the screen, as a unit's badge is: a sharp screen has two or more to a pixel of the page.
+    const x = Math.round((at.x + edge(item.c.id)) * dpr) / dpr, y = Math.round((at.y + edge(item.c.id)) * dpr) / dpr;
+    const dx = Math.round(x - from.x), dy = Math.round(y - from.y);
     item.x += dx;
     item.y += dy;
-    item.cover = { ...from, x: from.x + dx, y: from.y + dy };
+    item.off = { x: x - from.x - dx, y: y - from.y - dy };
+    item.cover = { ...from, x, y };
     item.stem = plateStem(towns.get(item.c.id)!, at, pieces.filter((p) => hexEq(p.pos, item.c.pos)).map((p) => p.rect));
   }
   return slide;
