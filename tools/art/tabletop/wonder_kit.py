@@ -46,6 +46,11 @@ def edge(x, y):
     return np.maximum(abs(x), .5 * abs(x) + .8660254 * abs(y)) / 31.176915
 
 
+def brim(x, y, big, mid):
+    """The same, but rounded at the hex's corners and uneven, for land that runs down to the plain round it."""
+    return np.maximum(edge(x, y), np.hypot(x, y) / 34.) + .035 * big + .015 * mid
+
+
 def ring(x, y):
     """How far a place lies from the road round the back (`ring` in crates/render/src/board/wonders.rs)."""
     a = np.radians(np.linspace(-30, 210, 361))

@@ -43,9 +43,9 @@ def scarp(path, at, side, top, foot, spread, seed, brow=3.6, jag=1., low=(0, 1))
     k = 0
     while k < n:
         long = max(int(luck.uniform(2.2, 5.5) / max(at[1], .1)), 2)
-        wander[k:k + long] = luck.uniform(-1, 1) * jag
+        wander[k:k + long] = luck.uniform(-1, 1)
         k += long
-    wander = np.convolve(np.pad(wander, 1, 'edge'), [.25, .5, .25], 'valid')
+    wander = np.convolve(np.pad(wander, 1, 'edge'), [.25, .5, .25], 'valid') * jag
     spread = np.broadcast_to(np.asarray(spread, float), n)
     share, far = STEPS.T
     reach = far[None] * spread[:, None] + wander[:, None] * (1 - .55 * share)[None] * smooth(-.1, .1, share)[None]
@@ -60,9 +60,9 @@ def scarp(path, at, side, top, foot, spread, seed, brow=3.6, jag=1., low=(0, 1))
         u = np.minimum(at[i] - t * (LAYERS[2] - 1) / ROCK, (LAYERS[2] - 2) / ROCK)
         uv = on_rock(LAYERS, u[:, None] + 0 * share[None], np.broadcast_to(low[0] + (low[1] - low[0]) * share, (len(i), len(share))), 1e3)
         parts.append(ribbon(path[i], out[i], reach[i], high[i], uv))
-    if brow:
+    if np.any(brow):
         rim = np.zeros((n, 2, 2)) + [(LAYERS[0] + 4) / SHEET[0], (LAYERS[1] + 4) / SHEET[1]]
-        parts.append(ribbon(path, out, np.c_[np.full(n, -brow), reach[:, 0]], np.c_[top + .1, top + .02], rim, (0, 0, 255, 0)))
+        parts.append(ribbon(path, out, np.c_[np.broadcast_to(-np.asarray(brow, float), n), reach[:, 0]], np.c_[top + .1, top + .02], rim, (0, 0, 255, 0)))
     return joined(parts)
 
 
@@ -95,19 +95,21 @@ def canyon(pack):
     x, y = field()
     small, mid, big = (noise(x.shape, s, 40 + k) for k, s in enumerate((4, 14, 46)))
     RIM, BENCH, FLOOR = 3.2, -6.6, -12.2
-    north, n_at = line([(-28, -13), (-24, -13.5), (-19.4, -8.6), (-14.4, -4.6), (-11, -1.6), (-8.5, -2.5), (-6.5, -5), (-3, -5.6), (-1, -2),
-                        (1.2, 1.5), (3.2, -1), (5, -5), (9, -5.6), (12.5, -3.5), (14.5, .5), (16.5, -1), (18.5, -4), (22.5, -4), (25.5, 0), (28.6, 6.5)], .45)
-    south, s_at = line([(-28.4, -11), (-25.8, -5.2), (-22, 1.6), (-18.5, 7), (-16, 11), (-12.5, 14.5), (-9.4, 13), (-7.4, 12.6), (-5.5, 16), (-3, 20),
-                        (2, 21.2), (7, 21.8), (10, 20.5), (12, 16.8), (14, 16), (16.5, 19), (20, 19.2), (24, 16.6), (28.2, 12.8)], .45)
-    river, r_at = line([(-27.4, -12.2), (-21.6, -6), (-16.8, 0), (-12, 4.5), (-7, 3.6), (-2.6, 6.4), (-1.6, 11.4), (2.4, 14.9), (7.4, 13.4), (9.4, 8.6),
-                        (13.6, 5.6), (18.6, 7.2), (23, 10), (28.4, 10)], .5)
+    north, n_at = line([(-26.6, -11.6), (-23.6, -12.6), (-19.4, -8.6), (-14.4, -4.6), (-11, -1.6), (-8.5, -2.5), (-6.5, -5), (-3, -5.6), (-1, -2),
+                        (1.2, 1.5), (3.2, -1), (5, -5), (9, -5.6), (12.5, -3.5), (14.5, .5), (16.5, -1), (18.5, -4), (22, -3.6), (25, 1), (26.8, 8.6)], .45)
+    south, s_at = line([(-26.6, -11.2), (-25.2, -5.6), (-22, 1.6), (-18.5, 7), (-16, 11), (-12.5, 14.5), (-9.4, 13), (-7.4, 12.6), (-5.5, 16), (-3, 20),
+                        (2, 21.2), (7, 21.8), (10, 20.5), (12, 16.8), (14, 16), (16.5, 19), (20, 18.8), (23.8, 15.4), (26.8, 9.4)], .45)
+    river, r_at = line([(-26.4, -11.4), (-21.6, -6), (-16.8, 0), (-12, 4.5), (-7, 3.6), (-2.6, 6.4), (-1.6, 11.4), (2.4, 14.9), (7.4, 13.4), (9.4, 8.6),
+                        (13.6, 5.6), (18.6, 7.2), (22.6, 10), (26.6, 9)], .5)
     sketch = Image.new('L', (PAINT * 2,) * 2)
     ImageDraw.Draw(sketch).polygon([tuple((p + 36) / 72 * PAINT * 2) for p in np.r_[north, south[::-1]]], fill=255)
     cut = np.asarray(sketch.resize((PAINT, PAINT), Image.BOX)) / 255.
     out, from_river = edge(x, y), distance(x, y, river)
     rim_far = distance(x, y, np.r_[north, south])
-    ends = lambda px: smooth(28.6, 21, abs(px))
+    ends = lambda px: smooth(26.7, 20, abs(px))
+    # The gorge closes with the canyon at both its ends.
     HALF = 2.9
+    half = lambda px: .15 + (HALF - .15) * smooth(26.6, 19, abs(px))
     # The far plateau rises toward the rim, but not where the roads and the bridge meet it.
     rise = smooth(.98, .62, out) * smooth(-12, 2, x) * smooth(6, -1, y)
     high = RIM * rise + .14 * mid + .05 * small
@@ -117,8 +119,8 @@ def canyon(pack):
     at_brink = lambda p, o: sampled(bench, p, o, .5)
     deep = lambda px: FLOOR * ends(px)
     bed = deep(x) - .5
-    inner = np.where(from_river < HALF, bed, bench)
-    inner = np.where(shrunk(np.where(from_river < HALF, -1., 0.), 11) < 0, shrunk(inner, 11), inner)
+    inner = np.where(from_river < half(x), bed, bench)
+    inner = np.where(shrunk(np.where(from_river < half(x), -1., 0.), 11) < 0, shrunk(inner, 11), inner)
     ground = np.where(cut > .02, np.minimum(high, inner), high)
     ground = np.where((shrunk(-cut, 11) < -.02) & (cut <= .02), np.minimum(shrunk(ground, 11), BENCH * ends(x)), ground)
 
@@ -133,27 +135,29 @@ def canyon(pack):
     apron = mixed(apron, rgb(138, 134, 92), .5 * smooth(.5, 1.4, .8 * small + .5 * mid) * smooth(1, 3, rim_far))
     c = mixed(c, apron, smooth(.4, .6, cut))
     # The river: slack jade water, pale where it breaks, between sandy banks.
-    wide = 1.45 + .25 * mid
+    wide = (1.45 + .25 * mid) * half(x) / HALF
     threads = noise(x.shape, 3, 33)
     wet = mixed(rgb(66, 118, 116), rgb(108, 156, 146), smooth(-.8, 1.4, threads + .5 * mid))
     wet = mixed(wet, rgb(216, 228, 214), .7 * smooth(1.3, 2.1, threads + .6 * noise(x.shape, 9, 34)))
     shore = mixed(rgb(176, 138, 100), rgb(104, 118, 70), smooth(.2, 1, mid + .6 * small))
-    c = mixed(c, shore, smooth(HALF + .5, HALF - .2, from_river) * (cut > .5))
+    c = mixed(c, shore, smooth(half(x) + .5, half(x) - .2, from_river) * (cut > .5))
     c = mixed(c, wet, smooth(wide + .12, wide - .12, from_river) * smooth(.3, .6, cut))
     c *= (1 + .03 * small)[..., None]
-    pack.ground('GrandCanyon', c, ground.reshape(HIGH, 2, HIGH, 2).mean((1, 3)))
+    # Its red ground gives way to the desert on a ragged line.
+    alpha = np.maximum(cut, smooth(12.5, 5, rim_far + 2.6 * big + 1.1 * mid + .4 * small))
+    pack.ground('GrandCanyon', np.dstack([c, alpha]), ground.reshape(HIGH, 2, HIGH, 2).mean((1, 3)))
 
     parts = []
     middle = river[len(river) // 2]
     for path, at, seed in ((north, n_at, 21), (south, s_at, 22)):
         side = side_of(path, middle)
         foot = sampled(bench, path, off(path, side), 2.6) - .5
-        parts.append(scarp(path, at, side, sampled(high, path, off(path, -side), 1.4), foot, .16 + .24 * ends(path[:, 0]), seed, jag=.75))
+        parts.append(scarp(path, at, side, sampled(high, path, off(path, -side), 1.4), foot, .04 + .36 * ends(path[:, 0]), seed, brow=2.2 + 1.4 * ends(path[:, 0]), jag=.75 * ends(path[:, 0])))
     for side, seed in ((1, 23), (-1, 24)):
-        rim = river + off(river, side) * HALF
-        parts.append(scarp(rim, r_at, -side, at_brink(rim, off(river, side)), deep(river[:, 0]), .17, seed, brow=2.2, jag=.25, low=(.5, 1)))
+        rim = river + off(river, side) * half(river[:, 0])[:, None]
+        parts.append(scarp(rim, r_at, -side, at_brink(rim, off(river, side)), deep(river[:, 0]), .17 * ends(river[:, 0]) + .01, seed, brow=.2 + 2 * ends(river[:, 0]), jag=.25, low=(.5, 1)))
     # The river and its banks, in the ground's own paint.
-    reach = np.array([-HALF, -1.5, 0, 1.5, HALF])
+    reach = half(river[:, 0])[:, None] * np.array([-1, -.52, 0, .52, 1])
     z = deep(river[:, 0])[:, None] + [.5, .12, .05, .12, .5]
     parts.append(ribbon(river, off(river, 1), reach, z, np.zeros((len(river), 5, 2)), (0, 150, 255, 0), soft=True))
     parts += [butte(14.8, 11.6, 3.0, 1.9, .5, .4, BENCH - 1.4, 2, .30),

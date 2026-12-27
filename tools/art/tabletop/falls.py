@@ -1,7 +1,7 @@
 """Victoria Falls on the tabletop."""
 import numpy as np
 from PIL import Image, ImageDraw
-from wonder_kit import (FALLS, FLOWS, HIGH, PAINT, ROCK, SHEET, STRIP, distance, edge, field, joined, line, mixed, noise,
+from wonder_kit import (FALLS, FLOWS, HIGH, PAINT, ROCK, SHEET, STRIP, brim, distance, edge, field, joined, line, mixed, noise,
                         off, on_rock, ribbon, rgb, sampled, shrunk, side_of, smooth, texture)
 
 # Where each picture of rock lies on the sheet: left, top, width, height. `wonders.py` had filled it down to 1544.
@@ -114,7 +114,8 @@ def victoria(pack):
     north = y < lip
     out = edge(x, y)
     # Heights: the shelf falls away toward the hex's sides, steep where the painting has its cliffs.
-    shelf = smooth(1.0, .80, out + .018 * mid) * (north | (y < lip + 2))
+    back = smooth(3, 11, lip - y)
+    shelf = smooth(1.0, .80 - .16 * back, out + (brim(x, y, big, mid) - out) * back + .018 * mid) * (north | (y < lip + 2))
     bank = BANK * smooth(1.0, .84, out + .02 * mid) + .45 * mid + .7 * smooth(12, 20, np.hypot(x - 6, y - 14)) * big.clip(-1, 1)
     flank = smooth(20.5, 26.5, abs(x))
     high = np.where(north, TOP * shelf, np.maximum(bank, 0))
@@ -122,7 +123,7 @@ def victoria(pack):
     slope = smooth(15, -3, y - lip) * smooth(22.5, 25, abs(x)) * shelf_side(out, mid) * TOP
     high = np.where(north, high, np.maximum(high, slope))
     # Islands stand a little over the river.
-    river = smooth(-.12, .22, water_shape(x, y, lip, mid, small)) * north * smooth(.90, .84, out)
+    river = smooth(-.12, .22, water_shape(x, y, lip, mid, small)) * north * smooth(.90 - .09 * back, .84 - .10 * back, out + .02 * mid)
     high = high - .55 * river * north
     gone = smooth(.99, .90, out)
     floor = FLOOR + 5.2 * smooth(23, 32, y)
@@ -176,7 +177,7 @@ def victoria(pack):
         up = py < np.interp(px, brow[:, 0], brow[:, 1])
         if far > .93 or slot[i, j] > 0 or river[i, j] > .1 or np.hypot(px, py + 16.9) < 9.5 or free(px, py) < 1.7:
             continue
-        thick = smooth(9, 3, free(px, py)) if not up else .25 + .3 * smooth(.6, .85, far)
+        thick = smooth(9, 3, free(px, py)) if not up else .16 + .24 * smooth(.6, .85, far)
         size = luck.uniform(.22, .36) * (1.1 if thick > .5 else .9)
         if luck.random() < thick and all(np.hypot(px - t[0], py - t[1]) > 1.5 + 2.4 * size for t in trees):
             trees.append((px, py, size, ('oakA', 'oakB', 'oakD', 'oakB')[len(trees) % 4]))

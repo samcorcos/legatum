@@ -2,7 +2,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 from falls import BASALT, curtain, stream, wall
-from wonder_kit import (HIGH, PAINT, distance, edge, field, joined, line, mixed, noise, off, rgb, sampled, shrunk,
+from wonder_kit import (HIGH, PAINT, brim, distance, edge, field, joined, line, mixed, noise, off, rgb, sampled, shrunk,
                         side_of, smooth, texture)
 
 
@@ -33,8 +33,10 @@ def iguazu(pack):
     floor = FLOOR + 5. * smooth(23, 32, y)
     # The land steps down from the river's level to the jungle's on both sides of the gorge.
     side = smooth(1., .82, out + .02 * mid)
-    south = BANK * side * smooth(33, 12, y + .5 * abs(x)) + .5 * mid + .8 * smooth(.2, 1.2, big)
-    land = np.where(north, TOP * smooth(1., .80, out + .018 * mid), 0)
+    round_ = smooth(1., .70, brim(x, y, big, mid))
+    south = BANK * round_ * smooth(33, 12, y + .5 * abs(x)) + .5 * mid + .8 * smooth(.2, 1.2, big)
+    back = smooth(3, 11, lip - y)
+    land = np.where(north, TOP * smooth(1., .80 - .16 * back, out + (brim(x, y, big, mid) - out) * back + .018 * mid), 0)
     ease = smooth(9, -2, y - lip) * smooth(19, 23, abs(x)) * side * TOP
     high = np.where(north, land, np.maximum(south, ease))
     isle = np.hypot(x - 2.2, y + 16.2)
@@ -44,7 +46,7 @@ def iguazu(pack):
     v = np.where(isle < 10, np.minimum(v, (isle - 9.2) / 2), v)
     for ix, iy, r in ((-15.4, -7.6, 1.9), (-8.6, -7.4, 1.5), (9.8, -8.6, 1.6), (15.6, -3.4, 1.5), (-20, -6, 2)):
         v = np.minimum(v, (np.hypot((x - ix) / 1.5, y - iy) - r) / 1.5)
-    river = smooth(-.12, .22, v + .16 * mid + .07 * small) * north * smooth(.90, .84, out)
+    river = smooth(-.12, .22, v + .16 * mid + .07 * small) * north * smooth(.90 - .09 * back, .84 - .10 * back, out + .02 * mid)
     high = high - .55 * river
     level = np.where(shelf > .5, SHELF - .5, floor)
     solid = np.where(cut > .5, level, high)
@@ -100,7 +102,7 @@ def iguazu(pack):
     free = (out[i, j] < .95) & (cut[i, j] == 0) & (river[i, j] < .1) & (isle[i, j] > 9.4) & (rims[i, j] > 1.5)
     held = np.zeros((0, 3))
     for (px, py), s in zip(places[free], size[free]):
-        if (np.hypot(held[:, 0] - px, held[:, 1] - py) > 1.2 + 3.1 * np.maximum(held[:, 2], s)).all():
+        if (np.hypot(held[:, 0] - px, held[:, 1] - py) > 1.3 + 3.35 * np.maximum(held[:, 2], s)).all():
             held = np.r_[held, [[px, py, s]]]
             trees.append((px, py, s, ('oakA', 'oakB', 'oakD', 'oakB')[len(trees) % 4]))
     body = joined(parts)

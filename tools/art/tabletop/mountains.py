@@ -38,7 +38,7 @@ def uluru(pack):
 
     sand = texture('desert/texture-variety-1024')
     out = edge(x, y)
-    c = mixed(rgb(176, 112, 76) * sand, rgb(160, 92, 62) * sand, smooth(-.5, 1.2, big + .4 * mid))
+    c = mixed(rgb(178, 124, 90) * sand, rgb(164, 106, 78) * sand, smooth(-.5, 1.2, big + .4 * mid))
     # Its red ground pales and greens toward the land round it.
     c = mixed(c, rgb(178, 150, 98) * sand, .8 * smooth(.78, 1., out + .07 * mid + .03 * small))
     scrub = smooth(.55, 1.2, .8 * small + .6 * mid) * smooth(1.05, 1.2, r)
@@ -46,7 +46,7 @@ def uluru(pack):
     # Muted rust: beds laid on end run along the back, and the sides carry dark streaks where water runs down.
     streak = noise(x.shape, 5, 84)
     along = np.interp((u * .25 + v + 1.2 * mid).ravel() * 1.4 + 40, np.arange(100), np.random.default_rng(8).uniform(-1, 1, 100)).reshape(x.shape)
-    rock = mixed(rgb(150, 86, 62), rgb(172, 106, 76), smooth(-1, 1, big + .5 * streak))
+    rock = mixed(rgb(144, 90, 70), rgb(166, 110, 86), smooth(-1, 1, big + .5 * streak))
     rock = rock * (1 + .07 * along * smooth(.95, .6, r) + .04 * small)[..., None]
     side = smooth(.66, .86, r_)
     fine = np.cos(47 * a + 3 * np.sin(5 * a) + .8 * mid)
@@ -56,7 +56,9 @@ def uluru(pack):
     hollow = smooth(.90, .95, r_) * smooth(1.02, .97, r_) * smooth(.75, 1.4, noise(x.shape, 9, 86))
     rock = mixed(rock, rgb(66, 44, 40), .75 * hollow)
     c = mixed(c, rock, smooth(1.01, .97, r_))
-    pack.ground('Uluru', c, halved(high))
+    # It ends on a ragged line, further out in some places than in others.
+    alpha = smooth(1.62, 1.18, r + .17 * big + .07 * mid + .03 * small)
+    pack.ground('Uluru', np.dstack([c, alpha]), halved(high))
     free = (out < .90) & (r > 1.12) & (abs(np.hypot(x / 28.8, y / 26.3) - 1) * 27 > 2.4)
     held = scattered(np.random.default_rng(87), 700, free, (.11, .19), 9)
     trees = [(px, py, s, ('oakB', 'oakD')[k % 2]) for k, (px, py, s) in enumerate(held[:46])]
@@ -72,7 +74,7 @@ def fuji(pack):
     r = far / 31.2 + (out - far / 31.2) * smooth(.45, 1, out)
     gully = .5 * np.cos(17 * a + .8 * mid * r) + .3 * np.cos(29 * a + 1 + .8 * mid * r) + .2 * np.cos(46 * a + 2)
     # The slope steepens evenly all the way up: a broad foot and full shoulders, cut off at a small level crater.
-    slope = lambda q: 58 * np.clip(1 - q / .98, 0, 1) ** 1.62
+    slope = lambda q: 46.5 * np.clip(1 - q / .98, 0, 1) ** 1.5
     high = np.minimum(slope(r), slope(.105)) - 1.6 * smooth(.085, .03, r)
     high = high - 1.0 * (.5 + .5 * gully) * smooth(.12, .28, r) * smooth(.85, .5, r)
     high = high * smooth(1., .93, out)
