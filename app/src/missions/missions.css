@@ -71,7 +71,7 @@
 .ms-row.last { row-gap: 0; }
 .ms-row.last .ms-age { font-size: 32px; margin-bottom: 8px; color: var(--mt-ink); }
 .ms-row.last .ms-node:not(.finish) { grid-area: 3 / 1; margin-bottom: 48px; }
-.ms-node.finish { grid-area: 4 / 1 / auto / -1; width: calc(100% - 44px); max-width: 560px; }
+.ms-node.finish { grid-area: 4 / 1 / auto / -1; width: calc(100% - 44px); max-width: min(560px, 78vh); }
 .ms-node.finish:not(.now, .scored) { --line: var(--mt-ink-2); color: var(--mt-ink); }
 .ms-node.finish:not(.now, .scored) .ms-art { filter: saturate(.55) brightness(.92); }
 .ms-node.finish .ms-node-text { padding: 10px 16px 14px; }

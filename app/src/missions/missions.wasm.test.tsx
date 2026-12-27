@@ -17,7 +17,7 @@ import { describeOrder, productionQueue } from '../orders';
 import { pendingDecisions } from '../turnFlow';
 import { pointsAvailable } from '../pointsAvailable';
 import { rivalPointNotices } from '../rivalNotices';
-import { isReadOnlyObserver, useGame } from '../store';
+import { useGame } from '../store';
 import { unmetTeam } from '../empires';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { DeedProgress, Event, Faction, ProductionItem, MissionStatus, MissionView, Order, PlayerView } from '../types';
@@ -432,11 +432,16 @@ describe('the screens', () => {
   });
   it('a teammate looking on can read the tree and order nothing', async () => {
     load(stand({ '1.1': ['available', open()] }));
-    useGame.setState({ observing: true } as never);
-    const v = useGame.getState().views![0]!;
-    await show(<MissionsPage view={v} close={() => {}} closeRef={{ current: null }} ledger={null} />);
-    if (isReadOnlyObserver(useGame.getState())) { expect(by('mission-choose')).toBeNull(); expect(by('mission-todo')).toBeNull(); }
-    useGame.setState({ observing: false } as never);
+    const observer = useGame.getState().observer, v = useGame.getState().views![0]!;
+    const page = <MissionsPage view={v} close={() => {}} closeRef={{ current: null }} ledger={null} />;
+    await show(page);
+    expect(by('mission-choose')).toBeTruthy();
+    useGame.setState({ observer: { ...observer, active: true } });
+    await show(page);
+    expect(host.querySelectorAll('.ms-node')).toHaveLength(16);
+    expect(by('mission-choose')).toBeNull();
+    expect(by('mission-todo')).toBeNull();
+    useGame.setState({ observer });
   });
   it('a world wonder is yours to choose: the bar and the card say so until one is in the city’s queue', async () => {
     const [f, m] = FACTIONS.flatMap((x) => missionTree(x)!.missions.filter((y) => y.wonder !== undefined).map((y) => [x, y] as const))[0]!;
