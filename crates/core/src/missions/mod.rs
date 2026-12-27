@@ -480,7 +480,6 @@ fn units_abroad(state: &GameState, p: PlayerId) -> i32 {
         .count() as i32
 }
 
-/// Other living teams with Open Borders or an Alliance with `p`'s.
 /// Other teams still in the game: nobody can befriend more than these.
 fn rival_teams(state: &GameState, p: PlayerId) -> i32 {
     let team = state.team_of(p);
@@ -493,6 +492,7 @@ fn rival_teams(state: &GameState, p: PlayerId) -> i32 {
     teams.len() as i32
 }
 
+/// Other living teams with Open Borders or an Alliance with `p`'s.
 fn friends(state: &GameState, p: PlayerId) -> i32 {
     let team = state.team_of(p);
     let allies = diplomacy::allied_teams(state, team);
