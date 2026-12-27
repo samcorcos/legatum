@@ -9,6 +9,7 @@ import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
 import { FixtureClient, keepAliveCity, refreshVision } from '../test/fixtureEngine';
 import type { Event, Hex } from '../types';
+import { centerOnWorld } from './camera';
 import { IDLE_FPS } from './idleLife';
 import { MapCanvas } from './MapCanvas';
 import { createMapSurface, type MapSurface } from './mapSurface';
@@ -238,6 +239,41 @@ it.each(['a zoom', 'a jump to a unit'])('an Option drag takes over from %s at on
   rest();
   expect(hook().camera).toMatchObject({ x, y, zoom, table: { lean: NORMAL.lean, turn: -35 } });
   press('pointerup', 700, 400, { altKey: true });
+});
+
+it.each([[false, 0], [true, 0], [false, 4], [true, 4]])('a zoom (pinch: %s) that takes over from a jump holds the ground the player sees, %i frames behind', (pinch, late) => {
+  act(() => useGame.setState({ focus: { hex: { q: 14, r: 12 }, seq: 2 } }));
+  frame(); frame(); frame(); frame();
+  const draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  for (let i = 0; i < late; i++) frame();
+  const at = { x: 600, y: 400 }, land = hook().hexAt(at.x, at.y), a = hook().toScreen(land);
+  wheel(at, -10, pinch);
+  draws.mockReturnValue(true);
+  // The zoom itself is small: at 40 px from the pointer it moves the land by a pixel or two.
+  for (let i = 0; i < 12; i++) { frame(); const b = hook().toScreen(land); expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeLessThan(6); }
+  rest();
+  expect(hook().hexAt(at.x, at.y)).toEqual(land);
+});
+
+it('an Option drag stops the last few pixels a released key still ran', () => {
+  key('keydown', 'd');
+  for (let i = 0; i < 30; i++) frame();
+  key('keyup', 'd');
+  const { x, y } = hook().camera;
+  press('pointerdown', 600, 400, { altKey: true }); press('pointermove', 700, 400, { altKey: true });
+  rest();
+  expect(hook().camera).toMatchObject({ x, y });
+  press('pointerup', 700, 400, { altKey: true });
+});
+
+it('a glide from the minimap ends in the first frame after animations go off', () => {
+  const { x, y } = hook().camera;
+  act(() => centerOnWorld(x + 300, y, true));
+  frame(); frame(); frame();
+  expect(hook().camera.x).toBeLessThan(x + 299);
+  act(() => useCombatFx.setState({ enabled: false }));
+  frame();
+  expect(hook().camera).toMatchObject({ x: x + 300, y });
 });
 
 it.each([false, true])('a drag (with Option: %s) takes hold of the last frame shown, not of one still waiting to be drawn', (altKey) => {

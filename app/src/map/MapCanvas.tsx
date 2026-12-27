@@ -1048,7 +1048,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       glideToken = cameraDriver.enterGlide('reveal', (tok, setRaf, finish) => {
         const step = (t: number) => {
           if (!cameraDriver.is(tok)) return;
-          const k = snap ? 1 : Math.min(1, Math.max(0, t - t0) / 300), ease = glideShare(k, !!camera.table);
+          const k = snap || (camera.table && tableStill()) ? 1 : Math.min(1, Math.max(0, t - t0) / 300), ease = glideShare(k, !!camera.table);
           camera.x += dx * (ease - done);
           camera.y += dy * (ease - done);
           done = ease;
@@ -1181,8 +1181,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       glideToken = cameraDriver.enterGlide('touch', (tok, setRaf, done) => {
         const step = (t: number) => {
           if (!cameraDriver.is(tok)) return;
-          const k = still ? 1 : Math.min(1, (t - t0) / 300);
-          const ease = 1 - (1 - k) ** 3;
+          const k = still || (cam.current.table && tableStill()) ? 1 : Math.min(1, (t - t0) / 300);
+          const ease = glideShare(k, !!cam.current.table);
           cam.current.x = start.x + (target.x - start.x) * ease;
           cam.current.y = start.y + (target.y - start.y) * ease;
           dirty.current = true;
@@ -1309,7 +1309,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         cameraDriver.enterGlide('center', (tok, setRaf, done) => {
           const step = (now: number) => {
             if (!cameraDriver.is(tok)) return;
-            const k = Math.min(1, Math.max(0, now - t0) / dur);
+            const k = cam.current.table && tableStill() ? 1 : Math.min(1, Math.max(0, now - t0) / dur);
             const e = glideShare(k, !!cam.current.table);
             cam.current.x = from.x + (x - from.x) * e;
             cam.current.y = from.y + (y - from.y) * e;
@@ -1834,7 +1834,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     };
   }, []);
 
-  // Keyboard panning.
+  // Keyboard panning. `endCoast` stops the few pixels the 3D table still runs once no key is held.
+  const endCoast = useRef(() => {});
   useEffect(() => {
     const keys = new Set<string>();
     let keyToken = 0;
@@ -1850,6 +1851,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       clearKeys();
       if (tok) cameraDriver.cancelIf(tok);
     };
+    endCoast.current = () => { if (!keys.size) stop(); };
     const panKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
     const down = (e: KeyboardEvent) => {
       if (!gameplayKeyAllowed(e)) return;
@@ -1966,9 +1968,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const zoomAt = (sx: number, sy: number, factor: number, smooth = false, pinch = false) => {
     if (cam.current.table && !tableStill()) {
-      const c = cam.current, now = frameAt.current, on = zooming.current && cameraDriver.is(zooming.current.token) ? zooming.current.way : undefined;
+      const c = cam.current, shown = visibleCamera(), now = frameAt.current, on = zooming.current && cameraDriver.is(zooming.current.token) ? zooming.current.way : undefined;
+      // It takes over from a glide or a held key where the player sees the view, and holds the ground they see under the pointer.
+      if (!on) Object.assign(c, { x: shown.x, y: shown.y, zoom: shown.zoom });
       const goal = Math.max(effectiveMinZoom(), Math.min(effectiveMaxZoom(), (on?.goal ?? c.zoom) * factor));
-      const way = on && Math.hypot(on.at.x - sx, on.at.y - sy) < 1 ? on : new Zooming(c.zoom, groundUnder(c, size.current, { x: sx, y: sy }), { x: sx, y: sy }, now, on);
+      const way = on && Math.hypot(on.at.x - sx, on.at.y - sy) < 1 ? on : new Zooming(c.zoom, groundUnder(shown.table ? shown : c, size.current, { x: sx, y: sy }), { x: sx, y: sy }, now, on);
       way.toward(goal, pinch);
       const target = { ...c, zoom: goal };
       zooming.current = { way, token: cameraDriver.enterZoom({ ...c }, { ...target, ...aimedAt(target, size.current, way.ground, way.at) }, performance.now(), () => {}) };
@@ -2163,6 +2167,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const { state } = cameraDriver;
       // The fights play on, and so does the glide to one.
       if (state.kind === 'zoom' || (state.kind === 'glide' && state.source !== 'queue')) cameraDriver.cancel();
+      endCoast.current();
       grabTable();
       const { table } = cam.current;
       leaning.current = { id: e.pointerId, from: local(e), stance: table };
