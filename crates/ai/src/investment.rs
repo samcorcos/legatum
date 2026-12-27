@@ -62,7 +62,30 @@ pub(crate) fn research_schedule(
     ready
 }
 
+/// The wonder a mission asks for: this one (or any when None), in this city.
+#[derive(Clone, Copy)]
+pub(crate) struct Commission {
+    pub which: Option<BuildingKind>,
+    pub city: CityId,
+    /// Its mission is under way, so the city's list already offers the wonder.
+    pub begun: bool,
+}
+
+/// The wonder worth building now. In a missions game a wonder is only ever the work of a mission.
 pub(crate) fn work_plan(ctx: &Ctx<'_>, threat: &[i32]) -> Option<WorkPlan> {
+    let commission = if ctx.view.rule_experiments.missions {
+        Some(crate::missions::commission(ctx.view)?)
+    } else {
+        None
+    };
+    commissioned_plan(ctx, threat, commission)
+}
+
+pub(crate) fn commissioned_plan(
+    ctx: &Ctx<'_>,
+    threat: &[i32],
+    commission: Option<Commission>,
+) -> Option<WorkPlan> {
     let view = ctx.view;
     if view
         .great_works
@@ -84,10 +107,15 @@ pub(crate) fn work_plan(ctx: &Ctx<'_>, threat: &[i32]) -> Option<WorkPlan> {
     let mut best: Option<WorkPlan> = None;
     let mut best_score = i32::MIN;
     for building in data::GREAT_WORKS {
-        if view
-            .great_works
-            .iter()
-            .any(|w| w.completed == Some(building))
+        if commission.is_some_and(|w| w.which.is_some_and(|b| b != building)) {
+            continue;
+        }
+        // Missions have no race for wonders: a rival's never closes ours.
+        if commission.is_none()
+            && view
+                .great_works
+                .iter()
+                .any(|w| w.completed == Some(building))
         {
             continue;
         }
@@ -135,7 +163,8 @@ pub(crate) fn work_plan(ctx: &Ctx<'_>, threat: &[i32]) -> Option<WorkPlan> {
                 .collect();
             // With the technology and support already in place, a missing production option
             // means this city cannot start the wonder (for example, the world race is over).
-            if research.is_empty()
+            if commission.is_none_or(|w| w.begun && w.city == city.id)
+                && research.is_empty()
                 && steps.is_empty()
                 && !d.options.iter().any(|o| {
                     matches!(o.item,
@@ -259,7 +288,8 @@ pub(crate) fn work_plan(ctx: &Ctx<'_>, threat: &[i32]) -> Option<WorkPlan> {
             let host_ok = threat[ci] <= 0
                 && d.resistance <= 0
                 && !data::has_building(&d.buildings, building)
-                && committed.is_none_or(|(id, _)| id == city.id);
+                && committed.is_none_or(|(id, _)| id == city.id)
+                && commission.is_none_or(|w| w.city == city.id);
             candidates.push((city.id, delay, finish, steps, host_ok));
         }
         for host in candidates.iter().filter(|c| c.4) {
@@ -274,7 +304,9 @@ pub(crate) fn work_plan(ctx: &Ctx<'_>, threat: &[i32]) -> Option<WorkPlan> {
             let rival_eta = view
                 .great_works
                 .iter()
-                .filter(|w| w.player != ctx.me && w.building == Some(building))
+                .filter(|w| {
+                    commission.is_none() && w.player != ctx.me && w.building == Some(building)
+                })
                 .filter(|w| {
                     view.players
                         .iter()
@@ -289,7 +321,9 @@ pub(crate) fn work_plan(ctx: &Ctx<'_>, threat: &[i32]) -> Option<WorkPlan> {
             let effect = data::building_stats(building).yields;
             let value = 200 + 12 * (effect.food + effect.production + effect.gold + effect.science);
             let race_cost = rival_eta.map_or(0, |eta| 80 / (eta - turns).max(1));
-            let score = value - turns * 2 - race_cost;
+            // A mission pays its VP whichever wonder stands, so there speed comes first.
+            let pace = if commission.is_some() { 10 } else { 2 };
+            let score = value - turns * pace - race_cost;
             if score > best_score {
                 best_score = score;
                 let steps = std::iter::once(host)
@@ -319,8 +353,14 @@ impl Planner<'_> {
             .as_ref()
     }
 
+    /// Whether the plan steers research, production and purchases yet. A mission's does at once.
+    pub(crate) fn work_plan_open(&self) -> bool {
+        self.view().rule_experiments.missions
+            || self.view().turn >= self.decisions.work_plan_turn as u32
+    }
+
     pub(crate) fn work_bonus(&self, city: CityId, building: BuildingKind) -> i32 {
-        if self.view().turn < self.decisions.work_plan_turn as u32 {
+        if !self.work_plan_open() {
             return 0;
         }
         self.work_plan().map_or(0, |plan| {

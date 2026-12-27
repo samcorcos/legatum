@@ -31,7 +31,10 @@ const REACH_NOW: i32 = 75;
 const REACH_LATER: i32 = 40;
 
 /// VP that would be restored to a former holder if this captured city were retaken.
-pub(crate) fn held_vp_at_city(city: &CityView) -> i32 {
+pub(crate) fn held_vp_at_city(view: &legatum_core::view::PlayerView, city: &CityView) -> i32 {
+    if view.rule_experiments.missions {
+        return crate::missions::held_points(view, city);
+    }
     let goals = city.detail.as_ref().map_or(0, |detail| {
         i32::from(detail.buildings.contains(&BuildingKind::YamRelayStation))
     });
@@ -139,7 +142,7 @@ impl Planner<'_> {
             }
             _ => 0,
         };
-        let site_vp = held_vp_at_city(city) * VP_GOLD;
+        let site_vp = held_vp_at_city(self.view(), city) * VP_GOLD;
         // Rules 50: a rival's original capital scores for us only while we hold it, so razing
         // it gives that point up.
         let worth = output - decadence + site_vp + self.own_capital_vp(city) * VP_GOLD;
@@ -323,7 +326,7 @@ mod tests {
         v.cities[0]
             .great_works
             .push(legatum_core::BuildingKind::GreatLibrary);
-        assert_eq!(super::held_vp_at_city(&v.cities[0]), 1);
+        assert_eq!(super::held_vp_at_city(&v, &v.cities[0]), 1);
         assert!(!razes(&v), "a safe held Great Work is worth keeping");
         let mut threatened = view(&[
             (20, Hex::new(9, 8)),

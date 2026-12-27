@@ -55,6 +55,10 @@ impl Planner<'_> {
     }
 
     pub(crate) fn missing_great_work(&self) -> u32 {
+        if self.view().rule_experiments.missions {
+            // Without its mission a wonder scores nothing and cannot be built.
+            return u32::from(crate::missions::commission(self.view()).is_some());
+        }
         if self
             .view()
             .great_works
@@ -80,6 +84,7 @@ impl Planner<'_> {
     pub(crate) fn hoard_held(&self) -> bool {
         self.faction == Faction::Switzerland
             && self.view().faction_goal.as_ref().is_some_and(|g| g.done)
+            && legatum_core::missions::great_deed_allowed(self.view(), self.faction)
     }
 
     /// VP-denial value of capturing `city` when it is a Swiss's and its owner scores the
@@ -88,6 +93,9 @@ impl Planner<'_> {
     /// private, so it is recovered from the public bounty and the city's population share.
     pub(crate) fn hoard_denial_value(&self, city: &legatum_core::view::CityView) -> i32 {
         let v = self.view();
+        if v.rule_experiments.missions {
+            return self.mission_denial_value(city);
+        }
         // A held German goal can fall when a captured city drops Germany below 4 Foundry cities.
         let forge = self.forge_denial_value(city)
             + self.constantinople_walls_denial(city)
@@ -143,7 +151,9 @@ impl Planner<'_> {
     /// A built Great Work's 1 VP scores only for its builder while held (rules 106, #1010):
     /// capturing a rival's own wonder denies their 1 VP; recapturing our own restores our 1 VP.
     pub(crate) fn work_in_city_value(&self, city: &legatum_core::view::CityView) -> i32 {
-        if self.view().same_team(self.view().me, city.owner) {
+        if self.view().rule_experiments.missions
+            || self.view().same_team(self.view().me, city.owner)
+        {
             return 0;
         }
         let (owner_gw, own_gw) = self.city_great_work_counts(city);
@@ -171,6 +181,9 @@ impl Planner<'_> {
     }
 
     pub(crate) fn wonder_guard_city(&self, city: &legatum_core::view::CityView) -> bool {
+        if self.view().rule_experiments.missions {
+            return self.held_points(city) > 0;
+        }
         self.ctx.landmarks.iter().any(|&(owner, s)| {
             owner == Some(self.ctx.me)
                 && s.city == city.id
@@ -206,7 +219,11 @@ impl Planner<'_> {
                 matches!(source, legatum_core::VpSource::CapitalTaken { capital } if *capital == city.id)
                     .then_some(*vp as i32)
             })).unwrap_or(0);
-        denied += self.held_points(city);
+        if rules.missions {
+            // Captured capitals and held missions are all the VP a missions game has.
+            let (own, held) = self.mission_capture_swing(city);
+            return (own, denied + held);
+        }
         if self.forge_denial_value(city) > 0 {
             denied += goal_vp(Faction::Germany);
         }
@@ -257,6 +274,20 @@ impl Planner<'_> {
             return 0;
         }
         let v = self.view();
+        if v.rule_experiments.missions {
+            // Taking its city ends the mission. Its progress is not public.
+            let under_way = v.missions.iter().any(|m| {
+                m.player == city.owner
+                    && !v.same_team(v.me, city.owner)
+                    && m.city == Some(city.id)
+                    && m.status == legatum_core::missions::Status::Active
+            });
+            return if under_way {
+                self.decisions.vp_denial
+            } else {
+                0
+            };
+        }
         let work = v
             .great_works
             .iter()
@@ -347,6 +378,9 @@ impl Planner<'_> {
         if self.decisions.vp_denial > 0 {
             return self.capture_goal_swing(city).1;
         }
+        if v.rule_experiments.missions {
+            return self.held_points(city);
+        }
         let goals = self.forge_denial_value(city) / 50
             + self.constantinople_walls_denial(city) / 100
             + self.hall_in_city_value(city) / 50
@@ -399,10 +433,11 @@ impl Planner<'_> {
     pub(crate) fn saving_wins(&self) -> bool {
         self.faction == Faction::Switzerland
             && self.goal_pending()
-            && self.view().standings.iter().any(|s| {
-                s.team == self.view().team
-                    && s.vp + legatum_core::goals::spec(self.faction).vp >= s.target
-            })
+            && self
+                .view()
+                .standings
+                .iter()
+                .any(|s| s.team == self.view().team && s.vp + self.pending_goal_vp() >= s.target)
     }
 
     pub(crate) fn saving_for_goal(&self) -> bool {
@@ -505,7 +540,7 @@ impl Planner<'_> {
             let remaining = (legatum_core::goals::SWISS_HOARD_GOLD - self.gold_left).max(0);
             let income = v.economy.gold_per_turn.total;
             best_score = best_score.max(score(
-                legatum_core::goals::spec(self.faction).vp,
+                self.pending_goal_vp(),
                 ((remaining + income - 1) / income).max(1),
             ));
         }
@@ -684,6 +719,9 @@ impl Planner<'_> {
                 {
                     return (0, 0);
                 }
+                if self.view().rule_experiments.missions {
+                    return (self.mission_finished_by(city, building), delay);
+                }
                 if data::is_great_work(building) {
                     points += self.missing_great_work();
                 }
@@ -747,7 +785,7 @@ impl Planner<'_> {
         committed.len() <= limit.max
     }
 
-    fn building_completes_goal(&self, city: &CityView, building: BuildingKind) -> bool {
+    pub(crate) fn building_completes_goal(&self, city: &CityView, building: BuildingKind) -> bool {
         match self.faction {
             Faction::Germany => self.factory_completes_goal(city, building),
             Faction::India => building == BuildingKind::ImperialDiwan,

@@ -646,7 +646,7 @@ impl Planner<'_> {
             }
             _ => 0,
         };
-        let work_priority = if self.view().turn >= self.decisions.work_plan_turn as u32
+        let work_priority = if self.work_plan_open()
             && self
                 .work_plan()
                 .is_some_and(|p| p.research.contains(&tech) && p.turns <= self.turns_remaining())
@@ -667,7 +667,8 @@ impl Planner<'_> {
         } else {
             0
         };
-        let great_work = self.missing_great_work() > 0;
+        // In a missions game only the mission's own wonder counts, through `work_priority`.
+        let great_work = !self.view().rule_experiments.missions && self.missing_great_work() > 0;
         faction_priority
             + foundation
             + self.goal_tech_priority(tech)

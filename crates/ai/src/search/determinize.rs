@@ -199,6 +199,39 @@ pub(crate) fn determinize_with(
             state.player_mut(g.player).great_work_completed = Some(b);
         }
     }
+    // Finished missions score in a rollout too. Work under way is left out: it restarts there.
+    for m in &view.missions {
+        use legatum_core::missions::{MissionRecord, Slot, Status};
+        let Some(slot) = Slot::new(m.chapter, m.route) else {
+            continue;
+        };
+        if !matches!(m.status, Status::Scored | Status::Lost) {
+            continue;
+        }
+        let Some(city) = m.city.or_else(|| {
+            let mut own = view.cities.iter().filter(|c| c.owner == m.player);
+            own.next().map(|c| c.id)
+        }) else {
+            continue;
+        };
+        state.player_mut(m.player).missions.insert(
+            slot.key(),
+            MissionRecord {
+                city,
+                city_name: m.city_name.clone().unwrap_or_default(),
+                started: m.since.unwrap_or(view.turn),
+                base_population: 0,
+                base_gold: 0,
+                active: false,
+                done: m.since,
+                scoring: m.status == Status::Scored,
+                counts: Vec::new(),
+                auto: false,
+                taken: Default::default(),
+                done_in: None,
+            },
+        );
+    }
     let history = legatum_core::data::SCIENCE_HISTORY_TURNS;
     for p in &view.players {
         let sum = view.advancement_of(p.id);

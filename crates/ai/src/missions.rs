@@ -1,10 +1,11 @@
 //! Mission decisions use only the engine's public slots, progress and city quotes.
+use crate::investment::{Commission, commissioned_plan};
 use crate::scripted::Planner;
 use legatum_core::missions::{self, Deed, DeedProgress, MissionView, Site, Slot, Status};
 use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{
-    AiDifficulty, BuildingKind as B, Hex, ImprovementKind, IndustryProject, Order,
-    ProductionItem as Item, Terrain, UnitKind, data,
+    AiDifficulty, BuildingKind as B, CityId, Hex, ImprovementKind, IndustryProject, Order,
+    PlayerId, ProductionItem as Item, Terrain, UnitKind, data,
 };
 
 pub(crate) fn goal_on(v: &PlayerView, rule: legatum_core::goals::GoalRule) -> bool {
@@ -52,8 +53,142 @@ pub(crate) fn great_deed_finishes(v: &PlayerView) -> bool {
         })
 }
 
-fn bid(s: Slot, cost: i32) -> i32 {
-    10_000 * s.vp() as i32 / cost.max(1)
+/// The wonder an unfinished mission of the viewer's asks for.
+pub(crate) fn commission(v: &PlayerView) -> Option<Commission> {
+    if !v.rule_experiments.missions {
+        return None;
+    }
+    active(v).find_map(|(m, d, p)| match d {
+        Deed::Wonder(which) if !p.done => m.city.map(|city| Commission {
+            which,
+            city,
+            begun: true,
+        }),
+        _ => None,
+    })
+}
+
+/// VP the owner of `c` has from missions that score only while it holds the city.
+pub(crate) fn held_points(v: &PlayerView, c: &CityView) -> i32 {
+    v.missions
+        .iter()
+        .filter(|m| {
+            m.player == c.owner
+                && m.city == Some(c.id)
+                && m.status == Status::Scored
+                && slot(m).held()
+        })
+        .map(|m| slot(m).vp() as i32)
+        .sum()
+}
+
+/// What scores for its owner in this city: held missions, or world wonders in a game without them.
+pub(crate) fn prized(v: &PlayerView, c: &CityView) -> i32 {
+    if v.rule_experiments.missions {
+        held_points(v, c)
+    } else {
+        c.great_works.len() as i32
+    }
+}
+
+/// Whether `p` has a mission that rivals can still take away.
+pub(crate) fn holds_any(v: &PlayerView, p: PlayerId) -> bool {
+    v.missions
+        .iter()
+        .any(|m| m.player == p && m.status == Status::Scored && slot(m).held())
+}
+
+/// A mission that could begin in a city now.
+#[derive(Clone, Copy)]
+struct Offer {
+    slot: Slot,
+    city: CityId,
+    cost: i32,
+}
+
+/// The best offers for `hands` more missions, one in each city. `under_way` are the ones that
+/// go on.
+fn best_offers(
+    offers: &[Offer],
+    under_way: &[Slot],
+    hands: usize,
+    value: impl Fn(Slot, i32, &[Slot]) -> i32,
+) -> Vec<Offer> {
+    let mut best = (0, Vec::new());
+    if hands == 0 {
+        return best.1;
+    }
+    for (i, a) in offers.iter().enumerate() {
+        let first = value(a.slot, a.cost, under_way);
+        if first > best.0 {
+            best = (first, vec![*a]);
+        }
+        if hands < 2 {
+            continue;
+        }
+        for b in offers.iter().skip(i + 1) {
+            if a.slot == b.slot || a.city == b.city {
+                continue;
+            }
+            // The cheaper of a pair opens the next Age; the other is worth only its own VP.
+            let (near, far) = if a.cost <= b.cost { (a, b) } else { (b, a) };
+            let mut begun = under_way.to_vec();
+            begun.push(near.slot);
+            let total = value(near.slot, near.cost, under_way) + value(far.slot, far.cost, &begun);
+            if total > best.0 {
+                best = (total, vec![*near, *far]);
+            }
+        }
+    }
+    best.1
+}
+
+/// Where each deed would stand on the first turn, as far as the city's own list tells.
+fn first_progress(c: &CityView, deeds: &[Deed]) -> Vec<DeedProgress> {
+    deeds
+        .iter()
+        .map(|d| {
+            let (have, need) = match *d {
+                Deed::Build(b) => {
+                    let built = c
+                        .detail
+                        .as_ref()
+                        .is_some_and(|d| data::has_building(&d.buildings, b));
+                    (i32::from(built), 1)
+                }
+                Deed::Fortify(n) => (
+                    if c.walls_level > 0 {
+                        1 + i32::from(c.walls_upgrades)
+                    } else {
+                        0
+                    },
+                    1 + i32::from(n),
+                ),
+                Deed::Road | Deed::GreatDeed | Deed::Wonder(_) => (0, 1),
+                Deed::Garrison { turns, .. } | Deed::Abroad { turns, .. } => (0, turns as i32),
+                Deed::Muster { units, .. } | Deed::Veterans { units, .. } => (0, units),
+                Deed::Peace(n)
+                | Deed::Conquer(n)
+                | Deed::Camps(n)
+                | Deed::Found(n)
+                | Deed::Work(_, n)
+                | Deed::Repel(n)
+                | Deed::Raid(n) => (0, n as i32),
+                Deed::Grow(n)
+                | Deed::Friends(n)
+                | Deed::Treasury(n)
+                | Deed::Improve(_, n)
+                | Deed::Link(n)
+                | Deed::Gift(n) => (0, n),
+            };
+            DeedProgress {
+                have,
+                need,
+                done: have >= need,
+                now: None,
+            }
+        })
+        .collect()
 }
 
 fn building(b: B) -> Item {
@@ -149,20 +284,78 @@ impl Planner<'_> {
     }
 
     pub(crate) fn held_points(&self, c: &CityView) -> i32 {
-        if !self.plays_missions() {
-            return 0;
+        held_points(self.view(), c)
+    }
+
+    /// `(VP a capture of the city gives us, VP it takes from its owner)`, from missions alone.
+    /// One of our own finished missions scores again when we retake its city.
+    pub(crate) fn mission_capture_swing(&self, c: &CityView) -> (i32, i32) {
+        let v = self.view();
+        if v.same_team(v.me, c.owner) {
+            return (0, 0);
         }
-        self.view()
+        let regained = v
             .missions
             .iter()
             .filter(|m| {
-                m.player == c.owner
+                m.player == v.me
+                    && m.status == Status::Lost
                     && m.city == Some(c.id)
-                    && m.status == Status::Scored
                     && slot(m).held()
+                    && !self.sacks_city(c)
             })
             .map(|m| slot(m).vp() as i32)
+            .sum();
+        (regained, held_points(v, c))
+    }
+
+    /// The same as a campaign value: 50 for each VP taken away, 100 for each one regained.
+    pub(crate) fn mission_denial_value(&self, c: &CityView) -> i32 {
+        let (own, denied) = self.mission_capture_swing(c);
+        100 * own + 50 * denied
+    }
+
+    /// The VP that finishing `b` in `c` scores at once: it is the last thing a mission there
+    /// still needs.
+    pub(crate) fn mission_finished_by(&self, c: &CityView, b: B) -> u32 {
+        if !self.plays_missions() {
+            return 0;
+        }
+        let v = self.view();
+        v.missions
+            .iter()
+            .filter(|m| m.player == v.me && m.status == Status::Active && m.city == Some(c.id))
+            .filter(|m| {
+                let deeds = slot(m).mission(self.faction).deeds;
+                let mut left = deeds
+                    .iter()
+                    .zip(&m.deeds)
+                    .filter(|(_, p)| !p.done)
+                    .peekable();
+                left.peek().is_some()
+                    && left.all(|(d, p)| match *d {
+                        Deed::Build(want) => want == b,
+                        Deed::Wonder(which) => {
+                            data::is_great_work(b) && which.is_none_or(|w| w == b)
+                        }
+                        Deed::Fortify(_) => {
+                            p.need - p.have == 1 && matches!(b, B::Walls | B::UpgradeWalls)
+                        }
+                        Deed::GreatDeed => self.building_completes_goal(c, b),
+                        _ => false,
+                    })
+            })
+            .map(|m| slot(m).vp())
             .sum()
+    }
+
+    /// VP that completing the people's great deed or faction goal brings.
+    pub(crate) fn pending_goal_vp(&self) -> u32 {
+        if self.view().rule_experiments.missions {
+            missions::MISSION_VP
+        } else {
+            legatum_core::goals::spec(self.faction).vp
+        }
     }
 
     pub(crate) fn mission_site(&self, h: Hex) -> i32 {
@@ -261,11 +454,29 @@ impl Planner<'_> {
                 {
                     return None;
                 }
-                // A wonder is quoted once its mission is under way; until then, price the newest
-                // one the deed allows. #3520's AI pass refines this.
+                // Research, supporting buildings and the wonder itself, by the plan that will
+                // build it. Danger is priced below, for the whole mission.
                 Deed::Wonder(which) => {
-                    production += which.map_or(600, |b| data::building_stats(b).cost);
-                    0
+                    let quiet = vec![0; self.ctx.own_cities.len()];
+                    let begun = commission(v).is_some_and(|w| w.city == c.id);
+                    let plan = commissioned_plan(
+                        &self.ctx,
+                        &quiet,
+                        Some(Commission {
+                            which,
+                            city: c.id,
+                            begun,
+                        }),
+                    )?;
+                    let stored = detail
+                        .options
+                        .iter()
+                        .filter(|o| data::is_great_work_item(o.item))
+                        .map(|o| o.production_stored)
+                        .max()
+                        .unwrap_or(0);
+                    production += (data::building_stats(plan.building).cost - stored).max(0);
+                    plan.turns
                 }
                 Deed::Camps(_) => self.camp_turns(n)?,
                 Deed::Repel(_) => {
@@ -406,61 +617,59 @@ impl Planner<'_> {
         )
     }
 
-    // A view has a start turn, not a last-progress turn. Only give up a
-    // long-running counter at zero, with no present way to advance it, if
-    // another branch actually needs this city. Recheck legality next turn.
-    fn release_stalled(&self, m: &MissionView) -> bool {
+    /// Whether the city could host the mission if nothing else were under way.
+    fn site_fits(&self, c: &CityView, s: Slot) -> bool {
         let v = self.view();
-        if m.since.is_none_or(|t| v.turn.saturating_sub(t) < 35) {
-            return false;
-        }
-        let Some(c) = self.ctx.own_cities.iter().find(|c| Some(c.id) == m.city) else {
-            return false;
-        };
-        let blocked = active(v).any(|(a, d, p)| {
-            slot(a) == slot(m)
-                && !p.done
-                && p.have == 0
-                && match d {
-                    Deed::Raid(_) | Deed::Conquer(_) => self.active_war_teams().is_empty(),
-                    Deed::Abroad { .. } | Deed::Friends(_) => {
-                        !v.players.iter().any(|q| q.alive && self.partner(q.id))
-                    }
-                    Deed::Camps(_) => v.barbarian_camps.is_empty(),
-                    _ => false,
-                }
-        });
-        blocked
-            && v.missions.iter().any(|other| {
-                let goal = slot(other).mission(self.faction);
-                other.player == v.me
-                    && other.route != m.route
-                    && other.status == Status::Available
-                    && !other.cities.iter().any(|h| h.blocker.is_none())
-                    && !v.missions.iter().any(|a| {
-                        a.player == v.me && a.route == other.route && a.status == Status::Active
-                    })
-                    && goal.site.iter().all(|&site| match site {
-                        Site::Capital => c.is_capital,
-                        Site::Provincial => !c.is_capital,
-                        Site::Small(n) => c.population <= n,
-                        Site::Conquered => c.founder.is_some_and(|p| !v.same_team(v.me, p)),
-                        _ => fits(v, c.pos, site),
-                    })
-                    && goal.deeds.iter().all(|d| {
-                        matches!(
-                            d,
-                            Deed::Grow(_)
-                                | Deed::Build(_)
-                                | Deed::Fortify(_)
-                                | Deed::Work(..)
-                                | Deed::Treasury(_)
-                                | Deed::Garrison { .. }
-                                | Deed::Road
-                                | Deed::Peace(_)
-                        )
-                    })
+        c.detail.as_ref().is_some_and(|d| d.resistance <= 0)
+            && s.mission(self.faction).site.iter().all(|&site| match site {
+                Site::Capital => c.is_capital,
+                Site::Provincial => !c.is_capital,
+                Site::Small(n) => c.population <= n,
+                Site::Conquered => c.founder.is_some_and(|p| !v.same_team(v.me, p)),
+                _ => fits(v, c.pos, site),
             })
+    }
+
+    /// Whether an old mission waits, at zero, on a deed there is no way to advance now.
+    fn stalled(&self, m: &MissionView) -> bool {
+        let v = self.view();
+        m.since.is_some_and(|t| v.turn.saturating_sub(t) >= 35)
+            && active(v).any(|(a, d, p)| {
+                slot(a) == slot(m)
+                    && !p.done
+                    && p.have == 0
+                    && match d {
+                        Deed::Raid(_) | Deed::Conquer(_) => self.active_war_teams().is_empty(),
+                        Deed::Abroad { .. } | Deed::Friends(_) => {
+                            !v.players.iter().any(|q| q.alive && self.partner(q.id))
+                        }
+                        Deed::Camps(_) => v.barbarian_camps.is_empty(),
+                        _ => false,
+                    }
+            })
+    }
+
+    /// What a mission is worth for each turn of its cost. The first of a pair also opens the next
+    /// Age's two: at once when that Age has begun, later otherwise. One that cannot be done
+    /// before the game ends is worth nothing.
+    fn mission_value(&self, s: Slot, cost: i32, under_way: &[Slot]) -> i32 {
+        let v = self.view();
+        if cost > self.turns_remaining() {
+            return 0;
+        }
+        let opened = v.missions.iter().any(|m| {
+            m.player == v.me
+                && m.chapter == s.chapter
+                && matches!(m.status, Status::Scored | Status::Lost)
+        }) || under_way.iter().any(|u| u.chapter == s.chapter);
+        let opens = if opened || s.chapter == missions::CHAPTERS {
+            0
+        } else if v.objective_progress.iter().any(|o| o.era > s.age()) {
+            100
+        } else {
+            40
+        };
+        100 * (100 + opens) / cost.max(1)
     }
 
     fn partner(&self, o: legatum_core::PlayerId) -> bool {
@@ -473,93 +682,140 @@ impl Planner<'_> {
                     .contains(&legatum_core::diplomacy::pair(v.team, v.team_of(o))))
     }
 
+    /// Begin, move and stop missions: at most `MAX_UNDER_WAY` at once, one in each city.
     pub(crate) fn choose_missions(&mut self) {
         let v = self.view();
-        let mut bids = std::collections::BTreeMap::new();
-        let mut stop = Vec::new();
+        let mut offers: Vec<Offer> = Vec::new();
+        // What each city could begin if it and our hands were free.
+        let mut wishes: Vec<Offer> = Vec::new();
+        // Under way, with what is left to do; None when it cannot be done where it is.
+        let mut going: Vec<(&MissionView, Option<i32>)> = Vec::new();
         for m in v.missions.iter().filter(|m| {
             m.player == v.me
                 && matches!(m.status, Status::Available | Status::Lost | Status::Active)
         }) {
             let s = slot(m);
             if m.status == Status::Active {
-                if self.release_stalled(m) {
-                    stop.push(s);
-                    continue;
-                }
-                let current = self
-                    .ctx
-                    .own_cities
-                    .iter()
-                    .find(|c| Some(c.id) == m.city)
-                    .and_then(|c| self.mission_cost(c, s, &m.deeds));
+                let city = self.ctx.own_cities.iter().find(|c| Some(c.id) == m.city);
+                let left = city.and_then(|c| self.mission_cost(c, s, &m.deeds));
                 // Briefly losing sight of a raider is not a reason to reset a kill
                 // counter. Hold a quiet site through a normal chapter's fighting window.
-                let defend = s
-                    .mission(self.faction)
-                    .deeds
-                    .iter()
-                    .zip(&m.deeds)
-                    .any(|(d, p)| {
-                        matches!(d, Deed::Repel(_))
-                            && !p.done
-                            && (p.have > 0
-                                || m.since.is_some_and(|t| v.turn.saturating_sub(t) < 20))
-                    })
-                    && self
-                        .ctx
-                        .own_cities
+                let defend = city.is_some_and(|c| c.hp * 2 >= c.max_hp)
+                    && s.mission(self.faction)
+                        .deeds
                         .iter()
-                        .any(|c| Some(c.id) == m.city && c.hp * 2 >= c.max_hp);
-                if current.is_some() || defend {
-                    continue;
-                }
-                stop.push(s);
+                        .zip(&m.deeds)
+                        .any(|(d, p)| {
+                            matches!(d, Deed::Repel(_))
+                                && !p.done
+                                && (p.have > 0
+                                    || m.since.is_some_and(|t| v.turn.saturating_sub(t) < 20))
+                        });
+                going.push((m, left.or(defend.then_some(15))));
+                continue;
             }
-            for host in m.cities.iter().filter(|h| h.blocker.is_none()) {
-                if let Some(c) = self.ctx.own_cities.iter().find(|c| c.id == host.city)
-                    && let Some(cost) = self.mission_cost(c, s, &host.deeds)
-                {
-                    bids.entry(host.city)
-                        .or_insert_with(Vec::new)
-                        .push((s, bid(s, cost)));
+            for host in m.cities.iter() {
+                let open = host.blocker.is_none();
+                let Some(c) = self.ctx.own_cities.iter().find(|c| c.id == host.city) else {
+                    continue;
+                };
+                let cost = if open {
+                    self.mission_cost(c, s, &host.deeds)
+                } else if self.site_fits(c, s) {
+                    self.mission_cost(c, s, &first_progress(c, s.mission(self.faction).deeds))
+                } else {
+                    None
+                };
+                let Some(cost) = cost else { continue };
+                let offer = Offer {
+                    slot: s,
+                    city: host.city,
+                    cost,
+                };
+                wishes.push(offer);
+                if open {
+                    offers.push(offer);
                 }
             }
         }
-        // Eight subsets of three routes. Allocate each city once, retaining the best
-        // complete assignment even when two routes would prefer the same host.
-        let mut plans = [(0, [None; missions::ROUTES as usize]); 1 << missions::ROUTES];
-        for (city, choices) in bids {
-            for (mask, (value, plan)) in plans.into_iter().enumerate().rev() {
-                if mask != 0 && value == 0 {
-                    continue;
-                }
-                for &(s, benefit) in &choices {
-                    let i = usize::from(s.route - 1);
-                    let next = mask | (1 << i);
-                    if next != mask && plans[next].0 < value + benefit {
-                        plans[next] = (value + benefit, plan);
-                        plans[next].1[i] = Some((s, city));
+        let worth = |s: Slot, cost: i32, begun: &[Slot]| self.mission_value(s, cost, begun);
+        let mut stop: Option<Slot> = None;
+        let mut moved: Option<(Slot, CityId)> = None;
+        for &(m, left) in &going {
+            let s = slot(m);
+            let rest: Vec<Slot> = going
+                .iter()
+                .map(|(o, _)| slot(o))
+                .filter(|o| *o != s)
+                .collect();
+            // Another mission this one keeps us from: hands are full, or it wants the city.
+            let rival = wishes
+                .iter()
+                .filter(|o| {
+                    let taken = |c| going.iter().any(|(g, _)| g.city == Some(c));
+                    if m.city == Some(o.city) {
+                        true
+                    } else {
+                        going.len() >= missions::MAX_UNDER_WAY && !taken(o.city)
                     }
+                })
+                .map(|o| worth(o.slot, o.cost, &rest))
+                .max()
+                .unwrap_or(0);
+            let old = m.since.is_some_and(|t| v.turn.saturating_sub(t) >= 15);
+            let drop = match left {
+                None => true,
+                // Give up work in hand only for something at least twice as good.
+                Some(cost) => {
+                    rival > 0 && (self.stalled(m) || (old && rival > 2 * worth(s, cost, &rest)))
                 }
+            };
+            // One that cannot be done here may still move to another city.
+            let host = left.is_none().then(|| {
+                m.cities
+                    .iter()
+                    .filter(|h| h.blocker.is_none())
+                    .filter_map(|h| {
+                        let c = self.ctx.own_cities.iter().find(|c| c.id == h.city)?;
+                        Some((self.mission_cost(c, s, &h.deeds)?, h.city))
+                    })
+                    .min()
+            });
+            if let Some((_, city)) = host.flatten() {
+                moved = Some((s, city));
+                break;
+            }
+            // One stop a turn. Next turn the view shows what the free hand can begin.
+            if drop {
+                stop = Some(s);
+                break;
             }
         }
-        let (_, plan) = plans.into_iter().max_by_key(|x| x.0).unwrap();
-        for (s, city) in plan.into_iter().flatten() {
+        offers.retain(|o| moved.is_none_or(|(_, city)| city != o.city));
+        // Two hosts are enough: a pair needs two cities.
+        offers.sort_by_key(|o| (o.slot, o.cost, o.city));
+        let mut kept = 0;
+        let mut last = None;
+        offers.retain(|o| {
+            kept = if last == Some(o.slot) { kept + 1 } else { 1 };
+            last = Some(o.slot);
+            kept <= missions::MAX_UNDER_WAY
+        });
+        let begun: Vec<Slot> = going
+            .iter()
+            .map(|(m, _)| slot(m))
+            .filter(|s| stop != Some(*s))
+            .collect();
+        let hands = missions::MAX_UNDER_WAY.saturating_sub(going.len());
+        let plan = best_offers(&offers, &begun, hands, worth);
+        let orders = stop.into_iter().map(|s| (s, None));
+        let orders = orders.chain(moved.map(|(s, city)| (s, Some(city))));
+        let orders = orders.chain(plan.into_iter().map(|o| (o.slot, Some(o.city))));
+        for (s, city) in orders {
             self.orders.push(Order::PursueMission {
                 chapter: s.chapter,
                 route: s.route,
-                city: Some(city),
-            });
-        }
-        for s in stop
-            .into_iter()
-            .filter(|s| plan[usize::from(s.route - 1)].is_none_or(|(kept, _)| kept != *s))
-        {
-            self.orders.push(Order::PursueMission {
-                chapter: s.chapter,
-                route: s.route,
-                city: None,
+                city,
             });
         }
         if self.mission_need(|d| matches!(d, Deed::Treasury(_))) > 0 {
@@ -644,6 +900,27 @@ impl Planner<'_> {
                         65,
                     ),
                     Deed::Found(_) => {}
+                    // The library or bank it stands on may be another city's work.
+                    Deed::Wonder(_) => {
+                        let Some(plan) = self.work_plan() else {
+                            continue;
+                        };
+                        for &(_, b) in plan.steps.iter().filter(|(city, _)| *city == c.id) {
+                            want(building(b), if home { 160 } else { 80 });
+                        }
+                        if home
+                            && let Some(o) = detail
+                                .options
+                                .iter()
+                                .filter(|o| {
+                                    matches!(o.item, Item::Wonder { building, .. }
+                                        if building == plan.building)
+                                })
+                                .min_by_key(|o| self.wonder_tile_penalty(o))
+                        {
+                            want(o.item, 160);
+                        }
+                    }
                     Deed::Road | Deed::Link(_) if !home => {
                         if self
                             .ctx

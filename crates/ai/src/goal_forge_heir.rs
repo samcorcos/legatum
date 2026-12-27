@@ -207,7 +207,10 @@ impl Planner<'_> {
     /// What taking `city` denies through the Walls of Constantinople: their goal VP, which the
     /// capture destroys. Public (`CityView::constantinople_walls`); 0 for our own team's city.
     pub(crate) fn constantinople_walls_denial(&self, city: &CityView) -> i32 {
-        if !city.constantinople_walls || self.view().team_of(city.owner) == self.view().team {
+        if self.view().rule_experiments.missions
+            || !city.constantinople_walls
+            || self.view().team_of(city.owner) == self.view().team
+        {
             return 0;
         }
         goals::spec(Faction::Byzantium).vp as i32 * WALLS_DENIAL_VALUE_PER_VP

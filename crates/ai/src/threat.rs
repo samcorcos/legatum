@@ -179,10 +179,10 @@ fn economic_signs(view: &PlayerView, team: TeamId) -> i32 {
         .iter()
         .filter(|p| p.alive && p.team == team)
         .map(|p| {
-            let goal = p
-                .vp_sources
-                .iter()
-                .any(|(s, vp)| *vp > 0 && *s == legatum_core::VpSource::FactionGoal { of: p.id });
+            let goal =
+                p.vp_sources.iter().any(|(s, vp)| {
+                    *vp > 0 && *s == legatum_core::VpSource::FactionGoal { of: p.id }
+                }) || crate::missions::holds_any(view, p.id);
             i32::from(goal) * 12 + p.lead_percent.clamp(0, 100) / 4
         })
         .max()

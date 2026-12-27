@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""What the missions of a set of simulated games did, pooled over shard files.
+
+    python3 tools/sim/mission_report.py NAME=GLOB [NAME=GLOB ...]
+
+Each GLOB matches legatum-sim run files (`*-run.json`, or ai-bench.yml's `cand_*.json`). It reads
+the counts each game recorded, so it works for any tree shape, and prints Markdown tables.
+"""
+
+from __future__ import annotations
+
+import glob
+import json
+import statistics
+import sys
+from collections import Counter, defaultdict
+
+# Turns after the next Age began that an empire may still be busy with this one.
+STUCK_AFTER = 25
+
+
+def percentile(values: list[int], p: int) -> int:
+    """Nearest rank, upper."""
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, len(ordered) * p // 100)]
+
+
+def share(part: float, whole: float) -> str:
+    return f"{100 * part / whole:.0f}%" if whole else "-"
+
+
+class Arm:
+    def __init__(self) -> None:
+        self.turns: list[int] = []
+        self.panics = 0
+        self.unfinished = 0
+        self.after_300 = 0
+        self.victory: Counter = Counter()
+        self.seats: Counter = Counter()
+        self.wins: Counter = Counter()
+        self.lead: dict[int, list[int]] = {100: [0, 0, 0], 150: [0, 0, 0]}
+        # Chapter -> seats alive to see its Age, began one, did one, did both.
+        self.chapter: dict[int, Counter] = defaultdict(Counter)
+        self.slot: dict[tuple[str, int, int], Counter] = defaultdict(Counter)
+        self.took: dict[int, list[int]] = defaultdict(list)
+        self.done_turn: dict[int, list[int]] = defaultdict(list)
+        self.stuck: Counter = Counter()
+        self.vp: dict[str, Counter] = {"winner": Counter(), "others": Counter()}
+        self.vp_seats: Counter = Counter()
+
+    def add(self, game: dict) -> None:
+        if game.get("outcome") == "panic" or not game.get("players"):
+            self.panics += 1
+            return
+        end = game["turns"]
+        self.turns.append(end)
+        winners = set(game.get("winner_players") or [])
+        self.unfinished += not winners
+        self.after_300 += end > 300
+        self.victory[game.get("victory_type") or "none"] += 1
+        team_of = {p["id"]: p.get("team", p["id"]) for p in game["players"]}
+        for p in game["players"]:
+            self.seats[p["faction"]] += 1
+            self.wins[p["faction"]] += p["id"] in winners
+        telemetry = game.get("telemetry") or {}
+        race = telemetry.get("vp_race") or {}
+        for turn, count in self.lead.items():
+            leaders = (race.get("leaders") or {}).get(str(turn))
+            if not leaders or not winners:
+                continue
+            if len(leaders) > 1:
+                count[2] += 1
+                continue
+            count[0] += 1
+            count[1] += leaders[0] in {team_of[w] for w in winners}
+        for seat, sources in ((telemetry.get("final_scores") or {}).get("players") or {}).items():
+            side = "winner" if int(seat) in winners else "others"
+            self.vp_seats[side] += 1
+            self.vp[side].update(vp_by_kind(sources))
+        missions = telemetry.get("missions")
+        if missions:
+            self.add_missions(missions, race, end, game)
+
+    def add_missions(self, missions: dict, race: dict, end: int, game: dict) -> None:
+        began = {int(e): c["revealed"] for e, c in (race.get("cards") or {}).items()}
+        out = {e.get("player"): e.get("turn", end) for e in game.get("eliminations") or []}
+        seats: dict[int, dict[int, list[dict]]] = defaultdict(lambda: defaultdict(list))
+        for s in missions["slots"]:
+            seats[s["seat"]][s["chapter"]].append(s)
+        for seat, chapters in seats.items():
+            alive = out.get(seat, end)
+            for chapter, slots in chapters.items():
+                opened = began.get(chapter + 1)
+                if opened is None or opened > alive:
+                    continue
+                did = [s["completed"] for s in slots if s.get("completed") is not None]
+                row = self.chapter[chapter]
+                row["seats"] += 1
+                row["begun"] += any(s["begun"] for s in slots)
+                row["one"] += bool(did)
+                row["two"] += len(did) > 1
+                row["count"] += len(did)
+                if did:
+                    self.done_turn[chapter].append(min(did) - opened)
+                for s in slots:
+                    cell = self.slot[(s["faction"], chapter, s["route"])]
+                    cell["seats"] += 1
+                    cell["begun"] += bool(s["begun"])
+                    cell["done"] += s.get("completed") is not None
+                    if s.get("turns_taken") is not None:
+                        self.took[chapter].append(s["turns_taken"])
+            # The first Age it finished neither mission of, long after the next one began.
+            for chapter in sorted(chapters):
+                if any(s.get("completed") is not None for s in chapters[chapter]):
+                    continue
+                following = began.get(chapter + 2)
+                if following is not None and following + STUCK_AFTER <= alive:
+                    self.stuck[chapter] += 1
+                break
+
+
+def vp_by_kind(sources: dict) -> Counter:
+    kinds: Counter = Counter()
+    for name, vp in sources.items():
+        if isinstance(vp, (int, float)):
+            kinds[name] += vp
+    return kinds
+
+
+def report(name: str, arm: Arm) -> None:
+    n = len(arm.turns)
+    if not n:
+        print(f"## {name}\n\nNo games.\n")
+        return
+    print(f"## {name}: {n} games\n")
+    print("| | |\n| --- | --- |")
+    print(f"| Last turn, median / 90th percentile | {percentile(arm.turns, 50)} / {percentile(arm.turns, 90)} |")
+    print(f"| Longer than 300 turns | {arm.after_300} ({share(arm.after_300, n)}) |")
+    print(f"| Ended without a winner / crashed | {arm.unfinished} / {arm.panics} |")
+    print("| Ended by | " + ", ".join(f"{k} {v}" for k, v in arm.victory.most_common()) + " |")
+    for turn, (sole, won, tied) in arm.lead.items():
+        print(f"| Sole VP leader at turn {turn} goes on to win | {share(won, sole)} of {sole} ({tied} tied) |")
+    for side in ("winner", "others"):
+        seats = arm.vp_seats[side]
+        split = ", ".join(f"{k} {v / seats:.2f}" for k, v in arm.vp[side].most_common() if v) if seats else "-"
+        print(f"| VP each, {side} | {split} |")
+    print("\n| People | Seats | Wins | Win rate |\n| --- | --- | --- | --- |")
+    rates = {f: arm.wins[f] / s for f, s in arm.seats.items()}
+    for f, rate in sorted(rates.items(), key=lambda x: -x[1]):
+        print(f"| {f} | {arm.seats[f]} | {arm.wins[f]} | {100 * rate:.1f}% |")
+    if min(rates.values()) > 0:
+        print(f"\nBest over worst: {max(rates.values()) / min(rates.values()):.2f}\n")
+    if not arm.chapter:
+        return
+    print("| Chapter (Age) | Empires that saw it | Began one | Did one | Did both | Missions each "
+          "| First done, turns after the Age began | Turns taken | Stuck here |")
+    print("| --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+    for c, row in sorted(arm.chapter.items()):
+        seats = row["seats"]
+        median = lambda values: f"{statistics.median(values):.0f}" if values else "-"
+        print(f"| {c} ({c + 1}) | {seats} | {share(row['begun'], seats)} | {share(row['one'], seats)} "
+              f"| {share(row['two'], seats)} | {row['count'] / seats:.2f} | {median(arm.done_turn[c])} "
+              f"| {median(arm.took[c])} | {arm.stuck[c]} |")
+    print(f"\nStuck: neither mission done {STUCK_AFTER} turns after the next Age began.\n")
+    print("| People | Chapter.route | Seen | Began | Done |\n| --- | --- | --- | --- | --- |")
+    for (f, c, r), cell in sorted(arm.slot.items()):
+        if cell["done"] * 20 < cell["seats"]:
+            print(f"| {f} | {c}.{r} | {cell['seats']} | {cell['begun']} | {cell['done']} |")
+    print("\nOnly missions done by fewer than 1 in 20 of the empires that saw their Age.\n")
+
+
+def main() -> None:
+    if len(sys.argv) < 2:
+        sys.exit(__doc__)
+    for spec in sys.argv[1:]:
+        name, _, pattern = spec.partition("=")
+        files = sorted(glob.glob(pattern))
+        if not files:
+            sys.exit(f"no files match {pattern}")
+        arm = Arm()
+        for path in files:
+            with open(path, encoding="utf-8") as f:
+                for game in json.load(f)["games"]:
+                    arm.add(game)
+        report(name, arm)
+
+
+if __name__ == "__main__":
+    main()

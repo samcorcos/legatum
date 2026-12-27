@@ -138,6 +138,10 @@ impl Planner<'_> {
         let Some((vp, _)) = standing(v) else {
             return false;
         };
+        // A Great Deed mission pays its VP whenever it is done.
+        if v.rule_experiments.missions {
+            return legatum_core::missions::great_deed_allowed(v, self.faction);
+        }
         let points = goals::spec(Faction::Mongols).vp;
         let late = is_late(v, HALL_LATE_PERCENT);
         let hold = if late { 0 } else { hold_turns(v) as i32 };
@@ -353,7 +357,7 @@ impl Planner<'_> {
         let Some(hall) = v.courier_halls.iter().find(|h| h.city == city.id) else {
             return 0;
         };
-        if v.same_team(v.me, hall.holder) {
+        if v.rule_experiments.missions || v.same_team(v.me, hall.holder) {
             return 0;
         }
         let vp = goals::spec(Faction::Mongols).vp as i32;
