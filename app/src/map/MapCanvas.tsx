@@ -5,6 +5,7 @@ import { setRendererMode } from '../perfTelemetry';
 import { setMapProjector } from './screenPos';
 import { retirePreview, swarmPreview, wildPreview } from '../goalActions';
 import { useCelebration } from '../celebrate/MomentLane';
+import { useOpeningFilmUp } from '../celebrate/openingFilm';
 import { drawCounterFlights, EFFECT_MS, FLIGHT_MS, type MapCelebration } from '../celebrate/mapEffect';
 import { inspectionFrame } from './inspectionFrame';
 import { nearestWithRoom, visibleTilePoint } from '../celebrate/visibleTile';
@@ -349,7 +350,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const view: PlayerView | null = views ? views[seat] : null;
   // Internal opt-in only. The match, camera, animation clock and event targets
   // belong to this map for the lifetime of both surfaces.
-  const requested3d = useMapDisplay(s => s.enabled) && !shell;
+  // Nothing is drawn or loaded under the opening film, which covers the whole map and must not stutter.
+  const filmUp = useOpeningFilmUp() && !shell;
+  const filmUpRef = useRef(filmUp);
+  filmUpRef.current = filmUp;
+  const requested3d = useMapDisplay(s => s.enabled) && !shell && !filmUp;
   const failed = useMapDisplay(s => s.failed);
   const starting = useMapDisplay(s => s.starting);
   const surface = useRef<((input: RenderInput) => boolean | 'defer') | null>(null);
@@ -1394,7 +1399,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const movedSince = (c: Camera) => c.x !== lastCam.x || c.y !== lastCam.y || c.zoom !== lastCam.zoom || c.table !== lastCam.table;
     const loop = (t: number) => {
       raf = requestAnimationFrame(loop);
-      if (typeof document !== 'undefined' && document.hidden) return;
+      if (filmUpRef.current || (typeof document !== 'undefined' && document.hidden)) return;
       const f = frame.current;
       if (!f.view) return;
       const animT = f.anim ? observerAnimElapsedMs(f.anim, t) : -1;
