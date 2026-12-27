@@ -972,9 +972,9 @@ fn the_depth_of_the_sea_never_bends_a_river() {
         return eprintln!("skipped: no graphics here");
     };
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
-    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []}).to_string();
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []}).to_string();
     let [x, y] = middle(5 * SIZE[0] + 5);
-    let (size, _) = shores(&vec![true; tiles.len()], 4., [0; 4]);
+    let (size, _) = shores(&land(|_| true).1, 4., [0; 4]);
     // East along a row to a shore that crosses it.
     let texels = |depth: u8| {
         let texel = |at: u32| {
@@ -989,7 +989,7 @@ fn the_depth_of_the_sea_never_bends_a_river() {
     };
     let wide = 640;
     let look = |depth: u8| {
-        let mut board = bare_board(&gpu, &land, (size, texels(depth)));
+        let mut board = bare_board(&gpu, &packet, (size, texels(depth)));
         board
             .set_view([x + 13., y], 8., 90., 0., [320., 200.])
             .unwrap();
