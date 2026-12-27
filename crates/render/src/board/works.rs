@@ -81,8 +81,6 @@ const WORN: [(&str, u8); 16] = [
 /// The side of a yard's map, over [`ROUND`] units of ground round the hex's middle.
 pub const YARD: u32 = 48;
 const ROUND: f32 = 72.;
-/// How far south a pasture's own yard goes.
-const SHED: f32 = -11.;
 
 /// How many of the maps are the works'. A town's own come after them.
 pub const YARDS: usize = WORN.len();
@@ -172,8 +170,8 @@ impl Feet {
                 match model {
                     // Trodden all over inside its palisade.
                     "camp" => x.hypot(y) - 21.,
-                    // Round the shed in the north, not along every fence.
-                    "pasture" | "ranch" if y > SHED => f32::MAX,
+                    // Trodden in the pen and round its byre, but hardly past the rails.
+                    "pasture" | "ranch" => self.distance(model, 0., [x, y]) + 1.,
                     // Before the cut, not over the hill behind it: that keeps the grass of the land.
                     "quarry" | "deep-quarry" | "mine" | "deep-mine" => {
                         let own = self.distance(model, 0., [x, y]) + 1.;
