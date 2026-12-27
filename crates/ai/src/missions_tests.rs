@@ -226,7 +226,7 @@ fn improvement_must_be_the_right_kind() {
 }
 
 #[test]
-fn muster_counts_only_fresh_troops_and_keeps_them_home() {
+fn muster_trains_what_is_missing_and_lets_the_units_leave() {
     let mut v = fixture(|d| {
         matches!(
             d,
@@ -236,15 +236,17 @@ fn muster_counts_only_fresh_troops_and_keeps_them_home() {
             }
         )
     });
-    v.units[0].created_turn = Some(10);
     assert!(
         matches!(build(&v),Some(Item::Unit{unit}) if data::unit_class(unit)==Some(UnitClass::Ranged))
     );
-    v.units[0].created_turn = Some(13);
-    assert_eq!(build(&v), None);
+    // The units need not stay: nobody is called back to the city.
     let mut p = hard(&v);
-    p.mission_troops(&[&v.units[0]]);
-    assert!(p.has_acted(UnitId(1)));
+    p.mission_troops(&[&v.units[0], &v.units[1]]);
+    assert!(p.orders.is_empty());
+    for d in &mut v.missions[0].deeds {
+        (d.have, d.done) = (d.need, true);
+    }
+    assert_eq!(build(&v), None);
 }
 
 #[test]
@@ -478,30 +480,41 @@ fn raid_ignores_bare_deposits_and_water_and_prices_only_a_weaker_enemy() {
 }
 
 #[test]
-fn muster_counts_inbound_recruits_but_not_unrelated_marches() {
-    let mut v = fixture(|d| {
-        matches!(
-            d,
-            Deed::Muster {
-                class: UnitClass::Ranged,
-                ..
-            }
-        )
-    });
-    v.units[0].created_turn = Some(13);
-    v.units[0].pos = off(6, 4);
-    v.units[0].goto = Some(off(10, 4));
-    assert!(matches!(build(&v), Some(Item::Unit { .. })));
-    v.units[0].goto = Some(off(4, 3));
-    v.units[0].moves_left = 0;
-    assert_eq!(build(&v), None);
-    let mut p = hard(&v);
-    p.mission_troops(&[&v.units[0]]);
-    assert!(
-        p.orders
-            .iter()
-            .any(|o| matches!(o,Order::MoveUnit{to,..} if to.distance(v.cities[0].pos)<=1))
-    );
+fn egypt_grows_on_its_own_project() {
+    let mut v = fixture(|d| matches!(d, Deed::Grow(_)));
+    v.players[0].faction = Faction::Egypt;
+    let s = Slot::all()
+        .find(|s| {
+            let deeds = s.mission(Faction::Egypt).deeds;
+            deeds.iter().any(|d| matches!(d, Deed::Grow(_)))
+        })
+        .unwrap();
+    (v.missions[0].chapter, v.missions[0].route) = (s.chapter, s.route);
+    v.missions[0].deeds = s
+        .mission(Faction::Egypt)
+        .deeds
+        .iter()
+        .map(|d| DeedProgress {
+            have: 0,
+            need: 1,
+            done: !matches!(d, Deed::Grow(_)),
+            now: None,
+            saved: None,
+        })
+        .collect();
+    let detail = v.cities[0].detail.as_mut().unwrap();
+    detail.buildings.push(B::Granary);
+    let mut grow = detail
+        .options
+        .iter()
+        .find(|o| matches!(o.item, Item::Project { .. }))
+        .unwrap()
+        .clone();
+    grow.item = Item::Project {
+        project: IndustryProject::Grow,
+    };
+    detail.options.push(grow.clone());
+    assert_eq!(build(&v), Some(grow.item));
 }
 
 #[test]

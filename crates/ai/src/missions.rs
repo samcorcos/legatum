@@ -179,66 +179,6 @@ fn steps(from: Hex, limit: i32, step: impl Fn(Hex, Hex) -> bool) -> BTreeMap<Hex
     seen
 }
 
-/// Where each deed would stand on the first turn, as far as the city's own list tells.
-fn first_progress(v: &PlayerView, c: &CityView, deeds: &[Deed]) -> Vec<DeedProgress> {
-    let map = v.tiles.terrain_map(v.width, v.height);
-    let net = steps(c.pos, i32::MAX, |a, b| {
-        roads::linked(map, a, b) && road_land(v, b)
-    });
-    let joined = |test: &dyn Fn(&CityView) -> bool| {
-        v.cities
-            .iter()
-            .filter(|o| o.owner == v.me && test(o) && net.contains_key(&o.pos))
-            .count() as i32
-    };
-    deeds
-        .iter()
-        .map(|d| {
-            let (have, need) = match *d {
-                Deed::Build(b) => {
-                    let built = c
-                        .detail
-                        .as_ref()
-                        .is_some_and(|d| data::has_building(&d.buildings, b));
-                    (i32::from(built), 1)
-                }
-                Deed::Fortify(n) => (
-                    if c.walls_level > 0 {
-                        1 + i32::from(c.walls_upgrades)
-                    } else {
-                        0
-                    },
-                    1 + i32::from(n),
-                ),
-                Deed::Road => (joined(&|o| o.is_capital).min(1), 1),
-                Deed::Link(n) => (joined(&|o| o.id != c.id), n),
-                Deed::GreatDeed | Deed::Wonder(_) => (0, 1),
-                Deed::Garrison { turns, .. } | Deed::Abroad { turns, .. } => (0, turns as i32),
-                Deed::Muster { units, .. } | Deed::Veterans { units, .. } => (0, units),
-                Deed::Peace(n)
-                | Deed::Conquer(n)
-                | Deed::Camps(n)
-                | Deed::Found(n)
-                | Deed::Work(_, n)
-                | Deed::Repel(n)
-                | Deed::Raid(n) => (0, n as i32),
-                Deed::Grow(n)
-                | Deed::Friends(n)
-                | Deed::Treasury(n)
-                | Deed::Improve(_, n)
-                | Deed::Gift(n) => (0, n),
-            };
-            DeedProgress {
-                have,
-                need,
-                done: have >= need,
-                now: None,
-                saved: None,
-            }
-        })
-        .collect()
-}
-
 fn building(b: B) -> Item {
     Item::Building { building: b }
 }
@@ -457,8 +397,14 @@ impl Planner<'_> {
             .collect::<BTreeSet<_>>()
             .len() as i32;
         let rate = detail.yields.total.production.max(1);
+        // An Egyptian city stores Food only on its Grow project, so while it builds it shows no
+        // turns; what it grows for, it cannot build in the meantime.
+        let egypt = self.faction == legatum_core::Faction::Egypt;
         let growth = |citizens: i32| {
-            let next = detail.turns_to_grow.unwrap_or(20).max(1);
+            let next = detail
+                .turns_to_grow
+                .unwrap_or(if egypt { 10 } else { 20 })
+                .max(1);
             next + next.max(8) * (citizens - 1)
         };
         let mut production = 0;
@@ -823,19 +769,6 @@ impl Planner<'_> {
             .map(|plan| plan.into_iter().map(|i| own[i].id).collect())
     }
 
-    /// Whether the city could host the mission if nothing else were under way.
-    fn site_fits(&self, c: &CityView, s: Slot) -> bool {
-        let v = self.view();
-        c.detail.as_ref().is_some_and(|d| d.resistance <= 0)
-            && s.mission(self.faction).site.iter().all(|&site| match site {
-                Site::Capital => c.is_capital,
-                Site::Provincial => !c.is_capital,
-                Site::Small(n) => c.population <= n,
-                Site::Conquered => c.founder.is_some_and(|p| !v.same_team(v.me, p)),
-                _ => fits(v, c.pos, site),
-            })
-    }
-
     /// Whether an old mission waits, at zero, on a deed there is no way to advance now.
     fn stalled(&self, m: &MissionView) -> bool {
         let v = self.view();
@@ -958,13 +891,11 @@ impl Planner<'_> {
                 let Some(c) = self.ctx.own_cities.iter().find(|c| c.id == host.city) else {
                     continue;
                 };
-                let cost = if open {
-                    self.mission_cost(c, s, &host.deeds)
-                } else if self.site_fits(c, s) {
-                    self.mission_cost(c, s, &first_progress(v, c, s.mission(self.faction).deeds))
-                } else {
-                    None
-                };
+                // The deeds are listed wherever the city itself fits, even with our hands full.
+                if host.deeds.is_empty() {
+                    continue;
+                }
+                let cost = self.mission_cost(c, s, &host.deeds);
                 let Some(cost) = cost else { continue };
                 let offer = Offer {
                     slot: s,
@@ -1192,12 +1123,13 @@ impl Planner<'_> {
                         want(item, 100);
                     }
                     want(building(B::Granary), 65);
-                    let project = if self.faction == legatum_core::Faction::Egypt {
-                        IndustryProject::Grow
+                    // Egypt stores Food only on this project, so nothing slower comes first.
+                    let (project, value) = if self.faction == legatum_core::Faction::Egypt {
+                        (IndustryProject::Grow, 75)
                     } else {
-                        IndustryProject::Food
+                        (IndustryProject::Food, 32)
                     };
-                    want(Item::Project { project }, 32);
+                    want(Item::Project { project }, value);
                     for o in &detail.options {
                         if matches!(
                             o.item,
@@ -1218,20 +1150,8 @@ impl Planner<'_> {
                     }
                 }
                 Deed::Muster { class, .. } => {
-                    let raised = self
-                        .ctx
-                        .own_units
-                        .iter()
-                        .filter(|u| {
-                            qualifies(u, d, m.since)
-                                && (u.pos.distance(c.pos) <= 1
-                                    || (u.pos.distance(c.pos) <= 4
-                                        && u.goto.is_some_and(|h| h.distance(c.pos) <= 1)
-                                        && !Self::stuck(u)))
-                        })
-                        .count();
                     let bought=self.orders.iter().filter(|o| matches!(o,Order::BuyItem{city,item:Item::Unit{unit}} if *city==c.id && data::unit_class(*unit)==Some(class))).count();
-                    if raised + bought < p.need as usize {
+                    if p.have as usize + bought < p.need as usize {
                         for o in &detail.options {
                             if matches!(o.item,Item::Unit{unit} if data::unit_class(unit)==Some(class))
                             {
@@ -1369,16 +1289,14 @@ impl Planner<'_> {
                         (!v.cities.iter().any(|c| c.pos == h)).then_some(h)
                     })
                     .collect::<Vec<_>>(),
-                Deed::Muster { .. }
-                | Deed::Veterans { .. }
-                | Deed::Garrison { .. }
-                | Deed::Repel(_) => city.pos.within(1),
+                Deed::Veterans { .. } | Deed::Garrison { .. } | Deed::Repel(_) => {
+                    city.pos.within(1)
+                }
                 _ => continue,
             };
             let mut needed = match d {
                 Deed::Garrison { units, .. }
                 | Deed::Abroad { units, .. }
-                | Deed::Muster { units, .. }
                 | Deed::Veterans { units, .. } => units,
                 _ if !p.done => 2,
                 _ => continue,
@@ -1386,11 +1304,7 @@ impl Planner<'_> {
             if targets.is_empty() {
                 continue;
             }
-            let mut troops: Vec<_> = army
-                .iter()
-                .copied()
-                .filter(|u| qualifies(u, d, m.since))
-                .collect();
+            let mut troops: Vec<_> = army.iter().copied().filter(|u| qualifies(u, d)).collect();
             troops.sort_by_key(|u| {
                 (
                     targets.iter().map(|h| h.distance(u.pos)).min(),
@@ -1434,14 +1348,9 @@ impl Planner<'_> {
     }
 }
 
-fn qualifies(u: &UnitView, d: Deed, since: Option<u32>) -> bool {
+fn qualifies(u: &UnitView, d: Deed) -> bool {
     u.military
         && match d {
-            Deed::Muster { class, .. } => {
-                u.created_turn
-                    .is_some_and(|t| t >= since.unwrap_or_default())
-                    && data::unit_class(u.kind) == Some(class)
-            }
             Deed::Veterans { level, .. } => u.level >= level,
             _ => true,
         }
