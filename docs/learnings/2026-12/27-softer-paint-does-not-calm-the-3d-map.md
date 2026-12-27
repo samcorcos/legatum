@@ -1,6 +1,6 @@
 ## 2026-12-27: Softer paint does not calm the 3D map
 
-- What flickers while the 3D view pans is woods and towns, not grass, water or the hatching. We drew nine frames a third of a step apart at 0.6, 0.8 and
+- What flickers while the 3D view pans is woods and towns, not grass, water or the hatching. We drew nine frames with tiny steps of the view between them, at 0.6, 0.8 and
   1.25 and counted, at the page's own size, the pixels that jump out of line with the frames before and after: about 0.5 to 0.65% of the picture.
 - Reading the models' paint two mip levels softer takes off about a fifth of that at 0.6 and a seventh at 1.25, and turns leafy crowns into smooth balls and windowed
   fronts into plain walls. One level softer takes off a tenth and already loses the leaves. Not worth it.
