@@ -21,7 +21,8 @@ const turn = (page: Page) => page.evaluate(() => { const s = (window as unknown 
 /** Every lesson the advisor knows, seen: `except` stays to be taught. */
 const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'barbarianGuns', 'cityAutomation', 'autoExplore', 'tileImprovements',
   'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy',
-  'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'];
+  'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints',
+  'provinceSeat', 'tableView', 'foodTrade', 'foodSharing', 'alpinePasses'];
 
 async function openLate(page: Page, hints: { except: string } | null = null) {
   await openSave(page, save(), { phone: true, waitTurn: 203, hints: hints ? { enabled: true, seen: LESSONS.filter((l) => l !== hints.except) } : false });
