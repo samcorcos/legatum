@@ -224,6 +224,7 @@ fn handle(owner: u32, request: &str) -> Result<Value, String> {
         "city_automation_orders" => {
             return legatum_wasm::city_automation_orders(a.s(0)?, a.s(1)?).and_then(s);
         }
+        "mission_trees" => return s(legatum_wasm::mission_trees()),
         "visible_events_json" => {
             return legatum_wasm::visible_events_json(a.s(0)?, a.s(1)?, a.s(2)?).and_then(s);
         }

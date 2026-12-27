@@ -261,6 +261,7 @@ fn ffi_engine_null_utf8_malformed_and_boundary_inputs_never_panic() {
         "campaign_orders",
         "advisor_orders",
         "city_automation_orders",
+        "mission_trees",
         "visible_events_json",
     ];
     let bad_arg_lists = [

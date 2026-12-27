@@ -126,7 +126,7 @@ pub fn deed(faction: Faction, deed: Deed) -> String {
         ),
         Deed::Gift(n) => format!("Give {n} Gold to other empires"),
         Deed::Abroad { units, turns } => format!(
-            "Keep {} for {turns} turns in a row on the land of an ally or an empire with Open Borders",
+            "Keep {} on Open Borders or allied land for {turns} turns in a row",
             count(units, "military unit", "military units")
         ),
         Deed::Treasury(n) => format!("Add {n} Gold to your treasury"),
