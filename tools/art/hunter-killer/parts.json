@@ -21,6 +21,6 @@
     "knee pivot on thigh and shin": "radius 1.46, on the original axle",
     "sensor on turret, under the gun": "front 1.3 further forward, black face, steel sides, two ringed lenses"
   },
-  "movement": "Clips are the first pack's. Strike: feet flat on the stone, sliding 0.8 at most. Fall: the metal leans 5 degrees as one rigid piece, so the front feet lift up to 1.5 off the stone and the back feet sink 0.8, as they did in the first pack.",
-  "targets": "Pivots darker than the plates beside them and proud of them at both ends. Thin rims, so they never read as wheels. Soles on the stone at 2.772. Outline, stance, rig, clips, paint and stone unchanged."
+  "movement": "Clips are the first pack's. The metal is one rigid piece on one bone. At rest every sole touches the stone. Strike: it rocks, and the soles move up to 0.93 sideways and 0.46 above or below the stone's top, then come back to rest. Fall: it leans 5 degrees, and in the last pose the feet at negative X are 1.13 to 1.49 above the stone and those at positive X 0.46 to 0.82 below its top. The first pack does the same.",
+  "targets": "Pivots darker than the plates beside them and proud of them at both ends. Thin rims, so they never read as wheels. Soles on the stone at 2.772 at rest. Outline, stance, rig, clips, paint and stone unchanged."
 }
