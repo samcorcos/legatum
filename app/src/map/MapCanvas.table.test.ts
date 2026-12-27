@@ -103,6 +103,19 @@ it('opens in the normal view and clicks land on the hex they appear to land on, 
   expect(checked).toBeGreaterThan(200);
 });
 
+it('asks for the ground once, not at every step of the search, when it brings a selected unit clear of the panels', async () => {
+  act(() => useGame.setState({ selection: null }));
+  hook().camera.zoom = 2.4;
+  document.body.firstElementChild!.className = 'game';
+  for (let i = 0; i < 30; i++) frame();
+  const { renderer } = surface.board as unknown as { renderer: { ground(x: number, y: number): number } }, ground = vi.spyOn(renderer, 'ground');
+  act(() => useGame.setState({ selection: { kind: 'unit', id: own.id } }));
+  // Two places on the screen, 65 samples under each, and the few points that every selection asks for.
+  await vi.waitFor(() => { frame(); expect(ground.mock.calls.length).toBeGreaterThan(130); }, { timeout: 5000 });
+  for (let i = 0; i < 40; i++) frame();
+  expect(ground.mock.calls.length).toBeLessThan(300);
+});
+
 it('ticks visible solid movement at idle speed and stops when it leaves the camera', () => {
   act(() => useGame.setState({ selection: null }));
   for (let i = 0; i < 30; i++) frame();

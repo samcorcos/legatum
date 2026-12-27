@@ -1,7 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
+import { BUILDING_NAME } from '../data';
 import { hexToPixel, tileIndex } from '../hex';
-import type { Faction, Hex, PlayerView, UnitView } from '../types';
+import type { BuildingKind, Faction, Hex, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier } from './cityArt';
 import { HEX_SIZE } from './grid';
 import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, TOWN_SCALE, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
@@ -102,14 +103,34 @@ describe('a unit\'s badge', () => {
     return { rest: base.rest, points: [...outer] };
   };
 
-  it.each([[1000, 600, 0], [1000, 600, 40], [1440, 900, 0], [1440, 900, 40]])('covers neither man on a War Elephant anywhere on a %ix%i screen, whichever way it and the table are turned, on hills of %i', (w, h, hills) => {
-    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]), high = pieceHeight(v, v.units[0]!, 'India'), { rest, points } = men();
+  // How board.rs lifts a stone: over a river's banks on a bridge, and onto a landmark by its pack's own number.
+  const rust = (file: string, name: string) => Number(new RegExp(`const ${name}: f32 = ([\\d.]+);`).exec(readFileSync(`../crates/render/src/board/${file}.rs`, 'utf8'))![1]);
+  const BANK = rust('land', 'BANK'), OVER = rust('bridges', 'OVER');
+  const lifts = (building: string) => (JSON.parse(readFileSync(`../assets/tabletop/landmark-${building.toLowerCase()}/manifest.json`, 'utf8')) as { place?: [number[], number] }).place?.[1] ?? 0;
+
+  it('counts every landmark and natural wonder that lifts a War Elephant', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]), u = v.units[0]!, flat = pieceHeight(v, u, 'India');
+    const packs = readdirSync('../assets/tabletop').filter((p) => p.startsWith('landmark-')).map((p) => p.slice(9)), known = new Map((Object.keys(BUILDING_NAME) as BuildingKind[]).map((b) => [b.toLowerCase(), b]));
+    for (const pack of packs) {
+      v.tiles[21]!.landmark = { building: known.get(pack) ?? 'GreatLibrary', city: 0, of: 0 };
+      expect(pieceHeight(v, u, 'India') - flat, pack).toBeGreaterThanOrEqual(lifts(pack) - 1e-9);
+      expect(pieceHeight(v, u, 'Rome')).toBe(46);
+    }
+    delete v.tiles[21]!.landmark; v.tiles[21]!.wonder = 'HaLongBay';
+    const sunk = /pub fn sunk[\s\S]*?\n}/.exec(readFileSync('../crates/render/src/board/wonders.rs', 'utf8'))![0];
+    expect(pieceHeight(v, u, 'India') - flat).toBeGreaterThanOrEqual(Math.max(...[...sunk.matchAll(/=> ([\d.]+)/g)].map((m) => Number(m[1]))));
+  });
+
+  it.each([[1000, 600, 0, ''], [1000, 600, 40, ''], [1440, 900, 0, ''], [1440, 900, 40, ''], [1000, 600, 0, 'bridge'], [1000, 600, 40, 'MaribDam'], [1440, 900, 0, 'HighlandParkFordPlant'], [1000, 600, 0, 'GreatLibrary']])('covers neither man on a War Elephant anywhere on a %ix%i screen, whichever way it and the table are turned, on hills of %i %s', (w, h, hills, on) => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]);
+    if (on && on !== 'bridge') v.tiles[21]!.landmark = { building: on as BuildingKind, city: 0, of: 0 };
+    const high = pieceHeight(v, v.units[0]!, 'India'), { rest, points } = men();
     const land = new Board(tableStandIn(20, 20, hills, true)), aim = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
     let least = Infinity, where = '';
     for (const zoom of [0.62, 1.25, 2.4]) for (const lean of [20, 50, 70, 81, 90]) for (const turn of [0, 90, 180, 270, 334]) {
       const c = { ...aim, zoom, table: { lean, turn, board: land } }, r = badgeRadius(HEX_SIZE * zoom);
       for (const [x, y] of [[w / 2, h / 2], [w / 2, h * 0.87], [w * 0.1, h * 0.87], [w * 0.9, h * 0.3]] as const) {
-        const at = land.level(c, w, h, x, y), { badge } = pieceSpot(c, w, h, at, high), stone = land.under(at.x, at.y, 20);
+        const at = land.level(c, w, h, x, y), { badge } = pieceSpot(c, w, h, at, high), stone = on === 'bridge' ? BANK + OVER : land.under(at.x, at.y, 20) + (on ? lifts(on) : 0);
         // On whole pixels a cloth can hang one lower.
         const cloth = badge.y + 1 + Math.max(...[0, 1, 2, 3, 4, 5, 6].map((rank) => standardBox(r, rank).bottom));
         // As models.wgsl turns it, at rest and to fight.

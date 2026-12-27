@@ -4,7 +4,7 @@ import { unitClass, unitIconName } from '../data';
 import { isColoniaFounder } from '../goalCities';
 import { hexEq, hexToPixel, tileIndex } from '../hex';
 import { rankLevel } from '../rankInsignia';
-import type { Faction, Hex, PlayerView, UnitKind, UnitView } from '../types';
+import type { BuildingKind, Faction, Hex, PlayerView, UnitKind, UnitView } from '../types';
 import type { LookId } from '../brand/look';
 import type { CityTier } from './cityArt';
 import type { Rect } from './compass';
@@ -20,13 +20,19 @@ const TALLEST = 50;
 /** Its stone, and how far out its two men reach at each height. They go round with the piece and the table, so a badge clears them on every side. */
 const TALLEST_BASE = 20, TALLEST_MEN = [[8.5, 50], [10.5, 45], [10.5, 33]] as const;
 
+/** A bridge lifts a piece this high at most (`BANK` + `OVER` in crates/render/src/board). Always counted, so that no badge jumps on the way over. */
+const BRIDGE = 7.9;
+/** How far the tallest landmarks lift a piece off the ground (`place` in their packs). Every other landmark and natural wonder lifts it less than 2. */
+const LIFT: Partial<Record<BuildingKind, number>> = { MaribDam: 14.5, HighlandParkFordPlant: 12.2, SuezCanal: 4.4, GrandCanal: 3.3 };
+
 /** How tall a unit's piece stands, in world units: its head, not the tip of its spear (the packs' `high`). On the water every unit is a ship. */
 export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined): number {
   const kind = u.kind as UnitKind;
-  if (view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain === 'Coast') return 17;
+  const tile = view.tiles[tileIndex(u.pos, view.width, view.height)];
+  if (tile?.terrain === 'Coast') return 17;
   // The man who serves it stands taller than the gun.
   if (kind === 'FieldCannon') return 40;
-  if (kind === 'Knight' && faction === 'India') return TALLEST;
+  if (kind === 'Knight' && faction === 'India') return TALLEST + (tile?.landmark ? LIFT[tile.landmark.building] ?? 2 : tile?.wonder ? 2 : 0);
   // An aircraft on its stand reaches as far back as up.
   return unitClass(kind) === 'Air' ? 41 : isRigid(kind, faction) ? 27 : 46;
 }
@@ -48,14 +54,14 @@ export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, high:
   const at = cam.table!.board.stand(cam, w, h, posed);
   const r = badgeRadius(HEX_SIZE * cam.zoom);
   const foot = worldToScreen(cam, w, h, at.x, at.y), head = worldToScreen(cam, w, h, at.x, at.y, high);
-  if (high === TALLEST) head.y = tallestTop(cam, w, h, at);
+  if (high >= TALLEST) head.y = tallestTop(cam, w, h, at, high - TALLEST);
   const base = PIECE_BASE * cam.zoom * Math.sin(cam.table!.lean * Math.PI / 180);
   return { foot, front: { x: foot.x, y: foot.y + base }, badge: { x: head.x, y: Math.min(head.y - r - HEM_ROOM, foot.y - base - r) } };
 }
 
 /** The highest point on the screen that either man of the tallest piece can reach. */
-function tallestTop(cam: Camera, w: number, h: number, at: Point): number {
-  const board = cam.table!.board, stone = board.under(at.x, at.y, TALLEST_BASE);
+function tallestTop(cam: Camera, w: number, h: number, at: Point, lift: number): number {
+  const board = cam.table!.board, stone = Math.max(board.under(at.x, at.y, TALLEST_BASE), BRIDGE) + lift;
   let top = Infinity;
   for (const [out, high] of TALLEST_MEN) for (let k = 0; k < 24; k++) {
     const a = k * Math.PI / 12;
