@@ -28,16 +28,18 @@ pub struct Bridge {
 
 /// A hex's own road from the middle of side `e` inward, in steps of about a quarter of a unit (`from_road` in
 /// ground.wgsl).
-fn road_in(i: usize, w: i32, bits: u8, e: usize, town: bool) -> Vec<[f32; 2]> {
+fn road_in(i: usize, w: i32, bits: u8, e: usize, square: Option<[f32; 2]>) -> Vec<[f32; 2]> {
     let [x, y] = geom::center(i as i32 % w, i as i32 / w);
     let side = |e: usize| {
         let (sin, cos) = (e as f32 * std::f32::consts::FRAC_PI_3).sin_cos();
         [geom::HEX_W / 2. * cos, geom::HEX_W / 2. * sin]
     };
     let mut others = (0..6).filter(|&o| o != e && bits >> o & 1 == 1);
-    // It bends to the one other side it leads to. In a town, or with more, it runs straight to the middle.
-    let to = match (others.next(), others.next()) {
-        (Some(o), None) if !town => side(o),
+    // It bends to the one other side it leads to. In a town it runs straight to its square, and with more to the
+    // middle.
+    let to = match (square, others.next(), others.next()) {
+        (Some(square), ..) => square,
+        (None, Some(o), None) => side(o),
         _ => [0.; 2],
     };
     let from = side(e);
@@ -52,11 +54,12 @@ fn road_in(i: usize, w: i32, bits: u8, e: usize, town: bool) -> Vec<[f32; 2]> {
 }
 
 /// Every bridge on the land the seat knows. `roads` is a byte a hex, a bit for each edge from the east clockwise.
+/// `square` is where a hex's town has its square, if one stands there.
 pub fn bridges(
     sight: &Sight,
     land: &Land,
     roads: &[u8],
-    town: impl Fn(usize) -> bool,
+    square: impl Fn(usize) -> Option<[f32; 2]>,
 ) -> Vec<Bridge> {
     let [w, h] = sight.size;
     let mut out = Vec::new();
@@ -84,11 +87,11 @@ pub fn bridges(
                 continue;
             }
             // Only over known land: whatever lies under the rest is not for the seat to see.
-            let mut way = road_in(i, w, roads[i], e, town(i));
+            let mut way = road_in(i, w, roads[i], e, square(i));
             let gate = way.len() - 1;
             way.reverse();
             if other.is_some() {
-                way.extend(road_in(j, w, roads[j], back, town(j)).into_iter().skip(1));
+                way.extend(road_in(j, w, roads[j], back, square(j)).into_iter().skip(1));
             }
             let water: Vec<bool> = way
                 .iter()
@@ -169,12 +172,12 @@ mod tests {
     fn a_road_over_a_river_gets_one_bridge_in_the_middle_of_the_water() {
         let (sight, land) = board(|_| true);
         let mut roads = [0u8; 24];
-        assert!(bridges(&sight, &land, &roads, |_| false).is_empty());
+        assert!(bridges(&sight, &land, &roads, |_| None).is_empty());
         // A road that stays on its bank needs none.
         (roads[8], roads[7]) = (0b001000, 0b000001);
-        assert!(bridges(&sight, &land, &roads, |_| false).is_empty());
+        assert!(bridges(&sight, &land, &roads, |_| None).is_empty());
         (roads[8], roads[9]) = (0b001001, 0b001000);
-        let all = bridges(&sight, &land, &roads, |_| false);
+        let all = bridges(&sight, &land, &roads, |_| None);
         let [x, y] = geom::center(2, 1);
         let [bridge] = &all[..] else {
             panic!("{all:?}")
@@ -221,7 +224,7 @@ mod tests {
             land.see(sight.clone());
             land.shores([172, 144], [0, 0, 172, 144], &texels).unwrap();
             land.raise(usize::MAX);
-            let all = bridges(&sight, &land, &f.roads, |_| false);
+            let all = bridges(&sight, &land, &f.roads, |_| None);
             let [bridge] = &all[..] else {
                 panic!("direction {}: {all:?}", f.direction)
             };
@@ -235,7 +238,7 @@ mod tests {
         let (sight, land) = board(|i| i != 9);
         let mut roads = [0u8; 24];
         roads[8] = 1;
-        let all = bridges(&sight, &land, &roads, |_| false);
+        let all = bridges(&sight, &land, &roads, |_| None);
         assert_eq!(all.len(), 1);
         let (col, row) = geom::tile_at(all[0].at[0], all[0].at[1]);
         assert_eq!((col, row, all[0].tile), (2, 1, 8));

@@ -18,6 +18,7 @@ pub mod pack;
 pub mod packets;
 mod pages;
 pub mod peaks;
+mod plan;
 mod relief;
 pub mod scatter;
 pub mod towns;
@@ -110,6 +111,12 @@ pub struct Board {
     works: BTreeMap<u32, Work>,
     /// Which way a model faces on a hex with these roads. The rivers by it count too, so new ones empty its place.
     turns: BTreeMap<u32, (&'static str, u8, f32)>,
+    /// The lots of each town pack that is here.
+    lots: BTreeMap<String, Vec<plan::Lot>>,
+    /// How each town is laid out. New water by it empties its place, as with `turns`.
+    towns: BTreeMap<u32, Town>,
+    /// The towns to put together before the next frame.
+    unbuilt: BTreeSet<u32>,
     bridges: Vec<bridges::Bridge>,
     bridges_changed: bool,
     /// Whether what stands on the land has changed since [`Self::settle`].
@@ -125,6 +132,18 @@ struct Work {
     model: &'static str,
     turn: f32,
     pillaged: bool,
+}
+
+/// One town as it is laid out: what that follows from, the plan, and the map of its ground (`works::yard`).
+struct Town {
+    of: (String, usize, u8, bool, u8),
+    plan: plan::Plan,
+    yard: Vec<[u8; 2]>,
+}
+
+/// The pack that a town, once put together, has to itself.
+fn built_town(tile: u32) -> String {
+    format!("city-{tile}")
 }
 
 /// Squares of land that [`Board::get_ready`] works out at a time, and after them hexes that it plants.
@@ -308,6 +327,9 @@ impl Board {
             feet: None,
             works: BTreeMap::new(),
             turns: BTreeMap::new(),
+            lots: BTreeMap::new(),
+            towns: BTreeMap::new(),
+            unbuilt: BTreeSet::new(),
             bridges: vec![],
             bridges_changed: false,
             unsettled: false,
@@ -346,6 +368,8 @@ impl Board {
             self.growth.resize_with(self.roads.len(), Growth::default);
             self.works.clear();
             self.turns.clear();
+            self.towns.clear();
+            self.unbuilt.clear();
             self.burnt.clear();
             self.landmarks.clear();
             self.bare.clear();
@@ -400,10 +424,16 @@ impl Board {
         self.pages.change(part);
         // A work stands clear of the water. None reaches out of its hex.
         let width = self.size()[0];
-        self.turns.retain(|&tile, _| {
+        let away = |tile: u32| {
             let [x0, y0, x1, y1] = land::around(tile, width, geom::HEX_SIZE);
             x0 > part[2] || x1 < part[0] || y0 > part[3] || y1 < part[1]
-        });
+        };
+        self.turns.retain(|&tile, _| away(tile));
+        for (&tile, town) in &mut self.towns {
+            if !away(tile) {
+                town.of.0.clear();
+            }
+        }
         self.unsettled = true;
         Ok(())
     }
@@ -511,6 +541,85 @@ impl Board {
         }
         self.hexes_changed |= !moved.is_empty();
         self.bare.extend(moved);
+        self.lay_out();
+    }
+
+    /// Lay out the towns whose pack is here and that have changed.
+    fn lay_out(&mut self) {
+        let w = self.size()[0];
+        let mut before = std::mem::take(&mut self.towns);
+        for city in &self.cities {
+            let look = town(city);
+            let Some(lots) = self.lots.get(&look) else {
+                continue;
+            };
+            let roads = self.roads[city.tile as usize];
+            let of = (look, age(city), city.tier.min(3), city.walls > 0, roads);
+            let old = before.remove(&city.tile);
+            let new = match old {
+                Some(old) if old.of == of => old,
+                old => {
+                    let [x, y] = geom::center(city.tile as i32 % w, city.tile as i32 / w);
+                    let site = plan::Site {
+                        tile: city.tile as usize,
+                        scale: size(city),
+                        roads,
+                        court: towns::court(city.walls).map(|c| c * size(city)),
+                        dry: &|[a, b]| self.land.dry(x + a, y + b),
+                    };
+                    let chosen = towns::chosen(lots, age(city), population(city));
+                    let plan = plan::plan(lots, &chosen, &site);
+                    let same = old
+                        .as_ref()
+                        .is_some_and(|o| (&o.plan, &o.of.0, o.of.1) == (&plan, &of.0, of.1));
+                    match old {
+                        Some(old) if same => Town { of, ..old },
+                        _ => {
+                            self.unbuilt.insert(city.tile);
+                            let yard =
+                                works::yard(towns::ground(age(city)), |at| plan.distance(at));
+                            Town { of, plan, yard }
+                        }
+                    }
+                }
+            };
+            self.towns.insert(city.tile, new);
+        }
+        self.unbuilt.extend(before.into_keys());
+        for &tile in &self.unbuilt {
+            self.pages.change(land::around(tile, w, 40.));
+            self.bare.insert(tile);
+            self.hexes_changed = true;
+        }
+    }
+
+    /// Put the towns together that were laid out anew, and send the ground under them.
+    fn build(&mut self, d: &Device, q: &Queue) {
+        if self.unbuilt.is_empty() {
+            return;
+        }
+        for tile in std::mem::take(&mut self.unbuilt) {
+            let city = self.cities.iter().find(|c| c.tile == tile);
+            if let (Some(city), Some(own)) = (city, self.towns.get(&tile)) {
+                let from = town(city);
+                let lots = &self.lots[&from];
+                let name = built_town(tile);
+                self.models
+                    .build(d, &name, &from, lots, &own.plan, size(city));
+            }
+        }
+        self.send_yards(d, q);
+    }
+
+    /// The ground round each kind of land work, then under each town.
+    fn send_yards(&mut self, d: &Device, q: &Queue) {
+        let mut maps = match &self.feet {
+            Some(feet) => feet.yards(),
+            None => vec![[255, 0]; works::YARDS * (works::YARD * works::YARD) as usize],
+        };
+        let towns = self.towns.values().take(MOST_YARDS);
+        maps.extend(towns.flat_map(|t| &t.yard));
+        self.ground.yards(d, q, &maps);
     }
 
     /// The tiles whose town stands as a solid piece. The page draws the rest: their pack is still to come.
@@ -821,15 +930,24 @@ impl Board {
         } else {
             None
         };
+        let lots = if name.starts_with("town-") && name != towns::WORKS {
+            Some(plan::lots(&pack).map_err(|e| format!("{name}: {e}"))?)
+        } else {
+            None
+        };
         self.models.install(d, q, name, pack, pictures)?;
+        if let Some(lots) = lots {
+            self.lots.insert(name.into(), lots);
+            self.unsettled = true;
+        }
         if let Some(place) = place {
             self.places.insert(name.into(), place);
             let here = self.landmarks.iter().filter(|l| l.pack() == name);
             self.found(here.map(|l| l.0).collect());
         }
         if let Some(feet) = feet {
-            self.ground.yards(d, q, &feet.yards());
             self.feet = Some(feet);
+            self.send_yards(d, q);
             self.turns.clear();
             self.unsettled = true;
         }
@@ -927,6 +1045,7 @@ impl Board {
         if std::mem::take(&mut self.unsettled) {
             self.settle();
         }
+        self.build(d, q);
         for [x0, y0, x1, y1] in self.ground.lay(d, q, &mut self.land, most) {
             self.bridges_changed = true;
             // Whatever grows on a hex stands within this of its middle.
@@ -946,11 +1065,18 @@ impl Board {
             return;
         };
         if std::mem::take(&mut self.hexes_changed) {
-            // `TOWN` and `WALLED` in ground.wgsl, and how large it stands in hundredths.
+            // `TOWN` and `WALLED` in ground.wgsl with the place of its yard among the towns', from 1, and how large it
+            // stands in hundredths.
             let bits = |c: &City| if c.walls > 0 { 192 } else { 64 };
             let large = |c: &City| (100. * size(c)).round() as u16;
-            let town = |c: &City| (c.tile as usize, bits(c) | large(c) << 8);
-            let towns: BTreeMap<usize, u16> = self.cities.iter().map(town).collect();
+            let yard = |c: &City| {
+                let place = self.towns.keys().position(|&t| t == c.tile);
+                place
+                    .filter(|&k| k < MOST_YARDS)
+                    .map_or(0, |k| k as u16 + 1)
+            };
+            let town = |c: &City| (c.tile as usize, [bits(c) | yard(c) << 8, large(c) << 8]);
+            let towns: BTreeMap<usize, [u16; 2]> = self.cities.iter().map(town).collect();
             let built: BTreeSet<u32> = self.landmarks().into_iter().collect();
             let hex = |i: usize| match sight.tiles[i] {
                 Some((terrain, live, _)) => {
@@ -969,14 +1095,15 @@ impl Board {
                         None => 0,
                     };
                     let kind = kind + 4 * u16::from(self.fields[i]) + 16 * wonder;
-                    let town = towns.get(&i).copied().unwrap_or(0);
+                    let [town, large] = towns.get(&i).copied().unwrap_or([0; 2]);
                     // `BURNT` in ground.wgsl.
                     let burnt = 4 * u16::from(self.burnt.contains(&(i as u32)));
-                    let seen = 1 + u16::from(live) + burnt;
+                    let seen = 1 + u16::from(live) + burnt + large;
                     let work = self.works.get(&(i as u32));
                     let yard = work.map_or(0, |w| works::worn(w.model, w.turn));
                     let roads = u16::from(self.roads[i] & 63);
-                    [seen, ground, kind, roads | town | yard << 8]
+                    let square = if town > 0 { plan::square_byte(i) } else { 0 };
+                    [seen, ground | square << 8, kind, roads | town | yard << 8]
                 }
                 None => [0, 255, 0, 0],
             };
@@ -986,7 +1113,8 @@ impl Board {
         if std::mem::take(&mut self.bridges_changed) {
             self.bridges = {
                 let town = |i: usize| self.cities.iter().any(|c| c.tile as usize == i);
-                bridges::bridges(sight, &self.land, &self.roads, town)
+                let square = |i| town(i).then(|| plan::square(i));
+                bridges::bridges(sight, &self.land, &self.roads, square)
             };
         }
         let next = self.bare.iter().nth(most).copied();
@@ -1087,20 +1215,26 @@ impl Board {
                 own.bushes.extend(bushes.map(|b| (foot(b.at), i as u32, b)));
             }
             let bare = tilled || burnt || wonder(i);
+            let road = |at| match towns.contains(&i) {
+                true => plan::from_roads(at, plan::square(i), self.roads[i]),
+                false => scatter::from_road(at, self.roads[i]),
+            };
             let clear = |[x, y]: [f32; 2]| {
                 let at = [x - mx, y - my];
+                let town = match self.towns.get(&(i as u32)) {
+                    Some(town) => town.plan.distance(at) < 3.,
+                    None => towns.contains(&i) && at[0].hypot(at[1]) < 32.,
+                };
                 self.land.grassy(x, y)
                     && !bare
-                    && !(towns.contains(&i) && at[0].hypot(at[1]) < 32.)
+                    && !town
                     && (land.works)(i, at) > 2.
-                    && scatter::from_road(at, self.roads[i]) > scatter::ROAD + 1.
+                    && road(at) > scatter::ROAD + 1.
             };
             let tufts = growth::tufts(sight, i as u32, clear).into_iter();
             let river = |[x, y]: [f32; 2]| self.land.river_from(x, y);
             let reeds = growth::reeds(sight, i as u32, river).into_iter();
-            let open = |t: &growth::Tuft| {
-                scatter::from_road([t.at[0] - mx, t.at[1] - my], self.roads[i]) > scatter::ROAD + 1.
-            };
+            let open = |t: &growth::Tuft| road([t.at[0] - mx, t.at[1] - my]) > scatter::ROAD + 1.;
             own.tufts
                 .extend(tufts.chain(reeds.filter(open)).map(|t| (foot(t.at), t)));
         }
@@ -1444,6 +1578,15 @@ impl Board {
             );
             let at = [x, y, land.at(x, y)];
             let roads = self.roads[city.tile as usize];
+            if let Some((pack, own)) = models.find(&built_town(city.tile)) {
+                if let Some(model) = own.pack.models.get("town") {
+                    let body = Stand {
+                        rows: towns::fires(city.id, city.burnt),
+                        ..Stand::new(at, 0., live(city.tile))
+                    };
+                    stand(pack, model, body, [1.8 * model.high, 0.], 1.);
+                }
+            }
             let mut build = |pack, loaded: &models::Loaded, (name, turn): (&str, f32)| {
                 if let Some(model) = loaded.pack.models.get(name) {
                     // Low roofs and walls spread wide: they turn finer by how large the map shows, not by their height.
@@ -1455,7 +1598,7 @@ impl Board {
                     stand(pack, model, body, [1.8 * model.high, 0.], 1.);
                 }
             };
-            for piece in towns::pieces(age(city), population(city), city.walls, roads) {
+            for piece in towns::ring(city.walls, roads) {
                 build(pack, loaded, piece);
             }
             if let Some((pack, loaded)) = models.find(towns::WORKS) {
@@ -1711,6 +1854,9 @@ const PIECES_FINE: [f32; 2] = [3.4, 1.6];
 fn copy(pixels: f32, fine: [f32; 2]) -> usize {
     fine.iter().position(|&f| pixels > f).unwrap_or(2)
 }
+
+/// The most towns whose ground is worn: ground.wgsl has a byte to name one, and a graphics device 256 layers.
+const MOST_YARDS: usize = 256 - works::YARDS - 1;
 
 /// The pack of the siege gear.
 const GEAR: &str = "siege-gear";

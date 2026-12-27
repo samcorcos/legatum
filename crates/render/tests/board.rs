@@ -245,18 +245,23 @@ fn views(folder: &Path) -> Vec<(String, [f32; 5])> {
     text.lines().map(view).collect()
 }
 
-/// Draws the packets in the folder `LEGATUM_BOARD`.
+/// Draws the packets in the folder `LEGATUM_BOARD`. `LEGATUM_SCREEN` is its screen: how wide, how high and how
+/// sharp, "1440 900 2" if it doesn't say.
 #[test]
 #[ignore = "draws pictures to look at"]
 fn pictures() {
     let folder = PathBuf::from(std::env::var("LEGATUM_BOARD").unwrap());
     let gpu = gpu().unwrap();
+    let screen = std::env::var("LEGATUM_SCREEN").unwrap_or("1440 900 2".into());
+    let mut screen = screen.split(' ').map(|n| n.parse::<f32>().unwrap());
+    let [wide, high, density] = std::array::from_fn(|_| screen.next().unwrap());
     let mut board = packets(&gpu, &folder);
     for (name, [x, y, zoom, lean, turn]) in views(&folder) {
         board
-            .set_view([x, y], zoom, lean, turn, [1440., 900.])
+            .set_view([x, y], zoom, lean, turn, [wide, high])
             .unwrap();
-        gpu.picture(&mut board, [2880, 1800])
+        let size = [wide, high].map(|v| (v * density) as u32);
+        gpu.picture(&mut board, size)
             .save(folder.join(format!("{name}.png")))
             .unwrap();
     }
@@ -1155,6 +1160,8 @@ fn remembered_land_is_not_mistaken_for_land_in_sight() {
 }
 
 /// A square pole on a hex's middle, as a town's pack. Returns its files.
+///
+/// As the Walls of a town without houses it stands on the middle of its hex, once for each side.
 fn pole(wide: f32, high: f32) -> BTreeMap<String, Vec<u8>> {
     let (mut corners, mut order) = (Vec::new(), Vec::new());
     for [x, y] in [[1., 0.], [0., 1.], [-1., 0.], [0f32, -1.]] {
@@ -1174,8 +1181,7 @@ fn pole(wide: f32, high: f32) -> BTreeMap<String, Vec<u8>> {
     }
     let level = serde_json::json!({"corners": [0, 16], "indices": [0, 24]});
     let model = serde_json::json!({"radius": wide, "high": high, "levels": [level]});
-    let list =
-        serde_json::json!({"format": 1, "paint": {"size": [4, 4]}, "models": {"town": model}});
+    let list = serde_json::json!({"format": 1, "paint": {"size": [4, 4]}, "models": {"wall": model, "town-0": model}, "lots": []});
     BTreeMap::from([
         ("mesh.v".into(), corners),
         ("mesh.i".into(), order),
@@ -1240,7 +1246,7 @@ fn a_thin_shadow_is_one_unbroken_line() {
                 .update_shores(&gpu.device, &gpu.queue, [450, 280], [0, 0, 450, 280], &far)
                 .unwrap();
             board
-                .update_cities(&format!("[0,[[{foot},0,0,1,\"Switzerland\",0,0]]]"))
+                .update_cities(&format!("[0,[[{foot},0,0,1,\"Switzerland\",1,0]]]"))
                 .unwrap();
             for name in board
                 .packs_wanted()

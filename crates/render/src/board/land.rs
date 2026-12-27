@@ -689,6 +689,12 @@ impl Land {
         self.shores.at(x, y)[1]
     }
 
+    /// How far a place lies from the nearest water, sea or river, less than 0 in it.
+    pub fn dry(&self, x: f32, y: f32) -> f32 {
+        let [inland, river, _] = self.shores.at(x, y);
+        inland.min(river)
+    }
+
     /// Whether grass grows here: dry land, clear of the water, and no bare rock.
     pub fn grassy(&self, x: f32, y: f32) -> bool {
         let [inland, river, _] = self.shores.at(x, y);

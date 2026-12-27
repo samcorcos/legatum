@@ -1,5 +1,6 @@
 //! Which solid town stands for a city: by its owner's age and the city's size. No people has buildings of its own.
-//! Every pack holds the pieces a city is put together from by its walls and the roads the seat knows: see `pieces`.
+//! Every pack holds the lots a city is laid out from (`plan.rs`), and the pieces of its Walls.
+use super::plan::Lot;
 
 /// The first population of each size, as on the 2D map (`cityTier` in `app/src/map/cityArt.ts`).
 pub(super) const SIZES: [u32; 4] = [1, 4, 8, 13];
@@ -70,8 +71,6 @@ pub fn pack(look: &str) -> String {
 
 /// The hex side of a walled town's one gate when no road reaches it: front right, nearest to the paintings' gates.
 const FRONT: usize = 1;
-const SIDES: [&str; 6] = ["side0", "side1", "side2", "side3", "side4", "side5"];
-const ROADS: [&str; 6] = ["road0", "road1", "road2", "road3", "road4", "road5"];
 
 /// The sides where a ring is open: where a road comes in, or the front.
 fn gates(roads: u8) -> u8 {
@@ -92,37 +91,40 @@ fn walled(walls: u8) -> bool {
     matches!(walls, 1..=4 | 10..)
 }
 
-/// The models that make up a city, and how far each turns, in radians clockwise from above.
-///
-/// `roads` is what `update_roads` was told of the city's hex: a bit for each side, from the east clockwise, and only
-/// what the seat knows. (A city's own `approaches` stay 0 while it has no walls.) The houses and trees are `town`. Each sixth of the ground is `side0` to `side5`, or `road0` to `road5` where a road comes in: a way paved
-/// from the hex side to the square. These stand as they are. Round a walled town goes one `wall` a side, or `gate`
-/// where a road comes in, made for the east side and turned 60 degrees for each side after it. `works` adds the other rings.
-///
-/// Buildings that a city of the same look has only in some ages are a piece too: `early` in the Industrial Age, `late`
-/// after it. Two sizes share each look, and its edge tells them apart: `less` at the smaller (gardens, and small houses),
-/// `more` at the larger (close houses there instead, and in a city a second landmark). What a pack lacks isn't drawn.
-pub fn pieces(
-    age: usize,
-    population: u32,
-    walls: u8,
-    roads: u8,
-) -> impl Iterator<Item = (&'static str, f32)> {
-    let ways = if walls == 0 { roads } else { gates(roads) };
-    let sixth = move |side: usize| {
-        let road = ways >> side & 1 == 1;
-        let ground = if road { ROADS } else { SIDES }[side];
-        let wall = if road { "gate" } else { "wall" };
-        [
-            Some((ground, 0.)),
-            walled(walls).then_some((wall, turn(side))),
-        ]
-    };
+/// The lots a city of this age and size has, as places in its pack's list: those of `town`, and those that a city of the same
+/// look has only in some ages (`early` in the Industrial Age, `late` after it). Two sizes share each look, and its edge tells
+/// them apart: `less` at the smaller (gardens, and small houses), `more` at the larger (close houses there instead, and in a
+/// city a second landmark).
+pub fn chosen(lots: &[Lot], age: usize, population: u32) -> Vec<usize> {
     let swap = if age > INDUSTRIAL { "late" } else { "early" };
     let edge = ["less", "more"][size(population) % 2];
-    [("town", 0.), (swap, 0.), (edge, 0.)]
-        .into_iter()
-        .chain((0..6).flat_map(sixth).flatten())
+    (0..lots.len())
+        .filter(|&k| ["town", swap, edge].contains(&lots[k].part.as_str()))
+        .collect()
+}
+
+/// The models of a town's own Walls, and how far each turns, in radians clockwise from above: one `wall` a side, or `gate`
+/// where a road comes in, made for the east side.
+///
+/// `roads` is what `update_roads` was told of the city's hex: a bit for each side, from the east clockwise, and only what the
+/// seat knows. (A city's own `approaches` stay 0 while it has no walls.)
+pub fn ring(walls: u8, roads: u8) -> impl Iterator<Item = (&'static str, f32)> {
+    let sides = if walled(walls) { 0..6 } else { 0..0 };
+    sides.map(move |side| {
+        let gate = gates(roads) >> side & 1 == 1;
+        (if gate { "gate" } else { "wall" }, turn(side))
+    })
+}
+
+/// How far from the middle a town's Walls leave room for it, before [`scale`]. A town that has Walls going up keeps clear of
+/// them too.
+pub fn court(walls: u8) -> Option<f32> {
+    (walls > 0).then_some(19.2)
+}
+
+/// The beaten earth or paving under a town, for ground.wgsl's `worn`: lower is paler, and from 230 it is paved.
+pub fn ground(age: usize) -> u8 {
+    [105, 80, 100, 70, 150, 170, 236, 242, 248][age.min(8)]
 }
 
 /// How wide, east and south, a town's fires lie apart, as on the 2D map.
@@ -229,12 +231,12 @@ mod tests {
     }
 
     #[test]
-    fn every_road_gets_a_gate_and_a_paved_way() {
+    fn every_road_gets_a_gate() {
         for walls in 0..=12 {
             let own = [1, 2, 3, 4, 10, 11, 12].contains(&walls);
             for roads in 0..64u8 {
-                let all: Vec<_> = pieces(0, 1, walls, roads).collect();
-                assert_eq!(all.len(), if own { 15 } else { 9 });
+                let all: Vec<_> = ring(walls, roads).collect();
+                assert_eq!(all.len(), if own { 6 } else { 0 });
                 let round: Vec<_> = works(0, walls, roads).collect();
                 assert_eq!(
                     round.len(),
@@ -247,8 +249,6 @@ mod tests {
                 );
                 for side in 0..6 {
                     let road = roads >> side & 1 == 1 || walls > 0 && roads == 0 && side == FRONT;
-                    assert_eq!(all.contains(&(ROADS[side], 0.)), road);
-                    assert_eq!(all.contains(&(SIDES[side], 0.)), !road);
                     assert_eq!(all.contains(&("gate", turn(side))), own && road);
                     assert_eq!(all.contains(&("wall", turn(side))), own && !road);
                     for (name, _) in round.iter().filter(|(_, t)| *t == turn(side)) {
@@ -287,22 +287,25 @@ mod tests {
             let pack = read(&pack(look));
             // The Ancient hamlet and town have a pack each.
             let grows = !look.starts_with("ancient");
+            let lots = crate::board::plan::lots(&pack).unwrap();
             for edge in ["less", "more"] {
-                assert_eq!(pack.models.contains_key(edge), grows, "{look} {edge}");
+                assert_eq!(lots.iter().any(|l| l.part == edge), grows, "{look} {edge}");
             }
-            for (name, model) in &pack.models {
-                let reach = scale(SIZES[3]) * model.radius;
+            for name in ["wall", "gate"] {
+                let reach = scale(SIZES[3]) * pack.models[name].radius;
                 assert!(reach < 36. * 0.866, "{look} {name}");
             }
             for (roads, population) in (0..64).flat_map(|roads| SIZES.map(|size| (roads, size))) {
                 let triangles = |walls: u8, level: usize| -> usize {
-                    pieces(age, population, walls, roads)
-                        .filter_map(|(name, _)| pack.models.get(name))
-                        .map(|model| model.levels[level].indices.len() / 3)
+                    let own = chosen(&lots, age, population).into_iter();
+                    own.map(|k| lots[k].model.as_str())
+                        .chain(ring(walls, roads).map(|(name, _)| name))
+                        .map(|name| &pack.models[name].levels)
+                        .map(|levels| levels[level.min(levels.len() - 1)].indices.len() / 3)
                         .sum()
                 };
                 let open = [0, 1].map(|level| triangles(0, level));
-                assert!(open[0] <= 12_300 && open[1] <= 2610, "{look} {open:?}");
+                assert!(open[0] <= 12_300 && open[1] <= 3700, "{look} {open:?}");
                 let ring = [0, 1].map(|level| triangles(1, level) - open[level]);
                 assert!(ring[0] <= 3750 && ring[1] <= 900, "{look} {ring:?}");
             }
