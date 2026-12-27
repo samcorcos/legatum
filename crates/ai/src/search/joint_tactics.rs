@@ -3126,7 +3126,7 @@ impl Rollouts<'_> {
                 state: pstate,
             });
         }
-        (score, false)
+        (score, debug_hit.is_some_and(|(_, used)| used))
     }
 
     /// The score of one candidate on sample `i` (cycles over configured foe modes). Combat has
@@ -10882,6 +10882,117 @@ mod tests {
         // 3. Any mutation to GameState misses exact equality even if fingerprint were forced equal.
         state.turn = 11;
         assert_eq!(tt.lookup(fp, 1, 0, 9999, &mut state), None);
+    }
+
+    #[test]
+    fn rollouts_score_propagates_dice_dependency_from_cached_continuation_suffix() {
+        use legatum_core::game::spawn_unit;
+
+        let mut setup = legatum_core::GameSetup::all_ai(79);
+        (
+            setup.width,
+            setup.height,
+            setup.legacy_all_war,
+            setup.barbarians,
+        ) = (8, 8, true, false);
+        setup.players.truncate(2);
+        let map = Map::new(8, 8, Terrain::Plains);
+        let mut arena = blank_game(&setup, map);
+        arena.turn = 12;
+        let u_me = spawn_unit(&mut arena, PlayerId(0), UnitKind::Spearman, off(2, 3));
+        let _u_foe = spawn_unit(&mut arena, PlayerId(1), UnitKind::Spearman, off(5, 3));
+
+        let theater = Theater {
+            kind: TheaterKind::Field,
+            center: off(3, 3),
+            city: None,
+            enemy: PlayerId(1),
+            units: vec![u_me],
+        };
+        let foes = PrecomputedFoes {
+            hard: BTreeMap::new(),
+            sortie: BTreeMap::new(),
+            counter_focus: BTreeMap::new(),
+            siege_rush: BTreeMap::new(),
+        };
+        let peace_teams = BTreeSet::new();
+        let profile = TacticsProfile::from_depth(3); // horizon = 4, v2 = true
+        let cand = vec![Order::SkipUnit { unit: u_me }];
+
+        let make_rollouts = || Rollouts {
+            arena: &arena,
+            scratch: None,
+            my_orders: Vec::new(),
+            me: PlayerId(0),
+            theater: &theater,
+            center_arena: off(3, 3),
+            base_other: &[],
+            foes: &foes,
+            active_modes: vec![0],
+            value_ctx: None,
+            preservation: PreservationWeights::from_decisions(&crate::DecisionParams::default()),
+            profile,
+            peace_teams: &peace_teams,
+            air_policies: &[],
+            known: Vec::new(),
+            cont_tt: ContTable::new(true),
+        };
+
+        // Compute the exact post-Turn-1 arena state and true score without any dice reads.
+        let mut baseline = make_rollouts();
+        let real_score = baseline.score(&cand, 0, 1111);
+        assert_eq!(
+            baseline.known[0].1[0].seed, None,
+            "deterministic rollout without dice should record seed=None"
+        );
+        let mut t1_state = arena.clone();
+        t1_state.dice_seed = Some(1111);
+        let mut t1_orders = BTreeMap::new();
+        t1_orders.insert(PlayerId(0), cand.clone());
+        play_tactical_turn(&mut t1_state, &t1_orders);
+        heal_arena_cities(&mut t1_state);
+        t1_state.dice_seed = None;
+        let cont_policy = v2_foe_cont_mode(theater.kind, 0) as u8;
+        let fp = cont_fingerprint(&t1_state, 1, cont_policy);
+
+        // Pre-seed a dice-dependent cached suffix for seed 1111. In release builds use a distinct
+        // sentinel score to prove the early-return hit fires without running the suffix or
+        // bumping dice_reads(), and still prevents seed 2222 from reusing the outer score.
+        let cached_score = if cfg!(debug_assertions) {
+            real_score
+        } else {
+            real_score + 12_345
+        };
+        let mut rollouts = make_rollouts();
+        rollouts.cont_tt.insert(ContEntry {
+            fp,
+            after_turn: 1,
+            cont_policy,
+            seed: Some(1111),
+            score: cached_score,
+            state: t1_state,
+        });
+
+        let s1 = rollouts.score(&cand, 0, 1111);
+        assert_eq!(s1, cached_score);
+        assert_eq!(rollouts.known.len(), 1);
+        assert_eq!(rollouts.known[0].1.len(), 1);
+        assert_eq!(
+            rollouts.known[0].1[0].seed,
+            Some(1111),
+            "cached dice-dependent suffix must propagate seed dependency into Rollouts::known"
+        );
+
+        let s2 = rollouts.score(&cand, 0, 2222);
+        assert_eq!(
+            s2, real_score,
+            "second seed must not reuse the dice-dependent outer score from seed 1111"
+        );
+        assert_eq!(
+            rollouts.known[0].1.len(),
+            2,
+            "second seed must evaluate independently and store its own KnownScore entry"
+        );
     }
 
     #[test]
