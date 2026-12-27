@@ -1086,6 +1086,10 @@ fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
             }));
             let reply = peer.until("raze_aircraft");
             assert_eq!(reply["req_id"], 42);
+            assert!(
+                reply.as_object().is_some_and(|m| m.contains_key("lost")),
+                "online host RazeAircraft reply must explicitly include `lost`"
+            );
             let host_reply = reply["lost"].clone();
             (wasm_reply, host_reply)
         };
@@ -1270,8 +1274,12 @@ fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
         );
     }
 
-    // 3. Known outcome control with ChooseFreeTechs still returns exact `[plane]` when pop == 1
-    // and no aircraft is in the city's production queue.
+    // 3. Known outcome controls with ChooseFreeTechs still return exact `[plane]` when pop == 1
+    // and no aircraft remains in the city's effective post-Phase-1 production queue (including
+    // when an earlier edit queued an aircraft that a later edit cleared).
+    let jet_fighter = ProductionItem::Unit {
+        unit: UnitKind::JetFighter,
+    };
     {
         let (mut pop1, _base, dest, plane) = build_fixture(false, 54);
         pop1.cities.get_mut(&dest).unwrap().population = 1;
@@ -1284,6 +1292,139 @@ fn raze_aircraft_preserves_fog_when_free_tech_reveal_makes_raze_uncertain() {
         let (wasm_reply, host_reply) = query_both_boundaries(&pop1, dest, &orders);
         assert_eq!(wasm_reply, json!([plane]));
         assert_eq!(host_reply, json!([plane]));
+
+        let cleared_orders = vec![
+            Order::SetProduction {
+                city: dest,
+                item: jet_fighter,
+            },
+            Order::SetProductionQueue {
+                city: dest,
+                queue: vec![],
+            },
+            Order::Action {
+                action: Action::ChooseFreeTechs {
+                    techs: vec![TechId::AutonomousSystems],
+                },
+            },
+        ];
+        let (wasm_cleared, host_cleared) = query_both_boundaries(&pop1, dest, &cleared_orders);
+        assert_eq!(wasm_cleared, json!([plane]));
+        assert_eq!(host_cleared, json!([plane]));
+    }
+
+    // 4. R13 multi-edit production sequences on pop-1 razing city: an empty first edit followed by
+    // a later valid `SetProduction(JetFighter)` or `SetProductionQueue([JetFighter])` must still
+    // treat the lost aircraft list as unknown (`null`) at both local WASM and online host.
+    let build_pop1_jet_pair = |stored: i32| {
+        let (mut with_si, base, dest, plane) = build_fixture(false, 54);
+        let (mut no_si, _, _, _) = build_fixture(false, 54);
+        for (s, has_si) in [(&mut with_si, true), (&mut no_si, false)] {
+            {
+                let t = s.map.get_mut(hex(8, 2)).unwrap();
+                t.terrain = Terrain::Hills;
+                t.resource = has_si.then_some(Resource::Silicon);
+            }
+            {
+                let d = s.cities.get_mut(&dest).unwrap();
+                d.population = 1;
+                d.producing = Some(jet_fighter);
+                d.production_stored = stored;
+            }
+            legatum_core::resources::update_supply(s, &mut Vec::new());
+            check_state(s).expect("pop1 jet fixture must satisfy check_state");
+        }
+        (with_si, no_si, base, dest, plane)
+    };
+    let choose_auto = Order::Action {
+        action: Action::ChooseFreeTechs {
+            techs: vec![TechId::AutonomousSystems],
+        },
+    };
+    for stored in [456, 457, 458] {
+        let (with_si, no_si, _base, dest, plane) = build_pop1_jet_pair(stored);
+        let new_jet = legatum_core::UnitId(plane.0 + 1);
+        let orders = vec![
+            Order::SetProductionQueue {
+                city: dest,
+                queue: vec![],
+            },
+            Order::SetProduction {
+                city: dest,
+                item: jet_fighter,
+            },
+            choose_auto.clone(),
+        ];
+        assert_fog_pair(
+            &format!("r13_multi_edit_set_production_{stored}"),
+            &with_si,
+            &no_si,
+            dest,
+            &orders,
+            vec![plane, new_jet],
+            vec![plane],
+        );
+    }
+    {
+        let (with_si, no_si, _base, dest, plane) = build_pop1_jet_pair(456);
+        let new_jet = legatum_core::UnitId(plane.0 + 1);
+        let orders = vec![
+            Order::SetProductionQueue {
+                city: dest,
+                queue: vec![],
+            },
+            Order::SetProductionQueue {
+                city: dest,
+                queue: vec![jet_fighter],
+            },
+            choose_auto.clone(),
+        ];
+        assert_fog_pair(
+            "r13_multi_edit_set_production_queue_456",
+            &with_si,
+            &no_si,
+            dest,
+            &orders,
+            vec![plane, new_jet],
+            vec![plane],
+        );
+    }
+
+    // 5. Earlier-city `UnitId` shift: `dest` is guaranteed to finish its `JetFighter` (469/470) in
+    // both states, while hidden Silicon at earlier city `base` (`hex(2, 8)`) decides whether `base`
+    // completes a Settler first and shifts `dest`'s spawned `JetFighter` from UnitId(2) to UnitId(3).
+    {
+        let (mut with_si, base, dest, plane) = build_fixture(false, 54);
+        let (mut no_si, _, _, _) = build_fixture(false, 54);
+        for (s, has_si) in [(&mut with_si, true), (&mut no_si, false)] {
+            {
+                let t = s.map.get_mut(hex(2, 8)).unwrap();
+                t.terrain = Terrain::Hills;
+                t.resource = has_si.then_some(Resource::Silicon);
+            }
+            {
+                let b = s.cities.get_mut(&base).unwrap();
+                b.producing = Some(settler);
+                b.production_stored = 100;
+            }
+            {
+                let d = s.cities.get_mut(&dest).unwrap();
+                d.population = 1;
+                d.producing = Some(jet_fighter);
+                d.production_stored = 469;
+            }
+            legatum_core::resources::update_supply(s, &mut Vec::new());
+            check_state(s).expect("earlier-city unit-id shift fixture must satisfy check_state");
+        }
+        assert_fog_pair(
+            "r13_earlier_city_unit_id_shift",
+            &with_si,
+            &no_si,
+            dest,
+            &[choose_auto],
+            vec![plane, legatum_core::UnitId(plane.0 + 2)],
+            vec![plane, legatum_core::UnitId(plane.0 + 1)],
+        );
     }
 }
 

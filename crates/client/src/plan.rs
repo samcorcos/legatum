@@ -2110,6 +2110,16 @@ pub(crate) fn raze_forecast_with_rebase(
     orders: &[Order],
     candidate_rebase: Option<(CityId, CityId)>,
 ) -> RazeForecast {
+    raze_forecast_internal(view, city, orders, candidate_rebase, false)
+}
+
+fn raze_forecast_internal(
+    view: &PlayerView,
+    city: &CityView,
+    orders: &[Order],
+    candidate_rebase: Option<(CityId, CityId)>,
+    check_aircraft_list: bool,
+) -> RazeForecast {
     if city.owner != view.me || !effective_razing(city, orders) {
         return RazeForecast::Survives;
     }
@@ -3656,8 +3666,37 @@ pub(crate) fn raze_forecast_with_rebase(
             RazeForecast::Survives
         };
     };
+    // When projecting the lost aircraft list (`check_aircraft_list`), even a guaranteed raze
+    // cannot return a concrete `Vec<UnitId>` if `city` has an aircraft anywhere in its effective
+    // post-Phase-1 build/queue and can still produce into hangar space: a hidden deposit of a
+    // newly revealed strategic resource could either change whether that aircraft completes in
+    // Phase 6 (count change) or change whether an earlier city completes a unit in Phase 6
+    // (shifting `next_unit_id` and therefore the new aircraft's `UnitId`).
+    let aircraft_list_uncertain = |dest_pre: &SimCity<'_>| -> bool {
+        if !check_aircraft_list
+            || tomb_stopped
+            || city.occupation_lock.is_some()
+            || dest_detail.resistance > 0
+            || pre_phase6_aircraft_counts
+                .get(&city.id)
+                .copied()
+                .unwrap_or(0)
+                >= air_cap
+        {
+            return false;
+        }
+        dest_pre
+            .producing
+            .into_iter()
+            .chain(dest_pre.production_queue.iter().copied())
+            .any(|item| matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(unit)))
+    };
     if dest_pre.population <= 1 {
-        return RazeForecast::Razed;
+        return if aircraft_list_uncertain(dest_pre) {
+            RazeForecast::Uncertain
+        } else {
+            RazeForecast::Razed
+        };
     }
     if dest_pre.population != 2 || city.occupation_lock.is_some() || dest_detail.resistance > 0 {
         return RazeForecast::Survives;
@@ -4020,6 +4059,7 @@ pub(crate) fn raze_forecast_with_rebase(
             || has_non_pop
             || dest_adj_could_add_blocker
             || settler_cost_could_rise
+            || aircraft_list_uncertain(dest_pre)
         {
             RazeForecast::Uncertain
         } else {
@@ -4118,7 +4158,11 @@ pub(crate) fn raze_forecast_with_rebase(
                 return RazeForecast::Uncertain;
             }
         }
-        RazeForecast::Razed
+        if aircraft_list_uncertain(dest_pre) {
+            RazeForecast::Uncertain
+        } else {
+            RazeForecast::Razed
+        }
     }
 }
 
@@ -4170,39 +4214,10 @@ pub fn prospective_raze_is_uncertain(view: &PlayerView, orders: &[Order], city: 
         .cloned()
         .collect();
     prospective.push(Order::Raze { city, razing: true });
-    match raze_forecast_with_rebase(view, c, &prospective, None) {
-        RazeForecast::Uncertain => true,
-        RazeForecast::Survives => false,
-        RazeForecast::Razed => {
-            // Even when `city` is guaranteed to be razed this turn (e.g. pop 1), a queued
-            // revealing free tech could still change whether an aircraft in `city`'s queue
-            // completes in Phase 6 (and is therefore destroyed with `city`).
-            if detail.resistance > 0 || c.occupation_lock.is_some() {
-                return false;
-            }
-            let initial_known: KindSet<TechId> = view.research.known.iter().copied().collect();
-            let mut after_known = initial_known.clone();
-            for o in orders {
-                if let Order::Action {
-                    action: Action::ChooseFreeTechs { techs },
-                } = o
-                {
-                    for &t in techs {
-                        after_known.insert(t);
-                    }
-                }
-            }
-            let reveals_resource = Resource::STRATEGIC.into_iter().any(|r| {
-                !resources::known_to(r, &initial_known) && resources::known_to(r, &after_known)
-            });
-            if !reveals_resource {
-                return false;
-            }
-            production_queue(orders, city, detail.producing, &detail.production_queue)
-                .iter()
-                .any(|item| matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(*unit)))
-        }
-    }
+    matches!(
+        raze_forecast_internal(view, c, &prospective, None, true),
+        RazeForecast::Uncertain
+    )
 }
 
 /// The native subset of TS `pendingDecisions`: offers and calls to arms to answer, free technologies to
