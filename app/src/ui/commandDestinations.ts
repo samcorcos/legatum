@@ -30,35 +30,46 @@ export function searchDestinations(rows: Destination[], query: string) {
 }
 
 /** Only the current seat's view supplies names. No entry may issue an order. */
-export function destinations(s: State, menu: (page: MenuPage) => void, showTurn: () => void) {
-  const view = s.views![s.seat]!;
+export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: (page: 'turn' | 'race') => void) {
+  const view = s.views?.[s.seat];
+  if (!view) return [];
   const orders = s.orders[s.seat] ?? [], errors = s.errors[s.seat] ?? [];
   const overview = (citiesTab: State['citiesTab']) => () => s.set({ citiesOpen: true, citiesTab });
   const diplomacy = (diplomacyTab: State['diplomacyTab'], diplomacyTeam: number | null = null, dealsTab: State['dealsTab'] = 'treaties') =>
     () => s.set({ diplomacyOpen: true, diplomacyTab, diplomacyTeam, dealsTab });
   const report = (reportTurn: number | null) => () => s.set({ reportOpen: true, reportTurn, reportFocus: undefined, reportArrow: null });
-  const screens = {
+  const trade = !view.diplomacy.legacy && dealsOn(view);
+  const cityTabs = {
     cities: row('Cities', 'Overview', 'production buildings population economy', overview('cities')),
-    research: row('Research', 'Technology tree', 'tech technologies science', () => s.set({ techOpen: true })),
-    diplomacy: row('Diplomacy', 'Empires', 'inbox offers peace allies war', diplomacy('inbox')),
-    victory: row('Victory race', 'Score ledger', 'vp points standings goals rivals', () => s.set({ vpExpanded: true })),
-    report: s.report && row('Turn report', 'Last turn', 'history events battles log', report(null)),
-    guide: row('How to Play', 'Guide', 'help rules guide', () => useGuide.getState().show()),
-  } satisfies Record<DismissibleOverlay, Destination | null>;
-  const rows = Object.values(screens).filter((r) => r !== null);
-  rows.splice(1, 0, row('Army', 'Overview', 'military units upgrades aircraft', overview('army')));
-  if (!view.diplomacy.legacy && dealsOn(view)) {
-    rows.splice(3, 0, row('Quick deals', 'Diplomacy', 'trade trading treaties gold', diplomacy('trade')));
-    rows.push(row('Buy resources', 'Quick deals', 'trade imports', diplomacy('trade', null, 'buy')),
-      row('Sell resources', 'Quick deals', 'trade exports', diplomacy('trade', null, 'sell')));
-  } else screens.diplomacy.aliases += ' trade deals treaties';
-  rows.push(row('Relations', 'Diplomacy', 'alliances wars', diplomacy('relations')),
-    row('This Turn', 'Pending orders', 'decisions tasks', showTurn),
-    row('Settings', 'Game menu', 'options audio music sound graphics preferences', () => menu('settings')),
-    row('Game menu', 'Menu', 'save file', () => menu('menu')),
+    army: row('Army', 'Overview', 'military units upgrades aircraft', overview('army')),
+  } satisfies Record<State['citiesTab'], Destination>;
+  const deals = {
+    treaties: row('Quick deals', 'Diplomacy', 'trade trading treaties gold', diplomacy('trade')),
+    buy: row('Buy resources', 'Quick deals', 'trade imports', diplomacy('trade', null, 'buy')),
+    sell: row('Sell resources', 'Quick deals', 'trade exports', diplomacy('trade', null, 'sell')),
+  } satisfies Record<State['dealsTab'], Destination>;
+  const diplomacyTabs = {
+    inbox: [row('Diplomacy', 'Empires', 'inbox offers peace allies war' + (trade ? '' : ' trade deals treaties'), diplomacy('inbox'))],
+    trade: trade ? Object.values(deals) : [],
+    relations: [row('Relations', 'Diplomacy', 'alliances wars', diplomacy('relations'))],
+  } satisfies Record<State['diplomacyTab'], Destination[]>;
+  const screens = {
+    cities: Object.values(cityTabs),
+    research: [row('Research', 'Technology tree', 'tech technologies science', () => s.set({ techOpen: true }))],
+    diplomacy: Object.values(diplomacyTabs).flat(),
+    victory: [row('Victory race', 'Score ledger', 'vp points goals', () => s.set({ vpExpanded: true }))],
+    report: s.report ? [row('Turn report', 'Last turn', 'history events battles log', report(null))] : [],
+    guide: [row('How to Play', 'Guide', 'help rules guide', () => useGuide.getState().show())],
+  } satisfies Record<DismissibleOverlay, Destination[]>;
+  const rows = Object.values(screens).flat();
+  rows.push(
+    row('This Turn', 'Pending orders', 'decisions tasks', () => sidebar('turn')),
+    row('Rivals', 'Victory race', 'standings leaderboard rankings', () => sidebar('race')),
+    row('Settings', 'Menu', 'options audio music sound graphics preferences', () => menu('settings')),
+    row('Menu', 'Settings and files', 'game save file', () => menu('menu')),
     row('Map', 'Return to map', 'world', () => s.select(null)));
-  if (accountsEnabled()) rows.push(row('Account', 'Game menu', 'sign in', () => menu('account')));
-  if (s.client?.kind === 'wasm' && view.turn > 1) rows.push(row('Earlier turns', 'Game menu', 'autosaves', () => menu('earlier')));
+  if (accountsEnabled()) rows.push(row('Account', 'Menu', 'sign in', () => menu('account')));
+  if (s.client?.kind === 'wasm' && view.turn > 1) rows.push(row('Earlier turns', 'Menu', 'autosaves', () => menu('earlier')));
   if (!s.ready[s.seat] && pendingDecisions(view, orders, errors, s).length)
     rows.push(row('Next decision', 'This Turn', 'idle pending', () => s.nextDecision()));
   for (const lens of LENSES) rows.push(row(LENS_NAMES[lens] + ' lens', 'Map', lens === 'settle' ? 'settlement sites' : '', () =>
@@ -69,11 +80,11 @@ export function destinations(s: State, menu: (page: MenuPage) => void, showTurn:
   for (const city of view.cities) rows.push(row(city.name, (city.owner === view.me ? 'Your city' : 'City') + ' · ' + city.pos.q + ', ' + city.pos.r,
     city.is_capital ? 'capital' : '', () => s.select({ kind: 'city', id: city.id }, true)));
   for (const { team } of view.standings) {
-    if (team === view.team || !isTeamAlive(view, team) || hiddenEmpire(view, team, orders, errors)) continue;
+    if (view.diplomacy.legacy || team === view.team || !isTeamAlive(view, team) || hiddenEmpire(view, team, orders, errors)) continue;
     rows.push(row(empireTitle(view, team), 'Empire · Diplomacy', 'civilization faction', diplomacy('inbox', team)));
   }
   const faction = view.players.find((p) => p.id === view.me)?.faction;
-  for (const u of [...view.units, ...view.aircraft ?? []]) {
+  for (const u of [...view.units, ...(view.aircraft ?? [])]) {
     if (u.owner !== view.me) continue;
     const type = itemName({ kind: 'Unit', unit: u.kind }, faction);
     const location = 'pos' in u ? u.pos.q + ', ' + u.pos.r : view.cities.find((c) => c.id === u.city)?.name;

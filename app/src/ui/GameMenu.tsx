@@ -110,17 +110,25 @@ export function useActivePlayClock() {
   }, [onlineKey, onlineConnected]);
 }
 
-function showTurn() {
-  const details = document.querySelector<HTMLDetailsElement>('.seatbar .sidebar-turn-more');
-  if (details) details.open = true;
-  const orders = details?.querySelector<HTMLButtonElement>('.orders-toggle');
-  if (orders?.getAttribute('aria-expanded') === 'false') orders.click();
-  requestAnimationFrame(() => orders?.focus());
+// The normal sidebar owns these disclosures. The alternate desktop frame mounts them in a rail first.
+function showSidebar(page: 'turn' | 'race', openRail?: (page: 'turn' | 'race') => void) {
+  openRail?.(page);
+  requestAnimationFrame(() => {
+    const id = page === 'turn' ? 'pending-orders' : 'leader-ribbon-drawer';
+    const button = document.querySelector<HTMLButtonElement>(`button[aria-controls="${id}"]`);
+    const details = button?.closest('details');
+    if (details) details.open = true;
+    if (button?.getAttribute('aria-expanded') === 'false') button.click();
+    requestAnimationFrame(() => {
+      const first = page === 'race' ? document.querySelector<HTMLButtonElement>('#leader-ribbon-drawer button') : button;
+      (first ?? document.querySelector<HTMLButtonElement>('.d-rail header button'))?.focus();
+    });
+  });
 }
 
 type OpenDialog = 'none' | MenuPage;
 
-export function GameMenu({ onTurn = showTurn }: { onTurn?: () => void } = {}) {
+export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => void } = {}) {
   const [openDialog, setOpenDialog] = useState<OpenDialog>('none');
   const open = openDialog === 'menu';
   const commands = useCommandBar(setOpenDialog);
@@ -200,7 +208,7 @@ export function GameMenu({ onTurn = showTurn }: { onTurn?: () => void } = {}) {
           <path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       </button>
-      {commands.visible && <CommandBar close={commands.close} menu={setOpenDialog} showTurn={onTurn} />}
+      {commands.visible && <CommandBar close={commands.close} menu={setOpenDialog} sidebar={(page) => showSidebar(page, openRail)} />}
       {loadFile.question}
       {openDialog === 'earlier' && turn !== undefined && <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={() => setOpenDialog('none')} />}
       {open && (

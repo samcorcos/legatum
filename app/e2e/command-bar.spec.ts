@@ -24,6 +24,9 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
       await search.press('Enter');
       await expect(search).toHaveCount(0);
     };
+    await page.mouse.move(width / 2, height / 2);
+    await page.mouse.wheel(0, width === 1000 ? 120 : -120);
+    await page.mouse.move(0, 0);
     await page.keyboard.press('Meta+k');
     await expect(search).toBeFocused();
     await page.screenshot({ path: testInfo.outputPath('command-bar.png') });
@@ -51,6 +54,10 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
     expect(await state()).toMatchObject({ orders: before.orders, turn: before.turn, selection: { kind: 'city', id: game.cities[0].id }, focus: { hex: game.cities[0].pos } });
     await go('orders');
     await expect(page.locator('.orders-toggle')).toBeFocused();
+    await go('rivals');
+    await expect(page.getByTestId('leader-ribbon-popover')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('leader-ribbon-popover')).toBeHidden();
     await go('research');
     await expect(page.locator('dialog.tech-modal')).toBeVisible();
     await go('shortcuts');

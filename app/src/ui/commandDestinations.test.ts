@@ -33,6 +33,8 @@ it('limits names to known cities and met empires and ranks exact names before pa
   expect(find('mongols')[0].detail).toContain('Empire');
   find('mongols')[0].go();
   expect(useGame.getState()).toMatchObject({ diplomacyTeam: 1, diplomacyTab: 'inbox' });
+  view.players.find((p) => p.team === 1)!.faction = 'Rome';
+  expect(find('rome').slice(0, 2).map((r) => r.detail)).toEqual([expect.stringContaining('city'), 'Empire · Diplomacy']);
 });
 
 it('falls back to diplomacy when the game has no Quick deals tab', () => {

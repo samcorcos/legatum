@@ -34,13 +34,13 @@ export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
   return { open: available !== null ? open : null, visible: seat !== null && seat === available, close };
 }
 
-export function CommandBar({ close, menu, showTurn }: { close(): void; menu(page: MenuPage): void; showTurn(): void }) {
+export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page: MenuPage): void; sidebar(page: 'turn' | 'race'): void }) {
   const input = useRef<HTMLInputElement>(null);
   const { dialogProps } = useModalDialog({ onClose: close, initialFocus: input, restoreFocus: true, backdrop: 'pointerdown', trapKeys: true });
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const state = useGame();
-  const rows = useMemo(() => destinations(state, menu, showTurn), [state, menu, showTurn]);
+  const rows = useMemo(() => destinations(state, menu, sidebar), [state, menu, sidebar]);
   const matches = searchDestinations(rows, query);
   const active = Math.min(index, matches.length - 1);
   useLayoutEffect(() => {
