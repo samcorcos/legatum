@@ -230,8 +230,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const cameraDriver = cameraDriverRef.current ??= createCameraDriver(toShown);
   /** The camera as a new movement will find it, once it has stopped the one under way. */
   const startCamera = (): Camera => {
-    const { x, y, zoom, table } = visibleCamera(), { kind } = cameraDriver.state;
-    return { ...cam.current, ...table && cam.current.table && (kind === 'glide' || kind === 'zoom' || kind === 'keyboard') && { x, y, zoom } };
+    const { x, y, zoom, table } = visibleCamera();
+    return { ...cam.current, ...table && cam.current.table && cameraDriver.moving && { x, y, zoom } };
   };
   const pointerDriverToken = useRef(0);
   // Tracks an active mouse secondary press so a camera takeover suppresses its late contextmenu.
@@ -1760,6 +1760,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         const inspecting = underlay && cam.current.zoom > MAX_ZOOM;
         if (inspecting !== ((presented.current?.zoom ?? 0) > MAX_ZOOM)) canvas.toggleAttribute('data-inspection', inspecting);
         presented.current = underlay ? { ...cam.current } : null;
+        cameraDriver.shown();
       }
       // Tell the minimap where the map looks, only when that changed.
       const where = `${cam.current.x},${cam.current.y},${cam.current.zoom},${cam.current.table?.lean},${cam.current.table?.turn},${size.current.w},${size.current.h}`;
@@ -1968,12 +1969,15 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const on = zooming.current, c = cam.current;
     if (!on) return;
     if (!c.table || !cameraDriver.is(on.token)) { zooming.current = null; return; }
+    // Until its end is on the screen, another step adds to it.
+    if (c.zoom === on.way.goal && visibleCamera().zoom === c.zoom) {
+      zooming.current = null;
+      cameraDriver.complete(on.token);
+      return;
+    }
     c.zoom = tableStill() ? on.way.goal : on.way.step(t);
     Object.assign(c, aimedAt(c, size.current, on.way.ground, on.way.at));
     dirty.current = true;
-    if (c.zoom !== on.way.goal) return;
-    zooming.current = null;
-    cameraDriver.complete(on.token);
   };
 
   const zoomAt = (sx: number, sy: number, factor: number, smooth = false, pinch = false) => {

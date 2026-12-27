@@ -276,7 +276,8 @@ it('an Option drag stops the last few pixels a released key still ran', () => {
   press('pointerup', 700, 400, { altKey: true });
 });
 
-it.each([['the other key', 0], ['the other key', 4], ['a press', 0], ['a press', 4], ['another jump', 0], ['another jump', 4]])('%s takes over from a jump where the player sees the view, %i frames behind', (what, late) => {
+// 15 frames on, the jump is over and no frame has shown its end.
+it.each(['the other key', 'a press', 'another jump'].flatMap((what) => [0, 4, 15].map((late) => [what, late] as const)))('%s takes over from a jump where the player sees the view, %i frames behind', (what, late) => {
   const { x, y } = hook().camera, land = hook().hexAt(600, 400);
   act(() => centerOnWorld(x + 600, y, true));
   frame(); frame(); frame();
@@ -299,6 +300,20 @@ it.each([['the other key', 0], ['the other key', 4], ['a press', 0], ['a press',
   else expect(last).toBeGreaterThan(seen + 5);
   key('keyup', 'a');
   press('pointerup', 600, 400);
+});
+
+it('a wheel step adds to a zoom that ended before a frame could show it', () => {
+  const at = { x: 300, y: 300 }, from = hook().camera.zoom, draws = vi.spyOn(surface, 'draw');
+  wheel(at, -60);
+  frame();
+  draws.mockReturnValue('defer');
+  for (let i = 0; i < 40; i++) frame();
+  const land = hook().hexAt(at.x, at.y);
+  wheel(at, -60);
+  draws.mockReturnValue(true);
+  rest();
+  expect(hook().camera.zoom).toBeCloseTo(from * Math.exp(120 * 0.0018), 9);
+  expect(hook().hexAt(at.x, at.y)).toEqual(land);
 });
 
 it('a glide from the minimap ends in the first frame after animations go off', () => {

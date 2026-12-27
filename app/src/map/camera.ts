@@ -27,6 +27,10 @@ export interface CameraDriverController {
   is(token: number): boolean;
   /** Active smooth-zoom target, or null when no zoom animation owns the camera. */
   zoomTarget(): Camera | null;
+  /** Whether a glide, a zoom or a held key moves the view, or did and its last step is not on the screen yet. */
+  readonly moving: boolean;
+  /** The map has drawn the camera as it is. */
+  shown(): void;
   /** Cancel any active driver AND any pending selection-reveal timer, returning to `idle`. */
   cancel(): void;
   /** Cancel only if `token` is still the active driver (safe for effect cleanups and interruptions). */
@@ -62,7 +66,7 @@ export interface CameraDriverController {
   scheduleReveal(delayMs: number, fn: () => void): () => void;
 }
 
-/** `interrupted` runs when something else ends a glide, a zoom or a held key's pan, before what takes over starts. */
+/** `interrupted` runs when something else takes over from a view that is `moving`, before that starts. */
 export function createCameraDriver(interrupted: () => void = () => {}): CameraDriverController {
   let current: CameraDriver = { kind: 'idle' };
   let nextToken = 1;
@@ -70,6 +74,9 @@ export function createCameraDriver(interrupted: () => void = () => {}): CameraDr
   let revealTimer: ReturnType<typeof setTimeout> | null = null;
   let revealToken = 0;
   let movingUntil = 0;
+  // A movement has ended, and no frame has shown where.
+  let landing = false;
+  const moves = () => current.kind === 'glide' || current.kind === 'zoom' || current.kind === 'keyboard';
 
   const cancelRevealTimer = () => {
     revealToken++;
@@ -80,8 +87,9 @@ export function createCameraDriver(interrupted: () => void = () => {}): CameraDr
   };
 
   const stopCurrent = () => {
-    const prev = current;
+    const prev = current, moving = moves() || landing;
     current = { kind: 'idle' };
+    landing = false;
     if (prev.kind === 'glide' || prev.kind === 'zoom') {
       if (prev.raf) cancelAnimationFrame(prev.raf);
     } else if (prev.kind === 'keyboard') {
@@ -90,7 +98,7 @@ export function createCameraDriver(interrupted: () => void = () => {}): CameraDr
     } else if (prev.kind === 'pointer') {
       prev.stop();
     }
-    if (prev.kind === 'glide' || prev.kind === 'zoom' || prev.kind === 'keyboard') interrupted();
+    if (moving) interrupted();
   };
 
   const setRaf = (token: number, raf: number) => {
@@ -100,11 +108,15 @@ export function createCameraDriver(interrupted: () => void = () => {}): CameraDr
   };
 
   const finish = (token: number) => {
-    if (current.kind !== 'idle' && current.token === token) current = { kind: 'idle' };
+    if (current.kind === 'idle' || current.token !== token) return;
+    landing = moves();
+    current = { kind: 'idle' };
   };
 
   return {
     get state() { return current; },
+    get moving() { return moves() || landing; },
+    shown: () => { landing = false; },
     get generation() { return navGeneration; },
     is: (token) => current.kind !== 'idle' && current.token === token,
     zoomTarget: () => (current.kind === 'zoom' ? current.target : null),
