@@ -735,8 +735,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const reportHistory = useGame((s) => s.reportHistory);
   const client = useGame((s) => s.client);
   const animationsOn = useCombatFx((s) => s.enabled);
-  // The phone shell's empire page keeps the card up: a diplomacy tip's second step rings its Make a deal or Give Gold.
   const gamePaused = useGame((s) => isPaused(s.net));
+  // The phone shell's empire page keeps the card up: a diplomacy tip's second step rings its Make a deal or Give Gold.
   const paused = useGame((s) => !!s.busy || !!s.endTurnConfirmation || s.reportOpen || (s.diplomacyOpen && !shell) || !!s.ready[s.seat] ||
     (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
   const [blockingOverlay, setBlockingOverlay] = useState(false);

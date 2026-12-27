@@ -1366,3 +1366,19 @@ it('records previous-turn endTurn before restored current-turn orders when the s
   expect(useAdvisor.getState().practice.move).toBe(1);
   expect(useAdvisor.getState().practice.endTurn).toBe(1);
 });
+
+it('changes the end-turn reason when a player pauses the online game', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const orders = [{ type: 'SetProduction' as const, city: city.id, item: city.detail!.options[0].item }, { type: 'SetResearch' as const, tech: view.research.available[0].tech },
+    ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))];
+  const remote = Object.create(client, { kind: { value: 'remote' } }) as typeof client;
+  const net = { status: { mode: 'server' as const, has_game: true, turn: view.turn, seats: [], is_local: false }, seats: [], mySeat: 0, conn: 'open' as const, pausedBy: null };
+  act(() => {
+    useGame.setState({ client: remote, orders: [orders], net });
+    useAdvisor.setState({ seen: ['welcome'] });
+  });
+  render(<Advisor />);
+  expect(document.body.textContent).toContain('The turn ends when everyone is ready');
+  act(() => useGame.setState({ net: { ...net, pausedBy: 1 } }));
+  expect(document.body.textContent).toContain('the turn can’t end until someone chooses Resume.');
+});

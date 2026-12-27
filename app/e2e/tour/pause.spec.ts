@@ -14,6 +14,8 @@ for (const size of SIZES) test(`pause an online game ${size.name}`, async ({ pag
       localStorage.setItem('legatum.intro.v1', 'off');
       localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
     });
+    // The guest plays in the opt-in desktop frame, so both frames are covered.
+    await guest.addInitScript(() => localStorage.setItem('legatum.desk-shell', '1'));
     await startOnline(host, guest, '600');
     await host.getByRole('button', { name: 'Menu', exact: true }).click();
     await shot(host, size, '01-pause-menu');
@@ -21,6 +23,10 @@ for (const size of SIZES) test(`pause an online game ${size.name}`, async ({ pag
     await expect(host.getByTestId('paused-banner')).toContainText('You paused the game.');
     await expect(guest.getByTestId('paused-banner')).toContainText('Ada paused the game.');
     await shot(host, size, '02-paused-host');
+    const block = guest.getByTestId('desk-turn-block');
+    await expect(block.getByRole('timer')).toHaveText('Paused');
+    // The date stays on one line: a second line clips the label above it.
+    expect(await block.locator('b').evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
     await shot(guest, size, '03-paused-guest');
 
     // The clock says it is stopped, and the turn button names the pause rather than the player who isn't Ready.
@@ -45,6 +51,28 @@ for (const size of SIZES) test(`pause an online game ${size.name}`, async ({ pag
       // An open unit tray takes the turn medallion's place.
       await guest.evaluate(() => (window as unknown as { legatum: { setState(s: object): void } }).legatum.setState({ selection: null }));
       await expect(guest.locator('.m-turn [role="timer"]')).toHaveText('Paused');
+      // Play goes on, so who is away and the supply coins stay clear of the banner. Staged in the store, render only.
+      await guest.evaluate(() => {
+        type Seat = { seat: number }; type View = { supply: unknown };
+        const store = (window as unknown as { legatum: { getState(): { net: { seats: Seat[] }; views: View[] }; setState(s: object): void } }).legatum;
+        const { net, views } = store.getState();
+        (window as unknown as { before: object }).before = { net, views };
+        const coin = (resource: string) => ({ resource, revealed: true, revealed_by: 'IronWorking', supplied: { total: 2, parts: [['Deposit', 2]] }, used: { total: 1, parts: [['Spearman', 1]] }, idle: [], held: [], spare: 1 });
+        store.setState({
+          net: { ...net, seats: net.seats.map((x) => x.seat === 0 ? { ...x, connected: false, reserved: true, stand_in: true } : x) },
+          views: [{ ...views[0], supply: ['Horses', 'Iron', 'Coal', 'Oil'].map(coin) }],
+        });
+      });
+      const banner = (await guest.getByTestId('paused-banner').boundingBox())!;
+      for (const mark of [guest.getByTestId('away-plaque'), guest.locator('.m-coins')]) {
+        await expect(mark).toBeVisible();
+        expect((await mark.boundingBox())!.y).toBeGreaterThanOrEqual(banner.y + banner.height);
+      }
+      await guest.screenshot({ path: `test-results/pause-phone-away-${phone.width}-${size.name}.png` });
+      await guest.evaluate(() => {
+        const w = window as unknown as { before: object; legatum: { setState(s: object): void } };
+        w.legatum.setState(w.before);
+      });
       await guest.locator('.m-turn').click();
       await expect(guest.getByText(/Paused with 9:\d\d left/)).toBeVisible();
       await guest.waitForTimeout(400);

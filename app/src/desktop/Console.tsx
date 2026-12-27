@@ -124,7 +124,7 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
           <span data-testid="turn-year">{calendarLabel(shownTurn)}</span> · Turn <span data-testid="turn-number">{shownTurn}</span>
           {!view.continued_after_victory && left <= FINAL_TURNS && <span data-testid="turn-of" className={isScoreGame(view) && last - shownTurn < LAST_TURNS_WARNING ? 'd-turn-last' : undefined}> of {last}</span>}
           {view.continued_after_victory && <span data-testid="continued-badge"> · Post-victory</span>}
-          {clock && <> · <span role="timer">{isPaused(net) && !disconnected ? `Paused with ${clock} left` : clock}</span></>}
+          {clock && <> · <span role="timer">{isPaused(net) && !disconnected ? 'Paused' : clock}</span></>}
         </span>
         {extra}
       </button>
