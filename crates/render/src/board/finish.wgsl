@@ -53,7 +53,8 @@ fn place(at: vec2i) -> vec3f {
     return vec4(s/w,m.y,0.,1.);
 }
 @fragment fn laid(@builtin(position) at: vec4f) -> @location(0) vec4f {
-    let c = textureLoad(picture,vec2i(at.xy),0).rgb;
+    // The fog of war shows as little alpha: what stands close by does not darken it, or the land under it would show.
+    let c = textureLoad(picture,vec2i(at.xy),0);
     let s = textureSampleLevel(shade,soft,at.xy/vec2f(textureDimensions(picture)),0.).x;
-    return vec4(c*mix(vec3(1.),vec3(s,s,mix(s,1.,.08)),.85),1.);
+    return vec4(c.rgb*mix(vec3(1.),vec3(s,s,mix(s,1.,.08)),.85*c.a),1.);
 }
