@@ -779,7 +779,11 @@ fn a_remembered_wonder_looks_remembered() {
         let share = |of: &dyn Fn([f32; 3], [f32; 3]) -> bool| {
             own.iter().filter(|[s, r]| of(*s, *r)).count() as f32 / own.len() as f32
         };
-        let paler = share(&|s, r| far(washed(s), r) < far(s, r));
+        // Contact shade darkens both pictures alike, after the paint is pale, so a place may be pale under any of these.
+        let paler = share(&|s, r| {
+            let pale = |k: f32| washed(s.map(|v| v / k)).map(|v| v * k);
+            [1., 0.85, 0.7].iter().any(|k| far(pale(*k), r) < far(s, r))
+        });
         let same = share(&|s, r| far(s, r) < 0.01);
         println!(
             "{name} {stage}: {} pixels, {paler:.3} paler, {same:.4} the same",
