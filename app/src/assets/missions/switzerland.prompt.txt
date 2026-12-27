@@ -1,0 +1,89 @@
+# Switzerland Mission Tree Paintings (Issue #3430)
+
+Date: 2026-12-27
+Tool: Antigravity `image-generator` (`generate_image`, Google Gemini Nano Banana / `gemini-nano-banana-3`, AspectRatio `3:2`, native output 1248x832 JPEG RGB converted losslessly to 1248x832 PNG masters and Lanczos-resized to 768x512 WebP at quality 82, method 6)
+Style anchors: `app/src/assets/art/people-switzerland-512.png`, `russia/russia-1-1.png`
+Status: All 12 complete. Original Gemini batch followed by OpenAI additions below.
+Provenance note: Generated via Google Gemini image generation (`gemini-nano-banana-3`); images carry Google's invisible SynthID watermark. No Swiss cross or red cross appears anywhere in the set.
+
+---
+
+## Branch 1: Over the Gotthard
+
+### switzerland-1-1 — Shelter on the pass
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+At dusk on the high, windswept St. Gotthard mountain pass in the 13th century as an autumn snowstorm clears. Huddled solidly beside a winding snow-dusted cobbled mountain mule trail on the right-center is a thick-walled medieval alpine stone hospice built of rough grey granite blocks with a heavy pitched slate-slab roof, timber eaves, and tiny deeply recessed windows glowing with warm welcoming amber hearthlight (no crosses on roof or chapel, no Swiss cross, no flags). On the snowy trail approaching the arched timber doorway, two hooded medieval travellers in thick dark woollen cloaks lead a sturdy pack-horse laden with leather saddlebags. Behind and above the pass tower monumental jagged snow-streaked Alpine granite peaks catching faint warm golden-rose alpenglow beneath clearing slate-blue twilight clouds. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting.
+
+### switzerland-1-2 — The lost purse
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832 (repainted for final `switzerland.rs`: March 1608 horse carrying Hugh O'Neill's money slipping into the Schöllenen Gorge by the Devil's Bridge).
+Prompt:
+A dramatic, cold March late-winter scene inside the narrow, snow-streaked granite Schöllenen Gorge right beside the slender 1595 stone arch of the Devil's Bridge (Teufelsbrücke) spanning the roaring icy Reuss torrent in the upper background. In the snowy rocky gorge foreground beside the surging foaming white rapids, three hooded early-17th-century travellers in dark wet wool cloaks and broad felt hats haul steadily on taut hemp ropes to pull a wet, uninjured dark bay pack-horse safely up off a slippery snow-covered granite ledge onto the icy trail (exact 4 clean legs, completely uninjured — zero gore, blood, or injury). Just below the horse's hooves beside the rushing icy river spray among dark boulders, a burst stitched-leather saddlebag and open coin pouch spill glinting silver coins. Steep wet icy granite cliffs rise dramatically on both sides under pale cold March clouds. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No gore, Swiss cross, crosses, flags, text, borders, or frames.
+
+### switzerland-1-3 — Victims of labour
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+Inside the deep, rough-blasted granite arch of the 1880 Gotthard Railway Tunnel under construction, framed by massive squared pine shoring timbers and dripping dark gneiss rock walls with narrow-gauge iron mine-cart rails running back into gloom. Lit dramatically by a single raised warm brass miner's oil lamp held aloft by a bearded Swiss-Italian tunnel miner in a coarse linen shirt, dark wool waistcoat, and sturdy boots, three rough-handed miners gather in quiet, solemn solidarity supporting an exhausted fallen comrade resting gently against a timber support (dignified remembrance — zero blood, gore, or graphic injury). Picks, iron chisels, and an iron ore-cart rest quietly in the dark shadow along the tunnel wall. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No gore, blood, crosses, flags, or text.
+
+### switzerland-1-4 — Beneath the Alps
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A monumental bright summer morning view at the foot of a colossal soaring Alpine granite mountainside in Uri/Ticino, where twin sleek curved pale-concrete circular railway tunnel portals sit side by side carved neatly into the lush green-and-granite base of the towering peak. Emerging smoothly from the right tunnel portal onto a clean pale-concrete modern railway viaduct is a sleek streamlined matte silver-white modern high-speed passenger train (completely unmarked bare silver-white and muted slate-grey livery — strictly no Swiss cross, SBB logo, letters, or numbers). Above the twin dark arched portal mouths rise steep emerald pine-clad cliffs and snow-streaked Alpine limestone peaks into a clear pale cerulean-parchment summer sky. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting.
+
+---
+
+## Branch 2: The common purse
+
+### switzerland-2-1 — A horse in the purse
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+An intimate Old Master tabletop still-life and merchant exchange in warm morning light inside a timber Swiss market arcade. Across a weathered dark walnut counting board draped partly with an unbleached coarse linen cloth sit an open stitched brown-leather drawstring coin purse spilling a neat scatter of hammered late-medieval silver coins (showing tiny painterly embossed reliefs of a tiny horseman on two coins and a tiny profile head on two coins — zero readable letters, numerals, or Swiss crosses). A merchant's natural hand rests beside a brass pan balance weighing two silver coins against brass weights; arranged naturally in the background are a round wheel of aged pale-ochre alpine cheese, folded bolts of muted russet and slate woollen cloth, and a sunlit stone-arched Swiss market square glimpsed beyond. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting.
+
+### switzerland-2-2 — One franc
+Completed in the OpenAI batch below.
+
+### switzerland-2-3 — Watchmakers' streets
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A crisp, bright late-winter sunlit street view looking slightly elevated along one of the famous straight planned parallel streets of 19th-century La Chaux-de-Fonds in the Swiss Jura hills. Stretching diagonally in neat rhythmic parallel strips along both sides of the broad sunlit boulevard are tall, orderly four-story cream-plaster and pale-limestone Swiss Jura watchmakers' house-workshops with pitched slate-grey roofs, wooden shutters, and their hallmark continuous horizontal bands of large south-facing top-floor workshop windows designed to flood watchmakers' benches with winter daylight. Clean winter snow dusts the eaves and pine-forested Jura ridges rising behind the town, while dark-coated 19th-century townsfolk walk calmly along the cleared sunny sidewalks and a single horse-drawn winter sleigh glides down the street. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No Swiss cross, clock numerals, shop signs, lettering, or flags.
+
+### switzerland-2-4 — Two head offices
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A crisp, dignified golden late-afternoon civic vista of an early-1900s Belle Époque Swiss National Bank head office building in Bern or Zurich around 1907. Anchoring the center-left across a quiet cobbled stone square lined with autumn plane trees is a stately pale olive-ochre Bernese sandstone Neo-Renaissance banking hall with heavy rusticated ground-floor arches, tall arched piano-nobile windows, a steep slate mansard roof, and an oxidized-copper dome cupola (completely unadorned frieze and pediment — no carved bank lettering, no Swiss national cross, no cantonal shields, no flags). Along the sunny right side of the square, a low stone quay balustrade overlooks a calm shimmering turquoise-slate alpine river lined with distant historic stepped roofs; small 1907 pedestrians stroll across the sunlit cobbles. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting.
+
+---
+
+## Branch 3: Under the same oath
+
+### switzerland-3-1 — The valley charter
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A crisp, bright summer morning on a high sunlit green Alpine meadow (Rütli style) looking down over the deep fjord-like mineral-blue waters of Lake Lucerne and towering sunlit grey-and-snow-streaked limestone Alps rising across the opposite shore. Standing calmly in a small semicircle around a flat weathered moss-rimmed boulder in the left-center meadow are four medieval 13th-century Alpine valley elders in plain homespun dark woollen tunics, raw-umber cloaks, linen hoods, and leather boots. On the flat boulder rests an unrolled plain cream parchment charter sheet (completely blank — no readable letters or numerals) with three plain round unmarked beeswax-ochre hanging seals attached by linen cords; two elders place their natural hands calmly near the parchment in solemn pact. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No Swiss cross, heraldic crests, flags, or text.
+
+### switzerland-3-2 — Foreign service
+Model/tool: `generate_image` (`gemini-nano-banana-3`), AspectRatio `3:2`, 1248x832.
+Prompt:
+A warm golden late-afternoon view along a winding cypress-lined stone highway in 16th-century northern Italy or France. Marching steadily away from the left foreground toward a sunlit distant Renaissance stone palace and rolling hills on the right is a compact, disciplined column of six 16th-century Swiss mercenary halberdiers (Reisläufer) in authentic muted slashed-and-puffed wool doublets (slate-grey, muted burgundy, weathered ochre, dark umber — strictly plain wool without any white crosses or badges) and plain steel helmets or feathered velvet berets, carrying tall upright steel halberds in a crisp parallel forest of shafts against the glowing golden sky. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting. No Swiss crosses, flags, banners, emblems, combat, or text.
+
+### switzerland-3-3 — Dufour's campaign
+Completed in the OpenAI batch below.; older *Armed neutrality* artwork removed from slot `3-3` to avoid mismatching the final tree.
+
+### switzerland-3-4 — The Geneva Convention
+Completed in the OpenAI batch below.
+
+
+Additional paintings #3430 — switzerland
+OpenAI built-in image_gen.imagegen (tools.image_gen__imagegen), model ID undisclosed by tool. transparent_background=false. Style references in order: switzerland/switzerland-2-1.webp, switzerland/switzerland-3-2.webp, switzerland/switzerland-2-4.webp. Original PNG copied, Lanczos WebP 768x512 quality 82 method 6.
+
+switzerland-2-2 (1536, 1024)
+Currency unification, Switzerland 1850. A light-filled still life on a wooden money changer’s counter. A divided wooden tray of mixed old silver and copper coins at left. Right foreground a single neat stack of uniform fresh silver francs with milled edges on a dark blue mat. Top coin obliquely viewed, with just an indistinct circular wreath in relief, absolutely no letters, digits, heads, shields or crosses. Brass loupe. Through an open window only low tiled rooftops and hazy Alps. No towers or spires, no people, no scales. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+switzerland-3-3 (1536, 1024)
+Fribourg Switzerland November 1847, peaceful surrender. Swiss federal infantry in plain dark blue mid-19th century long coats, tall unmarked black shako hats, grey trousers and square calfskin packs seen in small file at middle distance from behind, muskets at shoulder, marching quietly along a winding road overlooking the steep old town of Fribourg above the Sarine gorge, distinctive tall flat-topped Gothic cathedral tower in mist. Bare beeches, last autumn leaves and wet road. No fighting, no crosses or badges anywhere. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+switzerland-3-4 (1536, 1024)
+Geneva 1864, first Geneva Convention. Wood-panelled council chamber, tall casement windows and late summer light. Several distant anonymous diplomats in black 1860s frock coats gathered at the far end of a long green baize table, one seated signing a treaty, seen from behind. Strong foreground still life of a folded ivory treaty document, plain gold seal, dark inkstand with dip pen and neatly rolled white medical linen bandages. Absolute prohibition of any cross symbol including red cross, no red anywhere, no emblems, no writing. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+Rejected trial 2-2
+Switzerland, currency unification 1850. High three-quarter view in a mid nineteenth century counting house. Strong still life showing a wooden compartment tray filled with a jumble of different worn copper and silver currencies on left beside a single tidy stack of matching new bright silver francs on deep green felt in foreground. Coin faces reduced to indistinct relief and milled edges catching light. Brass magnifying glass lying flat, high window with old Bern roofs, distant clerk in waistcoat seen from behind. No crosses of any kind or legible marks on coins. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
