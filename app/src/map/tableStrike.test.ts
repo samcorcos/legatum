@@ -1,0 +1,41 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const packs = resolve(__dirname, '../../../assets/tabletop');
+// Degrees between two rows, a sixtieth of a second. The fastest turn that belongs to a movement is an archer's as he looses (64).
+const LIMIT = 70;
+/** The bones of the body. Those after them are weapons, and arrows and flashes that jump out of sight on purpose. */
+const body = (bones: number) => (bones === 32 ? 28 : bones >= 20 ? 19 : 0);
+
+/** The turns of the body's bones that are too fast to be a movement (tools/art/tabletop/roll.py takes them out). */
+function snaps(poses: Float32Array, bones: number, first: number, count: number): string[] {
+  const out: string[] = [];
+  for (let row = first; row < first + count - 1; row++) {
+    for (let bone = 0; bone < body(bones); bone++) {
+      const a = (row * bones + bone) * 12, b = a + bones * 12;
+      let trace = 0;
+      for (const k of [0, 1, 2, 4, 5, 6, 8, 9, 10]) trace += poses[a + k] * poses[b + k];
+      const turn = (Math.acos(Math.min(1, Math.max(-1, (trace - 1) / 2))) * 180) / Math.PI;
+      if (turn > LIMIT) out.push(`bone ${bone} turns ${Math.round(turn)} degrees after row ${row - first}`);
+    }
+  }
+  return out;
+}
+
+describe('people and riders on the 3D map', () => {
+  const units = readdirSync(packs).filter((n) => n.startsWith('unit-')).map((name) => {
+    const list = JSON.parse(readFileSync(join(packs, name, 'manifest.json'), 'utf8'));
+    return { name, bones: list.bones as number, clips: list.clips as Record<string, { first: number; count: number }> };
+  }).filter((u) => body(u.bones) > 0);
+
+  it('finds them', () => expect(units.length).toBeGreaterThan(25));
+
+  it.each(units)('$name never snaps an arm or a leg', ({ name, bones, clips }) => {
+    const raw = readFileSync(join(packs, name, 'poses.f32'));
+    const poses = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+    for (const [clip, { first, count }] of Object.entries(clips)) {
+      expect(snaps(poses, bones, first, count), clip).toEqual([]);
+    }
+  });
+});
