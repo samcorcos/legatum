@@ -3,8 +3,8 @@
   "painted_brightness_of_255": {"hull front": 89, "hull top": 116, "turret": 101, "thigh": 110, "foot": 89, "hip pivot": 68},
   "counts": {"legs": 4, "hip pivots": 4, "knee pivots": 4, "feet": 4, "sensor lenses": 2},
   "parts": {
-    "hull, turret and leg plates": "dark olive, squares 8 to 12 of the paint",
-    "narrow bevels": "worn tan, square 22",
+    "hull, turret and leg plates": "dark olive: square 7, 9, 12 or 18 of the paint, lighter the more the plate faces up",
+    "narrow bevels": "worn tan, square 28",
     "pivots, shin cuffs, vent recesses and gun": "charcoal, squares 1 to 3",
     "vent slats, hooks and toe blocks": "steel, square 11",
     "hip pivot on hull and thigh": "radius 2.08, on the original axle",
