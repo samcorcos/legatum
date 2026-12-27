@@ -314,8 +314,8 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       // One in three finds the piece itself: only the others are left standing in the ground.
       const body = !!volley && s.hit && !s.atCity && j % 3 === 0, stop = body ? CHEST : z1;
       const from = { x: -sy * off, y: sx * off }, about = (j + rnd(s.seed, j + 13)) / n * Math.PI * 2, wide = 0.42 + 0.3 * rnd(s.seed, j + 14), to = body ? { x: (rnd(s.seed, j + 13) - 0.5) * 0.16 * hp, y: 0 }
-        // The rest go in round its base, so that it stays in sight between them.
-        : (volley || s.kind === 'bombs') && !s.atCity ? { x: Math.cos(about) * wide * hp, y: (Math.sin(about) * wide * 0.62 + 0.06) * hp } 
+        // The rest go in round its base, so that it stays in sight between them. Bombs keep to its near side: their smoke would rise over its banner.
+        : (volley || s.kind === 'bombs') && !s.atCity ? { x: Math.cos(about) * wide * hp, y: ((s.kind === 'bombs' ? Math.abs(Math.sin(about)) : Math.sin(about)) * wide * 0.62 + 0.06) * hp } 
         // A heavy one comes down beside the piece, on the side it came from, and against a town on the wall that faces it.
         : heavy && n === 1 ? s.atCity ? { x: -sx * 0.4 * hp, y: -sy * 0.32 * hp } : { x: side * 0.36 * hp, y: 0.05 * hp }
         : { x: (rnd(s.seed, j + 13) - 0.5) * 2 * land * hp, y: (rnd(s.seed, j + 14) - 0.5) * 1.2 * land * hp };
@@ -426,7 +426,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const on = c.atCity ? 'stone' : v.ground(c.from), ux = dx / d, uy = dy / d;
     if (c.mounted && on !== 'water') air(on, c.seed + 3, c.t - stepMs * 0.45, 800, a.x + dx * 0.25, a.y + dy * 0.25 + hp * 0.1, 7, 0.06, 0.2, 0.32, 0.12, 0.7, { x: -ux * 0.3, y: 0 });
     if (c.guns) report(c.seed + 4, c.t - stepMs * 0.3, a.x + dx * 0.2, a.y + dy * 0.2 - hp * 0.45, ux, uy, c.armour ? 1.15 : 0.7);
-    if (c.armour) { burst(c.seed, c.t, on, b.x - ux * hp * 0.4, b.y - uy * hp * 0.32, 0.8, true, thick, STILL); return; }
+    if (c.armour) { burst(c.seed, c.t, on, b.x - ux * hp * 0.4, b.y - uy * hp * 0.32, 0.8, true, thick, STILL, ux > 0 ? -1 : 1); return; }
     jolt(c.seed, c.t, on, p.x, p.y, hp * 0.32, 1, thick, { x: ux * 0.15, y: 0 });
     // Steel on steel, or on stone: a small glint, gone at once.
     if (c.hit && !c.guns) glint(c.t, p.x, p.y - hp * 0.36);
