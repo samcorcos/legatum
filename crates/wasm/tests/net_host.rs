@@ -3499,3 +3499,475 @@ fn host_save_file_resumes_on_a_fresh_browser_and_loads_solo() {
     let solo = legatum_wasm::Game::from_save_json(&file);
     assert!(solo.is_ok(), "an online save is a normal engine save");
 }
+
+/// R18 Fog Control: Reconnecting a suspended incoming strategic-resource lease via outpost `Annex`
+/// (with NO `ChooseFreeTechs` queued) must not disclose a supplier's hidden pillaged deposit
+/// through either local WASM (`player_raze_lost_aircraft_json`) or online `NetHost`
+/// (`ClientMessage::RazeAircraft`).
+/// - Fog pair (intact Oil + pillaged Iron vs pillaged Oil + intact Iron): byte-identical P0 views,
+///   zero initial deliveries, zero public spare Oil -> BOTH boundaries return `null` / explicit
+///   `"lost": null` in BOTH worlds while `resolve_turn` preserves true survival vs destruction.
+/// - Definite control (own Oil covers demand, or 4 Fighters so EarlyTank impossible even at 3 Oil):
+///   BOTH boundaries return the exact concrete list (`[]` / `[plane]`).
+/// - Aircraft-list control (pop-1 guaranteed raze where a queued Fighter completes only at 3 Oil):
+///   BOTH boundaries return `null` / `"lost": null` in both worlds.
+#[test]
+fn raze_confirmation_resumed_import_fog_control_r18() {
+    use legatum_core::diplomacy::{ActiveResourceDeal, RelationState};
+    use legatum_core::game::blank_game;
+    use legatum_core::provinces::{CityDisposition, CityDispositionChoice};
+    use legatum_core::resources::Resource;
+    use legatum_core::state::{Aircraft, BankedProduction, City, Map, PlayerSetup};
+    use legatum_core::types::{CityId, ImprovementKind, ProductionItem, TeamId, Terrain, UnitKind};
+    use legatum_core::validation::check_state;
+    use legatum_core::{GameState, Hex, player_view, resolve_turn, validate_orders};
+    use std::collections::BTreeMap;
+
+    let hex = Hex::from_offset;
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    let settler = ProductionItem::Unit {
+        unit: UnitKind::Settler,
+    };
+    let spearman = ProductionItem::Unit {
+        unit: UnitKind::Spearman,
+    };
+    let early_tank = ProductionItem::Unit {
+        unit: UnitKind::EarlyTank,
+    };
+    let fighter_item = ProductionItem::Unit {
+        unit: UnitKind::Fighter,
+    };
+
+    let build_world = |oil_pillaged: bool,
+                       iron_pillaged: bool,
+                       p0_own_oil: bool,
+                       home_fighters: usize,
+                       dest_pop1_completes_fighter: bool| {
+        let rule_experiments = legatum_core::experiments::RuleExperiments {
+            provinces: true,
+            ..Default::default()
+        };
+        let setup = GameSetup {
+            seed: 1,
+            width: 14,
+            height: 12,
+            players: vec![
+                PlayerSetup {
+                    name: "P0".into(),
+                    faction: Faction::Russia,
+                    team: TeamId(0),
+                    is_human: true,
+                    difficulty: Default::default(),
+                    search: false,
+                    experimental: false,
+                },
+                PlayerSetup {
+                    name: "P1".into(),
+                    faction: Faction::Rome,
+                    team: TeamId(1),
+                    is_human: true,
+                    difficulty: Default::default(),
+                    search: false,
+                    experimental: false,
+                },
+            ],
+            turn_limit: None,
+            legacy_all_war: false,
+            ai_alliances: false,
+            barbarians: false,
+            rule_experiments,
+            deals: true,
+            blitz: false,
+            industry: false,
+        };
+        let mut s = blank_game(&setup, Map::new(14, 12, Terrain::Plains));
+        let t0 = s.team_of(p0);
+        let t1 = s.team_of(p1);
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            r.state = RelationState::Peace;
+        }
+        s.diplomacy.as_mut().unwrap().meet(t0, t1);
+        for p in [p0, p1] {
+            for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
+                s.player_mut(p).techs.insert(t.id);
+            }
+        }
+        s.player_mut(p0).gold = 5000;
+        let deals = &mut s.diplomacy.as_mut().unwrap().resource_deals;
+        deals.push(ActiveResourceDeal {
+            from: p1,
+            to: p0,
+            resource: Resource::Oil,
+            amount: 3,
+            turns_left: 10,
+        });
+        deals.push(ActiveResourceDeal {
+            from: p1,
+            to: p0,
+            resource: Resource::Iron,
+            amount: 3,
+            turns_left: 10,
+        });
+
+        let mut add_city = |owner: PlayerId, at: Hex| -> CityId {
+            let id = s.alloc_city_id();
+            let first = !s.cities.values().any(|c| c.founder == owner);
+            s.cities.insert(
+                id,
+                City {
+                    last_attacked_turn: None,
+                    id,
+                    owner,
+                    founder: owner,
+                    name: format!("City {}", id.0),
+                    pos: at,
+                    population: 1,
+                    food_stored: 0,
+                    production_stored: 0,
+                    producing: None,
+                    bought: None,
+                    production_queue: Vec::new(),
+                    build_automation: None,
+                    last_auto_pick: None,
+                    auto_queued: None,
+                    production_banked: Vec::new(),
+                    production_queue_notified: Default::default(),
+                    wonder_lost: None,
+                    last_purchase_turn: None,
+                    buildings: Default::default(),
+                    walls_level: 0,
+                    walls_upgrades: 0,
+                    walls_damage: 0,
+                    hp: legatum_core::data::CITY_HP,
+                    grown_tiles: Vec::new(),
+                    tiles_claimed: 0,
+                    is_capital: first,
+                    original_capital: first,
+                    greece_captive_paid: Default::default(),
+                    occupied_from: None,
+                    walls_breached_by: None,
+                    founded_turn: 1,
+                    resistance: 0,
+                    razing: false,
+                    campaign_reinforcement: None,
+                    province_seat: false,
+                    province_programme: None,
+                    province_pattern: Vec::new(),
+                    province_manual_override: false,
+                    disposition: CityDisposition::Annexed,
+                },
+            );
+            for h in at.within(1) {
+                if let Some(t) = s.map.get_mut(h) {
+                    t.owner = Some(owner);
+                    t.city = Some(id);
+                }
+            }
+            id
+        };
+
+        let p1_cap = add_city(p1, hex(10, 8));
+        let home = add_city(p0, hex(2, 2));
+        let dest = add_city(p1, hex(8, 2));
+        let outpost = add_city(p1, hex(2, 7));
+        legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+        legatum_core::rules::battle::capture_city(&mut s, outpost, p0, &mut Vec::new());
+
+        // Connect only `outpost` (2,7) to `p1_cap` (10,8); leave `home` and `dest` off-road.
+        assert!(legatum_core::roads::connect(&mut s.map, hex(2, 7), &[hex(10, 8)]) > 0);
+        {
+            let t = s.map.get_mut(hex(11, 8)).unwrap();
+            t.owner = Some(p1);
+            t.city = Some(p1_cap);
+            t.resource = Some(Resource::Oil);
+            t.improved = true;
+            t.pillaged = oil_pillaged;
+        }
+        {
+            let t = s.map.get_mut(hex(10, 9)).unwrap();
+            t.owner = Some(p1);
+            t.city = Some(p1_cap);
+            t.resource = Some(Resource::Iron);
+            t.improved = true;
+            t.pillaged = iron_pillaged;
+        }
+        if p0_own_oil {
+            let t = s.map.get_mut(hex(1, 2)).unwrap();
+            t.owner = Some(p0);
+            t.city = Some(home);
+            t.resource = Some(Resource::Oil);
+            t.improved = true;
+        }
+        let hill = hex(6, 2);
+        let desert = hex(10, 2);
+        let mine = ProductionItem::Improvement {
+            improvement: ImprovementKind::Mine,
+            tile: hill,
+        };
+        for (at, terrain) in [(desert, Terrain::Desert), (hill, Terrain::Hills)] {
+            let t = s.map.get_mut(at).unwrap();
+            t.terrain = terrain;
+            t.owner = Some(p0);
+            t.city = Some(dest);
+        }
+        let settler_cost = legatum_core::economy::production_cost(&s, p0, settler);
+        let fighter_cost = legatum_core::economy::production_cost(&s, p0, fighter_item);
+        {
+            let o = s.cities.get_mut(&outpost).unwrap();
+            o.resistance = 0;
+            o.occupied_from = None;
+            o.disposition = CityDisposition::Occupied;
+        }
+        {
+            let c = s.cities.get_mut(&dest).unwrap();
+            c.resistance = 0;
+            c.occupied_from = None;
+            c.disposition = CityDisposition::Annexed;
+            if dest_pop1_completes_fighter {
+                c.population = 1;
+                c.producing = None;
+                c.production_queue = vec![fighter_item];
+                c.production_banked.push(BankedProduction {
+                    item: fighter_item,
+                    progress: fighter_cost - 1,
+                });
+            } else {
+                c.population = 3;
+                c.tiles_claimed = 2;
+                c.grown_tiles = vec![desert, hill];
+                c.producing = Some(mine);
+                c.production_queue = vec![early_tank, settler];
+                c.production_banked.push(BankedProduction {
+                    item: settler,
+                    progress: settler_cost - 1,
+                });
+            }
+        }
+        let mut planes = Vec::new();
+        for _ in 0..home_fighters {
+            let id = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            planes.push(id);
+        }
+
+        legatum_core::resources::update_supply(&mut s, &mut Vec::new());
+        legatum_core::visibility::update_explored(&mut s);
+        for i in 0..s.map.len() {
+            if s.map.tiles[i].is_road() {
+                s.player_mut(p0).explored.set(i);
+            }
+        }
+        check_state(&s).expect("R18 fog control state must satisfy check_state");
+        (s, dest, outpost, planes[0])
+    };
+
+    let query_both = |state: &GameState, city: CityId, orders: &[Order]| -> (Value, Value) {
+        let state_json = game_json::state_to_json(state);
+        let wasm_game = legatum_wasm::Game::from_save_json(&state_json).expect("load wasm game");
+        let orders_json = serde_json::to_string(orders).unwrap();
+        let wasm_reply: Value = serde_json::from_str(
+            &wasm_game
+                .player_raze_lost_aircraft_json(p0.0, city.0, &orders_json)
+                .expect("wasm raze preview"),
+        )
+        .unwrap();
+
+        let root = Disk::new();
+        let server = Running::start(&root);
+        assert_eq!(server.load(&state_json).status(), 200);
+        let (mut peer, _) = server.join(0);
+        peer.send(json!({
+            "type": "raze_aircraft",
+            "req_id": 18,
+            "city": city,
+            "orders": orders,
+        }));
+        let reply = peer.until("raze_aircraft");
+        assert_eq!(reply["req_id"], 18);
+        assert!(
+            reply.as_object().is_some_and(|m| m.contains_key("lost")),
+            "online host RazeAircraft reply must explicitly include `lost`"
+        );
+        (wasm_reply, reply["lost"].clone())
+    };
+
+    // 1. Exact R18 Fog Control pair: intact Oil + pillaged Iron vs pillaged Oil + intact Iron.
+    {
+        let (intact_oil, dest_a, outpost_a, plane_a) = build_world(false, true, false, 2, false);
+        let (pillaged_oil, dest_b, outpost_b, plane_b) = build_world(true, false, false, 2, false);
+        assert_eq!((dest_a, outpost_a, plane_a), (dest_b, outpost_b, plane_b));
+
+        let view_a = player_view(&intact_oil, p0);
+        let view_b = player_view(&pillaged_oil, p0);
+        assert!(
+            view_a.diplomacy.effective_resource_transfers.is_empty(),
+            "initial deliveries must be empty"
+        );
+        assert_eq!(
+            view_a
+                .diplomacy
+                .spare_supply
+                .get(&p1)
+                .and_then(|m| m.get(&Resource::Oil))
+                .copied(),
+            Some(0),
+            "public spare Oil must be 0"
+        );
+        assert_eq!(
+            serde_json::to_string(&view_a).unwrap(),
+            serde_json::to_string(&view_b).unwrap(),
+            "intact-Oil and pillaged-Oil PlayerViews must be byte-identical"
+        );
+
+        let orders = vec![
+            Order::SetCityDisposition {
+                city: outpost_a,
+                disposition: CityDispositionChoice::Annex,
+            },
+            Order::BuyItem {
+                city: dest_a,
+                item: spearman,
+            },
+            Order::Rebase {
+                plane: plane_a,
+                to: dest_a,
+            },
+        ];
+        let mut with_raze = orders.clone();
+        with_raze.insert(
+            0,
+            Order::Raze {
+                city: dest_a,
+                razing: true,
+            },
+        );
+        assert!(validate_orders(&intact_oil, p0, &with_raze).is_empty());
+        assert!(validate_orders(&pillaged_oil, p0, &with_raze).is_empty());
+
+        // Confirm true turn resolution differs across the pair.
+        let (after_intact, _) =
+            resolve_turn(&intact_oil, &BTreeMap::from([(p0, with_raze.clone())]));
+        assert!(
+            after_intact.cities.contains_key(&dest_a)
+                && after_intact.aircraft.iter().any(|a| a.id == plane_a),
+            "intact Oil must save dest and incoming Fighter"
+        );
+        let (after_pillaged, _) = resolve_turn(&pillaged_oil, &BTreeMap::from([(p0, with_raze)]));
+        assert!(
+            !after_pillaged.cities.contains_key(&dest_a)
+                && !after_pillaged.aircraft.iter().any(|a| a.id == plane_a),
+            "pillaged Oil must destroy dest and incoming Fighter"
+        );
+
+        // Both local WASM and online NetHost must return null / explicit `"lost": null` in both worlds.
+        let (wasm_a, host_a) = query_both(&intact_oil, dest_a, &orders);
+        let (wasm_b, host_b) = query_both(&pillaged_oil, dest_b, &orders);
+        assert_eq!(wasm_a, Value::Null, "intact-Oil WASM must return null");
+        assert_eq!(host_a, Value::Null, "intact-Oil NetHost must return null");
+        assert_eq!(wasm_b, Value::Null, "pillaged-Oil WASM must return null");
+        assert_eq!(host_b, Value::Null, "pillaged-Oil NetHost must return null");
+    }
+
+    // 2. Definite controls:
+    // (a) Own Oil covers demand -> exact `[]`.
+    {
+        let (state, dest, outpost, plane) = build_world(true, false, true, 2, false);
+        let orders = vec![
+            Order::SetCityDisposition {
+                city: outpost,
+                disposition: CityDispositionChoice::Annex,
+            },
+            Order::BuyItem {
+                city: dest,
+                item: spearman,
+            },
+            Order::Rebase { plane, to: dest },
+        ];
+        let mut with_raze = orders.clone();
+        with_raze.insert(
+            0,
+            Order::Raze {
+                city: dest,
+                razing: true,
+            },
+        );
+        assert!(validate_orders(&state, p0, &with_raze).is_empty());
+        let (wasm_reply, host_reply) = query_both(&state, dest, &orders);
+        assert_eq!(wasm_reply, json!([]), "own-Oil control WASM");
+        assert_eq!(host_reply, json!([]), "own-Oil control NetHost");
+    }
+
+    // (b) 4 Fighters at home -> impossible even at full 3-Oil delivery -> exact `[plane]`.
+    {
+        let (state, dest, outpost, plane) = build_world(false, true, false, 4, false);
+        let orders = vec![
+            Order::SetCityDisposition {
+                city: outpost,
+                disposition: CityDispositionChoice::Annex,
+            },
+            Order::BuyItem {
+                city: dest,
+                item: spearman,
+            },
+            Order::Rebase { plane, to: dest },
+        ];
+        let mut with_raze = orders.clone();
+        with_raze.insert(
+            0,
+            Order::Raze {
+                city: dest,
+                razing: true,
+            },
+        );
+        assert!(validate_orders(&state, p0, &with_raze).is_empty());
+        let (wasm_reply, host_reply) = query_both(&state, dest, &orders);
+        assert_eq!(wasm_reply, json!([plane]), "definite-raze control WASM");
+        assert_eq!(host_reply, json!([plane]), "definite-raze control NetHost");
+    }
+
+    // 3. Aircraft-list uncertainty control: dest is pop 1 (guaranteed razed in both worlds),
+    // but a queued Fighter completes in Phase 6 only when resumed Oil delivers 3 (intact) and
+    // is skipped at 2 (pillaged). Both boundaries must return `null` so the new Fighter's ID
+    // cannot leak the hidden pillage.
+    {
+        let (intact_oil, dest_a, outpost_a, _) = build_world(false, true, false, 2, true);
+        let (pillaged_oil, dest_b, outpost_b, _) = build_world(true, false, false, 2, true);
+        assert_eq!((dest_a, outpost_a), (dest_b, outpost_b));
+        assert_eq!(
+            serde_json::to_string(&player_view(&intact_oil, p0)).unwrap(),
+            serde_json::to_string(&player_view(&pillaged_oil, p0)).unwrap(),
+            "pop-1 Fighter fog pair views must be byte-identical"
+        );
+        let orders = vec![Order::SetCityDisposition {
+            city: outpost_a,
+            disposition: CityDispositionChoice::Annex,
+        }];
+        let mut with_raze = orders.clone();
+        with_raze.insert(
+            0,
+            Order::Raze {
+                city: dest_a,
+                razing: true,
+            },
+        );
+        assert!(validate_orders(&intact_oil, p0, &with_raze).is_empty());
+        assert!(validate_orders(&pillaged_oil, p0, &with_raze).is_empty());
+
+        let (wasm_a, host_a) = query_both(&intact_oil, dest_a, &orders);
+        let (wasm_b, host_b) = query_both(&pillaged_oil, dest_b, &orders);
+        assert_eq!(wasm_a, Value::Null, "pop-1 Fighter intact WASM");
+        assert_eq!(host_a, Value::Null, "pop-1 Fighter intact NetHost");
+        assert_eq!(wasm_b, Value::Null, "pop-1 Fighter pillaged WASM");
+        assert_eq!(host_b, Value::Null, "pop-1 Fighter pillaged NetHost");
+    }
+}

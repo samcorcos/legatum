@@ -929,26 +929,26 @@ impl Game {
         city: CityId,
         orders: &[Order],
     ) -> Option<Vec<UnitId>> {
-        let has_free_tech = orders.iter().any(|o| {
+        #[cfg(feature = "browser")]
+        if legatum_client::plan::orders_may_make_raze_uncertain(orders) {
+            let view = self.forecast_view(player);
+            if legatum_client::plan::prospective_raze_is_uncertain(&view, orders, city) {
+                return None;
+            }
+        }
+        #[cfg(not(feature = "browser"))]
+        if orders.iter().any(|o| {
             matches!(
                 o,
                 Order::Action {
                     action: legatum_core::orders::Action::ChooseFreeTechs { .. }
-                }
+                } | Order::SetCityDisposition {
+                    disposition: legatum_core::provinces::CityDispositionChoice::Annex,
+                    ..
+                } | Order::Raze { razing: false, .. }
             )
-        });
-        if has_free_tech {
-            #[cfg(feature = "browser")]
-            {
-                let view = self.forecast_view(player);
-                if legatum_client::plan::prospective_raze_is_uncertain(&view, orders, city) {
-                    return None;
-                }
-            }
-            #[cfg(not(feature = "browser"))]
-            {
-                return None;
-            }
+        }) {
+            return None;
         }
         Some(legatum_core::rules::cities::projected_raze_lost_aircraft(
             &self.session.state,

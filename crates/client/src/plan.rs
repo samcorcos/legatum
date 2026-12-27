@@ -35,6 +35,7 @@ use legatum_core::{
     ScienceConversion, StandingOrder, TechId, UnitId, UnitKind, Yields,
 };
 use serde::{Deserialize, Serialize};
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The unit of a unit action (TS `UNIT_ACTIONS` with `orderUnit`): None for every other order.
@@ -998,6 +999,16 @@ struct SimSupply {
     outgoing_leases: Vec<(PlayerId, Resource, i32)>,
     /// Eligible incoming leases `(sender, resource) -> (initial_delivered, contract_amount)`.
     incoming_leases: BTreeMap<(PlayerId, Resource), (i32, i32)>,
+    /// Unconnected incoming leases whose full contracted delivery is mathematically proven by
+    /// `view.diplomacy.spare_supply[sender][resource] > 0` (when `CallTheWild` is not queued).
+    proven_full_resumed: BTreeSet<(PlayerId, Resource)>,
+    /// Unproven incoming leases that transitioned from disconnected to connected during this pass,
+    /// mapped to their contracted upper bound.
+    reconnected_uncertain: BTreeMap<(PlayerId, Resource), i32>,
+    /// Bitmasks (indexed by `Resource as u8`) of strategic resources whose supply checks failed
+    /// (`false`) or passed (`true`) during this pass.
+    failed_checks: Cell<u16>,
+    passed_checks: Cell<u16>,
     /// All counterparties appearing in `outgoing_leases` or `incoming_leases`.
     lease_partners: BTreeSet<PlayerId>,
     /// Lease counterparties commercially connected at start of turn.
@@ -1010,8 +1021,21 @@ struct SimSupply {
     machines_reserved: i32,
 }
 
+enum ResumedImportPolicy<'a> {
+    /// Deliver `0` for every unproven reconnected incoming lease (lower bound).
+    Zero,
+    /// Deliver full `contract_amount` for every unproven reconnected incoming lease (upper bound).
+    Full,
+    /// Deliver an explicit amount per `(sender, resource)` (exhaustive intermediate check).
+    Exact(&'a BTreeMap<(PlayerId, Resource), i32>),
+}
+
 impl SimSupply {
-    fn from_view(view: &PlayerView, me_player: Option<&legatum_core::view::PlayerPublic>) -> Self {
+    fn from_view(
+        view: &PlayerView,
+        me_player: Option<&legatum_core::view::PlayerPublic>,
+        has_call_the_wild: bool,
+    ) -> Self {
         let has_supply = !view.supply.is_empty();
         let mut revealed = [false; Resource::ALL.len()];
         let mut spare = [0i32; Resource::ALL.len()];
@@ -1020,6 +1044,7 @@ impl SimSupply {
         let mut committed_exports = [0i32; Resource::ALL.len()];
         let mut outgoing_leases = Vec::new();
         let mut incoming_leases: BTreeMap<(PlayerId, Resource), (i32, i32)> = BTreeMap::new();
+        let mut proven_full_resumed: BTreeSet<(PlayerId, Resource)> = BTreeSet::new();
         let mut lease_partners = BTreeSet::new();
         let mut deposit_before_levy = [0i32; Resource::ALL.len()];
         for sv in view.supply.iter() {
@@ -1087,6 +1112,16 @@ impl SimSupply {
                             .entry((deal.from, deal.resource))
                             .or_insert((0, 0));
                         entry.1 += deal.amount;
+                        if !has_call_the_wild
+                            && view
+                                .diplomacy
+                                .spare_supply
+                                .get(&deal.from)
+                                .and_then(|m| m.get(&deal.resource))
+                                .is_some_and(|&s| s > 0)
+                        {
+                            proven_full_resumed.insert((deal.from, deal.resource));
+                        }
                         lease_partners.insert(deal.from);
                     }
                 }
@@ -1254,6 +1289,10 @@ impl SimSupply {
             committed_exports,
             outgoing_leases,
             incoming_leases,
+            proven_full_resumed,
+            reconnected_uncertain: BTreeMap::new(),
+            failed_checks: Cell::new(0),
+            passed_checks: Cell::new(0),
             lease_partners,
             connected_partners: initial_connected.clone(),
             initial_connected,
@@ -1261,6 +1300,15 @@ impl SimSupply {
             steel_supply,
             machines_used,
             machines_reserved,
+        }
+    }
+
+    fn record_check(&self, r: Resource, supplied: bool) {
+        let bit = 1u16 << (r as u8);
+        if supplied {
+            self.passed_checks.set(self.passed_checks.get() | bit);
+        } else {
+            self.failed_checks.set(self.failed_checks.get() | bit);
         }
     }
 
@@ -1421,24 +1469,40 @@ impl SimSupply {
         }
         if self.has_industry && industry::unit_machines_need(to) {
             if industry::unit_machines_need(from) {
-                if !self.revealed[Resource::Oil as usize]
-                    || self.machines_supply() < 1
-                    || !existing_covered
-                {
+                let oil_ok = self.revealed[Resource::Oil as usize] && self.machines_supply() >= 1;
+                if self.revealed[Resource::Oil as usize] {
+                    self.record_check(Resource::Oil, oil_ok);
+                }
+                if !oil_ok || !existing_covered {
                     return false;
                 }
-            } else if !self.revealed[Resource::Oil as usize] || self.machines_spare() < 1 {
-                return false;
+            } else {
+                let oil_ok = self.revealed[Resource::Oil as usize] && self.machines_spare() >= 1;
+                if self.revealed[Resource::Oil as usize] {
+                    self.record_check(Resource::Oil, oil_ok);
+                }
+                if !oil_ok {
+                    return false;
+                }
             }
             if let Some(need) = resources::unit_upgrade_need_for(rules, from, to)
                 && need != Resource::Oil
             {
-                return self.revealed[need as usize] && self.spare[need as usize] >= 1;
+                let ok = self.revealed[need as usize] && self.spare[need as usize] >= 1;
+                if self.revealed[need as usize] {
+                    self.record_check(need, ok);
+                }
+                return ok;
             }
             return true;
         }
-        resources::unit_upgrade_need_for(rules, from, to)
-            .is_none_or(|need| self.revealed[need as usize] && self.spare[need as usize] >= 1)
+        resources::unit_upgrade_need_for(rules, from, to).is_none_or(|need| {
+            let ok = self.revealed[need as usize] && self.spare[need as usize] >= 1;
+            if self.revealed[need as usize] {
+                self.record_check(need, ok);
+            }
+            ok
+        })
     }
 
     /// Mirrors `legatum_core::resources::buy_check_with_supply` (including Industry `Machines`
@@ -1466,13 +1530,21 @@ impl SimSupply {
                 );
         }
         if self.has_industry && industry::item_machines_need(item) {
-            if !self.revealed[Resource::Oil as usize] || self.machines_spare() < 1 {
+            let oil_ok = self.revealed[Resource::Oil as usize] && self.machines_spare() >= 1;
+            if self.revealed[Resource::Oil as usize] {
+                self.record_check(Resource::Oil, oil_ok);
+            }
+            if !oil_ok {
                 return false;
             }
             if let Some(need) = resources::item_need_with(rules, techs, item)
                 && need != Resource::Oil
             {
-                return self.revealed[need as usize] && self.spare[need as usize] >= 1;
+                let ok = self.revealed[need as usize] && self.spare[need as usize] >= 1;
+                if self.revealed[need as usize] {
+                    self.record_check(need, ok);
+                }
+                return ok;
             }
             return true;
         }
@@ -1480,7 +1552,11 @@ impl SimSupply {
             return true;
         };
         let except = i32::from(sim.producing == Some(item));
-        self.revealed[r as usize] && self.spare[r as usize] + except >= 1
+        let ok = self.revealed[r as usize] && self.spare[r as usize] + except >= 1;
+        if self.revealed[r as usize] {
+            self.record_check(r, ok);
+        }
+        ok
     }
 
     fn add_deposit(&mut self, r: Resource, delta: i32) {
@@ -1511,7 +1587,11 @@ impl SimSupply {
 
     /// Update active outgoing and incoming strategic resource leases when `Order::Raze` or
     /// `Order::SetCityDisposition` changes which counterparties have a commercial road endpoint.
-    fn sync_commercial_partners(&mut self, new_connected: BTreeSet<PlayerId>) {
+    fn sync_commercial_partners(
+        &mut self,
+        new_connected: BTreeSet<PlayerId>,
+        resumed_policy: &ResumedImportPolicy<'_>,
+    ) {
         if !self.has_supply || new_connected == self.connected_partners {
             return;
         }
@@ -1556,8 +1636,18 @@ impl SimSupply {
             }
             let amount = if self.initial_connected.contains(&from) {
                 initial_delivered
-            } else {
+            } else if self.proven_full_resumed.contains(&(from, r)) {
                 contract_amount
+            } else {
+                if now_conn && contract_amount > 0 {
+                    self.reconnected_uncertain
+                        .insert((from, r), contract_amount);
+                }
+                match resumed_policy {
+                    ResumedImportPolicy::Zero => 0,
+                    ResumedImportPolicy::Full => contract_amount,
+                    ResumedImportPolicy::Exact(map) => map.get(&(from, r)).copied().unwrap_or(0),
+                }
             };
             let delta = if now_conn { amount } else { -amount };
             self.supplied_total[idx] += delta;
@@ -2455,17 +2545,25 @@ fn city_reveal_reachable_builds(
                 && supply.has_supply
                 && !has_air_upgrade
                 && (supply.steel_supply - supply.machines_used - supply.machines_reserved < 1
-                    || (!newly_revealed.contains(&Resource::Oil)
-                        && (!supply.revealed[Resource::Oil as usize]
-                            || supply.machines_spare() < 1)));
+                    || (!newly_revealed.contains(&Resource::Oil) && {
+                        let oil_ok =
+                            supply.revealed[Resource::Oil as usize] && supply.machines_spare() >= 1;
+                        if supply.revealed[Resource::Oil as usize] {
+                            supply.record_check(Resource::Oil, oil_ok);
+                        }
+                        !oil_ok
+                    }));
             let impossibly_unsupplied = idle_tier_blocked
                 || machines_impossible
                 || plant_blocked
                 || need.is_some_and(|r| {
-                    supply.has_supply
-                        && !newly_revealed.contains(&r)
-                        && (!supply.revealed[r as usize] || supply.spare[r as usize] < 1)
-                        && !has_air_upgrade
+                    supply.has_supply && !newly_revealed.contains(&r) && !has_air_upgrade && {
+                        let ok = supply.revealed[r as usize] && supply.spare[r as usize] >= 1;
+                        if supply.revealed[r as usize] {
+                            supply.record_check(r, ok);
+                        }
+                        !ok
+                    }
                 });
             let placement_blocked = sim_placement_blocked(
                 view,
@@ -3097,7 +3195,11 @@ fn sim_start_supply_blocked(
         let eff_machines_spare =
             eff_machines_supply - supply.machines_used - supply.machines_reserved
                 + returned_machine;
-        if !supply.revealed[Resource::Oil as usize] || eff_machines_spare < 1 {
+        let oil_ok = supply.revealed[Resource::Oil as usize] && eff_machines_spare >= 1;
+        if supply.revealed[Resource::Oil as usize] {
+            supply.record_check(Resource::Oil, oil_ok);
+        }
+        if !oil_ok {
             return true;
         }
         // Future Armour/Stealth aircraft also need Silicon on top of Machines.
@@ -3107,7 +3209,11 @@ fn sim_start_supply_blocked(
             let returned = i32::from(sim.producing.is_some_and(|prev| {
                 resources::item_uses_resource_with(rules, known_techs, prev, need)
             }));
-            return !supply.revealed[need as usize] || supply.spare[need as usize] + returned < 1;
+            let ok = supply.revealed[need as usize] && supply.spare[need as usize] + returned >= 1;
+            if supply.revealed[need as usize] {
+                supply.record_check(need, ok);
+            }
+            return !ok;
         }
         return false;
     }
@@ -3126,7 +3232,11 @@ fn sim_start_supply_blocked(
     let returned = i32::from(sim.producing.is_some_and(|prev| {
         resources::item_uses_resource_with(rules, known_techs, prev, new_need)
     }));
-    !supply.revealed[new_need as usize] || supply.spare[new_need as usize] + returned < 1
+    let ok = supply.revealed[new_need as usize] && supply.spare[new_need as usize] + returned >= 1;
+    if supply.revealed[new_need as usize] {
+        supply.record_check(new_need, ok);
+    }
+    !ok
 }
 
 /// Mirrors `legatum_core::rules::cities::advance_queue`.
@@ -3178,6 +3288,17 @@ fn advance_sim_queue(
     sim.production_queue = skipped;
 }
 
+/// Why a raze forecast cannot be settled without exposing fog-masked map state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RazeUncertainty {
+    /// A queued `ChooseFreeTechs` could reveal hidden strategic deposits.
+    FreeTechReveal,
+    /// Reconnecting a suspended strategic-resource lease has unknown supplier capacity.
+    ResumedImport,
+    /// Both a free-technology reveal and a reconnected resource lease can affect the outcome.
+    Both,
+}
+
 /// Fog-safe outcome of a city's end-of-turn raze tick projected from `PlayerView`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum RazeForecast {
@@ -3185,9 +3306,22 @@ pub(crate) enum RazeForecast {
     Survives,
     /// City is guaranteed to be destroyed by this turn's raze tick.
     Razed,
-    /// A queued free-technology reveal could uncover hidden strategic deposits that change
-    /// whether this city is destroyed; survival cannot be settled without breaking fog.
-    Uncertain,
+    /// Survival (or lost aircraft list) cannot be settled without breaking fog.
+    Uncertain(RazeUncertainty),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct LostAircraftSig {
+    existing: Vec<UnitId>,
+    new_alloc_seqs: Vec<u32>,
+}
+
+struct RazePassOutcome {
+    forecast: RazeForecast,
+    lost_sig: Option<LostAircraftSig>,
+    reconnected_uncertain: BTreeMap<(PlayerId, Resource), i32>,
+    failed_checks: u16,
+    passed_checks: u16,
 }
 
 /// TS `projectedPopulationForRaze` (`app/src/razeLosses.ts`) with fog-safe hidden-resource
@@ -3222,11 +3356,138 @@ fn raze_forecast_internal(
         return RazeForecast::Survives;
     }
 
+    let low = raze_forecast_single_pass(
+        view,
+        city,
+        orders,
+        candidate_rebase,
+        check_aircraft_list,
+        &ResumedImportPolicy::Zero,
+    );
+    if low.reconnected_uncertain.is_empty() {
+        return low.forecast;
+    }
+    let uncertain_mask: u16 = low
+        .reconnected_uncertain
+        .keys()
+        .fold(0u16, |acc, &(_, r)| acc | (1u16 << (r as u8)));
+    // Every strategic supply check in the simulation is monotonically non-decreasing in supply:
+    // if no check on any reconnected uncertain resource failed at delivery = 0, every higher
+    // delivery executes the exact same branches as `low`.
+    if low.failed_checks & uncertain_mask == 0 {
+        return low.forecast;
+    }
+
+    let high = raze_forecast_single_pass(
+        view,
+        city,
+        orders,
+        candidate_rebase,
+        check_aircraft_list,
+        &ResumedImportPolicy::Full,
+    );
+    let same_outcome = |a: &RazePassOutcome, b: &RazePassOutcome| {
+        a.forecast == b.forecast && (!check_aircraft_list || a.lost_sig == b.lost_sig)
+    };
+    let combine_uncertain = |a: RazeForecast, b: RazeForecast| {
+        let has_free_tech = matches!(
+            a,
+            RazeForecast::Uncertain(RazeUncertainty::FreeTechReveal | RazeUncertainty::Both)
+        ) || matches!(
+            b,
+            RazeForecast::Uncertain(RazeUncertainty::FreeTechReveal | RazeUncertainty::Both)
+        );
+        if has_free_tech {
+            RazeForecast::Uncertain(RazeUncertainty::Both)
+        } else {
+            RazeForecast::Uncertain(RazeUncertainty::ResumedImport)
+        }
+    };
+    if !same_outcome(&low, &high) {
+        return combine_uncertain(low.forecast, high.forecast);
+    }
+    if matches!(low.forecast, RazeForecast::Uncertain(_)) {
+        return low.forecast;
+    }
+    // Symmetrically, if no check on any reconnected uncertain resource passed even at full
+    // contracted delivery, every lower delivery executes the exact same branches as `high`.
+    let all_uncertain_mask: u16 = low
+        .reconnected_uncertain
+        .keys()
+        .chain(high.reconnected_uncertain.keys())
+        .fold(0u16, |acc, &(_, r)| acc | (1u16 << (r as u8)));
+    if high.passed_checks & all_uncertain_mask == 0 {
+        return low.forecast;
+    }
+
+    // Both endpoints agreed while at least one supply check flipped between 0 and full delivery
+    // (e.g. a non-monotonic earlier-city vs destination interaction). Exhaustively verify all
+    // intermediate integer deliveries up to a bounded budget; conservatively mark uncertain if
+    // the Cartesian product exceeds it.
+    let mut domain_map = low.reconnected_uncertain.clone();
+    for (&k, &cap) in &high.reconnected_uncertain {
+        domain_map
+            .entry(k)
+            .and_modify(|v| *v = (*v).max(cap))
+            .or_insert(cap);
+    }
+    let entries: Vec<((PlayerId, Resource), i32)> = domain_map.into_iter().collect();
+    const MAX_INTERMEDIATE_STATES: usize = 64;
+    let mut total_states: usize = 1;
+    for &(_, cap) in &entries {
+        total_states = total_states.saturating_mul((cap + 1) as usize);
+        if total_states > MAX_INTERMEDIATE_STATES {
+            return combine_uncertain(low.forecast, high.forecast);
+        }
+    }
+    let mut overrides: BTreeMap<(PlayerId, Resource), i32> = BTreeMap::new();
+    for state_idx in 1..total_states.saturating_sub(1) {
+        let mut rem = state_idx;
+        overrides.clear();
+        for &(key, cap) in &entries {
+            let base = (cap + 1) as usize;
+            let val = (rem % base) as i32;
+            rem /= base;
+            overrides.insert(key, val);
+        }
+        let mid = raze_forecast_single_pass(
+            view,
+            city,
+            orders,
+            candidate_rebase,
+            check_aircraft_list,
+            &ResumedImportPolicy::Exact(&overrides),
+        );
+        if !same_outcome(&low, &mid) {
+            return combine_uncertain(low.forecast, mid.forecast);
+        }
+    }
+    low.forecast
+}
+
+fn raze_forecast_single_pass(
+    view: &PlayerView,
+    city: &CityView,
+    orders: &[Order],
+    candidate_rebase: Option<(CityId, CityId)>,
+    check_aircraft_list: bool,
+    resumed_policy: &ResumedImportPolicy<'_>,
+) -> RazePassOutcome {
     let me_player = view.players.iter().find(|p| p.id == view.me);
     let faction = me_player.map_or(Faction::Switzerland, |p| p.faction);
     let initial_known_techs: KindSet<TechId> = view.research.known.iter().copied().collect();
     let mut known_techs = initial_known_techs.clone();
-    let mut supply = SimSupply::from_view(view, me_player);
+    let has_call_the_wild = orders.iter().any(|o| {
+        matches!(
+            o,
+            Order::Action {
+                action: Action::CallTheWild
+            }
+        )
+    });
+    let mut supply = SimSupply::from_view(view, me_player, has_call_the_wild);
+    let mut alloc_seq: u32 = 0;
+    let mut new_aircraft_at_dest: Vec<u32> = Vec::new();
     let mut outpost_suppressed: BTreeSet<CityId> = BTreeSet::new();
     if view.rule_experiments.provinces {
         for c in view.cities.iter().filter(|c| c.owner == view.me) {
@@ -3486,7 +3747,7 @@ fn raze_forecast_internal(
             claimed_tiles,
             &edits.released_tiles,
         );
-        supply.sync_commercial_partners(next_connected);
+        supply.sync_commercial_partners(next_connected, resumed_policy);
     };
 
     for order in orders {
@@ -3929,7 +4190,11 @@ fn raze_forecast_internal(
                     bought_unit_kinds.push(unit);
                     if data::is_aircraft(unit) {
                         *aircraft_counts.entry(*cid).or_insert(0) += 1;
+                        if *cid == city.id {
+                            new_aircraft_at_dest.push(alloc_seq);
+                        }
                     }
+                    alloc_seq += 1;
                 }
                 if let Some((h, military)) = spawned {
                     units.push((None, view.me, h, military));
@@ -5790,6 +6055,10 @@ fn raze_forecast_internal(
                                     false
                                 } else {
                                     *aircraft_counts.entry(c.id).or_insert(0) += 1;
+                                    if c.id == city.id {
+                                        new_aircraft_at_dest.push(alloc_seq);
+                                    }
+                                    alloc_seq += 1;
                                     true
                                 }
                             } else {
@@ -5799,6 +6068,7 @@ fn raze_forecast_internal(
                                     spawn_tile_view(view, &units, &edits, c.pos, unit)
                                 };
                                 if let Some(spawn_hex) = spawn_hex {
+                                    alloc_seq += 1;
                                     units.push((
                                         None,
                                         view.me,
@@ -5937,6 +6207,31 @@ fn raze_forecast_internal(
         }
     }
 
+    let finish = |forecast: RazeForecast, pre_supply: Option<&SimSupply>| {
+        let failed_checks =
+            supply.failed_checks.get() | pre_supply.map_or(0, |s| s.failed_checks.get());
+        let passed_checks =
+            supply.passed_checks.get() | pre_supply.map_or(0, |s| s.passed_checks.get());
+        let lost_sig = (check_aircraft_list && forecast == RazeForecast::Razed).then(|| {
+            let mut existing: Vec<UnitId> = aircraft_city
+                .iter()
+                .filter_map(|(&aid, &cid)| (cid == city.id).then_some(aid))
+                .collect();
+            existing.sort();
+            LostAircraftSig {
+                existing,
+                new_alloc_seqs: new_aircraft_at_dest.clone(),
+            }
+        });
+        RazePassOutcome {
+            forecast,
+            lost_sig,
+            reconnected_uncertain: supply.reconnected_uncertain.clone(),
+            failed_checks,
+            passed_checks,
+        }
+    };
+
     let base_pop = sim_cities
         .get(&city.id)
         .map_or(city.population, |s| s.population);
@@ -5952,11 +6247,14 @@ fn raze_forecast_internal(
         pre_phase6_claimed_tiles,
     )) = pre_phase6_snapshot
     else {
-        return if base_razed {
-            RazeForecast::Razed
-        } else {
-            RazeForecast::Survives
-        };
+        return finish(
+            if base_razed {
+                RazeForecast::Razed
+            } else {
+                RazeForecast::Survives
+            },
+            None,
+        );
     };
 
     // Fog-safe hidden-resource uncertainty check (both directions: Survives <-> Razed).
@@ -5965,18 +6263,24 @@ fn raze_forecast_internal(
     // improvements, hidden tile yield bonuses, supply unlocks, and earlier-city Settler
     // completions) can flip whether this razing city drops from pop 2 to pop 1.
     let Some(dest_pre) = pre_phase6_cities.get(&city.id) else {
-        return if base_razed {
-            RazeForecast::Razed
-        } else {
-            RazeForecast::Survives
-        };
+        return finish(
+            if base_razed {
+                RazeForecast::Razed
+            } else {
+                RazeForecast::Survives
+            },
+            Some(&pre_phase6_supply),
+        );
     };
     let Some(dest_detail) = city.detail.as_ref() else {
-        return if base_razed {
-            RazeForecast::Razed
-        } else {
-            RazeForecast::Survives
-        };
+        return finish(
+            if base_razed {
+                RazeForecast::Razed
+            } else {
+                RazeForecast::Survives
+            },
+            Some(&pre_phase6_supply),
+        );
     };
     // When projecting the lost aircraft list (`check_aircraft_list`), even a guaranteed raze
     // cannot return a concrete `Vec<UnitId>` if `city` has an aircraft anywhere in its effective
@@ -5996,18 +6300,21 @@ fn raze_forecast_internal(
             .any(|item| matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(unit)))
     };
     if dest_pre.population <= 1 {
-        return if aircraft_list_uncertain(dest_pre) {
-            RazeForecast::Uncertain
-        } else {
-            RazeForecast::Razed
-        };
+        return finish(
+            if aircraft_list_uncertain(dest_pre) {
+                RazeForecast::Uncertain(RazeUncertainty::FreeTechReveal)
+            } else {
+                RazeForecast::Razed
+            },
+            Some(&pre_phase6_supply),
+        );
     }
     if dest_pre.population != 2
         || city.occupation_lock.is_some()
         || dest_detail.resistance > 0
         || dest_pre.is_unannexed_outpost(view)
     {
-        return RazeForecast::Survives;
+        return finish(RazeForecast::Survives, Some(&pre_phase6_supply));
     }
 
     let settler_item = ProductionItem::Unit {
@@ -6419,13 +6726,16 @@ fn raze_forecast_internal(
 
     if view.tiles.is_empty() {
         if !base_razed {
-            return if dest_reachable.items.iter().any(|&(it, _)| {
-                economy::consumes_population_for(&view.rule_experiments, faction, it)
-            }) {
-                RazeForecast::Uncertain
-            } else {
-                RazeForecast::Survives
-            };
+            return finish(
+                if dest_reachable.items.iter().any(|&(it, _)| {
+                    economy::consumes_population_for(&view.rule_experiments, faction, it)
+                }) {
+                    RazeForecast::Uncertain(RazeUncertainty::FreeTechReveal)
+                } else {
+                    RazeForecast::Survives
+                },
+                Some(&pre_phase6_supply),
+            );
         }
         let has_non_pop = dest_reachable
             .items
@@ -6436,16 +6746,19 @@ fn raze_forecast_internal(
             .iter()
             .any(|&(it, _)| it == settler_item)
             && max_settlers > pre_phase6_live_settlers + earlier_settler_cities.len() as i32;
-        return if dest_reachable.can_be_idle
-            || has_non_pop
-            || dest_adj_could_add_blocker
-            || settler_cost_could_rise
-            || aircraft_list_uncertain(dest_pre)
-        {
-            RazeForecast::Uncertain
-        } else {
-            RazeForecast::Razed
-        };
+        return finish(
+            if dest_reachable.can_be_idle
+                || has_non_pop
+                || dest_adj_could_add_blocker
+                || settler_cost_could_rise
+                || aircraft_list_uncertain(dest_pre)
+            {
+                RazeForecast::Uncertain(RazeUncertainty::FreeTechReveal)
+            } else {
+                RazeForecast::Razed
+            },
+            Some(&pre_phase6_supply),
+        );
     }
 
     let (dest_min_delta, dest_max_delta) = hidden_tile_yield_bounds(
@@ -6510,7 +6823,8 @@ fn raze_forecast_internal(
         }
     };
 
-    if !base_razed {
+    let final_forecast = if !base_razed {
+        let mut uncertain = false;
         for &(cand_item, avail_stored) in &dest_reachable.items {
             if !economy::consumes_population_for(&view.rule_experiments, faction, cand_item) {
                 continue;
@@ -6529,29 +6843,57 @@ fn raze_forecast_internal(
             }
             let min_cost = cost_for_dest(cand_item, min_settlers);
             if legatum_core::validation::add_stored(avail_stored, max_dest_prod) >= min_cost {
-                return RazeForecast::Uncertain;
+                uncertain = true;
+                break;
             }
         }
-        RazeForecast::Survives
-    } else {
-        if dest_reachable.can_be_idle || dest_adj_could_add_blocker {
-            return RazeForecast::Uncertain;
+        if uncertain {
+            RazeForecast::Uncertain(RazeUncertainty::FreeTechReveal)
+        } else {
+            RazeForecast::Survives
         }
+    } else if dest_reachable.can_be_idle || dest_adj_could_add_blocker {
+        RazeForecast::Uncertain(RazeUncertainty::FreeTechReveal)
+    } else {
+        let mut uncertain = false;
         for &(cand_item, avail_stored) in &dest_reachable.items {
             if !economy::consumes_population_for(&view.rule_experiments, faction, cand_item) {
-                return RazeForecast::Uncertain;
+                uncertain = true;
+                break;
             }
             let max_cost = cost_for_dest(cand_item, max_settlers);
             if legatum_core::validation::add_stored(avail_stored, min_dest_prod) < max_cost {
-                return RazeForecast::Uncertain;
+                uncertain = true;
+                break;
             }
         }
-        if aircraft_list_uncertain(dest_pre) {
-            RazeForecast::Uncertain
+        if uncertain || aircraft_list_uncertain(dest_pre) {
+            RazeForecast::Uncertain(RazeUncertainty::FreeTechReveal)
         } else {
             RazeForecast::Razed
         }
-    }
+    };
+    finish(final_forecast, Some(&pre_phase6_supply))
+}
+
+/// Fast-path check for whether `orders` contains an order that can make a prospective raze
+/// forecast uncertain without exposing hidden map state:
+/// - `Action::ChooseFreeTechs`: can reveal fog-masked strategic deposits on own tiles.
+/// - `Order::SetCityDisposition { disposition: CityDispositionChoice::Annex, .. }` or
+///   `Order::Raze { razing: false, .. }`: can restore a commercial road endpoint and resume a
+///   previously suspended incoming strategic resource lease whose supplier capacity is hidden.
+pub fn orders_may_make_raze_uncertain(orders: &[Order]) -> bool {
+    orders.iter().any(|o| {
+        matches!(
+            o,
+            Order::Action {
+                action: Action::ChooseFreeTechs { .. }
+            } | Order::SetCityDisposition {
+                disposition: CityDispositionChoice::Annex,
+                ..
+            } | Order::Raze { razing: false, .. }
+        )
+    })
 }
 
 /// TS `isRazingFinalTurn` (`app/src/razeLosses.ts`): whether `city` is projected to be destroyed
@@ -6565,22 +6907,14 @@ pub(crate) fn is_razing_final_turn(view: &PlayerView, city: &CityView, orders: &
 }
 
 /// Whether the aircraft destroyed by prospectively razing `city` this turn cannot be settled from
-/// `view` without disclosing hidden strategic deposits revealed by a queued `ChooseFreeTechs`
-/// action.
+/// `view` without disclosing hidden strategic deposits (revealed by `ChooseFreeTechs`) or hidden
+/// supplier capacity on a reconnected suspended strategic resource lease.
 ///
 /// Mirrors `legatum_core::rules::cities::projected_raze_lost_aircraft`'s prospective
 /// `Order::Raze { city, razing: true }` and reuses `raze_forecast_with_rebase` so player-facing
-/// raze-loss previews never leak fog-masked resources.
+/// raze-loss previews never leak fog-masked resources or deposits.
 pub fn prospective_raze_is_uncertain(view: &PlayerView, orders: &[Order], city: CityId) -> bool {
-    let has_free_tech = orders.iter().any(|o| {
-        matches!(
-            o,
-            Order::Action {
-                action: Action::ChooseFreeTechs { .. }
-            }
-        )
-    });
-    if !has_free_tech {
+    if !orders_may_make_raze_uncertain(orders) {
         return false;
     }
     let Some(c) = view
@@ -6604,7 +6938,7 @@ pub fn prospective_raze_is_uncertain(view: &PlayerView, orders: &[Order], city: 
     prospective.push(Order::Raze { city, razing: true });
     matches!(
         raze_forecast_internal(view, c, &prospective, None, true),
-        RazeForecast::Uncertain
+        RazeForecast::Uncertain(_)
     )
 }
 

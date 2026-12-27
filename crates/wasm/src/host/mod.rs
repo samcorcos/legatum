@@ -1408,15 +1408,7 @@ impl Host {
                     return Err(format!("Too many orders (at most {MAX_STAGED_ORDERS})"));
                 }
                 let player = game.seats[seat_index].player;
-                let has_free_tech = orders.iter().any(|o| {
-                    matches!(
-                        o,
-                        Order::Action {
-                            action: legatum_core::orders::Action::ChooseFreeTechs { .. }
-                        }
-                    )
-                });
-                let lost = if has_free_tech
+                let lost = if legatum_client::plan::orders_may_make_raze_uncertain(&orders)
                     && legatum_client::plan::prospective_raze_is_uncertain(
                         &game.view(player),
                         &orders,
