@@ -409,7 +409,10 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
       steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(ready.pos) },
         { instruction: `${click(touch)} Siege.`, target: { kind: 'control', name: 'siege' } }] };
   }
-  const blockers = byDistance.map((u) => u.siege_offer?.blocker ?? '');
+  const blockers = byDistance.map((u) => {
+    const { gold, supply } = spend.available({ type: 'UpgradeSiege', unit: u.id });
+    return siegeBlocker(u, v, gold, supply) ? (u.siege_offer?.blocker ?? '') : '';
+  });
   // A unit outside your borders is told about the territory first (core `rules/siege.rs`), so its blocker never
   // names Iron. Walking it home is no use with none to spare, so the Iron is checked here as well.
   const spareIron = v.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0;

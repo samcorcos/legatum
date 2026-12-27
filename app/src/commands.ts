@@ -18,7 +18,7 @@ import { answerDecision } from './notice';
 import { empireTitle, headNameIfMet, nameIfMet } from './empires';
 import { withThe } from './resources';
 import { occupationRangedRefusal, occupationRefusal } from './ui/forecastWarnings';
-import { upgradeCheck } from './ui/UnitImprovements';
+import { siegeBlocker, upgradeCheck } from './ui/UnitImprovements';
 import { pendingSpend } from './ui/productionPurchases';
 
 const st = () => useGame.getState();
@@ -511,9 +511,16 @@ export function upgradeSelected() {
 /** Buy Siege for the selected unit (core `Order::UpgradeSiege`). */
 export function siegeSelected() {
   const u = selectedOwnUnit();
-  if (!u?.siege_offer || doomedRefusal(u)) return;
-  if (u.siege_offer.blocker && pendingUnitOrder(st().orders[st().seat], u.id)?.type !== 'UpgradeSiege') { refuse(u.siege_offer.blocker); return; }
-  issue({ type: 'UpgradeSiege', unit: u.id }, false);
+  const v = seatView();
+  if (!u?.siege_offer || !v || doomedRefusal(u)) return;
+  const s = st();
+  const orders = s.orders[s.seat] ?? [];
+  const order: Order = { type: 'UpgradeSiege', unit: u.id };
+  const at = orders.findIndex((o) => o.type === 'UpgradeSiege' && o.unit === u.id);
+  const balance = pendingSpend(v, orders, s.errors[s.seat] ?? []).available(order, at < 0 ? orders.length : at);
+  const blocked = siegeBlocker(u, v, balance.gold, balance.supply);
+  if (blocked && at < 0) { refuse(blocked); return; }
+  issue(order, false);
 }
 
 /** Queue a free-action veteran specialization for a specific own unit without touching its normal order (core `Order::PromoteUnit`). */

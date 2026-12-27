@@ -15,11 +15,12 @@ import { swissWarFixture } from './swissWarFixture';
 import { cityFireIsLethal, cityFireOnUnit, routeCityFireText, unitCityFireText, upgradeSaves } from '../cityFire';
 import { hasRangedShot } from '../rangedTargets';
 import type { PathStep } from '../path';
-import { upgradeSelected } from '../commands';
+import { siegeSelected, upgradeSelected } from '../commands';
 import { unitsNeedingOrders } from '../orders';
 import { useGame } from '../store';
 import { discoverySuggestion } from '../ui/advisorDiscovery';
 import { strategyTip } from '../ui/advisorTips';
+import { siegeBlocker } from '../ui/UnitImprovements';
 import { eligibleUpgradeTarget, pendingSpend } from '../ui/productionPurchases';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -356,6 +357,78 @@ describe.skipIf(!available)('move preview city fire', () => {
       upgradeSelected();
       expect(useGame.getState().orders[1]).toEqual(disbandFatal);
       expect(useGame.getState().error).toBe('Agra destroys this unit before anyone moves. No order can save it.');
+
+      // 3. Equipping Siege after a queued disband frees Iron (nonlethal 100 HP Spearman):
+      // WASM accepts [DisbandUnit, UpgradeSiege]; siegeBlocker, siegeSelected, advisorDiscovery, and
+      // advisorTips all unlock Siege, and undo restores the Iron shortage refusal.
+      const siegeLive = buildScenario(100);
+      expect(cityFireIsLethal(siegeLive.view, siegeLive.me)).toBe(false);
+      expect(siegeLive.me.siege_offer?.blocker).toContain('Iron');
+      const disbandForSiege: Order[] = [{ type: 'DisbandUnit', unit: siegeLive.phal2Id }];
+      const siegeOrder: Order = { type: 'UpgradeSiege', unit: siegeLive.spearId };
+      expect(siegeLive.core.validate(1, [...disbandForSiege, siegeOrder])).toEqual([]);
+      expect(siegeLive.core.validate(1, [siegeOrder])).toHaveLength(1);
+
+      // Before disband: blocked by Iron in siegeBlocker, siegeSelected, advisorDiscovery, and advisorTips.
+      const beforeSiegeBal = pendingSpend(siegeLive.view, [], []).available(siegeOrder);
+      expect(siegeBlocker(siegeLive.me, siegeLive.view, beforeSiegeBal.gold, beforeSiegeBal.supply)).toContain('Iron');
+      expect(discoverySuggestion({
+        view: siegeLive.view,
+        orders: [],
+        errors: [],
+        selection: { kind: 'unit', id: siegeLive.spearId },
+        touch: false,
+        canSuggestDeal: false,
+        humans: 1,
+      }, ['modernize'], [], {})?.id).not.toBe('siege');
+      const siegeTipView = { ...siegeLive.view, turn: Math.max(siegeLive.view.turn, 5) };
+      expect(strategyTip(siegeTipView, {}, false, { kind: 'unit', id: siegeLive.spearId }, [])?.title).toBe('Get Iron to equip Siege');
+
+      useGame.setState({
+        client: siegeLive.core,
+        views: [siegeLive.core.view(0), siegeLive.view],
+        humans: [1],
+        seat: 1,
+        orders: [[], []],
+        errors: [[], []],
+        selection: { kind: 'unit', id: siegeLive.spearId },
+        error: null,
+      });
+      siegeSelected();
+      expect(useGame.getState().orders[1]).toEqual([]);
+      expect(useGame.getState().error).toContain('Iron');
+
+      // After queuing DisbandUnit(phal2): siegeBlocker clears, siegeSelected dispatches cleanly, and
+      // advisorDiscovery / advisorTips both recommend equipping Siege.
+      const afterSiegeBal = pendingSpend(siegeLive.view, disbandForSiege, []).available(siegeOrder);
+      expect(afterSiegeBal.supply.get('Iron')).toBe(-1);
+      expect(siegeBlocker(siegeLive.me, siegeLive.view, afterSiegeBal.gold, afterSiegeBal.supply)).toBeNull();
+      expect(discoverySuggestion({
+        view: siegeLive.view,
+        orders: disbandForSiege,
+        errors: [],
+        selection: { kind: 'unit', id: siegeLive.spearId },
+        touch: false,
+        canSuggestDeal: false,
+        humans: 1,
+      }, ['modernize'], [], {})?.id).toBe('siege');
+      expect(strategyTip(siegeTipView, {}, false, { kind: 'unit', id: siegeLive.spearId }, disbandForSiege)?.title).toBe('Equip Siege to break Walls');
+
+      useGame.setState({ orders: [[], disbandForSiege], errors: [[], []], error: null });
+      siegeSelected();
+      expect(useGame.getState().orders[1]).toEqual([...disbandForSiege, siegeOrder]);
+      expect(useGame.getState().error).toBeNull();
+
+      // Undo restores the Iron refusal and advisor prompt cleanly.
+      useGame.setState({ orders: [[], []], errors: [[], []], error: null });
+      siegeSelected();
+      expect(useGame.getState().orders[1]).toEqual([]);
+      expect(useGame.getState().error).toContain('Iron');
+      expect(strategyTip(siegeTipView, {}, false, { kind: 'unit', id: siegeLive.spearId }, [])?.title).toBe('Get Iron to equip Siege');
+
+      // Preserves non-Iron blockers (e.g. territory) even when a disband frees Iron.
+      const outsideUnit = { ...siegeLive.me, siege_offer: { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' } };
+      expect(siegeBlocker(outsideUnit, siegeLive.view, afterSiegeBal.gold, afterSiegeBal.supply)).toBe('Siege is equipped only in your own territory');
     } finally {
       useGame.setState(prevGame, true);
     }

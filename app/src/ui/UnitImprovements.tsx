@@ -235,14 +235,21 @@ export function upgradeCheck(
   return { to, steps, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, breakdown, needs, blocker, need, heldBack };
 }
 
-/** Why Siege can't be equipped now: the core's reason, then the Gold and Iron that queued orders already use. */
+/** Why Siege can't be equipped now: the core's reason, then the Gold and Iron that queued orders already use or free. */
 export function siegeBlocker(unit: UnitView, view: PlayerView, gold: number, reserved: ReadonlyMap<Resource, number>): string | null {
   const offer = unit.siege_offer;
   if (!offer) return null;
-  if (offer.blocker) return offer.blocker;
+  const ironView = view.supply?.find((s) => s.resource === 'Iron');
+  const spare = ironView?.spare ?? 0;
+  const reservedIron = reserved.get('Iron') ?? 0;
+  const ironCleared = SIEGE_USES_IRON
+    && Boolean(offer.blocker?.startsWith('Siege: ') && offer.blocker.includes('Iron'))
+    && reservedIron < 0
+    && ironView?.revealed !== false
+    && spare - reservedIron >= 1;
+  if (offer.blocker && !ironCleared) return offer.blocker;
   if (offer.price.total > 0 && gold < offer.price.total) return `Needs ${thousands(offer.price.total)} Gold (${goldOnHand(gold, view)})`;
-  const spare = view.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0;
-  return SIEGE_USES_IRON && (reserved.get('Iron') ?? 0) >= spare ? 'No Iron to spare after your queued orders.' : null;
+  return SIEGE_USES_IRON && reservedIron >= spare ? 'No Iron to spare after your queued orders.' : null;
 }
 
 /**
