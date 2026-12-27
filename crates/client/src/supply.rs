@@ -1111,6 +1111,7 @@ fn is_constructed_item(item: ProductionItem) -> bool {
 pub struct PendingSupply {
     pub net: BTreeMap<Resource, i32>,
     pub added_supply: BTreeMap<Resource, i32>,
+    pub added_supply_parts: BTreeMap<Resource, Vec<(String, i32)>>,
     pub queued: BTreeMap<Resource, i32>,
     pub freed: BTreeMap<Resource, i32>,
     pub entries: Vec<(Resource, UsedEntry)>,
@@ -1132,9 +1133,9 @@ impl PendingSupply {
             let mut out = s.clone();
             if added != 0 {
                 out.supplied.total += added;
-                out.supplied
-                    .parts
-                    .push(("Queued: Synthetic ammonia (Haber–Bosch)".into(), added));
+                if let Some(parts) = self.added_supply_parts.get(&s.resource) {
+                    out.supplied.parts.extend(parts.iter().cloned());
+                }
             }
             out.spare += added - delta;
             out
@@ -1150,12 +1151,24 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
     let rejected: BTreeSet<usize> = errors.iter().map(|e| e.index).collect();
     let faction = me_faction(view);
     let industry = is_industry(view);
-    let niter_levied = view
+    let levied_resources: BTreeSet<Resource> = view
         .players
         .iter()
         .find(|p| p.id == view.me)
         .and_then(|p| p.levy.as_ref())
-        .is_some_and(|l| l.resources.contains(&Resource::Niter));
+        .map(|l| l.resources.iter().copied().collect())
+        .unwrap_or_default();
+    let deposit_supply_gain = |mined: bool| -> i32 {
+        faction.map_or_else(
+            || resources::SUPPLY_PER_DEPOSIT + if mined { resources::SUPPLY_PER_MINE } else { 0 },
+            |f| resources::deposit_supply(f, view.rule_experiments.faction_rules_off, mined),
+        )
+    };
+    let mine_supply_gain = || -> i32 {
+        faction.map_or(resources::SUPPLY_PER_MINE, |f| {
+            resources::mine_supply_gain(f, view.rule_experiments.faction_rules_off)
+        })
+    };
 
     // Pre-compute valid affordable spend orders in resolution phase order (matching TS `pendingSpend`).
     let mut quoted: Vec<(u8, usize, usize, i32, &Order)> = Vec::new();
@@ -1247,6 +1260,8 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
     let mut running_diverted: BTreeSet<CityId> = BTreeSet::new();
     let mut running_buildings: BTreeMap<CityId, BTreeSet<BuildingKind>> = BTreeMap::new();
     let mut bought_buildings_in_city: BTreeSet<CityId> = BTreeSet::new();
+    let mut bought_tiles: BTreeSet<legatum_core::Hex> = BTreeSet::new();
+    let mut mined_tiles: BTreeSet<legatum_core::Hex> = BTreeSet::new();
     for c in &view.cities {
         if c.owner == view.me
             && let Some(d) = &c.detail
@@ -1350,6 +1365,37 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     .cities
                     .iter()
                     .any(|c| c.pos == pos && !friendly(c.owner))
+        })
+    };
+    let tile_occupied_by_enemy = |at: legatum_core::Hex| -> bool {
+        if view
+            .cities
+            .iter()
+            .any(|c| c.owner == view.me && c.pos == at)
+        {
+            return false;
+        }
+        if view.barbarian_camps.iter().any(|camp| camp.pos == at) {
+            return true;
+        }
+        view.units.iter().any(|u| {
+            u.pos == at
+                && !disbanded_units.contains(&u.id)
+                && (u.owner.is_barbarian() || (u.military && crate::rel::at_war(view, u.owner)))
+        })
+    };
+    let deposit_suppressed = |c: &legatum_core::view::CityView| -> bool {
+        if !view.rule_experiments.provinces {
+            return false;
+        }
+        let Some(d) = &c.detail else {
+            return false;
+        };
+        if d.disposition == legatum_core::CityDisposition::Annexed {
+            return false;
+        }
+        !view.units.iter().any(|u| {
+            u.owner == view.me && u.military && u.pos == c.pos && !disbanded_units.contains(&u.id)
         })
     };
     for (phase, _, order) in &affordable_entries {
@@ -1513,6 +1559,33 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     &running_buildings,
                 );
             }
+            Order::BuyTile { city, tile } if affordable_indices.contains(&idx) => {
+                let city_v = view
+                    .cities
+                    .iter()
+                    .find(|c| c.id == *city && c.owner == view.me);
+                if let Some(c) = city_v
+                    && let Some(t) = view.tile(*tile)
+                    && t.owner != Some(view.me)
+                    && bought_tiles.insert(*tile)
+                    && let Some(r) = t.resource.filter(|r| resources::is_strategic(*r))
+                    && view.supply.iter().any(|s| s.resource == r && s.revealed)
+                    && !levied_resources.contains(&r)
+                    && !tile_occupied_by_enemy(*tile)
+                    && !deposit_suppressed(c)
+                {
+                    let mined = t.improvement.as_ref().is_some_and(|imp| {
+                        imp.kind == legatum_core::improvements::kind_for(r) && !imp.pillaged
+                    });
+                    let gain = deposit_supply_gain(mined);
+                    *running_added.entry(r).or_default() += gain;
+                    *out.added_supply.entry(r).or_default() += gain;
+                    out.added_supply_parts
+                        .entry(r)
+                        .or_default()
+                        .push((format!("Buying {} deposit in {}", rname(r), c.name), gain));
+                }
+            }
             Order::BuyItem { city, item } if affordable_indices.contains(&idx) => {
                 let city_v = view
                     .cities
@@ -1541,6 +1614,37 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     set.insert(building);
                     bought_buildings_in_city.insert(c.id);
                 }
+                if let Some(c) = city_v
+                    && let ProductionItem::Improvement { improvement, tile } = *item
+                    && let Some(t) = view.tile(tile)
+                    && let Some(r) = t.resource.filter(|r| resources::is_strategic(*r))
+                    && improvement == legatum_core::improvements::kind_for(r)
+                    && view.supply.iter().any(|s| s.resource == r && s.revealed)
+                    && !levied_resources.contains(&r)
+                    && (t.owner == Some(view.me) || bought_tiles.contains(&tile))
+                    && !mined_tiles.contains(&tile)
+                    && !tile_occupied_by_enemy(tile)
+                    && !deposit_suppressed(c)
+                {
+                    let is_centre = view
+                        .cities
+                        .iter()
+                        .any(|x| x.owner == view.me && x.pos == tile);
+                    let already_mined = is_centre
+                        || t.improvement
+                            .as_ref()
+                            .is_some_and(|imp| imp.kind == improvement && !imp.pillaged);
+                    if !already_mined {
+                        mined_tiles.insert(tile);
+                        let gain = mine_supply_gain();
+                        *running_added.entry(r).or_default() += gain;
+                        *out.added_supply.entry(r).or_default() += gain;
+                        out.added_supply_parts.entry(r).or_default().push((
+                            format!("Buying {} in {}", item_name(item, faction), c.name),
+                            gain,
+                        ));
+                    }
+                }
                 if industry
                     && let Some(c) = city_v
                     && let Some(d) = &c.detail
@@ -1560,9 +1664,21 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                         if running_factories.contains(&c.id) && running_diverted.insert(c.id) {
                             running_steel_delta -= legatum_core::industry::STEEL_PER_FACTORY;
                         }
-                        if running_factories.contains(&c.id) && !had_plant_before && !niter_levied {
+                        if running_factories.contains(&c.id)
+                            && !had_plant_before
+                            && !levied_resources.contains(&Resource::Niter)
+                        {
                             *running_added.entry(Resource::Niter).or_default() +=
                                 legatum_core::industry::NITER_PER_PLANT;
+                            *out.added_supply.entry(Resource::Niter).or_default() +=
+                                legatum_core::industry::NITER_PER_PLANT;
+                            out.added_supply_parts
+                                .entry(Resource::Niter)
+                                .or_default()
+                                .push((
+                                    "Queued: Synthetic ammonia (Haber–Bosch)".into(),
+                                    legatum_core::industry::NITER_PER_PLANT,
+                                ));
                         }
                     }
                 }
@@ -1731,6 +1847,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                     return false;
                                 }
                                 let avail_oil = oil_view.map_or(0, |s| s.spare)
+                                    + running_added.get(&Resource::Oil).copied().unwrap_or(0)
                                     - running_net.get(&Resource::Oil).copied().unwrap_or(0);
                                 if avail_oil <= 0 {
                                     return false;
@@ -2053,25 +2170,6 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     && let Some(city_v) = c
                 {
                     out.bought_plant_cities.insert(city_v.id);
-                    let working_factory = view
-                        .industry
-                        .as_ref()
-                        .map(|iv| iv.factory_cities.contains(&city_v.id))
-                        .unwrap_or_else(|| {
-                            city_v
-                                .detail
-                                .as_ref()
-                                .is_some_and(|d| d.buildings.contains(&BuildingKind::Factory))
-                        })
-                        || out.bought_factory_cities.contains(&city_v.id);
-                    let already_built = city_v
-                        .detail
-                        .as_ref()
-                        .is_some_and(|d| d.buildings.contains(&BuildingKind::HaberBoschPlant));
-                    if working_factory && !already_built && !niter_levied {
-                        *out.added_supply.entry(Resource::Niter).or_default() +=
-                            legatum_core::industry::NITER_PER_PLANT;
-                    }
                 }
                 let option = c
                     .and_then(|city_v| city_v.detail.as_ref())
@@ -2305,6 +2403,7 @@ pub fn supply_chip_with_orders(
                         if p.machines_delta == 0
                             && p.steel_supply_delta == 0
                             && delta == 0
+                            && added == 0
                             && start_machines == cur_machines
                             && start_steel_rel == cur_steel_rel
                         {

@@ -509,7 +509,7 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
   const pending = orders.length ? pendingSupply(view, orders, errors) : null;
   const oilView = (view.supply ?? []).find((s) => s.resource === 'Oil');
   const oilRevealed = Boolean(oilView?.revealed || view.research.known.includes('Combustion'));
-  const oilSupply = oilView?.supplied.total ?? 0;
+  const oilSupply = (oilView?.supplied.total ?? 0) + (pending?.supplyAdded.get('Oil') ?? 0);
   const steelSupply = Math.max(0, iv.steel_supply + (pending?.steelSupplyDelta ?? 0));
   const machinesSupply = Math.min(steelSupply, oilRevealed ? oilSupply : 0);
   const reserved = iv.machines_reserved ?? 0;
@@ -561,10 +561,11 @@ export function industryChips(view: PlayerView, orders: readonly Order[] = [], e
   const pending = orders.length ? pendingSupply(view, orders, errors) : null;
   const oilView = (view.supply ?? []).find((s) => s.resource === 'Oil');
   const oilRevealed = Boolean(oilView?.revealed || view.research.known.includes('Combustion'));
-  const oilSupply = oilView?.supplied.total ?? 0;
+  const oilAdded = pending?.supplyAdded.get('Oil') ?? 0;
+  const oilSupply = (oilView?.supplied.total ?? 0) + oilAdded;
   const steelSupply = Math.max(0, iv.steel_supply + (pending?.steelSupplyDelta ?? 0));
   const steelSpare = Math.max(0, steelSupply - iv.steel_used);
-  const machinesSupply = pending?.steelSupplyDelta
+  const machinesSupply = (pending?.steelSupplyDelta || oilAdded)
     ? Math.min(steelSupply, oilRevealed ? oilSupply : 0)
     : iv.machines_supply;
   const machinesDelta = pending?.machinesDelta ?? 0;

@@ -1,13 +1,15 @@
 import type { GameClient } from '../client';
 import { BUILDING_STATS, buildingFamily, builtInSiege, greatWorkRequirement, itemKey, itemName, moveCost, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS } from '../data';
 import { isAircraft } from '../airText';
-import { canEnter } from '../diplomacy';
+import { isBarbarian } from '../barbarians';
+import { atWar, canEnter } from '../diplomacy';
 import { hexEq, neighbors, tileIndex } from '../hex';
+import { improvementKindFor } from '../improvements';
 import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands } from '../orders';
 import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
-import type { Breakdown, BuildingKind, CityBuildFocus, CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource, SupplyView } from '../types';
-import { itemNeedsFor, RESOURCE_INFO, unitNeedsFor, type SupplyTarget } from '../resources';
+import type { Breakdown, BuildingKind, CityBuildFocus, CityView, Hex, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource, SupplyView } from '../types';
+import { isStrategic, itemNeedsFor, RESOURCE_INFO, SUPPLY_PER_DEPOSIT, SUPPLY_PER_MINE, unitNeedsFor, type SupplyTarget } from '../resources';
 import { isIndustryMode, itemMachinesNeed, unitMachinesNeed } from '../industry';
 import { thousands } from '../score';
 
@@ -157,14 +159,31 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   }
   const runningNet = new Map<Resource, number>();
   const runningAdded = new Map<Resource, number>();
+  const supplyAddedParts = new Map<Resource, [string, number][]>();
   let runningMachinesDelta = 0;
   let runningSteelDelta = 0;
-  const niterLevied = Boolean((view.players ?? []).find((p) => p.id === view.me)?.levy?.resources.includes('Niter'));
+  const mePlayer = (view.players ?? []).find((p) => p.id === view.me);
+  const faction = mePlayer?.faction;
+  const leviedResources = new Set<Resource>(mePlayer?.levy?.resources ?? []);
+  const germanyDoubleSupply = faction === 'Germany'
+    && !view.rule_experiments?.faction_rules_off?.includes('germany_double_supply');
+  const depositSupplyGain = (mined: boolean) => (SUPPLY_PER_DEPOSIT + (mined ? SUPPLY_PER_MINE : 0)) * (germanyDoubleSupply ? 2 : 1);
+  const mineSupplyGain = () => SUPPLY_PER_MINE * (germanyDoubleSupply ? 2 : 1);
   const factoryIds = new Set(view.industry?.factory_cities ?? []);
   const runningDiverted = new Set<number>();
   const runningFactories = new Set<number>();
   const runningBuildings = new Map<number, Set<BuildingKind>>();
   const boughtBuildingsInCity = new Set<number>();
+  const boughtTiles = new Set<string>();
+  const minedTiles = new Set<string>();
+  const hexKey = (h: Hex) => `${h.q},${h.r}`;
+  const addSupplyGain = (r: Resource, amount: number, label: string) => {
+    if (amount <= 0) return;
+    runningAdded.set(r, (runningAdded.get(r) ?? 0) + amount);
+    const list = supplyAddedParts.get(r) ?? [];
+    list.push([label, amount]);
+    supplyAddedParts.set(r, list);
+  };
   for (const c of cities) {
     if (c.owner !== view.me || !c.detail) continue;
     runningBuildings.set(c.id, new Set(c.detail.buildings ?? []));
@@ -200,6 +219,16 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   const bump = (map: Map<Resource, number>, r: Resource, n: number) => map.set(r, (map.get(r) ?? 0) + n);
   // Apply Phase 0 unit disbands and upgrades to the running balance before Phase 1 city orders.
   const disbandedUnits = validDisbands(view, orders, errors);
+  const tileOccupiedByEnemy = (at: Hex): boolean => {
+    if (cities.some((c) => c.owner === view.me && hexEq(c.pos, at))) return false;
+    if (view.barbarian_camps?.some((camp) => hexEq(camp.pos, at))) return true;
+    return units.some((u) => hexEq(u.pos, at) && !disbandedUnits.has(u.id) && (isBarbarian(u.owner) || (u.military && atWar(view, u.owner))));
+  };
+  const depositSuppressed = (c: CityView): boolean => {
+    if (!view.rule_experiments?.provinces) return false;
+    if (!c.detail?.disposition || c.detail.disposition === 'Annexed') return false;
+    return !units.some((u) => u.owner === view.me && u.military && hexEq(u.pos, c.pos) && !disbandedUnits.has(u.id));
+  };
   for (const unitId of disbandedUnits) {
     const u = units.find((x) => x.id === unitId && x.owner === view.me);
     if (!u) continue;
@@ -305,7 +334,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       const oilView = view.supply?.find((e) => e.resource === 'Oil');
       const oilRevealed = Boolean(oilView?.revealed || view.research?.known?.includes('Combustion'));
       if (!oilRevealed) return false;
-      const availOil = (oilView?.spare ?? 0) - (runningNet.get('Oil') ?? 0);
+      const availOil = (oilView?.spare ?? 0) + (runningAdded.get('Oil') ?? 0) - (runningNet.get('Oil') ?? 0);
       if (availOil <= 0) return false;
       if (iv) {
         const availSteel = Math.max(0, iv.steel_supply + runningSteelDelta) - (iv.machines_used + (iv.machines_reserved ?? 0) + runningMachinesDelta);
@@ -350,6 +379,24 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       effectiveAutoQueued.set(o.city, null);
       effectiveQueue.set(o.city, []);
       switchCityBuild(o.city, null);
+    } else if (o.type === 'BuyTile' && affordableSpend.has(i)) {
+      const c = cityById.get(o.city);
+      const t = view.tiles?.[tileIndex(o.tile, view.width, view.height)];
+      const tk = hexKey(o.tile);
+      if (c && t && t.owner !== view.me && !boughtTiles.has(tk)) {
+        boughtTiles.add(tk);
+        const r = t.resource;
+        if (
+          r && isStrategic(r)
+          && view.supply?.find((s) => s.resource === r)?.revealed
+          && !leviedResources.has(r)
+          && !tileOccupiedByEnemy(o.tile)
+          && !depositSuppressed(c)
+        ) {
+          const mined = Boolean(t.improvement && t.improvement.kind === improvementKindFor(r) && !t.improvement.pillaged);
+          addSupplyGain(r, depositSupplyGain(mined), `Buying ${RESOURCE_INFO[r].name} deposit in ${c.name}`);
+        }
+      }
     } else if (o.type === 'BuyItem' && affordableSpend.has(i)) {
       const entry = entries.find((e) => e.index === i);
       if (entry) {
@@ -361,6 +408,30 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       if (c && (o.item.kind === 'Building' || o.item.kind === 'Wonder')) {
         installBuilding(c.id, o.item.building);
       }
+      if (c && o.item.kind === 'Improvement') {
+        const impTile = o.item.tile;
+        const impKind = o.item.improvement;
+        const t = view.tiles?.[tileIndex(impTile, view.width, view.height)];
+        const tk = hexKey(impTile);
+        const r = t?.resource;
+        if (
+          t && r && isStrategic(r)
+          && impKind === improvementKindFor(r)
+          && view.supply?.find((s) => s.resource === r)?.revealed
+          && !leviedResources.has(r)
+          && (t.owner === view.me || boughtTiles.has(tk))
+          && !minedTiles.has(tk)
+          && !tileOccupiedByEnemy(impTile)
+          && !depositSuppressed(c)
+        ) {
+          const isCentre = cities.some((x) => x.owner === view.me && hexEq(x.pos, impTile));
+          const alreadyMined = isCentre || Boolean(t.improvement && t.improvement.kind === impKind && !t.improvement.pillaged);
+          if (!alreadyMined) {
+            minedTiles.add(tk);
+            addSupplyGain(r, mineSupplyGain(), `Buying ${itemName(o.item, faction)} in ${c.name}`);
+          }
+        }
+      }
       if (industry && c) {
         if (o.item.kind === 'Building' && o.item.building === 'Factory' && !runningFactories.has(c.id) && !(c.detail?.resistance ?? 0) && (!c.detail?.disposition || c.detail.disposition === 'Annexed')) {
           runningFactories.add(c.id);
@@ -371,8 +442,8 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
             runningDiverted.add(c.id);
             runningSteelDelta -= 1;
           }
-          if (runningFactories.has(c.id) && !hadPlantBefore && !niterLevied) {
-            bump(runningAdded, 'Niter', NITER_PER_PLANT);
+          if (runningFactories.has(c.id) && !hadPlantBefore && !leviedResources.has('Niter')) {
+            addSupplyGain('Niter', NITER_PER_PLANT, 'Queued: Synthetic ammonia (Haber–Bosch)');
           }
         }
       }
@@ -447,7 +518,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     }
     return { gold: gold + (own?.gold ?? 0), supply: held };
   };
-  return { gold, supply, entries, before, available, disbandedAircraft, released, effectiveProducing, citySupplyDelta };
+  return { gold, supply, entries, before, available, disbandedAircraft, released, effectiveProducing, citySupplyDelta, supplyAdded: runningAdded, supplyAddedParts };
 }
 
 /** One queued order this turn that commits (+1) or frees (−1) a unit of strategic supply. */
@@ -512,9 +583,8 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
   const cities = view.cities ?? [];
   const units = view.units ?? [];
   const faction = (view.players ?? []).find((p) => p.id === view.me)?.faction;
-  const niterLevied = Boolean((view.players ?? []).find((p) => p.id === view.me)?.levy?.resources.includes('Niter'));
   const net = new Map<Resource, number>();
-  const supplyAdded = new Map<Resource, number>();
+  const supplyAdded = spend.supplyAdded;
   const queued = new Map<Resource, number>();
   const freed = new Map<Resource, number>();
   const entries: PendingSupplyItem[] = [];
@@ -690,12 +760,6 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
       }
       if (industry && isPlant(order.item) && c) {
         boughtPlantCities.add(c.id);
-        const workingFactory = (view.industry?.factory_cities?.includes(c.id) ?? Boolean(c.detail?.buildings?.includes('Factory')))
-          || boughtFactoryCities.has(c.id);
-        const alreadyBuilt = Boolean(c.detail?.buildings?.includes('HaberBoschPlant'));
-        if (workingFactory && !alreadyBuilt && !niterLevied) {
-          add(supplyAdded, 'Niter', NITER_PER_PLANT);
-        }
       }
     } else if (order.type === 'UpgradeAircraft') {
       const plane = view.aircraft?.find((a) => a.id === order.plane && a.owner === view.me);
@@ -745,8 +809,9 @@ export function pendingSupply(view: PlayerView, orders: readonly Order[], errors
     const delta = net.get(s.resource) ?? 0;
     const added = supplyAdded.get(s.resource) ?? 0;
     if (delta === 0 && added === 0) return s;
+    const addedParts = spend.supplyAddedParts.get(s.resource) ?? [];
     const supplied = added
-      ? { total: s.supplied.total + added, parts: [...s.supplied.parts, ['Queued: Synthetic ammonia (Haber–Bosch)', added] as [string, number]] }
+      ? { total: s.supplied.total + added, parts: [...s.supplied.parts, ...addedParts] }
       : s.supplied;
     return { ...s, supplied, spare: s.spare + added - delta };
   };
@@ -873,6 +938,7 @@ function liveSupplyBlocker(
     || startSteelRelease !== curSteelRelease
     || ownBuyCredit > 0
     || (pending.net.get('Oil') ?? 0) !== 0
+    || (pending.supplyAdded.get('Oil') ?? 0) !== 0
   );
   const needsChanged = checkedNeeds.some((need) =>
     (pending.net.get(need) ?? 0) !== 0
@@ -893,7 +959,8 @@ function liveSupplyBlocker(
         : 'Needs Machines: Combustion reveals Oil on the map';
     }
     const oilDelta = pending.net.get('Oil') ?? 0;
-    const availOil = (oilView?.spare ?? 0) - oilDelta + curMachinesCredit + ownBuyCredit;
+    const oilAdded = pending.supplyAdded.get('Oil') ?? 0;
+    const availOil = (oilView?.spare ?? 0) + oilAdded - oilDelta + curMachinesCredit + ownBuyCredit;
     if (iv) {
       const projectedSteelSupply = Math.max(0, iv.steel_supply + pending.steelSupplyDelta + curSteelRelease);
       const projectedMachinesCommitted = iv.machines_used + (iv.machines_reserved ?? 0) + pending.machinesDelta;

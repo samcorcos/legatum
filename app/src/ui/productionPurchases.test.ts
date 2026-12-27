@@ -1452,6 +1452,161 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
         .find((t) => t.chip.resource === 'Iron')?.spare,
     ).toBe(0);
   });
+
+  it('buying a strategic resource improvement or deposit tile adds live supply (including Germany double supply), while starting a Mine does not', () => {
+    const pikeman: ProductionItem = { kind: 'Unit', unit: 'Pikeman' };
+    const buildDepositState = (seed: string, faction: 'Athens' | 'Germany', extraUnownedIron: boolean) => {
+      const setup = makeStandardSetup(seed, faction, 'India', 'P0', 'P1');
+      setup.width = setup.height = 20;
+      setup.players = setup.players.slice(0, 3).map((p) => ({ ...p, is_human: true }));
+      const st = createState(setup);
+      st.units = [];
+      st.nextUnitId = 0;
+      st.terrain.fill('Grassland');
+      st.resource!.fill(null);
+      st.improved!.fill(0);
+      st.ruin.fill(0);
+      st.owner.fill(-1);
+      st.tileCity.fill(-1);
+      for (const p of st.players) {
+        p.gold = 20000;
+        p.techs = [...TECHS];
+        p.explored.fill(1);
+      }
+      st.cities = [4, 13].map((col, i): MCity => ({
+        id: i + 1, owner: 0, founder: 0, name: `City ${i + 1}`, pos: fromOffset(col, 4),
+        population: 10, food: 0, prod: 0, producing: null, bought: null,
+        buildings: [],
+        hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: i === 0, foundedTurn: 1, resistance: 0,
+      }));
+      st.nextCityId = 3;
+      for (const c of st.cities) {
+        for (const h of [c.pos, ...neighbors(c.pos)]) {
+          st.owner[idxOf(st, h)] = c.owner;
+          st.tileCity[idxOf(st, h)] = c.id;
+        }
+      }
+      const ironHex = neighbors(st.cities[0]!.pos)[0]!;
+      st.resource![idxOf(st, ironHex)] = 'Iron';
+      if (extraUnownedIron) {
+        st.resource![idxOf(st, fromOffset(6, 4))] = 'Iron';
+      }
+      // Consume all initial Iron (2 for Athens, 4 for Germany) so 0 spare Iron remains.
+      const count = faction === 'Germany' ? 4 : 2;
+      for (let k = 0; k < count; k++) {
+        spawnUnit(st, 0, 'Pikeman', fromOffset(8 + k, 8), false);
+      }
+      return { st, ironHex };
+    };
+
+    // 1. Buying a Mine on City 1's existing Iron raises Iron from 0/2 to 1/3 and unblocks City 2 Pikeman.
+    const { st: mineState, ironHex } = buildDepositState('700011', 'Athens', false);
+    const mineWasm = makeCore();
+    mineWasm.load(coreFixture(mineState));
+    const mv = mineWasm.view(0);
+    const mIron = mv.supply!.find((s) => s.resource === 'Iron')!;
+    expect(mIron.spare).toBe(0);
+    expect(mIron.supplied.total).toBe(2);
+    const mc2 = mv.cities.find((c) => c.id === 2)!;
+    const mineItem: ProductionItem = { kind: 'Improvement', improvement: 'Mine', tile: ironHex };
+    const buyMine: Order[] = [{ type: 'BuyItem', city: 1, item: mineItem }];
+    const buyMineAndPike: Order[] = [...buyMine, { type: 'BuyItem', city: 2, item: pikeman }];
+
+    expect(mineWasm.validate(0, buyMineAndPike)).toEqual([]);
+    const chipMine = supplyChip(mv, mIron, buyMine, []);
+    expect(chipMine.fraction).toBe('1/3');
+    expect(chipMine.supplied).toBe(3);
+    expect(purchasePreviews(mineWasm, mc2, mv, buyMine, []).options.get(itemKey(pikeman))?.reason).toBeNull();
+    expect(purchasePreviews(remote(), mc2, mv, buyMine, []).options.get(itemKey(pikeman))?.reason).toBeNull();
+    expect(renderToStaticMarkup(chipMine.tip)).toContain('Buying Mine in City 1');
+    const rustMine = clientCall<{ chip: { resource: string }; spare: number; deposits: { total: number } }[]>(mv, { m: 'supply', orders: buyMine, errors: [] });
+    expect(rustMine.find((t) => t.chip.resource === 'Iron')).toMatchObject({ spare: 1, deposits: { total: 3 } });
+
+    // Adding the accepted City 2 Pikeman buy spends the newly gained Iron cleanly (0/3, not -1/2).
+    expect(supplyChip(mv, mIron, buyMineAndPike, []).fraction).toBe('0/3');
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number; deposits: { total: number } }[]>(mv, { m: 'supply', orders: buyMineAndPike, errors: [] })
+        .find((t) => t.chip.resource === 'Iron'),
+    ).toMatchObject({ spare: 0, deposits: { total: 3 } });
+
+    // Starting (not buying) a Mine adds 0 Iron this turn and keeps City 2 Pikeman blocked.
+    const startMine: Order[] = [{ type: 'SetProduction', city: 1, item: mineItem }];
+    expect(mineWasm.validate(0, [...startMine, { type: 'BuyItem', city: 2, item: pikeman }])).toHaveLength(1);
+    expect(supplyChip(mv, mIron, startMine, []).fraction).toBe('0/2');
+    expect(purchasePreviews(remote(), mc2, mv, startMine, []).options.get(itemKey(pikeman))?.reason).toContain('Iron');
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number; deposits: { total: number } }[]>(mv, { m: 'supply', orders: startMine, errors: [] })
+        .find((t) => t.chip.resource === 'Iron'),
+    ).toMatchObject({ spare: 0, deposits: { total: 2 } });
+
+    // Cancellation or rejection of BuyItem(Mine) reverts to 0/2 and blocks City 2 Pikeman.
+    expect(supplyChip(mv, mIron, [], []).fraction).toBe('0/2');
+    expect(purchasePreviews(remote(), mc2, mv, [], []).options.get(itemKey(pikeman))?.reason).toContain('Iron');
+    const rejectedMine: OrderError[] = [{ index: 0, message: 'Not enough Gold' }];
+    expect(supplyChip(mv, mIron, buyMine, rejectedMine).fraction).toBe('0/2');
+    expect(purchasePreviews(remote(), mc2, mv, buyMine, rejectedMine).options.get(itemKey(pikeman))?.reason).toContain('Iron');
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number; deposits: { total: number } }[]>(mv, { m: 'supply', orders: buyMine, errors: rejectedMine })
+        .find((t) => t.chip.resource === 'Iron'),
+    ).toMatchObject({ spare: 0, deposits: { total: 2 } });
+
+    // 2. Buying an unowned Iron deposit tile raises Iron from 0/2 to 2/4 and unblocks City 2 Pikeman.
+    const { st: tileState } = buildDepositState('700012', 'Athens', true);
+    const tileWasm = makeCore();
+    tileWasm.load(coreFixture(tileState));
+    const tv = tileWasm.view(0);
+    const tIron = tv.supply!.find((s) => s.resource === 'Iron')!;
+    expect(tIron.spare).toBe(0);
+    expect(tIron.supplied.total).toBe(2);
+    const tc2 = tv.cities.find((c) => c.id === 2)!;
+    const buyTile: Order[] = [{ type: 'BuyTile', city: 1, tile: fromOffset(6, 4) }];
+    const buyTileAndPike: Order[] = [...buyTile, { type: 'BuyItem', city: 2, item: pikeman }];
+
+    expect(tileWasm.validate(0, buyTileAndPike)).toEqual([]);
+    const chipTile = supplyChip(tv, tIron, buyTile, []);
+    expect(chipTile.fraction).toBe('2/4');
+    expect(chipTile.supplied).toBe(4);
+    expect(purchasePreviews(tileWasm, tc2, tv, buyTile, []).options.get(itemKey(pikeman))?.reason).toBeNull();
+    expect(purchasePreviews(remote(), tc2, tv, buyTile, []).options.get(itemKey(pikeman))?.reason).toBeNull();
+    expect(renderToStaticMarkup(chipTile.tip)).toContain('Buying Iron deposit in City 1');
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number; deposits: { total: number } }[]>(tv, { m: 'supply', orders: buyTile, errors: [] })
+        .find((t) => t.chip.resource === 'Iron'),
+    ).toMatchObject({ spare: 2, deposits: { total: 4 } });
+
+    // Adding the accepted City 2 Pikeman buy leaves 1/4 spare Iron.
+    expect(supplyChip(tv, tIron, buyTileAndPike, []).fraction).toBe('1/4');
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number; deposits: { total: number } }[]>(tv, { m: 'supply', orders: buyTileAndPike, errors: [] })
+        .find((t) => t.chip.resource === 'Iron'),
+    ).toMatchObject({ spare: 1, deposits: { total: 4 } });
+
+    // Rejection reverts BuyTile cleanly.
+    const rejectedTile: OrderError[] = [{ index: 0, message: 'Not enough Gold' }];
+    expect(supplyChip(tv, tIron, buyTile, rejectedTile).fraction).toBe('0/2');
+    expect(purchasePreviews(remote(), tc2, tv, buyTile, rejectedTile).options.get(itemKey(pikeman))?.reason).toContain('Iron');
+
+    // 3. Germany double supply modifier applies to both BuyItem(Mine) (+2 -> 2/6) and BuyTile (+4 -> 4/8).
+    const { st: gerState, ironHex: gerIronHex } = buildDepositState('700013', 'Germany', true);
+    const gerWasm = makeCore();
+    gerWasm.load(coreFixture(gerState));
+    const gv = gerWasm.view(0);
+    const gIron = gv.supply!.find((s) => s.resource === 'Iron')!;
+    expect(gIron.spare).toBe(0);
+    expect(gIron.supplied.total).toBe(4);
+    const gerBuyMine: Order[] = [{ type: 'BuyItem', city: 1, item: { kind: 'Improvement', improvement: 'Mine', tile: gerIronHex } }];
+    expect(supplyChip(gv, gIron, gerBuyMine, []).fraction).toBe('2/6');
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number; deposits: { total: number } }[]>(gv, { m: 'supply', orders: gerBuyMine, errors: [] })
+        .find((t) => t.chip.resource === 'Iron'),
+    ).toMatchObject({ spare: 2, deposits: { total: 6 } });
+    const gerBuyTile: Order[] = [{ type: 'BuyTile', city: 1, tile: fromOffset(6, 4) }];
+    expect(supplyChip(gv, gIron, gerBuyTile, []).fraction).toBe('4/8');
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number; deposits: { total: number } }[]>(gv, { m: 'supply', orders: gerBuyTile, errors: [] })
+        .find((t) => t.chip.resource === 'Iron'),
+    ).toMatchObject({ spare: 4, deposits: { total: 8 } });
+  });
 });
 
 it('a buy price is explained as a sentence, with thousands grouped (#2459)', () => {
