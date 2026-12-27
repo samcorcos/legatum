@@ -84,6 +84,23 @@ describe('a unit\'s badge', () => {
     expect(pieceHeight(v, { ...at, kind: 'StealthBomber' }, 'Rome')).toBeGreaterThan(pieceHeight(v, { ...at, kind: 'Tank' }, 'Rome') + 12);
   });
 
+  it('stands over both men on a War Elephant, and no higher over the other teams and guns', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]), at = v.units[0]!;
+    // The top of the howdah man's helmet, from the pack itself (`tools/art/war-elephant/check.py`).
+    const pack = JSON.parse(readFileSync('../tools/art/war-elephant/parts.json', 'utf8')) as { targets: { helmet: number } };
+    const high = pieceHeight(v, at, 'India');
+    expect(Math.abs(high - pack.targets.helmet)).toBeLessThan(1);
+    for (const rank of [0, 6]) for (const zoom of [0.62, 1.25, 2.4]) {
+      const c = cam(50, 0, zoom), spot = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), r = badgeRadius(HEX_SIZE * zoom);
+      const { foot, badge } = pieceSpot(c, W, H, spot, high), head = worldToScreen(c, W, H, spot.x, spot.y, pack.targets.helmet);
+      expect(badge.y + standardBox(r, rank).bottom).toBeLessThan(head.y);
+      expect(foot.y - (badge.y + standardBox(r, 6).top)).toBeLessThanOrEqual(pieceRise(c) + 2);
+    }
+    expect(pieceHeight(v, at, 'Rome')).toBe(46);
+    expect(pieceHeight(v, { ...at, kind: 'Archer' }, 'Egypt')).toBe(27);
+    expect(pieceHeight(v, { ...at, kind: 'Tank' }, 'India')).toBe(27);
+  });
+
   it.each([0, 1, 5, 6])('ends above the head at rank %i, however long its cloth', (rank) => {
     for (const zoom of [0.62, 1.25, 2.4]) {
       const c = cam(50, 0, zoom), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);

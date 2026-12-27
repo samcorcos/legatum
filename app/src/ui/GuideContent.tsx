@@ -634,6 +634,7 @@ function Credits({ native }: { native?: boolean }) {
     <h3>Artwork</h3>
     <p>Legatum’s original artwork, cinematics, writing and branding are All Rights Reserved (to the extent rights exist; see LICENSE-ART). The Niter, Oil and Silicon resource medallions were generated with an OpenAI image model, selected and resized for the game. Their prompts and provenance are in the resource art README.</p>
     {previewEnabled && !native && <p>On the 3D map, the way units on foot walk, and the way the Spearman, Archer and Rifleman stand, are based on animations by <a href="https://quaternius.com/" target="_blank" rel="noreferrer">Quaternius</a> (CC0). The figures and their other movements were made for Legatum.</p>}
+    {previewEnabled && !native && <p>The 3D map’s War Elephant is adapted from “<a href="https://sketchfab.com/3d-models/elephant-e0755e38063b4de0b152be78c6da99b5" target="_blank" rel="noreferrer">Elephant</a>” by SDPM Esare, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Its shape, stance and colours were changed for Legatum.</p>}
     <h3>Music</h3>
     <p>{title.attribution}. The full piece plays on the title screen and during peaceful play; an intense excerpt plays during an empire war. <a href={title.source} target="_blank" rel="noreferrer">Source</a></p>
     <p>The peoples’ music and the war drums are from {wildfire}, edited for Legatum.</p>

@@ -15,12 +15,16 @@ import { ATLAS, mapPlayerColor } from './style';
 import { drawUnitStandard, standardBox, type UnitStandard } from './unitStandard';
 import { worldToScreen, type Camera, type Point } from './view';
 
+/** The tallest piece, the War Elephant: the helmet of the man in its howdah. */
+const TALLEST = 50;
+
 /** How tall a unit's piece stands, in world units: its head, not the tip of its spear (the packs' `high`). On the water every unit is a ship. */
 export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined): number {
   const kind = u.kind as UnitKind;
   if (view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain === 'Coast') return 17;
   // The man who serves it stands taller than the gun.
   if (kind === 'FieldCannon') return 40;
+  if (kind === 'Knight' && faction === 'India') return TALLEST;
   // An aircraft on its stand reaches as far back as up.
   return unitClass(kind) === 'Air' ? 41 : isRigid(kind, faction) ? 27 : 46;
 }
@@ -41,7 +45,7 @@ export const badgeRadius = (hexPx: number) => Math.round(Math.max(8, Math.min(13
 const badgeRise = (r: number) => r + HEM_ROOM - standardBox(r, 6).top;
 
 /** How far over its tile a piece reaches with its badge, on the screen. */
-export const pieceRise = (cam: Camera) => 46 * cam.zoom * Math.cos(cam.table!.lean * Math.PI / 180) + badgeRise(badgeRadius(HEX_SIZE * cam.zoom));
+export const pieceRise = (cam: Camera) => TALLEST * cam.zoom * Math.cos(cam.table!.lean * Math.PI / 180) + badgeRise(badgeRadius(HEX_SIZE * cam.zoom));
 
 /** Where a piece posed at a world point shows, and where its badge goes: clear of its head, and of the whole piece from straight above. */
 export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, high: number): { foot: Point; front: Point; badge: Point } {

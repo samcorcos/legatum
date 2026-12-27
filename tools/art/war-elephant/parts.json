@@ -1,0 +1,181 @@
+{
+ "stone_top": 2.772,
+ "reference": {
+  "painting": "app/src/assets/units/war-elephant-panel.png",
+  "view": "12 degrees from above (its stone is 375 by 78 pixels), turned about 25 degrees from side on",
+  "above": 12,
+  "turn": 25,
+  "without_stone_width_to_height": 0.887
+ },
+ "targets": {
+  "back": [30, 33],
+  "head": [35, 38],
+  "mahout_head": [44, 47],
+  "top": [48, 52],
+  "helmet": 49.7,
+  "length": [42, 44],
+  "width": [15, 18],
+  "reach": 22.3,
+  "stone": 20.0,
+  "feet_off_stone": 0.2,
+  "flat_share": 0.15,
+  "bytes": 1200000
+ },
+ "source": {
+  "title": "Elephant",
+  "author": "SDPM Esare (sdpm)",
+  "page": "https://sketchfab.com/3d-models/elephant-e0755e38063b4de0b152be78c6da99b5",
+  "licence": "CC BY 4.0, https://creativecommons.org/licenses/by/4.0/",
+  "checked": "2026-12-27",
+  "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/d77892b9b88fbd7967754d6f022fe8fe2bec15a9/glbs/000-112/e0755e38063b4de0b152be78c6da99b5.glb",
+  "sha256": "d480cd8140266f1b376d144c86c34f5dff26f47e31bbcb6a98072b1e3bce4d84"
+ },
+ "packs": "c48ef4dd7",
+ "bones": ["stone", "feet", "body", "head", "ear.left", "ear.right", "trunk.base", "trunk.middle", "trunk.tip", "tail", "howdah", "mahout", "mahout.arm", "warrior", "warrior.arm"],
+ "parents": {
+  "head": "body",
+  "ear.left": "head",
+  "ear.right": "head",
+  "trunk.base": "head",
+  "trunk.middle": "trunk.base",
+  "trunk.tip": "trunk.middle",
+  "tail": "body",
+  "howdah": "body",
+  "mahout": "body",
+  "mahout.arm": "mahout",
+  "warrior": "howdah",
+  "warrior.arm": "warrior"
+ },
+ "joints": {
+  "head": [0, 4.0, 28.0],
+  "ear.left": [4.6, 6.4, 28],
+  "ear.right": [-4.6, 6.4, 28],
+  "trunk.base": [0, 14.0, 25.0],
+  "trunk.middle": [0, 18.2, 22.6],
+  "trunk.tip": [0, 20.4, 26.5],
+  "tail": [0, -20.3, 22],
+  "howdah": [0, -6.5, 33],
+  "mahout": [0, 2.2, 33.4],
+  "mahout.arm": [-3.0, 1.0, 41.0],
+  "warrior": [0, -6.2, 35.6],
+  "warrior.arm": [-3.0, -7.2, 43.6]
+ },
+ "body": {
+  "along": [
+   [-14.4, -21.1],
+   [-12, -18.6],
+   [-6, -12.8],
+   [0, -7.4],
+   [6, -1.6],
+   [10, 2.2],
+   [14, 6.2],
+   [18, 10.6],
+   [22, 14.7],
+   [28.5, 21.3]
+  ],
+  "ear_back": 12,
+  "fore": [1.9, -1.3],
+  "hind": [4.4, 6.4],
+  "trunk": [
+   [13.1, 21.9],
+   [14.7, 20.6],
+   [17.2, 18.7],
+   [19.3, 19.0],
+   [20.4, 21.2],
+   [20.5, 24.0],
+   [19.9, 26.6],
+   [20.2, 28.8]
+  ],
+  "tusk": [
+   [2.7, 13.6, 23.2],
+   [3.3, 15.4, 20.9],
+   [3.8, 17.6, 19.3],
+   [3.9, 19.6, 18.9],
+   [3.5, 20.9, 19.5]
+  ]
+ },
+ "cloth": {
+  "front": -0.6,
+  "back": -15.0,
+  "hem": 17.6,
+  "girths": [-3.4, -10.6],
+  "brow": [13.2, 4.6]
+ },
+ "howdah": {
+  "half_width": 4.9,
+  "front": -0.9,
+  "back": -12.9,
+  "low": 33.3,
+  "top": 38.6,
+  "cushion": 36.5,
+  "rolls": [3.7, 32.2]
+ },
+ "crew": {
+  "scale": 0.68,
+  "mahout": [0, 1.9, 33.2],
+  "warrior": [0, -5.9, 36.2],
+  "spear_foot": [-3.4, -4.4, 34.0],
+  "spear_top": 51.8
+ },
+ "triangles": {
+  "body": [2050, 1080, 480],
+  "mahout": [660, 370, 300],
+  "warrior": [780, 420, 270]
+ },
+ "texels": {
+  "body": 11,
+  "crew": 15
+ },
+ "clips": {
+  "strike": {
+   "count": 36,
+   "seconds": 1.0,
+   "hit": 0.35
+  },
+  "fall": {
+   "seconds": 0.7,
+   "path": [
+    [-0.0, -0.0, -0.0],
+    [-0.08, -0.04, -0.01],
+    [-0.36, -0.19, 0.01],
+    [-0.89, -0.41, 0.05],
+    [-1.67, -0.72, 0.11],
+    [-2.72, -1.1, 0.21],
+    [-4.07, -1.57, 0.32],
+    [-5.71, -2.09, 0.46],
+    [-7.66, -2.68, 0.62],
+    [-9.93, -3.32, 0.82],
+    [-12.51, -4.01, 1.06],
+    [-15.43, -4.76, 1.32],
+    [-18.69, -5.54, 1.61],
+    [-22.29, -6.37, 1.94],
+    [-26.24, -7.23, 2.3],
+    [-30.54, -8.11, 2.69],
+    [-35.19, -9.02, 3.11],
+    [-40.22, -9.93, 3.56],
+    [-45.6, -10.87, 4.03],
+    [-51.37, -11.81, 4.51],
+    [-57.5, -12.75, 5.0],
+    [-64.02, -13.7, 5.49],
+    [-70.92, -14.63, 5.95],
+    [-78.2, -15.56, 7.42],
+    [-85.88, -16.46, 9.09],
+    [-86.55, -17.35, 9.23],
+    [-85.66, -18.2, 9.04],
+    [-84.84, -19.02, 8.87],
+    [-84.14, -19.8, 8.72],
+    [-83.58, -20.55, 8.6],
+    [-83.18, -21.24, 8.51],
+    [-82.97, -21.89, 8.47],
+    [-82.95, -22.47, 8.46],
+    [-83.13, -23.0, 8.5],
+    [-83.49, -23.46, 8.58],
+    [-84.03, -23.84, 8.7],
+    [-84.71, -24.15, 8.84],
+    [-85.5, -24.38, 9.01],
+    [-86.38, -24.52, 9.19],
+    [-87.3, -24.56, 9.38]
+   ]
+  }
+ }
+}
