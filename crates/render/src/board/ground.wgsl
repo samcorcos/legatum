@@ -183,8 +183,9 @@ fn rivered(ground: vec3f, p: vec2f, here: Shore, road: f32, keep: f32, scale: f3
     let under = brushed_on(p,way,vec2(4.,.45),.12,37u,scale);
     var c = pow(ground,vec3(1./2.2));
     // A bar of sand and pebbles lies along one bank and gives way to grass that stands right over the water. Which bank it
-    // is changes on the way down.
-    let bar = smoothstep(-.14,.2,grain(p,.043,scale)+.22*dot(normalize(vec2(east,south)+vec2(1e-4,0.)),vec2(.5,.866))*sign(grain(p,.017,scale)));
+    // is changes on the way down. Toward the sea both are sand.
+    let shore = 1.-smoothstep(5.,17.,here.inland);
+    let bar = max(shore,smoothstep(-.14,.2,grain(p,.043,scale)+.22*dot(normalize(vec2(east,south)+vec2(1e-4,0.)),vec2(.5,.866))*sign(grain(p,.017,scale))));
     let bank = (1.-smoothstep(mix(.1,2.2,bar),mix(.7,3.6,bar),far+.5*over.shade*over.cover))*(1.-road)*keep;
     // It comes out of the grass with no sand round it.
     let sandy = smoothstep(.55,1.,here.half_width);
@@ -197,14 +198,14 @@ fn rivered(ground: vec3f, p: vec2f, here: Shore, road: f32, keep: f32, scale: f3
     let pebble = stones(p*.95,scale/.95);
     c = mix(c,mix(vec3(120.,116.,106.),vec3(188.,182.,168.),pebble.z)/255.*(1.+.35*pebble.y),pebble.x*bank*sandy*bar);
     let aa = .1+.5*pixel;
-    c = mix(c,vec3(62.,64.,48.)/255.,mix(.72,.3,bar)*(1.-smoothstep(.07-aa,mix(.75,.4,bar)+aa,far))*keep);
+    c = mix(c,vec3(62.,64.,48.)/255.,mix(.72,.3,bar)*(1.-.8*shore)*(1.-smoothstep(.07-aa,mix(.75,.4,bar)+aa,far))*keep);
     let edge = mat3x3f(vec3(126.,162.,158.),vec3(122.,156.,142.),vec3(146.,180.,190.))*kind/255.;
     let deep = mat3x3f(vec3(86.,124.,126.),vec3(88.,121.,112.),vec3(98.,135.,147.))*kind/255.;
     var water = mix(edge,deep,mix(.95,.8,bar)*smoothstep(.05*half_,mix(.5,1.05,bar)*half_,-far));
     // It pales toward the sea.
     water = mix(vec3(150.,187.,172.)/255.,water,smoothstep(-1.,12.,here.inland+3.*grain(p,.12,scale)));
     water *= 1.+.10*over.cover*over.shade;
-    water *= 1.+.34*under.cover*smoothstep(.45,.8,under.shade)-.13*under.cover*smoothstep(.45,.8,-under.shade);
+    water *= 1.+.16*under.cover*smoothstep(.45,.8,under.shade)-.13*under.cover*smoothstep(.45,.8,-under.shade);
     let wet = 1.-smoothstep(-aa,aa,far);
     c = mix(c,water,wet);
     return River(pow(c,vec3(2.2)),water,far,wet);
@@ -871,19 +872,22 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         let live = board.seconds*seen;
         let large = grain(p,.065,zoom);
         let mid = grain(p.yx+vec2(13.,9.),.26,zoom);
-        let swell = swell_at(vec2(dot(p,vec2(.128,.034)),dot(p,vec2(-.095,.357)))+vec2(.06,.43)*live+vec2(large,mid)*.43,zoom*2.65);
-        let ripple = swell_at(vec2(dot(p,vec2(.255,-.046)),dot(p,vec2(.196,1.08)))+vec2(-.11,.68)*live+swell.x*vec2(.38,.89)+vec2(mid,large)*.66,zoom*.86);
+        let swell = swell_at(vec2(dot(p,vec2(.128,.034)),dot(p,vec2(-.095,.357)))+vec2(.04,.26)*live+vec2(large,mid)*.43,zoom*2.65);
+        let ripple = swell_at(vec2(dot(p,vec2(.255,-.046)),dot(p,vec2(.196,1.08)))+vec2(-.07,.40)*live+swell.x*vec2(.38,.89)+vec2(mid,large)*.66,zoom*.86);
         let w = vec2(.4*p.x+.12*p.y,p.y-.16*p.x)+9.*vec2(mid,large);
         let drift = grain(w+vec2(.9,.5)*live,.021,zoom)-grain(w,.021,zoom);
         let slope = .66*swell.y+.49*ripple.y;
-        base *= 1.+c.a*(.21*drift+.10*swell.x+.055*ripple.x+.002*slope);
+        base *= 1.+c.a*(.21*drift+.06*swell.x+.035*ripple.x+.002*slope);
         n = normalize(mix(n,vec3(.1*vec2(.174*slope-.056*ripple.y,.272*slope+.046*ripple.y),1.),c.a));
         let here = shore_at(p);
         // Clear of the sea a river slides by. Nearer to it the bearing gives way to the depth of the water.
         if here.half_width > 0. && here.inland > 5. {
-            let flow = stream(p,run_at(p),live,zoom)*c.a*smoothstep(5.,7.,here.inland);
-            base *= 1.+.9*flow;
-            base = mix(base,vec3(.80,.88,.86),.32*smoothstep(.08,.24,flow));
+            let run = run_at(p);
+            let flow = stream(p,run,live,zoom)*c.a*smoothstep(5.,7.,here.inland);
+            // It breaks up where the river turns, and slides by nearly smooth elsewhere.
+            let turn = smoothstep(.03,.3,1.-dot(run_at(p+3.5*run),run_at(p-3.5*run)));
+            base *= 1.+mix(.45,.9,turn)*flow;
+            base = mix(base,vec3(.80,.88,.86),mix(.04,.32,turn)*smoothstep(.08,.24,flow));
         }
         // No surf where a river runs out.
         let open = select(1.,smoothstep(1.,5.,from_river(here,half_river(here))),here.half_width > 0.);

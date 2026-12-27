@@ -53,6 +53,9 @@ const TOWN_CLEAR = 30.8, TOWN_BEND = 42;
 /** The most a bend moves a point of a river, for what has to be painted again. */
 const BEND_PAD = 36;
 
+/** A river opens toward its mouth over this distance, to this many times its width (world px), up to the widest a texel can tell. */
+const MOUTH = 20, OPENS = 2, WIDEST = 7.5;
+
 /** Beyond this far inland (in bytes) there is no sea to tell the depth of, and a river's texel says which way it runs instead. */
 const DRY = 128 + 8 * 3;
 
@@ -122,8 +125,9 @@ export class ShoreField {
       f.from = next;
     });
     if ([...near].some((i) => tiles[i].river || old?.[i].river)) {
-      const rivers = buildRiverNetwork(view);
-      rects.push(...changedRiverRects(this.rivers, rivers).map(([x0, y0, x1, y1]): Rect => [x0 - pad, y0 - pad, x1 + pad, y1 + pad]));
+      // A mouth that comes or goes also widens the river behind it.
+      const rivers = buildRiverNetwork(view), wide = pad + MOUTH + WIDEST;
+      rects.push(...changedRiverRects(this.rivers, rivers).map(([x0, y0, x1, y1]): Rect => [x0 - wide, y0 - wide, x1 + wide, y1 + wide]));
       // A mouth that comes into view can turn a whole river about without moving it.
       const back = runsBack(rivers?.curves ?? []), was = new Map(this.rivers?.curves.map((c) => [place(c), this.back.has(c)]));
       for (const c of rivers?.curves ?? []) if (was.has(place(c)) && was.get(place(c)) !== back.has(c)) rects.push([c.minX - RIVER_WARP_PAD - pad, c.minY - RIVER_WARP_PAD - pad, c.maxX + RIVER_WARP_PAD + pad, c.maxY + RIVER_WARP_PAD + pad]);
@@ -195,11 +199,12 @@ export class ShoreField {
 
   private carve(bytes: Uint8Array, [x0, y0, x1, y1]: Rect) {
     const [left, top, right, bottom] = [LEFT + x0 * PITCH, TOP + y0 * PITCH, LEFT + x1 * PITCH, TOP + y1 * PITCH];
-    const reach = RIVER_WARP_PAD + BANK_FAR + PITCH + (this.towns.size ? BEND_PAD : 0);
+    const reach = RIVER_WARP_PAD + WIDEST + BANK_FAR + PITCH + (this.towns.size ? BEND_PAD : 0);
     const towns = [...this.towns].map((i) => ({ x: centerX(i, this.w), y: centerY(i, this.w) }));
+    const mouths = (this.rivers?.curves ?? []).filter((c) => c.estuary).map((c) => c.p0);
     for (const c of this.rivers?.curves ?? []) {
       if (c.maxX + reach < left || c.minX - reach > right || c.maxY + reach < top || c.minY - reach > bottom) continue;
-      const course = riverCourse(c).map((p) => bent(p, towns));
+      const course = riverCourse(c).map((p) => bent(opened(p, c.estuary, mouths), towns));
       const back = this.back.has(c);
       for (let s = 1; s < course.length; s++) {
         const a = course[s - 1], b = course[s];
@@ -228,6 +233,12 @@ export class ShoreField {
 
 const place = (c: RiverCurve) => [c.p0.x, c.p0.y, c.p1.x, c.p1.y].map((v) => Math.round(v * 8)).join();
 const byte = (v: number, scale: number) => Math.round(128 + scale * Math.min(127 / scale, Math.max(-128 / scale, v)));
+
+/** A point of a river's course, as wide as it is that near the sea. */
+function opened<P extends { x: number; y: number; half: number }>(p: P, estuary: boolean, mouths: readonly { x: number; y: number }[]): P {
+  const near = estuary ? 1 : Math.max(0, ...mouths.map((m) => 1 - Math.hypot(p.x - m.x, p.y - m.y) / MOUTH));
+  return { ...p, half: Math.max(p.half, Math.min(WIDEST, p.half * (1 + (OPENS - 1) * near * near))) };
+}
 
 /** A point of a river's course, moved out from the town it would run under. Beyond `TOWN_BEND` nothing moves, and the bend runs smoothly into it. */
 function bent<P extends { x: number; y: number; half: number }>(p: P, towns: readonly { x: number; y: number }[]): P {
