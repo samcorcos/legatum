@@ -1236,6 +1236,9 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
     // (core `rules/cities.rs:450-485`: buying the active building/wonder/improvement clears
     // `producing` and calls `advance_queue` immediately).
     let mut effective_queue: BTreeMap<CityId, Vec<ProductionItem>> = BTreeMap::new();
+    let mut effective_automation: BTreeMap<CityId, Option<legatum_core::types::CityBuildFocus>> =
+        BTreeMap::new();
+    let mut effective_auto_queued: BTreeMap<CityId, Option<ProductionItem>> = BTreeMap::new();
     let mut running_net: BTreeMap<Resource, i32> = BTreeMap::new();
     let mut running_added: BTreeMap<Resource, i32> = BTreeMap::new();
     let mut running_machines_delta: i32 = 0;
@@ -1250,6 +1253,8 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
         {
             out.effective_producing.insert(c.id, d.producing);
             effective_queue.insert(c.id, d.production_queue.clone());
+            effective_automation.insert(c.id, d.build_automation);
+            effective_auto_queued.insert(c.id, d.auto_queued);
             running_buildings.insert(c.id, d.buildings.iter().copied().collect());
             let has_factory = view
                 .industry
@@ -1439,6 +1444,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
         }
         match order {
             Order::SetProduction { city, item } if out.effective_producing.contains_key(city) => {
+                effective_auto_queued.insert(*city, None);
                 effective_queue.insert(*city, Vec::new());
                 switch_build(
                     *city,
@@ -1455,6 +1461,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             Order::SetProductionQueue { city, queue }
                 if out.effective_producing.contains_key(city) =>
             {
+                effective_auto_queued.insert(*city, None);
                 switch_build(
                     *city,
                     queue.first().copied(),
@@ -1467,6 +1474,44 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     &running_buildings,
                 );
                 effective_queue.insert(*city, queue.iter().skip(1).copied().collect());
+            }
+            Order::SetCityAutomation {
+                city,
+                focus,
+                picked,
+            } if out.effective_producing.contains_key(city) => {
+                let prev_focus = effective_automation.get(city).copied().flatten();
+                let tail = effective_queue.entry(*city).or_default();
+                if prev_focus != *focus {
+                    let aq = effective_auto_queued.get(city).copied().flatten();
+                    if aq.is_some() && tail.last().copied() == aq {
+                        tail.pop();
+                    }
+                    effective_auto_queued.insert(*city, None);
+                }
+                effective_automation.insert(*city, *focus);
+                if let Some(item) = picked.filter(|_| focus.is_some()) {
+                    effective_auto_queued
+                        .insert(*city, (tail.last() == Some(&item)).then_some(item));
+                }
+            }
+            Order::SetCityDisposition {
+                city,
+                disposition: legatum_core::CityDispositionChoice::Occupy,
+            } if out.effective_producing.contains_key(city) => {
+                effective_auto_queued.insert(*city, None);
+                effective_queue.insert(*city, Vec::new());
+                switch_build(
+                    *city,
+                    None,
+                    &mut out.effective_producing,
+                    &mut running_net,
+                    &mut running_machines_delta,
+                    &mut running_steel_delta,
+                    &running_factories,
+                    &mut running_diverted,
+                    &running_buildings,
+                );
             }
             Order::BuyItem { city, item } if affordable_indices.contains(&idx) => {
                 let city_v = view
@@ -1718,6 +1763,10 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                         });
                         if let Some(pos) = next_pos {
                             let next_item = tail.remove(pos);
+                            if effective_auto_queued.get(city).copied().flatten() == Some(next_item)
+                            {
+                                effective_auto_queued.insert(*city, None);
+                            }
                             switch_build(
                                 *city,
                                 Some(next_item),

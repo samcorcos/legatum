@@ -1378,6 +1378,79 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       clientCall<{ chip: { resource: string }; spare: number }[]>(sv, { m: 'supply', orders: reselectAndBuyGranary, errors: [] })
         .find((t) => t.chip.resource === 'Iron')?.spare,
     ).toBe(1);
+
+    // 3. Changing SetCityAutomation pops a matching auto_queued tail before BuyItem queue advancement,
+    // while keeping unchanged focus or manually queued tails intact.
+    const autoState = makeBaseState('700010');
+    autoState.cities[0]!.producing = granary;
+    autoState.cities[0]!.productionQueue = [pikeman];
+    const autoSave = coreFixture(autoState).replace(
+      '"production_queue":[{"kind":"Unit","unit":"Pikeman"}]',
+      '"build_automation":"Economy","auto_queued":{"kind":"Unit","unit":"Pikeman"},"production_queue":[{"kind":"Unit","unit":"Pikeman"}]',
+    );
+    const autoWasm = makeCore();
+    autoWasm.load(autoSave);
+    const av = autoWasm.view(0);
+    const aIron = av.supply!.find((s) => s.resource === 'Iron')!;
+    expect(aIron.spare).toBe(1);
+    const c2Auto = av.cities.find((c) => c.id === 2)!;
+
+    // Turning off automation drops auto_queued Pikeman so BuyItem(Granary) leaves Iron at 1 spare.
+    const disableAndBuy: Order[] = [
+      { type: 'SetCityAutomation', city: 1, focus: null },
+      { type: 'BuyItem', city: 1, item: granary },
+    ];
+    expect(autoWasm.validate(0, [...disableAndBuy, { type: 'BuyItem', city: 2, item: pikeman }])).toEqual([]);
+    const pendingDisabled = pendingSupply(av, disableAndBuy, []);
+    expect(pendingDisabled.effectiveProducing.get(1)).toBeNull();
+    expect(pendingDisabled.effectiveSupply(aIron).spare).toBe(1);
+    expect(purchasePreviews(autoWasm, c2Auto, av, disableAndBuy, []).options.get(itemKey(pikeman))?.reason).toBeNull();
+    expect(purchasePreviews(remote(), c2Auto, av, disableAndBuy, []).options.get(itemKey(pikeman))?.reason).toBeNull();
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number }[]>(av, { m: 'supply', orders: disableAndBuy, errors: [] })
+        .find((t) => t.chip.resource === 'Iron')?.spare,
+    ).toBe(1);
+
+    // Control 1: omitting SetCityAutomation keeps auto_queued Pikeman, so City 1 takes the last Iron.
+    const buyOnly: Order[] = [{ type: 'BuyItem', city: 1, item: granary }];
+    const buyOnlyErrs = autoWasm.validate(0, [...buyOnly, { type: 'BuyItem', city: 2, item: pikeman }]);
+    expect(buyOnlyErrs).toHaveLength(1);
+    expect(buyOnlyErrs[0]!.index).toBe(1);
+    expect(pendingSupply(av, buyOnly, []).effectiveProducing.get(1)).toEqual(pikeman);
+    expect(pendingSupply(av, buyOnly, []).effectiveSupply(aIron).spare).toBe(0);
+    expect(purchasePreviews(remote(), c2Auto, av, buyOnly, []).options.get(itemKey(pikeman))?.reason).toContain('Iron');
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number }[]>(av, { m: 'supply', orders: buyOnly, errors: [] })
+        .find((t) => t.chip.resource === 'Iron')?.spare,
+    ).toBe(0);
+
+    // Control 2: re-sending unchanged focus ('Economy') preserves the auto_queued tail.
+    const sameFocusAndBuy: Order[] = [
+      { type: 'SetCityAutomation', city: 1, focus: 'Economy' },
+      { type: 'BuyItem', city: 1, item: granary },
+    ];
+    expect(autoWasm.validate(0, [...sameFocusAndBuy, { type: 'BuyItem', city: 2, item: pikeman }])).toHaveLength(1);
+    expect(pendingSupply(av, sameFocusAndBuy, []).effectiveProducing.get(1)).toEqual(pikeman);
+    expect(pendingSupply(av, sameFocusAndBuy, []).effectiveSupply(aIron).spare).toBe(0);
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number }[]>(av, { m: 'supply', orders: sameFocusAndBuy, errors: [] })
+        .find((t) => t.chip.resource === 'Iron')?.spare,
+    ).toBe(0);
+
+    // Control 3: a manual SetProductionQueue clears auto_queued, so disabling automation preserves the manual tail.
+    const manualQueueThenDisable: Order[] = [
+      { type: 'SetProductionQueue', city: 1, queue: [granary, pikeman] },
+      { type: 'SetCityAutomation', city: 1, focus: null },
+      { type: 'BuyItem', city: 1, item: granary },
+    ];
+    expect(autoWasm.validate(0, [...manualQueueThenDisable, { type: 'BuyItem', city: 2, item: pikeman }])).toHaveLength(1);
+    expect(pendingSupply(av, manualQueueThenDisable, []).effectiveProducing.get(1)).toEqual(pikeman);
+    expect(pendingSupply(av, manualQueueThenDisable, []).effectiveSupply(aIron).spare).toBe(0);
+    expect(purchasePreviews(remote(), c2Auto, av, manualQueueThenDisable, []).options.get(itemKey(pikeman))?.reason).toContain('Iron');
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number }[]>(av, { m: 'supply', orders: manualQueueThenDisable, errors: [] })
+        .find((t) => t.chip.resource === 'Iron')?.spare,
+    ).toBe(0);
   });
 });
 
