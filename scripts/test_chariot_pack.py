@@ -6,10 +6,20 @@ import unittest
 from pathlib import Path
 
 PACK = Path(__file__).resolve().parents[1] / "assets/tabletop/unit-chariot"
-STRINGS, ARROW = {13, 14}, 15  # BONES in tools/art/tabletop/chariot.py
+CHEST, BODY, STRINGS, ARROW = 2, {1, 2, 3}, {13, 14}, 15  # BONES in tools/art/tabletop/chariot.py
 PARTS = 4
 # Rows of the shot: the loosed arrow is gone from the first to the last of GONE, and the next one is on the string at NOCKED.
 GONE, NOCKED = (25, 35), 48
+
+# The quiver's tube alone, and with the feathers standing in it, from its foot to the top.
+TUBE, QUIVER = 7.9, 9.2
+
+
+def apart(p, triangle):
+    """How far a point is from a triangle, by trying places on it."""
+    spots = ((i / 12, j / 12) for i in range(13) for j in range(13 - i))
+    a, b, c = triangle
+    return min(math.dist(p, [a[k] * u + b[k] * v + c[k] * (1 - u - v) for k in range(3)]) for u, v in spots)
 
 
 class Shot(unittest.TestCase):
@@ -84,6 +94,41 @@ class Shot(unittest.TestCase):
                 # Until the string lets go, and from when the next arrow is on it.
                 if row <= looses or row >= NOCKED:
                     self.assertLess(math.dist(self.at(nock, row), self.at(end, row)), 0.15, f"level {n}, row {row}")
+
+    def pieces(self, triangles):
+        """The triangles sorted into pieces whose corners share places."""
+        joined = {}
+
+        def end(p):
+            while joined.setdefault(p, p) != p:
+                p = joined[p]
+            return p
+
+        for t in triangles:
+            for c in t[1:]:
+                joined[end(self.places[c])] = end(self.places[t[0]])
+        out = {}
+        for t in triangles:
+            out.setdefault(end(self.places[t[0]]), []).append(t)
+        return list(out.values())
+
+    def test_the_whole_quiver_stays_on_the_archers_back(self):
+        """Thinned together with its feathers, the tube was gone and they hung in the air behind him."""
+        up = lambda piece: [self.places[c][2] for t in piece for c in t]
+        for n, level in enumerate(self.levels):
+            rigid = self.pieces([t for t in level if all(self.holds[c] == {CHEST: 1} for c in t)])
+            tube = max(rigid, key=lambda piece: max(up(piece)) - min(up(piece)))
+            self.assertGreater(max(up(tube)) - min(up(tube)), TUBE, f"level {n}: the tube is cut short")
+            top = max(z for piece in rigid for z in up(piece))
+            self.assertGreater(top - min(up(tube)), QUIVER, f"level {n}: the feathers are missing")
+            held = {c for t in tube for c in t}
+            body = sorted({c for t in level for c in t if BODY & set(self.holds[c])} - held)
+            near = [(math.dist(self.places[c], self.places[k]), c) for c in body for k in held]
+            # Where the two touch as he stands is where they must touch in every pose.
+            _, corner, t = min((apart(self.at(c, 0), [self.at(k, 0) for k in t]), c, t) for c in {c for _, c in sorted(near)[:40]} for t in tube)
+            for row in range(len(self.poses)):
+                gap = apart(self.at(corner, row), [self.at(k, row) for k in t])
+                self.assertLess(gap, 0.3, f"level {n}, row {row}: the quiver is off his back")
 
 
 if __name__ == "__main__":

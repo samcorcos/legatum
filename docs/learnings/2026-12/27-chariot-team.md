@@ -39,3 +39,8 @@
   string and shaft became one piece, and six triangles stretched after the arrow in the shot. Join corners only where their main bone is
   the same too. A check that follows a bone's own corners misses this: look at every triangle with any share in it.
   `scripts/test_chariot_pack.py` does, at quarter rows, in all three copies.
+- **Blender's collapse leaves edges shared by three triangles alone.** The Archer's quiver is a tube with five feathers standing in it, joined
+  that way. Asked for 70 triangles of its 250, the collapse stopped the feathers at 68 and thinned the tube away: what was left was a tuft of
+  feathers, afloat behind his shoulder in every copy. Thin such parts apart: 30 triangles alone keep the tube its full length. Counting
+  triangles, stretch and cuts didn't show it, and a cut check passes a part that is missing. The film did. The test now asks for the quiver's
+  height, and that it touches his back in every pose.

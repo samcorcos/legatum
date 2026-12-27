@@ -793,6 +793,23 @@ def brow(back):
     return math.radians(54) + math.radians(82) * back ** 0.7
 
 
+def lowest_sheet(part):
+    """The triangles joined edge to edge with the lowest one: the quiver's tube, without the feathers standing in it."""
+    edges = {}
+    for f, t in enumerate(part.t):
+        for k in range(3):
+            edges.setdefault(frozenset((t[k], t[k - 1])), []).append(f)
+    own = np.zeros(len(part.t), bool)
+    own[part.p[part.t][:, :, 2].min(1).argmin()] = True
+    count = 0
+    while own.sum() > count:
+        count = own.sum()
+        for fs in edges.values():
+            if own[fs].any():
+                own[fs] = True
+    return own
+
+
 def uncovered(part):
     """The head without the hair that the cloth hides."""
     way = part.p - CROWN
@@ -1159,6 +1176,9 @@ def paint_sheet(horseman, archer, elephant):
         parts["whole " + name] = whole
         parts[name] = seen(whole, trunk)
     parts["face"] = uncovered(parts["face"])
+    # Thinned as one, the small feathers stop at 68 triangles and the tube is thinned away to pay for them.
+    tube_only = lowest_sheet(parts["quiver"])
+    parts["quiver"], parts["quiver feathers"] = only(parts["quiver"], tube_only), only(parts["quiver"], ~tube_only)
     return sheet, parts
 
 
@@ -1195,9 +1215,10 @@ def build(level, sheet, parts, horseman, archer, elephant):
     cases(model, sheet)
 
     ratios = {"face": (0.45, 0.24, 0.12), "vest": (0.16, 0.08, 0.035), "shirt": (0.42, 0.16, 0.10), "kilt": (0.24, 0.15, 0.08),
-              "arms": (0.32, 0.18, 0.18), "bracers": (0.24, 0.13, 0.10), "legs": (0.07, 0.035, 0.01), "quiver": (0.28, 0.14, 0.08),
+              "arms": (0.32, 0.18, 0.18), "bracers": (0.24, 0.13, 0.10), "legs": (0.07, 0.035, 0.01), "quiver": (0.45, 0.30, 0.20),
+              "quiver feathers": (0.50, 0.50, 0.30),
               "bow": (0.75, 0.45, 0.3), "strings": (1, 1, 0.6), "shaft": (1, 1, 0.6), "arrow": (1, 0.7, 0.6)}
-    welds = {"vest": (0.24, 0.42, 0.62), "face": (0, 0.16, 0.36)}
+    welds = {"vest": (0.24, 0.42, 0.62), "face": (0, 0.16, 0.36), "quiver feathers": (0, 0.80, 0.80)}
     place, drawn = archer_place(), long_bow(archer)[0]
     for name, ratio in ratios.items():
         if name in ("bow", "strings", "shaft"):
