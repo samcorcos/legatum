@@ -742,7 +742,7 @@
     },
     {
      "k": "p",
-     "t": "Swiss units can cross Mountains for 2 moves, or 1 on a road. Swiss Roadworks can connect Swiss cities across a range. Only Swiss units can enter, even by road. Other armies can attack a military unit on a Mountain from an adjacent tile. The attack costs the same as entering Hills, but the attacker stays on its side even if it wins. A Swiss Settler there stays safe from capture unless another Swiss army reaches it. No one can found a city on a Mountain."
+     "t": "Swiss units can cross Mountains for 2 moves, or 1 on a road. Swiss Roadworks can connect Swiss cities across a range. Only Swiss units can enter, even by road. Other armies can attack a military unit on a Mountain from the tile next to it. The attack costs the same as entering Hills, but the attacker stays on its side even if it wins. A Swiss Settler there stays safe from capture unless another Swiss army reaches it. No one can found a city on a Mountain."
     },
     {
      "k": "p",
