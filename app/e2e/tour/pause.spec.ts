@@ -26,7 +26,7 @@ for (const size of SIZES) test(`pause an online game ${size.name}`, async ({ pag
     // Everyone Ready does not end the turn while it is paused.
     type W = { legatum: { getState(): { client: { setReady(r: boolean): boolean }; ready: boolean[] } } };
     for (const p of [host, guest]) await p.evaluate(() => (window as unknown as W).legatum.getState().client.setReady(true));
-    for (const p of [host, guest]) await expect.poll(() => p.evaluate(() => (window as unknown as W).legatum.getState().ready[0])).toBe(true);
+    for (const p of [host, guest]) await expect.poll(() => p.evaluate(() => (window as unknown as W).legatum.getState().ready.slice(0, 2))).toEqual([true, true]);
     await expect(host.getByText('Game paused', { exact: true })).toBeVisible();
     await shot(host, size, '04-paused-all-ready');
     await expect(host.getByTestId('turn-number')).toHaveText('1');
