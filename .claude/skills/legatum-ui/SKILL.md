@@ -5,6 +5,8 @@ description: This skill should be used when designing, building or reviewing any
 
 # Legatum UI preferences
 
+**Scope (maintainer, 2026-12-27).** Follow [Web first](../../../CONTRIBUTING.md#web-first). Keep phone-width browser coverage. Apply SwiftUI, Simulator and TestFlight instructions only in a separate iPhone session requested by the maintainer. Park actual native follow-ups under `deferred:iphone` and proceed with web review.
+
 - When navigation changes, update the desktop command bar in `app/src/ui/commandDestinations.ts`. Check additions, renames, aliases, removals and visibility for the current player. Keep decisions and actions that issue orders out.
 
 - War and peace are full-screen moments (peace talks, declarations), in the first-contact plate's language.
