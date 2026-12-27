@@ -229,6 +229,18 @@ def smooth(rows, arm, shoulder, fences, weapons):
     return rows
 
 
+def loosened(was, now):
+    """The first row in which a palm has left the very thing that it held, however near it is to another: the row, the thing, how
+    far from it the palm may be there, and how far it is. Both lists hold the palm's distance from each thing, row by row."""
+    for i, gaps in enumerate(was):
+        thing = min(gaps, key=gaps.get)
+        if gaps[thing] < GRIP:
+            most = max(g[thing] for g in was[max(i - 2, 0):i + 3] if g[thing] < 2 * GRIP) + SLACK
+            if now[i][thing] > most:
+                return i, thing, most, now[i][thing]
+    return None
+
+
 def repair(folder):
     listed = json.loads((folder / 'manifest.json').read_text())
     poses = np.fromfile(folder / 'poses.f32', '<f4').reshape(-1, listed['bones'], 3, 4)
@@ -245,11 +257,8 @@ def repair(folder):
         shoulder = joint(moving, 19 if listed['bones'] == 32 else 4, arm[0])
         rows = smooth(rows, arm, shoulder, [0, round(clip['hit'] * (n - 1)), n - 1], weapons)
         was, now = ([weapons.gaps(r[i], arm[2]) for i in range(n)] for r in (old, rows))
-        for i in range(n):
-            thing = min(was[i], key=was[i].get)
-            most = max(was[k][thing] for k in range(max(i - 2, 0), min(i + 3, n)) if was[k][thing] < 2 * GRIP) if was[i][thing] < GRIP else np.inf
-            if min(now[i].values()) > most + SLACK:
-                raise ValueError(f'{folder.name}: bone {arm[2]} leaves its weapon in row {i} ({most:.1f} to {min(now[i].values()):.1f})')
+        if lost := loosened(was, now):
+            raise ValueError(f'{folder.name}: bone {arm[2]} leaves bone {lost[1]} in row {lost[0]} ({lost[2]:.1f} to {lost[3]:.1f})')
     print(f'{folder.name}: {max(fast(old, a) for a in found):.0f} -> {max(fast(rows, a) for a in found):.0f} degrees')
     data = poses.copy()
     data[clip['first']:][:n] = rows

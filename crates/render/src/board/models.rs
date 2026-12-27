@@ -28,6 +28,7 @@ pub struct Stand {
     /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the
     /// breath in the last two, more an `idle` clip of so many (`idle::Idle::under`). On the field gun the last three bytes
     /// instead carry the wheel interpolation and its two rows, independent of the crew.
+    /// What grows has the wind here instead (`wind::give`).
     pub blend: [u8; 4],
 }
 
@@ -188,6 +189,7 @@ impl Models {
         let parts = [
             include_str!("light.wgsl"),
             include_str!("ground.wgsl"),
+            include_str!("wind.wgsl"),
             include_str!("models.wgsl"),
         ];
         let module = gpu::module(d, "models", &parts);

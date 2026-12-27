@@ -23,11 +23,13 @@ pub mod peaks;
 mod plan;
 mod relief;
 pub mod scatter;
+mod spray;
 pub mod towns;
+mod wind;
 mod wonders;
 pub mod works;
 
-use crate::{forest, geom, view::View};
+use crate::{forest, geom, noise, view::View};
 use glam::Mat4;
 use landmarks::{Landmark, Place};
 use legatum_core::types::{ImprovementKind, PlayerId, Terrain};
@@ -82,6 +84,9 @@ pub struct Board {
     ground: ground::Ground,
     models: Models,
     finish: finish::Finish,
+    spray: spray::Spray,
+    /// The waterfalls in view, for their spray.
+    falls: Vec<spray::Falls>,
     light: Light,
     view: Option<View>,
     /// Left, top, width and height of the page's marks.
@@ -265,6 +270,8 @@ impl Board {
             models: Models::new(d, &lit, &blind, &ground.layouts),
             ground,
             finish: finish::Finish::new(d, &lit, format),
+            spray: spray::Spray::new(d, &lit),
+            falls: vec![],
             light: Light {
                 lit: gpu::bind(d, &lit, &resources),
                 blind: gpu::bind(d, &blind, &[whole]),
@@ -653,12 +660,17 @@ impl Board {
             improvements
                 .iter()
                 .for_each(|i| fields[i.tile as usize] = field(i));
-            let repaint = (0..fields.len()).filter(|&i| fields[i] != self.fields[i]);
+            let repaint: Vec<_> = (0..fields.len())
+                .filter(|&i| fields[i] != self.fields[i])
+                .collect();
+            for tile in repaint {
+                // Plots and hedges run on from farm to farm, so a new field changes the farms beside it as well.
+                self.pages
+                    .change(land::around(tile as u32, self.size()[0], 90.));
+                self.replant(tile as u32, 1);
+            }
             let burnt = burnt(&improvements);
-            for tile in repaint
-                .map(|i| i as u32)
-                .chain(burnt.symmetric_difference(&self.burnt).copied())
-            {
+            for &tile in burnt.symmetric_difference(&self.burnt) {
                 self.pages.change(land::around(tile, self.size()[0], 40.));
             }
             self.burnt = burnt;
@@ -1176,15 +1188,27 @@ impl Board {
             let (col, row) = (i as i32 % sight.size[0], i as i32 / sight.size[0]);
             let [mx, my] = geom::center(col, row);
             let own = out.entry(i as u32).or_default();
-            let tilled = matches!(self.fields[i], 1 | 2);
+            let farm = |i: usize| matches!(self.fields[i], 1 | 2) && sight.tiles[i].is_some();
+            let tilled = farm(i);
             let burnt = self.burnt.contains(&(i as u32));
             if tilled {
-                let open = |b: &growth::Bush| from_work(i, [b.at[0] - mx, b.at[1] - my]) > 1.;
-                let mut bushes = growth::bushes(col, row);
+                // A hedge stops at a road, at the water and at a border's line.
+                let open = |at: [f32; 2]| {
+                    let own = [at[0] - mx, at[1] - my];
+                    from_work(i, own) > 1.
+                        && scatter::from_road(own, self.roads[i]) > scatter::ROAD + 1.5
+                        && scatter::from_border(own, self.borders[i]) > 1.
+                        && self.land.river_from(at[0], at[1]) > 2.5
+                };
+                let beside = |e: &usize| {
+                    noise::neighbor_index(i, *e, sight.size[0], sight.size[1]).is_some_and(farm)
+                };
+                let farms = (0..6).filter(beside).fold(0, |bits, e| bits | 1 << e);
+                let mut bushes = growth::bushes(col, row, farms, self.fields[i] == 2, open);
                 if burnt {
                     bushes.iter_mut().for_each(|b| b.shade *= 0.35);
                 }
-                let bushes = bushes.into_iter().filter(open);
+                let bushes = bushes.into_iter();
                 own.bushes.extend(bushes.map(|b| (foot(b.at), i as u32, b)));
             }
             let bare = tilled || burnt || wonder(i);
@@ -1239,6 +1263,7 @@ impl Board {
         self.drawn = seconds;
         self.crowd(&view, density, &sees, &sun.sees());
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
+        self.spray.rise(d, q, &self.falls, seconds);
         self.hexes(d, q, &view, density, &sees, &sun.sees());
         let uniform = Uniform {
             view: view.matrix().to_cols_array(),
@@ -1307,6 +1332,9 @@ impl Board {
                 .draw(&mut pass, &self.crowds[usize::from(sun)], sun, groups);
             self.ground
                 .draw(&mut pass, &self.shown[usize::from(sun)], sun);
+            if !sun {
+                self.spray.draw(&mut pass);
+            }
             drop(pass);
             if sun {
                 self.light.casters.find(&mut encoder, &self.light.blind);
@@ -1421,6 +1449,7 @@ impl Board {
         sunlit: &impl Fn([f32; 3], f32) -> bool,
     ) {
         self.ambient = 0;
+        self.falls.clear();
         self.crowds.iter_mut().for_each(Crowd::clear);
         let pieces: Vec<_> = (self.poses.iter())
             .map(|p| (self.piece(p), self.stand(p.at)))
@@ -1606,8 +1635,20 @@ impl Board {
                         Wonder::GreatBarrierReef => land::SEA,
                         _ => land::OPEN,
                     };
-                    let trees = Stand::new([x, y, foot], 0., live(tile));
-                    stand(pack, model, trees, [1.8 * model.high, 0.], 1.);
+                    let flows = wonders::flows(wonder);
+                    let body = Stand {
+                        rows: [if flows { wonders::WATER } else { 0 }, 0],
+                        ..Stand::new([x, y, foot], 0., live(tile))
+                    };
+                    stand(pack, model, body, [1.8 * model.high, 0.], 1.);
+                    let (middle, radius) = spray::bound([x, y, foot]);
+                    if flows && live(tile) && sees(middle, radius) {
+                        let pixels = near([x, y, foot]);
+                        self.falls.push((wonder, [x, y, foot], pixels));
+                        if self.drawn > 0. && spray::stirs(pixels) {
+                            self.ambient = 8;
+                        }
+                    }
                 }
             }
         }
@@ -1672,6 +1713,16 @@ impl Board {
                 }
             }
         }
+        // What grows gives way to the wind where the seat sees it, and near enough to be seen moving.
+        let blows = self.drawn > 0.;
+        let mut grow = |pack, model: &pack::Model, mut plant: Stand, fine, share| {
+            if blows && plant.tint[3] > 0 {
+                plant.blend = wind::give(share, model.high * plant.scale, near(plant.at));
+            }
+            if stand(pack, model, plant, fine, 1.) && plant.blend[0] > 0 {
+                self.ambient = self.ambient.max(wind::RATE);
+            }
+        };
         // What grows on a hex that neither the eye nor the sun sees is left out, and the rest looks only at the pieces near it.
         let growth: Vec<_> = (self.growth.iter())
             .filter(|g| shows(g.feet.0, g.feet.1 + GROWN))
@@ -1703,7 +1754,7 @@ impl Board {
                         rows: [scatter::TREE, 0],
                         ..seen
                     };
-                    stand(pack, model, body, [20., 0.], 1.);
+                    grow(pack, model, body, [20., 0.], wind::TREE);
                 }
             }
             // A bush is the crown of an oak, its trunk under the ground.
@@ -1736,7 +1787,7 @@ impl Board {
                         rows: [scatter::PROP, 0],
                         ..seen
                     };
-                    stand(pack, model, body, [f32::MAX, 0.], 1.);
+                    grow(pack, model, body, [f32::MAX, 0.], wind::HEDGE);
                 }
             }
         }
@@ -1769,7 +1820,7 @@ impl Board {
                     rows: [scatter::PROP, 0],
                     ..seen
                 };
-                stand(pack, model, body, [0.; 2], 1.);
+                grow(pack, model, body, [0.; 2], wind::GRASS);
             }
         }
     }
@@ -1892,6 +1943,7 @@ mod tests {
             ("PILLAGED", works::PILLAGED),
             ("PLOT", landmarks::PLOT),
             ("PROP", scatter::PROP),
+            ("WATER", wonders::WATER),
         ];
         let numbers: std::collections::BTreeSet<_> = marks.iter().map(|m| m.1).collect();
         assert_eq!(numbers.len(), marks.len());
@@ -2177,8 +2229,8 @@ mod tests {
                 }
                 2 if cities.remove(&tile).is_none() => cities.extend([(tile, (0, 1, "Sparta", 0))]),
                 3 if works.remove(&tile).is_none() => {
-                    let kind =
-                        ["Farm", "Mine", "LumberMill", "Pasture"][toss(step, 14, 4) as usize];
+                    let kind = ["Farm", "Farm", "Farm", "Mine", "LumberMill", "Pasture"]
+                        [toss(step, 14, 6) as usize];
                     works.insert(tile, kind);
                 }
                 4 if step % 2 == 0 => borders[i] = toss(step, 15, 64) as u8,
@@ -2227,7 +2279,7 @@ mod tests {
                     .unwrap();
                 let rows: Vec<_> = (works.iter().filter(|(t, _)| on(t)))
                     .map(
-                        |(t, kind)| serde_json::json!({"tile": t, "kind": kind, "upgraded": false, "pillaged": *t % 3 == 0}),
+                        |(t, kind)| serde_json::json!({"tile": t, "kind": kind, "upgraded": *t % 2 == 0, "pillaged": *t % 3 == 0}),
                     )
                     .collect();
                 board
