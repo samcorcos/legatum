@@ -38,6 +38,7 @@ fn field(units: &[(PlayerId, UnitKind, Hex)]) -> (PlayerView, Vec<UnitId>) {
         rule_experiments: Default::default(),
         deals: false,
         blitz: false,
+        industry: false,
     };
     let mut state = game::blank_game(&setup, Map::new(40, 40, Terrain::Grassland));
     let ids = units

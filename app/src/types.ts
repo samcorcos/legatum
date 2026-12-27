@@ -437,6 +437,8 @@ export interface UnitView {
   upgrade_need?: Resource | null;
   /** Any visible unit short of the supply it needs: it fights weaker until supply returns. */
   unsupplied?: Resource | null;
+  /** Industry (Beta) (#3333): short of Steel (working Factory capacity), separate from raw Oil/Silicon. */
+  unsupplied_steel?: boolean;
   /** The strength an unsupplied unit loses in every fight: show `strength - unsupplied_loss`, "27, was 36: no Iron". */
   unsupplied_loss?: number | null;
   /** Own units from a save made before the era rule: they need no supply until upgraded. */
@@ -1671,6 +1673,8 @@ export type Event =
   | { type: 'ResourcesRevealed'; player: PlayerId; resource: Resource; city: CityId | null; sources: number; supply: number }
   /** The number of your buildings and units idle for lack of `resource` changed (0: supply covers every user again). */
   | { type: 'SupplyShortage'; player: PlayerId; resource: Resource; idle: number; supplied: number; used: number }
+  /** Industry (Beta) (#3333): armoured/air units idle for lack of Steel (working Factory capacity). */
+  | { type: 'SteelShortage'; player: PlayerId; idle: number; supplied: number; used: number }
   | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; healed: number; at: Hex }
   | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; at: Hex }
   | { type: 'UnitNamed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; name: string; deed: NameDeed; place: string; at: Hex }
@@ -1826,6 +1830,8 @@ export interface RuleSwitches {
   decadence_slope?: number; vp_target?: number;
   /** Experiment: a city can't buy a military unit while an enemy unit at War is within 2 tiles. */
   no_purchase_under_threat?: boolean;
+  /** Opt-in Industry (Beta) mode (#3333): uneven Coal/Oil fields, Steel & Machines chain, and road corridors. */
+  industry?: boolean;
 }
 
 /** What end_turn returns. `turn` is the turn just resolved; `hash` is a u64 as a decimal string. */
@@ -1856,7 +1862,7 @@ export interface AircraftView { id: UnitId; owner: PlayerId; kind: UnitKind; cit
   /** The two air promotions ready to choose, if any (`Order::PromoteUnit`, a free action). */ promotion_choices?: [VeteranPerk, VeteranPerk] | null;
   /** Its nose-art name, earned with its third air promotion or chosen by its owner. */ name?: string | null;
   /** Strikes and air duels fought, enemy units destroyed. */ record?: BattleRecord;
-  upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; unsupplied?: Resource | null; /** What it regains on a turn it rests in its hangar (no order, no interception). */ resting_heal?: Breakdown }
+  upgrade_cost?: number | null; upgrade_options?: AircraftUpgradeOption[]; unsupplied?: Resource | null; unsupplied_steel?: boolean; /** What it regains on a turn it rests in its hangar (no order, no interception). */ resting_heal?: Breakdown }
 export interface AirSightingView { owner: PlayerId; kind: UnitKind; city: CityId }
 export interface AirContactView { owner: PlayerId; kind?: UnitKind | null; turn: number; city?: CityId | null }
 

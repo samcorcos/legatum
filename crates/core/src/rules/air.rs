@@ -317,9 +317,30 @@ fn validate_upgrade(
             data::unit_name(to)
         ));
     }
-    if let Some(need) = crate::resources::unit_need(to)
-        && crate::resources::unit_need(find(state, plane).expect("owned aircraft").kind)
-            != Some(need)
+    let rules = state.setup.rule_experiments;
+    let (aircraft, city) = own_plane(state, player, plane)?;
+    if rules.industry && crate::industry::unit_machines_need(to) {
+        if let Some(reason) = crate::industry::factory_blocker(state, city, to) {
+            return Err(format!(
+                "Upgrading to {}: {}",
+                data::unit_name(to),
+                super::units::lowercase_first(reason)
+            ));
+        }
+        if !crate::industry::unit_machines_need(aircraft.kind) {
+            if let Some(reason) =
+                crate::industry::machines_shortage::<String>(state, player, None, 0)
+            {
+                return Err(reason);
+            }
+        } else if let Some(reason) =
+            crate::industry::existing_machines_blocker(state, player, aircraft.id)
+        {
+            return Err(reason);
+        }
+    }
+    if let Some(need) = crate::resources::unit_need_in(rules, to)
+        && crate::resources::unit_need_in(rules, aircraft.kind) != Some(need)
         && let Some(reason) = crate::resources::shortage::<String>(state, player, need, None)
     {
         return Err(reason);

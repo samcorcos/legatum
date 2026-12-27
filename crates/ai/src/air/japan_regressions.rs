@@ -222,6 +222,7 @@ fn fighter_production_counts_coverage_and_a_pending_fighter() {
         upgrade_cost: None,
         upgrade_options: Vec::new(),
         unsupplied: None,
+        unsupplied_steel: false,
         resting_heal: Default::default(),
     });
     assert_eq!(value(&v, &[]), 0);

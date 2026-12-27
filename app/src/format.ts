@@ -1039,7 +1039,12 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
   if (e.type === 'SupplyShortage') {
     const resource = RESOURCE_INFO[e.resource].name;
     text = e.idle > 0 ? `${name} ${isOrAre(name)} short of ${resource}: ${idleCountText(e.idle)}`
-      : e.used > 0 ? `${whose} ${resource} supply is restored: all ${pluralName(name) ? 'their' : 'its'} buildings and units work again` : `${whose} buildings and units no longer use ${resource}`;
+      : e.used > 0 ? `${whose} ${resource} supply is restored` : `${whose} buildings and units no longer use ${resource}`;
+  }
+  if (e.type === 'SteelShortage') {
+    const unitWord = e.idle === 1 ? 'unit is' : 'units are';
+    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of Steel: ${e.idle} armoured or air ${unitWord} idle`
+      : e.used > 0 ? `${whose} Steel supply is restored` : `${whose} units no longer use Steel`;
   }
   return { ...l, text: capEmpire(text), details: l.details.filter((d) => d !== 'Banked for your next Buy order.').map((d) => capEmpire(plain(d))) };
 }
@@ -2084,7 +2089,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       // Idle fell to 0 because the last user was lost, not because supply came back: no restoration claim.
       if (e.idle === 0 && e.used === 0) return line('economy', `No building or unit uses ${name} any more`, { players: [e.player], weight: 0, tone: 'neutral' });
       return e.idle === 0
-        ? line('economy', `${name} supply restored: every building and unit works again`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) })
+        ? line('economy', `${name} supply restored`, { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) })
         : levy !== null
         ? line('economy', `Short of ${name}: ${idleCountText(e.idle)}, because ${levyClause(e.resource, levy).replace(/^T/, 't')}${users}`, {
           at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: 2, tone: toneFor(e.player, false),
@@ -2092,6 +2097,18 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         : line('economy', `Short of ${name}: ${idleCountText(e.idle)}.${users} You have ${e.supplied > 0 ? `${e.supplied} ${name}` : `no ${name}`} and need ${e.used}. ${fixClause(e.resource, e.supplied > 0, ctx.playerFaction?.(e.player))}`, {
           at: ctx.idleSupplyAt?.(e.resource) ?? null, players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player, false),
         });
+    }
+    case 'SteelShortage': {
+      if (e.idle === 0 && e.used === 0) return line('economy', 'No unit uses Steel any more', { players: [e.player], weight: 0, tone: 'neutral' });
+      if (e.idle === 0) return line('economy', 'Steel supply restored', { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) });
+      const unitWord = e.idle === 1 ? 'unit is' : 'units are';
+      const have = e.supplied === 0 ? 'no working Factories' : e.supplied === 1 ? '1 working Factory' : `${e.supplied} working Factories`;
+      return line('economy', 'Short of Steel. Build or restore a Factory for +1 Steel.', {
+        players: [e.player],
+        weight: mine(e.player) ? 2 : 0,
+        tone: toneFor(e.player, false),
+        details: [`${e.idle} armoured or air ${unitWord} idle (${have}; need ${e.used}).`],
+      });
     }
     case 'SiegeBought':
       return line('economy', e.gold > 0

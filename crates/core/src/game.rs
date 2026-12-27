@@ -64,6 +64,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             sakoku_turns: None,
             goal_rule: None,
             supply: Default::default(),
+            steel_idle: Default::default(),
             cities_bought: 0,
             wild_called_turn: None,
         })
@@ -196,7 +197,7 @@ pub fn starts_at_population_2(
 
 /// Construct a game from an untrusted setup without panicking on impossible maps.
 pub fn try_new_game(setup: &GameSetup) -> Result<GameState, String> {
-    let setup = &crate::blitz::apply(setup);
+    let setup = &crate::industry::apply(&crate::blitz::apply(setup));
     let ((map, starts), _) =
         mapgen::try_generate_counted_with_options(setup, mapgen::StartOptions::default())?;
     let mut state = blank_game(setup, map);
