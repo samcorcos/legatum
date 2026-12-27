@@ -660,8 +660,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // The 3D sea and rivers move in their own shader (ground.wgsl); never draw 2D glint strokes over them,
   // but still report visible water so the shared IDLE_FPS clock keeps advancing the 3D surface.
   const idleLive = !idleView ? 0 : table ? (hasIdleWater(view, idleView) ? 1 : 0) : drawWaterGlints(ctx, view, idleT, idleView);
-  // Parchment veil lifting smoothly off newly explored tiles (fogReveal.ts).
-  if (inp.fogReveals?.length) {
+  // Parchment veil lifting smoothly off newly explored tiles (fogReveal.ts). The 3D map has its own fog, with a soft edge.
+  if (!table && inp.fogReveals?.length) {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = S.unexplored;
@@ -921,8 +921,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // A closed country (Sakoku): its palisade border.
   if (!table) drawClosedLand(ctx, view, S2, hexPx, w, h);
 
-  // Vignette.
-  if (S.vignette > 0) {
+  // Vignette. The 3D map's fog runs to the edge of the screen, all in one light.
+  if (!table && S.vignette > 0) {
     ctx.save();
     ctx.translate(w / 2, h * 0.52);
     ctx.scale(w, h);
