@@ -58,4 +58,6 @@ def pasture(w, ranch):
     pen(w, PEN)
     w.box((24, -14.2, 0), (4.6, 1.6, 1.4), 'timber', .62)
     for k, (at, turn, grazes) in enumerate(HERD[:8 if ranch else 5]):
+        first = len(w.faces)
         cow(w, at, turn, k, grazes)
+        w.gone |= set(range(first, len(w.faces)))  # driven off

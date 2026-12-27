@@ -24,15 +24,17 @@ def weathered(w):
 class Rise:
     """The rise the works are dug into: from `low` to `high` turns, `up` at its crest, and open to the south between `cut`."""
 
-    def __init__(self, w, low, high, up, cut, crest=25.6, foot=31.):
+    def __init__(self, w, low, high, up, cut, crest=25.6, foot=31., falls=34):
         self.low, self.high, self.up, self.cut, self.crest, self.foot = low, high, up, cut, crest, foot
+        # Over how many turns it comes down at either end: far, and a view from the side looks in over it.
+        self.falls = falls
         self.waves = w.luck.uniform(0, 6.3, 4)
 
     def top(self, t):
         """Its height at the crest."""
         a, b, c, _ = self.waves
         ragged = 1 + .07 * np.sin(t / 7 + a) + .06 * np.sin(t / 3.1 + b) + .03 * np.sin(t / 1.7 + c)
-        return self.up * ragged * ease(self.low, self.low + 34, t) * ease(-self.high, -self.high + 34, -t)
+        return self.up * ragged * ease(self.low, self.low + self.falls, t) * ease(-self.high, -self.high + self.falls, -t)
 
     def at(self, t, far):
         """The height of its turf."""
@@ -142,11 +144,11 @@ def quarry(w, deep):
     if deep:
         foot = ((-56, 18.6), (-36, 16.2), (-17, 18.4), (9, 16.3), (30, 18.2), (54, 17.2))
         benches, up = ((0, 2.7), (2.8, 5.7), (5.2, 8.5), (7.4, 11)), 11.8
-        rise = Rise(w, -80, 78, up, (-56, 54), 26.6)
+        rise = Rise(w, -80, 78, up, (-56, 54), 26.6, falls=62)
     else:
         foot = ((-41, 18.8), (-20, 16.9), (6, 19), (24, 17.2), (38, 18.6))
         benches, up = ((0, 2.9), (3.1, 6), (5.8, 8.7)), 9.2
-        rise = Rise(w, -68, 65, up, (-41, 38), 26)
+        rise = Rise(w, -68, 65, up, (-41, 38), 26, falls=54)
     rise.turf(w, 'lime', .8)
     rise.ends(w, 'cut', .9)
     cut = foot[0][0], foot[-1][0]

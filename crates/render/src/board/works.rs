@@ -67,8 +67,8 @@ const WORN: [(&str, u8); 16] = [
     ("ranch", 120),
     ("quarry", 25),
     ("deep-quarry", 25),
-    ("mine", 120),
-    ("deep-mine", 135),
+    ("mine", 85),
+    ("deep-mine", 100),
     ("lumber-mill", 90),
     ("oil-well", 205),
     ("deep-oil-well", 220),
@@ -174,6 +174,11 @@ impl Feet {
                     "camp" => x.hypot(y) - 21.,
                     // Round the shed in the north, not along every fence.
                     "pasture" | "ranch" if y > SHED => f32::MAX,
+                    // Before the cut, not over the hill behind it: that keeps the grass of the land.
+                    "quarry" | "deep-quarry" | "mine" | "deep-mine" => {
+                        let own = self.distance(model, 0., [x, y]) + 1.;
+                        own.max(1.4 * (x.hypot(y) - 22.))
+                    }
                     _ => self.distance(model, 0., [x, y]),
                 }
             })
@@ -254,9 +259,10 @@ mod tests {
         let side = YARD as usize;
         assert_eq!(maps.len(), WORN.len() * side * side);
         let mine = worn("mine", 0.) as usize / 8;
-        // Two texels to three units: the yard lies 18 rows north of the middle.
+        // Two texels to three units: the yard lies 14 rows north of the middle, and not on the hill behind it.
         let at = |k: usize, x: usize, y: usize| maps[(k * side + y) * side + x][0];
-        assert!(at(mine, 24, 6) < 30 && at(mine, 24, 24) == 255);
+        assert!(at(mine, 24, 10) < 60 && at(mine, 24, 24) == 255);
+        assert!(at(mine, 24, 4) > 100);
         // The others have no model in this pack.
         assert_eq!(at(0, 24, 6), 255);
         let turned = |k: u16| worn("mine", k as f32 * FRAC_PI_3) % 8;
@@ -302,6 +308,20 @@ mod tests {
         for name in works.chain(sites) {
             assert!(pack.models[name].radius < HEX_SIZE, "{name}");
             assert!(feet.distance(name, 0., [0., 0.]) > 10., "{name}");
+        }
+    }
+
+    #[test]
+    fn only_a_pastures_herd_goes_when_it_is_pillaged() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        for (name, model) in &pack.models {
+            for level in &model.levels {
+                let own = level.corners.start as usize..level.corners.end as usize;
+                let all = own.len();
+                let herd = (pack.corners[own].iter().filter(|c| c.extra[3] > 0)).count();
+                let some = matches!(name.as_str(), "pasture" | "ranch");
+                assert!(herd < all && (herd > 0) == some, "{name}: {herd} of {all}");
+            }
         }
     }
 }

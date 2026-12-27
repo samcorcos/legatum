@@ -5,3 +5,5 @@
 - **Dark speckled timber turns to clutter.** The boards cut from the paintings keep only 40% of their marking in the paint `timber`, and are about twice as pale.
 - **Before a long bake, do a dry one.** Without its light (`kit.openness` returning ones) the whole pack builds in a minute or two, and shows whether the sheet is full and whether a work leaves the middle free. `Feet::distance` takes off 2.1, so no covered square's middle may lie nearer than 12.1.
 - **`mesh.v` may not pass 2 MB** (`tools/gates/hygiene.py`), and this pack is close to it. `kit.bake` drops the sides nobody can see: those that face the ground, and those with no sky at all, buried between blocks. That is about a tenth of the corners.
+- **A work is seen from every side.** A road or a river turns it, up to half round. A hill with a cut in it then shows its bare back. Low ends let the view in over them, and the ground is worn only before the cut, so that the back keeps the land's grass.
+- **What lives goes when a work is pillaged.** The whole model is only blackened, which left burnt cattle in the pen. `Work.gone` marks faces that `still` in `models.wgsl` leaves out then.
