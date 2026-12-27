@@ -10,6 +10,9 @@ const SIDE: usize = 256;
 /// The map units they cover, about the hex's middle.
 const SPAN: f32 = 2. * HEX_SIZE;
 
+/// Stands where a town has its fires (`towns::fires`), for the shader to paint and move the water of a wonder's model.
+pub const WATER: u16 = 13;
+
 /// The wonders that have a shape, as the pack lists them (`ULURU`, `CANYON`, `FUJI` and `REEF` in ground.wgsl).
 const KINDS: [Wonder; 8] = [
     Wonder::Uluru,
@@ -166,4 +169,9 @@ pub fn stand(wonder: Wonder) -> [f32; 2] {
         Wonder::GreatBarrierReef => [1.4, -9.4],
         _ => [0.; 2],
     }
+}
+
+/// Whether the model of one has water that never stands still.
+pub fn flows(wonder: Wonder) -> bool {
+    matches!(wonder, Wonder::VictoriaFalls)
 }

@@ -492,56 +492,90 @@ fn toned(p: vec2f, layer: i32, scale: f32, mean: vec3f, own: vec3f, contrast: f3
     return own/255.*(1.+contrast*(pow(painting(p,420.,layer,scale).rgb,vec3(1./2.2))/mean-1.));
 }
 
-// A farm's plots: eleven middles round the middle of a hex, the same lot turned and mirrored from farm to farm
-// (`PLOTS` in growth.rs plants hedges between them).
-const PLOTS = array<vec2f,11>(vec2(-12.9,-9.3),vec2(16.5,-7.8),vec2(-23.4,7.6),vec2(-7.5,19.9),vec2(9.4,-24.3),vec2(8.,4.6),
-    vec2(-7.1,-22.7),vec2(17.5,18.),vec2(5.6,26.9),vec2(25.4,3.7),vec2(-6.9,5.5));
-const CROPS = array<vec4f,11>(vec4(150.,162.,104.,1.8),vec4(196.,180.,122.,1.224),vec4(146.,122.,92.,2.016),
-    vec4(182.,166.,118.,1.224),vec4(132.,150.,96.,1.584),vec4(204.,188.,134.,1.296),vec4(158.,166.,112.,1.8),
-    vec4(156.,132.,98.,2.016),vec4(188.,176.,120.,1.224),vec4(140.,156.,100.,1.584),vec4(172.,160.,112.,1.44));
+// The plots of all farms are one patchwork over the whole map, so fields run on from farm to farm: one plot to each oblong
+// of a grid that lies askew to the hexes, its middle somewhere in the oblong (`plot` in growth.rs plants hedges between).
+const OBLONG = vec2f(22.,14.);
+const STRAY = .8;
+const ASKEW = vec2f(.92106,.38942);
+const CROPS = array<vec4f,11>(vec4(153.,161.,109.,1.8),vec4(189.,176.,123.,1.224),vec4(149.,130.,98.,2.016),
+    vec4(178.,165.,120.,1.224),vec4(139.,151.,102.,1.584),vec4(195.,182.,133.,1.296),vec4(159.,164.,115.,1.8),
+    vec4(157.,138.,103.,2.016),vec4(183.,173.,122.,1.224),vec4(145.,156.,105.,1.584),vec4(170.,160.,115.,1.44));
+fn tilled(hex: vec4u) -> bool { return ((hex.z>>2u)&3u) == 1u || ((hex.z>>2u)&3u) == 2u; }
+// How far inside the farmland a place of a farm lies, up to `RAGGED`, `at` from its hex's middle. A side shared with another
+// farm the seat knows is no edge. Corners are round (`deep` in growth.rs).
+const RAGGED = 14.;
+fn deep_in_farmland(at: vec2f, hex: vec2i) -> f32 {
+    var sum = 0.;
+    for (var e = 0; e < 6; e++) {
+        let d = vec2(cos(f32(e)*1.0471976),sin(f32(e)*1.0471976));
+        let near_by = 1.-(31.176915-dot(at,d))/RAGGED;
+        if near_by <= 0. { continue; }
+        let next = middle(hex)+d*ACROSS;
+        let row = i32(round(next.y/DOWN));
+        if !tilled(hex_at(vec2(i32(round(next.x/ACROSS-.5*f32(row&1))),row))) { sum += near_by*near_by; }
+    }
+    return RAGGED*(1.-sqrt(sum));
+}
+// Whether the farm nearest a plot's middle is watered: the whole plot is, whichever hexes it lies on.
+fn plot_watered(p: vec2f, own: bool) -> bool {
+    let row = i32(floor(p.y/DOWN));
+    var least = 1e9;
+    var out = own;
+    for (var r = row; r <= row+1; r++) {
+        let col = i32(floor(p.x/ACROSS-.5*f32(r&1)));
+        for (var c = col; c <= col+1; c++) {
+            let hex = hex_at(vec2(c,r));
+            let d = distance(p,middle(vec2(c,r)));
+            if d < least && tilled(hex) { least = d; out = ((hex.z>>2u)&3u) == 2u; }
+        }
+    }
+    return out;
+}
 struct Farm { color: vec3f, cover: f32, way: vec2f }
-fn farmed(p: vec2f, hex: vec2i, watered: bool, scale: f32) -> Farm {
-    let luck = toss(hex,77u);
-    let turn = floor(luck.x*6.)*1.0471976;
-    let flip = select(-1.,1.,luck.y < .5);
-    let at = p-middle(hex);
-    let bend = 1.1*vec2(grain(p,.08,scale),grain(p.yx,.08,scale));
-    let q = (vec2(cos(turn)*at.x+sin(turn)*at.y,cos(turn)*at.y-sin(turn)*at.x)+bend)*vec2(flip,1.);
+fn farmed(p: vec2f, hex: vec2i, own_water: bool, scale: f32) -> Farm {
+    let bent = p+1.1*vec2(grain(p,.08,scale),grain(p.yx,.08,scale));
+    let q = vec2(dot(bent,ASKEW),dot(bent,vec2(-ASKEW.y,ASKEW.x)))/OBLONG;
+    let home = vec2i(floor(q));
     var one = 1e9;
     var two = 1e9;
-    var plot = 0;
-    for (var k = 0; k < 11; k++) {
-        let d = distance(q,PLOTS[k]);
-        if d < one { two = one; one = d; plot = k; } else { two = min(two,d); }
+    var plot = home;
+    var off = vec2(0.);
+    var other = vec2(0.);
+    for (var k = 0; k < 9; k++) {
+        let cell = home+vec2(k%3-1,k/3-1);
+        let away = q-(vec2f(cell)+.5+STRAY*(toss(cell,77u).xy-.5));
+        let d = length(away);
+        if d < one { two = one; other = off; one = d; plot = cell; off = away; }
+        else if d < two { two = d; other = away; }
     }
-    let bank = two-one;
-    let crop = CROPS[(plot+i32(luck.z*11.))%11];
-    let a = toss(vec2(plot,i32(luck.w*999.)),78u).x*3.1415927;
+    // Twice as far as the next plot lies.
+    let bank = (two*two-one*one)/length((other-off)/OBLONG);
+    let own = toss(plot,78u);
+    let crop = CROPS[u32(own.x*11.)];
+    let mid = (q-off)*OBLONG;
+    let watered = plot_watered(vec2(dot(mid,vec2(ASKEW.x,-ASKEW.y)),dot(mid,ASKEW.yx)),own_water);
+    let a = own.y*3.1415927;
     let way = vec2(cos(a),sin(a));
-    let along = dot(q,way);
-    let across = dot(q,vec2(-way.y,way.x))+1.8*sin(.061*along+f32(plot));
+    let side = vec2(-way.y,way.x);
+    let there = vec2(dot(off*OBLONG,vec2(ASKEW.x,-ASKEW.y)),dot(off*OBLONG,ASKEW.yx));
+    let across = dot(there,side)+1.8*sin(.061*dot(there,way)+6.*own.z);
     // Wide rows: they must read from the game's own height.
     let row = 1.35*crop.w;
     let wave = 6.2831853*across/row;
     // Where the rows are too fine to draw without a shimmer, rows twice as wide take over, then none.
     let fine = smoothstep(2.,4.,row*scale);
     let broad = (1.-fine)*smoothstep(2.,4.,2.*row*scale);
-    // The way the rows run on the board, not in the plot's own mirror.
-    let back = vec2(way.x*flip,way.y);
     var out: Farm;
-    out.way = vec2(cos(turn)*back.x-sin(turn)*back.y,sin(turn)*back.x+cos(turn)*back.y);
-    let side = vec2(-way.y*flip,way.x);
-    let slope = vec2(cos(turn)*side.x-sin(turn)*side.y,sin(turn)*side.x+cos(turn)*side.y);
-    var c = crop.rgb/255.*(1.+.17*(fine*cos(wave)+broad*cos(.5*wave))-.20*(fine*sin(wave)+broad*sin(.5*wave))*dot(slope,board.sun.xy));
-    let green = select(vec3(118.,132.,88.),vec3(98.,130.,80.),watered)/255.;
-    if watered { c = mix(c,vec3(128.,156.,96.)/255.,.35); }
+    out.way = way;
+    var c = crop.rgb/255.*(1.+.17*(fine*cos(wave)+broad*cos(.5*wave))-.20*(fine*sin(wave)+broad*sin(.5*wave))*dot(side,board.sun.xy));
+    let green = select(vec3(118.,132.,88.),vec3(96.,128.,84.),watered)/255.;
+    if watered { c = mix(c,vec3(128.,156.,96.)/255.,.3); }
     c = mix(green,c,smoothstep(1.,2.1,bank));
     // Watered fields have a ditch down the middle of every bank.
-    if watered { c = mix(vec3(96.,138.,142.)/255.,c,smoothstep(.25,.85+.4/scale,bank)); }
+    if watered { c = mix(vec3(96.,138.,142.)/255.,c,smoothstep(.45,1.1+.4/scale,bank)); }
     out.color = c;
-    let d = abs(at);
-    let edge = max(d.x,.5*d.x+.8660254*d.y)/31.176915;
-    out.cover = 1.-smoothstep(.87,.93,edge+.05*grain(p,.2,scale));
+    let ragged = min(7.*grain(p,.075,scale)+3.*grain(p,.26,scale),3.);
+    out.cover = smoothstep(3.5,5.5,deep_in_farmland(p-middle(hex),hex)+ragged);
     return out;
 }
 
@@ -568,8 +602,8 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
     way = mix(way,double(down),smoothstep(.12,.45,steep*(1.+1.5*here.hills+2.*rock)));
     var farm: Farm;
     let field = (info.z>>2u)&3u;
-    let tilled = field == 1u || field == 2u;
-    if tilled {
+    let farmland = tilled(info);
+    if farmland {
         farm = farmed(p,hex,field == 2u,scale);
         way = mix(way,double(farm.way),step(.5,farm.cover));
     }
@@ -627,7 +661,7 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
         h = mix(h,vec3(168.,158.,122.)/255.,.18*smoothstep(.45,.75,steep+.6*grain(q,.09,scale))*(1.-b.w));
         c = mix(c,h,rise);
     }
-    if tilled { c = mix(c,farm.color,farm.cover); }
+    if farmland { c = mix(c,farm.color,farm.cover); }
     if field == 3u {
         let grazed = 1.-smoothstep(20.,29.,distance(p,middle(hex))+14.*grain(p,.07,scale));
         c = mix(c,vec3(172.,186.,128.)/255.,.45*grazed);
