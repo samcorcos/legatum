@@ -1,5 +1,6 @@
 //! Research and sources: `docs/design/missions/india.md`.
 use super::prelude::*;
+use crate::types::UnitKind;
 
 pub(super) const TREE: Tree = Tree {
     title: "One empire, many courts",
@@ -7,32 +8,18 @@ pub(super) const TREE: Tree = Tree {
     missions: [
         [
             Mission {
-                name: "Perhaps parrots",
-                why: "DRAFT",
+                name: "Stock the storehouse",
+                why: "Fill a far town’s store before the bad year comes, and keep the birds out.",
                 history: "The oldest inscription in Bengal orders a storehouse stocked with rice, oil and coins for people in distress. One line names the dangers it guards against. Scholars argue over whether the last of them is parrots.",
-                site: &[Distant(6)],
+                site: &[Distant(5)],
                 deeds: &[Build(Granary), Treasury(250)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
+                prize: Prize::Building {
+                    building: Roadworks,
                 },
             },
             Mission {
-                name: "Ashoka’s promise",
-                why: "DRAFT",
-                history: "After his war on Kalinga, Ashoka had his remorse carved in stone. He told peoples beyond the border to live without fear of him, and had healing herbs, for humans and for animals, planted in neighbouring kingdoms.",
-                site: &[Frontier(5)],
-                deeds: &[Build(Library), Gift(100), Peace(20)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
-                },
-            },
-        ],
-        [
-            Mission {
-                name: "Five hundred elephants",
-                why: "DRAFT",
+                name: "Trade war for elephants",
+                why: "Show a neighbour your riders, then make peace on your own terms.",
                 history: "Seleucus, one of Alexander’s generals, crossed the Indus to fight Chandragupta. Their peace included a marriage agreement, though its terms are argued over. Seleucus gave up land for 500 elephants, and elephants helped him win at Ipsus.",
                 site: &[Frontier(4)],
                 deeds: &[
@@ -43,170 +30,160 @@ pub(super) const TREE: Tree = Tree {
                     Friends(1),
                 ],
                 prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
-                },
-            },
-            Mission {
-                name: "Todar Mal’s ten years",
-                why: "DRAFT",
-                history: "Akbar’s officials set each district’s land tax in cash from the average of ten years. They had exact figures for only five. For the rest they took the word of people known to be honest.",
-                site: &[Distant(5)],
-                deeds: &[Build(Market), Improve(Farm, 4), Grow(3)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
+                    unit: UnitKind::Knight,
                     count: 1,
                 },
             },
         ],
         [
             Mission {
-                name: "Fatehpur Sikri",
-                why: "DRAFT",
+                name: "Win without an army",
+                why: "You could take their land. Win them over with gifts and medicine instead.",
+                history: "After his war on Kalinga, Ashoka had his remorse carved in stone. He told peoples beyond the border to live without fear of him, and had healing herbs, for humans and for animals, planted in neighbouring kingdoms.",
+                site: &[Frontier(5)],
+                deeds: &[Build(Library), Gift(150), Peace(20)],
+                prize: Prize::Gold { amount: 500 },
+            },
+            Mission {
+                name: "Feed a great school",
+                why: "Let whole villages feed your scholars, and pilgrims will cross Asia to learn.",
+                history: "The Chinese pilgrim Xuanzang studied at Nalanda in the seventh century. King Harsha gave it 100 villages, which sent rice, butter and milk every day. Xuanzang counted 10,000 students. Historians doubt there was room for so many.",
+                site: &[Provincial, Small(4)],
+                deeds: &[Build(University), Link(1), Grow(2)],
+                prize: Prize::Building { building: Mill },
+            },
+        ],
+        [
+            Mission {
+                name: "Found a second capital",
+                why: "Build a court where every faith can argue, far from the old one.",
                 history: "Akbar built a new capital beside a holy man’s home. In its house of worship Muslims, Hindus, Jains, Zoroastrians and Jesuits argued before him. After about fourteen years the court moved away.",
                 site: &[Distant(5), Small(6)],
-                deeds: &[Build(University), Friends(1), Grow(3)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
+                deeds: &[Road, Fortify(1), Grow(4)],
+                prize: Prize::Building {
+                    building: University,
                 },
             },
             Mission {
-                name: "Shivaji’s inventory",
-                why: "DRAFT",
+                name: "Raid by the rules",
+                why: "Strike from the hills and come home rich, with nothing you must be ashamed of.",
                 history: "Shivaji’s rules forbade his raiders to take cows, women or children. Soldiers were searched on the way home, and extra loot came out of their pay. Even Khafi Khan, a hostile historian, wrote that he spared mosques.",
                 site: &[Highland],
                 deeds: &[Fortify(1), Raid(3)],
                 prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
+                    unit: UnitKind::Arquebusier,
                     count: 1,
                 },
             },
         ],
         [
             Mission {
-                name: "The chain of justice",
-                why: "DRAFT",
-                history: "Jahangir wrote that his first order as emperor was for a chain of pure gold with sixty bells, hung from Agra fort. Anyone wronged by his officials could shake it and be heard.",
-                site: &[Provincial],
-                deeds: &[GreatDeed, Treasury(900)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
-                },
-            },
-            Mission {
-                name: "DRAFT 1",
-                why: "DRAFT",
-                history: "DRAFT",
-                site: &[Provincial],
-                deeds: &[Wonder(None), Grow(2)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
-                },
-            },
-        ],
-        [
-            Mission {
-                name: "Savitribai’s second sari",
-                why: "DRAFT",
+                name: "Open a school for girls",
+                why: "They will throw stones at the teacher. Send her anyway, and guard the road.",
                 history: "In 1848 Savitribai Phule helped open a school for girls in Pune. Opponents threw stones and dung at her as she walked to teach. Her biographer says she carried a second sari to change into.",
                 site: &[Distant(5), Small(8)],
                 deeds: &[Road, Build(University), Work(Science, 10)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
-                },
+                prize: Prize::Gold { amount: 800 },
             },
             Mission {
-                name: "Iron rockets",
-                why: "DRAFT",
+                name: "Fire the iron rockets",
+                why: "Bring a weapon your enemy has never faced, and take a city with it.",
                 history: "Mysore cased its war rockets in iron, so they flew farther than paper ones. Tipu Sultan is said to have had 5,000 rocket men. After the British faced them, William Congreve began building rockets in England.",
                 site: &[Frontier(5)],
                 deeds: &[
-                    Fortify(2),
+                    Fortify(1),
                     Muster {
                         class: Ranged,
                         units: 3,
                     },
-                    Repel(4),
+                    Conquer(1),
                 ],
                 prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
+                    unit: UnitKind::FieldCannon,
                     count: 1,
                 },
             },
         ],
         [
             Mission {
-                name: "The milk strike",
-                why: "DRAFT",
+                name: "Sell your own milk",
+                why: "The dealers set the price. Build your own dairy and set it yourself.",
                 history: "In 1946 dairy farmers around Anand stopped selling their milk until the government let them run their own dairy. By their account it gave in after fifteen days. Their cooperative became Amul.",
-                site: &[Distant(6), Small(10)],
-                deeds: &[Build(Factory), Treasury(1000), Grow(5)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
+                site: &[Distant(5), Small(9)],
+                deeds: &[Build(Factory), Treasury(900), Grow(5)],
+                prize: Prize::Building {
+                    building: StockExchange,
                 },
             },
             Mission {
-                name: "The first votes",
-                why: "DRAFT",
+                name: "March to the sea",
+                why: "Break an unjust law in plain sight, without raising a hand to anyone.",
+                history: "In 1930 Gandhi and 78 companions walked about 385 kilometres to the sea to break the British monopoly on salt. He picked up a lump of it from the mud. More than 60,000 people were arrested as others did the same.",
+                site: &[Coastal, Distant(6)],
+                deeds: &[Link(3), Peace(20), Grow(4)],
+                prize: Prize::Gold { amount: 900 },
+            },
+        ],
+        [
+            Mission {
+                name: "Carry the vote uphill",
+                why: "Every voice counts, even in the last village before the snow.",
                 history: "Voters in Chini, high in the Himalaya, went first, in October 1951, ahead of the snow. Most Indians could not read, so every candidate had a picture for a symbol and a separate ballot box.",
-                site: &[Distant(7)],
-                deeds: &[Link(5), Grow(5)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
+                site: &[Distant(5), Small(9)],
+                deeds: &[Road, Link(2), Grow(6)],
+                prize: Prize::Building {
+                    building: ResearchLab,
                 },
+            },
+            Mission {
+                name: "Dam the Sutlej",
+                why: "Stop a mountain river, and the dry plains below will drink for good.",
+                history: "Jawaharlal Nehru called the Bhakra Dam a temple of the new India, and said it was built by the unrelenting toil of man. Its lake drowned the old town of Bilaspur. When the water falls, the tops of its temples appear.",
+                site: &[Highland, Provincial],
+                deeds: &[Wonder(None), Grow(3)],
+                prize: Prize::Gold { amount: 1000 },
             },
         ],
         [
             Mission {
-                name: "The church at Thumba",
-                why: "DRAFT",
+                name: "Fly from a fishing town",
+                why: "Start small, with a borrowed rocket and a bicycle. Space is not only for the rich.",
                 history: "India’s space programme began in 1963, when an American rocket went up from a fishing village on the magnetic equator. The church became an office and rockets came by bicycle. To make room, 183 families had to move.",
-                site: &[Provincial, Coastal],
-                deeds: &[Build(ResearchLab), Work(Science, 10), Friends(1)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
-                },
+                site: &[Provincial, Small(10)],
+                deeds: &[Build(ResearchLab), Work(Science, 10), Grow(4)],
+                prize: Prize::Gold { amount: 1000 },
             },
             Mission {
-                name: "DRAFT 2",
-                why: "DRAFT",
-                history: "DRAFT",
-                site: &[Provincial],
-                deeds: &[Grow(3)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
+                name: "Make every tax one",
+                why: "Put one tax office in charge of it all, and sweep the barriers off your roads.",
+                history: "India’s states once taxed goods at their own borders, where lorries queued to be checked. One national tax began at midnight on 1 July 2017. Within three days 22 states had closed their border posts.",
+                site: &[Distant(5)],
+                deeds: &[GreatDeed, Link(3), Treasury(900)],
+                prize: Prize::Building {
+                    building: Supermarket,
                 },
             },
         ],
         [
             Mission {
-                name: "DRAFT 3",
-                why: "DRAFT",
-                history: "DRAFT",
-                site: &[Provincial],
-                deeds: &[Grow(4)],
+                name: "Reach the Moon’s south",
+                why: "Your last lander crashed. Find out why, build another and go back.",
+                history: "In 2019 a software fault sent India’s lander off course, and it was lost close to the Moon. The next one had almost the same design. On 23 August 2023 it became the first to land near the lunar south pole.",
+                site: &[Provincial, Small(10)],
+                deeds: &[Treasury(1500), Work(Science, 12), Grow(5)],
                 prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
+                    unit: UnitKind::HunterKiller,
                     count: 1,
                 },
             },
             Mission {
-                name: "DRAFT 4",
-                why: "DRAFT",
-                history: "DRAFT",
-                site: &[Provincial],
-                deeds: &[Grow(5)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
+                name: "Share the sun",
+                why: "Bring the sunny countries together, and let them build on what you know.",
+                history: "India and France founded the International Solar Alliance in 2015, to help countries put up solar power. Its headquarters are at Gurugram, near Delhi. More than 120 countries have since joined.",
+                site: &[Distant(6)],
+                deeds: &[Friends(2), Gift(800), Link(4)],
+                prize: Prize::Building {
+                    building: ResearchLab,
                 },
             },
         ],

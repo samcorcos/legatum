@@ -1,3 +1,47 @@
+# Egypt: the 16 slots since 2026-12-27 (#3520)
+
+File name: egypt-<chapter>-<route>.webp. Chapter 1 is the Classical Age, 8 the Future.
+The prompts of the existing paintings are further down under their OLD ids (last column). Do not match them by the new slot number.
+
+| Slot | Mission | Painting | Old id |
+| --- | --- | --- | --- |
+| 1-1 | Feed the starving south | existing | 1-1 |
+| 1-2 | Pay the tomb builders | existing | 2-1 |
+| 2-1 | Watch the desert road | existing | 3-1 |
+| 2-2 | Farm the Fayum | existing | 1-2 |
+| 3-1 | Open the books to all | existing | 2-2 |
+| 3-2 | Raise the river regiment | existing | 3-2 |
+| 4-1 | Carry the Nile to port | existing | 1-3 |
+| 4-2 | Drill the farmers | existing | 3-3 |
+| 5-1 | Rescue the old kings | existing | 2-3 |
+| 5-2 | Dig the Suez Canal | NEEDS PAINTING |  |
+| 6-1 | Take back the canal | existing | 3-4 |
+| 6-2 | Lift the temples | existing | 2-4 |
+| 7-1 | Keep bread cheap | existing | 1-4 |
+| 7-2 | Cross the canal | NEEDS PAINTING |  |
+| 8-1 | Harvest the desert sun | NEEDS PAINTING |  |
+| 8-2 | Reunite the treasure | NEEDS PAINTING |  |
+
+## NEEDS PAINTING
+
+Same settings as the OpenAI paintings below: original 1536x1024 PNG, Lanczos WebP 768x512, quality 82, method 6. Style references (current files): egypt-2-2.webp, egypt-1-2.webp, egypt-5-1.webp.
+
+egypt-5-2
+Dig the Suez Canal. Isthmus of Suez, Egypt, 1868. One tall wooden and iron steam bucket dredger with a slim black funnel floats in a broad new channel, its chain of buckets rising in a clear diagonal and a long spout pouring wet sand onto the high bank. Pale desert banks run back to a thin line of blue sea. In the left foreground two Egyptian labourers in faded indigo and unbleached cotton galabiyyas and wrapped headcloths rest from behind beside an abandoned pickaxe and a woven earth basket, looking at the machine. Dry morning light, a thin smudge of steam. No large ships, no modern excavators, no whips, no overseers. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms, crosses or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+egypt-7-2
+Cross the canal. Suez Canal, Egypt, 6 October 1973, mid afternoon. Two Egyptian army engineers seen from behind in plain sand coloured fatigues and simple steel helmets lean into a thick canvas hose on a small pontoon, driving one bright white arc of water into a towering bank of golden sand on the far side. The jet has already carved a deep notch and wet sand slides down in dark tongues into the blue green canal. Farther along the water a few tiny rubber boats cross. Clear hard light, drifting dust. The water jet and the notch are the only subject. No shooting, no explosions, no wounded, no enemy soldiers, no aircraft, no unit badges. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms, crosses or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+egypt-8-1
+Harvest the desert sun. Solar park in the desert near Aswan, Egypt, 2019. Elevated three quarter view over long perfectly parallel rows of dark blue solar panels sweeping in a strong diagonal across flat pale gold sand to low rocky hills. In the foreground a single Egyptian technician seen from behind in a plain ochre work shirt, trousers and a white cotton headscarf wipes sand from one panel with a long soft brush, leaving a clean gleaming stripe that reflects the sky. Early light, heat haze on the horizon. No pylons in the foreground, no logos, no vehicles, no wind turbines. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms, crosses or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+egypt-8-2
+Reunite the treasure. A great modern museum hall near Giza, Egypt, 2025, at dusk. Seen from behind in deep shadow, an Egyptian grandmother in a long plain dark dress and headscarf holds the hand of a small girl in a yellow frock. They stand before one tall glass case in which a gilded ancient Egyptian chariot with two slender six spoked wheels glows in warm light. Through a high slanted window behind it the simple triangle of one distant pyramid stands against a violet evening sky. Pale stone floor with soft reflections. The golden chariot is the single bright subject. No burial mask, no coffins, no mummies, no hieroglyphs, no labels, no other visitors. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, dignified, no likenesses, no deaths, sacrifice, blood, gore or nudity. No text, letters, glyphs, national symbols, coat of arms, crosses or flags, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+---
+
+# Existing paintings, under their old ids
+
 # Egypt Mission Tree Paintings (Complete Set — Issue #3430)
 
 All 12 paintings are in the game. This first section holds the prompts for the seven painted with Google Gemini; the last section holds the prompts for the five painted with OpenAI's image tool.
