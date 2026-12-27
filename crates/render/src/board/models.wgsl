@@ -107,13 +107,10 @@ fn fog_on_growth(p: vec3f, foot: vec3f) -> f32 {
     let steep = smoothstep(.4,.75,normalize(board.eye-p).z);
     return fog_on(p.xy,near(p.xy))*mix(1.-smoothstep(1.,7.,p.z-foot.z),1.,steep);
 }
-// The herd of a pillaged pasture, which `extra.w` marks in the works' own pack: nothing there is painted clear.
-fn driven_off(c: Corner, s: Stand) -> bool { return (s.rows.x&7u) == PILLAGED && c.extra.w > .5; }
 @vertex fn still(c: Corner, s: Stand) -> Solid {
     var v = solid(c.p,c.n.xyz,c,s);
     v.extra.z = max(v.extra.z,s.owner.w);
     v.fires = s.rows.x|(s.rows.y<<16u);
-    if driven_off(c,s) { v.clip = vec4(0.,0.,2.,1.); }
     if v.fires == TREE || v.fires == PROP {
         // What is lost in the fog goes back from the eye, so that it cuts no hole in a wonder that stands there.
         let gone = 30.*smoothstep(.8,1.,fog_on_growth(v.p,v.foot));
@@ -125,10 +122,7 @@ fn driven_off(c: Corner, s: Stand) -> bool { return (s.rows.x&7u) == PILLAGED &&
     let m = bent(h,s);
     return solid(vec4(c.p,1.)*m,vec4(c.n.xyz,0.)*m,c,s);
 }
-@vertex fn still_sun(c: Corner, s: Stand) -> @builtin(position) vec4f {
-    if driven_off(c,s) { return vec4(0.,0.,2.,1.); }
-    return board.sun_view*vec4(placed(c.p,s),1.);
-}
+@vertex fn still_sun(c: Corner, s: Stand) -> @builtin(position) vec4f { return board.sun_view*vec4(placed(c.p,s),1.); }
 @vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
     return board.sun_view*vec4(placed(vec4(c.p,1.)*bent(h,s),s),1.);
 }

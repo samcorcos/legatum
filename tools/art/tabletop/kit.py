@@ -33,7 +33,7 @@ SWATCHES = {
     'ivy': ('src/assets/map-features/b-ruin-512', (272, 92), (290, 92), (272, 160)),
 }
 # Drawn from numbers alone: a middle colour (linear), and how far its marks go from it.
-DRAWN = {'cut': ((.62, .52, .37), .10), 'bench': ((.66, .55, .39), .09), 'gold': ((.80, .47, .085), .16), 'bronze': ((.30, .155, .05), .22), 'clay': ((.50, .17, .07), .12), 'plaster': ((.60, .50, .36), .10), 'glow': ((.95, .50, .13), .08), 'pied': ((.80, .74, .62), .05), 'bark': ((.20, .135, .08), .2)}
+DRAWN = {'cut': ((.62, .52, .37), .10), 'bench': ((.66, .55, .39), .09), 'gold': ((.80, .47, .085), .16), 'bronze': ((.30, .155, .05), .22), 'clay': ((.50, .17, .07), .12), 'plaster': ((.60, .50, .36), .10), 'glow': ((.95, .50, .13), .08), 'bark': ((.20, .135, .08), .2)}
 # How much a paint shines, of 255. The rest is dull.
 GLOSS = {'gold': 235, 'bronze': 150, 'glow': 255}
 # How much of their own marking the busier ones keep, seen this small.
@@ -53,9 +53,6 @@ def drawn(name, side=192):
     out = np.array(color) * (1 + far * (marks / marks.std()).clip(-2, 2))[..., None]
     if name == 'cut':
         out = out * beds(side)[..., None]
-    if name == 'pied':  # brown patches on a pale coat
-        spots = np.fft.ifft2(np.fft.fft2(luck.normal(size=(side, side))) * np.exp(-(np.hypot(k[:, None], k[None]) / 13) ** 2)).real
-        out = np.where((spots > .25 * spots.std())[..., None], np.array([.26, .12, .055]) * out / color, out)
     return out.clip(0, 1)
 
 
@@ -145,8 +142,6 @@ class Work:
         self.faces, self.luck = [], np.random.default_rng(seed)
         # The share of the land's own colour at the corners of a face, by its number.
         self.turf = {}
-        # The faces that are gone once the work is pillaged, by their numbers.
-        self.gone = set()
 
     def face(self, outline, paint, away, tint=1., turf=None, normals=None, fine=False, grain=None):
         """One flat side that looks away from a place. `turf` is how far each corner is grown over by the land round it."""
@@ -452,7 +447,7 @@ def bake(works, width, height):
                 if np.cross(on[1] - on[0], on[2] - on[0]) @ normals[0] > 0:
                     fan = [(a, c, b) for a, b, c in fan]
                 turf = works[name].turf.get(k, [0] * len(on))
-                extra += [(0, GLOSS.get(paint, 0), round(255 * t), 255 * (k in works[name].gone)) for t in turf]
+                extra += [(0, GLOSS.get(paint, 0), round(255 * t), 0) for t in turf]
                 pos.append(on), normal.append(normals), uvs.append(uv), opens.append(open_), tris.extend(fan)
             pos, normal = np.concatenate(pos), np.concatenate(normal)
             levels.append(dict(pos=pos, normal=normal, open=np.concatenate(opens), uv=np.concatenate(uvs).clip(0, 1), tris=np.array(tris)))
