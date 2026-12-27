@@ -1,6 +1,6 @@
 // The desktop's Missions page: what the victory race opens in a missions game. The whole tree at the left, the chosen
 // mission's card beside it; a rival's tree, read only, from the crests in the head; the score ledger behind its own tab.
-import { useEffect, type ReactNode, type RefObject } from 'react';
+import type { KeyboardEvent, ReactNode, RefObject } from 'react';
 import { feel } from '../feel';
 import { hiddenEmpire } from '../offerStatus';
 import { possessiveName, upperFirst } from '../plural';
@@ -53,29 +53,26 @@ export function TreeOwners({ view, owners, player, onPick }: { view: PlayerView;
   </div>;
 }
 
+/** Arrow keys walk the tree from the node in focus. Handled on the tree itself: the dialog around it stops every key there. */
+function walkTree(e: KeyboardEvent<HTMLElement>) {
+  const at = (e.target as HTMLElement).closest<HTMLElement>('.ms-node');
+  const step = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
+  if (!at || !step) return;
+  // The nearest mission in that direction: the last row holds only one.
+  const place = (n: HTMLElement) => n.dataset.at!.split('-').map(Number) as [number, number];
+  const [row, col] = place(at);
+  const next = [...e.currentTarget.querySelectorAll<HTMLElement>('.ms-node')].map((n) => ({ n, dr: place(n)[0] - row, dc: place(n)[1] - col }))
+    .filter(({ dr, dc }) => (step[0] ? dr === step[0] : dr === 0 && dc * step[1]! > 0))
+    .sort((a, b) => Math.abs(a.dc) - Math.abs(b.dc))[0]?.n;
+  if (next) { e.preventDefault(); next.focus(); next.click(); }
+}
+
 export function MissionsPage({ view, close, closeRef, ledger }: { view: PlayerView; close(): void; closeRef: RefObject<HTMLButtonElement | null>; ledger: ReactNode }) {
   const p = useMissionPage(view);
   const { ui, tree, rows } = p;
   const slot = p.node ?? (tree ? firstSlot(rows) : null);
   const node = slot ? rows[slot.chapter - 1]?.[slot.route - 1] ?? null : null;
   const select = (s: Slot) => { ui.set({ slot: s }); feel.select(); };
-  // Arrow keys walk the tree from the node in focus.
-  useEffect(() => {
-    const key = (e: KeyboardEvent) => {
-      const at = (e.target as HTMLElement | null)?.closest<HTMLElement>('.ms-node');
-      const step = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
-      if (!at || !step) return;
-      // The nearest mission in that direction: the last row holds only one.
-      const place = (n: HTMLElement) => n.dataset.at!.split('-').map(Number) as [number, number];
-      const [row, col] = place(at);
-      const next = [...document.querySelectorAll<HTMLElement>('.ms-node')].map((n) => ({ n, dr: place(n)[0] - row, dc: place(n)[1] - col }))
-        .filter(({ dr, dc }) => (step[0] ? dr === step[0] : dr === 0 && dc * step[1]! > 0))
-        .sort((a, b) => Math.abs(a.dc) - Math.abs(b.dc))[0]?.n;
-      if (next) { e.preventDefault(); next.focus(); next.click(); }
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, []);
   const tabs = <div className="ms-tabs" role="tablist" aria-label="Victory">
     {([['missions', 'Missions'], ['ledger', 'Score ledger']] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={ui.tab === id} className={ui.tab === id ? 'on' : ''} data-testid={`missions-tab-${id}`} onClick={() => { ui.set({ tab: id }); feel.select(); }}>{label}</button>)}
   </div>;
@@ -91,7 +88,7 @@ export function MissionsPage({ view, close, closeRef, ledger }: { view: PlayerVi
       <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label="Close missions">Close <kbd className="kbd">Esc</kbd></button>
     </header>
     {tree && node && <div className="ms-page" data-testid="missions-page">
-      <div className="ms-scroll"><MissionTree view={view} tree={tree} rows={rows} mine={p.mine} selected={node} onSelect={select} /></div>
+      <div className="ms-scroll" onKeyDown={walkTree}><MissionTree view={view} tree={tree} rows={rows} mine={p.mine} selected={node} onSelect={select} /></div>
       <aside className="ms-card" aria-label={node.text.name} data-testid="mission-card" key={`${p.player}-${node.chapter}-${node.route}`}>
         <MissionCardBody view={view} node={node} tree={tree} mine={p.mine} />
         {p.mine && !p.readOnly && <footer className="ms-foot"><MissionActions view={view} node={node} onOpen={select} /></footer>}
