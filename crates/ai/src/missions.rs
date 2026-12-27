@@ -2,11 +2,13 @@
 use crate::investment::{Commission, commissioned_plan};
 use crate::scripted::Planner;
 use legatum_core::missions::{self, Deed, DeedProgress, MissionView, Site, Slot, Status};
+use legatum_core::roads;
 use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{
     AiDifficulty, BuildingKind as B, CityId, Hex, ImprovementKind, IndustryProject, Order,
     PlayerId, ProductionItem as Item, Terrain, UnitKind, data,
 };
+use std::collections::{BTreeMap, BTreeSet};
 
 pub(crate) fn goal_on(v: &PlayerView, rule: legatum_core::goals::GoalRule) -> bool {
     missions::great_deed_allowed(v, v.faction_of(v.me))
@@ -143,8 +145,52 @@ fn best_offers(
     best.1
 }
 
+/// Which of our cities (by position in `Ctx::own_cities`) roads join now, and which pairs are
+/// close enough for a Roadworks in either to join them.
+pub(crate) struct RoadLinks {
+    joined: Vec<Vec<bool>>,
+    near: Vec<Vec<bool>>,
+}
+
+/// Land a road of ours counts on: nobody's, our team's, or land we may enter in peace.
+fn road_land(v: &PlayerView, h: Hex) -> bool {
+    let Some(tile) = v.tile(h) else { return false };
+    tile.owner.is_none_or(|o| {
+        v.same_team(v.me, o)
+            || (!v.at_war(v.me, o) && v.passage_allowed(v.me, UnitKind::Settler, Some(o)))
+    })
+}
+
+/// The fewest steps from `from` to every tile within `limit` of it, by `step`.
+fn steps(from: Hex, limit: i32, step: impl Fn(Hex, Hex) -> bool) -> BTreeMap<Hex, i32> {
+    let mut seen = BTreeMap::from([(from, 0)]);
+    let mut edge = std::collections::VecDeque::from([(from, 0)]);
+    while let Some((h, n)) = edge.pop_front() {
+        if n >= limit {
+            continue;
+        }
+        for to in h.neighbors() {
+            if !seen.contains_key(&to) && step(h, to) {
+                seen.insert(to, n + 1);
+                edge.push_back((to, n + 1));
+            }
+        }
+    }
+    seen
+}
+
 /// Where each deed would stand on the first turn, as far as the city's own list tells.
-fn first_progress(c: &CityView, deeds: &[Deed]) -> Vec<DeedProgress> {
+fn first_progress(v: &PlayerView, c: &CityView, deeds: &[Deed]) -> Vec<DeedProgress> {
+    let map = v.tiles.terrain_map(v.width, v.height);
+    let net = steps(c.pos, i32::MAX, |a, b| {
+        roads::linked(map, a, b) && road_land(v, b)
+    });
+    let joined = |test: &dyn Fn(&CityView) -> bool| {
+        v.cities
+            .iter()
+            .filter(|o| o.owner == v.me && test(o) && net.contains_key(&o.pos))
+            .count() as i32
+    };
     deeds
         .iter()
         .map(|d| {
@@ -164,7 +210,9 @@ fn first_progress(c: &CityView, deeds: &[Deed]) -> Vec<DeedProgress> {
                     },
                     1 + i32::from(n),
                 ),
-                Deed::Road | Deed::GreatDeed | Deed::Wonder(_) => (0, 1),
+                Deed::Road => (joined(&|o| o.is_capital).min(1), 1),
+                Deed::Link(n) => (joined(&|o| o.id != c.id), n),
+                Deed::GreatDeed | Deed::Wonder(_) => (0, 1),
                 Deed::Garrison { turns, .. } | Deed::Abroad { turns, .. } => (0, turns as i32),
                 Deed::Muster { units, .. } | Deed::Veterans { units, .. } => (0, units),
                 Deed::Peace(n)
@@ -178,7 +226,6 @@ fn first_progress(c: &CityView, deeds: &[Deed]) -> Vec<DeedProgress> {
                 | Deed::Friends(n)
                 | Deed::Treasury(n)
                 | Deed::Improve(_, n)
-                | Deed::Link(n)
                 | Deed::Gift(n) => (0, n),
             };
             DeedProgress {
@@ -186,6 +233,7 @@ fn first_progress(c: &CityView, deeds: &[Deed]) -> Vec<DeedProgress> {
                 need,
                 done: have >= need,
                 now: None,
+                saved: None,
             }
         })
         .collect()
@@ -406,9 +454,13 @@ impl Planner<'_> {
             .iter()
             .filter(|p| p.alive && p.team != v.team && !p.id.is_barbarian())
             .map(|p| p.team)
-            .collect::<std::collections::BTreeSet<_>>()
+            .collect::<BTreeSet<_>>()
             .len() as i32;
         let rate = detail.yields.total.production.max(1);
+        let growth = |citizens: i32| {
+            let next = detail.turns_to_grow.unwrap_or(20).max(1);
+            next + next.max(8) * (citizens - 1)
+        };
         let mut production = 0;
         let mut wait = 0;
         let mut work = 0;
@@ -506,12 +558,14 @@ impl Planner<'_> {
                             10
                         }
                 }
-                Deed::Gift(_) | Deed::Treasury(_) => n / v.economy.gold_per_turn.total.max(3),
-                // Each citizen needs more Food than the last, and the first may be nearly fed.
-                Deed::Grow(_) => {
-                    let next = detail.turns_to_grow.unwrap_or(20).max(1);
-                    next + next.max(8) * (n - 1)
+                Deed::Treasury(_) => {
+                    // Gold spent since has to be earned again.
+                    let saved = p.saved.unwrap_or(p.have);
+                    (p.need - saved).max(0) / v.economy.gold_per_turn.total.max(3)
                 }
+                Deed::Gift(_) => n / v.economy.gold_per_turn.total.max(3),
+                // Each citizen needs more Food than the last, and the first may be nearly fed.
+                Deed::Grow(_) => growth(n),
                 Deed::Work(..) => {
                     work += n;
                     0
@@ -559,11 +613,34 @@ impl Planner<'_> {
                         5
                     }
                 }
-                Deed::Peace(_) => n + 10 * self.active_war_teams().len() as i32,
+                Deed::Peace(_) => match self.active_war_teams().len() as i32 {
+                    0 => n,
+                    wars => n + 30 + 10 * wars,
+                },
                 Deed::Friends(_) => n * 10,
 
                 Deed::GreatDeed => 20,
-                Deed::Build(_) | Deed::Link(_) | Deed::Fortify(_) | Deed::Road | Deed::Found(_) => {
+                Deed::Road | Deed::Link(_) => {
+                    let hubs = self.road_hubs(c, d)?;
+                    let cost = quote(building(B::Roadworks))
+                        .map(|o| o.cost - o.production_stored)
+                        .unwrap_or(data::ROADWORKS_COST);
+                    // Each city builds its own, at the same time.
+                    if hubs.contains(&c.id) {
+                        production += cost.max(0);
+                    }
+                    let away = hubs
+                        .iter()
+                        .filter(|h| **h != c.id)
+                        .filter_map(|h| {
+                            let o = self.ctx.own_cities.iter().find(|o| o.id == *h)?;
+                            let rate = o.detail.as_ref()?.yields.total.production.max(1);
+                            Some(cost.max(0) / rate + 5)
+                        })
+                        .max();
+                    away.unwrap_or(2)
+                }
+                Deed::Build(_) | Deed::Fortify(_) | Deed::Found(_) => {
                     let item = required(d, c)?;
                     if let Some(o) = quote(item) {
                         production += (o.cost - o.production_stored).max(0)
@@ -575,6 +652,7 @@ impl Planner<'_> {
                         o.turns.max(0)
                     } else {
                         // A locked upgrade also costs every missing predecessor.
+                        let mut delay = 15;
                         if let Item::Building { building: b } = item {
                             let mut step = Some(b);
                             while let Some(k) =
@@ -585,8 +663,12 @@ impl Planner<'_> {
                                     .base_production_cost(self.faction, building(k));
                                 step = data::building_predecessor(k);
                             }
+                            let short = data::building_min_population(b) - c.population;
+                            if short > 0 {
+                                delay = delay.max(growth(short));
+                            }
                         }
-                        15
+                        delay
                     }
                 }
             };
@@ -626,6 +708,121 @@ impl Planner<'_> {
         )
     }
 
+    fn road_links(&self) -> &RoadLinks {
+        self.road_links.get_or_init(|| {
+            let v = self.view();
+            let map = v.tiles.terrain_map(v.width, v.height);
+            let range = data::roadworks_range_rules(
+                v.rule_experiments.faction_rules_off,
+                self.faction,
+                v.research.known.contains(&legatum_core::TechId::Railways),
+            );
+            let own = &self.ctx.own_cities;
+            let land = |h: Hex| {
+                map.get(h).is_some_and(|t| {
+                    !matches!(t.terrain, Terrain::Coast | Terrain::Ocean)
+                        && (t.terrain != Terrain::Mountains
+                            || self.faction == legatum_core::Faction::Switzerland)
+                })
+            };
+            let n = own.len();
+            let mut links = RoadLinks {
+                joined: vec![vec![false; n]; n],
+                near: vec![vec![false; n]; n],
+            };
+            for a in 0..n {
+                let net = steps(own[a].pos, i32::MAX, |x, y| {
+                    roads::linked(map, x, y) && road_land(v, y)
+                });
+                // A road takes a short way, whoever's land that is, so ours has to be as short.
+                let around = own[a].pos;
+                let limit = 2 * range;
+                let any = steps(around, limit, |_, h| land(h));
+                let ours = steps(around, limit, |_, h| land(h) && road_land(v, h));
+                for b in 0..n {
+                    let to = own[b].pos;
+                    links.joined[a][b] = net.contains_key(&to);
+                    links.near[a][b] = own[a].pos.distance(to) <= range
+                        && ours.get(&to).is_some_and(|n| any.get(&to) == Some(n))
+                        // One that stands and has not joined them never will.
+                        && !self.has_roadworks(a)
+                        && !self.has_roadworks(b);
+                }
+            }
+            links
+        })
+    }
+
+    fn has_roadworks(&self, i: usize) -> bool {
+        self.ctx.own_cities[i]
+            .detail
+            .as_ref()
+            .is_some_and(|d| data::has_building(&d.buildings, B::Roadworks))
+    }
+
+    /// The cities that have to build Roadworks before roads join `host` to the capital (`Road`)
+    /// or to enough other cities (`Link`), fewest first; None when no chain of our cities is
+    /// close enough. Roadworks join a city to every city in range over land.
+    fn road_hubs(&self, host: &CityView, d: Deed) -> Option<Vec<CityId>> {
+        let links = self.road_links();
+        let own = &self.ctx.own_cities;
+        let start = own.iter().position(|c| c.id == host.id)?;
+        // Reached cities, each with the Roadworks still to build on the way there.
+        let mut best: Vec<[Option<Vec<usize>>; 2]> = vec![[None, None]; own.len()];
+        let mut open = vec![(start, false, Vec::new())];
+        open.push((start, true, vec![start]));
+        while !open.is_empty() {
+            let next = (0..open.len()).min_by_key(|&i| (open[i].2.len(), i))?;
+            let (at, built, hubs) = open.swap_remove(next);
+            if best[at][usize::from(built)].is_some() {
+                continue;
+            }
+            for to in 0..own.len() {
+                if to == at {
+                    continue;
+                }
+                if links.joined[at][to] || (links.near[at][to] && built) {
+                    open.push((to, false, hubs.clone()));
+                }
+                if links.near[at][to] && !hubs.contains(&to) {
+                    let mut more = hubs.clone();
+                    more.push(to);
+                    open.push((to, true, more));
+                }
+            }
+            best[at][usize::from(built)] = Some(hubs);
+        }
+        // Every way found to each city that counts.
+        let reach: Vec<(usize, &Vec<usize>)> = (0..own.len())
+            .filter(|&i| i != start && (d != Deed::Road || own[i].is_capital))
+            .flat_map(|i| best[i].iter().flatten().map(move |hubs| (i, hubs)))
+            .collect();
+        let need = match d {
+            Deed::Link(n) => n as usize,
+            _ => 1,
+        };
+        // One hub can serve several cities: from each first choice, add what costs least more.
+        reach
+            .iter()
+            .filter_map(|&(first, hubs)| {
+                let mut joined = vec![first];
+                let mut plan = hubs.clone();
+                while joined.len() < need {
+                    let more = |hubs: &[usize]| hubs.iter().filter(|h| !plan.contains(h)).count();
+                    let &(next, hubs) = reach
+                        .iter()
+                        .filter(|(i, _)| !joined.contains(i))
+                        .min_by_key(|(i, hubs)| (more(hubs), *i))?;
+                    let new: Vec<_> = hubs.iter().copied().filter(|h| !plan.contains(h)).collect();
+                    joined.push(next);
+                    plan.extend(new);
+                }
+                Some(plan)
+            })
+            .min_by_key(|plan| plan.len())
+            .map(|plan| plan.into_iter().map(|i| own[i].id).collect())
+    }
+
     /// Whether the city could host the mission if nothing else were under way.
     fn site_fits(&self, c: &CityView, s: Slot) -> bool {
         let v = self.view();
@@ -656,6 +853,31 @@ impl Planner<'_> {
                         _ => false,
                     }
             })
+    }
+
+    /// Whether the Gold a Treasury mission counts from is far above what we have now, so that
+    /// beginning it again is quicker, and nothing else it counted would be lost.
+    fn hoard_spent(&self, m: &MissionView) -> bool {
+        let deeds = slot(m).mission(self.faction).deeds;
+        let far = deeds.iter().zip(&m.deeds).any(|(d, p)| {
+            matches!(d, Deed::Treasury(_))
+                && !p.done
+                && p.saved.is_some_and(|now| now * 4 < -p.need)
+        });
+        far && deeds.iter().zip(&m.deeds).all(|(d, p)| {
+            p.have == 0
+                || matches!(
+                    d,
+                    Deed::Treasury(_)
+                        | Deed::Build(_)
+                        | Deed::Fortify(_)
+                        | Deed::Road
+                        | Deed::Link(_)
+                        | Deed::Improve(..)
+                        | Deed::Friends(_)
+                        | Deed::Veterans { .. }
+                )
+        })
     }
 
     /// What a mission is worth for each turn of its cost. The first of a pair also opens the next
@@ -720,7 +942,15 @@ impl Planner<'_> {
                                 && (p.have > 0
                                     || m.since.is_some_and(|t| v.turn.saturating_sub(t) < 20))
                         });
-                going.push((m, left.or(defend.then_some(15))));
+                // An old mission with a deed still at zero takes longer than its forecast says.
+                let age = m.since.map_or(0, |t| v.turn.saturating_sub(t)) as i32;
+                let idle = m.deeds.iter().any(|p| !p.done && p.have == 0);
+                let late = if idle {
+                    (age - 25).max(0)
+                } else {
+                    (age - 50).max(0) / 2
+                };
+                going.push((m, left.or(defend.then_some(15)).map(|t| t + late)));
                 continue;
             }
             for host in m.cities.iter() {
@@ -731,7 +961,7 @@ impl Planner<'_> {
                 let cost = if open {
                     self.mission_cost(c, s, &host.deeds)
                 } else if self.site_fits(c, s) {
-                    self.mission_cost(c, s, &first_progress(c, s.mission(self.faction).deeds))
+                    self.mission_cost(c, s, &first_progress(v, c, s.mission(self.faction).deeds))
                 } else {
                     None
                 };
@@ -775,6 +1005,7 @@ impl Planner<'_> {
             let drop = match left {
                 None => true,
                 // Give up work in hand only for something at least twice as good.
+                Some(_) if self.hoard_spent(m) => true,
                 Some(cost) => {
                     rival > 0 && (self.stalled(m) || (old && rival > 2 * worth(s, cost, &rest)))
                 }
@@ -829,18 +1060,22 @@ impl Planner<'_> {
         }
         if self.mission_need(|d| matches!(d, Deed::Treasury(_))) > 0 {
             self.age_card_savings = v.economy.gold;
-            // Keep later upgrades and air purchases from consuming the accumulated
-            // treasury on quiet turns. Under siege the emergency passes may spend it.
-            if self.active_defend_operation().is_none()
-                && !self
-                    .ctx
-                    .own_cities
-                    .iter()
-                    .enumerate()
-                    .any(|(i, c)| self.ctx.threat[i] > self.local_defense(c))
-            {
-                self.allocation.gold_floor = self.allocation.gold_floor.max(v.economy.gold);
-            }
+            // Keep later upgrades and air purchases from consuming the accumulated treasury on
+            // quiet turns. Under siege the emergency passes may spend what we earn, not the
+            // hoard, unless the capital itself is in danger.
+            let exposed = |capital: bool| {
+                self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
+                    (!capital || c.is_capital) && self.ctx.threat[i] > self.local_defense(c)
+                })
+            };
+            let floor = if exposed(true) {
+                0
+            } else if self.active_defend_operation().is_some() || exposed(false) {
+                v.economy.gold - v.economy.gold_per_turn.total.max(0)
+            } else {
+                v.economy.gold
+            };
+            self.allocation.gold_floor = self.allocation.gold_floor.max(floor);
         }
     }
 
@@ -887,6 +1122,9 @@ impl Planner<'_> {
         for (m, d, p) in active(v).filter(|(_, _, p)| !p.done) {
             let home = m.city == Some(c.id);
             let mut want = |item, value| wishes.push((item, value));
+            // The city must grow before it may start this building.
+            let too_small =
+                |d| matches!(d, Deed::Build(b) if c.population < data::building_min_population(b));
             match d {
                 Deed::GreatDeed => {
                     // Price the existing goal adviser’s actual steps in every
@@ -932,14 +1170,13 @@ impl Planner<'_> {
                         want(o.item, 160);
                     }
                 }
-                Deed::Road | Deed::Link(_) if !home => {
-                    if self
-                        .ctx
-                        .own_cities
-                        .iter()
-                        .any(|city| Some(city.id) == m.city && city.pos.distance(c.pos) <= 10)
+                Deed::Road | Deed::Link(_) => {
+                    let host = self.ctx.own_cities.iter().find(|o| Some(o.id) == m.city);
+                    if host
+                        .and_then(|h| self.road_hubs(h, d))
+                        .is_some_and(|hubs| hubs.contains(&c.id))
                     {
-                        want(building(B::Roadworks), 45);
+                        want(building(B::Roadworks), 100);
                     }
                 }
                 _ if !home => continue,
@@ -950,7 +1187,10 @@ impl Planner<'_> {
                     },
                     25,
                 ),
-                Deed::Grow(_) => {
+                _ if matches!(d, Deed::Grow(_)) || too_small(d) => {
+                    if let Some(item) = required(d, c) {
+                        want(item, 100);
+                    }
                     want(building(B::Granary), 65);
                     let project = if self.faction == legatum_core::Faction::Egypt {
                         IndustryProject::Grow
@@ -1006,7 +1246,13 @@ impl Planner<'_> {
                         .ctx
                         .own_units
                         .iter()
-                        .filter(|u| u.military && u.pos.distance(c.pos) <= 3)
+                        .filter(|u| {
+                            u.military
+                                && (u.pos.distance(c.pos) <= 1
+                                    || (u.pos.distance(c.pos) <= 4
+                                        && u.goto.is_some_and(|h| h.distance(c.pos) <= 1)
+                                        && !Self::stuck(u)))
+                        })
                         .count()
                         < units as usize =>
                 {

@@ -330,6 +330,10 @@ pub struct DeedProgress {
     pub done: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub now: Option<(i32, i32)>,
+    /// `Treasury` only, once some was spent: the Gold saved now, below 0 when there is less than
+    /// the mission began with. `have` keeps the most ever saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved: Option<i32>,
 }
 
 impl DeedProgress {
@@ -340,6 +344,7 @@ impl DeedProgress {
             need,
             done: have >= need,
             now: None,
+            saved: None,
         }
     }
 }
@@ -690,7 +695,13 @@ fn progress(
             now: Some((units_abroad(state, p), units)),
             ..of(counted, turns as i32)
         },
-        Deed::Treasury(n) => of(saved(state, p, r).max(counted), n),
+        Deed::Treasury(n) => {
+            let now = saved(state, p, r);
+            DeedProgress {
+                saved: (now < counted).then_some(now),
+                ..of(now.max(counted), n)
+            }
+        }
         Deed::Improve(kind, n) => of(
             state
                 .map

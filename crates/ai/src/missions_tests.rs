@@ -45,6 +45,7 @@ fn fixture(test: fn(Deed) -> bool) -> PlayerView {
                 need: 1,
                 done: !test(d),
                 now: None,
+                saved: None,
             })
             .collect(),
         next: None,
@@ -186,7 +187,15 @@ fn projects_buildings_growth_roads_and_walls_follow_the_city_quote() {
             }
         )
     ));
-    let v = fixture(|d| matches!(d, Deed::Road));
+    let mut v = fixture(|d| matches!(d, Deed::Road));
+    // No capital in range: Roadworks would join nothing.
+    v.cities[0].is_capital = false;
+    assert_eq!(build(&v), None);
+    let mut capital = v.cities[0].clone();
+    capital.id = CityId(3);
+    capital.is_capital = true;
+    capital.pos = off(8, 3);
+    v.cities.push(capital);
     assert_eq!(build(&v), Some(building(B::Roadworks)));
     let mut v = fixture(|d| matches!(d, Deed::Fortify(1)));
     assert_eq!(build(&v), Some(building(B::Walls)));
@@ -372,6 +381,7 @@ fn the_only_frontier_city_is_left_for_the_branch_that_needs_it() {
             need: 1,
             done: true,
             now: None,
+            saved: None,
         })
         .collect();
     v.missions.push(other);
@@ -524,6 +534,7 @@ fn offer(v: &mut PlayerView, chapter: u8, route: u8, have: i32) {
             need: 10,
             done: have >= 10,
             now: None,
+            saved: None,
         })
         .collect();
     let mut m = v.missions[0].clone();
@@ -727,6 +738,7 @@ fn great_deed_builds_goal_prerequisites_even_away_from_its_host() {
             have: 0,
             need: 1,
             now: None,
+            saved: None,
         })
         .collect();
     assert_eq!(build(&v), Some(building(B::Workshop)));
@@ -781,4 +793,61 @@ fn colonia_saves_one_student_before_the_mission_starts_and_rests_him() {
     );
     v.units[1].level = legatum_core::goals::COLONIA_LEVEL;
     assert_eq!(hard(&v).colonia_student(), None);
+}
+
+#[test]
+fn roads_are_planned_through_cities_in_range() {
+    let mut v = fixture(|d| matches!(d, Deed::Road));
+    let capital = v.cities[0].clone();
+    // The map is 18 wide: the host is 12 tiles from the capital, too far for one Roadworks.
+    v.cities[0].is_capital = true;
+    let mut host = capital.clone();
+    host.id = CityId(3);
+    host.is_capital = false;
+    host.pos = off(15, 7);
+    v.cities.push(host);
+    assert!(capital.pos.distance(v.cities[2].pos) > data::ROADWORKS_RANGE);
+    v.research.known.retain(|t| *t != TechId::Railways);
+    let hubs = |v: &PlayerView, d| {
+        let p = hard(v);
+        let host = p.ctx.own_cities.iter().find(|c| c.id == CityId(3)).unwrap();
+        p.road_hubs(host, d)
+    };
+    assert_eq!(hubs(&v, Deed::Road), None);
+    // One Roadworks between them reaches both.
+    let mut half = capital.clone();
+    half.id = CityId(4);
+    half.is_capital = false;
+    half.pos = off(9, 5);
+    v.cities.push(half);
+    assert_eq!(hubs(&v, Deed::Road), Some(vec![CityId(4)]));
+    assert_eq!(hubs(&v, Deed::Link(2)), Some(vec![CityId(4)]));
+    assert_eq!(hubs(&v, Deed::Link(3)), None);
+}
+
+#[test]
+fn a_treasury_begun_when_rich_and_spent_since_begins_again() {
+    let mut v = fixture(|d| matches!(d, Deed::Treasury(_)));
+    let stops = |v: &PlayerView| {
+        let mut p = hard(v);
+        p.choose_missions();
+        p.orders
+            .iter()
+            .any(|o| matches!(o, Order::PursueMission { city: None, .. }))
+    };
+    let mission = slot(&v.missions[0]).mission(v.faction_of(ME));
+    for (d, p) in mission.deeds.iter().zip(&mut v.missions[0].deeds) {
+        if matches!(d, Deed::Treasury(_)) {
+            (p.need, p.saved) = (600, Some(-100));
+        } else {
+            p.have = 0;
+        }
+    }
+    assert!(!stops(&v));
+    for (d, p) in mission.deeds.iter().zip(&mut v.missions[0].deeds) {
+        if matches!(d, Deed::Treasury(_)) {
+            p.saved = Some(-400);
+        }
+    }
+    assert!(stops(&v));
 }

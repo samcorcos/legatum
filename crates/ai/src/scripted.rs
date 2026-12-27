@@ -2231,6 +2231,8 @@ pub(crate) struct Planner<'a> {
         std::cell::RefCell<std::collections::BTreeMap<legatum_core::TeamId, Option<Hex>>>,
     /// This turn's Yam Relay Station decision (`goal_hall.rs`).
     pub(crate) hall_plan: std::cell::OnceCell<crate::goal_hall::HallPlan>,
+    /// Which of our cities roads join, or could (`missions::road_hubs`).
+    pub road_links: std::cell::OnceCell<crate::missions::RoadLinks>,
     /// Technologies the pending faction goal's buildings need (`goal_techs`).
     pub goal_techs: std::cell::OnceCell<legatum_core::kind_set::KindSet<legatum_core::TechId>>,
     pub strike_plan: std::cell::OnceCell<Option<crate::opportunity::Strike>>,
@@ -2563,6 +2565,7 @@ impl<'a> Planner<'a> {
             shared_walk_turns: None,
             approach_reach: Default::default(),
             hall_plan: Default::default(),
+            road_links: Default::default(),
             goal_techs: Default::default(),
             strike_plan: Default::default(),
             ctx,
