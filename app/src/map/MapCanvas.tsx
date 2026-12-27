@@ -74,8 +74,9 @@ import { pendingRenameOrder, setUnitOrder } from '../orders';
 import { ORDER_CONFIRM_MS, SELECT_BURST_MS, queuedConfirmTargets } from './selectionMark';
 import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
 import { createCameraDriver, notifyMapCamera, registerMapCamera, type CameraDriverController } from './camera';
-import { hexOnScreen, hexUnder, panned, worldToScreen, type Stance, type Table } from './view';
+import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, worldToScreen, type Stance, type Table } from './view';
 import { dragged, NORMAL, setStance, useStance } from './stance';
+import { Drifting, glideShare, Turning, Zooming } from './tableMotion';
 import { followQueue } from './queueCamera';
 import { alarmedCities } from '../siege';
 import { useCityAlarms } from '../ui/useCityAlarms';
@@ -210,6 +211,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const visibleCamera = () => presented.current ?? cam.current;
   // An Option drag on the 3D table: where it began, and how the table stood.
   const leaning = useRef<{ id: number; from: Point; stance: Stance } | null>(null);
+  // The 3D table on its way: to another stance (set while the table is up), and to another zoom, which the camera driver owns.
+  const turnTable = useRef<((t: number) => void) | null>(null);
+  const zooming = useRef<{ token: number; way: Zooming } | null>(null);
+  // The last frame's own time: what sets off between two frames has moved by the next.
+  const frameAt = useRef(0);
   const size = useRef({ w: 800, h: 600, dpr: 1 });
   const dirty = useRef(true);
   const hoverDirty = useRef(false);
@@ -397,6 +403,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     let disposed = false, shown = false;
     let renderer: import('./mapSurface').MapSurface | undefined;
     let table: Table | undefined;
+    let turning: Turning | undefined;
     // A deferred request may be several gestures ahead of the visible map.
     // Restore the painted limit around the last presented world centre and
     // discard any animation or pinch still targeting the inspection range.
@@ -414,6 +421,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       delete cam.current.table;
       delete presented.current?.table;
       leaning.current = null;
+      turning = undefined;
       useStance.setState({ stance: null, held: undefined });
     }
     function retire(status: 'off' | 'failed') {
@@ -461,13 +469,28 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (disposed) { renderer.dispose(); return; }
       const active = renderer, board = active.board;
       table = { ...stance.current, board };
-      offStance = useStance.subscribe(({ stance: next }) => {
-        if (!next) return;
-        stance.current = next;
+      const stand = (next: Stance) => {
         table = { ...next, board };
         if (cam.current.table) cam.current.table = table;
         dirty.current = true;
+      };
+      offStance = useStance.subscribe(({ stance: next, held }) => {
+        if (!next || next === stance.current) return;
+        stance.current = next;
+        if (!cam.current.table || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
+          turning = undefined;
+          stand(next);
+          return;
+        }
+        turning ??= new Turning(cam.current.table, frameAt.current);
+        turning.toward(!!held);
       });
+      turnTable.current = (t) => {
+        if (!turning) return;
+        const next = turning.step(stance.current, t);
+        if (next === stance.current) turning = undefined;
+        stand(next);
+      };
       surface.current = (input) => {
         if (layer.width !== canvas.width) layer.width = canvas.width;
         if (layer.height !== canvas.height) layer.height = canvas.height;
@@ -506,6 +529,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           canvas.before(layer);
           recordingGround.current = composite;
           table = { ...stance.current, board };
+          turning = undefined;
           useStance.setState({ stance: stance.current });
           canvas.dataset.mapMode = '3d';
           canvas.dataset.mapStatus = 'active';
@@ -915,7 +939,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const step = (t: number) => {
         if (!cameraDriver.is(tok)) return;
         const k = Math.min(1, Math.max(0, t - t0) / 380);
-        const e = 1 - Math.pow(1 - k, 3);
+        const e = glideShare(k, !!cam.current.table);
         cam.current.x = start.x + (p.x - start.x) * e;
         cam.current.y = start.y + (p.y - start.y) * e;
         dirty.current = true;
@@ -1009,7 +1033,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       glideToken = cameraDriver.enterGlide('reveal', (tok, setRaf, finish) => {
         const step = (t: number) => {
           if (!cameraDriver.is(tok)) return;
-          const k = snap ? 1 : Math.min(1, Math.max(0, t - t0) / 300), ease = 1 - (1 - k) ** 3;
+          const k = snap ? 1 : Math.min(1, Math.max(0, t - t0) / 300), ease = glideShare(k, !!camera.table);
           camera.x += dx * (ease - done);
           camera.y += dy * (ease - done);
           done = ease;
@@ -1093,7 +1117,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         const step = (t: number) => {
           if (!cameraDriver.is(tok)) return;
           const k = still ? 1 : Math.min(1, (t - t0) / 380);
-          const ease = 1 - (1 - k) ** 3;
+          const ease = glideShare(k, !!cam.current.table);
           cam.current.x = start.x + (target.x - start.x) * ease;
           cam.current.y = start.y + (target.y - start.y) * ease;
           dirty.current = true;
@@ -1271,7 +1295,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           const step = (now: number) => {
             if (!cameraDriver.is(tok)) return;
             const k = Math.min(1, Math.max(0, now - t0) / dur);
-            const e = 1 - Math.pow(1 - k, 3);
+            const e = glideShare(k, !!cam.current.table);
             cam.current.x = from.x + (x - from.x) * e;
             cam.current.y = from.y + (y - from.y) * e;
             dirty.current = true;
@@ -1397,6 +1421,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (typeof document !== 'undefined' && document.hidden) return;
       const f = frame.current;
       if (!f.view) return;
+      frameAt.current = t;
+      turnTable.current?.(t);
+      zoomTable(t);
       const animT = f.anim ? observerAnimElapsedMs(f.anim, t) : -1;
       // Combat playback (combatFx.ts) replaces the plain glide while it runs: it moves units round by round after the volley.
       const still = motionStill(f.reducedMotion, f.combatFx.enabled);
@@ -1796,14 +1823,16 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useEffect(() => {
     const keys = new Set<string>();
     let keyToken = 0;
+    // On the 3D table the view starts and stops softly under the keys.
+    let drift: Drifting | null = null;
     const clearKeys = () => {
       keys.clear();
       keyToken = 0;
+      drift = null;
     };
     const stop = () => {
       const tok = keyToken;
-      keys.clear();
-      keyToken = 0;
+      clearKeys();
       if (tok) cameraDriver.cancelIf(tok);
     };
     const panKeys = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
@@ -1815,13 +1844,24 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // A held key displaced by another driver (e.g. snap or pointer takeover) must not reclaim
       // the camera on OS auto-repeat; require a fresh keydown press instead.
       if (e.repeat && !keys.has(k)) return;
-      if (!keys.size) {
+      if (!keys.size && !(drift && cameraDriver.is(keyToken))) {
+        const last = frameAt.current;
         keyToken = cameraDriver.enterKeyboard(clearKeys, (tok, setRaf, done) => {
-          const tick = () => {
+          const tick = (now: number) => {
             if (!cameraDriver.is(tok)) return;
             // Focus or an overlay may change while a pan key is still held down.
             if (!gameplayFocusAllowed(document.activeElement, 'arrowup')) { stop(); return; }
-            const mid = { x: size.current.w / 2, y: size.current.h / 2 }, to = { ...mid };
+            const c = cam.current, mid = { x: size.current.w / 2, y: size.current.h / 2 }, to = { ...mid };
+            if (c.table && !motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
+              const on = (a: string, b: string) => Number(keys.has(a) || keys.has(b));
+              drift ??= new Drifting(last);
+              const by = drift.step({ x: on('a', 'arrowleft') - on('d', 'arrowright'), y: on('w', 'arrowup') - on('s', 'arrowdown') }, now);
+              Object.assign(c, aimedAt(c, size.current, { ...screenToWorld(c, size.current.w, size.current.h, mid.x, mid.y), z: 0 }, { x: mid.x + by.x, y: mid.y + by.y }));
+              dirty.current = true;
+              if (keys.size || !drift.resting) setRaf(requestAnimationFrame(tick));
+              else { clearKeys(); done(); }
+              return;
+            }
             if (keys.has('w') || keys.has('arrowup')) to.y += 14;
             if (keys.has('s') || keys.has('arrowdown')) to.y -= 14;
             if (keys.has('a') || keys.has('arrowleft')) to.x += 14;
@@ -1838,7 +1878,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     };
     const up = (e: KeyboardEvent) => {
       keys.delete(e.key.toLowerCase());
-      if (!keys.size) stop();
+      // The table runs out its last few pixels.
+      if (!keys.size && !(drift && cam.current.table)) stop();
     };
     const focusChanged = () => { if (!gameplayFocusAllowed(document.activeElement, 'arrowup')) stop(); };
     window.addEventListener('keydown', down);
@@ -1886,7 +1927,30 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     return game.observer.active || game.spectator.watching ? MAX_ZOOM : INSPECTION_ZOOM;
   };
 
-  const zoomAt = (sx: number, sy: number, factor: number, smooth = false) => {
+  // The 3D table's zoom follows what the player asked for, a frame at a time.
+  const zoomTable = (t: number) => {
+    const on = zooming.current, c = cam.current;
+    if (!on) return;
+    if (!c.table || !cameraDriver.is(on.token)) { zooming.current = null; return; }
+    c.zoom = on.way.step(t);
+    Object.assign(c, aimedAt(c, size.current, on.way.ground, on.way.at));
+    dirty.current = true;
+    if (c.zoom !== on.way.goal) return;
+    zooming.current = null;
+    cameraDriver.complete(on.token);
+  };
+
+  const zoomAt = (sx: number, sy: number, factor: number, smooth = false, pinch = false) => {
+    if (cam.current.table && !motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
+      const c = cam.current, now = frameAt.current, on = zooming.current && cameraDriver.is(zooming.current.token) ? zooming.current.way : undefined;
+      const goal = Math.max(effectiveMinZoom(), Math.min(effectiveMaxZoom(), (on?.goal ?? c.zoom) * factor));
+      const way = on && Math.hypot(on.at.x - sx, on.at.y - sy) < 1 ? on : new Zooming(c.zoom, groundUnder(c, size.current, { x: sx, y: sy }), { x: sx, y: sy }, now, on);
+      way.toward(goal, pinch);
+      const target = { ...c, zoom: goal };
+      zooming.current = { way, token: cameraDriver.enterZoom({ ...c }, { ...target, ...aimedAt(target, size.current, way.ground, way.at) }, performance.now(), () => {}) };
+      dirty.current = true;
+      return;
+    }
     const base = cameraDriver.zoomTarget() ?? cam.current;
     const target = zoomCamera(base, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor, effectiveMinZoom(), effectiveMaxZoom());
     if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
@@ -2030,6 +2094,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       }
     }
     if (result.state.phase === 'pan' || result.state.phase === 'pinch') {
+      // The player has the ground in hand: a turn still on its way stops there.
+      if (cam.current.table && prevPhase !== result.state.phase) setStance({ lean: cam.current.table.lean, turn: cam.current.table.turn });
       lastTap.current = null;
       resetTouch();
       setHover(null);
@@ -2185,7 +2251,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const k = e.ctrlKey ? 0.012 : 0.0018;
     // Pixel-mode wheel events (trackpad two-finger scroll and pinch) arrive at 60–120 Hz and must
     // update synchronously; restarting a 120 ms ease on every tick starves and stutters them (#1322).
-    zoomAt(p.x, p.y, Math.exp(-e.deltaY * k), !e.ctrlKey && e.deltaMode !== 0);
+    zoomAt(p.x, p.y, Math.exp(-e.deltaY * k), !e.ctrlKey && e.deltaMode !== 0, e.ctrlKey);
   };
 
   // A tap selects on pointerup, which can open the phone's unit sheet under the finger; the browser then sends that
@@ -2221,7 +2287,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // A Safari that also sends the pinch as ctrl+wheel is zoomed by onWheel already.
       if (performance.now() - lastPinchWheel.current < 250) { lastScale = g.scale; return; }
       const p = local({ clientX: g.clientX, clientY: g.clientY });
-      zoomAt(p.x, p.y, g.scale / lastScale);
+      zoomAt(p.x, p.y, g.scale / lastScale, false, true);
       lastScale = g.scale;
     };
     c.addEventListener('gesturestart', start);

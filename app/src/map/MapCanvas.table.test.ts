@@ -30,7 +30,7 @@ let root: Root, map: HTMLCanvasElement, frames: Map<number, FrameRequestCallback
 let surface: MapSurface;
 let own: { id: number; pos: Hex }, other: { id: number; pos: Hex }, enemy: { id: number; pos: Hex }, town: Hex;
 const drawn = { pending: false, labelRects: [], bannerRects: [], bannerHits: [], liftedHits: [], unitHits: [] as unknown[], idle: false, spriteIdle: false, ring: null, ambient: [], ribbonIds: [] };
-const frame = () => act(() => { const due = [...frames.values()]; frames.clear(); due.forEach((f) => f(now += 16)); });
+const frame = () => act(() => { const due = [...frames.values()]; frames.clear(); now += 16; due.forEach((f) => f(now)); });
 const press = (type: string, x: number, y: number, more: PointerEventInit = {}) =>
   act(() => { map.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true, cancelable: true, ...more })); });
 const click = (x: number, y: number) => { press('pointerdown', x, y); press('pointerup', x, y); };
@@ -81,7 +81,12 @@ beforeEach(async () => {
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const STANCES = [NORMAL, { lean: 90, turn: 0 }, { lean: 20, turn: 40 }, { lean: 35, turn: -120 }, { lean: 70, turn: 180 }];
-const stand = (s: typeof NORMAL) => { act(() => setStance(s)); frame(); };
+/** Until the view has come to rest. */
+const rest = () => { for (let i = 0; i < 5; i++) { now += 400; frame(); } };
+const stand = (s: typeof NORMAL) => { act(() => setStance(s)); rest(); expect(hook().camera.table).toMatchObject(s); };
+const wheel = (at: { x: number; y: number }, deltaY: number, ctrlKey = false) => // happy-dom's wheel event carries no pointer.
+  act(() => { map.dispatchEvent(Object.assign(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }), { clientX: at.x, clientY: at.y, ctrlKey })); });
+const key = (type: 'keydown' | 'keyup', k: string) => act(() => { map.dispatchEvent(new KeyboardEvent(type, { key: k, bubbles: true, cancelable: true })); });
 
 it('opens in the normal view and clicks land on the hex they appear to land on, in every stance', () => {
   expect(useStance.getState().stance).toEqual(NORMAL);
@@ -181,15 +186,71 @@ it('a plain drag still routes from the selected unit, and pans from anywhere els
   expect(b.x).toBeCloseTo(a.x - 90, 1); expect(b.y).toBeCloseTo(a.y + 70, 1);
 });
 
-it('the wheel holds the ground under the pointer on a leaned table', () => {
+it.each([['a pinch', true, 3], ['two sliding fingers', false, 12], ['one step of a wheel', false, 1]])('%s holds the ground under the pointer in every frame, and ends where it was asked to', (_, pinch, events) => {
   stand({ lean: 30, turn: 75 });
-  const hex = { q: 9, r: 8 }, a = hook().toScreen(hex), zoom = hook().camera.zoom;
-  act(() => { // happy-dom's wheel event carries no pointer.
-    map.dispatchEvent(Object.assign(new WheelEvent('wheel', { deltaY: -40, bubbles: true, cancelable: true }), { clientX: a.x, clientY: a.y, ctrlKey: true })); });
+  const hex = { q: 9, r: 8 }, a = hook().toScreen(hex), from = hook().camera.zoom, step = events === 1 ? -120 : -10;
+  const zooms = [from];
+  for (let i = 0; i < 60; i++) {
+    if (i < events) wheel(a, step, pinch);
+    frame();
+    zooms.push(hook().camera.zoom);
+    const b = hook().toScreen(hex);
+    expect(b.x).toBeCloseTo(a.x, 1); expect(b.y).toBeCloseTo(a.y, 1);
+  }
+  const goal = from * Math.exp(-step * events * (pinch ? 0.012 : 0.0018));
+  // It sets off in the first frame, only ever nears the goal, and never passes it.
+  expect(zooms[1]).toBeGreaterThan(from);
+  for (let i = 1; i < zooms.length; i++) expect(zooms[i]).toBeGreaterThanOrEqual(zooms[i - 1]);
+  expect(zooms.at(-1)).toBeCloseTo(goal, 9);
+  expect(Math.max(...zooms)).toBeLessThanOrEqual(goal + 1e-9);
+});
+
+it('a zoom turned back goes back at once', () => {
+  const at = { x: 600, y: 400 };
+  wheel(at, -120); frame(); frame();
+  const far = hook().camera.zoom;
+  wheel(at, 240); frame();
+  expect(hook().camera.zoom).toBeLessThan(far);
+});
+
+it('a drag takes over from a zoom and a turn at once, and holds the ground', () => {
+  wheel({ x: 300, y: 300 }, -120);
+  act(() => setStance({ lean: 40, turn: 60 }));
+  frame(); frame(); frame();
+  const land = { q: 6, r: 10 }, a = hook().toScreen(land);
+  press('pointerdown', a.x, a.y); press('pointermove', a.x + 40, a.y + 30);
   frame();
-  const b = hook().toScreen(hex);
-  expect(hook().camera.zoom).toBeGreaterThan(zoom);
-  expect(b.x).toBeCloseTo(a.x, 1); expect(b.y).toBeCloseTo(a.y, 1);
+  const { zoom, table } = hook().camera, b = hook().toScreen(land);
+  expect(table!.turn).toBeGreaterThan(0); expect(table!.turn).toBeLessThan(60);
+  expect(b.x).toBeCloseTo(a.x + 40, 0); expect(b.y).toBeCloseTo(a.y + 30, 0);
+  rest();
+  expect(hook().camera.zoom).toBe(zoom);
+  expect(hook().camera.table).toMatchObject({ lean: table!.lean, turn: table!.turn });
+  expect(useStance.getState().stance).toEqual({ lean: table!.lean, turn: table!.turn });
+});
+
+it('a click on a turning table acts on what the player sees, and the turn goes on', () => {
+  act(() => { useGame.setState({ selection: null }); setStance({ lean: 50, turn: 60 }); });
+  frame(); frame(); frame();
+  const p = hook().toScreen(other.pos);
+  click(p.x, p.y);
+  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: other.id });
+  rest();
+  expect(hook().camera.table).toMatchObject({ lean: 50, turn: 60 });
+});
+
+it('a held key starts and stops softly, at one speed on any screen', () => {
+  const places = [hook().camera.x];
+  key('keydown', 'd');
+  for (let i = 0; i < 40; i++) { frame(); places.push(hook().camera.x); }
+  const steps = places.slice(1).map((x, i) => (x - places[i]) * hook().camera.zoom);
+  expect(steps[0]).toBeLessThan(steps[3]); expect(steps[3]).toBeLessThan(steps[20]);
+  expect(steps[30]).toBeCloseTo(1200 * 0.016, 0);
+  key('keyup', 'd');
+  const end = hook().camera.x;
+  rest();
+  const over = (hook().camera.x - end) * hook().camera.zoom;
+  expect(over).toBeGreaterThan(5); expect(over).toBeLessThan(60);
 });
 
 it('a badge picks its own unit, whatever hex is behind it', () => {

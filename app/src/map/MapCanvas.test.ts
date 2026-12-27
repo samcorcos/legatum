@@ -1458,6 +1458,9 @@ it('pixel-mode trackpad two-finger wheel zoom updates camera synchronously witho
 
 
 
+/** Long enough for the 3D table to end its zoom. */
+const settle = () => frame(performance.now() + 1000);
+
 function zoomIn(deltaMode = 0) {
   // happy-dom's WheelEvent does not pass client coordinates to MouseEvent.
   const event = new WheelEvent('wheel', {deltaY:-2000, deltaMode, bubbles:true, cancelable:true});
@@ -1479,7 +1482,7 @@ it.each(['toggle','device loss','fallback'] as const)('keeps the last visible in
   frame(performance.now());
   expect(map.dataset.mapMode).toBe('3d');
   zoomIn();
-  frame(performance.now());
+  settle();
   expect(camera().zoom).toBe(4.8);
   expect(Number.isFinite(camera().x) && Number.isFinite(camera().y)).toBe(true);
   expect(map.hasAttribute('data-inspection')).toBe(true);
@@ -1512,7 +1515,7 @@ it('picks on the presented deep frame and cancels an inspection wheel ease on ex
   await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
   frame(performance.now());
   zoomIn();
-  frame(performance.now());
+  settle();
   expect(camera().zoom).toBe(4.8);
   mouse('pointerdown',unit.pos);
   mouse('pointerup',unit.pos);
@@ -1538,7 +1541,7 @@ it('keeps the saved turn intact and never retargets an unfinished press across a
   await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
   frame(performance.now());
   zoomIn();
-  frame(performance.now());
+  settle();
   const saved = Game.load(client!.save());
   try {
     expect(camera().zoom).toBe(4.8);
