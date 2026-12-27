@@ -1,0 +1,14 @@
+{
+  "reference": "app/src/assets/units/hunter-killer-panel.png",
+  "painted_brightness_of_255": {"hull front": 89, "hull top": 116, "turret": 101, "thigh": 110, "foot": 89, "hip pivot": 68},
+  "counts": {"legs": 4, "hip pivots": 4, "knee pivots": 4, "feet": 4, "sensor lenses": 2},
+  "parts": {
+    "hull, turret and leg plates": "dark olive, squares 7 to 10 of the paint",
+    "narrow bevels": "worn tan, square 19",
+    "pivots, shin cuffs, vents and gun": "charcoal, squares 1 to 3",
+    "hip pivot on hull and thigh": "radius 2.08, on the original axle",
+    "knee pivot on thigh and shin": "radius 1.46, on the original axle",
+    "sensor on turret, under the gun": "front 1.3 further forward, black face, steel sides, two ringed lenses"
+  },
+  "targets": "Pivots darker than the plates beside them and proud of them at both ends. Thin rims, so they never read as wheels. Soles on the stone at 2.772. Outline, stance, rig, clips, paint and stone unchanged."
+}
