@@ -1,6 +1,6 @@
 // What stands upright over the pieces of the 3D table: one badge for each unit and one plate for each town. A piece is a
 // painted miniature, so its badge alone has to say what it is, whose, how hurt and how seasoned.
-import { unitClass } from '../data';
+import { unitClass, unitIconName } from '../data';
 import { hexEq, hexToPixel, tileIndex } from '../hex';
 import { rankLevel } from '../rankInsignia';
 import type { Faction, Hex, PlayerView, UnitKind, UnitView } from '../types';
@@ -9,7 +9,9 @@ import type { CityTier } from './cityArt';
 import type { Rect } from './compass';
 import { CITY_UNIT_DROP, HEX_SIZE, stackOffset, stackSpacing } from './grid';
 import { isRigid } from './unitModel';
-import { drawPip, drawRankInsignia, drawTokenHealth, TOKEN_INK } from './sprites';
+import { TOKEN_INK } from './sprites';
+import { ATLAS, mapPlayerColor } from './style';
+import { drawUnitStandard, standardBox, type UnitStandard } from './unitStandard';
 import { worldToScreen, type Camera, type Point } from './view';
 
 /** How tall a unit's piece stands, in world units: its head, not the tip of its spear (the packs' `high`). On the water every unit is a ship. */
@@ -28,14 +30,14 @@ const TOWN_RADIUS = 22, TOWN_HIGH = 9;
 /** How large the board draws those models for each size of city (`scale` in crates/render/src/board/towns.rs). */
 export const TOWN_SCALE: Record<CityTier, number> = { hamlet: 0.9, town: 1.05, city: 1.19, metropolis: 1.32 };
 
-/** The room under a badge for its health bar, kept free on every unit, so that the bar never covers a head and the badge never jumps. */
-const HEALTH_ROOM = 7;
+/** The room under a badge for the end of its cloth, kept free on every unit, so that it never covers a head and the badge never jumps. */
+const HEM_ROOM = 7;
 
 /** In steps of half a pixel: each size is a picture of its own, and a zoom that painted a new one every frame left thousands for the browser to clear away in one long stop. */
 export const badgeRadius = (hexPx: number) => Math.round(Math.max(8, Math.min(13, hexPx * 0.26)) * 2) / 2;
 
 /** How far over its tile a piece reaches with its badge, on the screen. */
-export const pieceRise = (cam: Camera) => 46 * cam.zoom * Math.cos(cam.table!.lean * Math.PI / 180) + 2 * badgeRadius(HEX_SIZE * cam.zoom) + HEALTH_ROOM;
+export const pieceRise = (cam: Camera) => 46 * cam.zoom * Math.cos(cam.table!.lean * Math.PI / 180) + 2 * badgeRadius(HEX_SIZE * cam.zoom) + HEM_ROOM;
 
 /** Where a piece posed at a world point shows, and where its badge goes: clear of its head, and of the whole piece from straight above. */
 export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, high: number): { foot: Point; front: Point; badge: Point } {
@@ -43,18 +45,26 @@ export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, high:
   const r = badgeRadius(HEX_SIZE * cam.zoom);
   const foot = worldToScreen(cam, w, h, at.x, at.y), head = worldToScreen(cam, w, h, at.x, at.y, high);
   const base = PIECE_BASE * cam.zoom * Math.sin(cam.table!.lean * Math.PI / 180);
-  return { foot, front: { x: foot.x, y: foot.y + base }, badge: { x: head.x, y: Math.min(head.y - r - HEALTH_ROOM, foot.y - base - r) } };
+  return { foot, front: { x: foot.x, y: foot.y + base }, badge: { x: head.x, y: Math.min(head.y - r - HEM_ROOM, foot.y - base - r) } };
 }
 
-/** The badge: the class in its owner's colour, its rank a notch on the left shoulder, and its health a bar right under it when hurt. The right shoulder is free for an order or a warning. */
-export function drawPieceBadge(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, at: Point, r: number, dpr: number, faction: Faction | undefined, doomed: boolean): void {
-  drawPip(ctx, look, u.owner, u.military, at.x, at.y, r, dpr, u.kind as UnitKind);
-  const rank = u.military ? rankLevel(u.level ?? 0, faction) : null;
-  if (rank) drawRankInsignia(ctx, rank, at.x - r - 6, at.y - r * 0.3, 8);
-  if (u.hp < 100 || doomed) drawTokenHealth(ctx, look, u.hp, at.x, at.y, r, -1.5, doomed);
+/**
+ * The badge: a small standard in its owner's color. Close up it bears the people's emblem, for the piece itself shows what it is; zoomed
+ * out (`far`), where the piece is too small to tell, it bears the kind of unit. A people the viewer has not met has no emblem either.
+ */
+export function drawPieceBadge(ctx: CanvasRenderingContext2D, u: UnitView, at: Point, r: number, dpr: number, faction: Faction | undefined, far: boolean, marks: Pick<UnitStandard, 'doomed' | 'order' | 'held'> = {}): void {
+  const barbarian = u.owner === 255;
+  drawUnitStandard(ctx, {
+    symbol: far || !faction || barbarian ? unitIconName(u.kind as UnitKind, faction) : `faction-${faction.toLowerCase()}`,
+    color: barbarian ? ATLAS.barb.ink : mapPlayerColor(u.owner), barbarian, military: u.military, rank: pieceRank(u, faction), hp: u.hp, ...marks,
+  }, at, r, dpr);
 }
+export const pieceRank = (u: UnitView, faction: Faction | undefined) => u.military ? rankLevel(u.level ?? 0, faction) : null;
 /** Everything the badge covers, for clicks and for what must keep clear of it. */
-export const badgeRect = (at: Point, r: number): Rect => ({ x: at.x - r - 6, y: at.y - r - 1, w: 2 * r + 12, h: 2 * r + 8 });
+export function badgeRect(at: Point, r: number, u: UnitView, faction: Faction | undefined): Rect {
+  const { half, top, bottom, side } = standardBox(r, pieceRank(u, faction)), wide = half + side / 2;
+  return { x: at.x - wide, y: at.y + top - 1, w: 2 * wide, h: bottom - top + 2 };
+}
 
 /** Takes the flat pictures (built wonders, remembered towns) off every solid piece, which stands on the board under them. */
 export function uncoverPieces(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, posed: ReadonlyMap<number, Point>, factions: ReadonlyMap<number, Faction>): void {
@@ -91,7 +101,7 @@ export function restingBadges(view: PlayerView, cam: Camera, w: number, h: numbe
     if (towns.has(key)) at.y += HEX_SIZE * CITY_UNIT_DROP;
     const spot = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner)));
     if (spot.foot.x < -100 || spot.foot.x > w + 100 || spot.foot.y < -100 || spot.foot.y > h + 200) return;
-    const badge = badgeRect(spot.badge, r), half = PIECE_BASE * cam.zoom;
+    const badge = badgeRect(spot.badge, r, u, factions.get(u.owner)), half = PIECE_BASE * cam.zoom;
     out.push({ pos: u.pos, held: u.id === held, badge, rect: { x: Math.min(badge.x, spot.foot.x - half), y: badge.y, w: Math.max(badge.w, 2 * half), h: spot.front.y - badge.y } });
   });
   return out;

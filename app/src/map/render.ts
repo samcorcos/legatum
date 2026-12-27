@@ -75,7 +75,8 @@ import { drawImproveHot, drawImproveTiles, drawKeptChip, drawPlaceTiles, drawPri
 import { type ConfirmMark, drawConfirmMark } from './confirmMark';
 import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawTileCandidates, type AirOverlay } from './airOverlay';
 import { shownPlane } from './aircraftHud';
-import { badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, pieceHeight, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { standardBox, traceStandard } from './unitStandard';
+import { badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
 
@@ -1224,34 +1225,36 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const tile = tileIndex(u.pos, W, H);
       unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, front.y - S2(u.pos).y + 4));
       const paint = () => {
-        const doomed = mine && !!inp.doomedUnits?.has(u.id), mark = inp.pendingMarks.get(u.id), side = badge.x + r + 1, top = badge.y - r * 0.5;
+        const doomed = mine && !!inp.doomedUnits?.has(u.id), mark = inp.pendingMarks.get(u.id), top = badge.y - r * 0.5;
         // The era, under the base of the one unit the player looks at, clear of its rim.
         if (focused && u.military && !far) drawEraPlaque(ctx, unitEra(u.kind as UnitKind), foot.x, front.y + plaqueHeight(tw) / 2 + 4, tw, FONTS[look].display);
         if (chosen(u)) {
           // The mark on the ground lies still. What breathes is the badge, which nothing stands in front of.
-          drawBadgePulse(ctx, badge, r, pulse);
+          drawBadgePulse(ctx, badge, r, pieceRank(u, faction), pulse);
           ring ??= { x: badge.x, y: badge.y, r: r + 8 };
         }
-        drawPieceBadge(ctx, look, u, badge, r, dpr, faction, doomed);
-        unitHits.push({ id: u.id, hex: u.pos, rect: badgeRect(badge, r) });
-        if (mine && isColoniaFounder(view, u.id)) drawColoniaSeal(ctx, badge.x, badge.y - r - 7, tw, dpr);
-        if (u.occupation_lock != null) drawBadge(ctx, look, badge.x - r, badge.y - r * 0.8, 6, '', false, 'mark-lock');
+        // An order it has is quiet. Red is only for one that will fail, a unit that will be lost, and one short of supply.
+        const order = target ? null
+          : mark ? { icon: MARK_ICON[mark], alarm: mark === 'invalid' || mark === 'disband' }
+          : mine && (doomed || u.unsupplied) ? { icon: 'ui-alert', alarm: true }
+          : mine && u.standing_order ? { icon: u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep', alarm: false }
+          : mine && u.goto ? { icon: 'mark-move', alarm: false }
+          : (mine || focused) && u.fortify > 0 ? { icon: 'fortify', alarm: false } : null;
+        drawPieceBadge(ctx, u, badge, r, dpr, faction, far, { doomed, order, held: u.occupation_lock != null });
+        unitHits.push({ id: u.id, hex: u.pos, rect: badgeRect(badge, r, u, faction) });
+        if (mine && isColoniaFounder(view, u.id)) drawColoniaSeal(ctx, badge.x, badge.y + standardBox(r, pieceRank(u, faction)).top - 6, tw, dpr);
         if (target) {
           tableStrengthMarks.push({
             theirs: matchupStrength(u, faction, strengthCue!.sel, false),
             yours: matchupStrength(strengthCue!.sel, strengthCue!.selFaction, u, true),
-            x: side + 9,
+            // Beside the cloth, never over its symbol.
+            x: badge.x + standardBox(r, null).half + (far ? 9 : 18),
             y: top,
             scale: far ? 0.8 : 1,
             markOnly: far,
             neutral: strengthCue!.neutralBarbarians && isBarbarian(u.owner),
           });
         }
-        else if (mark) drawBadge(ctx, look, side, top, 6.5, '', true, MARK_ICON[mark]);
-        else if (mine && (doomed || u.unsupplied)) drawBadge(ctx, look, side, top, 6.5, '', true, 'ui-alert');
-        else if (mine && u.standing_order) drawBadge(ctx, look, side, top, 6, '', false, u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep');
-        else if (mine && u.goto) drawBadge(ctx, look, side, top, 6, '', false, 'mark-move');
-        else if ((mine || focused) && u.fortify > 0) drawBadge(ctx, look, side, top, 6, '', false, 'fortify');
       };
       if (focused && u.name && u.military && !far) ribbons.push({ id: u.id, pos: u.pos, name: u.name, x: foot.x, top: front.y + plaqueHeight(tw) + 6, w: tw, hexPx });
       if (mine || target || focused) badgesOnTop.push(paint);
@@ -1368,7 +1371,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const faction = factionOf.get(g.unit.owner), { badge } = pieceSpot(cam, w, h, inp.modeledUnits?.get(g.unit.id) ?? g, pieceHeight(view, g.unit, faction));
       ctx.save();
       ctx.globalAlpha = g.alpha;
-      drawPieceBadge(ctx, look, g.unit, badge, badgeRadius(hexPx), dpr, faction, false);
+      drawPieceBadge(ctx, g.unit, badge, badgeRadius(hexPx), dpr, faction, far);
       ctx.restore();
       continue;
     }
@@ -2609,18 +2612,18 @@ function drawSelectionBurst(ctx: CanvasRenderingContext2D, x: number, y: number,
   ctx.restore();
 }
 
-/** The selected piece's badge on the 3D table: a white ring round it that breathes. */
-function drawBadgePulse(ctx: CanvasRenderingContext2D, at: { x: number; y: number }, r: number, pulse: number) {
+/** The selected piece's badge on the 3D table: a white line round its cloth that breathes. */
+function drawBadgePulse(ctx: CanvasRenderingContext2D, at: { x: number; y: number }, r: number, rank: number | null, pulse: number) {
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(at.x, at.y, r + 3.5, 0, Math.PI * 2);
+  ctx.lineJoin = 'round';
+  traceStandard(ctx, at, r, rank, 1);
   ctx.globalAlpha = 0.35 + 0.4 * pulse;
   ctx.strokeStyle = SELECT_HALO;
-  ctx.lineWidth = 4.5;
+  ctx.lineWidth = 4;
   ctx.stroke();
   ctx.globalAlpha = 0.25 + 0.75 * pulse;
   ctx.strokeStyle = SELECT_INK;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.75;
   ctx.stroke();
   ctx.restore();
 }

@@ -5,12 +5,14 @@ import type { Hex, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier } from './cityArt';
 import { HEX_SIZE } from './grid';
 import { badgeRadius, drawPieceBadge, pieceHeight, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, TOWN_SCALE, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
-import { drawPip, drawTokenHealth } from './sprites';
+import { drawUnitStandard, standardBox, symbolInk } from './unitStandard';
 import { tableStandIn } from './tableStandIn';
 import { drawWonderBadges, wonderBoxes } from './wonderArt';
 import { Board, worldToScreen, type Camera } from './view';
 
-vi.mock('./sprites', async (original) => ({ ...await original<object>(), drawPip: vi.fn(), drawRankInsignia: vi.fn(), drawTokenHealth: vi.fn() }));
+vi.mock('./unitStandard', async (original) => ({ ...await original<object>(), drawUnitStandard: vi.fn() }));
+const none = {} as CanvasRenderingContext2D;
+const drawn = () => vi.mocked(drawUnitStandard).mock.calls;
 
 const W = 1000, H = 600, board = new Board(tableStandIn(20, 20, 0));
 const cam = (lean = 50, turn = 0, zoom = 1.25): Camera => {
@@ -63,9 +65,9 @@ describe('a unit\'s badge', () => {
 
   it('needs only a few pictures for a zoom through its whole range', () => {
     const v = view([{ pos: { q: 1, r: 1 } }]);
-    vi.mocked(drawPip).mockClear();
-    for (let z = 0.3; z < 5; z += 0.002) drawPieceBadge({} as CanvasRenderingContext2D, 'atlas', v.units[0], { x: 0, y: 0 }, badgeRadius(HEX_SIZE * z), 2, 'Rome', false);
-    expect(new Set(vi.mocked(drawPip).mock.calls.map(([, , , , , , half]) => half)).size).toBeLessThanOrEqual(11);
+    vi.mocked(drawUnitStandard).mockClear();
+    for (let z = 0.3; z < 5; z += 0.002) drawPieceBadge(none, v.units[0]!, { x: 0, y: 0 }, badgeRadius(HEX_SIZE * z), 2, 'Rome', false);
+    expect(new Set(drawn().map(([, , , r]) => r)).size).toBeLessThanOrEqual(11);
   });
 
   it('sits lower over a ship than over a man', () => {
@@ -80,18 +82,27 @@ describe('a unit\'s badge', () => {
     expect(pieceHeight(v, { ...at, kind: 'StealthBomber' }, 'Rome')).toBeGreaterThan(pieceHeight(v, { ...at, kind: 'Tank' }, 'Rome') + 12);
   });
 
-  it('leaves room for the health bar between itself and the head', () => {
-    const c = cam(), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), r = badgeRadius(HEX_SIZE * c.zoom);
-    const { badge } = pieceSpot(c, W, H, at, 46), head = worldToScreen(c, W, H, at.x, at.y, 46);
-    // `drawTokenHealth` ends 6 pixels below 1.04 of the badge's radius.
-    expect(head.y - badge.y).toBeGreaterThan(r * 1.04 + 6);
+  it.each([0, 1, 5, 6])('ends above the head at rank %i, however long its cloth', (rank) => {
+    for (const zoom of [0.62, 1.25, 2.4]) {
+      const c = cam(50, 0, zoom), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
+      const { badge } = pieceSpot(c, W, H, at, 46), head = worldToScreen(c, W, H, at.x, at.y, 46);
+      expect(badge.y + standardBox(badgeRadius(HEX_SIZE * zoom), rank).bottom).toBeLessThan(head.y);
+    }
   });
 
-  it('shows health only once a unit is hurt', () => {
-    vi.mocked(drawTokenHealth).mockClear();
-    const u = view([{ pos: { q: 1, r: 1 } }]).units[0];
-    for (const hp of [100, 40]) drawPieceBadge({} as CanvasRenderingContext2D, 'atlas', { ...u, hp }, { x: 50, y: 50 }, 10, 1, 'Rome', false);
-    expect(vi.mocked(drawTokenHealth).mock.calls.map((c) => c[2])).toEqual([40]);
+  it('bears the people\'s emblem close up, and the kind of unit where the piece is too small to tell', () => {
+    const u = view([{ pos: { q: 1, r: 1 } }]).units[0]!, at = { x: 50, y: 50 };
+    vi.mocked(drawUnitStandard).mockClear();
+    drawPieceBadge(none, u, at, 10, 1, 'Rome', false);
+    drawPieceBadge(none, u, at, 10, 1, 'Rome', true);
+    drawPieceBadge(none, u, at, 10, 1, undefined, false);
+    drawPieceBadge(none, { ...u, owner: 255 }, at, 10, 1, undefined, false);
+    expect(drawn().map(([, s]) => s.symbol)).toEqual(['faction-rome', 'unit-spearman', 'unit-spearman', 'unit-spearman']);
+    expect(drawn().map(([, s]) => s.barbarian)).toEqual([false, false, false, true]);
+  });
+
+  it('shows its symbol on the palest and the darkest cloth', () => {
+    expect(symbolInk('#b0b0b4')).not.toBe(symbolInk('#8b2d2d'));
   });
 });
 

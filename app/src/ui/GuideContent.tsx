@@ -566,6 +566,7 @@ export function GuideContent({ section, phone = false, native = false }: { secti
       {!native && <p>In an online game, the host’s tab keeps the game: a reload carries on, and closing the tab ends it unless the host saved it. To carry on later, the host chooses Save to file in the menu, then Host a saved game on the Multiplayer screen. Players join the newly hosted game from the game list and take their former seats. How to Play keeps your screen and pending plans in place, but other players can still finish the turn while you read.</p>}
       {map3d && <><h3>The 3D map</h3>
         <p>The 3D map shows the same game as a model on a table. To switch it on, choose 3D beside Map view in Settings; choose 2D to go back.</p>
+        <p>Each unit carries a small banner in its empire’s color. A bar along the top shows its health once it is hurt, and gold stitches show its level. A small cloth beside it shows its order; a red one is a warning.</p>
         <p>{touch ? 'The' : <>Hold {altKeyName()} and drag to turn or tilt the map. Drag left or right to turn it, down to look from above, or up to look from the side. The</>} buttons under the minimap {touch ? 'turn the map and tilt it' : 'do the same'}. After you turn or tilt the map, {tapLower} Reset view beside them to put it back.</p>
         <p>If the 3D map stops or can’t start, the map goes back to 2D and says so. You can try again in Settings.</p></>}
       <h3>Help when you need it</h3>
