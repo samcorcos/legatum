@@ -2,7 +2,7 @@
 // surf is worked out in every frame (`surf_at`), from the stored shores alone: a place in a known hex reads no more than
 // one texel past it.
 
-// How strongly a wave has to break before it shows, and how long it is from one crest to the next, in map units.
+// How long a wave is from one crest to the next, in map units.
 const WAVES = 7.5;
 // How often one comes in, each second.
 const OFTEN = .105;
@@ -58,7 +58,9 @@ fn sea_at(p: vec2f, here: Shore, scale: f32) -> vec3f {
     let short = brushed_on(p*.8,way,vec2(4.6,.62),.2,59u,scale/.8);
     let out = -here.inland+2.4*large+1.1*mid+.5*short.shade;
     let shelf = smoothstep(.12,.95,here.shallow+.5*far+.3*broad+.06*long.shade);
-    var water = mix(pigment(56.,92.,112.)*(1.+.5*far+.25*broad),pigment(92.,143.,150.),shelf);
+    // Over the shelf the bottom falls away from the shore, so a pond of one hex is dark in the middle too.
+    let floor = mix(pigment(96.,148.,152.),pigment(74.,121.,134.),smoothstep(6.,15.5,out));
+    var water = mix(pigment(56.,92.,112.)*(1.+.5*far+.25*broad),floor,shelf);
     // Weed and rock on the bottom, seen through the shallows.
     water = mix(water,pigment(74.,122.,122.),.55*smoothstep(.05,.2,grain(p+vec2(71.,23.),.05,scale)+.3*mid)*shelf*smoothstep(4.,9.,out));
     water = mix(water,pigment(134.,180.,168.),(1.-smoothstep(3.,12.,out))*mix(.9,.5,crag));
