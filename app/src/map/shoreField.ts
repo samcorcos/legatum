@@ -39,7 +39,11 @@ const PITCH = 2;
 const LEFT = -HEX_W / 2;
 const TOP = -HEX_SIZE;
 /** How far a change of one hex reaches: three blurs and the displacement. */
-const REACH = 3 * COAST_SIGMA + COAST_SHIFT + COAST_GRID;
+const spread = (sigma: number) => 3 * sigma + COAST_SHIFT + COAST_GRID;
+/** The deep fades out over most of a hex, or the sea would show the outline of its hexes in two shades. */
+const SHELF_SIGMA = 17;
+/** The blur of each field: the shoreline, then the shelf. */
+const SIGMAS = [COAST_SIGMA, SHELF_SIGMA];
 /** Texels settled together where nothing near them is close to a shore. */
 const BLOCK = 8;
 /** Distance from a bank that still matters (world px). */
@@ -101,11 +105,11 @@ export class ShoreField {
       if (f.from) {
         for (let i = 0; i < next.length; i++) {
           if (next[i] === f.from[i]) continue;
-          const x = centerX(i, w), y = centerY(i, w);
-          rects.push([x - HEX_W / 2 - REACH, y - HEX_SIZE - REACH, x + HEX_W / 2 + REACH, y + HEX_SIZE + REACH]);
+          const x = centerX(i, w), y = centerY(i, w), far = spread(SIGMAS[k]);
+          rects.push([x - HEX_W / 2 - far, y - HEX_SIZE - far, x + HEX_W / 2 + far, y + HEX_SIZE + far]);
         }
       }
-      updateCoastField(f.of, null, this.samples, COAST_SIGMA / COAST_GRID, f.from, next);
+      updateCoastField(f.of, null, this.samples, SIGMAS[k] / COAST_GRID, f.from, next);
       f.from = next;
     });
     if ([...near].some((i) => tiles[i].river || old?.[i].river)) {

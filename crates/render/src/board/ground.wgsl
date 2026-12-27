@@ -706,8 +706,8 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
         base = mix(base,mix(sea_at(p,here,scale),pow(river.water,vec3(2.2)),mouth),sea);
         if wonder == REEF { base = mix(base,wondered(base,p-middle(hex),wonder,scale),sea); }
     }
-    // The line round each hex, on land and sea.
-    base *= 1.-.21*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
+    // The line round each hex. Plain water shows it more than land does, so it is fainter there.
+    base *= 1.-mix(.21,.10,sea)*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
     // Fog changes within a texel, from the nearest hex to the next.
     let known = max(base,vec3(.0005));
     let past = washed(known)*(1.-.24*hatched(p,scale));

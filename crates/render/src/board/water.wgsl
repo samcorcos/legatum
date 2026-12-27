@@ -57,7 +57,7 @@ fn sea_at(p: vec2f, here: Shore, scale: f32) -> vec3f {
     let long = brushed_on(p*.3,way,vec2(5.8,.8),.12,53u,scale/.3);
     let short = brushed_on(p*.8,way,vec2(4.6,.62),.2,59u,scale/.8);
     let out = -here.inland+2.4*large+1.1*mid+.5*short.shade;
-    let shelf = smoothstep(.1,.8,here.shallow+.45*far+.22*broad+.1*long.shade);
+    let shelf = smoothstep(.12,.95,here.shallow+.5*far+.3*broad+.06*long.shade);
     var water = mix(pigment(56.,92.,112.)*(1.+.5*far+.25*broad),pigment(92.,143.,150.),shelf);
     // Weed and rock on the bottom, seen through the shallows.
     water = mix(water,pigment(74.,122.,122.),.55*smoothstep(.05,.2,grain(p+vec2(71.,23.),.05,scale)+.3*mid)*shelf*smoothstep(4.,9.,out));
