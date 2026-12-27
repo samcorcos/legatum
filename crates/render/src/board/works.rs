@@ -248,9 +248,10 @@ mod tests {
             // Roads to the north-west and the north-east push it aside, but not right round while a turn aside is free.
             assert_ne!(feet.turn(model, 0, 0b110000, |_| f32::MAX), 0.);
         }
-        // With a road to the north-west alone, one turn to the east is enough.
-        let aside = |t| feet.turn("quarry", t, 0b010000, |_| f32::MAX);
-        assert!((0..40).all(|t| aside(t) == FRAC_PI_3));
+        // With a road to the north-west alone, one turn to the east is enough, and the other way about.
+        let aside = |t, road| feet.turn("quarry", t, road, |_| f32::MAX);
+        assert!((0..40).all(|t| aside(t, 0b010000) == FRAC_PI_3));
+        assert!((0..40).all(|t| aside(t, 0b100000) == 5. * FRAC_PI_3));
     }
 
     #[test]
@@ -315,12 +316,21 @@ mod tests {
     fn only_a_pastures_herd_goes_when_it_is_pillaged() {
         let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
         for (name, model) in &pack.models {
+            let herd = matches!(name.as_str(), "pasture" | "ranch");
             for level in &model.levels {
-                let own = level.corners.start as usize..level.corners.end as usize;
-                let all = own.len();
-                let herd = (pack.corners[own].iter().filter(|c| c.extra[3] > 0)).count();
-                let some = matches!(name.as_str(), "pasture" | "ranch");
-                assert!(herd < all && (herd > 0) == some, "{name}: {herd} of {all}");
+                let corners =
+                    &pack.corners[level.corners.start as usize..level.corners.end as usize];
+                let sides = &pack.indices[level.indices.start as usize..level.indices.end as usize];
+                let mark = |&i: &u16| corners[i as usize].extra[3];
+                assert_eq!(corners.iter().any(|c| c.extra[3] == 255), herd, "{name}");
+                assert!(corners.iter().any(|c| c.extra[3] == 0), "{name}");
+                // The shader asks for more than half, so a side goes whole or stays whole.
+                assert!(corners.iter().all(|c| matches!(c.extra[3], 0 | 255)));
+                assert!(
+                    sides
+                        .chunks(3)
+                        .all(|s| s.iter().all(|i| mark(i) == mark(&s[0])))
+                );
             }
         }
     }

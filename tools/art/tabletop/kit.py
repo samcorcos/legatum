@@ -36,11 +36,11 @@ SWATCHES = {
 DRAWN = {'cut': ((.62, .52, .37), .10), 'bench': ((.66, .55, .39), .09), 'gold': ((.80, .47, .085), .16), 'bronze': ((.30, .155, .05), .22), 'clay': ((.50, .17, .07), .12), 'plaster': ((.60, .50, .36), .10), 'glow': ((.95, .50, .13), .08), 'pied': ((.80, .74, .62), .05), 'bark': ((.20, .135, .08), .2)}
 # How much a paint shines, of 255. The rest is dull.
 GLOSS = {'gold': 235, 'bronze': 150, 'glow': 255}
-# These have courses to keep. The rest are laid as they fall.
 # How much of their own marking the busier ones keep, seen this small.
-CALM = {'marble': .4, 'lime': .55, 'hide': .55, 'rock': .8, 'spoil': .8, 'timber': .4}
+CALM = {'marble': .4, 'lime': .55, 'hide': .55, 'rock': .8, 'spoil': .8}
 # Weathered wood: the painting's boards, paler and greyer, so that they show against earth from far off.
 PALE = {'timber': (1.75, 1.95, 2.4)}
+# These have courses to keep. The rest are laid as they fall.
 LAID = {'timber', 'tile', 'shingle', 'rubble', 'drystone', 'ashlar', 'board', 'iron', 'tin'}
 
 
@@ -171,9 +171,13 @@ class Work:
         n, i = n[ok], i[ok]
         planes, first = np.unique(np.round(np.c_[n, (p[i] * n).sum(1)], 2), axis=0, return_index=True)
         tint = np.asarray(tint, float) * self.luck.uniform(.92, 1.08)
-        outlines = []
+        outlines, sides = [], set()
         for q in first:
-            on = p[np.abs(((p - p[i[q]]) * n[q]).sum(1)) < 2e-3]
+            flat = np.abs(((p - p[i[q]]) * n[q]).sum(1)) < 2e-3
+            if flat.tobytes() in sides:
+                continue  # the same side again, its plane rounded the other way
+            sides.add(flat.tobytes())
+            on = p[flat]
             mid = on.mean(0)
             a = unit(np.cross(n[q], [0, 0, 1]) if abs(n[q][2]) < .9 else np.cross(n[q], [0, 1, 0]))
             b = np.cross(n[q], a)
@@ -263,7 +267,8 @@ class Work:
         for a, b in zip(points, points[1:]):
             for z in (.38, .82):
                 self.beam([*a, high * z], [*b, high * z], (.28, .5), paint, tint)
-        for p in points:
+        # A closed fence ends at the post it began with.
+        for p in points[:-1] if np.allclose(points[0], points[-1]) else points:
             self.beam([*p, -1.5], [*p, high * 1.12], .62, paint, tint - .1)
 
     def logs(self, at, long, rows, turn=0., thick=1.3, paint='board', tint=1.):
@@ -274,12 +279,13 @@ class Work:
                 z = thick * (.5 + .84 * k)
                 l = long * self.luck.uniform(.9, 1.05) / 2
                 foot = np.array([at[0] - s * y - c * l, at[1] + c * y - s * l, z])
-                self.round(foot, [(0, thick / 2), (2 * l, thick / 2)], paint, 7, tint, axis=[c, s, 0], fine=0 < i < rows - k - 1)
+                inner = 0 < i < rows - k - 1
+                self.round(foot, [(0, thick / 2), (2 * l, thick / 2)], paint, 7, tint, axis=[c, s, 0], fine=inner)
                 if paint == 'bark':  # fresh cut at both ends
                     for end in (-.02, 2 * l + .02):
                         t = np.arange(7) * 2 * np.pi / 7
                         disc = foot + end * np.array([c, s, 0]) + .44 * thick * np.c_[-s * np.cos(t), c * np.cos(t), np.sin(t)]
-                        self.face(disc, 'plaster', foot + l * np.array([c, s, 0]), (1.2, 1.1, .85))
+                        self.face(disc, 'plaster', foot + l * np.array([c, s, 0]), (1.2, 1.1, .85), fine=inner)
 
     def stone(self, at, size, paint, turn=0., tint=1., fine=False):
         """A squared block, knocked about at its corners."""

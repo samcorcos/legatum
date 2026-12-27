@@ -61,7 +61,7 @@ and judge the normal view, the unit size and the controls. The full set of looks
 ## The packs of solid models
 
 The packs are in `assets/tabletop/`, and only a build with 3D copies them into the site. `app/src/assets/PROVENANCE.md` says how each
-was made; the scripts that make them are not in the repository yet. What shows until a pack has loaded: `plans/map-surface.md`,
+was made. The scripts that make the land works (`works/`) are in `tools/art/tabletop/`; most of the others are not in the repository yet. What shows until a pack has loaded: `plans/map-surface.md`,
 "Reproduce locally".
 
 Some units have their own figure in 2D but stand as the common one in 3D, with their badge to tell them apart

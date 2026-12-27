@@ -2,7 +2,6 @@
 usage: works.py <pack folder> [name ...]"""
 import sys
 import numpy as np
-import os
 import digs
 import stock
 import ruins
@@ -181,38 +180,13 @@ def camp(w, _):
         w.beam((1.5 * np.cos(k), 22 + 1.5 * np.sin(k), .3), (-1.5 * np.cos(k), 22 - 1.5 * np.sin(k), 1), .5, tint=.4)
 
 
-def column(w, at, high, r=1.35, cap=True):
-    w.stone((*at, -1), (3.8, 3.8, 1.9), 'marble')
-    w.round((*at, .9), [(0, r), (high - .9, .86 * r)], 'marble', 10, 1.05)
-    if cap:
-        w.stone((*at, high), (3.6, 3.6, 1.2), 'marble')
-
-
-def ruin(w, _):
-    y, r, z = -21.5, 4.9, 11.2
-    for x in (4 - r, 4 + r):
-        column(w, (x, y), 10)
-    t = np.linspace(np.pi, 0, 8)
-    for a, b in zip(t, t[1:]):
-        w.hull([(4 + (r + d) * np.cos(k), y + e, z + (r + d) * np.sin(k)) for k in (a + .015, b - .015) for d in (-1.3, 1.5) for e in (-1.4, 1.4)], 'marble', tint=w.luck.uniform(.88, 1.1))
-    column(w, (-10, -20.5), 9.5)
-    column(w, (-16.5, -15.5), 5.5, cap=False)
-    w.round((17, -11, 1.3), [(0, 1.35), (6.5, 1.3)], 'marble', 10, 1.05, axis=[.55, .83, -.03])
-    for turn, far, size in ((-72, 23, (5, 3, 2.6)), (-95, 24, (3.4, 2.6, 1.8)), (-32, 25.5, (3.4, 2.4, 1.6)), (44, 24.5, (4.4, 3, 2.4)),
-                            (92, 23, (4.4, 2.8, 2.1)), (112, 25, (3, 2.4, 1.5)), (-118, 24.5, (4, 2.8, 1.8))):
-        w.stone(ring(turn, far) - [0, 0, .5], size, 'marble', np.radians(turn) + w.luck.uniform(-.5, .5), w.luck.uniform(.85, 1.05))
-    for (x, y_, z_), size in (((10.4, -22.3, 0), (1.7, 1.6, 7)), ((9.2, -23, 8), (1.6, .9, 5.2)), ((-11.6, -21.5, 0), (1.5, 1.4, 3.6)),
-                              ((-19, -16.6, 0), (2, 1.8, 2.4)), ((14.5, -17.5, 0), (2.2, 2, 2.2)), ((23.5, -2.5, 0), (1.8, 1.6, 1.6))):
-        w.rock((x, y_, z_), size, 'ivy', 1.2, 13)
-
-
 WORKS = {
     'farm': (farm, False), 'irrigated-farm': (farm, True), 'pasture': (stock.pasture, False), 'ranch': (stock.pasture, True),
     'quarry': (digs.quarry, False), 'deep-quarry': (digs.quarry, True), 'mine': (digs.mine, False), 'deep-mine': (digs.mine, True),
     'lumber-mill': (lumber_mill, False), 'oil-well': (oil, False), 'deep-oil-well': (oil, True),
     'saltpetre-works': (saltpetre, False), 'deep-saltpetre-works': (saltpetre, True),
     'quartz-mine': (quartz, False), 'deep-quartz-mine': (quartz, True),
-    'fishing-boats': (fishing_boats, False), 'aquaculture': (aquaculture, False), 'camp': (camp, False), 'ruin': (ruins.LOOKS.get(os.environ.get('RUIN'), ruin), False),
+    'fishing-boats': (fishing_boats, False), 'aquaculture': (aquaculture, False), 'camp': (camp, False), 'ruin': (ruins.ruin, False),
     **tomb.TOMBS,
 }
 
