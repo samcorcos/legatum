@@ -1,0 +1,106 @@
+{
+ "scale": "Keep the shipped airframes' size and proportions. The plan paintings place the parts; the bomber's plan is narrower than its miniature painting and is not used for proportions.",
+ "stealth-fighter": {
+  "reference": [
+   "app/src/assets/units/air/stealth-fighter-plan.png",
+   "app/src/assets/units/stealth-fighter-panel.png"
+  ],
+  "span_over_length": 0.79,
+  "counts": {
+   "canopy": 1,
+   "canopy_bow": 1,
+   "cheek_inlets": 2,
+   "shoulder_notches": 2,
+   "rectangular_nozzles": 2,
+   "fins": 2,
+   "stand": 1
+  },
+  "along_from_tail_as_share_of_length": {
+   "canopy": [
+    0.68,
+    0.86
+   ],
+   "cheek_inlet_mouth": [
+    0.67,
+    0.73
+   ],
+   "shoulder_notch": [
+    0.53,
+    0.57
+   ],
+   "nozzles": [
+    0,
+    0.1
+   ]
+  },
+  "across_from_centre_as_share_of_length": {
+   "canopy": 0.045,
+   "cheek_inlet": [
+    0.08,
+    0.13
+   ],
+   "shoulder_notch": [
+    0.05,
+    0.08
+   ],
+   "nozzle": [
+    0.01,
+    0.055
+   ]
+  },
+  "colours": {
+   "canopy": "dark olive gold, two panes",
+   "frames": "near black",
+   "inlets and nozzles": "near black inside a thin pale lip",
+   "stand": "ivory"
+  },
+  "attached_to": {
+   "canopy": "front of the spine",
+   "cheek inlets": "fuselage sides, at the wing root",
+   "nozzles": "tail, between the fins",
+   "stand": "belly to stone"
+  }
+ },
+ "stealth-bomber": {
+  "reference": [
+   "app/src/assets/units/air/stealth-bomber-plan.png",
+   "app/src/assets/units/stealth-bomber-panel.png"
+  ],
+  "counts": {
+   "cockpit_panes": 6,
+   "intakes": 2,
+   "trailing_edge_points": 5,
+   "stand": 1
+  },
+  "along_from_tail_as_share_of_length": {
+   "cockpit": [
+    0.86,
+    0.97
+   ],
+   "intakes": [
+    0.56,
+    0.66
+   ]
+  },
+  "across_from_centre_as_share_of_half_span": {
+   "cockpit": 0.13,
+   "intakes": [
+    0.15,
+    0.27
+   ]
+  },
+  "colours": {
+   "panes": "near black, thin pale frames",
+   "intakes": "near black inside a thin lip",
+   "trailing edge": "thin slate strip on the sawtooth",
+   "stand": "ivory"
+  },
+  "attached_to": {
+   "cockpit": "front of the centre hump",
+   "intakes": "wing, against the hump",
+   "exhaust slots": "wing behind each intake, not in the painting, kept from the shipped model",
+   "stand": "belly to stone"
+  }
+ },
+ "contrast": "Light and dark inside the outline at least 0.8 of the painting's."
+}

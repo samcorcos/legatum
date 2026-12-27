@@ -197,13 +197,14 @@ function SeatRow({
       <span>
         {/* Every player picks their faction in their own seat's row; everyone else sees it there. */}
         {!closed && (mine && room?.onMyFaction ? (
-          <FactionPicker value={slot.faction} label="Your faction" onChange={room.onMyFaction} locked={lockedFor(slot)} />
+          <FactionPicker value={slot.faction} label="Your faction" own onChange={room.onMyFaction} locked={lockedFor(slot)} />
         ) : (
           // Online players pick their own faction; the greyed-out picker says so on hover or tap.
           <Tip content={!readOnly && networkSeat && slot.kind === 'human' ? 'Each online player picks their own faction.' : null}>
             <FactionPicker
               value={slot.faction}
               label={`Seat ${index + 1} faction`}
+              own={slot.kind === 'you'}
               locked={lockedFor(slot)}
               disabled={readOnly || (networkSeat && slot.kind === 'human')}
               onChange={(faction) => onChange?.({ faction })}

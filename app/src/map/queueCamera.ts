@@ -11,6 +11,7 @@ import { beatAt, QUEUE_SAFE_FRAME } from './combatFx';
 import type { Pt } from './combatFx';
 import { HEX_SIZE } from './grid';
 import type { Box } from './placeCard';
+import { glideShare } from './tableMotion';
 import { panned, worldToScreen, type Camera } from './view';
 
 type Anim = NonNullable<ReturnType<typeof useGame.getState>['anim']>;
@@ -97,9 +98,11 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
   const glideTo = (p: Pt) => {
     releaseGlide();
     host.clearHover();
-    const start = { x: cam.x, y: cam.y }, t0 = performance.now();
+    const t0 = performance.now();
     landed = t0 + GLIDE_MS;
     cancelGlide = host.glide((isActive, setRaf, done) => {
+      // Only now: whatever moved the view until here has been stopped.
+      const start = { x: cam.x, y: cam.y };
       const step = (now: number) => {
         if (!isActive()) return;
         if (taken) {
@@ -108,7 +111,7 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
           return;
         }
         const k = Math.min(1, Math.max(0, now - t0) / GLIDE_MS);
-        const e = 1 - Math.pow(1 - k, 3);
+        const e = glideShare(k, !!cam.table);
         cam.x = start.x + (p.x - start.x) * e;
         cam.y = start.y + (p.y - start.y) * e;
         host.redraw();

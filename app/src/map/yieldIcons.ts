@@ -1,6 +1,7 @@
 // Tile yields drawn the Civ 6 way: each yield is its icon repeated once per point, in small
 // outlined clusters near the bottom of the hex, with no chip behind them. The icon count is the
 // glance; the tile card holds the exact numbers.
+import { afresh, type Hold } from './hold';
 import type { LookId } from '../brand/look';
 import { tintedIcon } from '../icons';
 import { FONTS } from './sprites';
@@ -276,7 +277,7 @@ export function yieldClusterRects(tiles: readonly LensTile[], cam: Camera, width
 }
 
 /** Draw every yield tile's cluster. Runs before units, cities and routes so they stay on top. */
-export function drawYieldIcons(ctx: CanvasRenderingContext2D, tiles: readonly LensTile[], cam: Camera, width: number, height: number, mapWidth: number, dpr: number, look: LookId, heavyRim = false, covers: readonly Rect[] = []) {
+export function drawYieldIcons(ctx: CanvasRenderingContext2D, tiles: readonly LensTile[], cam: Camera, width: number, height: number, mapWidth: number, dpr: number, look: LookId, heavyRim = false, covers: readonly Rect[] = [], hold: Hold = afresh) {
   const r = HEX_SIZE * cam.zoom;
   const detail = yieldDetail(r);
   if (detail === 'none') return;
@@ -305,9 +306,12 @@ export function drawYieldIcons(ctx: CanvasRenderingContext2D, tiles: readonly Le
     // A bonus that cannot fold here is the wonder pill's to show (foldedBonuses): the icons draw without it.
     const fitted = fittedCluster(tile.yields ?? [], r, tile.bonus) ?? fittedCluster(tile.yields ?? [], r)!;
     // Bottom-centre of the hex (pointy-top), clear of the bottom vertex, slid aside off towns or moved clear of city banners.
-    const pos = clusterOffset(cx, cy, fitted.cluster.width, fitted.cluster.height, r, covers);
+    const pos = hold(tile.index, r, () => {
+      const at = clusterOffset(cx, cy, fitted.cluster.width, fitted.cluster.height, r, covers);
+      return at && { ...at, top: at.top - cy };
+    }, (at, by) => at && { ...at, dx: at.dx * by, top: at.top * by });
     if (!pos) continue;
-    const { dx, top, scale } = pos;
+    const { dx, scale } = pos, top = cy + pos.top;
     const size = fitted.size * scale;
     const cluster = scale < 1 ? yieldCluster(tile.yields ?? [], size, tile.bonus) : fitted.cluster;
     const oy = top + cluster.height / 2;
