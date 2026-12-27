@@ -353,10 +353,19 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
         }
     }
     let mut keep = vec![true; orders.len()];
-    let mut machines_spare = view
-        .industry
-        .as_ref()
-        .map_or(i32::MAX, |ind| ind.machines_spare());
+    // Machines need both inputs. A plant can take Steel even when Oil is the
+    // bottleneck, so track the two margins separately as orders replace holds.
+    let mut steel_spare = view.industry.as_ref().map_or(i32::MAX, |ind| {
+        ind.steel_supply - ind.machines_used - ind.machines_reserved
+    });
+    let mut machines_spare = view.industry.as_ref().map_or(i32::MAX, |ind| {
+        let oil = view
+            .supply
+            .iter()
+            .find(|s| s.resource == Resource::Oil)
+            .map_or(ind.machines_supply, |s| s.supplied.total);
+        oil - ind.machines_used - ind.machines_reserved
+    });
     let industry = view.rule_experiments.industry;
     let take = |spare: &mut BTreeMap<Resource, i32>, need: Option<Resource>| {
         let Some(r) = need else { return true };
@@ -380,10 +389,11 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
                         .is_some_and(legatum_core::industry::unit_machines_need)
             });
         if needs_machines {
-            if machines_spare < 1 || !take(&mut spare, need) {
+            if machines_spare.min(steel_spare) < 1 || !take(&mut spare, need) {
                 keep[i] = false;
             } else {
                 machines_spare -= 1;
+                steel_spare -= 1;
             }
         } else {
             keep[i] = take(&mut spare, need);
@@ -418,50 +428,41 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
         }
         let item_machines =
             industry && item.is_some_and(legatum_core::industry::item_machines_need);
-        if buy {
-            if item_machines {
-                if machines_spare < 1
-                    || !take(&mut spare, item.and_then(|it| item_need_for_view(view, it)))
-                {
-                    keep[i] = false;
-                } else {
-                    machines_spare -= 1;
-                }
+        let plant = Some(ProductionItem::Building {
+            building: legatum_core::BuildingKind::HaberBoschPlant,
+        });
+        let steel_for = |it: Option<ProductionItem>| {
+            if industry && it == plant {
+                legatum_core::industry::STEEL_PER_FACTORY
             } else {
-                keep[i] = take(&mut spare, item.and_then(|it| item_need_for_view(view, it)));
+                i32::from(industry && it.is_some_and(legatum_core::industry::item_machines_need))
             }
+        };
+        // Buying a different item leaves the current production reservation intact.
+        let released = if buy { None } else { current };
+        let freed = released.and_then(|it| item_need_for_view(view, it));
+        let freed_machines =
+            industry && released.is_some_and(legatum_core::industry::item_machines_need);
+        let steel_delta = steel_for(released) - steel_for(item);
+        let machine_delta = i32::from(freed_machines) - i32::from(item_machines);
+        if (steel_delta < 0 && steel_spare < -steel_delta)
+            || (machine_delta < 0 && machines_spare < -machine_delta)
+        {
+            keep[i] = false;
             continue;
         }
-        // Replacing a held build gives its supply back before the new one takes some.
-        let freed = current.and_then(|it| item_need_for_view(view, it));
-        let freed_machines =
-            industry && current.is_some_and(legatum_core::industry::item_machines_need);
         if let Some(r) = freed {
             *spare.entry(r).or_default() += 1;
         }
-        if freed_machines {
-            machines_spare += 1;
-        }
-        if item_machines {
-            if machines_spare < 1
-                || !take(&mut spare, item.and_then(|it| item_need_for_view(view, it)))
-            {
-                keep[i] = false;
-            } else {
-                machines_spare -= 1;
-            }
-        } else {
-            keep[i] = take(&mut spare, item.and_then(|it| item_need_for_view(view, it)));
-        }
+        keep[i] = take(&mut spare, item.and_then(|it| item_need_for_view(view, it)));
         if keep[i] {
-            producing.insert(id, item);
-        } else {
-            if let Some(r) = freed {
-                *spare.entry(r).or_default() -= 1;
+            if !buy {
+                producing.insert(id, item);
             }
-            if freed_machines {
-                machines_spare -= 1;
-            }
+            steel_spare = steel_spare.saturating_add(steel_delta);
+            machines_spare = machines_spare.saturating_add(machine_delta);
+        } else if let Some(r) = freed {
+            *spare.entry(r).or_default() -= 1;
         }
     }
     // Aircraft upgrade in the ranged phase, after city orders, in aircraft id order.
@@ -482,7 +483,7 @@ fn budget(view: &PlayerView, orders: &[Order]) -> (Vec<bool>, BTreeMap<Resource,
             .and_then(|a| aircraft_upgrade_need(a, via));
         keep[i] = take(&mut spare, need);
     }
-    (keep, spare, machines_spare)
+    (keep, spare, machines_spare.min(steel_spare))
 }
 
 #[cfg(test)]

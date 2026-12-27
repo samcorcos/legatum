@@ -280,3 +280,41 @@ test.describe('build card summaries and unit class labels', () => {
     });
   }
 });
+
+test('Strategic Industry shows all five Farms and the cost of ammonia in the city picker', async ({ page }) => {
+  const panel = await openCity(page, c => {
+    c.buildings = ['Mill', 'Factory'];
+    c.producing = null;
+    c.population = 8;
+  }, 150, f => {
+    Object.assign(f.setup, { industry: true, rule_experiments: { industry: true } });
+    f.players[0].techs = TECHS.slice(0, TECHS.indexOf('MassMobilisation') + 1);
+    const city = f.cities.find(c => c.owner === 0)!;
+    f.resource ??= f.terrain.map(() => null);
+    f.improved ??= f.terrain.map(() => 0);
+    f.resource[tileIndex(city.pos, f.width, f.height)] = 'Iron';
+    for (const [i, resource] of (['Coal', 'Oil'] as const).entries()) {
+      const tile = tileIndex({ q: city.pos.q + i + 2, r: city.pos.r }, f.width, f.height);
+      f.owner[tile] = 0;
+      f.tileCity[tile] = city.id;
+      f.resource[tile] = resource;
+    }
+    for (const [index, pos] of neighbors(city.pos).entries()) {
+      const i = tileIndex(pos, f.width, f.height);
+      f.resource[i] = index === 0 ? 'Niter' : index === 1 ? 'Wheat' : null;
+      f.improved[i] = 1;
+    }
+  });
+  for (const [width, height] of [[1000, 600], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    for (const kind of ['FertilizerWorks', 'HaberBoschPlant']) {
+      const card = panel.locator(`.production-choice[data-item="b:${kind}"]`);
+      await expect(card).toContainText(kind === 'FertilizerWorks' ? /10.*Food/ : /2 Niter.*Machines 1 → 0/);
+      await card.evaluate(el => el.scrollIntoView({ block: 'center' }));
+      await expect(card.locator('button.prod')).toBeEnabled();
+      if (process.env.NITER_SHOTS) await page.screenshot({ path: `/tmp/niter-${kind}-${width}.png`, animations: 'disabled' });
+    }
+  }
+  await panel.locator('[data-item="b:FertilizerWorks"] button.prod').click();
+  expect(await productionOrders(page)).toMatchObject([{ type: 'SetProductionQueue', queue: [{ building: 'FertilizerWorks' }] }]);
+});

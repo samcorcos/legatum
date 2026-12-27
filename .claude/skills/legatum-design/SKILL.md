@@ -115,6 +115,8 @@ Use a short template: broken rule, flavour-linked constraint, path to 10 VP, vis
 - Every missing Civ 6 system has a recorded reason in the rules reference (`not-in-game.md`) (user, 2026-10-18).
 
 ## Rejected ideas (don't re-propose without new evidence)
+
+- **Automatic fertilizer from spare Niter and caps on fertilized Farms** (Sam, 2026-12-26, #3375). In Strategic Industry, gunpowder comes first. Agricultural use must tie up supply by choice. Every eligible Farm should benefit so exceptional farmland is worth capturing. State the additional yield explicitly. Leave artillery unchanged for this experiment.
 - Granting the unpicked A/B perks to level 4–6 veterans (rejected 2026-12-13, [#1060](https://github.com/samcorcos/legatum/issues/1060)): names, the map ribbon, the battle record and the ceremony already make veterans memorable; the grant removes the perk choice and mostly rewards the side already winning (Sparta most). New evidence would be a recorded game where a named rank-4+ veteran is treated as disposable.
 - Guaranteeing every start its own later-era resources (Niter, Coal, Oil, Silicon) or sharing supply between teammates (2026-11-26, issue #196). Uneven deposits are deliberate: a people without Oil must trade, ally or fight for it, so it cannot turtle; real geography is uneven too. If anything, deposits could be more concentrated in a few regions, not spread more evenly.
 - **Player-facing Scenario Lab (Sam, 2026-11-22):** removed from the game because it had not proven useful to him. Keep the existing positions for AI measurement; do not add a title-screen list, briefing, result or feedback workflow.

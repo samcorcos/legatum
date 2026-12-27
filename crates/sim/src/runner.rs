@@ -621,7 +621,11 @@ fn play_with_brains(
         params[p.0 as usize]
             .filter(|_| brain_kind(p) == BrainKind::Scripted && strategies[p.0 as usize].is_none())
     };
-    let mut s = Session::new(setup, brain_kind);
+    let mut s = Session::new_with_hard_search(
+        setup,
+        brain_kind,
+        legatum_ai::search::SearchConfig::fast_hard(),
+    );
     let custom = decision_trace.is_some()
         || proxy.is_some_and(|(_, version)| matches!(version, 6..=9))
         || legacy_hard.contains(&true)
@@ -681,7 +685,12 @@ fn play_with_brains(
                         ))
                     }
                     (None, Some(params)) => {
-                        legatum_wasm::session::make_tuned_brain(&s.state, p.id, params)
+                        legatum_wasm::session::make_tuned_brain_with_hard_search(
+                            &s.state,
+                            p.id,
+                            params,
+                            legatum_ai::search::SearchConfig::fast_hard(),
+                        )
                     }
                     // --legacy-hard seats play the scripted Hard, without the shipped search.
                     (None, None)
@@ -711,9 +720,12 @@ fn play_with_brains(
                     (None, None) if proxy == Some((p.id.0, 9)) => {
                         Box::new(legatum_ai::HumanMongolsBrain::default())
                     }
-                    (None, None) => {
-                        legatum_wasm::session::make_brain(brain_kind(p.id), &s.state, p.id)
-                    }
+                    (None, None) => legatum_wasm::session::make_brain_with_hard_search(
+                        brain_kind(p.id),
+                        &s.state,
+                        p.id,
+                        legatum_ai::search::SearchConfig::fast_hard(),
+                    ),
                 };
                 (p.id, brain)
             })

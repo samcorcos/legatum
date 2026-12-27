@@ -4357,6 +4357,163 @@ mod tests {
     }
 
     #[test]
+    fn host_live_hard_incremental_preplanning_is_fog_safe_and_matches_sync() {
+        // Path 5 determinism check: online `Host::plan_ahead()` with Hard AI seats defaulting to
+        // `SearchConfig::live_hard()` (`jtd=3 + jta`) on a warmed-up mid-war position with active
+        // tactical theaters must match synchronous resolution bit-for-bit.
+        assert_eq!(
+            legatum_ai::search::SearchConfig::live_hard().joint_tactics_depth,
+            3
+        );
+        assert!(legatum_ai::search::SearchConfig::live_hard().joint_tactics_air);
+        let mut setup = GameSetup::all_ai(7_100_003);
+        setup.players.truncate(4);
+        setup.width = 40;
+        setup.height = 26;
+        for p in &mut setup.players {
+            p.difficulty = legatum_core::AiDifficulty::Hard;
+        }
+        let mut warmup = Session::new_with_hard_search(
+            &setup,
+            |_| BrainKind::Scripted,
+            legatum_ai::search::SearchConfig::fast_hard(),
+        );
+        warmup.history = None;
+        for _ in 0..60 {
+            let orders = warmup.ai_orders();
+            warmup.step(&orders);
+        }
+        // Convert seat 0 to human so Host runs 1 live human seat + 3 active mid-war Hard AI seats.
+        warmup.state.setup.players[0].is_human = true;
+        warmup.state.players[0].is_human = true;
+        warmup.invalidate_state_hash();
+        let initial_save = warmup.save_json();
+
+        let mut sync_host = Host::new(Some(&initial_save), 5).unwrap();
+        let mut preplan_host = Host::new(Some(&initial_save), 5).unwrap();
+        sync_host.open_guest_seats();
+        preplan_host.open_guest_seats();
+
+        let ai_ids: Vec<PlayerId> = sync_host
+            .game
+            .as_ref()
+            .unwrap()
+            .session
+            .state
+            .players
+            .iter()
+            .filter(|p| !p.is_human)
+            .map(|p| p.id)
+            .collect();
+        assert_eq!(ai_ids.len(), 3);
+        for &id in &ai_ids {
+            assert_eq!(
+                sync_host
+                    .game
+                    .as_ref()
+                    .unwrap()
+                    .session
+                    .brain(id)
+                    .unwrap()
+                    .plan_profile()
+                    .unwrap()
+                    .search,
+                Some(legatum_ai::search::SearchConfig::live_hard())
+            );
+            assert_eq!(
+                preplan_host
+                    .game
+                    .as_ref()
+                    .unwrap()
+                    .session
+                    .brain(id)
+                    .unwrap()
+                    .plan_profile()
+                    .unwrap()
+                    .search,
+                Some(legatum_ai::search::SearchConfig::live_hard())
+            );
+        }
+
+        let (sa, rsa) = peer(&mut sync_host);
+        join(&mut sync_host, sa, 0);
+        drain(&rsa);
+
+        let (pa, rpa) = peer(&mut preplan_host);
+        join(&mut preplan_host, pa, 0);
+        drain(&rpa);
+
+        for turn in 0..6 {
+            match turn % 3 {
+                0 => while preplan_host.plan_ahead() > 0 {},
+                1 => {
+                    let left = preplan_host.plan_ahead();
+                    assert_eq!(left, ai_ids.len() - 1);
+                }
+                _ => {}
+            }
+            sync_host.message(sa, ready(&sync_host, true)).unwrap();
+            preplan_host
+                .message(pa, ready(&preplan_host, true))
+                .unwrap();
+            assert_eq!(
+                preplan_host.game.as_ref().unwrap().session.state_hash(),
+                sync_host.game.as_ref().unwrap().session.state_hash(),
+                "live Hard host state hash mismatch on turn {turn}"
+            );
+            assert_eq!(
+                preplan_host.game.as_ref().unwrap().session.last_orders(),
+                sync_host.game.as_ref().unwrap().session.last_orders(),
+                "live Hard host resolved orders mismatch on turn {turn}"
+            );
+            drain(&rsa);
+            drain(&rpa);
+        }
+
+        // Non-vacuity lock: verify Live Hard (`jtd=3 + jta`, 4-turn horizon) actually ran
+        // `joint_tactics` across active mid-war theaters on both hosts.
+        let sync_jt: usize = ai_ids
+            .iter()
+            .map(|&id| {
+                sync_host
+                    .game
+                    .as_ref()
+                    .unwrap()
+                    .session
+                    .brain(id)
+                    .unwrap()
+                    .search_events()
+                    .iter()
+                    .filter(|e| e.trigger == "joint_tactics" && e.horizon == 4)
+                    .count()
+            })
+            .sum();
+        let preplan_jt: usize = ai_ids
+            .iter()
+            .map(|&id| {
+                preplan_host
+                    .game
+                    .as_ref()
+                    .unwrap()
+                    .session
+                    .brain(id)
+                    .unwrap()
+                    .search_events()
+                    .iter()
+                    .filter(|e| e.trigger == "joint_tactics" && e.horizon == 4)
+                    .count()
+            })
+            .sum();
+        assert!(
+            sync_jt > 0 && sync_jt == preplan_jt,
+            "Live Hard host test must exercise active jtd=3+jta joint_tactics theaters identically (sync={sync_jt}, preplan={preplan_jt})"
+        );
+        eprintln!(
+            "live_hard host active jtd=3+jta joint_tactics events: sync={sync_jt}, preplan={preplan_jt}"
+        );
+    }
+
+    #[test]
     fn seat_state_open_guest_seats_and_game_release_clear_away_stand_in_and_join_history() {
         let mut host = two_seat_host();
         let (a, _ra) = peer(&mut host);

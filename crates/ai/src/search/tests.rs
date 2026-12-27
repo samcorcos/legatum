@@ -1357,6 +1357,41 @@ fn rollout_continuation_parse_label_and_non_recursive_invariants() {
         SearchConfig::parse("k=0,jt,vf,wp").unwrap(),
         SearchConfig::experimental_full()
     );
+    assert_eq!(SearchConfig::fast_hard(), SearchConfig::experimental_full());
+    assert_eq!(SearchConfig::fast_hard().joint_tactics_depth, 0);
+    assert!(!SearchConfig::fast_hard().joint_tactics_air);
+    assert_eq!(
+        SearchConfig::parse("fast").unwrap(),
+        SearchConfig::fast_hard()
+    );
+    assert_eq!(
+        SearchConfig::live_hard(),
+        SearchConfig::parse("k=0,jt,jtd=3,jta,vf,wp").unwrap()
+    );
+    assert_eq!(SearchConfig::live_hard().joint_tactics_depth, 3);
+    assert!(SearchConfig::live_hard().joint_tactics_air);
+    assert_eq!(
+        SearchConfig::parse("live").unwrap(),
+        SearchConfig::live_hard()
+    );
+    assert_eq!(
+        SearchConfig::parse("fast,jtd=3,jta").unwrap(),
+        SearchConfig::live_hard()
+    );
+    assert_eq!(
+        SearchConfig::parse("live,opr").unwrap(),
+        SearchConfig {
+            op_ranker: true,
+            ..SearchConfig::live_hard()
+        }
+    );
+    assert!(SearchConfig::parse("live=1").is_err());
+    assert!(SearchConfig::parse("fast=0").is_err());
+    assert!(SearchConfig::parse("k=3,live").is_err());
+    assert!(SearchConfig::parse("k=0,fast").is_err());
+    assert!(SearchConfig::parse("live,live").is_err());
+    assert!(SearchConfig::parse("fast,fast").is_err());
+    assert!(SearchConfig::parse("fast,live").is_err());
     assert!(
         !serde_json::to_string(&SearchConfig::experimental_full())
             .unwrap()

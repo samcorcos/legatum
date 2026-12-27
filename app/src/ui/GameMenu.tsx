@@ -1,3 +1,6 @@
+import { CommandBar, useCommandBar } from './CommandBar';
+import type { MenuPage } from './commandDestinations';
+
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { currentCampaign, hostedSaveText, isGodView, isReadOnlyObserver, needsOnlineHost, opensWatched, saveFile, useGame, type SaveFile } from '../store';
 import { factionName } from '../data';
@@ -107,11 +110,28 @@ export function useActivePlayClock() {
   }, [onlineKey, onlineConnected]);
 }
 
-type OpenDialog = 'none' | 'menu' | 'settings' | 'account' | 'earlier';
+// The normal sidebar owns these disclosures. The alternate desktop frame mounts them in a rail first.
+function showSidebar(page: 'turn' | 'race', openRail?: (page: 'turn' | 'race') => void) {
+  openRail?.(page);
+  requestAnimationFrame(() => {
+    const id = page === 'turn' ? 'pending-orders' : 'leader-ribbon-drawer';
+    const button = document.querySelector<HTMLButtonElement>(`button[aria-controls="${id}"]`);
+    const details = button?.closest('details');
+    if (details) details.open = true;
+    if (button?.getAttribute('aria-expanded') === 'false') button.click();
+    requestAnimationFrame(() => {
+      const first = page === 'race' ? document.querySelector<HTMLButtonElement>('#leader-ribbon-drawer button') : button;
+      (first ?? document.querySelector<HTMLButtonElement>('.d-rail header button'))?.focus();
+    });
+  });
+}
 
-export function GameMenu() {
+type OpenDialog = 'none' | MenuPage;
+
+export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => void } = {}) {
   const [openDialog, setOpenDialog] = useState<OpenDialog>('none');
   const open = openDialog === 'menu';
+  const commands = useCommandBar(setOpenDialog);
   const accountNow = useAccount();
   const { session } = accountNow;
   const syncState = shownSync(accountNow);
@@ -188,6 +208,7 @@ export function GameMenu() {
           <path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       </button>
+      {commands.visible && <CommandBar close={commands.close} menu={setOpenDialog} sidebar={(page) => showSidebar(page, openRail)} />}
       {loadFile.question}
       {openDialog === 'earlier' && turn !== undefined && <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={() => setOpenDialog('none')} />}
       {open && (
@@ -214,6 +235,7 @@ export function GameMenu() {
               {signedIn ? [account.label, account.sub].filter(Boolean).join(' · ') : 'Sign in…'}
             </button>
           )}
+          {commands.open && <button onClick={openWindow(commands.open)}>Command bar <span className="menu-key">⌘K / Ctrl+K</span></button>}
           <button onClick={openDialogFromMenu('settings')}>Settings</button>
           {!readOnly && !inOnlineGame && speechRecognitionSupported() && (
             <button

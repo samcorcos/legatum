@@ -57,7 +57,7 @@ pub fn resource_users_in(r: Resource, faction: Option<Faction>, industry: bool) 
             Resource::Iron => {
                 "your Classical, Medieval, Machine Age, World War and Modern foot infantry and artillery units, and Forges"
             }
-            Resource::Niter => "your gunpowder units",
+            Resource::Niter => "your gunpowder units and Fertilizer Works",
             Resource::Coal => "your Industrial units and Factories",
             Resource::Oil => "your armour and aircraft (paired with Steel for Machines)",
             Resource::Silicon => "your Future units",
@@ -102,7 +102,7 @@ pub fn resource_users_this_era_in(
                 _ => format!("{forges}, Siege and Iron units from other eras"),
             },
             Resource::Niter if era == 3 => "Musketmen, Arquebusiers and Cuirassiers".into(),
-            Resource::Niter => "gunpowder units from earlier eras".into(),
+            Resource::Niter => "Fertilizer Works and gunpowder units".into(),
             Resource::Coal if era == 4 => "Riflemen, Field Cannons, Cavalry and Factories".into(),
             Resource::Coal => "Factories and Industrial units from earlier eras".into(),
             Resource::Oil => match era {

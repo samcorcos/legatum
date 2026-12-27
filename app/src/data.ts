@@ -97,6 +97,8 @@ export const BUILDING_KINDS: BuildingKind[] = [
   'WallsOfConstantinople',
   'BletchleyPark',
   'KennedySpaceCenter',
+  'FertilizerWorks',
+  'HaberBoschPlant',
 ];
 /** Every technology in research order: five or six per era, nine eras (core `eras::TECHS`, exported with the rules). */
 export const TECHS: TechId[] = RULES.techOrder as TechId[];
@@ -269,6 +271,8 @@ export const BUILDING_STATS: Record<
   ImperialDiwan: { cost: 300, yields: {}, cityStrength: 0, requires: 'Currency', summary: 'Build after every city has a Revenue Office; whoever holds its city scores 2 VP', blurb: 'India only: build after every owned city has a Revenue Office. Whoever holds its city scores 2 VP.' },
   Library: { cost: 80, yields: { science: 3 }, cityStrength: 0, requires: 'Writing', summary: '+3 Science', blurb: '+3 Science' },
   Walls: { cost: 100, yields: {}, cityStrength: 10, requires: 'Masonry', warBuilding: true, summary: '+10 city strength and a Walls bar of 100 that takes hits first. Fires at enemies', blurb: '+10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles.' },
+  FertilizerWorks: { cost: 220, yields: {}, cityStrength: 0, requires: 'Industrialization', summary: 'Uses 1 Niter. Each working Farm here adds 2 extra Food per turn.', blurb: 'Requires a Mill and a working Farm. All worked, unpillaged Farms benefit, including Wheat Farms. There is no limit. Losing Niter stops the bonus.' },
+  HaberBoschPlant: { cost: 360, yields: {}, cityStrength: 0, requires: 'MassMobilisation', summary: 'Permanently converts 1 Steel to 2 Niter at a working Factory.', blurb: 'Construction reserves the Steel and ends road support. The Factory supplies Niter for domestic use only.' },
   Supermarket: { cost: 360, yields: { food: 4 }, cityStrength: 0, requires: 'GreenRevolution', predecessor: 'Mill', summary: '+4 Food; upgrades your Mill', blurb: '+4 Food, on top of the Granary and Mill' },
   WallsOfConstantinople: { cost: 600, yields: {}, cityStrength: 0, requires: 'Engineering', summary: `First capital only: Walls that grow and mend; ${RULES.factionGoals.Byzantium.vp} VP while they stand`, blurb: `Byzantium, first capital only: bigger Walls, growing each era, mending after ${RULES.constantinopleWallsQuietTurns} turns unattacked. ${RULES.factionGoals.Byzantium.vp} VP while they stand; lost with the city.` },
   AirDefence: { cost: 320, yields: {}, cityStrength: 0, requires: 'GuidedMissiles', summary: 'Meets enemy air strikes on this city', blurb: 'Stops one enemy air strike on this city each turn. Stealth Bombers pass it.' },
@@ -864,6 +868,7 @@ function isMarketLine(building: BuildingKind): boolean {
 }
 
 export function availableToFaction(faction: Faction, item: ProductionItem, industry = false): boolean {
+  if (item.kind === 'Building' && (item.building === 'FertilizerWorks' || item.building === 'HaberBoschPlant')) return industry;
   // Nile Egypt grows with Grow, so it has no Food project (core `available_to_faction_rules`).
   if (item.kind === 'Project') {
     if (item.project === 'Grow') return faction === 'Egypt';

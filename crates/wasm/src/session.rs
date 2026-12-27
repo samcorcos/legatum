@@ -43,11 +43,6 @@ fn hard_with_search(
     Box::new(legatum_ai::search::SearchBrain::new(base, config))
 }
 
-/// The Hard AI that players face: a scripted Hard with the look-ahead search on top.
-fn shipped_hard(base: ScriptedBrain) -> Box<dyn Brain> {
-    hard_with_search(base, legatum_ai::search::SearchConfig::experimental_full())
-}
-
 /// Whether `player` is a non-training scripted Hard AI seat eligible for `SearchConfig` overrides.
 fn is_hard_search_seat(state: &GameState, player: PlayerId, kind: BrainKind) -> bool {
     kind == BrainKind::Scripted
@@ -69,8 +64,14 @@ fn player_faction(state: &GameState, player: PlayerId) -> legatum_core::Faction 
     }
 }
 
-/// Scripted seats play the scripted brain at their difficulty; Hard adds the search.
-pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<dyn Brain> {
+/// Scripted seats play the scripted brain at their difficulty; non-training Hard seats wrap the
+/// scripted brain in `SearchBrain` with `hard_search`.
+pub fn make_brain_with_hard_search(
+    kind: BrainKind,
+    state: &GameState,
+    player: PlayerId,
+    hard_search: legatum_ai::search::SearchConfig,
+) -> Box<dyn Brain> {
     let seed = brain_seed(state.setup.seed, player);
     let faction = player_faction(state, player);
     match kind {
@@ -80,12 +81,10 @@ pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<d
             let training = setup.is_some_and(|p| p.search);
             match difficulty {
                 // Training (`search`) keeps plain Hard here; its battle study runs beside the brain.
-                AiDifficulty::Hard if !training => shipped_hard(ScriptedBrain::with_difficulty(
-                    faction,
-                    seed,
-                    player,
-                    AiDifficulty::Hard,
-                )),
+                AiDifficulty::Hard if !training => hard_with_search(
+                    ScriptedBrain::with_difficulty(faction, seed, player, AiDifficulty::Hard),
+                    hard_search,
+                ),
                 difficulty => Box::new(ScriptedBrain::with_difficulty(
                     faction, seed, player, difficulty,
                 )),
@@ -102,13 +101,26 @@ pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<d
     }
 }
 
-/// The brain `make_brain` gives a scripted seat, with tuned parameters (`--ai-params`) as its
-/// base: an empty file changes nothing.
+/// Scripted seats play the scripted brain at their difficulty; Hard adds the live Hard search
+/// (`SearchConfig::live_hard()`). Headless simulators (`legatum-sim`) pass
+/// `SearchConfig::fast_hard()` explicitly via `make_brain_with_hard_search`.
+pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<dyn Brain> {
+    make_brain_with_hard_search(
+        kind,
+        state,
+        player,
+        legatum_ai::search::SearchConfig::live_hard(),
+    )
+}
+
+/// The brain `make_brain_with_hard_search` gives a scripted seat, with tuned parameters
+/// (`--ai-params`) as its base: an empty file changes nothing.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn make_tuned_brain(
+pub fn make_tuned_brain_with_hard_search(
     state: &GameState,
     player: PlayerId,
     params: &legatum_ai::AiParams,
+    hard_search: legatum_ai::search::SearchConfig,
 ) -> Box<dyn Brain> {
     let setup = state.setup.players.get(player.0 as usize);
     let difficulty = setup.map(|p| p.difficulty).unwrap_or_default();
@@ -121,10 +133,26 @@ pub fn make_tuned_brain(
         params,
     );
     if difficulty == AiDifficulty::Hard && !search {
-        shipped_hard(base)
+        hard_with_search(base, hard_search)
     } else {
         Box::new(base)
     }
+}
+
+/// The brain `make_brain` gives a scripted seat, with tuned parameters (`--ai-params`) as its
+/// base: an empty file changes nothing.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn make_tuned_brain(
+    state: &GameState,
+    player: PlayerId,
+    params: &legatum_ai::AiParams,
+) -> Box<dyn Brain> {
+    make_tuned_brain_with_hard_search(
+        state,
+        player,
+        params,
+        legatum_ai::search::SearchConfig::live_hard(),
+    )
 }
 
 /// Milliseconds on a monotonic clock, for per-seat planning times (`seat-timing` builds only;
@@ -227,7 +255,8 @@ pub struct Session {
     /// Never saved; the seat stays human in the setup and the save.
     stand_ins: BTreeMap<PlayerId, legatum_ai::ScriptedBrain>,
     /// Optional opt-in `SearchConfig` override for non-training Hard AI seats (used by real-WASM
-    /// challenger latency benchmarking; `None` = shipped `SearchConfig::experimental_full()`).
+    /// challenger latency benchmarking and explicit headless `fast_hard()` sessions; `None` =
+    /// default live Hard `SearchConfig::live_hard()`).
     hard_search_override: Option<legatum_ai::search::SearchConfig>,
 }
 
@@ -279,6 +308,16 @@ impl Session {
         Self::from_state(new_game(setup), brain_for)
     }
 
+    /// A new game whose non-training scripted Hard seats use `hard_search` (e.g.
+    /// `SearchConfig::fast_hard()` for headless `legatum-sim` batches and CI tape pins).
+    pub fn new_with_hard_search(
+        setup: &GameSetup,
+        brain_for: impl Fn(PlayerId) -> BrainKind,
+        hard_search: legatum_ai::search::SearchConfig,
+    ) -> Self {
+        Self::from_state_with_hard_search(new_game(setup), brain_for, hard_search)
+    }
+
     pub fn try_new(
         setup: &GameSetup,
         brain_for: impl Fn(PlayerId) -> BrainKind,
@@ -288,13 +327,39 @@ impl Session {
 
     /// Create fresh brains for a raw state. Use `from_save_json` to resume AI memory.
     pub fn from_state(state: GameState, brain_for: impl Fn(PlayerId) -> BrainKind) -> Self {
+        Self::from_state_with_config(state, brain_for, None)
+    }
+
+    /// Create fresh brains for a raw state with an explicit `SearchConfig` for non-training
+    /// scripted Hard seats (e.g. `SearchConfig::fast_hard()` for headless scenario/sim runners).
+    pub fn from_state_with_hard_search(
+        state: GameState,
+        brain_for: impl Fn(PlayerId) -> BrainKind,
+        hard_search: legatum_ai::search::SearchConfig,
+    ) -> Self {
+        Self::from_state_with_config(state, brain_for, Some(hard_search))
+    }
+
+    fn from_state_with_config(
+        state: GameState,
+        brain_for: impl Fn(PlayerId) -> BrainKind,
+        hard_search_override: Option<legatum_ai::search::SearchConfig>,
+    ) -> Self {
+        let hard_search =
+            hard_search_override.unwrap_or_else(legatum_ai::search::SearchConfig::live_hard);
         let brains = state
             .players
             .iter()
             .filter(|p| !p.is_human)
             .map(|p| {
                 let kind = brain_for(p.id);
-                (p.id, (kind, make_brain(kind, &state, p.id)))
+                (
+                    p.id,
+                    (
+                        kind,
+                        make_brain_with_hard_search(kind, &state, p.id, hard_search),
+                    ),
+                )
             })
             .collect();
         let history = crate::history::Recording::new(&state);
@@ -310,7 +375,7 @@ impl Session {
             ai_plan: AiPlanState::Idle,
             outcomes: Default::default(),
             stand_ins: BTreeMap::new(),
-            hard_search_override: None,
+            hard_search_override,
         }
     }
 
@@ -319,8 +384,9 @@ impl Session {
     /// on their existing brain kinds, restores every AI seat's pre-plan `OpponentMemory` snapshot
     /// (never leaking partial-turn post-plan memory into `save_json` / `plan_source`), and resets
     /// `ai_plan` to `Idle` so subsequent `plan_ahead` / `adopt_planned` calls observe the updated
-    /// `live_profiles()`. Not persisted by `save_json` / `from_save_json` (reloaded saves run
-    /// shipped Hard and safely refuse mismatched `adopt_planned`).
+    /// `live_profiles()`. Not persisted by `save_json` / `from_save_json` (a reloaded save always
+    /// runs `SearchConfig::live_hard()` — even if overridden to `fast_hard()` before saving — and
+    /// safely refuses mismatched `adopt_planned`).
     pub fn set_hard_search_config(&mut self, config: legatum_ai::search::SearchConfig) {
         let mut pre_plan = self.pre_plan_memories();
         self.hard_search_override = Some(config);
@@ -332,7 +398,7 @@ impl Session {
                 continue;
             }
             let base = ScriptedBrain::with_difficulty(
-                self.state.player(player).faction,
+                player_faction(&self.state, player),
                 brain_seed(self.state.setup.seed, player),
                 player,
                 AiDifficulty::Hard,
@@ -346,11 +412,12 @@ impl Session {
         self.ai_plan = AiPlanState::Idle;
     }
 
-    /// Parse a `SearchConfig` spec string (same syntax as `legatum-sim --search`, e.g.
-    /// `"k=0,jt,jtd=2,vf,wp"`) and apply it to every non-training `Hard` AI seat. Rejects empty,
-    /// malformed, or diagnostic-only (`omniscient`) specs without mutating state, returning the
-    /// canonical `SearchConfig::label()` on success. Not persisted by `save_json` / `from_save_json`
-    /// (reloaded saves run shipped Hard and safely refuse mismatched `adopt_planned`).
+    /// Parse a `SearchConfig` spec string (same syntax as `legatum-sim --search`, e.g. `"fast"`,
+    /// `"live"`, or `"k=0,jt,jtd=3,jta,vf,wp"`) and apply it to every non-training `Hard` AI seat.
+    /// Rejects empty, malformed, or diagnostic-only (`omniscient`) specs without mutating state,
+    /// returning the canonical `SearchConfig::label()` on success. Not persisted by `save_json` /
+    /// `from_save_json` (a reloaded save always runs `SearchConfig::live_hard()` — even if
+    /// overridden to `fast_hard()` before saving — and safely refuses mismatched `adopt_planned`).
     pub fn set_hard_search_spec(&mut self, spec: &str) -> Result<String, String> {
         let trimmed = spec.trim();
         if !trimmed.split(',').any(|part| !part.trim().is_empty()) {
@@ -593,13 +660,12 @@ impl Session {
     /// A session with every AI seat planned for the turn of `source`, for `adopt_planned`.
     pub fn planned_from(source: PlanSource) -> Session {
         let kinds = source.kinds;
-        let mut session = Self::from_state(source.state, |id| {
-            kinds.get(&id).copied().unwrap_or(BrainKind::Scripted)
-        });
+        let mut session = Self::from_state_with_config(
+            source.state,
+            |id| kinds.get(&id).copied().unwrap_or(BrainKind::Scripted),
+            source.hard_search,
+        );
         session.history = None;
-        if let Some(config) = source.hard_search {
-            session.set_hard_search_config(config);
-        }
         for (id, memory) in source.memories {
             if let Some((_, brain)) = session.brains.get_mut(&id) {
                 brain.restore_opponent_memory(memory);
@@ -1591,7 +1657,7 @@ mod tests {
             "fixture must carry populated OpponentMemory"
         );
 
-        // 1. SearchConfig / profile mismatch (in_app search vs shipped experimental_full).
+        // 1. SearchConfig / profile mismatch (in_app search and fast_hard vs live_hard).
         let mut diff_profile = Session::planned_from(live.plan_source());
         let mut alt_planner =
             Session::from_save_json(&live.save_json(), |_| BrainKind::Scripted).unwrap();
@@ -1612,6 +1678,25 @@ mod tests {
         );
         alt_planner.plan_all_seats();
         assert!(!live.adopt_planned(alt_planner));
+        assert_eq!(live.save_json(), original_save);
+
+        // 1b. Asymmetric compute budget mismatch: Fast Hard (`jtd=0`) and non-air `jtd=3`
+        //     planners must both be rejected by a Live Hard (`jtd=3 + jta`) live session without
+        //     mutating state.
+        let mut fast_planner =
+            Session::from_save_json(&live.save_json(), |_| BrainKind::Scripted).unwrap();
+        fast_planner.set_hard_search_config(legatum_ai::search::SearchConfig::fast_hard());
+        fast_planner.plan_all_seats();
+        assert!(!live.adopt_planned(fast_planner));
+        assert_eq!(live.save_json(), original_save);
+
+        let mut no_air_planner =
+            Session::from_save_json(&live.save_json(), |_| BrainKind::Scripted).unwrap();
+        no_air_planner
+            .set_hard_search_spec("k=0,jt,jtd=3,vf,wp")
+            .unwrap();
+        no_air_planner.plan_all_seats();
+        assert!(!live.adopt_planned(no_air_planner));
         assert_eq!(live.save_json(), original_save);
 
         // 2. Stateful brains returning `plan_profile() == None` (e.g. Proxy / HumanPlaybookV7Brain)
@@ -1647,7 +1732,7 @@ mod tests {
             seat0,
             Box::new(legatum_ai::search::SearchBrain::new(
                 tuned,
-                legatum_ai::search::SearchConfig::experimental_full(),
+                legatum_ai::search::SearchConfig::live_hard(),
             )),
         );
         bad_params.plan_all_seats();
@@ -1962,11 +2047,11 @@ mod tests {
                 .plan_profile()
                 .unwrap()
                 .search,
-            Some(legatum_ai::search::SearchConfig::experimental_full())
+            Some(legatum_ai::search::SearchConfig::live_hard())
         );
 
-        let spec = "k=0,jt,jtd=2,vf,wp";
-        let expected_cfg = legatum_ai::search::SearchConfig::parse(spec).unwrap();
+        let spec = "fast";
+        let expected_cfg = legatum_ai::search::SearchConfig::fast_hard();
         let label = session.set_hard_search_spec(spec).unwrap();
         assert_eq!(label, expected_cfg.label());
         assert_eq!(
@@ -1991,6 +2076,21 @@ mod tests {
             training_before
         );
         assert!(!session.is_ai(PlayerId(0)));
+
+        let live_label = session.set_hard_search_spec("live").unwrap();
+        assert_eq!(
+            live_label,
+            legatum_ai::search::SearchConfig::live_hard().label()
+        );
+        assert_eq!(
+            session
+                .brain(PlayerId(3))
+                .unwrap()
+                .plan_profile()
+                .unwrap()
+                .search,
+            Some(legatum_ai::search::SearchConfig::live_hard())
+        );
 
         let op_spec = "k=3,h=8,d=1,r=3,z,jt,jtd=2,vf,wp,rc=full";
         let op_cfg = legatum_ai::search::SearchConfig::parse(op_spec).unwrap();
@@ -2045,7 +2145,7 @@ mod tests {
             assert_eq!(session.hard_search_override, None);
         }
 
-        let spec = "k=0,jt,jtd=2,vf,wp";
+        let spec = "k=0,jt,jtd=1,vf,wp";
         session.set_hard_search_spec(spec).unwrap();
         assert!(matches!(session.ai_plan, AiPlanState::Idle));
         let expected_cfg = legatum_ai::search::SearchConfig::parse(spec).unwrap();
@@ -2064,7 +2164,7 @@ mod tests {
         for p in &mut setup.players {
             p.difficulty = AiDifficulty::Hard;
         }
-        let spec = "k=0,jt,jtd=2,vf,wp";
+        let spec = "k=0,jt,jtd=1,vf,wp";
 
         let mut sync = Session::new(&setup, |_| BrainKind::Scripted);
         let mut ahead = Session::new(&setup, |_| BrainKind::Scripted);
@@ -2073,8 +2173,8 @@ mod tests {
         ahead.set_hard_search_spec(spec).unwrap();
         adopted.set_hard_search_spec(spec).unwrap();
 
-        // A planner built with default shipped Hard must be rejected by `adopt_planned` because
-        // `live_profiles()` reflects the challenger `SearchConfig`.
+        // A planner built with default Live Hard (`jtd=3 + jta`) must be rejected by `adopt_planned`
+        // because `live_profiles()` reflects the challenger `SearchConfig` (`jtd=1`).
         let mut default_planner = Session::new(&setup, |_| BrainKind::Scripted);
         default_planner.plan_all_seats();
         assert!(!adopted.adopt_planned(default_planner));
@@ -2141,7 +2241,7 @@ mod tests {
             "fixture must mutate seat 0 OpponentMemory during partial plan_ahead"
         );
 
-        let spec = "k=0,jt,jtd=2,vf,wp";
+        let spec = "k=0,jt,jtd=1,vf,wp";
         session.set_hard_search_spec(spec).unwrap();
         assert!(matches!(session.ai_plan, AiPlanState::Idle));
         assert_eq!(
@@ -2201,5 +2301,145 @@ mod tests {
             "set_hard_search_spec must restore Normal seat 0 pre-plan memory on Idle reset"
         );
         assert_eq!(mixed.save_json(), mixed_pre_save);
+    }
+
+    #[test]
+    fn live_hard_determinism_across_sync_partial_worker_and_mid_plan_save_reload() {
+        // Explicit all-Hard (`SearchConfig::live_hard()`, `jtd=3 + jta`) 4-path session determinism
+        // check on a warmed-up mid-war position with active tactical theaters (Path 5, online
+        // `Host::plan_ahead`, is tested in `crate::host::tests`).
+        assert_eq!(
+            legatum_ai::search::SearchConfig::live_hard().joint_tactics_depth,
+            3
+        );
+        assert!(legatum_ai::search::SearchConfig::live_hard().joint_tactics_air);
+        let mut setup = GameSetup::all_ai(7_100_003);
+        setup.players.truncate(4);
+        setup.width = 40;
+        setup.height = 26;
+        for p in &mut setup.players {
+            p.difficulty = AiDifficulty::Hard;
+        }
+        // Warm up to T60 on `fast_hard()` so armies are actively engaged across tactical theaters
+        // when all 4 paths reload onto default `live_hard()`.
+        let mut warmup = Session::new_with_hard_search(
+            &setup,
+            |_| BrainKind::Scripted,
+            legatum_ai::search::SearchConfig::fast_hard(),
+        );
+        warmup.history = None;
+        play(&mut warmup, 60);
+        let initial_save = warmup.save_json();
+
+        let mut sync = Session::from_save_json(&initial_save, |_| BrainKind::Scripted).unwrap();
+        for p in &sync.state.players {
+            assert_eq!(
+                sync.brain(p.id).unwrap().plan_profile().unwrap().search,
+                Some(legatum_ai::search::SearchConfig::live_hard())
+            );
+        }
+        let mut partial = Session::from_save_json(&initial_save, |_| BrainKind::Scripted).unwrap();
+        let mut worker = Session::from_save_json(&initial_save, |_| BrainKind::Scripted).unwrap();
+        let mut mid_save = Session::from_save_json(&initial_save, |_| BrainKind::Scripted).unwrap();
+        let seat_ids: Vec<PlayerId> = sync.brains.keys().copied().collect();
+
+        for turn in 0..6 {
+            // Path 1: synchronous resolution.
+            let sync_orders = sync.ai_orders();
+
+            // Path 2: partial `plan_ahead` followed by `take_ai_orders`.
+            for _ in 0..((turn % (seat_ids.len() - 1)) + 1) {
+                partial.plan_ahead();
+            }
+            let partial_orders = partial.take_ai_orders();
+
+            // Path 3: off-thread `plan_source` -> `planned_from` -> `adopt_planned`.
+            let source = worker.plan_source();
+            let planner = std::thread::spawn(move || Session::planned_from(source))
+                .join()
+                .unwrap();
+            assert!(worker.adopt_planned(planner), "worker adopt turn {turn}");
+            let worker_orders = worker.take_ai_orders();
+
+            // Path 4: mid-plan `save_json` -> `from_save_json` -> `plan_all_seats` -> `adopt_planned`.
+            assert!(mid_save.plan_ahead() > 0);
+            let mut reloaded_planner =
+                Session::from_save_json(&mid_save.save_json(), |_| BrainKind::Scripted).unwrap();
+            assert_eq!(
+                reloaded_planner
+                    .brain(seat_ids[0])
+                    .unwrap()
+                    .plan_profile()
+                    .unwrap()
+                    .search,
+                Some(legatum_ai::search::SearchConfig::live_hard())
+            );
+            reloaded_planner.plan_all_seats();
+            assert!(
+                mid_save.adopt_planned(reloaded_planner),
+                "mid-plan save adopt turn {turn}"
+            );
+            let mid_save_orders = mid_save.take_ai_orders();
+
+            assert_eq!(partial_orders, sync_orders, "partial orders turn {turn}");
+            assert_eq!(worker_orders, sync_orders, "worker orders turn {turn}");
+            assert_eq!(mid_save_orders, sync_orders, "mid-save orders turn {turn}");
+
+            for &id in &seat_ids {
+                let want_mem = sync
+                    .brain(id)
+                    .unwrap()
+                    .opponent_memory()
+                    .map(|m| canonical_memory_bytes(&m));
+                for (label, session) in [
+                    ("partial", &partial),
+                    ("worker", &worker),
+                    ("mid_save", &mid_save),
+                ] {
+                    let got_mem = session
+                        .brain(id)
+                        .unwrap()
+                        .opponent_memory()
+                        .map(|m| canonical_memory_bytes(&m));
+                    assert_eq!(
+                        got_mem, want_mem,
+                        "{label} OpponentMemory mismatch for seat {id:?} on turn {turn}"
+                    );
+                }
+            }
+
+            sync.step(&sync_orders);
+            partial.step(&partial_orders);
+            worker.step(&worker_orders);
+            mid_save.step(&mid_save_orders);
+
+            let want_hash = sync.state_hash();
+            assert_eq!(partial.state_hash(), want_hash, "partial hash turn {turn}");
+            assert_eq!(worker.state_hash(), want_hash, "worker hash turn {turn}");
+            assert_eq!(
+                mid_save.state_hash(),
+                want_hash,
+                "mid-save hash turn {turn}"
+            );
+        }
+
+        // Non-vacuity lock: verify Live Hard (`jtd=3 + jta`, 4-turn horizon) actually ran
+        // `joint_tactics` across active combat theaters during the tested turns.
+        let jt_events: usize = seat_ids
+            .iter()
+            .map(|&id| {
+                sync.brain(id)
+                    .unwrap()
+                    .search_events()
+                    .iter()
+                    .filter(|e| e.trigger == "joint_tactics" && e.horizon == 4)
+                    .count()
+            })
+            .sum();
+        assert!(
+            jt_events > 0,
+            "Live Hard 4-path determinism test must exercise active jtd=3+jta joint_tactics theaters (got 0)"
+        );
+        eprintln!("live_hard session 4-path active jtd=3+jta joint_tactics events: {jt_events}");
     }
 }

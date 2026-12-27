@@ -1,6 +1,15 @@
 import { expect, it } from 'vitest';
-import { nestBuildingUpgrades, progressText, unavailableText, unitLines, withUnavailable } from './productionChoices';
+import { industryForecast, nestBuildingUpgrades, progressText, unavailableText, unitLines, withUnavailable } from './productionChoices';
 import type { ProductionItem, ProductionOption, UnavailableOption, UnitKind } from '../types';
+it('forecasts every worked Farm and the Machines and road capacity lost to synthetic Niter', () => {
+  const works = { item: { kind: 'Building', building: 'FertilizerWorks' }, fertilizer_food: 12,
+    fertilizer_farms: Array.from({ length: 6 }, (_, q) => ({ q, r: 0 })) } as ProductionOption;
+  expect(industryForecast(works, 1)).toBe('+12 Food from 6 Farms · +2 per working Farm · uses 1 Niter');
+  const plant = { item: { kind: 'Building', building: 'HaberBoschPlant' }, plant_machines_after: 0 } as ProductionOption;
+  expect(industryForecast(plant, 1, { steel_supply: 1, steel_used: 0, machines_supply: 1, machines_used: 0,
+    active_corridors: [{ from: 1, to: 2, production: 7 }] }))
+    .toBe('−1 Steel permanently · +2 Niter · Machines 1 → 0 · ends 7 Production by road');
+});
 const option = (unit: UnitKind) => ({ item: { kind: 'Unit', unit } }) as ProductionOption;
 it('folds only available superior successors and keeps every old choice discoverable', () => {
   const choices = ['Scout', 'Spearman', 'Pikeman', 'Musketman', 'Archer', 'Crossbowman', 'Settler'].map((u) => option(u as UnitKind));

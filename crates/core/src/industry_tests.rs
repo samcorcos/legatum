@@ -2223,3 +2223,304 @@ fn standard_mode_validation_matches_resolution_when_disband_frees_iron_for_upgra
     assert!(!after_disband_first.units.contains_key(&ph1));
     assert_eq!(after_disband_first.units[&spear].kind, UnitKind::Phalangite);
 }
+
+mod nitrogen {
+    use super::*;
+    use crate::Order;
+
+    const OWNER: PlayerId = PlayerId(0);
+    const FACTORY: CityId = CityId(1);
+    const FIELDS: CityId = CityId(2);
+    const WORKS: ProductionItem = ProductionItem::Building {
+        building: BuildingKind::FertilizerWorks,
+    };
+    const PLANT: ProductionItem = ProductionItem::Building {
+        building: BuildingKind::HaberBoschPlant,
+    };
+    const TANK: ProductionItem = ProductionItem::Unit {
+        unit: UnitKind::Tank,
+    };
+
+    fn fixture() -> GameState {
+        let mut s = industry_sandbox([Faction::Germany, Faction::Rome]);
+        s.player_mut(OWNER).techs.extend(TechId::ALL);
+        s.player_mut(OWNER).techs.remove(&TechId::FusionPower);
+        for (id, col, building) in [
+            (FACTORY, 4, BuildingKind::Factory),
+            (FIELDS, 10, BuildingKind::Mill),
+        ] {
+            let mut c = bare_city(id.0, OWNER, Hex::from_offset(col, 4), id == FACTORY, 8);
+            economy::install_building(&mut c, building);
+            s.cities.insert(id, c);
+            claim_ring(&mut s, id);
+        }
+        let rival = CityId(3);
+        s.cities.insert(
+            rival,
+            bare_city(3, PlayerId(1), Hex::from_offset(17, 4), true, 8),
+        );
+        claim_ring(&mut s, rival);
+        s.next_city_id = 4;
+        for (x, y, resource) in [
+            (3, 4, Resource::Iron),
+            (5, 4, Resource::Coal),
+            (4, 3, Resource::Oil),
+        ] {
+            put_deposit(&mut s, OWNER, FACTORY, Hex::from_offset(x, y), resource);
+        }
+        resources::update_supply(&mut s, &mut vec![]);
+        s
+    }
+
+    fn farm_tiles(s: &mut GameState) -> [Hex; 6] {
+        let fields = s.cities[&FIELDS].pos.neighbors();
+        for h in fields {
+            s.map.get_mut(h).unwrap().improved = true;
+        }
+        s.map.get_mut(fields[0]).unwrap().resource = Some(Resource::Wheat);
+        fields
+    }
+
+    fn install(s: &mut GameState, city: CityId, building: BuildingKind) {
+        economy::install_building(s.cities.get_mut(&city).unwrap(), building);
+        resources::update_supply(s, &mut vec![]);
+    }
+
+    #[test]
+    fn industrial_buildings_require_their_tech_and_local_infrastructure() {
+        let mut s = fixture();
+        assert!(economy::production_blocker(&s, &s.cities[&FIELDS], WORKS, true).is_some());
+        assert!(economy::production_blocker(&s, &s.cities[&FIELDS], PLANT, true).is_some());
+        farm_tiles(&mut s);
+        install(&mut s, FIELDS, BuildingKind::Granary);
+        assert!(economy::production_blocker(&s, &s.cities[&FIELDS], WORKS, true).is_some());
+        install(&mut s, FIELDS, BuildingKind::Supermarket);
+        for (id, item, tech) in [
+            (FIELDS, WORKS, TechId::Industrialization),
+            (FACTORY, PLANT, TechId::MassMobilisation),
+        ] {
+            assert_eq!(
+                economy::production_blocker(&s, &s.cities[&id], item, true),
+                None
+            );
+            s.player_mut(OWNER).techs.remove(&tech);
+            assert!(economy::production_blocker(&s, &s.cities[&id], item, true).is_some());
+            s.player_mut(OWNER).techs.insert(tech);
+        }
+        s.setup.industry = false;
+        s.setup.rule_experiments.industry = false;
+        for (id, item) in [(FIELDS, WORKS), (FACTORY, PLANT)] {
+            assert!(economy::production_blocker(&s, &s.cities[&id], item, true).is_some());
+            assert!(economy::buy_blocker(&s, &s.cities[&id], item).is_some());
+        }
+    }
+
+    #[test]
+    fn works_add_two_food_to_every_working_farm_above_existing_yield() {
+        let mut s = fixture();
+        let tiles = farm_tiles(&mut s);
+        install(&mut s, FACTORY, BuildingKind::HaberBoschPlant);
+        let food = |s: &GameState| economy::city_yields(s, &s.cities[&FIELDS]).total.food;
+        let mut fertilized = s.clone();
+        install(&mut fertilized, FIELDS, BuildingKind::FertilizerWorks);
+        for (index, pillaged, bonus) in
+            [(5, true, 10), (4, true, 8), (5, false, 10), (4, false, 12)]
+        {
+            for state in [&mut s, &mut fertilized] {
+                state.map.get_mut(tiles[index]).unwrap().pillaged = pillaged;
+            }
+            assert_eq!(food(&fertilized) - food(&s), bonus);
+        }
+        for h in tiles {
+            fertilized.map.get_mut(h).unwrap().pillaged = true;
+        }
+        assert_eq!(
+            resources::spare(&fertilized, OWNER, Resource::Niter, None),
+            1
+        );
+    }
+
+    #[test]
+    fn buying_plant_then_building_works_commits_both_resources() {
+        let mut s = fixture();
+        farm_tiles(&mut s);
+        assert!(resources::start_blocker(&s, &s.cities[&FIELDS], WORKS).is_some());
+        let buy = Order::BuyItem {
+            city: FACTORY,
+            item: PLANT,
+        };
+        assert!(crate::rules::validate_orders(&s, OWNER, std::slice::from_ref(&buy)).is_empty());
+        let (s, _) = resolve_turn(&s, &BTreeMap::from([(OWNER, vec![buy])]));
+        assert_eq!(industry::supply_summary(&s, OWNER).steel_supply, 0);
+        assert!(industry::city_has_working_factory(&s, &s.cities[&FACTORY]));
+        assert_eq!(resources::supplied(&s, OWNER, Resource::Niter), 2);
+        assert_eq!(resources::exportable_spare(&s, OWNER, Resource::Niter), 0);
+        let order = Order::SetProduction {
+            city: FIELDS,
+            item: WORKS,
+        };
+        let (mut s, _) = resolve_turn(&s, &BTreeMap::from([(OWNER, vec![order])]));
+        assert_eq!(s.cities[&FIELDS].producing, Some(WORKS));
+        assert_eq!(resources::spare(&s, OWNER, Resource::Niter, None), 1);
+        let cost = economy::city_production_cost(&s, &s.cities[&FIELDS], WORKS);
+        s.cities.get_mut(&FIELDS).unwrap().production_stored = cost - 1;
+        let (done, _) = resolve_turn(&s, &BTreeMap::new());
+        assert_eq!(resources::in_use(&done, OWNER, Resource::Niter), 1);
+        assert_eq!(resources::spare(&done, OWNER, Resource::Niter, None), 1);
+        assert_eq!(objectives::levy_users(&done, OWNER, &[Resource::Niter]), 1);
+    }
+
+    #[test]
+    fn conversion_cannot_double_spend_steel() {
+        let mut s = fixture();
+        s.cities.get_mut(&FACTORY).unwrap().producing = Some(TANK);
+        assert!(economy::buy_blocker(&s, &s.cities[&FACTORY], PLANT).is_some());
+        s.cities.get_mut(&FACTORY).unwrap().producing = Some(PLANT);
+        assert!(economy::buy_blocker(&s, &s.cities[&FACTORY], TANK).is_some());
+        assert_eq!(resources::supplied(&s, OWNER, Resource::Niter), 0);
+        s.cities.get_mut(&FACTORY).unwrap().producing = None;
+        spawn_unit(&mut s, OWNER, UnitKind::Tank, Hex::from_offset(7, 4));
+        resources::update_supply(&mut s, &mut vec![]);
+        assert!(economy::buy_blocker(&s, &s.cities[&FACTORY], PLANT).is_some());
+        let convert = Order::SetProduction {
+            city: FACTORY,
+            item: PLANT,
+        };
+        assert!(!crate::rules::validate_orders(&s, OWNER, &[convert]).is_empty());
+    }
+
+    #[test]
+    fn nitrogen_supply_tracks_factory_inputs_and_levies_in_one_update() {
+        let mut s = fixture();
+        farm_tiles(&mut s);
+        install(&mut s, FACTORY, BuildingKind::HaberBoschPlant);
+        install(&mut s, FIELDS, BuildingKind::FertilizerWorks);
+        let check = |s: &mut GameState, active: bool| {
+            resources::update_supply(s, &mut vec![]);
+            assert_eq!(
+                resources::supplied(s, OWNER, Resource::Niter),
+                if active { 2 } else { 0 }
+            );
+            assert_eq!(
+                resources::building_is_working(
+                    s,
+                    &s.cities[&FIELDS],
+                    BuildingKind::FertilizerWorks
+                ),
+                active
+            );
+            assert!(resources::building_is_working(
+                s,
+                &s.cities[&FIELDS],
+                BuildingKind::Mill
+            ));
+        };
+        check(&mut s, true);
+        for resource in [Resource::Niter, Resource::Iron, Resource::Coal] {
+            s.player_mut(OWNER).levy = Some(Levy {
+                until: s.turn + 30,
+                resources: vec![resource],
+            });
+            check(&mut s, false);
+            s.player_mut(OWNER).levy = None;
+            check(&mut s, true);
+        }
+        s.cities.get_mut(&FACTORY).unwrap().resistance = 1;
+        check(&mut s, false);
+        s.cities.get_mut(&FACTORY).unwrap().resistance = 0;
+        check(&mut s, true);
+        s.map.get_mut(Hex::from_offset(5, 4)).unwrap().resource = None;
+        check(&mut s, false);
+        s.player_mut(OWNER).techs.insert(TechId::FusionPower);
+        check(&mut s, true);
+    }
+
+    #[test]
+    fn lease_expiry_idles_works_until_domestic_synthesis() {
+        let mut s = fixture();
+        farm_tiles(&mut s);
+        let seller = PlayerId(1);
+        put_deposit(
+            &mut s,
+            seller,
+            CityId(3),
+            Hex::from_offset(16, 4),
+            Resource::Niter,
+        );
+        s.player_mut(seller).techs.insert(TechId::Gunpowder);
+        let deals = s.diplomacy.as_mut().unwrap();
+        for r in &mut deals.relations {
+            r.state = crate::diplomacy::RelationState::Peace;
+        }
+        deals
+            .resource_deals
+            .push(crate::diplomacy::ActiveResourceDeal {
+                from: seller,
+                to: OWNER,
+                resource: Resource::Niter,
+                amount: 1,
+                turns_left: 1,
+            });
+        install(&mut s, FIELDS, BuildingKind::FertilizerWorks);
+        let works = |s: &GameState| {
+            resources::building_is_working(s, &s.cities[&FIELDS], BuildingKind::FertilizerWorks)
+        };
+        assert!(works(&s));
+        assert_eq!(resources::spare(&s, OWNER, Resource::Niter, None), 0);
+        let (mut expired, _) = resolve_turn(&s, &BTreeMap::new());
+        assert!(!works(&expired));
+        let food = |s: &GameState| economy::city_yields(s, &s.cities[&FIELDS]).total.food;
+        let before = food(&expired);
+        install(&mut expired, FACTORY, BuildingKind::HaberBoschPlant);
+        assert!(works(&expired));
+        assert_eq!(food(&expired) - before, 12);
+    }
+
+    #[test]
+    fn a_garrison_protects_deposits_but_cannot_run_an_outpost_ammonia_plant() {
+        use crate::provinces::CityDisposition::{Annexed, Occupied, Pending};
+
+        let mut s = fixture();
+        s.setup.rule_experiments.provinces = true;
+        let pos = s.cities[&FIELDS].pos;
+        spawn_unit(&mut s, OWNER, UnitKind::Spearman, pos);
+        put_deposit(&mut s, OWNER, FIELDS, pos.neighbors()[0], Resource::Coal);
+        let coal = resources::supplied(&s, OWNER, Resource::Coal);
+        install(&mut s, FIELDS, BuildingKind::Factory);
+        install(&mut s, FIELDS, BuildingKind::HaberBoschPlant);
+        install(&mut s, FACTORY, BuildingKind::Mill);
+        install(&mut s, FACTORY, BuildingKind::FertilizerWorks);
+        for (disposition, niter) in [(Annexed, 2), (Pending, 0), (Occupied, 0), (Annexed, 2)] {
+            s.cities.get_mut(&FIELDS).unwrap().disposition = disposition;
+            resources::update_supply(&mut s, &mut vec![]);
+            assert_eq!(resources::supplied(&s, OWNER, Resource::Coal), coal);
+            assert_eq!(resources::supplied(&s, OWNER, Resource::Niter), niter);
+            assert_eq!(industry::supply_summary(&s, OWNER).steel_supply, 1);
+            assert_eq!(
+                resources::building_is_working(
+                    &s,
+                    &s.cities[&FACTORY],
+                    BuildingKind::FertilizerWorks
+                ),
+                niter > 0
+            );
+        }
+    }
+
+    #[test]
+    fn captured_plant_only_supplies_new_owner_after_resistance() {
+        let mut s = fixture();
+        let captor = PlayerId(1);
+        s.player_mut(captor).techs.extend(TechId::ALL);
+        install(&mut s, FACTORY, BuildingKind::HaberBoschPlant);
+        crate::rules::battle::capture_city(&mut s, FACTORY, captor, &mut vec![]);
+        resources::update_supply(&mut s, &mut vec![]);
+        assert!(s.cities[&FACTORY].resistance > 0);
+        assert_eq!(resources::supplied(&s, OWNER, Resource::Niter), 0);
+        assert_eq!(resources::supplied(&s, captor, Resource::Niter), 0);
+        s.cities.get_mut(&FACTORY).unwrap().resistance = 0;
+        resources::update_supply(&mut s, &mut vec![]);
+        assert_eq!(resources::supplied(&s, captor, Resource::Niter), 2);
+        assert_eq!(industry::supply_summary(&s, captor).steel_supply, 0);
+    }
+}

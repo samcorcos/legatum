@@ -291,7 +291,9 @@ pub(crate) fn tech_unlocks_for(
                                 yields_after.total.food - data::FOOD_PER_POP * city.population
                             };
                         // Growth forecasts (human views only) walk a copy with the item built.
-                        let (turns_to_eight_after, turns_to_six_after) = if unlock.yields.food > 0 {
+                        let (turns_to_eight_after, turns_to_six_after) = if unlock.yields.food > 0
+                            || installed == Some(BuildingKind::FertilizerWorks)
+                        {
                             let mut completed = city.clone();
                             if let Some(building) = installed {
                                 economy::install_building(&mut completed, building);

@@ -3189,15 +3189,19 @@ impl Planner<'_> {
         // Aircraft instead of deferring them to Grow indefinitely.
         if rules.industry
             && let Some(ProductionItem::Building { building }) = chosen
-            && (building == BuildingKind::Factory
-                || (matches!(building, BuildingKind::Workshop | BuildingKind::Forge)
-                    && c.population >= 4
-                    && self.view().era_of(self.view().me) >= 3
-                    && self
-                        .view()
-                        .industry
-                        .as_ref()
-                        .is_none_or(|ind| ind.factory_cities.len() < 3)))
+            && (matches!(
+                building,
+                BuildingKind::Factory
+                    | BuildingKind::FertilizerWorks
+                    | BuildingKind::HaberBoschPlant
+            ) || (matches!(building, BuildingKind::Workshop | BuildingKind::Forge)
+                && c.population >= 4
+                && self.view().era_of(self.view().me) >= 3
+                && self
+                    .view()
+                    .industry
+                    .as_ref()
+                    .is_none_or(|ind| ind.factory_cities.len() < 3)))
         {
             return chosen;
         }
@@ -5585,6 +5589,17 @@ impl Planner<'_> {
                         0
                     }
                     + match building {
+                        B::HaberBoschPlant => {
+                            return if threatened {
+                                0
+                            } else {
+                                crate::supply_value::plant_value(self.view(), &self.orders)
+                            };
+                        }
+                        B::FertilizerWorks => {
+                            opt.fertilizer_food.unwrap_or_default()
+                                * if threatened { 30 } else { 90 }
+                        }
                         BuildingKind::Mill | BuildingKind::Supermarket => {
                             let inca_granaries = self.no_gold()
                                 && (self.goal_pending()

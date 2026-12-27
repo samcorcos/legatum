@@ -341,6 +341,7 @@ export interface RenderInput {
 
 /** What the map marks for the city panel's Improvements group. */
 export interface ImproveOverlay {
+  otherFarms?: Hex[];
   /** Every tile the city could improve now. */
   candidates: Hex[];
   /** Tiles the city is building or has queued an improvement on. */

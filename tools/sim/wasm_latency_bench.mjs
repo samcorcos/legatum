@@ -168,14 +168,22 @@ export function phaseForTurn(turn) {
 
 /**
  * Honest baseline & challenger labeling.
- * - Shipped Hard (no `--search-spec`) runs `SearchBrain` with `SearchConfig::experimental_full()`.
- * - Opt-in `--search-spec <spec>` applies a live `SearchConfig` override via
- *   `Game.set_hard_search_spec(spec)` before Turn 1.
+ * - Default Hard (no `--search-spec`) runs the WASM bundle's default Hard (`SearchConfig::live_hard()`
+ *   on verified builds from this commit).
+ * - Explicit `--search-spec live` runs the same Live Hard baseline without mislabeling it as a
+ *   challenger; any other `--search-spec <spec>` (e.g. `fast`, `k=0,jt,jtd=3,jta,vf,wp`) applies a
+ *   live `SearchConfig` override via `Game.set_hard_search_spec(spec)` before Turn 1.
  */
 export function profileMetadataForDifficulty(difficulty, searchSpec = null) {
   if (difficulty === 'Hard') {
     if (typeof searchSpec === 'string' && searchSpec.trim().length > 0) {
       const spec = searchSpec.trim();
+      if (spec.toLowerCase() === 'live') {
+        return {
+          profileKind: 'live_hard_baseline_explicit',
+          profileLabel: `Live Hard baseline (${spec})`,
+        };
+      }
       return {
         profileKind: 'live_search_challenger',
         profileLabel: `Hard search challenger (${spec})`,
@@ -1484,9 +1492,10 @@ export function formatSummaryTable(report) {
       `Profile: ${profileLabel} (profileKind=${profileKind}; searchSpec=${searchSpec}${canonicalSuffix})`,
     );
   } else if (config.difficulty === 'Hard') {
-    lines.push(
-      `Baseline: ${profileLabel} (profileKind=${profileKind}; shipped Hard SearchConfig::experimental_full())`,
-    );
+    const hardDetail = environment.buildVerified
+      ? 'default WASM Hard SearchConfig::live_hard()'
+      : 'default WASM Hard [unverified build]';
+    lines.push(`Baseline: ${profileLabel} (profileKind=${profileKind}; ${hardDetail})`);
   } else {
     lines.push(
       `Baseline: ${profileLabel} (profileKind=${profileKind}; scripted ${config.difficulty} AI)`,

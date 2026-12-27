@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { RULES } from './data';
-import { nileYields, resourceBenefitLines, tileYields } from './resources';
+import { nileYields, resourceBenefitLines, resourceUsers, tileYields } from './resources';
 
 // The Nile (core `economy::nile`): Egypt sees +50% Food and no Production on its tiles and cards.
 describe('Egypt sees no Production', () => {
@@ -59,3 +59,13 @@ describe('tileYields for non-resource terrain improvements', () => {
   });
 });
 
+
+it('adds fertilizer on top of ordinary and Wheat Farm yields only when the engine supplies it', () => {
+  for (const resource of [null, 'Wheat'] as const) {
+    const farm = { terrain: 'Grassland', resource, improvement: { kind: 'Farm', upgraded: true } } as const;
+    const enriched = { ...farm, improvement: { ...farm.improvement, fertilizer_food: 2 } };
+    expect(tileYields('India', enriched).food).toBe(tileYields('India', farm).food + 2);
+  }
+  expect(resourceUsers('Niter', 'India', true)).toContain('Fertilizer Works');
+  expect(resourceUsers('Niter', 'India')).toContain('Banks');
+});

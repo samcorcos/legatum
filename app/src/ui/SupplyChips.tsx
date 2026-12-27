@@ -14,7 +14,7 @@ import { iconUrl, resourceArtUrl } from '../icons';
 import { Amounts } from './Amounts';
 import { useGame } from '../store';
 import { UNIT_STATS, itemName, pluralUnit, sameItem } from '../data';
-import { corridorCityName, isIndustryMode, itemMachinesNeed, showIndustryChips, unitMachinesNeed } from '../industry';
+import { ammoniaPlant, corridorCityName, isIndustryMode, itemMachinesNeed, showIndustryChips, unitMachinesNeed } from '../industry';
 import { blockerChip } from '../whereToBuild';
 import { liveResourceBlocker, pendingSupply } from './productionPurchases';
 
@@ -440,9 +440,11 @@ export function SteelTip({ view }: { view: PlayerView }) {
   const iv = view.industry!;
   const steelSpare = Math.max(0, iv.steel_supply - iv.steel_used);
   const short = iv.steel_used > iv.steel_supply;
-  const factories = (iv.factory_cities ?? [])
+  const working = (iv.factory_cities ?? [])
     .map((id) => view.cities.find((c) => c.id === id))
     .filter((c): c is NonNullable<typeof c> => Boolean(c));
+  const factories = working.filter(c => !ammoniaPlant(c));
+  const plants = working.filter(c => ammoniaPlant(c));
   const corridors = iv.active_corridors ?? [];
   return <div className="bd supply-tip" data-testid="steel-tip">
     <div className={`bd-title${short ? ' supply-missing-title' : ''}`}>
@@ -462,8 +464,9 @@ export function SteelTip({ view }: { view: PlayerView }) {
             <button type="button" className="link supply-show-map" onClick={() => useGame.getState().jumpTo(c.pos, true)}>Show on map</button>
           </span>
         </div>
-      )) : <div className="bd-row muted">No working Factory yet. Build a Forge and Factory in a city to supply 1 Steel.</div>}
+      )) : <div className="bd-row muted">Build a Forge and Factory in another city to supply 1 Steel.</div>}
     </div>
+    {plants.map(c => <div className="bd-row" key={c.id}><span>{c.name} · {ammoniaPlant(c) === 'working' ? 'synthetic ammonia' : 'building Haber–Bosch Plant'}</span><span>0 Steel</span></div>)}
     <div className="bd-row"><span>Upgraded into Machines</span><span>{iv.steel_used}</span></div>
     <div className="bd-row bd-total"><span>Free for road corridors</span><span>{steelSpare}</span></div>
     {corridors.length > 0 && <div className="bd supply-used">
@@ -481,7 +484,7 @@ export function SteelTip({ view }: { view: PlayerView }) {
         </div>;
       })}
     </div>}
-    <div className="bd-note">Each working Factory supplies 1 Steel. Spare Steel lets cities send Production by road.</div>
+    <div className="bd-note">Each working Factory supplies 1 Steel unless committed to a Haber–Bosch Plant. Spare Steel lets cities send Production by road.</div>
   </div>;
 }
 
@@ -555,7 +558,7 @@ export function industryChips(view: PlayerView, orders: readonly Order[] = [], e
   const steelSummary = steelShort
     ? `Steel: needs ${iv.steel_used}, supplies ${iv.steel_supply}. ${hint}`
     : iv.steel_supply === 0
-      ? `Steel: no working Factory yet. ${hint}`
+      ? `Steel: no Factory supplying Steel. ${hint}`
       : `Steel: ${iv.steel_used} of ${iv.steel_supply} used for Machines, ${steelSpare} free for road corridors. ${hint}`;
   const oilSupply = (view.supply ?? []).find((s) => s.resource === 'Oil')?.supplied.total ?? 0;
   const machinesLimit = iv.steel_supply < oilSupply ? 'needs another working Factory' : oilSupply < iv.steel_supply ? 'needs more Oil' : 'Steel and Oil matched';

@@ -4963,6 +4963,7 @@ mod pillage_ai_tests {
         view.tiles[idx].owner = Some(PlayerId(2));
         view.tiles[idx].resource = Some(Resource::Wheat);
         view.tiles[idx].improvement = Some(TileImprovement {
+            fertilizer_food: 0,
             kind: ImprovementKind::Farm,
             upgraded: false,
             railways: false,
@@ -4995,6 +4996,7 @@ mod pillage_ai_tests {
         view.tiles[idx1].owner = Some(PlayerId(2));
         view.tiles[idx1].resource = Some(Resource::Copper);
         view.tiles[idx1].improvement = Some(TileImprovement {
+            fertilizer_food: 0,
             kind: ImprovementKind::Mine,
             upgraded: false,
             railways: false,
@@ -5012,6 +5014,7 @@ mod pillage_ai_tests {
         view.tiles[idx2].owner = Some(PlayerId(2));
         view.tiles[idx2].resource = Some(Resource::Iron);
         view.tiles[idx2].improvement = Some(TileImprovement {
+            fertilizer_food: 0,
             kind: ImprovementKind::Mine,
             upgraded: false,
             railways: false,

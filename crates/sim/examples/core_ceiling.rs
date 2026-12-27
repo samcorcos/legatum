@@ -52,7 +52,11 @@ fn record_hard_game(seed: u64) -> (RecordedGame, f64) {
     let setup = setup_6p(seed);
     let cap = legatum_core::data::EXPECTED_GAME_TURNS * 4;
     let t0 = Instant::now();
-    let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+    let mut session = Session::new_with_hard_search(
+        &setup,
+        |_| BrainKind::Scripted,
+        legatum_ai::search::SearchConfig::fast_hard(),
+    );
     session.history = None;
     let mut turns = Vec::with_capacity(300);
     while !session.state.finished && (turns.len() as u32) < cap {

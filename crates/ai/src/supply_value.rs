@@ -42,6 +42,13 @@ fn building_worth(rules: RuleExperiments, faction: Faction, building: BuildingKi
         match building {
             BuildingKind::Factory => base.max(10) + 4,
             BuildingKind::Forge => base.max(6),
+            // One Farm is the conservative price when the city is unknown.
+            BuildingKind::FertilizerWorks => production_worth(Yields::new(
+                legatum_core::economy::FOOD_PER_FERTILIZED_FARM,
+                0,
+                0,
+                0,
+            )),
             _ => base,
         }
     } else {
@@ -99,6 +106,81 @@ impl Demand {
     }
 }
 
+/// Food prospects survive the affordability filter: an empire with no Niter
+/// sees no Works build options, precisely when it should consider a plant.
+fn fertilizer_prospects(view: &PlayerView) -> impl Iterator<Item = i32> + '_ {
+    view.cities
+        .iter()
+        .filter(|c| c.owner == view.me)
+        .filter_map(|c| c.detail.as_ref())
+        .filter(|d| {
+            data::has_building(&d.buildings, BuildingKind::Mill)
+                && !data::has_building(&d.buildings, BuildingKind::FertilizerWorks)
+                && !matches!(
+                    d.producing,
+                    Some(legatum_core::ProductionItem::Building {
+                        building: BuildingKind::FertilizerWorks
+                    })
+                )
+        })
+        .map(|d| {
+            d.options
+                .iter()
+                .find_map(|o| o.fertilizer_food)
+                .unwrap_or_else(|| {
+                    d.yields
+                        .worked
+                        .iter()
+                        .filter_map(|&h| view.tile(h))
+                        .filter_map(|t| t.improvement)
+                        .filter(|i| i.kind == legatum_core::ImprovementKind::Farm && !i.pillaged)
+                        .count() as i32
+                        * legatum_core::economy::FOOD_PER_FERTILIZED_FARM
+                })
+        })
+        .filter(|&food| food > 0)
+}
+
+/// An irreversible specialization should meet real demand. Do not convert
+/// several Factories in parallel before the first one's supply comes online.
+pub(crate) fn plant_value(view: &PlayerView, orders: &[legatum_core::Order]) -> i32 {
+    let Some(ind) = &view.industry else { return 0 };
+    let Some(niter) = view.supply.iter().find(|s| s.resource == Resource::Niter) else {
+        return 0;
+    };
+    let plant = legatum_core::ProductionItem::Building {
+        building: BuildingKind::HaberBoschPlant,
+    };
+    if !niter.revealed
+        || view
+            .players
+            .iter()
+            .find(|p| p.id == view.me)
+            .and_then(|p| p.levy.as_ref())
+            .is_some_and(|l| l.resources.contains(&Resource::Niter))
+        || view
+            .cities
+            .iter()
+            .any(|c| c.owner == view.me && effective_city_producing(c, orders) == Some(plant))
+        || orders
+            .iter()
+            .any(|o| matches!(o, legatum_core::Order::BuyItem{item,..} if *item==plant))
+    {
+        return 0;
+    }
+    let mut fields: Vec<_> = fertilizer_prospects(view).collect();
+    fields.sort_unstable_by(|a, b| b.cmp(a));
+    let short = (-niter.spare).clamp(0, legatum_core::industry::NITER_PER_PLANT);
+    let food: i32 = fields
+        .into_iter()
+        .skip(niter.spare.max(0) as usize)
+        .take((legatum_core::industry::NITER_PER_PLANT - short) as usize)
+        .sum();
+    // Prefer spare industrial capacity over displacing the next tank or plane.
+    let loses_machine = ind.steel_supply <= ind.machines_supply;
+    (short * 400 + food * 80 - i32::from(loses_machine) * 250).max(0)
+}
+
 fn demand(view: &PlayerView, resource: Resource) -> Option<Demand> {
     demand_with(view, resource, true)
 }
@@ -139,6 +221,12 @@ fn demand_with(view: &PlayerView, resource: Resource, prospects: bool) -> Option
                     || view.era_of(view.me) + 1 >= legatum_core::eras::era_of_tech(t)
             });
         if !soon {
+            continue;
+        }
+        if building == BuildingKind::FertilizerWorks {
+            buildings.extend(
+                fertilizer_prospects(view).map(|food| production_worth(Yields::new(food, 0, 0, 0))),
+            );
             continue;
         }
         let gate = data::building_min_population(building);
@@ -765,7 +853,35 @@ pub(crate) fn own_loss_cached(
     let exposed = (lost - supply.spare.max(0)).max(0);
     let current = exposed
         * per_user_production(view.rule_experiments, view.faction_of(view.me), resource).max(1);
-    current.max(own_gain_cached(view, cache, resource, lost))
+    // Losing Niter can shut down an entire farming city's bonus. Estimate the
+    // highest exposed yields without pretending to know exact shortage order.
+    let farm_loss = if exposed > 0 && resource == Resource::Niter && view.rule_experiments.industry
+    {
+        let mut values: Vec<_> = view
+            .cities
+            .iter()
+            .filter(|c| c.owner == view.me)
+            .filter_map(|c| c.detail.as_ref())
+            .filter(|d| data::has_building(&d.buildings, BuildingKind::FertilizerWorks))
+            .map(|d| {
+                d.yields
+                    .worked
+                    .iter()
+                    .filter_map(|&h| view.tile(h)?.improvement)
+                    .map(|i| i.fertilizer_food)
+                    .sum::<i32>()
+            })
+            .filter(|&food| food > 0)
+            .map(|food| production_worth(Yields::new(food, 0, 0, 0)))
+            .collect();
+        values.sort_unstable_by(|a, b| b.cmp(a));
+        values.into_iter().take(exposed as usize).sum()
+    } else {
+        0
+    };
+    current
+        .max(farm_loss)
+        .max(own_gain_cached(view, cache, resource, lost))
 }
 
 /// Production per turn a rival loses with `lost` supply of `resource`: its public cities big
@@ -1136,6 +1252,68 @@ mod tests {
         assert_eq!(site_gain_cached(&v, &cache, site), site_gain(&v, site));
         // Second pass exercises the warm cache slots.
         assert_eq!(site_gain_cached(&v, &cache, site), site_gain(&v, site));
+    }
+
+    #[test]
+    fn industry_plant_needs_unserved_farms_and_reserves_steel_once() {
+        use legatum_core::{CityId, Order, ProductionItem};
+        let mut v = ready_view(2);
+        v.rule_experiments.industry = true;
+        v.research.known.push(TechId::Industrialization);
+        v.industry = Some(legatum_core::industry::IndustryView {
+            steel_supply: 2,
+            steel_used: 0,
+            machines_supply: 1,
+            machines_used: 0,
+            machines_reserved: 0,
+            factory_cities: vec![CityId(1), CityId(2)],
+            active_corridors: vec![],
+        });
+        v.supply = vec![supply(Resource::Niter, 0, 0), supply(Resource::Oil, 1, 0)].into();
+        let farm = Hex::new(4, 5);
+        let idx = v.index(farm).unwrap();
+        v.tiles[idx].improvement = Some(legatum_core::view::TileImprovement {
+            kind: legatum_core::ImprovementKind::Farm,
+            upgraded: false,
+            railways: false,
+            pillaged: false,
+            fertilizer_food: 0,
+        });
+        assert_eq!(plant_value(&v, &[]), 0);
+        let city = v.cities[0].detail.as_mut().unwrap();
+        city.buildings.push(BuildingKind::Mill);
+        city.yields.worked = vec![farm];
+        // Blocked Works are missing from the affordable view.
+        assert!(plant_value(&v, &[]) > 0);
+        assert!(own_gain(&v, Resource::Niter, 1) > 0);
+        let plant = Order::SetProduction {
+            city: CityId(1),
+            item: ProductionItem::Building {
+                building: BuildingKind::HaberBoschPlant,
+            },
+        };
+        let orders = std::slice::from_ref(&plant);
+        assert_eq!(plant_value(&v, orders), 0);
+        // With one Oil and two Steel, the first conversion costs no Machines.
+        assert_eq!(crate::supply::spare_after_with_machines(&v, orders).1, 1);
+        v.supply[0] = supply(Resource::Niter, 1, 0);
+        assert_eq!(plant_value(&v, &[]), 0);
+        v.industry.as_mut().unwrap().steel_supply = 1;
+        assert_eq!(crate::supply::spare_after_with_machines(&v, orders).1, 0);
+        let tank = Order::SetProduction {
+            city: CityId(2),
+            item: ProductionItem::Unit {
+                unit: UnitKind::Tank,
+            },
+        };
+        assert_eq!(
+            crate::supply::within_budget(&v, vec![plant.clone(), tank.clone()]),
+            vec![plant.clone()]
+        );
+        assert_eq!(
+            crate::supply::within_budget(&v, vec![tank.clone(), plant]),
+            vec![tank]
+        );
     }
 
     #[test]
