@@ -25,6 +25,7 @@ CORNER = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("x", "u1"
 SUN = np.array([-0.7305, 0.3903, 0.5604])
 # Camera: degrees turned from the south, and degrees above the table. The painting's, fitted from its base, and the game's own.
 VIEWS = {"painting's angle": (-11, 11), "normal view": (0, 50)}
+TURNED = {"turned 30 left": (30, 50), "turned 30 right": (-30, 50)}  # as the map shows it after a turn of the camera
 SIZE, SCALE, HIGH = (600, 520), 11, 9
 # The 2D map: a piece's half-width stops at 18 px (`token_half`), and its picture's side is this many times that (`mini_side`).
 SIDE = 18 * 2.8 * 1.2
@@ -94,7 +95,7 @@ def brightness(pack, copy, view, zoom=None):
     fine = round(12 / zoom) if zoom else 1
     scale = zoom * fine if zoom else SCALE
     p, n, v, f, _, paint = load(pack, copy)
-    right, up, to = camera(*VIEWS[view])
+    right, up, to = camera(*(VIEWS | TURNED)[view])
     w, h = SIZE
     mid = p - [0, 0, HIGH]
     seen = np.stack([mid @ right * scale + w / 2, h / 2 - mid @ up * scale, mid @ to], -1)
@@ -187,17 +188,18 @@ def main():
     right, up, _ = camera(*VIEWS["normal view"])
     for zoom in (1.25, 2.4):
         print(f"  3D at {zoom}x, normal view           {np.ptp(p[own] @ right) * zoom:.1f} x {np.ptp(p[own] @ up) * zoom:.1f}")
-    print("Brightness, 0 to 255:                 5th  50th  95th  contrast  of the painting's  lowest")
+    print("Brightness, 0 to 255:                     5th  50th  95th  contrast  of the painting's  lowest")
     c, still = vehicle(Image.open(UNITS / "tank-panel.png"))
     painted = None
     rows = [("painting, tank-panel.png", [c[still] @ [0.2126, 0.7152, 0.0722]])]
     rows += [(f"3D {('near', 'far')[k]} copy, {view}", brightness(pack, k, view)) for k in (0, 1) for view in VIEWS]
-    rows += [(f"on the map at {zoom}x, normal view", brightness(pack, k, "normal view", zoom)) for zoom, k in ((1.25, 1), (2.4, 1), (4.8, 0))]
+    rows += [(f"on the map at {zoom}x, {view}", brightness(pack, k, view, zoom))
+             for view in ("normal view", *TURNED) for zoom, k in ((1.25, 1), (2.4, 1), (4.8, 0))]
     for name, places in rows:
         a, b, d = np.percentile(places[0], [5, 50, 95])
         painted = painted or d - a
         low = min(np.subtract(*np.percentile(x, [95, 5])) for x in places)
-        print(f"  {name:34}{a:5.0f}{b:6.0f}{d:6.0f}{d - a:10.1f}{(d - a) / painted:12.2f}" + (f"{low:16.1f}" if len(places) > 1 else ""))
+        print(f"  {name:38}{a:5.0f}{b:6.0f}{d:6.0f}{d - a:10.1f}{(d - a) / painted:12.2f}" + (f"{low:16.1f}" if len(places) > 1 else ""))
 
 
 if __name__ == "__main__":

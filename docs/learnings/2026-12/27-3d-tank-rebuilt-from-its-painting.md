@@ -20,5 +20,7 @@
 - **Make a measuring script fail when its subject leaves the picture.** Drawn finely for the 1.25x estimate, the Tank was wider than the
   canvas, so its ends were cut off unnoticed and the result read 2 too high. `whole` now checks that it fits. The game casts the shadow
   of either copy with the coarser one, so the estimate does too.
-- **Paler upper faces and a pale gun fixed it without touching the shape.** The bow stays darker, so the gun stands out from it. A light
-  tone that is too yellow makes the Tank look like the sand-coloured Panzer; keep its green close to its red.
+- **Paler upper faces and a pale gun fixed it without touching the shape.** A light tone that is too yellow makes the Tank look like the
+  sand-coloured Panzer; keep its green close to its red.
+- **Check the turned views too.** The camera can turn, and 30 degrees to the left the second paint still fell short (95). Brighter outer
+  shoulders with a darker lane behind the gun raised both the contrast and how clearly the gun shows; brighter small parts did little.

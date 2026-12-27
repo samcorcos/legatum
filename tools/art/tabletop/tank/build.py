@@ -760,6 +760,7 @@ SOOT = np.array([30, 27, 23.])
 MUD = np.array([122, 98, 66.])
 
 DECK, FRONT, CROWN, RIM, GUN, SMALL = 0.7, 0.15, 0.7, 0.3, 0.8, 1.12  # how far each part goes toward SUNLIT; SMALL is a plain factor
+SHOULDER, LANE = 0.22, 0.2  # how much brighter the hull's outer shoulders are, and how much darker the lane behind the gun
 
 
 def mix(c, d, k):
@@ -840,7 +841,11 @@ def paint(free):
     c = mix(c, DEEP, (streak - 0.55) * 1.3 * np.clip((13 - z) / 3, 0, 1) * (np.abs(x) > 7.6))
     c *= (0.45 + 0.55 * free(place, way) ** 0.8)[..., None]
     # Paler where it faces up, less so ahead of the turret, where the gun must stand out from it.
-    c = mix(c, c * SUNLIT / OLIVE, np.clip((way[..., 2] - 0.5) / 0.4, 0, 1) * np.interp(y, [4, 8], [DECK, FRONT]))
+    up = np.clip((way[..., 2] - 0.5) / 0.4, 0, 1)
+    c = mix(c, c * SUNLIT / OLIVE, up * np.interp(y, [4, 8], [DECK, FRONT]))
+    # The outer shoulders catch more light, and a darker lane stays behind the gun.
+    c *= (1 + SHOULDER * np.interp(np.abs(x), [2.6, 5], [0, 1]) * np.clip((way[..., 2] - 0.2) / 0.4, 0, 1))[..., None]
+    c *= (1 - LANE * np.interp(np.abs(x), [1.6, 3], [1, 0]) * np.interp(y, [4, 7], [0, 1]))[..., None]
     put(HULL, c)
 
     # ---- the turret, seen from above and spread flat
