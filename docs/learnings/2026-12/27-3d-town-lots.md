@@ -7,9 +7,10 @@
   Compare outlines on the ground, not boxes.
 - Trees swell the box of the house beside them, and the house then stands far from its road. Measure a lot by its walls alone.
 - The far copy of a pack is simplified on its own, so its shells don't match the near ones. Give each to the near thing that covers
-  its middle. A lot the far copy lacks keeps its near mesh, so a far town can cost up to 3,700 triangles (it was 2,900).
+  its middle. A lot the far copy lacks keeps its near mesh, so the limit for a far open town rose from 2,610 to 3,700 triangles.
 - Largest first is not enough to keep a cathedral: a road drawn later evicts it, and by then no gap is large enough. The three
-  greatest have places in reserve, and small houses make room for the very greatest.
+  greatest have places in reserve, but none that would push away more than an eighth of the houses. Making small houses move for a great one that has none left is a bad trade: it saved one in few
+  towns, and in one hamlet it cost seven of twelve houses.
 - To keep a town still when a road arrives, give every building its places before any road is known. Only six roads can ever come,
   so test each place against all six. Then let the real roads strike places out. Anything decided after the roads are known spreads:
   a displaced house that looks for a gap takes one that another would have had, and most of the town shifts. Laying the roads one at
