@@ -44,3 +44,7 @@
   feathers, afloat behind his shoulder in every copy. Thin such parts apart: 30 triangles alone keep the tube its full length. Counting
   triangles, stretch and cuts didn't show it, and a cut check passes a part that is missing. The film did. The test now asks for the quiver's
   height, and that it touches his back in every pose.
+- **The renderer draws both sides of every face.** The Archer's kilt has a dark lining just inside the cloth. Thinned with it, pieces of the
+  lining came out through the pleats as black slits: 6% of the looks at a kilt from all around in the finest copy, about 30% in the coarsest.
+  A preview that hides faces seen from behind never showed them; the film did. Draw previews with both sides. The lining is now left
+  out of both men (`without_lining`), and `scripts/test_chariot_pack.py` looks at each kilt from all around in every copy.

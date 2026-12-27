@@ -2,7 +2,7 @@
 //! rolls or is picked reads it. Nothing in it comes from a hex the seat has not explored.
 use super::packets::{Known, Sight};
 use super::peaks::Mountain;
-use super::relief::{Hill, REACH, smooth, swell};
+use super::relief::{Hill, smooth, swell};
 use super::wonders::{self, Shapes};
 use crate::{geom, noise};
 use legatum_core::{types::Terrain, wonders::Wonder};
@@ -250,12 +250,13 @@ impl Land {
             let (was, is) = (old.as_ref().and_then(|o| o.tile(i)), sight.tile(i));
             let stood = old.as_ref().and_then(|o| self.wonders.on(o, i));
             let another = stood != self.wonders.on(&sight, i);
-            if was == is && !another {
+            let mineral_changed = old.as_ref().and_then(|o| o.mineral(i)) != sight.mineral(i);
+            if was == is && !another && !mineral_changed {
                 continue;
             }
             let land = |t: Option<Known>| t.map(|(terrain, _, river)| (terrain, river));
             let new = land(was) != land(is) || another;
-            changed.push((i, new));
+            changed.push((i, new || mineral_changed));
             if !new {
                 continue;
             }
@@ -275,19 +276,26 @@ impl Land {
     /// Raise what stands on these hexes again, each with whether it is or was a mountain.
     fn rise(&mut self, sight: &Sight, tiles: &[(u32, bool)]) {
         let [w, h] = sight.size;
-        let mut ranges = BTreeSet::new();
+        let (mut ranges, mut rolling) = (BTreeSet::new(), BTreeSet::new());
         let plain = |i: u32| self.wonders.on(sight, i).is_none();
+        let hill = |i: usize| {
+            matches!(sight.tile(i as u32), Some((Terrain::Hills, ..))) && plain(i as u32)
+        };
+        // Hills and mountains answer to their neighbours.
+        let near = |i: u32| {
+            let next = (0..6).filter_map(move |e| noise::neighbor_index(i as usize, e, w, h));
+            next.chain([i as usize])
+        };
         for &(i, mountain) in tiles {
-            self.hills.remove(&i);
-            if plain(i) && matches!(sight.tile(i), Some((Terrain::Hills, ..))) {
-                let hill = Hill::new(i as i32 % w, i as i32 / w);
-                self.hills.insert(i, hill);
+            if self.hills.remove(&i).is_some() || hill(i as usize) {
+                rolling.extend(near(i).filter(|&n| hill(n)));
             }
             if mountain {
-                // A mountain answers to its neighbours.
-                let near = (0..6).filter_map(|e| noise::neighbor_index(i as usize, e, w, h));
-                ranges.extend(near.chain([i as usize]));
+                ranges.extend(near(i));
             }
+        }
+        for &i in &rolling {
+            self.hills.insert(i as u32, Hill::new(i, sight.size, hill));
         }
         let mountain = |i: usize| {
             matches!(sight.tile(i as u32), Some((Terrain::Mountains, ..))) && plain(i as u32)
@@ -303,7 +311,7 @@ impl Land {
         for tile in tiles
             .iter()
             .map(|t| t.0)
-            .chain(ranges.iter().map(|&i| i as u32))
+            .chain(ranges.union(&rolling).map(|&i| i as u32))
         {
             self.mark(around(tile, w, NEAR), true);
         }
@@ -632,7 +640,7 @@ impl Land {
                 }
                 near.known = true;
                 near.hills
-                    .extend(self.hills.get(&tile).map(|hill| (at, hill)));
+                    .extend(self.hills.get(&tile).map(|hill| ((c, r), hill)));
                 let wonder = self.wonders.on(sight, tile);
                 let roads = self.roads.get(tile as usize).copied().unwrap_or(0);
                 near.wonders
@@ -715,7 +723,7 @@ impl Land {
 #[derive(Default)]
 struct Near<'a> {
     known: bool,
-    hills: Vec<([f32; 2], &'a Hill)>,
+    hills: Vec<((i32, i32), &'a Hill)>,
     mountains: Vec<((i32, i32), &'a Mountain)>,
     /// Each with its middle and its roads.
     wonders: Vec<([f32; 2], usize, u8, &'a Shapes)>,
@@ -754,19 +762,13 @@ fn risen(near: &Near, x: f32, y: f32) -> [f32; 2] {
     let roll = 0.6 * swell(x * 0.021, y * 0.021, 5) + 0.3 * swell(x * 0.055, y * 0.055, 6);
     let flat = 4.3 + 3.4 * (roll + 0.1 * swell(x * 0.17, y * 0.17, 7));
     let mut z = flat;
-    for ([cx, cy], hill) in &near.hills {
-        let (dx, dy) = (x - cx, y - cy);
-        if dx.abs() < REACH && dy.abs() < REACH {
-            let high = hill.at(dx, dy);
-            if high > 0. {
-                z = z.max(high + 2.8);
-            }
+    let here = geom::tile_at(x, y);
+    if let Some((_, hill)) = near.hills.iter().find(|(at, _)| *at == here) {
+        let high = hill.at(x, y);
+        if high > 0. {
+            z = z.max(high + 2.8);
         }
     }
-    if near.mountains.is_empty() {
-        return [z, 0.];
-    }
-    let here = geom::tile_at(x, y);
     let Some((_, peak)) = near.mountains.iter().find(|(at, _)| *at == here) else {
         return [z, 0.];
     };
@@ -852,6 +854,7 @@ mod tests {
             size,
             tiles,
             wonders: vec![],
+            resources: vec![],
         }
     }
 
@@ -992,6 +995,7 @@ mod tests {
                 size,
                 tiles: tiles.to_vec(),
                 wonders: vec![],
+                resources: vec![],
             };
             land.see(packet(&tiles));
             land.shores(texels, all, shore.as_flattened()).unwrap();
@@ -1182,5 +1186,29 @@ mod tests {
         assert_eq!(land.at(0., 0.), SEA);
         assert_eq!(land.at(400., 200.), far);
         assert!(squares < 180 * 180, "{squares}");
+    }
+
+    #[test]
+    fn mineral_reveal_marks_new_land_while_fog_toggle_does_not() {
+        use super::super::packets::Resource;
+        let mut land = Land::default();
+        let make = |live: bool, resources: Vec<(u32, Resource)>| Sight {
+            format: super::super::packets::FORMAT,
+            seat: PlayerId(0),
+            size: [3, 3],
+            tiles: vec![Some((Terrain::Hills, live, 0)); 9],
+            wonders: vec![],
+            resources,
+        };
+        let _ = land.see(make(true, vec![]));
+        // Revealing a mineral deposit on an explored tile must trigger replanting (`new == true`).
+        let (changed, another) = land.see(make(true, vec![(4, Resource::Iron)]));
+        assert!(!another);
+        assert_eq!(changed, vec![(4, true)]);
+        // Toggling sight/fog without changing the mineral must not mark the tile as new land.
+        let (changed, another) = land.see(make(false, vec![(4, Resource::Iron)]));
+        assert!(!another);
+        assert!(changed.iter().all(|&(_, new)| !new));
+        assert!(changed.contains(&(4, false)));
     }
 }

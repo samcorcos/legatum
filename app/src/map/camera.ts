@@ -62,7 +62,8 @@ export interface CameraDriverController {
   scheduleReveal(delayMs: number, fn: () => void): () => void;
 }
 
-export function createCameraDriver(): CameraDriverController {
+/** `interrupted` runs when something else takes over the view, before that starts. */
+export function createCameraDriver(interrupted: () => void = () => {}): CameraDriverController {
   let current: CameraDriver = { kind: 'idle' };
   let nextToken = 1;
   let navGeneration = 0;
@@ -89,6 +90,7 @@ export function createCameraDriver(): CameraDriverController {
     } else if (prev.kind === 'pointer') {
       prev.stop();
     }
+    interrupted();
   };
 
   const setRaf = (token: number, raf: number) => {

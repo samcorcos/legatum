@@ -810,6 +810,16 @@ def lowest_sheet(part):
     return own
 
 
+def without_lining(part):
+    """The kilt without the faces turned to its own middle: a dark lining just inside the cloth."""
+    e = part.p[part.t]
+    n = -np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0])
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    out = (e.mean(1) - (part.p.min(0) + part.p.max(0)) / 2)[:, :2]
+    out /= np.linalg.norm(out, axis=1, keepdims=True)
+    return only(part, (n[:, :2] * out).sum(1) > -0.3)
+
+
 def uncovered(part):
     """The head without the hair that the cloth hides."""
     way = part.p - CROWN
@@ -1176,6 +1186,8 @@ def paint_sheet(horseman, archer, elephant):
         parts["whole " + name] = whole
         parts[name] = seen(whole, trunk)
     parts["face"] = uncovered(parts["face"])
+    # The map draws both sides of a face. Thinned, bits of the lining came out through the cloth.
+    parts["kilt"] = without_lining(parts["kilt"])
     # Thinned as one, the small feathers stop at 68 triangles and the tube is thinned away to pay for them.
     tube_only = lowest_sheet(parts["quiver"])
     parts["quiver"], parts["quiver feathers"] = only(parts["quiver"], tube_only), only(parts["quiver"], ~tube_only)
@@ -1214,7 +1226,7 @@ def build(level, sheet, parts, horseman, archer, elephant):
     tube(model, sheet, [AXLE - (WHEEL + 0.6, 0, 0), AXLE + (WHEEL + 0.6, 0, 0)], 0.42, "wood", model.sides(7, 5, 4))
     cases(model, sheet)
 
-    ratios = {"face": (0.45, 0.24, 0.12), "vest": (0.16, 0.08, 0.035), "shirt": (0.42, 0.16, 0.10), "kilt": (0.24, 0.15, 0.08),
+    ratios = {"face": (0.45, 0.24, 0.12), "vest": (0.16, 0.08, 0.035), "shirt": (0.42, 0.16, 0.10), "kilt": (0.30, 0.20, 0.14),
               "arms": (0.32, 0.18, 0.18), "bracers": (0.24, 0.13, 0.10), "legs": (0.07, 0.035, 0.01), "quiver": (0.45, 0.30, 0.20),
               "quiver feathers": (0.50, 0.50, 0.30),
               "bow": (0.75, 0.45, 0.3), "strings": (1, 1, 0.6), "shaft": (1, 1, 0.6), "arrow": (1, 0.7, 0.6)}

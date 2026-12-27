@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 PACK = Path(__file__).resolve().parents[1] / "assets/tabletop/unit-chariot"
-CHEST, BOW, STRINGS, ARROW = 2, {10, 11, 12}, {13, 14}, 15  # BONES in tools/art/tabletop/chariot.py
+CAR, CHEST, BOW, STRINGS, ARROW, DRIVER = 1, 2, {10, 11, 12}, {13, 14}, 15, 16  # BONES in tools/art/tabletop/chariot.py
 PARTS = 4
 # Rows of the shot: the loosed arrow is gone from the first to the last of GONE, and the next one is on the string at NOCKED.
 GONE, NOCKED = (25, 35), 48
@@ -34,6 +34,28 @@ def nearest(points, triangles, count=12):
             break
         best = sorted([*best, (apart(points[i], triangles[j]), i, j)])[:count]
     return best
+
+
+def facing(triangle):
+    """Which way the outer side of a triangle looks."""
+    a, b, c = triangle
+    u, v = [q - p for p, q in zip(a, b)], [q - p for p, q in zip(a, c)]
+    return [u[2] * v[1] - u[1] * v[2], u[0] * v[2] - u[2] * v[0], u[1] * v[0] - u[0] * v[1]]
+
+
+def met(at, way, triangle):
+    """How far along a line it meets a triangle, on either side of it, or None."""
+    out = facing(triangle)
+    slope = sum(o * w for o, w in zip(out, way))
+    if abs(slope) < 1e-9:
+        return None
+    far = sum(o * (p - q) for o, p, q in zip(out, triangle[0], at)) / slope
+    here = [q + far * w for q, w in zip(at, way)]
+    for k in range(3):
+        side = facing([triangle[k], triangle[(k + 1) % 3], here])
+        if sum(o * p for o, p in zip(out, side)) < 0:
+            return None
+    return far
 
 
 class Shot(unittest.TestCase):
@@ -175,6 +197,47 @@ class Shot(unittest.TestCase):
                 with self.subTest(level=n, way=way):
                     self.assertGreater(self.off_his_back(level, [0]), TOUCH)
         self.places = whole
+
+    def kilt(self, level, man):
+        """A man's kilt, told by the builder's order: the first long run of triangles held by the car alone after he begins. The archer
+        begins where something is first held by his chest, the driver after the arrow."""
+        if man == DRIVER:
+            start = max(i for i, t in enumerate(level) if ARROW in self.holds[t[0]]) + 1
+        else:
+            start = next(i for i, t in enumerate(level) if any(CHEST in self.holds[c] for c in t))
+        run = []
+        for t in level[start:]:
+            if all(self.holds[c] == {CAR: 1} for c in t):
+                run.append([self.places[c] for c in t])
+            elif len(run) > 20:
+                break
+            else:
+                run = []
+        return run
+
+    def lining(self, cloth):
+        """The share of looks at a kilt from all around, level and from above, that meet the inner side of a face first.
+        Only as far as its middle: past the open waist, where his body is, they would meet the far cloth from inside."""
+        low, high = ([end(p[k] for t in cloth for p in t) for k in range(3)] for end in (min, max))
+        inner = seen = 0
+        for turn in range(40):
+            for down in (0, 0.5, 1.2):
+                way = [math.cos(math.tau * turn / 40), math.sin(math.tau * turn / 40), -down]
+                for up in range(1, 9):
+                    to = [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2] + (high[2] - low[2]) * up / 9]
+                    at = [p - 9 * w for p, w in zip(to, way)]
+                    hits = [(far, t) for t in cloth for far in [met(at, way, t)] if far is not None and far < 9]
+                    if hits:
+                        seen += 1
+                        inner += sum(o * w for o, w in zip(facing(min(hits)[1]), way)) > 0
+        return inner / seen
+
+    def test_no_lining_shows_through_a_kilt(self):
+        """The map draws both sides of a face. A kilt moves with the car alone, so once is enough for every pose."""
+        for n, level in enumerate(self.levels):
+            for man in (CHEST, DRIVER):
+                with self.subTest(level=n, man=man):
+                    self.assertLess(self.lining(self.kilt(level, man)), 0.01)
 
 
 if __name__ == "__main__":

@@ -300,7 +300,7 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
   const picker = page.locator('dialog[data-testid="faction-stage"][open]');
   await picker.getByRole('option', { name: /Athens/ }).click();
-  await picker.getByRole('button', { name: 'Close faction picker' }).click();
+  await picker.getByTestId('faction-confirm').click();
   await expect(page.getByRole('button', { name: /^Seat 1 faction:/ })).toContainText('Athens');
   await page.getByRole('button', { name: /^Start game/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
