@@ -248,7 +248,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     air(v.ground(at), seed, t0, 420, x, y, 2, 0.04, 0.12, 0.05, 0.12, 0.8);
   };
   /** A heavy thing comes down at the ground point (x, y): what lies there goes up beside the piece and rolls out low over the ground. Powder burns first, and its smoke drifts `away` from the piece and its banner. */
-  const burst = (seed: number, t0: number, on: Ground, x: number, y: number, size: number, powder: boolean, thick: number, along: Pt, away: number) => {
+  const burst = (seed: number, t0: number, on: Ground, x: number, y: number, size: number, powder: boolean, thick: number, along: Pt, away = 1) => {
     if (t < t0 || t > t0 + 1700) return;
     const wet = on === 'water';
     air(on, seed + 1, t0, wet ? 640 : 950, x, y + mark * 0.03, 11, 0.1 * size, 0.3 * size, 0.66 * size, 0.07, thick);
