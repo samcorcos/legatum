@@ -1,6 +1,8 @@
 """Ha Long Bay's water on the tabletop. The board opens the bay into the shores itself (`bay` in crates/render/src/board/wonders.rs)
 and paints it as the sea it joins. This gives it only what the sea does not have: a jade tint, a pale line where the rocks
-stand in the water, and the ground of the low isle a piece stands on. The rocks stay as they were made."""
+stand in the water, and the ground of the low isle a piece stands on. The rocks were made by a Blender script that is not in this
+repository: `halong.npz` holds them and their ground as it left them, so that every build starts from the same corners."""
+from pathlib import Path
 import numpy as np
 from PIL import Image
 from wonder_kit import HIGH, PAINT, edge, field, mixed, noise, rgb, smooth, texture
@@ -46,18 +48,19 @@ def whole(v, tris, at):
 def halong(pack):
     x, y = field()
     small, mid, big = (noise(x.shape, s, 100 + k) for k, s in enumerate((3.5, 12, 40)))
-    shift = DEEP - pack.mesh['HaLongBay'][0][0]['pos'][:, 2].min()
-    for name in ('HaLongBay', 'HaLongBay-road'):
-        for v, _ in pack.mesh[name]:
-            v['pos'][:, 2] += shift
-    # The isle was a six-sided slab.
-    for name in ('HaLongBay', 'HaLongBay-road'):
-        for v, i in pack.mesh[name]:
-            own = whole(v, np.frombuffer(i, '<u2').reshape(-1, 3), ISLE)
-            at = v['pos'][own, :2] - ISLE
-            v['pos'][own, :2] = ISLE + at * ragged(np.arctan2(at[:, 1], at[:, 0]))[:, None]
-    v, i = pack.mesh['HaLongBay'][0]
-    foam, shade = waterline(v['pos'][np.frombuffer(i, '<u2').reshape(-1, 3)].astype(float))
+    made = np.load(Path(__file__).with_name('halong.npz'))
+    levels = [(made[f'v{k}'], made[f'i{k}'].reshape(-1, 3)) for k in range(2)]
+    shift = DEEP - levels[0][0]['pos'][:, 2].min()
+    for v, tris in levels:
+        v['pos'][:, 2] += shift
+        # The isle was a six-sided slab.
+        own = whole(v, tris, ISLE)
+        at = v['pos'][own, :2] - ISLE
+        v['pos'][own, :2] = ISLE + at * ragged(np.arctan2(at[:, 1], at[:, 0]))[:, None]
+    # The rocks stand clear of every road, so one model does for all.
+    pack.mesh.pop('HaLongBay-road', None)
+    pack.mesh['HaLongBay'] = [(v, tris.tobytes()) for v, tris in levels]
+    foam, shade = waterline(levels[0][0]['pos'][levels[0][1]].astype(float))
     isle = np.hypot(x - ISLE[0], y - ISLE[1]) / ragged(np.arctan2(y - ISLE[1], x - ISLE[0])) + .3 * mid
     c = mixed(np.broadcast_to(rgb(64, 124, 112), (*x.shape, 3)), rgb(38, 86, 84), shade)
     c = mixed(c, rgb(206, 222, 208), foam * smooth(-1.2, .4, small))
@@ -66,8 +69,6 @@ def halong(pack):
     c = mixed(c, grass, smooth(9.6, 8.6, isle))
     alpha = np.maximum(tint.clip(0, 1), smooth(9.8, 9., isle))
     pack.ground('HaLongBay', np.dstack([c, alpha]), None)
-    k = pack.list['wonders'].index('HaLongBay')
-    old = np.frombuffer(pack.files['high.u16'], '<u2').reshape(-1, HIGH, HIGH)[k] / 65535.
-    old = (2 * old - .5) * 36
+    old = (2 * (made['high'] / 65535.) - .5) * 36
     low = isle.reshape(HIGH, 2, HIGH, 2).mean((1, 3))
     pack.heights('HaLongBay', np.where(old > 3.5, old + shift, 2.5 * smooth(9.4, 8, low)))
