@@ -7,7 +7,8 @@
 These are estimates, not readings of the running game. The vehicle is drawn here without its stone, ground or neighbours, with
 parallel lines instead of the game's perspective, in the sums of `lit` and `shown` in crates/render/src/board/light.wgsl, with a
 plain picture of the sun's shadow. Contrast is the brightness (0.2126 R + 0.7152 G + 0.0722 B of the screen's 0 to 255) at the
-95th percentile less that at the 5th. Needs NumPy and Pillow; takes a few seconds.
+95th percentile less that at the 5th. The rows "on the map" have the map's own few pixels, which blur light into dark; on the
+pictures of the running game taken for issue 3477 they came within 5 of the contrast measured there. Needs NumPy and Pillow; takes a few seconds.
 """
 import argparse
 import json
@@ -80,13 +81,16 @@ def shown(c):
     return np.where(c > 0.0031308, 1.055 * np.maximum(c, 1e-4) ** (1 / 2.4) - 0.055, 12.92 * c)
 
 
-def brightness(pack, copy, view):
-    """How bright each pixel of the vehicle is."""
+def brightness(pack, copy, view, zoom=None):
+    """How bright each pixel of the vehicle is. With `zoom`, as many pixels as the map gives it at screen density 1: drawn
+    finely over the stone's grey, then averaged."""
+    fine = round(12 / zoom) if zoom else 1
+    scale = zoom * fine if zoom else SCALE
     p, n, v, f, _, paint = load(pack, copy)
     right, up, to = camera(*VIEWS[view])
     w, h = SIZE
     mid = p - [0, 0, HIGH]
-    _, face, part = raster(np.stack([mid @ right * SCALE + w / 2, h / 2 - mid @ up * SCALE, mid @ to], -1), f, w, h, True)
+    _, face, part = raster(np.stack([mid @ right * scale + w / 2, h / 2 - mid @ up * scale, mid @ to], -1), f, w, h, True)
     sx = np.cross(SUN, [0, 0, 1])
     sx /= np.linalg.norm(sx)
     sy = np.cross(SUN, sx)
@@ -123,7 +127,14 @@ def brightness(pack, copy, view):
     sky += (bright - sky) * on[:, None]
     sheen = spec + (1 - spec) * 0.35 * (1 - nv) ** 5
     c = shown(base * (sky + s) + s * (math.pi * d * vis * fresnel)[:, None] + sky * (sheen * (1 - rough) * 0.8)[:, None])
-    return np.clip(c, 0, 1) * 255 @ [0.2126, 0.7152, 0.0722]
+    light = np.clip(c, 0, 1) * 255 @ [0.2126, 0.7152, 0.0722]
+    if not zoom:
+        return light
+    picture = np.full((h, w), 95.0)
+    picture[face >= 0] = light
+    a, b = h // fine, w // fine
+    small, share = (x[:a * fine, :b * fine].reshape(a, fine, b, fine).mean((1, 3)) for x in (picture, (face >= 0) * 1.0))
+    return small[share > 0.5]
 
 
 def vehicle(picture):
@@ -163,6 +174,7 @@ def main():
     painted = None
     rows = [("painting, tank-panel.png", c[still] @ [0.2126, 0.7152, 0.0722])]
     rows += [(f"3D {('near', 'far')[k]} copy, {view}", brightness(pack, k, view)) for k in (0, 1) for view in VIEWS]
+    rows += [(f"on the map at {zoom}x, normal view", brightness(pack, k, "normal view", zoom)) for zoom, k in ((1.25, 1), (2.4, 1), (4.8, 0))]
     for name, light in rows:
         a, b, d = np.percentile(light, [5, 50, 95])
         painted = painted or d - a

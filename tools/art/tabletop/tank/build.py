@@ -48,6 +48,7 @@ GLASS = (456, 400, 24, 24)
 DARK = (484, 400, 24, 24)
 PLAIN = (516, 260, 248, 248)
 GRIME = (4, 308, 248, 200)
+BARREL = (262, 424, 110, 80)
 
 
 # ---------------------------------------------------------------- shapes
@@ -537,7 +538,7 @@ def turret(fine):
     r = [(1.4, 0), (1.35, 0.5), (1.05, 0.9), (0.95, 1.4), (0.68, 1.6), (0.55, 11.5), (0.64, 11.6), (0.64, 12.4), (0.34, 12.45)]
     if not fine:
         r = [(1.4, 0.2), (0.95, 1.4), (0.66, 1.7), (0.6, 12.45), (0.3, 12.45)]
-    s.take(lathe(r, 14 if fine else 6, shift=4), AHEAD, (0, 7.15, 16.0))
+    s.take(lathe(r, 14 if fine else 6, uv=barrel_uv), AHEAD, (0, 7.15, 16.0))
     s.take(lathe([(0.36, 0), (0, 0)], 10 if fine else 6, uv=disc(DARK, 1)), AHEAD, (0, 7.15 + 12.44, 16.0))
     # The commander's cupola, on the right, and the loader's hatch.
     at = (-2.45, -2.2, TURRET_Z + 4.75)
@@ -567,6 +568,12 @@ def turret_uv(angle, k):
     r = 1 - np.interp(k, range(len(DOME)), run) / run[-1]
     half = TURRET[2] / 2 - 3
     return np.stack([TURRET[0] + TURRET[2] / 2 + r * half * np.cos(angle), TURRET[1] + TURRET[3] / 2 + r * half * np.sin(angle)], -1)
+
+
+def barrel_uv(v):
+    """The gun's own picture: along it, and from its underside to its top."""
+    up = v[:, 0] / np.maximum(np.hypot(v[:, 0], v[:, 1]), 1e-6)
+    return np.stack([BARREL[0] + 3 + v[:, 2] / 12.45 * (BARREL[2] - 6), BARREL[1] + BARREL[3] / 2 - up * (BARREL[3] / 2 - 3)], -1)
 
 
 def pillow(size, n, sides, rows, box):
@@ -745,11 +752,14 @@ def noise(shape, cell, rng):
 
 OLIVE = np.array([128, 117, 78.])
 PALE = np.array([168, 154, 110.])
+SUNLIT = np.array([170, 160, 104.])  # the same olive, worn and dusty where it faces up
 DEEP = np.array([68, 60, 40.])
 RUST = np.array([132, 88, 52.])
 STEEL = np.array([84, 74, 62.])
 SOOT = np.array([30, 27, 23.])
 MUD = np.array([122, 98, 66.])
+
+DECK, FRONT, CROWN, RIM, GUN, SMALL = 0.7, 0.15, 0.7, 0.3, 0.8, 1.12  # how far each part goes toward SUNLIT; SMALL is a plain factor
 
 
 def mix(c, d, k):
@@ -829,6 +839,8 @@ def paint(free):
     streak = np.tile(noise((HULL[3], 1), 3, rng), (1, HULL[2]))
     c = mix(c, DEEP, (streak - 0.55) * 1.3 * np.clip((13 - z) / 3, 0, 1) * (np.abs(x) > 7.6))
     c *= (0.45 + 0.55 * free(place, way) ** 0.8)[..., None]
+    # Paler where it faces up, less so ahead of the turret, where the gun must stand out from it.
+    c = mix(c, c * SUNLIT / OLIVE, np.clip((way[..., 2] - 0.5) / 0.4, 0, 1) * np.interp(y, [4, 8], [DECK, FRONT]))
     put(HULL, c)
 
     # ---- the turret, seen from above and spread flat
@@ -845,10 +857,12 @@ def paint(free):
     low = place[..., 2] - TURRET_Z
     c = mix(c, DEEP, np.clip(1 - low / 1.0, 0, 1) * 0.7)
     c = seam(c, (low - 0.75) * 7, 0.4, 0.45, 0.25)
-    c = mix(c, PALE, np.clip((low - 3.4) / 2.4, 0, 1) * 0.22)
     c = seam(c, rect(place[..., 0], place[..., 1], 2.6, -0.9, 3.3, 2.7) * 7, 0.5, 0.6)
     c = seam(c, (place[..., 1] - 3.6) * 7 * (low > 4.6) + 9 * (low <= 4.6), 0.4, 0.45, 0.2)
     c *= (0.45 + 0.55 * free(place, way) ** 0.8)[..., None]
+    c = mix(c, c * SUNLIT / OLIVE, np.clip((low - 2.8) / 1.8, 0, 1) * CROWN)
+    # A worn rim where the side turns into the roof.
+    c = mix(c, SUNLIT, line((low - 4.5) * 7, 1.6, 3) * RIM)
     put(TURRET, c)
 
     # ---- the nose: three castings bolted together
@@ -912,8 +926,13 @@ def paint(free):
 
     # ---- plain patches for the small parts
     X, Y = pixels(PLAIN)
-    c = coat(X.shape, rng, OLIVE * 1.03)
+    c = coat(X.shape, rng, OLIVE * SMALL)
     put(PLAIN, c)
+    X, Y = pixels(BARREL)
+    up = 1 - Y / BARREL[3] * 2
+    c = coat(X.shape, rng, OLIVE, 0.5)
+    c = mix(c * (1 - 0.45 * np.clip(-up * 2, 0, 1))[..., None], SUNLIT, np.clip(up * 1.6 + 0.35, 0, 1) * GUN)
+    put(BARREL, c)
     X, Y = pixels(GRIME)
     c = coat(X.shape, rng, OLIVE * 0.74, 0.7)
     put(GRIME, mix(c, MUD * 0.7, noise(X.shape, 13, rng) * 0.55))
