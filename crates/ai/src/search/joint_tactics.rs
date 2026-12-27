@@ -46,6 +46,10 @@ use std::collections::{BTreeMap, BTreeSet};
 const JOINT_STREAM: u64 = 0x4A54_A002;
 /// Engagement distance for theater detection.
 const ENGAGE_DIST: i32 = 3;
+/// Maximum distance for opt-in `jtw` Wave-2 recruitment into existing `Attack` theaters.
+const WAVE2_DIST: i32 = 5;
+/// Maximum Wave-2 `d=4..5` units appended per existing `Attack` theater (bounds Stage 2 cost).
+const MAX_WAVE2_UNITS: usize = 4;
 /// Radius of the local tactical arena cutout (11x11 hexes).
 const ARENA_WINDOW: i32 = 5;
 /// Maximum theaters searched in one turn.
@@ -108,6 +112,7 @@ struct TacticsProfile {
     deep: bool,
     v2: bool,
     air: bool,
+    wave2: bool,
     horizon: u32,
     max_theaters: usize,
     max_theater_units: usize,
@@ -122,19 +127,24 @@ struct TacticsProfile {
 impl TacticsProfile {
     #[cfg(test)]
     fn from_depth(depth: u8) -> Self {
-        Self::from_depth_and_air(depth, false)
+        Self::from_flags(depth, false, false)
     }
 
     fn from_config(config: &SearchConfig) -> Self {
-        Self::from_depth_and_air(config.joint_tactics_depth, config.joint_tactics_air)
+        Self::from_flags(
+            config.joint_tactics_depth,
+            config.joint_tactics_air,
+            config.joint_tactics_wave2,
+        )
     }
 
-    fn from_depth_and_air(depth: u8, joint_tactics_air: bool) -> Self {
+    fn from_flags(depth: u8, joint_tactics_air: bool, joint_tactics_wave2: bool) -> Self {
         match depth {
             0 => Self {
                 deep: false,
                 v2: false,
                 air: false,
+                wave2: false,
                 horizon: HORIZON,
                 max_theaters: MAX_THEATERS,
                 max_theater_units: MAX_THEATER_UNITS,
@@ -149,6 +159,7 @@ impl TacticsProfile {
                 deep: true,
                 v2: false,
                 air: joint_tactics_air,
+                wave2: joint_tactics_wave2,
                 horizon: 3,
                 max_theaters: 3,
                 max_theater_units: 10,
@@ -163,6 +174,7 @@ impl TacticsProfile {
                 deep: true,
                 v2: false,
                 air: joint_tactics_air,
+                wave2: joint_tactics_wave2,
                 horizon: 4,
                 max_theaters: 3,
                 max_theater_units: 12,
@@ -177,6 +189,7 @@ impl TacticsProfile {
                 deep: true,
                 v2: true,
                 air: joint_tactics_air,
+                wave2: joint_tactics_wave2,
                 horizon: 4,
                 max_theaters: 3,
                 max_theater_units: 14,
@@ -414,6 +427,88 @@ fn find_theaters(
         TheaterKind::Field => t.units.len() >= 2,
         TheaterKind::Attack | TheaterKind::Defend => !t.units.is_empty(),
     });
+
+    // Opt-in `jtw` Wave-2 recruitment: append free, non-pinned friendly combat units at d=4..5
+    // (strictly inside `arena_window`) into existing `Attack` theaters without spawning new
+    // theaters or altering `Defend`/`Field` formation.
+    if profile.wave2 && theaters.iter().any(|t| t.kind == TheaterKind::Attack) {
+        let mut pinned_positions: BTreeSet<Hex> = view
+            .cities
+            .iter()
+            .filter(|c| c.owner == me && c.occupation_lock.is_some())
+            .map(|c| c.pos)
+            .collect();
+        for c in view.cities.iter().filter(|c| c.owner == me) {
+            if enemies.iter().any(|e| e.pos.distance(c.pos) <= ENGAGE_DIST) {
+                pinned_positions.insert(c.pos);
+            }
+        }
+        let assigned: BTreeSet<UnitId> = theaters
+            .iter()
+            .flat_map(|t| t.units.iter().copied())
+            .collect();
+        let attack_windows: Vec<(usize, Window)> = theaters
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| {
+                t.kind == TheaterKind::Attack && t.units.len() < profile.max_theater_units
+            })
+            .map(|(idx, t)| {
+                (
+                    idx,
+                    Window::around(t.center, profile.arena_window, view.width, view.height),
+                )
+            })
+            .collect();
+
+        if !attack_windows.is_empty() {
+            let mut wave2_by_theater: BTreeMap<usize, Vec<&UnitView>> = BTreeMap::new();
+            for &u in &mine {
+                if assigned.contains(&u.id)
+                    || pinned_positions.contains(&u.pos)
+                    || theaters
+                        .iter()
+                        .any(|t| t.center.distance(u.pos) <= ENGAGE_DIST)
+                {
+                    continue;
+                }
+                if let Some(&(t_idx, _)) = attack_windows
+                    .iter()
+                    .filter(|&&(idx, win)| {
+                        theaters[idx].center.distance(u.pos) <= WAVE2_DIST && win.holds(u.pos)
+                    })
+                    .min_by_key(|&&(idx, _)| {
+                        (theaters[idx].center.distance(u.pos), theaters[idx].center)
+                    })
+                {
+                    wave2_by_theater.entry(t_idx).or_default().push(u);
+                }
+            }
+
+            for (t_idx, mut cands) in wave2_by_theater {
+                let t = &mut theaters[t_idx];
+                let room = profile
+                    .max_theater_units
+                    .saturating_sub(t.units.len())
+                    .min(MAX_WAVE2_UNITS);
+                if room == 0 {
+                    continue;
+                }
+                let center = t.center;
+                cands.sort_by_key(|u| {
+                    (
+                        u.pos.distance(center),
+                        std::cmp::Reverse(u.strength.max(u.ranged)),
+                        u.id,
+                    )
+                });
+                for u in cands.into_iter().take(room) {
+                    t.units.push(u.id);
+                }
+            }
+        }
+    }
+
     theaters
 }
 
@@ -3306,6 +3401,28 @@ fn unit_portfolio(
         {
             push_unique(&mut out, Order::MoveUnit { unit, to: adv });
         }
+        // Opt-in `jtw`: offer one alternate advance lane for Wave-2 d=4..5 Attack units so
+        // converging reinforcements do not collide on a single tile during Stage 2 descent.
+        if profile.wave2
+            && theater.kind == TheaterKind::Attack
+            && cur_dist > ENGAGE_DIST
+            && let Some(&adv2) = dist_cost
+                .keys()
+                .filter(|h| {
+                    **h != u.pos
+                        && h.distance(center_arena) < cur_dist
+                        && !out.contains(&Order::MoveUnit { unit, to: **h })
+                })
+                .min_by_key(|h| {
+                    (
+                        h.distance(center_arena),
+                        std::cmp::Reverse(terrain_def(**h)),
+                        **h,
+                    )
+                })
+        {
+            push_unique(&mut out, Order::MoveUnit { unit, to: adv2 });
+        }
 
         if profile.deep
             && let Some(c) = enemy_city
@@ -3721,6 +3838,11 @@ fn squad_restarts(
                             unit: u.id,
                             to: fire_pos,
                         }
+                    } else if profile.wave2
+                        && u.pos.distance(c.pos) > u.range
+                        && let Some(step_o) = step_closer_unclaimed(&mut claimed_s, u, c.pos)
+                    {
+                        step_o
                     } else {
                         hard_o.clone()
                     }
@@ -3967,6 +4089,14 @@ fn squad_restarts(
                                 unit: u.id,
                                 target: e.pos,
                             };
+                        }
+                        if profile.wave2
+                            && !pinned_units.contains(&u.id)
+                            && u.hp >= 50
+                            && u.pos.distance(c.pos) > u.range
+                            && let Some(step_o) = step_closer_unclaimed(&mut claimed_cs, u, c.pos)
+                        {
+                            return step_o;
                         }
                         return hard_o.clone();
                     }
@@ -9721,6 +9851,314 @@ mod tests {
         assert_eq!(
             live_orders, reloaded_orders,
             "jta orders must be bit-identical across save/reload opponent_memory restore"
+        );
+    }
+
+    #[test]
+    fn jtw_parse_and_rollout_reset() {
+        use super::super::RolloutContinuation;
+
+        let cfg = SearchConfig::parse("k=0,jt,jtd=3,jtw,vf,wp").expect("valid jtw config");
+        assert!(cfg.joint_tactics);
+        assert_eq!(cfg.joint_tactics_depth, 3);
+        assert!(cfg.joint_tactics_wave2);
+        assert!(cfg.label().contains("-jtw"), "label={}", cfg.label());
+        assert!(TacticsProfile::from_config(&cfg).wave2);
+
+        let combo =
+            SearchConfig::parse("k=0,jt,jtd=3,jta,jtw,vf,wp").expect("valid jta+jtw config");
+        assert!(combo.joint_tactics_air);
+        assert!(combo.joint_tactics_wave2);
+        assert!(
+            combo.label().contains("-jta-jtw"),
+            "label={}",
+            combo.label()
+        );
+        let p_combo = TacticsProfile::from_config(&combo);
+        assert!(p_combo.air && p_combo.wave2);
+
+        let no_jtw = SearchConfig::parse("k=0,jt,jtd=3,vf,wp").expect("valid jtd=3 config");
+        assert!(!no_jtw.joint_tactics_wave2);
+        assert!(!no_jtw.label().contains("-jtw"));
+        assert!(!TacticsProfile::from_config(&no_jtw).wave2);
+
+        // `wave2` is always false when depth == 0.
+        assert!(!TacticsProfile::from_flags(0, false, true).wave2);
+
+        // jtw requires both jt and jtd>=1, and rejects =value.
+        assert!(SearchConfig::parse("k=0,jtw").is_err());
+        assert!(SearchConfig::parse("k=0,jt,jtw").is_err());
+        assert!(SearchConfig::parse("k=0,jt,jtd=0,jtw").is_err());
+        assert!(SearchConfig::parse("k=0,jt,jtd=3,jtw=1").is_err());
+        assert!(SearchConfig::parse("k=0,jt,jtd=3,jtw=true").is_err());
+        assert!(SearchConfig::parse("k=0,jt,jtd=3,jtw=").is_err());
+
+        // Rollout continuations always reset joint_tactics_wave2 to false.
+        for rc in [
+            RolloutContinuation::LegacyPlain,
+            RolloutContinuation::MacroRefined,
+            RolloutContinuation::FullNonRecursive,
+        ] {
+            if let Some(cont) = rc.continuation_search_config(cfg) {
+                assert!(
+                    !cont.joint_tactics_wave2,
+                    "continuation {rc:?} must reset joint_tactics_wave2 to false"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn jtw_recruits_free_d5_units_into_existing_attack_theater_without_spawning_new_theaters() {
+        let enemy_city = off(12, 8);
+        let threatened_own_city = off(17, 8); // distance 5 from enemy_city
+        let locked_own_city = off(12, 13); // distance 5 from enemy_city
+        assert_eq!(enemy_city.distance(threatened_own_city), 5);
+        assert_eq!(enemy_city.distance(locked_own_city), 5);
+
+        let d4_pos = off(8, 8);
+        let d5_weak_lo_pos = off(7, 8);
+        let d5_strong_pos = off(7, 7);
+        let d5_weak_hi_pos = off(7, 9);
+        let d6_pos = off(6, 8);
+        assert_eq!(enemy_city.distance(d4_pos), 4);
+        assert_eq!(enemy_city.distance(d5_weak_lo_pos), 5);
+        assert_eq!(enemy_city.distance(d5_strong_pos), 5);
+        assert_eq!(enemy_city.distance(d5_weak_hi_pos), 5);
+        assert_eq!(enemy_city.distance(d6_pos), 6);
+
+        let mut v = ViewBuilder::new(24, 18)
+            .city(1, ME, threatened_own_city, 3)
+            .city(2, ENEMY, enemy_city, 3)
+            .city(3, ME, locked_own_city, 2)
+            // Primary Attack theater units (within ENGAGE_DIST + 1 for 2-move units under jtd=3)
+            .unit(10, ME, UnitKind::Archer, off(10, 8))
+            .unit(11, ME, UnitKind::Spearman, off(11, 8))
+            .unit(20, ME, UnitKind::Spearman, d4_pos)
+            // Free Wave-2 candidates at d=5 (excluded when jtw=false)
+            .unit(21, ME, UnitKind::Spearman, d5_weak_lo_pos)
+            .unit(22, ME, UnitKind::Pikeman, d5_strong_pos)
+            .unit(24, ME, UnitKind::Spearman, d5_weak_hi_pos)
+            // Out of range (d=6)
+            .unit(23, ME, UnitKind::Knight, d6_pos)
+            // Civilians & Scouts at d=5 (must never be recruited)
+            .unit(30, ME, UnitKind::Settler, off(8, 5))
+            .unit(31, ME, UnitKind::Scout, off(8, 11))
+            // Defender assigned to threatened own city's Defend theater (distance 5 from enemy_city)
+            .unit(40, ME, UnitKind::Pikeman, threatened_own_city)
+            .unit(49, ENEMY, UnitKind::Spearman, off(18, 8))
+            // Occupation-locked garrison in an otherwise unthreatened own city at distance 5
+            .unit(41, ME, UnitKind::Pikeman, locked_own_city)
+            .build();
+        v.diplomacy.legacy = true;
+        v.cities
+            .iter_mut()
+            .find(|c| c.id == CityId(3))
+            .unwrap()
+            .occupation_lock = Some(ENEMY);
+
+        let off_profile = TacticsProfile::from_flags(3, false, false);
+        let on_profile = TacticsProfile::from_flags(3, false, true);
+
+        let t_off = find_theaters(&v, off_profile, &BTreeSet::new());
+        let atk_off = t_off
+            .iter()
+            .find(|t| t.kind == TheaterKind::Attack)
+            .expect("attack theater exists");
+        let def_off = t_off
+            .iter()
+            .find(|t| t.kind == TheaterKind::Defend)
+            .expect("defend theater exists");
+        assert_eq!(atk_off.units, vec![UnitId(10), UnitId(11), UnitId(20)]);
+        assert_eq!(def_off.units, vec![UnitId(40)]);
+
+        let t_on = find_theaters(&v, on_profile, &BTreeSet::new());
+        assert_eq!(t_on.len(), t_off.len(), "jtw must not spawn new theaters");
+        let atk_on = t_on
+            .iter()
+            .find(|t| t.kind == TheaterKind::Attack)
+            .expect("attack theater exists");
+        let def_on = t_on
+            .iter()
+            .find(|t| t.kind == TheaterKind::Defend)
+            .expect("defend theater exists");
+        assert_eq!(
+            atk_on.units,
+            vec![
+                UnitId(10),
+                UnitId(11),
+                UnitId(20),
+                UnitId(22),
+                UnitId(21),
+                UnitId(24),
+            ],
+            "jtw must append free d=5 units sorted by strength then UnitId, and exclude d=6/civilians/Defend/pinned units"
+        );
+        assert_eq!(
+            def_on.units, def_off.units,
+            "jtw must not alter Defend theater"
+        );
+
+        // Respects `max_theater_units` (14 under jtd=3): with 13 primary units + 2 free d=5 units,
+        // only the single highest-priority d=5 unit is appended (never exceeding 14).
+        let primary_hexes = [
+            off(11, 8),
+            off(13, 8),
+            off(11, 7),
+            off(12, 7),
+            off(11, 9),
+            off(12, 9),
+            off(10, 8),
+            off(14, 8),
+            off(10, 7),
+            off(13, 7),
+            off(10, 9),
+            off(13, 9),
+            off(9, 8),
+        ];
+        let mut vb_cap = ViewBuilder::new(24, 18).city(2, ENEMY, enemy_city, 3);
+        for (i, &h) in primary_hexes.iter().enumerate() {
+            vb_cap = vb_cap.unit(100 + i as u32, ME, UnitKind::Spearman, h);
+        }
+        vb_cap = vb_cap.unit(201, ME, UnitKind::Pikeman, d5_strong_pos).unit(
+            202,
+            ME,
+            UnitKind::Spearman,
+            d5_weak_lo_pos,
+        );
+        let mut v_cap = vb_cap.build();
+        v_cap.diplomacy.legacy = true;
+        let t_cap = find_theaters(&v_cap, on_profile, &BTreeSet::new());
+        assert_eq!(t_cap.len(), 1);
+        assert_eq!(
+            t_cap[0].units.len(),
+            on_profile.max_theater_units,
+            "jtw must strictly respect max_theater_units (14)"
+        );
+        assert!(t_cap[0].units.contains(&UnitId(201)));
+        assert!(!t_cap[0].units.contains(&UnitId(202)));
+
+        // Also respects per-theater wave-2 cap (`MAX_WAVE2_UNITS = 4`) when theater has room.
+        let mut vb_w2cap = ViewBuilder::new(24, 18)
+            .city(2, ENEMY, enemy_city, 3)
+            .unit(10, ME, UnitKind::Archer, off(10, 8))
+            .unit(11, ME, UnitKind::Spearman, off(11, 8));
+        let six_d5 = [
+            off(7, 8),
+            off(7, 7),
+            off(7, 9),
+            off(8, 5),
+            off(8, 11),
+            off(17, 8),
+        ];
+        for (i, &h) in six_d5.iter().enumerate() {
+            assert_eq!(enemy_city.distance(h), 5);
+            vb_w2cap = vb_w2cap.unit(300 + i as u32, ME, UnitKind::Spearman, h);
+        }
+        let mut v_w2cap = vb_w2cap.build();
+        v_w2cap.diplomacy.legacy = true;
+        let t_w2cap = find_theaters(&v_w2cap, on_profile, &BTreeSet::new());
+        assert_eq!(t_w2cap.len(), 1);
+        assert_eq!(
+            t_w2cap[0].units.len(),
+            2 + MAX_WAVE2_UNITS,
+            "jtw must cap recruited wave-2 units per Attack theater to MAX_WAVE2_UNITS"
+        );
+
+        // No units within ENGAGE_DIST -> d=4..5 units alone must NEVER spawn a new Attack theater.
+        let mut v_idle = ViewBuilder::new(24, 18)
+            .city(2, ENEMY, enemy_city, 3)
+            .unit(20, ME, UnitKind::Spearman, d4_pos)
+            .unit(21, ME, UnitKind::Spearman, d5_weak_lo_pos)
+            .unit(22, ME, UnitKind::Pikeman, d5_strong_pos)
+            .build();
+        v_idle.diplomacy.legacy = true;
+        assert!(
+            find_theaters(&v_idle, on_profile, &BTreeSet::new()).is_empty(),
+            "d=4..5 units without any primary unit within ENGAGE_DIST must not spawn an idle Attack theater"
+        );
+    }
+
+    #[test]
+    fn jtw_zero_drift_when_off() {
+        let enemy_city = off(12, 8);
+        let wave2_pos = off(7, 8); // distance 5 from enemy_city
+        assert_eq!(enemy_city.distance(wave2_pos), 5);
+
+        let mut v = ViewBuilder::new(24, 18)
+            .city(1, ME, off(3, 2), 3)
+            .city(2, ENEMY, enemy_city, 3)
+            .unit(1, ME, UnitKind::Archer, off(10, 8))
+            .unit(2, ME, UnitKind::Pikeman, off(11, 8))
+            .unit(3, ME, UnitKind::Knight, wave2_pos)
+            .unit(4, ME, UnitKind::Spearman, off(3, 2))
+            .unit(20, ENEMY, UnitKind::Spearman, off(4, 2))
+            .build();
+        v.diplomacy.legacy = true;
+        v.cities.iter_mut().find(|c| c.id == CityId(2)).unwrap().hp = 60;
+
+        let cfg_off = SearchConfig::parse("k=0,jt,jtd=3,vf,wp").expect("jtd=3");
+        let cfg_on = SearchConfig::parse("k=0,jt,jtd=3,jtw,vf,wp").expect("jtd=3+jtw");
+
+        let t_base = find_theaters(&v, TacticsProfile::from_depth(3), &BTreeSet::new());
+        let t_off = find_theaters(&v, TacticsProfile::from_config(&cfg_off), &BTreeSet::new());
+        assert_eq!(t_off.len(), t_base.len());
+        for (a, b) in t_off.iter().zip(&t_base) {
+            assert_eq!(a.kind, b.kind);
+            assert_eq!(a.center, b.center);
+            assert_eq!(a.units, b.units);
+        }
+
+        let brain = ScriptedBrain::with_difficulty(Faction::India, 77, ME, AiDifficulty::Hard);
+        let scripted = vec![
+            Order::SkipUnit { unit: UnitId(1) },
+            Order::SkipUnit { unit: UnitId(2) },
+            Order::SkipUnit { unit: UnitId(3) },
+            Order::SkipUnit { unit: UnitId(4) },
+        ];
+        let (o_off_1, ev_off_1) = choose(
+            &brain,
+            &cfg_off,
+            &v,
+            scripted.clone(),
+            &crate::OperationAllocation::default(),
+        );
+        let (o_off_2, ev_off_2) = choose(
+            &brain,
+            &cfg_off,
+            &v,
+            scripted.clone(),
+            &crate::OperationAllocation::default(),
+        );
+        assert_eq!(o_off_1, o_off_2, "jtw=false must be deterministic");
+        assert_eq!(ev_off_1, ev_off_2);
+        assert!(
+            o_off_1.contains(&Order::SkipUnit { unit: UnitId(3) }),
+            "with jtw=false, free d=5 Knight must remain untouched on scripted SkipUnit: {o_off_1:?}"
+        );
+
+        // Non-vacuous check: with jtw=true, the free d=5 Knight joins the Attack theater and
+        // advances closer to enemy_city instead of staying idle.
+        let (o_on, ev_on) = choose(
+            &brain,
+            &cfg_on,
+            &v,
+            scripted,
+            &crate::OperationAllocation::default(),
+        );
+        assert!(ev_on.is_some());
+        let knight_moved_closer = o_on.iter().any(|o| {
+            matches!(
+                *o,
+                Order::MoveUnit {
+                    unit: UnitId(3),
+                    to
+                } if to.distance(enemy_city) < wave2_pos.distance(enemy_city)
+            )
+        });
+        assert!(
+            knight_moved_closer,
+            "with jtw=true, recruited d=5 Knight must advance toward enemy_city: {o_on:?}, ev={ev_on:?}"
         );
     }
 }

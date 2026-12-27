@@ -72,6 +72,7 @@ impl RolloutContinuation {
             omniscient: false,
             op_ranker: false,
             joint_tactics_air: false,
+            joint_tactics_wave2: false,
             rollout_continuation: Self::LegacyPlain,
             ..outer
         };
@@ -198,6 +199,11 @@ pub struct SearchConfig {
     /// default) so `jtd=0..=3` without `jta` stays bit-identical.
     #[serde(default, skip_serializing_if = "is_false")]
     pub joint_tactics_air: bool,
+    /// `jtw`: opt-in Wave-2 `d=4..5` theater handoff recruitment into existing `Attack` theaters
+    /// (strictly inside `arena_window`, never spawning new theaters or altering `Defend`/`Field`
+    /// formation). Strictly opt-in (`false` by default) so `jtw == false` stays bit-identical.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub joint_tactics_wave2: bool,
     /// `vf`: Layer 3 Calibrated Position Value Function (tactical leaf calibration + fast
     /// O(cities*K) macro production scoring, strictly PlayerView-only).
     #[serde(default)]
@@ -252,6 +258,7 @@ impl Default for SearchConfig {
             joint_tactics_budget: 0,
             joint_tactics_depth: 0,
             joint_tactics_air: false,
+            joint_tactics_wave2: false,
             value_fn: false,
             win_plan: false,
             rollout_continuation: RolloutContinuation::LegacyPlain,
@@ -341,6 +348,12 @@ impl SearchConfig {
                 "jtb" => c.joint_tactics_budget = num()?.min(u16::MAX as u32) as u16,
                 "jtd" => c.joint_tactics_depth = num()?.min(3) as u8,
                 "jta" => c.joint_tactics_air = true,
+                "jtw" => {
+                    if part.contains('=') {
+                        return Err(format!("jtw takes no value: '{part}'"));
+                    }
+                    c.joint_tactics_wave2 = true;
+                }
                 "vf" => c.value_fn = true,
                 "wp" => c.win_plan = true,
                 "opr" => c.op_ranker = true,
@@ -359,7 +372,7 @@ impl SearchConfig {
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, jtd, jta, vf, wp, opr, rc, omniscient)"
+                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, jtd, jta, jtw, vf, wp, opr, rc, omniscient)"
                     ));
                 }
             }
@@ -369,6 +382,9 @@ impl SearchConfig {
         }
         if c.joint_tactics_air && (!c.joint_tactics || c.joint_tactics_depth == 0) {
             return Err("jta requires jt and jtd>=1".to_string());
+        }
+        if c.joint_tactics_wave2 && (!c.joint_tactics || c.joint_tactics_depth == 0) {
+            return Err("jtw requires jt and jtd>=1".to_string());
         }
         Ok(c)
     }
@@ -433,6 +449,9 @@ impl SearchConfig {
             }
             if self.joint_tactics_air {
                 s += "-jta";
+            }
+            if self.joint_tactics_wave2 {
+                s += "-jtw";
             }
         }
         if self.value_fn {
