@@ -38,7 +38,13 @@ ARCHER = {1: "team", 2: ("team", 0.6, "chest", 0.4), 3: ("team", 0.25, "chest", 
           6: "head", 7: "arm", 8: "forearm", 9: "hand", 13: "draw_arm", 14: "draw_forearm", 15: "draw_hand", 19: "bow",
           20: "bow_top", 21: "bow_foot", 22: "string_top", 23: "string_foot", 24: "arrow"}
 
-HORSE, CREW = 0.58, 0.47
+HORSE, CREW = 0.58, 0.49
+# Everything on the stone is built at one size and then made this much bigger. The stone keeps its own.
+# The map hangs a chariot's flag just over 27 units (`pieceHeight` in app/src/map/tableMarks.ts): heads stay under it, the bow beside it.
+BIGGER = 1.10
+# The bow is drawn longer and thicker than life, or it can't be seen at the size the map is played at.
+# It is held aslant, its top toward the driver, which turns its curve to the map's own side and keeps most of it clear of the flag.
+LONGER, THICKER, ASLANT = 1.5, (0.20, 0.42, 0.62), math.radians(38)
 HORSES = {"left": (-4.9, 6.2), "right": (4.9, 6.2)}
 FLOOR = 8.2
 RADIUS = 4.9
@@ -516,7 +522,7 @@ def tack(c, p):
 
 
 def skin(c, p):
-    return c * np.array([0.93, 0.84, 0.76])
+    return (c * np.array([1.14, 1.0, 0.88])).clip(0, 235)
 
 
 def scales(c, p):
@@ -527,12 +533,21 @@ def scales(c, p):
     turn = np.arctan2(p[:, 1] + 1, p[:, 0] - 2.2) * 5.2 + 0.5 * (np.floor(row) % 2)
     lap = np.abs(turn - np.floor(turn) - 0.5) * 2
     edge = np.clip((up - 0.16 - 0.30 * lap ** 2) / 0.12, 0, 1)
-    body = np.array([128, 80, 50]) * (0.62 + v / 125).clip(0, 1.4)
-    return body * (0.66 + 0.40 * edge)[:, None]
+    body = np.array([196, 146, 74]) * (0.66 + v / 150).clip(0, 1.25)
+    return (body * (0.62 + 0.44 * edge)[:, None]).clip(0, 240)
 
 
 def linen(c, p):
-    return c * np.array([1.05, 1.03, 0.98])
+    return (c * np.array([1.18, 1.15, 1.08])).clip(0, 246)
+
+
+def dark_bow(c, p):
+    """Dark wood: from the map's own side the bow is seen against the driver's linen and the grass."""
+    return np.array([74, 40, 24]) * (0.75 + light(c) / 300).clip(0.75, 1.3)
+
+
+def dark_string(c, p):
+    return np.array([88, 56, 38]) * np.ones_like(light(c))
 
 
 # ---- painted blocks ----
@@ -542,14 +557,11 @@ def blanket_picture(w=300, h=132):
     x = np.arange(w)[None].repeat(h, 0) / w
     y = np.arange(h)[:, None].repeat(w, 1) / h
     out = np.empty((h, w, 3))
-    out[:] = COLOURS["linen"]
-    # Each repeat: a broad red band edged with gold, then a narrow blue one.
-    stripe = (x * 5 + 0.02) % 1
-    zigzag = np.abs(((y * h / 9) % 1) - 0.5) * 2
-    out[np.abs(stripe - 0.34) < 0.215] = COLOURS["gold"]
-    out[np.abs(stripe - 0.34) < 0.165] = COLOURS["red"]
-    out[np.abs(stripe - 0.34 - 0.09 * (zigzag - 0.5)) < 0.022] = COLOURS["linen"]
-    out[np.abs(stripe - 0.80) < 0.075] = COLOURS["blue"]
+    out[:] = COLOURS["linen"] * 1.07
+    # Each repeat: a broad red band, then a narrow blue one in the middle of the white. Few and broad, to be seen from afar.
+    stripe = (x * 4 + 0.09) % 1
+    out[np.abs(stripe - 0.34) < 0.185] = COLOURS["red"]
+    out[np.abs(stripe - 0.80) < 0.055] = COLOURS["blue"]
     border = (x < 0.045) | (x > 0.955) | ((y > 0.74) & (y < 0.83))
     out[border] = COLOURS["gold"]
     out[(np.abs(y - 0.785) < 0.018) & (((x * w / 7) % 1) < 0.5)] = COLOURS["red"]
@@ -591,7 +603,7 @@ def cloth_picture(striped, w=110, h=64):
     out = np.empty((h, w, 3))
     out[:] = COLOURS["linen"] * 1.02
     if striped:
-        out[((y * 5.5 + 0.1) % 1) < 0.42] = np.array([58, 90, 148])
+        out[((y * 4 + 0.1) % 1) < 0.40] = np.array([58, 90, 148])
     out *= (1 + 0.20 * (noise(h, w, (30, 7), 12) - 0.5))[..., None]
     return out.clip(0, 255)
 
@@ -818,9 +830,11 @@ def head_cloth(model, sheet, name, part, posed, holds, tail):
     model.add(posed(q), t, sheet.place(name, np.array(w)[t]), np.repeat(holds["fall"], 4, 0), 50)
 
 
-def crew_place(x, y):
+def crew_place(x, y, stride=True):
     def place(p):
         p = np.asarray(p, float)
+        if not stride:
+            return np.array([x, y, FLOOR]) + (p - (2.4, 0, STONE)) * CREW
         # The Archer's long stride is drawn in to stand on the floor of the car.
         k = ((17 - p[..., 2]) / 12).clip(0, 1)
         q = np.stack([2.4 + (p[..., 0] - 2.4) * (1 - 0.42 * k), p[..., 1] * (1 - 0.55 * k), p[..., 2]], -1)
@@ -828,7 +842,35 @@ def crew_place(x, y):
     return place
 
 
-ARCHER_AT, DRIVER_AT = (-2.15, -9.9), (1.95, -9.5)
+ARCHER_AT, DRIVER_AT = (-2.5, -11.0), (1.95, -9.5)
+
+
+def long_bow(archer):
+    """Stretches space along the bow and turns it about the arrow, from the arrow's place on the string: a 3x4 matrix in the
+    Archer's measures."""
+    p, tips = archer.take(STRINGS).p, archer.take(BOW).p
+    ends = np.linalg.eigh(np.cov((tips - tips.mean(0)).T))[1][:, 2]
+    along = p @ ends
+    a, b = p[along.argmin()], p[along.argmax()]
+    axis = (b - a) / np.linalg.norm(b - a)
+    off = np.linalg.norm((p - a) - np.outer((p - a) @ axis, axis), axis=1)
+    middle = p[off.argmax()]
+    stretch = np.eye(3) + (LONGER - 1) * np.outer(axis, axis)
+    shaft = archer.take(ARROW).p
+    way = np.linalg.eigh(np.cov((shaft - shaft.mean(0)).T))[1][:, 2]
+    stretch = about(way * np.sign(way[1]), ASLANT, (0, 0, 0))[:, :3] @ stretch
+    return np.c_[stretch, middle - stretch @ middle]
+
+
+def thicker(part, by):
+    """The points of a closed piece moved outward."""
+    a, b, c = (part.p[part.t[:, k]] for k in range(3))
+    way, n = np.cross(b - a, c - a), np.zeros_like(part.p)
+    for k in range(3):
+        np.add.at(n, part.t[:, k], way)
+    n /= np.linalg.norm(n, axis=1, keepdims=True).clip(1e-9)
+    size = np.einsum("ij,ij->i", a - part.p.mean(0), way).sum()
+    return part.p + n * by * (1 if size > 0 else -1)
 
 
 def hands():
@@ -856,6 +898,38 @@ def lean(p):
     q = turned(np.asarray(p, float), TURN, STAND)
     q[..., 1] += (q[..., 2] - 17).clip(0) * 0.10
     return q
+
+
+def tunic(model, sheet, vest, put):
+    """The driver's plain linen, drawn close over the Archer's vest from the hips to the neck."""
+    tree, low, high = vest.tree(), vest.p[:, 2].min(), vest.p[:, 2].max()
+    rows, around = model.sides(8, 6, 5), model.sides(16, 11, 9)
+    mid = (vest.p.min(0) + vest.p.max(0)) / 2
+    far = np.empty((rows, around))
+    angles = math.tau * np.arange(around) / around
+    levels = np.linspace(low + 0.3, high - 1.6, rows)
+    for i, z in enumerate(levels):
+        for j, a in enumerate(angles):
+            way = np.array([math.cos(a), math.sin(a), 0])
+            got = hit(tree, (mid[0], mid[1], z) + way * 14, -way, 13)
+            far[i, j] = np.nan if got is None else (got - mid) @ way
+    # Flaps and gaps smoothed away: each point takes the middle value of those about it.
+    whole = np.where(np.isnan(far), np.nanmedian(far), far)
+    ring = np.stack([np.roll(whole, k, 1) for k in (-1, 0, 1)])
+    near = np.concatenate([ring[:, [0, *range(rows - 1)]], ring, ring[:, [*range(1, rows), rows - 1]]])
+    whole = np.median(near, 0) + model.sides(0.35, 0.45, 0.55)
+    p = [(mid[0] + d * math.cos(a), mid[1] + d * math.sin(a), z) for z, row in zip(levels, whole) for d, a in zip(row, angles)]
+    # Over the shoulders to the neck.
+    for up, share in ((high - 0.4, 0.80), (high + 0.3, 0.36)):
+        p += [(2.35 + (mid[0] - 2.35 + d * math.cos(a)) * share, (mid[1] + d * math.sin(a)) * share, up) for d, a in zip(whole[-1], angles)]
+    p = np.array(p)
+    t = grid(rows + 2, around, True)
+    t = outward(p, t)
+    holds = np.zeros((len(p), len(BONES)))
+    sway = ((p[:, 2] - low) / 6).clip(0.3, 1)
+    holds[:, B["driver"]], holds[:, B["team"]] = sway, 1 - sway
+    p = put(p)
+    model.add(p, t, sheet.swatch("linen", p, t), holds, 70)
 
 
 # ---- the car ----
@@ -1047,8 +1121,8 @@ def paint_sheet(horseman, archer, elephant):
             ("bridle", horseman, BRIDLE, tack, 0.60),
             ("face", archer, HEAD, face, 0.70), ("vest", archer, VEST, scales, 0.50), ("shirt", archer, SHIRT, linen, 0.45),
             ("kilt", archer, KILT, linen, 0.50), ("arms", archer, ARMS, skin, 0.50), ("bracers", archer, BRACERS, skin, 0.45),
-            ("legs", archer, LEGS, skin, 0.35), ("quiver", archer, QUIVER, tack, 0.45), ("bow", archer, BOW, None, 0.50),
-            ("strings", archer, STRINGS, None, 0.35), ("arrow", archer, ARROW, None, 0.45)):
+            ("legs", archer, LEGS, skin, 0.35), ("quiver", archer, QUIVER, tack, 0.45), ("bow", archer, BOW, dark_bow, 0.50),
+            ("strings", archer, STRINGS, dark_string, 0.35), ("arrow", archer, ARROW, None, 0.45)):
         parts[name] = source.take(pieces, colour)
         sheet.part(name, parts[name], density)
     sheet.pack()
@@ -1097,16 +1171,22 @@ def build(level, sheet, parts, horseman, archer, elephant):
               "arms": (0.32, 0.18, 0.18), "bracers": (0.24, 0.13, 0.10), "legs": (0.07, 0.035, 0.01), "quiver": (0.28, 0.14, 0.08),
               "bow": (0.75, 0.45, 0.3), "strings": (1, 1, 0.6), "arrow": (1, 0.7, 0.6)}
     welds = {"vest": (0.24, 0.42, 0.62), "face": (0, 0.16, 0.36)}
-    place = crew_place(*ARCHER_AT)
+    place, drawn = crew_place(*ARCHER_AT), long_bow(archer)
     for name, ratio in ratios.items():
-        add_part(model, parts[name], place(parts[name].p), spread(parts[name], ARCHER), ratio[level], 65, weld=welds.get(name, (0, 0, 0))[level])
+        if name in ("bow", "strings"):
+            p = thicker(parts[name], THICKER[level] if name == "bow" else THICKER[level] * 0.45)
+            p = crew_place(*ARCHER_AT, stride=False)(p @ drawn[:, :3].T + drawn[:, 3])
+        else:
+            p = place(parts[name].p)
+        add_part(model, parts[name], p, spread(parts[name], ARCHER), ratio[level], 65, weld=welds.get(name, (0, 0, 0))[level])
     one = np.eye(len(BONES))
     head_cloth(model, sheet, "striped", parts["whole face"], place,
                {"head": np.tile(one[B["head"]], (model.sides(7, 5, 4) * model.sides(14, 9, 7), 1)),
                 "fall": np.array([one[B["head"]] * (1 - k / 3) + one[B["chest"]] * k / 3 for k in range(4)])}, 0.9)
     place, pose = crew_place(*DRIVER_AT), driver_pose()
     whole = {**{k: "driver" for k in ARCHER if k > 4}, 1: "team", 2: ("team", 0.6, "driver", 0.4), 3: ("team", 0.25, "driver", 0.75), 4: "driver"}
-    for name in ("face", "vest", "shirt", "kilt", "arms", "bracers", "legs"):
+    tunic(model, sheet, parts["whole vest"], lambda p: place(lean(p)))
+    for name in ("face", "shirt", "kilt", "arms", "bracers", "legs"):
         part = parts[name]
         add_part(model, part, place(lean(archer.posed(part, pose))), spread(part, whole), ratios[name][level], 65,
                  weld=welds.get(name, (0, 0, 0))[level])
@@ -1136,11 +1216,18 @@ def movements(archer, elephant, points):
     necks = {s: np.array([HORSES[s][0], HORSES[s][1] + HORSE * 8.0, STONE + (26.0 - STONE) * HORSE]) for s in HORSES}
     # Every second pose of the source: the renderer moves smoothly between two.
     count = shot["count"] // 2
+    # The longer bow bends and turns in the hand as the Archer's does, so its pull is taken relative to the hand.
+    space = lambda m: np.r_[m, [[0, 0, 0, 1.0]]]
+    put = space(np.c_[np.eye(3) * CREW, shift])
+    drawn = put @ space(long_bow(archer)) @ np.linalg.inv(put)
     for i in range(count):
         m, t = still.copy(), i / (count - 1)
         for name, bone in source.items():
             own = archer.poses[shot["first"] + 2 * i, bone]
             m[B[name]] = np.c_[own[:, :3], own[:, 3] * CREW + shift - own[:, :3] @ shift]
+        hand = space(m[B["hand"]])
+        for name in ("bow", "bow_top", "bow_foot", "string_top", "string_foot"):
+            m[B[name]] = (hand @ drawn @ np.linalg.inv(hand) @ space(m[B[name]]) @ np.linalg.inv(drawn))[:3]
         # The string's crack makes the team toss their heads, one after the other, and the driver takes up the reins.
         for side, late in (("left", 0.0), ("right", 0.07)):
             m[B[f"head_{side}"]] = about((1, 0, 0), math.radians(6.5) * (pulse(t, 0.12 + late, 0.24 + late, 0.46 + late)
@@ -1185,6 +1272,13 @@ def main():
     p = rows["c"]["p"].astype(float)
     first = p[:levels[0]["corners"][1]]
     poses, clips = movements(archer, elephant, first[rows["h"]["bones"][:len(first), 0] > 0])
+    # The team and its movements made bigger together, about the middle of the stone's top.
+    middle = np.array([0, 0, STONE])
+    team = rows["h"]["bones"][:, 0] > 0
+    p[team] = middle + (p[team] - middle) * BIGGER
+    rows["c"]["p"] = p
+    turns = poses[:, 1:, :, :3] @ middle
+    poses[:, 1:, :, 3] = middle - turns + BIGGER * (turns + poses[:, 1:, :, 3] - middle)
     out.mkdir(parents=True, exist_ok=True)
     (out / "mesh.v").write_bytes(rows["c"].tobytes())
     (out / "skin.v").write_bytes(rows["h"].tobytes())

@@ -6,7 +6,7 @@
     "moving 2D sheet, standing": {"1.25x": [64.5, 57.6], "2.4x": [64.5, 57.6]},
     "why the same at both": "tokenHalf (app/src/map/grid.ts) stops at 18 CSS px, reached at zoom 1.14; the token is 18 x 2.8 x 1.2 = 60.5 px square"
   },
-  "scale": "The base keeps the shipped radius of 20 map units, so the team is sized to it: about 37 units from nose to wheel and 28 high to the bow's tip.",
+  "scale": "The base keeps the shipped radius of 20 map units, so the team is sized to it: about 41 units from nose to wheel and 35 high to the bow's tip.",
   "parts_in_crop_fraction_xywh": {
     "two dun horses at a trot, side by side, outer forefoot raised": [0.27, 0.32, 0.73, 0.57],
     "horse plumes, one each, three feathers: blue, white, blue, in a gold socket": [[0.63, 0.23, 0.13, 0.14], [0.82, 0.21, 0.12, 0.15]],
@@ -21,12 +21,15 @@
   },
   "counts": {"horses": 2, "crew": 2, "wheels": 2, "spokes in each wheel": 6, "plumes": 2, "bows": 1, "arrows on the bow": 1, "reins": 4},
   "colours_srgb": {"coat": [166, 112, 68], "mane and tail": [40, 34, 34], "linen": [230, 216, 186], "red": [146, 48, 34], "blue": [50, 82, 128],
-                   "gold": [204, 146, 58], "timber": [186, 130, 66], "corselet": [128, 80, 50]},
+                   "gold": [204, 146, 58], "timber": [186, 130, 66], "corselet": [196, 146, 74], "bow": [74, 40, 24]},
   "joins": {"feet": "three hooves of each horse, and both wheels, on the stone", "axle": "through both hubs under the floor",
             "pole": "from under the floor to the yoke", "reins": "bit, ring on the yoke, driver's hands"},
   "differs_from_the_painting": {
     "quiver on the archer's back": "kept from the Archer, whose shot reaches there for the next arrow",
     "bow case": "one on each side, since the 3D map can be turned",
+    "bow": "1.5 times its length for the archer, thicker, darker and tilted 38 degrees toward the driver, so its curve shows at 1.25x beside the unit's flag",
+    "corselet": "gilt scales, lighter than the painting's, to part the archer from the car at 1.25x",
+    "cloths": "fewer and broader stripes",
     "horses": "small beside the crew, as the New Kingdom's were; the painting draws them larger"
   },
   "limits": {"bytes": 1000000, "bones": 19, "corners": "each copy fewer than the one before"}

@@ -16,3 +16,10 @@
 - **A thinned copy can float even when the fine one touches.** The fall is set by the finest copy's lowest point. The coarse copy had lost
   the outer edge of a forehoof, which is what the team rolls over on, and hung up to 0.44 units above the stone. Thin whatever a piece
   stands or falls on no further than the copy that still touches, and measure the gap in every copy at every pose.
+- **Look in the game at 1.25x before calling a model done.** The first version looked right in every enlarged preview and was worse than the
+  old model on the map: brown crew in a brown car, thin stripes gone grey, no bow to be seen. What worked was a light driver behind a dark
+  bow and string, a gilt archer, four broad stripes instead of five fine ones, and a bow half as long again.
+- **The flag's height is set by a table, not by the model.** `pieceHeight` (`app/src/map/tableMarks.ts`) gives a chariot 27 units, and the
+  flag hangs just over that at the middle of the stone. Anything taller there is hidden, so the crew's heads stop at about 28.
+- **Tilt decides whether a bow shows.** Seen from the map's own side an upright bow lay almost in line with its arrow, so it looked like
+  a spear. Turned 38 degrees about the arrow, toward the driver, its curve faces the camera and most of it clears the flag.
