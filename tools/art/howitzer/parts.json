@@ -18,5 +18,5 @@
     "two front brackets": "shield to the axle beam",
     "barrel": "through an opening below the notch, touching nothing"
   },
-  "targets": "Shield width about 0.7 of the distance between the wheel hubs, with its top about half a wheel height above the wheels. No gap at a join, at either level of detail. The barrel, cradle and recoil cylinders keep at least 0.35 map units from the plate in every pose."
+  "targets": "In the painting the shield is about 0.7 as wide as the distance between the wheel hubs. The model's foot is 0.8 and its top 0.9 of that distance, wider on purpose so it still shows at 1.25x zoom; the foot stands between the wheels and only the part above them flares. Its top is about half a wheel height above the wheels. No gap at a join, at either level of detail. The barrel, cradle, recoil cylinders and wheels keep at least 0.35 map units from the plate in every pose."
 }
