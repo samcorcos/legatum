@@ -32,3 +32,6 @@
   the rows evenly; nothing reads the manifest's `hit`. With 61 rows that is row 21 exactly.
 - **The first shot has its run-up only in the fights that play one by one**, which open with `BEAT_LEAD_MS` (400 ms). Other empires' fights and
   a replay start their first shot within 40 ms, so there the archer is at the front at once instead of turning.
+- **What a clip hides out of sight still shows between two rows.** The Archer's loosed arrow goes from far ahead to under the stone in one
+  row. The renderer blends rows, so for about 11 ms the shaft swept back over the horses. Shrink such a part to a point where it leaves and
+  let it grow where it comes back; check a clip at quarter rows, not only at whole ones.

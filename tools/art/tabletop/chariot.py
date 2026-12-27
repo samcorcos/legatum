@@ -1262,6 +1262,11 @@ def movements(archer, elephant, points, holds):
             m[B[name]] = (turn @ space(m[B[name]]) @ built)[:3]
         return m
 
+    # The game draws the arrows that fly. His own goes with them for two rows, shrinks away, and grows again in the hand that takes
+    # the next one: the source sends it back under the stone, and between two rows it would sweep back through the horses.
+    gone, taken = 5, 16
+    shaft = archer_place(stride=False)(archer.take(ARROW).p).mean(0)
+
     rest = pose(0, 1)
     rows = [rest]
     for i in range(ROWS):
@@ -1270,6 +1275,9 @@ def movements(archer, elephant, points, holds):
         own = min(max(i - LOOSES + 2, 0), shot["count"] // 2 - 1)
         share = 1 - smooth(i / (LOOSES - 4)) if i < LOOSES else smooth((i - BACK) / (ROWS - 1 - BACK))
         m = pose(2 * own, share)
+        if gone <= own < taken:
+            there = pose(2 * (gone if own < (gone + taken) // 2 else taken), share)[B["arrow"]]
+            m[B["arrow"]] = np.c_[np.zeros((3, 3)), there[:, :3] @ shaft + there[:, 3]]
         t = own / (shot["count"] // 2 - 1)
         # The string's crack makes the team toss their heads, one after the other, and the driver takes up the reins.
         for side, late in (("left", 0.0), ("right", 0.07)):
