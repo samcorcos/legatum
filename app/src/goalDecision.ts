@@ -1,3 +1,4 @@
+import { missionsOn } from './missions/model';
 import { FACTION_GOAL, factionGoalVp } from './data';
 import { pendingAction, pendingRetire } from './goalActions';
 import type { Order, PlayerView, UnitId } from './types';
@@ -31,7 +32,8 @@ export function closeToVictory(view: PlayerView, vp: number, slack: number): boo
 
 /** The first available goal action is offered once; the sidebar remains its permanent home. */
 export function readyGoalAction(view: PlayerView, orders: readonly Order[], seen: Record<number, boolean>, selectedUnit: UnitId | null = null): { kind: GoalDecisionKind; name: string; vp: number; again: boolean } | null {
-  if (view.finished || seen[view.me]) return null;
+  // In a missions game the act is a deed of the mission that asks for it, never an offer of VP.
+  if (view.finished || seen[view.me] || missionsOn(view)) return null;
   const me = view.players.find((p) => p.id === view.me);
   if (!me?.alive || view.faction_goal?.done) return null;
   const a = view.actions;

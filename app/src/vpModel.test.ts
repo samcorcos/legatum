@@ -295,7 +295,7 @@ describe('the view’s typed VP sources and goal progress', () => {
     view.eras[0].scored_by = [{ player: r2.id, slot: 1, turn: 30 }];
     const m = buildVpModel(view);
     const held = m.empires.find((e) => e.id === r2.id)!.held.map((s) => s.id).sort();
-    const typed = r2.vp_sources.map(([s]) => (s.kind === 'FactionGoal' ? `goal-${r2.id}` : s.kind === 'EraObjective' ? `era-${s.era}` : s.kind === 'GreatWork' ? 'GreatWork' : `capital-${r2.id}-${s.capital}`)).sort();
+    const typed = r2.vp_sources.map(([s]) => (s.kind === 'FactionGoal' ? `goal-${r2.id}` : s.kind === 'EraObjective' ? `era-${s.era}` : s.kind === 'GreatWork' ? 'GreatWork' : `capital-${r2.id}-${'capital' in s ? s.capital : ''}`)).sort();
     expect(held).toEqual(typed);
   });
 

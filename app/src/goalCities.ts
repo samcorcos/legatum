@@ -4,6 +4,7 @@
 // gives every surface its mark, its name and its words: the banner end-cap, the tile and banner
 // hovers, the attack forecast, the race row, the ledger, the city panel and the report.
 // Rules live in the core (`goals.rs`); nothing here decides who scores.
+import { goalVpIn } from './missions/model';
 import { isUnseated } from './capitalMark';
 import { RULES, factionGoalVp } from './data';
 import { empireIfMet, empireOfPlayer } from './empires';
@@ -40,7 +41,7 @@ export const COLONIA_REACH: number = RULES.coloniaBorderReach;
 /** Core `goals::TOMB_TURNS`: turns of work before the tomb stands. */
 export const TOMB_TURNS: number = RULES.tombTurns;
 
-const goalVp = (kind: GoalCityKind) => factionGoalVp(GOAL_CITY_FACTION[kind]);
+const goalVp = (view: object, kind: GoalCityKind) => goalVpIn(view as Pick<PlayerView, 'rule_experiments'>, GOAL_CITY_FACTION[kind]);
 const possessive = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 /** A view that may say whom this seat has met. */
 type NameView = Pick<PlayerView, 'me' | 'players'> & Partial<Pick<PlayerView, 'team' | 'diplomacy'>>;
@@ -76,12 +77,13 @@ export function tombSiteAt(view: Pick<PlayerView, 'tomb_sites'>, city: CityId): 
 /** A planned tomb's hover line: "Egypt's Royal Tomb will stand here in 9 turns: 2 VP to whoever holds the city.",
  *  "Your Royal Tomb will stand here in 9 turns.", or, paused, "Egypt's Royal Tomb will stand here: 2 VP to whoever holds the city. Paused at 6 of 15 turns." */
 export function tombSiteLine(view: NameView, g: Pick<GoalCity, 'of'>): string {
+  const whoScores = goalVp(view, 'tomb') ? `: ${goalVp(view, 'tomb')} VP to whoever holds the city` : '';
   const p = view.players.find((x) => x.id === g.of);
   const st = p ? tombStatus(p) : null;
   const whose = goalCityName(view, { kind: 'tomb', of: g.of });
-  if (st && !st.working) return g.of === view.me ? `${whose}, paused at ${st.turns} of ${st.target} turns, will stand here.` : `${whose} will stand here: ${goalVp('tomb')} VP to whoever holds the city. Paused at ${st.turns} of ${st.target} turns.`;
+  if (st && !st.working) return g.of === view.me ? `${whose}, paused at ${st.turns} of ${st.target} turns, will stand here.` : `${whose} will stand here${whoScores}. Paused at ${st.turns} of ${st.target} turns.`;
   const when = st ? ` in ${st.left} ${st.left === 1 ? 'turn' : 'turns'}` : '';
-  return g.of === view.me ? `${whose} will stand here${when}.` : `${whose} will stand here${when}: ${goalVp('tomb')} VP to whoever holds the city.`;
+  return g.of === view.me ? `${whose} will stand here${when}.` : `${whose} will stand here${when}${whoScores}.`;
 }
 
 /** The seal a city's banner wears: a standing goal city (the tomb first if a city holds both), else a planned tomb, dashed. */
@@ -103,7 +105,9 @@ const teamOf = (view: HoldView, id: PlayerId) => view.players.find((p) => p.id =
 
 /** The one line every hover and panel prints for a goal city: whose goal, who scores now, and what a rival can do. */
 export function goalCityLine(view: HoldView, g: GoalCity): string {
-  const vp = goalVp(g.kind), what = goalCityName(view, g);
+  const vp = goalVp(view, g.kind), what = goalCityName(view, g);
+  // Mission trees: it is only a deed, so nobody scores for holding it.
+  if (!vp) return `${what}.`;
   if (g.holder === view.me) return `${what}: you score ${vp} VP while you hold it.`;
   if (teamOf(view, g.holder) === view.team) return `${what}: your teammate scores ${vp} VP while holding it.`;
   if (unmet(view, g.holder)) return `${what}: the empire holding it scores ${vp} VP. Take the city to take the points.`;
@@ -119,7 +123,7 @@ export function goalCityCaptures(view: Pick<PlayerView, 'players' | 'colonias' |
   const captorTeam = view.players.find((p) => p.id === captor)?.team;
   return goalCitiesAt(view, city)
     .filter((g) => g.holder !== captor && view.players.find((p) => p.id === g.holder)?.team !== captorTeam)
-    .map((g) => ({ g, vp: goalVp(g.kind) }));
+    .map((g) => ({ g, vp: goalVp(view, g.kind) })).filter((c) => c.vp > 0);
 }
 
 /** The forecast's gilt line for a capture: "+2 VP while you hold Ostia: Rome's Colonia Victrix" ("an unknown empire's" before you have met it). */
@@ -221,6 +225,6 @@ export const COLONIA_SITE_RULE = `A site counts if it is within ${tiles(COLONIA_
 /** The legend line for the gilt ring. */
 export const COLONIA_RING_KEY = `Gilt ring: founds your Colonia Victrix (+${factionGoalVp('Rome')} VP)`;
 /** The founding button on a site that counts. */
-export const COLONIA_FOUND_LABEL = `Found Colonia Victrix · +${factionGoalVp('Rome')} VP`;
+export const coloniaFoundLabel = (view: PlayerView): string => `Found Colonia Victrix${goalVpIn(view, 'Rome') ? ` · +${goalVpIn(view, 'Rome')} VP` : ''}`;
 /** The hover's lead on a site that counts. */
-export const COLONIA_SITE_LEAD = `Founding here makes your Colonia Victrix: +${factionGoalVp('Rome')} VP while you hold it.`;
+export const coloniaSiteLead = (view: PlayerView | null): string => `Founding here makes your Colonia Victrix${goalVpIn(view, 'Rome') ? `: +${goalVpIn(view, 'Rome')} VP while you hold it` : ''}.`;
