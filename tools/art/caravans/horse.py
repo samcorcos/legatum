@@ -53,6 +53,12 @@ def mesh(name, points, faces, colours, smooth=False):
     return thing
 
 
+def thicken(thing, thickness, offset):
+    thick = thing.modifiers.new("thick", "SOLIDIFY")
+    thick.thickness, thick.offset = thickness, offset
+    return thing
+
+
 def box(name, low, high, colour):
     p = [(x, y, z) for x in (low[0], high[0]) for y in (low[1], high[1]) for z in (low[2], high[2])]
     f = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
@@ -221,9 +227,7 @@ class Horse:
                 rim = i in (0, steps - 1) or not whole and k in (0, sides - 1)
                 colours.append(edge if edge and rim else colour)
         thing = mesh(name, points, faces, colours, True)
-        thick = thing.modifiers.new("thick", "SOLIDIFY")
-        thick.thickness, thick.offset = 0.022, -1
-        return thing
+        return thicken(thing, 0.022, -1)
 
     def lean(self, x, z):
         """The middle of the head or neck across the horse: the head turns a little to one side."""
@@ -233,15 +237,16 @@ class Horse:
     def eyes(self):
         for y in (-1, 1):
             hit = self.skin.ray_cast(Vector((self.x - 1.055, y, 1.655)), Vector((0, -y, 0)), 1)[0]
-            bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=0.028, location=hit)
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=0.025)
             eye = bpy.context.object
             eye.name = "eye"
+            eye.data.transform(Matrix.Translation(hit + Vector((0, -y * 0.012, 0))))
             eye.data.materials.append(paint("points"))
             eye.data.polygons.foreach_set("use_smooth", [True] * len(eye.data.polygons))
 
     def halter(self):
         """Two straps round the head."""
-        for name, x, z in (("noseband", -1.11, 1.45), ("headstall", -0.94, 1.66)):
+        for name, x, z in (("noseband", -1.03, 1.46), ("headstall", -0.94, 1.66)):
             middle = Vector((self.x + x, self.lean(x, z), z))
             along = Vector((-0.45, 0, -0.89)).normalized()
             up = Vector((-along.z, 0, along.x))
@@ -258,7 +263,7 @@ class Horse:
         """A mane lying over the crest to the near side, with a ragged lower edge."""
         points, faces, steps = [], [], 13
         for i in range(steps):
-            x = self.x - 0.98 + 0.50 * i / (steps - 1)
+            x = self.x - 0.93 + 0.45 * i / (steps - 1)
             down = [self.skin.ray_cast(Vector((x, -0.12 + 0.01 * k, 3)), Vector((0, 0, -1)))[0] for k in range(25)]
             crest = max(filter(None, down), key=lambda p: p.z)
             row = [crest + Vector((0, 0.06, -0.01)), crest + Vector((0, 0, 0.04))]
@@ -270,13 +275,12 @@ class Horse:
         for i in range(steps - 1):
             faces += [(i * 5 + k, i * 5 + k + 1, i * 5 + k + 6, i * 5 + k + 5) for k in range(4)]
         thing = mesh("mane", points, faces, "points")
-        thick = thing.modifiers.new("thick", "SOLIDIFY")
-        thick.thickness, thick.offset = 0.03, 0
+        thicken(thing, 0.03, 0)
 
 
 def packhorse():
     horse = Horse(0.0)
-    horse.cloth("blanket", -0.36, 0.49, 1.75, 0.03, "ochre", "madder")
+    horse.cloth("blanket", -0.22, 0.47, 1.75, 0.04, "ochre", "madder")
     for x in (-0.09, 0.30):
         horse.cloth("girth", x, x + 0.06, math.pi, 0.032, "leather", steps=1, sides=24)
     horse.halter()
@@ -285,7 +289,7 @@ def packhorse():
     top = max(horse.around(x, 0, 0).z for x in (-0.18, 0.05, 0.28))
     # A sawbuck saddle: two crossed pairs of bars on two boards.
     for y in (-1, 1):
-        box("saddle board", (-0.27, y * 0.15 - 0.055, top - 0.03), (0.41, y * 0.15 + 0.055, top + 0.05), "oak dark")
+        box("saddle board", (-0.25, y * 0.15 - 0.055, top - 0.11), (0.41, y * 0.15 + 0.055, top + 0.05), "oak dark")
         for x in (-0.18, 0.32):
             tube("saddle cross", [(x, y * 0.17, top - 0.01), (x, -y * 0.33, top + 0.27)], 0.030, "oak", 6)
     load = []
@@ -337,7 +341,7 @@ def freight_wagon():
     hames = [p + (p - Vector((at - 0.5, 0, 1.12))).normalized() * 0.055 for p in collar]
     tube("hames", hames, 0.018, "ochre", 5, True)
     horse.cloth("saddle pad", -0.16, 0.10, 0.95, 0.03, "ochre", "madder", steps=4, sides=10)
-    horse.cloth("back band", -0.06, 0.02, math.pi, 0.032, "leather", steps=1, sides=24)
+    horse.cloth("back band", -0.06, 0.02, math.pi, 0.048, "leather", steps=1, sides=24)
     horse.cloth("hip strap", 0.62, 0.67, 1.5, 0.03, "leather", steps=1, sides=14)
 
     floor, x0, x1, half = 0.98, 0.18, 2.93, 0.575

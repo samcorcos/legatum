@@ -25,6 +25,11 @@ def build(name, out):
     for obj in scene.objects:
         if obj.type == "MESH":
             obj.data.validate()
+            # Bake once so the glTF exporter shares paint across modified and plain parts.
+            if obj.modifiers:
+                bpy.context.view_layer.objects.active = obj
+                for modifier in list(obj.modifiers):
+                    bpy.ops.object.modifier_apply(modifier=modifier.name)
     bpy.context.view_layer.update()
     corners = [
         obj.matrix_world @ vertex.co
@@ -36,7 +41,9 @@ def build(name, out):
     center = (low + high) / 2
     length = high.x - low.x
     bpy.ops.export_scene.gltf(
-        filepath=str(out / (name + ".glb")), export_apply=True, export_format="GLB"
+        filepath=str(out / (name + ".glb")),
+        export_texcoords=False,
+        export_format="GLB",
     )
     scene.render.engine = "CYCLES"
     scene.cycles.use_denoising = False
