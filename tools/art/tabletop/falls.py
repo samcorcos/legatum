@@ -115,8 +115,11 @@ def victoria(pack):
     north = y < lip
     out = edge(x, y)
     # Heights: the shelf falls away toward the hex's sides, steep where the painting has its cliffs.
+    # Behind, its foot is round and uneven, clear of the hex's corners.
     back = smooth(3, 11, lip - y)
-    shelf = smooth(1.0, .80 - .16 * back, out + (brim(x, y, big, mid) - out) * back + .018 * mid) * (north | (y < lip + 2))
+    round_ = np.hypot(x, y) / 31.2
+    foot = np.maximum(out, .25 * out + .75 * round_) + .035 * (big + mid)
+    shelf = smooth(1.0 - .04 * back, .80 - .16 * back, out + (np.maximum(brim(x, y, big, mid), foot) - out) * back + .018 * mid) * (north | (y < lip + 2))
     bank = BANK * smooth(.98, .52, out + .05 * mid) + (.45 * mid + .7 * smooth(12, 20, np.hypot(x - 6, y - 14)) * big.clip(-1, 1)) * smooth(.98, .74, out)
     flank = smooth(20.5, 26.5, abs(x))
     high = np.where(north, TOP * shelf, np.maximum(bank, 0))
