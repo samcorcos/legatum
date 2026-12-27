@@ -45,6 +45,10 @@ class Arm:
         self.took: dict[int, list[int]] = defaultdict(list)
         self.done_turn: dict[int, list[int]] = defaultdict(list)
         self.stuck: Counter = Counter()
+        self.wins_at: list[int] = []
+        # Missions finished by each empire, and of each pair it saw: neither, one or both done.
+        self.finished: dict[str, list[int]] = {"winner": [], "others": []}
+        self.pairs: dict[str, Counter] = {"winner": Counter(), "others": Counter()}
         self.vp: dict[str, Counter] = {"winner": Counter(), "others": Counter()}
         self.vp_seats: Counter = Counter()
 
@@ -56,6 +60,8 @@ class Arm:
         self.turns.append(end)
         winners = set(game.get("winner_players") or [])
         self.unfinished += not winners
+        if winners:
+            self.wins_at.append(end)
         self.after_300 += end > 300
         self.victory[game.get("victory_type") or "none"] += 1
         team_of = {p["id"]: p.get("team", p["id"]) for p in game["players"]}
@@ -87,8 +93,13 @@ class Arm:
         seats: dict[int, dict[int, list[dict]]] = defaultdict(lambda: defaultdict(list))
         for s in missions["slots"]:
             seats[s["seat"]][s["chapter"]].append(s)
+        winners = set(game.get("winner_players") or [])
         for seat, chapters in seats.items():
             alive = out.get(seat, end)
+            side = "winner" if seat in winners else "others"
+            self.finished[side].append(
+                sum(s.get("completed") is not None for slots in chapters.values() for s in slots)
+            )
             for chapter, slots in chapters.items():
                 opened = began.get(chapter + 1)
                 if opened is None or opened > alive:
@@ -100,6 +111,7 @@ class Arm:
                 row["one"] += bool(did)
                 row["two"] += len(did) > 1
                 row["count"] += len(did)
+                self.pairs[side][min(len(did), 2)] += 1
                 if did:
                     self.done_turn[chapter].append(min(did) - opened)
                 for s in slots:
@@ -122,7 +134,7 @@ class Arm:
 def vp_by_kind(sources: dict) -> Counter:
     kinds: Counter = Counter()
     for name, vp in sources.items():
-        if isinstance(vp, (int, float)):
+        if name != "total" and isinstance(vp, (int, float)):
             kinds[name] += vp
     return kinds
 
@@ -138,12 +150,23 @@ def report(name: str, arm: Arm) -> None:
     print(f"| Longer than 300 turns | {arm.after_300} ({share(arm.after_300, n)}) |")
     print(f"| Ended without a winner / crashed | {arm.unfinished} / {arm.panics} |")
     print("| Ended by | " + ", ".join(f"{k} {v}" for k, v in arm.victory.most_common()) + " |")
+    if arm.wins_at:
+        marks = ", ".join(f"{p}% {percentile(arm.wins_at, p)}" for p in (10, 25, 50, 75, 90))
+        print(f"| Turn of the win: first, then by share of games won, last "
+              f"| {min(arm.wins_at)}; {marks}; {max(arm.wins_at)} |")
     for turn, (sole, won, tied) in arm.lead.items():
         print(f"| Sole VP leader at turn {turn} goes on to win | {share(won, sole)} of {sole} ({tied} tied) |")
     for side in ("winner", "others"):
         seats = arm.vp_seats[side]
         split = ", ".join(f"{k} {v / seats:.2f}" for k, v in arm.vp[side].most_common() if v) if seats else "-"
         print(f"| VP each, {side} | {split} |")
+    for side in ("winner", "others"):
+        if arm.finished[side]:
+            pairs = arm.pairs[side]
+            seen = sum(pairs.values())
+            done = arm.finished[side]
+            print(f"| Missions finished, {side} | {sum(done) / len(done):.1f} each; of the pairs they saw: "
+                  f"both {share(pairs[2], seen)}, one {share(pairs[1], seen)}, neither {share(pairs[0], seen)} |")
     print("\n| People | Seats | Wins | Win rate |\n| --- | --- | --- | --- |")
     rates = {f: arm.wins[f] / s for f, s in arm.seats.items()}
     for f, rate in sorted(rates.items(), key=lambda x: -x[1]):
