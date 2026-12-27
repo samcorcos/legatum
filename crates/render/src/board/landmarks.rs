@@ -76,7 +76,7 @@ mod tests {
     #[test]
     fn a_landmark_may_stand_on_land_nobody_has_explored() {
         let sight =
-            r#"{"format":4,"seat":1,"size":[2,1],"tiles":[["Plains",true,0],null],"wonders":[]}"#;
+            r#"{"format":5,"seat":1,"size":[2,1],"tiles":[["Plains",true,0],null],"wonders":[]}"#;
         let sight = Sight::read(sight).unwrap();
         let read = |json| read(json, &sight);
         let two = read(r#"[1,[[0,"MaribDam"],[1,"GrandCanal"]]]"#).unwrap();
