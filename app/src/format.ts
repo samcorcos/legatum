@@ -883,9 +883,12 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   });
 }
 
-/** A mission's name, from the engine's catalog; none for an empire not met, whose people it would tell. */
-const missionName = (e: { player: PlayerId; chapter: number; route: number }, ctx: ReportContext): string | undefined =>
-  missionText(ctx.playerFaction?.(e.player), e.chapter, e.route)?.name;
+/** A mission's line in parts: ": its name" from the engine's catalog, and its city. An empire not met has neither, since both tell which people it is. */
+function missionParts(e: { player: PlayerId; chapter: number; route: number; name: string }, ctx: ReportContext): { met: boolean; title: string; place: string; lost: string } {
+  const people = ctx.playerFaction?.(e.player), met = people !== undefined;
+  const name = missionText(people, e.chapter, e.route)?.name;
+  return { met, title: name ? `: ${name}` : '', place: met ? ` in ${e.name}` : '', lost: met ? e.name : 'a city' };
+}
 
 type GoalEvent = Extract<Event, { type: 'FactionGoalCompleted' | 'FactionGoalLost' }>;
 
@@ -1922,18 +1925,20 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('victory', `${who(ctx, e.player)} lost ${theName(BUILDING_NAME[e.building])} (−${e.vp} VP)`, {
         players: [e.player], weight: 2, tone: mine(e.player) ? 'bad' : 'good',
       });
-    case 'MissionBegun':
-      return line('victory', `${who(ctx, e.player)} began a mission in ${e.name}${missionName(e, ctx) ? `: ${missionName(e, ctx)}` : ''}`, { at: ctx.cityPos(e.city), players: [e.player], openLedger: true });
+    case 'MissionBegun': {
+      const m = missionParts(e, ctx);
+      return line('victory', `${who(ctx, e.player)} began a mission${m.place}${m.title}`, { at: m.met ? ctx.cityPos(e.city) : undefined, players: [e.player], openLedger: true });
+    }
     case 'MissionCompleted': {
-      const name = missionName(e, ctx);
-      return line('victory', `${who(ctx, e.player)} ${e.again ? 'scored a mission again' : 'completed a mission'} in ${e.name}${name ? `: ${name}` : ''} (+${e.vp} VP)`, {
-        at: ctx.cityPos(e.city), players: [e.player], weight: 2, tone: toneFor(e.player), openLedger: true,
+      const m = missionParts(e, ctx);
+      return line('victory', `${who(ctx, e.player)} ${e.again ? 'scored a mission again' : 'completed a mission'}${m.place}${m.title} (+${e.vp} VP)`, {
+        at: m.met ? ctx.cityPos(e.city) : undefined, players: [e.player], weight: 2, tone: toneFor(e.player), openLedger: true,
       });
     }
     case 'MissionLost': {
-      const name = missionName(e, ctx);
-      return line('victory', e.vp === 0 ? `${who(ctx, e.player)} lost ${e.name}, so the mission there ended${name ? `: ${name}` : ''}`
-        : `${who(ctx, e.player)} lost ${e.name} and its mission${name ? `: ${name}` : ''} (−${e.vp} VP)`, {
+      const m = missionParts(e, ctx);
+      return line('victory', e.vp === 0 ? `${who(ctx, e.player)} lost ${m.lost}, so the mission there ended${m.title}`
+        : `${who(ctx, e.player)} lost ${m.lost} and its mission${m.title} (−${e.vp} VP)`, {
         players: [e.player], weight: 2, tone: mine(e.player) ? 'bad' : 'good', openLedger: true,
       });
     }

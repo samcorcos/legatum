@@ -71,8 +71,10 @@ export function rivalPointNotices(events: readonly Event[], view: PlayerView, tu
       }
       case 'MissionCompleted': {
         const p = view.players.find((x) => x.id === e.player);
-        const text = p && !unmetTeam(view, p.team) ? missionText(p.faction, e.chapter, e.route) : null;
-        add(i, e.player, e.vp, `${text ? `Mission: ${text.name}, in ${e.name}.` : `It completed a mission in ${e.name}.`}${e.chapter >= 3 ? ' Whoever takes the city ends its points.' : ''}`);
+        // An empire not met: its city would tell which people it is, as the mission's name would.
+        const met = !!p && !unmetTeam(view, p.team), text = met ? missionText(p.faction, e.chapter, e.route) : null;
+        const held = e.chapter >= 3 ? ' Take the city and they lose these VP.' : '';
+        add(i, e.player, e.vp, `${!met ? 'It completed a mission.' : text ? `Mission: ${text.name}, in ${e.name}.` : `It completed a mission in ${e.name}.`}${held}`);
         break;
       }
       case 'GreatWorkCompleted':

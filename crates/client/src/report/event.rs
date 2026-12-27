@@ -3120,67 +3120,78 @@ fn war_text(ctx: &Ctx, r: &Relation) -> (String, Tone) {
 /// What an empire's goal gained or lost says; `again` is none when it was lost.
 /// Mission trees: one line for a mission begun, done or lost.
 fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
-    // ": Name", or nothing for an empire not met: its mission would tell which people it is.
-    let title = |player: PlayerId, chapter: u8, route: u8| {
-        let owner = ctx.after.players.iter().find(|p| p.id == player);
-        owner
-            .filter(|p| !crate::diplomacy::unmet_team(ctx.after, p.team))
-            .zip(legatum_core::missions::Slot::new(chapter, route))
-            .map(|(p, slot)| format!(": {}", slot.mission(p.faction).name))
-            .unwrap_or_default()
+    let (Event::MissionBegun {
+        player,
+        chapter,
+        route,
+        name,
+        ..
+    }
+    | Event::MissionCompleted {
+        player,
+        chapter,
+        route,
+        name,
+        ..
+    }
+    | Event::MissionLost {
+        player,
+        chapter,
+        route,
+        name,
+        ..
+    }) = e
+    else {
+        return None;
     };
+    // An empire not met: neither the mission nor its city is named, since both tell which people it is.
+    let owner = ctx
+        .after
+        .players
+        .iter()
+        .find(|p| p.id == *player)
+        .filter(|p| !crate::diplomacy::unmet_team(ctx.after, p.team));
+    let title = owner
+        .zip(legatum_core::missions::Slot::new(*chapter, *route))
+        .map(|(p, slot)| format!(": {}", slot.mission(p.faction).name))
+        .unwrap_or_default();
+    let place = owner.map(|_| format!(" in {name}")).unwrap_or_default();
+    let lost = if owner.is_some() {
+        name.as_str()
+    } else {
+        "a city"
+    };
+    let at = |city: &CityId| owner.and_then(|_| ctx.city_pos(*city));
+    let who = ctx.who(*player);
     Some(match e {
-        Event::MissionBegun {
-            player,
-            chapter,
-            route,
-            city,
-            name,
-        } => line(
+        Event::MissionBegun { city, .. } => line(
             Category::Victory,
-            format!(
-                "{} began a mission in {name}{}",
-                ctx.who(*player),
-                title(*player, *chapter, *route)
-            ),
+            format!("{who} began a mission{place}{title}"),
         )
-        .at(ctx.city_pos(*city))
+        .at(at(city))
         .players([*player]),
         Event::MissionCompleted {
-            player,
-            chapter,
-            route,
-            city,
-            name,
-            vp,
-            again,
+            city, vp, again, ..
         } => {
-            let title = title(*player, *chapter, *route);
-            let who = ctx.who(*player);
-            let text = if *again {
-                format!("{who} scored a mission again in {name}{title} (+{vp} VP)")
+            let did = if *again {
+                "scored a mission again"
             } else {
-                format!("{who} completed a mission in {name}{title} (+{vp} VP)")
+                "completed a mission"
             };
-            line(Category::Victory, text)
-                .at(ctx.city_pos(*city))
-                .players([*player])
-                .weight(2)
-                .tone(ctx.tone_for(*player, true))
+            line(
+                Category::Victory,
+                format!("{who} {did}{place}{title} (+{vp} VP)"),
+            )
+            .at(at(city))
+            .players([*player])
+            .weight(2)
+            .tone(ctx.tone_for(*player, true))
         }
-        Event::MissionLost {
-            player,
-            chapter,
-            route,
-            name,
-            vp,
-        } => {
-            let title = title(*player, *chapter, *route);
-            let who = ctx.who(*player);
+        Event::MissionLost { vp, .. } => {
             let text = if *vp == 0 {
-                format!("{who} lost {name}, so the mission there ended{title}")
+                format!("{who} lost {lost}, so the mission there ended{title}")
             } else {
-                format!("{who} lost {name} and its mission{title} (−{vp} VP)")
+                format!("{who} lost {lost} and its mission{title} (−{vp} VP)")
             };
             line(Category::Victory, text)
                 .players([*player])
