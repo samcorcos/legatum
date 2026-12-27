@@ -34,6 +34,9 @@ const AWAY: Point = { x: -1e6, y: -1e6 };
 /** Ground is taken as going on no further than this many times the distance of the middle of the screen. */
 const REACH = 8;
 
+/** How high level ground lies on the 3D table (`land.rs::OPEN`). */
+export const LEVEL_GROUND = 4.3;
+
 /** The renderer's view as the page uses it. The renderer holds one view at a time, so every question names its camera. */
 export class Board {
   private readonly kept: { aim: Aim; m: Matrix }[] = [];
@@ -73,7 +76,7 @@ export class Board {
   }
 
   place(cam: Camera, w: number, h: number, x: number, y: number, rise = 0): Point {
-    return this.show(cam, w, h, x, y, this.renderer.ground(x, y) + rise);
+    return this.at(cam, w, h, x, y, this.renderer.ground(x, y) + rise);
   }
 
   /** How high a flat base of radius `wide` stands: on the highest ground under it. The same samples as `under` in crates/render/src/board/land.rs. */
@@ -90,8 +93,8 @@ export class Board {
     return z;
   }
 
-  /** Where a point at height `z` shows, whatever the ground under it. */
-  show(cam: Camera, w: number, h: number, x: number, y: number, z: number): Point {
+  /** The screen point over a place at height `z`, whatever the ground is there. Level ground lies at `LEVEL_GROUND`. */
+  at(cam: Camera, w: number, h: number, x: number, y: number, z: number): Point {
     const m = this.matrix(cam, w, h);
     const at = (row: number) => m[row] * x + m[4 + row] * y + m[8 + row] * z + m[12 + row];
     const d = at(3);

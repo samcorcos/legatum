@@ -202,16 +202,24 @@ fn connect_for(map: &mut Map, hub: Hex, mut pending: Vec<(Hex, bool)>) -> usize 
 }
 
 /// Reuse one sight calculation across a network forecast. Resolution uses true state.
+type NetworkLabels = std::rc::Rc<[Option<usize>]>;
+type NetworkCache = std::cell::RefCell<Vec<(crate::bitset::BitSet, NetworkLabels)>>;
+
 #[derive(Default)]
-pub(crate) struct CommercialSight(Option<(PlayerId, crate::bitset::BitSet)>);
+pub(crate) struct CommercialSight {
+    viewer: Option<(PlayerId, crate::bitset::BitSet)>,
+    /// Memoizes `commercial_components_from` by exact `closed` bitset within one snapshot.
+    cache: NetworkCache,
+}
 
 impl CommercialSight {
     pub(crate) fn new(state: &GameState, viewer: Option<PlayerId>) -> Self {
-        Self(
-            viewer
+        Self {
+            viewer: viewer
                 .filter(|_| state.map.has_roads())
                 .map(|p| (p, crate::visibility::visible_tiles(state, state.team_of(p)))),
-        )
+            cache: std::cell::RefCell::new(Vec::new()),
+        }
     }
 
     pub(crate) fn with_visible(
@@ -219,7 +227,14 @@ impl CommercialSight {
         viewer: PlayerId,
         visible: crate::bitset::BitSet,
     ) -> Self {
-        Self(state.map.has_roads().then_some((viewer, visible)))
+        Self {
+            viewer: state.map.has_roads().then_some((viewer, visible)),
+            cache: std::cell::RefCell::new(Vec::new()),
+        }
+    }
+
+    pub(crate) fn visible_mask(&self) -> Option<&crate::bitset::BitSet> {
+        self.viewer.as_ref().map(|(_, v)| v)
     }
 
     /// Commercial roads carry goods across peaceful borders without granting military passage.
@@ -231,12 +246,12 @@ impl CommercialSight {
         state: &GameState,
         a: PlayerId,
         b: PlayerId,
-    ) -> Vec<Option<usize>> {
+    ) -> std::rc::Rc<[Option<usize>]> {
         self.networks(state, Some((a, b)))
     }
 
     /// Roads remain physically linked while a war or a raider suspends deliveries.
-    pub(crate) fn physical_components(&self, state: &GameState) -> Vec<Option<usize>> {
+    pub(crate) fn physical_components(&self, state: &GameState) -> std::rc::Rc<[Option<usize>]> {
         self.networks(state, None)
     }
 
@@ -244,12 +259,12 @@ impl CommercialSight {
         &self,
         state: &GameState,
         parties: Option<(PlayerId, PlayerId)>,
-    ) -> Vec<Option<usize>> {
+    ) -> std::rc::Rc<[Option<usize>]> {
         let map = &state.map;
         if !map.has_roads() || parties.is_some_and(|(a, b)| state.at_war(a, b)) {
-            return vec![None; map.len()];
+            return std::rc::Rc::from(vec![None; map.len()]);
         }
-        let sight = self.0.as_ref().map(|(p, v)| (state.player(*p), v));
+        let sight = self.viewer.as_ref().map(|(p, v)| (state.player(*p), v));
         let mut closed = crate::bitset::BitSet::new(map.len());
         if let Some((a, b)) = parties {
             for u in state.units.values() {
@@ -280,16 +295,40 @@ impl CommercialSight {
                 closed.set(i);
             }
         }
-        commercial_components_from(
-            map.width,
-            map.height,
-            |i| map.tiles[i].road,
-            |i| closed.get(i),
-        )
+        if let Some(hit) = self
+            .cache
+            .borrow()
+            .iter()
+            .find(|(k, _)| *k == closed)
+            .map(|(_, v)| std::rc::Rc::clone(v))
+        {
+            debug_assert_eq!(
+                &*hit,
+                &commercial_components_from(
+                    map.width,
+                    map.height,
+                    |i| map.tiles[i].road,
+                    |i| closed.get(i),
+                )[..],
+                "CommercialSight memo hit"
+            );
+            return hit;
+        }
+        let components: std::rc::Rc<[Option<usize>]> =
+            std::rc::Rc::from(commercial_components_from(
+                map.width,
+                map.height,
+                |i| map.tiles[i].road,
+                |i| closed.get(i),
+            ));
+        self.cache
+            .borrow_mut()
+            .push((closed, std::rc::Rc::clone(&components)));
+        components
     }
 
     pub(crate) fn endpoint(&self, state: &GameState, c: &crate::state::City, i: usize) -> bool {
-        if let Some((p, visible)) = &self.0
+        if let Some((p, visible)) = &self.viewer
             && *p != c.owner
         {
             // Even in sight, foreign resistance and disposition are private.
@@ -388,7 +427,7 @@ pub(crate) fn commercial_connected_with_visible(
     )
 }
 
-fn commercial_connected_with_sight(
+pub(crate) fn commercial_connected_with_sight(
     state: &GameState,
     a: PlayerId,
     b: PlayerId,

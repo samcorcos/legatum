@@ -1,4 +1,4 @@
-// Tests only: the renderer's four view calls (`TableRenderer`) without a renderer, over rolling ground.
+// Tests only: the renderer's four view calls (`TableRenderer`) without a renderer, over rolling ground or the `ground` given, no higher than `hills`.
 import { pixelToHex, tileIndex } from '../hex';
 import { HEX_SIZE } from './grid';
 import type { TableRenderer } from './view';
@@ -8,10 +8,9 @@ const FOV = 30 * Math.PI / 180;
 const LENS = 39.6 * Math.PI / 180;
 
 /** `real`: with the renderer's own lens and aim, for what must be right to the pixel. */
-export function tableStandIn(columns: number, rows: number, hills = 14, real = false): TableRenderer & { views: number; last: number[] } {
+export function tableStandIn(columns: number, rows: number, hills = 14, ground = (x: number, y: number) => hills * (1 + Math.sin(x / 90) * Math.cos(y / 70)) / 2, real = false): TableRenderer & { views: number; last: number[] } {
   let m: number[] = [], view = [0, 0, 1, 1, 1], depth = 1;
   let eye = [0, 0, 0], right = [0, 0, 0], up = [0, 0, 0], ahead = [0, 0, 0];
-  const ground = (x: number, y: number) => hills * (1 + Math.sin(x / 90) * Math.cos(y / 70)) / 2;
   const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   return {
     views: 0,
