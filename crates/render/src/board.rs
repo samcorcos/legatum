@@ -44,6 +44,9 @@ use wgpu::{
     TextureFormat, TextureUsages, TextureView,
 };
 
+/// The sides a hex's road leaves by, a bit for each, and how far it strays from the middle ([`scatter::strays`]).
+type Way = (u8, [f32; 2]);
+
 /// The middle tone of the fog of war (`fog` in ground.wgsl), past the end of its floor.
 const FOG: Color = Color {
     r: 0.85,
@@ -120,7 +123,7 @@ pub struct Board {
     trodden: Vec<[u8; 2]>,
     works: BTreeMap<u32, Work>,
     /// Which way a model faces on a hex with these roads. The rivers by it count too, so new ones empty its place.
-    turns: BTreeMap<u32, (&'static str, u8, f32)>,
+    turns: BTreeMap<u32, (&'static str, Way, f32)>,
     /// The lots of each town pack that is here.
     lots: BTreeMap<String, Vec<plan::Lot>>,
     /// How each town is laid out. New water by it empties its place, as with `turns`.
@@ -478,13 +481,14 @@ impl Board {
                 continue;
             };
             let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
-            let road = self.roads[tile as usize];
+            // New land moves the road's bend too.
+            let way = (self.roads[tile as usize], self.strays(tile as usize));
             let turn = match self.turns.get(&tile) {
-                Some(&(of, by, turn)) if (of, by) == (model, road) => turn,
+                Some(&(of, by, turn)) if (of, by) == (model, way) => turn,
                 _ => {
                     let river = |[a, b]: [f32; 2]| self.land.river_from(x + a, y + b);
-                    let turn = feet.turn(model, tile as usize, road, river);
-                    self.turns.insert(tile, (model, road, turn));
+                    let turn = feet.turn(model, tile as usize, way, river);
+                    self.turns.insert(tile, (model, way, turn));
                     turn
                 }
             };
@@ -1057,6 +1061,15 @@ impl Board {
         self.follow(q, usize::MAX);
     }
 
+    /// How far a hex's road strays from its middle. A town's roads lead to its square instead.
+    fn strays(&self, i: usize) -> [f32; 2] {
+        let hill = |s: &Sight| matches!(s.tiles[i], Some((Terrain::Hills, ..)));
+        match self.roads[i] == 0 || self.cities.iter().any(|c| c.tile as usize == i) {
+            true => [0.; 2],
+            false => scatter::strays(i, self.roads[i], self.land.sight.as_ref().is_some_and(hill)),
+        }
+    }
+
     /// Settle what stands on the land, planting at most so many hexes.
     fn follow(&mut self, q: &Queue, most: usize) {
         let Some(sight) = &self.land.sight else {
@@ -1106,7 +1119,10 @@ impl Board {
                     let seen = 1 + u16::from(live) + burnt + edge + bare + large;
                     let yard = work.map_or(0, |w| works::worn(w.model, w.turn));
                     let roads = u16::from(self.roads[i] & 63);
-                    let square = if town > 0 { plan::square_byte(i) } else { 0 };
+                    let square = match town {
+                        0 => scatter::strays_byte(self.strays(i)),
+                        _ => plan::square_byte(i),
+                    };
                     [seen, ground | square << 8, kind, roads | town | yard << 8]
                 }
                 None => [0, 255, 0, 0],
@@ -1118,7 +1134,7 @@ impl Board {
             self.bridges = {
                 let town = |i: usize| self.cities.iter().any(|c| c.tile as usize == i);
                 let square = |i| town(i).then(|| plan::square(i));
-                bridges::bridges(sight, &self.land, &self.roads, square)
+                bridges::bridges(sight, &self.land, &self.roads, square, |i| self.strays(i))
             };
         }
         let next = self.bare.iter().nth(most).copied();
@@ -1178,7 +1194,7 @@ impl Board {
                     i as u32,
                     towns.contains(&i),
                     wonder(i),
-                    self.roads[i],
+                    (self.roads[i], self.strays(i)),
                     |at| from_work(i, at),
                     river,
                 );
@@ -1203,6 +1219,7 @@ impl Board {
             town: &|i| towns.contains(&i),
             shown: &|i| shown.get(&i).copied(),
             road: &|i| self.roads[i],
+            strays: &|i| self.strays(i),
             border: &|i| self.borders[i],
             works: &|i, at| {
                 let from = from_work(i, at).min(from_deposit(i, at));
@@ -1240,10 +1257,11 @@ impl Board {
             let burnt = self.burnt.contains(&(i as u32));
             if tilled {
                 // A hedge stops at a road, at the water and at a border's line.
+                let strays = self.strays(i);
                 let open = |at: [f32; 2]| {
                     let own = [at[0] - mx, at[1] - my];
                     from_work(i, own) > 1.
-                        && scatter::from_road(own, self.roads[i]) > scatter::ROAD + 1.5
+                        && scatter::from_road(own, self.roads[i], strays) > scatter::ROAD + 1.5
                         && scatter::from_border(own, self.borders[i]) > 1.
                         && self.land.river_from(at[0], at[1]) > 2.5
                 };
@@ -1261,7 +1279,7 @@ impl Board {
             let bare = tilled || burnt || wonder(i);
             let road = |at| match towns.contains(&i) {
                 true => plan::from_roads(at, plan::square(i), self.roads[i]),
-                false => scatter::from_road(at, self.roads[i]),
+                false => scatter::from_road(at, self.roads[i], self.strays(i)),
             };
             let clear = |[x, y]: [f32; 2]| {
                 let at = [x - mx, y - my];
@@ -2427,6 +2445,47 @@ mod tests {
         assert!(bridges > 1000, "only {bridges} bridges");
         assert!(stills > 20, "only {stills} towns changed");
         assert!(grew > 10_000, "only {grew} plants");
+    }
+
+    /// Hills bend a road further than Plains do, and what stands by it turns to suit.
+    #[test]
+    fn new_land_under_a_road_turns_the_ruin_beside_it() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        const SIZE: [i32; 2] = [8, 7];
+        const RUIN: usize = 11;
+        let start = || {
+            let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+            board
+                .install_pack(d, q, "works", &pack::files("works"), &|_, _, _| Ok(()))
+                .unwrap();
+            board
+        };
+        let tell = |board: &mut Board, land: &str| {
+            let tile = |i| (if i == RUIN { land } else { "Plains" }, true, 0);
+            let tiles: Vec<_> = (0..56).map(tile).collect();
+            let sight = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+            board.update(d, &sight.to_string()).unwrap();
+            let ruin = serde_json::json!([0, [{"tile": RUIN, "kind": "Ruin"}]]);
+            board.update_sites(&ruin.to_string()).unwrap();
+            let mut roads = [0u8; 56];
+            roads[RUIN] = 0b010101;
+            board.update_roads(&roads).unwrap();
+            board.prepare(d, q);
+        };
+        let (mut old, mut fresh) = (start(), start());
+        tell(&mut old, "Plains");
+        let before = old.works.clone();
+        tell(&mut old, "Hills");
+        tell(&mut fresh, "Hills");
+        assert_eq!(old.works, fresh.works);
+        assert_ne!(
+            before, fresh.works,
+            "the ruin has to turn for this to show anything"
+        );
     }
 
     /// A wood opens before a ruin, on its own hex and the ones about it, and does so alike for a ruin in sight and one the

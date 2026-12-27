@@ -1039,7 +1039,7 @@ pub fn outcrops(
     tile: u32,
     town: bool,
     wonder: bool,
-    road: u8,
+    (road, strays): (u8, [f32; 2]),
     from_work: impl Fn([f32; 2]) -> f32,
     river: impl Fn([f32; 2]) -> f32,
 ) -> Vec<Outcrop> {
@@ -1101,7 +1101,7 @@ pub fn outcrops(
                         if ax.abs() < 6.5 && (-27. ..-13.).contains(&ay) {
                             continue;
                         }
-                        if from_road([ax, ay], road) < scatter::ROAD + rad * 0.60 {
+                        if from_road([ax, ay], road, strays) < scatter::ROAD + rad * 0.60 {
                             continue;
                         }
                         let world = [mx + ax, my + ay];
@@ -1193,7 +1193,7 @@ pub fn outcrops(
                         if pass == 0 && ax.abs() < 6.5 && (-27. ..-13.).contains(&ay) {
                             continue;
                         }
-                        if from_road([ax, ay], road) < scatter::ROAD + rad * 0.60 {
+                        if from_road([ax, ay], road, strays) < scatter::ROAD + rad * 0.60 {
                             continue;
                         }
                         let world = [mx + ax, my + ay];
@@ -1371,20 +1371,23 @@ mod tests {
         }
     }
 
+    const NO_ROAD: (u8, [f32; 2]) = (0, [0.; 2]);
+
     #[test]
     fn outcrops_only_appear_on_visible_deposits_and_clear_units_roads_and_mines() {
         let sight = test_sight(vec![(5, Resource::Copper), (6, Resource::Iron)]);
         // Plain hill (tile 4) gets zero outcrops.
-        assert!(outcrops(&sight, 4, false, false, 0, |_| f32::MAX, |_| f32::MAX).is_empty());
+        assert!(outcrops(&sight, 4, false, false, NO_ROAD, |_| f32::MAX, |_| f32::MAX).is_empty());
         // Town or wonder suppresses outcrops.
-        assert!(outcrops(&sight, 5, true, false, 0, |_| f32::MAX, |_| f32::MAX).is_empty());
-        assert!(outcrops(&sight, 5, false, true, 0, |_| f32::MAX, |_| f32::MAX).is_empty());
+        assert!(outcrops(&sight, 5, true, false, NO_ROAD, |_| f32::MAX, |_| f32::MAX).is_empty());
+        assert!(outcrops(&sight, 5, false, true, NO_ROAD, |_| f32::MAX, |_| f32::MAX).is_empty());
         // Copper hill gets outcrops clear of center, road, river, and mine.
         let [mx, my] = geom::center(5, 0);
-        let road = 0b001001; // east-west road across the hex
+        // An east-west road across the hex, that wanders off its line.
+        let (road, strays) = (0b001001, [2., 3.]);
         let work = |[ax, ay]: [f32; 2]| (ax).hypot(ay + 20.) - 10.;
         let river = |[_, y]: [f32; 2]| (y - (my + 26.)).abs();
-        let list = outcrops(&sight, 5, false, false, road, work, river);
+        let list = outcrops(&sight, 5, false, false, (road, strays), work, river);
         assert!(!list.is_empty());
         for o in &list {
             let local = [o.at[0] - mx, o.at[1] - my];
@@ -1392,7 +1395,7 @@ mod tests {
                 nearest_to_origin(o.deposit, o.main, local, o.scale, o.turn) >= UNIT_STAND,
                 "outcrop entered unit stand: {o:?}"
             );
-            assert!(from_road(local, road) >= scatter::ROAD + o.radius * 0.60);
+            assert!(from_road(local, road, strays) >= scatter::ROAD + o.radius * 0.60);
             assert!(work(local) >= o.radius * 0.55 + 1.5);
             assert!(river(o.at) >= 2.2 + o.radius * 0.55);
         }
@@ -1445,7 +1448,15 @@ mod tests {
             let sight = test_sight(resources);
             for tile in 0..120u32 {
                 let [mx, my] = geom::center(tile as i32 % 12, tile as i32 / 12);
-                let list = outcrops(&sight, tile, false, false, 0, |_| f32::MAX, |_| f32::MAX);
+                let list = outcrops(
+                    &sight,
+                    tile,
+                    false,
+                    false,
+                    NO_ROAD,
+                    |_| f32::MAX,
+                    |_| f32::MAX,
+                );
                 assert_eq!(
                     list.len(),
                     2,
