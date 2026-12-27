@@ -32,7 +32,7 @@ import type {
   UnitKind,
 } from './types';
 import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomatedCities } from './automation';
-import { addCampaignOrders, hasCampaigns, restoreCampaignOrders } from './campaigns';
+import { addCampaignOrders, hasCampaigns, pruneOrphanedCampaignMaintain, restoreCampaignOrders } from './campaigns';
 import { airOrderPlane, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
@@ -2887,7 +2887,7 @@ export const useGame = create<State>((set, get) => {
       const view = views?.[seat];
       if (isReadOnlyObserver(s) || !view || view.finished) return;
       const curOrders = orders[seat] ?? [];
-      const next = fn(curOrders, view);
+      const next = pruneOrphanedCampaignMaintain(view, fn(curOrders, view));
       // Match the remote client's deduplication: no changed payload means the server stays Ready.
       if (JSON.stringify(next) === JSON.stringify(curOrders)) return;
       pendingPurchase = null;

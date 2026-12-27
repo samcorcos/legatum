@@ -1588,6 +1588,27 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('orders', `${e.owner === ctx.me ? 'Your' : possessiveOf(who(ctx, e.owner))} campaign on ${e.city_name} has stalled: no damage to the city for ${turnsWord(CAMPAIGN_STALL_TURNS)}.${e.owner === ctx.me ? ' Send more units, bring Siege, or give orders yourself.' : ''}`, {
         players: [e.owner], weight: 2, tone: toneFor(e.owner, false), icon: 'mark-campaign',
       });
+    case 'CampaignReinforcement': {
+      const unit = unitName(ctx, e.unit, e.player, e.kind);
+      const from = ctx.cityName(e.from_city);
+      const dest = ctx.cityName(e.target);
+      const text = e.player === ctx.me
+        ? `${from} reinforced your campaign on ${dest} with ${unit}.`
+        : `${from} reinforced ${possessiveOf(who(ctx, e.player))} campaign on ${dest} with ${unit}.`;
+      return line('orders', text, {
+        players: [e.player], weight: 1, tone: toneFor(e.player), icon: 'mark-campaign',
+      });
+    }
+    case 'ProvinceFormed':
+      return line('cities', `${who(ctx, e.owner)} formed a province seated at ${e.name}`, {
+        at: e.at, players: [e.owner], weight: 2, tone: toneFor(e.owner),
+      });
+    case 'CityDispositionSet': {
+      const verb = e.disposition === 'Annex' ? 'annexed' : e.disposition === 'Occupy' ? 'occupied' : 'began razing';
+      return line('cities', `${who(ctx, e.owner)} ${verb} ${ctx.cityName(e.city)}`, {
+        at: ctx.cityPos(e.city), players: [e.owner], weight: 2, tone: toneFor(e.owner),
+      });
+    }
     case 'UnitDisbanded':
       // The reason is the news: never hide it behind the expander (F10).
       return line('orders', `${unitLabel(ctx, e.unit, e.owner)} was disbanded${e.reason === 'Disbanded by order' ? '' : `: ${e.reason}`}`, {

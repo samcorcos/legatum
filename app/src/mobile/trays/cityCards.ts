@@ -14,6 +14,7 @@ import { improvementName, improvementShortTitle, improvementSites, improvementWh
 import { effectiveProduction, productionQueue } from '../../orders';
 import { isIndustryMode } from '../../industry';
 import { nileYields } from '../../resources';
+import { isUnannexedOutpost, provinceForSeat, provinceWillScheduleBuild } from '../../provinces';
 import { shortReason } from '../../whereToBuild';
 import type { CityView, Faction, ImprovementKind, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
 import { hallStands } from '../../ui/goalText';
@@ -286,6 +287,8 @@ export interface CityNow {
   changed: boolean;
   /** Choosing a build is the city's decision now. */
   choose: boolean;
+  /** Governing Provincial Seat name when the province will pick this idle city's build at turn end. */
+  provinceSeatName: string | null;
   /** The whole queue, the head included, as the orders hold it. */
   queue: ProductionItem[];
   rows: QueueRow[];
@@ -361,6 +364,12 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     return [{ index: i, item: q, key: `${i}-${itemKey(q)}`, name: itemLabel(view, city, q, isUpgradeWalls(q) ? walled : 1), note }];
   });
   const occupied = city.occupation_lock != null;
+  const unannexed = isUnannexedOutpost(city);
+  const provinceManaged = provinceWillScheduleBuild(view, city, orders);
+  const seatId = provinceManaged ? (d.province_of ?? null) : null;
+  const provinceSeatName = seatId != null
+    ? (view.cities.find((c) => c.id === seatId)?.name ?? provinceForSeat(view, seatId)?.name ?? 'Province')
+    : null;
   const first = rows[0];
   const next = first ? `then ${first.name}${rows.length > 1 ? ` and ${rows.length - 1} more` : ''}` : null;
   const inQueue = (i: ProductionItem) => queue.some((q) => sameItem(q, i));
@@ -375,7 +384,8 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     ? { name: itemLabel(view, city, old), progress: costInFactionYield(faction ?? 'India', d.production_stored) } : null;
   return {
     item, name: item ? itemLabel(view, city, item) : '', next, stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, raceLost, changed,
-    choose: city.owner === view.me && !item && !automated && !occupied, queue, rows, tomb, underAttack: walls && !tomb, level: queue[0] && isUpgradeWalls(queue[0]) ? level(1) : '', banked, setAside,
+    choose: city.owner === view.me && !item && !automated && !occupied && !unannexed && !provinceManaged,
+    provinceSeatName, queue, rows, tomb, underAttack: walls && !tomb, level: queue[0] && isUpgradeWalls(queue[0]) ? level(1) : '', banked, setAside,
   };
 }
 
@@ -474,6 +484,16 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
 export interface CityStat { key: 'food' | 'production' | 'gold' | 'science' | 'grow'; value: string; tip: string; bad?: boolean }
 export function cityStats(view: PlayerView, city: CityView, orders: readonly Order[]): CityStat[] {
   const faction = factionOf(view, city.owner);
+  if (isUnannexedOutpost(city)) {
+    const why = `${city.name} yields nothing until Annexed.`;
+    return [
+      { key: 'food', value: '0', tip: why },
+      { key: 'production', value: '0', tip: why },
+      ...(faction === 'Inca' ? [] : [{ key: 'gold' as const, value: '0', tip: why }]),
+      { key: 'science', value: '0', tip: why },
+      { key: 'grow', value: '—', tip: why },
+    ];
+  }
   const { producing, planned: y, surplus, growth, taken } = plannedGrowth(view, city, orders);
   const egypt = faction === 'Egypt';
   const builds = egypt && !!producing && !isGrow(producing) ? Math.max(0, y.total.production) : 0;

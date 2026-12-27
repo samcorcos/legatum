@@ -17,6 +17,7 @@ import { hexEq, hexCorner, hexToPixel, pixelToHex, neighbors, tileIndex } from '
 import { unmetSeats } from '../empires';
 import { healthColor, playerInk, rgba } from '../theme';
 import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, tombStatus, type GoalCityKind, type TombStatus } from '../goalCities';
+import { provinceWillScheduleBuild } from '../provinces';
 import type { PathStep } from '../path';
 import { iconEpoch, tintedIcon } from '../icons';
 import type { LookId } from '../brand/look';
@@ -2079,14 +2080,46 @@ export function drawTablePage(ctx: CanvasRenderingContext2D, inp: RenderInput, s
 const q24 = (f: number) => Math.round(Math.max(0, Math.min(1, f)) * 24) / 24;
 
 /** Growth (the territory bar: each growth claims a tile) and production meters for an own city's banner, from the same forecasts as the city panel. */
-export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null, planned?: GrowthProgress): BannerMeter[] {
-  if (c.razing) {
+export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null, planned?: GrowthProgress, provinceManaged = false, pendingDisposition: 'Annex' | 'Occupy' | 'Raze' | null = null): BannerMeter[] {
+  if (c.razing || pendingDisposition === 'Raze') {
     return [{
       kind: 'production',
       fraction: 1,
-      text: `Raze ${c.population}t`,
+      text: `Raze ${Math.max(1, c.population)}t`,
       bad: true,
       icon: 'goal-new-fire',
+    }];
+  }
+  // Unannexed conquest outposts cannot produce or grow: show the queued choice (never a red Build
+  // banner while building is still impossible), quiet Outpost for Occupied, or Decide for Pending.
+  const disp = c.detail?.disposition;
+  if (disp === 'Occupied' || disp === 'Pending') {
+    if (pendingDisposition === 'Annex') {
+      return [{
+        kind: 'production',
+        fraction: 0,
+        text: 'Annex',
+        paused: true,
+        icon: 'city',
+        inkIcon: true,
+      }];
+    }
+    if (disp === 'Occupied' || pendingDisposition === 'Occupy') {
+      return [{
+        kind: 'production',
+        fraction: 0,
+        text: 'Outpost',
+        paused: true,
+        icon: 'fortify',
+        inkIcon: true,
+      }];
+    }
+    return [{
+      kind: 'production',
+      fraction: 0,
+      text: 'Decide',
+      bad: true,
+      icon: null,
     }];
   }
   const growth = planned ?? growthProgress(c);
@@ -2116,8 +2149,10 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
   } else if (production) {
     const auto = focus ? { label: 'Auto', icon: 'building-workshop' } : undefined;
     out.push(production.state === 'idle'
-      // An automated idle city chooses at Ready: it shows its focus, not the red "Build" prompt.
-      ? auto ? { kind: 'production', fraction: 0, text: 'Auto', paused: true, icon: auto.icon, inkIcon: true } : { kind: 'production', fraction: 0, text: 'Build', bad: true, icon: null }
+      // An automated or province-managed idle city chooses at Ready: never show the red "Build" prompt.
+      ? auto ? { kind: 'production', fraction: 0, text: 'Auto', paused: true, icon: auto.icon, inkIcon: true }
+        : provinceManaged ? { kind: 'production', fraction: 0, text: 'Province', paused: true, icon: 'building-workshop', inkIcon: true }
+        : { kind: 'production', fraction: 0, text: 'Build', bad: true, icon: null }
       : {
         kind: 'production', fraction: q24(production.needed > 0 ? production.stored / production.needed : 0),
         text: production.state === 'building' ? (production.turns !== null ? String(production.turns) : '–') : '–',
@@ -2186,7 +2221,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
     // shows its razing countdown so everyone with sight sees it (Pillar 5).
     const meters = c.visible && hexPx >= 20
       ? (mine
-        ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth)
+        ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth, plans?.get(c.id)?.provinceManaged ?? provinceWillScheduleBuild(view, c, []), plans?.get(c.id)?.pendingDisposition ?? null)
         : c.razing
           ? [{ kind: 'production' as const, fraction: 1, text: `Raze ${c.population}t`, bad: true, icon: 'goal-new-fire' }]
           : [])

@@ -950,12 +950,12 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         }
         Event::CampaignReinforcement {
             player,
+            unit,
             target,
             kind,
             from_city,
-            ..
         } => {
-            let unit_label = unit_name(*kind);
+            let unit_label = ctx.unit_name(*unit, *player, Some(*kind));
             let from = ctx.city(*from_city);
             let dest = ctx.city(*target);
             let text = if *player == me {

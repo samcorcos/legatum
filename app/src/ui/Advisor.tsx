@@ -155,6 +155,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'ping': return first('[data-testid="ping-button"]');
     case 'autoFire': return unitAction(/^Auto-fire from city/i, 'autoFire');
     case 'automate': return first('.city-panel [data-advisor="automate"]', '[data-advisor-target="automate"]');
+    case 'provinceOverride': return first('.city-panel [data-advisor="provinceOverride"]', '[data-advisor-target="provinceOverride"]');
     case 'openCity': return first('[data-testid="unit-open-city"] button');
     // A one-time faction act: its button in the faction goal; on the phone shell its row in This turn (or the goal's
     // decision row, which stands in for it), else the This turn plaque while the sheet is closed; else the VP chip.

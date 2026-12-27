@@ -14,6 +14,7 @@ import { withThe } from '../resources';
 import { empireIfMet, factionIfMet, UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
 import { productionStallText } from '../cityProgress';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview } from '../automation';
+import { provinceWillScheduleBuild } from '../provinces';
 import { tombOnAfterOrders } from '../goalCities';
 import { isRazingFinalTurn } from '../razeLosses';
 
@@ -486,7 +487,7 @@ export function cityProductionWarning(city: CityView, orders: Order[] = [], fact
     const race = wonderRaceWarning(view, city.name, producing.building, own);
     if (race) return race;
   }
-  return focus ? null : idleProductionWarning(detail);
+  return focus || (view && provinceWillScheduleBuild(view, city, orders)) ? null : idleProductionWarning(detail);
 }
 
 /** Bring a city that lost a wonder race, then the one wasting the most production, to the front of the Choose production CTA. */
@@ -496,7 +497,7 @@ export function idleCitiesNeedingProduction(view: PlayerView, orders: Order[]): 
   const unchosen = new Set(cityAutomationPreview(view, orders)?.unchosen_cities ?? []);
   // A city on its final raze turn burns at the turn boundary: it has nothing to build (8.9.29, turn 102 loop).
   // Multi-turn razes and cities with a queued Stop still produce, so only skip final-turn razes.
-  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isUnannexedOutpost(c) && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view) && (unchosen.has(c.id)
+  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isUnannexedOutpost(c) && !provinceWillScheduleBuild(view, c, orders) && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view) && (unchosen.has(c.id)
     || (!cityAutomationFocus(c.id, view, orders) && !effectiveProduction(orders, c.id, c.detail.producing))))
     .sort((a, b) => Number(!!b.detail?.wonder_lost) - Number(!!a.detail?.wonder_lost)
       || (b.detail?.idle_production_waste ?? 0) - (a.detail?.idle_production_waste ?? 0) || a.id - b.id);

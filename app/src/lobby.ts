@@ -49,11 +49,19 @@ export interface Lobby {
   blitzApplied?: { mapSize: MapSizeId; empires: number };
   /** Industry (Beta) (#3333): contested Coal/Oil fields, Steel & Machines supply, and road corridors. Standard games only. */
   industry?: boolean;
+  /** Provinces & Outposts (Beta) opt-in rule experiment (#3333). Standard games only. */
+  provinces?: boolean;
+  /** Campaign Mobilization (Beta) opt-in rule experiment (#3333). Standard games only. */
+  mobilization?: boolean;
 }
 
 export const MIN_SEATS = 2;
 /** Plain-language summary of the opt-in Industry (Beta) rule set, shared by desktop and phone lobbies. */
 export const INDUSTRY_DESCRIPTION = 'Coal and Oil sit in contested fields. Factories make Steel and Machines for tanks, aircraft and road-linked builds.';
+/** Plain-language summary of Provinces & Outposts (Beta), shared by desktop and phone lobbies. */
+export const PROVINCES_DESCRIPTION = 'Seats manage local builds via standing programmes; conquered cities choose Annex, Occupy, or Raze.';
+/** Plain-language summary of Campaign Mobilization (Beta), shared by desktop and phone lobbies. */
+export const MOBILIZATION_DESCRIPTION = 'After Mass Mobilisation, campaigns can auto-queue replacement units from chosen cities.';
 /**
  * A level a seat can be recorded with. Players are offered Easy, Normal and Hard.
  */
@@ -251,7 +259,7 @@ export function setMapSize(l: Lobby, size: MapSizeId): Lobby {
 export function setBlitz(l: Lobby, on: boolean): Lobby {
   if (on === !!l.blitz) return l;
   const next = applyLobbyChange(l, { m: 'set_blitz', on });
-  return on ? { ...next, industry: false } : { ...next, blitz: false };
+  return on ? { ...next, industry: false, provinces: false, mobilization: false } : { ...next, blitz: false };
 }
 
 /**
@@ -262,6 +270,26 @@ export function setIndustry(l: Lobby, on: boolean): Lobby {
   if (want === !!l.industry) return l;
   const next = applyLobbyChange(l, { m: 'set_industry', on: want });
   return want ? next : { ...next, industry: false };
+}
+
+/**
+ * Toggle Provinces & Outposts (Beta) (`crates/client/src/lobby.rs::set_provinces`). Standard games only.
+ */
+export function setProvinces(l: Lobby, on: boolean): Lobby {
+  const want = on && !l.blitz;
+  if (want === !!l.provinces) return l;
+  const next = applyLobbyChange(l, { m: 'set_provinces', on: want });
+  return want ? next : { ...next, provinces: false };
+}
+
+/**
+ * Toggle Campaign Mobilization (Beta) (`crates/client/src/lobby.rs::set_mobilization`). Standard games only.
+ */
+export function setMobilization(l: Lobby, on: boolean): Lobby {
+  const want = on && !l.blitz;
+  if (want === !!l.mobilization) return l;
+  const next = applyLobbyChange(l, { m: 'set_mobilization', on: want });
+  return want ? next : { ...next, mobilization: false };
 }
 
 function sizeFits(size: MapSizeId, players: number): boolean {

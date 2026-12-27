@@ -1,10 +1,11 @@
 // What the map marks on units and city banners from the player's queued orders.
 import { plannedGrowth } from '../citiesOverview';
 import type { GrowthProgress } from '../cityProgress';
-import type { CityBuildFocus, CityView, Hex, Order, OrderError, PlayerView, ProductionItem } from '../types';
+import type { CityBuildFocus, CityDispositionChoice, CityView, Hex, Order, OrderError, PlayerView, ProductionItem } from '../types';
 import { isExploring, cityAutomationFocus, cityAutomationPreview } from '../automation';
 import { campaignOf, campaignsOf, phaseLabel } from '../campaigns';
 import { UNIT_ACTIONS, airOrderPlane, orderUnit, pendingProduction } from '../orders';
+import { effectiveProvinceOverride, pendingDispositionOrder, provinceWillScheduleBuild } from '../provinces';
 import { airState, isFighter, type Hold } from '../airWing';
 import type { CampaignArrow, PendingMark } from './render';
 
@@ -54,15 +55,30 @@ export function cityBuildsFor(view: PlayerView | null, orders: readonly Order[])
   return m;
 }
 
-/** An own city as this turn's orders leave it (a Raze toggled, the Royal Tomb built or paused), and its growth then. */
-export interface CityPlan { city: CityView; growth: GrowthProgress }
-/** Own cities whose growth forecast this turn's orders change, for their banners. */
+/** An own city as this turn's orders leave it (a Raze toggled, the Royal Tomb built or paused, conquest disposition), and its growth then. */
+export interface CityPlan { city: CityView; growth: GrowthProgress; provinceManaged?: boolean; pendingDisposition?: CityDispositionChoice | null }
+/** Own cities whose growth forecast or provincial/disposition banner state this turn's orders change. */
 export function cityPlansFor(view: PlayerView | null, orders: readonly Order[]): Map<number, CityPlan> {
   const m = new Map<number, CityPlan>();
   for (const c of view?.cities ?? []) {
     if (c.owner !== view!.me || !c.detail) continue;
     const { growth, changed, razing, city } = plannedGrowth(view!, c, orders);
-    if (growth && (changed || razing !== !!c.razing || city !== c)) m.set(c.id, { growth, city: { ...city, razing } });
+    const pendingDisp = pendingDispositionOrder(orders, c.id)?.disposition ?? null;
+    const effOverride = effectiveProvinceOverride(c, orders);
+    const provinceManaged = provinceWillScheduleBuild(view!, c, orders);
+    const standingProvinceManaged = provinceWillScheduleBuild(view!, c, []);
+    const overrideChanged = effOverride !== Boolean(c.detail.province_manual_override);
+    if (growth && (changed || razing !== !!c.razing || city !== c || pendingDisp !== null || overrideChanged || provinceManaged !== standingProvinceManaged)) {
+      const nextDetail = overrideChanged
+        ? { ...city.detail!, province_manual_override: effOverride }
+        : city.detail;
+      m.set(c.id, {
+        growth,
+        city: { ...city, razing, detail: nextDetail },
+        provinceManaged,
+        pendingDisposition: pendingDisp,
+      });
+    }
   }
   return m;
 }

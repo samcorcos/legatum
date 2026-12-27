@@ -720,7 +720,8 @@ select.lobby-select option {
 .lobby-advanced > summary {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px 8px;
   margin: 8px 0;
   padding: 4px 0;
   list-style: none;
@@ -731,6 +732,7 @@ select.lobby-select option {
 .lobby-advanced > summary::-webkit-details-marker { display: none; }
 .lobby-advanced > summary::before {
   content: '';
+  flex: none;
   width: 7px;
   height: 7px;
   border-right: 2px solid currentColor;
@@ -748,8 +750,7 @@ select.lobby-select option {
   font-weight: 400;
   color: var(--muted);
 }
-
-/* Optional Beta rules under Advanced settings (Industry, future Provinces). */
+/* Optional Beta rules under Advanced settings (Industry, Provinces & Outposts, Campaign Mobilization). */
 .lobby-mode-list {
   display: grid;
   gap: 8px;

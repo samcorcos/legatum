@@ -11,6 +11,7 @@ import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
 import { isUnannexedOutpost } from './forecastWarnings';
+import { isProvinceManagedMember } from '../provinces';
 import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
@@ -202,6 +203,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // mature empire reaches this sooner; a late-era small empire can benefit too.
   if (!ctx.placingBuild && available('cityAutomation') && ((v.turn >= 80 && cities.length >= 3) || v.research.era >= 4)) {
     const city = cities.find((c) => c.population >= 4 && c.detail && c.detail.resistance === 0 && c.occupation_lock == null && !isUnannexedOutpost(c)
+      && !isProvinceManagedMember(v, c, ctx.orders)
       && !cityAutomationFocus(c.id, v, ctx.orders) && !cityOrder(c.id) && safe(c.pos)
       && (!ctx.selection || ctx.selection.kind === 'city' && ctx.selection.id === c.id));
     if (city) return lesson('cityAutomation', `Let ${city.name} manage its economy`,
@@ -232,7 +234,10 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       ctx.selection?.kind === 'city' && ctx.selection.id === egyptCity.id ? 1 : 0);
   }
   const city = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
-  if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !isUnannexedOutpost(city) && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
+  // On desktop, CityPanel hides the build picker for abstracted province members until the player clicks Manage city manually,
+  // so optional picker lessons wait until the picker is visible (phone's CityTray always shows build cards directly).
+  const desktopPickerHidden = !ctx.shell && !ctx.phone && !!city && isProvinceManagedMember(v, city, ctx.orders);
+  if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !isUnannexedOutpost(city) && !desktopPickerHidden && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
     const d = city.detail;
     const improvement = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
     // On the phone a terrain improvement with several free tiles opens the tile aim: the lesson then walks the tile too.

@@ -182,6 +182,15 @@ pub fn buy_offer(
 
 /// TS `cityAutomationFocus`: whether the city picks its own builds after this turn's edit.
 pub fn city_automated(view: &PlayerView, orders: &[Order], city: CityId) -> bool {
+    if let Some(target) = view.cities.iter().find(|c| c.id == city)
+        && (target
+            .detail
+            .as_deref()
+            .is_some_and(crate::plan::is_unannexed_outpost)
+            || crate::plan::is_province_managed_member(view, target, orders))
+    {
+        return false;
+    }
     match orders.iter().rev().find_map(|o| match o {
         Order::SetCityAutomation { city: c, focus, .. } if *c == city => Some(focus.is_some()),
         _ => None,

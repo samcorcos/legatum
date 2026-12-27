@@ -13,6 +13,7 @@ import { cityExposed } from '../bombard';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen, researchGoal } from '../orders';
 import { revealedByTech, withThe } from '../resources';
 import { pendingDecisions } from '../turnFlow';
+import { isProvinceManagedMember } from '../provinces';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
 import { isScoreGame, scoreTurnLimit } from '../score';
@@ -40,7 +41,7 @@ export const PROVINCE_ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(
   'SetProvinceSeat',
   'SetCityProvinceOverride',
 ]);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'provinceOverride' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -328,8 +329,11 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
   const verb = isRepair ? 'Repair' : 'Build';
   const press = ctx.touch ? 'Tap' : 'Click';
   const action = grow ? 'Grow' : `${verb} on ${name}`;
+  const desktopManaged = !(ctx.shell || ctx.phone) && isProvinceManagedMember(ctx.view, city, validOrders(ctx));
   const steps: AdvisorStep[] = [
     { instruction: `${press} ${city.name}.`, target: tile(city.pos) },
+    // On desktop, CityPanel hides the build picker for abstracted province members until manual override is clicked.
+    ...(desktopManaged ? [{ instruction: `${press} Manage city manually.`, target: control('provinceOverride') }] : []),
     { instruction: name ? `${press} ${action}.` : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
     // A wonder, or on the phone a terrain improvement with several free tiles, then goes on the marked tile
     // (advisorAim.ts); once the phone previews it, the aim tray's button.
@@ -337,7 +341,7 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
   ];
   return { id: `city:${city.id}`, title: grow ? `Grow ${city.name}` : name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
     why: order ? advisorWhy(order, ctx.view, city) : `${city.name} needs something to build.`,
-    current: aim.previewed ? 3 : aim.placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
+    current: desktopManaged ? (selected(ctx, 'city', city.id) ? 1 : 0) : aim.previewed ? 3 : aim.placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
     steps };
 }
 function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>): Suggestion {
@@ -604,6 +608,20 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     if (d.kind === 'city') {
       const city = ownCities(v).find((c) => c.id === d.id);
       if (!city || skipped.includes(`city:${d.id}`)) continue;
+      if (d.disposition) {
+        const press = ctx.touch ? 'Tap' : 'Click';
+        const steps: AdvisorStep[] = [
+          { instruction: `${press} ${city.name}.`, target: tile(city.pos) },
+          { instruction: `Choose Annex, Occupy, or Raze for ${city.name}.`, target: null },
+        ];
+        return withTouchPanHint({
+          id: `city:${city.id}`,
+          title: `Decide what to do with ${city.name}`,
+          why: `${city.name} was just conquered. Choose whether to Annex, Occupy as an outpost, or Raze it.`,
+          current: selected(ctx, 'city', city.id) ? 1 : 0,
+          steps,
+        });
+      }
       const choice = plan?.find((o): o is Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }> => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
       return withTouchPanHint(citySuggestion(ctx, city, choice));
     }

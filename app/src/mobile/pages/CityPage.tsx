@@ -4,7 +4,7 @@
 // A build row opens the build's detail in the tray (where a costly building is compared across your cities and an
 // upgrade queues after its building). A captured city ends with Raze, which lists what it destroys before it is ordered.
 // The desktop's full city panel is not opened from here: everything it lets you do is on this page or the tray.
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { cityAutomationFocus } from '../../automation';
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
 import { capitalFallLine, publicCityBuy } from '../../buyCity';
@@ -22,6 +22,7 @@ import { GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombOnAfterOr
 import { errorsWhere, isProductionOrder, orderCity, refusalLine, toggleBuyTile } from '../../orders';
 import { projectedPopulationForRaze, razeLossLines, razeLosses } from '../../razeLosses';
 import { captureBounty } from '../../foreignCity';
+import { isProvinceManagedMember, isUnannexedOutpost, outpostGarrisoned, pendingDispositionOrder, withCityDisposition, withoutCityDisposition } from '../../provinces';
 import { razeOffered, razeStep, withRaze, withoutRaze } from '../../razeOrders';
 import { useGame } from '../../store';
 import type { CityView, Order, PlayerView } from '../../types';
@@ -56,6 +57,13 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   // Raze asks first, in place: what it destroys, then Keep or Raze.
   const [razeAsk, setRazeAsk] = useState(false);
+  useEffect(() => { setRazeAsk(false); }, [city.id]);
+  useEffect(() => {
+    if (!razeAsk) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setRazeAsk(false); } };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [razeAsk]);
   // Online, the host's answer about aircraft arrives after the raze confirm opens.
   useGame((s) => (razeAsk ? s.forecastTick : 0));
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
@@ -70,7 +78,14 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const automated = !!cityAutomationFocus(city.id, view, orders);
   const now = cityNow({ view, city, orders }, automated);
   const occupied = cityOccupiedLine(view, city);
-  const cards = occupied ? [] : buildCards({ view, city, orders }, null);
+  const unannexed = Boolean(view.rule_experiments?.provinces) && isUnannexedOutpost(city);
+  const provinceMember = !unannexed && isProvinceManagedMember(view, city, orders);
+  const disp = d.disposition ?? 'Annexed';
+  const pendingDisp = unannexed ? pendingDispositionOrder(orders, city.id) : undefined;
+  const garrisoned = unannexed && disp === 'Occupied' ? outpostGarrisoned(view, city) : false;
+  const canOccupy = !city.original_capital && !city.is_capital && city.founder !== view.me;
+  const dispRazeBlocked = Boolean(d.raze_blocker || city.original_capital);
+  const cards = occupied || unannexed ? [] : buildCards({ view, city, orders }, null);
   const refused = errorsWhere(orders, errors, (o) => isProductionOrder(o, city.id))[0];
   const buying = orders.find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const buyingPrice = buying ? [...purchases.options.values()].find((p) => p.selected)?.cost ?? null : null;
@@ -93,9 +108,9 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   // after its line's lead). A kind with a single build joins the others under "Other builds".
   // The world wonders this city can't start and the one you built close the World wonders group, which then stands
   // even with one card or none; the Mongols' Yam Relay line closes Buildings (the old panel's locked list and hint).
-  const locked = occupied ? [] : lockedWonders(view, city);
-  const built = occupied ? null : ownWonder(view);
-  const yam = occupied ? null : yamRelayHint(view, city);
+  const locked = occupied || unannexed ? [] : lockedWonders(view, city);
+  const built = occupied || unannexed ? null : ownWonder(view);
+  const yam = occupied || unannexed ? null : yamRelayHint(view, city);
   const otherWonder = otherWonderSite(view, city);
   const wonderRows = locked.length > 0 || !!built;
   const byKind = new Map<CardKind, BuildCard[]>();
@@ -134,7 +149,9 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const razeLoss = razeAsk ? razeLossLines(razeLosses(view, city, orders, client)) : [];
   const editOrders = useGame.getState().editOrders;
   const meter = (value: number, max: number, color: string) => <span className="m-meter m-row-meter" role="img" aria-label={`${value} of ${max}`}><i style={{ width: `${Math.min(100, Math.round((100 * value) / Math.max(1, max)))}%`, background: color }} /></span>;
-  const kicker = `${city.is_capital ? 'Your capital' : 'Your city'} · ${city.population} population`;
+  const kicker = unannexed
+    ? `${disp === 'Pending' ? 'Conquered city' : 'Occupied outpost'} · ${city.population} population`
+    : `${city.is_capital ? 'Your capital' : 'Your city'} · ${city.population} population`;
   const gold = purchases.gold.toLocaleString('en-US');
   // A row past the fold stays mounted, hidden, so the advisor can find it and ring the All row first.
   const buildRow = (c: BuildCard, older = false, hidden = false) => <li key={c.key} hidden={hidden}><button type="button" className={`m-row${c.state === 'notyet' || older ? ' quiet' : ''}${older ? ' m-row-older' : ''}`} data-advisor-build="" data-item={c.key} data-name={c.name} data-unavailable={c.state === 'notyet' || undefined}
@@ -195,6 +212,71 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
       <div className="m-sheet-body">
         <div className="m-cstats big" data-testid="city-page-yields"><CityStats city={city} view={view} big /></div>
 
+        {unannexed && <>
+          <h3 className="m-sec">{disp === 'Pending' ? 'Conquest disposition' : 'Occupied outpost'}</h3>
+          <ul className="m-rows" data-testid={disp === 'Pending' ? 'conquest-disposition-card' : 'occupied-outpost-card'}>
+            {disp === 'Occupied' && (
+              <Row
+                testId="outpost-garrison-status"
+                tone={garrisoned ? undefined : 'alarm'}
+                art={<Emblem tone={garrisoned ? 'good' : 'alarm'}><Icon name="fortify" size={18} /></Emblem>}
+                line={<b>{garrisoned ? 'Garrisoned outpost' : 'Ungarrisoned outpost'}</b>}
+                sub={garrisoned ? 'Zero upkeep · deposits and roads active' : 'Zero upkeep · station your military unit here to use deposits and roads'}
+              />
+            )}
+            {pendingDisp && (
+              <Row
+                testId="disposition-queued"
+                art={<Emblem tone="good"><Icon name="ui-check" size={18} /></Emblem>}
+                line={<>Queued: <b>{pendingDisp.disposition}</b> at turn end</>}
+                sub="Tap to undo"
+                onClick={done ? undefined : () => { editOrders((list) => withoutCityDisposition(list, city.id)); setRazeAsk(false); feel.select(); }}
+              />
+            )}
+            {razeAsk ? (
+              <li data-testid="raze-confirm" role="alertdialog" aria-label={`Raze ${city.name}?`}><div className="m-raze-ask">
+                <p className="m-raze-q"><b>Raze {city.name}?</b> {razePop <= 1 ? 'It is destroyed at the end of this turn.' : `It loses 1 population a turn and is destroyed in ${razeLeft}.`}</p>
+                {(razeLoss.length > 0 || !noGold) && <p className="m-raze-loses">{razeLoss.length > 0 && `It also destroys: ${razeLoss.join('; ')}.`}{razeLoss.length > 0 && !noGold && ' '}{!noGold && `+${razePop * goldPerPop} Gold in all.`}</p>}
+                <div className="m-raze-buttons">
+                  <button type="button" className="m-btn grow" data-testid="raze-keep" autoFocus onClick={() => setRazeAsk(false)}>Keep it</button>
+                  <button type="button" className="m-btn grow danger" data-testid="raze-confirm-go" disabled={done}
+                    onClick={() => { editOrders((list) => withCityDisposition(list, city.id, 'Raze'), 'commit'); setRazeAsk(false); feel.commit(); }}>Raze {city.name}</button>
+                </div>
+              </div></li>
+            ) : <>
+              <Row
+                testId={disp === 'Pending' ? 'disposition-annex' : 'outpost-annex'}
+                art={<Emblem><Icon name="city" size={18} /></Emblem>}
+                line={<b>Annex {city.name}</b>}
+                sub={d.annex_remaining_production ? `Full city after resistance · needs ${d.annex_remaining_production} Production for Pattern` : 'Full city after resistance; joins your economy and nearby Province'}
+                onClick={done ? undefined : () => { editOrders((list) => withCityDisposition(list, city.id, 'Annex'), 'commit'); feel.commit(); }}
+                end={<Chev />}
+              />
+              {disp === 'Pending' && canOccupy && (
+                <Row
+                  testId="disposition-occupy"
+                  art={<Emblem><Icon name="fortify" size={18} /></Emblem>}
+                  line={<b>Occupy as outpost</b>}
+                  sub="Zero upkeep; deposits and roads active while garrisoned. Can Annex or Raze later"
+                  onClick={done ? undefined : () => { editOrders((list) => withCityDisposition(list, city.id, 'Occupy'), 'commit'); feel.commit(); }}
+                  end={<Chev />}
+                />
+              )}
+              <li data-testid={disp === 'Pending' ? 'disposition-raze' : 'outpost-raze'}>
+                <button type="button" className="m-row" disabled={done || dispRazeBlocked} onClick={() => { setRazeAsk(true); feel.select(); }}>
+                  <span className="m-row-art m-emblem"><Icon name="ui-alert" size={18} /></span>
+                  <span className="m-row-text">
+                    <span className="m-row-line"><b>Raze {city.name}</b></span>
+                    <small>{dispRazeBlocked ? (d.raze_blocker ?? 'An original capital cannot be razed') : `Gone in ${razeLeft}${noGold ? '' : ` · +${goldPerPop} Gold a turn`}`}</small>
+                  </span>
+                  {!dispRazeBlocked && <Chev />}
+                </button>
+              </li>
+            </>}
+          </ul>
+        </>}
+
+        {!unannexed && <>
         <h3 className="m-sec">Production</h3>
         <ul className="m-rows" data-testid="city-page-production">
           {occupied && <Row testId="city-occupied" tone="alarm" art={<Emblem tone="alarm"><Icon name="mark-lock" size={18} /></Emblem>} line={<b>Occupied</b>} sub={occupied} />}
@@ -206,7 +288,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
             {now.cost !== null && meter(now.stored, now.cost, now.underAttack ? 'var(--muted)' : 'var(--y-production)')}
             {!done && <button type="button" className="m-x m-qx" aria-label={`Stop building ${now.name}`} onClick={act.stop}><Icon name="ui-cross" size={12} /></button>}
           </div></li>
-            : !occupied && <Row art={<Emblem><Icon name="city" size={18} /></Emblem>} line={now.choose ? <b>Choose what {city.name} builds</b> : <b>{automated ? 'Automate picks at turn end' : 'Nothing to build'}</b>} sub={now.choose ? 'Pick from the builds below' : undefined} />}
+            : !occupied && <Row art={<Emblem><Icon name="city" size={18} /></Emblem>} line={now.choose ? <b>Choose what {city.name} builds</b> : <b>{now.provinceSeatName ? `${now.provinceSeatName} picks at turn end` : automated ? 'Automate picks at turn end' : 'Nothing to build'}</b>} sub={now.choose ? 'Pick from the builds below' : undefined} />}
           {now.rows.map((r) => <li key={r.key} data-testid="city-page-queue-row"><div className="m-row">
             <ItemPicture item={r.item} faction={faction} size={40} className="m-row-art" />
             <span className="m-row-text"><span className="m-row-line">{r.index + 1}. <b>{r.name}</b></span>{r.note && <small>{keepTogether(r.note)}</small>}</span>
@@ -221,15 +303,16 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
             sub={`Resume ${itemLabel(view, city, act.queue[0]!)}`} onClick={done ? undefined : act.resume} />}
           {growOption && <Row advisor="egyptGrow" testId="egypt-grow-instead" art={<ItemPicture item={growOption.item} faction={faction} size={40} className="m-row-art" />} line={<b>Grow instead</b>}
             sub={`Surplus Food goes into the ${act.producing ? itemName(act.producing, faction) : 'build'} now`} onClick={done ? undefined : () => act.build(growOption.item)} end={<Chev />} />}
-          {!occupied && <li data-testid="city-automate"><button type="button" className="m-row m-switch-row" role="switch" data-advisor-target="automate" aria-checked={automated} disabled={done}
+          {!occupied && !provinceMember && <li data-testid="city-automate"><button type="button" className="m-row m-switch-row" role="switch" data-advisor-target="automate" aria-checked={automated} disabled={done}
             onClick={() => { act.automate(!automated); feel.select(); }}>
             <span className="m-row-art m-emblem"><YieldIcon k="production" size={18} /></span>
             <span className="m-row-text"><span className="m-row-line"><b>Automate</b></span><small>{automated ? 'Your queue first, then builds that grow your economy' : 'Picks builds that grow your economy when the queue is empty'}</small></span>
             <span className={`m-switch${automated ? ' on' : ''}`} aria-hidden="true" />
           </button></li>}
         </ul>
+        </>}
 
-        {!noGold && <>
+        {!noGold && !unannexed && <>
           <h3 className="m-sec">Gold</h3>
           <ul className="m-rows" data-testid="city-page-gold">
             {buying && <Row testId="pending-purchase" art={<ItemPicture item={buying.item} faction={faction} size={40} className="m-row-art" />} line={<>Buying <b>{itemLabel(view, city, buying.item)}</b></>}
@@ -249,7 +332,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
 
         <h3 className="m-sec">Growth and defence</h3>
         <ul className="m-rows" data-testid="city-page-city">
-          {growth && <li><Tip as="div" className="m-row" content={growth.state === 'growing' ? `Grows at ${d.growth_threshold} Food; ${d.food_stored} stored. Each growth claims one more tile.` : razing ? `Growth is paused while ${city.name} is being razed.` : foodTaken ? foodTaken.why : 'A city grows when it has Food left after its people eat.'}>
+          {!unannexed && growth && <li><Tip as="div" className="m-row" content={growth.state === 'growing' ? `Grows at ${d.growth_threshold} Food; ${d.food_stored} stored. Each growth claims one more tile.` : razing ? `Growth is paused while ${city.name} is being razed.` : foodTaken ? foodTaken.why : 'A city grows when it has Food left after its people eat.'}>
             <span className="m-row-art m-emblem"><LineIcon name="grow" size={20} /></span>
             <span className="m-row-text"><span className="m-row-line"><b>{growth.state === 'growing' && growth.turns !== null ? `Grows to ${city.population + 1} in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : growth.state === 'starving' ? 'Starving' : growth.state === 'resisting' ? 'Not growing while it resists' : razing ? 'Paused' : foodTaken ? foodTaken.word : growth.state === 'shortage' ? 'Short of Food' : 'Not growing'}</b></span>
               <small>{growth.state === 'starving' && growth.turns !== null ? `Loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : claim ? `Next tile ${claim.place}` : `${d.food_stored} of ${d.growth_threshold} Food`}</small></span>
@@ -300,7 +383,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
 
 
 
-        {raze !== 'no' && <>
+        {raze !== 'no' && !unannexed && <>
           <ul className="m-rows m-city-raze" data-testid="city-raze">
             {raze === 'capital'
               ? <Row testId="city-raze-never" art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={<b>Can't be razed</b>}

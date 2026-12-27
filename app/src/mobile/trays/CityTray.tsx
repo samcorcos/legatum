@@ -15,6 +15,7 @@ import { feel } from '../../feel';
 import { undoNotice } from '../../notice';
 import { errorsWhere, isProductionOrder, refusalLine } from '../../orders';
 import { withThe } from '../../resources';
+import { isUnannexedOutpost, outpostGarrisoned, pendingDispositionOrder, withoutCityDisposition } from '../../provinces';
 import { razeOffered, razeStep } from '../../razeOrders';
 import { useGame } from '../../store';
 import type { CityView, Faction, Order, PlayerView, ProductionItem } from '../../types';
@@ -125,8 +126,12 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
   const automated = !!cityAutomationFocus(city.id, view, orders);
   const now = cityNow({ view, city, orders }, automated);
   const occupied = cityOccupiedLine(view, city);
+  const unannexed = Boolean(view.rule_experiments?.provinces) && isUnannexedOutpost(city);
+  const disp = city.detail?.disposition ?? 'Annexed';
+  const pendingDisp = unannexed ? pendingDispositionOrder(orders, city.id) : undefined;
+  const garrisoned = unannexed && disp === 'Occupied' ? outpostGarrisoned(view, city) : false;
   // The strip: what the city could start; what it makes now is the row above (a waiting first build too, #2152), and older units are on the page.
-  const cards = occupied ? [] : buildCards({ view, city, orders }, pick).filter((c) => c.state !== 'active' && !(now.waiting && sameItem(c.item, now.item)) && (!c.olderOf || c.pick));
+  const cards = occupied || unannexed ? [] : buildCards({ view, city, orders }, pick).filter((c) => c.state !== 'active' && !(now.waiting && sameItem(c.item, now.item)) && (!c.olderOf || c.pick));
   const strip = new Set(cards.filter((c) => c.queued > 0).map((c) => itemKey(c.item)));
   const onStrip = (item: ProductionItem) => strip.has(itemKey(item));
   const notice = useGame((s) => s.notice);
@@ -138,6 +143,13 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
   // up), frozen, refused, being razed, under attack, a purchase waiting for the turn's end, a wonder race lost, a captured city to keep or raze.
   const line: ReactNode = notice ? <p className="m-line m-buying" role="status" data-testid="city-notice"><span>{notice.text}</span>
       <button type="button" className="m-link" onClick={undoNotice}>Undo</button></p>
+    : unannexed && pendingDisp ? <p className="m-line m-buying" role="status" data-testid="city-disposition-queued">
+      <span>Queued: <b>{pendingDisp.disposition}</b> at turn end</span>
+      <button type="button" className="m-link" disabled={view.finished} onClick={() => useGame.getState().editOrders((list) => withoutCityDisposition(list, city.id))}>Undo</button></p>
+    : unannexed && disp === 'Pending' ? <p className="m-line warn" data-testid="city-disposition-prompt">
+      <button type="button" className="m-link" onClick={() => { onPage(); feel.select(); }}>Conquered: choose Annex, Occupy, or Raze<span aria-hidden="true"> ›</span></button></p>
+    : unannexed && disp === 'Occupied' ? <p className="m-line" data-testid="city-outpost-status">
+      <button type="button" className="m-link" onClick={() => { onPage(); feel.select(); }}>Occupied outpost ({garrisoned ? 'garrisoned' : 'ungarrisoned'}): Annex or Raze<span aria-hidden="true"> ›</span></button></p>
     : occupied ? <p className="m-line warn" data-testid="city-occupied">{occupied}</p>
     : refused ? <p className="m-line warn" role="alert" data-testid="production-refused">{refusalLine(refused)} Choose another build.</p>
     : city.razing ? <p className="m-line warn" data-testid="city-razing-status">Being razed: {Math.max(1, city.population)} turn{city.population === 1 ? '' : 's'} left</p>
@@ -148,8 +160,13 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
       {now.item && !automated && <button type="button" className="m-link" data-testid="race-lost-resume" aria-label={`Resume ${now.name}`} disabled={view.finished} onClick={act.resume}>Resume</button>}</p>
     : razeOffered(city) === 'yes' && razeStep(city, orders) === 'off' ? <p className="m-line" data-testid="city-captured-status">
       <button type="button" className="m-link" onClick={() => { onPage(); feel.select(); }}>Captured: keep or raze on its page<span aria-hidden="true"> ›</span></button></p>
+    : !now.item && now.provinceSeatName ? <p className="m-line" data-testid="city-province-status">{now.provinceSeatName} picks at turn end</p>
     : null;
-  const title = now.choose ? `Choose what ${city.name} builds` : automated && !now.item ? `${city.name} · automated` : city.name;
+  const title = unannexed
+    ? (disp === 'Pending' ? (pendingDisp ? `${city.name} · ${pendingDisp.disposition}` : `Decide ${city.name}`) : `${city.name} · outpost`)
+    : now.choose ? `Choose what ${city.name} builds`
+    : now.provinceSeatName && !now.item ? `${city.name} · province`
+    : automated && !now.item ? `${city.name} · automated` : city.name;
   return (
     <section className={`m-fl m-tray m-city${now.choose ? ' choose' : ''}`} data-testid="city-tray" data-advisor-actions="" aria-label={title}>
       <div className="m-th">
@@ -163,7 +180,7 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
         <button type="button" className="m-link m-city-link" data-testid="city-tray-page" onClick={() => { onPage(); feel.select(); }}>City<span aria-hidden="true"> ›</span></button>
       </div>
       {line}
-      {now.item && !occupied && <div className="m-now" data-testid="city-now">
+      {now.item && !occupied && !unannexed && <div className="m-now" data-testid="city-now">
         <ItemPicture item={now.item} faction={faction} size={28} className="round" />
         <span className="m-now-name"><b>{now.name}</b><NowLine status={now.status} next={(fits) => nowNext(now, onStrip, fits)} /></span>
         {now.cost !== null && <span className={`m-meter${now.waiting ? ' low' : ''}`} role="img" aria-label={`${now.stored} of ${now.cost}`}><i style={{ width: `${Math.min(100, Math.round((100 * now.stored) / Math.max(1, now.cost)))}%`, background: now.underAttack ? 'var(--muted)' : 'var(--y-production)' }} /></span>}

@@ -52,6 +52,18 @@ function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; to
     const finishes = row.build?.turns === 1;
     return <Tip content={tombCityNote(row.growth?.state === 'growing', finishes)}><span className="co-building co-tomb" data-testid="city-tomb"><span className="co-build-top"><Icon name="goal-royal-tomb" size={14} /><span className="co-build-name">Royal Tomb</span></span><span className="co-sub">{row.build ? `${row.build.name}${finishes ? ' · 1 turn' : ' waits'}` : 'Nothing queued'}</span></span></Tip>;
   }
+  if (row.disposition === 'Pending') {
+    if (row.pendingDisposition) {
+      return <span className="co-building" data-testid="city-disposition-queued"><b>{row.pendingDisposition}</b><span className="co-sub">at turn end</span></span>;
+    }
+    return <span className="co-idle" data-testid="city-disposition-pending"><span className="co-idle-mark" aria-hidden="true">!</span><b>Conquered</b><span className="co-sub">choose Annex, Occupy, or Raze</span></span>;
+  }
+  if (row.disposition === 'Occupied') {
+    return <span className="co-building" data-testid="city-outpost"><b>{row.pendingDisposition ? `${row.pendingDisposition} at turn end` : 'Occupied outpost'}</b><span className="co-sub">cannot build until Annexed</span></span>;
+  }
+  if (row.provinceManaged && !row.build) {
+    return <span className="co-building" data-testid="city-province-wait"><b>Province</b><span className="co-sub">choosing at turn end</span></span>;
+  }
   if (row.focus && !row.build) return <span className="co-building" data-testid="city-auto-wait">Choosing at Ready</span>;
   if (row.idle || !row.build) {
     return <span className="co-idle" data-testid="city-idle"><span className="co-idle-mark" aria-hidden="true">!</span><b>Idle</b><span className="co-sub">choose what it builds</span></span>;
@@ -105,7 +117,8 @@ export function CitiesOverview() {
   const effectiveSort = noGold && sort.key === 'gold' ? DEFAULT_CITY_SORT : sort;
   const rows = useMemo(() => (view ? sortRows(cityRows(view, orders ?? []), effectiveSort) : []), [view, orders, effectiveSort]);
   useEffect(() => setSelected([]), [view?.me]);
-  const chosen = selected.filter((id) => rows.some((row) => row.id === id));
+  const automatableRows = rows.filter((row) => row.automatable !== false);
+  const chosen = selected.filter((id) => automatableRows.some((row) => row.id === id));
   const close = () => set({ citiesOpen: false });
   const { dialogProps } = useModalDialog({
     open: shown, onClose: close, initialFocus: closeButton, backdrop: 'pointerdown',
@@ -151,7 +164,7 @@ export function CitiesOverview() {
           <table className="co-table">
             <thead>
               <tr>
-                <th className="co-select"><label className="co-check"><input type="checkbox" disabled={readOnly} aria-label="Select all cities" checked={chosen.length === rows.length && rows.length > 0} onChange={(e) => setSelected(e.target.checked ? rows.map((r) => r.id) : [])} /></label></th>
+                <th className="co-select"><label className="co-check"><input type="checkbox" disabled={readOnly || automatableRows.length === 0} aria-label="Select all cities" checked={chosen.length === automatableRows.length && automatableRows.length > 0} onChange={(e) => setSelected(e.target.checked ? automatableRows.map((r) => r.id) : [])} /></label></th>
                 {visibleColumns.map((c) => {
                   const active = effectiveSort.key === c.key;
                   return (
@@ -170,7 +183,7 @@ export function CitiesOverview() {
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id} data-testid="city-row" data-city={row.id} className={row.idle && !tomb ? 'idle' : undefined} onClick={() => go(row)}>
-                  <td className="co-select" onClick={(e) => e.stopPropagation()}><label className="co-check"><input type="checkbox" disabled={readOnly} aria-label={`Select ${row.name}`} checked={selected.includes(row.id)} onChange={(e) => setSelected((ids) => e.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /></label></td>
+                  <td className="co-select" onClick={(e) => e.stopPropagation()}><label className="co-check"><input type="checkbox" disabled={readOnly || row.automatable === false} aria-label={`Select ${row.name}`} checked={row.automatable !== false && selected.includes(row.id)} onChange={(e) => setSelected((ids) => e.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /></label></td>
                   <th scope="row" className="co-name">
                     <button type="button" className="co-city" onClick={(e) => { e.stopPropagation(); go(row); }} aria-label={`Go to ${row.name}`}>
                       {row.isCapital && <span className="co-capital" title="Capital"><Star size={9} /></span>}

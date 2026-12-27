@@ -143,6 +143,20 @@ impl Planner<'_> {
         let Some(d) = &city.detail else {
             return false;
         };
+        let manual = self
+            .orders
+            .iter()
+            .rev()
+            .find_map(|o| match *o {
+                Order::SetCityProvinceOverride { city: id, manual } if id == city.id => {
+                    Some(manual)
+                }
+                _ => None,
+            })
+            .unwrap_or(d.province_manual_override);
+        if manual {
+            return false;
+        }
         let Some(seat_id) = d.province_of else {
             return false;
         };

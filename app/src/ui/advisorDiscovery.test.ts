@@ -335,6 +335,34 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, learned, [], {})).toBeNull();
   });
 
+  it('does not teach Automate on a province-managed member city, while retaining it for manual cities', async () => {
+    const { ctx, view, city } = await fixture();
+    view.turn = 90;
+    view.rule_experiments = { ...(view.rule_experiments ?? {}), provinces: true };
+    const seat = { ...city, id: 50, name: 'Delhi', population: 5, detail: { ...city.detail!, province_seat: true, province_of: null } };
+    const member = {
+      ...city,
+      id: 51,
+      name: 'Agra',
+      population: 5,
+      detail: { ...city.detail!, province_seat: false, province_of: seat.id, province_manual_override: false, province_scheduled_programmes: ['Develop' as const] },
+    };
+    const third = { ...city, id: 52, name: 'Pataliputra', population: 3 };
+    view.cities = [seat, member, third];
+    view.provinces = [{ seat: seat.id, name: 'Delhi', programme: 'Develop', members: [member.id], pattern: [], remaining_pattern_production: 0, estimated_turns: null, manual_overrides: [] }];
+    ctx.selection = { kind: 'city', id: member.id };
+    // Managed member: Automate control is unavailable, so cityAutomation lesson must NOT trigger (desktop or touch).
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('cityAutomation');
+    expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.id).not.toBe('cityAutomation');
+    // Manually overridden member: Automate control IS available, so cityAutomation lesson fires normally.
+    ctx.orders = [{ type: 'SetCityProvinceOverride', city: member.id, manual: true }];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('cityAutomation');
+    // Provincial Seat (manual city): cityAutomation lesson fires normally.
+    ctx.orders = [];
+    ctx.selection = { kind: 'city', id: seat.id };
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('cityAutomation');
+  });
+
   it('preserves core unit and urgent teaching after learning Automate', async () => {
     const { ctx, view, city, scout } = await fixture();
     ctx.selection = { kind: 'city', id: city.id };
@@ -1299,5 +1327,65 @@ describe('feature discovery', () => {
     expect(milLesson?.steps[0].instruction).toBe('Hover over the river tile to inspect its yields and crossing rules.');
     expect(milLesson?.steps[0].target).toEqual({ kind: 'tile', hex: riverHex });
     expect(discoverySuggestion({ ...ctx, touch: true }, seen, [], {})?.steps[0].instruction).toBe('Press and hold the river tile to see its yields and crossing rules.');
+  });
+
+  it('defers desktop production picker lessons (productionQueue, tileImprovements, projects) on province-managed members until manual override or phone', async () => {
+    const { ctx, view, city } = await fixture();
+    view.rule_experiments = { ...view.rule_experiments, provinces: true };
+    const seat = { ...city, id: 900, name: 'Delhi', detail: { ...city.detail!, province_seat: true, province_of: null } };
+    city.detail!.disposition = 'Annexed';
+    city.detail!.province_seat = false;
+    city.detail!.province_of = seat.id;
+    city.detail!.province_manual_override = false;
+    view.cities = [seat, city];
+    view.provinces = [{
+      seat: seat.id,
+      name: 'Delhi',
+      programme: 'Develop',
+      members: [city.id],
+      pattern: [],
+      remaining_pattern_production: 0,
+      estimated_turns: null,
+      manual_overrides: [],
+    }];
+    ctx.selection = { kind: 'city', id: city.id };
+
+    // 1. productionQueue: city is producing, picker is hidden on desktop -> deferred until manual override or phone.
+    const firstOpt = city.detail!.options.find((o) => o.item.kind !== 'Project' && !o.resource_blocker && o.turns >= 0)!;
+    city.detail!.producing = firstOpt.item;
+    city.detail!.production_queue = [];
+    const seenWithoutQueue = [...seen, 'cityAutomation', 'egyptGrow'].filter((id) => id !== 'productionQueue');
+    expect(discoverySuggestion(ctx, seenWithoutQueue, [], {})?.id).not.toBe('productionQueue');
+    expect(discoverySuggestion({ ...ctx, phone: true, touch: true }, seenWithoutQueue, [], {})?.id).toBe('productionQueue');
+    expect(discoverySuggestion({
+      ...ctx,
+      orders: [{ type: 'SetCityProvinceOverride', city: city.id, manual: true }],
+    }, seenWithoutQueue, [], {})?.id).toBe('productionQueue');
+
+    // 2. tileImprovements: idle city with improvement option -> deferred on desktop managed member, fires on phone or manual override.
+    const impOpt = city.detail!.options.find((o) => o.item.kind === 'Improvement' && !o.resource_blocker && o.turns >= 0);
+    if (impOpt) {
+      city.detail!.producing = null;
+      const seenWithoutImp = [...seen, 'cityAutomation', 'egyptGrow'].filter((id) => id !== 'tileImprovements');
+      expect(discoverySuggestion(ctx, seenWithoutImp, [], {})?.id).not.toBe('tileImprovements');
+      expect(discoverySuggestion({ ...ctx, phone: true, touch: true }, seenWithoutImp, [], {})?.id).toBe('tileImprovements');
+      expect(discoverySuggestion({
+        ...ctx,
+        orders: [{ type: 'SetCityProvinceOverride', city: city.id, manual: true }],
+      }, seenWithoutImp, [], {})?.id).toBe('tileImprovements');
+    }
+
+    // 3. projects: idle city with only Gold project -> deferred on desktop managed member, fires on phone or manual override.
+    city.detail!.producing = null;
+    city.detail!.options = [
+      { item: { kind: 'Project', project: 'Gold' }, cost: 0, turns: 0, buy_cost: null, yields: city.detail!.yields, production_stored: 0, production_banked: 0 },
+    ];
+    const seenWithoutProj = [...seen, 'cityAutomation', 'egyptGrow'].filter((id) => id !== 'projects');
+    expect(discoverySuggestion(ctx, seenWithoutProj, [], {})?.id).not.toBe('projects');
+    expect(discoverySuggestion({ ...ctx, phone: true, touch: true }, seenWithoutProj, [], {})?.id).toBe('projects');
+    expect(discoverySuggestion({
+      ...ctx,
+      orders: [{ type: 'SetCityProvinceOverride', city: city.id, manual: true }],
+    }, seenWithoutProj, [], {})?.id).toBe('projects');
   });
 });

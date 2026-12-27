@@ -1,5 +1,6 @@
 import type { CityBuildFocus, Order, PlayerView, UnitView } from './types';
 import { pendingUnitOrder, UNIT_ACTIONS } from './orders';
+import { isProvinceManagedMember, isUnannexedOutpost } from './provinces';
 import { loadedWasmModule } from './wasmClient';
 
 export const STOP_REASON = {
@@ -73,10 +74,18 @@ export function cityAutomationPreview(view: PlayerView, orders: Order[]): CityAu
   }
 }
 
-export function cityAutomationFocus(city: number, view: PlayerView, orders: Order[]): CityBuildFocus | null {
+/** Raw stored or pending city automation focus, ignoring provincial/outpost suppression (e.g. when clearing on Return to province). */
+export function storedCityAutomationFocus(city: number, view: PlayerView, orders: Order[]): CityBuildFocus | null {
   const pending = orders.findLast((o) => o.type === 'SetCityAutomation' && o.city === city);
   const active = pending?.type === 'SetCityAutomation' ? pending.focus : view.cities.find((c) => c.id === city)?.detail?.build_automation;
   return active ? 'Economy' : null;
+}
+
+/** Effective city automation focus: null for unannexed outposts and active province-managed members (skipped at Ready). */
+export function cityAutomationFocus(city: number, view: PlayerView, orders: Order[]): CityBuildFocus | null {
+  const target = view.cities.find((c) => c.id === city);
+  if (target && (isUnannexedOutpost(target) || isProvinceManagedMember(view, target, orders))) return null;
+  return storedCityAutomationFocus(city, view, orders);
 }
 
 /** A player's edit supersedes only a previously generated choice, never their own queue. */

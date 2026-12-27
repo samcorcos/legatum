@@ -1096,4 +1096,47 @@ describe('tip rationing state machine', () => {
     expect(tipRationState({ army: 10, '#army': 1 }, 'card:1', 'card', 10 + TIP_GAP - 1)).toEqual({ status: 'ready' });
     expect(tipRationState({ army: 10, '#army': 1 }, 'gold', 'gold', 10 + TIP_GAP)).toEqual({ status: 'ready' });
   });
+
+  it('inserts Manage city manually before Build on desktop strategy tips for province-managed members', async () => {
+    const v = await game(6);
+    v.rule_experiments = { ...v.rule_experiments, provinces: true };
+    const city = v.cities.find((c) => c.owner === v.me)!;
+    const seat = { ...city, id: 902, name: 'Delhi', detail: { ...city.detail!, province_seat: true, province_of: null } };
+    city.name = 'Agra';
+    city.population = 3;
+    city.detail!.yields = { ...city.detail!.yields, total: { ...city.detail!.yields.total, food: 4 } };
+    city.detail!.province_seat = false;
+    city.detail!.province_of = seat.id;
+    city.detail!.province_manual_override = false;
+    v.cities = [seat, city];
+    v.provinces = [{
+      seat: seat.id,
+      name: 'Delhi',
+      programme: 'Develop',
+      members: [city.id],
+      pattern: [],
+      remaining_pattern_production: 0,
+      estimated_turns: null,
+      manual_overrides: [],
+    }];
+
+    const desktopTip = strategyTip(v, {}, false, { kind: 'city', id: city.id }, []);
+    expect(desktopTip?.id).toBe(`tip:food:${city.id}`);
+    expect(desktopTip?.current).toBe(1);
+    expect(desktopTip?.steps[1]).toEqual({
+      instruction: 'Click Manage city manually.',
+      target: { kind: 'control', name: 'provinceOverride' },
+    });
+    expect(desktopTip?.steps[2]?.target).toMatchObject({ kind: 'control', name: 'build' });
+
+    const manualTip = strategyTip(v, {}, false, { kind: 'city', id: city.id }, [{ type: 'SetCityProvinceOverride', city: city.id, manual: true }]);
+    expect(manualTip?.id).toBe(`tip:food:${city.id}`);
+    expect(manualTip?.current).toBe(1);
+    expect(manualTip?.steps[1]?.target).toMatchObject({ kind: 'control', name: 'build' });
+
+    const phoneTip = strategyTip(v, {}, true, { kind: 'city', id: city.id }, [], null, {}, [], null, true, { team: null });
+    expect(phoneTip?.id).toBe(`tip:food:${city.id}`);
+    expect(phoneTip?.current).toBe(1);
+    expect(phoneTip?.steps[1]?.target).toMatchObject({ kind: 'control', name: 'build' });
+  });
 });

@@ -114,7 +114,125 @@ export function setCampaign(orders: Order[], view: PlayerView, units: UnitId[], 
     if (!unit || (city === null && (unit.campaign ?? null) === null) || (city !== null && unit.campaign === city)) return [];
     return [{ type: 'SetCampaign', unit: id, city }];
   });
-  return [...kept, ...changes];
+  return pruneOrphanedCampaignMaintain(view, [...kept, ...changes]);
+}
+
+/** Drop any queued `SetCampaignMaintain` whose target campaign has no remaining members after this turn's orders. */
+export function pruneOrphanedCampaignMaintain(view: PlayerView, orders: Order[]): Order[] {
+  if (!orders.some((o) => o.type === 'SetCampaignMaintain')) return orders;
+  const activeTargets = new Set(campaignsOf(view, orders).map((c) => c.city));
+  const next = orders.filter((o) => o.type !== 'SetCampaignMaintain' || activeTargets.has(o.city));
+  return next.length === orders.length ? orders : next;
+}
+
+export interface CampaignMaintainState {
+  maintain: boolean;
+  suppliers: CityId[];
+  explicitSuppliers: boolean;
+  suppliersPaused: boolean;
+  canMaintain: boolean;
+  blocker: string | null;
+  pending: boolean;
+}
+
+const normalizeMaintainBlocker = (raw: string | null | undefined): string | null =>
+  raw ? raw.replace(/^Requires\b/, 'Needs') : null;
+
+/** Effective Maintain replacement state for `city`, combining standing `CampaignView` with any queued order. */
+export function effectiveCampaignMaintain(
+  view: PlayerView,
+  orders: readonly Order[],
+  city: CityId,
+  hasMembers = true,
+): CampaignMaintainState {
+  const record = view.campaigns?.find((c) => c.city === city);
+  const queued = orders.findLast(
+    (o): o is Extract<Order, { type: 'SetCampaignMaintain' }> =>
+      o.type === 'SetCampaignMaintain' && o.city === city,
+  );
+  const hasTech = view.research.known.includes('MassMobilisation');
+  const canMaintain = record ? Boolean(record.can_maintain) : Boolean(view.rule_experiments?.mobilization && hasTech && hasMembers);
+  const blocker = record
+    ? normalizeMaintainBlocker(record.maintain_blocker)
+    : !view.rule_experiments?.mobilization
+      ? 'Campaign mobilization is off in this game'
+      : !hasTech
+        ? 'Needs Mass Mobilisation'
+        : !hasMembers
+          ? 'Campaign has no living units'
+          : null;
+  if (queued) {
+    const suppliers = queued.maintain ? [...(queued.suppliers ?? [])] : [];
+    return {
+      maintain: queued.maintain,
+      suppliers,
+      explicitSuppliers: suppliers.length > 0,
+      suppliersPaused: false,
+      canMaintain,
+      blocker: queued.maintain ? null : blocker,
+      pending: true,
+    };
+  }
+  return {
+    maintain: Boolean(record?.maintain),
+    suppliers: [...(record?.reinforcing_cities ?? [])],
+    explicitSuppliers: Boolean(record?.explicit_suppliers),
+    suppliersPaused: Boolean(record?.suppliers_paused),
+    canMaintain,
+    blocker: record?.maintain ? null : blocker,
+    pending: false,
+  };
+}
+
+/** Set or update `Order::SetCampaignMaintain` for `city`; reverts cleanly if matching standing state. */
+export function setCampaignMaintain(
+  orders: readonly Order[],
+  view: PlayerView,
+  city: CityId,
+  maintain: boolean,
+  suppliers: CityId[] = [],
+): Order[] {
+  const rest = orders.filter((o) => !(o.type === 'SetCampaignMaintain' && o.city === city));
+  const sorted = maintain ? [...new Set(suppliers)].sort((a, b) => a - b) : [];
+  const record = view.campaigns?.find((c) => c.city === city);
+  const standingMaintain = Boolean(record?.maintain);
+  const standingSuppliers = [...(record?.reinforcing_cities ?? [])].sort((a, b) => a - b);
+  const standingExplicit = Boolean(record?.explicit_suppliers);
+  const sameSuppliers =
+    sorted.length === standingSuppliers.length
+    && sorted.every((id, i) => id === standingSuppliers[i])
+    && (sorted.length > 0) === standingExplicit;
+  if (maintain === standingMaintain && (!maintain || (sameSuppliers && !record?.suppliers_paused))) {
+    return rest;
+  }
+  return [
+    ...rest,
+    {
+      type: 'SetCampaignMaintain',
+      city,
+      maintain,
+      ...(maintain && sorted.length > 0 ? { suppliers: sorted } : {}),
+    },
+  ];
+}
+
+/** Toggle `Maintain this force`: re-enabling after a pending disable restores standing suppliers and pause state. */
+export function toggleCampaignMaintain(
+  orders: readonly Order[],
+  view: PlayerView,
+  city: CityId,
+  maintain: boolean,
+): Order[] {
+  const record = view.campaigns?.find((c) => c.city === city);
+  const queued = orders.findLast(
+    (o): o is Extract<Order, { type: 'SetCampaignMaintain' }> =>
+      o.type === 'SetCampaignMaintain' && o.city === city,
+  );
+  if (maintain && record?.maintain && queued && !queued.maintain) {
+    return orders.filter((o) => !(o.type === 'SetCampaignMaintain' && o.city === city));
+  }
+  const current = effectiveCampaignMaintain(view, orders, city);
+  return setCampaignMaintain(orders, view, city, maintain, maintain ? current.suppliers : []);
 }
 
 /** The army a manual order leaves behind: a member given its own order leaves at Ready. */
@@ -135,7 +253,10 @@ export async function addCampaignOrders(view: PlayerView, orders: Order[]): Prom
   const campaigns = campaignsOf(view, orders);
   const members = new Set(campaigns.flatMap((c) => c.members.map((u) => u.id)));
   // Last turn's planned orders are replaced; the player's own orders stay.
-  const base = [...orders.filter((o) => !(planned.has(o) && members.has(orderUnit(o) ?? -1))), ...leavers(view, orders)];
+  const base = pruneOrphanedCampaignMaintain(view, [
+    ...orders.filter((o) => !(planned.has(o) && members.has(orderUnit(o) ?? -1))),
+    ...leavers(view, orders),
+  ]);
   const ready = campaigns.filter((c) => c.target && c.members.length);
   if (!ready.length) return base;
   const { loadWasmModule } = await import('./wasmClient');

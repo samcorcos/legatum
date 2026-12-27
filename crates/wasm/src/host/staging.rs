@@ -97,6 +97,12 @@ pub struct StagingConfig {
     /// and road corridors. Off unless the host turns it on; omitted when off.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub industry: bool,
+    /// Provinces & Outposts (Beta) (`RuleExperiments::provinces`, #3333). Off unless the host turns it on; omitted when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub provinces: bool,
+    /// Campaign Mobilization (Beta) (`RuleExperiments::mobilization`, #3333). Off unless the host turns it on; omitted when off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mobilization: bool,
     pub seats: Vec<StagingSeat>,
 }
 
@@ -148,6 +154,10 @@ pub struct StagingSettings {
     pub deals: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub industry: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub provinces: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub mobilization: bool,
     pub seats: Vec<StagingSeat>,
 }
 
@@ -317,6 +327,8 @@ impl Room {
                 ai_alliances: self.config.ai_alliances,
                 deals: self.config.deals,
                 industry: self.config.industry,
+                provinces: self.config.provinces,
+                mobilization: self.config.mobilization,
                 seats: self.config.seats.clone(),
             },
             seed: host.then(|| self.config.seed.clone()),
@@ -623,7 +635,11 @@ impl Room {
             legacy_all_war: false,
             barbarians: self.config.barbarians,
             ai_alliances: self.config.ai_alliances,
-            rule_experiments: legatum_core::experiments::RuleExperiments::default(),
+            rule_experiments: legatum_core::experiments::RuleExperiments {
+                provinces: self.config.provinces,
+                mobilization: self.config.mobilization,
+                ..legatum_core::experiments::RuleExperiments::default()
+            },
             deals: self.config.deals,
             blitz: false,
             industry: self.config.industry,
@@ -674,6 +690,8 @@ mod faction_tests {
                 ai_alliances: false,
                 deals: false,
                 industry: false,
+                provinces: false,
+                mobilization: false,
                 seats,
             },
         );
@@ -775,6 +793,8 @@ mod faction_tests {
             ai_alliances: false,
             deals: false,
             industry: false,
+            provinces: false,
+            mobilization: false,
             seats: vec![
                 StagingSeat {
                     kind: SeatKind::Host,

@@ -9,9 +9,10 @@ import { cityStrengthRule } from './format';
 import { effectiveProduction, isProductionOrder, productionQueue } from './orders';
 import { cityAutomationFocus } from './automation';
 import { foodTakenBy, tombOnAfterOrders } from './goalCities';
+import { isProvinceManagedMember, isUnannexedOutpost, pendingDispositionOrder, provinceWillScheduleBuild } from './provinces';
 import { razeStep } from './razeOrders';
 import { cityAfterTombOrder } from './tombForecast';
-import type { CityBuildFocus, CityView, Faction, Order, PlayerView, ProductionItem, Yields } from './types';
+import type { CityBuildFocus, CityDisposition, CityDispositionChoice, CityView, Faction, Order, PlayerView, ProductionItem, Yields } from './types';
 
 export type CitySortKey = 'name' | 'population' | 'food' | 'production' | 'gold' | 'science' | 'defence' | 'build';
 type SortDir = 'asc' | 'desc';
@@ -63,6 +64,11 @@ export interface CityRow {
   strengthRule: string;
   build: CityBuild | null;
   focus?: CityBuildFocus | null;
+  disposition?: CityDisposition;
+  pendingDisposition?: CityDispositionChoice | null;
+  provinceManaged?: boolean;
+  /** False for Pending/Occupied outposts, which cannot build or run city automation (defaults to true). */
+  automatable?: boolean;
   /** Nothing chosen: the same test as the "Choose production" decision. */
   idle: boolean;
 }
@@ -118,7 +124,12 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
   return view.cities.filter((c) => c.owner === view.me && c.detail).map((standing) => {
     const { producing, changed, option, planned, surplus, growth, taken, razing, turns, city } = plannedGrowth(view, standing, orders);
     const d = city.detail!;
-    const focus = cityAutomationFocus(city.id, view, orders);
+    const unannexed = isUnannexedOutpost(city);
+    const disposition = d.disposition ?? 'Annexed';
+    const pendingDisposition = pendingDispositionOrder(orders, city.id)?.disposition ?? null;
+    const provinceMember = !unannexed && isProvinceManagedMember(view, city, orders);
+    const provinceManaged = !unannexed && provinceWillScheduleBuild(view, city, orders);
+    const focus = unannexed || provinceMember ? null : cityAutomationFocus(city.id, view, orders);
     const faction = view.players.find((p) => p.id === city.owner)?.faction;
     const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
     const yields: Yields = planned.total;
@@ -126,7 +137,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
       ? improvementShortTitle(item, city.pos, view.tiles[tileIndex(item.tile, view.width, view.height)]?.resource)
       : itemName(item, faction);
     let build: CityBuild | null = null;
-    if (producing) {
+    if (!unannexed && producing) {
       const active = !!d.producing || changed;
       const head = queue[0] ?? producing;
       build = {
@@ -143,10 +154,17 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
     }
     return {
       id: city.id, name: city.name, isCapital: city.is_capital, population: city.population,
-      growth, growthText: razing ? 'Paused' : growthText(growth, tribute && d.resistance === 0, taken?.word), growthBad: growth?.state === 'starving' || growth?.state === 'shortage', foodNet: surplus,
-      food: yields.food, production: yields.production, gold: yields.gold, science: yields.science,
+      growth: unannexed ? null : growth,
+      growthText: unannexed ? (disposition === 'Pending' ? 'Decide' : 'Outpost') : razing ? 'Paused' : growthText(growth, tribute && d.resistance === 0, taken?.word),
+      growthBad: unannexed ? false : (growth?.state === 'starving' || growth?.state === 'shortage'),
+      foodNet: unannexed ? 0 : surplus,
+      food: unannexed ? 0 : yields.food,
+      production: unannexed ? 0 : yields.production,
+      gold: unannexed ? 0 : yields.gold,
+      science: unannexed ? 0 : yields.science,
       strength: city.strength, hp: city.hp, maxHp: city.max_hp, fort: fortName(city, faction), strengthRule: cityStrengthRule(city, faction, (view.players.find((p) => p.id === city.owner)?.era ?? 1) - 1),
-      build, focus, idle: !producing && !focus,
+      build, focus, disposition, pendingDisposition, provinceManaged, automatable: !unannexed && !provinceMember,
+      idle: !unannexed && !producing && !focus && !provinceManaged && d.resistance === 0 && city.occupation_lock == null,
     };
   });
 }
