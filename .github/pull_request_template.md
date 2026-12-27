@@ -6,6 +6,8 @@ For a player, and in the code.
 
 The commands you ran (see CONTRIBUTING.md), and screenshots at 1000x600 and 1440x900 for UI changes.
 
+If native iPhone work remains, link the deferred ticket (see Web first in CONTRIBUTING.md). Web PRs do not wait for iPhone builds.
+
 **Docs**
 
 - [ ] If this changes a rule, the matching file under `.claude/skills/legatum-rules/references/` (see `index.md`) is updated.
