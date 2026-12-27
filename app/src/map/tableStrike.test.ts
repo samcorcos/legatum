@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const packs = resolve(__dirname, '../../../assets/tabletop');
-// Degrees between two rows, a sixtieth of a second. The fastest turn that belongs to a movement is an archer's as he looses (64).
+// Degrees between two rows, a sixtieth of a second. The fastest turn that belongs to a movement is an archer's as he looses (69).
 const LIMIT = 70;
 /** The bones of the body. Those after them are weapons, and arrows and flashes that jump out of sight on purpose. */
 const body = (bones: number) => (bones === 32 ? 28 : bones >= 20 ? 19 : 0);
