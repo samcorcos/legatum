@@ -500,9 +500,10 @@ struct Game {
     hash_key: (u64, u64),
     seats: Vec<Seat>,
     turn_timer: TurnTimer,
-    /// The seat that paused the game. While set, no turn resolves and the timer holds. Host-session
-    /// state: never in the core state, its hash or the recording.
-    paused_by: Option<usize>,
+    /// The name, when they paused, of the player who paused the game: their seat can pass to someone
+    /// else. While set, no turn resolves and the timer holds. Host-session state: never in the core
+    /// state, its hash or the recording.
+    paused_by: Option<String>,
 }
 
 impl Game {
@@ -554,11 +555,11 @@ impl Game {
         Ok(TurnTimer::from_seconds(seconds))
     }
 
-    /// The seat that had the game paused when it was saved, so a host's reload keeps the pause.
-    fn saved_pause(&self, save: &str) -> Option<usize> {
+    /// Who had the game paused when it was saved, so a host's reload keeps the pause.
+    fn saved_pause(&self, save: &str) -> Option<String> {
         let value: serde_json::Value = serde_json::from_str(save).ok()?;
-        let seat = usize::try_from(value.get("online_paused_by")?.as_u64()?).ok()?;
-        (seat < self.seats.len() && !self.session.state.finished).then_some(seat)
+        let name = value.get("online_paused_by")?.as_str()?;
+        (!self.session.state.finished).then(|| clean_name(name))
     }
 
     fn save_json(&self) -> String {
@@ -571,8 +572,8 @@ impl Game {
         if seconds != 0 {
             value["online_turn_timer_seconds"] = seconds.into();
         }
-        if let Some(seat) = self.paused_by {
-            value["online_paused_by"] = seat.into();
+        if let Some(name) = &self.paused_by {
+            value["online_paused_by"] = name.as_str().into();
         }
         value.to_string()
     }
@@ -999,7 +1000,7 @@ impl Host {
         let snapshot: Arc<str> = serde_json::to_string(&ServerMessage::Seats {
             seats: self.game.as_ref().map_or_else(Vec::new, Game::seat_status),
             turn_seconds_left: self.game.as_ref().and_then(|g| g.turn_timer.seconds_left()),
-            paused_by: self.game.as_ref().and_then(|g| g.paused_by),
+            paused_by: self.game.as_ref().and_then(|g| g.paused_by.clone()),
         })
         .expect("protocol serializes")
         .into();
@@ -1406,7 +1407,7 @@ impl Host {
                 if paused == game.paused_by.is_some() {
                     return Ok(());
                 }
-                game.paused_by = paused.then_some(seat_index);
+                game.paused_by = paused.then(|| game.seats[seat_index].name.clone());
                 if paused {
                     game.turn_timer.hold(self.clock_ms);
                 } else {
@@ -2565,18 +2566,19 @@ mod tests {
         host.tick_turn_timer(10_000.0);
         let hash = host.game.as_ref().unwrap().session.state.hash();
         // A guest can pause.
+        let name = host.game.as_ref().unwrap().seats[1].name.clone();
         host.message(b, pause(&host, true)).unwrap();
         for receiver in [&ra, &rb] {
             let seats = drain(receiver)
                 .into_iter()
                 .rfind(|m| m["type"] == "seats")
                 .unwrap();
-            assert_eq!(seats["paused_by"], 1);
+            assert_eq!(seats["paused_by"], name);
             assert_eq!(seats["turn_seconds_left"], 20);
         }
         // Pausing again does not rename the pause.
         host.message(a, pause(&host, true)).unwrap();
-        assert_eq!(host.game.as_ref().unwrap().paused_by, Some(1));
+        assert_eq!(host.game.as_ref().unwrap().paused_by, Some(name));
         // Neither the clock, everyone's Ready nor a dropped player ends the turn.
         host.tick_turn_timer(900_000.0);
         host.message(a, ready(&host, true)).unwrap();
@@ -2674,14 +2676,45 @@ mod tests {
         host.take_save();
         host.message(a, pause(&host, true)).unwrap();
         let save = host.take_save().expect("a pause is saved");
+        let name = host.game.as_ref().unwrap().seats[0].name.clone();
         let mut reloaded = Host::new(Some(&save), 5).unwrap();
-        assert_eq!(reloaded.game.as_ref().unwrap().paused_by, Some(0));
+        assert_eq!(reloaded.game.as_ref().unwrap().paused_by, Some(name));
         reloaded.open_guest_seats();
         assert_eq!(reloaded.game.as_ref().unwrap().paused_by, None);
         let mut bad: Value = serde_json::from_str(&save).unwrap();
-        bad["online_paused_by"] = 99.into();
+        bad["online_paused_by"] = 1.into();
         let host = Host::new(Some(&bad.to_string()), 5).unwrap();
         assert_eq!(host.game.unwrap().paused_by, None);
+    }
+
+    #[test]
+    fn a_pause_keeps_the_name_of_who_paused_when_their_seat_passes_on() {
+        let mut host = two_seat_host();
+        let (local, seen) = peer(&mut host);
+        host.connections.get_mut(&local).unwrap().local = true;
+        join_as(&mut host, local, 0, "Ada");
+        let (alice, _alice) = peer(&mut host);
+        join_as(&mut host, alice, 1, "Alice");
+        host.message(alice, pause(&host, true)).unwrap();
+        host.disconnect(alice);
+        host.message(local, ClientMessage::GameRelease { seat: 1 })
+            .unwrap();
+        let (bob, bobs) = peer(&mut host);
+        join_as(&mut host, bob, 1, "Bob");
+        for receiver in [&seen, &bobs] {
+            let seats = drain(receiver)
+                .into_iter()
+                .rfind(|m| m["type"] == "seats")
+                .unwrap();
+            assert_eq!(seats["seats"][1]["name"], "Bob");
+            assert_eq!(seats["paused_by"], "Alice");
+        }
+        // The name also survives the host's reload, and the newcomer can resume.
+        let save = host.game.as_ref().unwrap().save_json();
+        let reloaded = Host::new(Some(&save), 5).unwrap();
+        assert_eq!(reloaded.game.unwrap().paused_by.as_deref(), Some("Alice"));
+        host.message(bob, pause(&host, false)).unwrap();
+        assert_eq!(host.game.as_ref().unwrap().paused_by, None);
     }
 
     #[test]

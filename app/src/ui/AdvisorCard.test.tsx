@@ -1379,6 +1379,6 @@ it('changes the end-turn reason when a player pauses the online game', () => {
   });
   render(<Advisor />);
   expect(document.body.textContent).toContain('The turn ends when everyone is ready');
-  act(() => useGame.setState({ net: { ...net, pausedBy: 1 } }));
+  act(() => useGame.setState({ net: { ...net, pausedBy: 'Bo' } }));
   expect(document.body.textContent).toContain('the turn can’t end until someone chooses Resume.');
 });

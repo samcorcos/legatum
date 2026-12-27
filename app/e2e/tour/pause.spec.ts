@@ -20,7 +20,7 @@ for (const size of SIZES) test(`pause an online game ${size.name}`, async ({ pag
     await host.getByRole('button', { name: 'Menu', exact: true }).click();
     await shot(host, size, '01-pause-menu');
     await host.getByRole('button', { name: 'Pause the game' }).click();
-    await expect(host.getByTestId('paused-banner')).toContainText('You paused the game.');
+    await expect(host.getByTestId('paused-banner')).toContainText('Ada paused the game.');
     await expect(guest.getByTestId('paused-banner')).toContainText('Ada paused the game.');
     await shot(host, size, '02-paused-host');
     const block = guest.getByTestId('desk-turn-block');

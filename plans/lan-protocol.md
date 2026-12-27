@@ -61,7 +61,7 @@ Server → client:
 | `seat_token` | `seat`, `game_id`, `token` | private acknowledgment of `game_take`; the client stores it before sending `join` |
 | `welcome` | `seat`, `game_id`, `orders: Order[]`, `map_pings?: true`, `deal_quotes?: true`, `deal_quote_gpt?: true`, `raze_aircraft?: true`, `pause?: true` (each omitted when false) | after every successful `join`; includes this seat's authoritative pending orders, even when empty; `map_pings` says the host relays `map_ping`; `deal_quotes` says it answers `deal_quote`; `deal_quote_gpt` says it prices `gold_per_turn`; `raze_aircraft` says it answers `raze_aircraft` |
 | `view` | `view: PlayerView` | after join and after every turn |
-| `seats` | `seats: SeatStatus[]`, `turn_seconds_left?: number`, `paused_by?: number` (the seat that paused, while paused) | latest seat state after joins, leaves, orders/ready changes, or resolution (coalesced broadcast) |
+| `seats` | `seats: SeatStatus[]`, `turn_seconds_left?: number`, `paused_by?: string` (the pauser's name when they paused, while paused; their seat can pass to someone else) | latest seat state after joins, leaves, orders/ready changes, or resolution (coalesced broadcast) |
 | `validation` | `errors: OrderError[]` | after `orders` |
 | `turn` | `turn`, `events: Event[]` (filtered to what this seat's team could see), `hash` (decimal string), `finished`, `winner` | after each resolution, before the new `view` |
 | `forecast` | `req_id`, `forecast: BattleForecast \| null` | reply |

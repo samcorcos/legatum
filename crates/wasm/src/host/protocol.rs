@@ -234,9 +234,9 @@ pub(crate) enum ServerMessage {
         seats: Vec<SeatStatus>,
         #[serde(skip_serializing_if = "Option::is_none")]
         turn_seconds_left: Option<u32>,
-        /// The seat that paused the game, while it is paused.
+        /// The name of the player who paused the game, while it is paused.
         #[serde(skip_serializing_if = "Option::is_none")]
-        paused_by: Option<usize>,
+        paused_by: Option<String>,
     },
     Validation {
         errors: Vec<OrderError>,

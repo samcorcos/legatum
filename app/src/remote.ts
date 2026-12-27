@@ -79,7 +79,7 @@ export type ServerMsg =
   | { type: 'seat_token'; seat: number; game_id: string; token: string }
   | { type: 'welcome'; seat: number; game_id: string; orders: Order[]; map_pings?: boolean; deal_quotes?: boolean; deal_quote_gpt?: boolean; deal_quote_trade?: boolean; observer_perspectives?: boolean; combined_forecast?: boolean; raze_aircraft?: boolean; pause?: boolean }
   | { type: 'view'; view: PlayerView; observer?: boolean; perspective?: number | null }
-  | { type: 'seats'; seats: SeatStatus[]; turn_seconds_left?: number | null; paused_by?: number | null }
+  | { type: 'seats'; seats: SeatStatus[]; turn_seconds_left?: number | null; paused_by?: string | null }
   | { type: 'validation'; errors: OrderError[] }
   | { type: 'turn'; turn: number; events: Event[]; hash: string; finished: boolean; winner: TeamId | null }
   | { type: 'forecast'; req_id: number; forecast: BattleForecast | null }
@@ -226,7 +226,7 @@ export interface RemoteViewMeta {
 export interface RemoteEvents {
   /** `resetOrders` also covers a game/turn change missed while disconnected, without a turn report. */
   view(view: PlayerView, turn: TurnResult | null, resetOrders: boolean, meta?: RemoteViewMeta): void;
-  seats(seats: SeatStatus[], secondsLeft?: number | null, pausedBy?: number | null): void;
+  seats(seats: SeatStatus[], secondsLeft?: number | null, pausedBy?: string | null): void;
   validation(errors: OrderError[], orders?: Order[]): void;
   /** A forecast reply arrived (the cache changed). */
   forecast(): void;

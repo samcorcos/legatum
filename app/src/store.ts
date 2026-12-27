@@ -126,8 +126,8 @@ export interface NetState {
   mySeat: Seat | null;
   seats: SeatStatus[];
   turnSecondsLeft?: number | null;
-  /** The seat that paused the game, while it is paused (pause.ts). */
-  pausedBy?: number | null;
+  /** The name of the player who paused the game, while it is paused (pause.ts). */
+  pausedBy?: string | null;
   conn: ConnState;
   /** Why a running game's connection is over (`conn` closed): the banner's reason, apart from any later notice. */
   closedReason?: string | null;

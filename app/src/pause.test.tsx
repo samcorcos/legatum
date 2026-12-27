@@ -45,10 +45,14 @@ it('sends the state it wants, and every player reads who paused', async () => {
   expect(socket.sent.at(-1)).toEqual({ type: 'pause', game_id: 'g1', paused: true });
   // Nothing shows until the host says so.
   expect(pausedLine(s().net)).toBeNull();
-  socket.push({ type: 'seats', seats, turn_seconds_left: 20, paused_by: 0 });
-  expect(pausedLine(s().net)).toBe('You paused the game.');
-  socket.push({ type: 'seats', seats, paused_by: 1 });
+  socket.push({ type: 'seats', seats, turn_seconds_left: 20, paused_by: 'Ada' });
+  expect(pausedLine(s().net)).toBe('Ada paused the game.');
+  socket.push({ type: 'seats', seats, paused_by: 'Bo' });
   expect(pausedLine(s().net)).toBe('Bo paused the game.');
+  // Someone else took the pauser's seat, here our own: the pause keeps the first name, and we can resume.
+  socket.push({ type: 'seats', seats, paused_by: 'Zed' });
+  expect(pausedLine(s().net)).toBe('Zed paused the game.');
+  expect(canPause(s())).toBe(true);
   setPaused(false);
   expect(socket.sent.at(-1)).toEqual({ type: 'pause', game_id: 'g1', paused: false });
   socket.push({ type: 'seats', seats });
@@ -69,7 +73,7 @@ it('the menu pauses, then offers to resume', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
   fireEvent.click(screen.getByRole('button', { name: 'Pause the game' }));
   expect(socket.sent.at(-1)).toMatchObject({ type: 'pause', paused: true });
-  socket.push({ type: 'seats', seats, paused_by: 0 });
+  socket.push({ type: 'seats', seats, paused_by: 'Ada' });
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Resume the game' }));
   expect(socket.sent.at(-1)).toMatchObject({ type: 'pause', paused: false });

@@ -14,11 +14,12 @@ export function canPause(s: PauseState): boolean {
   return s.client instanceof RemoteClient && s.client.canPause() && !s.views?.[s.seat]?.finished;
 }
 
-/** Who paused, for every player to read; null while the game is not paused. */
+/**
+ * Who paused, for every player to read; null while the game is not paused. The host sends the name it had at the
+ * pause, because the seat can pass to someone else, so nobody reads "You".
+ */
 export function pausedLine(net: PauseState['net']): string | null {
-  if (!net || !isPaused(net)) return null;
-  if (net.pausedBy === net.mySeat) return 'You paused the game.';
-  return `${net.seats.find((s) => s.seat === net.pausedBy)?.name || 'A player'} paused the game.`;
+  return isPaused(net) ? `${net!.pausedBy || 'A player'} paused the game.` : null;
 }
 
 export function setPaused(paused: boolean) {

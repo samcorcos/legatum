@@ -42,7 +42,7 @@ it('waits for living online players and drops eliminated players from the waitin
   const label = () => container.querySelector('.cta-label')?.textContent;
   expect(label()).toBe(`Waiting for ${seats[1].name}, ${seats[2].name}…`);
   // A pause is what holds the turn, not the players who aren't Ready, and the clock says it is stopped.
-  act(() => useGame.setState({ net: { ...useGame.getState().net!, pausedBy: 1 } }));
+  act(() => useGame.setState({ net: { ...useGame.getState().net!, pausedBy: 'Ben' } }));
   expect(label()).toBe('Game paused');
   expect(container.querySelector('[role=timer]')?.textContent).toBe('Paused with 1:15 left');
   act(() => useGame.setState({ net: { ...useGame.getState().net!, pausedBy: null } }));
