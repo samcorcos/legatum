@@ -1,0 +1,235 @@
+use super::*;
+
+const MELEE: Deed = Deed::Muster {
+    class: UnitClass::Melee,
+    units: 2,
+};
+
+/// A people's mission that asks for a deed like this, and its place.
+fn mission_with(f: Faction, test: impl Fn(&Deed) -> bool) -> Slot {
+    Slot::all()
+        .find(|x| x.mission(f).deeds.iter().any(&test))
+        .expect("a mission with the deed")
+}
+
+fn trained(city: CityId, unit: UnitKind) -> Event {
+    Event::ProductionCompleted {
+        city,
+        owner: P0,
+        item: ProductionItem::Unit { unit },
+    }
+}
+
+/// A project never finishes, so a city left with one would never do anything else.
+#[test]
+fn stopping_or_moving_a_mission_gives_the_city_back_its_queue() {
+    let (mut s, capital, town) = game();
+    s.player_mut(P0).is_human = true;
+    s.player_mut(P0).faction = Faction::Rome;
+    s.player_mut(P0).techs.extend(TechId::ALL);
+    let x = mission_with(Faction::Rome, |d| matches!(d, Deed::Work(..)));
+    let project = x
+        .mission(Faction::Rome)
+        .deeds
+        .iter()
+        .find_map(|d| match d {
+            Deed::Work(project, _) => Some(ProductionItem::Project { project: *project }),
+            _ => None,
+        })
+        .unwrap();
+    let mine = ProductionItem::Building {
+        building: BuildingKind::Library,
+    };
+    for to in [None, Some(capital)] {
+        let mut s = s.clone();
+        begin(&mut s, x, town);
+        let c = s.cities.get_mut(&town).unwrap();
+        c.population = 6;
+        c.producing = Some(project);
+        c.production_queue = vec![mine];
+        apply_order(&mut s, P0, x.chapter, x.route, to, &mut Vec::new());
+        assert_eq!(s.cities[&town].producing, Some(mine), "{to:?}");
+    }
+    // A build is finished, whatever becomes of the mission.
+    begin(&mut s, x, town);
+    s.cities.get_mut(&town).unwrap().producing = Some(mine);
+    apply_order(&mut s, P0, x.chapter, x.route, None, &mut Vec::new());
+    assert_eq!(s.cities[&town].producing, Some(mine));
+}
+
+/// Units march off as soon as they are trained, and the city stops at the number asked for.
+#[test]
+fn units_the_city_trains_count_wherever_they_go() {
+    let (mut s, capital, town) = game();
+    s.cities.get_mut(&town).unwrap().population = 5;
+    let (mut r, m) = hand_made(&s, town, &[MELEE]);
+    assert!(auto::next_item(&s, P0, &r, &m).is_some());
+    let men = [
+        trained(town, UnitKind::Spearman),
+        trained(town, UnitKind::Archer),
+        trained(capital, UnitKind::Spearman),
+    ];
+    count(&s, P0, &mut r, &m, &men);
+    assert_eq!(progress(&s, P0, &r, 0, MELEE, None).have, 1);
+    // A prize is not trained.
+    let prize = Prize::Units {
+        unit: UnitKind::Spearman,
+        count: 2,
+    };
+    assert_eq!(award(&mut s, P0, town, prize), prize);
+    count(&s, P0, &mut r, &m, &[]);
+    assert_eq!(progress(&s, P0, &r, 0, MELEE, None).have, 1);
+    count(&s, P0, &mut r, &m, &men[..1]);
+    assert!(progress(&s, P0, &r, 0, MELEE, None).done);
+    assert_eq!(auto::next_item(&s, P0, &r, &m), None);
+}
+
+#[test]
+fn only_gold_the_empire_earned_fills_a_hoard() {
+    let (mut s, _, town) = game();
+    let hoard = Deed::Treasury(100);
+    let x = slot(1, 1);
+    let (r, m) = hand_made(&s, town, &[Deed::Treasury(100)]);
+    s.player_mut(P0).missions.insert(x.key(), r);
+    s.player_mut(P1).gold = 500;
+    award(&mut s, P0, town, Prize::Gold { amount: 300 });
+    crate::diplomacy::move_deal_gold(&mut s, Some((P1, P0, 200)), &mut Vec::new());
+    let mut r = record(&s, P0, x).unwrap().clone();
+    assert_eq!(progress(&s, P0, &r, 0, hoard, None).have, 0);
+    s.player_mut(P0).gold += 100;
+    count(&s, P0, &mut r, &m, &[]);
+    s.player_mut(P0).gold = 0;
+    assert!(progress(&s, P0, &r, 0, hoard, None).done, "it may be spent");
+}
+
+#[test]
+fn growth_stays_done_once_reached() {
+    let (mut s, _, town) = game();
+    let (mut r, m) = hand_made(&s, town, &[Deed::Grow(2)]);
+    let start = s.cities[&town].population;
+    for (population, done) in [
+        (start + 1, false),
+        (start, false),
+        (start + 2, true),
+        (1, true),
+    ] {
+        s.cities.get_mut(&town).unwrap().population = population;
+        count(&s, P0, &mut r, &m, &[]);
+        assert_eq!(progress(&s, P0, &r, 0, m.deeds[0], None).done, done);
+    }
+}
+
+/// Egypt stores no new Food while it builds, so its city must run the Grow project to grow.
+#[test]
+fn an_egyptian_city_grows_for_its_mission() {
+    let (mut s, _, town) = game();
+    let p = s.player_mut(P0);
+    (p.is_human, p.faction) = (true, Faction::Egypt);
+    let x = mission_with(Faction::Egypt, |d| matches!(d, Deed::Grow(_)));
+    let known = TechId::ALL
+        .into_iter()
+        .filter(|t| data::era_index(*t) <= x.age());
+    s.player_mut(P0).techs.extend(known);
+    let deeds = x.mission(Faction::Egypt).deeds;
+    let (i, need) = deeds
+        .iter()
+        .enumerate()
+        .find_map(|(i, d)| match d {
+            Deed::Grow(n) => Some((i, *n)),
+            _ => None,
+        })
+        .unwrap();
+    let start = s.cities[&town].population;
+    apply_order(&mut s, P0, x.chapter, x.route, Some(town), &mut Vec::new());
+    for _ in 0..120 {
+        (s, _) = resolve_turn(&s, &BTreeMap::new());
+        if s.cities[&town].population >= start + need {
+            break;
+        }
+    }
+    let done =
+        record(&s, P0, x).is_none_or(|r| !r.active || progress(&s, P0, r, i, deeds[i], None).done);
+    assert!(done, "population {start} -> {}", s.cities[&town].population);
+    assert_ne!(
+        s.cities[&town].producing,
+        Some(ProductionItem::Project {
+            project: IndustryProject::Grow
+        }),
+        "it stops growing for the mission"
+    );
+}
+
+/// Retaking the city ends a second go and brings the VP back at once.
+#[test]
+fn retaking_the_city_ends_the_second_go() {
+    let (mut s, _, town) = game();
+    let third = found(&mut s, P0, at(12, 10));
+    let x = slot(4, 1);
+    finish(&mut s, x, town);
+    s.cities.get_mut(&town).unwrap().owner = P1;
+    update(&mut s, &mut Vec::new());
+    apply_order(&mut s, P0, 4, 1, Some(third), &mut Vec::new());
+    update(&mut s, &mut Vec::new());
+    assert_eq!(status(&s, P0, x), Status::Active);
+    s.cities.get_mut(&town).unwrap().owner = P0;
+    let mut ev = Vec::new();
+    update(&mut s, &mut ev);
+    assert_eq!(status(&s, P0, x), Status::Scored);
+    assert_eq!(record(&s, P0, x).unwrap().city, town);
+    assert!(matches!(
+        ev[..],
+        [Event::MissionCompleted {
+            again: true,
+            prize: None,
+            ..
+        }]
+    ));
+}
+
+/// One wonder for each empire: lost, it must be retaken; razed, it can be raised again.
+#[test]
+fn a_razed_wonder_can_be_raised_again() {
+    let (mut s, capital, town) = game();
+    let f = s.player(P0).faction;
+    let x = mission_with(f, |d| matches!(d, Deed::Wonder(_)));
+    let b = BuildingKind::GreatLibrary;
+    let tile = at(5, 4);
+    crate::landmarks::complete(&mut s, capital, b, tile);
+    s.player_mut(P0).great_work_completed = Some(b);
+    update(&mut s, &mut Vec::new());
+    assert!(crate::economy::great_work_done(&s, P0));
+    let why = city_blocker(&s, P0, x, town).unwrap_or_default();
+    // The site may refuse the town first.
+    if site_blocker(&s, P0, &s.cities[&town], x.mission(f).site[0]).is_none() {
+        assert!(
+            why.starts_with("Your one world wonder is elsewhere"),
+            "{why}"
+        );
+    }
+    s.map.get_mut(tile).unwrap().landmark = None;
+    update(&mut s, &mut Vec::new());
+    assert!(!crate::economy::great_work_done(&s, P0));
+}
+
+/// Which wonder and where is a choice made once a game, so the city leaves it to the player.
+#[test]
+fn the_player_places_the_wonder() {
+    let (mut s, _, town) = game();
+    s.player_mut(P0).techs.extend(TechId::ALL);
+    let (r, m) = hand_made(&s, town, &[Deed::Wonder(None)]);
+    assert_eq!(auto::next_item(&s, P0, &r, &m), None);
+}
+
+#[test]
+fn a_city_byzantium_buys_is_taken() {
+    let (s, _, town) = game();
+    let (mut r, m) = hand_made(&s, town, &[Deed::Conquer(1)]);
+    let bought = Event::CityBought {
+        city: s.cities_of(P1).next().unwrap().id,
+        buyer: P0,
+        seller: P1,
+        paid: 100,
+    };
+    count(&s, P0, &mut r, &m, &[bought]);
+    assert_eq!(r.counts, [1]);
+}

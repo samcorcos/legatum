@@ -32,7 +32,7 @@ pub enum Site {
 /// from the turn the mission begins. Every mission has at least one of the second kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Deed {
-    /// The city grows by this much above its population when the mission began.
+    /// The city grows by this much above its population when the mission began. Stays done once reached.
     Grow(i32),
     /// The city has this building. An upgrade of it counts.
     Build(BuildingKind),
@@ -42,7 +42,7 @@ pub enum Deed {
     Road,
     /// At least `units` military units in or next to the city at the end of `turns` turns running.
     Garrison { units: i32, turns: u32 },
-    /// Units of the class raised after the mission began, standing in or next to the city.
+    /// Units of the class the city trains or buys after the mission began, wherever they go next.
     Muster { class: UnitClass, units: i32 },
     /// Military units of at least this level, in or next to the city.
     Veterans { level: u8, units: i32 },
@@ -50,13 +50,13 @@ pub enum Deed {
     Peace(u32),
     /// Open Borders or an Alliance with this many other teams at once.
     Friends(i32),
-    /// Rival cities captured.
+    /// Rival cities captured, or bought by Byzantium.
     Conquer(u32),
     /// Barbarian camps cleared.
     Camps(u32),
     /// New cities founded.
     Found(u32),
-    /// This much more Gold in the treasury than at the start, gifts received left out.
+    /// This much more Gold in the treasury than at the start. Gifts, deals and prizes are left out.
     Treasury(i32),
     /// This many of the improvement on the city's own land, unpillaged.
     Improve(ImprovementKind, i32),

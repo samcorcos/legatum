@@ -1,6 +1,6 @@
 # Two missions for every Age, 1 VP each, and the city does the work
 
-Sam, 2026-12-27, after a 100-turn game as Germany with mission trees on · [Issue #3520](https://github.com/samcorcos/legatum/issues/3520) · replaces the tree shape and VP in `27-mission-trees.md` and the forks, joins and single last mission in `27-mission-tree-goals-and-prizes.md`
+Sam, 2026-12-27, after a 100-turn game as Germany with mission trees on · [Issue #3520](https://github.com/samcorcos/legatum/issues/3520) · replaces the tree shape and VP in `27-mission-trees.md` and the forks and joins in `27-mission-tree-goals-and-prizes.md`
 
 **What was wrong.** He had 0 VP at turn 100. The tree offered 21 VP, and one late mission paid 3, in a game played to 10: "total overkill". He had to remember each step of a mission he had already chosen: "otherwise it becomes tedious".
 
@@ -10,6 +10,7 @@ Sam, 2026-12-27, after a 100-turn game as Germany with mission trees on · [Issu
 2. Finishing either one opens the next Age's pair.
 3. VP come only from missions and captured original capitals. World wonders become a mission, tied to the people where one fits and any wonder where none does. Nobody competes for them. This reverses "let's keep wonders and captured capitals worth VP for now" from earlier the same day.
 4. Picking a city for a mission assigns the city to it. There is no separate switch. It can be cancelled.
+5. Later the same day, as a trial for the next playtest: "keep one big last mission at the bottom. we'll try it" (relayed by the agent he told). The Future Age keeps its pair. Its second mission (chapter 8, route 2) is drawn alone and largest as the tree's finish and has the tree's best prize. It is still worth 1 VP and opens like its partner.
 
 He also floated one to three missions an Age, and 2 VP for Future ones. Not built: equal numbers are easier to read.
 
@@ -21,8 +22,12 @@ He also floated one to three missions an Age, and 2 VP for Future ones. Not buil
 - At most two missions under way, one in each city.
 - One of each pair can always be begun, whatever the map and the rivals, because a pair nobody can finish would end the tree there. A test checks it.
 - The city builds, trains and runs the project. It never spends Gold, sends gifts or moves units.
+- The player picks the world wonder and its tile. It is one choice in a whole game and it clears the tile, and city automation already leaves wonders to the player.
+- Troops count when the mission's city trains or buys them, wherever they go next. Before, they had to wait beside the city, and a city whose units marched off trained more without end.
+- Prizes and Gold from deals don't count toward saving Gold: some prizes paid for the whole of the partner mission.
+- An empire has one world wonder at a time. If it is razed with its city, another may be raised; if it is captured, it must be retaken.
 - A build the player picks by hand comes first, then the city goes back to its mission.
-- Gold saved and troops raised stay done once reached, so nobody has to sit on a treasury while the rest is built.
+- Gold saved, troops trained and growth stay done once reached, so nobody has to sit on a treasury while the rest is built.
 - AI empires plan their own builds as before.
 - The goal names, reasons and prizes tried on Switzerland now go to every people.
 

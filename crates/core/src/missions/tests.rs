@@ -4,6 +4,9 @@ use crate::rules::cities::tests::{P0, P1, at, found, test_game};
 use crate::{resolve_turn, scoring, validate_orders};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// What the design review of 2026-12-27 found could go wrong in play.
+mod play;
+
 fn deeds(f: Faction) -> impl Iterator<Item = (Slot, &'static Mission)> {
     Slot::all().map(move |s| (s, s.mission(f)))
 }
@@ -795,14 +798,9 @@ fn a_colonia_is_the_city_that_keeps_the_points() {
     let c = s.cities.get_mut(&host).unwrap();
     c.walls_level = 1;
     c.walls_upgrades = 5;
-    let pos = c.pos;
     // Its soldiers.
-    let unit = |s: &mut GameState| {
-        let id = crate::rules::test_support::unit(s, 0, UnitKind::Spearman, pos);
-        s.units.get_mut(&id).unwrap().created_turn = s.turn;
-    };
-    unit(&mut s);
-    unit(&mut s);
+    let r = s.player_mut(P0).missions.get_mut(&x.key()).unwrap();
+    r.counts.fill(100);
     update(&mut s, &mut Vec::new());
     assert_eq!(status(&s, P0, x), Status::Scored);
     assert_eq!(record(&s, P0, x).unwrap().city, colonia);
@@ -1002,29 +1000,6 @@ fn hand_made(s: &GameState, city: CityId, deeds: &'static [Deed]) -> (MissionRec
         deeds,
     };
     (fresh_record(s, P0, &s.cities[&city], &m), m)
-}
-
-#[test]
-fn gold_saved_and_troops_raised_stay_done_once_reached() {
-    let (mut s, _, town) = game();
-    let deeds: &'static [Deed] = &[
-        Deed::Treasury(100),
-        Deed::Muster {
-            class: UnitClass::Melee,
-            units: 1,
-        },
-    ];
-    let (mut r, m) = hand_made(&s, town, deeds);
-    s.player_mut(P0).gold += 120;
-    let pos = s.cities[&town].pos;
-    let u = crate::rules::test_support::unit(&mut s, 0, UnitKind::Spearman, pos);
-    s.units.get_mut(&u).unwrap().created_turn = s.turn;
-    count(&s, P0, &mut r, &m, &[]);
-    s.player_mut(P0).gold = 0;
-    s.units.remove(&u);
-    for (i, d) in m.deeds.iter().enumerate() {
-        assert!(progress(&s, P0, &r, i, *d, None).done, "{d:?}");
-    }
 }
 
 #[test]

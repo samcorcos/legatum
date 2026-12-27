@@ -23,7 +23,7 @@ use crate::events::{Defender, Event};
 use crate::hex::Hex;
 use crate::state::{City, GameState};
 use crate::types::*;
-use crate::{data, diplomacy, goals, improvements, objectives, roads, rules};
+use crate::{data, diplomacy, goals, improvements, landmarks, objectives, roads, rules};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -290,7 +290,7 @@ pub struct MissionRecord {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub scoring: bool,
     /// Running or total counts, one for each deed; 0 for deeds read from the board. The most
-    /// Gold saved or new units standing there so far, for a deed that stays done once reached.
+    /// Gold saved, or the growth asked for, for a deed that stays done once reached.
     pub counts: Vec<u32>,
     /// The city works on it by itself (`auto`). Off for AI empires, which plan their own builds.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -474,6 +474,15 @@ fn unfit(state: &GameState, p: PlayerId, slot: Slot, c: &City) -> Option<String>
     {
         return Some(reason);
     }
+    if mission.deeds.iter().any(|d| matches!(d, Deed::Wonder(_)))
+        && let Some(b) = state.player(p).great_work_completed
+        && !wonder_stands(state, p, c.id)
+    {
+        return Some(format!(
+            "Your one world wonder is elsewhere: the {}",
+            data::building_name_for(state.player(p).faction, b)
+        ));
+    }
     let fresh = fresh_record(state, p, c, mission);
     // What the city already has counts as done, so something must be left to do. A test keeps at
     // least one deed in every mission that only new effort can finish.
@@ -545,8 +554,10 @@ pub(crate) fn apply_order(
                 .and_then(|_| r.done_in.clone().or_else(|| Some(here()))),
         )
     });
+    let freed = auto::project_city(state, p, slot);
     let Some(city) = city else {
         stop(state, p, slot);
+        auto::release(state, freed, events);
         return;
     };
     drop_great_deed(state, p, slot);
@@ -563,6 +574,7 @@ pub(crate) fn apply_order(
     });
     let auto = fresh.auto;
     state.player_mut(p).missions.insert(slot.key(), fresh);
+    auto::release(state, freed, events);
     if auto {
         auto::take_up(state, p, slot, events);
     }
@@ -629,7 +641,7 @@ fn progress(
         return of(0, 1);
     };
     match deed {
-        Deed::Grow(n) => of(c.population - r.base_population, n),
+        Deed::Grow(n) => of((c.population - r.base_population).max(counted), n),
         Deed::Build(b) => of(i32::from(data::has_building(&c.buildings, b)), 1),
         Deed::Fortify(n) => of(
             if c.walls_level > 0 {
@@ -649,7 +661,7 @@ fn progress(
             now: Some((units_at(state, p, c, |_| true), units)),
             ..of(counted, turns as i32)
         },
-        Deed::Muster { class, units } => of(mustered(state, p, c, r, class).max(counted), units),
+        Deed::Muster { units, .. } => of(counted, units),
         Deed::Veterans { level, units } => {
             let off = state.setup.rule_experiments.faction_rules_off;
             let faction = state.player(p).faction;
@@ -698,16 +710,19 @@ fn progress(
     }
 }
 
-/// Units of the class raised since the mission began, standing in or next to its city.
-fn mustered(state: &GameState, p: PlayerId, c: &City, r: &MissionRecord, class: UnitClass) -> i32 {
-    units_at(state, p, c, |u| {
-        u.created_turn >= r.started && data::unit_class(u.kind) == Some(class)
-    })
-}
-
 /// Gold in the treasury above what was there when the mission began.
 fn saved(state: &GameState, p: PlayerId, r: &MissionRecord) -> i32 {
     state.player(p).gold.saturating_sub(r.base_gold)
+}
+
+/// Gold the empire did not earn (a prize, a deal) does not fill a hoard: every hoard under way
+/// starts that much higher.
+pub(crate) fn unearned(state: &mut GameState, p: PlayerId, amount: i32) {
+    for r in state.player_mut(p).missions.values_mut() {
+        if r.active {
+            r.base_gold = r.base_gold.saturating_add(amount);
+        }
+    }
 }
 
 /// Whether `p`'s own world wonder stands on the land of `city`.
@@ -858,6 +873,13 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
     if !enabled(state) {
         return;
     }
+    // An empire raises one world wonder. Razed with its city, it can be raised again.
+    for i in 0..state.players.len() {
+        let (p, built) = (state.players[i].id, state.players[i].great_work_completed);
+        if built.is_some_and(|b| landmarks::find(state, p, b).is_none()) {
+            state.players[i].great_work_completed = None;
+        }
+    }
     let players: Vec<(PlayerId, Faction)> = state
         .players
         .iter()
@@ -870,7 +892,16 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
             let Some(r) = record(state, p, slot) else {
                 continue;
             };
-            let mut r = r.clone();
+            // The city it was first done in is back, so there is no need to do it again.
+            let home = r.done_in.as_ref().map(|(city, _)| *city);
+            if r.active && home.is_some_and(|h| state.cities.get(&h).is_some_and(|c| c.owner == p))
+            {
+                let freed = auto::project_city(state, p, slot);
+                stop(state, p, slot);
+                auto::release(state, freed, events);
+            }
+            let mut r = record(state, p, slot).expect("still there").clone();
+            let freed = auto::project_city(state, p, slot);
             let owned = state.cities.get(&r.city).is_some_and(|c| c.owner == p);
             if r.active {
                 if !owned {
@@ -940,7 +971,9 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     }
                 });
             }
+            let over = !r.active;
             state.player_mut(p).missions.insert(slot.key(), r);
+            auto::release(state, freed.filter(|_| over), events);
         }
     }
     auto::tend(state, events);
@@ -964,6 +997,7 @@ fn award(state: &mut GameState, p: PlayerId, city: CityId, prize: Prize) -> Priz
         let amount = prize_price(faction, prize);
         let player = state.player_mut(p);
         player.gold = player.gold.saturating_add(amount);
+        unearned(state, p, amount);
         Prize::Gold { amount }
     };
     match prize {
@@ -1077,8 +1111,12 @@ fn count(
                 for e in events {
                     match e {
                         Event::CityCaptured { city, from, to, .. }
-                            if *to == p && !from.is_barbarian() && !state.same_team(p, *from) =>
-                        {
+                        | Event::CityBought {
+                            city,
+                            seller: from,
+                            buyer: to,
+                            ..
+                        } if *to == p && !from.is_barbarian() && !state.same_team(p, *from) => {
                             // Taking back your own city is not a conquest.
                             if state
                                 .cities
@@ -1105,9 +1143,23 @@ fn count(
                 r.taken.len() as u32
             }
             Deed::Treasury(need) => n.max(saved(state, p, r).clamp(0, need) as u32),
-            Deed::Muster { class, units } => {
-                let here = mustered(state, p, c, r, class);
-                if here >= units { units as u32 } else { n }
+            // Trained or bought in this city: a prize or a unit from elsewhere is not.
+            Deed::Muster { class, .. } => {
+                n + seen(&|e| {
+                    matches!(e, Event::ProductionCompleted {
+                        city,
+                        owner,
+                        item: ProductionItem::Unit { unit },
+                    } if *city == r.city && *owner == p && data::unit_class(*unit) == Some(class))
+                })
+            }
+            // Once reached it stays, whatever hunger or a new Settler takes away.
+            Deed::Grow(need) => {
+                if c.population - r.base_population >= need {
+                    need as u32
+                } else {
+                    n
+                }
             }
             Deed::Work(project, _) => {
                 let running = match c.producing {

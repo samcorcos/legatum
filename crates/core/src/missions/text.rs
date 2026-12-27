@@ -163,7 +163,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
                 UnitClass::Air => "air",
             };
             format!(
-                "{} {} and have {} in or next to the city",
+                "{} {} in the city",
                 // The Inca use no Gold, so they buy nothing.
                 if faction == Faction::Inca {
                     "Train"
@@ -174,8 +174,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
                     units,
                     &format!("new {class} unit"),
                     &format!("new {class} units")
-                ),
-                if units == 1 { "it" } else { "them" }
+                )
             )
         }
         Deed::Veterans { level, units } => format!(
@@ -189,10 +188,10 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
         ),
         Deed::Conquer(n) => format!(
             "{} {}",
-            if faction == Faction::Celts {
-                "Sack or capture"
-            } else {
-                "Capture"
+            match faction {
+                Faction::Celts => "Sack or capture",
+                Faction::Byzantium => "Capture or buy",
+                _ => "Capture",
             },
             count(n as i32, "rival city", "rival cities")
         ),
@@ -224,9 +223,8 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
         ),
         Deed::Treasury(n) => {
             format!(
-                "Have {} more Gold than when the mission began, not counting gifts to {}",
-                goals::thousands(n),
-                whose.pick("you", "them")
+                "Have {} more Gold than when the mission began, not counting gifts, deals and prizes",
+                goals::thousands(n)
             )
         }
         Deed::Improve(kind, n) => {

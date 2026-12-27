@@ -1,11 +1,12 @@
 //! A human's city works on its mission by itself: it builds what the mission asks for, raises the
 //! troops, then runs the project, ahead of its own queue. The queue resumes when the city has
 //! nothing left to build for the mission. A build the player picks by hand comes first and
-//! finishes. What needs a decision or a march (Gold, gifts, treaties, fighting) stays the player's.
+//! finishes. What needs a decision or a march (which world wonder and where, Gold, gifts, treaties,
+//! fighting) stays the player's.
 
 use super::*;
 use crate::rules::cities::{advance_queue, announce_start, egypt_building};
-use crate::{economy, landmarks, resources};
+use crate::{economy, resources};
 
 /// Whether the city could start `item` now.
 fn can_start(state: &GameState, c: &City, item: ProductionItem) -> bool {
@@ -23,6 +24,12 @@ fn tiles(state: &GameState, c: &City) -> Vec<Hex> {
         .collect();
     out.sort_by_key(|h| (h.distance(c.pos), *h));
     out
+}
+
+/// Whether the city works at the deed with a project, which holds up all its other work. Egypt
+/// stores no new Food while it builds, so its cities grow only that way.
+fn by_project(faction: Faction, deed: Deed) -> bool {
+    matches!(deed, Deed::Work(..)) || (faction == Faction::Egypt && matches!(deed, Deed::Grow(_)))
 }
 
 /// What the city can start for one deed that is not done.
@@ -61,19 +68,6 @@ fn step(state: &GameState, c: &City, deed: Deed) -> Option<ProductionItem> {
                 ProductionItem::Unit { unit } => data::unit_stats_for(faction, *unit).cost,
                 _ => 0,
             }),
-        Deed::Wonder(which) => data::GREAT_WORKS
-            .into_iter()
-            .rev()
-            .filter(|b| which.is_none_or(|w| w == *b))
-            .find_map(|building| {
-                tiles(state, c)
-                    .into_iter()
-                    .filter(|tile| {
-                        landmarks::check::<economy::Blocked>(state, c, building, *tile).is_none()
-                    })
-                    .map(|tile| ProductionItem::Wonder { building, tile })
-                    .find(ok)
-            }),
         Deed::Work(project, _) => {
             let project = if faction == Faction::Egypt && project == IndustryProject::Food {
                 IndustryProject::Grow
@@ -82,6 +76,10 @@ fn step(state: &GameState, c: &City, deed: Deed) -> Option<ProductionItem> {
             };
             Some(ProductionItem::Project { project }).filter(ok)
         }
+        Deed::Grow(_) if by_project(faction, deed) => Some(ProductionItem::Project {
+            project: IndustryProject::Grow,
+        })
+        .filter(ok),
         _ => None,
     }
 }
@@ -100,7 +98,8 @@ pub(super) fn next_item(
         .filter(|c| c.owner == p && c.resistance == 0 && !c.razing)?;
     let owed = |project: bool| {
         mission.deeds.iter().enumerate().filter(move |(i, d)| {
-            matches!(d, Deed::Work(..)) == project && !progress(state, p, r, *i, **d, None).done
+            by_project(state.player(p).faction, **d) == project
+                && !progress(state, p, r, *i, **d, None).done
         })
     };
     owed(false)
@@ -167,6 +166,30 @@ pub(super) fn take_up(state: &mut GameState, p: PlayerId, slot: Slot, events: &m
     start(state, city, item, events);
 }
 
+/// The city running a project for `slot`'s mission by itself. When the mission ends or moves,
+/// `release` frees it: a project never finishes, so the city would run it for good.
+pub(super) fn project_city(state: &GameState, p: PlayerId, slot: Slot) -> Option<CityId> {
+    let r = record(state, p, slot).filter(|r| r.active && r.auto)?;
+    let c = state.cities.get(&r.city).filter(|c| c.owner == p)?;
+    let faction = state.player(p).faction;
+    slot.mission(faction)
+        .deeds
+        .iter()
+        .any(|d| {
+            by_project(faction, *d) && c.producing.is_some() && step(state, c, *d) == c.producing
+        })
+        .then_some(r.city)
+}
+
+/// The city drops the project it ran for a mission and goes back to its own queue.
+pub(super) fn release(state: &mut GameState, city: Option<CityId>, events: &mut Vec<Event>) {
+    if let Some(city) = city {
+        let c = state.cities.get_mut(&city).expect("a standing city");
+        c.switch_production_for(None, false);
+        advance_queue(state, city, events);
+    }
+}
+
 /// End of turn: a mission's project stops when it has run long enough, or when something the
 /// mission needs can be built instead; an idle city takes up what its mission wants.
 pub(super) fn tend(state: &mut GameState, events: &mut Vec<Event>) {
@@ -174,18 +197,15 @@ pub(super) fn tend(state: &mut GameState, events: &mut Vec<Event>) {
         .players
         .iter()
         .flat_map(|p| Slot::all().filter_map(move |s| Some((p, s, p.missions.get(&s.key())?))))
-        .filter(|(_, _, r)| r.auto)
+        .filter(|(_, _, r)| r.active && r.auto)
         .filter_map(|(p, slot, r)| {
             let c = state.cities.get(&r.city).filter(|c| c.owner == p.id)?;
             let project = slot.mission(p.faction).deeds.iter().any(|d| {
-                matches!(d, Deed::Work(..))
+                by_project(p.faction, *d)
                     && step(state, c, *d).is_some()
                     && step(state, c, *d) == c.producing
             });
-            // Finished this turn, or still under way.
-            let current = r.active || r.done == Some(state.turn);
-            (current && (project || (r.active && c.producing.is_none())))
-                .then_some((r.city, project))
+            (project || c.producing.is_none()).then_some((r.city, project))
         })
         .collect();
     for (city, project) in cities {

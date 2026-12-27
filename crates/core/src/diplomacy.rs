@@ -3501,7 +3501,7 @@ fn deal_gpt_short(state: &GameState, deal: Option<(PlayerId, PlayerId, i32)>) ->
 }
 
 /// Move a deal's Gold (already checked by `deal_short`) and report it as a `GoldGiven`.
-fn move_deal_gold(
+pub(crate) fn move_deal_gold(
     state: &mut GameState,
     deal: Option<(PlayerId, PlayerId, i32)>,
     events: &mut Vec<Event>,
@@ -3511,6 +3511,8 @@ fn move_deal_gold(
     };
     state.player_mut(from).gold -= amount;
     state.player_mut(to).gold += amount;
+    // Paid out after missions are counted, so the event comes too late for them.
+    crate::missions::unearned(state, to, amount);
     events.push(Event::GoldGiven { from, to, amount });
 }
 
