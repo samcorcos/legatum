@@ -1,7 +1,7 @@
 ## 2026-12-27: Arms that turned over in a 3D strike
 
 - **Half a turn is a coin toss unless the last row is asked.** The builders pick the roll of a forearm and a hand for each row alone, and two
-  rolls half a turn apart suit it equally well. In 21 of the 27 people and rider packs an arm turned by 55 to 180 degrees from one row to the
+  rolls half a turn apart suit it equally well. In 21 of the 29 people and rider packs an arm turned by 55 to 180 degrees from one row to the
   next. The Rifleman's left hand went from above his rifle to below it. A new builder should keep each roll near the one before.
 - **It can be put right in a finished pack.** The joints can be worked out from the poses, so `tools/art/tabletop/roll.py` spreads each
   turn over the rows round it and leaves shoulder, wrist, weapon and the row of the hit where they were. Run `idle.py --verify` after it:
