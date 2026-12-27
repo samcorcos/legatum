@@ -63,9 +63,9 @@ gh workflow run ai-bench.yml \
   -f include_faction=rome
 ```
 
-### 4. Plain shipped Hard vs Hard (custom fixed `--factions` roster)
+### 4. Default headless Fast Hard vs Hard (custom fixed `--factions` roster)
 
-`baseline_search` and `candidate_search` default to `""` (shipped Hard, no search). Reserve explicit `--factions` + `--rotate-factions` for targeted matchup reproductions (e.g. a specific 2p/6p counter-matchup), not general single-faction win-rate reporting:
+Under the Asymmetric Compute Budget (RFC #3236), `legatum-sim` defaults Hard seats to **Fast Hard** (`SearchConfig::fast_hard()` / `experimental_full()`, `jtd=0`, `jta=false`) when `baseline_search` / `candidate_search` are `""` — NOT Live Hard (`SearchConfig::live_hard()`, `jtd=3,jta`, which is the default in human-facing browser WASM / online `Host` / native app sessions). Use leading preset shorthands `--search fast` (explicit Fast Hard, `jtd=0`) and `--search live` (Live Hard, `jtd=3,jta`, optionally with overrides such as `live,opr`) whenever benchmarking or comparing Live Hard in `legatum-sim` or `ai-bench.yml`. Reserve explicit `--factions` + `--rotate-factions` for targeted matchup reproductions (e.g. a specific 2p/6p counter-matchup), not general single-faction win-rate reporting:
 
 ```sh
 gh workflow run ai-bench.yml \
@@ -78,7 +78,7 @@ gh workflow run ai-bench.yml \
   -f rotate_factions=true
 ```
 
-To compare plain shipped Hard against a search candidate, pass `-f candidate_search="k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp"` (keeping `baseline_search=""`); `summarize_matrix.py` matches the rotated search seat across both arms and verifies identical rosters. For opt-in deeper Layer 2 tactical search sweeps, pass `jtd=1` (3-turn horizon, 3 theaters, 10 units/theater, 320 default budget, 3 foe policies), `jtd=2` (4-turn horizon, 3 theaters, 12 units/theater, 600 default budget), or `jtd=3` (`LiveTactical v2`: 4-turn horizon, 3 theaters, 14 units/theater, 960 default budget, up to 4 deduplicated adversarial foe policies with risk-aware minimax scoring, spillover v2 continuation, top-2 basin beam descent, and pair-swap polish) alongside `jt` — e.g. `-f candidate_search="k=0,jt,jtd=3,vf,wp"` (`jtd=0` is the shipped default; `jtd>=1` without `jt` is a parse error, and combining `jtd` with `jtb` labels as `-jtd<N>-jtb<B>`). For plain-vs-plain full-lobby runs, the single-seat headline win rate is omitted and the per-faction breakdown counts every seat appearance across all games.
+To compare default headless Fast Hard (`jtd=0`, `jta=false`) against a search candidate, pass `-f candidate_search="live"` or `-f candidate_search="k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp"` (keeping `baseline_search=""`); `summarize_matrix.py` matches the rotated search seat across both arms and verifies identical rosters. For deeper Layer 2 tactical search sweeps, pass `jtd=1` (3-turn horizon, 3 theaters, 10 units/theater, 320 default budget, 3 foe policies), `jtd=2` (4-turn horizon, 3 theaters, 12 units/theater, 600 default budget), or `jtd=3` (`LiveTactical v2`: 4-turn horizon, 3 theaters, 14 units/theater, 960 default budget, up to 4 deduplicated adversarial foe policies with risk-aware minimax scoring, spillover v2 continuation, top-2 basin beam descent, and pair-swap polish) alongside `jt`, and optionally add `jta` (Tactical v3 air-aware `joint_tactics::Arena`; requires `jt` and `jtd>=1`) — the `live` preset expands to `k=0,jt,jtd=3,jta,vf,wp` (NOT `k=0,jt,jtd=3,vf,wp`, which leaves `jta=false` and is a distinct `SearchConfig` profile). Use `-f candidate_search="live"` (human-facing Live Hard `jtd=3,jta`) or `-f candidate_search="k=0,jt,jtd=3,vf,wp"` (non-air `jtd=3` ablation); `jtd=0,jta=false` is the headless `fast` default, `jtd>=1` without `jt` or `jta` without `jt` + `jtd>=1` is a parse error, and combining `jtd`/`jtb`/`jta` labels as `-jtd<N>[-jtb<B>][-jta]`. For plain-vs-plain full-lobby runs, the single-seat headline win rate is omitted and the per-faction breakdown counts every seat appearance across all games.
 
 ### 5. Head-to-head for one AI gene
 

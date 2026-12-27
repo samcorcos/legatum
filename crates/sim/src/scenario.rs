@@ -288,7 +288,11 @@ pub fn play(
     start.setup.seed = run_seed(start.setup.seed, run);
     start.setup.players[file.seat.0 as usize].difficulty = difficulty;
     let active = ActiveScenario::new(file.clone(), start.clone());
-    let mut session = Session::from_state(start, |_| BrainKind::Scripted);
+    let mut session = Session::from_state_with_hard_search(
+        start,
+        |_| BrainKind::Scripted,
+        legatum_ai::search::SearchConfig::fast_hard(),
+    );
     session.history = None;
     if let Some(params) = opts.params {
         let seats: Vec<_> = session
@@ -299,7 +303,12 @@ pub fn play(
             .map(|p| p.id)
             .collect();
         for id in seats {
-            let brain = legatum_wasm::session::make_tuned_brain(&session.state, id, params);
+            let brain = legatum_wasm::session::make_tuned_brain_with_hard_search(
+                &session.state,
+                id,
+                params,
+                legatum_ai::search::SearchConfig::fast_hard(),
+            );
             session.replace_brain(id, brain);
         }
     }

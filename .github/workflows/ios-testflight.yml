@@ -1,32 +1,8 @@
 name: iPhone test build
 
-# Builds the iPhone app (mobile/: the web build inside a Capacitor shell) and uploads it to TestFlight.
-# Setup, secrets and how to cut a build are described in docs/ops/releasing.md.
-#
-# `changed` decides whether the nightly run has anything to build. Then these jobs, so the job that holds the
-# App Store Connect key runs no repository or dependency code:
-#   web            builds app/dist as the website's deploy does, with the films packed in (app-dist.yml, no secrets)
-#   native-engine  plays that build in Chromium with WebAssembly removed, on the engine compiled as native code,
-#                  as the phone runs it (crates/native, issue 2280; no secrets)
-#   ios-engine     builds the native engine for iPhones on its own Mac runner, at the same time as `web`, with a
-#                  Rust cache saved from master (no secrets)
-#   archive        wraps the web build and that engine in the shell and builds an unsigned archive on a Mac
-#                  runner (no secrets); it no longer waits for `native-engine`, which still gates the upload
-#   screens        opens the tour's native pages in the iOS Simulator on that engine and keeps the pictures for
-#                  reviewers (mobile/ios/screens; pull requests labelled `screens`, or by hand with `screens_of`, while
-#                  the repository is public; no secrets)
-#   upload         signs that archive and sends it to TestFlight (the only job that reads the key)
-#
-# All of them but `screens` run, from master only, when:
-#   - a merge changes the phone interface (app/src/mobile/), the shell (mobile/) or the Rust the app links
-#     (crates/native/, and the renderer, client and engine crates it builds on);
-#   - the nightly run finds the game changed in the last day (`changed` below), so phone work that lives
-#     elsewhere in app/ still reaches testers within a day;
-#   - someone runs the workflow by hand.
-# A pull request that touches the shell runs every job but `upload` (and `screens`, unless it is labelled
-# `screens`), so a broken shell is caught before merge and code from a fork never runs next to the key. A
-# repository without the key (a fork, or this one before it is added) skips the upload with a notice instead
-# of failing.
+# Manual only. A normal run builds an unsigned archive. TestFlight also requires
+# explicit upload on master. A screens_of run builds just the engine and tour.
+# See docs/ops/releasing.md for the release procedure and signing isolation.
 
 on:
   workflow_dispatch:
@@ -39,54 +15,28 @@ on:
         description: 'Only take pictures of the native screens of this branch (merged into the one chosen above, never master)'
         required: false
         type: string
-  push:
-    branches: [master]
-    paths:
-      - 'mobile/**'
-      - 'app/src/mobile/**'
-      - 'crates/native/**'
-      - 'crates/render/**'
-      - 'crates/client/**'
-      - 'crates/wasm/**'
-      - 'app/src/platform/nativeEngine.ts'
-      - 'tools/release/ios-engine.sh'
-  schedule:
-    - cron: '17 8 * * *' # daily 08:17 UTC
-  pull_request:
-    paths:
-      - 'mobile/**'
-      - '.github/workflows/ios-testflight.yml'
-      - 'tools/release/bundle-films.mjs'
-      - 'tools/release/app-dist.sh'
-      - '.github/workflows/app-dist.yml'
-      - 'crates/native/**'
-      - 'crates/render/**'
-      - 'crates/client/**'
-      - 'crates/wasm/**'
-      - 'app/src/platform/nativeEngine.ts'
-      - 'app/src/engineGame.ts'
-      - 'app/src/wasmClient.ts'
-      - 'app/e2e-hosted/native-engine.spec.ts'
-      - 'tools/release/ios-engine.sh'
+      upload:
+        description: 'Sign and send this build to TestFlight (master only)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
   group: ios-testflight-${{ github.ref }}-${{ inputs.screens_of }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: false
 
 jobs:
   changed:
-    name: Is there anything new to build?
+    name: Check the manual build request
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       build: ${{ steps.check.outputs.build }}
       screens_sha: ${{ steps.check.outputs.screens_sha }}
     steps:
-      # Only the nightly run, and a `screens_of` run in a private repository, can be skipped.
-      - name: Skip a run with nothing to build
+      - name: Validate the request and resolve the screenshot branch
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
@@ -115,21 +65,7 @@ jobs:
             sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$SCREENS_OF" --jq .object.sha)
             echo "screens_sha=$sha" >> "$GITHUB_OUTPUT"
           fi
-          if [ "$GITHUB_EVENT_NAME" != "schedule" ]; then
-            echo "build=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          since=$(date -u -d '25 hours ago' +%Y-%m-%dT%H:%M:%SZ)
-          for path in app crates mobile; do
-            count=$(gh api -X GET "repos/$GITHUB_REPOSITORY/commits" \
-              -f sha="$GITHUB_SHA" -f since="$since" -f path="$path" -f per_page=1 --jq length)
-            if [ "$count" != "0" ]; then
-              echo "build=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          done
-          echo "build=false" >> "$GITHUB_OUTPUT"
-          echo "::notice title=No iPhone build::Nothing under app/, crates/ or mobile/ changed since $since."
+          echo "build=true" >> "$GITHUB_OUTPUT"
 
   web:
     name: Build the web version
@@ -311,10 +247,7 @@ jobs:
 
   screens:
     name: Screenshots of the native screens
-    # For reviewers, so only on a pull request labelled `screens` (or by hand, for `screens_of`): the tour holds one of
-    # the few Mac runners for most of an hour, and every build waits behind it. Mac runners cost nothing only while the
-    # repository is public: this job does nothing in a private one.
-    if: (contains(github.event.pull_request.labels.*.name, 'screens') || inputs.screens_of) && !github.event.repository.private
+    if: inputs.screens_of && !github.event.repository.private
     needs: [changed, ios-engine]
     runs-on: macos-26
     timeout-minutes: 65
@@ -354,10 +287,9 @@ jobs:
 
   upload:
     name: Sign and upload to TestFlight
-    # Only a run on master signs and uploads (a merge, the nightly run or a manual run), never a pull request.
     # This job checks out nothing and installs nothing: it runs Apple's export tool on the archive from the
     # job above, and nothing else sees the key.
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'workflow_dispatch' && inputs.upload == true && github.ref == 'refs/heads/master' && !inputs.screens_of
     needs: [archive, native-engine]
     runs-on: macos-26
     timeout-minutes: 45

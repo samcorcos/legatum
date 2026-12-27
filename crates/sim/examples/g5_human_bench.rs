@@ -69,7 +69,9 @@ use legatum_core::{
     resolve_turn, try_new_game,
 };
 use legatum_wasm::history::StandInTurn;
-use legatum_wasm::session::{BrainKind, OrderMap, Session, brain_seed, make_brain};
+use legatum_wasm::session::{
+    BrainKind, OrderMap, Session, brain_seed, make_brain_with_hard_search,
+};
 use legatum_wasm::tape::{Tape, parse_hash};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -1326,7 +1328,12 @@ fn extract_positions_from_verified_tape(
                     brain_seed(state.setup.seed, p.id),
                 ))
             } else {
-                make_brain(BrainKind::Scripted, &state, p.id)
+                make_brain_with_hard_search(
+                    BrainKind::Scripted,
+                    &state,
+                    p.id,
+                    SearchConfig::fast_hard(),
+                )
             };
             (p.id, brain)
         })
@@ -4098,7 +4105,8 @@ fn verify_6p_session_parity(
     split_turn: u32,
 ) -> Result<Tape, String> {
     let setup = make_6p_setup(seed, factions, false);
-    let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+    let mut session =
+        Session::new_with_hard_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_hard());
 
     let mut direct_state = try_new_game(&setup)?;
     let mut direct_brains: BTreeMap<PlayerId, SearchBrain> = direct_state
@@ -4230,7 +4238,8 @@ fn verify_6p_session_parity(
 
 fn make_synthetic_war_tape(seed: u64, factions: [Faction; 6]) -> Result<Tape, String> {
     let setup = make_6p_setup(seed, factions, true);
-    let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+    let mut session =
+        Session::new_with_hard_search(&setup, |_| BrainKind::Scripted, SearchConfig::fast_hard());
     let mut human_driver = build_stock_search_brain(
         &session.state,
         PlayerId(0),
