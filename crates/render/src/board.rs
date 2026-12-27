@@ -1525,18 +1525,18 @@ impl Board {
                     let bones = loaded.pack.bend.as_ref().map_or(0, |b| b.bones);
                     let (phase, rest) = march::step(p.share, p.steps, bones);
                     blend[0] = rest;
-                    if !gun {
-                        blend[1] = idle::breath(unit.id, self.drawn);
+                    if let Some(idle) = loaded.idle {
+                        blend = idle.under(unit.id, self.drawn, rest);
                     }
                     clip.at(phase)
                 }
-                (Some(key), _) => loaded
-                    .clips
-                    .get(key)
-                    .map_or(([0; 2], 0), |clip| clip.at(p.share)),
-                (None, _) => idle.map_or(([0; 2], 0), |rows| {
-                    (rows, idle::breath(unit.id, self.drawn))
+                (Some(key), _) => loaded.clips.get(key).map_or(([0; 2], 0), |clip| {
+                    if let Some(idle) = loaded.idle {
+                        blend = idle.under(unit.id, self.drawn, idle::kept(key, p.share));
+                    }
+                    clip.at(p.share)
                 }),
+                (None, _) => idle.map_or(([0; 2], 0), |idle| idle.at(unit.id, self.drawn)),
             };
             let [r, g, b, _] = unit.color;
             // A fallen piece sinks out of sight.
