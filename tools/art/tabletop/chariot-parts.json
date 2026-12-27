@@ -1,0 +1,28 @@
+{
+  "reference": "app/src/assets/units/chariot-archer-panel.png",
+  "crop": [39, 19, 474, 493],
+  "scale": "The base keeps the shipped radius of 20 map units, so the team is sized to it: about 37 units from nose to wheel and 28 high to the bow's tip.",
+  "parts_in_crop_fraction_xywh": {
+    "two dun horses at a trot, side by side, outer forefoot raised": [0.27, 0.32, 0.73, 0.57],
+    "horse plumes, one each, three feathers: blue, white, blue, in a gold socket": [[0.63, 0.23, 0.13, 0.14], [0.82, 0.21, 0.12, 0.15]],
+    "striped horse cloths, red, blue and cream, gold fringe": [[0.42, 0.49, 0.33, 0.17], [0.74, 0.52, 0.20, 0.11]],
+    "red harness with gold bosses, bridles, yoke at the withers": [0.52, 0.38, 0.47, 0.25],
+    "archer at the rear, striped head cloth, scale corselet, white kilt": [0.03, 0.13, 0.38, 0.40],
+    "drawn bow with one arrow": [0.16, 0.0, 0.32, 0.45],
+    "driver in front of him, plain white head cloth, leaning on the reins": [0.30, 0.21, 0.24, 0.32],
+    "car, round in front and open behind, red panels in gilt rails": [0.09, 0.48, 0.38, 0.29],
+    "quiver of arrows at the rear corner, red bow case aslant": [0.08, 0.41, 0.13, 0.23],
+    "two wheels, six spokes each, near one": [0.0, 0.57, 0.21, 0.28]
+  },
+  "counts": {"horses": 2, "crew": 2, "wheels": 2, "spokes in each wheel": 6, "plumes": 2, "bows": 1, "arrows on the bow": 1, "reins": 4},
+  "colours_srgb": {"coat": [166, 112, 68], "mane and tail": [40, 34, 34], "linen": [230, 216, 186], "red": [146, 48, 34], "blue": [50, 82, 128],
+                   "gold": [204, 146, 58], "timber": [186, 130, 66], "corselet": [128, 80, 50]},
+  "joins": {"feet": "three hooves of each horse, and both wheels, on the stone", "axle": "through both hubs under the floor",
+            "pole": "from under the floor to the yoke", "reins": "bit, ring on the yoke, driver's hands"},
+  "differs_from_the_painting": {
+    "quiver on the archer's back": "kept from the Archer, whose shot reaches there for the next arrow",
+    "bow case": "one on each side, since the 3D map can be turned",
+    "horses": "small beside the crew, as the New Kingdom's were; the painting draws them larger"
+  },
+  "limits": {"bytes": 1000000, "bones": 19, "corners": "each copy fewer than the one before"}
+}

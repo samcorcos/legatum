@@ -24,10 +24,10 @@ PACKS = Path(__file__).resolve().parents[3] / "assets/tabletop"
 CORNER = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("extra", "u1", 4)])
 HOLD = np.dtype([("bones", "u1", 4), ("shares", "u1", 4)])
 SHEET = 768
-QUALITY = 88
+QUALITY = 86
 STONE = 2.772
-# What each source has to be, so that the piece numbers below still name the same pieces.
-SOURCES = {"horseman": "230bd326", "archer": "76999d92", "elephant": None}
+# How the SHA-256 of each `mesh.v` begins, so that the piece numbers below still name the same pieces.
+SOURCES = {"horseman": "230bd326", "archer": "76999d92", "elephant": "60b1fb9e"}
 
 # The bones, fewer than 20: the renderer reads 20 to 25 as a person on foot and 32 as a rider.
 BONES = ("stone team chest head arm forearm hand draw_arm draw_forearm draw_hand bow bow_top bow_foot string_top "
@@ -65,8 +65,7 @@ class Source:
     def __init__(self, name):
         d = PACKS / f"unit-{name}"
         raw = (d / "mesh.v").read_bytes()
-        want = SOURCES[name]
-        if want and not hashlib.sha256(raw).hexdigest().startswith(want):
+        if not hashlib.sha256(raw).hexdigest().startswith(SOURCES[name]):
             raise SystemExit(f"unit-{name} has changed: check the piece numbers in this script")
         self.listed = json.loads((d / "manifest.json").read_text())
         corners, holds = np.frombuffer(raw, CORNER), np.fromfile(d / "skin.v", HOLD)
@@ -146,10 +145,6 @@ class Model:
         self.gloss.append(np.full(len(t), gloss))
         self.own.append(np.broadcast_to(own, (len(t), 3)))
         self.count += len(p)
-        who = sys._getframe(1).f_code.co_name
-        who = sys._getframe(2).f_code.co_name + "/" + who if who in ("tube", "lathe", "add_part") else who
-        self.tally = getattr(self, "tally", {})
-        self.tally[who] = self.tally.get(who, 0) + len(t)
 
 
 def grid(rows, across, closed=False):
@@ -225,7 +220,7 @@ def lathe(model, sheet, middle, along, profile, colour, sides, holds="team", cre
 
 # ---- the sheet ----
 
-def noise(h, w, cell, seed, wrap=False):
+def noise(h, w, cell, seed):
     """Soft spots about `cell` pixels wide, from 0 to 1."""
     dice = np.random.default_rng(seed)
     gh, gw = max(2, int(h / cell[0]) + 2), max(2, int(w / cell[1]) + 2)
@@ -449,7 +444,7 @@ def finish(model):
     n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
 
     tree = BVHTree.FromPolygons([Vector(v) for v in p.tolist()], t.tolist())
-    rays, golden = 40, math.pi * (3 - math.sqrt(5))
+    rays, golden = 28, math.pi * (3 - math.sqrt(5))
     z = np.sqrt((np.arange(rays) + 0.5) / rays)
     r = np.sqrt(1 - z * z)
     sky = np.stack([r * np.cos(golden * np.arange(rays)), r * np.sin(golden * np.arange(rays)), z], 1)
@@ -603,7 +598,7 @@ def cloth_picture(striped, w=110, h=64):
 
 # ---- the figures ----
 
-BODY, FEET, BREAST, GIRTH, BRIDLE = [347], [304, 451, 2081, 2095], [415], [374], [1167]
+BODY, FEET, BREAST, BRIDLE = [347], [304, 451, 2081, 2095], [415], [1167]
 REINS = {"in": 948, "out": 1610}
 HEAD, VEST, SHIRT, KILT = [1021], [167, 367, 538], [662], [96]
 ARMS, BRACERS, LEGS = [151, 1116, 362, 727], [1036, 1833, 220], [121, 127, 1067, 1199]
@@ -727,26 +722,13 @@ def blanket(model, sheet, horse, tree):
             a = min(max(j, 0), across - 1) / (across - 1) * 2 - 1
             way = np.array([math.sin(a * reachdown), 0, math.cos(a * reachdown)])
             got = hit(tree, np.array([0, y, axis]) + way * 14, -way, 14)
-            # It hangs straight below the widest part of the ribs instead of clinging to the belly.
             if got is None:
                 got = np.array([0, y, axis]) + way * 5.5
             rim = i in (-1, rows) or j in (-1, across)
             p.append(got + way * (-0.45 if rim else out))
             uv.append((k, abs(a)))
-    p = np.array(p).reshape(rows + 2, across + 2, 3)
-    middle = p[1:-1, 1:-1]
-    for side in (0, 1):
-        half = middle[:, :across // 2 + 1] if side == 0 else middle[:, across // 2:]
-        wide = np.abs(half[..., 0])
-        order = range(half.shape[1] - 1, -1, -1) if side == 0 else range(half.shape[1])
-        most = np.zeros(len(half))
-        for j in order:
-            most = np.maximum(most * 0.985, wide[:, j])
-            if j not in (0, half.shape[1] - 1) or (side == 0) == (j == 0):
-                half[:, j, 0] = np.sign(half[:, j, 0]) * np.maximum(wide[:, j], most * (half[:, j, 2] < axis))+ 0 * wide[:, j]
-    p = p.reshape(-1, 3)
     t = grid(rows + 2, across + 2)
-    p = horse.place(p)
+    p = horse.place(np.array(p))
     t = outward(p, t)
     model.add(p, t, sheet.place("blanket", np.array(uv)[t]), "team", 60)
 
@@ -929,7 +911,7 @@ def car(model, sheet):
 
 def wheel(model, sheet, side):
     middle = AXLE + (side * WHEEL, 0, 0)
-    seg = model.sides(24, 15, 10)
+    seg = model.sides(24, 16, 10)
     half, inner = 0.42, RADIUS - 0.85
     profile = [(-half, inner), (-half, RADIUS), (half, RADIUS), (half, inner)]
     n = len(profile)
@@ -1062,7 +1044,7 @@ def paint_sheet(horseman, archer, elephant):
     parts = {}
     for name, source, pieces, colour, density in (
             ("body", horseman, BODY, coat, 0.60), ("feet", horseman, FEET, pastern, 0.50), ("breast", horseman, BREAST, tack, 0.55),
-            ("girth", horseman, GIRTH, tack, 0.40), ("bridle", horseman, BRIDLE, tack, 0.60),
+            ("bridle", horseman, BRIDLE, tack, 0.60),
             ("face", archer, HEAD, face, 0.70), ("vest", archer, VEST, scales, 0.50), ("shirt", archer, SHIRT, linen, 0.45),
             ("kilt", archer, KILT, linen, 0.50), ("arms", archer, ARMS, skin, 0.50), ("bracers", archer, BRACERS, skin, 0.45),
             ("legs", archer, LEGS, skin, 0.35), ("quiver", archer, QUIVER, tack, 0.45), ("bow", archer, BOW, None, 0.50),
@@ -1096,7 +1078,7 @@ def build(level, sheet, parts, horseman, archer, elephant):
     corner = body.p[body.t]
     hidden = ((corner[:, :, 1] > -8.2) & (corner[:, :, 1] < 3.2) & (corner[:, :, 2] > 20.6)).all(1)
     parts["bare"] = only(body, ~hidden)
-    skinned = horseman.take(BODY + BREAST + GIRTH).tree()
+    skinned = horseman.take(BODY + BREAST).tree()
     for side, horse in team.items():
         for name, ratio in (("bare", (0.40, 0.23, 0.18)), ("feet", (0.26, 0.16, 0.10)), ("breast", (0.30, 0.16, 0)),
                             ("bridle", (0.60, 0.32, 0.22))):
@@ -1111,7 +1093,7 @@ def build(level, sheet, parts, horseman, archer, elephant):
     tube(model, sheet, [AXLE - (WHEEL + 0.6, 0, 0), AXLE + (WHEEL + 0.6, 0, 0)], 0.42, "wood", model.sides(7, 5, 4))
     cases(model, sheet)
 
-    ratios = {"face": (0.45, 0.24, 0.12), "vest": (0.16, 0.08, 0.035), "shirt": (0.42, 0.16, 0.10), "kilt": (0.28, 0.16, 0.08),
+    ratios = {"face": (0.45, 0.24, 0.12), "vest": (0.16, 0.08, 0.035), "shirt": (0.42, 0.16, 0.10), "kilt": (0.26, 0.15, 0.08),
               "arms": (0.32, 0.18, 0.18), "bracers": (0.24, 0.13, 0.10), "legs": (0.07, 0.035, 0.01), "quiver": (0.28, 0.14, 0.08),
               "bow": (0.75, 0.45, 0.3), "strings": (1, 1, 0.6), "arrow": (1, 0.7, 0.6)}
     welds = {"vest": (0.24, 0.42, 0.62), "face": (0, 0.16, 0.36)}
@@ -1168,18 +1150,15 @@ def movements(archer, elephant, points):
     # Everything goes over together, as the other mounted pieces do, and comes to rest on the stone.
     fall = elephant.listed["clips"]["fall"]
     body = points[points[:, 2] > STONE + 1e-3]
-    last = None
     for i in range(fall["count"]):
         own = elephant.poses[fall["first"] + i, 1][:, :3]
         q = body @ own.T
         k = math.degrees(math.acos(np.clip((np.trace(own) - 1) / 2, -1, 1))) / 87
         middle = -(q[:, 0].min() + q[:, 0].max()) / 2 * min(k, 1)
         m = still.copy()
-        m[1:] = np.c_[own, (middle, 0, STONE - q[:, 2].min())]
-        if i == 0:
-            m = still.copy()
+        if i:
+            m[1:] = np.c_[own, (middle, 0, STONE - q[:, 2].min())]
         rows.append(m)
-        last = m
     clips = {"strike": {"count": count, "first": 1, "hit": shot["hit"], "seconds": shot["seconds"]},
              "fall": {"count": fall["count"], "first": 1 + count, "seconds": fall["seconds"]}}
     return np.array(rows), clips
@@ -1195,7 +1174,6 @@ def main():
     rows, order, levels, at, start = [], [], [], 0, 0
     for level in range(3):
         model = build(level, sheet, parts, horseman, archer, elephant)
-        print({k: v for k, v in model.tally.items() if v > 150})
         c, i = finish(model)
         assert len(c) < 65536
         print(f"level {level}: {len(c)} corners, {len(i) // 3} triangles")
@@ -1222,7 +1200,9 @@ def main():
         "sha256": {f: hashlib.sha256((out / f).read_bytes()).hexdigest() for f in files},
     }
     (out / "manifest.json").write_text(json.dumps(listed, sort_keys=True) + "\n")
-    print("total", sum((out / f).stat().st_size for f in (*files, "manifest.json")), "bytes, high", p[:, 2].max(), "low", p[:, 2].min(),
+    size = sum((out / f).stat().st_size for f in (*files, "manifest.json"))
+    assert size <= 1_000_000, f"{size} bytes: the limit is 1.0 MB (#3476)"
+    print("total", size, "bytes, high", p[:, 2].max(), "low", p[:, 2].min(),
           "reach", p.min(0).round(1), p.max(0).round(1))
 
 

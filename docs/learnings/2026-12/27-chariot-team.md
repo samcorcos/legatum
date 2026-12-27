@@ -1,0 +1,15 @@
+## 2026-12-27 — A new piece from the horses and men already shipped
+
+`tools/art/tabletop/chariot.py` rebuilds the Chariot Archer (#3476) from the shipped packs, with no private source.
+
+- **The packs come apart cleanly.** Join the corners of the finest copy that share a place, then follow the triangles: the Horseman's
+  horse, its hooves, bridle and breast strap, and the Archer's head, helmet, vest, bow and quiver are each pieces of their own. The horse is
+  whole under the saddle. The Archer has a whole face and hair under his helmet, but a hole at the nape, so he needs a cloth or helmet there.
+- **Bone count decides what the renderer does with a piece.** 20 to 25 bones is a person on foot, 32 a rider. This one has 19, by letting the
+  Archer's hips and legs ride with the car and sharing his spine between the car and his chest. His whole shot then carries over: move each
+  of his bones by the same scale and shift that put him in the car.
+- **Clothes made of many small flaps don't reduce.** Blender's collapse stopped at 37% of the vest whatever it was asked. Joining points that
+  lie close together first (`weld`) let it go to under 10%.
+- **Look at the coarse copy by itself.** At 8% the Archer's upper arm collapsed and left his hand in the air. On an ordinary screen the
+  coarse copy is the one drawn at 1.25x.
+- **Blender's `CONCAVE` packing of about a thousand small paint islands ran for minutes** without an end in sight. `AABB` takes seconds.
