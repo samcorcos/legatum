@@ -170,11 +170,11 @@ impl Hill {
     }
 
     fn slope(&self, x: f32, y: f32) -> f32 {
-        // It comes down before a hex that is no hill, on a line that wanders.
+        // It comes down before a hex that is no hill, on a line that wanders. Over a shorter way it ends in a straight fold.
         let stray = 15. * swell(x / 17., y / 17., 92) + 4. * swell(x / 7., y / 7., 93);
         let mut share = 1.;
         for [a, b] in &self.ends {
-            share *= smooth(0.5, 12., outside(x - a, y - b) + stray.min(0.));
+            share *= smooth(0.5, 15., outside(x - a, y - b) + stray.min(0.));
         }
         if share == 0. {
             return 0.;

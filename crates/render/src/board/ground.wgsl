@@ -678,19 +678,22 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
     let high = max(g.hills,g.peaks);
     var over_ = 0.;
     if high > .01 { over_ = raised(q); }
-    let foot = smoothstep(.4,4.,-over_)*high;
+    let foot = smoothstep(.4,4.,-over_)*g.hills;
     let crown = smoothstep(.6,5.,over_)*high;
     let rise = smoothstep(.03,.22,steep)*g.hills*bare;
     if rise > 0. {
-        let lit_ = facing+.2*grain(q,.13,scale);
-        let shadow_ = .45*(1.-smoothstep(.36,.52,lit_))+.68*foot;
+        // Sand slips to a sharp edge on the side away from the wind and the sun, as its dunes do.
+        let lit_ = facing+mix(.2,.07,b.z)*grain(q,.13,scale);
+        let away = 1.-mix(smoothstep(.36,.52,lit_),smoothstep(.43,.48,lit_),b.z);
+        let shadow_ = mix(.45,.8,b.z)*away+.68*foot;
         let crest = .4*smoothstep(.72,.84,lit_)+.8*crown;
         var h = c*mix(vec3(1.),vec3(228.,232.,218.)/255.,b.x+b.y);
         // Each biome's hills stay covered by its own ground, with a warm lit brow and a deeper lee slope.
         h = mix(h,vec3(114.,128.,96.)/255.,.52*shadow_*(b.x+b.y));
         h = mix(h,vec3(186.,192.,154.)/255.,.28*crest*(b.x+b.y));
         h = mix(h,vec3(152.,122.,82.)/255.,.56*shadow_*b.z);
-        h = mix(h,vec3(228.,212.,176.)/255.,.30*crest*b.z);
+        let brink = smoothstep(.46,.50,lit_)*(1.-smoothstep(.53,.68,lit_))*crown;
+        h = mix(h,vec3(232.,217.,182.)/255.,(.30*crest+.45*brink)*b.z);
         h = mix(h,vec3(144.,152.,148.)/255.,.45*shadow_*b.w);
         h = mix(h,vec3(212.,218.,214.)/255.,.30*crest*b.w);
         h = mix(h,vec3(168.,158.,122.)/255.,.18*smoothstep(.45,.75,steep+.6*grain(q,.09,scale))*(1.-b.w));
