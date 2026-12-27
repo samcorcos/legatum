@@ -96,6 +96,7 @@ export interface ResolvedUpgradePlan {
   to: UnitKind;
   steps: UnitKind[];
   cost: number | null;
+  breakdown: Breakdown | null;
   addedNeeds: Resource[];
   freedNeeds: Resource[];
   need: Resource | null;
@@ -109,18 +110,22 @@ export function resolveUpgradePlan(
   reserved: ReadonlyMap<Resource, number> = new Map(),
   reservedMachines = 0,
 ): ResolvedUpgradePlan | null {
-  const newest = unit.upgrade_to ?? (unit.kind ? UNIT_STATS[unit.kind]?.upgradesTo : undefined);
-  if (!newest) return null;
-  const steps = unit.upgrade_steps?.length ? unit.upgrade_steps : [newest];
   const noGold = isNoGoldPlayer(view, unit.owner);
+  const full = unit.upgrade_full_plan
+    && (noGold || !unit.upgrade_breakdown || unit.upgrade_breakdown.parts[0]?.[0] === 'Base upgrade Gold')
+    ? unit.upgrade_full_plan
+    : null;
+  const newest = full?.to ?? unit.upgrade_to ?? (unit.kind ? UNIT_STATS[unit.kind]?.upgradesTo : undefined);
+  if (!newest) return null;
+  const steps = full?.steps?.length ? full.steps : (unit.upgrade_steps?.length ? unit.upgrade_steps : [newest]);
+  const breakdown = full?.breakdown ?? unit.upgrade_breakdown ?? null;
   const baseCost = noGold
-    ? (unit.upgrade_cost ?? unit.upgrade_breakdown?.total ?? null)
-    : (unit.upgrade_breakdown?.total ?? unit.upgrade_cost ?? null);
+    ? (unit.upgrade_cost ?? breakdown?.total ?? null)
+    : (breakdown?.total ?? unit.upgrade_cost ?? null);
   const stepCosts: number[] | null = (() => {
-    const b = unit.upgrade_breakdown;
-    if (!b || b.parts[0]?.[0] !== 'Base upgrade Gold') return null;
+    if (!breakdown || breakdown.parts[0]?.[0] !== 'Base upgrade Gold') return null;
     const groups: number[] = [];
-    b.parts.forEach(([label, value], i) => {
+    breakdown.parts.forEach(([label, value], i) => {
       if (label === 'Base upgrade Gold' || i === 0) groups.push(value);
       else if (groups.length > 0) groups[groups.length - 1] = (groups[groups.length - 1] ?? 0) + value;
     });
@@ -134,7 +139,8 @@ export function resolveUpgradePlan(
   const industry = isIndustryMode(view);
   const oldNeeds = unit.kind ? unitNeedsFor(view, unit.kind) : [];
   const primaryUpgradeNeed = (stepKind: UnitKind): Resource | null => {
-    if (stepKind === newest && unit.upgrade_need !== undefined) return unit.upgrade_need ?? null;
+    if (!full && stepKind === newest) return unit.upgrade_need ?? null;
+    if (full && stepKind === unit.upgrade_to) return unit.upgrade_need ?? null;
     if (!unit.kind) return null;
     const targetNeed = unitNeedFor(view, stepKind);
     if (!targetNeed) return null;
@@ -162,6 +168,7 @@ export function resolveUpgradePlan(
       to: newest,
       steps,
       cost: baseCost,
+      breakdown,
       addedNeeds: addedFor(newest),
       freedNeeds: freedFor(newest),
       need: unit.upgrade_need ?? null,
@@ -179,7 +186,7 @@ export function resolveUpgradePlan(
     }
     if (needsMachine) {
       const oilReserved = reserved.get('Oil') ?? 0;
-      if (reservedMachines !== 0 || oilReserved !== 0 || stepKind !== newest || Boolean(unit.upgrade_supply_blocker)) {
+      if (reservedMachines !== 0 || oilReserved !== 0 || stepKind !== newest || Boolean(unit.upgrade_supply_blocker) || Boolean(full)) {
         const iv = view.industry;
         const oilView = view.supply?.find((s) => s.resource === 'Oil');
         const oilRevealed = Boolean(oilView?.revealed || view.research?.known?.includes('Combustion'));
@@ -204,7 +211,7 @@ export function resolveUpgradePlan(
     for (const r of addedFor(stepKind)) {
       if (needsMachine && r === 'Oil') continue;
       const rReserved = reserved.get(r) ?? 0;
-      if (rReserved === 0 && stepKind === newest && r !== stepNeed && !unit.upgrade_supply_blocker) continue;
+      if (rReserved === 0 && stepKind === newest && r !== stepNeed && !unit.upgrade_supply_blocker && !full) continue;
       const s = view.supply?.find((e) => e.resource === r);
       if (!s && !hasViewSupply) continue;
       const rSpare = (s?.spare ?? 0) - rReserved;
@@ -220,11 +227,12 @@ export function resolveUpgradePlan(
       to: newest,
       steps,
       cost: baseCost,
+      breakdown,
       addedNeeds: addedFor(newest),
       freedNeeds: freedFor(newest),
       need: primaryUpgradeNeed(newest),
       blocker: null,
-      heldBack: null,
+      heldBack: full ? null : (unit.upgrade_held_back ?? null),
     };
   }
   const canFallbackSteps = steps.length > 1 && (noGold || stepCosts !== null);
@@ -232,17 +240,22 @@ export function resolveUpgradePlan(
     for (let k = steps.length - 1; k >= 1; k--) {
       const stepKind = steps[k - 1]!;
       if (stepSupplyBlocker(stepKind) === null) {
+        const isMachinesShort = targetBlocker.blocker.includes('Machines');
+        const heldBack = stepKind === unit.upgrade_to && unit.upgrade_held_back
+          ? unit.upgrade_held_back
+          : !isMachinesShort && targetBlocker.missingNeed
+            ? { to: newest, need: targetBlocker.missingNeed, reason: targetBlocker.blocker }
+            : null;
         return {
           to: stepKind,
           steps: steps.slice(0, k),
           cost: costFor(k),
+          breakdown,
           addedNeeds: addedFor(stepKind),
           freedNeeds: freedFor(stepKind),
           need: primaryUpgradeNeed(stepKind),
           blocker: null,
-          heldBack: targetBlocker.missingNeed
-            ? { to: newest, need: targetBlocker.missingNeed, reason: targetBlocker.blocker }
-            : null,
+          heldBack,
         };
       }
     }
@@ -251,6 +264,7 @@ export function resolveUpgradePlan(
     to: newest,
     steps,
     cost: baseCost,
+    breakdown,
     addedNeeds: addedFor(newest),
     freedNeeds: freedFor(newest),
     need: primaryUpgradeNeed(newest),
@@ -293,6 +307,8 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   const entries: { order: SpendOrder; index: number; gold: number; supplies: Resource[] }[] = [];
   const affordableSpend = new Set<number>();
   const resolvedUpgrades = new Map<number, ResolvedUpgradePlan>();
+  const phase0NetBefore = new Map<number, Map<Resource, number>>();
+  const phase0MachinesBefore = new Map<number, number>();
   const disbandedUnits = validDisbands(view, orders, errors);
   const appliedDisbands = new Set<number>();
   const disbandedAirById = new Map(disbandedAircraft.map((a) => [a.id, a]));
@@ -324,6 +340,8 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
         if (industry && unitMachinesNeed(a.kind)) runningMachinesDelta -= 1;
       }
     } else if (order.type === 'UpgradeUnit') {
+      phase0NetBefore.set(i, new Map(runningNet));
+      phase0MachinesBefore.set(i, runningMachinesDelta);
       const u = units.find((x) => x.id === order.unit && x.owner === view.me);
       const plan = u ? resolveUpgradePlan(u, view, runningNet, runningMachinesDelta) : null;
       const gold = plan?.cost ?? u?.upgrade_breakdown?.total ?? u?.upgrade_cost ?? 0;
@@ -343,6 +361,8 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
         }
       }
     } else if (order.type === 'UpgradeSiege') {
+      phase0NetBefore.set(i, new Map(runningNet));
+      phase0MachinesBefore.set(i, runningMachinesDelta);
       const gold = units.find((u) => u.id === order.unit)?.siege_offer?.price.total ?? 0;
       const supplies: Resource[] = SIEGE_USES_IRON ? ['Iron'] : [];
       if (gold <= remaining) {
@@ -353,6 +373,8 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       }
     }
   }
+  const phase0NetEnd = new Map(runningNet);
+  const phase0MachinesEnd = runningMachinesDelta;
 
   // Quote Phase 1 (`BuyItem`, `BuyTile`) and Phase 2 (`UpgradeAircraft`) spend orders against the
   // treasury remaining after Phase 0.
@@ -775,23 +797,37 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   for (const [r, delta] of citySupplyDelta) {
     if (delta !== 0) supply.set(r, (supply.get(r) ?? 0) + delta);
   }
+  const lateNet = new Map<Resource, number>();
+  for (const entry of entries) {
+    if (phase(entry.order) === 0) continue;
+    for (const r of entry.supplies) bump(lateNet, r, 1);
+  }
+  for (const [r, delta] of citySupplyDelta) {
+    if (delta !== 0) bump(lateNet, r, delta);
+  }
+  const lateMachinesDelta = runningMachinesDelta - phase0MachinesEnd;
   /** Spendable if this action is added now; an already selected action gets its own reservation back. */
   const available = (order: SpendOrder, index = orders.length) => {
     const own = entries.find((entry) => entry.index === index && entry.order.type === order.type);
+    if (order.type === 'UpgradeUnit' || order.type === 'UpgradeSiege') {
+      if (own) {
+        const held = new Map(phase0NetBefore.get(own.index) ?? []);
+        const machines = industry ? (phase0MachinesBefore.get(own.index) ?? 0) : 0;
+        return { gold: gold + own.gold, supply: held, machines };
+      }
+      const held = new Map(phase0NetEnd);
+      for (const [r, delta] of lateNet) {
+        if (delta > 0) bump(held, r, delta);
+      }
+      const machines = industry ? phase0MachinesEnd + Math.max(0, lateMachinesDelta) + Math.max(0, -runningSteelDelta) : 0;
+      return { gold, supply: held, machines };
+    }
     const held = new Map(supply);
     let ownMachines = 0;
     if (own) {
       for (const r of own.supplies) held.set(r, (held.get(r) ?? 0) - 1);
-      if (industry) {
-        if (own.order.type === 'UpgradeUnit') {
-          const uid = own.order.unit;
-          const u = units.find((x) => x.id === uid && x.owner === view.me);
-          const to = resolvedUpgrades.get(own.index)?.to
-            ?? (u ? (u.upgrade_to ?? (u.kind ? UNIT_STATS[u.kind]?.upgradesTo : undefined)) : undefined);
-          if (u?.kind && to && unitMachinesNeed(to) && !unitMachinesNeed(u.kind)) ownMachines = 1;
-        } else if (own.order.type === 'BuyItem' && itemMachinesNeed(own.order.item)) {
-          ownMachines = 1;
-        }
+      if (industry && own.order.type === 'BuyItem' && itemMachinesNeed(own.order.item)) {
+        ownMachines = 1;
       }
     }
     const machines = industry ? runningMachinesDelta - ownMachines + Math.max(0, -runningSteelDelta) : 0;

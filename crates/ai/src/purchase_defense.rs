@@ -310,6 +310,7 @@ pub(crate) fn purchased_defender(view: &PlayerView, city: &CityView, kind: UnitK
         unsupplied_loss: None,
         upgrade_supply_blocker: None,
         upgrade_held_back: None,
+        upgrade_full_plan: None,
         siege: false,
         siege_offer: None,
         sight: None,

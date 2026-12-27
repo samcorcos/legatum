@@ -71,7 +71,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
     && unitClass(unit.kind) === 'Melee' ? Math.min(50, 100 - unit.hp) : 0;
   const offer = noSiege ? undefined : unit.siege_offer;
   // The newer unit its supply holds back: one quiet line under the upgrade, as in the build list.
-  const held = check?.heldBack ?? unit.upgrade_held_back;
+  const held = check ? check.heldBack : unit.upgrade_held_back;
   let upgradeWhy = improvementReason(check?.blocker ?? null, check?.need, view);
   let siegeWhy = improvementReason(siegeBlocker ?? null, SIEGE_USES_IRON ? 'Iron' : null, view);
   // With more than one need unmet the upgrade shows its own checklist, so Siege keeps its own line.
@@ -96,7 +96,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
         <p>{castrumHeal ? `Castrum restores ${castrumHeal} health, to ${unit.hp + castrumHeal}/100, once for this upgrade order.` : 'Keeps its health and promotions.'} Can act again next turn.</p>
         {unit.siege && builtInSiege(check.to) && <p>Its Siege is built in from then on, so the Iron the bought Siege used is freed.</p>}
         {!isNoGoldPlayer(view, unit.owner) && <p>Treasury: <Amounts text={`${thousands(gold)} Gold → ${thousands(gold - (check.cost ?? 0))} Gold`} />.</p>}
-        {unit.upgrade_breakdown && <BreakdownTable b={upgradeStepBreakdown(unit.upgrade_breakdown, unit.kind as UnitKind, check.steps ?? (unit.upgrade_steps?.length ? unit.upgrade_steps : [check.to]), faction)} title="Upgrade cost" unit="Gold" plain />}
+        {(check.breakdown ?? unit.upgrade_breakdown) && <BreakdownTable b={upgradeStepBreakdown((check.breakdown ?? unit.upgrade_breakdown)!, unit.kind as UnitKind, check.steps ?? (unit.upgrade_steps?.length ? unit.upgrade_steps : [check.to]), faction)} title="Upgrade cost" unit="Gold" plain />}
       </>} />}
     {check && held && <div className="upgrade-line unit-better upgrade-held-back" data-better={held.to}>
       <Tip as="span" className="upgrade-detail" placement="right" summary={held.reason} content={<p><Amounts text={held.reason} /></p>}>
@@ -170,6 +170,8 @@ export type UpgradeCheck = {
   steps?: UnitKind[];
   /** Gold the upgrade costs now (after faction and technology modifiers). */
   cost: number | null;
+  /** Authoritative breakdown covering `steps` (extended from `upgrade_full_plan` when a disband unlocks a held-back form). */
+  breakdown?: Breakdown | null;
   /** Every requirement, met or not, in the order the engine checks them. */
   needs: { label: string; met: boolean }[];
   /** Strategic supply the upgraded unit uses (1 of this resource), when the old kind lacks it. */
@@ -194,7 +196,7 @@ export function upgradeCheck(
 ): UpgradeCheck | null {
   const plan = resolveUpgradePlan(unit, view, reserved, reservedMachines);
   if (!plan) return null;
-  const { to, steps, cost, need, blocker: supplyBlocker, heldBack } = plan;
+  const { to, steps, cost, breakdown, need, blocker: supplyBlocker, heldBack } = plan;
   const tech = UNIT_STATS[to].requires;
   const hasTech = !tech || view.research.known.includes(tech);
   const noGold = isNoGoldPlayer(view, unit.owner);
@@ -230,7 +232,7 @@ export function upgradeCheck(
     : !noGold && cost !== null && !affordable ? `Needs ${thousands(cost)} Gold (${goldOnHand(gold, view)})`
     : supplyBlocker
     ?? (noGold && unit.upgrade_cost === null ? UPGRADE_INCA_CITY : null);
-  return { to, steps, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, needs, blocker, need, heldBack };
+  return { to, steps, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, breakdown, needs, blocker, need, heldBack };
 }
 
 /** Why Siege can't be equipped now: the core's reason, then the Gold and Iron that queued orders already use. */

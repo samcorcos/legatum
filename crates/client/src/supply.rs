@@ -1166,26 +1166,33 @@ fn resolve_upgrade_plan(
     reserved: &BTreeMap<Resource, i32>,
     reserved_machines: i32,
 ) -> Option<ResolvedUpgradePlan> {
-    let newest = u.upgrade_to.or(data::unit_stats(u.kind).upgrades_to)?;
-    let steps: Vec<UnitKind> = if u.upgrade_steps.is_empty() {
+    let full = u.upgrade_full_plan.as_ref();
+    let newest = full
+        .map(|f| f.to)
+        .or(u.upgrade_to)
+        .or(data::unit_stats(u.kind).upgrades_to)?;
+    let steps: Vec<UnitKind> = if let Some(f) = full
+        && !f.steps.is_empty()
+    {
+        f.steps.clone()
+    } else if u.upgrade_steps.is_empty() {
         vec![newest]
     } else {
         u.upgrade_steps.clone()
     };
+    let breakdown: Option<&Breakdown> = full
+        .map(|f| &*f.breakdown)
+        .or(u.upgrade_breakdown.as_deref());
     let no_gold = me_faction(view)
         .is_some_and(|f| data::no_gold_rules(view.rule_experiments.faction_rules_off, f));
     let base_cost = if no_gold {
         u.upgrade_cost
-            .or_else(|| u.upgrade_breakdown.as_ref().map(|b| b.total))
+            .or_else(|| breakdown.map(|b| b.total))
             .unwrap_or(0)
     } else {
-        u.upgrade_breakdown
-            .as_ref()
-            .map(|b| b.total)
-            .or(u.upgrade_cost)
-            .unwrap_or(0)
+        breakdown.map(|b| b.total).or(u.upgrade_cost).unwrap_or(0)
     };
-    let step_costs: Option<Vec<i32>> = u.upgrade_breakdown.as_ref().and_then(|b| {
+    let step_costs: Option<Vec<i32>> = breakdown.and_then(|b| {
         if b.parts.first().map(|(l, _)| l.as_str()) != Some("Base upgrade Gold") {
             return None;
         }
@@ -1212,7 +1219,10 @@ fn resolve_upgrade_plan(
     let rules = rules_for_view(view);
     let old_needs = unit_needs_for_view(view, u.kind);
     let primary_need = |step_kind: UnitKind| -> Option<Resource> {
-        if step_kind == newest && u.upgrade_need.is_some() {
+        if ((full.is_none() && step_kind == newest)
+            || (full.is_some() && Some(step_kind) == u.upgrade_to))
+            && u.upgrade_need.is_some()
+        {
             return u.upgrade_need;
         }
         let target = resources::unit_need_in(rules, step_kind)?;
@@ -1266,6 +1276,7 @@ fn resolve_upgrade_plan(
                 || oil_reserved != 0
                 || step_kind != newest
                 || u.upgrade_supply_blocker.is_some()
+                || full.is_some()
             {
                 let oil_view = view.supply.iter().find(|s| s.resource == Resource::Oil);
                 let oil_revealed = oil_view.is_some_and(|s| s.revealed)
@@ -1297,6 +1308,7 @@ fn resolve_upgrade_plan(
                 && step_kind == newest
                 && Some(r) != step_need
                 && u.upgrade_supply_blocker.is_none()
+                && full.is_none()
             {
                 continue;
             }

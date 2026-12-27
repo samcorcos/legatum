@@ -451,6 +451,8 @@ export interface UnitView {
   upgrade_supply_blocker?: string | null;
   /** Own units whose upgrade stops short of the newest researched unit for want of supply (core `UpgradeHeldBack`): that unit, the resource it needs, and why it can't be supplied. */
   upgrade_held_back?: { to: UnitKind; need: Resource; reason: string } | null;
+  /** Full researched upgrade path and price quote when `upgrade_to` stopped short at turn start, so queued disbands can project the unlocked upgrade. */
+  upgrade_full_plan?: { to: UnitKind; steps: UnitKind[]; breakdown: Breakdown } | null;
   /** The unit has bought Siege (core `siege`): its attacks on a city ignore the Walls its owner's technology reaches. Public, like its gear on the map. */
   siege?: boolean;
   /** Own land military units without Siege: its Gold price, and why it cannot be bought now (technology, territory, Gold, Iron). */

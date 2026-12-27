@@ -2086,6 +2086,149 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       blocker: null,
       heldBack: null,
     });
+
+    // 4. Reverse direction: 2 Hunter-Killers consume both Silicon (0 spare), so Cavalry starts held back at
+    // MainBattleTank (shorterCost). Disbanding HK 1 BEFORE upgrading Cavalry unlocks AutonomousArmour (fullCost)
+    // and leaves 0 spare Silicon; upgrading BEFORE disbanding keeps MainBattleTank (shorterCost) and 1 spare Silicon.
+    const unlockFix = buildUpgradeFixture('700021', 2, 2, ['Cavalry']);
+    const [uCavId] = unlockFix.ids as [number];
+    const uCav = unlockFix.view.units.find((u) => u.id === uCavId)!;
+    const hk1 = unlockFix.view.units.find((u) => u.kind === 'HunterKiller')!;
+    const uSil = unlockFix.view.supply!.find((s) => s.resource === 'Silicon')!;
+    expect(uSil.spare).toBe(0);
+    expect(uCav.upgrade_to).toBe('MainBattleTank');
+    expect(uCav.upgrade_held_back).toMatchObject({ to: 'AutonomousArmour', need: 'Silicon' });
+    expect(uCav.upgrade_full_plan?.to).toBe('AutonomousArmour');
+    expect(uCav.upgrade_full_plan?.breakdown.total).toBe(fullCost);
+
+    const disbandHk: Order[] = [{ type: 'DisbandUnit', unit: hk1.id }];
+    const disbandThenUp: Order[] = [{ type: 'DisbandUnit', unit: hk1.id }, { type: 'UpgradeUnit', unit: uCavId }];
+    const upThenDisband: Order[] = [{ type: 'UpgradeUnit', unit: uCavId }, { type: 'DisbandUnit', unit: hk1.id }];
+    expect(unlockFix.wasm.validate(0, disbandThenUp)).toEqual([]);
+    expect(unlockFix.wasm.validate(0, upThenDisband)).toEqual([]);
+
+    // Confirm WASM resolution for both orderings.
+    const resUnlock = makeCore();
+    resUnlock.load(unlockFix.wasm.save());
+    resUnlock.endTurn({ 0: disbandThenUp, 1: [], 2: [] });
+    const unlockedNext = resUnlock.view(0);
+    expect(unlockedNext.units.find((u) => u.id === uCavId)?.kind).toBe('AutonomousArmour');
+    expect(unlockedNext.supply!.find((s) => s.resource === 'Silicon')?.spare).toBe(0);
+
+    const resKeepShort = makeCore();
+    resKeepShort.load(unlockFix.wasm.save());
+    resKeepShort.endTurn({ 0: upThenDisband, 1: [], 2: [] });
+    const shortNext = resKeepShort.view(0);
+    expect(shortNext.units.find((u) => u.id === uCavId)?.kind).toBe('MainBattleTank');
+    expect(shortNext.supply!.find((s) => s.resource === 'Silicon')?.spare).toBe(1);
+
+    // Ordering A (Disband -> Upgrade): after disbanding HK 1, upgradeCheck advertises AutonomousArmour (fullCost, no heldBack).
+    const afterDisband = pendingSpend(unlockFix.view, disbandHk, []).available({ type: 'UpgradeUnit', unit: uCavId });
+    const unlockedCheck = upgradeCheck(uCav, unlockFix.view, afterDisband.gold, afterDisband.supply, afterDisband.machines)!;
+    expect(unlockedCheck).toMatchObject({
+      to: 'AutonomousArmour',
+      cost: fullCost,
+      need: 'Silicon',
+      blocker: null,
+      heldBack: null,
+    });
+    expect(unlockedCheck.steps).toEqual(['EarlyTank', 'Tank', 'MainBattleTank', 'AutonomousArmour']);
+    expect(upgradeStepBreakdown(unlockedCheck.breakdown!, uCav.kind, unlockedCheck.steps!, 'Athens').total).toBe(fullCost);
+
+    const spendDisbandThenUp = pendingSpend(unlockFix.view, disbandThenUp, []);
+    expect(spendDisbandThenUp.gold).toBe(unlockFix.view.economy.gold - fullCost);
+    const queuedAt1 = spendDisbandThenUp.available({ type: 'UpgradeUnit', unit: uCavId }, 1);
+    expect(upgradeCheck(uCav, unlockFix.view, queuedAt1.gold, queuedAt1.supply, queuedAt1.machines)).toMatchObject({
+      to: 'AutonomousArmour',
+      cost: fullCost,
+      blocker: null,
+      heldBack: null,
+    });
+    const pendingDisbandThenUp = pendingSupply(unlockFix.view, disbandThenUp, []);
+    expect(pendingDisbandThenUp.net.get('Silicon')).toBe(0);
+    expect(pendingDisbandThenUp.queued.get('Silicon')).toBe(1);
+    expect(pendingDisbandThenUp.freed.get('Silicon')).toBe(1);
+    expect(pendingDisbandThenUp.effectiveSupply(uSil).spare).toBe(0);
+    expect(pendingDisbandThenUp.entries.filter((e) => e.resource === 'Silicon').map((e) => [e.label, e.delta])).toEqual([
+      ['Disbanding Hunter-Killer', -1],
+      ['Upgrading Cavalry to Autonomous Armour', 1],
+    ]);
+    const rustDisbandThenUp = clientCall<{ chip: { resource: string; summary: string }; spare: number; queued: { label: string; count: number }[] }[]>(
+      unlockFix.view,
+      { m: 'supply', orders: disbandThenUp, errors: [] },
+    );
+    const rustUnlockSil = rustDisbandThenUp.find((t) => t.chip.resource === 'Silicon')!;
+    expect(rustUnlockSil.spare).toBe(0);
+    expect(rustUnlockSil.chip.summary).toContain('1 of 2 at work, 1 queued this turn, 1 freed this turn, 0 to spare');
+    expect(rustUnlockSil.queued.map((q) => [q.label, q.count])).toEqual([
+      ['Disbanding Hunter-Killer', -1],
+      ['Upgrading Cavalry to Autonomous Armour', 1],
+    ]);
+
+    // Ordering B (Upgrade -> Disband): upgrade executes before disband, stays MainBattleTank (shorterCost), leaves 1 spare Silicon.
+    const spendUpThenDisband = pendingSpend(unlockFix.view, upThenDisband, []);
+    expect(spendUpThenDisband.gold).toBe(unlockFix.view.economy.gold - shorterCost);
+    const queuedAt0 = spendUpThenDisband.available({ type: 'UpgradeUnit', unit: uCavId }, 0);
+    expect(upgradeCheck(uCav, unlockFix.view, queuedAt0.gold, queuedAt0.supply, queuedAt0.machines)).toMatchObject({
+      to: 'MainBattleTank',
+      cost: shorterCost,
+      need: 'Oil',
+      blocker: null,
+      heldBack: { to: 'AutonomousArmour', need: 'Silicon' },
+    });
+    const pendingUpThenDisband = pendingSupply(unlockFix.view, upThenDisband, []);
+    expect(pendingUpThenDisband.net.get('Silicon')).toBe(-1);
+    expect(pendingUpThenDisband.effectiveSupply(uSil).spare).toBe(1);
+    expect(pendingUpThenDisband.entries.filter((e) => e.resource === 'Oil').map((e) => e.label)).toEqual([
+      'Upgrading Cavalry to Main Battle Tank',
+    ]);
+    const rustUpThenDisband = clientCall<{ chip: { resource: string }; spare: number; queued: { label: string; count: number }[] }[]>(
+      unlockFix.view,
+      { m: 'supply', orders: upThenDisband, errors: [] },
+    );
+    expect(rustUpThenDisband.find((t) => t.chip.resource === 'Silicon')).toMatchObject({
+      spare: 1,
+      queued: [{ label: 'Disbanding Hunter-Killer', count: -1 }],
+    });
+    expect(rustUpThenDisband.find((t) => t.chip.resource === 'Oil')?.queued.map((q) => q.label)).toEqual([
+      'Upgrading Cavalry to Main Battle Tank',
+    ]);
+
+    // Gold gating: treasury between shorterCost and fullCost (fullCost - 1) rejects Disband -> Upgrade in WASM & UI,
+    // while Upgrade -> Disband remains affordable.
+    const midGoldFix = buildUpgradeFixture('700021', 2, 2, ['Cavalry'], fullCost - 1);
+    const [mCavId] = midGoldFix.ids as [number];
+    const mCav = midGoldFix.view.units.find((u) => u.id === mCavId)!;
+    const mHk1 = midGoldFix.view.units.find((u) => u.kind === 'HunterKiller')!;
+    const mDisband: Order[] = [{ type: 'DisbandUnit', unit: mHk1.id }];
+    expect(midGoldFix.wasm.validate(0, [...mDisband, { type: 'UpgradeUnit', unit: mCavId }])).toHaveLength(1);
+    expect(midGoldFix.wasm.validate(0, [{ type: 'UpgradeUnit', unit: mCavId }, ...mDisband])).toEqual([]);
+    const mBal = pendingSpend(midGoldFix.view, mDisband, []).available({ type: 'UpgradeUnit', unit: mCavId });
+    expect(upgradeCheck(mCav, midGoldFix.view, mBal.gold, mBal.supply, mBal.machines)).toMatchObject({
+      to: 'AutonomousArmour',
+      cost: fullCost,
+      blocker: `Needs ${fullCost} Gold (you have ${fullCost - 1})`,
+    });
+    expect(pendingSpend(midGoldFix.view, [{ type: 'UpgradeUnit', unit: mCavId }, ...mDisband], []).gold).toBe(fullCost - 1 - shorterCost);
+
+    // Undo / rejection of DisbandUnit reverts Cavalry back to MainBattleTank with its held-back hint.
+    const rejDisbandHk: OrderError[] = [{ index: 0, message: 'Unit locked' }];
+    const afterUndo = pendingSpend(unlockFix.view, [], []).available({ type: 'UpgradeUnit', unit: uCavId });
+    expect(upgradeCheck(uCav, unlockFix.view, afterUndo.gold, afterUndo.supply, afterUndo.machines)).toMatchObject({
+      to: 'MainBattleTank',
+      cost: shorterCost,
+      need: 'Oil',
+      blocker: null,
+      heldBack: { to: 'AutonomousArmour', need: 'Silicon' },
+    });
+    const afterRej = pendingSpend(unlockFix.view, disbandHk, rejDisbandHk).available({ type: 'UpgradeUnit', unit: uCavId });
+    expect(upgradeCheck(uCav, unlockFix.view, afterRej.gold, afterRej.supply, afterRej.machines)).toMatchObject({
+      to: 'MainBattleTank',
+      cost: shorterCost,
+      need: 'Oil',
+      blocker: null,
+      heldBack: { to: 'AutonomousArmour', need: 'Silicon' },
+    });
   });
 });
 

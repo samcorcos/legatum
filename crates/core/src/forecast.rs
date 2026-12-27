@@ -583,6 +583,7 @@ pub(crate) fn aircraft_strike_unit(
             .then(|| crate::resources::unsupplied_penalty(stats.ranged)),
         upgrade_supply_blocker: None,
         upgrade_held_back: None,
+        upgrade_full_plan: None,
         siege: false,
         siege_offer: None,
         sight: None,
