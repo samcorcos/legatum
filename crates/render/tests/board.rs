@@ -1600,6 +1600,45 @@ fn small_growth_goes_into_the_fog_with_its_ground() {
     assert!(out < 20, "plants stand out of the fog at {out} places");
 }
 
+/// A wood with borders through it goes into the fog with its ground, the undergrowth along them too.
+#[test]
+fn a_wood_with_a_border_goes_into_the_fog_with_its_ground() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (packets, known) = frontier(|_| "Forest");
+    let shore = || shores(&known, 1e9, [0; 4]);
+    let mut none = small_board(&gpu, &packets[1], shore());
+    // A line between every two known hexes side by side.
+    let line = |t: usize| {
+        let side = |e: i32, n: usize| u8::from(known[t] && known.get(n) == Some(&true)) << e;
+        side(0, t + 1) | side(3, t.wrapping_sub(1))
+    };
+    let lines: Vec<u8> = (0..known.len()).map(line).collect();
+    let [mut grown, mut open] = [&lines, &vec![0; known.len()]].map(|borders| {
+        let mut board = small_board(&gpu, &packets[0], shore());
+        board.update_borders(borders).unwrap();
+        gpu.packs(&mut board);
+        board
+    });
+    let (mut hidden, mut changed, mut out) = (0, 0, 0);
+    for x in [150., 380., 610.] {
+        let view = [x, 185., 2.4, 90., 0.];
+        let [grown, open, fog] = [&mut grown, &mut open, &mut none].map(|b| see(&gpu, b, view));
+        for (x, y) in (0..1440).flat_map(|x| (0..900).map(move |y| (x, y))) {
+            changed += u32::from(apart(&grown, &open, x, y) > 25.);
+            // Where the wood without a border is fog all through, the one with a border is too.
+            if apart(&open, &fog, x, y) < 1.5 {
+                hidden += 1;
+                out += u32::from(apart(&grown, &fog, x, y) > 12.);
+            }
+        }
+    }
+    println!("{changed} pixels changed, {hidden} of fog, {out} stand out");
+    assert!(changed > 20_000 && hidden > 10_000);
+    assert!(out < 20, "the wood stands out of the fog at {out} places");
+}
+
 /// A wonder everyone is told of, on land the seat does not know: its plot ends in the fog all round, with no rim or sides to
 /// be seen, and what is built on it stands whole.
 #[test]
