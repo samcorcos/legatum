@@ -746,7 +746,7 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
         if wonder == REEF || wonder == BAY || wonder == CAUSEWAY {
             base = mix(base,wondered(base,p-middle(hex),wonder,scale),sea);
             // An isle or a headland in it is no water.
-            if wonder != REEF { sea *= 1.-smoothstep(.85,1.,textureSampleLevel(wonders,clamped,(p-middle(hex))/72.+.5,wonder-1u,0.).a); }
+            sea *= 1.-smoothstep(.85,1.,textureSampleLevel(wonders,clamped,(p-middle(hex))/72.+.5,wonder-1u,0.).a);
         }
     }
     // The line round each hex, on land and sea.

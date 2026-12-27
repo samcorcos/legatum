@@ -12,9 +12,10 @@ from causeway import causeway
 from falls import victoria
 from iguazu import iguazu
 from mountains import fuji, uluru
+from reef import reef
 from wonder_kit import Pack
 
-BUILT = {'VictoriaFalls': victoria, 'GrandCanyon': canyon, 'IguazuFalls': iguazu, 'Uluru': uluru, 'MountFuji': fuji, 'HaLongBay': halong, 'GiantsCauseway': causeway}
+BUILT = {'VictoriaFalls': victoria, 'GrandCanyon': canyon, 'IguazuFalls': iguazu, 'Uluru': uluru, 'MountFuji': fuji, 'HaLongBay': halong, 'GiantsCauseway': causeway, 'GreatBarrierReef': reef}
 if __name__ == '__main__':
     pack = Pack()
     for name in sys.argv[1:] or BUILT:
