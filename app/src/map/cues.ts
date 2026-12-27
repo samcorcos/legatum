@@ -49,7 +49,7 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
     // The bad news is the side that lost an aircraft, or the striker whose strike did not land.
     const mine = e.attacker_hp_after <= 0 ? team.has(e.attacker_owner) : fighterLost ? team.has(e.defender.owner) : team.has(e.attacker_owner);
     const at = cues.findIndex((c) => hexEq(c.hex, hex));
-    const cue: MapCue = { hex, unit: null, text, tone: text === 'Dogfight' ? 'neutral' : mine ? 'bad' : 'good', alpha: 1, rise: 0, air: true };
+    const cue: MapCue = { hex, unit: null, text, tone: text === 'Dogfight' || (fighterLost && e.attacker_hp_after <= 0) ? 'neutral' : mine ? 'bad' : 'good', alpha: 1, rise: 0, air: true };
     if (at >= 0) cues[at] = cue; else cues.push(cue);
   }
   for (const e of events) {

@@ -122,3 +122,11 @@ it('anchors a hover card clear of the selected unit and over little of the route
   expect(anchor.route).toEqual({ from: { x: 10, y: 0 }, tiles: [{ left: 25, top: -5, right: 35, bottom: 5 }, { left: 55, top: -5, right: 65, bottom: 5 }] });
   expect(anchor.avoid).toEqual([{ left: 0, top: 0, right: 50, bottom: 50 }]);
 });
+
+it('appends resting aircraft for the painted map without moving editable orders', () => {
+  const aircraft = (['Fighter', 'Bomber'] as const).map((kind, id) => ({ kind, id, hp: 50, city: 7, owner: 0 }));
+  useGame.setState({ views: [{ ...view, aircraft }], airHeld: { 0: { turn: 9, planes: [], healing: [0, 1] } } });
+  expect(turnOf(useGame.getState(), { tap, hover: null, touch: false }).orders).toEqual([
+    { type: 'SkipUnit', unit: 2 }, { type: 'AirHeal', plane: 0 }, { type: 'AirHeal', plane: 1 },
+  ]);
+});

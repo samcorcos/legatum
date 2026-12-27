@@ -95,9 +95,9 @@ export function settleHealing(airHeld: Record<number, Hold>, views: PlayerView[]
 }
 
 /** An idle Fighter would otherwise fly. Send a stand-down order every turn of its local Heal. */
-export function withAirHealing(view: PlayerView, orders: Order[], held?: Hold): Order[] {
+export function withAirHealing(view: PlayerView, orders: Order[], held?: Hold, destination: 'engine' | 'map' = 'engine'): Order[] {
   if (!held?.healing?.length) return orders;
-  const healing = (view.aircraft ?? []).filter((a) => a.owner === view.me && isFighter(a.kind)
+  const healing = (view.aircraft ?? []).filter((a) => a.owner === view.me && (destination === 'map' || isFighter(a.kind))
     && isHealing(held, a) && !pendingAirOrder(orders, a.id));
   return [...orders, ...healing.map((a): Order => ({ type: 'AirHeal', plane: a.id }))];
 }
@@ -321,12 +321,13 @@ export function rebaseOptions(view: PlayerView, city: CityView, orders: Order[] 
 /** What the map draws for the selected own city's aircraft: their range rings, and the open picker's candidates. */
 export function airOverlayFor(view: PlayerView, cityId: number, air: { plane: number | null; what: AirPick | null; hover: Hex | null }, orders: Order[] = [], errors: { index: number }[] = [], held?: Hold): AirOverlay | null {
   const city = view.cities.find((c) => c.id === cityId && c.owner === view.me);
-  const planes = (view.aircraft ?? []).filter((a) => a.city === cityId && a.owner === view.me
-    && ((!isHealing(held, a) && pendingAirOrder(orders, a.id)?.type !== 'AirHeal') || (air.plane === a.id && air.what === 'strike')));
+  const planes = (view.aircraft ?? []).filter((a) => a.city === cityId && a.owner === view.me);
+  const visible = planes.filter((a) => (!isHealing(held, a) && pendingAirOrder(orders, a.id)?.type !== 'AirHeal')
+    || (air.plane === a.id && air.what));
   if (!city || !planes.length || view.finished) return null;
   const plane = planes.find((a) => a.id === air.plane);
   const candidates = plane && air.what ? pickerCandidates(view, city, plane, air.what, orders, errors).map((c) => c.at) : [];
-  return { center: city.pos, rings: airRings([...new Set(planes.map((a) => a.kind))]), candidates, pickKind: plane && air.what ? air.what : null, hover: air.hover,
+  return { center: city.pos, rings: airRings([...new Set(visible.map((a) => a.kind))]), candidates, pickKind: plane && air.what ? air.what : null, hover: air.hover,
     hoverLabel: plane && air.what === 'rebase' && air.hover ? view.cities.find((c) => c.owner === view.me && c.pos.q === air.hover!.q && c.pos.r === air.hover!.r)?.name ?? null : null };
 }
 

@@ -114,7 +114,7 @@ pub fn battle_cues(events: &[Event], view: &PlayerView) -> Vec<Cue> {
             attacker_owner
         });
         let mut result = cue(hex, text.into(), mine, true);
-        if !striker_lost && !fighter_lost && *meeting && *damage_to_defender > 0 {
+        if striker_lost == fighter_lost && *meeting && *damage_to_defender > 0 {
             result.tone = Tone::Neutral;
         }
         put(result, true);

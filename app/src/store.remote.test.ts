@@ -80,6 +80,7 @@ it('uses the host’s changed Fighter Heal on a same-turn reconnect without drop
   socket.push({ type: 'welcome', seat: 0, game_id: 'g1', orders: [] });
   socket.push({ type: 'view', view });
   useGame.getState().healAir(900);
+  useGame.getState().sleepAir(901);
   socket.close();
   vi.advanceTimersByTime(500);
   const next = Socket.instances[1];
@@ -87,7 +88,9 @@ it('uses the host’s changed Fighter Heal on a same-turn reconnect without drop
   next.push({ type: 'welcome', seat: 0, game_id: 'g1', orders: [{ type: 'AirHeal', plane: 901 }] });
   next.push({ type: 'view', view });
   expect(useGame.getState().airHeld[view.me].healing).toEqual([900, 901]);
-  useGame.getState().healAir(901);
+  expect(useGame.getState().airHeld[view.me].asleep).toEqual([]);
+  useGame.getState().sleepAir(901);
+  expect(useGame.getState().airHeld[view.me].asleep).toEqual([901]);
   expect(next.sent.at(-1)).toMatchObject({ type: 'orders', orders: [] });
 });
 

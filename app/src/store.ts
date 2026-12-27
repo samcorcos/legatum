@@ -2060,7 +2060,10 @@ export const useGame = create<State>((set, get) => {
           const localRests = hold?.healing?.filter((id) => view.aircraft?.some((a) => a.id === id && !isFighter(a.kind))) ?? [];
           set({
             ...(rejoined ? { airHeld: { ...airHeld, [view.me]: {
-              ...(hold ?? { turn: view.turn, planes: [] }), healing: [...localRests, ...healing],
+              ...hold, turn: hold?.turn ?? view.turn,
+              planes: (hold?.planes ?? []).filter((id) => !healing.includes(id)),
+              asleep: hold?.asleep?.filter((id) => !healing.includes(id)),
+              healing: [...new Set([...localRests, ...healing])],
             } } } : {}),
             spectator: nextSpectator,
             views: next,

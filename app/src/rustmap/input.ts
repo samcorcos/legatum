@@ -1,6 +1,7 @@
 // Taps and clicks on the map drawn by Rust (RustMap.tsx). What a tap does with the selected unit is decided in the
 // worker by the shared client logic the iPhone uses (`legatum_client::map_tap`); this file hands it what the player
 // has in hand and carries out its answer through the store and the same commands as the TypeScript map.
+import { withAirHealing } from '../airWing';
 import { feel } from '../feel';
 import { hexEq } from '../hex';
 import { tileCycle } from '../map/tileCycle';
@@ -82,7 +83,8 @@ export function turnOf(s: State, { tap, hover, touch, drag = null, stops = false
   const errors = playing ? s.errors[s.seat] : undefined;
   const pointer = touch ? null : hover;
   return {
-    orders,
+    // Append local rests after editable orders so error indices still line up.
+    orders: playing && view ? withAirHealing(view, orders, s.airHeld[view.me], 'map') : orders,
     selected: sel ? { kind: sel.kind, id: sel.id } : null,
     tap: playing ? tap : null,
     hover: pointer,

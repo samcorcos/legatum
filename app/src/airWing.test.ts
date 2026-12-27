@@ -76,6 +76,11 @@ describe('what an aircraft is doing, in plain words', () => {
     expect(fightersOnGuard(v, [], healing)).toEqual([]);
     const overlay = airOverlayFor(v, fighter.city, { plane: null, what: null, hover: null }, [], [], healing);
     expect(overlay?.rings.map((ring) => ring.radius)).toEqual([8]);
+    for (const what of ['recon', 'rebase'] as const) {
+      const open = airOverlayFor(v, fighter.city, { plane: fighter.id, what, hover: null }, [], [], healing);
+      expect(open?.pickKind).toBe(what);
+      expect(open?.rings).toHaveLength(2);
+    }
     expect(withAirHealing(v, [], healing)).toEqual([{ type: 'AirHeal', plane: 50 }]);
     const orders: Order[] = [{ type: 'AirRecon', plane: 50, target: HOME }];
     expect(withAirHealing(v, orders, healing)).toEqual(orders);
