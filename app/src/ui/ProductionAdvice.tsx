@@ -1,4 +1,4 @@
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { useEffect, useState } from 'react';
 import { itemKey, itemName, sameItem } from '../data';
 import { nileYields } from '../resources';
@@ -66,7 +66,11 @@ function Answer({ why, keep, pick, warning, active }: ReturnType<typeof producti
     <p>{why}</p>
     <p>{pick ? pick.text : 'I can’t see a build that would raise it right now.'}</p>
     {pick && <button className="btn" onClick={() => {
-      const button = targetElement({ kind: 'control', name: 'build', value: pick.value });
+      const find = () => targetElement({ kind: 'control', name: 'build', value: pick.value });
+      const first = find();
+      // The phone groups builds under “All”. Expand only that list, never click a build.
+      if (first?.hasAttribute('data-advisor-unfold')) flushSync(() => first.click());
+      const button = find();
       button?.scrollIntoView({ block: 'center' });
       button?.focus({ preventScroll: true });
       if (button && !document.querySelector('[data-testid="advisor"]')) setRing(pick.value);

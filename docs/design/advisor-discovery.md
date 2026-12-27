@@ -179,4 +179,4 @@ Not on the native screens yet, each for its reason:
 
 ## City production questions
 
-In the classic city panel, the player can ask how to improve production even when routine advice is off. Egypt asks how to build faster. The answer uses the planned yield breakdown, the current build and the available cards. A tile gain belongs to the tile. The building comparison uses the engine’s idle-city forecast. Show me points to the build without ordering it. Follow-ups explain staying with the plan or switching. No question leaves the device.
+In the classic city panel and the phone browser’s city page, the player can ask how to improve production even when routine advice is off. Egypt asks how to build faster. The answer uses the planned yield breakdown, the current build and the available cards. A tile gain belongs to the tile. The building comparison uses the engine’s idle-city forecast. Show me points to the build without ordering it. Follow-ups explain staying with the plan or switching. No question leaves the device.
