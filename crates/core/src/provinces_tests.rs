@@ -1731,19 +1731,25 @@ fn industry_and_provinces_dormant_outpost_factory_does_not_supply_steel() {
         TechId::IronWorking,
         TechId::Industrialization,
         TechId::Combustion,
+        TechId::Flight,
+        TechId::Steel,
     ] {
         s.player_mut(p0).techs.insert(tech);
     }
-    let _cap = add_city(&mut s, p0, Hex::from_offset(4, 4), 4);
+    let cap = add_city(&mut s, p0, Hex::from_offset(4, 4), 4);
     let outpost = add_city(&mut s, p1, Hex::from_offset(10, 8), 4);
-    for (offset, res) in [((5, 4), Resource::Iron), ((5, 5), Resource::Coal)] {
+    for (offset, terrain, res) in [
+        ((5, 4), Terrain::Hills, Resource::Iron),
+        ((5, 5), Terrain::Hills, Resource::Coal),
+        ((4, 3), Terrain::Plains, Resource::Oil),
+    ] {
         let h = Hex::from_offset(offset.0, offset.1);
         let t = s.map.get_mut(h).unwrap();
-        t.terrain = Terrain::Hills;
+        t.terrain = terrain;
         t.resource = Some(res);
         t.improved = true;
         t.owner = Some(p0);
-        t.city = Some(_cap);
+        t.city = Some(cap);
     }
     {
         let c = s.cities.get_mut(&outpost).unwrap();
@@ -1751,27 +1757,159 @@ fn industry_and_provinces_dormant_outpost_factory_does_not_supply_steel() {
         c.buildings.insert(BuildingKind::Forge);
         c.buildings.insert(BuildingKind::Factory);
     }
+    let tank = crate::game::spawn_unit(&mut s, p0, UnitKind::Tank, Hex::from_offset(6, 4));
+    let fighter = s.alloc_unit_id();
+    s.aircraft.push(crate::state::Aircraft {
+        id: fighter,
+        kind: UnitKind::Fighter,
+        city: cap,
+        hp: 100,
+        xp: 0,
+        promotions: Vec::new(),
+        name: None,
+        record: Default::default(),
+    });
+
     let mut ev = Vec::new();
     battle::capture_city(&mut s, outpost, p0, &mut ev);
     s.cities.get_mut(&outpost).unwrap().resistance = 0;
     s.cities.get_mut(&outpost).unwrap().occupied_from = None;
     s.cities.get_mut(&outpost).unwrap().disposition = CityDisposition::Occupied;
-    crate::resources::update_supply(&mut s, &mut ev);
 
+    // Resolve a full turn while the Factory outpost is Occupied (dormant):
+    // it must not count as working, uses 0 Coal, supplies 0 Steel, emits SteelShortage(idle=2),
+    // and marks both the Tank and Fighter Steel-unsupplied (without fabricating a false Oil shortage).
+    let (s_still_occ, turn_ev) = resolve_turn(&s, &BTreeMap::new());
     assert!(
-        !crate::industry::city_has_working_factory(&s, &s.cities[&outpost]),
+        !crate::industry::city_has_working_factory(&s_still_occ, &s_still_occ.cities[&outpost]),
         "dormant Factory in an Occupied outpost must not count as working"
     );
-    assert_eq!(crate::industry::supply_summary(&s, p0).steel_supply, 0);
-    assert_eq!(crate::resources::in_use(&s, p0, Resource::Coal), 0);
-
-    // Once Annexed, the Factory wakes up, consumes 1 Coal, and supplies 1 Steel.
-    s.cities.get_mut(&outpost).unwrap().disposition = CityDisposition::Annexed;
-    crate::resources::update_supply(&mut s, &mut ev);
-    assert!(crate::industry::city_has_working_factory(
-        &s,
-        &s.cities[&outpost]
+    assert_eq!(
+        crate::industry::supply_summary(&s_still_occ, p0).steel_supply,
+        0
+    );
+    assert_eq!(
+        crate::resources::in_use(&s_still_occ, p0, Resource::Coal),
+        0
+    );
+    assert!(s_still_occ.player(p0).steel_idle.contains(&tank));
+    assert!(s_still_occ.player(p0).steel_idle.contains(&fighter));
+    assert!(crate::resources::unit_unsupplied_steel(
+        &s_still_occ,
+        &s_still_occ.units[&tank]
     ));
-    assert_eq!(crate::industry::supply_summary(&s, p0).steel_supply, 1);
-    assert_eq!(crate::resources::in_use(&s, p0, Resource::Coal), 1);
+    assert!(crate::resources::unit_is_unsupplied(
+        &s_still_occ,
+        &s_still_occ.units[&tank]
+    ));
+    assert_eq!(
+        crate::resources::unit_unsupplied(&s_still_occ, &s_still_occ.units[&tank]),
+        None
+    );
+    let fighter_ref = s_still_occ
+        .aircraft
+        .iter()
+        .find(|a| a.id == fighter)
+        .unwrap();
+    assert!(crate::resources::aircraft_unsupplied_steel(
+        &s_still_occ,
+        fighter_ref
+    ));
+    assert_eq!(
+        crate::resources::aircraft_unsupplied(&s_still_occ, fighter_ref),
+        None
+    );
+    assert!(
+        turn_ev.iter().any(|e| matches!(
+            e,
+            Event::SteelShortage {
+                player,
+                idle: 2,
+                supplied: 0,
+                used: 2,
+            } if *player == p0
+        )),
+        "expected SteelShortage(idle=2, supplied=0, used=2), got {turn_ev:?}"
+    );
+
+    // Annexing the outpost wakes its Factory (1 Coal used, 1 Steel supplied): the older Tank is
+    // restored immediately while the newer Fighter remains the sole Steel-short unit.
+    let (mut s_annex, annex_ev) = resolve_turn(
+        &s_still_occ,
+        &orders_for(
+            p0,
+            vec![Order::SetCityDisposition {
+                city: outpost,
+                disposition: CityDispositionChoice::Annex,
+            }],
+        ),
+    );
+    assert!(crate::industry::city_has_working_factory(
+        &s_annex,
+        &s_annex.cities[&outpost]
+    ));
+    assert_eq!(
+        crate::industry::supply_summary(&s_annex, p0).steel_supply,
+        1
+    );
+    assert_eq!(crate::resources::in_use(&s_annex, p0, Resource::Coal), 1);
+    assert!(!s_annex.player(p0).steel_idle.contains(&tank));
+    assert!(!crate::resources::unit_unsupplied_steel(
+        &s_annex,
+        &s_annex.units[&tank]
+    ));
+    assert!(!crate::resources::unit_is_unsupplied(
+        &s_annex,
+        &s_annex.units[&tank]
+    ));
+    assert!(s_annex.player(p0).steel_idle.contains(&fighter));
+    let fighter_mid = s_annex.aircraft.iter().find(|a| a.id == fighter).unwrap();
+    assert!(crate::resources::aircraft_unsupplied_steel(
+        &s_annex,
+        fighter_mid
+    ));
+    assert!(
+        annex_ev.iter().any(|e| matches!(
+            e,
+            Event::SteelShortage {
+                player,
+                idle: 1,
+                supplied: 1,
+                used: 2,
+            } if *player == p0
+        )),
+        "expected SteelShortage(idle=1, supplied=1, used=2), got {annex_ev:?}"
+    );
+
+    // Adding a second working Factory on the capital restores the Fighter as well (0 Steel idle).
+    {
+        let c = s_annex.cities.get_mut(&cap).unwrap();
+        c.buildings.insert(BuildingKind::Workshop);
+        c.buildings.insert(BuildingKind::Forge);
+        c.buildings.insert(BuildingKind::Factory);
+    }
+    let mut ev2 = Vec::new();
+    crate::resources::update_supply(&mut s_annex, &mut ev2);
+    assert_eq!(
+        crate::industry::supply_summary(&s_annex, p0).steel_supply,
+        2
+    );
+    assert!(s_annex.player(p0).steel_idle.is_empty());
+    let fighter_after = s_annex.aircraft.iter().find(|a| a.id == fighter).unwrap();
+    assert!(!crate::resources::aircraft_unsupplied_steel(
+        &s_annex,
+        fighter_after
+    ));
+    assert!(
+        ev2.iter().any(|e| matches!(
+            e,
+            Event::SteelShortage {
+                player,
+                idle: 0,
+                supplied: 2,
+                used: 2,
+            } if *player == p0
+        )),
+        "expected SteelShortage(idle=0, supplied=2, used=2) once 2 Factories cover Tank + Fighter, got {ev2:?}"
+    );
 }

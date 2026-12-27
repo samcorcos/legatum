@@ -1509,6 +1509,7 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
                 .cities_of(p)
                 .filter(|c| {
                     c.resistance == 0
+                        && !crate::provinces::buildings_dormant(state, c)
                         && c.buildings.has_building(BuildingKind::Factory)
                         && !building_idle(c.id, BuildingKind::Forge)
                         && !building_idle(c.id, BuildingKind::Factory)
