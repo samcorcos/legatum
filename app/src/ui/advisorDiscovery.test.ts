@@ -33,6 +33,17 @@ async function fixture() {
 const seen = ['welcome', 'report', 'howToWin'];
 
 describe('feature discovery', () => {
+  it('explains crossing a nearby ridge once when a Swiss unit is selected', async () => {
+    const { ctx, scout, view } = await fixture();
+    view.players.find((p) => p.id === view.me)!.faction = 'Switzerland';
+    const peak = neighbors(scout.pos).find((h) => tileIndex(h, view.width, view.height) >= 0)!;
+    view.tiles[tileIndex(peak, view.width, view.height)].terrain = 'Mountains';
+    ctx.selection = { kind: 'unit', id: scout.id };
+    const seen = DISCOVERY_IDS.filter((id) => id !== 'alpinePasses');
+    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'alpinePasses', steps: [{ target: { kind: 'tile', hex: peak } }] });
+    expect(discoverySuggestion(ctx, seen, ['alpinePasses'], {})).toBeNull();
+  });
+
   it('offers mature city automation, follows the city, and respects completion and dismissal', async () => {
     const { ctx, city } = await fixture();
     const advice = discoverySuggestion(ctx, seen, [], {});

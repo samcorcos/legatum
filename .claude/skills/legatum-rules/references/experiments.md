@@ -3,6 +3,8 @@
 Part of the Legatum rules reference (index: `index.md`). Answers: Which simulator-only rule experiments exist (research cost, faction-rule ablation) and how are they switched on?
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
+**Swiss Alpine Passes (#3353).** `--rule-off swiss_alpine_passes` removes Swiss mountain access for units and Roadworks (`data::alpine_passes`). Simulation reports count ridge entries, peak battles and sheltered Settler turns under `telemetry.alpine`.
+
 **Research-cost experiment (off by default):** `--rules-experiment tech-cost-percent=N` in the simulator (and, since 2026-12-18, every Blitz game sets 50: `blitz::TECH_COST_PERCENT`, `setup.md`)
 sets research costs to N% after diffusion and optional city-research adjustments. Valid values are 1–100; unset preserves ordinary costs. See
 `crates/core/src/experiments.rs::RuleExperiments::tech_cost_percent` and `economy.rs::tech_cost`.
@@ -12,4 +14,4 @@ sets research costs to N% after diffusion and optional city-research adjustments
 
 **Score victory (`score-victory`, off by default; set by every Blitz game):** at the turn limit the highest score wins instead of the most VP. Rule and numbers: `victory-and-scoring.md` ("Blitz score").
 
-**Provinces & conquest disposition (`provinces`, off by default; rules 172, #3333; `legatum-sim --provinces`):** simulator-only Industry (Beta) Slice 2 experiment (`RuleExperiments::provinces`, `crates/core/src/provinces.rs`; off by default in the web/native UI until Slice 4 ships conquest disposition and province UI controls). Enables Feudalism + Roadworks provincial Seats, standing programmes (`Develop` / `Industrialize` / `Fortify`), paid Pattern blueprints, opt-in per-city manual overrides, and `Pending` / `Annex` / `Occupy` / `Raze` conquest disposition. Rules: `cities-and-production.md` ("Provinces") and `combat.md` ("Conquest disposition").
+**Provinces & conquest disposition (`provinces`, off by default; rules 173, #3333; `legatum-sim --provinces`):** simulator-only Industry (Beta) Slice 2 experiment (`RuleExperiments::provinces`, `crates/core/src/provinces.rs`; off by default in the web/native UI until Slice 4 ships conquest disposition and province UI controls). Enables Feudalism + Roadworks provincial Seats, standing programmes (`Develop` / `Industrialize` / `Fortify`), paid Pattern blueprints, opt-in per-city manual overrides, and `Pending` / `Annex` / `Occupy` / `Raze` conquest disposition. Rules: `cities-and-production.md` ("Provinces") and `combat.md` ("Conquest disposition").

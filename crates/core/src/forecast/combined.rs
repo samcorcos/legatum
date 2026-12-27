@@ -163,15 +163,18 @@ fn crossable_friendly_military(
 /// entry/exit and river crossing rules as `GameState::unit_edge_cost` (Currency required to enter
 /// Coast, disembarking from Coast onto passable land costs 1, Ocean remains impassable, and
 /// unbridged land-to-land river edges add +1 move unless roads exist on both sides).
-fn step_move_cost(view: &PlayerView, u: &UnitView, from: Hex, to: Hex) -> Option<i32> {
+fn step_move_cost(view: &PlayerView, u: &UnitView, from: Hex, to: Hex, target: Hex) -> Option<i32> {
     let tile = view.tile(to)?;
+    if to == target && view.can_attack_peak(u.owner, u.kind, to) {
+        return view.mountain_attack_cost(u, from, to);
+    }
     if !tile.explored {
         return None;
     }
     if view.can_embark_coast(u.owner) && tile.terrain == Some(Terrain::Coast) {
         return Some(1);
     }
-    let land = tile.move_cost()?;
+    let land = view.tile_move_cost_for(u.owner, to)?;
     let from_tile = view.tile(from);
     if from_tile.and_then(|t| t.terrain) == Some(Terrain::Coast) {
         return Some(1);
@@ -248,7 +251,7 @@ fn melee_arrival_round_for_path(
             if prev.distance(next) != 1 {
                 return None;
             }
-            let step_cost = step_move_cost(view, u, prev, next)?;
+            let step_cost = step_move_cost(view, u, prev, next, target)?;
             // Enemy units/cities block intermediate tiles and hop landings (only a non-hop final
             // step may enter `target`).
             let entering_target = end == i && step_idx == 0 && next == target;
@@ -308,9 +311,11 @@ fn melee_arrival_round(
     }
     // Early-out if `target` is explored-impassable for this unit (e.g. Ocean, Mountain, or Coast
     // without Currency).
-    view.tile_move_cost_for(u.owner, target)?;
+    if !view.can_attack_peak(u.owner, u.kind, target) {
+        view.tile_move_cost_for(u.owner, target)?;
+    }
     if u.pos.distance(target) == 1 {
-        let target_cost = step_move_cost(view, u, u.pos, target)?;
+        let target_cost = step_move_cost(view, u, u.pos, target, target)?;
         return crate::rules::movement::can_step(start_moves, u.max_moves, target_cost)
             .then(|| (1, vec![u.pos]));
     }
@@ -342,7 +347,7 @@ fn melee_arrival_round(
             continue;
         }
         for next in cur.neighbors() {
-            let Some(step_cost) = step_move_cost(view, u, cur, next) else {
+            let Some(step_cost) = step_move_cost(view, u, cur, next, target) else {
                 continue;
             };
             if !crate::rules::movement::can_step(rem_before, u.max_moves, step_cost) {

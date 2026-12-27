@@ -238,9 +238,12 @@ impl Planner<'_> {
         if threatened {
             return 0;
         }
+        let egypt_stripped_workshop = self.view().rule_experiments.industry
+            && self.faction == legatum_core::Faction::Egypt
+            && self.view().rule_experiments.egypt_nile();
         match b {
             BuildingKind::Granary if due(30) && d.yields.total.food <= 2 * c.population + 2 => 1100,
-            BuildingKind::Workshop if due(40) => 1000,
+            BuildingKind::Workshop if due(40) && !egypt_stripped_workshop => 1000,
             BuildingKind::Library if due(64) && has(BuildingKind::Workshop) => {
                 let first_lab = self.difficulty == AiDifficulty::Hard
                     && !self.ctx.own_cities.iter().any(|city| {

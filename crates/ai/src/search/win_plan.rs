@@ -30,7 +30,7 @@ use legatum_core::types::{BuildingKind, ProductionItem};
 use legatum_core::{
     CityId, Faction, Order, PlayerView, TeamId, TechId, UnitClass, UnitId, UnitKind, data, goals,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 /// Explicit strategic victory posture committed across turns with hysteresis.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -865,8 +865,14 @@ fn refine_gold_spending(
     let gold_floor = allocation.effective_gold_floor(net_gpt);
 
     // Track remaining spare strategic supply after orders already in `orders`.
-    let mut spare_supply: BTreeMap<Resource, i32> =
-        view.supply.iter().map(|s| (s.resource, s.spare)).collect();
+    let (mut spare_supply, mut machines_spare) = if view.rule_experiments.industry {
+        crate::supply::spare_after_with_machines(view, orders)
+    } else {
+        (
+            view.supply.iter().map(|s| (s.resource, s.spare)).collect(),
+            i32::MAX,
+        )
+    };
 
     let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
 
@@ -889,7 +895,9 @@ fn refine_gold_spending(
             }
         }
 
-        let air_oil_reserve = if view.research.known.contains(&TechId::AirPower)
+        let air_oil_reserve = if view.rule_experiments.industry {
+            crate::supply_value::industry_bomber_machines_reserve(view, orders)
+        } else if view.research.known.contains(&TechId::AirPower)
             || view.research.current == Some(TechId::AirPower)
         {
             let own_bombers = view
@@ -902,7 +910,7 @@ fn refine_gold_spending(
             0
         };
 
-        let mut candidates: Vec<(i64, i32, UnitId, Option<Resource>, bool)> = Vec::new();
+        let mut candidates: Vec<(i64, i32, UnitId, Option<Resource>, bool, bool)> = Vec::new();
         for u in view.units.iter().filter(|u| u.owner == me) {
             if !is_military(u.kind) || u.kind == UnitKind::Scout || u.hp < 40 {
                 continue;
@@ -935,22 +943,37 @@ fn refine_gold_spending(
             let new_oil = legatum_core::resources::unit_need_in(rules, u.kind)
                 != Some(Resource::Oil)
                 && legatum_core::resources::unit_need_in(rules, new_kind) == Some(Resource::Oil);
-            candidates.push((score, cost, u.id, u.upgrade_need, new_oil));
+            let new_machines = rules.industry
+                && !legatum_core::industry::unit_machines_need(u.kind)
+                && legatum_core::industry::unit_machines_need(new_kind);
+            candidates.push((score, cost, u.id, u.upgrade_need, new_oil, new_machines));
         }
 
-        candidates.sort_by_key(|&(score, cost, uid, _, _)| (std::cmp::Reverse(score), cost, uid));
+        candidates
+            .sort_by_key(|&(score, cost, uid, _, _, _)| (std::cmp::Reverse(score), cost, uid));
 
-        for (_, cost, uid, need, new_oil) in candidates {
+        for (_, cost, uid, need, new_oil, new_machines) in candidates {
             if !(no_gold && cost == 0)
                 && (available_gold - cost < gold_floor
                     || (swiss_strict && !swiss_keeps_reserve(orders, available_gold - cost, 0)))
             {
                 continue;
             }
+            if new_machines && machines_spare <= air_oil_reserve {
+                continue;
+            }
             if let Some(res) = need {
                 let spare = spare_supply.get(&res).copied().unwrap_or(0);
                 let floor = if res == Resource::Oil && new_oil {
-                    air_oil_reserve
+                    if view.rule_experiments.industry {
+                        0
+                    } else {
+                        air_oil_reserve
+                    }
+                } else if view.rule_experiments.industry
+                    && matches!(res, Resource::Iron | Resource::Coal)
+                {
+                    crate::supply_value::industry_building_reserve_after(view, orders, res)
                 } else {
                     0
                 };
@@ -958,6 +981,9 @@ fn refine_gold_spending(
                     continue;
                 }
                 spare_supply.insert(res, spare - 1);
+            }
+            if new_machines {
+                machines_spare -= 1;
             }
             // Replace any passive SleepUnit/SkipUnit for this unit with UpgradeUnit.
             orders.retain(|o| {
@@ -1056,10 +1082,23 @@ fn refine_gold_spending(
                 {
                     continue;
                 }
-                if let Some(res) = opt.supply_need
-                    && spare_supply.get(&res).copied().unwrap_or(0) <= 0
+                if view.rule_experiments.industry
+                    && legatum_core::industry::unit_machines_need(unit)
+                    && machines_spare <= 0
                 {
                     continue;
+                }
+                if let Some(res) = opt.supply_need {
+                    let floor = if view.rule_experiments.industry
+                        && matches!(res, Resource::Iron | Resource::Coal)
+                    {
+                        crate::supply_value::industry_building_reserve_after(view, orders, res)
+                    } else {
+                        0
+                    };
+                    if spare_supply.get(&res).copied().unwrap_or(0) <= floor {
+                        continue;
+                    }
                 }
                 if opt
                     .upkeep
@@ -1125,6 +1164,12 @@ fn refine_gold_spending(
                 let germ_forge_rush = germ_goal_open
                     && matches!(building, BuildingKind::Forge | BuildingKind::Workshop);
                 let india_office_rush = india_goal_open && building == BuildingKind::Market;
+                let industry_factory_rush = view.rule_experiments.industry
+                    && building == BuildingKind::Factory
+                    && view
+                        .industry
+                        .as_ref()
+                        .is_none_or(|ind| ind.factory_cities.len() < 3);
                 // Don't buy what the city is already building (except goal prerequisite rushes),
                 // and never buy an item that collides with an active city production reservation.
                 let collides_reservation = match allocation.reserved_production_cities.get(&c.id) {
@@ -1135,7 +1180,8 @@ fn refine_gold_spending(
                 if collides_reservation
                     || (detail.producing == Some(opt.item)
                         && !germ_forge_rush
-                        && !india_office_rush)
+                        && !india_office_rush
+                        && !industry_factory_rush)
                 {
                     continue;
                 }
@@ -1161,11 +1207,20 @@ fn refine_gold_spending(
                 {
                     continue;
                 }
-                let stats = data::building_stats_for(faction, building);
-                if stats.yields.science <= 0 && stats.yields.production <= 0 && !india_office_rush {
+                let stats = if view.rule_experiments.industry {
+                    view.rule_experiments.building_stats_for(faction, building)
+                } else {
+                    data::building_stats_for(faction, building)
+                };
+                if stats.yields.science <= 0
+                    && stats.yields.production <= 0
+                    && !india_office_rush
+                    && !industry_factory_rush
+                {
                     continue;
                 }
-                if is_swiss && techs_done && stats.yields.production <= 0 {
+                if is_swiss && techs_done && stats.yields.production <= 0 && !industry_factory_rush
+                {
                     continue;
                 }
                 let proj = base.with_delta(
@@ -1180,12 +1235,16 @@ fn refine_gold_spending(
                     0,
                 );
                 let delta_bps = i64::from(proj.win_prob_bps()) - base_prob;
-                if delta_bps < 4 && !india_office_rush {
+                if delta_bps < 4 && !india_office_rush && !industry_factory_rush {
                     continue;
                 }
-                let mut roi = delta_bps.max(if india_office_rush { 12 } else { 0 }) * 1000
+                let mut roi = delta_bps.max(if india_office_rush || industry_factory_rush {
+                    12
+                } else {
+                    0
+                }) * 1000
                     / i64::from(cost.max(1));
-                if germ_forge_rush || india_office_rush {
+                if germ_forge_rush || india_office_rush || industry_factory_rush {
                     roi *= 3;
                 }
                 if stats.yields.science > 0 && posture == WinPosture::ScienceSprint {
@@ -2034,6 +2093,114 @@ mod tests {
                 .iter()
                 .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
             "expected Oil ground upgrade to proceed when spare Oil exceeds 3 Bomber reserve: {out_surplus:?}"
+        );
+    }
+
+    #[test]
+    fn non_industry_russia_ablation_preserves_mill_purchase() {
+        use legatum_core::experiments::FactionRule;
+        use legatum_core::{BuildingKind, Yields};
+
+        let mut view = ViewBuilder::new(20, 14)
+            .faction(Faction::Russia)
+            .city(1, ME, Hex::new(4, 5), 6)
+            .city(2, ENEMY, Hex::new(14, 5), 6)
+            .build();
+        view.rule_experiments
+            .faction_rules_off
+            .insert(FactionRule::RussiaZemstvo);
+        view.turn = 80;
+        view.economy.gold = 3_000;
+        view.economy.gold_per_turn.total = 80;
+        let detail = view.cities[0].detail.as_mut().unwrap();
+        let mut mill = detail.options[0].clone();
+        mill.item = ProductionItem::Building {
+            building: BuildingKind::Mill,
+        };
+        mill.cost = 120;
+        mill.production_stored = 0;
+        mill.turns = 6;
+        mill.resource_blocker = None;
+        mill.supply_need = None;
+        mill.buy_cost = Some(240);
+        mill.buy_block = None;
+        mill.upkeep = None;
+        mill.consumes_population = false;
+        detail.options = vec![mill];
+        detail.yields.total = Yields::new(12, 8, 6, 4);
+
+        let mut mem = WinPlanMemory::default();
+        let out = refine_turn(&mut mem, &view, vec![], &OperationAllocation::default());
+        assert!(
+            out.iter().any(|o| matches!(
+                o,
+                Order::BuyItem {
+                    city: CityId(1),
+                    item: ProductionItem::Building {
+                        building: BuildingKind::Mill
+                    }
+                }
+            )),
+            "non-Industry Russia with RussiaZemstvo ablated must keep legacy Mill buy behavior: {out:?}"
+        );
+    }
+
+    #[test]
+    fn industry_queued_bomber_does_not_double_reserve_machines_in_win_plan() {
+        use legatum_core::{Resource, TechId};
+
+        let mut view = ViewBuilder::new(20, 14)
+            .faction(Faction::India)
+            .city(1, ME, Hex::new(4, 5), 6)
+            .city(2, ME, Hex::new(9, 5), 6)
+            .city(3, ENEMY, Hex::new(16, 5), 6)
+            .unit(10, ME, UnitKind::Cavalry, Hex::new(4, 5))
+            .known_techs(&[TechId::Combustion, TechId::Flight, TechId::AirPower])
+            .build();
+        view.rule_experiments.industry = true;
+        view.turn = 180;
+        view.economy.gold = 2_000;
+        view.economy.gold_per_turn.total = 100;
+        // City 1 is already building a Bomber (reserving 1 of 2 Machines); City 2 is a working
+        // Factory city with an open hangar and 1 remaining spare Machine.
+        view.cities[0].detail.as_mut().unwrap().producing = Some(ProductionItem::Unit {
+            unit: UnitKind::Bomber,
+        });
+        view.industry = Some(legatum_core::industry::IndustryView {
+            steel_supply: 2,
+            steel_used: 0,
+            machines_supply: 2,
+            machines_used: 0,
+            machines_reserved: 1,
+            factory_cities: vec![CityId(1), CityId(2)],
+            active_corridors: Vec::new(),
+        });
+        view.supply.push(legatum_core::resources::SupplyView {
+            resource: Resource::Oil,
+            revealed_by: None,
+            revealed: true,
+            supplied: legatum_core::types::Breakdown {
+                total: 2,
+                parts: Vec::new(),
+            },
+            deposits: Vec::new(),
+            used: Default::default(),
+            idle: Vec::new(),
+            held: Vec::new(),
+            spare: 1,
+        });
+        if let Some(u) = view.units.iter_mut().find(|u| u.id == UnitId(10)) {
+            u.upgrade_to = Some(UnitKind::EarlyTank);
+            u.upgrade_cost = Some(200);
+            u.upgrade_need = Some(Resource::Oil);
+        }
+
+        let mut mem = WinPlanMemory::default();
+        let out = refine_turn(&mut mem, &view, vec![], &OperationAllocation::default());
+        assert!(
+            out.iter()
+                .any(|o| matches!(o, Order::UpgradeUnit { unit } if *unit == UnitId(10))),
+            "queued Bomber already satisfies Industry Bomber target; win_plan must allow EarlyTank upgrade with the remaining Machine: {out:?}"
         );
     }
 }

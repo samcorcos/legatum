@@ -1,6 +1,7 @@
 import type { Faction, Hex, Order, OrderError, PlayerView, UnitKind, Yields } from '../types';
-import { RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, unitTileMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
+import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, unitTileMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
+import { shelterNotice } from '../path';
 import { distance, hexEq, tileIndex } from '../hex';
 import { isCalmRouteNote } from '../path';
 import { declaredWarTeams, empireIfMet, empireOfPlayer, placeName, unmetPlayer, withDeclaredWars } from '../empires';
@@ -90,6 +91,13 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
     && !view.rule_experiments?.faction_rules_off?.includes('inca_terrain_mobility')
     && (t.terrain === 'Hills' || t.terrain === 'Forest');
   const mc = incaRough ? 1 : unitTileMoveCost(view, t.terrain, t.road);
+  const movesLine = mc === null
+    ? t.terrain === 'Mountains' && alpinePassesEnabled(view)
+      ? shelterNotice(view, hex) ?? 'Only Swiss units can enter'
+      : "Land units can't enter"
+    : t.road
+      ? `Road · costs 1 move (${incaRough ? 1 : unitTileMoveCost(view, t.terrain)} off road)`
+      : `Costs ${mc} ${mc === 1 ? 'move' : 'moves'}`;
   const def = defenseBonus(t.terrain);
   const owner = t.owner !== null ? view.players.find((p) => p.id === t.owner) : null;
   // Fogged land shows its owner now, so that can be an empire you have not met: the card never says who (`unmetTeam`), until you declare War (#2805).
@@ -199,14 +207,14 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       )}
       {/* Placing a wonder: the tile is always yours, and what it costs to walk there doesn't help the choice. Its defence does. */}
       {(!givesUp || def > 0) && <div className="tilecard-row">
-        {!givesUp && (mc === null ? 'Land units can\'t enter' : t.road ? `Road · costs 1 move (${mc} off road)` : `Costs ${mc} ${mc === 1 ? 'move' : 'moves'}`)}
+        {!givesUp && movesLine}
         {!givesUp && def > 0 && ' · '}{def > 0 && tileDefenceText(def)}
       </div>}
       {!!t.river && (
         <div className="tilecard-row" data-testid="tile-river">
           {city
             ? 'River · +2 Food (fresh water) · −20% melee across'
-            : !t.landmark && mc !== null
+            : !t.landmark && t.terrain !== 'Mountains' && mc !== null
               ? 'River · +1 Food (+2 for a city) · −20% melee across · +1 move across (roads on both sides remove the extra move)'
               : 'River · −20% melee across · +1 move across (roads on both sides remove the extra move)'}
         </div>

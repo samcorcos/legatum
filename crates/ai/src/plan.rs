@@ -817,7 +817,7 @@ impl Planner<'_> {
                             && e.kind != UnitKind::Scout
                             && v.team_of(e.owner) == team
                             && e.pos.distance(home.pos) <= 6
-                            && self.ctx.reachable(e.pos, home.pos)
+                            && self.ctx.enemy_reachable(e, home.pos)
                     })
                     .map(|e| crate::analysis::threat_power(v, e))
                     .sum::<i32>();
@@ -872,7 +872,7 @@ impl Planner<'_> {
                     && e.kind != UnitKind::Scout
                     && v.team_of(e.owner) == team
                     && e.pos.distance(cap.pos) <= 6
-                    && self.ctx.reachable(e.pos, cap.pos)
+                    && self.ctx.enemy_reachable(e, cap.pos)
             })
             .map(|e| crate::analysis::threat_power(v, e))
             .sum();

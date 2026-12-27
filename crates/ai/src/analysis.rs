@@ -154,6 +154,8 @@ pub struct Ctx<'a> {
     /// Connected components of explored, passable land (lazy when embarked; identical to
     /// `move_region` before Currency). Encoded as `0 = None`, `root + 1 = Some(root)`.
     land_region: std::cell::OnceCell<Vec<u32>>,
+    /// Same border and embarkation assumptions, but with the opposite Mountain access.
+    other_peak_regions: std::cell::OnceCell<Vec<u32>>,
     /// Connected components of explored tiles passable to our units (`move_costs != 0`):
     /// matches `land_region` before Currency and includes Coast crossings once embarked.
     /// Encoded as `0 = None`, `root + 1 = Some(root)`.
@@ -336,10 +338,11 @@ impl<'a> Ctx<'a> {
             hostile_at,
             neutral_at,
             danger,
-            settler_danger: vec![false; n],
+            settler_danger: Vec::new(),
             frontier: Vec::new(),
             site_score: LazySites::new(view),
             land_region: std::cell::OnceCell::new(),
+            other_peak_regions: std::cell::OnceCell::new(),
             move_region: Vec::new(),
             move_costs: Vec::new(),
             landmarks,
@@ -361,6 +364,7 @@ impl<'a> Ctx<'a> {
                     .filter(|u| u.military)
                     .map(|u| (u.owner, u.kind, u.pos, Some(u.max_moves))),
             );
+        let mut settler_danger = vec![false; n];
         for (owner, kind, pos, visible_moves) in threats {
             if !hostile[owner.0 as usize] || (spared && owner.is_barbarian()) {
                 continue;
@@ -371,24 +375,26 @@ impl<'a> Ctx<'a> {
                 .unit_stats_for(view.faction_of(owner), kind);
             let ranged_reach = if stats.ranged > 0 { stats.range } else { 0 };
             let moves = visible_moves.unwrap_or_else(|| forecast_moves(view, owner, kind));
-            let pos_reg = ctx.move_region[pi];
+            let regions = ctx.regions_for(owner);
+            let pos_reg = regions[pi];
             if ranged_reach > 0 {
                 legatum_core::settlement::for_each_within(w, h, pi, ranged_reach, |j| {
-                    ctx.settler_danger[j] = true;
+                    settler_danger[j] = true;
                 });
             }
             if moves > 0 && pos_reg != 0 {
                 legatum_core::settlement::for_each_within(w, h, pi, moves, |j| {
-                    if ctx.move_region[j] == pos_reg {
-                        ctx.settler_danger[j] = true;
+                    if regions[j] == pos_reg {
+                        settler_danger[j] = true;
                     }
                 });
             }
             if moves >= 0 && ranged_reach == 0 && (pos_reg == 0 || moves == 0) {
                 // `ctx.reachable(pos, pos)` is always true when `moves >= 0`.
-                ctx.settler_danger[pi] = true;
+                settler_danger[pi] = true;
             }
         }
+        ctx.settler_danger = settler_danger;
         ctx.frontier = match parent {
             Some(p) => p.frontier.clone(),
             None => ctx.compute_frontier(),
@@ -444,6 +450,7 @@ impl<'a> Ctx<'a> {
             && std::ptr::eq(self.view.tiles.as_ptr(), p.view.tiles.as_ptr())
             && self.entry == p.entry
             && can_embark == p.view.can_embark_coast(p.view.me)
+            && self.view.can_cross_mountains(self.view.me) == p.view.can_cross_mountains(p.view.me)
         {
             if let Some(lr) = p.land_region.get() {
                 let _ = self.land_region.set(lr.clone());
@@ -458,7 +465,7 @@ impl<'a> Ctx<'a> {
         }
         open_owner[PlayerId::BARBARIAN.0 as usize] =
             self.entry.can_enter(self.view, Some(PlayerId::BARBARIAN));
-        let (packed, _) = self.view.tiles.packed_tiles();
+        let (packed, _) = self.view.packed_tiles_for(self.view.me);
         let tiles = self.view.tiles.as_slice();
         let mut move_costs = vec![0u8; n];
         for i in 0..n {
@@ -518,12 +525,13 @@ impl<'a> Ctx<'a> {
     }
 
     fn compute_land_only_regions(&self) -> Vec<u32> {
+        self.components(|i| self.is_passable_land(i))
+    }
+
+    fn components(&self, is_land_passable: impl Fn(usize) -> bool) -> Vec<u32> {
         let n = self.view.tiles.len();
         let mut regions = vec![0u32; n];
         let table = neighbor_table(self.view.width, self.view.height);
-        let tiles = self.view.tiles.as_slice();
-        let is_land_passable =
-            |i: usize| self.move_costs[i] != 0 && tiles[i].terrain != Some(Terrain::Coast);
         let mut stack = Vec::with_capacity(64);
         for start in 0..n {
             if regions[start] != 0 || !is_land_passable(start) {
@@ -570,6 +578,32 @@ impl<'a> Ctx<'a> {
         ra != 0 && self.move_region[to_idx] == ra
     }
 
+    pub(crate) fn regions_for(&self, owner: PlayerId) -> &[u32] {
+        let crosses = self.view.can_cross_mountains(owner);
+        if crosses == self.view.can_cross_mountains(self.view.me) {
+            return &self.move_region;
+        }
+        self.other_peak_regions.get_or_init(|| {
+            self.components(|i| {
+                let tile = &self.view.tiles[i];
+                if tile.terrain == Some(Terrain::Mountains) {
+                    crosses && tile.explored && self.entry.can_enter(self.view, tile.owner)
+                } else {
+                    self.move_costs[i] != 0
+                }
+            })
+        })
+    }
+
+    /// A rival Swiss force can cross a ridge even when our own defenders cannot.
+    pub(crate) fn enemy_reachable(&self, unit: &UnitView, to: Hex) -> bool {
+        let (Some(a), Some(b)) = (self.view.index(unit.pos), self.view.index(to)) else {
+            return false;
+        };
+        let regions = self.regions_for(unit.owner);
+        regions[a] != 0 && regions[a] == regions[b]
+    }
+
     pub fn in_danger(&self, h: Hex) -> bool {
         self.view.index(h).is_some_and(|i| self.danger[i])
     }
@@ -593,7 +627,7 @@ impl<'a> Ctx<'a> {
     fn compute_frontier(&self) -> Vec<Hex> {
         let v = self.view;
         let table = neighbor_table(v.width, v.height);
-        let (packed, _) = v.tiles.packed_tiles();
+        let (packed, _) = v.packed_tiles_for(v.me);
         let tiles = v.tiles.as_slice();
         let mut out = Vec::new();
         for (i, &p) in packed.iter().enumerate() {
@@ -621,7 +655,7 @@ impl<'a> Ctx<'a> {
                 .filter(|n| self.view.tile(*n).is_some_and(|t| !t.explored))
                 .count() as i32;
         };
-        let (packed, _) = self.view.tiles.packed_tiles();
+        let (packed, _) = self.view.packed_tiles_for(self.view.me);
         let mut count = 0;
         legatum_core::settlement::for_each_within(self.view.width, self.view.height, ci, 2, |j| {
             if (packed[j] & legatum_core::view::PACKED_EXPLORED) == 0 {

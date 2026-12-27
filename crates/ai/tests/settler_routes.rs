@@ -237,7 +237,10 @@ fn corridor() -> (GameState, UnitId) {
         16,
         map,
         &[Faction::Switzerland, Faction::Aztecs],
-        |setup| setup.barbarians = false,
+        |setup| {
+            setup.barbarians = false;
+            common::impassable_mountains(setup);
+        },
     );
     found_cities(
         &mut state,

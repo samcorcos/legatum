@@ -4,7 +4,7 @@ import { withThe } from './resources';
 import { isBarbarian } from './barbarians';
 import type { DiplomaticAction, Order, OrderError, PlayerView, TeamId, WarCall, TreatyKind, Hex, Event, UnitKind } from './types';
 import { hexAt, hexEq, neighbors, tileIndex } from './hex';
-import { canEmbarkCoast, moveCost } from './data';
+import { canCrossMountains, canEmbarkCoast, moveCost } from './data';
 import { bordersOpen } from './deals';
 
 export function teamName(view: PlayerView, team: TeamId): string {
@@ -46,8 +46,8 @@ export function diplomaticTeams(event: Event): TeamId[] {
     default: return [];
   }
 }
-export function relationWith(view: PlayerView, team: TeamId) {
-  return view.diplomacy?.relations.find((r) => (r.a === view.team && r.b === team) || (r.b === view.team && r.a === team));
+export function relationWith(view: PlayerView, team: TeamId, from = view.team) {
+  return view.diplomacy?.relations.find((r) => (r.a === from && r.b === team) || (r.b === from && r.a === team));
 }
 /** War, Peace or Alliance with a unit or city owner, for the relation badge; null for your own team. Barbarians read as War. */
 export function relationKindOf(view: PlayerView, owner: number): 'War' | 'Peace' | 'Alliance' | null {
@@ -57,12 +57,14 @@ export function relationKindOf(view: PlayerView, owner: number): 'War' | 'Peace'
   if (atWar(view, owner)) return 'War';
   return relationWith(view, team)?.state === 'Alliance' ? 'Alliance' : 'Peace';
 }
-export function atWar(view: PlayerView, owner: number): boolean {
+export function atWar(view: PlayerView, owner: number, attacker = view.me): boolean {
   // Barbarians are always hostile: no relation, no Declare War step.
-  if (isBarbarian(owner)) return true;
+  if (attacker === owner) return false;
+  if (isBarbarian(owner) || isBarbarian(attacker)) return true;
+  const from = (attacker === view.me ? view.team : undefined) ?? view.players.find((p) => p.id === attacker)?.team;
   const team = view.players.find((p) => p.id === owner)?.team;
-  if (team === undefined || team === view.team) return false;
-  return !view.diplomacy || view.diplomacy.legacy || relationWith(view, team)?.state === 'War';
+  if (from === undefined || team === undefined || team === from) return false;
+  return !view.diplomacy || view.diplomacy.legacy || relationWith(view, team, from)?.state === 'War';
 }
 /**
  * Barbarians never attack the Celts (core `rules::barbarians::spares`, `PlayerView::barbarians_spare_me`):
@@ -226,8 +228,9 @@ export function borderSteps(view: PlayerView, kind: UnitKind, from: Hex): (a: He
   // no exit route runs through one (core `path::exit_distances_around`).
   const cityTiles = new Set((view.cities ?? []).map((c) => index(c.pos)));
   const canEmbark = canEmbarkCoast(view);
+  const alpine = canCrossMountains(view);
   const passable = (terrain: PlayerView['tiles'][number]['terrain']) =>
-    (canEmbark && terrain === 'Coast') || moveCost(terrain ?? 'Grassland') !== null;
+    (canEmbark && terrain === 'Coast') || (alpine && terrain === 'Mountains') || moveCost(terrain ?? 'Grassland') !== null;
   view.tiles.forEach((t, i) => {
     if (passable(t.terrain) && canEnter(view, kind, t.owner)) {
       dist[i] = 0; queue.push(i);
