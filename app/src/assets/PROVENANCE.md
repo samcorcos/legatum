@@ -6,7 +6,7 @@ One table for every class of asset the game ships. `LICENSE-ART` (repository roo
 
 The date range is the range of dates the repository's own records give (prompt headers, READMEs, design notes). The git history was squashed into one snapshot, so it carries no per-file dates.
 
-The rows that begin "3D map" name scripts and lists in `tools/art/tabletop/`. Most of those scripts are not in the repository so far; a pack can be rebuilt from it only where its row says so.
+The rows that begin "3D map" name scripts and lists in `tools/art/tabletop/`. Most of those scripts are not in the repository so far. A pack whose scripts are not here can't be rebuilt from it, even where its row names a command that rebuilds it.
 
 | Asset class | Path | How made | Prompts stored? | Dates on record |
 | --- | --- | --- | --- | --- |
