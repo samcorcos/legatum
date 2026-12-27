@@ -1293,6 +1293,122 @@ const BIT_LEAVING: u8 = 1 << 3;
 const BIT_WAITING: u8 = 1 << 4;
 const BIT_OPEN: u8 = 1 << 5;
 const BIT_HOSTILE: u8 = 1 << 6;
+/// Dynamic-flag mask of the 6 bits in `RoundRouting::flags` read by `route_around_friends`.
+const ROUTE_FLAG_MASK: u8 =
+    BIT_AVOID | BIT_PASSABLE_CITY | BIT_PASSABLE_FRIEND | BIT_LEAVING | BIT_WAITING | BIT_OPEN;
+/// Soft-reservation bit packed into the free bit 6 of the per-tile dynamic route byte.
+const ROUTE_BIT_SOFT: u8 = 1 << 6;
+
+const ROUTE_CACHE_BUCKETS: usize = 1024;
+const ROUTE_CACHE_WAYS: usize = 4;
+
+struct RouteCacheEntry {
+    key: u64,
+    /// `(tile_idx, dyn_flag_byte)` for every tile whose dynamic flags/reservations were read.
+    read_tiles: Vec<(u8, u8)>,
+    route: Option<Vec<Hex>>,
+}
+
+/// Thread-local read-set memo for `route_around_friends` on small arenas (<= 256 tiles).
+/// Invalidated automatically whenever static `(width, height, has_roads, tile_info)` changes.
+struct ArenaRouteCache {
+    width: i32,
+    height: i32,
+    has_roads: bool,
+    tile_info: Vec<u16>,
+    buckets: Vec<[Option<RouteCacheEntry>; ROUTE_CACHE_WAYS]>,
+    next_way: Vec<u8>,
+}
+
+impl ArenaRouteCache {
+    fn new() -> Self {
+        Self {
+            width: 0,
+            height: 0,
+            has_roads: false,
+            tile_info: Vec::new(),
+            buckets: (0..ROUTE_CACHE_BUCKETS)
+                .map(|_| std::array::from_fn(|_| None))
+                .collect(),
+            next_way: vec![0; ROUTE_CACHE_BUCKETS],
+        }
+    }
+
+    fn sync_static(&mut self, width: i32, height: i32, has_roads: bool, tile_info: &[u16]) {
+        if self.width != width
+            || self.height != height
+            || self.has_roads != has_roads
+            || self.tile_info.as_slice() != tile_info
+        {
+            self.width = width;
+            self.height = height;
+            self.has_roads = has_roads;
+            self.tile_info.clear();
+            self.tile_info.extend_from_slice(tile_info);
+            for b in &mut self.buckets {
+                *b = std::array::from_fn(|_| None);
+            }
+            self.next_way.fill(0);
+        }
+    }
+
+    #[inline]
+    fn bucket_idx(key: u64) -> usize {
+        // SplitMix64 finalizer for low-collision bucket indexing.
+        let mut z = key.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        ((z ^ (z >> 31)) as usize) & (ROUTE_CACHE_BUCKETS - 1)
+    }
+
+    fn lookup(&self, key: u64, dyn_flags: &[u8]) -> Option<Option<Vec<Hex>>> {
+        let b = Self::bucket_idx(key);
+        for entry in self.buckets[b].iter().flatten() {
+            if entry.key == key
+                && entry
+                    .read_tiles
+                    .iter()
+                    .all(|&(idx, expected)| dyn_flags[idx as usize] == expected)
+            {
+                return Some(entry.route.clone());
+            }
+        }
+        None
+    }
+
+    fn insert(&mut self, key: u64, read_mask: [u64; 4], dyn_flags: &[u8], route: Option<Vec<Hex>>) {
+        let b = Self::bucket_idx(key);
+        let mut read_tiles = Vec::with_capacity(
+            (read_mask[0].count_ones()
+                + read_mask[1].count_ones()
+                + read_mask[2].count_ones()
+                + read_mask[3].count_ones()) as usize,
+        );
+        for (w, &word_init) in read_mask.iter().enumerate() {
+            let mut word = word_init;
+            while word != 0 {
+                let bit = word.trailing_zeros() as usize;
+                word &= word - 1;
+                let idx = w * 64 + bit;
+                if idx < dyn_flags.len() {
+                    read_tiles.push((idx as u8, dyn_flags[idx]));
+                }
+            }
+        }
+        let way = self.next_way[b] as usize;
+        self.next_way[b] = ((way + 1) % ROUTE_CACHE_WAYS) as u8;
+        self.buckets[b][way] = Some(RouteCacheEntry {
+            key,
+            read_tiles,
+            route,
+        });
+    }
+}
+
+thread_local! {
+    static ARENA_ROUTE_CACHE: std::cell::RefCell<ArenaRouteCache> =
+        std::cell::RefCell::new(ArenaRouteCache::new());
+}
 
 const TILE_ROAD: u16 = 1 << 6;
 const TILE_COAST: u16 = 1 << 7;
@@ -1891,24 +2007,148 @@ fn next_step(
             || state
                 .city_at(goto)
                 .is_some_and(|c| hostile(state, owner, c.owner)));
-    let route = path::route_around_friends_on_grid_scaled_dir_cost(
-        state.map.width,
-        state.map.height,
-        state.map.has_roads(),
-        pos,
-        goto,
-        &step_cost,
-        |bi| {
-            let tb = tile_info[bi];
-            ((tb & TILE_ROAD) != 0, (tb & TILE_COAST) != 0)
-        },
-        avoid,
-        passable,
-        |i| (flags[i] & BIT_WAITING) != 0,
-        |i| i != start_idx && (flags[i] & BIT_LEAVING) != 0,
-        (moves_left, max_moves),
-        |i| reserved_soft.contains(&i),
-    );
+    let route = if tile_info.len() <= 256
+        && exits.is_none()
+        && step_cost.attack_peak.is_none()
+        && !step_cost.cross_mountains
+        && (0..=255).contains(&moves_left)
+        && (0..=255).contains(&max_moves)
+        && let Some(goto_idx) = state.map.index(goto)
+    {
+        let mut dyn_flags = [0u8; 256];
+        let n = tile_info.len();
+        for (dst, &f) in dyn_flags[..n].iter_mut().zip(flags) {
+            *dst = f & ROUTE_FLAG_MASK;
+        }
+        for &hi in reserved_hard {
+            dyn_flags[hi] |= BIT_AVOID;
+        }
+        for &si in reserved_soft {
+            dyn_flags[si] |= ROUTE_BIT_SOFT;
+        }
+        let unit_bits =
+            u64::from(can_embark) | (u64::from(is_chariot) << 1) | (u64::from(ignores_rough) << 2);
+        let cache_key = (start_idx as u64)
+            | ((goto_idx as u64) << 8)
+            | ((moves_left as u64) << 16)
+            | ((max_moves as u64) << 24)
+            | (unit_bits << 32);
+
+        let hit = ARENA_ROUTE_CACHE.with(|c| {
+            let mut cache = c.borrow_mut();
+            cache.sync_static(
+                state.map.width,
+                state.map.height,
+                state.map.has_roads(),
+                tile_info,
+            );
+            cache.lookup(cache_key, &dyn_flags[..n])
+        });
+        if let Some(cached) = hit {
+            #[cfg(debug_assertions)]
+            {
+                let fresh = path::route_around_friends_on_grid_scaled_dir_cost(
+                    state.map.width,
+                    state.map.height,
+                    state.map.has_roads(),
+                    pos,
+                    goto,
+                    &step_cost,
+                    |bi| {
+                        let tb = tile_info[bi];
+                        ((tb & TILE_ROAD) != 0, (tb & TILE_COAST) != 0)
+                    },
+                    avoid,
+                    passable,
+                    |i| (flags[i] & BIT_WAITING) != 0,
+                    |i| i != start_idx && (flags[i] & BIT_LEAVING) != 0,
+                    (moves_left, max_moves),
+                    |i| reserved_soft.contains(&i),
+                );
+                debug_assert_eq!(cached, fresh, "ArenaRouteCache hit must match A*");
+            }
+            cached
+        } else {
+            let read_mask = std::cell::Cell::new([0u64; 4]);
+            let mark = |i: usize| {
+                let mut m = read_mask.get();
+                m[i >> 6] |= 1u64 << (i & 63);
+                read_mask.set(m);
+            };
+            struct TrackedCost<'a, F> {
+                inner: &'a NextStepCost<'a>,
+                mark: F,
+            }
+            impl<F: Fn(usize)> crate::path::IndexedCost for TrackedCost<'_, F> {
+                #[inline(always)]
+                fn edge_cost(&self, ai: usize, bi: usize, dir: usize) -> Option<i32> {
+                    (self.mark)(bi);
+                    self.inner.edge_cost(ai, bi, dir)
+                }
+            }
+            let tracked = TrackedCost {
+                inner: &step_cost,
+                mark,
+            };
+            let fresh = path::route_around_friends_on_grid_scaled_dir_cost(
+                state.map.width,
+                state.map.height,
+                state.map.has_roads(),
+                pos,
+                goto,
+                &tracked,
+                |bi| {
+                    let tb = tile_info[bi];
+                    ((tb & TILE_ROAD) != 0, (tb & TILE_COAST) != 0)
+                },
+                |i| {
+                    mark(i);
+                    avoid(i)
+                },
+                |i| {
+                    mark(i);
+                    passable(i)
+                },
+                |i| {
+                    mark(i);
+                    (flags[i] & BIT_WAITING) != 0
+                },
+                |i| {
+                    mark(i);
+                    i != start_idx && (flags[i] & BIT_LEAVING) != 0
+                },
+                (moves_left, max_moves),
+                |i| {
+                    mark(i);
+                    reserved_soft.contains(&i)
+                },
+            );
+            ARENA_ROUTE_CACHE.with(|c| {
+                c.borrow_mut()
+                    .insert(cache_key, read_mask.get(), &dyn_flags[..n], fresh.clone());
+            });
+            fresh
+        }
+    } else {
+        path::route_around_friends_on_grid_scaled_dir_cost(
+            state.map.width,
+            state.map.height,
+            state.map.has_roads(),
+            pos,
+            goto,
+            &step_cost,
+            |bi| {
+                let tb = tile_info[bi];
+                ((tb & TILE_ROAD) != 0, (tb & TILE_COAST) != 0)
+            },
+            avoid,
+            passable,
+            |i| (flags[i] & BIT_WAITING) != 0,
+            |i| i != start_idx && (flags[i] & BIT_LEAVING) != 0,
+            (moves_left, max_moves),
+            |i| reserved_soft.contains(&i),
+        )
+    };
     let closer = pos.distance(goto);
     let held = attacking
         && route
@@ -4820,6 +5060,41 @@ mod tests {
                 .unwrap()
                 .contains("blocked_turns")
         );
+    }
+
+    #[test]
+    fn arena_route_cache_invalidates_on_dynamic_and_static_changes() {
+        let mut cache = ArenaRouteCache::new();
+        let tile_info = vec![1u16 << TILE_COST_SHIFT; 16];
+        cache.sync_static(4, 4, false, &tile_info);
+
+        let key = 0x0003_0002_0000_0501u64;
+        let mut dyn_flags = [BIT_OPEN; 16];
+        let mut read_mask = [0u64; 4];
+        read_mask[0] = (1u64 << 2) | (1u64 << 3);
+        let route = Some(vec![hex(2, 0), hex(3, 0)]);
+        cache.insert(key, read_mask, &dyn_flags, route.clone());
+
+        // Same read-set dynamic flags hit; unrelated tile change still hits.
+        assert_eq!(cache.lookup(key, &dyn_flags), Some(route.clone()));
+        dyn_flags[9] |= BIT_AVOID;
+        assert_eq!(cache.lookup(key, &dyn_flags), Some(route.clone()));
+
+        // Dynamic change on a read tile misses (including soft reservation bit).
+        dyn_flags[2] |= ROUTE_BIT_SOFT;
+        assert_eq!(cache.lookup(key, &dyn_flags), None);
+        dyn_flags[2] &= !ROUTE_BIT_SOFT;
+        assert_eq!(cache.lookup(key, &dyn_flags), Some(route.clone()));
+        dyn_flags[3] |= BIT_AVOID;
+        assert_eq!(cache.lookup(key, &dyn_flags), None);
+        dyn_flags[3] &= !BIT_AVOID;
+        assert_eq!(cache.lookup(key, &dyn_flags), Some(route));
+
+        // Static tile_info change clears cached entries.
+        let mut changed_info = tile_info;
+        changed_info[2] |= TILE_ROAD;
+        cache.sync_static(4, 4, true, &changed_info);
+        assert_eq!(cache.lookup(key, &dyn_flags), None);
     }
 }
 
