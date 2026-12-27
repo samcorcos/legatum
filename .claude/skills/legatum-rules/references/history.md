@@ -5,7 +5,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 179 (2026-12-27).** Mission trees with goals (#3520, beta): a mission can be opened by several others, all or any, and hands over a prize once. Switzerland's tree uses them. `Event::MissionCompleted` gains `prize`. Save shape unchanged. See `missions.md`.
+**Rules 179 (2026-12-27).** Mission trees (beta, #3520) change shape: 16 missions for each people, two for each Age from the Classical on, 1 VP each, either of a pair opening the next; at most two under way; each hands over a prize once (`Event::MissionCompleted.prize`). A human's city works on its mission by itself (`missions::auto`, `MissionRecord::auto`). World wonders are built only for a mission, without a race, and score nothing by themselves in a missions game. From the Industrial Age on a mission scores while its city is held. Games without the switch are unchanged. See `missions.md`.
 
 **Rules 178 (2026-12-27).** Counter-offers (#3450): `ProposeTreaty` to an empire whose own offer to you is open replaces it at the boundary. Save shape unchanged. See `diplomacy.md`.
 

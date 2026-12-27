@@ -1129,3 +1129,67 @@ fn a_wonder_belongs_to_its_mission_and_nobody_races_for_it() {
     s.setup.rule_experiments.missions = false;
     assert!(crate::economy::great_work_closed::<String>(&s, P0, b).is_some());
 }
+
+/// Through real turns, with no production order after the first: the building, the project for
+/// its turns, then what the city was making before.
+#[test]
+fn a_city_builds_then_runs_the_project_then_goes_back_to_its_own_work() {
+    let (mut s, _, town) = game();
+    s.player_mut(P0).is_human = true;
+    let (f, x, building, turns) = Faction::ALL
+        .into_iter()
+        .filter(|f| !matches!(f, Faction::Egypt | Faction::Inca))
+        .flat_map(|f| Slot::all().map(move |x| (f, x)))
+        .find_map(|(f, x)| {
+            let deeds = x.mission(f).deeds;
+            let building = deeds.iter().find_map(|d| match d {
+                Deed::Build(b) if data::building_predecessor(*b).is_none() => Some(*b),
+                _ => None,
+            })?;
+            let turns = deeds.iter().find_map(|d| match d {
+                Deed::Work(_, n) => Some(*n),
+                _ => None,
+            })?;
+            let rest = deeds
+                .iter()
+                .all(|d| matches!(d, Deed::Build(_) | Deed::Work(..) | Deed::Grow(_)));
+            rest.then_some((f, x, building, turns))
+        })
+        .expect("a mission of a building and a project");
+    s.player_mut(P0).faction = f;
+    // The building and the project both need technologies of the first Ages.
+    let known = TechId::ALL
+        .into_iter()
+        .filter(|t| data::era_index(*t) <= x.age());
+    s.player_mut(P0).techs.extend(known);
+    let old = ProductionItem::Building {
+        building: if building == BuildingKind::Library {
+            BuildingKind::Granary
+        } else {
+            BuildingKind::Library
+        },
+    };
+    let c = s.cities.get_mut(&town).unwrap();
+    c.population = 6;
+    c.food_stored = 50;
+    c.producing = Some(old);
+    apply_order(&mut s, P0, x.chapter, x.route, Some(town), &mut Vec::new());
+    assert_eq!(
+        s.cities[&town].producing,
+        Some(ProductionItem::Building { building })
+    );
+    let mut projects = 0;
+    for _ in 0..120 {
+        (s, _) = resolve_turn(&s, &BTreeMap::new());
+        match s.cities[&town].producing {
+            Some(ProductionItem::Project { .. }) => projects += 1,
+            Some(item) if item == old && projects > 0 => break,
+            _ => {}
+        }
+    }
+    let c = &s.cities[&town];
+    assert!(c.buildings.contains(&building), "{f:?} {building:?}");
+    assert_eq!(c.producing, Some(old), "{:?}", c.production_queue);
+    // The turn it starts counts, and it stops at the end of its last turn.
+    assert_eq!(projects + 1, turns);
+}
