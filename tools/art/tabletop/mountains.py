@@ -57,7 +57,7 @@ def uluru(pack):
     rock = mixed(rock, rgb(66, 44, 40), .75 * hollow)
     c = mixed(c, rock, smooth(1.01, .97, r_))
     # It ends on a ragged line, further out in some places than in others.
-    alpha = smooth(1.62, 1.18, r + .17 * big + .07 * mid + .03 * small)
+    alpha = np.maximum(smooth(1.52, 1.06, r + .22 * big + .11 * mid + .05 * small) * smooth(.98, .80, out + .06 * big), smooth(1.06, 1.02, r_))
     pack.ground('Uluru', np.dstack([c, alpha]), halved(high))
     # Bushes in a few loose groups.
     free = (out < .90) & (r > 1.10) & (abs(np.hypot(x / 28.8, y / 26.3) - 1) * 27 > 2.4) & (noise(x.shape, 15, 89) > .75)
@@ -66,39 +66,51 @@ def uluru(pack):
     pack.model('Uluru', finish(joined(grove(pack, trees, high, 88)), high))
 
 
+def tongues(a, seed, low, top, fade=.55):
+    """An uneven curve round the mountain, about 0 and one unit strong: broad swells and narrow folds, no two alike."""
+    luck = np.random.default_rng(seed)
+    k = np.arange(low, top)
+    wave = sum(q ** -fade * np.cos(q * a + p) for q, p in zip(k, luck.uniform(0, 2 * np.pi, len(k))))
+    return wave / np.sqrt((k ** (-2 * fade)).sum() / 2)
+
+
 def fuji(pack):
-    """One clean cone, alike from every side and as wide as its hex, with snow down its shoulders and dark woods at its foot."""
+    """One clean cone on a broad round foot, with uneven snow down its shoulders and woods about it."""
     x, y = field()
     small, mid, big = (noise(x.shape, s, 90 + k) for k, s in enumerate((3.5, 12, 40)))
     out, a, far = edge(x, y), np.arctan2(y, x), np.hypot(x, y)
-    # From round at the top to nearly the hex's own shape at the foot.
-    r = far / 31.2 + (out - far / 31.2) * smooth(.45, 1, out)
-    gully = .5 * np.cos(17 * a + .8 * mid * r) + .3 * np.cos(29 * a + 1 + .8 * mid * r) + .2 * np.cos(46 * a + 2)
-    # Higher than any mountain about it. The slope steepens evenly all the way up from a broad foot, and is cut off at a
-    # small level crater.
-    slope = lambda q: 60 * np.clip(1 - q / .98, 0, 1) ** 1.4
-    high = np.minimum(slope(r), slope(.095)) - 1.6 * smooth(.08, .03, r)
-    high = high - 1.3 * (.5 + .5 * gully) * smooth(.12, .28, r) * smooth(.85, .5, r)
-    high = high * smooth(1., .93, out)
+    # Its foot is round and uneven, and keeps clear of the hex's sides.
+    r = far / (29.2 * (1 + .035 * tongues(a, 71, 2, 7) * smooth(.3, .8, far / 29)))
+    twist = a + .10 * mid * r + .05 * small * r
+    gully = .55 * tongues(twist, 72, 7, 34, .35)
+    # Higher than any mountain about it. The slope steepens all the way up from a broad foot, and is cut off at a small
+    # level crater. An old side crater swells one flank, as on the real mountain.
+    slope = lambda q: 62 * np.clip(1 - q, 0, 1) ** 1.55
+    high = np.minimum(slope(r), slope(.10)) - 1.6 * smooth(.085, .03, r)
+    side = np.hypot(x - 10.4, y - 7.2)
+    high = high + 2.6 * np.exp(-(side / 4.6) ** 2) - 1.5 * np.exp(-(np.hypot(x - 11.6, y - 8) / 2.1) ** 2)
+    high = high - 1.2 * (.5 + .5 * gully).clip(0, 1.4) * smooth(.12, .28, r) * smooth(.9, .5, r)
+    high = np.maximum(high, 0) * smooth(1., .93, out)
 
     lush = texture('grassland/texture-1024')
-    ash = mixed(rgb(92, 97, 110), rgb(120, 116, 116), smooth(-.8, 1, mid + .4 * small))
-    c = ash * (1 + .17 * gully * smooth(.15, .35, r) + .06 * small)[..., None]
-    woods = smooth(.70, .84, r + .07 * mid + .03 * small)
+    rock = mixed(rgb(120, 104, 90), rgb(150, 132, 114), smooth(-.8, 1, mid + .4 * small))
+    rock = mixed(rock, rgb(128, 92, 74), .45 * smooth(.3, 1.4, big + .5 * mid))
+    c = rock * (1 + .15 * gully.clip(-1.5, 1.5) * smooth(.15, .35, r) + .06 * small)[..., None]
+    woods = smooth(.60, .80, r + .09 * mid + .04 * small + .05 * big)
     green = mixed(rgb(84, 92, 62) * lush, rgb(114, 118, 78) * lush, smooth(-.5, 1.2, mid + .6 * small))
     c = mixed(c, green, woods)
-    c = mixed(c, rgb(142, 138, 92) * lush, .8 * smooth(.88, 1, out + .05 * mid))
-    # Snow lies deep to the shoulders and reaches down the gullies in tongues of uneven length.
-    reach = .44 + .10 * np.sin(3 * a + .7) * .5 + .17 * (-gully) + .05 * mid * .6 + .06 * noise(x.shape, 7, 95) * .6
-    snow = smooth(.02, -.02, r - reach)
-    white = mixed(rgb(206, 214, 226), rgb(250, 249, 244), smooth(-.8, .6, gully + .4 * small))
+    c = mixed(c, rgb(142, 138, 92) * lush, .8 * smooth(.84, .98, r + .05 * mid))
+    # Snow lies deep on the shoulders and reaches down the gullies: a few long tongues, and many short ones.
+    long = tongues(twist, 73, 3, 11, .2)
+    reach = .45 + .045 * long + .10 * (long - .5).clip(0, 1.6) - .10 * gully.clip(-1.3, 1) + .02 * mid + .012 * small
+    snow = smooth(.018, -.018, r - reach)
+    white = mixed(rgb(212, 216, 222), rgb(250, 248, 242), smooth(-.8, .6, gully + .4 * small))
     c = mixed(c, white, snow)
-    c = mixed(c, rgb(120, 112, 110), .75 * smooth(.055, .03, r))
+    c = mixed(c, rgb(120, 112, 106), .75 * smooth(.06, .035, r))
     # Its foot runs out into the land round it on a ragged line.
-    pack.ground('MountFuji', np.dstack([c, smooth(1., .84, out + .07 * mid + .09 * big)]), halved(high))
+    pack.ground('MountFuji', np.dstack([c, smooth(.99, .80, r + .05 * mid + .09 * big)]), halved(high))
     # Pines in a few woods on the lowest slopes, not all the way round.
-    free = (r > .68) & (out < .90) & (big + .4 * mid > .05)
+    free = (r > .62) & (out < .90) & (big + .4 * mid > .05)
     held = scattered(np.random.default_rng(97), 1500, free, (.20, .30), 9)
-    for name, keep in (('MountFuji', lambda p: True), ):
-        trees = [(px, py, s, ('firA', 'firB', 'oakC')[k % 3]) for k, (px, py, s) in enumerate(held) if keep((px, py))]
-        pack.model(name, finish(joined(grove(pack, trees, high, 98)), high))
+    trees = [(px, py, s, ('firA', 'firB', 'oakC')[k % 3]) for k, (px, py, s) in enumerate(held)]
+    pack.model('MountFuji', finish(joined(grove(pack, trees, high, 98)), high))

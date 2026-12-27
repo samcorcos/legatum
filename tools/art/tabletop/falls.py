@@ -146,9 +146,9 @@ def victoria(pack):
     c = mixed(c, rgb(112, 96, 74) * (1 + .12 * small + .10 * mid)[..., None], .8 * smooth(.7, 1.5, steep + .25 * small) * (slot < .1))
     # The river: blue slack water with pale threads that lengthen toward the brow.
     threads = noise(x.shape, 4, 31, (1.7, .28))
-    wet = mixed(rgb(74, 112, 122), rgb(112, 150, 156), smooth(-1, 1.2, .6 * mid + .5 * threads))
-    fast = .55 * smooth(9, 0, lip - y)
-    wet = mixed(wet, rgb(232, 240, 238), np.clip((.25 + .75 * fast) * smooth(.9 - 1.1 * fast, 1.7 - .8 * fast, threads), 0, 1))
+    wet = mixed(rgb(76, 112, 112), rgb(108, 144, 140), smooth(-1, 1.2, .6 * mid + .5 * threads))
+    fast = .4 * smooth(5, 0, lip - y)
+    wet = mixed(wet, rgb(232, 240, 238), np.clip((.12 + .75 * fast) * smooth(.9 - 1.1 * fast, 1.7 - .8 * fast, threads), 0, 1))
     shore = smooth(.25, .5, river) * smooth(.98, .7, river)
     c = mixed(c, wet, smooth(.45, .62, river))
     c = mixed(c, rgb(92, 82, 62), .55 * shore)
