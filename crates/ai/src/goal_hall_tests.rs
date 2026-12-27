@@ -729,3 +729,41 @@ fn a_hall_that_wins_the_game_replaces_the_unit_its_city_keeps_building() {
     b.decisions.modernization_value = 0;
     assert!(!b.orders(&far).contains(&set_hall));
 }
+
+#[test]
+fn an_active_station_mission_can_pay_before_the_endgame() {
+    use legatum_core::missions::{Deed, DeedProgress, MissionView, Slot, Status};
+    let mut v = mongols(70, 4, 16);
+    v.rule_experiments.missions = true;
+    let s = Slot::all()
+        .find(|s| s.mission(Faction::Mongols).deeds.contains(&Deed::GreatDeed))
+        .unwrap();
+    v.missions.push(MissionView {
+        player: ME,
+        chapter: s.chapter,
+        route: s.route,
+        status: Status::Active,
+        blocker: None,
+        city: Some(CityId(1)),
+        city_name: None,
+        since: Some(v.turn),
+        deeds: s
+            .mission(Faction::Mongols)
+            .deeds
+            .iter()
+            .map(|_| DeedProgress {
+                done: false,
+                have: 0,
+                need: 1,
+                now: None,
+            })
+            .collect(),
+        cities: vec![],
+    });
+    let p = hard(&v);
+    assert!(p.hall_ready());
+    let site = p.hall_site().unwrap();
+    assert!(p.hall_takes_over(site.id, hall_item(&v, site.id)));
+    v.missions[0].status = Status::Available;
+    assert!(!hard(&v).hall_wanted());
+}
