@@ -14,7 +14,11 @@
 - **A plain screen never draws the near copy at 2.4x.** It needs 3.4 device pixels a map unit (`PIECES_FINE`), so test pictures and
   timings of it need a device scale of 2, or a zoom above 3.4.
 - The tracks stay still: the Tank has no `march` clip, and turning wheels need shared renderer work (#3476).
-- **Measure contrast at the size the map draws.** At 1.25x the pixels blend light into dark: a Tank that measured 106 when drawn large
-  had 89 in the running game, under the pass of 101. `measure.py` now draws at map size too, and came within 5 of the game.
+- **Measure contrast at the size the map draws.** At 1.25x the pixels blend light into dark: the first paint measured 104 when drawn
+  large and 89 in the running game, under the pass of 100.5. `measure.py` now draws at map size too. Its estimates for the shipped Tank
+  and the first paint came within 1 to 7 of the game's.
+- **Make a measuring script fail when its subject leaves the picture.** Drawn finely for the 1.25x estimate, the Tank was wider than the
+  canvas, so its ends were cut off unnoticed and the result read 2 too high. `whole` now checks that it fits. The game casts the shadow
+  of either copy with the coarser one, so the estimate does too.
 - **Paler upper faces and a pale gun fixed it without touching the shape.** The bow stays darker, so the gun stands out from it. A light
   tone that is too yellow makes the Tank look like the sand-coloured Panzer; keep its green close to its red.

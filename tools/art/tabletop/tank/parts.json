@@ -19,11 +19,12 @@
       "outside_the_default": "The usual pass is within 10% of the painting. At 1.25x the Tank is 13% narrower than the still picture and 21% narrower than the animated one; at 2.4x it is much larger than both. The brief keeps the piece's scale and its stone, and the vehicle already spans 47 of the stone's 50 px. The heights differ as the 3D view looks down at 50 degrees and the painting at about 11."
     },
     "contrast": {
-      "about": "Brightness at the 95th percentile less that at the 5th, 0 to 255, inside the vehicle's outline, in the normal view. The pass is 0.8 of the full-size painting's, or 101, at the size the map draws. An offline estimate printed by measure.py, not a reading of the running game.",
-      "painting": 126,
-      "on_the_map": {"1.25x": 107, "2.4x": 114, "4.8x": 116},
-      "first_paint_on_the_map": {"about": "Before the upper faces and the gun were made paler: the estimate, then the running game.", "1.25x": [90, 89], "2.4x": [96, 98], "4.8x": [100, 101]},
-      "median_near_copy": {"painting": 91, "tank_before": 110, "tank": 96}
+      "about": "Brightness at the 95th percentile less that at the 5th, 0 to 255, inside the vehicle's outline, in the normal view at the size the map draws (screen density 1). The pass is 0.8 of the full-size painting's 125.7, or 100.5. Estimates are printed by measure.py; `lowest` is the least over every place the piece can take on the pixels at 1.25x. `live` was measured in pictures of the running game. Three Tanks: `shipped` is the one before this work, `first_paint` this shape as first painted, `now` the paint in the pack.",
+      "painting": 125.7,
+      "shipped": {"estimate": {"1.25x": 110.2, "2.4x": 119.9, "4.8x": 127.8}, "lowest": 104.8, "live": {"1.25x": 109, "2.4x": 127, "4.8x": 129}},
+      "first_paint": {"estimate": {"1.25x": 88.1, "2.4x": 95.5, "4.8x": 98.8}, "lowest": 84.5, "live": {"1.25x": 89, "2.4x": 98, "4.8x": 101}},
+      "now": {"estimate": {"1.25x": 104.9, "2.4x": 112.9, "4.8x": 115.1}, "lowest": 101.5, "live": "not measured yet"},
+      "median_near_copy": {"painting": 91, "shipped": 110, "first_paint": 87, "now": 96}
     },
     "note": "The width and length are fitted from a perspective picture, so read them as within about 10%."
   },

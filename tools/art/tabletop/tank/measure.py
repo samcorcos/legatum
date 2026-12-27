@@ -6,9 +6,10 @@
 
 These are estimates, not readings of the running game. The vehicle is drawn here without its stone, ground or neighbours, with
 parallel lines instead of the game's perspective, in the sums of `lit` and `shown` in crates/render/src/board/light.wgsl, with a
-plain picture of the sun's shadow. Contrast is the brightness (0.2126 R + 0.7152 G + 0.0722 B of the screen's 0 to 255) at the
-95th percentile less that at the 5th. The rows "on the map" have the map's own few pixels, which blur light into dark; on the
-pictures of the running game taken for issue 3477 they came within 5 of the contrast measured there. Needs NumPy and Pillow; takes a few seconds.
+plain picture of the shadow that the far copy casts on either copy, as in the game. Contrast is the brightness (0.2126 R + 0.7152 G + 0.0722 B of the screen's 0 to 255) at the
+95th percentile less that at the 5th. The rows "on the map" have the map's own few pixels, which blur light into dark. They change
+a little with where the piece falls on the pixels, so the last column gives the lowest contrast over every such place. Needs NumPy
+and Pillow; takes under a minute.
 """
 import argparse
 import json
@@ -24,7 +25,7 @@ CORNER = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("x", "u1"
 SUN = np.array([-0.7305, 0.3903, 0.5604])
 # Camera: degrees turned from the south, and degrees above the table. The painting's, fitted from its base, and the game's own.
 VIEWS = {"painting's angle": (-11, 11), "normal view": (0, 50)}
-SIZE, SCALE, HIGH = (400, 320), 11, 9
+SIZE, SCALE, HIGH = (600, 520), 11, 9
 # The 2D map: a piece's half-width stops at 18 px (`token_half`), and its picture's side is this many times that (`mini_side`).
 SIDE = 18 * 2.8 * 1.2
 OPAQUE = 128
@@ -42,6 +43,12 @@ def load(pack, copy):
     turn = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]])
     paint = np.asarray(Image.open(pack / "paint.webp").convert("RGB")) / 255
     return v["p"] @ turn.T, v["n"][:, :3] / 127 @ turn.T, v, f[own[f].all(1)], own, paint ** 2.2
+
+
+def whole(at, faces, w, h, spare):
+    """Fails if any of the vehicle would fall outside the picture, or within `spare` pixels of its edge."""
+    x, y = at[faces][..., 0], at[faces][..., 1]
+    assert min(x.min(), y.min(), w - x.max(), h - y.max()) >= spare, "the vehicle does not fit in the picture"
 
 
 def camera(turn, lean):
@@ -82,19 +89,25 @@ def shown(c):
 
 
 def brightness(pack, copy, view, zoom=None):
-    """How bright each pixel of the vehicle is. With `zoom`, as many pixels as the map gives it at screen density 1: drawn
-    finely over the stone's grey, then averaged."""
+    """How bright each pixel of the vehicle is, once. With `zoom`, as many pixels as the map gives it at screen density 1: drawn
+    finely over the stone's grey, then averaged, once for each place it can take on the map's pixels, the middle one first."""
     fine = round(12 / zoom) if zoom else 1
     scale = zoom * fine if zoom else SCALE
     p, n, v, f, _, paint = load(pack, copy)
     right, up, to = camera(*VIEWS[view])
     w, h = SIZE
     mid = p - [0, 0, HIGH]
-    _, face, part = raster(np.stack([mid @ right * scale + w / 2, h / 2 - mid @ up * scale, mid @ to], -1), f, w, h, True)
+    seen = np.stack([mid @ right * scale + w / 2, h / 2 - mid @ up * scale, mid @ to], -1)
+    whole(seen, f, w, h, 2 * fine)
+    _, face, part = raster(seen, f, w, h, True)
     sx = np.cross(SUN, [0, 0, 1])
     sx /= np.linalg.norm(sx)
     sy = np.cross(SUN, sx)
-    sun = raster(np.stack([p @ sx * 9 + 320, p @ sy * 9 + 320, p @ SUN], -1), f, 640, 640, False)[0]
+    # The game casts a piece's shadow with its next coarser copy (`sun[0].add` in crates/render/src/board.rs).
+    q, _, _, g, *_ = load(pack, 1)
+    cast = np.stack([q @ sx * 9 + 320, q @ sy * 9 + 320, q @ SUN], -1)
+    whole(cast, g, 640, 640, 2)
+    sun = raster(cast, g, 640, 640, False)[0]
     own, part = f[face[face >= 0]], part[face >= 0]
     share = np.column_stack([1 - part.sum(1), part])
 
@@ -129,12 +142,17 @@ def brightness(pack, copy, view, zoom=None):
     c = shown(base * (sky + s) + s * (math.pi * d * vis * fresnel)[:, None] + sky * (sheen * (1 - rough) * 0.8)[:, None])
     light = np.clip(c, 0, 1) * 255 @ [0.2126, 0.7152, 0.0722]
     if not zoom:
-        return light
+        return [light]
     picture = np.full((h, w), 95.0)
     picture[face >= 0] = light
-    a, b = h // fine, w // fine
-    small, share = (x[:a * fine, :b * fine].reshape(a, fine, b, fine).mean((1, 3)) for x in (picture, (face >= 0) * 1.0))
-    return small[share > 0.5]
+    out = []
+    for j in range(fine):
+        for i in range(fine):
+            a, b = (h - j) // fine, (w - i) // fine
+            small, share = (x[j:j + a * fine, i:i + b * fine].reshape(a, fine, b, fine).mean((1, 3))
+                            for x in (picture, (face >= 0) * 1.0))
+            out.append(small[share > 0.5])
+    return out
 
 
 def vehicle(picture):
@@ -169,16 +187,17 @@ def main():
     right, up, _ = camera(*VIEWS["normal view"])
     for zoom in (1.25, 2.4):
         print(f"  3D at {zoom}x, normal view           {np.ptp(p[own] @ right) * zoom:.1f} x {np.ptp(p[own] @ up) * zoom:.1f}")
-    print("Brightness, 0 to 255:                 5th  50th  95th  contrast  of the painting's")
+    print("Brightness, 0 to 255:                 5th  50th  95th  contrast  of the painting's  lowest")
     c, still = vehicle(Image.open(UNITS / "tank-panel.png"))
     painted = None
-    rows = [("painting, tank-panel.png", c[still] @ [0.2126, 0.7152, 0.0722])]
+    rows = [("painting, tank-panel.png", [c[still] @ [0.2126, 0.7152, 0.0722]])]
     rows += [(f"3D {('near', 'far')[k]} copy, {view}", brightness(pack, k, view)) for k in (0, 1) for view in VIEWS]
     rows += [(f"on the map at {zoom}x, normal view", brightness(pack, k, "normal view", zoom)) for zoom, k in ((1.25, 1), (2.4, 1), (4.8, 0))]
-    for name, light in rows:
-        a, b, d = np.percentile(light, [5, 50, 95])
+    for name, places in rows:
+        a, b, d = np.percentile(places[0], [5, 50, 95])
         painted = painted or d - a
-        print(f"  {name:34}{a:5.0f}{b:6.0f}{d:6.0f}{d - a:10.0f}{(d - a) / painted:12.2f}")
+        low = min(np.subtract(*np.percentile(x, [95, 5])) for x in places)
+        print(f"  {name:34}{a:5.0f}{b:6.0f}{d:6.0f}{d - a:10.1f}{(d - a) / painted:12.2f}" + (f"{low:16.1f}" if len(places) > 1 else ""))
 
 
 if __name__ == "__main__":
