@@ -214,17 +214,19 @@ def crag(w, at, size, lean, paint='rock', tint=1., n=9):
 
 
 def mine(w, deep):
-    # The hillside the level is driven into: grass behind, sharp broken rock over and round the mouth.
+    # The hillside the level is driven into: grass behind, sharp broken rock over and round the mouth. The rock is pale, so
+    # that from far off the mouth is a dark hole in it.
     up = 10.5
     rise = Rise(w, -60, 52, up, (-26, 22), 24.6)
     rise.turf(w, 'rock', .8, .2)
-    rise.ends(w, 'rock', .85)
+    rise.ends(w, 'cut', .62)
     rust = lambda: w.luck.uniform(.8, 1.15) * np.array([w.luck.uniform(1, 1.12), 1, w.luck.uniform(.86, 1.02)])
+    pale = lambda: rust() * (.67, .65, .62)
     for t, far, size, lean in ((-22, 23, (4.8, 3.2, 7.2), 4.4), (-11.5, 24, (5., 3.2, 10), 5.), (1, 24.4, (5.6, 2.8, 10.6), 4.4), (12, 23.8, (4.8, 3.2, 9.4), 4.9),
                                (21, 22.8, (4.2, 3.2, 6.4), 4.5)):
-        crag(w, ring(t, far), size, lean, tint=rust())
+        crag(w, ring(t, far), size, lean, 'cut', pale())
     for t, far, size in ((-14.5, 20.2, (2.6, 2.2, 5.2)), (13.6, 20.2, (2.5, 2.2, 5.6)), (-20, 18.6, (2, 1.7, 2.9)), (20, 18.6, (1.8, 1.5, 2.4)), (-1, 22.4, (4.6, 2., 8.4))):
-        crag(w, ring(t, far), size, w.luck.uniform(4, 5.4), tint=rust())
+        crag(w, ring(t, far), size, w.luck.uniform(4, 5.4), 'cut', pale())
     # The mouth: a black hole, and timber round it that stands well out from the rock.
     y = -19.4
     w.face([(-2.5, y, -.5), (2.5, y, -.5), (2.2, y, 5.2), (-2.2, y, 5.2)], 'iron', [0, -40, 2], .04)
