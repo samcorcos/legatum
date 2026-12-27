@@ -1,6 +1,6 @@
 // MapCanvas runs one idle clock for water and river glints in 2D and shader-driven water in 3D.
-// Visible Ancient Ruins use the same 8 fps for their gleam, even inland. Breathing figures alone
-// need only 4 fps. Map animations off and reduced motion both stop the clock.
+// Visible Ancient Ruins use the same 8 fps for their gleam, even inland, and so do woods, hedges and grass for the
+// wind. Breathing figures alone need only 4 fps. Map animations off and reduced motion both stop the clock.
 // Smoke over a city always means damage (smoulder.ts).
 import type { PlayerView } from '../types';
 import { hexToPixel, pixelToHex, tileIndex } from '../hex';

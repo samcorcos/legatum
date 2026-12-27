@@ -6,10 +6,58 @@ use legatum_core::wonders::Wonder;
 use serde::Deserialize;
 
 /// The form of all the packets. Whoever changes what one of them holds raises it here and in mapSurface.ts together.
-pub const FORMAT: u32 = 4;
+pub const FORMAT: u32 = 5;
 
 /// A hex the seat has explored: its land, whether it is in sight now, and its river edges.
 pub type Known = (Terrain, bool, u8);
+
+/// A mineral deposit drawn as rocky outcrops on land (`deposits`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Deposit {
+    Stone,
+    Copper,
+    Iron,
+    Coal,
+    Niter,
+    Silicon,
+}
+
+/// A resource the 3D board draws on the land or water.
+/// Live-only resources (such as future `Fish`) are rejected on remembered tiles by [`Sight::read`];
+/// mineral deposits may stand on both live and remembered explored tiles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+pub enum Resource {
+    Stone,
+    Copper,
+    Iron,
+    Coal,
+    Niter,
+    Silicon,
+}
+
+impl Resource {
+    /// Whether this resource may appear only on tiles currently in sight (never remembered fog).
+    pub const fn live_only(self) -> bool {
+        match self {
+            Self::Stone | Self::Copper | Self::Iron | Self::Coal | Self::Niter | Self::Silicon => {
+                false
+            }
+        }
+    }
+
+    /// The drawable land mineral deposit for this surface resource, or `None` for non-mineral
+    /// resources (such as future water resources like `Fish`).
+    pub const fn mineral(self) -> Option<Deposit> {
+        match self {
+            Self::Stone => Some(Deposit::Stone),
+            Self::Copper => Some(Deposit::Copper),
+            Self::Iron => Some(Deposit::Iron),
+            Self::Coal => Some(Deposit::Coal),
+            Self::Niter => Some(Deposit::Niter),
+            Self::Silicon => Some(Deposit::Silicon),
+        }
+    }
+}
 
 /// The land, row by row. A hex the seat has not explored is null, and nothing else may tell of it.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
@@ -24,6 +72,9 @@ pub struct Sight {
     /// Explored natural wonders and which each is, in order.
     #[serde(default)]
     pub wonders: Vec<(u32, Wonder)>,
+    /// Drawn surface resources this seat can see, sorted by ascending tile index.
+    #[serde(default)]
+    pub resources: Vec<(u32, Resource)>,
 }
 
 fn first() -> u32 {
@@ -60,11 +111,31 @@ impl Sight {
         if !ordered || sight.wonders.iter().any(|&(t, _)| sight.tile(t).is_none()) {
             return Err("Invalid wonders".into());
         }
+        let ordered_resources = sight.resources.windows(2).all(|r| r[0].0 < r[1].0);
+        let valid_resources = sight.resources.iter().all(|&(t, kind)| {
+            sight
+                .tile(t)
+                .is_some_and(|(_, live, _)| !kind.live_only() || live)
+        });
+        if !ordered_resources || !valid_resources {
+            return Err("Invalid resources".into());
+        }
         Ok(sight)
     }
 
     pub fn tile(&self, tile: u32) -> Option<Known> {
         self.tiles.get(tile as usize).copied().flatten()
+    }
+
+    pub fn resource(&self, tile: u32) -> Option<Resource> {
+        self.resources
+            .binary_search_by_key(&tile, |r| r.0)
+            .ok()
+            .map(|k| self.resources[k].1)
+    }
+
+    pub fn mineral(&self, tile: u32) -> Option<Deposit> {
+        self.resource(tile).and_then(Resource::mineral)
     }
 
     /// The sides of a hex that face land the seat does not know or the end of the map, from the east clockwise. The fog
@@ -186,7 +257,7 @@ mod tests {
     use super::*;
 
     fn sight() -> Sight {
-        Sight::read(r#"{"format":4,"seat":1,"size":[2,2],"tiles":[["Plains",true,0],null,["Hills",false,0],["Coast",true,0]]}"#)
+        Sight::read(r#"{"format":5,"seat":1,"size":[2,2],"tiles":[["Plains",true,0],null,["Hills",false,0],["Coast",true,0]]}"#)
             .unwrap()
     }
 
@@ -195,24 +266,36 @@ mod tests {
         let s = sight();
         assert_eq!(s.tile(0), Some((Terrain::Plains, true, 0)));
         assert_eq!((s.tile(1), s.tile(9)), (None, None));
-        let red = r#"{"format":4,"seat":1,"size":[1,1],"tiles":[["Desert",false,0]],"wonders":[[0,"Uluru"]]}"#;
+        let red = r#"{"format":5,"seat":1,"size":[1,1],"tiles":[["Desert",false,0]],"wonders":[[0,"Uluru"]]}"#;
         assert_eq!(Sight::read(red).unwrap().wonders, [(0, Wonder::Uluru)]);
-        let newer = r#"{"format":5,"seat":1,"size":[1,1],"tiles":["new"]}"#;
+        let ore = r#"{"format":5,"seat":1,"size":[2,1],"tiles":[["Hills",true,0],["Hills",false,0]],"resources":[[0,"Copper"],[1,"Iron"]]}"#;
+        let ore = Sight::read(ore).unwrap();
+        assert_eq!(ore.resource(0), Some(Resource::Copper));
+        assert_eq!(ore.mineral(0), Some(Deposit::Copper));
+        assert_eq!(ore.resource(1), Some(Resource::Iron));
+        assert_eq!(ore.mineral(1), Some(Deposit::Iron));
+        assert_eq!(ore.resource(2), None);
+        assert_eq!(ore.mineral(2), None);
+        let newer = r#"{"format":6,"seat":1,"size":[1,1],"tiles":["new"]}"#;
         let said = Sight::read(newer).unwrap_err();
         assert!(
-            said.contains("format 5") && said.contains("format 4"),
+            said.contains("format 6") && said.contains("format 5"),
             "{said}"
         );
-        let odd = r#"{"format":4,"seat":1,"size":[1,1],"tiles":[null],"moon":3}"#;
+        let odd = r#"{"format":5,"seat":1,"size":[1,1],"tiles":[null],"moon":3}"#;
         let said = Sight::read(odd).unwrap_err();
-        assert!(said.contains("moon") && said.contains("format 4"), "{said}");
+        assert!(said.contains("moon") && said.contains("format 5"), "{said}");
         for bad in [
-            r#"{"format":4,"seat":1,"size":[2,2],"tiles":[null,null]}"#,
-            r#"{"format":4,"seat":1,"size":[0,2],"tiles":[]}"#,
-            r#"{"format":4,"seat":1,"size":[1,1],"tiles":[["Plains",true,64]]}"#,
-            r#"{"format":4,"seat":1,"size":[1,1],"tiles":[null],"wonders":[[0,"Uluru"]]}"#,
-            r#"{"format":4,"seat":1,"size":[1,1],"tiles":[["Plains",true,0]],"wonders":[[0,"Atlantis"]]}"#,
-            r#"{"format":4,"seat":1,"size":[2,1],"tiles":[["Plains",true,0],["Coast",true,0]],"wonders":[[1,"Uluru"],[0,"Uluru"]]}"#,
+            r#"{"format":5,"seat":1,"size":[2,2],"tiles":[null,null]}"#,
+            r#"{"format":5,"seat":1,"size":[0,2],"tiles":[]}"#,
+            r#"{"format":5,"seat":1,"size":[1,1],"tiles":[["Plains",true,64]]}"#,
+            r#"{"format":5,"seat":1,"size":[1,1],"tiles":[null],"wonders":[[0,"Uluru"]]}"#,
+            r#"{"format":5,"seat":1,"size":[1,1],"tiles":[["Plains",true,0]],"wonders":[[0,"Atlantis"]]}"#,
+            r#"{"format":5,"seat":1,"size":[2,1],"tiles":[["Plains",true,0],["Coast",true,0]],"wonders":[[1,"Uluru"],[0,"Uluru"]]}"#,
+            r#"{"format":5,"seat":1,"size":[1,1],"tiles":[null],"resources":[[0,"Iron"]]}"#,
+            r#"{"format":5,"seat":1,"size":[1,1],"tiles":[["Hills",true,0]],"resources":[[0,"Wheat"]]}"#,
+            r#"{"format":5,"seat":1,"size":[2,1],"tiles":[["Hills",true,0],["Hills",true,0]],"resources":[[1,"Copper"],[0,"Stone"]]}"#,
+            r#"{"format":5,"seat":1,"size":[2,1],"tiles":[["Hills",true,0],["Hills",true,0]],"resources":[[0,"Copper"],[0,"Iron"]]}"#,
         ] {
             assert!(Sight::read(bad).is_err(), "{bad}");
         }
