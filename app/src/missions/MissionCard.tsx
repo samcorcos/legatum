@@ -26,7 +26,7 @@ export function showMissionCity(view: PlayerView, node: MissionNode): void {
 export function chooseWonder(view: PlayerView, node: MissionNode): void {
   showMissionCity(view, node);
   useGame.getState().select({ kind: 'city', id: node.view!.city! });
-  setTimeout(() => document.querySelector('.city-panel .wonder-site, [data-testid="build-cards"] [data-item^="w:"]')?.scrollIntoView({ block: 'center', inline: 'center' }), 60);
+  setTimeout(() => (document.querySelector('.city-panel .wonder-site, [data-testid="build-cards"] [data-item^="w:"]') ?? document.querySelector('.city-panel .cp-great-works'))?.scrollIntoView({ block: 'center', inline: 'center' }), 60);
 }
 
 /** What it gives beside its VP, large, whether or not it is yours to win yet. */
@@ -41,6 +41,7 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[]): string 
   if (node.state !== 'active' || !city?.detail || city.owner !== view.me) return null;
   const faction = view.players.find((p) => p.id === view.me)?.faction, now = effectiveProduction(orders, city.id, city.detail.producing);
   const wonder = wonderToChoose(view, node, orders);
+  if (wonder === 'none') return `${city.name} can’t build its world wonder yet.`;
   if (wonder) return wonder === 'soon' ? `Choose its world wonder in ${city.name} from next turn.` : `${city.name} waits for you to choose its world wonder.`;
   if (node.view?.deeds?.length && node.done === node.view.deeds.length) return null;
   if (!next) return `Nothing for ${city.name} to build yet: the rest is up to you.`;

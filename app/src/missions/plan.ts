@@ -1,9 +1,10 @@
 // This turn's orders for a mission. Beginning one is two orders given together: the mission, and its city's production
 // with the mission's item first and the old build next, which is what the engine does itself when the mission begins
 // (core `missions/auto.rs::take_up`). Given as orders, every screen that reads a city's production agrees from the click.
-import { sameItem } from '../data';
+import { isGreatWork, sameItem } from '../data';
 import { effectiveProduction, isProductionOrder, productionQueue, removeOrderAt, setProductionQueue } from '../orders';
 import type { CityId, Order, PlayerView, ProductionItem } from '../types';
+import { missionText } from './catalog';
 import { MAX_UNDER_WAY, missionOrder, sameSlot, underWay, viewOf, type PursueMission, type Slot } from './model';
 
 type Queue = readonly ProductionItem[];
@@ -12,8 +13,11 @@ const same = (a: Queue, b: Queue) => a.length === b.length && a.every((x, i) => 
 const withNext = (queue: Queue, next: ProductionItem): ProductionItem[] =>
   [next, ...queue.filter((x, i) => !sameItem(x, next) && !(i === 0 && x.kind === 'Project'))];
 /** Without the mission's project or wonder: a project never ends by itself, and a wonder needs its mission. */
-const withoutWork = (queue: Queue, next: ProductionItem | undefined): ProductionItem[] =>
-  queue.filter((x) => !(next && (next.kind === 'Project' || next.kind === 'Wonder') && sameItem(x, next)));
+const withoutWork = (queue: Queue, next: ProductionItem | undefined, wonder: boolean): ProductionItem[] =>
+  queue.filter((x) => !(next?.kind === 'Project' && sameItem(x, next)) && !(wonder && x.kind === 'Wonder' && isGreatWork(x.building)));
+/** Whether the mission is the one that lets its city build a world wonder: a people has one such mission. */
+const asksWonder = (view: PlayerView, slot: Slot): boolean =>
+  missionText(view.players.find((p) => p.id === view.me)?.faction, slot.chapter, slot.route)?.wonder !== undefined;
 
 function production(view: PlayerView, orders: Order[], city: CityId) {
   const d = view.cities.find((c) => c.id === city)?.detail;
@@ -37,7 +41,7 @@ export function withoutMission(orders: Order[], view: PlayerView, slot: Slot): O
   // The city it was leaving goes on with its work.
   if (v?.status === 'active' && v.city !== undefined) {
     const p = production(view, out, v.city);
-    if (p.ordered && same(p.queue, withoutWork(p.standing, v.next))) out = dropProduction(out, v.city);
+    if (p.ordered && same(p.queue, withoutWork(p.standing, v.next, asksWonder(view, slot)))) out = dropProduction(out, v.city);
   }
   const next = v?.cities?.find((c) => c.city === order.city)?.next;
   if (order.city !== null && next) {
@@ -60,7 +64,7 @@ export function beginIn(orders: Order[], view: PlayerView, slot: Slot, city: Cit
   // Back to the city it is already in: taking the order back is all it needs.
   if (v?.status === 'active' && v.city === city) return clean;
   let out = give(clean, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city });
-  if (v?.status === 'active' && v.city !== undefined) out = leave(out, view, v.city, v.next);
+  if (v?.status === 'active' && v.city !== undefined) out = leave(out, view, v.city, v.next, asksWonder(view, slot));
   const next = v?.cities?.find((c) => c.city === city)?.next, p = production(view, out, city);
   return next && !sameItem(p.now, next) ? setProductionQueue(out, city, withNext(p.queue, next), p.standing) : out;
 }
@@ -70,11 +74,11 @@ export function stopIn(orders: Order[], view: PlayerView, slot: Slot): Order[] {
   const v = viewOf(view, view.me, slot);
   if (v?.status !== 'active') return withoutMission(orders, view, slot);
   const out = give(missionOrder(orders, slot) ? withoutMission(orders, view, slot) : orders, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city: null });
-  return v.city === undefined ? out : leave(out, view, v.city, v.next);
+  return v.city === undefined ? out : leave(out, view, v.city, v.next, asksWonder(view, slot));
 }
 
-function leave(orders: Order[], view: PlayerView, city: CityId, next: ProductionItem | undefined): Order[] {
-  const p = production(view, orders, city), rest = withoutWork(p.queue, next);
+function leave(orders: Order[], view: PlayerView, city: CityId, next: ProductionItem | undefined, wonder: boolean): Order[] {
+  const p = production(view, orders, city), rest = withoutWork(p.queue, next, wonder);
   return rest.length === p.queue.length ? orders : setProductionQueue(orders, city, rest, p.standing);
 }
 

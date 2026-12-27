@@ -219,6 +219,7 @@
 .ms-mpage .ms-card-body { overflow: visible; }
 .ms-mpage .ms-art.big { height: auto; aspect-ratio: 3 / 2; max-height: 34vh; width: 100%; }
 .ms-mpage .ms-acts .m-btn { padding-inline: 12px; }
+.ms-mpage .ms-acts > :last-child { flex: 1 1 auto; }
 .ms-mpage .m-dock > .m-btn { width: 100%; }
 .ms-pick.phone { max-height: 58vh; padding: 0; overflow: hidden; }
 .ms-mpage .ms-why-text { font-size: 18px; }

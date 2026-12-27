@@ -30,7 +30,7 @@ import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROU
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
 import { beforeMissions, cannotBegin, cityChoices, forMission, goalRuleIn, goalVpIn, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionWork, savingWarning, stateWords, treeOwners, wayFrom, winRule, wonderToChoose } from './model';
-import { beginIn, withoutMission, withoutOrderAt } from './plan';
+import { beginIn, stopIn, withoutMission, withoutOrderAt } from './plan';
 import { MissionArt } from './parts';
 import { MissionsPage } from './MissionsPage';
 import { SidebarMissions } from './SidebarMissions';
@@ -440,21 +440,28 @@ describe('the screens', () => {
   });
   it('a world wonder is yours to choose: the bar and the card say so until one is in the city’s queue', async () => {
     const [f, m] = FACTIONS.flatMap((x) => missionTree(x)!.missions.filter((y) => y.wonder !== undefined).map((y) => [x, y] as const))[0]!;
-    const v = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }, { ...view, players: view.players.map((p) => (p.id === 0 ? { ...p, faction: f } : p)) });
+    const site = view.cities.find((c) => c.id === home)!.pos, wonder: ProductionItem = { kind: 'Wonder', building: 'GreatLibrary', tile: site };
+    const cannot = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }, { ...view, players: view.players.map((p) => (p.id === 0 ? { ...p, faction: f } : p)) });
+    const v: PlayerView = { ...cannot, cities: cannot.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, options: [...c.detail!.options, { ...c.detail!.options[0]!, item: wonder }] } } : c)) };
     load(v);
     const node = missionNode(v, 0, m);
+    expect(wonderToChoose(cannot, node, [])).toBe('none');
     expect(wonderToChoose(v, node, [])).toBe('now');
     await show(<MissionsPage view={v} close={() => {}} closeRef={{ current: null }} ledger={null} />);
     expect(by('mission-todo')!.textContent).toContain(`Choose the wonder for ${m.name}`);
     await show(<MissionActions view={v} node={node} orders={[]} onOpen={() => {}} />);
     await act(async () => by('mission-wonder')!.click());
     expect(useGame.getState().selection).toEqual({ kind: 'city', id: home });
-    const site = view.cities.find((c) => c.id === home)!.pos;
-    const chosen: Order[] = [{ type: 'SetProduction', city: home, item: { kind: 'Wonder', building: 'GreatLibrary', tile: site } }];
+    const chosen: Order[] = [{ type: 'SetProduction', city: home, item: wonder }];
     expect(wonderToChoose(v, node, chosen)).toBeNull();
+    // Without its mission the city may not go on with the wonder: stopping takes it out, and taking that back returns it.
+    const building = { ...v, cities: v.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, producing: wonder, production_queue: [{ kind: 'Unit', unit: 'Spearman' } as ProductionItem] } } : c)) };
+    const stopped = stopIn([], building, m);
+    expect(productionQueue(stopped, home, building.cities.find((c) => c.id === home)!.detail!.producing, [])).toEqual([{ kind: 'Unit', unit: 'Spearman' }]);
+    expect(withoutMission(stopped, building, m)).toEqual([]);
     // Begun this turn, its city lists no wonder until the next.
-    const begun = beginIn([], stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }] }, v), m, home);
-    const fresh = stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }] }, v);
+    const begun = beginIn([], stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }] }, cannot), m, home);
+    const fresh = stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }] }, cannot);
     expect(wonderToChoose(fresh, missionNode(fresh, 0, m, begun), begun)).toBe('soon');
   });
   it('a Treasury deed shows the Gold saved so far', async () => {

@@ -181,13 +181,17 @@ export function handPickNote(view: PlayerView, city: CityId, orders: readonly Or
   const work = missionWork(view, city, orders);
   return work && !sameItem(item, work.next) ? ` Then it goes back to ${work.name}.` : '';
 }
-/** A mission of yours under way still waits for you to choose its world wonder. `soon`: it began this turn, and its city lists wonders from the next. */
-export function wonderToChoose(view: PlayerView, node: MissionNode, orders: readonly Order[]): 'now' | 'soon' | null {
+/** A mission of yours under way still waits for you to choose its world wonder. `soon`: it began this turn, and its city lists wonders from the next. `none`: the city can build none yet. */
+export function wonderToChoose(view: PlayerView, node: MissionNode, orders: readonly Order[]): 'now' | 'soon' | 'none' | null {
   const at = node.text.wonder, city = view.cities.find((c) => c.id === node.view?.city), d = city?.detail;
   if (at === undefined || node.state !== 'active' || node.view?.player !== view.me || !d || node.view.deeds?.[at]?.done) return null;
   if (productionQueue([...orders], city!.id, d.producing, d.production_queue).some((x) => x.kind === 'Wonder' && isGreatWork(x.building))) return null;
-  return node.order ? 'soon' : 'now';
+  if (d.options.some((o) => o.item.kind === 'Wonder' && isGreatWork(o.item.building))) return 'now';
+  return node.order ? 'soon' : 'none';
 }
+/** Whether your mission under way in this city asks for a world wonder still to build. */
+export const wonderAskedIn = (view: PlayerView, city: CityId, orders: readonly Order[] = []): boolean => missionsOn(view)
+  && ownNodes(view, orders).some((n) => n.state === 'active' && n.view?.city === city && n.text.wonder !== undefined && !n.view.deeds?.[n.text.wonder]?.done);
 /** The saving of Gold a mission under way asks for, until it is reached. The count keeps its best, so spending slows it and never lowers it. */
 export function savingFor(view: PlayerView, orders: readonly Order[] = []): { name: string; have: number; need: number } | null {
   if (!missionsOn(view)) return null;
