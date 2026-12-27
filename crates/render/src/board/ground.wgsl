@@ -45,6 +45,7 @@ const YARDS = 16u;
 const BUILT = 15u;
 const ULURU = 1u;
 const CANYON = 2u;
+const FUJI = 4u;
 const REEF = 8u;
 
 // ---- where things are
@@ -883,7 +884,9 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     var mark = marks_at(p);
     let lie = textureSample(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)));
     // Bare rock keeps its own colours: of the page's marks it takes lines, not the tint of a whole country.
-    mark *= 1.-smoothstep(.1,.4,lie.w)*(1.-smoothstep(.5,.85,mark.a));
+    // Mount Fuji's meadow runs on up its slope with no line of rock, so there the tint ends at the foot, by height.
+    let rise = select(0.,smoothstep(1.,7.,v.at.z),own.hex.z>>4u == FUJI);
+    mark *= 1.-max(smoothstep(.1,.4,lie.w),rise)*(1.-smoothstep(.5,.85,mark.a));
     let dx = dpdx(p);
     let dy = dpdy(p);
     let c = stored(p,dx,dy);

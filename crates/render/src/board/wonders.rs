@@ -10,7 +10,7 @@ const SIDE: usize = 256;
 /// The map units they cover, about the hex's middle.
 const SPAN: f32 = 2. * HEX_SIZE;
 
-/// The wonders that have a shape, as the pack lists them (`ULURU`, `CANYON` and `REEF` in ground.wgsl).
+/// The wonders that have a shape, as the pack lists them (`ULURU`, `CANYON`, `FUJI` and `REEF` in ground.wgsl).
 const KINDS: [Wonder; 8] = [
     Wonder::Uluru,
     Wonder::GrandCanyon,
