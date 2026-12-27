@@ -457,6 +457,29 @@ it('arrow panning leaves text entry alone, pans from plain buttons, and stops a 
   expect(key(map, 'ArrowDown').defaultPrevented).toBe(false);
 });
 
+it('a pan key pressed and released between two frames still moves the map one step, and a stepped one adds nothing', () => {
+  const release = (name: string) => act(() => { window.dispatchEvent(new KeyboardEvent('keyup', { key: name, bubbles: true })); });
+  const start = { ...camera() };
+  key(map, 'ArrowRight');
+  frame(performance.now());
+  const step = camera().x - start.x;
+  expect(step).toBeGreaterThan(0);
+  release('ArrowRight');
+  expect(camera().x).toBe(start.x + step);
+  // No frame at all while the key is down.
+  key(map, 'ArrowRight');
+  release('ArrowRight');
+  expect(camera().x).toBeCloseTo(start.x + 2 * step);
+  frame(performance.now());
+  expect(camera().x).toBeCloseTo(start.x + 2 * step);
+  // An overlay that opened meanwhile keeps the key from the map.
+  key(map, 'ArrowRight');
+  const menu = document.body.appendChild(document.createElement('div'));
+  menu.dataset.gameOverlay = '';
+  release('ArrowRight');
+  expect(camera().x).toBeCloseTo(start.x + 2 * step);
+});
+
 it('reacts to reduced motion by snapping camera travel, using final unit positions and a stationary ring', () => {
   const target = { q: 15, r: 12 };
   const view = useGame.getState().views![0];
