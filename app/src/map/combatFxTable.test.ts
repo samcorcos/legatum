@@ -29,7 +29,7 @@ function calls(p: CombatPlan, t: number, over: { plates?: { x: number; y: number
   });
   const flat = (q: Pt) => ({ x: q.x, y: q.y * 0.77 });
   drawTableFx(ctx as unknown as CanvasRenderingContext2D, p, t, {
-    toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), wet: () => over.wet ?? false, plates: over.plates ?? [],
+    toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), ground: () => over.wet ? 'water' : 'earth', plates: over.plates ?? [],
     hexPx: over.far ? 12 : 45, far: over.far ?? false, w: 1440, h: 900, colorOf: () => '#123456', cityGround: () => ({ x: 260, y: 170 }),
   }, () => ({ x: 260, y: 200 }));
   return out;
