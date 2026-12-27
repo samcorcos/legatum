@@ -229,6 +229,57 @@ it('a drag takes over from a zoom and a turn at once, and holds the ground', () 
   expect(useStance.getState().stance).toEqual({ lean: table!.lean, turn: table!.turn });
 });
 
+it.each(['a zoom', 'a jump to a unit'])('an Option drag takes over from %s at once', (what) => {
+  if (what === 'a zoom') wheel({ x: 300, y: 300 }, -120);
+  else act(() => useGame.setState({ focus: { hex: { q: 14, r: 12 }, seq: 2 } }));
+  frame(); frame(); frame();
+  const { x, y, zoom } = hook().camera;
+  press('pointerdown', 600, 400, { altKey: true }); press('pointermove', 700, 400, { altKey: true });
+  rest();
+  expect(hook().camera).toMatchObject({ x, y, zoom, table: { lean: NORMAL.lean, turn: -35 } });
+  press('pointerup', 700, 400, { altKey: true });
+});
+
+it.each([false, true])('a drag (with Option: %s) takes hold of the last frame shown, not of one still waiting to be drawn', (altKey) => {
+  const land = { q: 6, r: 10 };
+  wheel({ x: 200, y: 200 }, -240);
+  act(() => setStance({ lean: 30, turn: 90 }));
+  frame(); frame(); frame();
+  const draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  const a = hook().toScreen(land), shown = { ...hook().camera, table: { ...hook().camera.table! } };
+  for (let i = 0; i < 4; i++) frame();
+  expect(hook().toScreen(land)).toEqual(a);
+  expect(hook().camera.zoom).toBeGreaterThan(shown.zoom);
+  press('pointerdown', a.x, a.y, { altKey }); press('pointermove', a.x + 40, a.y + 30, { altKey });
+  draws.mockReturnValue(true);
+  rest();
+  const b = hook().toScreen(land);
+  expect(hook().camera.zoom).toBe(shown.zoom);
+  if (altKey) expect(hook().camera.table).toMatchObject(dragged(shown.table, { x: 0, y: 0 }, { x: 40, y: 30 }));
+  else { expect(b.x).toBeCloseTo(a.x + 40, 1); expect(b.y).toBeCloseTo(a.y + 30, 1); }
+  press('pointerup', a.x + 40, a.y + 30, { altKey });
+});
+
+it('stops easing in the first frame after animations go off, wherever the view was', () => {
+  press('pointerdown', 600, 400); press('pointermove', 300, 200); press('pointerup', 300, 200);
+  const from = hook().camera.zoom, at = { x: 300, y: 300 }, land = hook().hexAt(at.x, at.y);
+  wheel(at, -120);
+  frame(); frame();
+  expect(hook().camera.zoom).toBeLessThan(from * 1.2);
+  act(() => useCombatFx.setState({ enabled: false }));
+  for (let i = 0; i < 3; i++) {
+    frame();
+    // The jump to the selected unit was over long ago: the view does not go back there.
+    expect(hook().hexAt(at.x, at.y)).toEqual(land);
+    expect(hook().camera.zoom).toBeCloseTo(from * Math.exp(120 * 0.0018), 9);
+  }
+  act(() => { useCombatFx.setState({ enabled: true }); setStance({ lean: 40, turn: 90 }); });
+  frame(); frame(); frame();
+  expect(hook().camera.table!.turn).toBeLessThan(90);
+  act(() => useCombatFx.setState({ enabled: false }));
+  for (let i = 0; i < 3; i++) { frame(); expect(hook().camera.table).toMatchObject({ lean: 40, turn: 90 }); }
+});
+
 it('a click on a turning table acts on what the player sees, and the turn goes on', () => {
   act(() => { useGame.setState({ selection: null }); setStance({ lean: 50, turn: 60 }); });
   frame(); frame(); frame();
