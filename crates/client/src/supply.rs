@@ -1242,12 +1242,15 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
     let mut running_steel_delta: i32 = 0;
     let mut running_factories: BTreeSet<CityId> = BTreeSet::new();
     let mut running_diverted: BTreeSet<CityId> = BTreeSet::new();
+    let mut running_buildings: BTreeMap<CityId, BTreeSet<BuildingKind>> = BTreeMap::new();
+    let mut bought_buildings_in_city: BTreeSet<CityId> = BTreeSet::new();
     for c in &view.cities {
         if c.owner == view.me
             && let Some(d) = &c.detail
         {
             out.effective_producing.insert(c.id, d.producing);
             effective_queue.insert(c.id, d.production_queue.clone());
+            running_buildings.insert(c.id, d.buildings.iter().copied().collect());
             let has_factory = view
                 .industry
                 .as_ref()
@@ -1263,6 +1266,14 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             }
         }
     }
+    let has_building = |buildings: &BTreeMap<CityId, BTreeSet<BuildingKind>>,
+                        city_id: CityId,
+                        required: BuildingKind|
+     -> bool {
+        buildings
+            .get(&city_id)
+            .is_some_and(|set| set.iter().any(|&b| data::building_satisfies(b, required)))
+    };
     // Seed running balance with Phase 0 unit disbands & upgrades before replaying Phase 1 city orders.
     let mut acted_pre: BTreeSet<UnitId> = BTreeSet::new();
     for (idx, order) in orders.iter().enumerate() {
@@ -1330,53 +1341,51 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             _ => {}
         }
     }
-    let switch_build = |city_id: CityId,
-                        next: Option<ProductionItem>,
-                        eff_prod: &mut BTreeMap<CityId, Option<ProductionItem>>,
-                        run_net: &mut BTreeMap<Resource, i32>,
-                        run_machines: &mut i32,
-                        run_steel: &mut i32,
-                        run_factories: &BTreeSet<CityId>,
-                        run_diverted: &mut BTreeSet<CityId>| {
-        let prev = eff_prod.get(&city_id).copied().flatten();
-        if prev == next {
-            return;
-        }
-        for r in item_needs_for_view(view, prev) {
-            *run_net.entry(r).or_default() -= 1;
-        }
-        for r in item_needs_for_view(view, next) {
-            *run_net.entry(r).or_default() += 1;
-        }
-        if industry {
-            if prev.is_some_and(legatum_core::industry::item_machines_need) {
-                *run_machines -= 1;
+    let switch_build =
+        |city_id: CityId,
+         next: Option<ProductionItem>,
+         eff_prod: &mut BTreeMap<CityId, Option<ProductionItem>>,
+         run_net: &mut BTreeMap<Resource, i32>,
+         run_machines: &mut i32,
+         run_steel: &mut i32,
+         run_factories: &BTreeSet<CityId>,
+         run_diverted: &mut BTreeSet<CityId>,
+         run_buildings: &BTreeMap<CityId, BTreeSet<BuildingKind>>| {
+            let prev = eff_prod.get(&city_id).copied().flatten();
+            if prev == next {
+                return;
             }
-            if next.is_some_and(legatum_core::industry::item_machines_need) {
-                *run_machines += 1;
+            for r in item_needs_for_view(view, prev) {
+                *run_net.entry(r).or_default() -= 1;
             }
-            let has_built_plant = view
-                .cities
-                .iter()
-                .find(|c| c.id == city_id)
-                .and_then(|c| c.detail.as_ref())
-                .is_some_and(|d| d.buildings.contains(&BuildingKind::HaberBoschPlant));
-            if run_factories.contains(&city_id) && !has_built_plant {
-                if prev == Some(PLANT_ITEM)
-                    && next != Some(PLANT_ITEM)
-                    && run_diverted.remove(&city_id)
-                {
-                    *run_steel += legatum_core::industry::STEEL_PER_FACTORY;
-                } else if prev != Some(PLANT_ITEM)
-                    && next == Some(PLANT_ITEM)
-                    && run_diverted.insert(city_id)
-                {
-                    *run_steel -= legatum_core::industry::STEEL_PER_FACTORY;
+            for r in item_needs_for_view(view, next) {
+                *run_net.entry(r).or_default() += 1;
+            }
+            if industry {
+                if prev.is_some_and(legatum_core::industry::item_machines_need) {
+                    *run_machines -= 1;
+                }
+                if next.is_some_and(legatum_core::industry::item_machines_need) {
+                    *run_machines += 1;
+                }
+                let has_built_plant =
+                    has_building(run_buildings, city_id, BuildingKind::HaberBoschPlant);
+                if run_factories.contains(&city_id) && !has_built_plant {
+                    if prev == Some(PLANT_ITEM)
+                        && next != Some(PLANT_ITEM)
+                        && run_diverted.remove(&city_id)
+                    {
+                        *run_steel += legatum_core::industry::STEEL_PER_FACTORY;
+                    } else if prev != Some(PLANT_ITEM)
+                        && next == Some(PLANT_ITEM)
+                        && run_diverted.insert(city_id)
+                    {
+                        *run_steel -= legatum_core::industry::STEEL_PER_FACTORY;
+                    }
                 }
             }
-        }
-        eff_prod.insert(city_id, next);
-    };
+            eff_prod.insert(city_id, next);
+        };
     for (idx, order) in orders.iter().enumerate() {
         if rejected.contains(&idx) {
             continue;
@@ -1392,6 +1401,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     &mut running_steel_delta,
                     &running_factories,
                     &mut running_diverted,
+                    &running_buildings,
                 );
             }
             Order::SetProductionQueue { city, queue }
@@ -1406,6 +1416,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     &mut running_steel_delta,
                     &running_factories,
                     &mut running_diverted,
+                    &running_buildings,
                 );
                 effective_queue.insert(*city, queue.iter().skip(1).copied().collect());
             }
@@ -1422,6 +1433,20 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                 }
                 if industry && legatum_core::industry::item_machines_need(*item) {
                     running_machines_delta += 1;
+                }
+                let had_plant_before = city_v.is_some_and(|c| {
+                    has_building(&running_buildings, c.id, BuildingKind::HaberBoschPlant)
+                });
+                if let Some(c) = city_v
+                    && let ProductionItem::Building { building }
+                    | ProductionItem::Wonder { building, .. } = *item
+                    && building != BuildingKind::UpgradeWalls
+                    && let Some(set) = running_buildings.get_mut(&c.id)
+                {
+                    let family = data::building_family(building);
+                    set.retain(|&b| data::building_family(b) != family);
+                    set.insert(building);
+                    bought_buildings_in_city.insert(c.id);
                 }
                 if industry
                     && let Some(c) = city_v
@@ -1442,10 +1467,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                         if running_factories.contains(&c.id) && running_diverted.insert(c.id) {
                             running_steel_delta -= legatum_core::industry::STEEL_PER_FACTORY;
                         }
-                        if running_factories.contains(&c.id)
-                            && !d.buildings.contains(&BuildingKind::HaberBoschPlant)
-                            && !niter_levied
-                        {
+                        if running_factories.contains(&c.id) && !had_plant_before && !niter_levied {
                             *running_added.entry(Resource::Niter).or_default() +=
                                 legatum_core::industry::NITER_PER_PLANT;
                         }
@@ -1478,23 +1500,109 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                             &mut running_steel_delta,
                             &running_factories,
                             &mut running_diverted,
+                            &running_buildings,
                         );
                         let next_pos = tail.iter().position(|&q| {
                             let Some(d) = &c.detail else {
                                 return false;
                             };
-                            let Some(q_opt) = d.options.iter().find(|o| o.item == q) else {
-                                return false;
-                            };
-                            if q_opt.no_room {
+                            let q_opt = d.options.iter().find(|o| o.item == q);
+                            if q_opt.is_none() && !bought_buildings_in_city.contains(&c.id) {
                                 return false;
                             }
-                            if let Some(b) = &q_opt.resource_blocker
+                            if q_opt.is_some_and(|o| o.no_room) {
+                                return false;
+                            }
+                            if q_opt.is_none()
+                                && let ProductionItem::Unit { unit } = q
+                            {
+                                let air = data::is_aircraft(unit);
+                                if d.options.iter().any(|o| {
+                                    matches!(o.item, ProductionItem::Unit { unit: u } if data::is_aircraft(u) == air)
+                                        && o.no_room
+                                }) {
+                                    return false;
+                                }
+                            }
+                            if let Some(b) = q_opt.and_then(|o| o.resource_blocker.as_deref())
                                 && (b.starts_with("This city's ")
-                                    || b.starts_with("Needs a working Factory")
-                                    || b.contains("Combustion reveals Oil"))
+                                    || b.contains("Combustion reveals Oil")
+                                    || (b.starts_with("Needs a working Factory")
+                                        && !running_factories.contains(&c.id)))
                             {
                                 return false;
+                            }
+                            match q {
+                                ProductionItem::Building { building }
+                                | ProductionItem::Wonder { building, .. } => {
+                                    if building == BuildingKind::UpgradeWalls {
+                                        if !c.walls
+                                            && !has_building(
+                                                &running_buildings,
+                                                c.id,
+                                                BuildingKind::Walls,
+                                            )
+                                        {
+                                            return false;
+                                        }
+                                    } else {
+                                        if has_building(&running_buildings, c.id, building) {
+                                            return false;
+                                        }
+                                        if let Some(pred) = data::building_predecessor(building)
+                                            && !running_buildings
+                                                .get(&c.id)
+                                                .is_some_and(|set| set.contains(&pred))
+                                        {
+                                            return false;
+                                        }
+                                        if building == BuildingKind::FertilizerWorks
+                                            && !has_building(
+                                                &running_buildings,
+                                                c.id,
+                                                BuildingKind::Mill,
+                                            )
+                                        {
+                                            return false;
+                                        }
+                                        if building == BuildingKind::HaberBoschPlant
+                                            && !running_factories.contains(&c.id)
+                                        {
+                                            return false;
+                                        }
+                                        if c.population < data::building_min_population(building) {
+                                            return false;
+                                        }
+                                        if let Some((req, count)) =
+                                            data::great_work_requirement(building)
+                                        {
+                                            if !has_building(&running_buildings, c.id, req) {
+                                                return false;
+                                            }
+                                            let owned = running_buildings
+                                                .keys()
+                                                .filter(|&&cid| {
+                                                    has_building(&running_buildings, cid, req)
+                                                })
+                                                .count();
+                                            if owned < count {
+                                                return false;
+                                            }
+                                        }
+                                    }
+                                }
+                                ProductionItem::Unit { unit } => {
+                                    if industry
+                                        && legatum_core::industry::unit_machines_need(unit)
+                                        && !running_factories.contains(&c.id)
+                                    {
+                                        return false;
+                                    }
+                                    if unit == UnitKind::Settler && c.population < 2 {
+                                        return false;
+                                    }
+                                }
+                                _ => {}
                             }
                             if industry && q == PLANT_ITEM {
                                 let Some(iv) = &view.industry else {
@@ -1515,7 +1623,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                             }
                             let is_machines =
                                 industry && legatum_core::industry::item_machines_need(q);
-                            let needs = option_needs_for_view(view, Some(q_opt), q);
+                            let needs = option_needs_for_view(view, q_opt, q);
                             if is_machines {
                                 let oil_view =
                                     view.supply.iter().find(|s| s.resource == Resource::Oil);
@@ -1566,6 +1674,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                 &mut running_steel_delta,
                                 &running_factories,
                                 &mut running_diverted,
+                                &running_buildings,
                             );
                         }
                     }

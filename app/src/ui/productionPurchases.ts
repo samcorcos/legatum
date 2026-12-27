@@ -1,12 +1,12 @@
 import type { GameClient } from '../client';
-import { builtInSiege, itemKey, itemName, moveCost, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS } from '../data';
+import { BUILDING_STATS, buildingFamily, builtInSiege, greatWorkRequirement, itemKey, itemName, moveCost, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS } from '../data';
 import { isAircraft } from '../airText';
 import { canEnter } from '../diplomacy';
 import { hexEq, neighbors, tileIndex } from '../hex';
 import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands } from '../orders';
 import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
-import type { Breakdown, CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource, SupplyView } from '../types';
+import type { Breakdown, BuildingKind, CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, Resource, SupplyView } from '../types';
 import { itemNeedsFor, RESOURCE_INFO, unitNeedsFor, type SupplyTarget } from '../resources';
 import { isIndustryMode, itemMachinesNeed, unitMachinesNeed } from '../industry';
 import { thousands } from '../score';
@@ -159,12 +159,40 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   const factoryIds = new Set(view.industry?.factory_cities ?? []);
   const runningDiverted = new Set<number>();
   const runningFactories = new Set<number>();
+  const runningBuildings = new Map<number, Set<BuildingKind>>();
+  const boughtBuildingsInCity = new Set<number>();
   for (const c of cities) {
     if (c.owner !== view.me || !c.detail) continue;
+    runningBuildings.set(c.id, new Set(c.detail.buildings ?? []));
     const hasFactory = view.industry ? factoryIds.has(c.id) : Boolean(c.detail.buildings?.includes('Factory'));
     if (hasFactory) runningFactories.add(c.id);
     if (c.detail.buildings?.includes('HaberBoschPlant') || isPlant(c.detail.producing)) runningDiverted.add(c.id);
   }
+  const buildingSatisfies = (built: BuildingKind, required: BuildingKind): boolean => {
+    for (let b: BuildingKind | undefined = built; b; b = BUILDING_STATS[b].predecessor) {
+      if (b === required) return true;
+    }
+    return false;
+  };
+  const hasBuilding = (cityId: number, required: BuildingKind): boolean => {
+    const built = runningBuildings.get(cityId);
+    if (!built) return false;
+    for (const b of built) {
+      if (buildingSatisfies(b, required)) return true;
+    }
+    return false;
+  };
+  const installBuilding = (cityId: number, building: BuildingKind) => {
+    if (building === 'UpgradeWalls') return;
+    const set = runningBuildings.get(cityId);
+    if (!set) return;
+    const family = buildingFamily(building);
+    for (const existing of [...set]) {
+      if (buildingFamily(existing) === family) set.delete(existing);
+    }
+    set.add(building);
+    boughtBuildingsInCity.add(cityId);
+  };
   const bump = (map: Map<Resource, number>, r: Resource, n: number) => map.set(r, (map.get(r) ?? 0) + n);
   // Apply Phase 0 unit disbands and upgrades to the running balance before Phase 1 city orders.
   for (const unitId of validDisbands(view, orders, errors)) {
@@ -197,13 +225,12 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   const switchCityBuild = (cityId: number, nextItem: ProductionItem | null) => {
     const prev = effectiveProducing.get(cityId) ?? null;
     if (sameItem(prev, nextItem)) return;
-    const c = cityById.get(cityId);
     for (const r of itemNeedsFor(view, prev)) bump(runningNet, r, -1);
     for (const r of itemNeedsFor(view, nextItem)) bump(runningNet, r, 1);
     if (industry) {
       if (prev && itemMachinesNeed(prev)) runningMachinesDelta -= 1;
       if (nextItem && itemMachinesNeed(nextItem)) runningMachinesDelta += 1;
-      const hasBuiltPlant = Boolean(c?.detail?.buildings?.includes('HaberBoschPlant'));
+      const hasBuiltPlant = hasBuilding(cityId, 'HaberBoschPlant');
       if (runningFactories.has(cityId) && !hasBuiltPlant) {
         if (isPlant(prev) && !isPlant(nextItem) && runningDiverted.has(cityId)) {
           runningDiverted.delete(cityId);
@@ -218,9 +245,46 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   };
   const canStartQueued = (c: CityView, item: ProductionItem): boolean => {
     const opt = c.detail?.options.find((o) => sameItem(o.item, item));
-    if (!opt || opt.no_room) return false;
-    if (opt.resource_blocker?.startsWith("This city's ") || opt.resource_blocker?.startsWith('Needs a working Factory') || opt.resource_blocker?.includes('Combustion reveals Oil')) {
+    if (!opt && !boughtBuildingsInCity.has(c.id)) return false;
+    if (opt?.no_room) return false;
+    if (!opt && item.kind === 'Unit') {
+      const air = isAircraft(item.unit);
+      if (c.detail?.options.some((o) => o.item.kind === 'Unit' && isAircraft(o.item.unit) === air && o.no_room)) {
+        return false;
+      }
+    }
+    if (opt?.resource_blocker?.startsWith("This city's ") || opt?.resource_blocker?.includes('Combustion reveals Oil')) {
       return false;
+    }
+    if (opt?.resource_blocker?.startsWith('Needs a working Factory') && !runningFactories.has(c.id)) {
+      return false;
+    }
+    if (item.kind === 'Building' || item.kind === 'Wonder') {
+      const b = item.building;
+      if (b === 'UpgradeWalls') {
+        if (!c.walls && !hasBuilding(c.id, 'Walls')) return false;
+      } else {
+        if (hasBuilding(c.id, b)) return false;
+        const pred = BUILDING_STATS[b].predecessor;
+        if (pred && !runningBuildings.get(c.id)?.has(pred)) return false;
+        if (b === 'FertilizerWorks' && !hasBuilding(c.id, 'Mill')) return false;
+        if (b === 'HaberBoschPlant' && !runningFactories.has(c.id)) return false;
+        const minPop = BUILDING_STATS[b].minPopulation ?? 0;
+        if (c.population < minPop) return false;
+        const gw = greatWorkRequirement(b);
+        if (gw) {
+          const [req, count] = gw;
+          if (!hasBuilding(c.id, req)) return false;
+          let owned = 0;
+          for (const cityId of runningBuildings.keys()) {
+            if (hasBuilding(cityId, req)) owned += 1;
+          }
+          if (owned < count) return false;
+        }
+      }
+    } else if (item.kind === 'Unit') {
+      if (industry && unitMachinesNeed(item.unit) && !runningFactories.has(c.id)) return false;
+      if (item.unit === 'Settler' && c.population < 2) return false;
     }
     if (industry && isPlant(item)) {
       const iv = view.industry;
@@ -229,7 +293,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       return (iv.steel_supply + runningSteelDelta) - diverted >= iv.machines_used + (iv.machines_reserved ?? 0) + runningMachinesDelta;
     }
     const isMachines = industry && itemMachinesNeed(item);
-    const needs = optionNeeds(view, opt, item);
+    const needs = opt ? optionNeeds(view, opt, item) : itemNeedsFor(view, item);
     if (isMachines) {
       const iv = view.industry;
       const oilView = view.supply?.find((e) => e.resource === 'Oil');
@@ -265,6 +329,10 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       }
       if (industry && itemMachinesNeed(o.item)) runningMachinesDelta += 1;
       const c = cityById.get(o.city);
+      const hadPlantBefore = c ? hasBuilding(c.id, 'HaberBoschPlant') : false;
+      if (c && (o.item.kind === 'Building' || o.item.kind === 'Wonder')) {
+        installBuilding(c.id, o.item.building);
+      }
       if (industry && c) {
         if (o.item.kind === 'Building' && o.item.building === 'Factory' && !runningFactories.has(c.id) && !(c.detail?.resistance ?? 0) && (!c.detail?.disposition || c.detail.disposition === 'Annexed')) {
           runningFactories.add(c.id);
@@ -275,7 +343,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
             runningDiverted.add(c.id);
             runningSteelDelta -= 1;
           }
-          if (runningFactories.has(c.id) && !c.detail?.buildings?.includes('HaberBoschPlant') && !niterLevied) {
+          if (runningFactories.has(c.id) && !hadPlantBefore && !niterLevied) {
             bump(runningAdded, 'Niter', NITER_PER_PLANT);
           }
         }

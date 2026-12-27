@@ -1100,6 +1100,156 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(industryChips(iv, tankAndBuyFactory, rejectedFactoryErr).steel.supply).toBe(1);
     expect(renderToStaticMarkup(industryChips(iv, tankAndBuyFactory, rejectedFactoryErr).steel.tip)).not.toContain('Factory in City 2');
   });
+
+  it('buying a prerequisite starts the newly legal queued build, and buying an active Plant keeps Steel diverted during queue advance', () => {
+    // 1. Buying Workshop with [Workshop, Forge] queued installs Workshop so Forge starts immediately
+    // and consumes the empire's last spare Iron (blocking BuyItem(Pikeman) in City 2).
+    const setup = makeStandardSetup('700005', 'Athens', 'India', 'P0', 'P1');
+    setup.width = setup.height = 20;
+    setup.players = setup.players.slice(0, 3).map((p) => ({ ...p, is_human: true }));
+    const state = createState(setup);
+    state.units = [];
+    state.nextUnitId = 0;
+    state.terrain.fill('Grassland');
+    state.resource!.fill(null);
+    state.improved!.fill(0);
+    state.ruin.fill(0);
+    state.owner.fill(-1);
+    state.tileCity.fill(-1);
+    for (const p of state.players) {
+      p.gold = 20000;
+      p.techs = [...TECHS];
+      p.explored.fill(1);
+    }
+    const workshop: ProductionItem = { kind: 'Building', building: 'Workshop' };
+    const forge: ProductionItem = { kind: 'Building', building: 'Forge' };
+    const pikeman: ProductionItem = { kind: 'Unit', unit: 'Pikeman' };
+    state.cities = [4, 13].map((col, i): MCity => ({
+      id: i + 1, owner: 0, founder: 0, name: `City ${i + 1}`, pos: fromOffset(col, 4),
+      population: 10, food: 0, prod: 0, producing: null, bought: null,
+      buildings: [],
+      hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: i === 0, foundedTurn: 1, resistance: 0,
+    }));
+    state.nextCityId = 3;
+    for (const c of state.cities) {
+      for (const h of [c.pos, ...neighbors(c.pos)]) {
+        state.owner[idxOf(state, h)] = c.owner;
+        state.tileCity[idxOf(state, h)] = c.id;
+      }
+    }
+    const ring = neighbors(state.cities[0]!.pos);
+    state.resource![idxOf(state, ring[0]!)] = 'Iron';
+    spawnUnit(state, 0, 'Pikeman', fromOffset(8, 8), false); // 2 Iron - 1 Pikeman = 1 spare Iron
+
+    const wasm = makeCore();
+    wasm.load(coreFixture(state));
+    const view = wasm.view(0);
+    const iron = view.supply!.find((s) => s.resource === 'Iron')!;
+    expect(iron.spare).toBe(1);
+    const c2 = view.cities.find((c) => c.id === 2)!;
+
+    const queueAndBuyWorkshop: Order[] = [
+      { type: 'SetProductionQueue', city: 1, queue: [workshop, forge] },
+      { type: 'BuyItem', city: 1, item: workshop },
+    ];
+    expect(wasm.validate(0, queueAndBuyWorkshop)).toEqual([]);
+    const pikeErrs = wasm.validate(0, [...queueAndBuyWorkshop, { type: 'BuyItem', city: 2, item: pikeman }]);
+    expect(pikeErrs).toHaveLength(1);
+    expect(pikeErrs[0]!.index).toBe(2);
+
+    const pendingWs = pendingSupply(view, queueAndBuyWorkshop, []);
+    expect(pendingWs.effectiveProducing.get(1)).toEqual(forge);
+    expect(pendingWs.effectiveSupply(iron).spare).toBe(0);
+    expect(purchasePreviews(wasm, c2, view, queueAndBuyWorkshop, []).options.get(itemKey(pikeman))?.reason).toContain('Iron');
+    expect(purchasePreviews(remote(), c2, view, queueAndBuyWorkshop, []).options.get(itemKey(pikeman))?.reason).toContain('Iron');
+    const rustWs = clientCall<{ chip: { resource: string }; spare: number }[]>(view, { m: 'supply', orders: queueAndBuyWorkshop, errors: [] });
+    expect(rustWs.find((t) => t.chip.resource === 'Iron')?.spare).toBe(0);
+
+    // Cancelling BuyItem(Workshop) reverts active build to Workshop, frees Iron, and unblocks City 2.
+    const queueOnly: Order[] = [{ type: 'SetProductionQueue', city: 1, queue: [workshop, forge] }];
+    const pendingCancelled = pendingSupply(view, queueOnly, []);
+    expect(pendingCancelled.effectiveProducing.get(1)).toEqual(workshop);
+    expect(pendingCancelled.effectiveSupply(iron).spare).toBe(1);
+    expect(purchasePreviews(remote(), c2, view, queueOnly, []).options.get(itemKey(pikeman))?.reason).toBeNull();
+    const rustCancelled = clientCall<{ chip: { resource: string }; spare: number }[]>(view, { m: 'supply', orders: queueOnly, errors: [] });
+    expect(rustCancelled.find((t) => t.chip.resource === 'Iron')?.spare).toBe(1);
+
+    // 2. Buying an active Haber-Bosch Plant keeps its Steel diverted while advance_queue checks Tank.
+    // With 1 Factory and 1 Oil deposit (2 Oil), Tank must be skipped so Oil stays at 2 spare.
+    const plantSetup = makeStandardSetup('700007', 'Athens', 'India', 'P0', 'P1');
+    plantSetup.width = plantSetup.height = 20;
+    plantSetup.players = plantSetup.players.slice(0, 3).map((p) => ({ ...p, is_human: true }));
+    plantSetup.rule_experiments = { ...plantSetup.rule_experiments, industry: true };
+    const plantState = createState(plantSetup);
+    plantState.units = [];
+    plantState.nextUnitId = 0;
+    plantState.terrain.fill('Grassland');
+    plantState.resource!.fill(null);
+    plantState.improved!.fill(0);
+    plantState.ruin.fill(0);
+    plantState.owner.fill(-1);
+    plantState.tileCity.fill(-1);
+    for (const p of plantState.players) {
+      p.gold = 20000;
+      p.techs = [...TECHS];
+      p.explored.fill(1);
+    }
+    plantState.cities = [4, 13].map((col, i): MCity => ({
+      id: i + 1, owner: 0, founder: 0, name: `City ${i + 1}`, pos: fromOffset(col, 4),
+      population: 10, food: 0, prod: 0, producing: null, bought: null,
+      buildings: i === 0 ? ['Workshop', 'Forge', 'Factory'] : ['Granary', 'Mill'],
+      hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: i === 0, foundedTurn: 1, resistance: 0,
+    }));
+    plantState.nextCityId = 3;
+    for (const c of plantState.cities) {
+      for (const h of [c.pos, ...neighbors(c.pos)]) {
+        plantState.owner[idxOf(plantState, h)] = c.owner;
+        plantState.tileCity[idxOf(plantState, h)] = c.id;
+      }
+    }
+    const pRing = neighbors(plantState.cities[0]!.pos);
+    plantState.resource![idxOf(plantState, pRing[0]!)] = 'Iron';
+    plantState.improved![idxOf(plantState, pRing[0]!)] = 1;
+    plantState.resource![idxOf(plantState, pRing[1]!)] = 'Oil';
+    const plantWasm = makeCore();
+    plantWasm.load(coreFixture(plantState));
+    const pv = plantWasm.view(0);
+    const oil = pv.supply!.find((s) => s.resource === 'Oil')!;
+    const niter = pv.supply!.find((s) => s.resource === 'Niter')!;
+    expect(oil.spare).toBe(2);
+    expect(pv.industry!.steel_supply).toBe(1);
+
+    const plant: ProductionItem = { kind: 'Building', building: 'HaberBoschPlant' };
+    const tank: ProductionItem = { kind: 'Unit', unit: 'Tank' };
+    const queueAndBuyPlant: Order[] = [
+      { type: 'SetProductionQueue', city: 1, queue: [plant, tank] },
+      { type: 'BuyItem', city: 1, item: plant },
+    ];
+    expect(plantWasm.validate(0, queueAndBuyPlant)).toEqual([]);
+    // Core also rejects buying a Tank in City 1? (City 1 already bought; verify Steel=0 by confirming
+    // Tank was NOT started in City 1: spare Oil stays 2, spare Niter becomes 2 of 2, Steel/Machines spare 0.)
+    const pendingPlant = pendingSupply(pv, queueAndBuyPlant, []);
+    expect(pendingPlant.effectiveProducing.get(1)).toBeNull();
+    expect(pendingPlant.steelSupplyDelta).toBe(-1);
+    expect(pendingPlant.machinesDelta).toBe(0);
+    expect(pendingPlant.effectiveSupply(oil).spare).toBe(2);
+    expect(pendingPlant.effectiveSupply(niter).spare).toBe(2);
+    expect(pendingPlant.effectiveSupply(niter).supplied.total).toBe(2);
+    const indAfterPlant = industryChips(pv, queueAndBuyPlant, []);
+    expect(indAfterPlant.steel.spare).toBe(0);
+    expect(indAfterPlant.machines.spare).toBe(0);
+    const rustPlant = clientCall<{ chip: { resource: string }; spare: number }[]>(pv, { m: 'supply', orders: queueAndBuyPlant, errors: [] });
+    expect(rustPlant.find((t) => t.chip.resource === 'Oil')?.spare).toBe(2);
+    expect(rustPlant.find((t) => t.chip.resource === 'Niter')?.spare).toBe(2);
+
+    // Cancelling BuyItem(plant) keeps SetProductionQueue([plant, tank]): Oil stays 2, Niter reverts to 0/0.
+    const plantQueueOnly: Order[] = [{ type: 'SetProductionQueue', city: 1, queue: [plant, tank] }];
+    const pendingPlantCancelled = pendingSupply(pv, plantQueueOnly, []);
+    expect(pendingPlantCancelled.effectiveProducing.get(1)).toEqual(plant);
+    expect(pendingPlantCancelled.effectiveSupply(oil).spare).toBe(2);
+    expect(pendingPlantCancelled.effectiveSupply(niter).spare).toBe(0);
+    expect(pendingPlantCancelled.effectiveSupply(niter).supplied.total).toBe(0);
+  });
 });
 
 it('a buy price is explained as a sentence, with thousands grouped (#2459)', () => {
