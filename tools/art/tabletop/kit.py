@@ -274,7 +274,10 @@ class Work:
                 foot = np.array([at[0] - s * y - c * l, at[1] + c * y - s * l, z])
                 self.round(foot, [(0, thick / 2), (2 * l, thick / 2)], paint, 7, tint, axis=[c, s, 0], fine=0 < i < rows - k - 1)
                 if paint == 'bark':  # fresh cut at both ends
-                    self.round(foot, [(-.12, .42 * thick), (2 * l + .12, .42 * thick)], 'plaster', 7, (1.2, 1.1, .85), axis=[c, s, 0])
+                    for end in (-.02, 2 * l + .02):
+                        t = np.arange(7) * 2 * np.pi / 7
+                        disc = foot + end * np.array([c, s, 0]) + .44 * thick * np.c_[-s * np.cos(t), c * np.cos(t), np.sin(t)]
+                        self.face(disc, 'plaster', foot + l * np.array([c, s, 0]), (1.2, 1.1, .85))
 
     def stone(self, at, size, paint, turn=0., tint=1., fine=False):
         """A squared block, knocked about at its corners."""
@@ -420,7 +423,9 @@ def bake(works, width, height):
         q = (flat - low) * TEXELS
         q = q[:, ::-1] if turn else q
         uv = (q + [x + pad + .5, y + pad + .5]) / [width, height]
-        models[name].append((k, uv, .3 + .7 * corner))
+        # The view never leans lower than 20 degrees, so nobody sees a side that faces the ground, nor one that sees no sky.
+        if m[2] > -.94 and max(seen.max(), corner.max()) > 0:
+            models[name].append((k, uv, .3 + .7 * corner))
         x += w + 2 * pad
     sheet[~used] = sheet[used].mean(0)
     print(f'{len(charts)} faces fill {y + row} of {height} rows')
