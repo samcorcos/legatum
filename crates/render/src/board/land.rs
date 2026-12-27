@@ -462,7 +462,10 @@ impl Land {
     /// Open the bays that lie on the land, as the land round them, their roads and the shores are now. Returns the
     /// rectangles of shore that are new, each with its texels.
     pub fn open_bays(&mut self) -> Vec<([u32; 4], Vec<[u8; 4]>)> {
-        let Some(sight) = self.sight.take().filter(|_| !self.shores.texels.is_empty()) else {
+        if self.shores.texels.is_empty() {
+            return vec![];
+        }
+        let Some(sight) = self.sight.take() else {
             return vec![];
         };
         let tiles: Vec<(u32, Wonder)> = (self.wonders.all(&sight))
@@ -1323,6 +1326,11 @@ mod tests {
             ..Land::default()
         };
         land.see(see(None));
+        assert!(land.open_bays().is_empty());
+        assert!(
+            land.sight.is_some(),
+            "the land is lost before its shores come"
+        );
         // The page's shores: dry land, and sea on the hex to the east.
         let size = [203u32, 144];
         let [sx, sy] = geom::center(3, 2);
