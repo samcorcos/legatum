@@ -85,12 +85,15 @@ const KEY_SPEED = 1200, KEY_START = 0.06, KEY_STOP = 0.035;
 /** A key let go sooner than this moves the view as if it had been held as long: about 12 px. */
 export const SHORT_PRESS_MS = 16;
 
-/** A key that pulls the view one way (`x` and `y` each -1, 0 or 1) between two moments, by the clock of events. `until` is Infinity while it is held. */
-export interface Pull extends Point { from: number; until: number }
+/** A key that pulls the view one way (`x` and `y` each -1, 0 or 1) between two moments, by the clock of events. `until` is Infinity while it is held. One that is `beaten` still cancels a key against it, but moves nothing. */
+export interface Pull extends Point { from: number; until: number; beaten?: boolean }
 
 /** Which way some keys pull together, each way -1, 0 or 1: two for the same way pull no harder than one. */
-export function pulled(pulls: readonly Point[]): Point {
-  const way = (v: 'x' | 'y') => Number(pulls.some((p) => p[v] > 0)) - Number(pulls.some((p) => p[v] < 0));
+export function pulled(pulls: readonly (Point & { beaten?: boolean })[]): Point {
+  const way = (v: 'x' | 'y') => {
+    const side = Number(pulls.some((p) => p[v] > 0)) - Number(pulls.some((p) => p[v] < 0));
+    return pulls.some((p) => !p.beaten && p[v] === side) ? side : 0;
+  };
   return { x: way('x'), y: way('y') };
 }
 

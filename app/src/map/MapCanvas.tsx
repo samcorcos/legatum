@@ -1903,10 +1903,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       return true;
     };
     /** A key takes over left and right, or up and down, unless another holds against it: what still runs the other way ends where the player sees it. */
-    const takeOver = (way: Point) => {
+    const takeOver = (way: Point, at: number) => {
       const against = (p: Point) => p.x * way.x + p.y * way.y < 0;
       if (!cameraDriver.is(keyToken) || !eased() || [...held.values()].some(against)) return;
-      past = past.filter((p) => !against(p));
+      // For as long as both were down they still cancel out.
+      past = past.map((p) => against(p) ? { ...p, until: Math.min(p.until, at), beaten: true } : p);
       drift?.halt(way);
       if (!against(ahead) || !unseen()) return;
       ahead = way.x ? { x: 0, y: ahead.y } : { x: ahead.x, y: 0 };
@@ -1924,7 +1925,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // A held key displaced by another driver (e.g. snap or pointer takeover) must not reclaim
       // the camera on OS auto-repeat; require a fresh keydown press instead.
       if (e.repeat || held.has(k)) return;
-      takeOver(way);
+      takeOver(way, e.timeStamp);
       if (!cameraDriver.is(keyToken)) {
         counted = e.timeStamp;
         keyToken = cameraDriver.enterKeyboard(clearKeys, (tok, setRaf, done) => {
@@ -1953,7 +1954,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           // The next steps count it for as long as it was held, and a short press for long enough to be seen.
           past.push({ ...press, until: Math.max(e.timeStamp, press.from + SHORT_PRESS_MS) });
           held.delete(k);
-          for (const way of held.values()) takeOver(way);
+          for (const way of held.values()) takeOver(way, e.timeStamp);
           return;
         }
         if (fresh.has(k)) step();

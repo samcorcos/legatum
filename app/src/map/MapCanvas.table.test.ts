@@ -531,6 +531,34 @@ it.each([['w', 'd', 'a'], ['w', 'a', 'd'], ['d', 'w', 's'], ['a', 's', 'w']].fla
     key('keyup', kept); key('keyup', will);
   });
 
+it.each([['d', 'a', 16, 14], ['a', 'd', 16, 14], ['d', 'a', 100, 98], ['a', 'd', 100, 98]] as const)(
+  'letting go of %s and then %s, held against each other, moves nothing for the time both were down (a frame of %i ms)', (first, second, next, at) => {
+    key('keydown', 'd'); key('keydown', 'a');
+    for (let i = 0; i < 20; i++) frame();
+    const { x } = hook().camera;
+    between([[at, 'keyup', first], [at + 1, 'keyup', second]], next);
+    rest();
+    expect(Math.abs(run(x))).toBeLessThan(3);
+  });
+
+it.each([['d', 'a'], ['a', 'd']])('letting go of %s leaves %s, still held, to move the view from then on and no earlier', (first, second) => {
+  key('keydown', 'd'); key('keydown', 'a');
+  for (let i = 0; i < 20; i++) frame();
+  const { x } = hook().camera;
+  between([[98, 'keyup', first]], 100);
+  expect(Math.abs(run(x))).toBeLessThan(3);
+  for (let i = 0; i < 10; i++) frame();
+  expect((second === 'd' ? 1 : -1) * run(x)).toBeGreaterThan(60);
+  key('keyup', second);
+});
+
+it('a tap against a held key within one frame takes only its own time from it', () => {
+  const { x } = hook().camera;
+  between([[0, 'keydown', 'd'], [50, 'keydown', 'a'], [60, 'keyup', 'a']], 100);
+  expect(run(x)).toBeGreaterThan(20);
+  key('keyup', 'd'); rest();
+});
+
 it('two keys held against each other bring the view to rest, and the one held longer moves it', () => {
   key('keydown', 'd');
   for (let i = 0; i < 20; i++) frame();
