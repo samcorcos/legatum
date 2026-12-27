@@ -1955,7 +1955,7 @@ mod tests {
             Pose::read(&row).unwrap().sunk(38., 14.)
         };
         assert_eq!(down(0.), 0.);
-        // A man's body reaches the ground at two fifths of the fade, and is a good 10 high there.
+        // A man's body is a good 10 high where it lies.
         assert!(down(0.4) < 8.);
         assert!(down(1.) > 38.);
     }

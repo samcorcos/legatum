@@ -317,3 +317,24 @@ it('holds still when the player asked for less motion', () => {
   expect(after.settling).toBe(false);
   expect(after.get(1)!.turned).toBe(0);
 });
+
+it('shoves what a blow strikes away from it, by its weight, and lets it stand in its place again', () => {
+  const f = frame(plan(), 0), off = (id: number, t: number, tile: number, p = f) => one(p.at(t), id)!.x - pt(tile).x - (p.at(t).unitShift!.get(id)?.x ?? 0);
+  // The bolt comes from the west and lands at 440, the spear at 1700.
+  expect(off(4, 439, 38)).toBeCloseTo(0, 3);
+  expect(off(4, 500, 38)).toBeCloseTo(3, 1);
+  expect(off(2, 1760, 34)).toBeCloseTo(5, 1);
+  expect(off(4, 1000, 38)).toBeCloseTo(0, 3);
+  // A machine hardly moves, and a crowd of blows moves nobody out of his hex.
+  const tank = frame(plan(), 0, v => { v.units[3] = unit(4, 'Tank', 1, 38); });
+  expect(off(4, 500, 38, tank)).toBeCloseTo(0.9, 1);
+  const crowd = frame({ ...plan(), shots: Array.from({ length: 9 }, () => plan().shots[0]!) }, 0);
+  expect(off(4, 500, 38, crowd)).toBeCloseTo(9, 1);
+});
+
+it('takes a lost machine down more slowly than a man, and both within the same time', () => {
+  const fade = (kind: string, k: number) => { const dead = unit(6, kind, 1, 42); return one(frame({ ...plan(), deaths: [{ unit: dead, t: 740, seed: 1 }], ghosts: new Map([[6, dead]]) } as CombatPlan, 0).at(740 + DEATH_MS * k), 6)?.fade; };
+  expect([fade('Crossbowman', 0.6), fade('Tank', 0.3)]).toEqual([0, 0]);
+  expect(fade('Tank', 0.6)).toBeGreaterThan(0.2);
+  expect([fade('Crossbowman', 1), fade('Tank', 1)]).toEqual([undefined, undefined]);
+});

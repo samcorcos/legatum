@@ -2,7 +2,7 @@ import { unitClass } from '../data';
 import { pixelToHex, tileIndex } from '../hex';
 import type { Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
-import { deathPos, DEATH_MS, glideEase, world, type CombatPlan, type FxStep, type Pt } from './combatFx';
+import { deathPos, DEATH_MS, glideEase, world, type CombatPlan, type FxStep, type Pt, type ShotKind } from './combatFx';
 import { CITY_UNIT_DROP, HEX_SIZE, stackOffset, stackSpacing } from './grid';
 import type { RenderInput } from './render';
 import { unitPiece, type UnitPiece } from './unitModel';
@@ -21,6 +21,12 @@ const STRIKE_MS = 1000;
 const HIT_MS = 620;
 /** A fallen body lies still from here on, and fades. */
 const LIES = 0.66;
+/** Vehicles, and guns with their powder beside them. A blow hardly moves one, and one that is lost burns and goes down slowly. */
+export const MACHINES: ReadonlySet<string> = new Set(['FieldCannon', 'Howitzer', 'Artillery', 'RocketArtillery', 'EarlyTank', 'Tank', 'MainBattleTank', 'MechanisedInfantry', 'CombatDrone', 'HunterKiller', 'AutonomousArmour']);
+const MACHINE_LIES = 0.35;
+/** How far a blow shoves what it strikes, in world units, and how long until it stands in its place again. */
+const SHOVE: Record<ShotKind, number> = { arrows: 2, bolts: 3, shot: 3, stone: 6, ball: 6, shell: 7, rocket: 8, drone: 5, bombs: 5 };
+const SHOVE_MS = 560, SHOVE_MOST = 9;
 /** How long before the blow a walk gives way to the strike. */
 const CHARGE_MS = 120;
 /** A body turns to its mark, and later back to rest. Both run on the frame clock. */
@@ -29,7 +35,7 @@ const RETURN_MS = 420;
 const CORNER_MS = 80;
 const SLIP_MS = 90;
 
-interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: number; heading: number }
+interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: number; heading: number; shove: number }
 interface Member { unit: UnitView; death?: number }
 interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; road?: readonly unknown[]; done: number }
 
@@ -58,20 +64,35 @@ function beatsOf(plan: CombatPlan): Map<number, Beat[]> {
   const beats = new Map<number, Beat[]>();
   const add = (id: number | null, b: Beat) => { if (id != null) beats.set(id, [...beats.get(id) ?? [], b]); };
   const strike = (id: number | null, at: number, from: Pt, to: Pt) =>
-    add(id, { clip: Clip.Strike, from: Math.max(0, at - STRIKE_MS * CONTACT), at, to: at + STRIKE_MS * (1 - CONTACT), heading: heading(from, to) });
-  const hit = (id: number | null, at: number, from: Pt, to: Pt) =>
-    add(id, { clip: Clip.Hit, from: Math.max(0, at - TURN_MS), at, to: at + HIT_MS, heading: heading(to, from) });
+    add(id, { clip: Clip.Strike, from: Math.max(0, at - STRIKE_MS * CONTACT), at, to: at + STRIKE_MS * (1 - CONTACT), heading: heading(from, to), shove: 0 });
+  const hit = (id: number | null, at: number, from: Pt, to: Pt, shove: number) =>
+    add(id, { clip: Clip.Hit, from: Math.max(0, at - TURN_MS), at, to: at + HIT_MS, heading: heading(to, from), shove });
   for (const s of plan.shots) {
     strike(s.shooter, s.launch, s.from, s.to);
-    if (s.hit) hit(s.target, s.launch + s.flight, s.from, s.to);
+    if (s.hit) hit(s.target, s.launch + s.flight, s.from, s.to, SHOVE[s.kind]);
   }
   for (const c of plan.clashes) {
     strike(c.attacker, c.t, c.from, c.to);
-    if (c.hit) hit(c.defender, c.t, c.from, c.to);
+    if (c.hit) hit(c.defender, c.t, c.from, c.to, c.mounted || c.armour ? 7 : 5);
   }
   for (const list of beats.values()) list.sort((a, b) => a.at - b.at);
   beatLists.set(plan, beats);
   return beats;
+}
+
+/** How far a piece stands from its place at `t` for the blows it took: driven back at once, and slowly up again. */
+function shoved(beats: readonly Beat[], t: number, death: number | undefined, machine: boolean): Pt {
+  let x = 0, y = 0;
+  for (const b of beats) {
+    const dt = t - b.at;
+    // The blow that fells it has the fall itself.
+    if (!b.shove || dt <= 0 || dt >= SHOVE_MS || death !== undefined && b.at >= death) continue;
+    const k = b.shove * (dt < 60 ? 1 - (1 - dt / 60) ** 2 : 1 - smooth((dt - 60) / (SHOVE_MS - 60)));
+    x += Math.sin(b.heading) * k;
+    y -= Math.cos(b.heading) * k;
+  }
+  const far = Math.hypot(x, y), k = (machine ? 0.3 : 1) * Math.min(1, SHOVE_MOST / (far || 1));
+  return { x: x * k, y: y * k };
 }
 
 /** When a beat takes over. One that would begin during a walk lets the walk go on, a strike's until just before the blow. */
@@ -260,7 +281,8 @@ export function unitPoser() {
           const k = (t - death) / DEATH_MS;
           clip = Clip.Fall;
           progress = k;
-          fade = smooth((k - LIES) / (1 - LIES));
+          const lies = MACHINES.has(u.kind) ? MACHINE_LIES : LIES;
+          fade = smooth((k - lies) / (1 - lies));
         }
 
         const facing = fighting ? beat.heading : leg ? heading(leg.a, leg.b) : undefined;
@@ -275,7 +297,8 @@ export function unitPoser() {
         settling ||= facing === undefined && !fallen && m.turn > 0 || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0;
         next.set(u.id, m);
 
-        const place = { x: at.x + m.slip.x, y: at.y + m.slip.y };
+        const back = shoved(beats?.get(u.id) ?? [], t, death, MACHINES.has(u.kind));
+        const place = { x: at.x + m.slip.x + back.x, y: at.y + m.slip.y + back.y };
         // The tile it stands on, by its own road rather than by a lunge or a place in a stack.
         const home = footing(view, leg ? pixelToHex(leg.share < 0.5 ? leg.a.x : leg.b.x, leg.share < 0.5 ? leg.a.y : leg.b.y, HEX_SIZE)
           : moved ? pixelToHex(still.x, still.y, HEX_SIZE) : u.pos);
