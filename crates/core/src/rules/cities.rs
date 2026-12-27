@@ -1451,7 +1451,7 @@ pub fn spawn_neighbour_tile(
         .find(|h| can_spawn_at(state, owner, *h, kind))
 }
 
-fn can_spawn_at(state: &GameState, owner: PlayerId, at: Hex, kind: UnitKind) -> bool {
+pub(crate) fn can_spawn_at(state: &GameState, owner: PlayerId, at: Hex, kind: UnitKind) -> bool {
     let military = data::unit_stats(kind).military;
     state.map.move_cost(at).is_some()
         && state.passage_allowed(owner, kind, state.map.get(at).and_then(|t| t.owner))

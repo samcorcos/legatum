@@ -4,7 +4,9 @@ use super::grammar::Tree;
 use crate::types::Faction;
 
 mod prelude {
-    pub(super) use super::super::grammar::{Branch, Deed::*, Mission, Site::*, Tree};
+    pub(super) use super::super::grammar::{
+        Branch, Deed::*, Goal, Mission, Needs, Prize, Site::*, Tree,
+    };
     pub(super) use crate::types::BuildingKind::*;
     pub(super) use crate::types::ImprovementKind::*;
     pub(super) use crate::types::IndustryProject::{Food, Gold, Science};

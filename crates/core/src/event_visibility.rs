@@ -145,19 +145,26 @@ pub fn visible_events(
                     }));
                 }
                 // Every empire learns that a rival's mission scored or fell, but its city only once
-                // it knows the city: an empty name and no id otherwise.
+                // it knows the city: an empty name and no id otherwise. What it handed over is
+                // private: Gold in place of a building tells what the city already had.
                 Event::MissionCompleted { player, name, .. }
                 | Event::MissionLost { player, name, .. }
-                    if !teammates.contains(player) && !known_names.contains(name.as_str()) =>
+                    if !teammates.contains(player) =>
                 {
+                    let known = known_names.contains(name.as_str());
                     let mut told = event.clone();
                     match &mut told {
-                        Event::MissionCompleted { city, name, .. } => {
-                            *city = crate::CityId(0);
-                            name.clear();
+                        Event::MissionCompleted {
+                            city, name, prize, ..
+                        } => {
+                            *prize = None;
+                            if !known {
+                                *city = crate::CityId(0);
+                                name.clear();
+                            }
                         }
                         Event::MissionLost { vp: 0, .. } => return None,
-                        Event::MissionLost { name, .. } => name.clear(),
+                        Event::MissionLost { name, .. } if !known => name.clear(),
                         _ => {}
                     }
                     return Some(VisibleEvent::Complete(told));

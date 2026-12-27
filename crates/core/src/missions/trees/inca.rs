@@ -131,4 +131,5 @@ pub(super) const TREE: Tree = Tree {
             ],
         },
     ],
+    goals: &[],
 };

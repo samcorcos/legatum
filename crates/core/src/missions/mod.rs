@@ -4,7 +4,7 @@
 //! where a mission can begin, what counts, when it scores.
 //!
 //! The rules in short: a chapter opens for everyone when its World Age begins, and a mission
-//! needs the one above it in its branch. It is begun in a city: what stands there already counts
+//! needs the one above it in its branch, or those its tree names (`Goal::needs`). It is begun in a city: what stands there already counts
 //! as done, and new effort counts from that turn. One mission at a time in each branch and in each
 //! city. Chapters 1 and 2 score for good, chapters 3 and 4 while their city is held.
 
@@ -58,12 +58,30 @@ impl Slot {
     pub fn held(self) -> bool {
         self.chapter >= HELD_FROM
     }
-    pub fn above(self) -> Option<Slot> {
+    fn above(self) -> Option<Slot> {
         Slot::new(self.chapter.wrapping_sub(1), self.route)
     }
     pub fn mission(self, faction: Faction) -> &'static Mission {
         &trees::tree(faction).branches[usize::from(self.route - 1)].missions
             [usize::from(self.chapter - 1)]
+    }
+    /// Its goal, in a tree that has them.
+    pub fn goal(self, faction: Faction) -> Option<&'static Goal> {
+        let at = (self.chapter, self.route);
+        trees::tree(faction).goals.iter().find(|g| g.at == at)
+    }
+    /// The missions that open this one, and whether any one of them is enough.
+    pub fn needs(self, faction: Faction) -> (Vec<Slot>, bool) {
+        let slots = |list: &[(u8, u8)]| {
+            list.iter()
+                .map(|&(chapter, route)| Slot { chapter, route })
+                .collect()
+        };
+        match self.goal(faction).map(|g| g.needs) {
+            Some(Needs::All(list)) => (slots(list), false),
+            Some(Needs::Any(list)) => (slots(list), true),
+            None => (self.above().into_iter().collect(), false),
+        }
     }
     /// Whether this mission asks for the faction's Great Deed (`Deed::GreatDeed`).
     pub fn has_great_deed(self, faction: Faction) -> bool {
@@ -294,7 +312,7 @@ fn is_zero(n: &i32) -> bool {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
-    /// Its Age has not begun, or the mission above it is not done.
+    /// Its Age has not begun, or the missions that open it are not done.
     Locked,
     Available,
     Active,
@@ -348,15 +366,18 @@ pub fn locked(state: &GameState, p: PlayerId, slot: Slot) -> Option<String> {
             text::age_title(slot.age())
         ));
     }
-    let above = slot.above()?;
-    record(state, p, above)
-        .is_none_or(|r| r.done.is_none())
-        .then(|| {
-            format!(
-                "Finish {} first",
-                above.mission(state.player(p).faction).name
-            )
-        })
+    let faction = state.player(p).faction;
+    let (needs, any) = slot.needs(faction);
+    let undone: Vec<&str> = needs
+        .iter()
+        .filter(|s| record(state, p, **s).is_none_or(|r| r.done.is_none()))
+        .map(|s| s.mission(faction).name)
+        .collect();
+    let open = undone.is_empty() || (any && undone.len() < needs.len());
+    (!open).then(|| {
+        let word = if any { " or " } else { " and " };
+        format!("Finish {} first", undone.join(word))
+    })
 }
 
 /// Why `city` does not fit `site`.
@@ -817,6 +838,10 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     r.counts.clear();
                     r.taken.clear();
                     r.done_in = None;
+                    let prize = slot
+                        .goal(faction)
+                        .filter(|_| !again)
+                        .map(|g| award(state, p, r.city, g.prize));
                     news.push(Event::MissionCompleted {
                         player: p,
                         chapter: slot.chapter,
@@ -825,6 +850,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                         name: r.city_name.clone(),
                         vp: slot.vp(),
                         again,
+                        prize,
                     });
                 }
             } else if slot.held() && r.done.is_some() && r.scoring != owned {
@@ -838,6 +864,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                         name: r.city_name.clone(),
                         vp: slot.vp(),
                         again: true,
+                        prize: None,
                     }
                 } else {
                     Event::MissionLost {
@@ -853,6 +880,53 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
         }
     }
     events.extend(news);
+}
+
+/// What a prize costs to produce: the Gold given when it can't be handed over.
+fn prize_price(faction: Faction, prize: Prize) -> i32 {
+    match prize {
+        Prize::Gold { amount } => amount,
+        Prize::Units { unit, count } => data::unit_stats_for(faction, unit).cost * i32::from(count),
+        Prize::Building { building } => data::building_stats_for(faction, building).cost,
+    }
+}
+
+/// Hand a prize over in `city` and return what was given: the prize, or its price in Gold when
+/// the city has the building already or no tile near it can take the units.
+fn award(state: &mut GameState, p: PlayerId, city: CityId, prize: Prize) -> Prize {
+    let faction = state.player(p).faction;
+    let in_gold = |state: &mut GameState| {
+        let amount = prize_price(faction, prize);
+        let player = state.player_mut(p);
+        player.gold = player.gold.saturating_add(amount);
+        Prize::Gold { amount }
+    };
+    match prize {
+        Prize::Gold { .. } => in_gold(state),
+        Prize::Building { building } => {
+            let c = state.cities.get_mut(&city).expect("the mission's city");
+            if data::has_building(&c.buildings, building) {
+                return in_gold(state);
+            }
+            crate::economy::install_building(c, building);
+            prize
+        }
+        Prize::Units { unit, count } => {
+            let center = state.cities[&city].pos;
+            let mut tiles: Vec<Hex> = center
+                .within_iter(2)
+                .filter(|h| rules::cities::can_spawn_at(state, p, *h, unit))
+                .collect();
+            tiles.sort_by_key(|h| (h.distance(center), *h));
+            if tiles.len() < usize::from(count) {
+                return in_gold(state);
+            }
+            for h in &tiles[..usize::from(count)] {
+                crate::game::spawn_unit(state, p, unit, *h);
+            }
+            prize
+        }
+    }
 }
 
 /// Whether `p` had a part this turn in fighting `unit`: a kill by somebody else is not its deed.

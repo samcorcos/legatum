@@ -3202,8 +3202,19 @@ fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         .at(at(city))
         .players([*player]),
         Event::MissionCompleted {
-            city, vp, again, ..
+            city,
+            vp,
+            again,
+            prize,
+            ..
         } => {
+            let gave = owner
+                .zip(*prize)
+                .map(|(p, prize)| {
+                    let name = legatum_core::missions::text::prize(p.faction, prize);
+                    format!(" and {name}")
+                })
+                .unwrap_or_default();
             let did = if *again {
                 "scored a mission again"
             } else {
@@ -3211,7 +3222,7 @@ fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             };
             line(
                 Category::Victory,
-                format!("{who} {did}{place}{title} (+{vp} VP)"),
+                format!("{who} {did}{place}{title} (+{vp} VP{gave})"),
             )
             .at(at(city))
             .players([*player])

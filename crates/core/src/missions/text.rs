@@ -44,6 +44,70 @@ pub fn improvements(kind: ImprovementKind, n: i32) -> String {
     count(n, name, &many)
 }
 
+/// "2 Reisläufer", "1 Field Cannon", "2 Riflemen".
+fn units(faction: Faction, unit: UnitKind, n: i32) -> String {
+    let name = crate::data::unit_name_for(faction, unit);
+    let many = match name.strip_suffix("man") {
+        Some(stem) => format!("{stem}men"),
+        None if name == "Reisläufer" || name.ends_with("ry") => name.into(),
+        None => format!("{name}s"),
+    };
+    count(n, name, &many)
+}
+
+/// Digits with commas: "1,000".
+fn grouped(n: i32) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (i, d) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(d);
+    }
+    out
+}
+
+/// A prize by name: "Roadworks", "2 Reisläufer", "1,000 Gold".
+pub fn prize(faction: Faction, prize: Prize) -> String {
+    match prize {
+        Prize::Gold { amount } => format!("{} Gold", grouped(amount)),
+        Prize::Units { unit, count } => units(faction, unit, i32::from(count)),
+        Prize::Building { building } => building_name_for(faction, building).into(),
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PrizeText {
+    #[serde(flatten)]
+    pub prize: Prize,
+    pub name: String,
+    /// The rule in a few words: where it goes, and what happens if it can't.
+    pub rule: String,
+}
+
+fn prize_text(faction: Faction, p: Prize) -> PrizeText {
+    let price = prize_price(faction, p);
+    PrizeText {
+        prize: p,
+        name: prize(faction, p),
+        rule: match p {
+            Prize::Gold { .. } => "Paid once, when you finish.".into(),
+            Prize::Units { .. } => "They appear in the mission’s city when you finish.".into(),
+            Prize::Building { .. } => format!(
+                "Built in the mission’s city when you finish. If the city has one, you get {price} Gold instead."
+            ),
+        },
+    }
+}
+
+/// A mission by its place in the tree.
+#[derive(Clone, Debug, Serialize)]
+pub struct NeedText {
+    pub chapter: u8,
+    pub route: u8,
+}
+
 /// Whose tree the words describe: the reader's own, or a rival's.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Whose {
@@ -249,6 +313,14 @@ pub struct MissionText {
     pub route: u8,
     pub name: &'static str,
     pub history: &'static str,
+    /// Why you want it, in one sentence. Absent in a tree without goals.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prize: Option<PrizeText>,
+    /// The missions that open it; with `either`, any one of them.
+    pub needs: Vec<NeedText>,
+    pub either: bool,
     /// Each rule about its city, in lower case: "at least 5 tiles from your capital".
     pub site: Vec<String>,
     /// Each deed as a full instruction, in the order of `MissionView::deeds`.
@@ -297,11 +369,23 @@ pub fn tree(faction: Faction) -> TreeText {
                     .map(|chapter| {
                         let slot = Slot { chapter, route };
                         let m = slot.mission(faction);
+                        let goal = slot.goal(faction);
+                        let (needs, either) = slot.needs(faction);
                         MissionText {
                             chapter,
                             route,
                             name: m.name,
                             history: m.history,
+                            why: goal.map(|g| g.why),
+                            prize: goal.map(|g| prize_text(faction, g.prize)),
+                            needs: needs
+                                .iter()
+                                .map(|s| NeedText {
+                                    chapter: s.chapter,
+                                    route: s.route,
+                                })
+                                .collect(),
+                            either,
                             site: sites(Whose::Yours, m),
                             deeds: deeds(Whose::Yours, m),
                             rival_site: sites(Whose::Theirs, m),

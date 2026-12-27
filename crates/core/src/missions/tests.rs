@@ -849,6 +849,7 @@ fn an_unknown_city_is_not_named_to_a_rival() {
         name: s.cities[&town].name.clone(),
         vp: 1,
         again: false,
+        prize: Some(Prize::Gold { amount: 300 }),
     };
     let told = |p| {
         let view = crate::view::player_view(&s, p);
@@ -860,8 +861,9 @@ fn an_unknown_city_is_not_named_to_a_rival() {
         .unwrap()
     };
     let name = &s.cities[&town].name;
-    assert!(told(P0).contains(name.as_str()));
+    assert!(told(P0).contains(name.as_str()) && told(P0).contains("prize"));
     let rival = told(P1);
+    assert!(!rival.contains("prize"), "{rival}");
     assert!(rival.contains("MissionCompleted") && !rival.contains(name.as_str()));
 }
 
@@ -892,4 +894,139 @@ fn a_great_deed_never_reports_a_faction_goal() {
             .iter()
             .any(|e| matches!(e, Event::FactionGoalCompleted { .. }))
     );
+}
+
+/// A tree with goals has one for each mission, each opened by earlier ones, all leading to one
+/// finish, and no prize its people can't have.
+#[test]
+fn goals_fork_join_and_end_in_one_finish() {
+    for f in Faction::ALL {
+        let goals = trees::tree(f).goals;
+        if goals.is_empty() {
+            continue;
+        }
+        let mut opens: BTreeSet<Slot> = BTreeSet::new();
+        for x in Slot::all() {
+            let name = x.mission(f).name;
+            assert_eq!(
+                goals
+                    .iter()
+                    .filter(|g| g.at == (x.chapter, x.route))
+                    .count(),
+                1
+            );
+            let goal = x.goal(f).unwrap();
+            assert!(goal.why.chars().count() <= 90, "{name}: why is too long");
+            assert!(!goal.why.contains(['—', '–', '\'']), "{name}");
+            let (needs, any) = x.needs(f);
+            assert_eq!(needs.is_empty(), x.chapter == 1, "{name}");
+            assert!(!any || needs.len() > 1, "{name}: a choice of one");
+            for n in needs {
+                // The finish may follow missions of its own chapter; nothing else may.
+                let finish = !goals.iter().any(|g| {
+                    let (Needs::All(l) | Needs::Any(l)) = g.needs;
+                    l.contains(&(x.chapter, x.route))
+                });
+                assert!(
+                    n.chapter + 1 == x.chapter || (finish && n.chapter == x.chapter),
+                    "{name}"
+                );
+                opens.insert(n);
+            }
+            let item = match goal.prize {
+                Prize::Gold { amount } => {
+                    assert!(amount > 0 && f != Faction::Inca, "{name}");
+                    continue;
+                }
+                Prize::Units { unit, .. } => ProductionItem::Unit { unit },
+                Prize::Building { building } => ProductionItem::Building { building },
+            };
+            assert_eq!(data::faction_unavailable_reason(item, f), None, "{name}");
+            let tech = match item {
+                ProductionItem::Unit { unit } => data::unit_stats_for(f, unit).requires,
+                ProductionItem::Building { building } => {
+                    data::building_stats_for(f, building).requires
+                }
+                _ => None,
+            };
+            let age = tech.map_or(1, data::era_index);
+            assert!(age <= x.age() + 1, "{name}: a prize from Age {age}");
+        }
+        let ends = Slot::all().filter(|s| !opens.contains(s)).count();
+        assert_eq!(ends, 1, "{f:?} must end in one mission");
+    }
+}
+
+fn swiss() -> (GameState, CityId) {
+    let (mut s, _, town) = game();
+    s.player_mut(P0).faction = Faction::Switzerland;
+    open_age(&mut s, 7);
+    (s, town)
+}
+
+#[test]
+fn a_mission_opens_after_all_or_any_of_those_it_needs() {
+    let (mut s, town) = swiss();
+    let why = locked(&s, P0, slot(2, 2)).unwrap();
+    assert_eq!(why, "Finish Open the pass or Win foreign trade first");
+    finish(&mut s, slot(1, 2), town);
+    assert_eq!(locked(&s, P0, slot(2, 2)), None);
+    let why = locked(&s, P0, slot(3, 1)).unwrap();
+    assert_eq!(why, "Finish Bridge the gorge and Mint the franc first");
+    finish(&mut s, slot(2, 2), town);
+    let why = locked(&s, P0, slot(3, 1)).unwrap();
+    assert_eq!(why, "Finish Bridge the gorge first");
+}
+
+#[test]
+fn a_prize_is_handed_over_or_paid_in_gold() {
+    let (mut s, town) = swiss();
+    let works = Prize::Building {
+        building: BuildingKind::Roadworks,
+    };
+    let gold = s.player(P0).gold;
+    assert_eq!(award(&mut s, P0, town, works), works);
+    assert!(data::has_building(
+        &s.cities[&town].buildings,
+        BuildingKind::Roadworks
+    ));
+    assert_eq!(s.player(P0).gold, gold);
+    let paid = data::ROADWORKS_COST;
+    assert_eq!(award(&mut s, P0, town, works), Prize::Gold { amount: paid });
+    assert_eq!(s.player(P0).gold, gold + paid);
+    let men = Prize::Units {
+        unit: UnitKind::Pikeman,
+        count: 2,
+    };
+    let before = s.units_of(P0).count();
+    assert_eq!(award(&mut s, P0, town, men), men);
+    assert_eq!(s.units_of(P0).count(), before + 2);
+}
+
+/// The prize comes with the first completion; doing the mission again elsewhere gives only VP.
+#[test]
+fn a_prize_is_given_once() {
+    let (mut s, town) = swiss();
+    // Hire out no pikes: the charter asks for Walls and a garrison run, both set by hand.
+    let x = slot(1, 3);
+    s.cities.get_mut(&town).unwrap().walls_level = 1;
+    let prizes = |s: &mut GameState| {
+        s.player_mut(P0).missions.get_mut(&x.key()).unwrap().counts = vec![0, 12];
+        let mut ev = Vec::new();
+        update(s, &mut ev);
+        match ev[..] {
+            [Event::MissionCompleted { again, prize, .. }] => (again, prize),
+            _ => panic!("{ev:?}"),
+        }
+    };
+    begin(&mut s, x, town);
+    let units = s.units_of(P0).count();
+    let (again, prize) = prizes(&mut s);
+    assert!(!again && matches!(prize, Some(Prize::Units { count: 2, .. })));
+    assert_eq!(s.units_of(P0).count(), units + 2);
+    let done = record(&s, P0, x).unwrap().done;
+    begin(&mut s, x, town);
+    s.player_mut(P0).missions.get_mut(&x.key()).unwrap().done = done;
+    assert_eq!(prizes(&mut s), (true, None));
+    assert_eq!(s.units_of(P0).count(), units + 2);
 }

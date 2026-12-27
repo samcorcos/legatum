@@ -2,6 +2,7 @@
 //! and `text` writes the rule the player reads, so the words can never disagree with the check.
 
 use crate::types::*;
+use serde::{Deserialize, Serialize};
 
 /// Which of your cities can host a mission. Every listed site must fit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,6 +95,36 @@ pub struct Branch {
     pub missions: [Mission; CHAPTERS as usize],
 }
 
+/// What finishing a mission hands over, once, in its city. Each should be of use to a mission
+/// that this one opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum Prize {
+    Gold { amount: i32 },
+    Units { unit: UnitKind, count: u8 },
+    Building { building: BuildingKind },
+}
+
+/// The missions, as (chapter, branch), that must have been done before this one can begin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Needs {
+    /// All of them; an empty list is a mission the tree starts with.
+    All(&'static [(u8, u8)]),
+    /// Any one of them: a choice of two ways in.
+    Any(&'static [(u8, u8)]),
+}
+
+/// A mission as something to want: why, what opens it, and what it hands over.
+#[derive(Clone, Copy, Debug)]
+pub struct Goal {
+    /// (chapter, branch).
+    pub at: (u8, u8),
+    /// One sentence to the player, at most 90 characters.
+    pub why: &'static str,
+    pub needs: Needs,
+    pub prize: Prize,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Tree {
     /// The name of the whole tree, for example "The gathering of the lands".
@@ -101,6 +132,8 @@ pub struct Tree {
     /// One sentence: the question this people's game asks.
     pub ambition: &'static str,
     pub branches: [Branch; BRANCHES as usize],
+    /// One for each mission, or empty: three straight branches with no prizes.
+    pub goals: &'static [Goal],
 }
 
 /// How near the city an enemy must fall for `Deed::Repel`.

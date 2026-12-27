@@ -793,6 +793,9 @@ pub enum Event {
         vp: u32,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         again: bool,
+        /// What it handed over, the first time (own team only).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prize: Option<crate::missions::Prize>,
     },
     /// The city `name` of a mission was lost: with `vp` 0 the unfinished work ends (own team
     /// only); otherwise its VP is gone until the city is retaken (public).
