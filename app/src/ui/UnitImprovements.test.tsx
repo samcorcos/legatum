@@ -83,3 +83,45 @@ it('requires an own city for Inca Mit’a upgrades and allows them inside the ci
   expect(ablated?.blocker).toBeNull();
   expect(ablated?.needs.find((n) => n.label === 'in your territory')?.met).toBe(true);
 });
+
+it('honors engine upgrade_supply_blocker even when upgrade_need is null (Industry Machines shortage)', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'India', 'Byzantium', 'Ada', 'Bo'));
+  const view = client.view(0);
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  const unit = view.units.find((u) => u.owner === view.me)!;
+  view.research.known.push('CompositeArmour');
+  unit.kind = 'EarlyTank';
+  unit.pos = { ...city.pos };
+  unit.upgrade_to = 'MainBattleTank';
+  unit.upgrade_need = null;
+  unit.upgrade_cost = null;
+  unit.upgrade_breakdown = { total: 160, parts: [['Base upgrade Gold', 160]] };
+  unit.upgrade_supply_blocker = 'Needs 1 Machines: build a working Factory for Steel.';
+
+  const blocked = upgradeCheck(unit, view, 5000);
+  expect(blocked?.blocker).toBe('Needs 1 Machines: build a working Factory for Steel.');
+  expect(blocked?.needs.some((n) => !n.met && n.label.includes('Machines'))).toBe(true);
+
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  try {
+    act(() => root.render(<UnitImprovements unit={unit} view={view} gold={5000} siegeGold={5000}
+      check={blocked} primary={null} />));
+    const button = container.querySelector<HTMLButtonElement>('.improve-row button.act');
+    expect(button?.disabled).toBe(true);
+    expect(container.textContent).toContain('Upgrade needs 1 Machines: build a working Factory for Steel.');
+  } finally {
+    act(() => root.unmount());
+    container.remove();
+    vi.unstubAllGlobals();
+  }
+
+  // Once Coal/Factory supply returns, the same 160 Gold upgrade is unblocked.
+  unit.upgrade_supply_blocker = null;
+  unit.upgrade_cost = 160;
+  const ready = upgradeCheck(unit, view, 5000);
+  expect(ready?.blocker).toBeNull();
+  expect(ready?.cost).toBe(160);
+});

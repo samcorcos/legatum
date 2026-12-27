@@ -356,8 +356,20 @@ pub(crate) fn upgrade_held_back_with_supply(
     if to == newest {
         return None;
     }
-    let need =
-        crate::resources::unit_upgrade_need_to_in(state.setup.rule_experiments, unit, newest)?;
+    let rules = state.setup.rule_experiments;
+    if rules.industry && crate::industry::unit_machines_need(newest) {
+        // `UpgradeHeldBack` names a single raw `Resource`; when `Machines` (Steel + Oil) is the
+        // missing link, omit the raw-resource hint instead of blaming Silicon or Oil falsely.
+        let machines_ok = if crate::industry::unit_machines_need(unit.kind) {
+            crate::industry::existing_machines_covered(state, player, unit.id)
+        } else {
+            crate::industry::machines_shortage::<String>(state, player, None, 0).is_none()
+        };
+        if !machines_ok {
+            return None;
+        }
+    }
+    let need = crate::resources::unit_upgrade_need_to_in(rules, unit, newest)?;
     let reason =
         crate::resources::upgrade_blocker_with_supply(state, player, unit, newest, 0, supply)?;
     Some((newest, need, supply_headline(&reason)))

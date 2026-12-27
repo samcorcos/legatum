@@ -2066,3 +2066,93 @@ fn future_upgrade_preserves_machine_priority_across_turns_ties_and_air_ground_mi
         }
     }
 }
+
+#[test]
+fn mounted_upgrade_held_back_omits_false_raw_resource_blame_when_machines_short_and_keeps_silicon_case()
+ {
+    let mut s = industry_sandbox([Faction::Switzerland, Faction::Rome]);
+    let p0 = PlayerId(0);
+    let p1 = PlayerId(1);
+    s.player_mut(p0).gold = 5_000;
+    s.player_mut(p0).techs.extend(TechId::ALL);
+    s.player_mut(p0).techs.remove(&TechId::FusionPower);
+
+    let c1 = CityId(1);
+    let enemy = CityId(2);
+    s.cities
+        .insert(c1, bare_city(1, p0, Hex::from_offset(5, 6), true, 8));
+    s.cities
+        .insert(enemy, bare_city(2, p1, Hex::from_offset(17, 6), true, 8));
+    claim_ring(&mut s, c1);
+    claim_ring(&mut s, enemy);
+    for (x, y, r) in [
+        (4, 6, Resource::Iron),
+        (6, 6, Resource::Niter),
+        (5, 5, Resource::Coal),
+        (5, 7, Resource::Oil),
+        (4, 5, Resource::Silicon),
+    ] {
+        put_deposit(&mut s, p0, c1, Hex::from_offset(x, y), r);
+    }
+    let horse = spawn_unit(&mut s, p0, UnitKind::Horseman, Hex::from_offset(5, 6));
+    resources::update_supply(&mut s, &mut Vec::new());
+
+    // Case 1: All raw resources (including 3 Oil & 3 Silicon) are spare, but no Factory =>
+    // Horseman stops at Cavalry and must NOT emit UpgradeHeldBack blaming Silicon.
+    let v1 = player_view(&s, p0);
+    let u1 = v1.units.iter().find(|u| u.id == horse).unwrap();
+    assert_eq!(u1.upgrade_to, Some(UnitKind::Cavalry));
+    assert_eq!(u1.upgrade_cost, Some(268));
+    assert_eq!(
+        u1.upgrade_held_back, None,
+        "missing Factory must not blame Silicon in upgrade_held_back: {:?}",
+        u1.upgrade_held_back
+    );
+
+    // Case 2: Remove AutonomousSystems (newest = MainBattleTank) with 3 spare Oil and no Factory =>
+    // Horseman stops at Cavalry and must NOT emit UpgradeHeldBack blaming Oil.
+    let mut no_auto = s.clone();
+    no_auto
+        .player_mut(p0)
+        .techs
+        .remove(&TechId::AutonomousSystems);
+    let v2 = player_view(&no_auto, p0);
+    let u2 = v2.units.iter().find(|u| u.id == horse).unwrap();
+    assert_eq!(u2.upgrade_to, Some(UnitKind::Cavalry));
+    assert_eq!(
+        u2.upgrade_held_back, None,
+        "missing Factory must not blame Oil in upgrade_held_back: {:?}",
+        u2.upgrade_held_back
+    );
+
+    // Case 3: Add a working Factory + remove Silicon (0 Silicon, 1 Steel, 3 Oil) =>
+    // Horseman upgrades to MainBattleTank and genuine Silicon held-back hint is preserved!
+    let mut no_silicon = s.clone();
+    economy::install_building(
+        no_silicon.cities.get_mut(&c1).unwrap(),
+        BuildingKind::Factory,
+    );
+    no_silicon
+        .map
+        .get_mut(Hex::from_offset(4, 5))
+        .unwrap()
+        .resource = None;
+    resources::update_supply(&mut no_silicon, &mut Vec::new());
+    let v3 = player_view(&no_silicon, p0);
+    let u3 = v3.units.iter().find(|u| u.id == horse).unwrap();
+    assert_eq!(u3.upgrade_to, Some(UnitKind::MainBattleTank));
+    let held = u3.upgrade_held_back.as_ref().expect(
+        "genuine Silicon shortage with spare Machines must still populate upgrade_held_back",
+    );
+    assert_eq!(held.to, UnitKind::AutonomousArmour);
+    assert_eq!(held.need, Resource::Silicon);
+
+    // Case 4: Working Factory + spare Oil + spare Silicon => upgrades all the way to AutonomousArmour.
+    let mut full = s;
+    economy::install_building(full.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
+    resources::update_supply(&mut full, &mut Vec::new());
+    let v4 = player_view(&full, p0);
+    let u4 = v4.units.iter().find(|u| u.id == horse).unwrap();
+    assert_eq!(u4.upgrade_to, Some(UnitKind::AutonomousArmour));
+    assert_eq!(u4.upgrade_held_back, None);
+}
