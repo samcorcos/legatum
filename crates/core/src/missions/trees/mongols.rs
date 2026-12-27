@@ -1,6 +1,6 @@
 //! Research and sources: `docs/design/missions/mongols.md`.
 use super::prelude::*;
-use crate::types::UnitKind::{Cataphract, Cavalry, EarlyTank};
+use crate::types::UnitKind::{AutonomousArmour, Cataphract, Cavalry, EarlyTank};
 
 pub(super) const TREE: Tree = Tree {
     title: "The roads of the khan",
@@ -110,7 +110,7 @@ pub(super) const TREE: Tree = Tree {
                 name: "Mint your own money",
                 why: "Your markets run on foreign silver, tea and sheep. Give the country its own money.",
                 history: "Mongolians once paid with foreign coins, silver blocks, tea, furs and livestock. After the revolution a national bank opened in 1924, with 18 Russian specialists and four Mongolians. The tögrög followed in 1925, and foreign money was gone by 1929.",
-                site: &[Provincial],
+                site: &[Distant(5)],
                 deeds: &[Build(Bank), Treasury(900), Grow(3)],
                 prize: Prize::Building {
                     building: StockExchange,
@@ -173,8 +173,8 @@ pub(super) const TREE: Tree = Tree {
                 name: "Insure the herd",
                 why: "One hard winter can ruin a family. Make the whole country carry the loss.",
                 history: "Mongolia tried a form of livestock insurance in which a herder’s payout depended on how many animals died across the district. Even a family that lost its whole herd might get nothing.",
-                site: &[Provincial, Small(12)],
-                deeds: &[Build(StockExchange), Treasury(1000), Grow(4)],
+                site: &[Distant(5), Small(12)],
+                deeds: &[Build(StockExchange), Link(2), Grow(4)],
                 prize: Prize::Building {
                     building: Supermarket,
                 },
@@ -213,7 +213,10 @@ pub(super) const TREE: Tree = Tree {
                         units: 3,
                     },
                 ],
-                prize: Prize::Gold { amount: 1000 },
+                prize: Prize::Units {
+                    unit: AutonomousArmour,
+                    count: 2,
+                },
             },
         ],
     ],

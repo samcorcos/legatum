@@ -13,7 +13,7 @@ Slots are `<Age 1 to 8>-<route 1 or 2>`, with 1 the Classical Age and 8 the Futu
 | rome-3-2 | Drill a slack army | existing (A market under canvas) |
 | rome-4-1 | Dig out a harbour | existing (The sunken ship) |
 | rome-4-2 | Pay off the army | existing (Cash on discharge) |
-| rome-5-1 | Settle among enemies | existing (Camulodunum) |
+| rome-5-1 | Guard the veterans’ town | existing (Camulodunum) |
 | rome-5-2 | Carry water to the city | existing (Water on arches) |
 | rome-6-1 | Cross to the island | existing (The crossing to Mona) |
 | rome-6-2 | Guard the edge of empire | existing (A gate every mile) |

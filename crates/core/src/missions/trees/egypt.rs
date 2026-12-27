@@ -153,7 +153,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "A new lake will drown them. Stop all other work until they are safe.",
                 history: "A new dam was about to drown the temples of Abu Simbel. With help from some fifty countries they were cut into blocks and rebuilt 65 metres higher. The same lake took the homes of tens of thousands of Nubians.",
                 site: &[Distant(6)],
-                deeds: &[GreatDeed, Friends(1), Grow(4)],
+                deeds: &[GreatDeed, Friends(1), Gift(400)],
                 prize: Prize::Building {
                     building: ResearchLab,
                 },
@@ -203,8 +203,9 @@ pub(super) const TREE: Tree = Tree {
                 history: "Tutankhamun’s tomb was found in 1922, but its treasures were never all shown together. The Grand Egyptian Museum opened near the pyramids in November 2025 and put almost the whole collection on display.",
                 site: &[Capital],
                 deeds: &[Treasury(1500), Friends(2), Grow(5)],
-                prize: Prize::Building {
-                    building: ResearchLab,
+                prize: Prize::Units {
+                    unit: UnitKind::CombatDrone,
+                    count: 3,
                 },
             },
         ],

@@ -1,6 +1,6 @@
 //! Research and sources: `docs/design/missions/switzerland.md`.
 use super::prelude::*;
-use crate::types::UnitKind::{Artillery, Pikeman, Rifleman};
+use crate::types::UnitKind::{Artillery, HunterKiller, Pikeman, Rifleman};
 
 pub(super) const TREE: Tree = Tree {
     title: "Three valleys the whole world trusts",
@@ -141,11 +141,11 @@ pub(super) const TREE: Tree = Tree {
                 history: "In July 1940, with the Axis powers all around, General Henri Guisan gathered his commanders on the Rütli meadow. The army, he told them, would make its stand in the Alps. That left the people of the lowlands unprotected.",
                 site: &[Distant(5)],
                 deeds: &[
-                    Fortify(3),
+                    Fortify(2),
                     Link(2),
                     Muster {
                         class: Ranged,
-                        units: 3,
+                        units: 1,
                     },
                 ],
                 prize: Prize::Units {
@@ -202,11 +202,14 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Give the world the Web",
-                why: "Pay for pure science, then give away the best thing that comes out of it.",
+                why: "The whole world trusts you. Pay for its best science, then give the answers away.",
                 history: "Tim Berners-Lee, a British scientist, invented the World Wide Web in 1989 at CERN, the physics laboratory near Geneva, so that researchers could share their work. In April 1993 CERN put the software in the public domain, free for anyone to use.",
                 site: &[Provincial],
                 deeds: &[Build(ResearchLab), Work(Science, 12), Treasury(1200)],
-                prize: Prize::Gold { amount: 1200 },
+                prize: Prize::Units {
+                    unit: HunterKiller,
+                    count: 3,
+                },
             },
         ],
     ],

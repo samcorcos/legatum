@@ -10,7 +10,7 @@ The order fills a storehouse with rice, oil and small coins against water, fire 
 
 **Disputed** The parrots themselves. Search extracts of Bhandarkar’s translation show “insects [parrots?]”. The scan’s text is too garbled there to confirm the wording. The card says scholars argue.
 
-**Trade-off** Distance eats this town’s income, and the Gold it needs must sit unspent.
+**Trade-off** The Gold this town needs must sit unspent while the capital could use it.
 
 ### Make peace for elephants
 
@@ -46,7 +46,7 @@ It was the Mughal capital for only some ten years. [UNESCO](https://web.archive.
 
 **Disputed** Water shortage and war in Punjab are both given as reasons for leaving. The card gives neither.
 
-**Trade-off** A small far town gets the walls and the Food that the old capital could use.
+**Trade-off** A small outlying town gets the walls and the Food that the old capital could use.
 
 ### Raid by the rules
 
@@ -66,7 +66,7 @@ She helped open the school in January 1848, and a biographer says she carried an
 
 **Disputed** Often called India’s first girls’ school, or the first run by Indians. The card says only that she helped open one.
 
-**Trade-off** A small, far town studies where distance eats most of the result.
+**Trade-off** A small town gets the University and the study that the capital would use better.
 
 ### Fire the iron rockets
 
@@ -84,7 +84,7 @@ Farmers sold no milk to the dealers for fifteen days, then the milk commissioner
 
 **Disputed** The fifteen days are the cooperative’s own account, and the card says so.
 
-**Trade-off** A small far town gets a Factory and grows by five while 900 Gold sits unspent.
+**Trade-off** A small outlying town gets a Factory and grows by five while 900 Gold sits unspent.
 
 ### March to the sea
 
@@ -104,7 +104,7 @@ The first votes of the first general election were cast there. [1951–52 Indian
 
 **Disputed** None on these points.
 
-**Trade-off** A town so far out that corruption eats its harvest must become a city joined to others.
+**Trade-off** A small town that adds little yet must become a city joined to others.
 
 ### Dam the mountain river
 

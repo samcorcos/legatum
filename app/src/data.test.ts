@@ -14,6 +14,7 @@ it.each([
   ['Archer', 'Archers'],
   ['Arquebusier', 'Arquebusiers'],
   ['Artillery', 'Artillery'],
+  ['Autonomous Armour', 'Autonomous Armour'],
   ['Cataphract', 'Cataphracts'],
   ['Cavalry', 'Cavalry'],
   ['Chariot Archer', 'Chariot Archers'],

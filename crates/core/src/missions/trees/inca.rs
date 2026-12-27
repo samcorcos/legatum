@@ -11,7 +11,7 @@ pub(super) const TREE: Tree = Tree {
                 name: "Put inns on the road",
                 why: "Give every traveller a roof and a meal, and your orders will cross mountains.",
                 history: "Along the Inca roads stood tambos, inns with stores for people travelling on state business, often about a day’s walk apart. Nearby villages had to send workers to run them as part of their labour tax.",
-                site: &[Distant(5)],
+                site: &[Distant(4)],
                 deeds: &[Build(Roadworks), Work(Food, 8)],
                 prize: Prize::Units {
                     unit: UnitKind::Archer,
@@ -151,7 +151,7 @@ pub(super) const TREE: Tree = Tree {
                 name: "Lay rails to the sky",
                 why: "There is ore behind the high pass, and mules cannot carry enough. Take a train over it.",
                 history: "Peru’s Central Railway climbs from the sea to 4,781 metres. Peruvians, Chileans and Chinese labourers were among those who built its bridges, tunnels and zigzags. For about a century no railway in the world went higher.",
-                site: &[Highland, Distant(7)],
+                site: &[Highland, Frontier(5)],
                 deeds: &[Link(3), Improve(Mine, 2), Grow(4)],
                 prize: Prize::Units {
                     unit: UnitKind::Howitzer,
@@ -212,7 +212,7 @@ pub(super) const TREE: Tree = Tree {
                 name: "Sow the rain",
                 why: "Let the wet months soak into the mountain, and it will give them back in the dry.",
                 history: "Above Lima, the village of Huamantanga still tends stone channels 1,400 years old, older than the Inca. They lead rain into the hillside, and it comes out of springs weeks or months later. Scientists think more of them could help Lima.",
-                site: &[Highland, Distant(6)],
+                site: &[Highland, Frontier(5)],
                 deeds: &[Improve(Farm, 5), Link(4), Grow(5)],
                 prize: Prize::Units {
                     unit: UnitKind::CombatDrone,
@@ -221,13 +221,13 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Ride over the city",
-                why: "The streets are too steep and too full. Hang the road from a cable.",
+                why: "Four parts, one road, and no room left for it. Hang the road from a cable.",
                 history: "Since 2014 cable cars have joined La Paz in Bolivia to El Alto on the high plain above it. The network is the longest of its kind in the world. Every station has a Spanish name and an Aymara one.",
                 site: &[Distant(5), Small(10)],
                 deeds: &[Build(Supermarket), Link(2), Grow(6)],
                 prize: Prize::Units {
                     unit: UnitKind::HunterKiller,
-                    count: 1,
+                    count: 3,
                 },
             },
         ],

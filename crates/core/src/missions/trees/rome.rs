@@ -24,7 +24,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "To settle his soldiers the young Augustus turned Italians off their land, and pleased nobody. The owners had been robbed, and the soldiers thought they deserved more. Later he paid towns for the land, and boasted that no one before him ever had.",
                 site: &[Provincial],
                 deeds: &[
-                    Found(1),
+                    GreatDeed,
                     Muster {
                         class: Melee,
                         units: 2,
@@ -121,17 +121,17 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Settle among enemies",
-                why: "Plant veterans under a rival’s nose, and give the town the walls it will need.",
+                name: "Guard the veterans’ town",
+                why: "Your veterans live under a rival’s nose. Send them soldiers, and the walls they need.",
                 history: "At Camulodunum, now Colchester, Roman veterans threw Britons out of their homes and called them slaves. They had a grand temple but no walls. When Boudica’s revolt reached them, the last soldiers held out in the temple for two days.",
                 site: &[Frontier(4)],
                 deeds: &[
-                    GreatDeed,
                     Fortify(1),
                     Muster {
                         class: Melee,
                         units: 2,
                     },
+                    Repel(2),
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::EarlyTank,
@@ -228,7 +228,10 @@ pub(super) const TREE: Tree = Tree {
                         turns: 10,
                     },
                 ],
-                prize: Prize::Gold { amount: 1200 },
+                prize: Prize::Units {
+                    unit: UnitKind::HunterKiller,
+                    count: 3,
+                },
             },
         ],
     ],

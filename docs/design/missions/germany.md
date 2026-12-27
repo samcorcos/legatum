@@ -50,7 +50,7 @@ The trials in red and the buyers’ own craftsmen are in [Gutenberg Museum, The 
 
 The separation by 1545 is in [UNESCO, Water Management System of Augsburg](https://whc.unesco.org/en/list/1580). Raising spring water with river water is in [Augsburg water system, Lower Waterworks](https://wassersystem-augsburg.de/en/objects/lower-waterworks).
 
-**Trade-off** A river town builds a Forge, then needs two farms to feed three more people.
+**Trade-off** A border town builds a Forge and two farms that a rival can pillage.
 
 ## Industrial
 
@@ -60,7 +60,7 @@ The canon, the nuns’ lawsuit, the first firing on 18 October 1758 and the arme
 
 **Disputed or uncertain** The abbess was Maria Kunigunde of Essen and the ironmaster Eberhard Pfandhöfer. The works later joined two neighbours, in 1808 or 1810 depending on the source.
 
-**Trade-off** Complete the great deed, which costs every city Food, and still grow by three.
+**Trade-off** Complete the great deed, which costs every city Food, and still grow by three within a rival’s reach.
 
 ### House the miners
 

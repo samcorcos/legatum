@@ -88,7 +88,7 @@ Nicholas at Vladivostok on 31 May 1891 is in [Russian Life, Siberia’s Iron Roa
 
 **Disputed or uncertain** Settlers had other reasons to go besides the railway.
 
-**Trade-off** Join four cities by road, farm the land and keep the far junction growing.
+**Trade-off** Join four cities by road and farm the land where a rival can cut the line.
 
 ## World War Age
 

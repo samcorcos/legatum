@@ -10,7 +10,7 @@ Way stations stood about 20 to 25 kilometres apart, roughly a day’s journey on
 
 **Disputed** Measured gaps vary from under 10 to about 45 kilometres, so the card says often.
 
-**Trade-off** The first Tambos go to a distant town instead of the capital.
+**Trade-off** The first Tambos go to an outlying town instead of the capital.
 
 ### Freeze the harvest
 
@@ -90,7 +90,7 @@ Workers included Peruvians, Chileans, Spaniards and Chinese “coolies”; the l
 
 **Disputed** Heights between 4,781 and 4,835 metres are given, depending on the branch.
 
-**Trade-off** Roads, mines and Food all go to the farthest hill town you have.
+**Trade-off** Roads, mines and Food all go to a hill town that a rival can march on.
 
 ## World War Age
 
@@ -136,7 +136,7 @@ Huamantanga maintains 1,400 year old amunas; water stayed underground for two we
 
 **Disputed** The benefit for Lima is a model’s estimate, so the card says could.
 
-**Trade-off** Five farms and four roads go to a far hill town in the last Age.
+**Trade-off** Five farms and four roads go to a hill town beside a rival in the last Age.
 
 ### Ride over the city
 

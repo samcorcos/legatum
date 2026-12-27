@@ -1,6 +1,8 @@
 //! Research and sources: `docs/design/missions/russia.md`.
 use super::prelude::*;
-use crate::types::UnitKind::{Archer, FieldCannon, Howitzer, Pikeman, Rifleman, Tank};
+use crate::types::UnitKind::{
+    Archer, FieldCannon, Howitzer, HunterKiller, Pikeman, Rifleman, Tank,
+};
 
 pub(super) const TREE: Tree = Tree {
     title: "The gathering of the lands",
@@ -147,7 +149,7 @@ pub(super) const TREE: Tree = Tree {
                 name: "Cross Siberia by rail",
                 why: "One line of track turns a dozen lonely towns into a country.",
                 history: "In 1891, at Vladivostok, Nicholas, heir to the Russian throne, filled the first wheelbarrow for this railway. Some 2.5 million peasants short of land moved east in the years that followed.",
-                site: &[Distant(6)],
+                site: &[Frontier(5)],
                 deeds: &[Link(3), Improve(Farm, 3), Grow(4)],
                 prize: Prize::Units {
                     unit: Howitzer,
@@ -221,11 +223,14 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Shake hands in orbit",
-                why: "Your oldest rival can do half of this and you the other half. Meet above the sky.",
+                why: "You have filled the land. Now meet your oldest rival half way, above the sky.",
                 history: "In July 1975 a Soviet Soyuz and an American Apollo docked in orbit, and their crews shook hands. Alexei Leonov handed his guests tubes with vodka labels. Inside were borsch and blackcurrant juice.",
                 site: &[Provincial],
                 deeds: &[Friends(2), Gift(700), Build(ResearchLab)],
-                prize: Prize::Gold { amount: 1000 },
+                prize: Prize::Units {
+                    unit: HunterKiller,
+                    count: 3,
+                },
             },
         ],
     ],

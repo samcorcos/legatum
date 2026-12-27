@@ -226,7 +226,10 @@ pub(super) const TREE: Tree = Tree {
                 history: "Thucydides warned that if Sparta were ever deserted, its temples and scattered villages would make people doubt that it had been so strong. The ruins of Athens, he thought, would make that city look twice as powerful as it was.",
                 site: &[Provincial],
                 deeds: &[Build(StockExchange), Fortify(3), Grow(6)],
-                prize: Prize::Gold { amount: 1200 },
+                prize: Prize::Units {
+                    unit: UnitKind::HunterKiller,
+                    count: 3,
+                },
             },
         ],
     ],

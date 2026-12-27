@@ -1,6 +1,6 @@
 //! Research and sources: `docs/design/missions/germany.md`.
 use super::prelude::*;
-use crate::types::UnitKind::{Cataphract, Tank};
+use crate::types::UnitKind::{AutonomousArmour, Cataphract, Tank};
 
 pub(super) const TREE: Tree = Tree {
     title: "Iron, trade and learning",
@@ -71,9 +71,9 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Bring clean water",
-                why: "Let the river drive the pumps and the springs fill the cups, and your city thrives.",
+                why: "A border town needs clean water of its own, in case a rival ever shuts its gates.",
                 history: "Augsburg used its river to drive pumps, which raised clean spring water into towers for the city. By 1545 it kept the river water and the spring water apart.",
-                site: &[River],
+                site: &[Frontier(5)],
                 deeds: &[Build(Forge), Improve(Farm, 2), Grow(3)],
                 prize: Prize::Building { building: Bank },
             },
@@ -83,7 +83,7 @@ pub(super) const TREE: Tree = Tree {
                 name: "Light the blast furnace",
                 why: "Set a furnace roaring in every city, and the age of iron belongs to you.",
                 history: "In 1758 Franz von der Wenge, a cathedral canon, lit the Ruhr’s first blast furnace. Nuns downstream had sued to stop him, fearing for their fish, and lost. After his death an abbess’s men and an ironmaster fought over the works with weapons.",
-                site: &[Provincial],
+                site: &[Frontier(5)],
                 deeds: &[GreatDeed, Improve(Mine, 2), Grow(3)],
                 prize: Prize::Building { building: Factory },
             },
@@ -187,7 +187,10 @@ pub(super) const TREE: Tree = Tree {
                 history: "On 9 October 1989 some 70,000 people marched through Leipzig, chanting “We are the people” and “No violence”. A month later the Berlin Wall opened. On 3 October 1990 East Germany joined West Germany, and there was one country again.",
                 site: &[Distant(5)],
                 deeds: &[Build(Supermarket), Link(2), Treasury(1200)],
-                prize: Prize::Gold { amount: 1200 },
+                prize: Prize::Units {
+                    unit: AutonomousArmour,
+                    count: 2,
+                },
             },
         ],
     ],

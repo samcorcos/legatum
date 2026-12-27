@@ -11,6 +11,29 @@ fn deeds(f: Faction) -> impl Iterator<Item = (Slot, &'static Mission)> {
     Slot::all().map(move |s| (s, s.mission(f)))
 }
 
+/// Whether any empire can begin and finish it, whatever its map and its rivals.
+fn always_open(m: &Mission) -> bool {
+    m.site.iter().all(|s| {
+        matches!(
+            s,
+            Site::Provincial | Site::Capital | Site::Small(_) | Site::Distant(..=5)
+        )
+    }) && m.deeds.iter().all(|d| {
+        matches!(
+            d,
+            Deed::Grow(_)
+                | Deed::Build(_)
+                | Deed::Fortify(_)
+                | Deed::Road
+                | Deed::Garrison { .. }
+                | Deed::Muster { .. }
+                | Deed::Treasury(_)
+                | Deed::Work(..)
+                | Deed::Link(1 | 2)
+        )
+    })
+}
+
 /// Everything wrong with one tree, so a writer sees it all at once.
 fn problems(f: Faction) -> Vec<String> {
     let t = trees::tree(f);
@@ -254,25 +277,7 @@ fn problems(f: Faction) -> Vec<String> {
         }
         // One mission of every pair is open to every empire, whatever its map and its rivals:
         // otherwise the tree could stop there for good.
-        if !pair().any(|(_, m)| {
-            m.site.iter().all(|s| {
-                matches!(s, Site::Provincial | Site::Capital | Site::Small(_))
-                    || matches!(s, Site::Distant(n) if *n <= 5)
-            }) && m.deeds.iter().all(|d| {
-                matches!(
-                    d,
-                    Deed::Grow(_)
-                        | Deed::Build(_)
-                        | Deed::Fortify(_)
-                        | Deed::Road
-                        | Deed::Garrison { .. }
-                        | Deed::Muster { .. }
-                        | Deed::Treasury(_)
-                        | Deed::Work(..)
-                        | Deed::Link(1 | 2)
-                )
-            })
-        }) {
+        if !pair().any(|(_, m)| always_open(m)) {
             note(
                 "",
                 format!("chapter {chapter} could be shut to an unlucky empire"),
@@ -324,6 +329,7 @@ const PRIZE_PLURALS: &[(&str, &str)] = &[
     ("Archer", "Archers"),
     ("Arquebusier", "Arquebusiers"),
     ("Artillery", "Artillery"),
+    ("Autonomous Armour", "Autonomous Armour"),
     ("Cataphract", "Cataphracts"),
     ("Cavalry", "Cavalry"),
     ("Chariot Archer", "Chariot Archers"),
@@ -369,6 +375,100 @@ fn every_unit_prize_has_a_correct_plural() {
             assert_eq!(prize(1), format!("1 {one}"));
             assert_eq!(prize(2), format!("2 {many}"));
         }
+    }
+}
+
+/// Roughly what a mission costs in Production at list prices: its building, its Walls, new units
+/// of its own Age, and 2 Gold saved for 1. Russia pays half for soldiers. Growth, roads and turns of a project are left out.
+fn cost(f: Faction, slot: Slot, m: &Mission) -> i32 {
+    let price = |d: &Deed| match *d {
+        Deed::Build(b) => data::building_stats_for(f, b).cost,
+        Deed::Fortify(n) => {
+            let upgrades: i32 = (0..n).map(data::upgrade_walls_cost).sum();
+            data::building_stats_for(f, BuildingKind::Walls).cost + upgrades
+        }
+        Deed::Treasury(gold) => gold / 2,
+        Deed::Muster { class, units } => {
+            let one = UnitKind::ALL
+                .into_iter()
+                .filter(|u| data::unit_class(*u) == Some(class))
+                .map(|u| data::unit_stats_for(f, u))
+                .filter(|u| u.requires.map_or(1, data::era_index) <= slot.age())
+                .map(|u| u.cost)
+                .max();
+            let half = if f == Faction::Russia { 2 } else { 1 };
+            one.unwrap_or(0) * units / half
+        }
+        _ => 0,
+    };
+    m.deeds.iter().map(price).sum()
+}
+
+/// An empire that cannot use the other mission of a pair must do this one, so it may not cost
+/// far more than its Age can pay.
+#[test]
+fn a_mission_everyone_may_need_has_a_fair_cost() {
+    let most = [650, 650, 1_100, 1_250, 1_250, 2_000, 2_000, 2_000];
+    let mut bad = Vec::new();
+    for f in Faction::ALL {
+        for (slot, m) in deeds(f).filter(|(_, m)| always_open(m)) {
+            let (cost, most) = (cost(f, slot, m), most[usize::from(slot.chapter - 1)]);
+            if cost > most {
+                bad.push(format!(
+                    "{} {f:?} {}: {cost}, over {most}",
+                    slot.chapter, m.name
+                ));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// In the Classical Age few empires own a town five tiles out.
+#[test]
+fn the_first_age_asks_for_no_town_too_far_away() {
+    for f in Faction::ALL {
+        for (_, m) in deeds(f).filter(|(slot, _)| slot.chapter == 1) {
+            let far = m.site.iter().any(|s| matches!(s, Site::Distant(5..)));
+            assert!(!far, "{f:?} {}", m.name);
+        }
+    }
+}
+
+/// Units of every later Age use its strategic resource, so each class must keep one that needs
+/// neither a resource nor a technology. Units never go out of date (`rules::cities::bank_is_stale`).
+#[test]
+fn soldiers_can_be_mustered_without_a_strategic_resource() {
+    for f in Faction::ALL {
+        for (_, m) in deeds(f).filter(|(_, m)| always_open(m)) {
+            for d in m.deeds {
+                let Deed::Muster { class, .. } = *d else {
+                    continue;
+                };
+                let free = UnitKind::ALL.into_iter().any(|unit| {
+                    data::unit_class(unit) == Some(class)
+                        && data::unit_stats_for(f, unit).requires.is_none()
+                        && crate::resources::unit_need(unit).is_none()
+                        && data::faction_unavailable_reason(ProductionItem::Unit { unit }, f)
+                            .is_none()
+                });
+                assert!(free, "{f:?} {}: no free {class:?} unit", m.name);
+            }
+        }
+    }
+}
+
+/// The last mission of a tree is drawn largest, so it gives the most.
+#[test]
+fn the_finish_gives_the_best_prize() {
+    for f in Faction::ALL {
+        let worth = |m: &Mission| prize_price(f, m.prize);
+        let finish = slot(CHAPTERS, 2);
+        let last = worth(finish.mission(f));
+        for (_, m) in deeds(f).filter(|(slot, _)| *slot != finish) {
+            assert!(worth(m) < last, "{f:?} {}: {} >= {last}", m.name, worth(m));
+        }
+        assert!((1_400..=1_700).contains(&last), "{f:?}: {last}");
     }
 }
 
@@ -860,7 +960,9 @@ fn a_colonia_is_the_city_that_keeps_the_points() {
     assert_eq!(record(&s, P0, x).unwrap().city, colonia);
     s.cities.get_mut(&colonia).unwrap().owner = P1;
     update(&mut s, &mut Vec::new());
-    assert_eq!(status(&s, P0, x), Status::Lost);
+    // Rome's comes before the Industrial Age, so its VP stays when the city falls.
+    assert!(!x.held());
+    assert_eq!(status(&s, P0, x), Status::Scored);
 }
 
 #[test]

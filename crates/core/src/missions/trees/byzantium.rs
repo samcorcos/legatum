@@ -206,7 +206,10 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 2004 the pope gave the patriarch in Istanbul relics of two saints of Constantinople. The Orthodox Church says crusaders took them in 1204. The Vatican says one saint’s bones had reached Rome centuries earlier, with Byzantine monks.",
                 site: &[Provincial],
                 deeds: &[Friends(2), Gift(800), Grow(5)],
-                prize: Prize::Gold { amount: 1200 },
+                prize: Prize::Units {
+                    unit: UnitKind::HunterKiller,
+                    count: 3,
+                },
             },
         ],
     ],

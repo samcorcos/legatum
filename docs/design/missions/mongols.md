@@ -68,7 +68,7 @@ What people paid with before is in [Asia News Network, History of Mongolian curr
 
 **Disputed or uncertain** The bank was a joint venture with the Soviet Union, which is why most of its staff were Russian.
 
-**Trade-off** Hold back 900 Gold that could buy riders, in a city with no Walls to guard it.
+**Trade-off** Hold back 900 Gold that could buy riders, in a far town with no Walls to guard it.
 
 ### Drive out the warlord
 
@@ -98,7 +98,7 @@ During the Second World War Mongolia helped finance Soviet military units. Sever
 
 Mongolia tried a form of livestock insurance in which a herder’s payout depended on how many animals died across the district. Even a family that lost its own herd could miss the threshold. [World Bank, Independent Evaluation Group, Index-Based Livestock Insurance](https://documents1.worldbank.org/curated/en/571231485212883943/pdf/ICRR-Disclosable-P088816-01-23-2017-1485212866628.pdf#page=4), pp. 4 and 6. The example illustrates the commercial policy’s district threshold.
 
-**Trade-off** Give an outlying district its own exchange, feed it, and hold back money for losses instead of buying armour.
+**Trade-off** Give a far district its own exchange, feed it and lay two roads to it instead of buying armour.
 
 ### Return the wild horses
 

@@ -18,7 +18,7 @@ The seizures are in [Suetonius, Augustus 13](https://www.gutenberg.org/cache/epu
 
 **Disputed or uncertain** The boast is the emperor’s own.
 
-**Trade-off** A veteran leaves the army for good to found the town, and two recruits must be raised to replace him.
+**Trade-off** A veteran of level 3 leaves the army for good to found the Colonia beside a rival, and two recruits must be raised to replace him.
 
 ## Medieval Age
 
@@ -76,13 +76,13 @@ The fund is in [Augustus, Res gestae 17](http://classics.mit.edu/Augustus/deeds.
 
 ## Machine Age
 
-### Settle among enemies
+### Guard the veterans’ town
 
 [Tacitus, Annals 14.31 to 32](https://classics.mit.edu/Tacitus/annals.10.xiv.html). That Colchester stands on the site: [Colchester](https://en.wikipedia.org/wiki/Colchester).
 
 **Disputed or uncertain** Tacitus wrote decades later and from the Roman side. The revolt is dated AD 60 or 61.
 
-**Trade-off** Give up a proven veteran for the colony beside a rival, then pay for stronger Walls and two fresh units.
+**Trade-off** Pay for stronger Walls and two fresh units where a rival can reach them, and win two fights there.
 
 ### Carry water to the city
 

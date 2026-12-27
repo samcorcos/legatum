@@ -1,6 +1,6 @@
 //! Research and sources: `docs/design/missions/celts.md`.
 use super::prelude::*;
-use crate::types::UnitKind::{Crossbowman, Howitzer, Phalangite};
+use crate::types::UnitKind::{Crossbowman, Howitzer, HunterKiller, Phalangite};
 
 pub(super) const TREE: Tree = Tree {
     title: "The edge of the map",
@@ -167,14 +167,10 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 1980 the French state sought approval for a nuclear power station at Plogoff in Brittany. The plans were burned at the town hall. For weeks villagers with stones faced armed police, women at the front, and the project was dropped in 1981.",
                 site: &[Provincial, Small(10)],
                 deeds: &[
-                    Fortify(2),
+                    Fortify(1),
                     Garrison {
                         units: 4,
                         turns: 12,
-                    },
-                    Muster {
-                        class: Melee,
-                        units: 3,
                     },
                 ],
                 prize: Prize::Building {
@@ -197,7 +193,10 @@ pub(super) const TREE: Tree = Tree {
                 history: "In some thirty years the Troubles in Northern Ireland killed more than 3,500 people, about half of them civilians. In the Good Friday Agreement of 1998, unionists and nationalists agreed to share power. Voters on both sides of the Irish border approved it.",
                 site: &[Provincial],
                 deeds: &[Peace(15), Friends(2), Gift(600)],
-                prize: Prize::Gold { amount: 1000 },
+                prize: Prize::Units {
+                    unit: HunterKiller,
+                    count: 3,
+                },
             },
         ],
     ],

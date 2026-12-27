@@ -1,6 +1,8 @@
 //! Research and sources: `docs/design/missions/athens.md`.
 use super::prelude::*;
-use crate::types::UnitKind::{Arquebusier, Artillery, Crossbowman, MechanisedInfantry};
+use crate::types::UnitKind::{
+    Arquebusier, Artillery, CombatDrone, Crossbowman, MechanisedInfantry,
+};
 
 pub(super) const TREE: Tree = Tree {
     title: "An education to Greece",
@@ -74,10 +76,10 @@ pub(super) const TREE: Tree = Tree {
                 history: "In 1380 Athens belonged to the king of Aragon. He granted twelve men to defend the Acropolis, which he called the most precious jewel in the world. Eight years later a Florentine lord took it.",
                 site: &[Distant(5)],
                 deeds: &[
-                    Fortify(2),
+                    Fortify(1),
                     Muster {
                         class: Ranged,
-                        units: 3,
+                        units: 2,
                     },
                     Garrison {
                         units: 3,
@@ -191,7 +193,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Ask for the marbles back",
-                why: "Build a museum for the Parthenon’s sculptures, and leave room for the ones in London.",
+                why: "You gave the world so much. Build a museum for what is left, with room for what is away.",
                 history: "The museum below the Acropolis opened in 2009. Its top floor is turned to line up with the Parthenon, in full view through the glass. White plaster casts stand in for the sculptures in the British Museum, which Greece has asked to have back.",
                 site: &[Distant(5)],
                 deeds: &[
@@ -202,7 +204,10 @@ pub(super) const TREE: Tree = Tree {
                         turns: 12,
                     },
                 ],
-                prize: Prize::Gold { amount: 1200 },
+                prize: Prize::Units {
+                    unit: CombatDrone,
+                    count: 3,
+                },
             },
         ],
     ],

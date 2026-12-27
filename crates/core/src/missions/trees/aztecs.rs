@@ -203,13 +203,13 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Photograph a black hole",
-                why: "Put a great dish on a volcano, and see what nobody has ever seen.",
+                why: "You kept the mountains. Put a great dish on a volcano, and see what nobody has ever seen.",
                 history: "A telescope on the Sierra Negra, a volcano in Puebla, joined others around the world in 2017 to act as one. Together they produced the first images of black holes. Their sharpness could pick out a doughnut on the Moon.",
                 site: &[Distant(5)],
                 deeds: &[Build(ResearchLab), Work(Science, 12), Link(2)],
                 prize: Prize::Units {
                     unit: UnitKind::HunterKiller,
-                    count: 1,
+                    count: 3,
                 },
             },
         ],

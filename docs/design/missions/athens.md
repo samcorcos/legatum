@@ -54,7 +54,7 @@ Pedro IV granted twelve men with four months’ pay and praised the castle of At
 
 **Disputed or uncertain** The king promised the men to the bishop of Megara. We have not found proof that all twelve arrived.
 
-**Trade-off** Pay for Walls and keep three units standing far from your other fronts.
+**Trade-off** Pay for stronger Walls and keep three units standing far from your other fronts.
 
 ## Industrial
 

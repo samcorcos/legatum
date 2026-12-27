@@ -9,9 +9,9 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Stock the storehouse",
-                why: "Fill a far town’s store before the bad year comes, and keep the birds out.",
+                why: "Fill a town’s store before the bad year comes, and keep the birds out.",
                 history: "The oldest inscription in Bengal orders a storehouse stocked with rice, oil and coins for people in distress. One line names the dangers it guards against. Scholars argue over whether the last of them is parrots.",
-                site: &[Distant(5)],
+                site: &[Provincial],
                 deeds: &[Build(Granary), Treasury(250)],
                 prize: Prize::Building {
                     building: Roadworks,
@@ -58,7 +58,7 @@ pub(super) const TREE: Tree = Tree {
                 name: "Found a second capital",
                 why: "Build a court where every faith can argue, far from the old one.",
                 history: "The Mughal emperor Akbar built a new capital beside a holy man’s home. In its house of worship Muslims, Hindus, Jains, Zoroastrians and Jesuits argued before him. After about fourteen years the court moved away.",
-                site: &[Distant(5), Small(6)],
+                site: &[Distant(4), Small(6)],
                 deeds: &[Road, Fortify(1), Grow(4)],
                 prize: Prize::Building {
                     building: University,
@@ -81,7 +81,7 @@ pub(super) const TREE: Tree = Tree {
                 name: "Open a school for girls",
                 why: "They will throw stones at the teacher. Send her anyway, and guard the road.",
                 history: "In 1848 Savitribai Phule helped open a school for girls in Pune. Opponents threw stones and dung at her as she walked to teach. Her biographer says she carried a second sari to change into.",
-                site: &[Distant(5), Small(8)],
+                site: &[Provincial, Small(8)],
                 deeds: &[Road, Build(University), Work(Science, 10)],
                 prize: Prize::Gold { amount: 800 },
             },
@@ -109,7 +109,7 @@ pub(super) const TREE: Tree = Tree {
                 name: "Sell your own milk",
                 why: "The dealers set the price. Build your own dairy and set it yourself.",
                 history: "In 1946 dairy farmers around Anand stopped selling their milk until the government let them run their own dairy. By their account it gave in after fifteen days. Their cooperative became Amul.",
-                site: &[Distant(5), Small(9)],
+                site: &[Distant(4), Small(9)],
                 deeds: &[Build(Factory), Treasury(900), Grow(5)],
                 prize: Prize::Building {
                     building: StockExchange,
@@ -129,7 +129,7 @@ pub(super) const TREE: Tree = Tree {
                 name: "Carry the vote uphill",
                 why: "Every voice counts, even in the last village before the snow.",
                 history: "In India’s first general election the voters of Chini, high in the Himalaya, went first, in October 1951, ahead of the snow. Most Indians could not read, so every candidate had a picture for a symbol and a separate ballot box.",
-                site: &[Distant(5), Small(9)],
+                site: &[Provincial, Small(9)],
                 deeds: &[Road, Link(2), Grow(6)],
                 prize: Prize::Building {
                     building: ResearchLab,
@@ -157,7 +157,7 @@ pub(super) const TREE: Tree = Tree {
                 name: "Make one tax for all",
                 why: "Put one tax office in charge of it all, and sweep the barriers off your roads.",
                 history: "India’s states once taxed goods at their own borders, where lorries queued to be checked. One national tax began at midnight on 1 July 2017. Within three days 22 states had closed their border posts.",
-                site: &[Distant(5)],
+                site: &[Provincial],
                 deeds: &[GreatDeed, Link(3), Treasury(900)],
                 prize: Prize::Building {
                     building: Supermarket,
@@ -182,8 +182,9 @@ pub(super) const TREE: Tree = Tree {
                 history: "India and France founded the International Solar Alliance in 2015, to help countries put up solar power. Its headquarters are at Gurugram, near Delhi. More than 120 countries have since joined.",
                 site: &[Distant(6)],
                 deeds: &[Friends(2), Gift(800), Link(4)],
-                prize: Prize::Building {
-                    building: ResearchLab,
+                prize: Prize::Units {
+                    unit: UnitKind::AutonomousArmour,
+                    count: 2,
                 },
             },
         ],

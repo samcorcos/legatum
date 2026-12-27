@@ -108,7 +108,7 @@ The temples were cut up between 1964 and 1968 and rebuilt 65 metres higher, in a
 
 **Disputed** Other counts of the Egyptian Nubians are nearer 50,000.
 
-**Trade-off** Every city stops for the Royal Tomb, and then a far town must still grow while a rival is kept friendly.
+**Trade-off** Every city stops for the Royal Tomb, while a rival is kept friendly and paid 400 Gold.
 
 ## Modern Age
 
