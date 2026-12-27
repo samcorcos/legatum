@@ -72,13 +72,13 @@ impl RolloutContinuation {
             omniscient: false,
             op_ranker: false,
             joint_tactics_air: false,
-            joint_tactics_max_turn: None,
             rollout_continuation: Self::LegacyPlain,
             ..outer
         };
         match self {
             Self::LegacyPlain => outer.fitted_plan.then_some(SearchConfig {
                 joint_tactics: false,
+                joint_tactics_max_turn: None,
                 joint_tactics_budget: 0,
                 value_fn: false,
                 win_plan: false,
@@ -87,6 +87,7 @@ impl RolloutContinuation {
             Self::MacroRefined => (outer.fitted_plan || outer.value_fn || outer.win_plan)
                 .then_some(SearchConfig {
                     joint_tactics: false,
+                    joint_tactics_max_turn: None,
                     joint_tactics_budget: 0,
                     ..base
                 }),
@@ -270,6 +271,7 @@ impl SearchConfig {
     pub(crate) fn tactics_at(mut self, turn: u32) -> Self {
         if self.joint_tactics_max_turn.is_some_and(|last| turn > last) {
             self.joint_tactics_depth = 0;
+            self.joint_tactics_budget = 0;
             self.joint_tactics_air = false;
             self.joint_tactics_max_turn = None;
         }
@@ -375,7 +377,7 @@ impl SearchConfig {
                 "omniscient" => c.omniscient = true,
                 _ => {
                     return Err(format!(
-                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, jtd, jta, vf, wp, opr, rc, omniscient)"
+                        "unknown search option '{part}' (k, h, d, v, t, e, p, w, g, f, s, sh, z, r, a, c, y, jt, jtb, jtd, jta, jtu, vf, wp, opr, rc, omniscient)"
                     ));
                 }
             }

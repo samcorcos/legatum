@@ -15,14 +15,21 @@ fn cutoff_round_trips_and_does_not_change_default_profiles() {
     assert!(deep.label().contains("-jtu50"));
     let json = serde_json::to_string(&deep).unwrap();
     assert_eq!(serde_json::from_str::<SearchConfig>(&json).unwrap(), deep);
+    let budget = SearchConfig::parse("k=0,jt,jtd=3,jta,jtb=600,vf,wp,jtu=100").unwrap();
+    assert_eq!(budget.tactics_at(100), budget);
+    assert_eq!(budget.tactics_at(101), base);
+    assert_eq!(
+        serde_json::from_str::<SearchConfig>(&serde_json::to_string(&budget).unwrap()).unwrap(),
+        budget
+    );
     assert_eq!(deep.tactics_at(50), deep);
     assert_eq!(deep.tactics_at(51), base);
     assert_eq!(
         RolloutContinuation::FullNonRecursive
             .continuation_search_config(deep)
             .unwrap()
-            .joint_tactics_max_turn,
-        None
+            .tactics_at(51),
+        base
     );
 }
 
@@ -31,6 +38,7 @@ fn cutoff_changes_one_tactical_pass_on_the_same_brain() {
     let mut view = ViewBuilder::new(24, 16)
         .faction(Faction::Rome)
         .city(1, ME, Hex::new(4, 4), 3)
+        .aircraft(33, UnitKind::Bomber, 1)
         .city(2, ENEMY, Hex::new(16, 4), 3)
         .unit(10, ME, UnitKind::Spearman, Hex::new(4, 4))
         .unit(11, ENEMY, UnitKind::Spearman, Hex::new(5, 4))
@@ -39,13 +47,23 @@ fn cutoff_changes_one_tactical_pass_on_the_same_brain() {
         .unit(21, ENEMY, UnitKind::Spearman, Hex::new(16, 4))
         .build();
     let config = SearchConfig::parse("k=0,jt,jtd=3,jta,vf,wp,jtu=50").unwrap();
-    let mut brain = ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Hard)
-        .with_search(config);
+    let mut brain = SearchBrain::new(
+        ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Hard),
+        config,
+    );
+    let profile = brain.plan_profile();
+    let deep = SearchConfig::parse("k=0,jt,jtd=3,jta,vf,wp").unwrap();
     let mut control = ScriptedBrain::with_difficulty(Faction::Rome, 7, ME, AiDifficulty::Hard);
     for (turn, horizon) in [(49, 4), (50, 4), (51, 2)] {
         view.turn = turn;
-        control = control.with_search(config.tactics_at(turn));
+        control = control.with_search(if turn <= 50 {
+            deep
+        } else {
+            SearchConfig::experimental_full()
+        });
         assert_eq!(brain.orders(&view), control.orders(&view));
+        assert_eq!(brain.plan_profile(), profile);
+        assert!(brain.opponent_memory().is_some());
         assert_eq!(brain.opponent_memory(), control.opponent_memory());
         let events: Vec<_> = brain
             .search_events()
