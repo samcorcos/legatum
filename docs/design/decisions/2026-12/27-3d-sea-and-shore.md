@@ -4,7 +4,8 @@
 away from the shore.
 
 - Low land meets the sea in sand, wide in one bay and narrow in the next. Where hills or mountains do, it is shingle and
-  boulders. This is the one place besides a deposit where loose rock lies on Hills: it belongs to the shore, not to the hill.
+  boulders. This rock belongs to the shore. Hills away from the sea keep their own rule: rocks only at a deposit or a
+  river's source.
 - Sand shows through at the water's edge, then come clear green water, the shelf, and the deep. No step follows a hex side,
   and the 2D map's own rule still says which hexes are Coast and which are Ocean.
 - Surf comes in slowly and unevenly, on the shared slow clock. It stands still with animations off, with reduced motion and
