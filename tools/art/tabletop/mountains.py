@@ -27,12 +27,12 @@ def uluru(pack):
     r = np.hypot(u / 25.5, v / 13.6) / (1 + .045 * np.sin(3 * a + .6) + .035 * np.sin(5 * a + 2.1) + .02 * np.sin(9 * a))
     # Furrows run down from the back, closer together than the board's ground can show: those are paint.
     flute = np.cos(23 * a + 2.4 * np.sin(4 * a + 1) + .5 * mid)
-    r_ = r + .030 * flute * smooth(.55, .95, r)
+    r_ = r + .045 * flute * smooth(.55, .95, r)
     wall = smooth(1., .74, r_)
-    top = 10.4 + 1.5 * smooth(.9, -.7, u / 25.5) + .5 * np.sin(2 * a + 1) * smooth(.2, .7, r) - 1.3 * smooth(.35, .8, r) ** 2
+    top = 11.3 + 1.5 * smooth(.9, -.7, u / 25.5) + .5 * np.sin(2 * a + 1) * smooth(.2, .7, r) - 1.3 * smooth(.35, .8, r) ** 2
     high = top * wall ** .8
     # Every piece on it stands on level rock in the middle.
-    high = mixed(high[..., None], 11.2, smooth(9, 6, np.hypot(x, y)))[..., 0]
+    high = mixed(high[..., None], 12.1, smooth(9, 6, np.hypot(x, y)))[..., 0]
     skirt = .9 * smooth(1.35, 1., r) * (r > 1) + .18 * mid * smooth(.9, .7, edge(x, y))
     high = np.where(r_ < 1, np.maximum(high, .9), skirt) * smooth(.99, .92, edge(x, y))
 
@@ -48,9 +48,9 @@ def uluru(pack):
     along = np.interp((u * .25 + v + 1.2 * mid).ravel() * 1.4 + 40, np.arange(100), np.random.default_rng(8).uniform(-1, 1, 100)).reshape(x.shape)
     rock = mixed(rgb(144, 90, 70), rgb(166, 110, 86), smooth(-1, 1, big + .5 * streak))
     rock = rock * (1 + .07 * along * smooth(.95, .6, r) + .04 * small)[..., None]
-    side = smooth(.66, .86, r_)
+    side = smooth(.58, .84, r_)
     fine = np.cos(47 * a + 3 * np.sin(5 * a) + .8 * mid)
-    rock = rock * (1 - side * (.17 * smooth(.1, -.9, flute) + .10 * smooth(.2, -.8, fine)))[..., None]
+    rock = rock * (1 - side * (.30 * smooth(.2, -.9, flute) + .12 * smooth(.2, -.8, fine)))[..., None]
     rock = mixed(rock, rgb(82, 54, 46), .45 * side * smooth(1., 1.9, streak + .5 * small))
     # A few hollows at the foot.
     hollow = smooth(.90, .95, r_) * smooth(1.02, .97, r_) * smooth(.75, 1.4, noise(x.shape, 9, 86))
@@ -73,28 +73,30 @@ def fuji(pack):
     # From round at the top to nearly the hex's own shape at the foot.
     r = far / 31.2 + (out - far / 31.2) * smooth(.45, 1, out)
     gully = .5 * np.cos(17 * a + .8 * mid * r) + .3 * np.cos(29 * a + 1 + .8 * mid * r) + .2 * np.cos(46 * a + 2)
-    # The slope steepens evenly all the way up: a broad foot and full shoulders, cut off at a small level crater.
-    slope = lambda q: 46.5 * np.clip(1 - q / .98, 0, 1) ** 1.5
-    high = np.minimum(slope(r), slope(.105)) - 1.6 * smooth(.085, .03, r)
-    high = high - 1.0 * (.5 + .5 * gully) * smooth(.12, .28, r) * smooth(.85, .5, r)
+    # Higher than any mountain about it. The slope steepens evenly all the way up from a broad foot, and is cut off at a
+    # small level crater.
+    slope = lambda q: 60 * np.clip(1 - q / .98, 0, 1) ** 1.4
+    high = np.minimum(slope(r), slope(.095)) - 1.6 * smooth(.08, .03, r)
+    high = high - 1.3 * (.5 + .5 * gully) * smooth(.12, .28, r) * smooth(.85, .5, r)
     high = high * smooth(1., .93, out)
 
     lush = texture('grassland/texture-1024')
-    ash = mixed(rgb(104, 98, 100), rgb(132, 118, 108), smooth(-.8, 1, mid + .4 * small))
-    c = ash * (1 + .10 * gully * smooth(.15, .35, r) + .06 * small)[..., None]
-    woods = smooth(.60, .74, r + .05 * mid + .02 * small)
-    green = mixed(rgb(66, 82, 52) * lush, rgb(92, 106, 62) * lush, smooth(-.5, 1.2, mid + .6 * small))
+    ash = mixed(rgb(92, 97, 110), rgb(120, 116, 116), smooth(-.8, 1, mid + .4 * small))
+    c = ash * (1 + .17 * gully * smooth(.15, .35, r) + .06 * small)[..., None]
+    woods = smooth(.70, .84, r + .07 * mid + .03 * small)
+    green = mixed(rgb(84, 92, 62) * lush, rgb(114, 118, 78) * lush, smooth(-.5, 1.2, mid + .6 * small))
     c = mixed(c, green, woods)
-    c = mixed(c, rgb(118, 128, 76) * lush, .8 * smooth(.88, 1, out + .05 * mid))
+    c = mixed(c, rgb(142, 138, 92) * lush, .8 * smooth(.88, 1, out + .05 * mid))
     # Snow lies deep to the shoulders and reaches down the gullies in tongues of uneven length.
-    reach = .30 + .10 * np.sin(3 * a + .7) * .5 + .13 * (-gully) + .05 * mid * .6 + .06 * noise(x.shape, 7, 95) * .6
+    reach = .44 + .10 * np.sin(3 * a + .7) * .5 + .17 * (-gully) + .05 * mid * .6 + .06 * noise(x.shape, 7, 95) * .6
     snow = smooth(.02, -.02, r - reach)
     white = mixed(rgb(206, 214, 226), rgb(250, 249, 244), smooth(-.8, .6, gully + .4 * small))
     c = mixed(c, white, snow)
     c = mixed(c, rgb(120, 112, 110), .75 * smooth(.055, .03, r))
-    pack.ground('MountFuji', c, halved(high))
-    # Pines at the foot, clear of the road round it.
-    free = (r > .70) & (out < .93)
+    # Its foot runs out into the land round it on a ragged line.
+    pack.ground('MountFuji', np.dstack([c, smooth(1., .84, out + .07 * mid + .09 * big)]), halved(high))
+    # Pines in a few woods on the lowest slopes, not all the way round.
+    free = (r > .68) & (out < .90) & (big + .4 * mid > .05)
     held = scattered(np.random.default_rng(97), 1500, free, (.20, .30), 9)
     for name, keep in (('MountFuji', lambda p: True), ):
         trees = [(px, py, s, ('firA', 'firB', 'oakC')[k % 3]) for k, (px, py, s) in enumerate(held) if keep((px, py))]
