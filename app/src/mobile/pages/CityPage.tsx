@@ -101,7 +101,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const isSeat = provincesOn && effectiveProvinceSeat(city, orders);
   const standingSeat = Boolean(d.province_seat);
   const seatId = provincesOn && !isSeat ? d.province_of ?? null : null;
-  const canMakeSeat = provincesOn && !isSeat && seatId === null && canEstablishProvinceSeat(view, city, orders);
+  const canMakeSeat = provincesOn && !isSeat && canEstablishProvinceSeat(view, city, orders);
   const disp = d.disposition ?? 'Annexed';
   const pendingDisp = unannexed ? pendingDispositionOrder(orders, city.id) : undefined;
   const garrisoned = unannexed && disp === 'Occupied' ? outpostGarrisoned(view, city) : false;
@@ -356,7 +356,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
                   testId="province-retire-seat"
                   art={<Emblem><Icon name="ui-cross" size={16} /></Emblem>}
                   line={<b>{standingSeat ? 'Retire Seat' : 'Undo Seat'}</b>}
-                  sub={standingSeat ? 'Member cities return to manual builds at turn end' : 'Cancel establishing this Provincial Seat'}
+                  sub={standingSeat ? 'At turn end, another nearby Seat can take over.' : 'Cancel establishing this Provincial Seat'}
                   onClick={() => { editOrders((list) => withProvinceSeat(list, city.id, false, standingSeat), 'commit'); feel.select(); }}
                 />
               )}
@@ -413,20 +413,30 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
                   <span className={`m-switch${manual ? ' on' : ''}`} aria-hidden="true" />
                 </button>
               </li>
+              {canMakeSeat && !done && (
+                <Row
+                  testId="province-make-seat"
+                  art={<Emblem><Icon name="city" size={18} /></Emblem>}
+                  line={<b>{standingSeat ? 'Restore Provincial Seat' : 'Make Provincial Seat'}</b>}
+                  sub={standingSeat ? 'Cancel retiring this Provincial Seat' : 'Manage nearby annexed cities with a standing programme'}
+                  onClick={() => { editOrders((list) => withProvinceSeat(list, city.id, true, standingSeat), 'commit'); feel.select(); }}
+                  end={<Chev />}
+                />
+              )}
             </ul>
           </section>;
         })()}
 
-        {canMakeSeat && !done && (
+        {seatId === null && canMakeSeat && !done && (
           <section data-testid="province-make-seat-card" aria-label="Establish Provincial Seat">
             <h3 className="m-sec">Province</h3>
             <ul className="m-rows">
               <Row
                 testId="province-make-seat"
                 art={<Emblem><Icon name="city" size={18} /></Emblem>}
-                line={<b>Make Provincial Seat</b>}
-                sub="Manage nearby annexed cities with a standing programme"
-                onClick={() => { editOrders((list) => withProvinceSeat(list, city.id, true, false), 'commit'); feel.select(); }}
+                line={<b>{standingSeat ? 'Restore Provincial Seat' : 'Make Provincial Seat'}</b>}
+                sub={standingSeat ? 'Cancel retiring this Provincial Seat' : 'Manage nearby annexed cities with a standing programme'}
+                onClick={() => { editOrders((list) => withProvinceSeat(list, city.id, true, standingSeat), 'commit'); feel.select(); }}
                 end={<Chev />}
               />
             </ul>

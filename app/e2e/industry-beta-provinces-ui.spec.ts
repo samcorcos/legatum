@@ -53,7 +53,7 @@ function buildIndustryBetaSave() {
   member.founder = 0;
   member.name = 'Agra';
   member.pos = fromOffset(7, 5);
-  member.buildings = ['Granary'];
+  member.buildings = ['Granary', 'Roadworks'];
   member.producing = null;
   member.population = 4;
 
@@ -400,6 +400,19 @@ test('Slice 4B UI: Phone saved-game Cities & Pending conquest path (390x844)', a
   await expect(page.getByTestId('city-page-production')).not.toContainText('Choose what Agra builds');
   await expect(page.getByTestId('city-automate')).toHaveCount(0);
   await expect(page.getByTestId('province-override-toggle')).toBeVisible();
+  // Eligible member (Agra has Roadworks + Feudalism) can become a Seat on phone and Undo Seat cleanly.
+  await expect(page.getByTestId('province-make-seat')).toBeVisible();
+  await page.getByTestId('province-make-seat').locator('button').click();
+  expect(await page.evaluate(() => S().orders[0] ?? [])).toContainEqual({
+    type: 'SetProvinceSeat',
+    city: fix.memberId,
+    active: true,
+  });
+  await expect(page.getByTestId('province-retire-seat')).toContainText('Undo Seat');
+  await page.getByTestId('province-retire-seat').locator('button').click();
+  expect(
+    await page.evaluate((id) => (S().orders[0] ?? []).some((o) => o.type === 'SetProvinceSeat' && o.city === id), fix.memberId),
+  ).toBe(false);
   await page.getByTestId('province-override-toggle').click();
   expect(await page.evaluate(() => S().orders[0] ?? [])).toContainEqual({
     type: 'SetCityProvinceOverride',
@@ -408,11 +421,22 @@ test('Slice 4B UI: Phone saved-game Cities & Pending conquest path (390x844)', a
   });
   await capture(page, info, '5d-phone-agra-province-390x844');
 
-  // Jump to Delhi Seat from Agra's Province section -> verify Seat programme switcher works on phone.
+  // Jump to Delhi Seat from Agra's Province section -> verify Seat programme switcher + Retire/Restore Seat cleanly on phone.
   await page.getByTestId('province-jump-seat').locator('button').click();
   await expect(page.getByTestId('city-tray')).toBeVisible();
   await page.getByTestId('city-tray-page').click();
   await expect(page.getByTestId('province-seat-card')).toBeVisible();
+  await expect(page.getByTestId('province-retire-seat')).toContainText('At turn end, another nearby Seat can take over.');
+  await page.getByTestId('province-retire-seat').locator('button').click();
+  expect(await page.evaluate(() => S().orders[0] ?? [])).toContainEqual({
+    type: 'SetProvinceSeat',
+    city: fix.seatId,
+    active: false,
+  });
+  await page.getByTestId('province-make-seat').locator('button').click();
+  expect(
+    await page.evaluate((id) => (S().orders[0] ?? []).some((o) => o.type === 'SetProvinceSeat' && o.city === id), fix.seatId),
+  ).toBe(false);
   await page.getByTestId('province-programme-industrialize').click();
   expect(await page.evaluate(() => S().orders[0] ?? [])).toContainEqual({
     type: 'SetProvinceProgramme',

@@ -1022,4 +1022,86 @@ describe('Provinces & Conquest Disposition UI', () => {
     act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-override-toggle"]')!.click(); });
     expect(useGame.getState().orders[0]).toContainEqual({ type: 'SetCityProvinceOverride', city: member.id, manual: true });
   });
+
+  it('lets eligible province members become Seats on phone, supports Undo Seat, and reverses Seat retirement cleanly', async () => {
+    const { view, city } = await setupView();
+    view.research.known = [...view.research.known, 'Feudalism'];
+    const seat: CityView = {
+      ...city,
+      id: 95,
+      name: 'Delhi',
+      is_capital: true,
+      detail: {
+        ...city.detail!,
+        buildings: [...city.detail!.buildings, 'Roadworks'],
+        producing: { kind: 'Unit', unit: 'Spearman' },
+        province_seat: true,
+        province_of: null,
+        disposition: 'Annexed',
+      },
+    };
+    const member: CityView = {
+      ...city,
+      id: 96,
+      name: 'Agra',
+      is_capital: false,
+      detail: {
+        ...city.detail!,
+        buildings: [...city.detail!.buildings, 'Roadworks'],
+        producing: null,
+        production_queue: [],
+        province_seat: false,
+        province_of: seat.id,
+        province_manual_override: false,
+        province_scheduled_programmes: ['Develop'],
+        disposition: 'Annexed',
+      },
+    };
+    view.cities = [seat, member];
+    view.provinces = [{
+      seat: seat.id,
+      name: 'Delhi',
+      programme: 'Develop',
+      members: [member.id],
+      pattern: ['Granary'],
+      remaining_pattern_production: 60,
+      estimated_turns: 4,
+      manual_overrides: [],
+    }];
+    const actStub = {
+      producing: null, queue: [], flash: null, full: false,
+      build: vi.fn(), append: vi.fn(), buy: vi.fn(), cancelBuy: vi.fn(),
+      place: vi.fn(), placeImprovement: vi.fn(),
+      stop: vi.fn(), remove: vi.fn(), moveUp: vi.fn(), resume: vi.fn(),
+      automate: vi.fn(), buyTile: vi.fn(),
+    };
+
+    // 1. Eligible member inside Delhi's province can be promoted to a Seat on phone, then Undo Seat clears the order.
+    useGame.setState({ views: [view], seat: 0, orders: [[]], errors: [[]], selection: { kind: 'city', id: member.id } });
+    const renderMember = () => act(() => root.render(<CityPage city={member} view={view} act={actStub} onClose={vi.fn()} onDetail={vi.fn()} />));
+    renderMember();
+    expect(container.querySelector('[data-testid="province-make-seat"]')).not.toBeNull();
+    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-make-seat"] button')!.click(); });
+    renderMember();
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProvinceSeat', city: member.id, active: true }]);
+    expect(container.querySelector('[data-testid="province-retire-seat"]')?.textContent).toContain('Undo Seat');
+    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-retire-seat"] button')!.click(); });
+    renderMember();
+    expect(useGame.getState().orders[0]).toEqual([]);
+
+    // 2. Existing Seat shows honest overlap copy on Retire Seat, and restoring it leaves zero leftover orders.
+    useGame.setState({ orders: [[]], selection: { kind: 'city', id: seat.id } });
+    const renderSeat = () => act(() => root.render(<CityPage city={seat} view={view} act={actStub} onClose={vi.fn()} onDetail={vi.fn()} />));
+    renderSeat();
+    const retireRow = container.querySelector('[data-testid="province-retire-seat"]')!;
+    expect(retireRow.textContent).toContain('At turn end, another nearby Seat can take over.');
+    expect(retireRow.textContent).not.toContain('return to manual builds');
+    act(() => { retireRow.querySelector<HTMLButtonElement>('button')!.click(); });
+    renderSeat();
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProvinceSeat', city: seat.id, active: false }]);
+    expect(container.querySelector('[data-testid="province-make-seat"]')?.textContent).toContain('Restore Provincial Seat');
+    act(() => { container.querySelector<HTMLButtonElement>('[data-testid="province-make-seat"] button')!.click(); });
+    renderSeat();
+    expect(useGame.getState().orders[0]).toEqual([]);
+  });
 });
