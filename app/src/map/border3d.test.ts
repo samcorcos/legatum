@@ -4,7 +4,7 @@ import { drawTargets } from './render';
 import { ATLAS } from './style';
 import { TerrainCache } from './terrain';
 
-it('draws the same borders on the 3D table as on the painted map, with a lighter wash', () => {
+it('draws the same borders on the 3D table as on the painted map, in the same strength', () => {
   vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} });
   try {
     const marks = (marksOnly: boolean, zoom: number) => {
@@ -21,13 +21,10 @@ it('draws the same borders on the 3D table as on the painted map, with a lighter
       cache.drawTerritory(g, [0, 1, 2], 0, 0, zoom * 2, 1 / zoom);
       return drawn;
     };
-    const alpha = (wash: unknown) => Number(/([\d.]+)\)$/.exec(String(wash))![1]);
     for (const zoom of [0.4, 1.25, 2.4, 4.8]) {
       const painted = marks(false, zoom), table = marks(true, zoom);
       expect(painted).toHaveLength(26); // two owners, seen or remembered: each a wash, six band strokes and two lines on two kinds of edge; dashes on and off for the unmet one
-      expect(table.map((x) => typeof x)).toEqual(painted.map((x) => typeof x));
-      const washes = (all: unknown[]) => all.filter((x) => typeof x === 'string').map(alpha);
-      expect(Math.max(...washes(table))).toBeLessThan(Math.min(...washes(painted)) / 2);
+      expect(table).toEqual(painted);
     }
   } finally {
     vi.unstubAllGlobals();
