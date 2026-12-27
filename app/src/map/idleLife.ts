@@ -1,8 +1,9 @@
 // Idle life: a held frame of the map is never dead (trailer research, 2026-10-24: "something moves in every frame").
-// Light glints on the water and visible rivers now and then. Subtle by design: low contrast, slow, sparse, and only on tiles in view.
+// In 2D, light glints on the water and visible rivers now and then. In 3D, water moves in its own shader (ground.wgsl)
+// without 2D glint strokes, sharing the same IDLE_FPS clock through `hasIdleWater`.
 // No ambient town smoke: smoke over a city always means it is damaged (smoulder.ts). The map loop redraws for idle
-// life at IDLE_FPS, not every frame, only while water or rivers in view can glint, and the Map animations toggle and reduced
-// motion turn it off (MapCanvas).
+// life at IDLE_FPS, not every frame, only while visible water or rivers are in view, and the Map animations toggle and
+// reduced motion turn it off (MapCanvas).
 import type { PlayerView } from '../types';
 import { hexToPixel, pixelToHex, tileIndex } from '../hex';
 import { rnd, type Pt } from './combatFx';
@@ -139,6 +140,21 @@ export function idleBoxes(view: PlayerView, t: number, v: IdleView): Box[] {
     out.push({ x: c.x - R * 1.05, y: c.y - R * 1.2, w: R * 2.1, h: R * 2.4 });
   }
   return out;
+}
+
+/** Whether any visible water tile or river segment is in view to drive idle water motion (without drawing 2D glints). */
+export function hasIdleWater(view: PlayerView, v: Pick<IdleView, 'toScreen' | 'hexPx' | 'far' | 'w' | 'h'>): boolean {
+  if (v.far) return false;
+  const R = v.hexPx;
+  for (const wt of waterTilesOf(view)) {
+    const c = v.toScreen(wt);
+    if (c.x >= -R && c.x <= v.w + R && c.y >= -R && c.y <= v.h + R) return true;
+  }
+  for (const seg of riverSegmentsOf(view)) {
+    const mid = v.toScreen({ x: seg.mx, y: seg.my });
+    if (mid.x >= -R && mid.x <= v.w + R && mid.y >= -R && mid.y <= v.h + R) return true;
+  }
+  return false;
 }
 
 /** Light on the water and visible rivers: short vellum strokes that brighten and fade on a handful of tiles at a time. */

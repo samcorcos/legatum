@@ -3,6 +3,7 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useCombatFx } from '../feel';
 import { hexEq, tileIndex } from '../hex';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
@@ -37,6 +38,7 @@ const click = (x: number, y: number) => { press('pointerdown', x, y); press('poi
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   useMapDisplay.setState(useMapDisplay.getInitialState(), true);
+  useCombatFx.setState({ enabled: true });
   vi.mocked(draw).mockReturnValue(drawn as never);
   frames = new Map(); now = performance.now();
   let id = 0;
@@ -275,29 +277,106 @@ it.each(['toggle', 'device loss'] as const)('repaints 2D banners and clears 3D h
   expect(mapHook.unitBadges).toEqual([]);
 });
 
-it('does not enable 2D idle water strokes or schedule idle repaints in 3D, and restores them in 2D', () => {
-  // Even if draw reports water in view (e.g. from an earlier 2D frame), 3D keeps idle off and stays asleep.
+it('advances the 3D surface on the slow idle clock when water is in view, without 2D glint clip repaints', () => {
+  const stepMs = Math.ceil(1000 / IDLE_FPS) + 50;
   vi.mocked(draw).mockReturnValue({ ...drawn, idle: true } as never);
   const present = vi.spyOn(surface, 'draw');
+  const clip = vi.spyOn(map.getContext('2d')!, 'clip');
   act(() => useGame.setState({ selection: null }));
+  // Prime idleInView and lastIdle so the next step starts cleanly at the interval boundary.
   frame();
-  expect(vi.mocked(draw).mock.lastCall![1].idle).toBe(false);
+  now += stepMs;
+  frame();
 
-  vi.mocked(draw).mockClear();
   present.mockClear();
+  vi.mocked(draw).mockClear();
+  clip.mockClear();
+
+  // Between slow ticks (one 16 ms rAF step), neither the 3D surface nor 2D overlay redraws.
+  frame();
+  expect(present).not.toHaveBeenCalled();
+  expect(vi.mocked(draw)).not.toHaveBeenCalled();
+
+  // Each IDLE_FPS tick in 3D advances the WebGPU surface as a full frame (no 2D glint clip) with rising time.
+  const times: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    now += stepMs;
+    frame();
+    times.push(present.mock.lastCall![0].time);
+  }
+  expect(present).toHaveBeenCalledTimes(3);
+  expect(times[1]).toBeGreaterThan(times[0]);
+  expect(times[2]).toBeGreaterThan(times[1]);
+  expect(clip).not.toHaveBeenCalled();
+  expect(vi.mocked(draw).mock.lastCall![1].idle).toBe(true);
+
+  // Returning to 2D switches idle ticks back to clipped 2D glint repaints (without calling the 3D surface).
+  act(() => { window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail: '2d' })); });
+  present.mockClear();
+  vi.mocked(draw).mockClear();
+  clip.mockClear();
+  now = Math.max(now, performance.now()) + stepMs;
+  frame();
+  expect(present).not.toHaveBeenCalled();
+  expect(vi.mocked(draw)).toHaveBeenCalledTimes(1);
+  expect(clip).toHaveBeenCalled();
+});
+
+it('sleeps in 3D on dry scenes, with animations off, and while the view is hidden', () => {
   const stepMs = Math.ceil(1000 / IDLE_FPS) + 50;
+  const present = vi.spyOn(surface, 'draw');
+  act(() => useGame.setState({ selection: null }));
+
+  // Dry 3D scene (no visible water/rivers, no ambient work): sleeps across idle intervals.
+  vi.mocked(draw).mockReturnValue({ ...drawn, idle: false } as never);
+  frame();
+  present.mockClear();
+  vi.mocked(draw).mockClear();
   for (let i = 0; i < 4; i++) {
     now += stepMs;
     frame();
   }
-  expect(vi.mocked(draw)).not.toHaveBeenCalled();
   expect(present).not.toHaveBeenCalled();
+  expect(vi.mocked(draw)).not.toHaveBeenCalled();
 
-  // Returning to 2D re-enables idle life and its periodic repaints.
-  act(() => { window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail: '2d' })); });
-  expect(vi.mocked(draw).mock.lastCall![1].idle).toBe(true);
-  vi.mocked(draw).mockClear();
-  now = Math.max(now, performance.now()) + stepMs;
+  // Visible 3D water with animations off: reports idle=false and sleeps.
+  vi.mocked(draw).mockReturnValue({ ...drawn, idle: true } as never);
+  act(() => hook().redraw());
   frame();
-  expect(vi.mocked(draw)).toHaveBeenCalledTimes(1);
+  act(() => useCombatFx.setState({ enabled: false }));
+  frame();
+  expect(vi.mocked(draw).mock.lastCall![1]).toMatchObject({ idle: false, reducedMotion: true });
+  present.mockClear();
+  vi.mocked(draw).mockClear();
+  for (let i = 0; i < 4; i++) {
+    now += stepMs;
+    frame();
+  }
+  expect(present).not.toHaveBeenCalled();
+  expect(vi.mocked(draw)).not.toHaveBeenCalled();
+
+  // Re-enable animations, then hide the document: 3D sleeps while hidden and resumes when shown.
+  act(() => useCombatFx.setState({ enabled: true }));
+  frame();
+  const prevHidden = Object.getOwnPropertyDescriptor(document, 'hidden');
+  let hidden = true;
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+  try {
+    present.mockClear();
+    vi.mocked(draw).mockClear();
+    for (let i = 0; i < 4; i++) {
+      now += stepMs;
+      frame();
+    }
+    expect(present).not.toHaveBeenCalled();
+    expect(vi.mocked(draw)).not.toHaveBeenCalled();
+
+    hidden = false;
+    now += stepMs;
+    frame();
+    expect(present).toHaveBeenCalledTimes(1);
+  } finally {
+    if (prevHidden) Object.defineProperty(document, 'hidden', prevHidden);
+    else delete (document as unknown as { hidden?: boolean }).hidden;
+  }
 });
