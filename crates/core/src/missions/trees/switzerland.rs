@@ -1,6 +1,6 @@
 //! Research and sources: `docs/design/missions/switzerland.md`.
 use super::prelude::*;
-use crate::types::UnitKind::{FieldCannon, Pikeman, Rifleman};
+use crate::types::UnitKind::{Artillery, Pikeman, Rifleman};
 
 pub(super) const TREE: Tree = Tree {
     title: "Three valleys the whole world trusts",
@@ -45,10 +45,26 @@ pub(super) const TREE: Tree = Tree {
                 },
             },
             Mission {
+                name: "Take the duke’s treasure",
+                why: "Your rival marches with everything they own. Come home with it.",
+                history: "In 1476 Charles the Bold took Grandson and had its 412 defenders hanged or drowned. A Confederate army then routed his and captured a fabulously rich camp. Soldiers melted down or cut up much of the treasure as they argued over it.",
+                site: &[Frontier(5)],
+                deeds: &[
+                    Raid(3),
+                    Muster {
+                        class: Melee,
+                        units: 2,
+                    },
+                ],
+                prize: Prize::Gold { amount: 500 },
+            },
+        ],
+        [
+            Mission {
                 name: "Bridge the gorge",
                 why: "Carry your road over the gorge, and the mountain towns are part of your country.",
                 history: "In March 1608 the exiled Irish earl Hugh O’Neill crossed the Alps. A horse carrying his money slipped into the Schöllenen Gorge by the Devil’s Bridge. The horse was saved. A search the next day did not find the money.",
-                site: &[Highland, Provincial],
+                site: &[Distant(4)],
                 deeds: &[
                     Road,
                     Grow(3),
@@ -58,18 +74,6 @@ pub(super) const TREE: Tree = Tree {
                     },
                 ],
                 prize: Prize::Building { building: Mill },
-            },
-        ],
-        [
-            Mission {
-                name: "Mint the franc",
-                why: "Replace a muddle of local coins with one the whole country trusts.",
-                history: "Before Switzerland adopted a common currency in 1850, even bishops and abbeys had held the right to mint coins. Foreign money also circulated in many places.",
-                site: &[Provincial],
-                deeds: &[Build(Bank), Link(2), Treasury(700)],
-                prize: Prize::Building {
-                    building: University,
-                },
             },
             Mission {
                 name: "Hire out the pikes",
@@ -86,41 +90,19 @@ pub(super) const TREE: Tree = Tree {
                         turns: 10,
                     },
                 ],
-                prize: Prize::Units {
-                    unit: FieldCannon,
-                    count: 1,
-                },
+                prize: Prize::Building { building: Bank },
             },
         ],
         [
             Mission {
-                name: "Tunnel the Alps",
-                why: "Cut a railway through the mountains that have always stood in your way.",
-                history: "Vincenzo Vela commemorated the men who died building the Gotthard railway tunnel. His relief shows workers carrying a dead colleague away, one holding a miner’s lamp over him.",
-                site: &[Distant(6)],
-                deeds: &[Link(3), Improve(Mine, 2), Grow(4)],
-                prize: Prize::Building { building: Factory },
-            },
-            Mission {
-                name: "DRAFT 1",
-                why: "DRAFT",
-                history: "DRAFT",
+                name: "Mint the franc",
+                why: "Replace a muddle of local coins with one the whole country trusts.",
+                history: "Before Switzerland adopted a common currency in 1850, even bishops and abbeys had held the right to mint coins. Foreign money also circulated in many places.",
                 site: &[Provincial],
-                deeds: &[Wonder(None), Grow(2)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
+                deeds: &[Build(Bank), Link(2), Treasury(700)],
+                prize: Prize::Building {
+                    building: University,
                 },
-            },
-        ],
-        [
-            Mission {
-                name: "Master the watch",
-                why: "Turn a poor mountain town into the workshop that keeps the world’s time.",
-                history: "After fires in the Jura, La Chaux-de-Fonds and Le Locle laid out parallel strips of houses and workshops. Watchmaking sustained both towns on land poorly suited to farming.",
-                site: &[Small(10), Provincial],
-                deeds: &[Build(Factory), Grow(3), Work(Gold, 10)],
-                prize: Prize::Gold { amount: 800 },
             },
             Mission {
                 name: "End the civil war",
@@ -136,12 +118,40 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Become the crossroads",
-                why: "Run the deepest line under the Alps, and Europe’s traffic goes your way.",
-                history: "The Gotthard Base Tunnel opened to traffic in 2016. Two separate tubes run for 57 kilometres under the Alps, cutting about 30 kilometres off the route between Uri and Ticino.",
-                site: &[Highland, Distant(6)],
-                deeds: &[Link(4), Improve(Mine, 2), Grow(5)],
-                prize: Prize::Gold { amount: 650 },
+                name: "Tunnel the Alps",
+                why: "Cut a railway through the mountains that have always stood in your way.",
+                history: "In 1875 the miners under the Gotthard went on strike, and police killed several of them. The rest worked on through dynamite fumes, dust and disease. In February 1880 the crews from north and south broke through to each other inside the mountain.",
+                site: &[Highland, Distant(5)],
+                deeds: &[Wonder(None), Improve(Mine, 1)],
+                prize: Prize::Building { building: Factory },
+            },
+            Mission {
+                name: "Master the watch",
+                why: "Turn a poor mountain town into the workshop that keeps the world’s time.",
+                history: "After fires in the Jura, La Chaux-de-Fonds and Le Locle laid out parallel strips of houses and workshops. Watchmaking sustained both towns on land poorly suited to farming.",
+                site: &[Small(10), Provincial],
+                deeds: &[Build(Factory), Grow(3), Work(Gold, 10)],
+                prize: Prize::Gold { amount: 800 },
+            },
+        ],
+        [
+            Mission {
+                name: "Man the mountain forts",
+                why: "Make the Alps so costly to storm that no army thinks you are worth it.",
+                history: "In July 1940, with the Axis powers all around, General Henri Guisan gathered his commanders on the Rütli meadow. The army, he told them, would make its stand in the Alps. That left the people of the lowlands unprotected.",
+                site: &[Distant(5)],
+                deeds: &[
+                    Fortify(3),
+                    Link(2),
+                    Muster {
+                        class: Ranged,
+                        units: 3,
+                    },
+                ],
+                prize: Prize::Units {
+                    unit: Artillery,
+                    count: 1,
+                },
             },
             Mission {
                 name: "Keep the world’s peace",
@@ -167,43 +177,36 @@ pub(super) const TREE: Tree = Tree {
                     },
                 ],
                 prize: Prize::Building {
-                    building: StockExchange,
+                    building: ResearchLab,
                 },
             },
             Mission {
-                name: "DRAFT 2",
-                why: "DRAFT",
-                history: "DRAFT",
-                site: &[Provincial],
-                deeds: &[Grow(3)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
+                name: "Dam the high valley",
+                why: "Wall in a valley of snowmelt, and light the cities far below it.",
+                history: "Some 3,000 workers from the Valais, Italy and beyond built the Grande Dixence dam, 285 metres high. They worked seven days a week and shared beds in huts. One of them, Jean-Luc Godard, spent his wages on a film about it.",
+                site: &[Distant(5)],
+                deeds: &[Build(Factory), Link(2), Grow(4)],
+                prize: Prize::Building {
+                    building: StockExchange,
                 },
             },
         ],
         [
             Mission {
-                name: "DRAFT 3",
-                why: "DRAFT",
-                history: "DRAFT",
-                site: &[Provincial],
-                deeds: &[Grow(4)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
-                },
+                name: "Become the crossroads",
+                why: "Run the deepest line under the Alps, and Europe’s traffic goes your way.",
+                history: "The Gotthard Base Tunnel opened to traffic in 2016. Two separate tubes run for 57 kilometres under the Alps, cutting about 30 kilometres off the route between Uri and Ticino.",
+                site: &[Highland, Distant(6)],
+                deeds: &[Link(4), Improve(Mine, 2), Grow(5)],
+                prize: Prize::Gold { amount: 1200 },
             },
             Mission {
-                name: "DRAFT 4",
-                why: "DRAFT",
-                history: "DRAFT",
+                name: "Give the world the Web",
+                why: "Pay for pure science, then give away the best thing that comes out of it.",
+                history: "Tim Berners-Lee, a British scientist, invented the World Wide Web in 1989 at CERN, the physics laboratory near Geneva, so that researchers could share their work. In April 1993 CERN put the software in the public domain, free for anyone to use.",
                 site: &[Provincial],
-                deeds: &[Grow(5)],
-                prize: Prize::Units {
-                    unit: crate::types::UnitKind::Spearman,
-                    count: 1,
-                },
+                deeds: &[Build(ResearchLab), Work(Science, 12), Treasury(1200)],
+                prize: Prize::Gold { amount: 1200 },
             },
         ],
     ],

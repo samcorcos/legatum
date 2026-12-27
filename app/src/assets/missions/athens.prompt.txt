@@ -1,3 +1,52 @@
+# Slots now (2026-12-27, issue #3520: two missions for each Age)
+
+Files are `athens-<chapter>-<route>.webp`. The older ids and titles further down are historical.
+
+| Slot | Mission | Painting |
+| --- | --- | --- |
+| 1-1 | Turn silver into ships | existing |
+| 1-2 | Found the Lyceum | existing |
+| 2-1 | Raise the Long Walls | existing |
+| 2-2 | Catch the first ship | existing |
+| 3-1 | Shelter the philosophers | existing |
+| 3-2 | Guard the king’s jewel | existing |
+| 4-1 | Open the doors to all | existing |
+| 4-2 | Rail the way to the port | NEEDS PAINTING |
+| 5-1 | Revive the Games | NEEDS PAINTING |
+| 5-2 | Settle the refugees | existing |
+| 6-1 | Blow up the viaduct | NEEDS PAINTING |
+| 6-2 | Hide the statues | NEEDS PAINTING |
+| 7-1 | Call from the gates | existing |
+| 7-2 | Give the dead a face | existing |
+| 8-1 | Read the bronze machine | existing |
+| 8-2 | Bring the marbles home | NEEDS PAINTING |
+
+## Prompts for the slots that need a painting
+
+Output: 768x512 WebP, quality 82, method 6, from a 3:2 master. Style references: `athens-3-1.webp`, `athens-3-2.webp`, `athens-8-1.webp`.
+
+### athens-4-2 — Rail the way to the port
+Prompt:
+The first train from Athens to Piraeus, February 1869. Bright mild winter afternoon. One clear subject, a small dark green steam locomotive with a tall chimney and polished brass dome, pulling six simple wooden carriages on a single track, coming towards the viewer on a gentle curve from the left, white steam trailing back. Dry olive groves and pale stony ground on both sides. A few onlookers in the foreground seen from behind, two in dark frock coats, one in the pleated white kilt and red cap of the countryside, one woman with a parasol. Far behind, small and clear on its rock, the ruined Parthenon under a pale blue sky. No bunting, no lettering on the train. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### athens-5-1 — Revive the Games
+Prompt:
+The marathon finish at the Panathenaic Stadium, Athens, April 1896. Warm late afternoon. One clear subject, the long narrow horseshoe stadium of gleaming new white marble, seen from low at its open end, its steep tiers packed with a soft mass of tiny spectators in dark clothes and pale hats. On the sandy track in the foreground a single slender runner in a plain white vest and knee-length shorts, seen from behind, runs in alone towards the curved far end, long shadow beside him. Spectators near the track lift their hats. Pine-covered hills rise on both sides under a hazy golden sky. No banners, no rings, no numbers. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### athens-6-1 — Blow up the viaduct
+Prompt:
+The Gorgopotamos viaduct in the mountains of central Greece, November 1942, the moment before dawn. One clear subject, a high railway viaduct on tall slender stone and steel piers crossing a deep wooded gorge, seen from below, with one long steel span fallen and slanting down into the ravine, leaving a clean gap against the pale sky. Thin mist and a little smoke drift through the gap. In the left foreground four small figures in rough cloaks, wool caps and packs, seen from behind, climb away up a rocky path among fir trees, one glancing back at the bridge. A narrow cold stream shines at the bottom. No soldiers’ bodies, no train, no fire, no uniforms with markings. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### athens-6-2 — Hide the statues
+Prompt:
+Hiding the statues, National Archaeological Museum, Athens, winter 1940 to 1941. A tall plain museum hall with dusty light falling from high windows. One clear subject, a life-size archaic Greek marble statue of a standing youth, wrapped about the hips in plain cloth and rope, hanging upright from a wooden tripod hoist as it is lowered into a large square pit dug through the floor. Four museum workers in shirtsleeves, waistcoats and caps, seen from behind and the side, steady it with ropes and chains. In the pit the marble heads and shoulders of other statues already stand half covered in sand. Broken floor slabs and heaps of earth around the edge, empty plinths along the wall. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### athens-8-2 — Bring the marbles home
+Prompt:
+The top gallery of the Acropolis Museum, Athens, about 2009, golden evening. One clear subject, a long row of ancient carved marble frieze blocks of horsemen, displayed at eye level along a plain wall on the left, warm honey-coloured weathered originals alternating with stark white plaster casts so that the difference is plain at a glance. On the right a wall of clear glass from floor to ceiling, and through it the Parthenon on its rock, lit by the low sun, at the same angle as the gallery. Two visitors in simple modern clothes, one adult and one child, seen from behind, stand between the two and look out. Smooth pale floor with soft reflections. No labels, no signs. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+---
+
 # Athens Mission Tree Paintings (Complete Set — Issue #3430)
 
 All 12 paintings are in the game. This first section holds the prompts for the seven painted with Google Gemini; the last section holds the prompts for the five painted with OpenAI's image tool.

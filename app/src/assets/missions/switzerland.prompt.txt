@@ -1,3 +1,52 @@
+# Slots now (2026-12-27, issue #3520: two missions for each Age)
+
+Files are `switzerland-<chapter>-<route>.webp`. The older ids and titles further down are historical.
+
+| Slot | Mission | Painting |
+| --- | --- | --- |
+| 1-1 | Open the pass | existing |
+| 1-2 | Win foreign trade | existing |
+| 2-1 | Swear the oath | existing |
+| 2-2 | Take the duke’s treasure | NEEDS PAINTING |
+| 3-1 | Bridge the gorge | existing |
+| 3-2 | Hire out the pikes | existing |
+| 4-1 | Mint the franc | existing |
+| 4-2 | End the civil war | existing |
+| 5-1 | Tunnel the Alps | NEEDS PAINTING |
+| 5-2 | Master the watch | existing |
+| 6-1 | Man the mountain forts | NEEDS PAINTING |
+| 6-2 | Keep the world’s peace | existing |
+| 7-1 | Hold the world’s gold | existing |
+| 7-2 | Dam the high valley | NEEDS PAINTING |
+| 8-1 | Become the crossroads | existing |
+| 8-2 | Give the world the Web | NEEDS PAINTING |
+
+## Prompts for the slots that need a painting
+
+Output: 768x512 WebP, quality 82, method 6, from a 3:2 master. Style references: `switzerland-3-2.webp`, `switzerland-4-2.webp`, `switzerland-8-1.webp`.
+
+### switzerland-2-2 — Take the duke’s treasure
+Prompt:
+The captured Burgundian camp at Grandson, March 1476. Cold clear late winter light on a gentle slope above the pale blue Lake Neuchâtel, thin snow in the furrows. One clear subject, a great abandoned ducal pavilion of deep crimson and ochre cloth, its front flap thrown wide open. Spilling out of it onto a trampled carpet, an open iron-bound chest of silver-gilt goblets, plates and folded brocade. Two Swiss foot soldiers in plain padded wool jackets and simple steel caps, seen from behind, stand before it with tall pikes on their shoulders, looking in. A single bronze cannon on a wooden carriage at the right edge, further plain tents falling away towards the lake, snowy Jura hills beyond. After the battle, no fighting and no fallen men. All cloth and tents completely plain. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### switzerland-5-1 — Tunnel the Alps
+Prompt:
+The breakthrough inside the Gotthard railway tunnel, 29 February 1880. Deep underground, a rough blasted tunnel of dark grey granite fills the frame. One clear subject, a ragged opening just broken through the rock wall at the centre, as tall as a man, with bright warm lamplight and drifting pale dust pouring through it from the far side. Two miners in coarse linen shirts, waistcoats and felt hats, seen from behind on the near side, stand upright and reach through the gap to clasp the hands of a miner silhouetted on the other side. On the left a heavy iron compressed air rock drill on its wheeled carriage, its long steel borers pointed at the wall, on narrow rails. Brass oil lamps, stout pine props, wet gleaming stone. A mood of relief and hard-won triumph. Everyone standing and unhurt, nobody lying down, collapsed or carried. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### switzerland-6-1 — Man the mountain forts
+Prompt:
+A Swiss mountain fortress in the Alps, summer 1940. High granite pass under a wide pale morning sky, patches of old snow. One clear subject, a low concrete gun position built into a natural cliff on the right, its embrasure half hidden by painted rock and turf, the barrel of one fortress gun just emerging. On the narrow mule path below, a short file of four soldiers in plain grey-green wool greatcoats and plain rounded steel helmets without markings climbs away from the viewer, leading one laden mule. On the left the ground drops away to a deep blue valley with a distant lake and green lowlands in haze. Quiet watchfulness, no firing, no smoke, no aircraft. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### switzerland-7-2 — Dam the high valley
+Prompt:
+The Grande Dixence dam under construction, Valais Alps, late 1950s. Clear cold high mountain light. One clear subject, an immense pale grey concrete gravity dam rising in huge stepped blocks across a steep narrow valley, seen from low on the downstream side so that it towers over the scene, its top edge still uneven and unfinished. Thin cable crane lines cross the sky above it with one small concrete bucket hanging. In the foreground on a rocky ledge three workers in worn wool jackets and plain rounded helmets, seen from behind, look up at the wall, tiny against it. A few wooden workers’ huts at the left edge. Snow-streaked granite peaks and a deep blue sky beyond. No water spilling. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+### switzerland-8-2 — Give the world the Web
+Prompt:
+A physics laboratory near Geneva, about 1990, early evening. One clear subject, a plain black cube-shaped computer and its bulky dark monitor on a simple wooden desk by a wide office window, the screen a soft blank glow with no readable shapes. An empty office chair pushed back, a coffee cup, a neat coil of pale network cable running from the desk across the floor and out through the open door, down a long corridor where a few small distant figures walk away. Through the window low modern laboratory buildings, green fields and the long blue line of the Jura mountains in warm last sunlight. A quiet, modest beginning. The screen, desk and papers carry no writing at all. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the supplied paintings as style references only, same hand, refined classical naturalistic museum oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+---
+
 # Switzerland Mission Tree Paintings (Issue #3430)
 
 Date: 2026-12-27
