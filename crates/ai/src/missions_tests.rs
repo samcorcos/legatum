@@ -565,27 +565,16 @@ fn great_deed_builds_goal_prerequisites_even_away_from_its_host() {
 }
 
 #[test]
-fn abroad_waits_for_reachable_land_and_enough_spare_units() {
+fn the_same_assignment_costs_more_without_permission_to_enter() {
     let mut v = fixture(|d| matches!(d, Deed::Abroad { .. }));
     let cost = |v: &PlayerView| {
-        hard(v).mission_cost(&v.cities[0], slot(&v.missions[0]), &v.missions[0].deeds)
+        hard(v)
+            .mission_cost(&v.cities[0], slot(&v.missions[0]), &v.missions[0].deeds)
+            .unwrap()
     };
-    assert_eq!(cost(&v), None);
+    let closed = cost(&v);
     v.diplomacy.open_borders.push((v.team, TeamId(2)));
-    assert_eq!(cost(&v), None);
-    for x in 7..11 {
-        let i = v.index(off(x, 3)).unwrap();
-        v.tiles[i].owner = Some(ENEMY);
-        let mut u = v.units[1].clone();
-        u.id = UnitId(x as u32);
-        u.pos = off(x, 4);
-        v.units.push(u);
-    }
-    assert!(cost(&v).is_some());
-    v.units[1].kind = UnitKind::Scout;
-    let mut p = hard(&v);
-    p.plan_scouts();
-    assert!(p.orders.iter().any(|o|matches!(o,Order::MoveUnit{unit:UnitId(2),to} if v.tile(*to).unwrap().owner==Some(ENEMY))));
+    assert!(cost(&v) < closed);
 }
 
 #[test]
@@ -597,16 +586,6 @@ fn zero_cost_and_already_met_counters_do_not_divide_by_zero() {
         d.have = d.need;
     }
     assert_eq!(hard(&v).mission_conquest(&v.cities[1]), 0);
-}
-
-#[test]
-fn an_assault_unit_is_not_a_spare_raider() {
-    let mut v = fixture(|d| matches!(d, Deed::Raid(_)));
-    v.diplomacy.legacy = true;
-    v.units[1].pos = off(14, 3);
-    assert!(!hard(&v).mission_spare(&v.units[1]));
-    v.units[1].pos = off(6, 3);
-    assert!(hard(&v).mission_spare(&v.units[1]));
 }
 
 #[test]
@@ -622,25 +601,7 @@ fn colonia_saves_one_student_before_the_mission_starts_and_rests_him() {
     m.status = Status::Available;
     m.city = None;
     v.units[1].level = 1;
-    assert_eq!(hard(&v).colonia_student(), None);
-    v.units[1].level = 2;
     v.units[1].hp = 65;
-    let m = &v.missions[0];
-    let progress = s
-        .mission(Faction::Rome)
-        .deeds
-        .iter()
-        .map(|d| DeedProgress {
-            done: *d != Deed::GreatDeed,
-            have: 0,
-            need: 1,
-            now: None,
-        })
-        .collect::<Vec<_>>();
-    assert_eq!(
-        hard(&v).mission_cost(&v.cities[0], slot(m), &progress),
-        None
-    );
     let mut p = hard(&v);
     assert_eq!(p.colonia_student(), Some(v.units[1].id));
     p.plan_military();

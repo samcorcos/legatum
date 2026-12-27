@@ -270,11 +270,7 @@ impl Planner<'_> {
         let mut colonia_claimed = false;
         let colonia_open = legatum_core::goals::known_colonia_open(v);
         let colonia_hopeful: Option<UnitId> = if self.plays_missions() {
-            if !colonia_open && self.starting_great_deed() {
-                self.colonia_candidate().map(|u| u.id)
-            } else {
-                self.colonia_student()
-            }
+            self.colonia_student()
         } else if self.decisions.rome_colonia_holdback > 0 && colonia_open && own_cities >= 3 {
             self.ctx
                 .own_units

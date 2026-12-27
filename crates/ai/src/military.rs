@@ -81,7 +81,11 @@ impl Planner<'_> {
             let arrivals: Vec<_> = army
                 .iter()
                 .copied()
-                .filter(|u| u.pillage.is_some() && self.mission_spare(u))
+                .filter(|u| {
+                    u.pillage.is_some()
+                        && !self.unit_protected_by_allocation(u.id)
+                        && !self.last_garrison_under_attack(u)
+                })
                 .collect();
             self.pillage_standing(&arrivals);
         }
@@ -176,6 +180,27 @@ impl Planner<'_> {
                     self.go_to(u, to);
                     self.retreats.insert(u.id);
                 }
+            }
+        }
+        if self.plays_missions() {
+            // Reserve local reinforcements without recalling a foreign
+            // garrison for an emergency on the far side of the empire.
+            let spare: Vec<_> = army
+                .iter()
+                .copied()
+                .filter(|u| {
+                    !self.ctx.own_cities.iter().enumerate().any(|(i, c)| {
+                        u.pos.distance(c.pos) <= u.max_moves + 1
+                            && self.ctx.threat[i] > self.local_defense(c)
+                    })
+                })
+                .collect();
+            self.mission_troops(&spare);
+            if self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Camps(_))) > 0 {
+                self.clear_barbarian_camps(&spare);
+            }
+            if raid > 0 {
+                self.raid_enemy_resources(&spare);
             }
         }
         self.pass("coordinate_city_assaults");
@@ -294,30 +319,6 @@ impl Planner<'_> {
         }
         self.pass("hold_captures_late");
         self.hold_captures_late(&army);
-        // Siege, campaign and emergency orders have first claim. Scouts
-        // already on a foreign posting count toward the same quota.
-        if self.plays_missions() {
-            let spare: Vec<_> = army
-                .iter()
-                .copied()
-                .filter(|u| self.mission_spare(u))
-                .collect();
-            let mut troops = spare.clone();
-            troops.extend(
-                self.ctx
-                    .own_units
-                    .iter()
-                    .copied()
-                    .filter(|u| u.kind == UnitKind::Scout && self.has_acted(u.id)),
-            );
-            self.mission_troops(&troops);
-            if self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Camps(_))) > 0 {
-                self.clear_barbarian_camps(&spare);
-            }
-            if raid > 0 {
-                self.raid_enemy_resources(&spare);
-            }
-        }
         self.pass("raid_enemy_resources");
         if raid == 0 {
             self.raid_enemy_resources(&army);
@@ -1133,12 +1134,7 @@ impl Planner<'_> {
         if v.faction_goal.as_ref().is_some_and(|g| g.done) {
             return;
         }
-        let student = if roman && seek {
-            self.colonia_student()
-                .filter(|&id| army.iter().any(|u| u.id == id && self.mission_spare(u)))
-        } else {
-            None
-        };
+        let student = if roman { self.colonia_student() } else { None };
         let level = if roman {
             1
         } else {
@@ -1206,7 +1202,7 @@ impl Planner<'_> {
                 self.unit_order(u.id, Order::MoveUnit { unit: u.id, to });
                 continue;
             }
-            if !seek {
+            if !seek && !train {
                 continue;
             }
             // Gene `roman_hunt_radius`: an active war or opening march needs the army together,
@@ -1219,6 +1215,7 @@ impl Planner<'_> {
             let has_open_target = self.rome_opening_city().is_some_and(|c| !c.walls);
             if roman
                 && hunt_radius > 0
+                && !train
                 && campaign_planned
                 && (at_war_rival || self.ctx.own_cities.len() > 3 || has_open_target)
             {
@@ -4912,8 +4909,7 @@ impl Planner<'_> {
                 .tile(u.pos)
                 .and_then(|t| t.resource)
                 .is_some_and(legatum_core::resources::is_strategic);
-            if (self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Raid(_))) > 0
-                && self.mission_spare(u))
+            if self.mission_need(|d| matches!(d, legatum_core::missions::Deed::Raid(_))) > 0
                 || p.gold > 0
                 || p.food.is_some()
                 || (p.heal > 0 && u.hp < 90)

@@ -136,17 +136,8 @@ impl Planner<'_> {
             .iter()
             .filter(|u| data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee))
             .max_by_key(|u| (u.level, u.xp, std::cmp::Reverse(u.id)))
-            .filter(|u| u.level == legatum_core::goals::COLONIA_LEVEL - 1)
+            .filter(|u| u.level < legatum_core::goals::COLONIA_LEVEL)
             .map(|u| u.id)
-    }
-
-    // Before the order takes effect the engine deliberately reports no
-    // qualified founder. Don't spend that veteran on an ordinary city.
-    pub(crate) fn colonia_candidate(&self) -> Option<&UnitView> {
-        self.ctx.own_units.iter().copied().find(|u| {
-            data::unit_class(u.kind) == Some(legatum_core::UnitClass::Melee)
-                && u.level >= legatum_core::goals::COLONIA_LEVEL
-        })
     }
 
     pub(crate) fn mission_need(&self, test: impl Fn(Deed) -> bool) -> i32 {
@@ -325,37 +316,14 @@ impl Planner<'_> {
                 Deed::Improve(kind, _) => {
                     let mut prices:Vec<_>=detail.options.iter()
                         .filter(|o| matches!(o.item, Item::Improvement{improvement,..} if improvement==kind))
-                        .map(|o|(o.cost-o.production_stored).max(0)).collect();
+                        .map(|o|o.cost-o.production_stored).collect();
                     prices.sort();
                     production += prices.get(..n as usize)?.iter().sum::<i32>();
                     0
                 }
-                Deed::Abroad { units, .. } => {
-                    // A running streak already proves access. Never reset
-                    // it just because the field army is busy this turn.
-                    if p.have > 0 {
-                        wait = wait.max(n);
-                        continue;
-                    }
-                    let targets = self.partner_land();
-                    let distance = |u: &UnitView| {
-                        targets.iter().any(|&h| {
-                            u.pos.distance(h) <= u.max_moves.max(1) * 4
-                                && self.ctx.reachable(u.pos, h)
-                        })
-                    };
-                    let available = self
-                        .ctx
-                        .own_units
-                        .iter()
-                        .filter(|u| u.military && self.mission_spare(u) && distance(u))
-                        .count();
-                    if targets.len() < units as usize || available < units as usize {
-                        return None;
-                    }
-                    n + 4 * (units - p.now.map_or(0, |x| x.0)).max(0)
+                Deed::Garrison { units, .. } | Deed::Abroad { units, .. } => {
+                    n + 3 * (units - p.now.map_or(0, |x| x.0)).max(0)
                 }
-                Deed::Garrison { units, .. } => n + 3 * (units - p.now.map_or(0, |x| x.0)).max(0),
                 Deed::Veterans { level, units } => {
                     if self
                         .ctx
@@ -373,25 +341,7 @@ impl Planner<'_> {
                 Deed::Peace(_) => n + 10 * self.active_war_teams().len() as i32,
                 Deed::Friends(_) => n * 10,
 
-                Deed::GreatDeed => {
-                    // A Colonia needs both a level-three founder and an
-                    // unclaimed border site. Neither comes from the queue.
-                    if legatum_core::goals::default_rule(self.faction)
-                        == legatum_core::goals::GoalRule::Colonia
-                    {
-                        let founder = self.colonia_candidate()?;
-                        if !v.tiles.iter().enumerate().any(|(i, t)| {
-                            let h = self.ctx.hex_at(i);
-                            t.explored
-                                && self.ctx.reachable(founder.pos, h)
-                                && legatum_core::settlement::known_legal_site(v, h)
-                                && legatum_core::goals::known_colonia_site(v, h)
-                        }) {
-                            return None;
-                        }
-                    }
-                    20
-                }
+                Deed::GreatDeed => 20,
                 Deed::Build(_) | Deed::Link(_) | Deed::Fortify(_) | Deed::Road | Deed::Found(_) => {
                     let item = required(d, c)?;
                     if let Some(o) = quote(item) {
@@ -421,7 +371,7 @@ impl Planner<'_> {
             };
             // With no partner, the earliest treaty can still be refused.
             // Price another negotiation window against self-sufficient routes.
-            let access = if matches!(d, Deed::Friends(_))
+            let access = if matches!(d, Deed::Friends(_) | Deed::Abroad { .. })
                 && !v.players.iter().any(|q| q.alive && self.partner(q.id))
             {
                 30
@@ -658,16 +608,9 @@ impl Planner<'_> {
                 .iter()
                 .any(|o| matches!(o, Order::SetProduction{city,..} if *city==c.id));
             if busy
-                || self.ctx.threat[i] > 0
-                || (detail
-                    .producing
-                    .is_some_and(crate::production::is_military_unit)
-                    && matches!(
-                        self.routed_plan().map(|plan| &plan.kind),
-                        Some(crate::plan::PlanKind::Campaign { .. })
-                    ))
                 || detail.resistance > 0
                 || self.defend_controls_production(c.id)
+                || self.ctx.threat[i] > self.local_defense(c)
                 || c.hp * 2 < c.max_hp
             {
                 continue;
@@ -816,64 +759,7 @@ impl Planner<'_> {
         }
     }
 
-    pub(crate) fn starting_great_deed(&self) -> bool {
-        self.orders.iter().any(|o| {
-            let Order::PursueMission {
-                chapter,
-                route,
-                city: Some(_),
-            } = o
-            else {
-                return false;
-            };
-            Slot::new(*chapter, *route)
-                .is_some_and(|s| s.mission(self.faction).deeds.contains(&Deed::GreatDeed))
-        })
-    }
-
-    pub(crate) fn mission_spare(&self, u: &UnitView) -> bool {
-        let v = self.view();
-        u.hp >= 60
-            && u.occupation_lock.is_none()
-            && !self.unit_protected_by_allocation(u.id)
-            && !self
-                .campaigns
-                .active
-                .as_ref()
-                .is_some_and(|a| a.committed.contains(&u.id))
-            && !self
-                .ctx
-                .own_cities
-                .iter()
-                .enumerate()
-                .any(|(i, c)| self.ctx.threat[i] > 0 && u.pos.distance(c.pos) <= u.max_moves + 1)
-            && !self.ctx.enemy_cities.iter().any(|c| {
-                !c.owner.is_barbarian()
-                    && v.at_war(v.me, c.owner)
-                    && u.pos.distance(c.pos) <= u.max_moves + 2
-            })
-    }
-
-    fn partner_land(&self) -> Vec<Hex> {
-        let v = self.view();
-        v.tiles
-            .iter()
-            .enumerate()
-            .filter_map(|(i, t)| {
-                if !t.owner.is_some_and(|o| self.partner(o)) || !self.ctx.is_passable_land(i) {
-                    return None;
-                }
-                let h = self.ctx.hex_at(i);
-                (!v.cities.iter().any(|c| c.pos == h) && self.exposure_at(h) == 0).then_some(h)
-            })
-            .collect()
-    }
-
     pub(crate) fn mission_troops(&mut self, army: &[&UnitView]) {
-        self.assign_mission_troops(army, false);
-    }
-
-    pub(crate) fn assign_mission_troops(&mut self, army: &[&UnitView], scouts: bool) {
         let v = self.view();
         for (m, d, p) in active(v) {
             let Some(city) = v.cities.iter().find(|c| Some(c.id) == m.city) else {
@@ -883,8 +769,19 @@ impl Planner<'_> {
                 continue;
             }
             let mut targets = match d {
-                Deed::Abroad { .. } => self.partner_land(),
-                _ if scouts => continue,
+                Deed::Abroad { .. } => v
+                    .tiles
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, t)| {
+                        let o = t.owner?;
+                        if !self.partner(o) {
+                            return None;
+                        }
+                        let h = Hex::from_offset(i as i32 % v.width, i as i32 / v.width);
+                        (!v.cities.iter().any(|c| c.pos == h)).then_some(h)
+                    })
+                    .collect::<Vec<_>>(),
                 Deed::Muster { .. }
                 | Deed::Veterans { .. }
                 | Deed::Garrison { .. }
@@ -905,10 +802,7 @@ impl Planner<'_> {
             let mut troops: Vec<_> = army
                 .iter()
                 .copied()
-                .filter(|u| {
-                    qualifies(u, d, m.since)
-                        && (!matches!(d, Deed::Abroad { .. }) || self.mission_spare(u))
-                })
+                .filter(|u| qualifies(u, d, m.since))
                 .collect();
             troops.sort_by_key(|u| {
                 (
@@ -922,7 +816,7 @@ impl Planner<'_> {
                     break;
                 }
                 if self.has_acted(u.id) {
-                    if targets.contains(&u.pos) && !self.orders.iter().any(|o|matches!(o,Order::MoveUnit{unit,..}|Order::MoveUnitPath{unit,..} if *unit==u.id)) {
+                    if targets.contains(&u.pos) {
                         needed -= 1
                     }
                     continue;
@@ -989,7 +883,7 @@ impl Planner<'_> {
     // forecast still pays for losses, retaliation and breaking treaties.
     pub(crate) fn raid_value(&self, c: &CityView) -> i32 {
         let n = self.mission_need(|d| matches!(d, Deed::Raid(_)));
-        if n <= 0 || c.owner.is_barbarian() {
+        if n == 0 || c.owner.is_barbarian() {
             return 0;
         }
         let v = self.view();
