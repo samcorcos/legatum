@@ -823,7 +823,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       ? o.supply_need === 'Silicon' ? 'Uses 1 Machines · 1 Silicon' : 'Uses 1 Machines'
       : o.supply_need ? needText(o.supply_need) : null;
     const supplyTip = needsMachines
-      ? `Uses 1 Machines supply (1 Steel from a working Factory and 1 Oil)${o.supply_need === 'Silicon' ? ' plus 1 Silicon' : ''} for as long as it exists, and needs a working Factory in this city.`
+      ? `Needs a working Factory here. Uses 1 Machines supply${o.supply_need === 'Silicon' ? ' and 1 Silicon' : ''}.`
       : o.supply_need ? `${needText(o.supply_need)} for as long as it exists. ${supplyRuleText(o.supply_need, view.players.find((p) => p.id === view.me)?.faction)}` : undefined;
     const costLine = <span className="prod-cost">{progress ? <><span className="prod-progress">{progress}</span>{progressAt}</> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}{supplyLabel && <span className="prod-supply-need" title={supplyTip}><Amounts text={supplyLabel} /></span>}</span>;
     // A build that can't start has no turns to give: the reason on the card, or the tomb line above the list, says why.

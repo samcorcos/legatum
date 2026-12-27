@@ -158,7 +158,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           const airLoss = short ? unsuppliedPenalty(stats.strength) : 0;
           const airStr = stats.strength - airLoss;
           const tip = short
-            ? `Air strike strength ${strike} (${stats.ranged} once supplied; short of ${short}).${fighter && stats.strength !== stats.ranged ? ` Against other aircraft, its strength is ${airStr} (${stats.strength} once supplied).` : fighter ? ' No city bonus.' : ` +${siegeBonusOf(plane.kind)} against city health.`} The target can't hit back.`
+            ? `Strike strength ${strike} (${stats.ranged} once supplied), short of ${short}.${fighter && stats.strength !== stats.ranged ? ` Air combat strength ${airStr} (${stats.strength} once supplied).` : fighter ? ' No city bonus.' : ` +${siegeBonusOf(plane.kind)} against city health.`}`
             : fighter && stats.strength !== stats.ranged
               ? `Strikes use strength ${stats.ranged}, with no city bonus, and the target can't hit back. Against other aircraft, its strength is ${stats.strength}.`
               : `Air strike strength ${stats.ranged}${fighter ? ', with no city bonus' : `, +${siegeBonusOf(plane.kind)} against city health`}. The target can't hit back.`;

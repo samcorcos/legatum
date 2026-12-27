@@ -370,7 +370,7 @@ export function SteelTip({ view }: { view: PlayerView }) {
         </div>;
       })}
     </div>}
-    <div className="bd-note">Each working Factory supplies 1 Steel. Unused Steel lets an idle or project-running Factory send its Production along an open road to a city building a Workshop, Forge or Factory.</div>
+    <div className="bd-note">Each working Factory supplies 1 Steel. Spare Steel lets cities send Production by road.</div>
   </div>;
 }
 
@@ -413,7 +413,7 @@ export function MachinesTip({ view }: { view: PlayerView }) {
     {short
       ? <div className="bd-row neg supply-totals"><span>Needs {iv.machines_used}, supplies {iv.machines_supply}</span><b>Short by {iv.machines_used - iv.machines_supply}</b></div>
       : <div className="bd-row bd-total"><span>Spare</span><span>{Math.max(0, spare)}</span></div>}
-    <div className="bd-note">Each 1 Steel paired with 1 Oil supplies 1 Machines. Armour and aircraft use 1 Machines each and require a working Factory in the city that builds or buys them.</div>
+    <div className="bd-note">1 Steel and 1 Oil make 1 Machines supply. Each tank or aircraft uses 1.</div>
   </div>;
 }
 
