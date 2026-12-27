@@ -8,303 +8,316 @@ fn deeds(f: Faction) -> impl Iterator<Item = (Slot, &'static Mission)> {
     Slot::all().map(move |s| (s, s.mission(f)))
 }
 
-/// Every problem with every tree, so a writer sees them all at once.
-#[test]
-fn every_tree_can_be_played_and_fits_its_card() {
-    let mut bad: Vec<String> = Vec::new();
-    for f in Faction::ALL {
-        let t = trees::tree(f);
-        let mut say = |what: String| bad.push(format!("{f:?}: {what}"));
-        if t.title.chars().count() > 40 || t.ambition.chars().count() > 130 {
-            say("title over 40 or ambition over 130 characters".into());
+/// Everything wrong with one tree, so a writer sees it all at once.
+fn problems(f: Faction) -> Vec<String> {
+    let t = trees::tree(f);
+    let bad = std::cell::RefCell::new(Vec::new());
+    let note = |name: &str, what: String| bad.borrow_mut().push(format!("{f:?} {name}: {what}"));
+    if t.title.chars().count() > 40 || t.ambition.chars().count() > 130 {
+        note("", "title over 40 or ambition over 130 characters".into());
+    }
+    let (mut work, mut garrison, mut great, mut peace, mut wonder, mut fights) = (0, 0, 0, 0, 0, 0);
+    let mut sets: BTreeMap<String, &str> = BTreeMap::new();
+    let mut names = BTreeSet::new();
+    for (slot, m) in deeds(f) {
+        let say = |what: String| note(m.name, what);
+        let ch = slot.chapter;
+        if m.name.chars().count() > 24 || !names.insert(m.name) {
+            say("name over 24 characters, or used twice".into());
         }
-        for b in &t.branches {
-            if b.name.chars().count() > 22 {
-                say(format!("branch name too long: {}", b.name));
-            }
+        if m.why.chars().count() > 90 || m.why.contains("VP") {
+            say("why is over 90 characters or mentions VP".into());
         }
-        let (mut work, mut garrison, mut great, mut peace) = (0, 0, 0, 0);
-        let mut sets: BTreeMap<String, &str> = BTreeMap::new();
-        for (slot, m) in deeds(f) {
-            let mut say = |what: String| bad.push(format!("{f:?} {}: {what}", m.name));
-            if m.name.chars().count() > 24 {
-                say("name over 24 characters".into());
-            }
-            if m.history.split_whitespace().count() > 45 {
-                say(format!("{} words", m.history.split_whitespace().count()));
-            }
-            if m.history.contains(['—', '–', '\'']) {
-                say("a dash or a straight apostrophe".into());
-            }
-            if m.deeds.is_empty() || m.deeds.len() > 3 || m.site.is_empty() {
-                say("needs one to three deeds and a site".into());
-            }
-            // Something must happen after it begins.
-            if m.deeds.iter().all(|d| {
-                matches!(
-                    d,
-                    Deed::Fortify(_)
-                        | Deed::Road
-                        | Deed::Link(_)
-                        | Deed::Veterans { .. }
-                        | Deed::Friends(_)
-                        | Deed::GreatDeed
-                        | Deed::Build(_)
-                        | Deed::Improve(..)
-                )
-            }) {
-                say("could be finished the turn it begins".into());
-            }
-            // A finale is worth 3 VP: buying units or taking one city the turn it begins is not one.
-            let slow = |d: &Deed| {
-                matches!(d, Deed::Grow(n) if *n >= 3)
-                    || matches!(d, Deed::Repel(n) | Deed::Raid(n) if *n >= 3)
-                    || matches!(
-                        d,
-                        Deed::Work(..)
-                            | Deed::Garrison { .. }
-                            | Deed::Abroad { .. }
-                            | Deed::Peace(_)
-                    )
-            };
-            if slot.chapter == 4 && !m.deeds.iter().any(slow) {
-                say("a finale that can be bought in a turn".into());
-            }
-            let works = m.deeds.iter().filter(|d| matches!(d, Deed::Work(..)));
-            if works.count() > 1 {
-                say("two projects".into());
-            }
-            let mut kinds: Vec<String> = m.deeds.iter().map(|d| format!("{d:?}")).collect();
-            kinds.sort();
-            if let Some(twin) = sets.insert(kinds.join(","), m.name) {
-                say(format!("same deeds as {twin}"));
-            }
-            let capital = m.site.contains(&Site::Capital);
-            if capital && (m.site.len() > 1 || m.deeds.contains(&Deed::Road)) {
-                say("the capital with another site or a road to itself".into());
-            }
-            if capital
-                && m.deeds
-                    .iter()
-                    .any(|d| matches!(d, Deed::Build(_) | Deed::Improve(..)))
-            {
-                say("the capital will already have it".into());
-            }
-            // Towns grow, so a late mission that wants a tiny one has nowhere to begin.
-            let smallest = [3, 6, 8, 10][usize::from(slot.chapter - 1)];
-            if m.site
-                .iter()
-                .any(|s| matches!(s, Site::Small(n) if *n < smallest))
-            {
-                say(format!("no town is under {smallest} by then"));
-            }
-            let waits =
-                |d: &Deed| matches!(d, Deed::Work(..) | Deed::Peace(_) | Deed::Garrison { .. });
-            if m.deeds.iter().all(waits) {
-                say("nothing but waiting".into());
-            }
-            if m.site
-                .iter()
-                .any(|s| matches!(s, Site::Distant(n) if *n > if slot.chapter < 3 { 6 } else { 7 }))
-            {
-                say("farther than a small empire can reach".into());
-            }
-            if m.site.contains(&Site::Provincial)
-                && m.site.iter().any(|s| matches!(s, Site::Distant(_)))
-            {
-                say("Distant already means it is not the capital".into());
-            }
-            for d in m.deeds {
-                match *d {
-                    Deed::Work(p, turns) => {
-                        work += 1;
-                        if turns > 12 {
-                            say(format!("a project for {turns} turns"));
-                        }
-                        if p == IndustryProject::Gold && f == Faction::Inca {
-                            say("the Inca have no Gold".into());
-                        }
-                    }
-                    Deed::Garrison { units, turns } => {
-                        garrison += 1;
-                        if turns > 15 || units > 5 {
-                            say(format!("garrison of {units} for {turns}"));
-                        }
-                    }
-                    Deed::Peace(turns) => {
-                        peace += 1;
-                        if turns > 20 {
-                            say(format!("{turns} turns of Peace"));
-                        }
-                    }
-                    Deed::Friends(n) if n > 2 => {
-                        say("few games leave that many friends to make".into())
-                    }
-                    Deed::Found(n) if slot.chapter > 1 || n > 2 => {
-                        say("the map is full by then".into())
-                    }
-                    Deed::Repel(_) if capital && slot.chapter == 1 => {
-                        say("waits for barbarians to come to the capital".into())
-                    }
-                    Deed::Build(b) => {
-                        let item = ProductionItem::Building { building: b };
-                        if let Some(why) = data::faction_unavailable_reason(item, f) {
-                            say(format!("{b:?}: {why}"));
-                        }
-                        if matches!(b, BuildingKind::Walls | BuildingKind::UpgradeWalls) {
-                            say("use Fortify for Walls".into());
-                        }
-                        let age = data::building_stats_for(f, b)
-                            .requires
-                            .map_or(1, data::era_index);
-                        if age > slot.age() {
-                            say(format!(
-                                "{b:?} opens in Age {age}, after Age {}",
-                                slot.age()
-                            ));
-                        }
-                    }
-                    Deed::Fortify(n) => {
-                        if f == Faction::Mongols {
-                            say("the Mongols have no Walls".into());
-                        }
-                        if n > data::MAX_WALL_UPGRADES || (n > 0 && slot.chapter == 1) {
-                            say(format!("{n} Walls upgrades"));
-                        }
-                    }
-                    Deed::Road | Deed::Link(_) if slot.chapter == 1 => {
-                        say("a road in chapter 1".into())
-                    }
-                    Deed::Muster { class, .. }
-                        if f == Faction::Aztecs && class == UnitClass::Mounted =>
-                    {
-                        say("the Aztecs have no horses".into())
-                    }
-                    Deed::Muster {
-                        class: UnitClass::Air,
-                        ..
-                    } => say("aircraft do not stand in a tile".into()),
-                    Deed::Treasury(_) | Deed::Gift(_) if f == Faction::Inca => {
-                        say("the Inca have no Gold".into())
-                    }
-                    Deed::GreatDeed => {
-                        great += 1;
-                        if matches!(f, Faction::Russia | Faction::Aztecs) {
-                            say("this great deed destroys what the player built".into());
-                        }
-                    }
-                    _ => {}
-                }
-            }
+        if m.history.split_whitespace().count() > 45 {
+            say(format!("{} words", m.history.split_whitespace().count()));
         }
-        let mut say = |what: String| bad.push(format!("{f:?}: {what}"));
-        if work > 3 || garrison > 4 || great > 1 || peace > 2 {
-            say(format!(
-                "{work} projects, {garrison} garrisons, {great} great deeds, {peace} of Peace"
-            ));
+        if [m.name, m.why, m.history]
+            .iter()
+            .any(|w| w.contains(['—', '–', '\'']) || w.contains("DRAFT"))
+        {
+            say("a dash, a straight apostrophe or a draft".into());
         }
-        if t.branches.iter().any(|b| {
-            b.missions
-                .iter()
-                .filter(|m| m.site.contains(&Site::Highland))
-                .count()
-                > 2
+        if m.deeds.is_empty() || m.deeds.len() > 3 || m.site.is_empty() {
+            say("needs one to three deeds and a site".into());
+        }
+        // Something must happen after it begins.
+        if m.deeds.iter().all(|d| {
+            matches!(
+                d,
+                Deed::Fortify(_)
+                    | Deed::Road
+                    | Deed::Link(_)
+                    | Deed::Veterans { .. }
+                    | Deed::Friends(_)
+                    | Deed::GreatDeed
+                    | Deed::Build(_)
+                    | Deed::Improve(..)
+            )
         }) {
-            say("a branch that needs Hills from end to end".into());
+            say("could be finished the turn it begins".into());
         }
-        let fights = |m: &Mission| {
+        let waits = |d: &Deed| matches!(d, Deed::Work(..) | Deed::Peace(_) | Deed::Garrison { .. });
+        if m.deeds.iter().all(waits) {
+            say("nothing but waiting".into());
+        }
+        let works = m.deeds.iter().filter(|d| matches!(d, Deed::Work(..)));
+        if works.count() > 1 {
+            say("two projects".into());
+        }
+        let mut kinds: Vec<String> = m.deeds.iter().map(|d| format!("{d:?}")).collect();
+        kinds.sort();
+        if let Some(twin) = sets.insert(kinds.join(","), m.name) {
+            say(format!("same deeds as {twin}"));
+        }
+        let capital = m.site.contains(&Site::Capital);
+        if capital
+            && (m.site.len() > 1
+                || m.deeds
+                    .iter()
+                    .any(|d| matches!(d, Deed::Road | Deed::Build(_) | Deed::Improve(..))))
+        {
+            say("the capital with another site, a road to itself or what it already has".into());
+        }
+        // Towns grow, so a late mission that wants a tiny one has nowhere to begin.
+        let smallest = [3, 4, 6, 7, 8, 9, 10, 10][usize::from(ch - 1)];
+        let far = if ch < 4 { 6 } else { 7 };
+        for site in m.site {
+            match *site {
+                Site::Small(n) if n < smallest => {
+                    say(format!("no town is under {smallest} by then"));
+                }
+                Site::Distant(n) if n > far => {
+                    say("farther than a small empire can reach".into());
+                }
+                Site::Distant(_) if m.site.contains(&Site::Provincial) => {
+                    say("Distant already means it is not the capital".into());
+                }
+                _ => {}
+            }
+        }
+        fights += usize::from(
             m.deeds
                 .iter()
-                .any(|d| matches!(d, Deed::Conquer(_) | Deed::Raid(_)))
+                .any(|d| matches!(d, Deed::Conquer(_) | Deed::Raid(_))),
+        );
+        let opens = |b: BuildingKind| {
+            data::building_stats_for(f, b)
+                .requires
+                .map_or(1, data::era_index)
         };
-        // One hoard, gift or treaty must not pay for two missions that open together.
-        for chapter in 1..=CHAPTERS {
-            let mut shared: BTreeSet<&str> = BTreeSet::new();
-            for d in deeds(f)
-                .filter(|(s, _)| s.chapter == chapter)
-                .flat_map(|(_, m)| m.deeds)
-            {
-                let kind = match d {
-                    Deed::Treasury(_) => "Treasury",
-                    Deed::Gift(_) => "Gift",
-                    Deed::Friends(_) => "Friends",
-                    Deed::Abroad { .. } => "Abroad",
-                    Deed::Peace(_) => "Peace",
-                    Deed::Conquer(_) => "Conquer",
-                    Deed::Raid(_) => "Raid",
-                    Deed::Camps(_) => "Camps",
-                    Deed::Found(_) => "Found",
-                    _ => continue,
-                };
-                if !shared.insert(kind) {
-                    say(format!("{kind} twice in chapter {chapter}"));
+        for d in m.deeds {
+            match *d {
+                Deed::Work(p, turns) => {
+                    work += 1;
+                    if turns > 12 || (p == IndustryProject::Gold && f == Faction::Inca) {
+                        say(format!("a {p:?} project for {turns} turns"));
+                    }
                 }
+                Deed::Garrison { units, turns } => {
+                    garrison += 1;
+                    if turns > 15 || units > 5 {
+                        say(format!("garrison of {units} for {turns}"));
+                    }
+                }
+                Deed::Peace(turns) => {
+                    peace += 1;
+                    if turns > 20 {
+                        say(format!("{turns} turns of Peace"));
+                    }
+                }
+                Deed::Friends(n) if n > 2 => {
+                    say("few games leave that many friends to make".into())
+                }
+                Deed::Found(n) if ch > 2 || n > 2 => say("the map is full by then".into()),
+                Deed::Repel(_) if capital && ch == 1 => {
+                    say("waits for barbarians to come to the capital".into())
+                }
+                Deed::Build(b) => {
+                    let item = ProductionItem::Building { building: b };
+                    if let Some(why) = data::faction_unavailable_reason(item, f) {
+                        say(format!("{b:?}: {why}"));
+                    }
+                    if matches!(b, BuildingKind::Walls | BuildingKind::UpgradeWalls)
+                        || data::is_great_work(b)
+                    {
+                        say("use Fortify for Walls and Wonder for a wonder".into());
+                    }
+                    if opens(b) > slot.age() {
+                        say(format!(
+                            "{b:?} opens in Age {}, after Age {}",
+                            opens(b),
+                            slot.age()
+                        ));
+                    }
+                }
+                Deed::Wonder(which) => {
+                    wonder += 1;
+                    if ch == 1 || which.is_some_and(|b| opens(b) > slot.age()) {
+                        say("a wonder nobody can build by then".into());
+                    }
+                    if m.site.contains(&Site::Conquered) {
+                        say("a wonder on a site few empires have".into());
+                    }
+                }
+                Deed::Fortify(n) => {
+                    if f == Faction::Mongols {
+                        say("the Mongols have no Walls".into());
+                    }
+                    if n > data::MAX_WALL_UPGRADES || n > ch - 1 {
+                        say(format!("{n} Walls upgrades"));
+                    }
+                }
+                Deed::Road | Deed::Link(_) if ch == 1 => say("a road in the first chapter".into()),
+                Deed::Muster { class, .. }
+                    if class == UnitClass::Air
+                        || (f == Faction::Aztecs && class == UnitClass::Mounted) =>
+                {
+                    say(format!("cannot muster {class:?}"));
+                }
+                Deed::Treasury(_) | Deed::Gift(_) if f == Faction::Inca => {
+                    say("the Inca have no Gold".into())
+                }
+                Deed::GreatDeed => {
+                    great += 1;
+                    if matches!(f, Faction::Russia | Faction::Aztecs) {
+                        say("this great deed destroys what the player built".into());
+                    }
+                }
+                _ => {}
             }
         }
-        if !t.branches.iter().any(|b| b.missions.iter().any(fights)) {
-            say("no mission that marches on a rival".into());
-        }
-        let any_branch = |test: &dyn Fn(&Mission) -> bool| {
-            t.branches.iter().any(|b| b.missions.iter().all(test))
+        // A prize the people can use, and never what its own mission asks for.
+        let (item, tech) = match m.prize {
+            Prize::Gold { amount } => {
+                if amount <= 0 || f == Faction::Inca {
+                    say("a prize of Gold".into());
+                }
+                continue;
+            }
+            Prize::Units { unit, count } => {
+                if count == 0 || !data::unit_stats(unit).military || data::is_aircraft(unit) {
+                    say("a prize of units that cannot stand there".into());
+                }
+                (
+                    ProductionItem::Unit { unit },
+                    data::unit_stats_for(f, unit).requires,
+                )
+            }
+            Prize::Building { building } => {
+                if f == Faction::Inca || m.deeds.contains(&Deed::Build(building)) {
+                    say("a building the mission asks for, or Gold for the Inca".into());
+                }
+                (
+                    ProductionItem::Building { building },
+                    data::building_stats_for(f, building).requires,
+                )
+            }
         };
-        if !any_branch(&|m| {
-            !m.deeds
-                .iter()
-                .any(|d| matches!(d, Deed::Conquer(_) | Deed::Raid(_) | Deed::Repel(_)))
-                && !m.site.contains(&Site::Conquered)
-        }) {
-            say("no branch without War".into());
+        if let Some(why) = data::faction_unavailable_reason(item, f) {
+            say(format!("prize: {why}"));
         }
-        if !any_branch(&|m| {
-            !m.deeds.iter().any(|d| {
-                matches!(
-                    d,
-                    Deed::Friends(_) | Deed::Abroad { .. } | Deed::Peace(_) | Deed::Gift(_)
-                )
-            })
-        }) {
-            say("no branch that rivals cannot refuse".into());
-        }
-        if !any_branch(&|m| {
-            !m.site.iter().any(|s| {
-                matches!(
-                    s,
-                    Site::Frontier(_)
-                        | Site::Conquered
-                        | Site::Coastal
-                        | Site::River
-                        | Site::Highland
-                )
-            })
-        }) {
-            say("no branch free of borders and map luck".into());
+        if tech.map_or(1, data::era_index) > slot.age() + 1 {
+            say("a prize from a later Age".into());
         }
     }
-    assert!(bad.is_empty(), "{}\n{} problems", bad.join("\n"), bad.len());
+    if work > 4 || garrison > 4 || great > 1 || peace > 2 || wonder != 1 || fights < 2 {
+        note(
+            "",
+            format!(
+                "{work} projects, {garrison} garrisons, {great} great deeds, {peace} of Peace, {wonder} wonders, {fights} that march on a rival"
+            ),
+        );
+    }
+    for chapter in 1..=CHAPTERS {
+        let pair = || deeds(f).filter(move |(s, _)| s.chapter == chapter);
+        // One hoard, gift or treaty must not pay for two missions that open together.
+        let mut shared: BTreeSet<&str> = BTreeSet::new();
+        for d in pair().flat_map(|(_, m)| m.deeds) {
+            let kind = match d {
+                Deed::Treasury(_) => "Treasury",
+                Deed::Gift(_) => "Gift",
+                Deed::Friends(_) => "Friends",
+                Deed::Abroad { .. } => "Abroad",
+                Deed::Peace(_) => "Peace",
+                Deed::Conquer(_) => "Conquer",
+                Deed::Raid(_) => "Raid",
+                Deed::Camps(_) => "Camps",
+                Deed::Found(_) => "Found",
+                _ => continue,
+            };
+            if !shared.insert(kind) {
+                note("", format!("{kind} twice in chapter {chapter}"));
+            }
+        }
+        // One mission of every pair is open to every empire, whatever its map and its rivals:
+        // otherwise the tree could stop there for good.
+        if !pair().any(|(_, m)| {
+            m.site.iter().all(|s| {
+                matches!(s, Site::Provincial | Site::Capital | Site::Small(_))
+                    || matches!(s, Site::Distant(n) if *n <= 5)
+            }) && m.deeds.iter().all(|d| {
+                matches!(
+                    d,
+                    Deed::Grow(_)
+                        | Deed::Build(_)
+                        | Deed::Fortify(_)
+                        | Deed::Road
+                        | Deed::Garrison { .. }
+                        | Deed::Muster { .. }
+                        | Deed::Treasury(_)
+                        | Deed::Work(..)
+                        | Deed::Link(1 | 2)
+                )
+            })
+        }) {
+            note(
+                "",
+                format!("chapter {chapter} could be shut to an unlucky empire"),
+            );
+        }
+    }
+    bad.into_inner()
+}
+
+macro_rules! tree_tests {
+    ($($name:ident $people:ident)*) => {$(
+        #[test]
+        fn $name() {
+            let bad = problems(Faction::$people);
+            assert!(bad.is_empty(), "{}\n{} problems", bad.join("\n"), bad.len());
+        }
+    )*};
+}
+tree_tests! {
+    tree_athens Athens
+    tree_aztecs Aztecs
+    tree_byzantium Byzantium
+    tree_celts Celts
+    tree_egypt Egypt
+    tree_germany Germany
+    tree_inca Inca
+    tree_india India
+    tree_mongols Mongols
+    tree_rome Rome
+    tree_russia Russia
+    tree_sparta Sparta
+    tree_switzerland Switzerland
 }
 
 #[test]
 fn every_rule_has_words() {
     for f in Faction::ALL {
-        for b in text::tree(f).branches {
-            for m in b.missions {
-                assert_eq!(
-                    m.deeds.len(),
-                    Slot::new(m.chapter, m.route)
-                        .unwrap()
-                        .mission(f)
-                        .deeds
-                        .len()
-                );
-                assert!(m.deeds.iter().all(|d| !d.is_empty()), "{f:?} {}", m.name);
-            }
+        for m in text::tree(f).missions {
+            let slot = Slot::new(m.chapter, m.route).unwrap();
+            assert_eq!(m.deeds.len(), slot.mission(f).deeds.len());
+            assert!(m.deeds.iter().all(|d| !d.is_empty()), "{f:?} {}", m.name);
         }
     }
 }
 
 #[test]
 fn a_tree_offers_more_than_a_win_needs() {
-    assert_eq!(Slot::all().map(Slot::vp).sum::<u32>(), 21);
+    assert_eq!(Slot::all().map(Slot::vp).sum::<u32>(), 16);
 }
 
 /// A game with missions on and Classical begun, P0's capital at (4,4) and a far town.
@@ -345,19 +358,31 @@ fn slot(chapter: u8, route: u8) -> Slot {
 }
 
 #[test]
-fn chapters_open_with_their_age_and_the_mission_above() {
+fn an_age_opens_after_either_mission_of_the_age_before() {
     let (mut s, _, town) = game();
     assert_eq!(status(&s, P0, slot(1, 1)), Status::Available);
-    assert_eq!(status(&s, P0, slot(2, 1)), Status::Locked);
-    open_age(&mut s, 4);
-    assert!(locked(&s, P0, slot(2, 1)).unwrap().starts_with("Finish "));
-    finish(&mut s, slot(1, 1), town);
-    assert_eq!(status(&s, P0, slot(2, 1)), Status::Available);
-    assert_eq!(status(&s, P0, slot(2, 2)), Status::Locked);
     assert_eq!(
-        locked(&s, P0, slot(3, 1)).unwrap(),
-        "Opens when the Machine Age begins"
+        locked(&s, P0, slot(2, 1)).unwrap(),
+        "Opens when the Medieval Age begins"
     );
+    open_age(&mut s, 3);
+    let f = s.player(P0).faction;
+    let [a, b] = [1, 2].map(|route| slot(1, route).mission(f).name);
+    assert_eq!(
+        locked(&s, P0, slot(2, 1)).unwrap(),
+        format!("Finish {a} or {b} first")
+    );
+    finish(&mut s, slot(1, 2), town);
+    for route in 1..=ROUTES {
+        assert_eq!(status(&s, P0, slot(2, route)), Status::Available);
+    }
+    assert_eq!(
+        status(&s, P0, slot(1, 1)),
+        Status::Available,
+        "the other one stays open"
+    );
+    open_age(&mut s, 4);
+    assert!(locked(&s, P0, slot(3, 1)).unwrap().starts_with("Finish "));
 }
 
 #[test]
@@ -434,6 +459,8 @@ fn a_run_that_breaks_starts_again_and_a_finished_run_stays() {
     let (mut s, _, town) = game();
     let m = Mission {
         name: "Test",
+        why: "",
+        prize: Prize::Gold { amount: 1 },
         history: "",
         site: &[Site::Provincial],
         deeds: &[Deed::Peace(2)],
@@ -463,8 +490,8 @@ fn a_run_that_breaks_starts_again_and_a_finished_run_stays() {
 fn a_late_mission_scores_only_while_its_city_is_held() {
     let (mut s, _, town) = game();
     finish(&mut s, slot(1, 2), town);
-    finish(&mut s, slot(3, 1), town);
-    assert_eq!(scoring::vp_total(&s, P0), 3);
+    finish(&mut s, slot(4, 1), town);
+    assert_eq!(scoring::vp_total(&s, P0), 2);
     s.cities.get_mut(&town).unwrap().owner = P1;
     let mut ev = Vec::new();
     update(&mut s, &mut ev);
@@ -473,12 +500,12 @@ fn a_late_mission_scores_only_while_its_city_is_held() {
         1,
         "the early mission scores for good"
     );
-    assert!(matches!(ev[..], [Event::MissionLost { vp: 2, .. }]));
-    assert_eq!(status(&s, P0, slot(3, 1)), Status::Lost);
+    assert!(matches!(ev[..], [Event::MissionLost { vp: 1, .. }]));
+    assert_eq!(status(&s, P0, slot(4, 1)), Status::Lost);
     s.cities.get_mut(&town).unwrap().owner = P0;
     ev.clear();
     update(&mut s, &mut ev);
-    assert_eq!(scoring::vp_total(&s, P0), 3);
+    assert_eq!(scoring::vp_total(&s, P0), 2);
     assert!(matches!(
         ev[..],
         [Event::MissionCompleted { again: true, .. }]
@@ -490,12 +517,12 @@ fn a_late_mission_scores_only_while_its_city_is_held() {
 fn giving_up_a_second_go_does_not_score_the_new_city() {
     let (mut s, _, town) = game();
     let third = found(&mut s, P0, at(12, 10));
-    let x = slot(3, 1);
+    let x = slot(4, 1);
     finish(&mut s, x, town);
     s.cities.get_mut(&town).unwrap().owner = P1;
     update(&mut s, &mut Vec::new());
     for city in [Some(third), None] {
-        apply_order(&mut s, P0, 3, 1, city, &mut Vec::new());
+        apply_order(&mut s, P0, 4, 1, city, &mut Vec::new());
         update(&mut s, &mut Vec::new());
     }
     assert_eq!(status(&s, P0, x), Status::Lost);
@@ -512,6 +539,8 @@ fn only_an_enemy_you_fought_counts_as_destroyed() {
     assert!(s.at_war(P0, P1));
     let m = Mission {
         name: "Test",
+        why: "",
+        prize: Prize::Gold { amount: 1 },
         history: "",
         site: &[Site::Provincial],
         deeds: &[Deed::Repel(2)],
@@ -569,6 +598,8 @@ fn a_city_traded_back_and_forth_counts_once() {
     let (s, _, town) = game();
     let m = Mission {
         name: "Test",
+        why: "",
+        prize: Prize::Gold { amount: 1 },
         history: "",
         site: &[Site::Provincial],
         deeds: &[Deed::Conquer(2)],
@@ -607,7 +638,7 @@ fn rivals_see_a_mission_but_not_its_progress() {
     begin(&mut s, slot(1, 1), town);
     let seen = |s: &GameState, p| views(s, p, &BitSet::new(s.map.len()));
     let mine = seen(&s, P0);
-    assert_eq!(mine.iter().filter(|m| m.player == P0).count(), 12);
+    assert_eq!(mine.iter().filter(|m| m.player == P0).count(), 16);
     let active = mine.iter().find(|m| m.status == Status::Active).unwrap();
     assert!(!active.deeds.is_empty() && !active.cities.is_empty());
     let theirs = seen(&s, P1);
@@ -645,7 +676,7 @@ fn a_building_already_there_counts_and_never_refuses_the_city() {
 #[test]
 fn a_rivals_tree_never_says_your_and_the_inca_buy_nothing() {
     for f in Faction::ALL {
-        for m in text::tree(f).branches.into_iter().flat_map(|b| b.missions) {
+        for m in text::tree(f).missions {
             for line in m.rival_site.iter().chain(&m.rival_deeds) {
                 let own = line
                     .split(|c: char| !c.is_alphabetic())
@@ -663,10 +694,10 @@ fn a_rivals_tree_never_says_your_and_the_inca_buy_nothing() {
 fn a_city_that_holds_a_missions_vp_costs_double_to_buy() {
     let (mut s, _, town) = game();
     let held = |s: &GameState| crate::buy_city::holds_goal_vp(s, &s.cities[&town]);
-    finish(&mut s, slot(2, 1), town);
+    finish(&mut s, slot(3, 1), town);
     assert!(
         !held(&s),
-        "chapter 2 is kept for good, wherever the city goes"
+        "a Renaissance mission is kept for good, wherever the city goes"
     );
     // A goal's city holds no VP by itself here, even while a mission asks for the goal.
     let mut colonia = s.clone();
@@ -679,7 +710,7 @@ fn a_city_that_holds_a_missions_vp_costs_double_to_buy() {
     colonia.player_mut(P1).missions.insert(deed.key(), r);
     assert!(great_deed_open(&colonia, P1));
     assert!(!held(&colonia));
-    finish(&mut s, slot(3, 1), town);
+    finish(&mut s, slot(4, 1), town);
     assert!(held(&s));
 }
 
@@ -696,7 +727,7 @@ fn a_far_site_names_the_capital_instead_of_no_distance() {
 #[test]
 fn the_words_mark_the_great_deed_and_leave_it_out_elsewhere() {
     for f in Faction::ALL {
-        for m in text::tree(f).branches.into_iter().flat_map(|b| b.missions) {
+        for m in text::tree(f).missions {
             let slot = Slot::new(m.chapter, m.route).unwrap();
             let marked = m.great_deed.map(|i| slot.mission(f).deeds[i]);
             let has = slot.mission(f).deeds.contains(&Deed::GreatDeed);
@@ -707,23 +738,24 @@ fn the_words_mark_the_great_deed_and_leave_it_out_elsewhere() {
     }
 }
 
-/// A done chapter 3 whose city was lost leaves two missions open in one branch.
 #[test]
-fn a_branch_has_one_mission_under_way_even_with_a_lost_one_to_do_again() {
-    let (mut s, _, town) = game();
+fn two_missions_at_a_time_and_no_more() {
+    let (mut s, capital, town) = game();
     let third = found(&mut s, P0, at(12, 10));
-    open_age(&mut s, 7);
-    for chapter in 1..=3 {
+    open_age(&mut s, 4);
+    for chapter in 1..=2 {
         finish(&mut s, slot(chapter, 1), town);
     }
-    s.cities.get_mut(&town).unwrap().owner = P1;
-    update(&mut s, &mut Vec::new());
-    assert_eq!(status(&s, P0, slot(3, 1)), Status::Lost);
-    assert_eq!(status(&s, P0, slot(4, 1)), Status::Available);
-    let fourth = found(&mut s, P0, at(16, 10));
-    apply_order(&mut s, P0, 3, 1, Some(third), &mut Vec::new());
-    let why = check_order(&s, P0, 4, 1, Some(fourth)).unwrap_err();
-    assert!(why.ends_with("in this branch first"), "{why}");
+    begin(&mut s, slot(3, 1), capital);
+    assert_ne!(
+        city_blocker(&s, P0, slot(1, 2), third).as_deref(),
+        Some("2 missions are under way: finish or stop one first")
+    );
+    begin(&mut s, slot(3, 2), town);
+    assert_eq!(
+        check_order(&s, P0, 1, 2, Some(third)).unwrap_err(),
+        "2 missions are under way: finish or stop one first"
+    );
 }
 
 #[test]
@@ -731,6 +763,8 @@ fn a_gift_received_is_not_a_hoard_and_a_deal_is_not_a_gift() {
     let (mut s, _, town) = game();
     let m = Mission {
         name: "Test",
+        why: "",
+        prize: Prize::Gold { amount: 1 },
         history: "",
         site: &[Site::Provincial],
         deeds: &[Deed::Treasury(100), Deed::Gift(50)],
@@ -896,86 +930,11 @@ fn a_great_deed_never_reports_a_faction_goal() {
     );
 }
 
-/// A tree with goals has one for each mission, each opened by earlier ones, all leading to one
-/// finish, and no prize its people can't have.
-#[test]
-fn goals_fork_join_and_end_in_one_finish() {
-    for f in Faction::ALL {
-        let goals = trees::tree(f).goals;
-        if goals.is_empty() {
-            continue;
-        }
-        let mut opens: BTreeSet<Slot> = BTreeSet::new();
-        for x in Slot::all() {
-            let name = x.mission(f).name;
-            assert_eq!(
-                goals
-                    .iter()
-                    .filter(|g| g.at == (x.chapter, x.route))
-                    .count(),
-                1
-            );
-            let goal = x.goal(f).unwrap();
-            assert!(goal.why.chars().count() <= 90, "{name}: why is too long");
-            assert!(!goal.why.contains(['—', '–', '\'']), "{name}");
-            let (needs, any) = x.needs(f);
-            assert_eq!(needs.is_empty(), x.chapter == 1, "{name}");
-            assert!(!any || needs.len() > 1, "{name}: a choice of one");
-            for n in needs {
-                // The finish may follow missions of its own chapter; nothing else may.
-                let finish = !goals.iter().any(|g| {
-                    let (Needs::All(l) | Needs::Any(l)) = g.needs;
-                    l.contains(&(x.chapter, x.route))
-                });
-                assert!(
-                    n.chapter + 1 == x.chapter || (finish && n.chapter == x.chapter),
-                    "{name}"
-                );
-                opens.insert(n);
-            }
-            let item = match goal.prize {
-                Prize::Gold { amount } => {
-                    assert!(amount > 0 && f != Faction::Inca, "{name}");
-                    continue;
-                }
-                Prize::Units { unit, .. } => ProductionItem::Unit { unit },
-                Prize::Building { building } => ProductionItem::Building { building },
-            };
-            assert_eq!(data::faction_unavailable_reason(item, f), None, "{name}");
-            let tech = match item {
-                ProductionItem::Unit { unit } => data::unit_stats_for(f, unit).requires,
-                ProductionItem::Building { building } => {
-                    data::building_stats_for(f, building).requires
-                }
-                _ => None,
-            };
-            let age = tech.map_or(1, data::era_index);
-            assert!(age <= x.age() + 1, "{name}: a prize from Age {age}");
-        }
-        let ends = Slot::all().filter(|s| !opens.contains(s)).count();
-        assert_eq!(ends, 1, "{f:?} must end in one mission");
-    }
-}
-
 fn swiss() -> (GameState, CityId) {
     let (mut s, _, town) = game();
     s.player_mut(P0).faction = Faction::Switzerland;
     open_age(&mut s, 7);
     (s, town)
-}
-
-#[test]
-fn a_mission_opens_after_all_or_any_of_those_it_needs() {
-    let (mut s, town) = swiss();
-    let why = locked(&s, P0, slot(2, 2)).unwrap();
-    assert_eq!(why, "Finish Open the pass or Win foreign trade first");
-    finish(&mut s, slot(1, 2), town);
-    assert_eq!(locked(&s, P0, slot(2, 2)), None);
-    let why = locked(&s, P0, slot(3, 1)).unwrap();
-    assert_eq!(why, "Finish Bridge the gorge and Mint the franc first");
-    finish(&mut s, slot(2, 2), town);
-    let why = locked(&s, P0, slot(3, 1)).unwrap();
-    assert_eq!(why, "Finish Bridge the gorge first");
 }
 
 #[test]
@@ -1007,26 +966,166 @@ fn a_prize_is_handed_over_or_paid_in_gold() {
 #[test]
 fn a_prize_is_given_once() {
     let (mut s, town) = swiss();
-    // Hire out no pikes: the charter asks for Walls and a garrison run, both set by hand.
-    let x = slot(1, 3);
-    s.cities.get_mut(&town).unwrap().walls_level = 1;
-    let prizes = |s: &mut GameState| {
-        s.player_mut(P0).missions.get_mut(&x.key()).unwrap().counts = vec![0, 12];
+    let x = slot(1, 1);
+    let mission = x.mission(Faction::Switzerland);
+    let mut complete = |done| {
+        begin(&mut s, x, town);
+        let r = s.player_mut(P0).missions.get_mut(&x.key()).unwrap();
+        r.done = done;
+        r.base_population = -100;
+        r.base_gold = -100_000;
+        r.counts = vec![100_000; mission.deeds.len()];
+        for d in mission.deeds {
+            if let Deed::Build(b) = d {
+                s.cities.get_mut(&town).unwrap().buildings.insert(*b);
+            }
+        }
         let mut ev = Vec::new();
-        update(s, &mut ev);
+        update(&mut s, &mut ev);
         match ev[..] {
-            [Event::MissionCompleted { again, prize, .. }] => (again, prize),
+            [Event::MissionCompleted { again, prize, .. }] => (again, prize.is_some()),
             _ => panic!("{ev:?}"),
         }
     };
+    assert_eq!(complete(None), (false, true));
+    assert_eq!(complete(Some(1)), (true, false));
+}
+
+/// A mission made for a test, begun in `city` by a human or an AI empire.
+fn hand_made(s: &GameState, city: CityId, deeds: &'static [Deed]) -> (MissionRecord, Mission) {
+    let m = Mission {
+        name: "Test",
+        why: "",
+        prize: Prize::Gold { amount: 1 },
+        history: "",
+        site: &[Site::Provincial],
+        deeds,
+    };
+    (fresh_record(s, P0, &s.cities[&city], &m), m)
+}
+
+#[test]
+fn gold_saved_and_troops_raised_stay_done_once_reached() {
+    let (mut s, _, town) = game();
+    let deeds: &'static [Deed] = &[
+        Deed::Treasury(100),
+        Deed::Muster {
+            class: UnitClass::Melee,
+            units: 1,
+        },
+    ];
+    let (mut r, m) = hand_made(&s, town, deeds);
+    s.player_mut(P0).gold += 120;
+    let pos = s.cities[&town].pos;
+    let u = crate::rules::test_support::unit(&mut s, 0, UnitKind::Spearman, pos);
+    s.units.get_mut(&u).unwrap().created_turn = s.turn;
+    count(&s, P0, &mut r, &m, &[]);
+    s.player_mut(P0).gold = 0;
+    s.units.remove(&u);
+    for (i, d) in m.deeds.iter().enumerate() {
+        assert!(progress(&s, P0, &r, i, *d, None).done, "{d:?}");
+    }
+}
+
+#[test]
+fn a_city_works_out_what_its_mission_needs_next() {
+    let (mut s, _, town) = game();
+    s.cities.get_mut(&town).unwrap().population = 5;
+    let deeds: &'static [Deed] = &[
+        Deed::Work(IndustryProject::Science, 10),
+        Deed::Build(BuildingKind::Market),
+        Deed::Muster {
+            class: UnitClass::Melee,
+            units: 2,
+        },
+    ];
+    let (mut r, m) = hand_made(&s, town, deeds);
+    // Only what the Market needs: with every technology, new infantry asks for Oil.
+    let tech = data::building_stats_for(Faction::Russia, BuildingKind::Market).requires;
+    s.player_mut(P0).techs.extend(tech);
+    let next = |s: &GameState, r: &MissionRecord| auto::next_item(s, P0, r, &m);
+    let market = ProductionItem::Building {
+        building: BuildingKind::Market,
+    };
+    assert_eq!(next(&s, &r), Some(market), "the project waits its turn");
+    s.cities
+        .get_mut(&town)
+        .unwrap()
+        .buildings
+        .insert(BuildingKind::Market);
+    assert!(matches!(
+        next(&s, &r),
+        Some(ProductionItem::Unit { unit }) if data::unit_class(unit) == Some(UnitClass::Melee)
+    ));
+    r.counts[2] = 2;
+    assert!(matches!(next(&s, &r), Some(ProductionItem::Project { .. })));
+    r.counts[0] = 10;
+    assert_eq!(next(&s, &r), None);
+}
+
+/// Beginning a mission puts the city to work at once, keeps what it was making, and gives way to
+/// a build the player picks.
+#[test]
+fn a_humans_city_starts_at_once_and_an_ais_does_not() {
+    let (mut s, _, town) = game();
+    s.player_mut(P0).techs.extend(TechId::ALL);
+    let f = Faction::Russia;
+    let (x, building) = Slot::all()
+        .find_map(|x| {
+            x.mission(f).deeds.iter().find_map(|d| match d {
+                Deed::Build(b) => Some((x, *b)),
+                _ => None,
+            })
+        })
+        .expect("a Russian mission with a building");
+    let old = ProductionItem::Unit {
+        unit: UnitKind::Settler,
+    };
+    s.cities.get_mut(&town).unwrap().producing = Some(old);
+    for human in [false, true] {
+        let mut s = s.clone();
+        s.player_mut(P0).is_human = human;
+        apply_order(&mut s, P0, x.chapter, x.route, Some(town), &mut Vec::new());
+        let c = &s.cities[&town];
+        if human {
+            let ProductionItem::Building { building: first } = c.producing.unwrap() else {
+                panic!("{:?}", c.producing)
+            };
+            assert_eq!(
+                data::building_family(first),
+                data::building_family(building)
+            );
+            assert_eq!(c.production_queue, [old]);
+        } else {
+            assert_eq!(c.producing, Some(old));
+        }
+    }
+}
+
+#[test]
+fn a_wonder_belongs_to_its_mission_and_nobody_races_for_it() {
+    let (mut s, _, town) = game();
+    let (f, x, which) = Faction::ALL
+        .into_iter()
+        .flat_map(|f| Slot::all().map(move |x| (f, x)))
+        .find_map(|(f, x)| {
+            x.mission(f).deeds.iter().find_map(|d| match d {
+                Deed::Wonder(w) => Some((f, x, *w)),
+                _ => None,
+            })
+        })
+        .expect("a wonder mission");
+    let b = which.unwrap_or(BuildingKind::GreatLibrary);
+    s.player_mut(P0).faction = f;
+    let why = wonder_blocker(&s, P0, town, b).unwrap();
+    assert_eq!(
+        why,
+        format!("Begin the mission {} in this city first", x.mission(f).name)
+    );
     begin(&mut s, x, town);
-    let units = s.units_of(P0).count();
-    let (again, prize) = prizes(&mut s);
-    assert!(!again && matches!(prize, Some(Prize::Units { count: 2, .. })));
-    assert_eq!(s.units_of(P0).count(), units + 2);
-    let done = record(&s, P0, x).unwrap().done;
-    begin(&mut s, x, town);
-    s.player_mut(P0).missions.get_mut(&x.key()).unwrap().done = done;
-    assert_eq!(prizes(&mut s), (true, None));
-    assert_eq!(s.units_of(P0).count(), units + 2);
+    assert_eq!(wonder_blocker(&s, P0, town, b), None);
+    s.player_mut(P1).great_work_completed = Some(b);
+    assert!(crate::economy::great_work_closed::<String>(&s, P0, b).is_none());
+    s.setup.rule_experiments.missions = false;
+    assert!(crate::economy::great_work_closed::<String>(&s, P0, b).is_some());
 }

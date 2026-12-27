@@ -261,6 +261,12 @@ impl Planner<'_> {
                 {
                     return None;
                 }
+                // A wonder is quoted once its mission is under way; until then, price the newest
+                // one the deed allows. #3520's AI pass refines this.
+                Deed::Wonder(which) => {
+                    production += which.map_or(600, |b| data::building_stats(b).cost);
+                    0
+                }
                 Deed::Camps(_) => self.camp_turns(n)?,
                 Deed::Repel(_) => {
                     let close = self
@@ -522,7 +528,7 @@ impl Planner<'_> {
         }
         // Eight subsets of three routes. Allocate each city once, retaining the best
         // complete assignment even when two routes would prefer the same host.
-        let mut plans = [(0, [None; missions::BRANCHES as usize]); 1 << missions::BRANCHES];
+        let mut plans = [(0, [None; missions::ROUTES as usize]); 1 << missions::ROUTES];
         for (city, choices) in bids {
             for (mask, (value, plan)) in plans.into_iter().enumerate().rev() {
                 if mask != 0 && value == 0 {

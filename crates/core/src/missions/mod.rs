@@ -3,11 +3,15 @@
 //! `trees` one tree for each people, `text` the rule a player reads. This file is the engine:
 //! where a mission can begin, what counts, when it scores.
 //!
-//! The rules in short: a chapter opens for everyone when its World Age begins, and a mission
-//! needs the one above it in its branch, or those its tree names (`Goal::needs`). It is begun in a city: what stands there already counts
-//! as done, and new effort counts from that turn. One mission at a time in each branch and in each
-//! city. Chapters 1 and 2 score for good, chapters 3 and 4 while their city is held.
+//! The rules in short: each Age from the Classical on has two missions, worth 1 VP each. They open
+//! for everyone when the World Age begins, to an empire that has done either mission of the Age
+//! before. A mission is begun in a city: what stands there already counts as done, and new effort
+//! counts from that turn. An empire has two under way at most, one in each city. A human's city
+//! then works on its mission by itself (`auto`). From the Industrial Age on, a mission scores
+//! only while its city is held.
 
+mod auto;
+pub(crate) use auto::fill;
 pub mod grammar;
 pub mod text;
 pub mod trees;
@@ -27,8 +31,8 @@ pub fn enabled(state: &GameState) -> bool {
     state.setup.rule_experiments.missions
 }
 
-/// One mission's place in its tree. `chapter` is 1..=`CHAPTERS`, `route` (the branch, left to
-/// right) 1..=`BRANCHES`.
+/// One mission's place in its tree. `chapter` is 1..=`CHAPTERS`, `route` (left or right)
+/// 1..=`ROUTES`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct Slot {
     pub chapter: u8,
@@ -37,51 +41,33 @@ pub struct Slot {
 
 impl Slot {
     pub fn new(chapter: u8, route: u8) -> Option<Self> {
-        ((1..=CHAPTERS).contains(&chapter) && (1..=BRANCHES).contains(&route))
+        ((1..=CHAPTERS).contains(&chapter) && (1..=ROUTES).contains(&route))
             .then_some(Self { chapter, route })
     }
     pub fn all() -> impl Iterator<Item = Slot> {
-        (1..=CHAPTERS).flat_map(|chapter| (1..=BRANCHES).map(move |route| Slot { chapter, route }))
+        (1..=CHAPTERS).flat_map(|chapter| (1..=ROUTES).map(move |route| Slot { chapter, route }))
     }
     /// The key of its record in `Player::missions`.
     pub fn key(self) -> u8 {
-        (self.chapter - 1) * BRANCHES + self.route
+        (self.chapter - 1) * ROUTES + self.route
     }
     pub fn vp(self) -> u32 {
-        CHAPTER_VP[usize::from(self.chapter - 1)]
+        MISSION_VP
     }
     /// The World Age (1-based) that opens it.
     pub fn age(self) -> u8 {
-        CHAPTER_AGE[usize::from(self.chapter - 1)]
+        self.chapter + 1
     }
     /// Whether it scores only while its city is held.
     pub fn held(self) -> bool {
         self.chapter >= HELD_FROM
     }
-    fn above(self) -> Option<Slot> {
-        Slot::new(self.chapter.wrapping_sub(1), self.route)
-    }
     pub fn mission(self, faction: Faction) -> &'static Mission {
-        &trees::tree(faction).branches[usize::from(self.route - 1)].missions
-            [usize::from(self.chapter - 1)]
+        &trees::tree(faction).missions[usize::from(self.chapter - 1)][usize::from(self.route - 1)]
     }
-    /// Its goal, in a tree that has them.
-    pub fn goal(self, faction: Faction) -> Option<&'static Goal> {
-        let at = (self.chapter, self.route);
-        trees::tree(faction).goals.iter().find(|g| g.at == at)
-    }
-    /// The missions that open this one, and whether any one of them is enough.
-    pub fn needs(self, faction: Faction) -> (Vec<Slot>, bool) {
-        let slots = |list: &[(u8, u8)]| {
-            list.iter()
-                .map(|&(chapter, route)| Slot { chapter, route })
-                .collect()
-        };
-        match self.goal(faction).map(|g| g.needs) {
-            Some(Needs::All(list)) => (slots(list), false),
-            Some(Needs::Any(list)) => (slots(list), true),
-            None => (self.above().into_iter().collect(), false),
-        }
+    /// The missions of the Age before: any one of them, once done, opens this one.
+    pub fn needs(self) -> impl Iterator<Item = Slot> {
+        (1..=ROUTES).filter_map(move |route| Slot::new(self.chapter.wrapping_sub(1), route))
     }
     /// Whether this mission asks for the faction's Great Deed (`Deed::GreatDeed`).
     pub fn has_great_deed(self, faction: Faction) -> bool {
@@ -117,7 +103,8 @@ impl GreatDeedWork {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SlotCityConflict {
     AlreadyHere,
-    BranchBusy(Slot),
+    /// `MAX_UNDER_WAY` others are under way.
+    HandsFull,
     CityBusy(Slot),
 }
 
@@ -130,15 +117,15 @@ pub fn slot_city_conflict(
     if active_city(slot) == Some(city) {
         return Some(SlotCityConflict::AlreadyHere);
     }
-    if let Some(other) =
-        Slot::all().find(|&s| s != slot && s.route == slot.route && active_city(s).is_some())
-    {
-        return Some(SlotCityConflict::BranchBusy(other));
+    let mut under_way = 0;
+    for other in Slot::all().filter(|&s| s != slot) {
+        match active_city(other) {
+            Some(c) if c == city => return Some(SlotCityConflict::CityBusy(other)),
+            Some(_) => under_way += 1,
+            None => {}
+        }
     }
-    if let Some(other) = Slot::all().find(|&s| s != slot && active_city(s) == Some(city)) {
-        return Some(SlotCityConflict::CityBusy(other));
-    }
-    None
+    (under_way >= MAX_UNDER_WAY).then_some(SlotCityConflict::HandsFull)
 }
 
 /// Pure site eligibility check shared by core [`site_blocker`] and client order projection.
@@ -266,6 +253,15 @@ impl ProjectedMissions {
         self.active.keys().any(|s| s.has_great_deed(self.faction))
     }
 
+    /// Whether `city` may build the world wonder: always `true` outside a missions game.
+    pub fn wonder_allowed(&self, city: CityId, building: BuildingKind) -> bool {
+        !self.enabled
+            || wonder_verdict(self.faction, building, |s| {
+                self.active.get(&s) == Some(&city)
+            })
+            .is_none()
+    }
+
     /// Projected [`great_deed_allowed`]: always `true` outside a missions game.
     pub fn great_deed_allowed(&self) -> bool {
         !self.enabled || self.great_deed_open()
@@ -293,8 +289,12 @@ pub struct MissionRecord {
     /// It scores now.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub scoring: bool,
-    /// Running or total counts, one for each deed; 0 for deeds read from the board.
+    /// Running or total counts, one for each deed; 0 for deeds read from the board. The most
+    /// Gold saved or new units standing there so far, for a deed that stays done once reached.
     pub counts: Vec<u32>,
+    /// The city works on it by itself (`auto`). Off for AI empires, which plan their own builds.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto: bool,
     /// Rival cities already counted, so trading one city back and forth counts once.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub taken: BTreeSet<CityId>,
@@ -367,16 +367,12 @@ pub fn locked(state: &GameState, p: PlayerId, slot: Slot) -> Option<String> {
         ));
     }
     let faction = state.player(p).faction;
-    let (needs, any) = slot.needs(faction);
-    let undone: Vec<&str> = needs
-        .iter()
-        .filter(|s| record(state, p, **s).is_none_or(|r| r.done.is_none()))
-        .map(|s| s.mission(faction).name)
-        .collect();
-    let open = undone.is_empty() || (any && undone.len() < needs.len());
+    let mut needs = slot.needs().peekable();
+    let open = needs.peek().is_none()
+        || needs.any(|s| record(state, p, s).is_some_and(|r| r.done.is_some()));
     (!open).then(|| {
-        let word = if any { " or " } else { " and " };
-        format!("Finish {} first", undone.join(word))
+        let names: Vec<&str> = slot.needs().map(|s| s.mission(faction).name).collect();
+        format!("Finish {} first", names.join(" or "))
     })
 }
 
@@ -448,16 +444,14 @@ pub fn city_blocker(state: &GameState, p: PlayerId, slot: Slot, city: CityId) ->
         return Some("Already done".into());
     }
     let faction = state.player(p).faction;
-    // Two can be open in one branch once a chapter 3 mission is done and its city lost.
     if let Some(conflict) = slot_city_conflict(slot, city, |s| {
         record(state, p, s).filter(|r| r.active).map(|r| r.city)
     }) {
         return Some(match conflict {
             SlotCityConflict::AlreadyHere => "Already under way here".into(),
-            SlotCityConflict::BranchBusy(other) => format!(
-                "Finish or stop {} in this branch first",
-                other.mission(faction).name
-            ),
+            SlotCityConflict::HandsFull => {
+                format!("{MAX_UNDER_WAY} missions are under way: finish or stop one first")
+            }
             SlotCityConflict::CityBusy(other) => {
                 format!("Already has a mission: {}", other.mission(faction).name)
             }
@@ -496,6 +490,7 @@ fn fresh_record(state: &GameState, p: PlayerId, c: &City, mission: &Mission) -> 
         done: None,
         scoring: false,
         counts: vec![0; mission.deeds.len()],
+        auto: state.player(p).is_human,
         taken: BTreeSet::new(),
         done_in: None,
     }
@@ -560,7 +555,11 @@ pub(crate) fn apply_order(
         city,
         name: fresh.city_name.clone(),
     });
+    let auto = fresh.auto;
     state.player_mut(p).missions.insert(slot.key(), fresh);
+    if auto {
+        auto::take_up(state, p, slot, events);
+    }
 }
 
 /// Work toward a great deed that is not done starts over with its mission.
@@ -644,12 +643,7 @@ fn progress(
             now: Some((units_at(state, p, c, |_| true), units)),
             ..of(counted, turns as i32)
         },
-        Deed::Muster { class, units } => of(
-            units_at(state, p, c, |u| {
-                u.created_turn >= r.started && data::unit_class(u.kind) == Some(class)
-            }),
-            units,
-        ),
+        Deed::Muster { class, units } => of(mustered(state, p, c, r, class).max(counted), units),
         Deed::Veterans { level, units } => {
             let off = state.setup.rule_experiments.faction_rules_off;
             let faction = state.player(p).faction;
@@ -678,7 +672,7 @@ fn progress(
             now: Some((units_abroad(state, p), units)),
             ..of(counted, turns as i32)
         },
-        Deed::Treasury(n) => of(state.player(p).gold.saturating_sub(r.base_gold), n),
+        Deed::Treasury(n) => of(saved(state, p, r).max(counted), n),
         Deed::Improve(kind, n) => of(
             state
                 .map
@@ -694,7 +688,74 @@ fn progress(
             n,
         ),
         Deed::GreatDeed => of(i32::from(goals::met(state, p)), 1),
+        Deed::Wonder(_) => of(i32::from(wonder_stands(state, p, c.id)), 1),
     }
+}
+
+/// Units of the class raised since the mission began, standing in or next to its city.
+fn mustered(state: &GameState, p: PlayerId, c: &City, r: &MissionRecord, class: UnitClass) -> i32 {
+    units_at(state, p, c, |u| {
+        u.created_turn >= r.started && data::unit_class(u.kind) == Some(class)
+    })
+}
+
+/// Gold in the treasury above what was there when the mission began.
+fn saved(state: &GameState, p: PlayerId, r: &MissionRecord) -> i32 {
+    state.player(p).gold.saturating_sub(r.base_gold)
+}
+
+/// Whether `p`'s own world wonder stands on the land of `city`.
+fn wonder_stands(state: &GameState, p: PlayerId, city: CityId) -> bool {
+    state.player(p).great_work_completed.is_some_and(|b| {
+        state.map.tiles.iter().any(|t| {
+            t.landmark
+                .is_some_and(|l| l.of == p && l.building == b && l.city == city)
+        })
+    })
+}
+
+/// Why `city` cannot build the world wonder `building` in a missions game: a mission must ask for
+/// it there. There is no race, so other empires never close it.
+pub fn wonder_blocker(
+    state: &GameState,
+    p: PlayerId,
+    city: CityId,
+    building: BuildingKind,
+) -> Option<String> {
+    if !enabled(state) {
+        return None;
+    }
+    let faction = state.player(p).faction;
+    wonder_verdict(faction, building, |slot| {
+        record(state, p, slot).filter(|r| r.active).map(|r| r.city) == Some(city)
+    })
+}
+
+/// `wonder_blocker` over any source of what is under way in the city (`legatum_client` projects
+/// its own).
+pub fn wonder_verdict(
+    faction: Faction,
+    building: BuildingKind,
+    mut under_way_here: impl FnMut(Slot) -> bool,
+) -> Option<String> {
+    let mut asked = None;
+    for slot in Slot::all() {
+        let mission = slot.mission(faction);
+        for deed in mission.deeds {
+            if let Deed::Wonder(which) = deed
+                && which.is_none_or(|b| b == building)
+            {
+                if under_way_here(slot) {
+                    return None;
+                }
+                asked = Some(mission.name);
+            }
+        }
+    }
+    Some(match asked {
+        Some(name) => format!("Begin the mission {name} in this city first"),
+        None => "Not one of your missions".into(),
+    })
 }
 
 fn joined(state: &GameState, p: PlayerId, a: Hex, b: Hex, sight: Option<&BitSet>) -> bool {
@@ -838,10 +899,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     r.counts.clear();
                     r.taken.clear();
                     r.done_in = None;
-                    let prize = slot
-                        .goal(faction)
-                        .filter(|_| !again)
-                        .map(|g| award(state, p, r.city, g.prize));
+                    let prize = (!again).then(|| award(state, p, r.city, mission.prize));
                     news.push(Event::MissionCompleted {
                         player: p,
                         chapter: slot.chapter,
@@ -879,6 +937,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
             state.player_mut(p).missions.insert(slot.key(), r);
         }
     }
+    auto::tend(state, events);
     events.extend(news);
 }
 
@@ -1039,6 +1098,11 @@ fn count(
                 }
                 r.taken.len() as u32
             }
+            Deed::Treasury(need) => n.max(saved(state, p, r).clamp(0, need) as u32),
+            Deed::Muster { class, units } => {
+                let here = mustered(state, p, c, r, class);
+                if here >= units { units as u32 } else { n }
+            }
             Deed::Work(project, _) => {
                 let running = match c.producing {
                     Some(ProductionItem::Project { project: now }) => {
@@ -1090,6 +1154,9 @@ pub struct MissionCity {
     /// Where each deed would stand on the first turn. Only for a city that can host it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deeds: Vec<DeedProgress>,
+    /// What the city would build first for it, by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ProductionItem>,
 }
 
 /// A mission as `PlayerView` shows it. The static part (names, history, rules) is
@@ -1113,6 +1180,9 @@ pub struct MissionView {
     pub since: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub deeds: Vec<DeedProgress>,
+    /// What its city builds next for it, by itself. Your own missions only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<ProductionItem>,
     /// Your own cities, best placed first, for a mission you can begin or move.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cities: Vec<MissionCity>,
@@ -1168,6 +1238,9 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                         r.done.unwrap_or(r.started)
                     }
                 }),
+                next: r
+                    .filter(|r| own && r.active && r.auto)
+                    .and_then(|r| auto::next_item(state, q.id, r, mission)),
                 deeds,
                 cities: if own && open {
                     host_cities(state, me, slot, mission, visible)
@@ -1193,8 +1266,12 @@ fn host_cities(
         .cities_of(p)
         .map(|c| {
             let blocker = city_blocker(state, p, slot, c.id);
+            let mut next = None;
             let deeds: Vec<DeedProgress> = if blocker.is_none() {
                 let fresh = fresh_record(state, p, c, mission);
+                if fresh.auto {
+                    next = auto::next_item(state, p, &fresh, mission);
+                }
                 mission
                     .deeds
                     .iter()
@@ -1215,6 +1292,7 @@ fn host_cities(
                     city: c.id,
                     blocker,
                     deeds,
+                    next,
                 },
             )
         })

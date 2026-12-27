@@ -75,24 +75,9 @@ pub enum Deed {
     Abroad { units: i32, turns: u32 },
     /// The people's own great deed (`goals`): the Royal Tomb, the Diwan, the Colonia and so on.
     GreatDeed,
-}
-
-#[derive(Clone, Copy, Debug)]
-pub struct Mission {
-    /// Sentence case, at most 24 characters.
-    pub name: &'static str,
-    /// What really happened, in one to three plain sentences (at most 45 words).
-    pub history: &'static str,
-    pub site: &'static [Site],
-    pub deeds: &'static [Deed],
-}
-
-/// A line of ambition through all four chapters. Each mission opens the one below it.
-#[derive(Clone, Copy, Debug)]
-pub struct Branch {
-    /// Sentence case, at most 22 characters.
-    pub name: &'static str,
-    pub missions: [Mission; CHAPTERS as usize],
+    /// The city builds this world wonder, or any it can when None. Only the mission's city can,
+    /// and only while the mission is under way (`missions::wonder_blocker`).
+    Wonder(Option<BuildingKind>),
 }
 
 /// What finishing a mission hands over, once, in its city. Each should be of use to a mission
@@ -105,23 +90,16 @@ pub enum Prize {
     Building { building: BuildingKind },
 }
 
-/// The missions, as (chapter, branch), that must have been done before this one can begin.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Needs {
-    /// All of them; an empty list is a mission the tree starts with.
-    All(&'static [(u8, u8)]),
-    /// Any one of them: a choice of two ways in.
-    Any(&'static [(u8, u8)]),
-}
-
-/// A mission as something to want: why, what opens it, and what it hands over.
 #[derive(Clone, Copy, Debug)]
-pub struct Goal {
-    /// (chapter, branch).
-    pub at: (u8, u8),
-    /// One sentence to the player, at most 90 characters.
+pub struct Mission {
+    /// Something to do, as an order: "Tunnel the Alps". Sentence case, at most 24 characters.
+    pub name: &'static str,
+    /// Why you want it: one sentence to the player, at most 90 characters.
     pub why: &'static str,
-    pub needs: Needs,
+    /// What really happened, in one to three plain sentences (at most 45 words).
+    pub history: &'static str,
+    pub site: &'static [Site],
+    pub deeds: &'static [Deed],
     pub prize: Prize,
 }
 
@@ -131,18 +109,20 @@ pub struct Tree {
     pub title: &'static str,
     /// One sentence: the question this people's game asks.
     pub ambition: &'static str,
-    pub branches: [Branch; BRANCHES as usize],
-    /// One for each mission, or empty: three straight branches with no prizes.
-    pub goals: &'static [Goal],
+    /// Two missions for each Age, Classical to Future. Either one opens the next Age's pair.
+    pub missions: [[Mission; ROUTES as usize]; CHAPTERS as usize],
 }
 
 /// How near the city an enemy must fall for `Deed::Repel`.
 pub const REPEL_RANGE: i32 = 3;
-pub const CHAPTERS: u8 = 4;
-pub const BRANCHES: u8 = 3;
-/// The World Age that opens each chapter: Classical, Renaissance, Machine Age, World War.
-pub const CHAPTER_AGE: [u8; CHAPTERS as usize] = [2, 4, 6, 7];
-/// VP for a mission of each chapter.
-pub const CHAPTER_VP: [u32; CHAPTERS as usize] = [1, 1, 2, 3];
-/// From this chapter on, a finished mission scores only while you hold its city.
-pub const HELD_FROM: u8 = 3;
+/// One chapter for each World Age from the Classical (Age 2) to the Future (Age 9).
+pub const CHAPTERS: u8 = 8;
+/// Missions in a chapter.
+pub const ROUTES: u8 = 2;
+/// Every mission is worth the same.
+pub const MISSION_VP: u32 = 1;
+/// Most missions an empire can have under way at once.
+pub const MAX_UNDER_WAY: usize = 2;
+/// From this chapter on (the Industrial Age), a finished mission scores only while you hold its
+/// city.
+pub const HELD_FROM: u8 = 4;

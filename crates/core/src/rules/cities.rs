@@ -1998,7 +1998,7 @@ pub(crate) fn grow_city(c: &mut City, food: i32, threshold: i32) -> Option<Event
     None
 }
 
-fn announce_start(
+pub(crate) fn announce_start(
     city: CityId,
     owner: PlayerId,
     item: Option<ProductionItem>,
@@ -2016,6 +2016,12 @@ fn announce_start(
     }
 }
 
+/// Give a city with nothing under construction its next item (`missions::before_queue`, then its
+/// queue).
+pub(crate) fn advance_queue(state: &mut GameState, id: CityId, events: &mut Vec<Event>) {
+    advance_queue_with_planning(state, id, None, events);
+}
+
 /// Visit each queued item once. Temporary placement failures retain their relative order.
 fn advance_queue_with_planning(
     state: &mut GameState,
@@ -2023,6 +2029,8 @@ fn advance_queue_with_planning(
     planning: Option<(PlayerId, &BitSet)>,
     events: &mut Vec<Event>,
 ) {
+    // A city on a mission makes what the mission needs before its own queue.
+    crate::missions::fill(state, id, events);
     let mut skipped = Vec::new();
     let count = state.cities[&id].production_queue.len();
     for _ in 0..count {
@@ -2265,6 +2273,10 @@ fn resolve_wonder_race(
     building: BuildingKind,
     events: &mut Vec<Event>,
 ) {
+    // In a missions game every empire may raise its own.
+    if crate::missions::enabled(state) {
+        return;
+    }
     let mut refunds = Vec::new();
     let turn = state.turn;
     let no_gold_players: BTreeSet<PlayerId> = state

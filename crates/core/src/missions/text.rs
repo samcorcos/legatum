@@ -101,13 +101,6 @@ fn prize_text(faction: Faction, p: Prize) -> PrizeText {
     }
 }
 
-/// A mission by its place in the tree.
-#[derive(Clone, Debug, Serialize)]
-pub struct NeedText {
-    pub chapter: u8,
-    pub route: u8,
-}
-
 /// Whose tree the words describe: the reader's own, or a rival's.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Whose {
@@ -250,6 +243,8 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
             }
         ),
         Deed::GreatDeed => great_deed(own, whose.subject(), faction),
+        Deed::Wonder(Some(b)) => format!("Build the {} here", building_name_for(faction, b)),
+        Deed::Wonder(None) => "Build any world wonder here".into(),
     }
 }
 
@@ -313,14 +308,9 @@ pub struct MissionText {
     pub route: u8,
     pub name: &'static str,
     pub history: &'static str,
-    /// Why you want it, in one sentence. Absent in a tree without goals.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub why: Option<&'static str>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub prize: Option<PrizeText>,
-    /// The missions that open it; with `either`, any one of them.
-    pub needs: Vec<NeedText>,
-    pub either: bool,
+    /// Why you want it, in one sentence.
+    pub why: &'static str,
+    pub prize: PrizeText,
     /// Each rule about its city, in lower case: "at least 5 tiles from your capital".
     pub site: Vec<String>,
     /// Each deed as a full instruction, in the order of `MissionView::deeds`.
@@ -340,18 +330,12 @@ pub struct MissionText {
 }
 
 #[derive(Clone, Debug, Serialize)]
-pub struct BranchText {
-    pub name: &'static str,
-    /// Chapter 1 to 4.
-    pub missions: Vec<MissionText>,
-}
-
-#[derive(Clone, Debug, Serialize)]
 pub struct TreeText {
     pub faction: Faction,
     pub title: &'static str,
     pub ambition: &'static str,
-    pub branches: Vec<BranchText>,
+    /// In order: the two of the Classical Age, then the next Age's.
+    pub missions: Vec<MissionText>,
 }
 
 pub fn tree(faction: Faction) -> TreeText {
@@ -362,42 +346,26 @@ pub fn tree(faction: Faction) -> TreeText {
         faction,
         title: t.title,
         ambition: t.ambition,
-        branches: (1..=BRANCHES)
-            .map(|route| BranchText {
-                name: t.branches[usize::from(route - 1)].name,
-                missions: (1..=CHAPTERS)
-                    .map(|chapter| {
-                        let slot = Slot { chapter, route };
-                        let m = slot.mission(faction);
-                        let goal = slot.goal(faction);
-                        let (needs, either) = slot.needs(faction);
-                        MissionText {
-                            chapter,
-                            route,
-                            name: m.name,
-                            history: m.history,
-                            why: goal.map(|g| g.why),
-                            prize: goal.map(|g| prize_text(faction, g.prize)),
-                            needs: needs
-                                .iter()
-                                .map(|s| NeedText {
-                                    chapter: s.chapter,
-                                    route: s.route,
-                                })
-                                .collect(),
-                            either,
-                            site: sites(Whose::Yours, m),
-                            deeds: deeds(Whose::Yours, m),
-                            rival_site: sites(Whose::Theirs, m),
-                            rival_deeds: deeds(Whose::Theirs, m),
-                            great_deed: m.deeds.iter().position(|d| *d == Deed::GreatDeed),
-                            vp: slot.vp(),
-                            age: slot.age(),
-                            age_name: age_name(slot.age()),
-                            held: slot.held(),
-                        }
-                    })
-                    .collect(),
+        missions: Slot::all()
+            .map(|slot| {
+                let m = slot.mission(faction);
+                MissionText {
+                    chapter: slot.chapter,
+                    route: slot.route,
+                    name: m.name,
+                    history: m.history,
+                    why: m.why,
+                    prize: prize_text(faction, m.prize),
+                    site: sites(Whose::Yours, m),
+                    deeds: deeds(Whose::Yours, m),
+                    rival_site: sites(Whose::Theirs, m),
+                    rival_deeds: deeds(Whose::Theirs, m),
+                    great_deed: m.deeds.iter().position(|d| *d == Deed::GreatDeed),
+                    vp: slot.vp(),
+                    age: slot.age(),
+                    age_name: age_name(slot.age()),
+                    held: slot.held(),
+                }
             })
             .collect(),
     }

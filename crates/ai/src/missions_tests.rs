@@ -47,6 +47,7 @@ fn fixture(test: fn(Deed) -> bool) -> PlayerView {
                 now: None,
             })
             .collect(),
+        next: None,
         cities: vec![],
     });
     v
@@ -77,6 +78,7 @@ fn choose_one_city_only_and_ignore_the_disabled_tree() {
     m.status = Status::Available;
     m.city = None;
     m.cities.push(MissionCity {
+        next: None,
         city: CityId(1),
         blocker: None,
         deeds: m.deeds.clone(),
@@ -102,7 +104,7 @@ fn completed_route_releases_its_city_for_the_cheapest_remaining_work() {
     other.pos = off(8, 3);
     v.cities.push(other);
     let mut scored = v.missions[0].clone();
-    scored.route = scored.route % missions::BRANCHES + 1;
+    scored.route = scored.route % missions::ROUTES + 1;
     scored.status = Status::Scored;
     scored.city = Some(CityId(3));
     v.missions.push(scored);
@@ -116,6 +118,7 @@ fn completed_route_releases_its_city_for_the_cheapest_remaining_work() {
             p.have = if city == CityId(3) { 9 } else { 0 };
         }
         m.cities.push(MissionCity {
+            next: None,
             city,
             blocker: None,
             deeds,
@@ -376,6 +379,7 @@ fn the_only_frontier_city_is_left_for_the_branch_that_needs_it() {
         m.city = None;
         for id in [1, 3] {
             m.cities.push(MissionCity {
+                next: None,
                 city: CityId(id),
                 blocker: (id == 3 && i == 1).then(|| "wrong site".into()),
                 deeds: m.deeds.clone(),
@@ -408,6 +412,7 @@ fn moves_a_doomed_project_to_a_safe_host() {
     v.units[0].pos = off(4, 3);
     let m = &mut v.missions[0];
     m.cities.push(MissionCity {
+        next: None,
         city: CityId(3),
         blocker: None,
         deeds: m.deeds.clone(),
