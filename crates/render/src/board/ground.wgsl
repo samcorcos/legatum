@@ -883,7 +883,7 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         if here.half_width > 0. && here.inland > 5. {
             let flow = stream(p,run_at(p),live,zoom)*c.a*smoothstep(5.,7.,here.inland);
             base *= 1.+.9*flow;
-            base = mix(base,vec3(.80,.88,.86),.5*smoothstep(.09,.2,flow));
+            base = mix(base,vec3(.80,.88,.86),.32*smoothstep(.08,.24,flow));
         }
         // No surf where a river runs out.
         let open = select(1.,smoothstep(1.,5.,from_river(here,half_river(here))),here.half_width > 0.);

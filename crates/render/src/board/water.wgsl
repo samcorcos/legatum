@@ -98,12 +98,22 @@ fn surf_at(p: vec2f, here: Shore, seconds: f32, zoom: f32) -> vec3f {
 
 // ---- rivers
 // Which way a river runs here. The page says so in the river's own texels, clear of the sea, where the third number is a
-// bearing and not a depth (`DRY` in shoreField.ts), so no two of them may be mixed.
+// bearing and not a depth (`DRY` in shoreField.ts). Ways are mixed and not the numbers, which start again at the east.
 fn run_at(p: vec2f) -> vec2f {
-    let size = vec2i(textureDimensions(shore));
-    let t = clamp(vec2i(floor((p+vec2(31.176915,36.))/2.)),vec2(0),size-1);
-    let a = textureLoad(shore,t,0).z*255.*.024543693;
-    return vec2(cos(a),sin(a));
+    let last = vec2i(textureDimensions(shore))-1;
+    let at = (p+vec2(31.176915,36.))/2.-.5;
+    let first = vec2i(floor(at));
+    let t = fract(at);
+    var way = vec2f(0.);
+    for (var k = 0; k < 4; k++) {
+        let o = vec2i(k&1,k>>1);
+        let s = textureLoad(shore,clamp(first+o,vec2i(0),last),0);
+        let share = mix(1.-t,t,vec2f(o));
+        // Only a river's own texels tell a way.
+        let a = s.z*255.*.024543693;
+        way += share.x*share.y*f32(s.w > 0. && s.y > .33)*vec2(cos(a),sin(a));
+    }
+    return way/max(length(way),1e-3);
 }
 // Long streaks that slide downstream, from about -.3 to .3. Two sets take turns, each fading out before it has gone far, so
 // that a bend never tears them.
@@ -112,10 +122,10 @@ fn stream(p: vec2f, run: vec2f, seconds: f32, zoom: f32) -> f32 {
     for (var k = 0; k < 2; k++) {
         let own = f32(k);
         let f = fract(seconds*.42+.5*own+grain(p,.021,zoom));
-        let q = p-run*(f-.5)*6.+own*vec2(37.3,11.9);
+        let q = p-run*(f-.5)*5.+own*vec2(37.3,11.9);
         var streak = 0.;
-        for (var s = -2; s <= 2; s++) { streak += grain(q+run*f32(s)*1.3,.85,zoom); }
-        out += streak*.2*(1.-abs(2.*f-1.));
+        for (var s = -3; s <= 3; s++) { streak += grain(q+run*f32(s)*.95,.95,zoom); }
+        out += streak*.143*(1.-abs(2.*f-1.));
     }
     return out;
 }
