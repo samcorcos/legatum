@@ -8,7 +8,8 @@ from pathlib import Path
 PACK = Path(__file__).resolve().parents[1] / "assets/tabletop/unit-chariot"
 STRINGS, ARROW = {13, 14}, 15  # BONES in tools/art/tabletop/chariot.py
 PARTS = 4
-NOCKED = 48
+# Rows of the shot: the loosed arrow is gone from the first to the last of GONE, and the next one is on the string at NOCKED.
+GONE, NOCKED = (25, 35), 48
 
 
 class Shot(unittest.TestCase):
@@ -60,6 +61,16 @@ class Shot(unittest.TestCase):
                     now = {c: self.at(c, row) for c in corners}
                     longest = max(math.dist(now[a], now[b]) for a, b in edges)
                     self.assertLessEqual(longest, limit, f"level {n}, row {row}, bones {bones}")
+
+    def test_the_loosed_arrow_is_gone_until_the_next_is_taken(self):
+        """At its full length it would sweep back through the horses, or stand in the driver's clothes."""
+        first, last = GONE
+        for n, level in enumerate(self.levels):
+            corners = sorted({c for t in level for c in t if ARROW in self.holds[c]})
+            for row in (first + i / PARTS for i in range((last - first) * PARTS + 1)):
+                now = [self.at(c, row) for c in corners]
+                wide = max(max(axis) - min(axis) for axis in zip(*now))
+                self.assertLess(wide, 0.001, f"level {n}, row {row}: the arrow shows")
 
     def test_the_nock_stays_on_the_string_while_it_is_drawn(self):
         shot = self.listed["clips"]["strike"]
