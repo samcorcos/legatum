@@ -31,6 +31,33 @@ it('draws the same borders on the 3D table as on the painted map, in the same st
   }
 });
 
+it('washes a country\'s sea more lightly than its land on the 3D table, so shallows never look deep', () => {
+  vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} });
+  try {
+    const washes = (marksOnly: boolean) => {
+      const fills: number[] = [];
+      const g = {
+        fillStyle: '', save() {}, restore() {}, clip() {}, setLineDash() {}, stroke() {},
+        fill() { fills.push(Number(/([\d.]+)\)$/.exec(this.fillStyle)![1])); },
+      };
+      const cache = Object.assign(Object.create(TerrainCache.prototype), {
+        variant: 'c', marksOnly, style: ATLAS, w: 2, h: 1, ownerOf: () => 0, unmet: new Set(),
+        tiles: [{ terrain: 'Plains', explored: true, visible: true }, { terrain: 'Coast', explored: true, visible: true }],
+      });
+      cache.drawTerritory(g, [0, 1], 0, 0, 2.5, 0.8);
+      return fills;
+    };
+    const land = ATLAS.borders.c.tint;
+    expect(washes(false)).toEqual([land]);
+    const [sea, dry] = washes(true);
+    expect(dry).toBe(land);
+    expect(sea).toBeGreaterThan(0);
+    expect(sea).toBeLessThan(land / 2);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('outlines woods, hills and ranges over the 3D surface, but not the edges of sight and of known land', () => {
   vi.stubGlobal('Path2D', class { lines = 0; moveTo() {} lineTo() { this.lines++; } });
   try {
