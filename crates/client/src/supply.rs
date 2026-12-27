@@ -1093,6 +1093,19 @@ const PLANT_ITEM: ProductionItem = ProductionItem::Building {
     building: BuildingKind::HaberBoschPlant,
 };
 
+const FACTORY_ITEM: ProductionItem = ProductionItem::Building {
+    building: BuildingKind::Factory,
+};
+
+fn is_constructed_item(item: ProductionItem) -> bool {
+    matches!(
+        item,
+        ProductionItem::Building { .. }
+            | ProductionItem::Wonder { .. }
+            | ProductionItem::Improvement { .. }
+    )
+}
+
 /// Strategic supply committed or freed by this turn's valid queued orders (TS `pendingSupply`).
 #[derive(Clone, Debug, Default)]
 pub struct PendingSupply {
@@ -1105,6 +1118,7 @@ pub struct PendingSupply {
     pub effective_producing: BTreeMap<CityId, Option<ProductionItem>>,
     pub steel_supply_delta: i32,
     pub machines_delta: i32,
+    pub bought_factory_cities: BTreeSet<CityId>,
     pub bought_plant_cities: BTreeSet<CityId>,
 }
 
@@ -1143,27 +1157,419 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
         .and_then(|p| p.levy.as_ref())
         .is_some_and(|l| l.resources.contains(&Resource::Niter));
 
-    // 1. Replay valid SetProduction / SetProductionQueue for owned cities.
+    // Pre-compute valid affordable spend orders in resolution phase order (matching TS `pendingSpend`).
+    let mut quoted: Vec<(u8, usize, usize, i32, &Order)> = Vec::new();
+    for (idx, order) in orders.iter().enumerate() {
+        if rejected.contains(&idx) {
+            continue;
+        }
+        match order {
+            Order::UpgradeUnit { unit } => {
+                let cost = view
+                    .units
+                    .iter()
+                    .find(|u| u.id == *unit && u.owner == view.me)
+                    .and_then(|u| {
+                        u.upgrade_breakdown
+                            .as_ref()
+                            .map(|b| b.total)
+                            .or(u.upgrade_cost)
+                    })
+                    .unwrap_or(0);
+                quoted.push((0, idx, idx, cost, order));
+            }
+            Order::UpgradeSiege { unit } => {
+                let cost = view
+                    .units
+                    .iter()
+                    .find(|u| u.id == *unit && u.owner == view.me)
+                    .and_then(|u| u.siege_offer.as_ref().map(|o| o.price.total))
+                    .unwrap_or(0);
+                quoted.push((0, idx, idx, cost, order));
+            }
+            Order::BuyItem { city, item } => {
+                let cost = crate::purchase::buy_price(view, orders, *city, *item).unwrap_or(0);
+                quoted.push((1, idx, idx, cost, order));
+            }
+            Order::BuyTile { city, tile } => {
+                let cost = view
+                    .cities
+                    .iter()
+                    .find(|c| c.id == *city)
+                    .and_then(|c| c.detail.as_ref())
+                    .and_then(|d| d.buyable_tiles.iter().find(|b| b.tile == *tile))
+                    .map_or(0, |b| b.price);
+                quoted.push((1, idx, idx, cost, order));
+            }
+            Order::UpgradeAircraft { plane, to } => {
+                let cost = view
+                    .aircraft
+                    .iter()
+                    .find(|a| a.id == *plane && a.owner == view.me)
+                    .and_then(|a| {
+                        a.upgrade_options
+                            .iter()
+                            .find(|o| to.is_none_or(|v| o.via == v))
+                            .map(|o| o.cost)
+                            .or(a.upgrade_cost)
+                    })
+                    .unwrap_or(0);
+                quoted.push((2, plane.0 as usize, idx, cost, order));
+            }
+            _ => {}
+        }
+    }
+    quoted.sort_by_key(|(phase, rank, idx, _, _)| (*phase, *rank, *idx));
+    let mut remaining_gold = view.economy.gold;
+    let mut affordable_entries: Vec<(u8, usize, &Order)> = Vec::new();
+    let mut affordable_indices: BTreeSet<usize> = BTreeSet::new();
+    for (phase, _, idx, cost, order) in quoted {
+        if cost > remaining_gold {
+            continue;
+        }
+        remaining_gold -= cost;
+        affordable_indices.insert(idx);
+        affordable_entries.push((phase, idx, order));
+    }
+
+    // 1. Replay owned cities' active builds & queue tails in city-order sequence
+    // (core `rules/cities.rs:450-485`: buying the active building/wonder/improvement clears
+    // `producing` and calls `advance_queue` immediately).
+    let mut effective_queue: BTreeMap<CityId, Vec<ProductionItem>> = BTreeMap::new();
+    let mut running_net: BTreeMap<Resource, i32> = BTreeMap::new();
+    let mut running_added: BTreeMap<Resource, i32> = BTreeMap::new();
+    let mut running_machines_delta: i32 = 0;
+    let mut running_steel_delta: i32 = 0;
+    let mut running_factories: BTreeSet<CityId> = BTreeSet::new();
+    let mut running_diverted: BTreeSet<CityId> = BTreeSet::new();
     for c in &view.cities {
         if c.owner == view.me
             && let Some(d) = &c.detail
         {
             out.effective_producing.insert(c.id, d.producing);
+            effective_queue.insert(c.id, d.production_queue.clone());
+            let has_factory = view
+                .industry
+                .as_ref()
+                .map(|iv| iv.factory_cities.contains(&c.id))
+                .unwrap_or_else(|| d.buildings.contains(&BuildingKind::Factory));
+            if has_factory {
+                running_factories.insert(c.id);
+            }
+            if d.buildings.contains(&BuildingKind::HaberBoschPlant)
+                || d.producing == Some(PLANT_ITEM)
+            {
+                running_diverted.insert(c.id);
+            }
         }
     }
+    // Seed running balance with Phase 0 unit disbands & upgrades before replaying Phase 1 city orders.
+    let mut acted_pre: BTreeSet<UnitId> = BTreeSet::new();
+    for (idx, order) in orders.iter().enumerate() {
+        let Some(unit_id) = crate::plan::unit_action(order) else {
+            continue;
+        };
+        if !acted_pre.insert(unit_id) || rejected.contains(&idx) {
+            continue;
+        }
+        if matches!(order, Order::DisbandUnit { .. })
+            && let Some(u) = view
+                .units
+                .iter()
+                .find(|u| u.id == unit_id && u.owner == view.me)
+        {
+            for need in unit_needs_for_view(view, u.kind) {
+                *running_net.entry(need).or_default() -= 1;
+            }
+            if industry && legatum_core::industry::unit_machines_need(u.kind) {
+                running_machines_delta -= 1;
+            }
+            if u.siege && data::SIEGE_USES_IRON {
+                *running_net.entry(Resource::Iron).or_default() -= 1;
+            }
+        }
+    }
+    for (phase, _, order) in &affordable_entries {
+        if *phase != 0 {
+            continue;
+        }
+        match order {
+            Order::UpgradeUnit { unit } => {
+                if let Some(u) = view
+                    .units
+                    .iter()
+                    .find(|u| u.id == *unit && u.owner == view.me)
+                {
+                    if let Some(need) = u.upgrade_need {
+                        *running_net.entry(need).or_default() += 1;
+                    }
+                    let to = u.upgrade_to.or(data::unit_stats(u.kind).upgrades_to);
+                    if let Some(to_kind) = to {
+                        if industry
+                            && legatum_core::industry::unit_machines_need(to_kind)
+                            && !legatum_core::industry::unit_machines_need(u.kind)
+                        {
+                            running_machines_delta += 1;
+                        }
+                        let old_needs = unit_needs_for_view(view, u.kind);
+                        let new_needs = unit_needs_for_view(view, to_kind);
+                        for old_need in old_needs {
+                            if !new_needs.contains(&old_need) {
+                                *running_net.entry(old_need).or_default() -= 1;
+                            }
+                        }
+                    }
+                    if u.siege && data::SIEGE_USES_IRON && to.is_some_and(data::built_in_siege) {
+                        *running_net.entry(Resource::Iron).or_default() -= 1;
+                    }
+                }
+            }
+            Order::UpgradeSiege { .. } if data::SIEGE_USES_IRON => {
+                *running_net.entry(Resource::Iron).or_default() += 1;
+            }
+            _ => {}
+        }
+    }
+    let switch_build = |city_id: CityId,
+                        next: Option<ProductionItem>,
+                        eff_prod: &mut BTreeMap<CityId, Option<ProductionItem>>,
+                        run_net: &mut BTreeMap<Resource, i32>,
+                        run_machines: &mut i32,
+                        run_steel: &mut i32,
+                        run_factories: &BTreeSet<CityId>,
+                        run_diverted: &mut BTreeSet<CityId>| {
+        let prev = eff_prod.get(&city_id).copied().flatten();
+        if prev == next {
+            return;
+        }
+        for r in item_needs_for_view(view, prev) {
+            *run_net.entry(r).or_default() -= 1;
+        }
+        for r in item_needs_for_view(view, next) {
+            *run_net.entry(r).or_default() += 1;
+        }
+        if industry {
+            if prev.is_some_and(legatum_core::industry::item_machines_need) {
+                *run_machines -= 1;
+            }
+            if next.is_some_and(legatum_core::industry::item_machines_need) {
+                *run_machines += 1;
+            }
+            let has_built_plant = view
+                .cities
+                .iter()
+                .find(|c| c.id == city_id)
+                .and_then(|c| c.detail.as_ref())
+                .is_some_and(|d| d.buildings.contains(&BuildingKind::HaberBoschPlant));
+            if run_factories.contains(&city_id) && !has_built_plant {
+                if prev == Some(PLANT_ITEM)
+                    && next != Some(PLANT_ITEM)
+                    && run_diverted.remove(&city_id)
+                {
+                    *run_steel += legatum_core::industry::STEEL_PER_FACTORY;
+                } else if prev != Some(PLANT_ITEM)
+                    && next == Some(PLANT_ITEM)
+                    && run_diverted.insert(city_id)
+                {
+                    *run_steel -= legatum_core::industry::STEEL_PER_FACTORY;
+                }
+            }
+        }
+        eff_prod.insert(city_id, next);
+    };
     for (idx, order) in orders.iter().enumerate() {
         if rejected.contains(&idx) {
             continue;
         }
         match order {
             Order::SetProduction { city, item } if out.effective_producing.contains_key(city) => {
-                out.effective_producing.insert(*city, Some(*item));
+                switch_build(
+                    *city,
+                    Some(*item),
+                    &mut out.effective_producing,
+                    &mut running_net,
+                    &mut running_machines_delta,
+                    &mut running_steel_delta,
+                    &running_factories,
+                    &mut running_diverted,
+                );
             }
             Order::SetProductionQueue { city, queue }
                 if out.effective_producing.contains_key(city) =>
             {
-                out.effective_producing
-                    .insert(*city, queue.first().copied());
+                switch_build(
+                    *city,
+                    queue.first().copied(),
+                    &mut out.effective_producing,
+                    &mut running_net,
+                    &mut running_machines_delta,
+                    &mut running_steel_delta,
+                    &running_factories,
+                    &mut running_diverted,
+                );
+                effective_queue.insert(*city, queue.iter().skip(1).copied().collect());
+            }
+            Order::BuyItem { city, item } if affordable_indices.contains(&idx) => {
+                let city_v = view
+                    .cities
+                    .iter()
+                    .find(|c| c.id == *city && c.owner == view.me);
+                let opt = city_v
+                    .and_then(|c| c.detail.as_ref())
+                    .and_then(|d| d.options.iter().find(|o| o.item == *item));
+                for r in option_needs_for_view(view, opt, *item) {
+                    *running_net.entry(r).or_default() += 1;
+                }
+                if industry && legatum_core::industry::item_machines_need(*item) {
+                    running_machines_delta += 1;
+                }
+                if industry
+                    && let Some(c) = city_v
+                    && let Some(d) = &c.detail
+                {
+                    let annexed = d.disposition == legatum_core::CityDisposition::Annexed;
+                    if *item == FACTORY_ITEM
+                        && !running_factories.contains(&c.id)
+                        && d.resistance == 0
+                        && annexed
+                    {
+                        running_factories.insert(c.id);
+                        if !running_diverted.contains(&c.id) {
+                            running_steel_delta += legatum_core::industry::STEEL_PER_FACTORY;
+                        }
+                    }
+                    if *item == PLANT_ITEM {
+                        if running_factories.contains(&c.id) && running_diverted.insert(c.id) {
+                            running_steel_delta -= legatum_core::industry::STEEL_PER_FACTORY;
+                        }
+                        if running_factories.contains(&c.id)
+                            && !d.buildings.contains(&BuildingKind::HaberBoschPlant)
+                            && !niter_levied
+                        {
+                            *running_added.entry(Resource::Niter).or_default() +=
+                                legatum_core::industry::NITER_PER_PLANT;
+                        }
+                    }
+                }
+                if let Some(c) = city_v
+                    && is_constructed_item(*item)
+                {
+                    let was_active =
+                        out.effective_producing.get(city).copied().flatten() == Some(*item);
+                    let tail = effective_queue.entry(*city).or_default();
+                    if *item
+                        == (ProductionItem::Building {
+                            building: BuildingKind::UpgradeWalls,
+                        })
+                    {
+                        if !was_active && let Some(pos) = tail.iter().position(|q| *q == *item) {
+                            tail.remove(pos);
+                        }
+                    } else {
+                        tail.retain(|q| *q != *item);
+                    }
+                    if was_active {
+                        switch_build(
+                            *city,
+                            None,
+                            &mut out.effective_producing,
+                            &mut running_net,
+                            &mut running_machines_delta,
+                            &mut running_steel_delta,
+                            &running_factories,
+                            &mut running_diverted,
+                        );
+                        let next_pos = tail.iter().position(|&q| {
+                            let Some(d) = &c.detail else {
+                                return false;
+                            };
+                            let Some(q_opt) = d.options.iter().find(|o| o.item == q) else {
+                                return false;
+                            };
+                            if q_opt.no_room {
+                                return false;
+                            }
+                            if let Some(b) = &q_opt.resource_blocker
+                                && (b.starts_with("This city's ")
+                                    || b.starts_with("Needs a working Factory")
+                                    || b.contains("Combustion reveals Oil"))
+                            {
+                                return false;
+                            }
+                            if industry && q == PLANT_ITEM {
+                                let Some(iv) = &view.industry else {
+                                    return false;
+                                };
+                                if !running_factories.contains(&c.id) {
+                                    return false;
+                                }
+                                let diverted = if running_diverted.contains(&c.id) {
+                                    0
+                                } else {
+                                    legatum_core::industry::STEEL_PER_FACTORY
+                                };
+                                return (iv.steel_supply + running_steel_delta) - diverted
+                                    >= iv.machines_used
+                                        + iv.machines_reserved
+                                        + running_machines_delta;
+                            }
+                            let is_machines =
+                                industry && legatum_core::industry::item_machines_need(q);
+                            let needs = option_needs_for_view(view, Some(q_opt), q);
+                            if is_machines {
+                                let oil_view =
+                                    view.supply.iter().find(|s| s.resource == Resource::Oil);
+                                let oil_revealed = oil_view.is_some_and(|s| s.revealed)
+                                    || view.research.known.contains(&TechId::Combustion);
+                                if !oil_revealed {
+                                    return false;
+                                }
+                                let avail_oil = oil_view.map_or(0, |s| s.spare)
+                                    - running_net.get(&Resource::Oil).copied().unwrap_or(0);
+                                if avail_oil <= 0 {
+                                    return false;
+                                }
+                                if let Some(iv) = &view.industry {
+                                    let avail_steel = (iv.steel_supply + running_steel_delta)
+                                        .max(0)
+                                        - (iv.machines_used
+                                            + iv.machines_reserved
+                                            + running_machines_delta);
+                                    if avail_steel <= 0 {
+                                        return false;
+                                    }
+                                }
+                            }
+                            for r in needs {
+                                if is_machines && r == Resource::Oil {
+                                    continue;
+                                }
+                                let Some(sv) = view.supply.iter().find(|s| s.resource == r) else {
+                                    return false;
+                                };
+                                let avail = sv.spare + running_added.get(&r).copied().unwrap_or(0)
+                                    - running_net.get(&r).copied().unwrap_or(0);
+                                if !sv.revealed || avail <= 0 {
+                                    return false;
+                                }
+                            }
+                            true
+                        });
+                        if let Some(pos) = next_pos {
+                            let next_item = tail.remove(pos);
+                            switch_build(
+                                *city,
+                                Some(next_item),
+                                &mut out.effective_producing,
+                                &mut running_net,
+                                &mut running_machines_delta,
+                                &mut running_steel_delta,
+                                &running_factories,
+                                &mut running_diverted,
+                            );
+                        }
+                    }
+                }
             }
             _ => {}
         }
@@ -1305,75 +1711,8 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
         }
     }
 
-    // 3. Valid spend orders in resolution phase order, filtering by Gold affordability.
-    let mut quoted: Vec<(u8, usize, usize, i32, &Order)> = Vec::new();
-    for (idx, order) in orders.iter().enumerate() {
-        if rejected.contains(&idx) {
-            continue;
-        }
-        match order {
-            Order::UpgradeUnit { unit } => {
-                let cost = view
-                    .units
-                    .iter()
-                    .find(|u| u.id == *unit && u.owner == view.me)
-                    .and_then(|u| {
-                        u.upgrade_breakdown
-                            .as_ref()
-                            .map(|b| b.total)
-                            .or(u.upgrade_cost)
-                    })
-                    .unwrap_or(0);
-                quoted.push((0, idx, idx, cost, order));
-            }
-            Order::UpgradeSiege { unit } => {
-                let cost = view
-                    .units
-                    .iter()
-                    .find(|u| u.id == *unit && u.owner == view.me)
-                    .and_then(|u| u.siege_offer.as_ref().map(|o| o.price.total))
-                    .unwrap_or(0);
-                quoted.push((0, idx, idx, cost, order));
-            }
-            Order::BuyItem { city, item } => {
-                let cost = crate::purchase::buy_price(view, orders, *city, *item).unwrap_or(0);
-                quoted.push((1, idx, idx, cost, order));
-            }
-            Order::BuyTile { city, tile } => {
-                let cost = view
-                    .cities
-                    .iter()
-                    .find(|c| c.id == *city)
-                    .and_then(|c| c.detail.as_ref())
-                    .and_then(|d| d.buyable_tiles.iter().find(|b| b.tile == *tile))
-                    .map_or(0, |b| b.price);
-                quoted.push((1, idx, idx, cost, order));
-            }
-            Order::UpgradeAircraft { plane, to } => {
-                let cost = view
-                    .aircraft
-                    .iter()
-                    .find(|a| a.id == *plane && a.owner == view.me)
-                    .and_then(|a| {
-                        a.upgrade_options
-                            .iter()
-                            .find(|o| to.is_none_or(|v| o.via == v))
-                            .map(|o| o.cost)
-                            .or(a.upgrade_cost)
-                    })
-                    .unwrap_or(0);
-                quoted.push((2, plane.0 as usize, idx, cost, order));
-            }
-            _ => {}
-        }
-    }
-    quoted.sort_by_key(|(phase, rank, idx, _, _)| (*phase, *rank, *idx));
-    let mut remaining_gold = view.economy.gold;
-    for (_, _, _, cost, order) in quoted {
-        if cost > remaining_gold {
-            continue;
-        }
-        remaining_gold -= cost;
+    // 3. Apply valid affordable spend orders computed above.
+    for (_, _, order) in affordable_entries {
         match order {
             Order::UpgradeUnit { unit } => {
                 let Some(u) = view
@@ -1484,6 +1823,21 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     out.machines_delta += 1;
                 }
                 if industry
+                    && *item == FACTORY_ITEM
+                    && let Some(city_v) = c
+                    && let Some(d) = &city_v.detail
+                {
+                    let already_factory = view
+                        .industry
+                        .as_ref()
+                        .map(|iv| iv.factory_cities.contains(&city_v.id))
+                        .unwrap_or_else(|| d.buildings.contains(&BuildingKind::Factory));
+                    let annexed = d.disposition == legatum_core::CityDisposition::Annexed;
+                    if !already_factory && d.resistance == 0 && annexed {
+                        out.bought_factory_cities.insert(city_v.id);
+                    }
+                }
+                if industry
                     && *item == PLANT_ITEM
                     && let Some(city_v) = c
                 {
@@ -1497,7 +1851,8 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                                 .detail
                                 .as_ref()
                                 .is_some_and(|d| d.buildings.contains(&BuildingKind::Factory))
-                        });
+                        })
+                        || out.bought_factory_cities.contains(&city_v.id);
                     let already_built = city_v
                         .detail
                         .as_ref()
@@ -1512,11 +1867,6 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     .and_then(|d| d.options.iter().find(|o| o.item == *item));
                 let needs = option_needs_for_view(view, option, *item);
                 if needs.is_empty() {
-                    continue;
-                }
-                let buying_active_building = matches!(item, ProductionItem::Building { .. })
-                    && out.effective_producing.get(city).copied().flatten() == Some(*item);
-                if buying_active_building {
                     continue;
                 }
                 for need in needs {
@@ -1621,24 +1971,28 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             let Some(d) = &c.detail else {
                 continue;
             };
-            let working_factory = view
+            let working_start = view
                 .industry
                 .as_ref()
                 .map(|iv| iv.factory_cities.contains(&c.id))
                 .unwrap_or_else(|| d.buildings.contains(&BuildingKind::Factory));
-            if !working_factory {
-                continue;
-            }
+            let working_end = working_start || out.bought_factory_cities.contains(&c.id);
             let has_built_plant = d.buildings.contains(&BuildingKind::HaberBoschPlant);
             let start_diverted = has_built_plant || d.producing == Some(PLANT_ITEM);
             let end_diverted = has_built_plant
                 || out.bought_plant_cities.contains(&c.id)
                 || out.effective_producing.get(&c.id).copied().flatten() == Some(PLANT_ITEM);
-            if !start_diverted && end_diverted {
-                out.steel_supply_delta -= legatum_core::industry::STEEL_PER_FACTORY;
-            } else if start_diverted && !end_diverted {
-                out.steel_supply_delta += legatum_core::industry::STEEL_PER_FACTORY;
-            }
+            let start_steel = if working_start && !start_diverted {
+                legatum_core::industry::STEEL_PER_FACTORY
+            } else {
+                0
+            };
+            let end_steel = if working_end && !end_diverted {
+                legatum_core::industry::STEEL_PER_FACTORY
+            } else {
+                0
+            };
+            out.steel_supply_delta += end_steel - start_steel;
         }
     }
     out

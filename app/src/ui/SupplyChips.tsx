@@ -356,7 +356,7 @@ export function supplyChip(view: PlayerView, s: SupplyView, orders: readonly Ord
     : [];
   const tip = <SupplyTip s={effective} idleEntries={idleEntries(view, effective)} used={{ users: usedEntries(view, effective), held, queued }} view={view} era={view.research.era} missing={missing ? missingNote(view, effective) : undefined} />;
   const summary = `${missing ? missingLine(view, effective) : `${supplySummary(effective, levyUntil(view, effective), view, queuedCount, freedCount)}.`} ${coarsePointer() ? 'Tap to see what uses it.' : CLICK_HINT}`;
-  return { name, short, missing, tip, summary, idle: isShort(effective) ? effective.idle!.length : 0, spare: Math.max(0, effective.spare), fraction: supplyFraction(effective) };
+  return { name, short, missing, tip, summary, idle: isShort(effective) ? effective.idle!.length : 0, spare: Math.max(0, effective.spare), supplied: effective.supplied.total, fraction: supplyFraction(effective) };
 }
 
 /** Chips for revealed supplies, plus Steel & Machines in Industry (Beta) once relevant. */
@@ -442,7 +442,13 @@ export function SteelTip({ view, orders = [], errors = [] }: { view: PlayerView;
   const steelSupply = Math.max(0, iv.steel_supply + (pending?.steelSupplyDelta ?? 0));
   const steelSpare = Math.max(0, steelSupply - iv.steel_used);
   const short = iv.steel_used > steelSupply;
-  const working = (iv.factory_cities ?? [])
+  const workingIds = [...(iv.factory_cities ?? [])];
+  if (pending?.boughtFactoryCities.size) {
+    for (const id of pending.boughtFactoryCities) {
+      if (!workingIds.includes(id)) workingIds.push(id);
+    }
+  }
+  const working = workingIds
     .map((id) => view.cities.find((c) => c.id === id))
     .filter((c): c is NonNullable<typeof c> => Boolean(c));
   const plantStatus = (c: (typeof working)[number]): 'working' | 'building' | null => {

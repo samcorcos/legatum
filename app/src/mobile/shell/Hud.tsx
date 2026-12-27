@@ -176,9 +176,9 @@ function SupplyRail({ view, chips, ind, extras }: { view: PlayerView; chips: Ret
       {extras && <div className="m-extras">{extras}</div>}
       {hasCoins && <div className={`m-coins${ind ? ' has-ind' : ''}`}>
         {chips.map((s) => {
-          const { name, short, missing, tip, summary, spare } = supplyChip(view, s, orders, errors);
+          const { name, short, missing, tip, summary, spare, supplied } = supplyChip(view, s, orders, errors);
           return <Tip key={s.resource} rich content={tip} summary={summary} className={`m-fl m-coin${short || missing ? ' short' : ''}`}>
-            <span style={{ display: 'contents' }} role="img" aria-label={`${name}: ${spare} spare of ${s.supplied.total}`}>
+            <span style={{ display: 'contents' }} role="img" aria-label={`${name}: ${spare} spare of ${supplied}`}>
               <SupplyIcon resource={s.resource} size={24} />
               <i className="m-badge" data-testid={`supply-${s.resource}`} data-spare={spare}>{spare}</i>
             </span>

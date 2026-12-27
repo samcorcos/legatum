@@ -913,6 +913,193 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(tsEq.short).toBe(false);
     expect(rustEq.chip.short).toBe(false);
   });
+
+  it('advances queue on active-building BuyItem, strips bought-building credit, and reflects BuyItem(Factory) Steel capacity (#3347)', () => {
+    // 1a. Buying an active building with a legal strategic unit next in its queue advances the queue
+    // immediately in engine, TS, and Rust, blocking a second city's remote purchase.
+    const setup = makeStandardSetup('700005', 'Athens', 'India', 'P0', 'P1');
+    setup.width = setup.height = 20;
+    setup.players = setup.players.slice(0, 3).map((p) => ({ ...p, is_human: true }));
+    const initial = createState(setup);
+    initial.units = [];
+    initial.nextUnitId = 0;
+    initial.terrain.fill('Grassland');
+    initial.resource!.fill(null);
+    initial.improved!.fill(0);
+    initial.ruin.fill(0);
+    initial.owner.fill(-1);
+    initial.tileCity.fill(-1);
+    for (const p of initial.players) {
+      p.gold = 20000;
+      p.techs = [...TECHS];
+      p.explored.fill(1);
+    }
+    const granary: ProductionItem = { kind: 'Building', building: 'Granary' };
+    const forge: ProductionItem = { kind: 'Building', building: 'Forge' };
+    const musket: ProductionItem = { kind: 'Unit', unit: 'Musketman' };
+    const pikeman: ProductionItem = { kind: 'Unit', unit: 'Pikeman' };
+    initial.cities = [4, 13].map((col, i): MCity => ({
+      id: i + 1, owner: 0, founder: 0, name: `City ${i + 1}`, pos: fromOffset(col, 4),
+      population: 10, food: 0, prod: 0,
+      producing: i === 0 ? granary : null,
+      productionQueue: i === 0 ? [musket] : [],
+      bought: null,
+      buildings: ['Workshop'],
+      hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: i === 0, foundedTurn: 1, resistance: 0,
+    }));
+    initial.nextCityId = 3;
+    for (const c of initial.cities) {
+      for (const h of [c.pos, ...neighbors(c.pos)]) {
+        initial.owner[idxOf(initial, h)] = c.owner;
+        initial.tileCity[idxOf(initial, h)] = c.id;
+      }
+    }
+    const c1Ring = neighbors(initial.cities[0]!.pos);
+    // 1 Niter deposit (+2) minus 1 existing Musketman -> 1 spare Niter.
+    // 1 Iron deposit (+2) minus 1 existing Pikeman -> 1 spare Iron.
+    initial.resource![idxOf(initial, c1Ring[0]!)] = 'Niter';
+    initial.resource![idxOf(initial, c1Ring[1]!)] = 'Iron';
+    spawnUnit(initial, 0, 'Musketman', fromOffset(8, 8), false);
+    spawnUnit(initial, 0, 'Pikeman', fromOffset(9, 8), false);
+
+    const wasm = makeCore();
+    wasm.load(coreFixture(initial));
+    const view = wasm.view(0);
+    const niter = view.supply!.find((s) => s.resource === 'Niter')!;
+    expect(niter.spare).toBe(1);
+    const c2 = view.cities.find((c) => c.id === 2)!;
+
+    const buyGranary: Order[] = [{ type: 'BuyItem', city: 1, item: granary }];
+    // Engine advances City 1's queue to Musketman immediately, so City 2's BuyItem(Musketman) fails.
+    expect(wasm.validate(0, [...buyGranary, { type: 'BuyItem', city: 2, item: musket }]).some((e) => e.index === 1)).toBe(true);
+    expect(purchasePreviews(wasm, c2, view, buyGranary, []).options.get(itemKey(musket))?.reason).toBeTruthy();
+    expect(purchasePreviews(remote(), c2, view, buyGranary, []).options.get(itemKey(musket))?.reason).toContain('Niter');
+    expect(supplyChip(view, niter, buyGranary, []).spare).toBe(0);
+    expect(clientCall<{ chip: { resource: string }; spare: number }[]>(view, { m: 'supply', orders: buyGranary, errors: [] }).find((t) => t.chip.resource === 'Niter')!.spare).toBe(0);
+    // Cancelling BuyItem(Granary) restores 1 spare Niter and unblocks City 2.
+    expect(purchasePreviews(remote(), c2, view, [], []).options.get(itemKey(musket))?.reason).toBeNull();
+    expect(supplyChip(view, niter, [], []).spare).toBe(1);
+
+    // 1b. A bought active building that itself uses supply (Forge) ceases to count as replaceable build credit.
+    const forgeState = createState(setup);
+    forgeState.units = [];
+    forgeState.nextUnitId = 0;
+    forgeState.terrain.fill('Grassland');
+    forgeState.resource!.fill(null);
+    forgeState.improved!.fill(0);
+    forgeState.ruin.fill(0);
+    forgeState.owner.fill(-1);
+    forgeState.tileCity.fill(-1);
+    for (const p of forgeState.players) {
+      p.gold = 20000;
+      p.techs = [...TECHS];
+      p.explored.fill(1);
+    }
+    forgeState.cities = [4, 13].map((col, i): MCity => ({
+      id: i + 1, owner: 0, founder: 0, name: `City ${i + 1}`, pos: fromOffset(col, 4),
+      population: 10, food: 0, prod: 0,
+      producing: i === 0 ? forge : null,
+      productionQueue: [],
+      bought: null,
+      buildings: ['Workshop'],
+      hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: i === 0, foundedTurn: 1, resistance: 0,
+    }));
+    forgeState.nextCityId = 3;
+    for (const c of forgeState.cities) {
+      for (const h of [c.pos, ...neighbors(c.pos)]) {
+        forgeState.owner[idxOf(forgeState, h)] = c.owner;
+        forgeState.tileCity[idxOf(forgeState, h)] = c.id;
+      }
+    }
+    forgeState.resource![idxOf(forgeState, neighbors(forgeState.cities[0]!.pos)[0]!)] = 'Iron';
+    spawnUnit(forgeState, 0, 'Pikeman', fromOffset(8, 8), false);
+    const forgeWasm = makeCore();
+    forgeWasm.load(coreFixture(forgeState));
+    const forgeView = forgeWasm.view(0);
+    const iron = forgeView.supply!.find((s) => s.resource === 'Iron')!;
+    expect(iron.spare).toBe(0);
+    const fc1 = forgeView.cities.find((c) => c.id === 1)!;
+    const fc1PikeOpt = fc1.detail!.options.find((o) => sameItem(o.item, pikeman))!;
+    // Before buying Forge, City 1 can switch off Forge to Pikeman (reusing Forge's 1 Iron).
+    expect(liveResourceBlocker(forgeView, fc1, fc1PikeOpt, pendingSupply(forgeView, [], []))).toBeNull();
+    // After BuyItem(Forge), Forge is completed and cannot be replaced to fund Pikeman.
+    const buyForge: Order[] = [{ type: 'BuyItem', city: 1, item: forge }];
+    expect(forgeWasm.validate(0, [...buyForge, { type: 'SetProduction', city: 1, item: pikeman }]).some((e) => e.index === 1)).toBe(true);
+    const afterBuyForge = pendingSupply(forgeView, buyForge, []);
+    expect(afterBuyForge.effectiveProducing.get(1)).toBeNull();
+    expect(liveResourceBlocker(forgeView, fc1, fc1PikeOpt, afterBuyForge)).toContain('Iron');
+
+    // 2. Buying a working Factory in City 2 raises Steel & Machines capacity immediately,
+    // allowing BuyItem(Tank) in City 1 after SetProduction(Tank), updating SteelTip, and
+    // reverting on cancellation or rejection.
+    const indSetup = makeStandardSetup('700006', 'Athens', 'India', 'P0', 'P1');
+    indSetup.width = indSetup.height = 20;
+    indSetup.players = indSetup.players.slice(0, 3).map((p) => ({ ...p, is_human: true }));
+    indSetup.rule_experiments = { ...indSetup.rule_experiments, industry: true };
+    const indState = createState(indSetup);
+    indState.units = [];
+    indState.nextUnitId = 0;
+    indState.terrain.fill('Grassland');
+    indState.resource!.fill(null);
+    indState.improved!.fill(0);
+    indState.ruin.fill(0);
+    indState.owner.fill(-1);
+    indState.tileCity.fill(-1);
+    for (const p of indState.players) {
+      p.gold = 20000;
+      p.techs = [...TECHS];
+      p.explored.fill(1);
+    }
+    indState.cities = [4, 13].map((col, i): MCity => ({
+      id: i + 1, owner: 0, founder: 0, name: `City ${i + 1}`, pos: fromOffset(col, 4),
+      population: 10, food: 0, prod: 0, producing: null, bought: null,
+      buildings: i === 0 ? ['Workshop', 'Forge', 'Factory'] : ['Workshop', 'Forge'],
+      hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: i === 0, foundedTurn: 1, resistance: 0,
+    }));
+    indState.nextCityId = 3;
+    for (const c of indState.cities) {
+      for (const h of [c.pos, ...neighbors(c.pos)]) {
+        indState.owner[idxOf(indState, h)] = c.owner;
+        indState.tileCity[idxOf(indState, h)] = c.id;
+      }
+    }
+    const indRing = neighbors(indState.cities[0]!.pos);
+    indState.resource![idxOf(indState, indRing[0]!)] = 'Iron';
+    indState.improved![idxOf(indState, indRing[0]!)] = 1;
+    indState.resource![idxOf(indState, indRing[1]!)] = 'Oil';
+    const indWasm = makeCore();
+    indWasm.load(coreFixture(indState));
+    const iv = indWasm.view(0);
+    expect(iv.industry!.steel_supply).toBe(1);
+    expect(iv.industry!.machines_supply).toBe(1);
+    const ic1 = iv.cities.find((c) => c.id === 1)!;
+    const tank: ProductionItem = { kind: 'Unit', unit: 'Tank' };
+    const factory: ProductionItem = { kind: 'Building', building: 'Factory' };
+
+    const tankAndBuyFactory: Order[] = [
+      { type: 'SetProduction', city: 1, item: tank },
+      { type: 'BuyItem', city: 2, item: factory },
+    ];
+    // Engine accepts the extra BuyItem(Tank) in City 1 once City 2 buys a working Factory.
+    expect(indWasm.validate(0, [...tankAndBuyFactory, { type: 'BuyItem', city: 1, item: tank }])).toEqual([]);
+    expect(purchasePreviews(indWasm, ic1, iv, tankAndBuyFactory, []).options.get(itemKey(tank))?.reason).toBeNull();
+    expect(purchasePreviews(remote(), ic1, iv, tankAndBuyFactory, []).options.get(itemKey(tank))?.reason).toBeNull();
+    const indWithFactory = industryChips(iv, tankAndBuyFactory, []);
+    expect(indWithFactory.steel.supply).toBe(2);
+    expect(indWithFactory.steel.spare).toBe(2);
+    expect(indWithFactory.machines.supply).toBe(2);
+    expect(indWithFactory.machines.spare).toBe(1);
+    expect(renderToStaticMarkup(indWithFactory.steel.tip)).toContain('Factory in City 2');
+
+    // Cancellation or rejection of BuyItem(Factory) reverts Steel/Machines and blocks BuyItem(Tank).
+    const tankOnly: Order[] = [{ type: 'SetProduction', city: 1, item: tank }];
+    expect(purchasePreviews(remote(), ic1, iv, tankOnly, []).options.get(itemKey(tank))?.reason).toContain('Machines');
+    expect(industryChips(iv, tankOnly, []).steel.supply).toBe(1);
+    const rejectedFactoryErr: OrderError[] = [{ index: 1, message: 'Not enough Gold' }];
+    expect(purchasePreviews(remote(), ic1, iv, tankAndBuyFactory, rejectedFactoryErr).options.get(itemKey(tank))?.reason).toContain('Machines');
+    expect(industryChips(iv, tankAndBuyFactory, rejectedFactoryErr).steel.supply).toBe(1);
+    expect(renderToStaticMarkup(industryChips(iv, tankAndBuyFactory, rejectedFactoryErr).steel.tip)).not.toContain('Factory in City 2');
+  });
 });
 
 it('a buy price is explained as a sentence, with thousands grouped (#2459)', () => {
