@@ -1892,18 +1892,13 @@ fn a_thin_shadow_is_one_unbroken_line() {
     }
 }
 
-/// A Desert hill keeps the sand's warm hue across its slopes—no green hill tint—while shading its lee side cleanly
-/// against flat sand.
-#[test]
-fn desert_hill_keeps_sand_colour_without_green_tint() {
-    let Some(gpu) = gpu() else {
-        return eprintln!("skipped: no graphics here");
-    };
-    let hill = 4 * SIZE[0] + 5;
-    let flat = 4 * SIZE[0] + 3;
+const LONE_HILL: i32 = 4 * SIZE[0] + 5;
+
+/// One hill in a dry Desert, all of it in sight.
+fn lone_hill(gpu: &Gpu) -> Board {
     let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
         .map(|i| {
-            let terrain = if i == hill { "Hills" } else { "Desert" };
+            let terrain = if i == LONE_HILL { "Hills" } else { "Desert" };
             Some((terrain, true, 0u8))
         })
         .collect();
@@ -1920,7 +1915,48 @@ fn desert_hill_keeps_sand_colour_without_green_tint() {
         (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
     ];
     let dry = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
-    let mut board = small_board(&gpu, &packet, (size, dry));
+    small_board(gpu, &packet, (size, dry))
+}
+
+/// A hill is pale on top and dark round its foot, whichever way its slopes face. With the sun behind the viewer, light alone
+/// makes it look like a pit.
+#[test]
+fn a_hill_is_paler_on_top_than_round_its_foot() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = lone_hill(&gpu);
+    let [x, y] = middle(LONE_HILL);
+    let picture = see(&gpu, &mut board, [x, y, 3., 90., 0.]);
+    let across = board.set_view([x, y], 3., 90., 0., [720., 450.]).unwrap();
+    let light = |[near, far]: [f32; 2]| {
+        let places = (0..360).map(|k| (k as f32, near + (far - near) * (k % 7) as f32 / 6.));
+        let light = places.map(|(turn, r)| {
+            let (s, c) = turn.to_radians().sin_cos();
+            let at = glam::vec3(x + r * c, y + r * s, board.ground(x + r * c, y + r * s));
+            let p = across.project_point3(at);
+            let [u, v] = [(0.5 + 0.5 * p.x) * 1440., (0.5 - 0.5 * p.y) * 900.];
+            let p = picture.get_pixel(u as u32, v as u32).0;
+            p[..3].iter().map(|&v| f32::from(v)).sum::<f32>() / 3.
+        });
+        light.sum::<f32>() / 360.
+    };
+    let [top, foot] = [light([0., 9.]), light([22., 29.])];
+    println!("{top} on top, {foot} round the foot");
+    // With paint that follows only the light it is about 17.
+    assert!(top > foot + 24.);
+}
+
+/// A Desert hill keeps the sand's warm hue across its slopes—no green hill tint—while shading its lee side cleanly
+/// against flat sand.
+#[test]
+fn desert_hill_keeps_sand_colour_without_green_tint() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let hill = LONE_HILL;
+    let flat = 4 * SIZE[0] + 3;
+    let mut board = lone_hill(&gpu);
     let [hx, hy] = middle(hill);
     let [fx, fy] = middle(flat);
     let across = board

@@ -432,7 +432,7 @@ it('recovers a missed game handoff before discarding a saved room credential', a
   useGame.getState().leaveOnline();
 });
 
-it('a seat\'s faction picker: clicking a faction in the gallery sets the seat and the dialog stays open until Close', async () => {
+it('a seat\'s faction picker: clicking a faction in the gallery sets the seat and the dialog stays open until its button is pressed', async () => {
   useGame.setState({ setupMode: 'solo' });
   await act(async () => root.render(createElement(LobbyScreen)));
   const trigger = container.querySelector<HTMLButtonElement>('button[aria-label^="Seat 1 faction:"]')!;
@@ -446,7 +446,7 @@ it('a seat\'s faction picker: clicking a faction in the gallery sets the seat an
   await act(async () => mongols.click());
   expect(stage.open).toBe(true);
   expect(container.querySelector('button[aria-label^="Seat 1 faction:"]')!.getAttribute('aria-label')).toContain('Mongols');
-  await act(async () => stage.querySelector<HTMLElement>('.fs-close')!.click());
+  await act(async () => stage.querySelector<HTMLElement>('.fs-confirm')!.click());
   expect(stage.open).toBe(false);
   expect(container.querySelector('button[aria-label^="Seat 1 faction:"]')!.getAttribute('aria-label')).toContain('Mongols');
 });

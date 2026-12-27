@@ -9,6 +9,7 @@ import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
 import { FixtureClient, keepAliveCity, refreshVision } from '../test/fixtureEngine';
 import type { Event, Hex } from '../types';
+import { centerOnWorld } from './camera';
 import { IDLE_FPS } from './idleLife';
 import { MapCanvas } from './MapCanvas';
 import { createMapSurface, type MapSurface } from './mapSurface';
@@ -30,7 +31,7 @@ let root: Root, map: HTMLCanvasElement, frames: Map<number, FrameRequestCallback
 let surface: MapSurface;
 let own: { id: number; pos: Hex }, other: { id: number; pos: Hex }, enemy: { id: number; pos: Hex }, town: Hex;
 const drawn = { pending: false, labelRects: [], bannerRects: [], bannerHits: [], liftedHits: [], unitHits: [] as unknown[], idle: false, spriteIdle: false, ring: null, ambient: [], ribbonIds: [] };
-const frame = () => act(() => { const due = [...frames.values()]; frames.clear(); due.forEach((f) => f(now += 16)); });
+const frame = () => act(() => { const due = [...frames.values()]; frames.clear(); now += 16; due.forEach((f) => f(now)); });
 const press = (type: string, x: number, y: number, more: PointerEventInit = {}) =>
   act(() => { map.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true, cancelable: true, ...more })); });
 const click = (x: number, y: number) => { press('pointerdown', x, y); press('pointerup', x, y); };
@@ -41,6 +42,8 @@ beforeEach(async () => {
   useCombatFx.setState({ enabled: true });
   vi.mocked(draw).mockReturnValue(drawn as never);
   frames = new Map(); now = performance.now();
+  // One clock for events and frames: on a busy machine the real one ran away from the frames, and a glide never set off.
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
   let id = 0;
   vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => { frames.set(++id, f); return id; });
   vi.stubGlobal('cancelAnimationFrame', (i: number) => frames.delete(i));
@@ -81,7 +84,12 @@ beforeEach(async () => {
 afterEach(() => { act(() => root.unmount()); document.body.innerHTML = ''; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const STANCES = [NORMAL, { lean: 90, turn: 0 }, { lean: 20, turn: 40 }, { lean: 35, turn: -120 }, { lean: 70, turn: 180 }];
-const stand = (s: typeof NORMAL) => { act(() => setStance(s)); frame(); };
+/** Until the view has come to rest. */
+const rest = () => { for (let i = 0; i < 5; i++) { now += 400; frame(); } };
+const stand = (s: typeof NORMAL) => { act(() => setStance(s)); rest(); expect(hook().camera.table).toMatchObject(s); };
+const wheel = (at: { x: number; y: number }, deltaY: number, ctrlKey = false) => // happy-dom's wheel event carries no pointer.
+  act(() => { map.dispatchEvent(Object.assign(new WheelEvent('wheel', { deltaY, bubbles: true, cancelable: true }), { clientX: at.x, clientY: at.y, ctrlKey })); });
+const key = (type: 'keydown' | 'keyup', k: string) => act(() => { map.dispatchEvent(new KeyboardEvent(type, { key: k, bubbles: true, cancelable: true })); });
 
 it('opens in the normal view and clicks land on the hex they appear to land on, in every stance', () => {
   expect(useStance.getState().stance).toEqual(NORMAL);
@@ -194,15 +202,519 @@ it('a plain drag still routes from the selected unit, and pans from anywhere els
   expect(b.x).toBeCloseTo(a.x - 90, 1); expect(b.y).toBeCloseTo(a.y + 70, 1);
 });
 
-it('the wheel holds the ground under the pointer on a leaned table', () => {
+it.each([['a pinch', true, 3], ['two sliding fingers', false, 12], ['one step of a wheel', false, 1]])('%s holds the ground under the pointer in every frame, and ends where it was asked to', (_, pinch, events) => {
   stand({ lean: 30, turn: 75 });
-  const hex = { q: 9, r: 8 }, a = hook().toScreen(hex), zoom = hook().camera.zoom;
-  act(() => { // happy-dom's wheel event carries no pointer.
-    map.dispatchEvent(Object.assign(new WheelEvent('wheel', { deltaY: -40, bubbles: true, cancelable: true }), { clientX: a.x, clientY: a.y, ctrlKey: true })); });
+  const hex = { q: 9, r: 8 }, a = hook().toScreen(hex), from = hook().camera.zoom, step = events === 1 ? -120 : -10;
+  const zooms = [from];
+  for (let i = 0; i < 60; i++) {
+    if (i < events) wheel(a, step, pinch);
+    frame();
+    zooms.push(hook().camera.zoom);
+    const b = hook().toScreen(hex);
+    expect(b.x).toBeCloseTo(a.x, 1); expect(b.y).toBeCloseTo(a.y, 1);
+  }
+  const goal = from * Math.exp(-step * events * (pinch ? 0.012 : 0.0018));
+  // It sets off in the first frame, only ever nears the goal, and never passes it.
+  expect(zooms[1]).toBeGreaterThan(from);
+  for (let i = 1; i < zooms.length; i++) expect(zooms[i]).toBeGreaterThanOrEqual(zooms[i - 1]);
+  expect(zooms.at(-1)).toBeCloseTo(goal, 9);
+  expect(Math.max(...zooms)).toBeLessThanOrEqual(goal + 1e-9);
+});
+
+it('a zoom turned back goes back at once', () => {
+  const at = { x: 600, y: 400 };
+  wheel(at, -120); frame(); frame();
+  const far = hook().camera.zoom;
+  wheel(at, 240); frame();
+  expect(hook().camera.zoom).toBeLessThan(far);
+});
+
+it('a drag takes over from a zoom and a turn at once, and holds the ground', () => {
+  wheel({ x: 300, y: 300 }, -120);
+  act(() => setStance({ lean: 40, turn: 60 }));
+  frame(); frame(); frame();
+  const land = { q: 6, r: 10 }, a = hook().toScreen(land);
+  press('pointerdown', a.x, a.y); press('pointermove', a.x + 40, a.y + 30);
   frame();
-  const b = hook().toScreen(hex);
-  expect(hook().camera.zoom).toBeGreaterThan(zoom);
-  expect(b.x).toBeCloseTo(a.x, 1); expect(b.y).toBeCloseTo(a.y, 1);
+  const { zoom, table } = hook().camera, b = hook().toScreen(land);
+  expect(table!.turn).toBeGreaterThan(0); expect(table!.turn).toBeLessThan(60);
+  expect(b.x).toBeCloseTo(a.x + 40, 0); expect(b.y).toBeCloseTo(a.y + 30, 0);
+  rest();
+  expect(hook().camera.zoom).toBe(zoom);
+  expect(hook().camera.table).toMatchObject({ lean: table!.lean, turn: table!.turn });
+  expect(useStance.getState().stance).toEqual({ lean: table!.lean, turn: table!.turn });
+});
+
+it.each(['a zoom', 'a jump to a unit'])('an Option drag takes over from %s at once', (what) => {
+  if (what === 'a zoom') wheel({ x: 300, y: 300 }, -120);
+  else act(() => useGame.setState({ focus: { hex: { q: 14, r: 12 }, seq: 2 } }));
+  frame(); frame(); frame();
+  const land = hook().hexAt(600, 400), seen = hook().toScreen(land);
+  press('pointerdown', 600, 400, { altKey: true });
+  for (let i = 0; i < 3; i++) { frame(); expect(hook().toScreen(land)).toEqual(seen); }
+  const { x, y, zoom } = hook().camera;
+  press('pointermove', 700, 400, { altKey: true });
+  rest();
+  expect(hook().camera).toMatchObject({ x, y, zoom, table: { lean: NORMAL.lean, turn: -35 } });
+  press('pointerup', 700, 400, { altKey: true });
+});
+
+it.each([[false, 0], [true, 0], [false, 4], [true, 4]])('a zoom (pinch: %s) that takes over from a jump holds the ground the player sees, %i frames behind', (pinch, late) => {
+  const before = hook().camera.x;
+  act(() => useGame.setState({ focus: { hex: { q: 14, r: 12 }, seq: 2 } }));
+  frame(); frame(); frame(); frame();
+  expect(hook().camera.x).toBeGreaterThan(before + 20);
+  const draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  for (let i = 0; i < late; i++) frame();
+  const at = { x: 600, y: 400 }, land = hook().hexAt(at.x, at.y), a = hook().toScreen(land);
+  wheel(at, -10, pinch);
+  draws.mockReturnValue(true);
+  // The zoom itself is small: at 40 px from the pointer it moves the land by a pixel or two.
+  for (let i = 0; i < 12; i++) { frame(); const b = hook().toScreen(land); expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeLessThan(6); }
+  rest();
+  expect(hook().hexAt(at.x, at.y)).toEqual(land);
+});
+
+it('an Option drag stops the last few pixels a released key still ran', () => {
+  key('keydown', 'd');
+  for (let i = 0; i < 30; i++) frame();
+  key('keyup', 'd');
+  const land = hook().hexAt(600, 400), seen = hook().toScreen(land);
+  press('pointerdown', 600, 400, { altKey: true });
+  for (let i = 0; i < 6; i++) { frame(); expect(hook().toScreen(land)).toEqual(seen); }
+  const { x, y } = hook().camera;
+  press('pointermove', 700, 400, { altKey: true });
+  rest();
+  expect(hook().camera).toMatchObject({ x, y });
+  press('pointerup', 700, 400, { altKey: true });
+});
+
+// 15 frames on, the jump is over and no frame has shown its end.
+it.each(['the other key', 'a press', 'another jump'].flatMap((what) => [0, 4, 15].map((late) => [what, late] as const)))('%s takes over from a jump where the player sees the view, %i frames behind', (what, late) => {
+  const { x, y } = hook().camera, land = hook().hexAt(600, 400);
+  act(() => centerOnWorld(x + 600, y, true));
+  frame(); frame(); frame();
+  const draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  for (let i = 0; i < late; i++) frame();
+  const seen = hook().toScreen(land).x;
+  expect(seen).toBeLessThan(580);
+  if (what === 'the other key') key('keydown', 'a');
+  else if (what === 'a press') press('pointerdown', 600, 400);
+  else act(() => centerOnWorld(x, y, true));
+  draws.mockReturnValue(true);
+  let last = seen;
+  for (let i = 0; i < 4; i++) {
+    frame();
+    // The land never slips on to the left, where the jump took it.
+    expect(hook().toScreen(land).x).toBeGreaterThanOrEqual(last - 0.01);
+    last = hook().toScreen(land).x;
+  }
+  if (what === 'a press') expect(last).toBeCloseTo(seen, 6);
+  else expect(last).toBeGreaterThan(seen + 5);
+  key('keyup', 'a');
+  press('pointerup', 600, 400);
+});
+
+it('a wheel step adds to a zoom that ended before a frame could show it', () => {
+  const at = { x: 300, y: 300 }, from = hook().camera.zoom, draws = vi.spyOn(surface, 'draw');
+  wheel(at, -60);
+  frame();
+  draws.mockReturnValue('defer');
+  for (let i = 0; i < 40; i++) frame();
+  const land = hook().hexAt(at.x, at.y);
+  wheel(at, -60);
+  draws.mockReturnValue(true);
+  rest();
+  expect(hook().camera.zoom).toBeCloseTo(from * Math.exp(120 * 0.0018), 9);
+  expect(hook().hexAt(at.x, at.y)).toEqual(land);
+});
+
+it('a glide from the minimap ends in the first frame after animations go off', () => {
+  const { x, y } = hook().camera;
+  act(() => centerOnWorld(x + 300, y, true));
+  frame(); frame(); frame();
+  expect(hook().camera.x).toBeLessThan(x + 299);
+  act(() => useCombatFx.setState({ enabled: false }));
+  frame();
+  expect(hook().camera).toMatchObject({ x: x + 300, y });
+});
+
+it.each([false, true])('a drag (with Option: %s) takes hold of the last frame shown, not of one still waiting to be drawn', (altKey) => {
+  const land = { q: 6, r: 10 };
+  wheel({ x: 200, y: 200 }, -240);
+  act(() => setStance({ lean: 30, turn: 90 }));
+  frame(); frame(); frame();
+  const draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  const a = hook().toScreen(land), shown = { ...hook().camera, table: { ...hook().camera.table! } };
+  for (let i = 0; i < 4; i++) frame();
+  expect(hook().toScreen(land)).toEqual(a);
+  expect(hook().camera.zoom).toBeGreaterThan(shown.zoom);
+  press('pointerdown', a.x, a.y, { altKey }); press('pointermove', a.x + 40, a.y + 30, { altKey });
+  draws.mockReturnValue(true);
+  rest();
+  const b = hook().toScreen(land);
+  expect(hook().camera.zoom).toBe(shown.zoom);
+  if (altKey) expect(hook().camera.table).toMatchObject(dragged(shown.table, { x: 0, y: 0 }, { x: 40, y: 30 }));
+  else { expect(b.x).toBeCloseTo(a.x + 40, 1); expect(b.y).toBeCloseTo(a.y + 30, 1); }
+  press('pointerup', a.x + 40, a.y + 30, { altKey });
+});
+
+it('stops easing in the first frame after animations go off, wherever the view was', () => {
+  press('pointerdown', 600, 400); press('pointermove', 300, 200); press('pointerup', 300, 200);
+  const from = hook().camera.zoom, at = { x: 300, y: 300 }, land = hook().hexAt(at.x, at.y);
+  wheel(at, -120);
+  frame(); frame();
+  expect(hook().camera.zoom).toBeLessThan(from * 1.2);
+  act(() => useCombatFx.setState({ enabled: false }));
+  for (let i = 0; i < 3; i++) {
+    frame();
+    // The jump to the selected unit was over long ago: the view does not go back there.
+    expect(hook().hexAt(at.x, at.y)).toEqual(land);
+    expect(hook().camera.zoom).toBeCloseTo(from * Math.exp(120 * 0.0018), 9);
+  }
+  act(() => useCombatFx.setState({ enabled: true }));
+  act(() => setStance({ lean: 40, turn: 90 }));
+  frame(); frame(); frame();
+  expect(hook().camera.table!.turn).toBeLessThan(90);
+  act(() => useCombatFx.setState({ enabled: false }));
+  for (let i = 0; i < 3; i++) { frame(); expect(hook().camera.table).toMatchObject({ lean: 40, turn: 90 }); }
+});
+
+it('a click on a turning table acts on what the player sees, and the turn goes on', () => {
+  act(() => { useGame.setState({ selection: null }); setStance({ lean: 50, turn: 60 }); });
+  frame(); frame(); frame();
+  const p = hook().toScreen(other.pos);
+  click(p.x, p.y);
+  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: other.id });
+  rest();
+  expect(hook().camera.table).toMatchObject({ lean: 50, turn: 60 });
+});
+
+it('a held key starts and stops softly, at one speed on any screen', () => {
+  const places = [hook().camera.x];
+  key('keydown', 'd');
+  for (let i = 0; i < 40; i++) { frame(); places.push(hook().camera.x); }
+  const steps = places.slice(1).map((x, i) => (x - places[i]) * hook().camera.zoom);
+  expect(steps[0]).toBeLessThan(steps[3]); expect(steps[3]).toBeLessThan(steps[20]);
+  expect(steps[30]).toBeCloseTo(1200 * 0.016, 0);
+  key('keyup', 'd');
+  const end = hook().camera.x;
+  rest();
+  const over = (hook().camera.x - end) * hook().camera.zoom;
+  expect(over).toBeGreaterThan(5); expect(over).toBeLessThan(60);
+});
+
+it.each([[0, 16], [1, 8], [0, 8]])('a short tap of a key moves the view the same little way: %i frames of it, at %i ms a frame', (drawn, ms) => {
+  const x = hook().camera.x, tick = () => { now += ms - 16; frame(); };
+  key('keydown', 'ArrowRight');
+  for (let i = 0; i < drawn; i++) tick();
+  key('keyup', 'ArrowRight');
+  for (let i = 0; i < 60; i++) tick();
+  const moved = (hook().camera.x - x) * hook().camera.zoom;
+  expect(moved).toBeGreaterThan(8); expect(moved).toBeLessThan(20);
+});
+
+it.each([33, 100])('a short tap moves it no farther when the next frame takes %i ms', (ms) => {
+  const x = hook().camera.x;
+  key('keydown', 'ArrowRight');
+  key('keyup', 'ArrowRight');
+  now += ms - 16;
+  for (let i = 0; i < 60; i++) frame();
+  const moved = (hook().camera.x - x) * hook().camera.zoom;
+  expect(moved).toBeGreaterThan(8); expect(moved).toBeLessThan(20);
+});
+
+it.each([0, 4, 15])('a key the other way turns the view round at once after another is let go, %i frames behind', (late) => {
+  key('keydown', 'd');
+  for (let i = 0; i < 40; i++) frame();
+  key('keyup', 'd');
+  const land = hook().hexAt(600, 400), draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  for (let i = 0; i < late; i++) frame();
+  let last = hook().toScreen(land).x;
+  key('keydown', 'a');
+  draws.mockReturnValue(true);
+  for (let i = 0; i < 6; i++) {
+    frame();
+    expect(hook().toScreen(land).x).toBeGreaterThanOrEqual(last - 0.01);
+    last = hook().toScreen(land).x;
+  }
+  key('keyup', 'a');
+});
+
+/** Presses and releases keys at their times, with no frame between, then draws one. */
+const between = (events: [at: number, type: 'keydown' | 'keyup', k: string][], next: number) => {
+  const start = now;
+  for (const [at, type, k] of events) { now = start + at; key(type, k); }
+  now = start + next - 16;
+  frame();
+};
+const run = (from: number) => (hook().camera.x - from) * hook().camera.zoom;
+
+it.each([[200, false, 1], [200, false, 5], [30, true, 5], [30, true, 1]])('a zoom turned back while no frame is drawn goes back from what the player sees (a step of %i, a pinch: %s, %i frames late)', (step, pinch, late) => {
+  const at = { x: 600, y: 400 }, from = hook().camera.zoom;
+  wheel(at, -step, pinch); frame();
+  const seen = hook().camera.zoom, draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  expect(seen).toBeGreaterThan(from);
+  for (let i = 0; i < late; i++) frame();
+  wheel(at, step, pinch);
+  draws.mockReturnValue(true); frame();
+  expect(hook().camera.zoom).toBeLessThanOrEqual(seen + 1e-9); expect(hook().camera.zoom).toBeGreaterThanOrEqual(from - 1e-9);
+  rest();
+  expect(hook().camera.zoom).toBeCloseTo(from, 6);
+});
+
+it.each([1, 5])('a turn taken back while no frame is drawn goes back from what the player sees (%i frames late)', (late) => {
+  act(() => setStance({ lean: NORMAL.lean + 10, turn: 30 })); frame();
+  const seen = { ...hook().camera.table! }, draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  expect(seen.turn).toBeGreaterThan(0);
+  for (let i = 0; i < late; i++) frame();
+  act(() => setStance(NORMAL));
+  draws.mockReturnValue(true); frame();
+  const { lean, turn } = hook().camera.table!;
+  expect(turn).toBeLessThanOrEqual(seen.turn + 1e-9); expect(turn).toBeGreaterThanOrEqual(-1e-9);
+  expect(lean).toBeLessThanOrEqual(seen.lean + 1e-9); expect(lean).toBeGreaterThanOrEqual(NORMAL.lean - 1e-9);
+  rest();
+  expect(hook().camera.table).toMatchObject(NORMAL);
+});
+
+/** Two fingers, 1 on the left and 2 on the right. */
+const finger = (type: string, pointerId: 1 | 2, x: number) => press(type, x, 400, { pointerId, pointerType: 'touch' });
+/** Each moves the view one way, first where a frame shows it (`go(false)`), then further where none does. */
+const MOVERS: Record<string, { go(on: boolean): void; end(): void }> = {
+  'a drag': { go: (on) => { if (!on) { press('pointerdown', 700, 400); press('pointermove', 650, 400); } else press('pointermove', 550, 400); }, end: () => press('pointerup', 550, 400) },
+  'a pinch of two fingers': {
+    go: (on) => { if (!on) { finger('pointerdown', 1, 400); finger('pointerdown', 2, 800); finger('pointermove', 1, 390); } else { finger('pointermove', 1, 300); finger('pointermove', 2, 900); } },
+    end: () => { finger('pointerup', 1, 300); finger('pointerup', 2, 900); },
+  },
+  'a wheel': { go: (on) => { if (!on) wheel({ x: 600, y: 400 }, -200); }, end: () => {} },
+  'a held key': { go: (on) => { if (!on) key('keydown', 'd'); }, end: () => key('keyup', 'd') },
+  'a glide': { go: (on) => { if (!on) { const { x, y } = hook().camera; act(() => centerOnWorld(x + 600, y, true)); } }, end: () => {} },
+};
+/** Each takes the view over, none of them to the right or closer. */
+const TAKERS: Record<string, { go(): void; end(): void }> = {
+  'a key': { go: () => key('keydown', 'a'), end: () => key('keyup', 'a') },
+  'a glide': { go: () => { const { x, y } = hook().camera; act(() => centerOnWorld(x - 1500, y, true)); }, end: () => {} },
+  'a wheel': { go: () => wheel({ x: 600, y: 400 }, 300), end: () => {} },
+  'a drag': { go: () => { press('pointerdown', 600, 400, { pointerId: 3 }); press('pointermove', 640, 400, { pointerId: 3 }); }, end: () => press('pointerup', 640, 400, { pointerId: 3 }) },
+  'an Option press': { go: () => press('pointerdown', 600, 400, { pointerId: 3, altKey: true }), end: () => press('pointerup', 600, 400, { pointerId: 3, altKey: true }) },
+};
+const pairs = (movers: string[], and = (_: string, __: string) => true) => movers.flatMap((was) => Object.keys(TAKERS).filter((then) => and(was, then)).map((then) => [then, was] as const));
+
+it.each(pairs(Object.keys(MOVERS)).flatMap((pair) => [false, true].map((over) => [...pair, over] as const)))('%s takes over from %s where the player sees the view, though frames are late (the first let go: %s)', (then, was, over) => {
+  const mover = MOVERS[was], taker = TAKERS[then];
+  mover.go(false); frame(); frame();
+  // The camera itself runs ahead of the frame shown from here on.
+  const { zoom } = hook().camera, land = hook().hexAt(600, 400), { x } = hook().toScreen(land);
+  const draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  mover.go(true);
+  for (let i = 0; i < 5; i++) frame();
+  if (over) mover.end();
+  // A second pointer beside the one that is down is part of its gesture, a held key runs on under Option, and one under a finger is let go first.
+  if (!over && ((['a drag', 'a pinch of two fingers'].includes(was) && ['a drag', 'an Option press'].includes(then)) || (was === 'a held key' && ['a key', 'an Option press'].includes(then)))) { mover.end(); return; }
+  taker.go();
+  draws.mockReturnValue(true);
+  for (let i = 0; i < 4; i++) {
+    frame();
+    expect(hook().toScreen(land).x).toBeGreaterThanOrEqual(x - 3);
+    expect(hook().camera.zoom).toBeLessThanOrEqual(zoom + 1e-9);
+  }
+  taker.end();
+  if (!over) mover.end();
+});
+
+it('a key held through an Option press runs on, and no frame leaps', () => {
+  key('keydown', 'd');
+  for (let i = 0; i < 20; i++) frame();
+  const draws = vi.spyOn(surface, 'draw').mockReturnValue('defer');
+  for (let i = 0; i < 3; i++) frame();
+  const land = hook().hexAt(600, 400), { x } = hook().toScreen(land);
+  press('pointerdown', 600, 400, { altKey: true });
+  draws.mockReturnValue(true); frame();
+  // Four frames of it, the late ones too.
+  expect(x - hook().toScreen(land).x).toBeGreaterThan(3.5 * 1200 * 0.016); expect(x - hook().toScreen(land).x).toBeLessThan(4.5 * 1200 * 0.016);
+  press('pointerup', 600, 400, { altKey: true }); key('keyup', 'd');
+});
+
+const JUMPS: Record<string, () => void> = {
+  'a tap of a key': () => { key('keydown', 'd'); key('keyup', 'd'); },
+  'a wheel step': () => wheel({ x: 600, y: 400 }, -200),
+  'a jump on the minimap': () => { const { x, y } = hook().camera; act(() => centerOnWorld(x + 300, y)); },
+  'a turn': () => act(() => setStance({ lean: 40, turn: 30 })),
+};
+it.each(pairs(Object.keys(JUMPS)))('with animations Off %s that comes before a frame leaves %s as it is', (then, was) => {
+  act(() => useCombatFx.setState({ enabled: false })); rest();
+  /** Where both leave the view, with a frame between them or without. */
+  const both = (between: boolean) => {
+    stand(NORMAL); act(() => centerOnWorld(900, 700)); wheel({ x: 600, y: 400 }, -9999); wheel({ x: 600, y: 400 }, 300); rest();
+    JUMPS[was]();
+    if (between) frame();
+    TAKERS[then].go(); TAKERS[then].end(); rest();
+    const { x, y, zoom, table } = hook().camera;
+    return { x, y, zoom, lean: table!.lean, turn: table!.turn };
+  };
+  const apart = both(true), together = both(false);
+  for (const k of ['x', 'y', 'zoom', 'lean', 'turn'] as const) expect(together[k]).toBeCloseTo(apart[k], 6);
+});
+
+it.each(Object.keys(TAKERS))('%s leaves a jump on the minimap that no frame has shown as it is', (then) => {
+  const { x, y } = hook().camera;
+  act(() => centerOnWorld(x + 300, y));
+  TAKERS[then].go();
+  frame();
+  // Undone, it would be at x or further left.
+  expect(hook().camera.x).toBeGreaterThan(x + 100);
+  TAKERS[then].end();
+});
+
+it('presses between two frames each count for as long as they were held', () => {
+  const moved = (k: string) => { const { x } = hook().camera; between([[0, 'keydown', 'd'], [5, 'keyup', 'd'], [80, 'keydown', k], [100, 'keyup', k]], 116); rest(); return run(x); };
+  const other = moved('ArrowRight');
+  expect(other).toBeGreaterThan(15); expect(other).toBeLessThan(40);
+  expect(moved('d')).toBeCloseTo(other, 6);
+  // The second one held on: as far as if it alone had been held, and the first tap on top.
+  const { x } = hook().camera;
+  between([[0, 'keydown', 'd'], [5, 'keyup', 'd'], [80, 'keydown', 'd']], 96);
+  expect(run(x)).toBeLessThan(20);
+  for (let i = 0; i < 40; i++) frame();
+  const at = hook().camera.x;
+  frame();
+  expect(run(at)).toBeCloseTo(1200 * 0.016, 0);
+  key('keyup', 'd');
+});
+
+it('a key the other way wins over a tap that no frame has shown, and one across it does not', () => {
+  const { x } = hook().camera;
+  between([[0, 'keydown', 'd'], [5, 'keyup', 'd'], [80, 'keydown', 'a']], 96);
+  expect(run(x)).toBeLessThan(0);
+  let last = hook().camera.x;
+  for (let i = 0; i < 5; i++) { frame(); expect(hook().camera.x).toBeLessThan(last); last = hook().camera.x; }
+  key('keyup', 'a');
+  rest();
+  const from = { x: hook().camera.x, y: hook().camera.y };
+  between([[0, 'keydown', 'd'], [5, 'keyup', 'd'], [40, 'keydown', 'w'], [45, 'keyup', 'w']], 60);
+  rest();
+  expect(run(from.x)).toBeGreaterThan(8); expect(hook().camera.y).toBeLessThan(from.y);
+});
+
+it('with animations Off a tap moves it one step, and switching them while a key is held never makes it leap', () => {
+  const animations = (on: boolean) => act(() => { useCombatFx.setState({ enabled: on }); });
+  const { x } = hook().camera;
+  key('keydown', 'd');
+  let last = hook().camera.x;
+  const steady = (n: number) => { for (let i = 0; i < n; i++) { frame(); expect(run(last)).toBeGreaterThanOrEqual(0); expect(run(last)).toBeLessThan(21); last = hook().camera.x; } };
+  steady(20); animations(false); steady(20); animations(true); steady(20); animations(false); steady(5);
+  key('keyup', 'd');
+  frame();
+  last = hook().camera.x;
+  key('keydown', 'd'); key('keyup', 'd'); key('keydown', 'd'); key('keyup', 'd');
+  for (let i = 0; i < 4; i++) frame();
+  expect(run(last)).toBeCloseTo(28, 4);
+  last = hook().camera.x;
+  key('keydown', 'd');
+  steady(10); animations(true); steady(20);
+  key('keyup', 'd');
+  rest();
+  expect(hook().camera.x).toBeGreaterThan(x);
+});
+
+it('letting go of a key that moves nothing, such as Shift, takes nothing from a tap', () => {
+  const { x } = hook().camera;
+  key('keydown', 'Shift');
+  between([[1, 'keydown', 'D'], [6, 'keyup', 'D'], [8, 'keyup', 'Shift']], 16);
+  rest();
+  expect(run(x)).toBeGreaterThan(8); expect(run(x)).toBeLessThan(20);
+});
+
+it.each([0, 1, 15])('a tap across another adds to it, %i frames with nothing drawn in between', (late) => {
+  const { x, y } = hook().camera, draws = vi.spyOn(surface, 'draw');
+  between([[10, 'keydown', 'd'], [15, 'keyup', 'd']], 16);
+  draws.mockReturnValue('defer');
+  for (let i = 0; i < late; i++) frame();
+  between([[1, 'keydown', 'w'], [6, 'keyup', 'w']], 32);
+  draws.mockReturnValue(true);
+  rest();
+  expect(run(x)).toBeGreaterThan(8); expect(run(x)).toBeLessThan(20);
+  expect(hook().camera.y).toBeLessThan(y - 4);
+});
+
+it.each([['w', 'd', 'a'], ['w', 'a', 'd'], ['d', 'w', 's'], ['a', 's', 'w']].flatMap((keys) => [[0, false], [4, false], [0, true]].map(([late, over]) => [...keys, late, over] as [string, string, string, number, boolean])))(
+  'holding %s, a change from %s to %s turns only that way round at once, %i frames behind, the new key first: %s', (kept, was, will, late, over) => {
+    // From further south, or W soon meets the north edge of the map.
+    if (kept === 'w') { key('keydown', 's'); for (let i = 0; i < 25; i++) frame(); key('keyup', 's'); rest(); }
+    key('keydown', kept); key('keydown', was);
+    for (let i = 0; i < 20; i++) frame();
+    const land = hook().hexAt(600, 400), draws = vi.spyOn(surface, 'draw').mockReturnValue(late ? 'defer' : true);
+    for (let i = 0; i < late; i++) frame();
+    const seen = () => hook().toScreen(land), across = 'ad'.includes(will) ? 'x' : 'y', along = across === 'x' ? 'y' : 'x', sign = 'aw'.includes(will) ? 1 : -1, keeps = 'aw'.includes(kept) ? 1 : -1;
+    let last = seen();
+    if (over) { key('keydown', will); key('keyup', was); } else { key('keyup', was); key('keydown', will); }
+    draws.mockReturnValue(true);
+    for (let i = 0; i < 5; i++) {
+      frame();
+      const at = seen();
+      // A place on a leaning table drifts a little to the side as it comes nearer.
+      expect(sign * (at[across] - last[across])).toBeGreaterThan(-3);
+      expect(keeps * (at[along] - last[along])).toBeGreaterThan(5);
+      last = at;
+    }
+    key('keyup', kept); key('keyup', will);
+  });
+
+it.each([['d', 'a', 16, 14], ['a', 'd', 16, 14], ['d', 'a', 100, 98], ['a', 'd', 100, 98]] as const)(
+  'letting go of %s and then %s, held against each other, moves nothing for the time both were down (a frame of %i ms)', (first, second, next, at) => {
+    key('keydown', 'd'); key('keydown', 'a');
+    for (let i = 0; i < 20; i++) frame();
+    const { x } = hook().camera;
+    between([[at, 'keyup', first], [at + 1, 'keyup', second]], next);
+    rest();
+    expect(Math.abs(run(x))).toBeLessThan(3);
+  });
+
+it.each([['d', 'a'], ['a', 'd']])('letting go of %s leaves %s, still held, to move the view from then on and no earlier', (first, second) => {
+  key('keydown', 'd'); key('keydown', 'a');
+  for (let i = 0; i < 20; i++) frame();
+  const { x } = hook().camera;
+  between([[98, 'keyup', first]], 100);
+  expect(Math.abs(run(x))).toBeLessThan(3);
+  for (let i = 0; i < 10; i++) frame();
+  expect((second === 'd' ? 1 : -1) * run(x)).toBeGreaterThan(60);
+  key('keyup', second);
+});
+
+it('a tap against a held key within one frame takes only its own time from it', () => {
+  const { x } = hook().camera;
+  between([[0, 'keydown', 'd'], [50, 'keydown', 'a'], [60, 'keyup', 'a']], 100);
+  expect(run(x)).toBeGreaterThan(20);
+  key('keyup', 'd'); rest();
+});
+
+it('two keys held against each other bring the view to rest, and the one held longer moves it', () => {
+  key('keydown', 'd');
+  for (let i = 0; i < 20; i++) frame();
+  key('keydown', 'a');
+  for (let i = 0; i < 40; i++) frame();
+  const { x } = hook().camera;
+  for (let i = 0; i < 5; i++) frame();
+  expect(run(x)).toBeCloseTo(0, 1);
+  key('keyup', 'd');
+  for (let i = 0; i < 5; i++) frame();
+  expect(run(x)).toBeLessThan(-5);
+  key('keyup', 'a');
+});
+
+it('a key pressed again while the view still runs keeps it going, and one held through another is not lost', () => {
+  const speed = () => { const { x } = hook().camera; frame(); return (hook().camera.x - x) * hook().camera.zoom; };
+  key('keydown', 'd');
+  for (let i = 0; i < 40; i++) frame();
+  key('keyup', 'd');
+  frame();
+  key('keydown', 'd');
+  expect(speed()).toBeGreaterThan(9);
+  key('keydown', 'a'); key('keyup', 'a');
+  for (let i = 0; i < 40; i++) frame();
+  expect(speed()).toBeCloseTo(1200 * 0.016, 0);
+  key('keyup', 'd');
+  rest();
 });
 
 it('a badge picks its own unit, whatever hex is behind it', () => {

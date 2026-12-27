@@ -226,6 +226,12 @@ impl Pose {
         })
     }
 
+    /// How far a fallen piece so high, on a base so wide, has gone down into the ground or the sea: slowly at first, so that it is
+    /// seen to lie there, and at last out of sight on a slope too. It keeps its size, or it would shrink like a toy.
+    fn sunk(&self, high: f32, base: f32) -> f32 {
+        self.fade * self.fade * (high + base / 2.)
+    }
+
     /// Which way it faces, the short way round from how it rests.
     fn turn(&self, rest: f32) -> f32 {
         use std::f32::consts::{PI, TAU};
@@ -398,7 +404,7 @@ impl Board {
     ) -> Result<(), &'static str> {
         let part = self.land.shores(size, place, texels)?;
         self.ground.write_shore(d, q, size, place, texels);
-        self.pages.change(part);
+        self.pages.change(seen_from(part));
         // A work stands clear of the water. None reaches out of its hex.
         let width = self.size()[0];
         let away = |tile: u32| {
@@ -504,9 +510,7 @@ impl Board {
             }
         }
         for part in self.land.settle(yards) {
-            // The paint looks at the ground a little way round it.
-            let [x0, y0, x1, y1] = part;
-            self.pages.change([x0 - 8., y0 - 8., x1 + 8., y1 + 8.]);
+            self.pages.change(seen_from(part));
         }
         let either = before.keys().chain(self.works.keys());
         let moved: Vec<u32> = either
@@ -1581,47 +1585,43 @@ impl Board {
                 (None, _) => idle.map_or(([0; 2], 0), |idle| idle.at(unit.id, self.drawn)),
             };
             let [r, g, b, _] = unit.color;
-            // A fallen piece sinks out of sight.
-            let scale = 1. - p.fade;
-            if let Some(model) = loaded.pack.models.get(piece) {
+            if let Some(model) = loaded.pack.models.get(piece).filter(|_| p.fade < 1.) {
+                let base = loaded.base.map_or(model.radius, |b| b.radius);
+                let down = p.sunk(model.high, base);
+                let at = [x, y, at[2] - down];
                 room.push(scatter::Stand {
                     at: [x, y],
-                    base: loaded.base.map_or(model.radius, |b| b.radius),
-                    high: model.high * scale,
+                    base,
+                    high: (model.high - down).max(0.),
                 });
                 let body = Stand {
-                    scale,
                     rows,
                     blend,
                     owner: [r, g, b, part],
                     ..Stand::new(at, p.turn(loaded.base.map_or(0., |b| b.rest)), true)
                 };
-                if scale > 0. {
-                    if idle.is_some() {
-                        let middle = [x, y, at[2] + model.high / 2.];
-                        if sees(middle, model.radius.hypot(model.high / 2.)) {
-                            self.ambient = 4;
-                        }
+                if idle.is_some() {
+                    let middle = [x, y, at[2] + model.high / 2.];
+                    if sees(middle, model.radius.hypot(model.high / 2.)) {
+                        self.ambient = 4;
                     }
-                    stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
                 }
+                stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
             }
             // A boat carries it out of sight.
-            let gear = unit.gear.filter(|_| piece != "ship" && scale > 0.);
+            let gear = unit.gear.filter(|_| piece != "ship" && p.fade < 1.);
             if let Some((pack, model)) = gear.and_then(|g| {
                 let (pack, loaded) = models.find(GEAR)?;
                 Some((pack, loaded.pack.models.get(g.model())?))
             }) {
                 let [x, y] = p.gear;
+                let down = p.sunk(model.high, model.radius);
                 room.push(scatter::Stand {
                     at: [x, y],
                     base: model.radius,
-                    high: model.high * scale,
+                    high: (model.high - down).max(0.),
                 });
-                let body = Stand {
-                    scale,
-                    ..Stand::new([x, y, land.at(x, y)], 0., true)
-                };
+                let body = Stand::new([x, y, land.at(x, y) - down], 0., true);
                 stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
             }
         }
@@ -1755,16 +1755,6 @@ impl Board {
                 }
             }
         }
-        // What grows gives way to the wind where the seat sees it, and near enough to be seen moving.
-        let blows = self.drawn > 0.;
-        let mut grow = |pack, model: &pack::Model, mut plant: Stand, fine, share| {
-            if blows && plant.tint[3] > 0 {
-                plant.blend = wind::give(share, model.high * plant.scale, near(plant.at));
-            }
-            if stand(pack, model, plant, fine, 1.) && plant.blend[0] > 0 {
-                self.ambient = self.ambient.max(wind::RATE);
-            }
-        };
         // What grows on a hex that neither the eye nor the sun sees is left out, and the rest looks only at the pieces near it.
         let growth: Vec<_> = (self.growth.iter())
             .filter(|g| shows(g.feet.0, g.feet.1 + GROWN))
@@ -1775,6 +1765,35 @@ impl Board {
                 (g, room.iter().filter(near).copied().collect::<Vec<_>>())
             })
             .collect();
+        if let Some((pack, loaded)) = models.find(deposits::PACK_NAME) {
+            for ((z, outcrop), room) in growth
+                .iter()
+                .flat_map(|(g, r)| g.deposits.iter().map(move |o| (o, r)))
+            {
+                let Some(scale) = outcrop.clear_scale(room) else {
+                    continue;
+                };
+                if let Some(model) = loaded.pack.models.get(outcrop.model()) {
+                    let [x, y] = outcrop.at;
+                    let body = Stand {
+                        scale,
+                        rows: [scatter::PROP, 0],
+                        ..Stand::new([x, y, *z], outcrop.turn, live(outcrop.tile))
+                    };
+                    stand(pack, model, body, [0.; 2], 1.);
+                }
+            }
+        }
+        // What grows gives way to the wind where the seat sees it, and near enough to be seen moving.
+        let blows = self.drawn > 0.;
+        let mut grow = |pack, model: &pack::Model, mut plant: Stand, fine, share| {
+            if blows && plant.tint[3] > 0 {
+                plant.blend = wind::give(share, model.high * plant.scale, near(plant.at));
+            }
+            if stand(pack, model, plant, fine, 1.) && plant.blend[0] > 0 {
+                self.ambient = self.ambient.max(wind::RATE);
+            }
+        };
         if let Some((pack, loaded)) = models.find("trees") {
             for ((z, tree), room) in growth
                 .iter()
@@ -1833,25 +1852,6 @@ impl Board {
                 }
             }
         }
-        if let Some((pack, loaded)) = models.find(deposits::PACK_NAME) {
-            for ((z, outcrop), room) in growth
-                .iter()
-                .flat_map(|(g, r)| g.deposits.iter().map(move |o| (o, r)))
-            {
-                let Some(scale) = outcrop.clear_scale(room) else {
-                    continue;
-                };
-                if let Some(model) = loaded.pack.models.get(outcrop.model()) {
-                    let [x, y] = outcrop.at;
-                    let body = Stand {
-                        scale,
-                        rows: [scatter::PROP, 0],
-                        ..Stand::new([x, y, *z], outcrop.turn, live(outcrop.tile))
-                    };
-                    stand(pack, model, body, [0.; 2], 1.);
-                }
-            }
-        }
         let Some((pack, loaded)) = models.find("tufts") else {
             return;
         };
@@ -1885,6 +1885,12 @@ impl Board {
             }
         }
     }
+}
+
+/// All the ground whose paint may change when the land in this part rises or sinks: paint looks this far round itself, from
+/// as far as a stroke strays (`raised` in ground.wgsl).
+fn seen_from([x0, y0, x1, y1]: land::Rect) -> land::Rect {
+    [x0 - 24., y0 - 24., x1 + 24., y1 + 24.]
 }
 
 /// The hexes whose row is not the same in both lists. Each list is in order of its hexes.
@@ -2018,6 +2024,18 @@ mod tests {
             // A town that burns has 1 to 4 here.
             assert!(!(1..=4).contains(&(number & 7)), "{name}");
         }
+    }
+
+    #[test]
+    fn a_fallen_piece_lies_a_moment_and_then_goes_under() {
+        let down = |fade| {
+            let row = [1., 0., 0., 0., 0., 0., 4., 1., 1., 0., fade, 0., 0.];
+            Pose::read(&row).unwrap().sunk(38., 14.)
+        };
+        assert_eq!(down(0.), 0.);
+        // A man's body reaches the ground at two fifths of the fade, and is a good 10 high there.
+        assert!(down(0.4) < 8.);
+        assert!(down(1.) > 38.);
     }
 
     #[test]

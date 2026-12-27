@@ -304,7 +304,7 @@ test.describe('optional Rust map surface', () => {
       await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
       const picker = page.locator('dialog[data-testid="faction-stage"][open]');
       await picker.getByRole('option', { name: /India/ }).click();
-      await picker.getByRole('button', { name: 'Close faction picker' }).click();
+      await picker.getByTestId('faction-confirm').click();
       await setMapSeed(page, '424242');
       await page.getByRole('button', { name: /^Start game/ }).click();
       await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });

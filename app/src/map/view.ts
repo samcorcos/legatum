@@ -187,10 +187,20 @@ export function zoomed(cam: Camera, size: Size, from: Point, to: Point, zoom: nu
 }
 
 /** The aim that shows, in the view `next`, the ground `cam` has under `from` under `to`. */
-function held(cam: Camera, next: Camera, { w, h }: Size, from: Point, to: Point): Point {
-  const board = cam.table!.board, z = board.height(cam, w, h, from);
-  const a = board.level(cam, w, h, from.x, from.y, z), b = board.level(next, w, h, to.x, to.y, z);
-  return { x: cam.x + a.x - b.x, y: cam.y + a.y - b.y };
+function held(cam: Camera, next: Camera, size: Size, from: Point, to: Point): Point {
+  return aimedAt(next, size, groundUnder(cam, size, from), to);
+}
+
+/** On the 3D table: the place of the ground under a screen point, and how high it lies. */
+export function groundUnder(cam: Camera, { w, h }: Size, at: Point): Point & { z: number } {
+  const board = cam.table!.board, z = board.height(cam, w, h, at);
+  return { ...board.level(cam, w, h, at.x, at.y, z), z };
+}
+
+/** On the 3D table: the aim that shows a place of the ground under a screen point. */
+export function aimedAt(cam: Camera, { w, h }: Size, ground: Point & { z: number }, at: Point): Point {
+  const under = cam.table!.board.level(cam, w, h, at.x, at.y, ground.z);
+  return { x: cam.x + ground.x - under.x, y: cam.y + ground.y - under.y };
 }
 
 /** The ground in view, as the four corners of the screen clockwise from the top left. */
