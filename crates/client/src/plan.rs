@@ -2969,19 +2969,16 @@ impl SimEmpireContext {
         view: &PlayerView,
         sim_cities: &BTreeMap<CityId, SimCity<'_>>,
         cid: CityId,
-        faction: Faction,
         completed_great_works: &KindSet<BuildingKind>,
         completed_yam_relay: bool,
         completed_diwan: bool,
-        great_deed_opened: bool,
+        great_deed_allowed: bool,
     ) -> Self {
         let own_great_work_done = !completed_great_works.is_empty()
             || view
                 .great_works
                 .iter()
                 .any(|gw| gw.player == view.me && gw.completed.is_some());
-        let great_deed_allowed =
-            great_deed_opened || legatum_core::missions::great_deed_allowed(view, faction);
         let yam_relay_stands = completed_yam_relay
             || view.courier_halls.iter().any(|h| h.of == view.me)
             || view.tiles.iter().any(|t| {
@@ -3299,6 +3296,76 @@ fn enemy_near_city_view(view: &PlayerView, city_pos: Hex, faction: Faction) -> b
             && u.military
             && ((u.owner.is_barbarian() && !celts_spared)
                 || (!u.owner.is_barbarian() && crate::rel::at_war(view, u.owner)))
+    })
+}
+
+/// Whether `cid` satisfies core `missions::city_blocker`'s per-city checks (owned, no resistance,
+/// and all `mission.site` rules) from `PlayerView` + projected `sim_cities`.
+fn sim_mission_city_eligible(
+    view: &PlayerView,
+    sim_cities: &BTreeMap<CityId, SimCity<'_>>,
+    me_team: Option<legatum_core::TeamId>,
+    faction: Faction,
+    slot: legatum_core::missions::Slot,
+    cid: CityId,
+) -> bool {
+    let Some(sim) = sim_cities.get(&cid) else {
+        return false;
+    };
+    if sim.view.detail.as_ref().is_some_and(|d| d.resistance > 0) {
+        return false;
+    }
+    let mission = slot.mission(faction);
+    let capital_pos = sim_cities
+        .values()
+        .find(|c| c.view.is_capital)
+        .map(|c| c.view.pos);
+    let player_team = |p: PlayerId| view.players.iter().find(|q| q.id == p).map(|q| q.team);
+    mission.site.iter().all(|&site| {
+        if view.tiles.is_empty()
+            && matches!(
+                site,
+                legatum_core::missions::Site::Frontier(_)
+                    | legatum_core::missions::Site::Coastal
+                    | legatum_core::missions::Site::River
+                    | legatum_core::missions::Site::Highland
+            )
+        {
+            return view
+                .missions
+                .iter()
+                .find(|m| m.player == view.me && m.chapter == slot.chapter && m.route == slot.route)
+                .and_then(|m| m.cities.iter().find(|mc| mc.city == cid))
+                .is_none_or(|mc| mc.blocker.is_none());
+        }
+        legatum_core::missions::site_fits(
+            site,
+            sim.view.is_capital,
+            sim.population,
+            || capital_pos.map_or(0, |cap| cap.distance(sim.view.pos)),
+            |reach| {
+                sim.view.pos.within_iter(reach).any(|h| {
+                    view.tile(h).is_some_and(|t| {
+                        t.owner.is_some_and(|o| {
+                            !o.is_barbarian() && me_team.is_none_or(|mt| player_team(o) != Some(mt))
+                        })
+                    })
+                })
+            },
+            |test| {
+                sim.view
+                    .pos
+                    .within_iter(1)
+                    .any(|h| view.tile(h).and_then(|t| t.terrain).is_some_and(test))
+            },
+            || view.tile(sim.view.pos).is_some_and(|t| t.has_river()),
+            || {
+                sim.view.founder.map_or_else(
+                    || sim.view.detail.as_ref().is_some_and(|d| d.captured),
+                    |founder| me_team.is_none_or(|mt| player_team(founder) != Some(mt)),
+                )
+            },
+        )
     })
 }
 
@@ -4077,7 +4144,10 @@ fn raze_forecast_single_pass(
     let mut completed_great_works: KindSet<BuildingKind> = KindSet::new();
     let mut completed_yam_relay = false;
     let mut completed_diwan = false;
-    let mut great_deed_opened = false;
+    let me_team = me_player.map(|p| p.team);
+    let mut projected_missions =
+        legatum_core::missions::ProjectedMissions::from_view(view, faction);
+    let initial_tomb_working = projected_missions.work.tomb_work;
     let no_gold = data::no_gold_rules(view.rule_experiments.faction_rules_off, faction);
     let original_conversion = view.research.science_conversion;
     let mut effective_conversion = original_conversion;
@@ -4302,14 +4372,14 @@ fn raze_forecast_single_pass(
                     effective_conversion = *to;
                 }
             }
-            Order::PursueMission { chapter, route, .. } if view.rule_experiments.missions => {
-                if legatum_core::missions::Slot::new(*chapter, *route).is_some_and(|s| {
-                    s.mission(faction)
-                        .deeds
-                        .contains(&legatum_core::missions::Deed::GreatDeed)
-                }) {
-                    great_deed_opened = true;
-                }
+            Order::PursueMission {
+                chapter,
+                route,
+                city,
+            } if view.rule_experiments.missions => {
+                projected_missions.apply_order(*chapter, *route, *city, |slot, cid| {
+                    sim_mission_city_eligible(view, &sim_cities, me_team, faction, slot, cid)
+                });
             }
             Order::SetProduction { city: cid, item } => {
                 if !sim_cities.contains_key(cid) {
@@ -4319,11 +4389,10 @@ fn raze_forecast_single_pass(
                     view,
                     &sim_cities,
                     *cid,
-                    faction,
                     &completed_great_works,
                     completed_yam_relay,
                     completed_diwan,
-                    great_deed_opened,
+                    projected_missions.great_deed_allowed(),
                 );
                 let sim = sim_cities.get_mut(cid).expect("checked");
                 if sim_item_invalid(
@@ -4373,11 +4442,10 @@ fn raze_forecast_single_pass(
                     view,
                     &sim_cities,
                     *cid,
-                    faction,
                     &completed_great_works,
                     completed_yam_relay,
                     completed_diwan,
-                    great_deed_opened,
+                    projected_missions.great_deed_allowed(),
                 );
                 let sim = sim_cities.get_mut(cid).expect("checked");
                 let mut projected_buildings = sim.buildings.clone();
@@ -4492,11 +4560,10 @@ fn raze_forecast_single_pass(
                     view,
                     &sim_cities,
                     *cid,
-                    faction,
                     &completed_great_works,
                     completed_yam_relay,
                     completed_diwan,
-                    great_deed_opened,
+                    projected_missions.great_deed_allowed(),
                 );
                 let sim = sim_cities.get_mut(cid).expect("checked");
                 if bought.contains(cid)
@@ -4891,14 +4958,15 @@ fn raze_forecast_single_pass(
 
     // Phase 1 actions resolve after purchases and before Phase 2 air orders and Phase 6 cities
     // (mirrors `legatum_core::rules::actions::apply_actions` and shares core's `ordered_unique_actions`,
-    // `objectives::evaluate_pay`, and `goals::swarm_plan_from`).
-    let tomb_working = view.actions.tomb.as_ref().is_some_and(|t| t.working);
-    let mut tomb_stopped = tomb_working;
+    // `objectives::evaluate_pay`, `missions::ProjectedMissions`, and `goals::swarm_plan_from`).
+    let great_deed_allowed = projected_missions.great_deed_allowed();
+    let tomb_working = initial_tomb_working;
+    let mut tomb_stopped = projected_missions.work.tomb_work;
     let mut paying_food_tribute = me_player.is_some_and(|p| p.food_tribute.is_some());
     let mut has_treatise = me_player.is_some_and(|p| p.treatise.is_some());
     let mut has_levy = me_player.is_some_and(|p| p.levy.is_some());
-    let mut retired_veterans = view.actions.retire.as_ref().map_or(0u8, |r| r.retired);
-    let mut faction_goal_done = me_player.is_some_and(|p| p.faction_goal_done);
+    let mut retired_veterans = projected_missions.work.veterans_retired;
+    let mut faction_goal_done = projected_missions.work.faction_goal_done;
     let mut scorched_earth_used = false;
     let mut scored_age_this_turn = false;
     let mut code_of_laws_claimed: BTreeMap<CityId, Option<Hex>> = BTreeMap::new();
@@ -5059,15 +5127,30 @@ fn raze_forecast_single_pass(
                 }
             }
             Action::Tomb { build } => {
-                if let Some(tomb) = view.actions.tomb.as_ref()
+                let is_tomb_rule = me_player.map_or(view.actions.tomb.is_some(), |p| {
+                    p.rule() == goals::GoalRule::Tomb
+                });
+                let ablated = goals::goal_switch(goals::GoalRule::Tomb)
+                    .is_some_and(|r| view.rule_experiments.rule_off(r));
+                let standing = view.royal_tombs.iter().any(|t| t.of == view.me)
+                    || view.actions.tomb.as_ref().is_some_and(|t| t.tomb.is_some());
+                if is_tomb_rule
+                    && !ablated
+                    && great_deed_allowed
                     && *build != tomb_stopped
-                    && tomb.blocker.is_none()
+                    && (!*build || (!standing && !sim_cities.is_empty()))
                 {
                     tomb_stopped = *build;
                 }
             }
             Action::Swarm => {
-                if view.actions.swarm.is_none() || faction_goal_done {
+                let ablated = goals::goal_switch(goals::GoalRule::Swarm)
+                    .is_some_and(|r| view.rule_experiments.rule_off(r));
+                if view.actions.swarm.is_none()
+                    || faction_goal_done
+                    || ablated
+                    || !great_deed_allowed
+                {
                     continue;
                 }
                 let spare_pop =
@@ -5098,7 +5181,9 @@ fn raze_forecast_single_pass(
                 let Some(se) = view.actions.scorched_earth.as_ref() else {
                     continue;
                 };
-                if scorched_earth_used || faction_goal_done {
+                let ablated = goals::goal_switch(goals::GoalRule::ScorchedEarth)
+                    .is_some_and(|r| view.rule_experiments.rule_off(r));
+                if scorched_earth_used || faction_goal_done || ablated || !great_deed_allowed {
                     continue;
                 }
                 let mut owned_tiles = BTreeSet::new();
@@ -5168,7 +5253,13 @@ fn raze_forecast_single_pass(
                 let Some(retire) = view.actions.retire.as_ref() else {
                     continue;
                 };
-                if faction_goal_done || i32::from(retired_veterans) >= goals::SPARTA_RETIRE_COUNT {
+                let ablated = goals::goal_switch(goals::GoalRule::Retire)
+                    .is_some_and(|r| view.rule_experiments.rule_off(r));
+                if faction_goal_done
+                    || ablated
+                    || !great_deed_allowed
+                    || i32::from(retired_veterans) >= goals::SPARTA_RETIRE_COUNT
+                {
                     continue;
                 }
                 if !retire.veterans.iter().any(|v| v.unit == *unit) {
@@ -5218,7 +5309,20 @@ fn raze_forecast_single_pass(
                 let Some(wild) = view.actions.wild.as_ref() else {
                     continue;
                 };
-                if wild.blocker.is_none() {
+                let ablated = goals::goal_switch(goals::GoalRule::Wild)
+                    .is_some_and(|r| view.rule_experiments.rule_off(r));
+                let wild_allowed = if view.rule_experiments.missions {
+                    !ablated
+                        && great_deed_allowed
+                        && wild
+                            .called_turn
+                            .is_none_or(|called| view.turn >= called + goals::WILD_COOLDOWN_TURNS)
+                        && !sim_cities.is_empty()
+                        && !wild.sites.is_empty()
+                } else {
+                    wild.blocker.is_none()
+                };
+                if wild_allowed {
                     for site in &wild.sites {
                         if !edits.released_tiles.contains(&site.at)
                             && !sim_cities.values().any(|s| s.view.pos == site.at)
@@ -5673,11 +5777,10 @@ fn raze_forecast_single_pass(
                         view,
                         &sim_cities,
                         c.id,
-                        faction,
                         &completed_great_works,
                         completed_yam_relay,
                         completed_diwan,
-                        great_deed_opened,
+                        great_deed_allowed,
                     );
                     let was_egypt_build = d.producing.is_some_and(|item| {
                         matches!(item, ProductionItem::Building { .. })
@@ -5708,11 +5811,10 @@ fn raze_forecast_single_pass(
                 view,
                 &sim_cities,
                 c.id,
-                faction,
                 &completed_great_works,
                 completed_yam_relay,
                 completed_diwan,
-                great_deed_opened,
+                great_deed_allowed,
             );
             let can_schedule = |item: ProductionItem| -> bool {
                 if sim_item_invalid(
@@ -5900,11 +6002,10 @@ fn raze_forecast_single_pass(
                 view,
                 &sim_cities,
                 c.id,
-                faction,
                 &completed_great_works,
                 completed_yam_relay,
                 completed_diwan,
-                great_deed_opened,
+                great_deed_allowed,
             );
             let item_is_valid_egypt = item_for_shared.is_some_and(|item| {
                 matches!(item, ProductionItem::Building { .. })
@@ -6040,11 +6141,10 @@ fn raze_forecast_single_pass(
                         view,
                         &sim_cities,
                         c.id,
-                        faction,
                         &completed_great_works,
                         completed_yam_relay,
                         completed_diwan,
-                        great_deed_opened,
+                        great_deed_allowed,
                     );
                     if sim_item_invalid(
                         view,
@@ -6222,11 +6322,10 @@ fn raze_forecast_single_pass(
                     view,
                     cities_map,
                     c.id,
-                    faction,
                     &pre_phase6_completed_great_works,
                     pre_phase6_completed_yam_relay,
                     pre_phase6_completed_diwan,
-                    great_deed_opened,
+                    great_deed_allowed,
                 );
                 let gate_open = sim.producing.is_some_and(|item| {
                     !egypt
@@ -6296,11 +6395,10 @@ fn raze_forecast_single_pass(
                 view,
                 cities_map,
                 c.id,
-                faction,
                 &pre_phase6_completed_great_works,
                 pre_phase6_completed_yam_relay,
                 pre_phase6_completed_diwan,
-                great_deed_opened,
+                great_deed_allowed,
             );
             let egypt_valid = sim.producing.is_some_and(|item| {
                 matches!(item, ProductionItem::Building { .. })
@@ -6408,11 +6506,10 @@ fn raze_forecast_single_pass(
             view,
             &sim_cities,
             c.id,
-            faction,
             &completed_great_works,
             completed_yam_relay,
             completed_diwan,
-            great_deed_opened,
+            great_deed_allowed,
         );
         let sim = sim_cities.get_mut(&c.id).expect("own city");
         let Some(d) = c.detail.as_ref() else {
@@ -6998,11 +7095,10 @@ fn raze_forecast_single_pass(
             view,
             &pre_phase6_cities,
             c.id,
-            faction,
             &pre_phase6_completed_great_works,
             pre_phase6_completed_yam_relay,
             pre_phase6_completed_diwan,
-            great_deed_opened,
+            great_deed_allowed,
         );
         let c_gate_open = c_pre.producing.is_some_and(|item| {
             !c_egypt
@@ -7302,11 +7398,10 @@ fn raze_forecast_single_pass(
         view,
         &pre_phase6_cities,
         city.id,
-        faction,
         &pre_phase6_completed_great_works,
         pre_phase6_completed_yam_relay,
         pre_phase6_completed_diwan,
-        great_deed_opened,
+        great_deed_allowed,
     );
     let dest_reachable = city_reveal_reachable_builds(
         view,

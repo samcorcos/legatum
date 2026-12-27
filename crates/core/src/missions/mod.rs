@@ -21,7 +21,7 @@ use crate::state::{City, GameState};
 use crate::types::*;
 use crate::{data, diplomacy, goals, improvements, objectives, roads, rules};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub fn enabled(state: &GameState) -> bool {
     state.setup.rule_experiments.missions
@@ -64,6 +64,193 @@ impl Slot {
     pub fn mission(self, faction: Faction) -> &'static Mission {
         &trees::tree(faction).branches[usize::from(self.route - 1)].missions
             [usize::from(self.chapter - 1)]
+    }
+    /// Whether this mission asks for the faction's Great Deed (`Deed::GreatDeed`).
+    pub fn has_great_deed(self, faction: Faction) -> bool {
+        self.mission(faction).deeds.contains(&Deed::GreatDeed)
+    }
+}
+
+/// In-progress great-deed work that resets whenever a faction's Great Deed mission starts, moves,
+/// or stops (`drop_great_deed`). Shared by core turn resolution and client order projection.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GreatDeedWork {
+    pub tomb_work: bool,
+    pub tomb_turns: u32,
+    pub veterans_retired: u8,
+    pub faction_goal_done: bool,
+}
+
+impl GreatDeedWork {
+    /// Reset in-progress great-deed work when `slot` asks for `Deed::GreatDeed`.
+    pub fn drop_for_slot(&mut self, faction: Faction, slot: Slot) {
+        if !slot.has_great_deed(faction) {
+            return;
+        }
+        self.tomb_work = false;
+        self.tomb_turns = 0;
+        if !self.faction_goal_done {
+            self.veterans_retired = 0;
+        }
+    }
+}
+
+/// Why `slot` cannot start or move to `city` because of currently active missions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlotCityConflict {
+    AlreadyHere,
+    BranchBusy(Slot),
+    CityBusy(Slot),
+}
+
+/// Pure active-mission conflict check shared by [`city_blocker`] and [`ProjectedMissions`].
+pub fn slot_city_conflict(
+    slot: Slot,
+    city: CityId,
+    mut active_city: impl FnMut(Slot) -> Option<CityId>,
+) -> Option<SlotCityConflict> {
+    if active_city(slot) == Some(city) {
+        return Some(SlotCityConflict::AlreadyHere);
+    }
+    if let Some(other) =
+        Slot::all().find(|&s| s != slot && s.route == slot.route && active_city(s).is_some())
+    {
+        return Some(SlotCityConflict::BranchBusy(other));
+    }
+    if let Some(other) = Slot::all().find(|&s| s != slot && active_city(s) == Some(city)) {
+        return Some(SlotCityConflict::CityBusy(other));
+    }
+    None
+}
+
+/// Pure site eligibility check shared by core [`site_blocker`] and client order projection.
+#[allow(clippy::too_many_arguments)]
+pub fn site_fits(
+    site: Site,
+    is_capital: bool,
+    population: i32,
+    distance_from_capital: impl FnOnce() -> i32,
+    frontier_within: impl FnOnce(i32) -> bool,
+    near_terrain: impl FnOnce(fn(Terrain) -> bool) -> bool,
+    on_river: impl FnOnce() -> bool,
+    conquered: impl FnOnce() -> bool,
+) -> bool {
+    match site {
+        Site::Provincial => !is_capital,
+        Site::Capital => is_capital,
+        Site::Frontier(n) => frontier_within(n),
+        Site::Distant(n) => !is_capital && distance_from_capital() >= n,
+        Site::Small(n) => population <= n,
+        Site::Coastal => near_terrain(|t| matches!(t, Terrain::Coast | Terrain::Ocean)),
+        Site::River => on_river(),
+        Site::Highland => near_terrain(|t| matches!(t, Terrain::Hills | Terrain::Mountains)),
+        Site::Conquered => conquered(),
+    }
+}
+
+/// Projected Phase 1 mission & great-deed state for `Order::PursueMission` start, move, and stop
+/// transitions from a [`crate::view::PlayerView`], sharing [`slot_city_conflict`] and
+/// [`GreatDeedWork::drop_for_slot`] with core resolution.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProjectedMissions {
+    enabled: bool,
+    faction: Faction,
+    locked_or_scored: BTreeSet<Slot>,
+    active: BTreeMap<Slot, CityId>,
+    pub work: GreatDeedWork,
+}
+
+impl ProjectedMissions {
+    /// Initialize from viewer `view.me`'s start-of-turn view.
+    pub fn from_view(view: &crate::view::PlayerView, faction: Faction) -> Self {
+        let me = view.players.iter().find(|p| p.id == view.me);
+        let mut locked_or_scored = BTreeSet::new();
+        let mut active = BTreeMap::new();
+        if view.rule_experiments.missions {
+            for m in view.missions.iter().filter(|m| m.player == view.me) {
+                let Some(slot) = Slot::new(m.chapter, m.route) else {
+                    continue;
+                };
+                match m.status {
+                    Status::Locked | Status::Scored => {
+                        locked_or_scored.insert(slot);
+                    }
+                    Status::Active => {
+                        if let Some(city) = m.city {
+                            active.insert(slot, city);
+                        }
+                    }
+                    Status::Available | Status::Lost => {}
+                }
+            }
+        }
+        let tomb_work = view
+            .actions
+            .tomb
+            .as_ref()
+            .map_or_else(|| me.is_some_and(|p| p.tomb_work), |t| t.working);
+        let tomb_turns = view
+            .actions
+            .tomb
+            .as_ref()
+            .map_or_else(|| me.map_or(0, |p| p.tomb_turns), |t| t.turns);
+        let veterans_retired = view.actions.retire.as_ref().map_or(0, |r| r.retired);
+        let faction_goal_done = me.is_some_and(|p| p.faction_goal_done);
+        Self {
+            enabled: view.rule_experiments.missions,
+            faction,
+            locked_or_scored,
+            active,
+            work: GreatDeedWork {
+                tomb_work,
+                tomb_turns,
+                veterans_retired,
+                faction_goal_done,
+            },
+        }
+    }
+
+    /// Apply one `Order::PursueMission { chapter, route, city }` if valid in the current
+    /// projected mission state, returning `true` when the transition took effect.
+    pub fn apply_order(
+        &mut self,
+        chapter: u8,
+        route: u8,
+        city: Option<CityId>,
+        city_eligible: impl FnOnce(Slot, CityId) -> bool,
+    ) -> bool {
+        if !self.enabled {
+            return false;
+        }
+        let Some(slot) = Slot::new(chapter, route) else {
+            return false;
+        };
+        let Some(cid) = city else {
+            if self.active.remove(&slot).is_none() {
+                return false;
+            }
+            self.work.drop_for_slot(self.faction, slot);
+            return true;
+        };
+        if self.locked_or_scored.contains(&slot)
+            || slot_city_conflict(slot, cid, |s| self.active.get(&s).copied()).is_some()
+            || !city_eligible(slot, cid)
+        {
+            return false;
+        }
+        self.work.drop_for_slot(self.faction, slot);
+        self.active.insert(slot, cid);
+        true
+    }
+
+    /// Whether a mission asking for `Deed::GreatDeed` is currently active.
+    pub fn great_deed_open(&self) -> bool {
+        self.active.keys().any(|s| s.has_great_deed(self.faction))
+    }
+
+    /// Projected [`great_deed_allowed`]: always `true` outside a missions game.
+    pub fn great_deed_allowed(&self) -> bool {
+        !self.enabled || self.great_deed_open()
     }
 }
 
@@ -175,27 +362,25 @@ pub fn locked(state: &GameState, p: PlayerId, slot: Slot) -> Option<String> {
 /// Why `city` does not fit `site`.
 fn site_blocker(state: &GameState, p: PlayerId, c: &City, site: Site) -> Option<String> {
     let map = &state.map;
-    let near = |r: i32, test: &dyn Fn(Terrain) -> bool| {
-        c.pos
-            .within_iter(r)
-            .any(|h| map.get(h).is_some_and(|t| test(t.terrain)))
-    };
     let from_capital = || {
         state
             .capital_of(p)
             .map_or(0, |capital| capital.pos.distance(c.pos))
     };
-    let fits = match site {
-        Site::Provincial => !c.is_capital,
-        Site::Capital => c.is_capital,
-        Site::Frontier(n) => frontier_distance(state, p, c, n).is_some(),
-        Site::Distant(n) => !c.is_capital && from_capital() >= n,
-        Site::Small(n) => c.population <= n,
-        Site::Coastal => near(1, &|t| matches!(t, Terrain::Coast | Terrain::Ocean)),
-        Site::River => map.get(c.pos).is_some_and(|t| t.river != 0),
-        Site::Highland => near(1, &|t| matches!(t, Terrain::Hills | Terrain::Mountains)),
-        Site::Conquered => state.team_of(c.founder) != state.team_of(p),
-    };
+    let fits = site_fits(
+        site,
+        c.is_capital,
+        c.population,
+        from_capital,
+        |n| frontier_distance(state, p, c, n).is_some(),
+        |test| {
+            c.pos
+                .within_iter(1)
+                .any(|h| map.get(h).is_some_and(|t| test(t.terrain)))
+        },
+        || map.get(c.pos).is_some_and(|t| t.river != 0),
+        || state.team_of(c.founder) != state.team_of(p),
+    );
     if fits {
         return None;
     }
@@ -238,31 +423,24 @@ pub fn city_blocker(state: &GameState, p: PlayerId, slot: Slot, city: CityId) ->
     let Some(c) = state.cities.get(&city).filter(|c| c.owner == p) else {
         return Some("No such city of yours".into());
     };
-    if let Some(r) = record(state, p, slot) {
-        if r.active && r.city == city {
-            return Some("Already under way here".into());
-        }
-        if r.scoring {
-            return Some("Already done".into());
-        }
+    if record(state, p, slot).is_some_and(|r| r.scoring && !(r.active && r.city == city)) {
+        return Some("Already done".into());
     }
     let faction = state.player(p).faction;
-    let under_way = |test: &dyn Fn(Slot, &MissionRecord) -> bool| {
-        Slot::all()
-            .find(|s| *s != slot && record(state, p, *s).is_some_and(|r| r.active && test(*s, r)))
-    };
     // Two can be open in one branch once a chapter 3 mission is done and its city lost.
-    if let Some(other) = under_way(&|s, _| s.route == slot.route) {
-        return Some(format!(
-            "Finish or stop {} in this branch first",
-            other.mission(faction).name
-        ));
-    }
-    if let Some(other) = under_way(&|_, r| r.city == city) {
-        return Some(format!(
-            "Already has a mission: {}",
-            other.mission(faction).name
-        ));
+    if let Some(conflict) = slot_city_conflict(slot, city, |s| {
+        record(state, p, s).filter(|r| r.active).map(|r| r.city)
+    }) {
+        return Some(match conflict {
+            SlotCityConflict::AlreadyHere => "Already under way here".into(),
+            SlotCityConflict::BranchBusy(other) => format!(
+                "Finish or stop {} in this branch first",
+                other.mission(faction).name
+            ),
+            SlotCityConflict::CityBusy(other) => {
+                format!("Already has a mission: {}", other.mission(faction).name)
+            }
+        });
     }
     if c.resistance > 0 {
         return Some("Still resisting your rule".into());
@@ -367,18 +545,16 @@ pub(crate) fn apply_order(
 /// Work toward a great deed that is not done starts over with its mission.
 fn drop_great_deed(state: &mut GameState, p: PlayerId, slot: Slot) {
     let player = state.player_mut(p);
-    if !slot
-        .mission(player.faction)
-        .deeds
-        .contains(&Deed::GreatDeed)
-    {
-        return;
-    }
-    player.tomb_work = false;
-    player.tomb_turns = 0;
-    if !player.faction_goal_done {
-        player.veterans_retired = 0;
-    }
+    let mut work = GreatDeedWork {
+        tomb_work: player.tomb_work,
+        tomb_turns: player.tomb_turns,
+        veterans_retired: player.veterans_retired,
+        faction_goal_done: player.faction_goal_done,
+    };
+    work.drop_for_slot(player.faction, slot);
+    player.tomb_work = work.tomb_work;
+    player.tomb_turns = work.tomb_turns;
+    player.veterans_retired = work.veterans_retired;
 }
 
 /// Give up work on a mission; one completed before stays completed.
@@ -562,9 +738,7 @@ pub fn great_deed_open(state: &GameState, p: PlayerId) -> bool {
     !p.is_barbarian()
         && Slot::all().any(|s| {
             record(state, p, s).is_some_and(|r| r.active)
-                && s.mission(state.player(p).faction)
-                    .deeds
-                    .contains(&Deed::GreatDeed)
+                && s.has_great_deed(state.player(p).faction)
         })
 }
 
@@ -574,8 +748,7 @@ pub fn great_deed_allowed(view: &crate::view::PlayerView, faction: Faction) -> b
         || view.missions.iter().any(|m| {
             m.player == view.me
                 && m.status == Status::Active
-                && Slot::new(m.chapter, m.route)
-                    .is_some_and(|s| s.mission(faction).deeds.contains(&Deed::GreatDeed))
+                && Slot::new(m.chapter, m.route).is_some_and(|s| s.has_great_deed(faction))
         })
 }
 
@@ -585,12 +758,10 @@ pub fn great_deed_blocker(state: &GameState, p: PlayerId) -> Option<String> {
         return None;
     }
     let faction = state.player(p).faction;
-    Some(
-        match Slot::all().find(|s| s.mission(faction).deeds.contains(&Deed::GreatDeed)) {
-            Some(s) => format!("Begin the mission {} first", s.mission(faction).name),
-            None => "Not used in a missions game".into(),
-        },
-    )
+    Some(match Slot::all().find(|s| s.has_great_deed(faction)) {
+        Some(s) => format!("Begin the mission {} first", s.mission(faction).name),
+        None => "Not used in a missions game".into(),
+    })
 }
 
 /// End of turn: count, complete, and drop or restore what a lost city held. `events` are the

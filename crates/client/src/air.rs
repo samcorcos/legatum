@@ -9224,4 +9224,565 @@ mod tests {
             );
         }
     }
+
+    /// R20 regression: stopping (or stop-then-restarting) Egypt's Great Deed mission
+    /// ("The hidden kings", chapter 3 route 2) drops Royal Tomb work and progress in core,
+    /// resuming city production so a size-2 razing city finishes its Settler (119/120) and
+    /// destroys the city and rebased Fighter. `rebase_options` must agree with
+    /// `projected_raze_lost_aircraft` and `resolve_turn` across stop, keep-working,
+    /// stop-then-restart, stop+Tomb, start+Tomb, and invalid-PursueMission controls.
+    #[test]
+    fn rebase_options_respects_egypt_great_deed_mission_stop_and_transitions() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::missions::{MissionRecord, Slot};
+        use legatum_core::orders::Action;
+        use legatum_core::state::Aircraft;
+        use legatum_core::validation::check_state;
+        use legatum_core::{Faction, ProductionItem, player_view, resolve_turn, validate_orders};
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let p0 = PlayerId(0);
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let great_deed_slot = Slot::new(3, 2).unwrap();
+        assert!(great_deed_slot.has_great_deed(Faction::Egypt));
+
+        let build_base = |start_mission_and_tomb: bool| {
+            let mut s = game_with(
+                &[0, 1],
+                &[Faction::Egypt, Faction::Rome],
+                RelationState::Peace,
+            );
+            s.setup.rule_experiments.missions = true;
+            for era in 2..=6 {
+                s.player_mut(p0).eras.insert(era, Default::default());
+            }
+            let _enemy_cap = city(&mut s, 1, hex(10, 8));
+            let home = city(&mut s, 0, hex(2, 2));
+            let dest = city(&mut s, 1, hex(8, 2));
+            legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+            // Mark chapters 1 and 2 of route 2 complete so chapter 3 route 2 is unlocked.
+            for ch in 1..=2 {
+                let slot = Slot::new(ch, 2).unwrap();
+                let record = {
+                    let c = &s.cities[&home];
+                    MissionRecord {
+                        city: home,
+                        city_name: c.name.clone(),
+                        started: s.turn,
+                        base_population: c.population,
+                        base_gold: s.player(p0).gold,
+                        active: false,
+                        done: Some(1),
+                        scoring: true,
+                        counts: vec![0; slot.mission(Faction::Egypt).deeds.len()],
+                        taken: BTreeSet::new(),
+                        done_in: None,
+                    }
+                };
+                s.player_mut(p0).missions.insert(slot.key(), record);
+            }
+
+            let cost = legatum_core::economy::production_cost(&s, p0, settler);
+            {
+                let c = s.cities.get_mut(&dest).unwrap();
+                c.resistance = 0;
+                c.occupied_from = None;
+                c.population = 2;
+                c.producing = Some(settler);
+                c.production_stored = cost - 1;
+            }
+            let plane = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id: plane,
+                kind: UnitKind::Fighter,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            legatum_core::visibility::update_explored(&mut s);
+
+            if start_mission_and_tomb {
+                // Start chapter 3 route 2 in the capital via validate_city_orders_projected, then
+                // resolve a turn with Action::Tomb { build: true } so Settler stays at cost - 1
+                // and Tomb progress reaches 1.
+                let start_order = vec![Order::PursueMission {
+                    chapter: 3,
+                    route: 2,
+                    city: Some(home),
+                }];
+                let (errs, started) = legatum_core::rules::cities::validate_city_orders_projected(
+                    &s,
+                    p0,
+                    &start_order,
+                );
+                assert!(errs.is_empty(), "start mission errors: {errs:?}");
+                assert!(legatum_core::missions::great_deed_open(&started, p0));
+
+                let (after, _) = resolve_turn(
+                    &started,
+                    &BTreeMap::from([(
+                        p0,
+                        vec![Order::Action {
+                            action: Action::Tomb { build: true },
+                        }],
+                    )]),
+                );
+                assert_eq!(after.cities[&dest].production_stored, cost - 1);
+                assert!(after.player(p0).tomb_work);
+                assert_eq!(after.player(p0).tomb_turns, 1);
+                s = after;
+            }
+
+            check_state(&s).expect("Egypt mission fixture must satisfy check_state");
+            (s, home, dest, plane)
+        };
+
+        // 1. Exact R20 reproducer: stopping "The hidden kings" drops Tomb work, resuming
+        // production -> Settler completes -> dest & Fighter are destroyed.
+        {
+            let (s, home, dest, plane) = build_base(true);
+            let plan_orders = vec![
+                Order::Raze {
+                    city: dest,
+                    razing: true,
+                },
+                Order::PursueMission {
+                    chapter: 3,
+                    route: 2,
+                    city: None,
+                },
+            ];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            assert!(
+                validate_orders(&s, p0, &turn_orders).is_empty(),
+                "stop + rebase orders must be valid"
+            );
+
+            let view = player_view(&s, p0);
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+
+            assert!(
+                !opt.available && opt.blocker.is_some(),
+                "stop must block rebase: {opt:?}"
+            );
+            assert_eq!(projected_lost, vec![plane]);
+            assert!(!next.cities.contains_key(&dest));
+            assert!(!next.aircraft.iter().any(|a| a.id == plane));
+        }
+
+        // 2. Keep-working control (omitting the stop order): Tomb keeps production paused ->
+        // Settler waits -> dest & Fighter survive.
+        {
+            let (s, home, dest, plane) = build_base(true);
+            let plan_orders = vec![Order::Raze {
+                city: dest,
+                razing: true,
+            }];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            assert!(
+                validate_orders(&s, p0, &turn_orders).is_empty(),
+                "keep-working + rebase orders must be valid"
+            );
+
+            let view = player_view(&s, p0);
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+
+            assert!(
+                opt.available && opt.blocker.is_none(),
+                "keep-working must allow rebase: {opt:?}"
+            );
+            assert!(projected_lost.is_empty());
+            assert!(next.cities.contains_key(&dest));
+            assert!(next.aircraft.iter().any(|a| a.id == plane));
+        }
+
+        // 3. Stop-then-restart control: stopping then restarting in the capital leaves
+        // great_deed_open true, yet drops Tomb work -> Settler completes -> dest & Fighter razed.
+        {
+            let (s, home, dest, plane) = build_base(true);
+            let plan_orders = vec![
+                Order::Raze {
+                    city: dest,
+                    razing: true,
+                },
+                Order::PursueMission {
+                    chapter: 3,
+                    route: 2,
+                    city: None,
+                },
+                Order::PursueMission {
+                    chapter: 3,
+                    route: 2,
+                    city: Some(home),
+                },
+            ];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            assert!(
+                validate_orders(&s, p0, &turn_orders).is_empty(),
+                "stop-then-restart + rebase orders must be valid"
+            );
+
+            let view = player_view(&s, p0);
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+
+            assert!(!opt.available, "stop-then-restart drops Tomb work: {opt:?}");
+            assert_eq!(projected_lost, vec![plane]);
+            assert!(!next.cities.contains_key(&dest));
+            assert!(!next.aircraft.iter().any(|a| a.id == plane));
+        }
+
+        // 4. Stop + Action::Tomb { build: true }: stopping closes the Great Deed before Phase 1
+        // actions, so Action::Tomb is refused in apply_actions -> Settler completes -> razed.
+        {
+            let (s, home, dest, plane) = build_base(true);
+            let plan_orders = vec![
+                Order::Raze {
+                    city: dest,
+                    razing: true,
+                },
+                Order::PursueMission {
+                    chapter: 3,
+                    route: 2,
+                    city: None,
+                },
+                Order::Action {
+                    action: Action::Tomb { build: true },
+                },
+            ];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let view = player_view(&s, p0);
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+
+            assert!(!opt.available, "stop + Tomb build must still raze: {opt:?}");
+            assert_eq!(projected_lost, vec![plane]);
+            assert!(!next.cities.contains_key(&dest));
+            assert!(!next.aircraft.iter().any(|a| a.id == plane));
+        }
+
+        // 5. Same-turn start + Action::Tomb { build: true }: mission not yet active at turn start
+        // (view.actions.tomb == None); starting it opens the Great Deed before Phase 1 actions so
+        // Action::Tomb pauses production -> Settler waits -> dest & Fighter survive.
+        {
+            let (s, home, dest, plane) = build_base(false);
+            let view = player_view(&s, p0);
+            assert!(
+                view.actions.tomb.is_none(),
+                "tomb action must be absent before starting the Great Deed mission"
+            );
+            let plan_orders = vec![
+                Order::Raze {
+                    city: dest,
+                    razing: true,
+                },
+                Order::PursueMission {
+                    chapter: 3,
+                    route: 2,
+                    city: Some(home),
+                },
+                Order::Action {
+                    action: Action::Tomb { build: true },
+                },
+            ];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+
+            assert!(
+                opt.available,
+                "start + Tomb build pauses production: {opt:?}"
+            );
+            assert!(projected_lost.is_empty());
+            assert!(next.cities.contains_key(&dest));
+            assert!(next.aircraft.iter().any(|a| a.id == plane));
+        }
+
+        // 6. Invalid PursueMission (wrong site: non-capital) while Tomb is working must be
+        // ignored so Tomb keeps working and dest & Fighter survive.
+        {
+            let (s, home, dest, plane) = build_base(true);
+            let plan_orders = vec![
+                Order::Raze {
+                    city: dest,
+                    razing: true,
+                },
+                Order::PursueMission {
+                    chapter: 3,
+                    route: 2,
+                    city: Some(dest),
+                },
+            ];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let view = player_view(&s, p0);
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+
+            assert!(
+                opt.available,
+                "invalid PursueMission must not drop Tomb work: {opt:?}"
+            );
+            assert!(projected_lost.is_empty());
+            assert!(next.cities.contains_key(&dest));
+            assert!(next.aircraft.iter().any(|a| a.id == plane));
+        }
+    }
+
+    /// Stopping India's Great Deed mission ("The chain of justice") closes Imperial Diwan
+    /// eligibility for subsequent city orders in the same turn: `SetProduction { ImperialDiwan }`
+    /// is refused, so the razing city keeps building its Settler (cost - 1) and destroys the city
+    /// and rebased Fighter, whereas omitting the stop order lets Imperial Diwan switch production
+    /// off the Settler and saves both.
+    #[test]
+    fn rebase_options_respects_india_great_deed_mission_stop_for_diwan() {
+        use crate::tests::{city, game_with, hex};
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::missions::{MissionRecord, Slot};
+        use legatum_core::state::Aircraft;
+        use legatum_core::validation::check_state;
+        use legatum_core::{
+            BuildingKind, Faction, ProductionItem, TechId, player_view, resolve_turn,
+            validate_orders,
+        };
+        use std::collections::{BTreeMap, BTreeSet};
+
+        let p0 = PlayerId(0);
+        let settler = ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        };
+        let diwan = ProductionItem::Building {
+            building: BuildingKind::ImperialDiwan,
+        };
+        let great_deed_slot = Slot::all()
+            .find(|s| s.has_great_deed(Faction::India))
+            .expect("India GreatDeed slot");
+
+        let mut s = game_with(
+            &[0, 1],
+            &[Faction::India, Faction::Rome],
+            RelationState::Peace,
+        );
+        s.setup.rule_experiments.missions = true;
+        s.player_mut(p0).techs.insert(TechId::Currency);
+        for era in 2..=6 {
+            s.player_mut(p0).eras.insert(era, Default::default());
+        }
+        let _enemy_cap = city(&mut s, 1, hex(10, 8));
+        let home = city(&mut s, 0, hex(2, 2));
+        let dest = city(&mut s, 1, hex(8, 2));
+        legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
+
+        for cid in [home, dest] {
+            let c = s.cities.get_mut(&cid).unwrap();
+            c.buildings.insert(BuildingKind::Market);
+        }
+        let cost = legatum_core::economy::production_cost(&s, p0, settler);
+        {
+            let c = s.cities.get_mut(&dest).unwrap();
+            c.resistance = 0;
+            c.occupied_from = None;
+            c.population = 2;
+            c.producing = Some(settler);
+            c.production_stored = cost - 1;
+        }
+        // Unlock and start India's Great Deed mission in the provincial city `dest`.
+        for ch in 1..great_deed_slot.chapter {
+            let prev = Slot::new(ch, great_deed_slot.route).unwrap();
+            let record = {
+                let c = &s.cities[&home];
+                MissionRecord {
+                    city: home,
+                    city_name: c.name.clone(),
+                    started: s.turn,
+                    base_population: c.population,
+                    base_gold: s.player(p0).gold,
+                    active: false,
+                    done: Some(1),
+                    scoring: true,
+                    counts: vec![0; prev.mission(Faction::India).deeds.len()],
+                    taken: BTreeSet::new(),
+                    done_in: None,
+                }
+            };
+            s.player_mut(p0).missions.insert(prev.key(), record);
+        }
+        let start_order = vec![Order::PursueMission {
+            chapter: great_deed_slot.chapter,
+            route: great_deed_slot.route,
+            city: Some(dest),
+        }];
+        let (errs, mut s) =
+            legatum_core::rules::cities::validate_city_orders_projected(&s, p0, &start_order);
+        assert!(errs.is_empty(), "start India mission errors: {errs:?}");
+        assert!(legatum_core::missions::great_deed_open(&s, p0));
+
+        let plane = s.alloc_unit_id();
+        s.aircraft.push(Aircraft {
+            id: plane,
+            kind: UnitKind::Fighter,
+            city: home,
+            hp: 100,
+            xp: 0,
+            promotions: Vec::new(),
+            name: None,
+            record: Default::default(),
+        });
+        legatum_core::visibility::update_explored(&mut s);
+        check_state(&s).expect("India GreatDeed fixture must satisfy check_state");
+
+        // With stop: SetProduction { ImperialDiwan } is refused -> Settler completes -> razed.
+        {
+            let plan_orders = vec![
+                Order::Raze {
+                    city: dest,
+                    razing: true,
+                },
+                Order::PursueMission {
+                    chapter: great_deed_slot.chapter,
+                    route: great_deed_slot.route,
+                    city: None,
+                },
+                Order::SetProduction {
+                    city: dest,
+                    item: diwan,
+                },
+            ];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+
+            let view = player_view(&s, p0);
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+
+            assert!(
+                !opt.available,
+                "stopping India mission blocks Diwan switch: {opt:?}"
+            );
+            assert_eq!(projected_lost, vec![plane]);
+            assert!(!next.cities.contains_key(&dest));
+            assert!(!next.aircraft.iter().any(|a| a.id == plane));
+        }
+
+        // Without stop: SetProduction { ImperialDiwan } succeeds -> Settler paused -> survives.
+        {
+            let plan_orders = vec![
+                Order::Raze {
+                    city: dest,
+                    razing: true,
+                },
+                Order::SetProduction {
+                    city: dest,
+                    item: diwan,
+                },
+            ];
+            let mut turn_orders = plan_orders.clone();
+            turn_orders.push(Order::Rebase { plane, to: dest });
+            assert!(
+                validate_orders(&s, p0, &turn_orders).is_empty(),
+                "open-mission Diwan switch + rebase must be valid"
+            );
+
+            let view = player_view(&s, p0);
+            let opt = rebase_options(&view, home, &plan_orders)
+                .into_iter()
+                .find(|o| o.city == dest)
+                .unwrap();
+            let projected_lost = legatum_core::rules::cities::projected_raze_lost_aircraft(
+                &s,
+                p0,
+                dest,
+                &turn_orders,
+            );
+            let (next, _) = resolve_turn(&s, &BTreeMap::from([(p0, turn_orders)]));
+
+            assert!(
+                opt.available,
+                "open India mission allows Diwan switch: {opt:?}"
+            );
+            assert!(projected_lost.is_empty());
+            assert!(next.cities.contains_key(&dest));
+            assert!(next.aircraft.iter().any(|a| a.id == plane));
+        }
+    }
 }

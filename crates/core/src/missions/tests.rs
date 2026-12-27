@@ -793,6 +793,47 @@ fn stopping_a_great_deed_drops_the_work_on_it() {
     assert_eq!((p.tomb_work, p.tomb_turns), (false, 0));
 }
 
+#[test]
+fn projected_missions_matches_core_start_move_and_stop_transitions() {
+    let mut s = test_game(&[(Faction::Sparta, 0), (Faction::Russia, 1)]);
+    s.setup.rule_experiments.missions = true;
+    open_age(&mut s, 6);
+    let capital = found(&mut s, P0, at(4, 4));
+    let town_a = found(&mut s, P0, at(10, 4));
+    let town_b = found(&mut s, P0, at(10, 10));
+    let x = Slot::all()
+        .find(|x| x.has_great_deed(Faction::Sparta))
+        .unwrap();
+    for ch in 1..x.chapter {
+        finish(&mut s, slot(ch, x.route), capital);
+    }
+    begin(&mut s, x, town_a);
+    s.player_mut(P0).veterans_retired = 2;
+
+    let view = crate::view::player_view(&s, P0);
+    let mut proj = ProjectedMissions::from_view(&view, Faction::Sparta);
+    assert!(proj.great_deed_allowed());
+    assert_eq!(proj.work.veterans_retired, 2);
+
+    // Invalid same-city re-start does nothing.
+    assert!(!proj.apply_order(x.chapter, x.route, Some(town_a), |_, _| true));
+    assert_eq!(proj.work.veterans_retired, 2);
+
+    // Move to town_b keeps great_deed_allowed true and resets retired veterans.
+    assert!(proj.apply_order(x.chapter, x.route, Some(town_b), |_, _| true));
+    assert!(proj.great_deed_allowed());
+    assert_eq!(proj.work.veterans_retired, 0);
+
+    // Stop closes great_deed_allowed; a second stop is a no-op.
+    assert!(proj.apply_order(x.chapter, x.route, None, |_, _| true));
+    assert!(!proj.great_deed_allowed());
+    assert!(!proj.apply_order(x.chapter, x.route, None, |_, _| true));
+
+    // Restart in town_a re-opens great_deed_allowed.
+    assert!(proj.apply_order(x.chapter, x.route, Some(town_a), |_, _| true));
+    assert!(proj.great_deed_allowed());
+}
+
 /// A rival learns that a mission scored, but not the name of a city it has never seen.
 #[test]
 fn an_unknown_city_is_not_named_to_a_rival() {
