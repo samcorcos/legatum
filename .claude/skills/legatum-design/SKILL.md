@@ -13,6 +13,9 @@ Current principles and decisions, one line each with date and who. The user's fu
 
 ## Principles the user holds
 
+- **Carry investment across eras.** What does this era produce that the next one will need? What new ambition does it suggest? (Sam, 2026-12-27, #3333)
+- **Victory should feel like the culmination of what you built.** Give players strategically inconvenient ambitions. Ask why they want the result beyond VP and what they would do differently to earn it. Watch for arbitrary sacrifices and automatic scoring. [Russia playtest and pursuit test](../../../docs/design/decisions/2026-12/27-investment-and-victory.md) (Sam, 2026-12-27, #3430)
+
 - **Factions are TI4, not Eclipse or Civ:** each breaks one core rule and pays for it with a constraint that follows from its story; no arbitrary number tweaks (user, 2026-10). Full method in `legatum-factions`.
 - **Every mechanic must matter in this game** and serve explore, expand, build, compete; if a rule needs explaining, simplify it (user, 2026-10-17). Every rule fits one plain sentence.
 - **Bonuses scale across eras:** percentages or existing progression, never flat numbers that fade.
