@@ -70,7 +70,7 @@
 /* The goal: the very last mission, alone, centred and largest, and never fully grey. */
 .ms-row.last { row-gap: 0; }
 .ms-row.last .ms-age { font-size: 32px; margin-bottom: 8px; color: var(--mt-ink); }
-.ms-row.last .ms-node:not(.finish) { grid-area: 3 / 1; }
+.ms-row.last .ms-node:not(.finish) { grid-area: 3 / 1; margin-bottom: 48px; }
 .ms-node.finish { grid-area: 4 / 1 / auto / -1; width: calc(100% - 44px); max-width: 560px; }
 .ms-node.finish:not(.now, .scored) { --line: var(--mt-ink-2); color: var(--mt-ink); }
 .ms-node.finish:not(.now, .scored) .ms-art { filter: saturate(.55) brightness(.92); }
@@ -80,10 +80,10 @@
 /* The two ways into the Future Age leave its name together: one stops at the first mission, one goes past it to the last. */
 .ms-fork { --way: var(--mt-shut); position: relative; box-sizing: border-box; border: 0 solid var(--way); border-top-width: 2.5px; }
 .ms-fork.near { grid-area: 2 / 1; height: 44px; margin: 0 0 6px 50%; border-left-width: 2.5px; }
-.ms-fork.far { grid-area: 2 / 2 / 4 / 3; min-height: 44px; margin: 0 50% 0 0; padding-bottom: 46px; border-right-width: 2.5px; }
+.ms-fork.far { grid-area: 2 / 2 / 4 / 3; margin: 0 50% 6px 0; border-right-width: 2.5px; }
 .ms-fork::after { content: ''; position: absolute; bottom: -2px; border: 8px solid transparent; border-top: 10px solid var(--way); border-bottom: 0; }
 .ms-fork.near::after { left: -9.5px; }
-.ms-fork.far::after { right: -9.5px; bottom: 6px; }
+.ms-fork.far::after { right: -9.5px; }
 .ms-fork.open { --way: var(--mt-ink); }
 .ms-fork.won { --way: var(--mt-gold-hi); }
 /* The prize, always in full colour: what you are climbing for. */
@@ -200,7 +200,9 @@
 .ms-phone .ms-node-text b { font-size: 17px; hyphens: auto; }
 .ms-phone .ms-node :is(.ms-in, .ms-left) { display: none; }
 .ms-phone .ms-node.on { outline: 0; }
+.ms-phone .ms-row.last { row-gap: 0; }
 .ms-phone .ms-row.last .ms-age { font-size: 25px; }
+.ms-phone .ms-row.last .ms-node:not(.finish) { height: auto; margin-bottom: 32px; }
 .ms-phone .ms-node.finish { width: calc(100% - 16px); height: auto; }
 .ms-phone .ms-node.finish .ms-node-text { padding: 8px 10px 11px; }
 .ms-phone .ms-node.finish .ms-node-text b { font-size: 19px; }

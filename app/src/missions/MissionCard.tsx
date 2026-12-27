@@ -42,6 +42,7 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[]): string 
   const faction = view.players.find((p) => p.id === view.me)?.faction, now = effectiveProduction(orders, city.id, city.detail.producing);
   const wonder = wonderToChoose(view, node, orders);
   if (wonder) return wonder === 'soon' ? `Choose its world wonder in ${city.name} from next turn.` : `${city.name} waits for you to choose its world wonder.`;
+  if (node.view?.deeds?.length && node.done === node.view.deeds.length) return null;
   if (!next) return `Nothing for ${city.name} to build yet: the rest is up to you.`;
   if (!now || sameItem(now, next)) return `${city.name} works on: ${itemName(next, faction)}.`;
   return `${city.name} finishes ${itemName(now, faction)} first, then ${itemName(next, faction)} for this mission.`;
