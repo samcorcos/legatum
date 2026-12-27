@@ -128,6 +128,12 @@ fn encode(order: &Order) -> Vec<i32> {
         | Order::UpgradeAircraft { .. } => {
             panic!("numeric profiling tape does not encode air orders")
         }
+        Order::SetProvinceSeat { .. }
+        | Order::SetProvinceProgramme { .. }
+        | Order::SetCityProvinceOverride { .. }
+        | Order::SetCityDisposition { .. } => {
+            panic!("numeric profiling tape does not encode province orders")
+        }
     }
     .to_vec();
     if let Order::RespondToProposal {

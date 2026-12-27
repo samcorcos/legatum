@@ -653,6 +653,11 @@ pub fn transfer_city(state: &mut GameState, city: CityId, to: PlayerId, events: 
     c.owner = to;
     c.razing = false;
     c.campaign_reinforcement = None;
+    c.province_seat = false;
+    c.province_programme = None;
+    c.province_pattern.clear();
+    c.province_manual_override = false;
+    c.disposition = crate::provinces::CityDisposition::Annexed;
     c.occupied_from = None;
     c.build_automation = None;
     c.last_auto_pick = None;

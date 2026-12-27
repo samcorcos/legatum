@@ -29,6 +29,17 @@ import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
+/**
+ * Provinces Beta (Industry Slice 2, #3333) is simulator-only (`legatum-sim --provinces`, off by default
+ * in UI). Hard plans may include these orders when `provinces` is enabled; the advisor deliberately skips
+ * them until Slice 4 ships conquest disposition, Seat, Programme, and opt-in override UI controls.
+ */
+export const PROVINCE_ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set([
+  'SetCityDisposition',
+  'SetProvinceProgramme',
+  'SetProvinceSeat',
+  'SetCityProvinceOverride',
+]);
 export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
@@ -482,7 +493,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // How to win, early: before the first score check, so a new player knows what VP are for.
   // It targets the Victory race on the map, so it waits while Research covers the screen.
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin') && !ctx.techOpen) return howToWin(v, !!ctx.shell);
-  const plan = ctx.plan === undefined ? advisorOrders(v) : ctx.plan;
+  const rawPlan = ctx.plan === undefined ? advisorOrders(v) : ctx.plan;
+  const plan = rawPlan ? rawPlan.filter((o) => !PROVINCE_ADVISOR_SKIP_ORDERS.has(o.type)) : rawPlan;
   const orders = validOrders(ctx);
   const decisions = pendingDecisions(v, orders, ctx.errors ?? [], ctx.local);
   const urgentDecision = decisions.some((d) => d.kind !== 'city' && d.kind !== 'unit' && d.kind !== 'research');

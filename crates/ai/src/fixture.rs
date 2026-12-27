@@ -234,6 +234,7 @@ impl ViewBuilder {
                 added_city_upkeep: 0,
                 army_breakdown: Vec::new(),
                 replay_terrain: Vec::new(),
+                provinces: Vec::new(),
                 rule_experiments: legatum_core::experiments::RuleExperiments::default(),
                 ai_alliances: false,
                 // Existing tactical fixtures explicitly model the legacy all-war rules.
@@ -669,6 +670,12 @@ impl ViewBuilder {
             original_capital: false,
             former_owner: None,
             raze_blocker: None,
+            disposition: legatum_core::CityDisposition::Annexed,
+            province_seat: false,
+            province_of: None,
+            province_manual_override: false,
+            annex_remaining_production: None,
+            province_scheduled_programmes: Vec::new(),
 
             idle_yields: None,
             growth_breakdown: Default::default(),
@@ -1196,6 +1203,22 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                 assert_eq!(view.research.known.len(), legatum_core::TechId::ALL.len());
             }
             Order::SetResearchGoal { .. } => panic!("the AI never sets a research goal"),
+            Order::SetProvinceSeat { city, .. }
+            | Order::SetCityProvinceOverride { city, .. }
+            | Order::SetCityDisposition { city, .. } => {
+                assert!(
+                    view.cities
+                        .iter()
+                        .any(|c| c.id == *city && c.owner == view.me)
+                );
+            }
+            Order::SetProvinceProgramme { seat, .. } => {
+                assert!(
+                    view.cities
+                        .iter()
+                        .any(|c| c.id == *seat && c.owner == view.me)
+                );
+            }
         }
     }
     assert!(research <= 1, "more than one research order");

@@ -35,6 +35,7 @@ pub mod objectives;
 pub mod orders;
 pub mod path;
 pub mod projects;
+pub mod provinces;
 pub mod research;
 pub mod resources;
 pub mod rivers;
@@ -171,7 +172,8 @@ pub mod rules;
 /// 170: Act III National Mobilization — opt-in Campaign `"Maintain this force"` replacement feeding (#3333, gated on `RuleExperiments::mobilization`, off by default in Standard and Blitz): `Order::SetCampaignMaintain { city, maintain, suppliers }` (free action, `campaigns::check_maintain` / `campaigns::apply_maintain`, gated on `RuleExperiments::mobilization` + `TechId::MassMobilisation`) snapshots a campaign's living force composition (`Campaign::maintain`, `target_composition`, `reinforcing_cities`, `explicit_suppliers`), automatically queues replacements in nearest eligible idle friendly cities (`City::campaign_reinforcement`, respecting strategic supply, Russia pop>=2, `occupation::city_freeze`, and explicit manual `SetProduction`/`SetProductionQueue` overrides including empty queues), cancels tagged builds before production if Call off or combat leaves no living members, and auto-enrolls completed replacements (`campaigns::enroll_reinforcement`) with team-visible `Event::CampaignReinforcement`. Save shape gains optional serde-default fields on `RuleExperiments`, `Campaign`, and `City` (omitted when off).
 /// 171: Industry (Beta) opt-in mode (`industry`, `GameSetup::industry`, `RuleExperiments::industry`, #3333): uneven Coal/Oil fields, Steel/Machines industrial chain, Factory-gated Armour & Aircraft, stripped-yield Workshop line for Egypt, and contestable road production corridors (`industry` defaults off and its new setup/save/view fields are omitted when off). Also aligns `rules::validate_orders` with `resolve_units` across all modes by projecting unit disbands, upgrades, and Siege orders in list order so earlier freed strategic supply is credited.
 /// 172: Swiss Alpine Passes allow mountain movement, roads and melee without occupation (#3353).
-pub const RULES_VERSION: u32 = 172;
+/// 173: Industry (Beta) Slice 2 (#3333, behind `RuleExperiments::provinces`): provincial Seats (Feudalism + Roadworks/Tambos, radius 6 / 10 with Railways), standing programmes (`Develop`, `Industrialize`, `Fortify`), paid Pattern blueprint mirroring, opt-in per-city manual override, and `Annex`/`Occupy`/`Raze` conquest disposition (`CityDisposition::Pending`/`Occupied`, zero yields/growth/upkeep/dormant supply drain, owner-garrisoned-only deposit & road supply, unanswered `Pending` auto-resolves to `Occupied`). All new save/view fields are omitted when default so standard games (`provinces = false`) are unchanged.
+pub const RULES_VERSION: u32 = 173;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -196,6 +198,7 @@ pub use forecast::{
 pub use game::{new_game, try_new_game};
 pub use hex::Hex;
 pub use orders::{Order, OrderError};
+pub use provinces::{CityDisposition, CityDispositionChoice, ProvinceProgramme, ProvinceView};
 pub use resources::{Resource, ResourceClass, SupplyUser};
 pub use rules::{resolve_turn, validate_orders};
 pub use state::{AiDifficulty, GameSetup, GameState, PlayerSetup, dice_reads};

@@ -1030,6 +1030,19 @@ pub enum Event {
         team: TeamId,
         reason: String,
     },
+    /// Provinces (#3333): a city became a provincial Seat coordinating nearby Annexed cities.
+    ProvinceFormed {
+        owner: PlayerId,
+        seat: CityId,
+        name: String,
+        at: Hex,
+    },
+    /// Provinces (#3333): a player set the conquest disposition (`Annex`, `Occupy`, or `Raze`).
+    CityDispositionSet {
+        owner: PlayerId,
+        city: CityId,
+        disposition: crate::provinces::CityDispositionChoice,
+    },
     /// The game ended with no winner (exact tie).
     GameDrawn {
         reason: String,

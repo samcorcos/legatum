@@ -3174,6 +3174,11 @@ mod tests {
             resistance: 0,
             razing: false,
             campaign_reinforcement: None,
+            province_seat: false,
+            province_programme: None,
+            province_pattern: Vec::new(),
+            province_manual_override: false,
+            disposition: legatum_core::CityDisposition::Annexed,
         };
         s.cities.insert(id, city);
         for h in centre.within(1) {
