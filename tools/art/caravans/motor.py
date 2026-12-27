@@ -66,7 +66,7 @@ def lorry():
     box("Radiator", IRON, (-2.39, 0, 1.09), (0.04, 0.83, 0.67))
     for i in range(-1, 2):
         box("Fin", STEEL, (-2.42, i * 0.23, 1.09), (0.03, 0.07, 0.61))
-    box("Bumper", IRON, (-2.45, 0, 0.55), (0.14, 1.85, 0.15), 0.03)
+    box("Bumper", IRON, (-2.40, 0, 0.55), (0.14, 1.85, 0.15), 0.03)
     box("Cab", TEAL, (-0.79, 0, 1.02), (1.1, 1.53, 0.93), 0.06)
     box("Windows", GLASS, (-0.79, 0, 1.76), (1.02, 1.45, 0.6), 0.04)
     box("Cab roof", "d8c49f", (-0.84, 0, 2.1), (1.28, 1.68, 0.15), 0.065)
@@ -76,7 +76,7 @@ def lorry():
         for x in (-1.27, -0.32):
             box("Pillar", TEAL, (x, side * 0.72, 1.76), (0.1, 0.1, 0.64))
         box("Coachline", GOLD, (-0.79, side * 0.77, 1.41), (1.03, 0.03, 0.075))
-        box("Step", IRON, (-0.77, side * 0.85, 0.47), (1.04, 0.37, 0.1))
+        box("Step", IRON, (-0.77, side * 0.85, 0.54), (1.04, 0.37, 0.1))
         # Follow the tyre with a rolled mudguard and mount a brass lamp above it.
         for i in range(-4, 5):
             angle = i * 0.25
