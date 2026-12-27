@@ -176,6 +176,7 @@ mod tests {
             size: [6, 4],
             tiles: (0..24).map(tile).collect(),
             wonders: vec![],
+            resources: vec![],
         };
         let mut land = Land::default();
         land.see(sight.clone());

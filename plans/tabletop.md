@@ -92,6 +92,10 @@ clock, and only where the seat sees the hex now. Far off neither can be seen to 
 Visible water keeps the shared 8 Hz cadence. On a dry board, a breathing figure requests only 4 Hz on that
 same clock. A page without a visible effect can rest.
 
+One wind blows over the board, the way the sea's swell runs. Trees, hedges and tufts of grass bend with it, and their shadows
+with them (`wind.rs` says how far, `wind.wgsl` when). A plant asks for 8 Hz while it is in view, in sight and large enough for
+its top to move about half a device pixel. Anything else the wind carries should drift the same way.
+
 ## Walking on the 3D map
 
 A march row carries elapsed steps and total steps, plus the distance the wheels have rolled. A foot

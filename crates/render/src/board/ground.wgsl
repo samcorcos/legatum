@@ -601,6 +601,16 @@ fn standing(p: vec2f) -> f32 {
     return (height_at(p)-round_/12.)/36.;
 }
 
+// The same for whole hills and mountains: how far a place stands over the land round it, in map units.
+fn raised(p: vec2f) -> f32 {
+    var round_ = 0.;
+    for (var k = 0; k < 8; k++) {
+        let a = f32(k)*.7853982;
+        round_ += height_at(p+17.*vec2(cos(a),sin(a)))+height_at(p+9.*vec2(cos(a+.39),sin(a+.39)));
+    }
+    return height_at(p)-round_/16.;
+}
+
 // Dry land, in the screen's own colours.
 fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
     let here = grounds_at(p,scale);
@@ -657,11 +667,18 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
         c += g.biome.w*mix(mix(cold,vec3(204.,211.,205.)/255.,.40*frost),vec3(158.,164.,142.)/255.,.38*moss);
     }
     let facing = dot(lie.xyz,board.sun);
+    // A hill is pale on top and dark round its foot, whichever side it is seen from. With the sun behind the viewer, light
+    // alone makes a rise look like a hollow.
+    let high = max(g.hills,g.peaks);
+    var over_ = 0.;
+    if high > .01 { over_ = raised(q); }
+    let foot = smoothstep(.4,4.,-over_)*high;
+    let crown = smoothstep(.6,5.,over_)*high;
     let rise = smoothstep(.03,.22,steep)*g.hills*bare;
     if rise > 0. {
         let lit_ = facing+.2*grain(q,.13,scale);
-        let shadow_ = 1.-smoothstep(.36,.52,lit_);
-        let crest = smoothstep(.72,.84,lit_);
+        let shadow_ = .45*(1.-smoothstep(.36,.52,lit_))+.68*foot;
+        let crest = .4*smoothstep(.72,.84,lit_)+.8*crown;
         var h = c*mix(vec3(1.),vec3(228.,232.,218.)/255.,b.x+b.y);
         // Each biome's hills stay covered by its own ground, with a warm lit brow and a deeper lee slope.
         h = mix(h,vec3(114.,128.,96.)/255.,.52*shadow_*(b.x+b.y));
@@ -673,6 +690,7 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
         h = mix(h,vec3(168.,158.,122.)/255.,.18*smoothstep(.45,.75,steep+.6*grain(q,.09,scale))*(1.-b.w));
         c = mix(c,h,rise);
     }
+    c *= 1.-.27*foot*vec3(1.,.94,.82);
     if farmland { c = mix(c,farm.color,farm.cover); }
     if field == 3u {
         let grazed = 1.-smoothstep(20.,29.,distance(p,middle(hex))+14.*grain(p,.07,scale));

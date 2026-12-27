@@ -205,9 +205,9 @@ test(`${look} look: every faction sheet fits at 1000x600 with no internal scroll
     await expect(sheet.locator('.fs-sheet-name')).toContainText(name);
     const overflow = await sheet.evaluate((el) => el.scrollHeight - el.clientHeight);
     expect(overflow, `${faction}'s sheet scrolls at 1000x600`).toBeLessThanOrEqual(1);
-    // The one primary action (Close) is whole and inside the window, and the portrait has loaded.
-    const close = (await stage.locator('.fs-close').boundingBox())!;
-    expect(close.y + close.height, `Close is below the window at 1000x600`).toBeLessThanOrEqual(600);
+    // The one primary action (Play as …) is whole and inside the window, and the portrait has loaded.
+    const close = (await stage.locator('.fs-confirm').boundingBox())!;
+    expect(close.y + close.height, `the button is below the window at 1000x600`).toBeLessThanOrEqual(600);
     expect(await sheet.locator('.fs-portrait > img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), `${faction}'s portrait did not load`).toBe(true);
   }
 });
