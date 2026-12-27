@@ -3,6 +3,8 @@ usage: works.py <pack folder> [name ...]"""
 import sys
 import numpy as np
 import os
+import digs
+import stock
 import ruins
 import tomb
 from PIL import Image
@@ -36,69 +38,6 @@ def farm(w, irrigated):
         w.round((3.4, -22.4, 0), [(-1, 1.5), (.8, 1.6), (2, 1.), (3., .2)], 'straw')
 
 
-def pasture(w, ranch):
-    if ranch:
-        w.house((-6, -21.8, 0), (10.4, 6.8, 4.3, 3.5), 'board', 'tile', -.2, footing='drystone')
-        w.house((7.5, -21.8, 0), (7.2, 4.8, 3.4, 2.4), 'board', 'shingle', .3, open_=True)
-    else:
-        w.house((-4, -21.8, 0), (8, 6, 3.6, 3.6), 'board', 'thatch', -.15)
-    w.round((14.5, -17, 0) if ranch else (4.5, -21.5, 0), [(-1, 2.4), (1.2, 2.5), (3.2, 1.7), (4.9, .4)], 'straw')
-    w.fence([(-26, -8), (-25, 0), (-20.5, 6.5), (-14.5, 10.5)])
-    w.fence([(26, -8), (25, 0), (20.5, 6.5)])
-    w.box((-18.5, -9, 0), (4.4, 1.7, 1.5), 'board', 1.1)
-
-
-def quarry(w, deep):
-    # Benches stepping down to the floor, cut back in an arc.
-    for tier, (far, high) in enumerate(((28, 9.5), (24.5, 6.4), (21, 3.2))):
-        turn = -34
-        while turn < 27:
-            wide = w.luck.uniform(3.6, 8)
-            turn += np.degrees(wide / far) / 2
-            up = high * w.luck.uniform(.7, 1.12)
-            at = ring(turn, far + w.luck.uniform(-1.1, .9)) + [0, 0, -2]
-            w.stone(at, (wide * 1.1, 5.4, up + 2), 'lime', np.radians(turn) + w.luck.uniform(-.1, .1), w.luck.uniform(.8, 1.1))
-            turn += np.degrees(wide / far) / 2
-    for _ in range(4):
-        w.rock(ring(w.luck.uniform(-30, 26), w.luck.uniform(17, 18.4)), w.luck.uniform(.5, 1., 3), 'lime', .95, 8, fine=True)
-    x, y = 17.5, -14.5
-    for k in (-1, 1):
-        for d in (-1, 1):
-            w.beam((x + 3.6 * k + 1.7 * d, y + 1.2 * d, -1), (x + 3.6 * k, y, 9), .7)
-    w.beam((x - 4.6, y, 9), (x + 4.6, y, 9), .85)
-    w.beam((x, y, 4.4), (x, y, 9), .22, 'iron', .6)
-    w.stone((x, y, 2.4), (2.6, 2.2, 2), 'lime')
-    for k, (a, b, z) in enumerate(((0, 0, 0), (2.2, .2, 0), (1.1, .1, 1.6))):
-        w.stone((-18.5 + a, -12.5 + b, z), (2., 1.8, 1.6), 'lime', .1 * k, 1.1)
-    if deep:
-        for turn, far, up in ((-50, 26, 7), (-46, 22, 3.6), (46, 27.5, 6)):
-            w.stone(ring(turn, far) + [0, 0, -2], (6.6, 5, up + 2), 'lime', np.radians(turn))
-        for k, (a, b, z) in enumerate(((0, 0, 0), (.3, 2.2, 0), (.2, 1.1, 1.6))):
-            w.stone((21.5 + a, -7.5 + b, z), (1.8, 2., 1.6), 'lime', .1 * k, 1.05)
-
-
-def mine(w, deep):
-    for at, size, tint in (((0, -24.6, 0), (7, 5, 9), .8), ((-5.6, -24, 0), (4.6, 4.6, 6.4), .72), ((5.4, -24.8, 0), (5, 4.2, 6.8), .85)):
-        w.rock(at, size, 'rock', tint, 14)
-    w.box((0, -19.9, -1), (4.5, 2.6, 5.75), 'iron', tint=.12)
-    for x in (-2.75, 2.75):
-        w.beam((x * .95, -18.4, -1), (x * .8, -18.4, 5.1), 1)
-    w.beam((-3.5, -18.4, 5.25), (3.5, -18.4, 5.25), 1.1)
-    for y in (-17, -15.4, -13.8):
-        w.beam((-1.5, y, .1), (1.5, y, .1), (.5, .3), tint=.7, fine=True)
-    for x in (-.85, .85):
-        w.beam((x, -18, .4), (x, -13, .4), .25, 'iron', .8, fine=True)
-    w.box((0, -15, .6), (2, 2.8, 1.7), 'board')
-    w.heap((0, -15, 1.8), 1.1, 1.2, 'spoil', fine=True)
-    w.heap((11.5, -18.8, 0), 4.6, 4., 'spoil', .85)
-    w.house((-12.5, -18, 0), (6.4, 5, 3.6, 2.7), 'rubble', 'tile', -.6, chimney=True)
-    if deep:
-        frame(w, (6.5, -20), 2.4, .9, 12, 'board', ((4., 1.9), (8, 1.4)))
-        w.box((6.5, -20, 11.8), (3., 3., .6), 'board')
-        w.round((6.5, -20.35, 13.7), [(0, 1.7), (.7, 1.7)], 'iron', 12, axis=[0, 1, 0])
-        w.heap((17, -14, 0), 3.4, 2.8, 'spoil', .78)
-
-
 def frame(w, at, foot, top, high, paint, girts, thick=.75):
     """Four legs leaning together, with girts round them at (height, half width)."""
     x, y = at
@@ -113,13 +52,16 @@ def frame(w, at, foot, top, high, paint, girts, thick=.75):
 
 
 def lumber_mill(w, _):
-    w.house((1, -21.5, 0), (12, 6.4, 4., 3.2), 'board', 'shingle', open_=True)
-    w.house((-7.4, -21.2, 0), (5, 6, 3.8, 3), 'board', 'shingle', np.pi / 2)
-    w.box((2, -21.5, -1), (7.4, 1.4, 2.3), 'board', tint=.8)
-    w.logs((2, -21.5, 1.3), 6.8, 1, thick=1.3)
-    w.logs((13.5, -17.5, 0), 6.4, 4, .65, 1.2)
-    for k in range(3):
-        w.box((-14.5, -15.5, .65 * k), (4.8, 2.5, .5), 'board', -.75 + .03 * k, 1.45)
+    w.house((-1, -22.5, 0), (12, 6.4, 4., 3.2), 'board', 'shingle', open_=True)
+    w.house((-9.4, -21.7, 0), (5, 6, 3.8, 3), 'board', 'shingle', np.pi / 2)
+    w.box((0, -22.5, -1), (7.4, 1.4, 2.3), 'board', tint=.8)
+    w.logs((1.5, -22.3, 1.3), 9, 1, thick=1.3)
+    # The trunks as they come from the wood, the largest thing here, and the sawn planks, stacked to dry.
+    w.logs((16, -17.5, 0), 11, 5, .55, 1.75, 'bark')
+    w.logs((23.5, -5.5, 0), 9, 3, 1.25, 1.75, 'bark')
+    for (x, y), turn, high in (((-19, -13.5), -.95, 5), ((-24, -5.5), -1.25, 3)):
+        for k in range(high):
+            w.box((x, y, .72 * k), (7.6, 3, .55), 'timber', turn + .03 * (k % 2), 1.25, grain=[np.cos(turn), np.sin(turn), 0])
 
 
 def barrel(w, at, r, high, paint='board', tint=1.):
@@ -127,7 +69,7 @@ def barrel(w, at, r, high, paint='board', tint=1.):
 
 
 def oil(w, deep):
-    paint, tint = ('iron', 1.) if deep else ('board', .8)
+    paint, tint = ('iron', 1.) if deep else ('timber', .95)
     frame(w, (0, -21), 3.4, 1.1, 16, paint, ((.6, 3.2), (4.4, 2.7), (8.2, 2.2), (12, 1.7)), .75)
     w.box((0, -21, 15.8), (3.2, 3.2, .6), paint)
     w.box((0, -21, 16.4), (1.9, 1.9, 1.3), paint, tint=.8)
@@ -265,8 +207,8 @@ def ruin(w, _):
 
 
 WORKS = {
-    'farm': (farm, False), 'irrigated-farm': (farm, True), 'pasture': (pasture, False), 'ranch': (pasture, True),
-    'quarry': (quarry, False), 'deep-quarry': (quarry, True), 'mine': (mine, False), 'deep-mine': (mine, True),
+    'farm': (farm, False), 'irrigated-farm': (farm, True), 'pasture': (stock.pasture, False), 'ranch': (stock.pasture, True),
+    'quarry': (digs.quarry, False), 'deep-quarry': (digs.quarry, True), 'mine': (digs.mine, False), 'deep-mine': (digs.mine, True),
     'lumber-mill': (lumber_mill, False), 'oil-well': (oil, False), 'deep-oil-well': (oil, True),
     'saltpetre-works': (saltpetre, False), 'deep-saltpetre-works': (saltpetre, True),
     'quartz-mine': (quartz, False), 'deep-quartz-mine': (quartz, True),
@@ -298,7 +240,7 @@ if __name__ == '__main__':
         make, more = WORKS[n]
         works[n] = Work(sum(map(ord, make.__name__)))
         make(works[n], more)
-    models, sheet = bake(works, 2048, 2048 if len(works) < 8 else 3712)
+    models, sheet = bake(works, 2048, 2048 if len(works) < 8 else 4288)
     # Five texels a unit: the closest view shows 4.8 pixels of one.
     sheet = sheet.resize([v * 5 // 8 for v in sheet.size], Image.LANCZOS)
     pack(sys.argv[1], models, sheet, lossy=92, feet={'step': STEP, 'covers': {n: feet(n, w) for n, w in works.items()}})

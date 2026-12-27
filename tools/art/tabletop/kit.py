@@ -1,6 +1,8 @@
 """Convex parts, painted with swatches from the 2D map's own land paintings, for the tabletop's solid land works.
 
 Map units: x east, y south, z up. A work leaves the hex's middle free for a unit."""
+import os
+from multiprocessing import Pool
 from pathlib import Path
 import numpy as np
 from PIL import Image
@@ -18,6 +20,7 @@ SWATCHES = {
     'lime': ('public/terrain/library/quarry/cut-03', (28, 112), (125, 112), (28, 182)),
     'rock': ('public/terrain/library/mine/works-01', (38, 112), (92, 112), (38, 225)),
     'board': ('public/terrain/library/pasture/shelter-01', (32, 160), (150, 190), (32, 192)),
+    'timber': ('public/terrain/library/pasture/shelter-01', (32, 160), (150, 190), (32, 192)),
     'iron': ('public/terrain/library/oil/tank-01', (60, 105), (230, 105), (60, 235)),
     'tin': ('public/terrain/library/quartz/shed-01', (82, 18), (190, 56), (30, 58)),
     'straw': ('public/terrain/library/pasture/detail-01', (70, 95), (255, 95), (70, 235)),
@@ -30,13 +33,15 @@ SWATCHES = {
     'ivy': ('src/assets/map-features/b-ruin-512', (272, 92), (290, 92), (272, 160)),
 }
 # Drawn from numbers alone: a middle colour (linear), and how far its marks go from it.
-DRAWN = {'gold': ((.80, .47, .085), .16), 'bronze': ((.30, .155, .05), .22), 'clay': ((.50, .17, .07), .12), 'plaster': ((.60, .50, .36), .10), 'glow': ((.95, .50, .13), .08)}
+DRAWN = {'cut': ((.50, .40, .27), .10), 'bench': ((.66, .55, .39), .09), 'gold': ((.80, .47, .085), .16), 'bronze': ((.30, .155, .05), .22), 'clay': ((.50, .17, .07), .12), 'plaster': ((.60, .50, .36), .10), 'glow': ((.95, .50, .13), .08), 'pied': ((.80, .74, .62), .05), 'bark': ((.20, .135, .08), .2)}
 # How much a paint shines, of 255. The rest is dull.
 GLOSS = {'gold': 235, 'bronze': 150, 'glow': 255}
 # These have courses to keep. The rest are laid as they fall.
 # How much of their own marking the busier ones keep, seen this small.
-CALM = {'marble': .4, 'lime': .55, 'hide': .55, 'rock': .8, 'spoil': .8}
-LAID = {'tile', 'shingle', 'rubble', 'drystone', 'ashlar', 'board', 'iron', 'tin'}
+CALM = {'marble': .4, 'lime': .55, 'hide': .55, 'rock': .8, 'spoil': .8, 'timber': .4}
+# Weathered wood: the painting's boards, paler and greyer, so that they show against earth from far off.
+PALE = {'timber': (1.75, 1.95, 2.4)}
+LAID = {'timber', 'tile', 'shingle', 'rubble', 'drystone', 'ashlar', 'board', 'iron', 'tin'}
 
 
 def drawn(name, side=192):
@@ -45,7 +50,40 @@ def drawn(name, side=192):
     k = np.fft.fftfreq(side) * side
     far_off = np.hypot(k[:, None] * .6, k[None])
     marks = np.fft.ifft2(np.fft.fft2(luck.normal(size=(side, side))) * np.exp(-(far_off / 22) ** 2)).real
-    return (np.array(color) * (1 + far * (marks / marks.std()).clip(-2, 2))[..., None]).clip(0, 1)
+    out = np.array(color) * (1 + far * (marks / marks.std()).clip(-2, 2))[..., None]
+    if name == 'cut':
+        out = out * beds(side)[..., None]
+    if name == 'pied':  # brown patches on a pale coat
+        spots = np.fft.ifft2(np.fft.fft2(luck.normal(size=(side, side))) * np.exp(-(np.hypot(k[:, None], k[None]) / 13) ** 2)).real
+        out = np.where((spots > .25 * spots.std())[..., None], np.array([.26, .12, .055]) * out / color, out)
+    return out.clip(0, 1)
+
+
+def beds(side):
+    """The marks on a cut face: beds of uneven depth, a few joints and slanting cracks, and streaks where water runs down."""
+    luck, out = np.random.default_rng(11), np.ones((side, side))
+    rows, y = [0], 0
+    while y < side - 14:
+        y += int(luck.integers(12, 40))
+        rows.append(min(y, side))
+    rows[-1] = side
+    for a, b in zip(rows, rows[1:]):
+        bed = out[a:b]
+        bed *= luck.uniform(.86, 1.12)
+        wave = (1.6 * np.sin(np.arange(side) * 2 * np.pi / side * luck.integers(1, 4) + luck.uniform(0, 6))).round().astype(int)
+        for x in np.arange(side)[np.convolve(luck.random(side), np.ones(9) / 9, 'same') > .43]:
+            at = min(max(len(bed) - 2 + wave[x], 0), len(bed) - 1)
+            bed[at, x] *= .6
+            bed[max(at - 1, 0), x] *= .86
+        x = int(luck.integers(0, 60))
+        while x < side - 6:
+            lean = luck.uniform(-.35, .35)
+            at = (x + lean * np.arange(len(bed))).round().astype(int) % side
+            bed[np.arange(len(bed)), at] *= .62
+            bed[np.arange(len(bed)), (at + 1) % side] *= 1.1
+            x += int(luck.integers(34, 90))
+    streak = np.fft.ifft(np.fft.fft(luck.normal(size=side)) * np.exp(-(np.fft.fftfreq(side) * side / 26) ** 2)).real
+    return out * (1 + .07 * streak / streak.std())[None]
 
 
 def swatch(name):
@@ -74,6 +112,7 @@ def swatch(name):
         keep = CALM.get(name, 1)
         return p * keep + p.mean((0, 1)) * (1 - keep)
     # Mirrored, so that it repeats without a seam.
+    p = (p * PALE.get(name, 1)).clip(0, 1)
     p = np.concatenate([p, p[::-1]], 0)
     return np.concatenate([p, p[:, ::-1]], 1)
 
@@ -104,6 +143,17 @@ class Work:
 
     def __init__(self, seed):
         self.faces, self.luck = [], np.random.default_rng(seed)
+        # The share of the land's own colour at the corners of a face, by its number.
+        self.turf = {}
+
+    def face(self, outline, paint, away, tint=1., turf=None, normals=None, fine=False, grain=None):
+        """One flat side that looks away from a place. `turf` is how far each corner is grown over by the land round it."""
+        on = np.array(outline, float)
+        n = unit(np.cross(on[1] - on[0], on[-1] - on[0]))
+        n = n if n @ (on.mean(0) - away) > 0 else -n
+        if turf is not None:
+            self.turf[len(self.faces)] = turf
+        self.faces.append((on, np.repeat(n[None], len(on), 0) if normals is None else unit(normals), paint, grain, tint, fine))
 
     def hull(self, points, paint, grain=None, tint=1., smooth=False, fine=False):
         """The convex solid round these points. `fine` parts are left out of the light level."""
@@ -206,13 +256,13 @@ class Work:
         if chimney:
             self.box(put([l * .55, -w * .35, tall + rise * .4]), (1.7, 1.7, rise * .6 + 2.4), 'rubble', turn, .9)
 
-    def fence(self, points, high=2.6, paint='board'):
+    def fence(self, points, high=2.6, paint='board', tint=.9):
         points = [np.array(p, float) for p in points]
         for a, b in zip(points, points[1:]):
             for z in (.38, .82):
-                self.beam([*a, high * z], [*b, high * z], (.28, .5), paint)
+                self.beam([*a, high * z], [*b, high * z], (.28, .5), paint, tint)
         for p in points:
-            self.beam([*p, -1.5], [*p, high * 1.12], .62, paint, .8)
+            self.beam([*p, -1.5], [*p, high * 1.12], .62, paint, tint - .1)
 
     def logs(self, at, long, rows, turn=0., thick=1.3, paint='board', tint=1.):
         c, s = np.cos(turn), np.sin(turn)
@@ -223,6 +273,8 @@ class Work:
                 l = long * self.luck.uniform(.9, 1.05) / 2
                 foot = np.array([at[0] - s * y - c * l, at[1] + c * y - s * l, z])
                 self.round(foot, [(0, thick / 2), (2 * l, thick / 2)], paint, 7, tint, axis=[c, s, 0], fine=0 < i < rows - k - 1)
+                if paint == 'bark':  # fresh cut at both ends
+                    self.round(foot, [(-.12, .42 * thick), (2 * l + .12, .42 * thick)], 'plaster', 7, (1.2, 1.1, .85), axis=[c, s, 0])
 
     def stone(self, at, size, paint, turn=0., tint=1., fine=False):
         """A squared block, knocked about at its corners."""
@@ -268,6 +320,10 @@ def openness(at, normal, tris, rays):
     a, e, f = tris[:, 0], tris[:, 1] - tris[:, 0], tris[:, 2] - tris[:, 0]
     seen, whole = np.zeros(len(at)), np.zeros(len(at))
     for d in sky(rays).astype(np.float32):
+        weight = (normal @ d).clip(0)
+        if not weight.any():
+            continue
+        whole += weight
         p = np.cross(d, f)
         det = (e * p).sum(1)
         det = np.where(abs(det) < 1e-9, 1e-9, det)
@@ -278,11 +334,29 @@ def openness(at, normal, tris, rays):
             t = np.cross(s, e[None])
             v, t = t @ d / det, (t * f).sum(2) / det
             hit = ((u >= 0) & (v >= 0) & (u + v <= 1) & (t > .02)).any(1)
-            weight = (normal[q] @ d).clip(0)
-            whole[q] += weight
-            seen[q] += weight * ~hit
+            seen[q] += weight[q] * ~hit
     # A side that faces the ground sees only what the ground throws back.
     return np.where(whole > 0, seen / np.maximum(whole, 1e-9), .35)
+
+
+def lay(flat, low, w, h, turn, pad=2):
+    """Where each texel of a face's own piece of the sheet lies on it."""
+    gx, gy = np.meshgrid(np.arange(-pad, w + pad), np.arange(-pad, h + pad))
+    a, b = (gy, gx) if turn else (gx, gy)
+    return low + np.stack([a, b], 2) / TEXELS
+
+
+def daylight(face):
+    """The light on a face, at every fifth texel and at its corners."""
+    on, m, u, v, flat, low, (w, h), turn, normals, solid = face
+    place = lay(flat, low, w, h, turn)[::5, ::5]
+    near = place.reshape(-1, 2)
+    world = near[:, :1] * u + near[:, 1:] * v + m * (on[0] @ m)
+    # Only what stands close by.
+    close = solid[((solid.min(1) < on.max(0) + 7) & (solid.max(1) > on.min(0) - 7)).all(1)]
+    # Nor can what lies behind the face shut out any sky.
+    front = close[((close - on[0]) @ m > 0).any(1)]
+    return openness(world, np.repeat(m[None], len(world), 0), front, 16).reshape(place.shape[:2]), openness(on, normals, close, 32)
 
 
 def bake(works, width, height):
@@ -312,7 +386,11 @@ def bake(works, width, height):
     x = y = row = 0
     models = {n: [] for n in works}
     solids = {n: np.concatenate([[(on[0], on[i], on[i + 1]) for i in range(1, len(on) - 1)] for on, *_ in w.faces]) for n, w in works.items()}
-    for i in order:
+    # The light takes nearly all of the time. It is the same however many processes (`JOBS`) share it.
+    faces = [(*charts[i][2:], works[charts[i][0]].faces[charts[i][1]][1], solids[charts[i][0]]) for i in order]
+    with Pool(int(os.environ.get('JOBS', 1))) as pool:
+        lights = pool.map(daylight, faces, 16)
+    for i, (seen, corner) in zip(order, lights):
         name, k, on, m, u, v, flat, low, (w, h), turn = charts[i]
         if x + w + 2 * pad > width:
             x, y, row = 0, y + row, 0
@@ -320,9 +398,7 @@ def bake(works, width, height):
         if y + row > height:
             raise ValueError(f'the sheet is full: {i} of {len(charts)}')
         _, normals, paint, grain, tint, fine = works[name].faces[k]
-        gx, gy = np.meshgrid(np.arange(-pad, w + pad), np.arange(-pad, h + pad))
-        a, b = (gy, gx) if turn else (gx, gy)
-        place = low + np.stack([a, b], 2) / TEXELS
+        place = lay(flat, low, w, h, turn, pad)
         # Inward from each side of the outline.
         area = np.roll(flat, -1, 0)
         spin = np.sign((flat[:, 0] * area[:, 1] - flat[:, 1] * area[:, 0]).sum())
@@ -334,12 +410,6 @@ def bake(works, width, height):
         shift = works[name].luck.integers(0, 4000, 2)
         c = cloth[((place[..., 1] * TEXELS).astype(int) + shift[0]) % cloth.shape[0], ((place[..., 0] * TEXELS).astype(int) + shift[1]) % cloth.shape[1]]
         # Shade settles in the corners, and worn edges catch a dry brush.
-        near = place[::5, ::5].reshape(-1, 2)
-        world = near[:, :1] * u + near[:, 1:] * v + m * (on[0] @ m)
-        # Only what stands close by.
-        close = solids[name]
-        close = close[((close.min(1) < on.max(0) + 7) & (close.max(1) > on.min(0) - 7)).all(1)]
-        seen = openness(world, np.repeat(m[None], len(world), 0), close, 16).reshape(place[::5, ::5].shape[:2])
         seen = np.asarray(Image.fromarray(seen.astype(np.float32)).resize((place.shape[1], place.shape[0]), Image.BILINEAR))
         corners = (normals @ m).min() > .999  # not the faces of one round surface
         worn = 1 + .38 * corners * np.clip(1 - rim / .28, 0, 1) * works[name].luck.uniform(.5, 1.2, rim.shape)
@@ -350,7 +420,7 @@ def bake(works, width, height):
         q = (flat - low) * TEXELS
         q = q[:, ::-1] if turn else q
         uv = (q + [x + pad + .5, y + pad + .5]) / [width, height]
-        models[name].append((k, uv, .3 + .7 * openness(on, normals, close, 32)))
+        models[name].append((k, uv, .3 + .7 * corner))
         x += w + 2 * pad
     sheet[~used] = sheet[used].mean(0)
     print(f'{len(charts)} faces fill {y + row} of {height} rows')
@@ -358,7 +428,7 @@ def bake(works, width, height):
     for name, faces in models.items():
         levels = []
         for light in (False, True):
-            pos, normal, uvs, opens, tris, shine = [], [], [], [], [], []
+            pos, normal, uvs, opens, tris, extra = [], [], [], [], [], []
             for k, uv, open_ in sorted(faces, key=lambda f: f[0]):
                 on, normals, paint, _, _, fine = works[name].faces[k]
                 if light and fine:
@@ -368,11 +438,12 @@ def bake(works, width, height):
                 # Outward triangles have an inward cross product in this left-handed space.
                 if np.cross(on[1] - on[0], on[2] - on[0]) @ normals[0] > 0:
                     fan = [(a, c, b) for a, b, c in fan]
-                shine += [GLOSS.get(paint, 0)] * len(on)
+                turf = works[name].turf.get(k, [0] * len(on))
+                extra += [(0, GLOSS.get(paint, 0), round(255 * t), 0) for t in turf]
                 pos.append(on), normal.append(normals), uvs.append(uv), opens.append(open_), tris.extend(fan)
             pos, normal = np.concatenate(pos), np.concatenate(normal)
             levels.append(dict(pos=pos, normal=normal, open=np.concatenate(opens), uv=np.concatenate(uvs).clip(0, 1), tris=np.array(tris)))
-            if any(shine):
-                levels[-1]['extra'] = np.array([(0, s, 0, 0) for s in shine])
+            if np.any(extra):
+                levels[-1]['extra'] = np.array(extra)
         out[name] = levels if len(levels[1]['tris']) < len(levels[0]['tris']) else levels[:1]
     return out, Image.fromarray((sheet.clip(0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8))

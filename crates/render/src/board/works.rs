@@ -67,8 +67,8 @@ const WORN: [(&str, u8); 16] = [
     ("ranch", 120),
     ("quarry", 25),
     ("deep-quarry", 25),
-    ("mine", 185),
-    ("deep-mine", 200),
+    ("mine", 120),
+    ("deep-mine", 135),
     ("lumber-mill", 90),
     ("oil-well", 205),
     ("deep-oil-well", 220),
@@ -141,10 +141,17 @@ impl Feet {
     /// The turn for a tile's work, given the edges its roads take, a bit for each from the east clockwise, and how far a
     /// place from its middle lies from a river's water.
     pub fn turn(&self, model: &str, tile: usize, road: u8, river: impl Fn([f32; 2]) -> f32) -> f32 {
-        // Every hex differs, but the Royal Tomb is one of a kind and a ruin has a lit door: they show their fronts if they can.
-        let first = match model == "ruin" || model.starts_with("tomb") {
-            true => 0,
-            false => (rnd(tile as i64, 3, 930) * 6.) as usize,
+        // Every hex differs, but some works have a front, and show it to the normal view if they can: a tomb, a ruin's lit door,
+        // the cut of a quarry and the mouth of a mine. These next try a turn to either side, and their backs last.
+        let front = matches!(
+            model,
+            "ruin" | "quarry" | "deep-quarry" | "mine" | "deep-mine"
+        ) || model.starts_with("tomb");
+        let chance = rnd(tile as i64, 3, 930);
+        let order = |k: usize| match front {
+            true if chance < 0.5 => [0, 1, 5, 2, 4, 3][k],
+            true => [0, 5, 1, 4, 2, 3][k],
+            false => ((chance * 6.) as usize + k) % 6,
         };
         let half = 0.5 * self.step;
         let covered = |turn: f32| {
@@ -153,7 +160,7 @@ impl Feet {
             };
             self.turned(model, turn).filter(on).count()
         };
-        let turns = (0..6).map(|k| ((first + k) % 6) as f32 * FRAC_PI_3);
+        let turns = (0..6).map(|k| order(k) as f32 * FRAC_PI_3);
         // The first of the best, so that equal ones differ from tile to tile.
         turns.min_by_key(|&t| covered(t)).unwrap_or(0.)
     }
@@ -217,21 +224,28 @@ mod tests {
             let far = 0.866 * 27.;
             assert!(feet.turned("mine", turn).all(|[_, y]| y < far), "{tile}");
         }
+        let mut feet = feet;
+        let covers = feet.covers["mine"].clone();
+        feet.covers.insert("oil-well".into(), covers);
         let turns: std::collections::BTreeSet<_> = (0..40)
-            .map(|t| feet.turn("mine", t, 0, |_| f32::MAX).to_bits())
+            .map(|t| feet.turn("oil-well", t, 0, |_| f32::MAX).to_bits())
             .collect();
         assert_eq!(turns.len(), 6);
     }
 
     #[test]
-    fn a_tomb_and_a_ruin_show_their_fronts_where_they_can() {
+    fn what_has_a_front_shows_it_where_it_can() {
         let mut feet = yard();
         let covers = feet.covers["mine"].clone();
-        for model in ["tomb-1", "ruin"] {
+        for model in ["tomb-1", "ruin", "quarry", "deep-mine"] {
             feet.covers.insert(model.into(), covers.clone());
             assert!((0..40).all(|t| feet.turn(model, t, 0, |_| f32::MAX) == 0.));
+            // Roads to the north-west and the north-east push it aside, but not right round while a turn aside is free.
             assert_ne!(feet.turn(model, 0, 0b110000, |_| f32::MAX), 0.);
         }
+        // With a road to the north-west alone, one turn to the east is enough.
+        let aside = |t| feet.turn("quarry", t, 0b010000, |_| f32::MAX);
+        assert!((0..40).all(|t| aside(t) == FRAC_PI_3));
     }
 
     #[test]
