@@ -113,7 +113,7 @@ impl Shores {
 
     fn read(&self, place: [usize; 4]) -> Vec<[u8; 4]> {
         self.rows(place)
-            .flat_map(|row| self.texels[row].to_vec())
+            .flat_map(|row| self.texels[row].iter().copied())
             .collect()
     }
 }
