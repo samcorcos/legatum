@@ -19,8 +19,8 @@ SHEET = np.array([768, 512])
 # The metal is painted in squares of 64 pixels, eight to a row, numbered from the
 # top left. Each square is one tone, and the original gives each tone one job.
 CHARCOAL, STEEL, SHADE = 1, 11, 3
-PLATES = (7, 8, 9, 10)
-EDGE, BRIGHT = 19, 27
+PLATES = (8, 9, 10, 12)
+EDGE, BRIGHT = 22, 27
 # How far each finish shines, of 255.
 GLOSS = {"plate": 60, "edge": 95, "joint": 120}
 
@@ -161,6 +161,9 @@ def rebuild(v, faces, near):
             middle = middle + axis * (along.min() + along.max()) / 2
             radius = size[2] / 2 * (1.04 if hip else 1.12)
             added.append(pivot(middle, axis, radius, np.ptp(along) / 2 * 1.12, 12 if near else 8))
+        # Vent slats, hooks and toe blocks stand out from the dark behind them.
+        if (was[c] == 14).all():
+            paint_at(v, c, STEEL, "joint")
         # The cuff of the shin, just above the foot.
         if 4.1 < lo[2] < 4.4 and 8.3 < hi[2] < 8.6:
             low = c & (was >= 9) & (was < 18) & (top < 5.5)
