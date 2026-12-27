@@ -493,7 +493,7 @@ fn toned(p: vec2f, layer: i32, scale: f32, mean: vec3f, own: vec3f, contrast: f3
 
 // The plots of all farms are one patchwork over the whole map, so fields run on from farm to farm: one plot to each oblong
 // of a grid that lies askew to the hexes, its middle somewhere in the oblong (`plot` in growth.rs plants hedges between).
-const PLOT = vec2f(22.,14.);
+const OBLONG = vec2f(22.,14.);
 const STRAY = .8;
 const ASKEW = vec2f(.92106,.38942);
 const CROPS = array<vec4f,11>(vec4(153.,161.,109.,1.8),vec4(189.,176.,123.,1.224),vec4(149.,130.,98.,2.016),
@@ -533,7 +533,7 @@ fn plot_watered(p: vec2f, own: bool) -> bool {
 struct Farm { color: vec3f, cover: f32, way: vec2f }
 fn farmed(p: vec2f, hex: vec2i, own_water: bool, scale: f32) -> Farm {
     let bent = p+1.1*vec2(grain(p,.08,scale),grain(p.yx,.08,scale));
-    let q = vec2(dot(bent,ASKEW),dot(bent,vec2(-ASKEW.y,ASKEW.x)))/PLOT;
+    let q = vec2(dot(bent,ASKEW),dot(bent,vec2(-ASKEW.y,ASKEW.x)))/OBLONG;
     let home = vec2i(floor(q));
     var one = 1e9;
     var two = 1e9;
@@ -548,15 +548,15 @@ fn farmed(p: vec2f, hex: vec2i, own_water: bool, scale: f32) -> Farm {
         else if d < two { two = d; other = away; }
     }
     // Twice as far as the next plot lies.
-    let bank = (two*two-one*one)/length((other-off)/PLOT);
+    let bank = (two*two-one*one)/length((other-off)/OBLONG);
     let own = toss(plot,78u);
     let crop = CROPS[u32(own.x*11.)];
-    let mid = (q-off)*PLOT;
+    let mid = (q-off)*OBLONG;
     let watered = plot_watered(vec2(dot(mid,vec2(ASKEW.x,-ASKEW.y)),dot(mid,ASKEW.yx)),own_water);
     let a = own.y*3.1415927;
     let way = vec2(cos(a),sin(a));
     let side = vec2(-way.y,way.x);
-    let there = vec2(dot(off*PLOT,vec2(ASKEW.x,-ASKEW.y)),dot(off*PLOT,ASKEW.yx));
+    let there = vec2(dot(off*OBLONG,vec2(ASKEW.x,-ASKEW.y)),dot(off*OBLONG,ASKEW.yx));
     let across = dot(there,side)+1.8*sin(.061*dot(there,way)+6.*own.z);
     // Wide rows: they must read from the game's own height.
     let row = 1.35*crop.w;

@@ -6,7 +6,7 @@ use legatum_core::types::Terrain;
 
 /// The patchwork of plots, as ground.wgsl has it: the sides of a grid's oblongs, how much of one its plot's middle strays
 /// over, and which way the grid lies.
-const PLOT: [f32; 2] = [22., 14.];
+const OBLONG: [f32; 2] = [22., 14.];
 const STRAY: f32 = 0.8;
 const ASKEW: [f32; 2] = [0.92106, 0.38942];
 
@@ -41,12 +41,12 @@ fn plot(cell: [i32; 2]) -> [f32; 2] {
 /// A place on the map, on the grid, and the other way about.
 fn on_grid([x, y]: [f32; 2]) -> [f32; 2] {
     [
-        (ASKEW[0] * x + ASKEW[1] * y) / PLOT[0],
-        (ASKEW[0] * y - ASKEW[1] * x) / PLOT[1],
+        (ASKEW[0] * x + ASKEW[1] * y) / OBLONG[0],
+        (ASKEW[0] * y - ASKEW[1] * x) / OBLONG[1],
     ]
 }
 fn on_map([x, y]: [f32; 2]) -> [f32; 2] {
-    let [x, y] = [PLOT[0] * x, PLOT[1] * y];
+    let [x, y] = [OBLONG[0] * x, OBLONG[1] * y];
     [ASKEW[0] * x - ASKEW[1] * y, ASKEW[1] * x + ASKEW[0] * y]
 }
 
@@ -344,7 +344,7 @@ mod tests {
                 .filter_map(|n| n.parse().ok())
                 .collect()
         };
-        assert_eq!(numbers("PLOT"), PLOT);
+        assert_eq!(numbers("OBLONG"), OBLONG);
         assert_eq!(numbers("STRAY"), [STRAY]);
         assert_eq!(numbers("ASKEW"), ASKEW);
         // The same place in its oblong for each plot's middle, and the same numbers behind it.

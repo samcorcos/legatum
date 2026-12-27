@@ -27,7 +27,7 @@ pub mod towns;
 mod wonders;
 pub mod works;
 
-use crate::{forest, geom, view::View};
+use crate::{forest, geom, noise, view::View};
 use glam::Mat4;
 use landmarks::{Landmark, Place};
 use legatum_core::types::{ImprovementKind, PlayerId, Terrain};

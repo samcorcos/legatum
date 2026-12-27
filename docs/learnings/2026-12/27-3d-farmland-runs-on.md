@@ -5,3 +5,4 @@
 - **Paint and hedges are two programs.** The shader and `growth.rs` each work out the plots, from the same constants and the same `toss`. `the_paint_and_the_hedges_share_their_plots` compares the constants; look at a close picture after any change to either.
 - **Hedges used to miss border lines only because they stopped short of the hex's sides.** Whatever may now reach a side has to ask for roads, rivers and border lines itself.
 - `from` is a reserved word in WGSL. The renderer's Rust tests, which hosted CI does not run, are what catches a shader that does not compile.
+- **`ground.wgsl` is also joined in front of `models.wgsl`, so the two share their names.** A merge that brought `PLOT` into both had no conflict in Git, and no shader compiled. Give a new constant in either file a name the other does not use.
