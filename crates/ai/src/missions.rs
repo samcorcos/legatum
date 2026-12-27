@@ -95,9 +95,6 @@ fn fits(v: &PlayerView, h: Hex, s: Site) -> bool {
         Site::Coastal => h
             .within_iter(1)
             .any(|p| matches!(terrain(p), Some(Terrain::Coast | Terrain::Ocean))),
-        Site::Desert => h
-            .within_iter(1)
-            .any(|p| terrain(p) == Some(Terrain::Desert)),
         Site::Highland => h
             .within_iter(1)
             .any(|p| matches!(terrain(p), Some(Terrain::Hills | Terrain::Mountains))),
@@ -293,9 +290,7 @@ impl Planner<'_> {
                         }
                 }
                 Deed::Gift(_) | Deed::Treasury(_) => n / v.economy.gold_per_turn.total.max(3),
-                Deed::Grow(_) | Deed::Reach(_) => {
-                    detail.turns_to_grow.unwrap_or(15).max(1) + 5 * (n - 1)
-                }
+                Deed::Grow(_) => detail.turns_to_grow.unwrap_or(15).max(1) + 5 * (n - 1),
                 Deed::Work(..) => {
                     work += n;
                     0
@@ -450,7 +445,6 @@ impl Planner<'_> {
                         matches!(
                             d,
                             Deed::Grow(_)
-                                | Deed::Reach(_)
                                 | Deed::Build(_)
                                 | Deed::Fortify(_)
                                 | Deed::Work(..)
@@ -554,7 +548,7 @@ impl Planner<'_> {
         }
         for s in stop
             .into_iter()
-            .filter(|s| plan[usize::from(s.route - 1)].is_none())
+            .filter(|s| plan[usize::from(s.route - 1)].is_none_or(|(kept, _)| kept != *s))
         {
             self.orders.push(Order::PursueMission {
                 chapter: s.chapter,
@@ -655,14 +649,14 @@ impl Planner<'_> {
                         }
                     }
                     _ if !home => continue,
-                    Deed::Grow(_) | Deed::Reach(_) => {
+                    Deed::Grow(_) => {
                         want(building(B::Granary), 65);
-                        want(
-                            Item::Project {
-                                project: IndustryProject::Food,
-                            },
-                            32,
-                        );
+                        let project = if self.faction == Faction::Egypt {
+                            IndustryProject::Grow
+                        } else {
+                            IndustryProject::Food
+                        };
+                        want(Item::Project { project }, 32);
                         for o in &detail.options {
                             if matches!(
                                 o.item,

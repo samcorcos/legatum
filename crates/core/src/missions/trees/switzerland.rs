@@ -20,7 +20,7 @@ pub(super) const TREE: Tree = Tree {
                     site: &[Highland, Provincial],
                     deeds: &[
                         Road,
-                        Gift(300),
+                        Grow(3),
                         Muster {
                             class: Mounted,
                             units: 2,
@@ -37,7 +37,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "Beneath the Alps",
                     history: "The Gotthard Base Tunnel opened to traffic in 2016. Two separate tubes run for 57 kilometres under the Alps, cutting about 30 kilometres off the route between Uri and Ticino.",
                     site: &[Highland, Distant(6)],
-                    deeds: &[Link(4), Improve(Mine, 4), Grow(5)],
+                    deeds: &[Link(4), Improve(Mine, 2), Grow(5)],
                 },
             ],
         },

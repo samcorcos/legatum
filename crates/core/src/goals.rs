@@ -269,9 +269,27 @@ pub fn rule_target(rule: GoalRule) -> i32 {
 
 /// Whether the empire's own goal condition stands this turn (Permanent and Live goals).
 pub fn reached(state: &GameState, p: PlayerId) -> bool {
-    if switched_off(state, p) {
-        return false;
+    !switched_off(state, p) && met(state, p)
+}
+
+/// The city a held goal of `p`'s stands in, while `p` holds it: the Colonia, or the city with the
+/// Diwan, the Station or the tomb.
+pub fn standing_city(state: &GameState, p: PlayerId) -> Option<&crate::state::City> {
+    match rule(state, p) {
+        GoalRule::Hall => hall_city(state, p),
+        GoalRule::Diwan => state
+            .player(p)
+            .diwan_city
+            .and_then(|id| state.cities.get(&id)),
+        GoalRule::Colonia => colonia_city(state, p),
+        GoalRule::Tomb => tomb_city(state, p),
+        _ => None,
     }
+    .filter(|c| c.owner == p)
+}
+
+/// Whether the goal's condition holds, also while the goal is switched off.
+pub fn met(state: &GameState, p: PlayerId) -> bool {
     let player = state.player(p);
     match rule(state, p) {
         GoalRule::None => false,

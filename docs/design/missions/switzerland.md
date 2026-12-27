@@ -12,7 +12,7 @@ A hospice on the Gotthard Pass appears in records from 1237. Monks ran it at fir
 
 In March 1608 a horse carrying Hugh O’Neill’s money slipped into the Schöllenen Gorge by the Devil’s Bridge. The travellers recovered the horse. A search the next day failed to recover the money. [Swiss National Museum, Flight of the Earls](https://blog.nationalmuseum.ch/en/2025/08/flight-of-the-earls-through-switzerland/), quoting the travellers’ account.
 
-**Trade-off** Raise two riders and a road in the hills, and give away 300 Gold.
+**Trade-off** A hill town that is slow to feed raises two riders and a road and must still grow by three.
 
 ### Victims of labour
 
@@ -24,7 +24,7 @@ Vincenzo Vela commemorated the men who died building the Gotthard railway tunnel
 
 The Gotthard Base Tunnel opened to traffic in 2016. Two separate tubes run for 57 kilometres under the Alps, cutting about 30 kilometres off the route between Uri and Ticino. [Federal Office of Transport, Gotthard Base Tunnel](https://www.bav.admin.ch/en/nrla-new-rail-link-through-the-alps).
 
-**Trade-off** Four roads and four mines go to a far hill town that must still feed five more people.
+**Trade-off** Four roads and two mines go to a far hill town that must still feed five more people.
 
 ## The common purse
 

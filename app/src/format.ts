@@ -883,11 +883,11 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   });
 }
 
-/** A mission's line in parts: ": its name" from the engine's catalog, and its city. An empire not met has neither, since both tell which people it is. */
+/** A mission's line in parts: ": its name" from the engine's catalog, and its city. An empire not met has neither, since both tell which people it is; a city you do not know comes without a name. */
 function missionParts(e: { player: PlayerId; chapter: number; route: number; name: string }, ctx: ReportContext): { met: boolean; title: string; place: string; lost: string } {
   const people = ctx.playerFaction?.(e.player), met = people !== undefined;
   const name = missionText(people, e.chapter, e.route)?.name;
-  return { met, title: name ? `: ${name}` : '', place: met ? ` in ${e.name}` : '', lost: met ? e.name : 'a city' };
+  return { met, title: name ? `: ${name}` : '', place: met && e.name ? ` in ${e.name}` : '', lost: met && e.name ? e.name : 'a city' };
 }
 
 type GoalEvent = Extract<Event, { type: 'FactionGoalCompleted' | 'FactionGoalLost' }>;

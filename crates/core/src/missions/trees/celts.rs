@@ -53,7 +53,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "Tin at low tide",
                     history: "Diodorus says Britons took tin by wagon to an island called Ictis when the tide went out. Merchants shipped it to Gaul and carried it on overland. Nobody is sure which island he meant.",
                     site: &[Provincial, Highland],
-                    deeds: &[Improve(Mine, 2), Gift(150)],
+                    deeds: &[Improve(Mine, 2), Treasury(200)],
                 },
                 Mission {
                     name: "The swimming cattle",
@@ -65,13 +65,13 @@ pub(super) const TREE: Tree = Tree {
                     name: "The quarrymen’s college",
                     history: "Slate quarrymen in north Wales gave more than £1,200 to found a college at Bangor. It opened in 1884 in an old coaching inn with 58 students. Some 3,000 quarrymen joined the procession.",
                     site: &[Provincial, Highland, Small(8)],
-                    deeds: &[Improve(Mine, 3), Build(University), Gift(300)],
+                    deeds: &[Improve(Mine, 3), Build(University), Work(Gold, 10)],
                 },
                 Mission {
                     name: "The hollow mountain",
                     history: "Around 1960 workers from Scotland, Ireland, Poland and beyond hollowed out Ben Cruachan for a power station. At least fifteen died. At night it pumps water up the mountain, then lets it fall when the kettles go on.",
                     site: &[Provincial],
-                    deeds: &[Build(ResearchLab), Link(4), Treasury(900)],
+                    deeds: &[Build(ResearchLab), Treasury(900), Grow(4)],
                 },
             ],
         },
@@ -82,7 +82,13 @@ pub(super) const TREE: Tree = Tree {
                     name: "Little Britain",
                     history: "Breton, the language of Brittany, came by sea. Settlers from Britain brought it in the early Middle Ages. Its closest relative is Cornish.",
                     site: &[Distant(4)],
-                    deeds: &[Found(1), Grow(2)],
+                    deeds: &[
+                        Found(1),
+                        Garrison {
+                            units: 2,
+                            turns: 10,
+                        },
+                    ],
                 },
                 Mission {
                     name: "The friars’ typeface",

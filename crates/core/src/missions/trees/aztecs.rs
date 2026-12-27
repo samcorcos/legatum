@@ -30,7 +30,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "The last chinampas",
                     history: "Mexico City drained its lake and pumped water from Xochimilco’s springs. In 2019 a UN study counted some 20,900 chinampas, with about 3,600 still farmed. Wild axolotls live in the canals.",
                     site: &[Distant(6), Small(10)],
-                    deeds: &[Improve(Farm, 6), Link(4), Grow(4)],
+                    deeds: &[Improve(Farm, 4), Link(4), Grow(5)],
                 },
             ],
         },
@@ -41,7 +41,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "The burned histories",
                     history: "The ruler Itzcoatl had the old painted histories burned, saying common people had no need to know them. A surviving book paints the Mexica’s journey from Aztlan as a trail of footprints. Nobody knows where Aztlan was.",
                     site: &[Provincial, Small(3)],
-                    deeds: &[Found(1), Build(Library)],
+                    deeds: &[Found(1), Build(Library), Work(Science, 6)],
                 },
                 Mission {
                     name: "The priest’s bad Latin",

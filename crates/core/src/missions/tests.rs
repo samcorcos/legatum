@@ -51,7 +51,6 @@ fn every_tree_can_be_played_and_fits_its_card() {
                         | Deed::GreatDeed
                         | Deed::Build(_)
                         | Deed::Improve(..)
-                        | Deed::Reach(_)
                 )
             }) {
                 say("could be finished the turn it begins".into());
@@ -66,7 +65,6 @@ fn every_tree_can_be_played_and_fits_its_card() {
                             | Deed::Garrison { .. }
                             | Deed::Abroad { .. }
                             | Deed::Peace(_)
-                            | Deed::Treasury(_)
                     )
             };
             if slot.chapter == 4 && !m.deeds.iter().any(slow) {
@@ -88,7 +86,7 @@ fn every_tree_can_be_played_and_fits_its_card() {
             if capital
                 && m.deeds
                     .iter()
-                    .any(|d| matches!(d, Deed::Build(_) | Deed::Improve(..) | Deed::Reach(_)))
+                    .any(|d| matches!(d, Deed::Build(_) | Deed::Improve(..)))
             {
                 say("the capital will already have it".into());
             }
@@ -258,9 +256,12 @@ fn every_tree_can_be_played_and_fits_its_card() {
             say("no branch without War".into());
         }
         if !any_branch(&|m| {
-            !m.deeds
-                .iter()
-                .any(|d| matches!(d, Deed::Friends(_) | Deed::Abroad { .. } | Deed::Peace(_)))
+            !m.deeds.iter().any(|d| {
+                matches!(
+                    d,
+                    Deed::Friends(_) | Deed::Abroad { .. } | Deed::Peace(_) | Deed::Gift(_)
+                )
+            })
         }) {
             say("no branch that rivals cannot refuse".into());
         }
@@ -270,7 +271,6 @@ fn every_tree_can_be_played_and_fits_its_card() {
                     s,
                     Site::Frontier(_)
                         | Site::Conquered
-                        | Site::Desert
                         | Site::Coastal
                         | Site::River
                         | Site::Highland
@@ -654,4 +654,121 @@ fn the_words_mark_the_great_deed_and_leave_it_out_elsewhere() {
             assert_eq!(json.get("great_deed").is_some(), has);
         }
     }
+}
+
+/// A done chapter 3 whose city was lost leaves two missions open in one branch.
+#[test]
+fn a_branch_has_one_mission_under_way_even_with_a_lost_one_to_do_again() {
+    let (mut s, _, town) = game();
+    let third = found(&mut s, P0, at(12, 10));
+    open_age(&mut s, 7);
+    for chapter in 1..=3 {
+        finish(&mut s, slot(chapter, 1), town);
+    }
+    s.cities.get_mut(&town).unwrap().owner = P1;
+    update(&mut s, &mut Vec::new());
+    assert_eq!(status(&s, P0, slot(3, 1)), Status::Lost);
+    assert_eq!(status(&s, P0, slot(4, 1)), Status::Available);
+    let fourth = found(&mut s, P0, at(16, 10));
+    apply_order(&mut s, P0, 3, 1, Some(third), &mut Vec::new());
+    let why = check_order(&s, P0, 4, 1, Some(fourth)).unwrap_err();
+    assert!(why.ends_with("in this branch first"), "{why}");
+}
+
+#[test]
+fn a_gift_received_is_not_a_hoard_and_a_deal_is_not_a_gift() {
+    let (mut s, _, town) = game();
+    let m = Mission {
+        name: "Test",
+        history: "",
+        site: &[Site::Provincial],
+        deeds: &[Deed::Treasury(100), Deed::Gift(50)],
+    };
+    let mut r = fresh_record(&s, P0, &s.cities[&town], &m);
+    // A short record from a damaged save must not stop the turn.
+    r.counts.clear();
+    s.player_mut(P0).gold += 150;
+    let gift = |from, to, amount| Event::GoldGiven { from, to, amount };
+    count(&s, P0, &mut r, &m, &[gift(P1, P0, 120), gift(P0, P1, 60)]);
+    let hoard = progress(&s, P0, &r, 0, m.deeds[0], None);
+    assert_eq!((hoard.have, hoard.done), (30, false));
+    assert!(progress(&s, P0, &r, 1, m.deeds[1], None).done);
+}
+
+#[test]
+fn a_colonia_is_the_city_that_keeps_the_points() {
+    let mut s = test_game(&[(Faction::Rome, 0), (Faction::Russia, 1)]);
+    s.setup.rule_experiments.missions = true;
+    found(&mut s, P0, at(4, 4));
+    let host = found(&mut s, P0, at(12, 4));
+    let colonia = found(&mut s, P0, at(12, 10));
+    let x = Slot::all()
+        .find(|x| x.mission(Faction::Rome).deeds.contains(&Deed::GreatDeed))
+        .unwrap();
+    begin(&mut s, x, host);
+    s.player_mut(P0).colonia_city = Some(colonia);
+    let c = s.cities.get_mut(&host).unwrap();
+    c.walls_level = 1;
+    c.walls_upgrades = 5;
+    let pos = c.pos;
+    // Its soldiers.
+    let unit = |s: &mut GameState| {
+        let id = crate::rules::test_support::unit(s, 0, UnitKind::Spearman, pos);
+        s.units.get_mut(&id).unwrap().created_turn = s.turn;
+    };
+    unit(&mut s);
+    unit(&mut s);
+    update(&mut s, &mut Vec::new());
+    assert_eq!(status(&s, P0, x), Status::Scored);
+    assert_eq!(record(&s, P0, x).unwrap().city, colonia);
+    s.cities.get_mut(&colonia).unwrap().owner = P1;
+    update(&mut s, &mut Vec::new());
+    assert_eq!(status(&s, P0, x), Status::Lost);
+}
+
+#[test]
+fn stopping_a_great_deed_drops_the_work_on_it() {
+    let mut s = test_game(&[(Faction::Egypt, 0), (Faction::Russia, 1)]);
+    s.setup.rule_experiments.missions = true;
+    let capital = found(&mut s, P0, at(4, 4));
+    let x = Slot::all()
+        .find(|x| x.mission(Faction::Egypt).deeds.contains(&Deed::GreatDeed))
+        .unwrap();
+    begin(&mut s, x, capital);
+    let p = s.player_mut(P0);
+    (p.tomb_work, p.tomb_turns) = (true, 14);
+    apply_order(&mut s, P0, x.chapter, x.route, None, &mut Vec::new());
+    let p = s.player(P0);
+    assert_eq!((p.tomb_work, p.tomb_turns), (false, 0));
+}
+
+/// A rival learns that a mission scored, but not the name of a city it has never seen.
+#[test]
+fn an_unknown_city_is_not_named_to_a_rival() {
+    let (mut s, _, town) = game();
+    let i = s.map.index(s.cities[&town].pos).unwrap();
+    assert!(!s.player(P1).explored.get(i));
+    begin(&mut s, slot(1, 1), town);
+    let done = Event::MissionCompleted {
+        player: P0,
+        chapter: 1,
+        route: 1,
+        city: town,
+        name: s.cities[&town].name.clone(),
+        vp: 1,
+        again: false,
+    };
+    let told = |p| {
+        let view = crate::view::player_view(&s, p);
+        serde_json::to_string(&crate::event_visibility::visible_events(
+            std::slice::from_ref(&done),
+            &view,
+            &view,
+        ))
+        .unwrap()
+    };
+    let name = &s.cities[&town].name;
+    assert!(told(P0).contains(name.as_str()));
+    let rival = told(P1);
+    assert!(rival.contains("MissionCompleted") && !rival.contains(name.as_str()));
 }

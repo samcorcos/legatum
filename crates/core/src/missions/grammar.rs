@@ -22,8 +22,6 @@ pub enum Site {
     River,
     /// Hills or Mountains next to the city.
     Highland,
-    /// Desert on or next to the city.
-    Desert,
     /// Founded by another empire.
     Conquered,
 }
@@ -35,8 +33,6 @@ pub enum Site {
 pub enum Deed {
     /// The city grows by this much above its population when the mission began.
     Grow(i32),
-    /// The city has this population.
-    Reach(i32),
     /// The city has this building. An upgrade of it counts.
     Build(BuildingKind),
     /// The city stands behind Walls with at least this many Walls upgrades (0: Walls alone).
@@ -59,7 +55,7 @@ pub enum Deed {
     Camps(u32),
     /// New cities founded.
     Found(u32),
-    /// This much Gold in the treasury.
+    /// This much more Gold in the treasury than at the start, gifts received left out.
     Treasury(i32),
     /// This many of the improvement on the city's own land, unpillaged.
     Improve(ImprovementKind, i32),
@@ -71,7 +67,7 @@ pub enum Deed {
     Repel(u32),
     /// Rival tile improvements pillaged.
     Raid(u32),
-    /// Gold given to other teams.
+    /// Gold sent to other teams as gifts. Gold paid in a deal buys something, so it is no gift.
     Gift(i32),
     /// At least `units` military units on land of a team you have Open Borders or an Alliance
     /// with, at the end of `turns` turns running.

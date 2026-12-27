@@ -5,8 +5,8 @@
 //!
 //! The rules in short: a chapter opens for everyone when its World Age begins, and a mission
 //! needs the one above it in its branch. It is begun in a city: what stands there already counts
-//! as done, and new effort counts from that turn. One mission at a time in each branch and in each city. Chapters 1 and 2 score for good,
-//! chapters 3 and 4 while their city is held.
+//! as done, and new effort counts from that turn. One mission at a time in each branch and in each
+//! city. Chapters 1 and 2 score for good, chapters 3 and 4 while their city is held.
 
 pub mod grammar;
 pub mod text;
@@ -194,7 +194,6 @@ fn site_blocker(state: &GameState, p: PlayerId, c: &City, site: Site) -> Option<
         Site::Coastal => near(1, &|t| matches!(t, Terrain::Coast | Terrain::Ocean)),
         Site::River => map.get(c.pos).is_some_and(|t| t.river != 0),
         Site::Highland => near(1, &|t| matches!(t, Terrain::Hills | Terrain::Mountains)),
-        Site::Desert => near(1, &|t| t == Terrain::Desert),
         Site::Conquered => state.team_of(c.founder) != state.team_of(p),
     };
     if fits {
@@ -209,7 +208,6 @@ fn site_blocker(state: &GameState, p: PlayerId, c: &City, site: Site) -> Option<
         Site::Coastal => "Not on the coast".into(),
         Site::River => "No river here".into(),
         Site::Highland => "No Hills or Mountains next to it".into(),
-        Site::Desert => "No Desert next to it".into(),
         Site::Conquered => "Not founded by a rival".into(),
     })
 }
@@ -245,9 +243,18 @@ pub fn city_blocker(state: &GameState, p: PlayerId, slot: Slot, city: CityId) ->
         }
     }
     let faction = state.player(p).faction;
-    if let Some(other) = Slot::all()
-        .find(|s| *s != slot && record(state, p, *s).is_some_and(|r| r.active && r.city == city))
-    {
+    let under_way = |test: &dyn Fn(Slot, &MissionRecord) -> bool| {
+        Slot::all()
+            .find(|s| *s != slot && record(state, p, *s).is_some_and(|r| r.active && test(*s, r)))
+    };
+    // Two can be open in one branch once a chapter 3 mission is done and its city lost.
+    if let Some(other) = under_way(&|s, _| s.route == slot.route) {
+        return Some(format!(
+            "Finish or stop {} in this branch first",
+            other.mission(faction).name
+        ));
+    }
+    if let Some(other) = under_way(&|_, r| r.city == city) {
         return Some(format!(
             "Already has a mission: {}",
             other.mission(faction).name
@@ -338,6 +345,7 @@ pub(crate) fn apply_order(
         stop(state, p, slot);
         return;
     };
+    drop_great_deed(state, p, slot);
     let mission = slot.mission(state.player(p).faction);
     let mut fresh = fresh_record(state, p, &state.cities[&city], mission);
     fresh.done = done;
@@ -352,8 +360,26 @@ pub(crate) fn apply_order(
     state.player_mut(p).missions.insert(slot.key(), fresh);
 }
 
+/// Work toward a great deed that is not done starts over with its mission.
+fn drop_great_deed(state: &mut GameState, p: PlayerId, slot: Slot) {
+    let player = state.player_mut(p);
+    if !slot
+        .mission(player.faction)
+        .deeds
+        .contains(&Deed::GreatDeed)
+    {
+        return;
+    }
+    player.tomb_work = false;
+    player.tomb_turns = 0;
+    if !player.faction_goal_done {
+        player.veterans_retired = 0;
+    }
+}
+
 /// Give up work on a mission; one completed before stays completed.
 fn stop(state: &mut GameState, p: PlayerId, slot: Slot) {
+    drop_great_deed(state, p, slot);
     let missions = &mut state.player_mut(p).missions;
     if let Some(r) = missions.get_mut(&slot.key()) {
         if r.done.is_none() {
@@ -398,7 +424,6 @@ fn progress(
     };
     match deed {
         Deed::Grow(n) => of(c.population - r.base_population, n),
-        Deed::Reach(n) => of(c.population, n),
         Deed::Build(b) => of(i32::from(data::has_building(&c.buildings, b)), 1),
         Deed::Fortify(n) => of(
             if c.walls_level > 0 {
@@ -467,7 +492,7 @@ fn progress(
                 .count() as i32,
             n,
         ),
-        Deed::GreatDeed => of(i32::from(goals::reached(state, p)), 1),
+        Deed::GreatDeed => of(i32::from(goals::met(state, p)), 1),
     }
 }
 
@@ -605,6 +630,12 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     .all(|(i, d)| progress(state, p, &r, i, *d, None).done);
                 if complete {
                     let again = r.done.is_some();
+                    // A great deed that stands in a city of its own is what rivals march on.
+                    if mission.deeds.contains(&Deed::GreatDeed)
+                        && let Some(c) = goals::standing_city(state, p)
+                    {
+                        (r.city, r.city_name) = (c.id, c.name.clone());
+                    }
                     r.done.get_or_insert(state.turn);
                     r.active = false;
                     r.scoring = true;
@@ -676,6 +707,15 @@ fn count(
     events: &[Event],
 ) {
     let c = &state.cities[&r.city];
+    // Gold a gift brought in was not earned, so the hoard starts that much higher.
+    for e in events {
+        if let Event::GoldGiven { to, amount, .. } = e
+            && *to == p
+        {
+            r.base_gold = r.base_gold.saturating_add(*amount);
+        }
+    }
+    r.counts.resize(mission.deeds.len(), 0);
     for (i, deed) in mission.deeds.iter().enumerate() {
         let n = r.counts[i];
         let run = |target: u32, holds: bool| match (n >= target, holds) {

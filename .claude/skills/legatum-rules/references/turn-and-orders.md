@@ -31,6 +31,8 @@ city orders (spending free picks first), and `PlayerView.actions` (`ActionsView`
 
 **Team map pings (no rules change).** A human on a team with another human can ping a tile; the teammates see a ring there until the turn ends. It is not an order and is never in the game state, a save or a tape. Online it is a host message (`ClientMessage::MapPing`, `ServerMessage::MapPing`, `crates/wasm/src/host/mod.rs`, `outbox.rs::Sender::ping`), relayed only to seats on the sender's team, 24 per seat per planning turn. The host's `welcome` says `map_pings` so older hosts are never sent one.
 
+**Missions (`Order::PursueMission{chapter, route, city}`, rules 177, Beta switch).** Begins, moves or (no city) stops a mission; free, applied with the city orders in phase 1. Details: `missions.md`.
+
 **Co-op Gold gifts (rules 50, Sam 2026-11-22; `Order::GiveGold{to,amount}`, `rules/gifts.rs`).** An empire gives Gold to a
 living teammate (same team, not itself, not Barbarians). Validation (`validate_gifts`): each gift at least 1, all of a
 turn's gifts together at most the giver's Gold at the start of the turn ("you have N Gold to give"). Timing: gifts move

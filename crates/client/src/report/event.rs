@@ -3155,8 +3155,10 @@ fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         .zip(legatum_core::missions::Slot::new(*chapter, *route))
         .map(|(p, slot)| format!(": {}", slot.mission(p.faction).name))
         .unwrap_or_default();
-    let place = owner.map(|_| format!(" in {name}")).unwrap_or_default();
-    let lost = if owner.is_some() {
+    // Its city has no name here until you know the city (`event_visibility`).
+    let known = owner.filter(|_| !name.is_empty());
+    let place = known.map(|_| format!(" in {name}")).unwrap_or_default();
+    let lost = if known.is_some() {
         name.as_str()
     } else {
         "a city"

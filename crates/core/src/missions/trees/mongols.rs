@@ -24,7 +24,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "A share in the caravan",
                     history: "In a merchant partnership called an ortogh, several investors could back a single caravan. If it disappeared on the road, the partners shared the loss. Members could also borrow on favourable terms.",
                     site: &[Distant(6)],
-                    deeds: &[Build(Market), Gift(180), Treasury(350)],
+                    deeds: &[Build(Market), Link(2), Treasury(350)],
                 },
                 Mission {
                     name: "The silver pass",
@@ -42,7 +42,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "Insuring the herd",
                     history: "Mongolia tried a form of livestock insurance in which a herder’s payout depended on how many animals died across the district. Even a family that lost its own herd could miss the threshold.",
                     site: &[Small(12), Provincial],
-                    deeds: &[Build(Bank), Link(3), Treasury(1000)],
+                    deeds: &[Build(Bank), Treasury(1000), Grow(4)],
                 },
             ],
         },

@@ -66,14 +66,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "The soldiers’ pension",
                     history: "In AD 6 Augustus set up a fund to pay off soldiers after twenty years. Eight years later, men on the Rhine took their general’s hand as if to kiss it. They pushed his fingers into their mouths to feel their toothless gums.",
                     site: &[Distant(5)],
-                    deeds: &[
-                        Veterans { level: 2, units: 3 },
-                        Muster {
-                            class: Melee,
-                            units: 3,
-                        },
-                        Treasury(900),
-                    ],
+                    deeds: &[Veterans { level: 2, units: 3 }, Grow(4), Treasury(900)],
                 },
             ],
         },

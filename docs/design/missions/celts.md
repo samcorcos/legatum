@@ -44,7 +44,7 @@ The article quotes Diodorus on the wagons, the merchants and the route through G
 
 **Disputed or uncertain** St Michael’s Mount in Cornwall is a popular guess.
 
-**Trade-off** Work two hills as mines and give away Gold you could spend on raiders.
+**Trade-off** Work two hills as mines and save Gold you could spend on raiders.
 
 ### The swimming cattle
 
@@ -60,7 +60,7 @@ The university covers the quarrymen and farmers, the inn and the 58 students. [B
 
 **Disputed or uncertain** Local gentry and business people gave money too.
 
-**Trade-off** A small hill town gets the University and three mines, and 300 Gold is given away.
+**Trade-off** A small hill town gets the University and three mines, and earns the wages for them instead of building for ten turns.
 
 ### The hollow mountain
 
@@ -68,7 +68,7 @@ The news report covers the workers, their origins and the fifteen men remembered
 
 **Disputed or uncertain** Other sources count 36 dead on the whole scheme. The card says at least fifteen.
 
-**Trade-off** Join four towns and save Gold while the raiding branches pay sooner.
+**Trade-off** Feed and equip one town and save Gold while the raiding branches pay sooner.
 
 ## The word kept
 
@@ -78,7 +78,7 @@ The linguist covers the crossing from Devon and Cornwall and says Breton does no
 
 **Disputed or uncertain** Some features of Breton may come from Gaulish. How many people crossed, and why, is debated.
 
-**Trade-off** Send Settlers away and feed a distant town instead of raising warriors.
+**Trade-off** Send Settlers away and leave two warriors idle in a distant town when they could be raiding.
 
 ### The friars’ typeface
 

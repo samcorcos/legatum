@@ -55,7 +55,6 @@ pub fn site(site: Site) -> String {
         Site::Coastal => "on the coast".into(),
         Site::River => "on a river".into(),
         Site::Highland => "next to Hills or Mountains".into(),
-        Site::Desert => "next to Desert".into(),
         Site::Conquered => "founded by a rival".into(),
     }
 }
@@ -64,7 +63,6 @@ pub fn site(site: Site) -> String {
 pub fn deed(faction: Faction, deed: Deed) -> String {
     match deed {
         Deed::Grow(n) => format!("Grow the city by {n} population"),
-        Deed::Reach(n) => format!("Grow the city to population {n}"),
         Deed::Build(b) => format!("Build {}", a_building(faction, b)),
         Deed::Fortify(0) => format!("Have {} here", a_building(faction, BuildingKind::Walls)),
         Deed::Fortify(n) => format!(
@@ -129,13 +127,13 @@ pub fn deed(faction: Faction, deed: Deed) -> String {
             "Pillage {}",
             count(n as i32, "rival improvement", "rival improvements")
         ),
-        Deed::Gift(n) => format!("Give {n} Gold to other empires"),
+        Deed::Gift(n) => format!("Give other empires {n} Gold in gifts"),
         Deed::Abroad { units, turns } => format!(
             "Keep {} on Open Borders or allied land for {turns} turns in a row",
             count(units, "military unit", "military units")
         ),
         Deed::Treasury(n) => {
-            format!("Have {n} more Gold in your treasury than when the mission began")
+            format!("Have {n} more Gold than when the mission began, not counting gifts to you")
         }
         Deed::Improve(kind, n) => {
             format!("Have {} on the city’s land", improvements(kind, n))
@@ -150,34 +148,56 @@ pub fn deed(faction: Faction, deed: Deed) -> String {
                 IndustryProject::Grow => "Grow",
             }
         ),
-        Deed::GreatDeed => great_deed(faction).into(),
+        Deed::GreatDeed => great_deed(faction),
     }
 }
 
 /// The faction goal (`goals`) as a deed.
-fn great_deed(faction: Faction) -> &'static str {
+fn great_deed(faction: Faction) -> String {
     match goals::default_rule(faction) {
-        goals::GoalRule::Hoard => "Have 5,000 Gold in your treasury",
+        goals::GoalRule::Hoard => format!(
+            "Have {} Gold in your treasury",
+            goals::thousands(goals::SWISS_HOARD_GOLD)
+        ),
         goals::GoalRule::Diwan => {
-            "Put a Revenue Office in every city, then build the Imperial Diwan"
+            "Put a Revenue Office in every city, then build the Imperial Diwan".into()
         }
-        goals::GoalRule::Walls => "Raise the Walls of Constantinople in your first capital",
-        goals::GoalRule::Factories => "Have a Ruhr Foundry in every city, in at least 4 cities",
+        goals::GoalRule::Walls => "Raise the Walls of Constantinople in your first capital".into(),
+        goals::GoalRule::Factories => format!(
+            "Have a Ruhr Foundry in every city, in at least {} cities",
+            data::GERMANY_GOAL_CITIES
+        ),
         goals::GoalRule::Wild => {
-            "Raise the Warbands: a warband camp on the land of every city you own"
+            "Raise the Warbands: a warband camp on the land of every city you own".into()
         }
-        goals::GoalRule::Retire => "Retire 3 veterans (level 3 or higher) in a city with an Agoge",
-        goals::GoalRule::Hall => "Build the Yam Relay Station and keep it",
-        goals::GoalRule::Broadcast => "Share your learning: every rival gains free technologies",
+        goals::GoalRule::Retire => format!(
+            "Retire {} veterans (level {} or higher) in a city with an Agoge",
+            goals::SPARTA_RETIRE_COUNT,
+            goals::SPARTA_RETIRE_LEVEL
+        ),
+        goals::GoalRule::Hall => "Build the Yam Relay Station and keep it".into(),
+        goals::GoalRule::Broadcast => {
+            "Share your learning: every rival gains free technologies".into()
+        }
         goals::GoalRule::Colonia => {
-            "Found a Colonia Victrix: a level 3 veteran founds a city within 2 tiles of a rival’s land"
+            format!(
+                "Found a Colonia Victrix: a level {} veteran founds a city within {} tiles of a rival’s land",
+                goals::COLONIA_LEVEL,
+                goals::COLONIA_BORDER_REACH
+            )
         }
-        goals::GoalRule::Tomb => "Build the Royal Tomb: 15 turns in which no city builds or grows",
-        goals::GoalRule::ImperialGranaries => "Make 100 more Food a turn than your cities eat",
+        goals::GoalRule::Tomb => format!(
+            "Build the Royal Tomb: {} turns in which no city builds or grows",
+            goals::TOMB_TURNS
+        ),
+        goals::GoalRule::ImperialGranaries => format!(
+            "Make {} more Food a turn than your cities eat",
+            goals::INCA_GRANARIES_NET_FOOD
+        ),
         goals::GoalRule::Swarm
         | goals::GoalRule::ScorchedEarth
         | goals::GoalRule::Sakoku
-        | goals::GoalRule::None => "",
+        | goals::GoalRule::None => String::new(),
     }
 }
 

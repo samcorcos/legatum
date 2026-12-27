@@ -12,7 +12,7 @@ Mongol post stations stood roughly twenty miles apart along major trade routes. 
 
 In a merchant partnership called an ortogh, several investors could back a single caravan. If it disappeared on the road, the partners shared the loss. Members could also borrow on favourable terms. [Columbia University, Merchant Associations, pp. 4 to 5](https://afe.easia.columbia.edu/mongols/main/transcript.pdf#page=5).
 
-**Trade-off** Put up a foreign partner’s share while keeping cash in reserve for an unwalled market far from home.
+**Trade-off** Join an unwalled market far from home to two more towns while cash that could buy riders sits in reserve.
 
 ### The silver pass
 
@@ -24,7 +24,7 @@ On a surviving Mongol travel pass the metalworker cut the letters right through 
 
 Mongolia tried a form of livestock insurance in which a herder’s payout depended on how many animals died across the district. Even a family that lost its own herd could miss the threshold. [World Bank, Independent Evaluation Group, Index-Based Livestock Insurance](https://documents1.worldbank.org/curated/en/571231485212883943/pdf/ICRR-Disclosable-P088816-01-23-2017-1485212866628.pdf#page=4), pp. 4 and 6. The example illustrates the commercial policy’s district threshold.
 
-**Trade-off** Give an outlying district its own bank, connect three towns and hold back money for losses instead of buying cavalry.
+**Trade-off** Give an outlying district its own bank, feed it, and hold back money for losses instead of buying cavalry.
 
 ## Court and countryside
 
