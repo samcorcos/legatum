@@ -207,7 +207,7 @@ function webFacts(view: PlayerView, u: UnitView) {
   if (mine && u.military && u.fortify > 0) notes.push(`Resting defence +${u.fortify}.`);
   const price = u.upgrade_breakdown;
   return {
-    tiles: statTiles(u, { moves: comingTurnMoves(view, u), moveBonus: moveBonusSource(view, u), fullStrength: u.strength + strengthBonus(u.strength, level), idleLoss: u.unsupplied ? u.unsupplied_loss ?? 0 : 0, level, mine, onHills: tile?.terrain === 'Hills', woundsIgnored: ignoresWounds(faction, kind) })
+    tiles: statTiles(u, { moves: comingTurnMoves(view, u), moveBonus: moveBonusSource(view, u), fullStrength: u.strength + strengthBonus(u.strength, level), idleLoss: (u.unsupplied || u.unsupplied_steel) ? u.unsupplied_loss ?? 0 : 0, level, mine, onHills: tile?.terrain === 'Hills', woundsIgnored: ignoresWounds(faction, kind) })
       .map((t) => ({ key: t.key, icon: t.icon, value: t.value, word: t.word, tip: t.tip, bad: !!t.bad })),
     class_words: classWords(kind, u.military),
     class_rule: u.military ? classRule(kind) : null,
@@ -613,4 +613,69 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
     expect(cards, 'Age cards compared').toBeGreaterThan(0);
     expect(mates, 'teammates compared').toBeGreaterThan(0);
   }, 300_000);
+
+  it('Steel-only and combined Oil+Steel unsupplied unit facts and Industry supply entries match Rust client_call', () => {
+    const baseView = views(list[0]!.text)[0]!;
+    const baseUnit = baseView.units.find((u) => u.owner === baseView.me && u.military)!;
+    const steelTank: UnitView = {
+      ...baseUnit,
+      kind: 'EarlyTank',
+      strength: 52,
+      ranged: 0,
+      range: 0,
+      level: 0,
+      unsupplied: null,
+      unsupplied_steel: true,
+      unsupplied_loss: 13,
+    };
+    const combinedTank: UnitView = { ...steelTank, id: steelTank.id + 1000, unsupplied: 'Oil' };
+    const trench: UnitView = {
+      ...baseUnit,
+      id: steelTank.id + 2000,
+      kind: 'TrenchInfantry',
+      strength: 45,
+      ranged: 0,
+      range: 0,
+      unsupplied: null,
+      unsupplied_steel: false,
+      unsupplied_loss: undefined,
+    };
+    const indView: PlayerView = {
+      ...baseView,
+      rule_experiments: { ...baseView.rule_experiments, industry: true },
+      industry: { steel_supply: 0, steel_used: 1, machines_supply: 0, machines_used: 1, factory_cities: [], active_corridors: [] },
+      research: { ...baseView.research, era: 5, era_name: 'Machine Age' },
+      units: [steelTank, combinedTank, trench],
+      supply: [
+        { resource: 'Iron', revealed: true, revealed_by: 'IronWorking', supplied: { total: 4, parts: [['Iron deposit', 4]] }, used: { total: 1, parts: [['Trench Infantry', 1]] }, idle: [], held: [], spare: 3 },
+        { resource: 'Oil', revealed: true, revealed_by: 'Combustion', supplied: { total: 2, parts: [['Oil field', 2]] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 2 },
+      ],
+    };
+
+    const rustAll = call<Record<string, RustFacts>>(indView, { m: 'unit_facts' });
+    for (const u of [steelTank, combinedTank]) {
+      const rust = rustAll[u.id]!;
+      const ts = webFacts(indView, u);
+      expect(rust.facts.tiles.map(({ parts: _p, ...t }) => t)).toEqual(ts.tiles);
+      const str = ts.tiles.find((t) => t.key === 'strength')!;
+      expect(str.value).toBe('39');
+      expect(str.bad).toBe(true);
+      expect(str.tip).toBe(
+        u.unsupplied
+          ? 'Strength 39 in attack and defence. Short of Oil and Steel: 52 once supplied.'
+          : 'Strength 39 in attack and defence. Short of Steel: 52 once supplied.',
+      );
+    }
+
+    const rustSupply = call<{ chip: { resource: string }; users: { label: string; targets: unknown[] }[]; spareText: string }[]>(indView, { m: 'supply' });
+    const ironTip = rustSupply.find((t) => t.chip.resource === 'Iron')!;
+    const oilTip = rustSupply.find((t) => t.chip.resource === 'Oil')!;
+    expect(ironTip.users[0]?.targets).toHaveLength(1);
+    expect(ironTip.spareText).toContain('Trench Infantry');
+    expect(oilTip.spareText).toContain('Early Tanks or Biplanes');
+    expect(oilTip.spareText).not.toContain('Stock Exchanges');
+    const faction = indView.players.find((p) => p.id === indView.me)?.faction;
+    expect(ironTip.spareText).toBe(spareText(indView.supply![0]!, indView.research.era, faction, null, true));
+    expect(oilTip.spareText).toBe(spareText(indView.supply![1]!, indView.research.era, faction, null, true));
+  });
 });

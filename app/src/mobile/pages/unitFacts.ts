@@ -13,12 +13,15 @@ export interface StatTile { key: string; icon: string; value: string; word: stri
 
 /** Strength, ranged strength with its range, moves, health and sight, where each applies. Each tile is an icon, a figure
  * and one word; its tip is the one-line rule (law 4: tap to explain). */
-export function statTiles(unit: Pick<UnitView, 'hp' | 'max_moves' | 'military' | 'strength' | 'ranged' | 'range' | 'sight' | 'unsupplied'>,
+export function statTiles(unit: Pick<UnitView, 'hp' | 'max_moves' | 'military' | 'strength' | 'ranged' | 'range' | 'sight' | 'unsupplied' | 'unsupplied_steel'>,
   o: { moves: number; moveBonus?: MoveBonus; fullStrength: number; idleLoss: number; level: number; mine: boolean; onHills?: boolean; woundsIgnored?: boolean }): StatTile[] {
   const tiles: StatTile[] = [];
   const strength = o.fullStrength - o.idleLoss;
+  const short = unit.unsupplied && unit.unsupplied_steel
+    ? `${unit.unsupplied} and Steel`
+    : unit.unsupplied ?? (unit.unsupplied_steel ? 'Steel' : null);
   if (unit.military && o.fullStrength > 0) tiles.push({ key: 'strength', icon: 'fortify', value: String(strength), word: 'strength', bad: o.idleLoss > 0,
-    tip: `Strength ${strength} in attack and defence${o.level ? `: +${strengthBonus(unit.strength, o.level)} from level ${o.level}` : ''}.${o.idleLoss ? ` Short of ${unit.unsupplied}: ${o.fullStrength} once supplied.` : ''}` });
+    tip: `Strength ${strength} in attack and defence${o.level ? `: +${strengthBonus(unit.strength, o.level)} from level ${o.level}` : ''}.${o.idleLoss && short ? ` Short of ${short}: ${o.fullStrength} once supplied.` : ''}` });
   if (unit.ranged > 0) {
     const ranged = unit.ranged + strengthBonus(unit.ranged, o.level);
     tiles.push({ key: 'ranged', icon: 'unit-archer', value: String(ranged), word: `range ${unit.range}`,

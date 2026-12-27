@@ -223,7 +223,9 @@ export function drawCorridorCutMarkers(
   h: number,
   look: LookId,
 ): void {
-  const items = visibleCorridors(view, selectedCity).filter((x) => x.blocked && x.corridor.blocked_at);
+  const items = visibleCorridors(view, selectedCity)
+    .filter((x) => x.blocked && x.corridor.blocked_at)
+    .sort((a, b) => Number(b.selected) - Number(a.selected));
   if (!items.length) return;
   const far = isFar(hexPx);
   const pad = hexPx * 2;

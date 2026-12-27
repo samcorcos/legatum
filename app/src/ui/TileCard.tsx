@@ -28,7 +28,7 @@ import { capitalMark, isUnseated, replacementTileLine, unseated } from '../capit
 import { CapitalNote, ReplacementNote } from './CapitalStar';
 import { GOAL_CITY_ICON, goalCities, goalCitiesAt, goalCityLine, tombSiteAt, tombSiteLine } from '../goalCities';
 import { cityBuyTileLines } from '../buyCity';
-import { blockedCorridorsAt, cityCorridors, corridorCityName } from '../industry';
+import { blockedCorridorsAt, cityCorridors, corridorCityName, isIndustryMode } from '../industry';
 
 /** "Mongol Scout", but a faction's own piece already carries its name ("Spartan Hoplite"). */
 const ownedName = (adjective: string, unit: string) => unit.startsWith(`${adjective} `) ? unit : `${adjective} ${unit}`;
@@ -167,7 +167,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
       {resource && !t.wonder && !t.landmark && (
         <div className={`resource-line ${isStrategic(resource) ? 'strategic' : 'bonus'}`}>
           <ul className="tilecard-benefits">
-            {resourceBenefitLines(resource, view.research.known, watching ? owner?.faction : faction, watching, owner ? empireOfPlayer(view, owner.id) : undefined).map((line) => <li key={line}><Amounts text={line} /></li>)}
+            {resourceBenefitLines(resource, view.research.known, watching ? owner?.faction : faction, watching, owner ? empireOfPlayer(view, owner.id) : undefined, isIndustryMode(view)).map((line) => <li key={line}><Amounts text={line} /></li>)}
           </ul>
           {resourceStatus && <div className={`tilecard-status ${(t.improvement?.pillaged || (isDormant(t, view.me, faction, view.research?.known) && !isStrategic(resource))) ? 'bad' : ''}`} data-testid="tile-improvement"><Amounts text={resourceStatus} /></div>}
         </div>

@@ -24,10 +24,24 @@ export const CORRIDOR_BUILDINGS: readonly BuildingKind[] = ['Workshop', 'Forge',
 
 const CORRIDOR_BUILDING_SET = new Set<BuildingKind>(CORRIDOR_BUILDINGS);
 
+/** Machine Age–Modern foot infantry & artillery that use Iron (not Oil) in Industry (Beta) mode. */
+export const FOOT_INFANTRY_ARTILLERY: readonly UnitKind[] = [
+  'TrenchInfantry',
+  'Infantry',
+  'MechanisedInfantry',
+  'Howitzer',
+  'Artillery',
+  'RocketArtillery',
+];
+
+const FOOT_INFANTRY_ARTILLERY_SET = new Set<UnitKind>(FOOT_INFANTRY_ARTILLERY);
+
 /** Plain-language summary for Egypt's 0-Production Workshop/Forge/Factory cards in Industry (Beta). */
 export const EGYPT_INDUSTRY_NOTE = '0 Production (Egypt); unlocks Steel, Machines, tanks and aircraft';
 
 export const unitMachinesNeed = (unit: UnitKind): boolean => MACHINES_SET.has(unit);
+
+export const isFootInfantryOrArtillery = (unit: UnitKind): boolean => FOOT_INFANTRY_ARTILLERY_SET.has(unit);
 
 export const itemMachinesNeed = (item: ProductionItem): boolean =>
   item.kind === 'Unit' && unitMachinesNeed(item.unit);
@@ -42,21 +56,28 @@ export const isEgyptStrippedBuilding = (faction: Faction | undefined, item: Prod
 
 /**
  * Whether the TopBar / phone supply rail should show Steel and Machines chips: only in Industry (Beta),
- * once the player has a city and Industrialization/Combustion, a Factory, or active Machines demand exists.
+ * once the player has a city and Industrialization/Combustion, a Factory, or active Steel/Machines supply or demand exists.
+ * Never triggered by bare `era >= 4` because Era 4 can be entered before Industrialization.
  */
 export function showIndustryChips(view: Pick<PlayerView, 'industry' | 'cities' | 'me' | 'research'>): boolean {
   const iv = view.industry;
   if (!iv) return false;
-  if (!view.cities.some((c) => c.owner === view.me)) return false;
+  const ownCities = view.cities.filter((c) => c.owner === view.me);
+  if (!ownCities.length) return false;
   return (
     iv.steel_supply > 0 ||
     iv.steel_used > 0 ||
+    iv.machines_supply > 0 ||
     iv.machines_used > 0 ||
     (iv.machines_reserved ?? 0) > 0 ||
     (iv.factory_cities?.length ?? 0) > 0 ||
-    view.research.era >= 4 ||
     view.research.known.includes('Industrialization') ||
-    view.research.known.includes('Combustion')
+    view.research.known.includes('Combustion') ||
+    ownCities.some(
+      (c) =>
+        c.detail?.buildings.includes('Factory') ||
+        c.detail?.options.some((o) => itemMachinesNeed(o.item) || Boolean(o.resource_blocker?.includes('Machines'))),
+    )
   );
 }
 

@@ -448,8 +448,9 @@ export function waitingTag(detail: CityDetail): string | null {
   if (!block) return 'starts when the turn ends';
   if (block.kind !== 'resource') return block.kind === 'gone' ? "can't be built"
     : head.kind === 'Unit' && isAircraft(head.unit) ? 'waiting for a hangar slot' : 'waiting for room to appear';
-  const match = /^(?:Needs \d+ (\w+)|No (\w+) to spare)/.exec(block.why);
-  const resource = match?.[1] ?? match?.[2];
+  if (/^Needs a working Factory\b/.test(block.why)) return 'waiting for a working Factory';
+  const match = /^(?:Needs \d+ (\w+)|Needs (\w+)|No (\w+) to spare)/.exec(block.why);
+  const resource = match?.[1] ?? match?.[2] ?? match?.[3];
   return resource ? `waiting for ${resource}` : 'waiting';
 }
 

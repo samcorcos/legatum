@@ -500,19 +500,19 @@
     },
     {
      "k": "p",
-     "t": "Turn on **Industry** in setup for an optional late-game logistics mode. Coal and Oil appear in uneven borderland fields worth fighting over. Universities, Banks, Stock Exchanges and Research Labs need no strategic supply."
+     "t": "Industry is an optional late-game logistics mode available when starting a Standard game in the browser or on Classic screens. Coal and Oil appear in uneven borderland fields worth fighting over. Universities, Banks, Stock Exchanges and Research Labs need no strategic supply."
     },
     {
      "k": "p",
-     "t": "**Steel and Machines.** Each non-resisting city of yours with a working Forge and Factory supplies 1 Steel. Once you know Combustion, each 1 Steel paired with 1 Oil supplies 1 Machines. Armour and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. Machine Age through Modern infantry and artillery use Iron instead."
+     "t": "**Steel and Machines.** Each non-resisting city of yours with a working Forge and Factory supplies 1 Steel. Once you know Combustion, each 1 Steel paired with 1 Oil supplies 1 Machines. Armour and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. Future Autonomous Armour and Stealth aircraft also use 1 Silicon. Machine Age through Modern infantry and artillery use Iron instead."
     },
     {
      "k": "p",
-     "t": "**Egypt.** In Industry mode, Egypt does not skip Bronze Working or Assembly Line. It can build Workshops, Forges and Factories for 0 Production so it can unlock Steel, Machines, tanks and aircraft."
+     "t": "**Egypt.** In Industry mode, Egypt does not skip Bronze Working or Assembly Line. Its cities still pay in Food to build Workshops, Forges and Factories. Those buildings give 0 Production, but unlock Steel, Machines, tanks and aircraft."
     },
     {
      "k": "p",
-     "t": "**Road corridors.** A working Factory city that is idle or running a project with spare Steel sends its Production along an open road. It speeds up a friendly city building a Workshop, Forge or Factory. An enemy standing on that road cuts the link until cleared."
+     "t": "**Road corridors.** A working Factory city that is idle or running a project with spare Steel sends its Production along an open road. It speeds up a friendly city building a Workshop, Forge or Factory. An enemy military unit standing on the road cuts the link until cleared, unless another open road connects the two cities."
     },
     {
      "k": "h",

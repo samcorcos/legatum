@@ -114,12 +114,32 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByTestId('supply-Steel')).toHaveCount(0);
       await expect(page.getByTestId('supply-Machines')).toHaveCount(0);
 
-      // Verify the live engine view has `industry` enabled.
+      // Verify the live engine view has `industry` enabled, then advance a real turn past turn 1.
       const hasIndustry = await page.evaluate(() => {
         const s = (window as unknown as GameWindow).legatum.getState();
         return Boolean(s.views?.[s.seat]?.industry);
       });
       expect(hasIndustry).toBe(true);
+
+      await page.evaluate(() => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        const v = s.views![s.seat]!;
+        const cap = v.cities.find((c) => c.owner === v.me)!;
+        const firstBuild = cap.detail?.options[0]?.item;
+        const firstTech = v.research.available[0]?.tech;
+        s.editOrders((ord) => {
+          const next = [...ord];
+          if (firstBuild) next.push({ type: 'SetProduction', city: cap.id, item: firstBuild });
+          if (firstTech) next.push({ type: 'SetResearch', tech: firstTech });
+          return next;
+        });
+      });
+      await page.keyboard.press('Shift+Enter');
+      const endAnyway = page.getByRole('button', { name: 'End turn anyway', exact: true });
+      if (await endAnyway.isVisible({ timeout: 3_000 }).catch(() => false)) await endAnyway.click();
+      await expect(page.getByTestId('turn-number')).toHaveText('2', { timeout: 60_000 });
+      await expect(page.getByTestId('supply-Steel')).toHaveCount(0);
+      await expect(page.getByTestId('supply-Machines')).toHaveCount(0);
     });
 
     test('Machine-Age HUD, CityPanel Factory/corridor/Egypt, UnitPanel unsupplied_steel, and road-corridor map overlay', async ({ page }) => {
@@ -140,11 +160,12 @@ for (const vp of VIEWPORTS) {
           { q: cap.pos.q + 2, r: cap.pos.r },
           { q: cap.pos.q + 3, r: cap.pos.r },
         ];
-        const passHex = { q: cap.pos.q - 1, r: cap.pos.r + 1 };
+        const donor2Pos = { q: cap.pos.q - 2, r: cap.pos.r };
+        const passHex = { q: cap.pos.q - 2, r: cap.pos.r + 1 };
         const recip2Pos = { q: cap.pos.q - 2, r: cap.pos.r + 2 };
 
         const tiles = v0.tiles.map((t) => ({ ...t }));
-        for (const h of [...roadHexes, passHex, recip2Pos]) {
+        for (const h of [...roadHexes, donor2Pos, passHex, recip2Pos]) {
           const i = idx(h.q, h.r);
           if (tiles[i]) {
             tiles[i] = { ...tiles[i]!, explored: true, visible: true, terrain: 'Plains', road: 64 | 1 | 8 };
@@ -227,8 +248,24 @@ for (const vp of VIEWPORTS) {
             : null,
         };
 
-        const tankUnit = {
-          id: 950,
+        const donor2City = {
+          ...cap,
+          id: 903,
+          name: 'Cologne',
+          pos: donor2Pos,
+          is_capital: false,
+          population: 5,
+          detail: cap.detail
+            ? {
+                ...cap.detail,
+                producing: { kind: 'Project' as const, project: 'Gold' as const },
+                buildings: ['Workshop' as const, 'Forge' as const, 'Factory' as const],
+              }
+            : null,
+        };
+
+        const activeTank = {
+          id: 949,
           owner: v0.me,
           kind: 'EarlyTank' as const,
           pos: { q: cap.pos.q + 1, r: cap.pos.r + 1 },
@@ -243,8 +280,7 @@ for (const vp of VIEWPORTS) {
           military: true,
           upgrade_cost: null,
           unsupplied: null,
-          unsupplied_steel: true,
-          unsupplied_loss: 13,
+          unsupplied_steel: false,
           sight: 2,
         };
 
@@ -270,8 +306,8 @@ for (const vp of VIEWPORTS) {
         const nextView: PlayerView = {
           ...v0,
           tiles,
-          cities: [donorCity, recipCity, blockedRecipCity, ...v0.cities.filter((c) => c.id !== cap.id)],
-          units: [...v0.units, tankUnit, enemyBlocker],
+          cities: [donorCity, donor2City, recipCity, blockedRecipCity, ...v0.cities.filter((c) => c.id !== cap.id)],
+          units: [...v0.units, activeTank, enemyBlocker],
           research: {
             ...v0.research,
             era: 5,
@@ -279,8 +315,8 @@ for (const vp of VIEWPORTS) {
             known: [...new Set<TechId>([...v0.research.known, 'IronWorking', 'Industrialization', 'Combustion', 'Flight'])],
           },
           supply: [
-            { resource: 'Iron', revealed: true, revealed_by: 'IronWorking', supplied: { total: 6, parts: [['Iron deposit', 6]] }, used: { total: 2, parts: [['Ruhr Foundry in ' + cap.name, 1], ['Ruhr Foundry in Hamburg', 1]] }, idle: [], held: [], spare: 4 },
-            { resource: 'Coal', revealed: true, revealed_by: 'Industrialization', supplied: { total: 4, parts: [['Coal field', 4]] }, used: { total: 1, parts: [['Factory in ' + cap.name, 1]] }, idle: [], held: ['Factory in Hamburg'], spare: 2 },
+            { resource: 'Iron', revealed: true, revealed_by: 'IronWorking', supplied: { total: 6, parts: [['Iron deposit', 6]] }, used: { total: 3, parts: [['Ruhr Foundry in ' + cap.name, 1], ['Ruhr Foundry in Cologne', 1], ['Ruhr Foundry in Hamburg', 1]] }, idle: [], held: [], spare: 3 },
+            { resource: 'Coal', revealed: true, revealed_by: 'Industrialization', supplied: { total: 4, parts: [['Coal field', 4]] }, used: { total: 2, parts: [['Factory in ' + cap.name, 1], ['Factory in Cologne', 1]] }, idle: [], held: ['Factory in Hamburg'], spare: 1 },
             { resource: 'Oil', revealed: true, revealed_by: 'Combustion', supplied: { total: 4, parts: [['Oil field', 4]] }, used: { total: 1, parts: [['Early Tank', 1]] }, idle: [], held: [], spare: 3 },
           ],
           industry: {
@@ -289,10 +325,10 @@ for (const vp of VIEWPORTS) {
             machines_supply: 2,
             machines_used: 1,
             machines_reserved: 0,
-            factory_cities: [donorCity.id],
+            factory_cities: [donorCity.id, donor2City.id],
             active_corridors: [
               { from: donorCity.id, to: recipCity.id, production: 12, path: roadHexes },
-              { from: donorCity.id, to: blockedRecipCity.id, production: 0, path: [], blocked_at: passHex },
+              { from: donor2City.id, to: blockedRecipCity.id, production: 0, path: [], blocked_at: passHex },
             ],
           },
           rule_experiments: { ...v0.rule_experiments, industry: true },
@@ -301,7 +337,7 @@ for (const vp of VIEWPORTS) {
         const views = s.views!.map((v, i) => (i === s.seat ? nextView : v));
         s.set({ views });
         s.select({ kind: 'city', id: recipCity.id }, true);
-        return { donorId: donorCity.id, recipId: recipCity.id, tankId: tankUnit.id, capName: donorCity.name };
+        return { donorId: donorCity.id, donor2Id: donor2City.id, recipId: recipCity.id, tankId: activeTank.id, capName: donorCity.name };
       });
 
       // Verify Steel & Machines chips appear cleanly in TopBar with used/supply.
@@ -317,12 +353,17 @@ for (const vp of VIEWPORTS) {
       await expect(page.locator('.city-panel')).toContainText('Uses 1 Machines');
       await shot(page, `industry-city-corridor-${vp.name}`);
 
-      // Select donor city to verify Working Factory badge & outgoing corridor + blocked pass line.
+      // Select donor city to verify Working Factory badge & outgoing corridor.
       await page.evaluate((id) => {
         (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true);
       }, staged.donorId);
       await expect(page.getByTestId('city-working-factory')).toContainText('Working Factory · supplies 1 Steel');
       await expect(page.getByTestId('city-corridor-out')).toContainText('Sending 12');
+
+      // Select second donor city (Cologne) to verify interrupted corridor to Dresden.
+      await page.evaluate((id) => {
+        (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true);
+      }, staged.donor2Id);
       await expect(page.getByTestId('city-corridor-blocked')).toContainText('Supply to Dresden interrupted');
       await shot(page, `industry-donor-corridor-${vp.name}`);
 
@@ -339,11 +380,40 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByTestId('machines-bottleneck')).toContainText('Limited by Steel');
       await shot(page, `industry-hud-machines-${vp.name}`);
 
-      // Select unsupplied_steel Early Tank to inspect UnitPanel warning.
+      // Transition to a consistent Steel-shortage state (1 working Factory, 2 Tanks -> second Tank unsupplied_steel)
+      // and inspect UnitPanel warning.
       await page.keyboard.press('Escape');
-      await page.evaluate((id) => {
-        (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true);
-      }, staged.tankId);
+      const starvedId = await page.evaluate(({ tankId, donorId }) => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        const cur = s.views![s.seat]! as PlayerView;
+        const baseTank = cur.units.find((u) => u.id === tankId)!;
+        const starvedTank = {
+          ...baseTank,
+          id: 950,
+          pos: { q: baseTank.pos.q + 1, r: baseTank.pos.r },
+          unsupplied: null,
+          unsupplied_steel: true,
+          unsupplied_loss: 13,
+        };
+        const nextView: PlayerView = {
+          ...cur,
+          units: [...cur.units, starvedTank],
+          industry: {
+            ...cur.industry!,
+            steel_supply: 1,
+            steel_used: 2,
+            machines_supply: 1,
+            machines_used: 2,
+            factory_cities: [donorId],
+            active_corridors: [],
+          },
+        };
+        s.set({ views: s.views!.map((v, i) => (i === s.seat ? nextView : v)) });
+        s.select({ kind: 'unit', id: starvedTank.id }, true);
+        return starvedTank.id;
+      }, { tankId: staged.tankId, donorId: staged.donorId });
+      expect(starvedId).toBe(950);
+      await expect(page.getByTestId('supply-Steel')).toHaveText('2/1');
       await expect(page.getByTestId('unit-unsupplied-steel')).toContainText('no Steel supply — needs a working Factory');
       await expect(page.getByTestId('unit-strength-was')).toContainText('was 52: no Steel');
       await shot(page, `industry-unit-unsupplied-${vp.name}`);
@@ -403,3 +473,70 @@ for (const vp of VIEWPORTS) {
     }
   });
 }
+
+test.describe('Industry (Beta) phone supply rail at 320x568', () => {
+  test.use({ viewport: { width: 320, height: 568 } });
+
+  test('Steel and Machines coins stay above the city tray and accept real taps with all 5 raw supplies revealed', async ({ page }) => {
+    test.setTimeout(120_000);
+    await openSave(page, germanyIndustrySave);
+    await expect(page.locator('.m-top')).toBeVisible({ timeout: 30_000 });
+
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      const v0 = s.views![s.seat]! as PlayerView;
+      const cap = v0.cities.find((c) => c.owner === v0.me)!;
+      const nextView: PlayerView = {
+        ...v0,
+        research: {
+          ...v0.research,
+          era: 8,
+          era_name: 'Future',
+          known: [...new Set<TechId>([...v0.research.known, 'IronWorking', 'Gunpowder', 'Industrialization', 'Combustion', 'AutonomousSystems'])],
+        },
+        supply: [
+          { resource: 'Iron', revealed: true, revealed_by: 'IronWorking', supplied: { total: 4, parts: [['Iron', 4]] }, used: { total: 1, parts: [] }, idle: [], held: [], spare: 3 },
+          { resource: 'Niter', revealed: true, revealed_by: 'Gunpowder', supplied: { total: 4, parts: [['Niter', 4]] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 4 },
+          { resource: 'Coal', revealed: true, revealed_by: 'Industrialization', supplied: { total: 4, parts: [['Coal', 4]] }, used: { total: 1, parts: [] }, idle: [], held: [], spare: 3 },
+          { resource: 'Oil', revealed: true, revealed_by: 'Combustion', supplied: { total: 4, parts: [['Oil', 4]] }, used: { total: 1, parts: [] }, idle: [], held: [], spare: 3 },
+          { resource: 'Silicon', revealed: true, revealed_by: 'AutonomousSystems', supplied: { total: 2, parts: [['Silicon', 2]] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 2 },
+        ],
+        industry: {
+          steel_supply: 1,
+          steel_used: 1,
+          machines_supply: 1,
+          machines_used: 1,
+          machines_reserved: 0,
+          factory_cities: [cap.id],
+          active_corridors: [],
+        },
+        rule_experiments: { ...v0.rule_experiments, industry: true },
+      };
+      s.set({ views: s.views!.map((v, i) => (i === s.seat ? nextView : v)) });
+      s.select({ kind: 'city', id: cap.id }, true);
+    });
+
+    const tray = page.getByTestId('city-tray');
+    const steel = page.getByTestId('supply-Steel');
+    const machines = page.getByTestId('supply-Machines');
+    await expect(tray).toBeVisible();
+    await expect(steel).toBeVisible();
+    await expect(machines).toBeVisible();
+
+    const trayBox = (await tray.boundingBox())!;
+    const steelBox = (await steel.boundingBox())!;
+    const machinesBox = (await machines.boundingBox())!;
+    expect(steelBox.y + steelBox.height).toBeLessThan(trayBox.y);
+    expect(machinesBox.y + machinesBox.height).toBeLessThan(trayBox.y);
+    await shot(page, 'industry-mobile-320x568');
+
+    // Real clicks (no force) verify neither coin is covered by `.m-city-host` / `.m-tray`.
+    await steel.click();
+    await expect(page.getByTestId('steel-tip')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('steel-tip')).toHaveCount(0);
+    await machines.click();
+    await expect(page.getByTestId('machines-tip')).toBeVisible();
+    await shot(page, 'industry-mobile-machines-320x568');
+  });
+});
