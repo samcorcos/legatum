@@ -21,7 +21,7 @@ import { FactionSheetView, MissionsSetup } from '../ui/FactionPicker';
 import { CHAPTERS, missionText, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
-import { chapterRule, cityChoices, forMission, goalVpIn, lostProgress, missionNode, missionRows, missionSeal, missionSummary, stateWords, treeOwners, withMission, withoutMission } from './model';
+import { cityChoices, forMission, goalVpIn, lostProgress, missionNode, missionRows, missionSeal, missionSummary, stateWords, treeOwners, withMission, withoutMission } from './model';
 import { MissionArt } from './parts';
 import { SidebarMissions } from './SidebarMissions';
 import { useMissionsUi } from './state';
@@ -189,8 +189,12 @@ describe('moments', () => {
     const began = (era: number) => momentsForTurn([{ type: 'AgeBegan', era, first: 1 } as Event], 0, null, view);
     expect(began(text(2, 1).age)[0]!.chapter!.missions.map((m) => [m.chapter, m.route])).toEqual([[2, 1], [2, 2], [2, 3]]);
     expect(began(3)).toEqual([]);
-    expect(chapterRule(1)).toMatch(/any/);
-    expect(chapterRule(2)).toMatch(/above/);
+  });
+  it('says which of a new chapter you can begin', () => {
+    const rule = (states: Parameters<typeof stand>[0]) => momentsForTurn([{ type: 'AgeBegan', era: text(2, 1).age, first: 1 } as Event], 0, null, stand(states))[0]!.chapter!.rule;
+    expect(rule({})).toBe('Finish the mission above one to open it.');
+    expect(rule({ '2.1': ['available'], '2.3': ['available'] })).toBe(`You can begin ${text(2, 1).name} and ${text(2, 3).name}.`);
+    expect(rule({ '2.1': ['available'], '2.2': ['available'], '2.3': ['available'] })).toMatch(/^Begin any of them/);
   });
 });
 

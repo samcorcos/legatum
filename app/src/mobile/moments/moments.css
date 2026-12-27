@@ -285,7 +285,7 @@
 .m-plate-unlocks li { display: flex; align-items: center; gap: 10px; min-height: 44px; border-top: 1px solid var(--rule); }
 .m-plate-unlocks li:first-child { border-top: 0; }
 .m-plate-unlocks img, .m-pu-icon { flex: none; width: 32px; height: 32px; object-fit: contain; display: grid; place-items: center; }
-.m-plate-unlocks span { min-width: 0; display: flex; flex-direction: column; }
+.m-plate-unlocks li > span { min-width: 0; display: flex; flex-direction: column; }
 .m-plate-unlocks b { font-size: 14px; line-height: 1.25; }
 .m-plate-unlocks small { font-size: 12.5px; line-height: 1.3; color: var(--ink-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
 

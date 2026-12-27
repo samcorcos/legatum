@@ -16,7 +16,7 @@ import { unlockCardFor, type UnlockCard } from './unlockCard';
 import { eraUpCardFor, type EraUpCard } from './eraUp';
 import { scoreCheckFor, type ScoreCheckCard } from './scoreCheckCards';
 import { missionText, missionTree, type MissionText } from '../missions/catalog';
-import { missionsOn } from '../missions/model';
+import { chapterRule, missionsOn, openMissions } from '../missions/model';
 import { eraName } from '../ui/eraResearch';
 import { cardTitle, howSentence } from './ageCardText';
 import { KEPT, heldWith, ownHeldWith, vpCardFor, type VpCard, type VpGain } from './vpCards';
@@ -39,7 +39,7 @@ export type Emblem = 'camp' | 'hall' | 'ruin' | 'captured' | 'founded' | 'growth
 /** One thing a reward gave you: a yield or item icon (`yield-gold`, `unit-scout`) and its text ("+50 Gold"). */
 export interface Gain { icon: string; text: string }
 /** The chapter an Age opens in your people's mission tree. */
-export interface ChapterCard { faction: Faction; tree: string; chapter: number; ageName: string; missions: MissionText[] }
+export interface ChapterCard { faction: Faction; tree: string; chapter: number; ageName: string; missions: MissionText[]; rule: string }
 export interface Moment {
   id: string; eventIndex: number; tier: Tier; owner: PlayerId; faction: Faction;
   /** About an empire this seat has not met: the card wears a "?" in place of its crest and never names it. */
@@ -524,7 +524,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           const own = faction(viewer), tree = missionTree(own);
           const missions = tree?.branches.flatMap((b) => b.missions.filter((m) => m.age === e.era)) ?? [];
           if (own && tree && missions[0]) push(i, viewer, { tier: 'major', at: null, title: `Chapter ${missions[0].chapter}`, effect: 'A new chapter of your missions opens', kicker: `The ${ageName(eraName(e.era - 1))} begins`,
-            lore: '', details: [], deltas: [], chapter: { faction: own, tree: tree.title, chapter: missions[0].chapter, ageName: ageName(eraName(e.era - 1)), missions } });
+            lore: '', details: [], deltas: [], chapter: { faction: own, tree: tree.title, chapter: missions[0].chapter, ageName: ageName(eraName(e.era - 1)), missions, rule: chapterRule(openMissions(after, missions), missions) } });
           break;
         }
         // Every player tallies up when a World Age begins (user, 2026-11-22): after the opener's own era-up, before the rest of the story.

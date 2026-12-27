@@ -147,8 +147,14 @@ export function cityMissionLines(view: PlayerView, city: CityId, orders: readonl
   ];
 }
 
-/** How a chapter's missions open, under them when an Age opens it. */
-export const chapterRule = (chapter: number): string => chapter === 1 ? 'Begin any of them, each in a different city.' : 'Finish the mission above one to open it.';
+/** What you can do with a chapter's missions as its Age opens it: `open` are those whose mission above is done. */
+export function chapterRule(open: readonly MissionText[], all: readonly MissionText[]): string {
+  if (!open.length) return 'Finish the mission above one to open it.';
+  return open.length === all.length ? 'Begin any of them, each in a different city.' : `You can begin ${open.map((m) => m.name).join(' and ')}.`;
+}
+/** Your missions among these that are no longer locked. */
+export const openMissions = (view: PlayerView, missions: readonly MissionText[]): MissionText[] =>
+  missions.filter((m) => view.missions?.some((v) => v.player === view.me && v.chapter === m.chapter && v.route === m.route && v.status !== 'locked'));
 
 /** What moving or stopping gives up: "the 2 deeds already done". Null when nothing is done yet. */
 export function lostProgress(node: MissionNode): string | null {

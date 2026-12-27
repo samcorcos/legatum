@@ -41,7 +41,6 @@ import { worldWonderHistory } from '../../wonderHistory';
 import { WONDER_INFO } from '../../wonders';
 import { missionPainting } from '../../missions/catalog';
 import { MissionArt } from '../../missions/parts';
-import { chapterRule } from '../../missions/model';
 import { useAgePay } from '../../ui/ageCard/payDialog';
 import { useAdvisor } from '../../ui/advisorModel';
 import { useGuide } from '../../ui/guideState';
@@ -231,7 +230,7 @@ function ChapterPlate({ card, dismiss, reduced }: { card: Moment; dismiss(): voi
       <PlateButton testId="chapter-go" onClick={() => { feel.select(); openMissions(); dismiss(); }}>See your missions</PlateButton>
     </>}>
     <ul className="m-plate-missions">{c.missions.map((m) => <li key={m.route}><MissionArt faction={c.faction} text={m} eager seal={28} /><span><b>{m.name}</b><small>{m.vp} VP{m.held ? ' while held' : ''}</small></span></li>)}</ul>
-    <p className="m-plate-lines one">{chapterRule(c.chapter)}</p>
+    <p className="m-plate-lines one">{c.rule}</p>
   </Plate>;
 }
 
