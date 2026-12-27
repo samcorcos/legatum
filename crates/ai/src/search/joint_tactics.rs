@@ -2313,6 +2313,10 @@ fn fast_air_orders_state(
 
     let mut out = Vec::new();
     for a in my_planes {
+        if data::is_fighter(a.kind) && a.hp <= crate::air::REST_BELOW_HP {
+            out.push(Order::AirHeal { plane: a.id });
+            continue;
+        }
         if a.hp < 35 {
             continue;
         }
@@ -8436,6 +8440,21 @@ mod tests {
         state.cities.get_mut(&enemy_cid).unwrap().population = 4;
 
         (state, own_cid, enemy_cid)
+    }
+
+    #[test]
+    fn jta_damaged_fighter_rests_even_under_bomber_threat() {
+        let (mut state, own, enemy) = real_jta_air_state();
+        legatum_core::rules::air::base_new(&mut state, own, UnitKind::Fighter);
+        legatum_core::rules::air::base_new(&mut state, enemy, UnitKind::Bomber);
+        let plane = state.aircraft[0].id;
+        for hp in [50, 20] {
+            state.aircraft[0].hp = hp;
+            assert_eq!(
+                fast_air_orders_state(&state, PlayerId(0), Some(enemy), false),
+                vec![Order::AirHeal { plane }]
+            );
+        }
     }
 
     #[test]

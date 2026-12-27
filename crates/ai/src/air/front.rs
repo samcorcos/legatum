@@ -302,22 +302,20 @@ mod tests {
     fn a_fighter_escorts_instead_of_striking_elsewhere_regardless_of_id() {
         for id in [29, 31] {
             let target = off(18, 8);
-            let view = ViewBuilder::new(40, 16)
+            let mut view = ViewBuilder::new(40, 16)
                 .faction(Faction::India)
                 .city(1, ME, off(22, 8), 3)
                 .city(2, ME, off(14, 8), 3)
                 .city(3, RIVAL, target, 3)
                 .aircraft(id, UnitKind::Fighter, 2)
                 .aircraft(30, UnitKind::Bomber, 1)
-                .unit(9, RIVAL, UnitKind::Spearman, off(10, 8))
+                .unit(9, RIVAL, UnitKind::Spearman, off(12, 8))
                 .build();
-            let planned = orders(
-                &view,
-                FrontPolicy {
-                    avoid: vec![target],
-                    ..Default::default()
-                },
-            );
+            let policy = FrontPolicy {
+                avoid: vec![target],
+                ..Default::default()
+            };
+            let planned = orders(&view, policy.clone());
             assert_eq!(
                 planned,
                 vec![Order::AirStrike {
@@ -325,6 +323,16 @@ mod tests {
                     target
                 }]
             );
+            // With a battery stopping the only Bomber, the Fighter can hit the besieger.
+            view.cities
+                .iter_mut()
+                .find(|c| c.id == CityId(3))
+                .unwrap()
+                .has_air_defence = true;
+            assert!(orders(&view, policy).contains(&Order::AirStrike {
+                plane: UnitId(id),
+                target: off(12, 8),
+            }));
         }
     }
 

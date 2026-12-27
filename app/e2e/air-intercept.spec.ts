@@ -69,7 +69,7 @@ async function strikeAndResolve(page: Page) {
   return page.evaluate(() => {
     const s = (window as unknown as GameWindow).legatum.getState();
     const p = s.anim?.plan;
-    return p ? { total: p.total, airClashes: p.clashes.filter((c) => c.attacker === 900 || c.defender === 901).length, airDeaths: p.deaths.filter((d) => d.unit.id === 900 || d.unit.id === 901).length, intercepts: p.intercepts.map((x) => ({ ...x })) } : null;
+    return p ? { bomberLaunch: p.shots.find((shot) => shot.shooter === 900)?.launch, total: p.total, airClashes: p.clashes.filter((c) => c.attacker === 900 || c.defender === 901).length, airDeaths: p.deaths.filter((d) => d.unit.id === 900 || d.unit.id === 901).length, intercepts: p.intercepts.map((x) => ({ ...x })) } : null;
   });
 }
 
@@ -93,6 +93,7 @@ for (const size of SIZES) {
       expect(fights).toEqual([902, BOMBER]);
       expect(plan?.intercepts).toHaveLength(1);
       expect(plan!.intercepts[0].fighterHit).toBe(true);
+      expect(plan!.bomberLaunch).toBeGreaterThan(plan!.intercepts[0].tOut);
       await page.clock.runFor(plan!.intercepts[0].tMeet + 400);
       await frame(page, path.join(SHOTS, size.name, 'dogfight.png'));
     });

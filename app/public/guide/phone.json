@@ -890,7 +890,7 @@
     },
     {
      "k": "p",
-     "t": "**Healing.** An aircraft that takes no order recovers 20 health at the end of the turn in its hangar, 10 more with Mass Mobilisation. A turn it strikes, scouts, moves, upgrades or intercepts, it recovers nothing. Tap Heal on a damaged aircraft to stand down for this turn. A Fighter on Heal cannot escort or intercept."
+     "t": "**Healing.** An aircraft that takes no order recovers 20 health at the end of the turn in its hangar, 10 more with Mass Mobilisation. A turn it strikes, scouts, moves, upgrades or intercepts, it recovers nothing. Tap Heal to stand a damaged aircraft down until it reaches full health. Resume returns a Fighter to Air Superiority. A Fighter on Heal cannot escort or intercept."
     },
     {
      "k": "p",
@@ -910,7 +910,7 @@
     },
     {
      "k": "p",
-     "t": "**Fighter.** Every Fighter covers its strike range. You can instead strike a visible enemy unit or city within 5 tiles, with no city bonus. A Fighter that strikes gives up its patrol for the turn and can itself be intercepted. Tap Air Superiority to patrol this turn."
+     "t": "**Fighter.** Every Fighter covers its strike range. You can instead strike a visible enemy unit or city within 5 tiles, with no city bonus. A Fighter that strikes gives up its patrol for the turn and can itself be intercepted. Tap Air Superiority to keep patrolling until the Fighter takes damage or receives another order."
     },
     {
      "k": "p",

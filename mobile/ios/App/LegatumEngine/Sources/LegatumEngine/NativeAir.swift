@@ -188,7 +188,7 @@ struct AirWingPageView: View {
         ) {
             status
             if page.fighter && !page.ordered {
-                Text("Fighters duel one on one over Bomber targets in reach. Each remaining defender can stop one Bomber without taking damage.")
+                Text("Air Superiority lasts until damaged. Fighters duel one on one over Bomber targets. Each free defender can stop one Bomber without taking damage.")
                     .font(Atlas.body(13))
                     .foregroundColor(Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -201,7 +201,7 @@ struct AirWingPageView: View {
                         Text("Heal +\(amount) health")
                             .font(Atlas.strong(16))
                             .foregroundColor(Atlas.ink)
-                        Text(page.fighter ? "Skip Air Superiority this turn." : "Rest in the hangar this turn.")
+                        Text(page.fighter ? "Pause Air Superiority until fully healed." : "Rest in the hangar until fully healed.")
                             .font(Atlas.body(13))
                             .foregroundColor(Atlas.muted)
                     }

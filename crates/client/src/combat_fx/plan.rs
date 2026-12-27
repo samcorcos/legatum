@@ -228,6 +228,11 @@ pub(super) fn plan_for(
             .min(STAGGER_CAP_MS / (shot_count - 1) as f64)
             .max(60.0)
     };
+    // Let the last visible dogfight finish before the bombing pass (web combatFx.ts).
+    let air_clear = events.iter().filter(|e| is_interception(e)).enumerate()
+        .filter_map(|(i, e)| matches!(e, Event::Battle { meeting: true, damage_to_defender: 1.., .. })
+            .then_some(i as f64 * INTERCEPT_GAP_MS + INTERCEPT_APPROACH_MS + INTERCEPT_EXCHANGE_MS))
+        .last().unwrap_or_default();
     // When each battle lands, by event.
     let mut impact: BTreeMap<usize, f64> = BTreeMap::new();
     for (i, e) in events.iter().enumerate() {
@@ -280,7 +285,7 @@ pub(super) fn plan_for(
                 0.0
             }
             + if kind == ShotKind::Bombs {
-                flight * 1.3
+                air_clear + flight * 1.3
             } else {
                 0.0
             };

@@ -46,8 +46,10 @@ pub(super) struct AirUi {
     aim: Option<Aim>,
     /// The strike target tapped while aiming: its forecast shows until Strike or a second tap.
     target: Option<Hex>,
-    /// Aircraft kept as they are this turn ("Air Superiority", "Wait"), and the turn.
-    held: (u32, Vec<UnitId>),
+    /// Fighters patrol until damaged. A Bomber waits for this turn only.
+    held: Vec<UnitId>,
+    /// Patrols that took damage and aircraft that finished repairs ask even without a target.
+    woken: Vec<UnitId>,
     /// Campaign offers answered Not now: the city and the units it named.
     declined: Vec<(CityId, Vec<UnitId>)>,
 }
@@ -288,12 +290,41 @@ impl ClientSession {
         Some((a, city))
     }
 
-    fn held_now(&self) -> &[UnitId] {
-        if self.air.held.0 == self.view.turn {
-            &self.air.held.1
-        } else {
-            &[]
+    /// Reissue one-turn repairs from the actual plan, so cancellation, undo and replacement
+    /// take effect without keeping a second list of healing aircraft.
+    pub(super) fn next_air_plan(&mut self, before: &PlayerView) -> Plan {
+        let view = &self.view;
+        let mut orders = Vec::new();
+        self.air.woken.clear();
+        self.air.held.retain(|id| {
+            let Some(a) = view
+                .aircraft
+                .iter()
+                .find(|a| a.id == *id && a.owner == view.me && is_fighter(a.kind))
+            else {
+                return false;
+            };
+            let damaged = before
+                .aircraft
+                .iter()
+                .any(|old| old.id == *id && old.hp > a.hp);
+            if damaged {
+                self.air.woken.push(*id);
+            }
+            !damaged
+        });
+        if !view.finished {
+            for a in view.aircraft.iter().filter(|a| {
+                a.owner == view.me && legatum_client::air::healing(&self.plan.orders, a.id)
+            }) {
+                if a.hp < legatum_core::data::UNIT_HP {
+                    orders.push(Order::AirHeal { plane: a.id });
+                } else {
+                    self.air.woken.push(a.id);
+                }
+            }
         }
+        Plan::new(orders)
     }
 
     pub(super) fn air_aiming(&self) -> bool {
@@ -306,12 +337,19 @@ impl ClientSession {
         let view = &self.view;
         let orders = &self.plan.orders;
         let mut ready: Vec<(&AircraftView, &CityView)> =
-            aircraft_needing_orders(view, orders, self.held_now());
+            aircraft_needing_orders(view, orders, &self.air.held);
         let mut promoting: Vec<(&AircraftView, &CityView)> = view
             .aircraft
             .iter()
-            .filter(|a| !view.finished && a.promotion_choices.is_some())
-            .filter(|a| pending_promotion(orders, a.id).is_none())
+            .filter(|a| {
+                !view.finished
+                    && ((a.promotion_choices.is_some()
+                        && pending_promotion(orders, a.id).is_none())
+                        || (self.air.woken.contains(&a.id)
+                            && !self.air.held.contains(&a.id)
+                            && legatum_client::air::pending_air_order(view, orders, a.id)
+                                .is_none()))
+            })
             .filter(|a| !ready.iter().any(|(r, _)| r.id == a.id))
             .filter_map(|a| self.own_aircraft(a.id))
             .collect();
@@ -415,6 +453,7 @@ impl ClientSession {
         let from_aim = self.air.aim.is_some();
         self.edit_plan(|plan, view| set_air_order(view, &mut plan.orders, plane, Some(order)))?;
         if self.notice.is_none() {
+            self.air.held.retain(|p| *p != plane);
             if from_aim {
                 // Ordered on the map: back to the map, where its line now shows.
                 self.close_air();
@@ -463,11 +502,7 @@ impl ClientSession {
             }
             Request::HoldAir { plane, on } => {
                 if self.own_aircraft(plane).is_some() {
-                    let turn = self.view.turn;
-                    if self.air.held.0 != turn {
-                        self.air.held = (turn, Vec::new());
-                    }
-                    let held = &mut self.air.held.1;
+                    let held = &mut self.air.held;
                     held.retain(|p| *p != plane);
                     if on {
                         held.push(plane);
@@ -475,7 +510,14 @@ impl ClientSession {
                 }
             }
             Request::CancelAirOrder { plane } => {
+                let resume = legatum_client::air::healing(&self.plan.orders, plane)
+                    && self
+                        .own_aircraft(plane)
+                        .is_some_and(|(a, _)| is_fighter(a.kind));
                 self.edit_plan(|plan, view| set_air_order(view, &mut plan.orders, plane, None))?;
+                if resume && self.notice.is_none() && !self.air.held.contains(&plane) {
+                    self.air.held.push(plane);
+                }
             }
             Request::PromoteAircraft { plane, perk } => match self.own_aircraft(plane) {
                 None => self.notice = Some("That aircraft is not yours.".into()),
@@ -589,7 +631,7 @@ impl ClientSession {
         let view = &self.view;
         let orders = &self.plan.orders;
         let (plane, city) = self.own_aircraft(self.air.plane?)?;
-        let held = self.held_now();
+        let held = &self.air.held;
         let state = air_state(view, city, plane, orders, held.contains(&plane.id));
         let range = legatum_client::air::reach(plane.kind);
         let (hostile, peaceful) = spots_in(view, city.pos, range, orders);
@@ -695,7 +737,7 @@ impl ClientSession {
             hp: plane.hp,
             fighter,
             heal_amount: (!ordered && plane.hp < legatum_core::data::UNIT_HP && !view.finished)
-                .then(|| legatum_client::air::heal_amount(plane)),
+                .then(|| legatum_client::air::heal_amount(plane, orders)),
             healing: matches!(
                 state,
                 AirState::Ordered {
@@ -1183,7 +1225,7 @@ impl ClientSession {
 
     pub(super) fn aircraft_lines(&self) -> Vec<AircraftLine> {
         let view = &self.view;
-        let held = self.held_now();
+        let held = &self.air.held;
         let mut out: Vec<AircraftLine> = view
             .aircraft
             .iter()
@@ -1901,24 +1943,29 @@ mod tests {
     }
 
     #[test]
-    fn heal_stands_down_a_damaged_aircraft_for_one_turn_and_can_be_cancelled() {
+    fn heal_stands_down_damaged_aircraft_until_full_and_can_be_cancelled() {
         let mut w = world_with(5, legatum_core::diplomacy::RelationState::War, |s, _| {
             for plane in &mut s.aircraft {
-                plane.hp = 91;
+                plane.hp = 71;
             }
         });
+        assert!(
+            call(&mut w.session, json!({"m":"set_lens", "lens":"air"}))
+                .lens
+                .has_air_coverage
+        );
         for id in [w.biplane, w.bomber] {
             let s = &mut w.session;
             let open = call(s, json!({"m": "open_air", "plane": id}))
                 .air_page
                 .unwrap();
-            assert_eq!(open.heal_amount, Some(9));
-            let page = call(s, json!({"m": "air_heal", "plane": id}))
-                .air_page
-                .unwrap();
+            assert_eq!(open.heal_amount, Some(20));
+            let snap = call(s, json!({"m": "air_heal", "plane": id}));
+            assert!(!snap.lens.has_air_coverage);
+            let page = snap.air_page.unwrap();
             assert!(page.ordered && page.healing);
             assert_eq!(page.heal_amount, None);
-            assert!(page.status.contains("Healing 9 health"));
+            assert!(page.status.contains("Healing 20 health"));
             assert_eq!(page.status.contains("no Air Superiority"), id == w.biplane);
             assert_eq!(air_orders(s, id), [Order::AirHeal { plane: id }]);
             let resumed = call(s, json!({"m": "cancel_air_order", "plane": id}))
@@ -1927,6 +1974,7 @@ mod tests {
             assert!(!resumed.ordered && !resumed.healing);
             assert!(air_orders(s, id).is_empty());
             if id == w.biplane {
+                assert!(resumed.held);
                 assert_eq!(resumed.hold_label.as_deref(), Some("Air Superiority"));
             }
             call(s, json!({"m": "air_heal", "plane": id}));
@@ -1937,8 +1985,20 @@ mod tests {
             let page = call(s, json!({"m": "open_air", "plane": id}))
                 .air_page
                 .unwrap();
+            assert!(page.healing && page.status.contains("Healing 9 health"));
+        }
+        call(s, json!({"m":"end_turn"}));
+        for id in [w.biplane, w.bomber] {
+            let page = call(s, json!({"m": "open_air", "plane": id}))
+                .air_page
+                .unwrap();
             assert_eq!(page.hp, 100);
             assert!(page.heal_amount.is_none() && !page.healing);
+            assert!(
+                s.air_decisions()
+                    .iter()
+                    .any(|d| matches!(d, Decision::Air { id: p, .. } if *p == id))
+            );
         }
     }
 
@@ -2024,7 +2084,7 @@ mod tests {
             &mut w.session,
             json!({"m": "cancel_air_order", "plane": w.biplane.0}),
         );
-        // Air Superiority answers the Biplane for this turn only.
+        // Air Superiority persists until the Fighter takes damage.
         let snap = call(
             &mut w.session,
             json!({"m": "hold_air", "plane": w.biplane.0, "on": true}),
@@ -2039,7 +2099,23 @@ mod tests {
         // The turn resolves with the recon; the Bomber is ready again next turn.
         let snap = call(&mut w.session, json!({"m": "end_turn"}));
         assert!(snap.air_page.is_none());
-        assert!(!w.session.held_now().contains(&w.biplane));
+        assert!(w.session.air.held.contains(&w.biplane));
+        let before = w.session.view.clone();
+        w.session
+            .view
+            .aircraft
+            .iter_mut()
+            .find(|a| a.id == w.biplane)
+            .unwrap()
+            .hp -= 50;
+        w.session.plan = w.session.next_air_plan(&before);
+        assert!(!w.session.air.held.contains(&w.biplane));
+        assert!(
+            w.session
+                .air_decisions()
+                .iter()
+                .any(|d| matches!(d, Decision::Air { id, .. } if *id == w.biplane))
+        );
     }
 
     #[test]

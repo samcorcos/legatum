@@ -74,6 +74,8 @@ describe('what an aircraft is doing, in plain words', () => {
     fighter.hp = 50;
     const healing: Hold = { turn: v.turn, planes: [], healing: [50] };
     expect(fightersOnGuard(v, [], healing)).toEqual([]);
+    const overlay = airOverlayFor(v, fighter.city, { plane: null, what: null, hover: null }, [], [], healing);
+    expect(overlay?.rings.map((ring) => ring.radius)).toEqual([8]);
     expect(withAirHealing(v, [], healing)).toEqual([{ type: 'AirHeal', plane: 50 }]);
     const orders: Order[] = [{ type: 'AirRecon', plane: 50, target: HOME }];
     expect(withAirHealing(v, orders, healing)).toEqual(orders);
@@ -379,7 +381,7 @@ describe('the map', () => {
     v.aircraft![0].kind = 'StealthBomber';
     v.aircraft![1].kind = 'StealthFighter';
     expect(airOverlayFor(v, city.id, { plane: null, what: null, hover: null })!.rings.map((r) => [r.radius, r.label])).toEqual([
-      [7, 'Stealth Fighter guards and strikes 7 tiles'],
+      [7, 'Stealth Fighter Air Superiority and strikes within 7 tiles'],
     ]);
   });
 
@@ -403,7 +405,7 @@ describe('the map', () => {
     const { v, city } = wing(2);
     const overlay = airOverlayFor(v, city.id, { plane: null, what: null, hover: null })!;
     expect(overlay.rings.map((r) => [r.radius, r.line])).toEqual([[8, 'solid'], [5, 'dashed']]);
-    expect(overlay.rings.map((r) => r.label)).toEqual(['Bomber strikes 8 tiles', 'Fighter guards and strikes 5 tiles']);
+    expect(overlay.rings.map((r) => r.label)).toEqual(['Bomber strikes 8 tiles', 'Fighter Air Superiority and strikes within 5 tiles']);
     expect(overlay.pickKind).toBeNull();
     // Only a Bomber in the hangar: one ring.
     v.aircraft = v.aircraft!.filter((a) => a.kind === 'Bomber');
@@ -518,6 +520,12 @@ describe('the turn report', () => {
     const event = duel(city, 50, 0, 2) as Extract<Event, { type: 'Battle' }>;
     const line = formatEvent({ ...event, damage_to_attacker: 50, damage_to_defender: 50, attacker_hp_after: 50, defender_hp_after: 50 }, contextFromViews(v, v));
     expect(line.text).toContain('dogfight');
+    const outcome = (attacker: number, defender: number) => formatEvent({ ...event,
+      damage_to_attacker: 50, damage_to_defender: 50, attacker_hp_after: attacker, defender_hp_after: defender }, contextFromViews(v, v)).tone;
+    expect(line.tone).toBe('neutral');
+    expect(outcome(0, 0)).toBe('neutral');
+    expect(outcome(0, 50)).toBe('bad');
+    expect(outcome(50, 0)).toBe('good');
     expect(line.text).not.toMatch(/from Bern|did not land/);
     expect(line.hp?.map((mark) => mark.text)).toEqual(['−50 health', '−50 health']);
   });
@@ -638,7 +646,7 @@ describe('an aircraft upgrade, shared by the desktop card and the phone air wing
     expect(airUpgrades(v, plane, { kind: 'ordered' } as Parameters<typeof airUpgrades>[2], [], []).options).toEqual([]);
     expect(upgradeEffect('Bomber')).toMatch(/^Strikes \d+ tiles away, \+\d+ against city health$/);
     for (const kind of ['Fighter', 'JetFighter'] as const) {
-      expect(upgradeEffect(kind)).toMatch(/^Guards and strikes \d+ tiles$/);
+      expect(upgradeEffect(kind)).toMatch(/^Air Superiority and strikes within \d+ tiles$/);
       expect(guardRange(kind), `${kind}: one distance says both`).toBe(strikeRange(kind));
     }
   });

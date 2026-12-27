@@ -625,40 +625,12 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
             available.push(plane);
         }
     }
-    // Even a lower-id Fighter must be free when a Bomber chooses its target. Keep
-    // potential escorts on guard until the raids are assigned, then allow rebasing.
-    let cities = || {
-        view.cities
-            .iter()
-            .filter(|c| c.visible && view.at_war(view.me, c.owner))
-    };
-    // A unit seen only as next turn's attacker can be on a tile we cannot see.
-    let units = || {
-        view.units.iter().filter(|u| {
-            u.military
-                && !u.owner.is_barbarian()
-                && view.at_war(view.me, u.owner)
-                && view.tile(u.pos).is_some_and(|t| t.visible)
-                && (!marginal_strikes || !view.cities.iter().any(|c| c.pos == u.pos && c.hp > 0))
-        })
-    };
-    let mut escorts = BTreeMap::new();
+    // Plan raids before Fighter sorties when cover is remembered. Keep aircraft ID
+    // order within each group. Only a raid that gets past the battery needs an escort.
     if !policy.avoid.is_empty() {
-        let targets = cities().map(|c| c.pos).chain(units().map(|u| u.pos));
-        for pos in targets.filter(|&p| covered(&policy.avoid, p)) {
-            if !available.iter().any(|a| {
-                a.hp >= REST_BELOW_HP
-                    && (a.kind == UnitKind::StealthBomber || follows(view, a, pos))
-            }) {
-                continue;
-            }
-            for a in &available {
-                if data::is_fighter(a.kind) && coverage::covers(view, a.city, pos, a.kind) {
-                    escorts.insert(a.id, None);
-                }
-            }
-        }
+        available.sort_by_key(|a| data::is_fighter(a.kind));
     }
+    let mut escorts = BTreeMap::new();
     let planes = available;
     for (i, plane) in planes.iter().copied().enumerate() {
         if escorts.contains_key(&plane.id) {
@@ -668,9 +640,8 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
             planes
                 .iter()
                 .find(|a| {
-                    escorts
-                        .get(&a.id)
-                        .is_some_and(|assigned| assigned.is_none_or(|target| target == pos))
+                    data::is_fighter(a.kind)
+                        && escorts.get(&a.id).is_none_or(|&target| target == pos)
                         && coverage::covers(view, a.city, pos, a.kind)
                 })
                 .map(|a| a.id)
@@ -812,15 +783,28 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
                 }
             }
         };
-        // A Fighter on guard leaves its watch only for an enemy at our own gates.
-        for u in units().filter(|u| !on_guard || besieges(view, u.pos)) {
+        for u in view
+            .units
+            .iter()
+            .filter(|u| u.military && view.at_war(view.me, u.owner) && !u.owner.is_barbarian())
+            // A unit seen only as next turn's attacker stands on a tile this team cannot see,
+            // and a strike needs a visible target.
+            .filter(|u| view.tile(u.pos).is_some_and(|t| t.visible))
+            .filter(|u| {
+                !marginal_strikes || !view.cities.iter().any(|c| c.pos == u.pos && c.hp > 0)
+            })
+            // A Fighter on guard leaves its watch only for an enemy at our own gates.
+            .filter(|u| !on_guard || besieges(view, u.pos))
+        {
             consider(u.pos, crate::tuned(data::unit_stats(u.kind).cost), u.hp);
         }
         // A city is worth its HP in attacking it again: the assault that follows captures it.
-        if !on_guard {
-            for c in cities() {
-                consider(c.pos, 120, c.hp);
-            }
+        for c in view
+            .cities
+            .iter()
+            .filter(|c| view.at_war(view.me, c.owner) && c.visible && !on_guard)
+        {
+            consider(c.pos, 120, c.hp);
         }
         if let Some(Pick {
             value,
@@ -850,7 +834,7 @@ pub(crate) fn air_orders_with_offense_floor_and_held(
                     && covered(&policy.avoid, target)
                     && let Some(id) = escort(target)
                 {
-                    escorts.insert(id, Some(target));
+                    escorts.insert(id, target);
                 }
                 orders.push(Order::AirStrike {
                     plane: plane.id,

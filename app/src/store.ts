@@ -38,7 +38,7 @@ import { peacefulRangedAt } from './diplomacy';
 import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
 import { pendingRetire } from './goalActions';
 import { coloniaFounder, seenGoalsAfterTurn } from './goalDecision';
-import { aircraftNeedingOrders, effectiveRange, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
+import { aircraftNeedingOrders, effectiveRange, isFighter, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { movementPaths, turnLines, type HoldCard, type ReportLine, type EventCategory } from './format';
 import { buildCombatPlan, captureTime, planAttackers, replayPlan, skipQueue, type CombatPlan, type FxBeat } from './map/combatFx';
@@ -1009,11 +1009,29 @@ export const useGame = create<State>((set, get) => {
     const human = humans[seat];
     if (!client || human === undefined) return [];
     try {
-      if (client instanceof RemoteClient) client.syncOrders(orders);
+      if (client instanceof RemoteClient) {
+        const view = get().views?.[seat];
+        if (view) orders = withAirHealing(view, orders, get().airHeld[view.me]);
+        client.syncOrders(orders);
+      }
       return client.validate(human, orders);
     } catch (e) {
       return [{ index: -1, message: String(e) }];
     }
+  };
+
+  // Online timers resolve the host's current plan even if the player never presses Ready.
+  const syncAirPosture = (view: PlayerView, previous?: Hold) => {
+    const { client, seat, orders, airHeld, ready, errors } = get();
+    if (!(client instanceof RemoteClient)) return;
+    const plan = orders[seat] ?? [];
+    // One aircraft changed posture. Only entering/leaving a Fighter Heal changes the payload.
+    if (withAirHealing(view, plan, previous).length === withAirHealing(view, plan, airHeld[view.me]).length) return;
+    const nextErrors = [...errors];
+    nextErrors[seat] = validateSeat(seat, plan);
+    const nextReady = [...ready];
+    nextReady[seat] = false;
+    set({ errors: nextErrors, ready: nextReady });
   };
 
   /** Validates the orders kept for this turn against the loaded client, silently dropping any the engine now refuses. */
@@ -1898,7 +1916,9 @@ export const useGame = create<State>((set, get) => {
         if (!active()) return;
         const s = get();
         const seatOrders = s.orders[0] ?? [];
-        if (validatedOrders && JSON.stringify(validatedOrders) !== JSON.stringify(seatOrders)) return;
+        const view = s.views?.[0];
+        const submitted = view ? withAirHealing(view, seatOrders, s.airHeld[view.me]) : seatOrders;
+        if (validatedOrders && JSON.stringify(validatedOrders) !== JSON.stringify(submitted)) return;
         const prevErrors = lastValidatedErrors.length ? lastValidatedErrors : (s.errors[0] ?? []);
         lastValidatedErrors = errs;
         const dropNotice = !!s.notice && s.notice.seat === 0 && s.notice.declaredWarTeam !== undefined
@@ -1913,8 +1933,7 @@ export const useGame = create<State>((set, get) => {
           ...(dropNotice ? { notice: null } : {}),
         });
         if (dropNotice && warError) feel.invalid();
-        if (get().screen === 'game' && pendingPurchase && validatedOrders && pendingPurchase.orders === JSON.stringify(validatedOrders) &&
-          pendingPurchase.orders === JSON.stringify(get().orders[0])) {
+        if (get().screen === 'game' && pendingPurchase && validatedOrders && pendingPurchase.orders === JSON.stringify(get().orders[0])) {
           const pending = pendingPurchase;
           pendingPurchase = null;
           orderFeedback('purchase', errs, pending.changed);
@@ -1955,7 +1974,11 @@ export const useGame = create<State>((set, get) => {
         if (rejoined || campaignRestore?.rc !== rc || campaignRestore.turn !== turnKey(rc, view)) campaignRestore = null;
         set({ busy: campaignRestore ? 'Planning automation…' : null, error: null });
         const next = [view];
-        const orders = [rc.pendingOrders()];
+        // Keep generated AirHeal orders out of the editable list, including on reconnect.
+        const submitted = rc.pendingOrders();
+        const orders = [submitted.filter((order) => order.type !== 'AirHeal')];
+        const healing = submitted.flatMap((order) => order.type === 'AirHeal' ? [order.plane] : []);
+        const restoredAir = healing.length ? { [view.me]: { turn: view.turn, planes: [], healing } } : {};
         const prev = get().views;
         const prevSpec = get().spectator;
         const seatPlayer = meta?.perspective == null
@@ -1980,6 +2003,7 @@ export const useGame = create<State>((set, get) => {
           const hex = capitalOrUnit(view);
           set({
             ...resetSessionUi(),
+            airHeld: restoredAir,
             client: rc,
             humans: [seatPlayer],
             observer: INACTIVE_OBSERVER,
@@ -1998,7 +2022,7 @@ export const useGame = create<State>((set, get) => {
           });
           onlineUnitIntros(rc.gameId, seatPlayer, get().unitIntros);
           if (!isSeatEliminated(view, nextSpectator)) {
-            const first = nextUnitNeedingOrders(view, orders[0] ?? [], null);
+            const first = nextUnitNeedingOrders(view, orders[0] ?? [], null, get().airHeld[view.me]);
             if (first) get().select({ kind: first.kind, id: first.id }, true);
           }
           return;
@@ -2006,6 +2030,7 @@ export const useGame = create<State>((set, get) => {
         if (turn) {
           set({ spectator: nextSpectator });
           applyTurn(prev, next, turn);
+          if (!view.finished && !isSeatEliminated(view, nextSpectator)) syncAirPosture(view);
         } else if (resetOrders) {
           stopResolving();
           // A reconnect can skip the turn report, or return a different game at the same turn.
@@ -2013,6 +2038,7 @@ export const useGame = create<State>((set, get) => {
           onlineUnitIntros(rc.gameId, seatPlayer, unitIntros);
           set({
             ...resetSessionUi(),
+            airHeld: restoredAir,
             unitIntros,
             spectator: nextSpectator,
             views: next,
@@ -2028,11 +2054,18 @@ export const useGame = create<State>((set, get) => {
             && nextSpectator.perspective !== 'god'
             && nextSpectator.perspective !== prevSpec.perspective;
           const hex = switchedEmpire ? capitalOrUnit(view) : null;
+          // A same-turn reconnect can replace our Fighter orders. Bomber rests stay local.
+          const airHeld = get().airHeld;
+          const hold = airHeld[view.me];
+          const localRests = hold?.healing?.filter((id) => view.aircraft?.some((a) => a.id === id && !isFighter(a.kind))) ?? [];
           set({
+            ...(rejoined ? { airHeld: { ...airHeld, [view.me]: {
+              ...(hold ?? { turn: view.turn, planes: [] }), healing: [...localRests, ...healing],
+            } } } : {}),
             spectator: nextSpectator,
             views: next,
             orders,
-            errors: [rc.validate(seatPlayer, orders[0] ?? [])],
+            errors: [rc.validate(seatPlayer, submitted)],
             ...(hex ? { focus: { hex, seq: ++focusSeq } } : {}),
           });
         }
@@ -2959,6 +2992,7 @@ export const useGame = create<State>((set, get) => {
       const held = currentHold?.turn === v.turn ? currentHold.planes : [];
       if (held.includes(plane)) return;
       set({ airHeld: { ...airHeld, [v.me]: { turn: v.turn, planes: [...held, plane], asleep: currentHold?.asleep, healing: currentHold?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
+      syncAirPosture(v, airHeld[v.me]);
       get().airAnswered(plane);
     },
 
@@ -2971,6 +3005,7 @@ export const useGame = create<State>((set, get) => {
       const now = airHeld[v.me];
       const asleep = now?.asleep ?? [];
       set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, planes: (now?.planes ?? []).filter((id) => id !== plane), asleep: asleep.includes(plane) ? asleep.filter((id) => id !== plane) : [...asleep, plane], healing: now?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
+      syncAirPosture(v, airHeld[v.me]);
       get().airAnswered(plane);
     },
 
@@ -2991,6 +3026,7 @@ export const useGame = create<State>((set, get) => {
       set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, planes: (now?.planes ?? []).filter((id) => id !== plane),
         asleep: now?.asleep?.filter((id) => id !== plane), healing: stopping ? healing.filter((id) => id !== plane) : [...healing.filter((id) => id !== plane), plane] } },
         air: { plane: null, what: null, hover: null } });
+      syncAirPosture(v, airHeld[v.me]);
       get().airAnswered(plane);
     },
 

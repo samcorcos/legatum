@@ -19,6 +19,7 @@ pub struct LensSnapshot {
     /// The lens on the map now.
     pub lens: Lens,
     pub has_fighters: bool,
+    pub has_air_coverage: bool,
     /// Settle: the top three sites, best first.
     pub best: Vec<BestSite>,
     /// Settle: the sites are scored for a stand-in Settler at the capital (no founder on the map).
@@ -45,6 +46,20 @@ type Key = (usize, u32, Option<UnitId>, Lens, Vec<Hex>);
 pub struct LensState {
     choice: Cell<LensChoice>,
     scored: RefCell<Option<(Key, Rc<SettleSites>)>>,
+}
+
+fn available_fighters<'a>(
+    view: &'a PlayerView,
+    orders: &'a [Order],
+) -> impl Iterator<Item = &'a legatum_core::view::AircraftView> {
+    view.aircraft.iter().filter(|plane| {
+        plane.owner == view.me
+            && legatum_core::data::is_fighter(plane.kind)
+            && !matches!(
+                legatum_client::air::pending_air_order(view, orders, plane.id),
+                Some(Order::AirStrike { .. } | Order::AirHeal { .. } | Order::DisbandUnit { .. })
+            )
+    })
 }
 
 impl LensState {
@@ -141,18 +156,7 @@ impl LensState {
             return Vec::new();
         }
         let mut counts = std::collections::BTreeMap::new();
-        for plane in &view.aircraft {
-            if plane.owner != view.me
-                || !legatum_core::data::is_fighter(plane.kind)
-                || matches!(
-                    legatum_client::air::pending_air_order(view, orders, plane.id),
-                    Some(
-                        Order::AirStrike { .. } | Order::AirHeal { .. } | Order::DisbandUnit { .. }
-                    )
-                )
-            {
-                continue;
-            }
+        for plane in available_fighters(view, orders) {
             let Some(city) = view
                 .cities
                 .iter()
@@ -215,6 +219,8 @@ impl LensState {
         });
         LensSnapshot {
             lens,
+            has_air_coverage: lens == Lens::Air
+                && available_fighters(view, orders).next().is_some(),
             has_fighters: view
                 .aircraft
                 .iter()

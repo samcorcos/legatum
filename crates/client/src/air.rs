@@ -551,8 +551,18 @@ fn ordered_strike_defence(
 }
 
 /// Health recovered by resting this turn, capped at full health.
-pub fn heal_amount(plane: &AircraftView) -> i32 {
-    plane.resting_heal.total.min(data::UNIT_HP - plane.hp)
+pub fn heal_amount(plane: &AircraftView, orders: &[Order]) -> i32 {
+    use legatum_core::VeteranPerk::GroundCrew;
+    let crew = if crate::unit_orders::pending_promotion(orders, plane.id) == Some(GroundCrew)
+        && plane
+            .promotion_choices
+            .is_some_and(|choices| choices.contains(&GroundCrew))
+    {
+        legatum_core::rules::promotion::GROUND_CREW_HEAL
+    } else {
+        0
+    };
+    (plane.resting_heal.total + crew).min(data::UNIT_HP - plane.hp)
 }
 
 /// The order's present-tense line, naming its target: "Striking Surat this turn", "Moving to Bern this turn".
@@ -571,7 +581,10 @@ fn ordered_line(
             let tail = if defence.is_empty() { cut } else { defence };
             format!("Striking {} this turn{tail}", target_words(view, *target))
         }
-        Order::AirHeal { .. } => format!("Healing {} health this turn{cut}", heal_amount(plane)),
+        Order::AirHeal { .. } => format!(
+            "Healing {} health this turn{cut}",
+            heal_amount(plane, orders)
+        ),
         Order::AirRecon { .. } if fighter => "Scouting with Air Superiority this turn".into(),
         Order::AirRecon { .. } => "Scouting this turn".into(),
         Order::UpgradeAircraft { .. } => "Upgrading this turn".into(),

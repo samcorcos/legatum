@@ -1251,6 +1251,7 @@ impl ClientSession {
         };
         let same_game = remote.game_id == game_id;
         if !same_game {
+            self.air = air::AirUi::default();
             // Another game: the last one's plates are not its news.
             self.moments.clear();
         }
@@ -1285,10 +1286,19 @@ impl ClientSession {
                     self.notice = None;
                 }
             }
-            None if new_turn => self.plan = Plan::default(),
             None => {}
         }
         let before = std::mem::replace(&mut self.view, view);
+        if live {
+            self.plan = if same_game && in_play(&self.view, seat) {
+                self.next_air_plan(&before)
+            } else {
+                Plan::default()
+            };
+        } else if new_turn {
+            // A reconnect may skip turns. Trust the host's orders and forget old patrols.
+            self.air = air::AirUi::default();
+        }
         // Out of the game before this view: only the game's end still speaks to the player.
         let was_out = same_game && !in_play(&before, seat);
         if !in_play(&self.view, seat) {
@@ -2905,7 +2915,7 @@ impl ClientSession {
         if let Advice::Running(_) = std::mem::replace(&mut self.advice, Advice::Idle) {
             // A plan still running is let go (its brain with it): End turn never waits for advice.
         }
-        self.plan = Plan::default();
+        self.plan = self.next_air_plan(&before);
         self.reset_unit_orders();
         self.selected = None;
         self.look = Default::default();

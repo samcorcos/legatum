@@ -22,6 +22,7 @@ struct LensSnapshot: Decodable, Equatable {
     /// "default", "settle" or "air": the lens on the map now.
     let lens: String
     let hasFighters: Bool
+    let hasAirCoverage: Bool
     /// Settle: the top three sites, best first.
     let best: [SettleBest]
     /// Settle: scored for a stand-in Settler at the capital (no founder on the map).
@@ -324,7 +325,9 @@ struct LensSheet: View {
             .rowGroup()
             .padding(.trailing, 10)
             if lens.lens == "air" {
-                note("Blue shows your Fighter coverage. Deeper blue means more Fighters in reach. Each can fight once.")
+                note(lens.hasAirCoverage
+                    ? "Blue shows your Fighter coverage. Deeper blue means more Fighters in reach. Each can fight once."
+                    : "No Fighter coverage this turn. A Fighter on Air Superiority covers tiles in its strike range.")
             }
             if lens.settle {
                 SettleScale()

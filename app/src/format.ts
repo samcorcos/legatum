@@ -664,7 +664,9 @@ function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine
     : mine(strikerOwner)
       ? `${cap(lowerStriker(strikerOwner))} was intercepted by ${fighter(fighterOwner)}: the strike did not land.${lost}`
       : `${cap(lowerStriker(strikerOwner))} was intercepted by ${fighter(fighterOwner)}.${lost}`;
-  const tone: Tone = dogfight || mine(fighterOwner) === mine(strikerOwner) ? 'neutral' : mine(fighterOwner) ? 'good' : 'bad';
+  const evenDuel = dogfight && (e.defender_hp_after <= 0) === (e.attacker_hp_after <= 0);
+  const defenderWon = !dogfight || e.attacker_hp_after <= 0;
+  const tone: Tone = evenDuel || mine(fighterOwner) === mine(strikerOwner) ? 'neutral' : mine(fighterOwner) === defenderWon ? 'good' : 'bad';
   return line('combat', text, {
     at: e.at, players: [strikerOwner, fighterOwner], weight: mine(fighterOwner) || mine(strikerOwner) ? 2 : 1, tone, hp: e.damage_to_defender ? [toFighter, toStriker] : [toStriker],
     details: [dogfight ? `Both Fighters spent their turn. ${UNIT_NAME[d.unit_kind]} ${toFighter.text}, opponent ${toStriker.text}.`

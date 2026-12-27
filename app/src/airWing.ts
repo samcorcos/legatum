@@ -319,9 +319,10 @@ export function rebaseOptions(view: PlayerView, city: CityView, orders: Order[] 
 }
 
 /** What the map draws for the selected own city's aircraft: their range rings, and the open picker's candidates. */
-export function airOverlayFor(view: PlayerView, cityId: number, air: { plane: number | null; what: AirPick | null; hover: Hex | null }, orders: Order[] = [], errors: { index: number }[] = []): AirOverlay | null {
+export function airOverlayFor(view: PlayerView, cityId: number, air: { plane: number | null; what: AirPick | null; hover: Hex | null }, orders: Order[] = [], errors: { index: number }[] = [], held?: Hold): AirOverlay | null {
   const city = view.cities.find((c) => c.id === cityId && c.owner === view.me);
-  const planes = (view.aircraft ?? []).filter((a) => a.city === cityId && a.owner === view.me);
+  const planes = (view.aircraft ?? []).filter((a) => a.city === cityId && a.owner === view.me
+    && ((!isHealing(held, a) && pendingAirOrder(orders, a.id)?.type !== 'AirHeal') || (air.plane === a.id && air.what === 'strike')));
   if (!city || !planes.length || view.finished) return null;
   const plane = planes.find((a) => a.id === air.plane);
   const candidates = plane && air.what ? pickerCandidates(view, city, plane, air.what, orders, errors).map((c) => c.at) : [];
@@ -460,10 +461,10 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
 export function upgradeEffect(to: UnitKind): string {
   switch (to) {
     // One distance for both: a fighter guards as far as it strikes (airWing.test.ts holds it).
-    case 'Fighter': case 'JetFighter': return `Guards and strikes ${strikeRange(to)} tiles`;
+    case 'Fighter': case 'JetFighter': return `Air Superiority and strikes within ${strikeRange(to)} tiles`;
     case 'Bomber': return `Strikes ${strikeRange('Bomber')} tiles away, +${siegeBonusOf('Bomber')} against city health`;
     case 'JetBomber': return `Strikes ${strikeRange('JetBomber')} tiles away, +${siegeBonusOf('JetBomber')} against city health`;
-    case 'StealthFighter': return 'Guards against Stealth Bombers';
+    case 'StealthFighter': return 'Intercepts Stealth Bombers';
     case 'StealthBomber': return 'Strikes and scouts anywhere on the map; only a Stealth Fighter can stop it';
     default: return hasUnlimitedAirRange(to) ? 'Strikes and scouts anywhere on the map' : `Strikes ${strikeRange(to)} tiles away`;
   }

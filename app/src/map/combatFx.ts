@@ -295,6 +295,13 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView):
   // At very high counts the 60 ms floor takes precedence over the 1.1 s target span;
   // clamping launch times to that span would make the final shots fire together.
   const shotGap = shotCount <= 6 ? STAGGER_MS : Math.max(60, Math.min(STAGGER_MS, STAGGER_CAP_MS / (shotCount - 1)));
+  // Show the dogfight before the Bomber arrives, just as the turn resolves it.
+  let airClear = 0, encounter = 0;
+  for (const e of events) {
+    if (e.type !== 'Battle' || !isInterception(e)) continue;
+    if (isDogfight(e)) airClear = encounter * INTERCEPT_GAP_MS + INTERCEPT_APPROACH_MS + INTERCEPT_EXCHANGE_MS;
+    encounter++;
+  }
   const impact = new Map<number, number>();
   const cueDelay = new Map<string, number>();
   const firstAt = (h: Hex, t: number) => { const k = key(h); if (!cueDelay.has(k) || cueDelay.get(k)! > t) cueDelay.set(k, t); };
@@ -314,7 +321,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView):
     const seed = 1 + i * 31 + (id ?? 0) * 7;
     const flight = FLIGHT_MS[kind] * (1 + rnd(seed, 2) * 0.08);
     // An air strike's aircraft crosses the map for half its pass (1.3 flights) before it is over the target and releases.
-    const launch = n * shotGap + (shotCount <= 6 ? rnd(seed, 1) * 40 : 0) + (kind === 'bombs' ? flight * 1.3 : 0);
+    const launch = n * shotGap + (shotCount <= 6 ? rnd(seed, 1) * 40 : 0) + (kind === 'bombs' ? airClear + flight * 1.3 : 0);
     const to = world(e.at);
     // An unseen shooter's fire still lands, from a little way off toward where it came from (or straight down).
     let from = fromHex ? world(fromHex) : { x: to.x - HEX_SIZE * 1.4, y: to.y - HEX_SIZE * 0.6 };

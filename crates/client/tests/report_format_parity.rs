@@ -4029,6 +4029,25 @@ fn interception_report_lines_and_helper_formatters() {
         escort.text,
         "Athens' Fighter fought your Fighter in a dogfight."
     );
+    for (attacker_hp, defender_hp, tone) in [
+        (0, 40, Tone::Good),
+        (40, 0, Tone::Bad),
+        (0, 0, Tone::Neutral),
+    ] {
+        let mut loss = over_bern.clone();
+        if let Event::Battle {
+            attacker_hp_after,
+            defender_hp_after,
+            ..
+        } = &mut loss
+        {
+            *attacker_hp_after = attacker_hp;
+            *defender_hp_after = defender_hp;
+        }
+        let report = format_one(&v, loss);
+        assert_eq!(report.tone, tone);
+        assert!(report.text.contains("shot down"));
+    }
     if let Event::Battle {
         damage_to_defender, ..
     } = &mut over_bern

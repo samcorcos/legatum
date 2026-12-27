@@ -531,7 +531,8 @@ fn interception(ctx: &Ctx, b: &Battle, attacker: UnitId, fighter: UnitKind) -> R
         format!("{} was intercepted by {fighter}.{lost}", cap(&strike))
     };
     let tone = match (ctx.mine(guard), ctx.mine(raider)) {
-        _ if dogfight => Tone::Neutral,
+        _ if dogfight && (b.defender_hp_after <= 0) == (b.attacker_hp_after <= 0) => Tone::Neutral,
+        _ if dogfight => battle_tone(ctx, b),
         (true, false) => Tone::Good,
         (false, true) => Tone::Bad,
         _ => Tone::Neutral,

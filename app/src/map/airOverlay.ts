@@ -35,7 +35,7 @@ export function airRings(kinds: UnitKind[]): AirRing[] {
     if (!kinds.includes(kind)) continue;
     const name = UNIT_NAME[kind];
     // A Fighter guards as far as it strikes (rules 164), so one ring shows both.
-    if (isFighter(kind)) rings.push({ radius: guardRange(kind), label: `${name} guards and strikes ${guardRange(kind)} tiles`, line: 'dashed' });
+    if (isFighter(kind)) rings.push({ radius: guardRange(kind), label: `${name} Air Superiority and strikes within ${guardRange(kind)} tiles`, line: 'dashed' });
     else if (!hasUnlimitedAirRange(kind)) rings.push({ radius: strikeRange(kind), label: `${name} strikes ${strikeRange(kind)} tiles`, line: 'solid' });
   }
   return rings.sort((a, b) => b.radius - a.radius);

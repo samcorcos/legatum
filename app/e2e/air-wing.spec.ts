@@ -180,7 +180,7 @@ for (const size of SIZES) {
       await expect(fighter.getByRole('button', { name: /^(Recon|Wait for target|Air superiority|Skip this turn|Rebase)/ })).toHaveText(['Recon…A', 'Air superiorityF', 'Skip this turnSpace', 'Rebase…R']);
       await expect(fighter.getByRole('button', { name: /Rebase/ })).toBeDisabled();
       // The map rings what they cover: the Bomber's 8, the Fighter's 5 (it guards as far as it strikes), widest first, each labelled.
-      await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatumMap.air?.rings)).toEqual([[8, 'Bomber strikes 8 tiles'], [5, 'Fighter guards and strikes 5 tiles']]);
+      await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatumMap.air?.rings)).toEqual([[8, 'Bomber strikes 8 tiles'], [5, 'Fighter Air Superiority and strikes within 5 tiles']]);
       await fighter.getByRole('button', { name: 'Air superiority' }).click();
       await expect(page.getByTestId('air-watch')).toContainText('Fighter · Air superiority');
       await expect(page.getByTestId('air-watch')).toContainText('Waypost Seven');
@@ -221,7 +221,7 @@ for (const size of SIZES) {
       await expect(bomber.getByRole('button', { name: /^Heal/ })).toHaveClass(/active/);
       await expect(bomber).toContainText('Heals 20 health a turn. Asks for orders again at full health.');
       await shot(page, size.name, 'heal-bomber-healing');
-      // The Fighter is damaged too; it stays on guard and heals as well.
+      // The Fighter is damaged too; it stands down to heal as well.
       await openPlane(page, 901);
       await plane(page, 901).getByRole('button', { name: /^Heal/ }).click();
       await movedOn(page, 901);
