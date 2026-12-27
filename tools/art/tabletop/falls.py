@@ -34,9 +34,9 @@ def basalt():
     return c
 
 
-def wall(place, path, at, side, top, foot, lean, seed, brow=2.6, bulge=.5):
+def wall(place, path, at, side, top, foot, lean, seed, brow=2.6, bulge=.5, behind=None):
     """A cliff along a line, facing `side`: a strip of the land's own paint behind its edge, then rock down to the foot in
-    blocky buttresses. `top` and `foot` are heights along it."""
+    blocky buttresses. `top` and `foot` are heights along it, `behind` those of the strip's far side."""
     out, n = off(path, side), len(path)
     luck = np.random.default_rng(seed)
     top, foot = (np.broadcast_to(np.asarray(v, float), n) for v in (top, foot))
@@ -47,8 +47,10 @@ def wall(place, path, at, side, top, foot, lean, seed, brow=2.6, bulge=.5):
         block[k:k + long] = luck.uniform(-bulge, bulge)
         k += long
     steps = np.array([0, .16, .48, .8, 1])
-    reach = np.c_[np.full(n, -brow), block * .15, *(block * (1 - .3 * s) + lean * s + luck.uniform(-.22, .22, n) for s in steps[1:])]
+    reach = np.c_[np.broadcast_to(-np.asarray(brow, float), n), block * .15, *(block * (1 - .3 * s) + lean * s + luck.uniform(-.22, .22, n) for s in steps[1:])]
     high = np.c_[top + .10, top + .14, *(top + (foot - top) * s + luck.uniform(-.35, .35, n) * (0 < s < 1) for s in steps[1:])]
+    if behind is not None:
+        high[:, 0] = behind
     tall = float((top - foot).max())
     down = (top[:, None] - high[:, 1:]) / tall
     # The picture goes on round the sheet's side: cut the wall there.
@@ -168,12 +170,18 @@ def victoria(pack):
             parts.append(curtain(brow[i], along[i], side_of(brow, (0, 30)), TOP - .5, FLOOR + .5, 2.2 + .5 * (k % 2), k + 1))
     deep = lambda p: FLOOR + 5.2 * smooth(23, 32, p[:, 1]) - .8
     for path, at, seed, mid_ in ((west, west_at, 11, (0, 12)), (east, east_at, 12, (0, 12))):
-        parts.append(wall(BASALT, path, at, side_of(path, gorge[8]), sampled(high, path, off(path, -side_of(path, gorge[8])), 1.6), deep(path), .9, seed, brow=2.4))
+        # The strip behind the edge reaches past the ground that was cut away under it, and ends in what is left.
+        side = side_of(path, gorge[8])
+        back_ = off(path, -side)
+        top, low_ = sampled(high, path, back_, 1.6), smooth(7.5, 10.5, path[:, 1])
+        parts.append(wall(BASALT, path, at, side, top, deep(path), .9, seed, brow=2.4 + 1.4 * low_,
+                          behind=(top + .1) * (1 - low_) + (sampled(high, path, back_, 3.8) - .15) * low_))
     foot, foot_at = line([(-22, 2.6), (-14, 4.6), (-6, 4.4), (3, 5.2), (12, 4.8), (22, 4.2)], .6)
     parts.append(stream(foot, foot_at, np.interp(foot[:, 0], [-23, -16, 18, 23], [2.2, 5, 5, 2.6]), FLOOR + .35, 4, lumps=.32))
     parts.append(stream(gorge, down, np.interp(down, [0, 6, 20, 30], [5.5, 4.6, 3.9, 3.3]), FLOOR + .25 + 5.2 * smooth(23, 32, gorge[:, 1]), 5))
     luck = np.random.default_rng(9)
-    trees = []
+    # The river goes out of sight under trees.
+    trees = [(-1.6, 32.3, .25, 'oakB'), (.5, 33., .22, 'oakA'), (2.4, 32.2, .27, 'oakD')]
     rim = np.r_[west, east]
     clump = smooth(-.1, .7, noise(x.shape, 17, 27) + .25 * mid)
     free = lambda px, py: distance(np.array([px]), np.array([py]), rim)[0]
