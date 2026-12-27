@@ -113,7 +113,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const buying = orders.find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const buyingPrice = buying ? [...purchases.options.values()].find((p) => p.selected)?.cost ?? null : null;
   const tile = tileBuyState(city, view, orders, errors);
-  const { planned, growth, taken: foodTaken, razing, turns: buildTurns } = plannedGrowth(view, city, orders);
+  const { planned, surplus, growth, taken: foodTaken, razing, turns: buildTurns } = plannedGrowth(view, city, orders);
   const claim = claimSummary(city, view);
   const counts = territoryCounts(d);
   const mark = capitalMark(view, city);
@@ -235,7 +235,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
       <div className="m-sheet-body">
         <div className="m-cstats big" data-testid="city-page-yields"><CityStats city={city} view={view} big /></div>
         {!done && !occupied && !unannexed && !provinceMember && !razing && city.owner === view.me && <ProductionAdvice key={city.id}
-          view={view} cityId={city.id} faction={faction} yields={planned} idle={d.idle_yields ?? d.yields} queue={act.queue}
+          view={view} cityId={city.id} orders={orders} surplus={surplus} faction={faction} yields={planned} idle={d.idle_yields ?? d.yields} queue={act.queue}
           producing={act.producing} turns={buildTurns} warning={cityProductionWarning(city, orders, faction, view)}
           options={tombOnAfterOrders(view, orders) || d.resistance > 0 ? [] : cards.flatMap(c => c.state === 'ready' && c.option ? [c.option] : [])} />}
 

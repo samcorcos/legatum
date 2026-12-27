@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { viewFromFixture } from '../test/fixtureEngine';
+import { improvementCity } from '../test/improvementsFixture';
 import { expect, it } from 'vitest';
 import { productionAdvice } from './ProductionAdvice';
 import type { PlayerView, ProductionOption } from '../types';
@@ -7,7 +9,7 @@ const total = { food: 4, production: 3, gold: 0, science: 0 };
 const yields = { total, sources: [{ label: 'Hills', yields: total }], worked: [], focus: 'Balanced' as const, focus_reason: '' };
 const mine = { item: { kind: 'Improvement', improvement: 'Mine', tile: { q: 1, r: 0 } },
   improvement: { gain: { ...total, food: 0, production: 1 } }, turns: 7 } as ProductionOption;
-const facts = { view: { research: { unlocks: [] } } as unknown as PlayerView, cityId: 1, yields, idle: yields,
+const facts = { view: { research: { unlocks: [] } } as unknown as PlayerView, cityId: 1, orders: [], surplus: 2, yields, idle: yields,
   options: [mine], queue: [], producing: null, turns: null, warning: null };
 
 it('distinguishes a tile gain from total city production and respects the queue', () => {
@@ -28,4 +30,37 @@ it('explains Egypt and uses the food preview', () => {
   const result = productionAdvice({ ...facts, faction: 'Egypt' });
   expect(result.why).toContain('Food');
   expect(result.pick).toBeUndefined();
+});
+
+it('skips purchases for this city and explains a waiting build', () => {
+  const bought = { type: 'BuyItem' as const, city: 1, item: mine.item };
+  expect(productionAdvice({ ...facts, orders: [bought] }).pick).toBeUndefined();
+  expect(productionAdvice({ ...facts, orders: [{ ...bought, city: 2 }] }).pick).toBeDefined();
+  const waiting = productionAdvice({ ...facts, queue: [{ kind: 'Unit', unit: 'Scout' }] });
+  expect(waiting.keep).toContain('Scout');
+  expect(waiting.active).toBe(true);
+});
+
+it('compares gains for equally quick tiles and explains Grow as an ongoing choice', () => {
+  const better = { ...mine, improvement: { ...mine.improvement!, gain: { ...total, production: 2 } } };
+  expect(productionAdvice({ ...facts, options: [mine, better] }).pick?.gain).toBe(2);
+  const grow = productionAdvice({ ...facts, faction: 'Egypt', producing: { kind: 'Project', project: 'Grow' }, options: [better] });
+  expect(grow.why).toContain('2 per turn');
+  expect(grow.keep).toContain('population growth');
+  expect(grow.pick?.text).toContain('Food');
+});
+
+it('compares a Workshop to the engine’s idle forecast and ignores a pending purchase', () => {
+  const view = viewFromFixture(improvementCity(), 0);
+  const city = view.cities.find(c => c.owner === view.me)!;
+  const d = city.detail!;
+  const workshop = d.options.find(o => o.item.kind === 'Building' && o.item.building === 'Workshop')!;
+  const after = view.research.unlocks.find(u => u.item.kind === 'Building' && u.item.building === 'Workshop')!.cities!.find(c => c.city === city.id)!;
+  const idle = d.idle_yields ?? d.yields;
+  const input = { ...facts, view, cityId: city.id, yields: d.yields, idle, options: [workshop] };
+  const result = productionAdvice(input);
+  const gain = after.yields_after.total.production - idle.total.production;
+  expect(result.pick?.text).toContain(gain + ' more Production');
+  expect(result.pick?.turns).toBe(workshop.turns);
+  expect(productionAdvice({ ...input, orders: [{ type: 'BuyItem', city: city.id, item: workshop.item }] }).pick).toBeUndefined();
 });

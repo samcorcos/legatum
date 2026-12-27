@@ -1240,7 +1240,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </>)}
       {status}
       {!observerActive && city.owner === view.me && !unannexedOutpost && !provinceManaged && !occupiedLine && !effectiveRazing && !view.finished && <ProductionAdvice key={city.id}
-        view={view} cityId={city.id} faction={faction} yields={yields} idle={d.idle_yields ?? d.yields} queue={queue} producing={producing}
+        view={view} cityId={city.id} orders={orders} surplus={surplus} faction={faction} yields={yields} idle={d.idle_yields ?? d.yields} queue={queue} producing={producing}
         turns={buildTurns} warning={productionWarning} options={tombStopped || d.resistance > 0 ? [] : [...listOptions.filter(o => o.item.kind === 'Building'), ...directImprovementOptions, ...terrainPlaceCards]} />}
       <CityDispositionSection {...provinceProps} />
       {!unannexedOutpost && !provinceManaged && !idleChoice && automationRow}
