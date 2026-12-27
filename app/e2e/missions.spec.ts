@@ -21,31 +21,31 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   test('plan on the tree, begin in a city, read a rival’s tree', async ({ page }) => {
     await openMissionGame(page);
     await page.getByTestId('open-missions').click();
-    await expect(page.locator('.ms-node')).toHaveCount(12);
+    await expect(page.locator('.ms-node')).toHaveCount(16);
     expect(await cut(page)).toEqual([]);
-    // The tree is as tall as its paintings need. It opens on a mission you can begin, whole, and the bar names each one to act on.
-    await expect(page.getByTestId('mission-3-1')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('mission-3-1')).toBeInViewport({ ratio: 1 });
-    await expect(page.getByTestId('mission-todo').getByRole('button')).toHaveCount(2);
-    // Under way: stopping asks first and gives no order by itself.
+    // It opens on a mission you can begin, whole, and the bar names each one to act on.
+    await expect(page.getByTestId('mission-3-2')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('mission-3-2')).toBeInViewport({ ratio: 1 });
+    // Under way: stopping is one labelled button, and can be taken back.
     await page.getByTestId('mission-2-2').click();
     await page.getByTestId('mission-stop').click();
-    await expect(page.getByTestId('mission-stop-sure')).toBeVisible();
+    expect(await orders(page)).toMatchObject([{ chapter: 2, route: 2, city: null }]);
+    await page.getByTestId('mission-cancel').click();
     expect(await orders(page)).toEqual([]);
-    // Open: choose its city over the map.
-    await page.getByTestId('mission-3-1').click();
+    // Open: one click on a city over the map gives it the mission, and the sidebar shows it under way.
+    await page.getByTestId('mission-3-2').click();
     await page.getByTestId('mission-choose').click();
     await expect(page.getByTestId('mission-picker')).toBeVisible();
-    await page.getByTestId('mission-begin').click();
-    expect(await orders(page)).toMatchObject([{ chapter: 3, route: 1 }]);
-    await expect(page.getByTestId('side-mission-3-1')).toBeVisible();
-    // The order can be taken back from the page.
-    await page.getByTestId('side-mission-3-1').click();
-    await page.getByTestId('mission-queued').getByRole('button').click();
+    await page.locator('.ms-cities button[aria-disabled="false"]').first().click();
+    expect(await orders(page)).toMatchObject([{ chapter: 3, route: 2 }]);
+    await expect(page.getByTestId('mission-picker')).toHaveCount(0);
+    await page.getByTestId('side-mission-3-2').click();
+    await expect(page.getByTestId('mission-3-2')).toHaveAttribute('data-state', 'active');
+    await page.getByTestId('mission-cancel').click();
     expect(await orders(page)).toEqual([]);
     // A rival's tree has no button to act with.
     await page.getByTestId('mission-owner-2').click();
-    await expect(page.getByTestId('mission-1-2')).toBeVisible();
+    await expect(page.getByTestId('mission-2-1')).toBeVisible();
     await expect(page.getByTestId('mission-choose')).toHaveCount(0);
     await page.getByTestId('missions-tab-ledger').click();
     await expect(page.getByRole('heading', { name: 'Score ledger' })).toBeVisible();
@@ -59,21 +59,21 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   test('leads to its finish, shows its prizes, and the arrow keys walk it', async ({ page }) => {
     await openMissionGame(page, { faction: 'Switzerland' });
     await page.getByTestId('open-missions').click();
-    await expect(page.locator('.ms-node')).toHaveCount(12);
-    await expect(page.locator('.ms-chip .ms-prize-art')).toHaveCount(12);
+    await expect(page.locator('.ms-node')).toHaveCount(16);
+    await expect(page.locator('.ms-chip .ms-prize-art')).toHaveCount(16);
     expect(await cut(page)).toEqual([]);
-    // The bar goes to the last mission, however far down it is.
+    // The bar goes to the last pair, however far down it is.
     await page.getByTestId('mission-todo').locator('.ms-goal').click();
-    await expect(page.getByTestId('mission-4-2')).toBeInViewport({ ratio: 0.9 });
-    await expect(page.getByTestId('mission-4-2')).toHaveAttribute('aria-pressed', 'true');
-    await page.getByTestId('mission-4-1').click();
+    await expect(page.getByTestId('mission-8-1')).toBeInViewport({ ratio: 0.9 });
+    await expect(page.getByTestId('mission-8-1')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('mission-7-1').click();
     await expect(page.getByTestId('mission-prize')).toBeVisible();
     await page.keyboard.press('ArrowDown');
-    await expect(page.getByTestId('mission-4-2')).toBeFocused();
-    await page.keyboard.press('ArrowUp');
-    await expect(page.getByTestId('mission-4-1')).toBeFocused();
+    await expect(page.getByTestId('mission-8-1')).toBeFocused();
     await page.keyboard.press('ArrowRight');
-    await expect(page.getByTestId('mission-4-3')).toBeFocused();
+    await expect(page.getByTestId('mission-8-2')).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(page.getByTestId('mission-7-2')).toBeFocused();
   });
 });
 
@@ -83,22 +83,22 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) t
     await openMissionGame(page, { phone: true });
     await page.locator('.m-turn').tap();
     await page.getByTestId('turn-missions').tap();
-    await expect(page.locator('.ms-node')).toHaveCount(12);
+    await expect(page.locator('.ms-node')).toHaveCount(16);
     expect(await cut(page)).toEqual([]);
     expect(await sideways(page)).toBeLessThanOrEqual(0);
     // Every rival's tree can be reached, whatever the number of empires met.
     const owners = await page.locator('[data-testid^="mission-owner-"]').evaluateAll((all) => all.map((o) => o.getBoundingClientRect().right));
     expect(owners.length).toBeGreaterThan(5);
     expect(Math.max(...owners)).toBeLessThanOrEqual(size.width);
-    await page.getByTestId('mission-3-1').tap();
+    await page.getByTestId('mission-3-2').tap();
     const go = page.getByTestId('mission-choose');
     expect((await go.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await go.tap();
     // The tray leaves the map in view above it, and its button is reached without scrolling.
     const tray = (await page.getByTestId('mission-picker').boundingBox())!;
     expect(tray.y).toBeGreaterThan(size.height * 0.35);
-    await page.getByTestId('mission-begin').tap();
-    expect(await orders(page)).toMatchObject([{ chapter: 3, route: 1 }]);
+    await page.locator('.ms-cities button[aria-disabled="false"]').first().tap();
+    expect(await orders(page)).toMatchObject([{ chapter: 3, route: 2 }]);
     await expect(page.locator('.m-turn')).toBeVisible();
   });
 });
