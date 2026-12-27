@@ -4,7 +4,7 @@ Slot is <Age chapter 1-8>-<mission 1-2>. The older record under this section num
 
 | Slot | Mission | Painting | Episode in the older record |
 | --- | --- | --- | --- |
-| russia-1-1 | Guard the steppe edge | NEEDS PAINTING |  |
+| russia-1-1 | Guard the steppe edge | existing |  |
 | russia-1-2 | Win the fur trade | existing | Novgorod’s market |
 | russia-2-1 | Plant a fort in Siberia | existing | Ostrog |
 | russia-2-2 | Take Kazan by river | existing | Down the Volga |
@@ -14,14 +14,19 @@ Slot is <Age chapter 1-8>-<mission 1-2>. The older record under this section num
 | russia-4-2 | Outlast Napoleon | existing | The camp at Tarutino |
 | russia-5-1 | Open village schools | existing | The zemstvo schools |
 | russia-5-2 | Cross Siberia by rail | existing | Trans-Siberian Railway |
-| russia-6-1 | Move the factories east | NEEDS PAINTING |  |
-| russia-6-2 | Hold the ruined city | NEEDS PAINTING |  |
+| russia-6-1 | Move the factories east | existing |  |
+| russia-6-2 | Hold the ruined city | existing |  |
 | russia-7-1 | Build a city of science | existing | Akademgorodok |
-| russia-7-2 | Put a man in orbit | NEEDS PAINTING |  |
+| russia-7-2 | Put a man in orbit | existing |  |
 | russia-8-1 | Build a second rail east | existing | A second Pacific line |
-| russia-8-2 | Shake hands in orbit | NEEDS PAINTING |  |
+| russia-8-2 | Shake hands in orbit | existing |  |
 
-## Prompts for the paintings still needed
+## OpenAI paintings for #3522
+
+2026-12-27 · OpenAI built-in image_gen.imagegen, transparent_background=false. PNG masters resized with Lanczos to 768×512 WebP, quality 82, method 6.
+
+Appended to each prompt in this section exactly as a new line:
+No national cross, coat of arms or flag. No text, numerals, emblems, gore, frames or signatures. Anatomically natural figures. One clear silhouette readable at 300 pixels. Restrained natural colours, luminous atmosphere and subtle painterly edges like a nineteenth-century academic oil.
 
 ### russia-1-1: Guard the steppe edge
 russia-1-1 (1536, 1024)
