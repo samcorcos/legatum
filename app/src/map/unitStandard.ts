@@ -41,8 +41,8 @@ const mix = (a: string, b: string, t: number) => {
   return `#${[1, 3, 5].map((i) => Math.round(part(a, i) * (1 - t) + part(b, i) * t).toString(16).padStart(2, '0')).join('')}`;
 };
 const bright = (c: string) => (0.299 * parseInt(c.slice(1, 3), 16) + 0.587 * parseInt(c.slice(3, 5), 16) + 0.114 * parseInt(c.slice(5, 7), 16)) / 255;
-/** The symbol's ink: pale on most empires' cloth, dark on the palest. */
-export const symbolInk = (cloth: string) => bright(cloth) > 0.6 ? T.ink : T.light;
+/** The symbol's ink: pale on most empires' cloth, dark on the paler ones. */
+export const symbolInk = (cloth: string) => bright(cloth) > 0.49 ? T.ink : T.light;
 
 /** A cloth hung from y = 0, `w` wide and `h` long; its hem is cut in by `cut` (a swallowtail) or comes to a point (a negative one). */
 function cloth(g: CanvasRenderingContext2D, w: number, h: number, cut: number, inset: number) {
@@ -52,11 +52,15 @@ function cloth(g: CanvasRenderingContext2D, w: number, h: number, cut: number, i
   g.closePath();
 }
 
-/** The outline of the whole standard without its small cloths, `out` px off it: what lights up on the selected unit. */
-export function traceStandard(ctx: CanvasRenderingContext2D, at: Point, r: number, rank: number | null, out: number) {
-  const { half, top, bottom } = standardBox(r, rank), wide = half + 1.5 + out, up = at.y + top - out, down = at.y + bottom + out;
+/** The outline of the whole standard, `out` px off it, with the small cloths it has: what lights up on the selected unit. */
+export function traceStandard(ctx: CanvasRenderingContext2D, at: Point, r: number, rank: number | null, out: number, left = false, right = false) {
+  const { half, top, bottom, side } = standardBox(r, rank), wide = half + 1.5 + out, up = at.y + top - out, down = at.y + bottom + out;
+  const small = Math.min(down, at.y + top + POLE - 1 + Math.round(r * 1.05) + 2.5 + out);
   ctx.beginPath();
-  ctx.moveTo(at.x - wide, up); ctx.lineTo(at.x + wide, up); ctx.lineTo(at.x + wide, down); ctx.lineTo(at.x, down - r * 0.2); ctx.lineTo(at.x - wide, down);
+  ctx.moveTo(at.x - wide - (left ? side : 0), up); ctx.lineTo(at.x + wide + (right ? side : 0), up);
+  if (right) { ctx.lineTo(at.x + wide + side, small); ctx.lineTo(at.x + wide, small); }
+  ctx.lineTo(at.x + wide, down); ctx.lineTo(at.x, down - r * 0.2); ctx.lineTo(at.x - wide, down);
+  if (left) { ctx.lineTo(at.x - wide, small); ctx.lineTo(at.x - wide - side, small); }
   ctx.closePath();
 }
 

@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import { hexToPixel, tileIndex } from '../hex';
-import type { Hex, PlayerView, UnitView } from '../types';
+import type { Faction, Hex, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier } from './cityArt';
 import { HEX_SIZE } from './grid';
 import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, TOWN_SCALE, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
 import { drawUnitStandard, standardBox, symbolInk } from './unitStandard';
+import { FACTION_PALETTE } from '../theme';
+import { mapFactionColor, mapPlayerColor } from './style';
 import { tableStandIn } from './tableStandIn';
 import { drawWonderBadges, wonderBoxes } from './wonderArt';
 import { Board, worldToScreen, type Camera } from './view';
@@ -127,8 +129,12 @@ describe('a unit\'s badge', () => {
     expect(foot.y - (badge.y + standardBox(r, 6).top)).toBeLessThanOrEqual(pieceRise(c) + 1);
   });
 
-  it('shows its symbol on the palest and the darkest cloth', () => {
-    expect(symbolInk('#b0b0b4')).not.toBe(symbolInk('#8b2d2d'));
+  it('has a symbol that stands out on every empire\'s cloth', () => {
+    const light = (c: string) => [0.2126, 0.7152, 0.0722].reduce((sum, k, i) => { const v = parseInt(c.slice(1 + 2 * i, 3 + 2 * i), 16) / 255; return sum + k * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); }, 0.05);
+    for (const color of [...(Object.keys(FACTION_PALETTE) as Faction[]).map(mapFactionColor), mapPlayerColor(99)]) {
+      const a = light(color), b = light(symbolInk(color));
+      expect(Math.max(a, b) / Math.min(a, b), color).toBeGreaterThan(3);
+    }
   });
 });
 

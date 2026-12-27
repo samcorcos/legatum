@@ -1230,11 +1230,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const doomed = mine && !!inp.doomedUnits?.has(u.id), mark = inp.pendingMarks.get(u.id), top = badge.y - r * 0.5, box = standardBox(r, pieceRank(u, faction));
         // The era, under the base of the one unit the player looks at, clear of its rim.
         if (focused && u.military && !far) drawEraPlaque(ctx, unitEra(u.kind as UnitKind), foot.x, front.y + plaqueHeight(tw) / 2 + 4, tw, FONTS[look].display);
-        if (chosen(u)) {
-          // The mark on the ground lies still. What breathes is the badge, which nothing stands in front of.
-          drawBadgePulse(ctx, badge, r, pieceRank(u, faction), pulse);
-          ring ??= { x: badge.x, y: badge.y, r: Math.hypot(box.half, box.top) + 8 };
-        }
         // An order it has is quiet. Red is only for one that will fail, a unit that will be lost, and one short of supply.
         const order = target ? null
           : mark ? { icon: MARK_ICON[mark], alarm: mark === 'invalid' || mark === 'disband' }
@@ -1243,6 +1238,11 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           : mine && u.goto ? { icon: 'mark-move', alarm: false }
           : (mine || focused) && u.fortify > 0 ? { icon: 'fortify', alarm: false } : null;
         const left = leftMark(view, u);
+        if (chosen(u)) {
+          // The mark on the ground lies still. What breathes is the badge, which nothing stands in front of.
+          drawBadgePulse(ctx, badge, r, pieceRank(u, faction), pulse, !!left, !!order);
+          ring ??= { x: badge.x, y: badge.y, r: Math.hypot(box.half + (left || order ? box.side : 0), box.top) + 8 };
+        }
         drawPieceBadge(ctx, u, badge, r, dpr, faction, { doomed, order, left });
         unitHits.push({ id: u.id, hex: u.pos, rect: badgeRect(badge, r, u, faction, !!order, !!left) });
         if (target) {
@@ -2614,11 +2614,11 @@ function drawSelectionBurst(ctx: CanvasRenderingContext2D, x: number, y: number,
   ctx.restore();
 }
 
-/** The selected piece's badge on the 3D table: a white line round its cloth that breathes. */
-function drawBadgePulse(ctx: CanvasRenderingContext2D, at: { x: number; y: number }, r: number, rank: number | null, pulse: number) {
+/** The selected piece's badge on the 3D table: a white line round its cloths that breathes. */
+function drawBadgePulse(ctx: CanvasRenderingContext2D, at: { x: number; y: number }, r: number, rank: number | null, pulse: number, left: boolean, right: boolean) {
   ctx.save();
   ctx.lineJoin = 'round';
-  traceStandard(ctx, at, r, rank, 1);
+  traceStandard(ctx, at, r, rank, 1, left, right);
   ctx.globalAlpha = 0.35 + 0.4 * pulse;
   ctx.strokeStyle = SELECT_HALO;
   ctx.lineWidth = 4;
