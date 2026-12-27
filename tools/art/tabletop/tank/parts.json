@@ -23,7 +23,7 @@
       "painting": 125.7,
       "shipped": {"estimate": {"1.25x": 110.2, "2.4x": 119.9, "4.8x": 127.8}, "lowest": 104.8, "live": {"1.25x": 109, "2.4x": 127, "4.8x": 129}},
       "first_paint": {"estimate": {"1.25x": 88.1, "2.4x": 95.5, "4.8x": 98.8}, "lowest": 84.5, "live": {"1.25x": 89, "2.4x": 98, "4.8x": 101}},
-      "now": {"estimate": {"1.25x": 104.9, "2.4x": 112.9, "4.8x": 115.1}, "lowest": 101.5, "live": "not measured yet"},
+      "now": {"estimate": {"1.25x": 104.9, "2.4x": 112.9, "4.8x": 115.1}, "lowest": 101.5, "live": {"1.25x": 103, "2.4x": 113, "4.8x": 118}, "live_forest": {"1.25x": 102, "2.4x": 111, "4.8x": 114}, "live_turned_left_30": {"1.25x": 95, "2.4x": 107}},
       "median_near_copy": {"painting": 91, "shipped": 110, "first_paint": 87, "now": 96}
     },
     "note": "The width and length are fitted from a perspective picture, so read them as within about 10%."
