@@ -32,7 +32,7 @@ function validDisbands(view: PlayerView, orders: Order[], errors: OrderError[]):
 }
 
 function disbandFreesSpawn(city: CityView, view: PlayerView, item: ProductionItem, disbanded: Set<number>): boolean {
-  if (item.kind !== 'Unit' || !disbanded.size) return false;
+  if (item.kind !== 'Unit' || isAircraft(item.unit) || !disbanded.size) return false;
   const military = UNIT_STATS[item.unit].military;
   const friendly = (owner: number) => view.players.find((p) => p.id === owner)?.team === view.team;
   // Match core can_spawn_at, using only visible occupancy.
@@ -195,7 +195,8 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   };
   const bump = (map: Map<Resource, number>, r: Resource, n: number) => map.set(r, (map.get(r) ?? 0) + n);
   // Apply Phase 0 unit disbands and upgrades to the running balance before Phase 1 city orders.
-  for (const unitId of validDisbands(view, orders, errors)) {
+  const disbandedUnits = validDisbands(view, orders, errors);
+  for (const unitId of disbandedUnits) {
     const u = units.find((x) => x.id === unitId && x.owner === view.me);
     if (!u) continue;
     for (const need of unitNeedsFor(view, u.kind)) bump(runningNet, need, -1);
@@ -246,13 +247,14 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
   const canStartQueued = (c: CityView, item: ProductionItem): boolean => {
     const opt = c.detail?.options.find((o) => sameItem(o.item, item));
     if (!opt && !boughtBuildingsInCity.has(c.id)) return false;
-    if (opt?.no_room) return false;
-    if (!opt && item.kind === 'Unit') {
-      const air = isAircraft(item.unit);
-      if (c.detail?.options.some((o) => o.item.kind === 'Unit' && isAircraft(o.item.unit) === air && o.no_room)) {
-        return false;
-      }
-    }
+    const rawNoRoom = opt
+      ? Boolean(opt.no_room)
+      : item.kind === 'Unit' && Boolean(c.detail?.options.some((o) => {
+          if (o.item.kind !== 'Unit' || !o.no_room) return false;
+          const air = isAircraft(item.unit);
+          return isAircraft(o.item.unit) === air && (air || UNIT_STATS[o.item.unit].military === UNIT_STATS[item.unit].military);
+        }));
+    if (rawNoRoom && !disbandFreesSpawn(c, view, item, disbandedUnits)) return false;
     if (opt?.resource_blocker?.startsWith("This city's ") || opt?.resource_blocker?.includes('Combustion reveals Oil')) {
       return false;
     }
@@ -318,6 +320,7 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
     if (rejected.has(i)) continue;
     const o = orders[i]!;
     if (o.type === 'SetProduction' && effectiveProducing.has(o.city)) {
+      effectiveQueue.set(o.city, []);
       switchCityBuild(o.city, o.item);
     } else if (o.type === 'SetProductionQueue' && effectiveProducing.has(o.city)) {
       switchCityBuild(o.city, o.queue[0] ?? null);

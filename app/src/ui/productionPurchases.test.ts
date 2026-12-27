@@ -1250,6 +1250,135 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(pendingPlantCancelled.effectiveSupply(niter).spare).toBe(0);
     expect(pendingPlantCancelled.effectiveSupply(niter).supplied.total).toBe(0);
   });
+
+  it('disband frees spawn space for queued unit advance, and SetProduction clears stale queue tail', () => {
+    const workshop: ProductionItem = { kind: 'Building', building: 'Workshop' };
+    const granary: ProductionItem = { kind: 'Building', building: 'Granary' };
+    const pikeman: ProductionItem = { kind: 'Unit', unit: 'Pikeman' };
+
+    const makeBaseState = (seed: string) => {
+      const setup = makeStandardSetup(seed, 'Athens', 'India', 'P0', 'P1');
+      setup.width = setup.height = 20;
+      setup.players = setup.players.slice(0, 3).map((p) => ({ ...p, is_human: true }));
+      const st = createState(setup);
+      st.units = [];
+      st.nextUnitId = 0;
+      st.terrain.fill('Grassland');
+      st.resource!.fill(null);
+      st.improved!.fill(0);
+      st.ruin.fill(0);
+      st.owner.fill(-1);
+      st.tileCity.fill(-1);
+      for (const p of st.players) {
+        p.gold = 20000;
+        p.techs = [...TECHS];
+        p.explored.fill(1);
+      }
+      st.cities = [4, 13].map((col, i): MCity => ({
+        id: i + 1, owner: 0, founder: 0, name: `City ${i + 1}`, pos: fromOffset(col, 4),
+        population: 10, food: 0, prod: 0, producing: null, bought: null,
+        buildings: [],
+        hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: i === 0, foundedTurn: 1, resistance: 0,
+      }));
+      st.nextCityId = 3;
+      for (const c of st.cities) {
+        for (const h of [c.pos, ...neighbors(c.pos)]) {
+          st.owner[idxOf(st, h)] = c.owner;
+          st.tileCity[idxOf(st, h)] = c.id;
+        }
+      }
+      const ring = neighbors(st.cities[0]!.pos);
+      st.resource![idxOf(st, ring[0]!)] = 'Iron';
+      spawnUnit(st, 0, 'Pikeman', fromOffset(8, 8), false); // 2 Iron - 1 Pikeman = 1 spare Iron
+      return st;
+    };
+
+    // 1. Disbanding one Spearman on City 1's ring frees spawn space so buying Workshop advances to Pikeman.
+    const crowdedState = makeBaseState('700008');
+    const c1Hexes = [crowdedState.cities[0]!.pos, ...neighbors(crowdedState.cities[0]!.pos)];
+    let lastSpearId = -1;
+    for (const h of c1Hexes) {
+      lastSpearId = spawnUnit(crowdedState, 0, 'Spearman', h, false).id;
+    }
+    const crowdedWasm = makeCore();
+    crowdedWasm.load(coreFixture(crowdedState));
+    const cv = crowdedWasm.view(0);
+    const cIron = cv.supply!.find((s) => s.resource === 'Iron')!;
+    expect(cIron.spare).toBe(1);
+    const c2Crowded = cv.cities.find((c) => c.id === 2)!;
+
+    const disbandAndBuy: Order[] = [
+      { type: 'DisbandUnit', unit: lastSpearId },
+      { type: 'SetProductionQueue', city: 1, queue: [workshop, pikeman] },
+      { type: 'BuyItem', city: 1, item: workshop },
+    ];
+    expect(crowdedWasm.validate(0, disbandAndBuy)).toEqual([]);
+    const crowdedProbe = crowdedWasm.validate(0, [...disbandAndBuy, { type: 'BuyItem', city: 2, item: pikeman }]);
+    expect(crowdedProbe).toHaveLength(1);
+    expect(crowdedProbe[0]!.index).toBe(3);
+
+    const pendingFreed = pendingSupply(cv, disbandAndBuy, []);
+    expect(pendingFreed.effectiveProducing.get(1)).toEqual(pikeman);
+    expect(pendingFreed.effectiveSupply(cIron).spare).toBe(0);
+    expect(purchasePreviews(crowdedWasm, c2Crowded, cv, disbandAndBuy, []).options.get(itemKey(pikeman))?.reason).toContain('Iron');
+    expect(purchasePreviews(remote(), c2Crowded, cv, disbandAndBuy, []).options.get(itemKey(pikeman))?.reason).toContain('Iron');
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number }[]>(cv, { m: 'supply', orders: disbandAndBuy, errors: [] })
+        .find((t) => t.chip.resource === 'Iron')?.spare,
+    ).toBe(0);
+
+    // Cancelling the DisbandUnit keeps spawn blocked so Pikeman is skipped and Iron stays 1 spare.
+    const withoutDisband: Order[] = disbandAndBuy.slice(1);
+    expect(crowdedWasm.validate(0, [...withoutDisband, { type: 'BuyItem', city: 2, item: pikeman }])).toEqual([]);
+    const pendingStillCrowded = pendingSupply(cv, withoutDisband, []);
+    expect(pendingStillCrowded.effectiveProducing.get(1)).toBeNull();
+    expect(pendingStillCrowded.effectiveSupply(cIron).spare).toBe(1);
+    expect(purchasePreviews(remote(), c2Crowded, cv, withoutDisband, []).options.get(itemKey(pikeman))?.reason).toBeNull();
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number }[]>(cv, { m: 'supply', orders: withoutDisband, errors: [] })
+        .find((t) => t.chip.resource === 'Iron')?.spare,
+    ).toBe(1);
+
+    // 2. SetProduction clears the city's production_queue unconditionally (both when changing item and when reselecting).
+    const staleTailState = makeBaseState('700009');
+    staleTailState.cities[0]!.producing = granary;
+    staleTailState.cities[0]!.productionQueue = [pikeman];
+    const staleWasm = makeCore();
+    staleWasm.load(coreFixture(staleTailState));
+    const sv = staleWasm.view(0);
+    const sIron = sv.supply!.find((s) => s.resource === 'Iron')!;
+    expect(sIron.spare).toBe(1);
+    const c2Stale = sv.cities.find((c) => c.id === 2)!;
+
+    const setAndBuyWorkshop: Order[] = [
+      { type: 'SetProduction', city: 1, item: workshop },
+      { type: 'BuyItem', city: 1, item: workshop },
+    ];
+    expect(staleWasm.validate(0, [...setAndBuyWorkshop, { type: 'BuyItem', city: 2, item: pikeman }])).toEqual([]);
+    const pendingSet = pendingSupply(sv, setAndBuyWorkshop, []);
+    expect(pendingSet.effectiveProducing.get(1)).toBeNull();
+    expect(pendingSet.effectiveSupply(sIron).spare).toBe(1);
+    expect(purchasePreviews(staleWasm, c2Stale, sv, setAndBuyWorkshop, []).options.get(itemKey(pikeman))?.reason).toBeNull();
+    expect(purchasePreviews(remote(), c2Stale, sv, setAndBuyWorkshop, []).options.get(itemKey(pikeman))?.reason).toBeNull();
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number }[]>(sv, { m: 'supply', orders: setAndBuyWorkshop, errors: [] })
+        .find((t) => t.chip.resource === 'Iron')?.spare,
+    ).toBe(1);
+
+    // Reselecting the same active item (Granary) via SetProduction also clears the stale [Pikeman] tail.
+    const reselectAndBuyGranary: Order[] = [
+      { type: 'SetProduction', city: 1, item: granary },
+      { type: 'BuyItem', city: 1, item: granary },
+    ];
+    expect(staleWasm.validate(0, [...reselectAndBuyGranary, { type: 'BuyItem', city: 2, item: pikeman }])).toEqual([]);
+    expect(pendingSupply(sv, reselectAndBuyGranary, []).effectiveProducing.get(1)).toBeNull();
+    expect(pendingSupply(sv, reselectAndBuyGranary, []).effectiveSupply(sIron).spare).toBe(1);
+    expect(purchasePreviews(remote(), c2Stale, sv, reselectAndBuyGranary, []).options.get(itemKey(pikeman))?.reason).toBeNull();
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number }[]>(sv, { m: 'supply', orders: reselectAndBuyGranary, errors: [] })
+        .find((t) => t.chip.resource === 'Iron')?.spare,
+    ).toBe(1);
+  });
 });
 
 it('a buy price is explained as a sentence, with thousands grouped (#2459)', () => {

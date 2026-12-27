@@ -1276,6 +1276,12 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
     };
     // Seed running balance with Phase 0 unit disbands & upgrades before replaying Phase 1 city orders.
     let mut acted_pre: BTreeSet<UnitId> = BTreeSet::new();
+    let mut disbanded_units: BTreeSet<UnitId> = BTreeSet::new();
+    let viewer_alive = view
+        .players
+        .iter()
+        .find(|p| p.id == view.me)
+        .is_some_and(|p| p.alive);
     for (idx, order) in orders.iter().enumerate() {
         let Some(unit_id) = crate::plan::unit_action(order) else {
             continue;
@@ -1289,6 +1295,9 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                 .iter()
                 .find(|u| u.id == unit_id && u.owner == view.me)
         {
+            if viewer_alive {
+                disbanded_units.insert(unit_id);
+            }
             for need in unit_needs_for_view(view, u.kind) {
                 *running_net.entry(need).or_default() -= 1;
             }
@@ -1300,6 +1309,44 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             }
         }
     }
+    let disband_frees_spawn = |city: &legatum_core::view::CityView, item: ProductionItem| -> bool {
+        let ProductionItem::Unit { unit } = item else {
+            return false;
+        };
+        if data::is_aircraft(unit) || disbanded_units.is_empty() {
+            return false;
+        }
+        let military = data::unit_stats(unit).military;
+        let friendly =
+            |owner: legatum_core::PlayerId| crate::rel::team_of(view, owner) == Some(view.team);
+        let mut ring = Vec::with_capacity(7);
+        ring.push(city.pos);
+        ring.extend(city.pos.neighbors());
+        ring.into_iter().any(|pos| {
+            let Some(tile) = view.tile(pos) else {
+                return false;
+            };
+            if !tile.visible
+                || tile.terrain.and_then(|t| t.move_cost()).is_none()
+                || !crate::rel::can_enter(view, unit, tile.owner, false)
+            {
+                return false;
+            }
+            let mut had_disbanded = false;
+            for u in view.units.iter().filter(|u| u.pos == pos) {
+                if disbanded_units.contains(&u.id) {
+                    had_disbanded = true;
+                } else if !(friendly(u.owner) && u.military != military) {
+                    return false;
+                }
+            }
+            had_disbanded
+                && !view
+                    .cities
+                    .iter()
+                    .any(|c| c.pos == pos && !friendly(c.owner))
+        })
+    };
     for (phase, _, order) in &affordable_entries {
         if *phase != 0 {
             continue;
@@ -1392,6 +1439,7 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
         }
         match order {
             Order::SetProduction { city, item } if out.effective_producing.contains_key(city) => {
+                effective_queue.insert(*city, Vec::new());
                 switch_build(
                     *city,
                     Some(*item),
@@ -1510,19 +1558,24 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                             if q_opt.is_none() && !bought_buildings_in_city.contains(&c.id) {
                                 return false;
                             }
-                            if q_opt.is_some_and(|o| o.no_room) {
-                                return false;
-                            }
-                            if q_opt.is_none()
-                                && let ProductionItem::Unit { unit } = q
-                            {
+                            let raw_no_room = if let Some(opt) = q_opt {
+                                opt.no_room
+                            } else if let ProductionItem::Unit { unit } = q {
                                 let air = data::is_aircraft(unit);
-                                if d.options.iter().any(|o| {
-                                    matches!(o.item, ProductionItem::Unit { unit: u } if data::is_aircraft(u) == air)
-                                        && o.no_room
-                                }) {
-                                    return false;
-                                }
+                                let mil = data::unit_stats(unit).military;
+                                d.options.iter().any(|o| {
+                                    matches!(
+                                        o.item,
+                                        ProductionItem::Unit { unit: u }
+                                            if data::is_aircraft(u) == air
+                                                && (air || data::unit_stats(u).military == mil)
+                                    ) && o.no_room
+                                })
+                            } else {
+                                false
+                            };
+                            if raw_no_room && !disband_frees_spawn(c, q) {
+                                return false;
                             }
                             if let Some(b) = q_opt.and_then(|o| o.resource_blocker.as_deref())
                                 && (b.starts_with("This city's ")
