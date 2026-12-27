@@ -1,6 +1,6 @@
 use super::*;
 use crate::orders::Order;
-use crate::rules::cities::tests::{P0, P1, at, found, test_game};
+use crate::rules::cities::tests::{at, found, test_game, P0, P1};
 use crate::{resolve_turn, scoring, validate_orders};
 use std::collections::BTreeMap;
 
@@ -123,9 +123,10 @@ fn every_tree_can_be_played_and_fits_its_card() {
                     {
                         say("the Aztecs have no horses".into())
                     }
-                    Deed::Muster { class, .. } if class == UnitClass::Air => {
-                        say("aircraft do not stand in a tile".into())
-                    }
+                    Deed::Muster {
+                        class: UnitClass::Air,
+                        ..
+                    } => say("aircraft do not stand in a tile".into()),
                     Deed::Treasury(_) | Deed::Gift(_) if f == Faction::Inca => {
                         say("the Inca have no Gold".into())
                     }
