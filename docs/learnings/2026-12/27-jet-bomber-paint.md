@@ -1,0 +1,4 @@
+## 2026-12-27 — The Jet Bomber wore the Jet Fighter’s silver
+
+- The two 3D models already had different wings. Most of the bomber’s corners sampled the silver rows of its own paint sheet. Compare the UV coordinates with the actual swatches before replacing a texture. In the 64-pixel grid, olive occupies rows 64–127 in columns 0–3 and 5. Column 4 is slate. Keep the olive mapping on both wings inside the first four columns. Give whole faces the separate tan swatch so the renderer never interpolates across the silver. The warm ivory for the support is near (736, 177).
+- Check both levels. The distant copy stores the pylons after the engines, the close one before each pod. The original drawing code is absent from this checkout. `python3 tools/art/jet-bomber/build.py` reads the original Git objects at the pinned revision and rebuilds both levels without touching the paint or animation clips.

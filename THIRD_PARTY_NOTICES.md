@@ -132,7 +132,8 @@ described in `LICENSE-ART`. Real landmarks and historical peoples are
 shown in generated illustrations; no photographs are used.
 
 The 3D map's foot soldiers walk with a movement by Quaternius (https://quaternius.com), **CC0 1.0**: `Walk_Loop` from the
-Universal Animation Library, carried over to Legatum's own figures. No part of the library's figure is in the game. No
+Universal Animation Library, carried over to Legatum's own figures. Some also stand with its `Idle_Loop`, and
+`tools/art/tabletop/ual.npz` holds the bones' movement in both clips. No part of the library's figure is in the game. No
 attribution is required; credit is given anyway. The source, its hash and the evidence are in
 `app/src/assets/PROVENANCE.md`.
 

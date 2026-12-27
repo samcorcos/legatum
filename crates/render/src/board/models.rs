@@ -1,5 +1,6 @@
 //! The packs of solid models, and everything that stands on the board in one frame (models.wgsl).
 use super::gpu::{self, Draw, Halver, Into, Picture, Rows};
+use super::idle::{self, Idle};
 use super::pack::{Corner, Hold, Level, Model, Pack, Pictures};
 use super::plan::{Lot, Plan};
 use std::collections::BTreeMap;
@@ -24,8 +25,9 @@ pub struct Stand {
     pub owner: [u8; 4],
     /// Multiplies its paint, 128 for no change. Then 255 in sight, 0 for what is only remembered.
     pub tint: [u8; 4],
-    /// Standing weight and breath. On the field gun the last three bytes instead
-    /// carry the wheel interpolation and its two rows, independent of the crew.
+    /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the
+    /// breath in the last two, more an `idle` clip of so many (`idle::Idle::under`). On the field gun the last three bytes
+    /// instead carry the wheel interpolation and its two rows, independent of the crew.
     pub blend: [u8; 4],
 }
 
@@ -53,6 +55,8 @@ pub struct Clip {
     pub stride: f32,
     #[serde(default, rename = "loop")]
     pub round: bool,
+    #[serde(default)]
+    pub seconds: f32,
 }
 
 impl Clip {
@@ -89,7 +93,7 @@ pub struct Base {
 pub struct Loaded {
     pub pack: Pack,
     pub clips: BTreeMap<String, Clip>,
-    pub idle: Option<[u16; 2]>,
+    pub idle: Option<Idle>,
     pub base: Option<Base>,
     corners: Buffer,
     order: Buffer,
@@ -266,11 +270,8 @@ impl Models {
             .bend
             .as_ref()
             .map_or(1, |b| b.poses.len() as u32 / (b.bones * 12));
-        if clips
-            .values()
-            .any(|c| c.count == 0 || u32::from(c.first) + u32::from(c.count) > rows)
-        {
-            return Err(format!("{name}: a clip without its poses"));
+        if !apart(&clips, rows) {
+            return Err(format!("{name}: a clip without poses of its own"));
         }
         if let (Some(bend), Some(clip)) = (&mut pack.bend, clips.get("march")) {
             if clip.stride <= 0.
@@ -281,11 +282,16 @@ impl Models {
             }
             super::march::prepare(name, bend, clip);
         }
-        let idle = pack
-            .bend
-            .as_mut()
-            .and_then(|bend| super::idle::prepare(name, bend));
-        let rows = rows + if idle.is_some() { 2 } else { 0 };
+        let idle = match (clips.get("idle"), &mut pack.bend) {
+            // The gun's crew has no room for it in `Stand::blend`.
+            (Some(&clip), Some(_)) if name != "unit-gun" => {
+                Some(Idle::own(clip, rows).ok_or_else(|| format!("{name}: invalid idle"))?)
+            }
+            (Some(_), _) => return Err(format!("{name}: invalid idle")),
+            (None, Some(bend)) => idle::prepare(name, bend).map(Idle::Breath),
+            (None, None) => None,
+        };
+        let rows = rows + 2 * u32::from(matches!(idle, Some(Idle::Breath(_))));
         let [w, h] = pack.size;
         let paint = Picture {
             label: name,
@@ -486,6 +492,16 @@ impl Models {
     }
 }
 
+/// Whether every clip has poses, all of them in the pack and none in another clip.
+fn apart(clips: &BTreeMap<String, Clip>, rows: u32) -> bool {
+    let mut spans: Vec<_> = clips
+        .values()
+        .map(|c| (u32::from(c.first), u32::from(c.first) + u32::from(c.count)))
+        .collect();
+    spans.sort_unstable();
+    spans.iter().all(|s| s.0 < s.1 && s.1 <= rows) && spans.windows(2).all(|s| s[0].1 <= s[1].0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -508,12 +524,41 @@ mod tests {
     }
 
     #[test]
+    fn a_clip_that_shares_the_poses_of_another_is_refused() {
+        let clip = |first, count| Clip {
+            first,
+            count,
+            stride: 0.,
+            round: true,
+            seconds: 7.,
+        };
+        // The Spearman's pack, whose last clip is his fall.
+        let with = |idle| {
+            let clips = [
+                ("march", clip(1, 48)),
+                ("strike", clip(49, 61)),
+                ("fall", clip(110, 40)),
+                ("idle", idle),
+            ];
+            clips.map(|(name, clip)| (name.to_owned(), clip)).into()
+        };
+        assert!(apart(&with(clip(150, 24)), 174));
+        // It ends where the shader looks for it, but in the fall.
+        assert!(Idle::own(clip(126, 24), 150).is_some());
+        assert!(!apart(&with(clip(126, 24)), 150));
+        assert!(!apart(&with(clip(149, 25)), 174));
+        assert!(!apart(&with(clip(150, 24)), 173));
+        assert!(!apart(&with(clip(150, 0)), 174));
+    }
+
+    #[test]
     fn a_march_goes_round_and_a_blow_ends() {
         let march = Clip {
             first: 1,
             count: 48,
             stride: 24.,
             round: true,
+            seconds: 0.8,
         };
         assert_eq!(march.at(0.), ([1, 2], 0));
         assert_eq!(march.at(47.5 / 48.), ([48, 1], 127));
@@ -523,6 +568,7 @@ mod tests {
             count: 61,
             stride: 0.,
             round: false,
+            seconds: 1.,
         };
         assert_eq!(strike.at(0.), ([49, 50], 0));
         assert_eq!(strike.at(1.), ([109, 109], 0));
