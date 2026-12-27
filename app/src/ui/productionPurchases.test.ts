@@ -1729,6 +1729,122 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
         .find((t) => t.chip.resource === 'Iron'),
     ).toMatchObject({ spare: 0, deposits: { total: 2 }, chip: { short: true, idle: 1 } });
   });
+
+  it('disbanding a Tank reconciles Industry Steel and Machines chips, summaries, and tips (including undo and rejection)', () => {
+    const buildTankDisbandFixture = (seed: string, tankCount: 1 | 2) => {
+      const setup = makeStandardSetup(seed, 'Athens', 'India', 'P0', 'P1');
+      setup.width = setup.height = 20;
+      setup.players = setup.players.slice(0, 3).map((p) => ({ ...p, is_human: true }));
+      setup.rule_experiments = { ...setup.rule_experiments, industry: true };
+      const st = createState(setup);
+      st.units = [];
+      st.nextUnitId = 0;
+      st.terrain.fill('Grassland');
+      st.resource!.fill(null);
+      st.improved!.fill(0);
+      st.ruin.fill(0);
+      st.owner.fill(-1);
+      st.tileCity.fill(-1);
+      for (const p of st.players) {
+        p.gold = 20000;
+        p.techs = [...TECHS];
+        p.explored.fill(1);
+      }
+      st.cities = [4, 13].map((col, i): MCity => ({
+        id: i + 1, owner: 0, founder: 0, name: `City ${i + 1}`, pos: fromOffset(col, 4),
+        population: 10, food: 0, prod: 0, producing: null, bought: null,
+        buildings: i === 0 ? ['Workshop', 'Forge', 'Factory'] : ['Workshop', 'Forge'],
+        hp: 200, grownTiles: [], tilesClaimed: 0, isCapital: i === 0, foundedTurn: 1, resistance: 0,
+      }));
+      st.nextCityId = 3;
+      for (const c of st.cities) {
+        for (const h of [c.pos, ...neighbors(c.pos)]) {
+          st.owner[idxOf(st, h)] = c.owner;
+          st.tileCity[idxOf(st, h)] = c.id;
+        }
+      }
+      const ring = neighbors(st.cities[0]!.pos);
+      st.resource![idxOf(st, ring[0]!)] = 'Iron';
+      st.improved![idxOf(st, ring[0]!)] = 1;
+      st.resource![idxOf(st, ring[1]!)] = 'Oil'; // 1 Oil deposit = 2 Oil; 1 Factory = 1 Steel -> 1 Machine
+      const t1 = spawnUnit(st, 0, 'Tank', fromOffset(8, 8), false);
+      if (tankCount === 2) {
+        spawnUnit(st, 0, 'Tank', fromOffset(9, 8), false);
+      }
+      const wasm = makeCore();
+      wasm.load(coreFixture(st));
+      return { wasm, view: wasm.view(0), tankId: t1.id };
+    };
+
+    // 1. Two Tanks on 1 Factory + 2 Oil -> 1 Machine: disbanding Tank 1 clears Steel and Machines shortage warnings.
+    const two = buildTankDisbandFixture('700017', 2);
+    expect(two.view.industry!.steel_supply).toBe(1);
+    expect(two.view.industry!.machines_supply).toBe(1);
+    expect(two.view.industry!.machines_used).toBe(2);
+    const disbandFirst: Order[] = [{ type: 'DisbandUnit', unit: two.tankId }];
+    expect(two.wasm.validate(0, disbandFirst)).toEqual([]);
+
+    const beforeTwo = industryChips(two.view, [], []);
+    expect(beforeTwo.steel.short).toBe(true);
+    expect(beforeTwo.steel.summary).toContain('needs 2, supplies 1');
+    expect(renderToStaticMarkup(beforeTwo.machines.tip)).toContain('Short by 1');
+
+    const afterTwo = industryChips(two.view, disbandFirst, []);
+    expect(afterTwo.steel.used).toBe(1);
+    expect(afterTwo.steel.supply).toBe(1);
+    expect(afterTwo.steel.spare).toBe(0);
+    expect(afterTwo.steel.short).toBe(false);
+    expect(afterTwo.steel.summary).toContain('1 of 1 used for Machines, 0 free for road corridors');
+    const steelTwoTip = renderToStaticMarkup(afterTwo.steel.tip);
+    expect(steelTwoTip).toContain('Steel · 1 of 1 used');
+    expect(steelTwoTip).not.toContain('Short of Steel');
+
+    expect(afterTwo.machines.used).toBe(1);
+    expect(afterTwo.machines.supply).toBe(1);
+    expect(afterTwo.machines.spare).toBe(0);
+    expect(afterTwo.machines.summary).toContain('1 of 1 used, 1 freed this turn, 0 to spare');
+    expect(afterTwo.machines.summary).not.toContain('needs 2');
+    const machTwoTip = renderToStaticMarkup(afterTwo.machines.tip);
+    expect(machTwoTip).toContain('Machines · 1 of 1 used');
+    expect(machTwoTip).not.toContain('Short of Machines');
+    expect(machTwoTip).not.toContain('Short by');
+    expect(machTwoTip).not.toContain('1 idle');
+
+    // Undo and rejection restore the original shortage warnings.
+    const rejDisband: OrderError[] = [{ index: 0, message: 'Unit already acted' }];
+    const rejectedTwo = industryChips(two.view, disbandFirst, rejDisband);
+    expect(rejectedTwo.steel.short).toBe(true);
+    expect(rejectedTwo.steel.summary).toContain('needs 2, supplies 1');
+    expect(renderToStaticMarkup(rejectedTwo.machines.tip)).toContain('Short by 1');
+
+    // 2. One Tank on 1 Factory + 2 Oil -> 1 Machine: disbanding it updates Steel to 0/1 (1 free) and Machines to 0/1 (1 spare).
+    const one = buildTankDisbandFixture('700018', 1);
+    const disbandOnly: Order[] = [{ type: 'DisbandUnit', unit: one.tankId }];
+    expect(one.wasm.validate(0, disbandOnly)).toEqual([]);
+
+    const afterOne = industryChips(one.view, disbandOnly, []);
+    expect(afterOne.steel.used).toBe(0);
+    expect(afterOne.steel.supply).toBe(1);
+    expect(afterOne.steel.spare).toBe(1);
+    expect(afterOne.steel.short).toBe(false);
+    expect(afterOne.steel.summary).toContain('0 of 1 used for Machines, 1 free for road corridors');
+    const steelOneTip = renderToStaticMarkup(afterOne.steel.tip);
+    expect(steelOneTip).toContain('Steel · 0 of 1 used');
+    expect(steelOneTip).toContain('Free for road corridors</span><span>1</span>');
+
+    expect(afterOne.machines.used).toBe(0);
+    expect(afterOne.machines.supply).toBe(1);
+    expect(afterOne.machines.spare).toBe(1);
+    expect(afterOne.machines.short).toBe(false);
+    expect(afterOne.machines.summary).toContain('0 of 1 used, 1 freed this turn, 1 to spare');
+    expect(renderToStaticMarkup(afterOne.machines.tip)).toContain('Machines · 0 of 1 used');
+
+    // Undo and rejection revert Steel back to 1/1 (0 free) and Machines back to 1/1 (0 spare).
+    expect(industryChips(one.view, [], []).steel.used).toBe(1);
+    expect(industryChips(one.view, [], []).steel.spare).toBe(0);
+    expect(industryChips(one.view, disbandOnly, rejDisband).steel.used).toBe(1);
+    expect(industryChips(one.view, disbandOnly, rejDisband).steel.spare).toBe(0);
+  });
 });
 
 it('a buy price is explained as a sentence, with thousands grouped (#2459)', () => {

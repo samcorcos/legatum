@@ -398,7 +398,7 @@ export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders
 }
 
 /** Active Armour/Aircraft grouped by kind for the Machines breakdown tooltip. */
-function machinesUsedEntries(view: PlayerView): { users: UsedEntry[]; held: UsedEntry[] } {
+function machinesUsedEntries(view: PlayerView, maxIdle?: number): { users: UsedEntry[]; held: UsedEntry[] } {
   const faction = viewerFaction(view);
   const byKind = new Map<string, { label: string; count: number; idle: number; targets: UsedEntry['targets'] }>();
   const add = (kind: Parameters<typeof itemName>[0] & { kind: 'Unit' }, id: number, targetKind: 'unit' | 'air', hex: Hex, idle: boolean) => {
@@ -420,12 +420,20 @@ function machinesUsedEntries(view: PlayerView): { users: UsedEntry[]; held: Used
     if (!hangar) continue;
     add({ kind: 'Unit', unit: a.kind }, a.id, 'air', hangar.pos, Boolean(a.unsupplied || a.unsupplied_steel));
   }
-  const users: UsedEntry[] = [...byKind.values()].map((g) => ({
-    label: g.count === 1 ? g.label : pluralUnit(g.label),
-    count: g.count,
-    idle: g.idle,
-    targets: g.targets,
-  }));
+  let remainingIdle = maxIdle;
+  const users: UsedEntry[] = [...byKind.values()].map((g) => {
+    let idle = g.idle;
+    if (remainingIdle !== undefined) {
+      idle = Math.min(idle, remainingIdle);
+      remainingIdle = Math.max(0, remainingIdle - idle);
+    }
+    return {
+      label: g.count === 1 ? g.label : pluralUnit(g.label),
+      count: g.count,
+      idle,
+      targets: g.targets,
+    };
+  });
   const held: UsedEntry[] = view.cities
     .filter((c) => c.owner === view.me && c.detail?.producing && itemMachinesNeed(c.detail.producing))
     .map((c) => ({
@@ -436,12 +444,56 @@ function machinesUsedEntries(view: PlayerView): { users: UsedEntry[]; held: Used
   return { users, held };
 }
 
-export function SteelTip({ view, orders = [], errors = [] }: { view: PlayerView; orders?: readonly Order[]; errors?: readonly OrderError[] }) {
+/** Shared live Industry Steel & Machines projection used by SteelTip, MachinesTip, and industryChips. */
+function projectedIndustry(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]) {
   const iv = view.industry!;
   const pending = orders.length ? pendingSupply(view, orders, errors) : null;
+  const oilView = (view.supply ?? []).find((s) => s.resource === 'Oil');
+  const oilRevealed = Boolean(oilView?.revealed || view.research.known.includes('Combustion'));
+  const oilAdded = pending?.supplyAdded.get('Oil') ?? 0;
+  const oilSupply = (oilView?.supplied.total ?? 0) + oilAdded;
   const steelSupply = Math.max(0, iv.steel_supply + (pending?.steelSupplyDelta ?? 0));
-  const steelSpare = Math.max(0, steelSupply - iv.steel_used);
-  const short = iv.steel_used > steelSupply;
+  const freedUsers = pending?.machinesFreed ?? 0;
+  // Core `industry::supply_summary_for` sets `steel_used = machines_used` (existing active users,
+  // distinct from city production reservations).
+  const steelUsed = Math.max(0, iv.steel_used - freedUsers);
+  const machinesUsed = Math.max(0, iv.machines_used - freedUsers);
+  const steelSpare = Math.max(0, steelSupply - steelUsed);
+  const machinesSupply = (pending?.steelSupplyDelta || oilAdded)
+    ? Math.min(steelSupply, oilRevealed ? oilSupply : 0)
+    : iv.machines_supply;
+  const reserved = iv.machines_reserved ?? 0;
+  const machinesDelta = pending?.machinesDelta ?? 0;
+  const machinesSpare = Math.max(0, machinesSupply - iv.machines_used - reserved - machinesDelta);
+  const machinesCommitted = Math.max(0, iv.machines_used + reserved + machinesDelta);
+  const anySteelUnsupplied = view.units.some((u) => u.owner === view.me && u.unsupplied_steel)
+    || (view.aircraft ?? []).some((a) => a.owner === view.me && a.unsupplied_steel);
+  const steelReconciled = Boolean(pending && (pending.steelSupplyDelta !== 0 || freedUsers > 0));
+  const machinesReconciled = Boolean(pending && (pending.steelSupplyDelta !== 0 || oilAdded !== 0 || freedUsers > 0));
+  const steelShort = steelUsed > steelSupply || (!steelReconciled && anySteelUnsupplied);
+  const existingMachinesShort = machinesUsed > machinesSupply || (!machinesReconciled && anySteelUnsupplied);
+  const machinesDeficit = Math.max(0, machinesUsed - machinesSupply);
+  return {
+    iv,
+    pending,
+    oilRevealed,
+    oilSupply,
+    steelSupply,
+    steelUsed,
+    steelSpare,
+    steelShort,
+    machinesSupply,
+    machinesUsed,
+    machinesSpare,
+    machinesCommitted,
+    existingMachinesShort,
+    machinesReconciled,
+    machinesDeficit,
+  };
+}
+
+export function SteelTip({ view, orders = [], errors = [] }: { view: PlayerView; orders?: readonly Order[]; errors?: readonly OrderError[] }) {
+  const { iv, pending, steelSupply, steelUsed, steelSpare, steelShort: short } = projectedIndustry(view, orders, errors);
   const workingIds = [...(iv.factory_cities ?? [])];
   if (pending?.boughtFactoryCities.size) {
     for (const id of pending.boughtFactoryCities) {
@@ -465,7 +517,7 @@ export function SteelTip({ view, orders = [], errors = [] }: { view: PlayerView;
   return <div className="bd supply-tip" data-testid="steel-tip">
     <div className={`bd-title${short ? ' supply-missing-title' : ''}`}>
       {short && <Icon name="ui-alert" size={12} className="ui-mark" />}
-      {short ? `Short of Steel: needs ${iv.steel_used}, supplies ${steelSupply}` : steelSupply === 0 ? 'No Steel yet' : `Steel · ${iv.steel_used} of ${steelSupply} used`}
+      {short ? `Short of Steel: needs ${steelUsed}, supplies ${steelSupply}` : steelSupply === 0 ? 'No Steel yet' : `Steel · ${steelUsed} of ${steelSupply} used`}
     </div>
     {short && <div className="bd-note supply-short-note">
       <Icon name="ui-alert" size={12} className="ui-mark" /> Armour and aircraft without Steel fight {UNSUPPLIED_STRENGTH_PERCENT}% weaker until another working Factory comes online.
@@ -483,7 +535,7 @@ export function SteelTip({ view, orders = [], errors = [] }: { view: PlayerView;
       )) : <div className="bd-row muted">Build a Forge and Factory in another city to supply 1 Steel.</div>}
     </div>
     {plants.map((c) => <div className="bd-row" key={c.id}><span>{c.name} · {plantStatus(c) === 'working' ? 'synthetic ammonia' : 'building Haber–Bosch Plant'}</span><span>0 Steel</span></div>)}
-    <div className="bd-row"><span>Upgraded into Machines</span><span>{iv.steel_used}</span></div>
+    <div className="bd-row"><span>Upgraded into Machines</span><span>{steelUsed}</span></div>
     <div className="bd-row bd-total"><span>Free for road corridors</span><span>{steelSpare}</span></div>
     {corridors.length > 0 && <div className="bd supply-used">
       <div className="bd-title">Road corridors</div>
@@ -505,17 +557,19 @@ export function SteelTip({ view, orders = [], errors = [] }: { view: PlayerView;
 }
 
 export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerView; orders?: readonly Order[]; errors?: readonly OrderError[] }) {
-  const iv = view.industry!;
-  const pending = orders.length ? pendingSupply(view, orders, errors) : null;
-  const oilView = (view.supply ?? []).find((s) => s.resource === 'Oil');
-  const oilRevealed = Boolean(oilView?.revealed || view.research.known.includes('Combustion'));
-  const oilSupply = (oilView?.supplied.total ?? 0) + (pending?.supplyAdded.get('Oil') ?? 0);
-  const steelSupply = Math.max(0, iv.steel_supply + (pending?.steelSupplyDelta ?? 0));
-  const machinesSupply = Math.min(steelSupply, oilRevealed ? oilSupply : 0);
-  const reserved = iv.machines_reserved ?? 0;
-  const spare = machinesSupply - iv.machines_used - reserved - (pending?.machinesDelta ?? 0);
-  const short = iv.machines_used > machinesSupply;
-  const { users, held: rawHeld } = machinesUsedEntries(view);
+  const {
+    pending,
+    oilRevealed,
+    oilSupply,
+    steelSupply,
+    machinesSupply,
+    machinesUsed,
+    machinesSpare: spare,
+    existingMachinesShort: short,
+    machinesReconciled,
+    machinesDeficit,
+  } = projectedIndustry(view, orders, errors);
+  const { users, held: rawHeld } = machinesUsedEntries(view, machinesReconciled ? machinesDeficit : undefined);
   const held = pending?.replacedMachinesCities.size
     ? rawHeld.filter((e) => !e.targets.some((t) => t.kind === 'city' && pending.replacedMachinesCities.has(t.id)))
     : rawHeld;
@@ -532,7 +586,7 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
   return <div className="bd supply-tip" data-testid="machines-tip">
     <div className={`bd-title${short ? ' supply-missing-title' : ''}`}>
       {short && <Icon name="ui-alert" size={12} className="ui-mark" />}
-      {short ? `Short of Machines: needs ${iv.machines_used}, supplies ${machinesSupply}` : machinesSupply === 0 && iv.machines_used === 0 ? 'No Machines yet' : `Machines · ${iv.machines_used} of ${machinesSupply} used`}
+      {short ? `Short of Machines: needs ${machinesUsed}, supplies ${machinesSupply}` : machinesSupply === 0 && machinesUsed === 0 ? 'No Machines yet' : `Machines · ${machinesUsed} of ${machinesSupply} used`}
     </div>
     <div className="bd">
       <div className="bd-title">Machines supply</div>
@@ -545,11 +599,11 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
       <div className="bd-title">Armour and aircraft using Machines</div>
       {users.map((e, i) => <UsedRow key={`${e.label}-${i}`} e={e} />)}
       {held.map((e, i) => <UsedRow key={`held-${e.label}-${i}`} e={e} className="supply-held" />)}
-      {queued.map((e, i) => <UsedRow key={`queued-${e.label}-${i}`} e={e} className="supply-queued" />)}
+      {queued.map((e, i) => <UsedRow key={`queued-${e.label}-${i}`} e={e} className={e.count < 0 ? 'supply-freed' : 'supply-queued'} />)}
       {users.length === 0 && held.length === 0 && queued.length === 0 && <div className="bd-row muted">No armour or aircraft use Machines yet.</div>}
     </div>
     {short
-      ? <div className="bd-row neg supply-totals"><span>Needs {iv.machines_used}, supplies {machinesSupply}</span><b>Short by {iv.machines_used - machinesSupply}</b></div>
+      ? <div className="bd-row neg supply-totals"><span>Needs {machinesUsed}, supplies {machinesSupply}</span><b>Short by {Math.max(1, machinesUsed - machinesSupply)}</b></div>
       : <div className="bd-row bd-total"><span>Spare</span><span>{Math.max(0, spare)}</span></div>}
     <div className="bd-note">1 Steel and 1 Oil make 1 Machines supply. Each tank or aircraft uses 1.</div>
   </div>;
@@ -557,47 +611,43 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
 
 /** Steel & Machines chip models for both desktop TopBar/Strip and mobile SupplyRail. */
 export function industryChips(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []) {
-  const iv = view.industry!;
-  const pending = orders.length ? pendingSupply(view, orders, errors) : null;
-  const oilView = (view.supply ?? []).find((s) => s.resource === 'Oil');
-  const oilRevealed = Boolean(oilView?.revealed || view.research.known.includes('Combustion'));
-  const oilAdded = pending?.supplyAdded.get('Oil') ?? 0;
-  const oilSupply = (oilView?.supplied.total ?? 0) + oilAdded;
-  const steelSupply = Math.max(0, iv.steel_supply + (pending?.steelSupplyDelta ?? 0));
-  const steelSpare = Math.max(0, steelSupply - iv.steel_used);
-  const machinesSupply = (pending?.steelSupplyDelta || oilAdded)
-    ? Math.min(steelSupply, oilRevealed ? oilSupply : 0)
-    : iv.machines_supply;
-  const machinesDelta = pending?.machinesDelta ?? 0;
-  const machinesSpare = Math.max(0, machinesSupply - iv.machines_used - (iv.machines_reserved ?? 0) - machinesDelta);
-  const machinesCommitted = Math.max(0, iv.machines_used + (iv.machines_reserved ?? 0) + machinesDelta);
-  const anySteelUnsupplied = view.units.some((u) => u.owner === view.me && u.unsupplied_steel)
-    || (view.aircraft ?? []).some((a) => a.owner === view.me && a.unsupplied_steel);
-  const steelShort = iv.steel_used > steelSupply || anySteelUnsupplied;
+  const {
+    pending,
+    oilSupply,
+    steelSupply,
+    steelUsed,
+    steelSpare,
+    steelShort,
+    machinesSupply,
+    machinesUsed,
+    machinesSpare,
+    machinesCommitted,
+    existingMachinesShort,
+  } = projectedIndustry(view, orders, errors);
   const blockedMachines = view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) => {
     if (pending && sameItem(o.item, pending.effectiveProducing.get(c.id) ?? null)) return false;
     const blocker = pending ? liveResourceBlocker(view, c, o, pending) : o.resource_blocker;
     return Boolean(blocker?.includes('Machines'));
   }));
-  const machinesShort = iv.machines_used > machinesSupply || anySteelUnsupplied || (machinesSpare <= 0 && blockedMachines);
+  const machinesShort = existingMachinesShort || (machinesSpare <= 0 && blockedMachines);
   const hint = coarsePointer() ? 'Tap to see the breakdown.' : CLICK_HINT;
   const steelSummary = steelShort
-    ? `Steel: needs ${iv.steel_used}, supplies ${steelSupply}. ${hint}`
+    ? `Steel: needs ${steelUsed}, supplies ${steelSupply}. ${hint}`
     : steelSupply === 0
       ? `Steel: no Factory supplying Steel. ${hint}`
-      : `Steel: ${iv.steel_used} of ${steelSupply} used for Machines, ${steelSpare} free for road corridors. ${hint}`;
+      : `Steel: ${steelUsed} of ${steelSupply} used for Machines, ${steelSpare} free for road corridors. ${hint}`;
   const machinesLimit = steelSupply < oilSupply ? 'needs another working Factory' : oilSupply < steelSupply ? 'needs more Oil' : 'Steel and Oil matched';
   const machinesPendingParts: string[] = [];
   if (pending?.machinesQueued) machinesPendingParts.push(`${pending.machinesQueued} queued this turn`);
   if (pending?.machinesFreed) machinesPendingParts.push(`${pending.machinesFreed} freed this turn`);
   const machinesPendingMid = machinesPendingParts.length ? `${machinesPendingParts.join(', ')}, ` : '';
-  const machinesSummary = machinesShort && iv.machines_used > machinesSupply
-    ? `Machines: needs ${iv.machines_used}, supplies ${machinesSupply} (${machinesLimit}). ${hint}`
+  const machinesSummary = existingMachinesShort
+    ? `Machines: needs ${machinesUsed}, supplies ${machinesSupply} (${machinesLimit}). ${hint}`
     : machinesSupply === 0
       ? `Machines: ${steelSupply === 0 ? 'needs a working Factory and Oil' : 'needs Oil'}. ${hint}`
-      : `Machines: ${iv.machines_used} of ${machinesSupply} used, ${machinesPendingMid}${machinesSpare} to spare (${machinesLimit}). ${hint}`;
+      : `Machines: ${machinesUsed} of ${machinesSupply} used, ${machinesPendingMid}${machinesSpare} to spare (${machinesLimit}). ${hint}`;
   return {
-    steel: { used: iv.steel_used, supply: steelSupply, spare: steelSpare, short: steelShort, summary: steelSummary, tip: <SteelTip view={view} orders={orders} errors={errors} /> },
+    steel: { used: steelUsed, supply: steelSupply, spare: steelSpare, short: steelShort, summary: steelSummary, tip: <SteelTip view={view} orders={orders} errors={errors} /> },
     machines: { used: machinesCommitted, supply: machinesSupply, spare: machinesSpare, short: machinesShort, summary: machinesSummary, tip: <MachinesTip view={view} orders={orders} errors={errors} /> },
   };
 }
