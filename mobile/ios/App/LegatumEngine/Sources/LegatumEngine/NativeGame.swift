@@ -24,11 +24,11 @@ final class NativeGame: ObservableObject {
     @Published var faction: String = "Switzerland"
     /// The New game page's lobby.
     let setup = NativeSetup()
-    @Published private(set) var snapshot: Snapshot?
+    @Published private(set) var snapshot: Snapshot? { didSet { syncMapAdvisor() } }
     /// The game being watched, on the observer screen (NativeObserver.swift).
     @Published private(set) var watch: WatchSnapshot?
     /// The observer's Seen by page is open.
-    @Published var watchPerspectivesOpen = false
+    @Published var watchPerspectivesOpen = false { didSet { syncMapAdvisor() } }
     /// While the watched game plays: its next turn, asked for when the turn on screen has had its time.
     private var watchTimer: DispatchWorkItem?
     /// Watching an online game this phone moves on, playing: Ready once the turn on screen has had its time, and the
@@ -42,9 +42,9 @@ final class NativeGame: ObservableObject {
         }
     }
     /// The last resolved turn's lines, shown for a moment.
-    @Published private(set) var summary: [SummaryLine] = []
+    @Published private(set) var summary: [SummaryLine] = [] { didSet { syncMapAdvisor() } }
     /// The turn whose pictured news is playing, and how far it is (NativeStrips.swift).
-    @Published var stripsAt: StripPlace?
+    @Published var stripsAt: StripPlace? { didSet { syncMapAdvisor() } }
     /// Why starting a game failed, on the title.
     @Published var problem: String?
     /// The newest saved game, for Continue on the title (`NativeSaves`).
@@ -59,9 +59,14 @@ final class NativeGame: ObservableObject {
     /// The title is still reading the newest save (at launch, or after the game just left was saved): it waits.
     @Published private(set) var refreshing = true
     /// How to Play is open (NativeGuide.swift), over the title or the game.
-    @Published var guideOpen = false
+    @Published var guideOpen = false { didSet { syncMapAdvisor() } }
+    /// The Lens or world map sheet open over the map (NativeMapTools.swift).
+    @Published var mapTool: MapTool? = nil { didSet { syncMapAdvisor() } }
     /// The map tile the advisor rings is in the screen's lower third: its tip line moves under the top bar.
     @Published private(set) var advisorTileLow = false
+    /// Last advisor state sent to the map (`syncMapAdvisor`), so redundant engine calls are skipped.
+    private var advisorHiddenSent: Bool?
+    private var advisorTileSent: HexPos?
     /// Your people's seal at the head of the advisor's tip line (white; tinted where it is drawn).
     @Published private(set) var advisorSeal: UIImage?
     private var advisorSealFaction: String?
@@ -74,7 +79,7 @@ final class NativeGame: ObservableObject {
     /// The orders given are unfolded in This turn (NativeTurnList.swift).
     @Published var turnOrdersOpen = false
     /// Settings or Load an earlier turn, over the title or the map (`NativeSaveFiles.swift`).
-    @Published var sidePage: NativeSidePage?
+    @Published var sidePage: NativeSidePage? { didSet { syncMapAdvisor() } }
     /// Why the side page's action failed, said on that page.
     @Published var sideProblem: String?
     /// The earliest turn Load an earlier turn can go back to (0: none kept yet; nil: not known), for the menu.
@@ -97,7 +102,7 @@ final class NativeGame: ObservableObject {
     /// A host action that affects other players, waiting for the host to confirm it (`OnlineAskDialog`).
     @Published var onlineAsk: OnlineAsk?
     /// The online game's players page is open over the map (OnlineScreens.swift).
-    @Published private(set) var onlineSeatsOpen = false
+    @Published private(set) var onlineSeatsOpen = false { didSet { syncMapAdvisor() } }
     let engine = EngineSide()
     /// Asks the scene to go back to the classic (web) screens; the reason is shown there when the native side failed.
     let onClassic: (String?) -> Void
@@ -106,7 +111,7 @@ final class NativeGame: ObservableObject {
     private var observers: [NSObjectProtocol] = []
     /// The turn's fights are playing on the map: its summary and moments wait until they are over, or until the
     /// player touches the map.
-    @Published private(set) var fighting = false
+    @Published private(set) var fighting = false { didSet { syncMapAdvisor() } }
     private var fightsEnd: DispatchWorkItem?
     /// Reduce Motion is on: the map shows the turn's end at once, so nothing waits for its fights.
     private var still = false
@@ -202,14 +207,26 @@ final class NativeGame: ObservableObject {
         }
     }
 
-    /// Tell the map which tile the advisor rings (it says when that tile is low on the screen), and draw your
-    /// people's seal once per game.
-    private func trackAdvisor(_ next: Snapshot) {
-        let tile = next.advisor?.step?.target?.hex
+    /// Keep the map's advisor ring and low-tile tracking in lockstep with `advice` (one single source of truth).
+    func syncMapAdvisor() {
+        let card = advice
+        let hidden = card == nil
+        let tile = card?.step?.target?.hex
+        guard hidden != advisorHiddenSent || tile != advisorTileSent else { return }
+        advisorHiddenSent = hidden
+        advisorTileSent = tile
         let engine = self.engine
-        EngineThread.shared.async { engine.advisorTile = tile }
+        EngineThread.shared.async {
+            engine.advisorTile = tile
+            engine.setAdvisorHidden(hidden)
+        }
+    }
+
+    /// Draw your people's seal once per game, for the advisor's tip line.
+    private func trackAdvisor(_ next: Snapshot) {
         guard let faction = next.faction, faction != advisorSealFaction else { return }
         advisorSealFaction = faction
+        let engine = self.engine
         EngineThread.shared.async {
             let image = engine.seal(faction: faction, px: 66)
             DispatchQueue.main.async { [weak self] in self?.advisorSeal = image }
@@ -344,12 +361,15 @@ final class NativeGame: ObservableObject {
                     self.turnTimes = []
                     self.timing = nil
                     self.watchFights(0)
+                    self.mapTool = nil
                     self.snapshot = snapshot
                     self.summary = []
                     self.summaryTurn = snapshot.lastTurn?.turn
                     self.screen = .game
                     // The next New game starts from a new map.
                     self.setup.stale = true
+                    self.adviseAfter(snapshot)
+                    self.trackAdvisor(snapshot)
                     if let named = expecting, snapshot.turn < named {
                         self.problem = "Your latest save (turn \(named)) could not be opened. Continue opened turn \(snapshot.turn) instead."
                     }
@@ -453,6 +473,7 @@ final class NativeGame: ObservableObject {
             }
         }
         watchFights(0)
+        mapTool = nil
         snapshot = nil
         summary = []
         sidePage = nil
@@ -520,6 +541,7 @@ final class NativeGame: ObservableObject {
             side.call(["m": "leave"])
             side.close()
         }
+        mapTool = nil
         snapshot = nil
         screen = .title
     }
@@ -544,6 +566,7 @@ final class NativeGame: ObservableObject {
             side.call(["m": "list", "on": true])
         }
         watchFights(0)
+        mapTool = nil
         snapshot = nil
         summary = []
         screen = .online
@@ -588,6 +611,7 @@ final class NativeGame: ObservableObject {
                 DispatchQueue.main.async {
                     guard let self, self.screen == .game, self.isOnline else { return }
                     self.watchFights(0)
+                    self.mapTool = nil
                     self.snapshot = nil
                     self.summary = []
                     self.onlineSeatsOpen = false
@@ -609,6 +633,7 @@ final class NativeGame: ObservableObject {
                     self.turnTimes = []
                     self.timing = nil
                     self.watchFights(0)
+                    self.mapTool = nil
                     self.snapshot = snapshot
                     self.summary = []
                     self.summaryTurn = snapshot.lastTurn?.turn
@@ -998,6 +1023,8 @@ final class EngineSide: NSObject {
     private var mapFailed = false
     /// Reduce Motion.
     private var still = false
+    /// Whether the screens are currently hiding the advisor's tip (and thus the map's advisor ring).
+    private var advisorHidden = false
     /// The unit the last snapshot had selected, to tell when the session selects another.
     private var selectedUnit: UInt32?
     /// The city whose Production page was open, to glide to a city when its page opens.
@@ -1341,6 +1368,7 @@ final class EngineSide: NSObject {
         }
         map = made
         legatum_map_set_still(made, still ? 1 : 0)
+        legatum_map_set_advisor_hidden(made, advisorHidden ? 1 : 0)
         // The web build's own paintings, bundled with the app (Capacitor copies app/dist to public/).
         if let web = Bundle.main.url(forResource: "public", withExtension: nil) {
             _ = legatum_map_set_art(made, web.appendingPathComponent("terrain").path, Double(scale))
@@ -1397,6 +1425,13 @@ final class EngineSide: NSObject {
         if watcher != nil { _ = watchCall(["m": "still", "on": still]) }
         guard let map else { return }
         legatum_map_set_still(map, still ? 1 : 0)
+    }
+
+    /// Hide or restore the map's advisor ring to match `NativeGame.advice`.
+    func setAdvisorHidden(_ hidden: Bool) {
+        advisorHidden = hidden
+        guard let map else { return }
+        legatum_map_set_advisor_hidden(map, hidden ? 1 : 0)
     }
 
     func setPaused(_ paused: Bool) {
@@ -1480,6 +1515,7 @@ extension NativeGame {
                 case .success(let next):
                     Feel.commit()
                     self.watchFights(0)
+                    self.mapTool = nil
                     self.snapshot = nil
                     self.summary = []
                     self.watchPerspectivesOpen = false
