@@ -66,7 +66,14 @@ pub(super) const TREE: Tree = Tree {
                     name: "Cash on discharge",
                     history: "In AD 6 Augustus put 170 million sesterces of his own money into a military treasury. It paid soldiers leaving the army after at least twenty years.",
                     site: &[Distant(5)],
-                    deeds: &[Veterans { level: 2, units: 3 }, Muster { class: Melee, units: 3 }, Treasury(900)],
+                    deeds: &[
+                        Veterans { level: 2, units: 3 },
+                        Muster {
+                            class: Melee,
+                            units: 3,
+                        },
+                        Treasury(900),
+                    ],
                 },
             ],
         },
@@ -95,7 +102,14 @@ pub(super) const TREE: Tree = Tree {
                     name: "The crossing to Mona",
                     history: "Tacitus describes Roman infantry crossing to Mona in boats built for shallow water. Where the channel deepened, cavalrymen swam beside their horses. The Romans killed defenders, stationed troops on the island and destroyed sacred groves.",
                     site: &[Distant(6)],
-                    deeds: &[Conquer(1), Muster { class: Mounted, units: 2 }, Road],
+                    deeds: &[
+                        Conquer(1),
+                        Muster {
+                            class: Mounted,
+                            units: 2,
+                        },
+                        Road,
+                    ],
                 },
                 Mission {
                     name: "A gate every mile",

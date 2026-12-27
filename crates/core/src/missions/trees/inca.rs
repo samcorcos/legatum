@@ -24,7 +24,13 @@ pub(super) const TREE: Tree = Tree {
                     name: "The muleteer",
                     history: "Before he led a rebellion, Túpac Amaru II ran mule trains on the trade routes to the silver mines of Potosí. He spent 1777 in Lima, asking for his people to be spared forced labour in the mines. He was refused.",
                     site: &[Distant(6)],
-                    deeds: &[Link(3), Abroad { units: 2, turns: 10 }],
+                    deeds: &[
+                        Link(3),
+                        Abroad {
+                            units: 2,
+                            turns: 10,
+                        },
+                    ],
                 },
                 Mission {
                     name: "The grass bridge",
@@ -76,7 +82,13 @@ pub(super) const TREE: Tree = Tree {
                     name: "The stones that fought",
                     history: "Legend says that when the Chanka attacked Cusco, stones rose up as soldiers and saved it. The young prince Pachacuti set them up in shrines around the city.",
                     site: &[Frontier(5)],
-                    deeds: &[Fortify(0), Muster { class: Ranged, units: 3 }],
+                    deeds: &[
+                        Fortify(0),
+                        Muster {
+                            class: Ranged,
+                            units: 3,
+                        },
+                    ],
                 },
                 Mission {
                     name: "Vilcabamba",

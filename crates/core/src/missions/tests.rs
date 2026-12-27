@@ -1,6 +1,6 @@
 use super::*;
 use crate::orders::Order;
-use crate::rules::cities::tests::{at, found, test_game, P0, P1};
+use crate::rules::cities::tests::{P0, P1, at, found, test_game};
 use crate::{resolve_turn, scoring, validate_orders};
 use std::collections::BTreeMap;
 

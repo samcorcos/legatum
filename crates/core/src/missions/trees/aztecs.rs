@@ -88,13 +88,27 @@ pub(super) const TREE: Tree = Tree {
                     name: "Salt water",
                     history: "In 1521 the Spaniards and many thousands of Indigenous allies cut the aqueduct to Tenochtitlan, a city already struck by smallpox. People drank from the salt lake and ate lizards and leather. The city held for about three months.",
                     site: &[Frontier(5)],
-                    deeds: &[Fortify(2), Garrison { units: 4, turns: 12 }, Repel(4)],
+                    deeds: &[
+                        Fortify(2),
+                        Garrison {
+                            units: 4,
+                            turns: 12,
+                        },
+                        Repel(4),
+                    ],
                 },
                 Mission {
                     name: "Zapata’s tin box",
                     history: "Anenecuilco kept its old land papers in a tin box. Zapata studied them, and a priest translated the Nahuatl words. He hid the box in the church before going to war for the fields.",
                     site: &[Frontier(5), Small(10)],
-                    deeds: &[Muster { class: Melee, units: 4 }, Improve(Farm, 4), Raid(3)],
+                    deeds: &[
+                        Muster {
+                            class: Melee,
+                            units: 4,
+                        },
+                        Improve(Farm, 4),
+                        Raid(3),
+                    ],
                 },
             ],
         },

@@ -18,7 +18,14 @@ pub(super) const TREE: Tree = Tree {
                     name: "The lost purse",
                     history: "In March 1608 a horse carrying Hugh O’Neill’s money slipped into the Schöllenen Gorge by the Devil’s Bridge. The travellers recovered the horse. A search the next day failed to recover the money.",
                     site: &[Highland, Provincial],
-                    deeds: &[Road, Treasury(450), Muster { class: Mounted, units: 2 }],
+                    deeds: &[
+                        Road,
+                        Treasury(450),
+                        Muster {
+                            class: Mounted,
+                            units: 2,
+                        },
+                    ],
                 },
                 Mission {
                     name: "Victims of labour",

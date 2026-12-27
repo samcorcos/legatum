@@ -37,7 +37,14 @@ pub(super) const TREE: Tree = Tree {
                     name: "A second Pacific line",
                     history: "Prisoners of war and political prisoners did much of the forced labour on the eastern section of the Baikal-Amur railway. In 1974 Soviet leaders revived the project, fearing a border attack could cut the Trans-Siberian line.",
                     site: &[Distant(7)],
-                    deeds: &[Road, Build(Factory), Muster { class: Melee, units: 4 }],
+                    deeds: &[
+                        Road,
+                        Build(Factory),
+                        Muster {
+                            class: Melee,
+                            units: 4,
+                        },
+                    ],
                 },
             ],
         },
@@ -97,19 +104,40 @@ pub(super) const TREE: Tree = Tree {
                     name: "Down the Volga",
                     history: "Ivan IV took Kazan in 1552 and ended the Tatar khanate there. Muscovy then used the conquered city as a base for further expansion down the Volga.",
                     site: &[Frontier(5)],
-                    deeds: &[Conquer(1), Muster { class: Ranged, units: 2 }, Grow(2)],
+                    deeds: &[
+                        Conquer(1),
+                        Muster {
+                            class: Ranged,
+                            units: 2,
+                        },
+                        Grow(2),
+                    ],
                 },
                 Mission {
                     name: "The camp at Tarutino",
                     history: "After leaving Moscow, Kutuzov swung his army round to Tarutino. The Nara River protected the front of his camp while engineers dug trenches on the wooded flank.",
                     site: &[River, Provincial],
-                    deeds: &[Fortify(2), Veterans { level: 1, units: 3 }, Garrison { units: 4, turns: 10 }],
+                    deeds: &[
+                        Fortify(2),
+                        Veterans { level: 1, units: 3 },
+                        Garrison {
+                            units: 4,
+                            turns: 10,
+                        },
+                    ],
                 },
                 Mission {
                     name: "Cossack host",
                     history: "The Russian Empire granted Cossack communities land in common and exemptions from taxation. In return it expected the men to serve in mounted units.",
                     site: &[Frontier(4)],
-                    deeds: &[Muster { class: Mounted, units: 4 }, Repel(2), Grow(3)],
+                    deeds: &[
+                        Muster {
+                            class: Mounted,
+                            units: 4,
+                        },
+                        Repel(2),
+                        Grow(3),
+                    ],
                 },
             ],
         },

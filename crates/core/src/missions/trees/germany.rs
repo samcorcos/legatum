@@ -41,13 +41,27 @@ pub(super) const TREE: Tree = Tree {
                     name: "Lübeck’s hired men",
                     history: "In 1362 Brun Warendorp commanded mercenaries for Lübeck. Within four years he sat on the city council. He later led the Hanseatic forces against the Danish king.",
                     site: &[Frontier(5)],
-                    deeds: &[Muster { class: Melee, units: 2 }, Build(Market), Treasury(150)],
+                    deeds: &[
+                        Muster {
+                            class: Melee,
+                            units: 2,
+                        },
+                        Build(Market),
+                        Treasury(150),
+                    ],
                 },
                 Mission {
                     name: "Helsingborg holds out",
                     history: "In 1369 Brun Warendorp commanded a squadron equipped by Riga and the Wendish towns. He died in August during the siege of Helsingborg. The town surrendered to the Hanseatic cities in September.",
                     site: &[Distant(5)],
-                    deeds: &[Conquer(1), Muster { class: Ranged, units: 2 }, Road],
+                    deeds: &[
+                        Conquer(1),
+                        Muster {
+                            class: Ranged,
+                            units: 2,
+                        },
+                        Road,
+                    ],
                 },
                 Mission {
                     name: "Speicherstadt",

@@ -82,7 +82,14 @@ pub(super) const TREE: Tree = Tree {
                     name: "The river regiment",
                     history: "Sultan al-Salih Ayyub bought slaves, freed them as soldiers and housed them on a Nile island. In 1250 they helped defeat a crusade. Officers then killed the new sultan and chose a woman to rule, Shajar al-Durr, once a slave herself.",
                     site: &[Frontier(5)],
-                    deeds: &[Muster { class: Mounted, units: 2 }, Veterans { level: 1, units: 3 }, Raid(2)],
+                    deeds: &[
+                        Muster {
+                            class: Mounted,
+                            units: 2,
+                        },
+                        Veterans { level: 1, units: 3 },
+                        Raid(2),
+                    ],
                 },
                 Mission {
                     name: "The Pasha’s conscripts",
@@ -101,7 +108,14 @@ pub(super) const TREE: Tree = Tree {
                     name: "Password: de Lesseps",
                     history: "In 1956 teams listened to Nasser on the radio, waiting for the name of the man who built the Suez Canal. It was their signal to seize the canal company’s offices. Most foreign pilots left, but ships kept moving.",
                     site: &[Frontier(5)],
-                    deeds: &[Muster { class: Melee, units: 3 }, Link(4), Treasury(900)],
+                    deeds: &[
+                        Muster {
+                            class: Melee,
+                            units: 3,
+                        },
+                        Link(4),
+                        Treasury(900),
+                    ],
                 },
             ],
         },

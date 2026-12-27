@@ -47,7 +47,14 @@ pub(super) const TREE: Tree = Tree {
                     name: "The four gates",
                     history: "William of Rubruck described a different market at each gate of Karakorum. Grain came to the east gate, sheep and goats to the west, oxen and carts to the south and horses to the north.",
                     site: &[Capital],
-                    deeds: &[Treasury(150), Grow(2), Muster { class: Mounted, units: 2 }],
+                    deeds: &[
+                        Treasury(150),
+                        Grow(2),
+                        Muster {
+                            class: Mounted,
+                            units: 2,
+                        },
+                    ],
                 },
                 Mission {
                     name: "The silver tree",
@@ -76,7 +83,13 @@ pub(super) const TREE: Tree = Tree {
                     name: "Spare mounts",
                     history: "A cavalryman in Chinggis Khan’s army usually had three or four horses. On long journeys the rider changed mounts so that each animal had time to rest.",
                     site: &[Provincial],
-                    deeds: &[Muster { class: Mounted, units: 3 }, Camps(1)],
+                    deeds: &[
+                        Muster {
+                            class: Mounted,
+                            units: 3,
+                        },
+                        Camps(1),
+                    ],
                 },
                 Mission {
                     name: "The captive craftsmen",
@@ -88,13 +101,27 @@ pub(super) const TREE: Tree = Tree {
                     name: "The road to Urga",
                     history: "In June 1921 Mongolian revolutionaries and the Red Army repelled Baron Ungern’s attack at Kyakhta. In July the two armies entered Urga without a fight.",
                     site: &[Frontier(5)],
-                    deeds: &[Repel(1), Conquer(1), Muster { class: Melee, units: 2 }],
+                    deeds: &[
+                        Repel(1),
+                        Conquer(1),
+                        Muster {
+                            class: Melee,
+                            units: 2,
+                        },
+                    ],
                 },
                 Mission {
                     name: "Volunteers abroad",
                     history: "During the Second World War Mongolia helped finance Soviet military units. Several hundred Mongolians volunteered to serve in the Red Army.",
                     site: &[Distant(5)],
-                    deeds: &[Gift(650), Abroad { units: 4, turns: 12 }, Veterans { level: 2, units: 2 }],
+                    deeds: &[
+                        Gift(650),
+                        Abroad {
+                            units: 4,
+                            turns: 12,
+                        },
+                        Veterans { level: 2, units: 2 },
+                    ],
                 },
             ],
         },
