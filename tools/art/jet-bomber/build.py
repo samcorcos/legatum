@@ -98,17 +98,27 @@ def rebuild(v, faces, skin, near):
     def camouflage(section):
         a, b, h = v["p"][section].T
         v["uv"][section] = uv(
-            194 + 9 * a + 1.4 * b,
-            np.clip(91 + 2 * b + 4 * (h - 23) + 44 * np.sin(0.8 * a + 0.4 * b), 30, 118),
+            124 + 5.8 * a + 1.4 * b,
+            np.clip(91 + 2 * b + 4 * (h - 23) + 44 * np.sin(0.8 * np.abs(a) + 0.4 * b), 30, 118),
         )
 
     camouflage(slice(0, wings))
     camouflage(slice(836 if near else wings, tail))
     if not near:
         camouflage(slice(3096, 3132))
+    # The tan swatch is across the sheet from olive. Use whole faces so
+    # interpolation never sweeps through the slate and silver between them.
+    shell = faces[(faces < wings).all(axis=1)]
+    span, along, height = v["p"][shell].mean(axis=1).T
+    band = (np.abs(span) > 7) & (np.abs(span) < 11)
+    saddle = (np.abs(span) < 1.5) & (along > 7) & (along < 11) & (height > 22.8)
+    tan = band | saddle
+    assert not np.intersect1d(shell[tan], shell[~tan]).size
+    v["uv"][shell[tan]] = uv(640, 384)
+
     # Narrow control-surface seams should not read as white stripes.
     seams = slice(740, 836) if near else slice(2952, 3096)
-    v["uv"][seams] = uv(300, 58)
+    v["uv"][seams] = uv(114, 35)
     frames = slice(1360, 1440) if near else slice(3132, 3252)
     v["uv"][frames] = uv(330, 148)
     v["uv"][tail:glass] = uv(335 + x[tail:glass] * 12, 14 + (y[tail:glass] - 10) * 4)
@@ -146,6 +156,13 @@ def rebuild(v, faces, skin, near):
         weights = np.zeros((len(part), 8), "u1")
         weights[:, 0] = bone
         weights[:, 4] = 255
+        if bone == 0:
+            # Keep the foot on the stone and the tip inside the aircraft as
+            # it falls. The intermediate rings compress with the support.
+            h = part["p"][:, 2]
+            weights[:, 1] = 1
+            weights[:, 5] = np.rint(255 * (h - h.min()) / np.ptp(h))
+            weights[:, 4] -= weights[:, 5]
         faces = np.vstack([faces, tris + len(v)])
         v = np.concatenate([v, part])
         skin = np.vstack([skin, weights])
