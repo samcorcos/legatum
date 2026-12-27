@@ -935,9 +935,12 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         // Clear of the sea a river slides by. Nearer to it the bearing gives way to the depth of the water.
         if here.half_width > 0. && here.inland > 5. {
             let run = run_at(p);
-            let flow = stream(p,run,live,zoom)*c.a*smoothstep(5.,7.,here.inland);
-            // It breaks up where the river turns, and slides by nearly smooth elsewhere.
-            let turn = smoothstep(.03,.3,1.-dot(run_at(p+3.5*run),run_at(p-3.5*run)));
+            let flow = stream(p,run,live,zoom)*c.a*smoothstep(5.,7.,here.inland)*dot(run,run);
+            // It breaks up where the river turns, and slides by nearly smooth elsewhere. Where one of the two places tells no
+            // way, as at a mouth, it does not turn.
+            let on = run_at(p+3.5*run);
+            let back = run_at(p-3.5*run);
+            let turn = smoothstep(.03,.3,1.-dot(on,back))*dot(on,on)*dot(back,back);
             base *= 1.+mix(.45,.9,turn)*flow;
             base = mix(base,vec3(.80,.88,.86),mix(.04,.32,turn)*smoothstep(.08,.24,flow));
         }
