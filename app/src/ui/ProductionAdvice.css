@@ -1,0 +1,4 @@
+.production-advice { margin: 8px 0; font-size: 13px; line-height: 1.5; color: var(--ink); }
+.production-advice summary { cursor: pointer; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; padding: 5px 0; }
+.production-advice[open] { background: var(--tip-bg); padding: 8px 12px; border-left: 2px solid var(--rule); }
+.production-advice p { margin: 4px 0 8px; }

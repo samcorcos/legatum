@@ -4,6 +4,7 @@ description: This skill should be used when designing, building or reviewing any
 ---
 
 # Legatum UI preferences
+- The advisor should feel like an experienced friend sitting beside the player. Explain the current position, offer a next step and let the player ask follow-up questions and make the decision (Sam, 2026-12-27, #3447).
 
 **Scope (maintainer, 2026-12-27).** Follow [Web first](../../../CONTRIBUTING.md#web-first). Keep phone-width browser coverage. Apply SwiftUI, Simulator and TestFlight instructions only in a separate iPhone session requested by the maintainer. Park actual native follow-ups under `deferred:iphone` and proceed with web review.
 
