@@ -12,17 +12,22 @@ The prompts of the existing paintings are further down under their OLD ids (last
 | 3-1 | Out-argue the priest | existing | 2-2 |
 | 3-2 | Hold the causeways | existing | 3-3 |
 | 4-1 | Move to higher ground | existing | 1-3 |
-| 4-2 | Hold the hill forts | NEEDS PAINTING |  |
-| 5-1 | Buy back the oil | NEEDS PAINTING |  |
+| 4-2 | Hold the hill forts | existing |  |
+| 5-1 | Buy back the oil | existing |  |
 | 5-2 | Fight for the fields | existing | 3-4 |
 | 6-1 | Dig up the great temple | existing | 2-4 |
-| 6-2 | Cover a library in stone | NEEDS PAINTING |  |
+| 6-2 | Cover a library in stone | existing |  |
 | 7-1 | Save the last chinampas | existing | 1-4 |
-| 7-2 | Dig out the neighbours | NEEDS PAINTING |  |
-| 8-1 | Bring back the lake | NEEDS PAINTING |  |
-| 8-2 | Photograph a black hole | NEEDS PAINTING |  |
+| 7-2 | Dig out the neighbours | existing |  |
+| 8-1 | Bring back the lake | existing |  |
+| 8-2 | Photograph a black hole | existing |  |
 
-## NEEDS PAINTING
+## OpenAI paintings for #3522
+
+2026-12-27 · OpenAI built-in image_gen.imagegen, transparent_background=false. PNG masters resized with Lanczos to 768×512 WebP, quality 82, method 6.
+
+Appended to each prompt in this section exactly as a new line:
+No national cross, coat of arms or flag. No text, numerals, emblems, gore, frames or signatures. Anatomically natural figures. One clear silhouette readable at 300 pixels. Restrained natural colours, luminous atmosphere and subtle painterly edges like a nineteenth-century academic oil.
 
 Same settings as the OpenAI paintings below: original 1536x1024 PNG, Lanczos WebP 768x512, quality 82, method 6. Style references (current files): aztecs-1-1.webp, aztecs-3-1.webp, aztecs-7-1.webp.
 
