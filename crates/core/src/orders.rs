@@ -274,6 +274,14 @@ pub enum Order {
     BuyCity {
         city: CityId,
     },
+    /// Mission trees (Beta, `missions`): begin a mission in one of your cities, move it to another
+    /// (it starts over), or stop it (`city: None`). Free, and counted from this turn.
+    PursueMission {
+        chapter: u8,
+        route: u8,
+        #[serde(default)]
+        city: Option<CityId>,
+    },
     /// Provinces (#3333): designate or retire a city as a provincial Seat (requires `provinces`
     /// experiment, `Feudalism`, and `Roadworks` / Inca `Tambos`).
     SetProvinceSeat {

@@ -247,6 +247,7 @@ fn snapshot(state: &GameState, turn: u32, events: &[Event]) -> Frame {
 fn vp_source_label(source: &VpSource) -> String {
     match source {
         VpSource::EraObjective { era } => format!("Era {era} objective"),
+        VpSource::Mission { chapter, route } => format!("Mission {chapter}.{route}"),
         VpSource::FactionGoal { .. } => "Faction goal".to_string(),
         VpSource::GreatWork { .. } => "Great Work".to_string(),
         VpSource::CapitalTaken { .. } => "Capital held".to_string(),

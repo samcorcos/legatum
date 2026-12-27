@@ -2610,6 +2610,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             decadence_percent,
             fight,
             eras,
+            missions,
             great_work_completed,
             great_work_holder,
             faction_goal_done,
@@ -2694,6 +2695,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         if !dp.power_history.is_empty() || !power_history.is_empty() {
             dp.power_history.clone_from(power_history);
         }
+        dp.missions.clone_from(missions);
         if !dp.eras.is_empty() || !eras.is_empty() {
             dp.eras.clone_from(eras);
         }

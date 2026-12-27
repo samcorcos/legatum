@@ -496,6 +496,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             vp,
         } => goal_line(ctx, *player, *faction, *vp, None),
 
+        Event::MissionBegun { .. }
+        | Event::MissionCompleted { .. }
+        | Event::MissionLost { .. } => return mission_line(ctx, e),
+
         Event::CityBombarded {
             city,
             owner,
@@ -3108,6 +3112,72 @@ fn war_text(ctx: &Ctx, r: &Relation) -> (String, Tone) {
 }
 
 /// What an empire's goal gained or lost says; `again` is none when it was lost.
+/// Mission trees: one line for a mission begun, done or lost.
+fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
+    let title = |player: PlayerId, chapter: u8, route: u8| {
+        let faction = ctx.after.players.iter().find(|p| p.id == player)?.faction;
+        let slot = legatum_core::missions::Slot::new(chapter, route)?;
+        Some(slot.mission(faction).name)
+    };
+    Some(match e {
+        Event::MissionBegun {
+            player,
+            chapter,
+            route,
+            name,
+            ..
+        } => line(
+            Category::Victory,
+            format!(
+                "{} began a mission in {name}: {}",
+                ctx.who(*player),
+                title(*player, *chapter, *route)?
+            ),
+        ),
+        Event::MissionCompleted {
+            player,
+            chapter,
+            route,
+            name,
+            vp,
+            again,
+            ..
+        } => {
+            let title = title(*player, *chapter, *route)?;
+            let who = ctx.who(*player);
+            let text = if *again {
+                format!("{who} scored a mission again in {name}: {title} (+{vp} VP)")
+            } else {
+                format!("{who} completed a mission in {name}: {title} (+{vp} VP)")
+            };
+            line(Category::Victory, text)
+                .players([*player])
+                .weight(2)
+                .tone(ctx.tone_for(*player, true))
+        }
+        Event::MissionLost {
+            player,
+            chapter,
+            route,
+            name,
+            vp,
+        } => {
+            let title = title(*player, *chapter, *route)?;
+            let who = ctx.who(*player);
+            let text = if *vp == 0 {
+                format!("{who} lost {name}, so the mission there ended: {title}")
+            } else {
+                format!("{who} lost {name} and its mission: {title} (−{vp} VP)")
+            };
+            line(Category::Victory, text)
+                .players([*player])
+                .weight(2)
+                .tone(ctx.loss_tone(*player))
+        }
+        _ => return None,
+    })
+}
+
 fn goal_line(
     ctx: &Ctx,
     player: PlayerId,

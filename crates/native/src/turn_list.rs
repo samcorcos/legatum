@@ -832,6 +832,18 @@ impl ClientSession {
                 }
                 .into(),
             ),
+            Order::PursueMission {
+                city: Some(id),
+                chapter,
+                route,
+            } => {
+                let faction = self.view.players.iter().find(|p| p.id == self.view.me);
+                let name = faction
+                    .zip(legatum_core::missions::Slot::new(*chapter, *route))
+                    .map_or("a mission", |(p, slot)| slot.mission(p.faction).name);
+                city(*id, format!("Begins the mission {name}"))
+            }
+            Order::PursueMission { city: None, .. } => return None,
             Order::SetProvinceSeat { city: id, active } => city(
                 *id,
                 if *active {

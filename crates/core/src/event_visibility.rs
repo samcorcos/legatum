@@ -191,6 +191,10 @@ pub fn visible_events(
                 | Event::TreatiseBegun { .. }
                 | Event::TributeBegun { .. }
                 | Event::LevyEnded { .. } => true,
+                Event::MissionBegun { player, .. } | Event::MissionLost { player, vp: 0, .. } => {
+                    teammates.contains(player)
+                }
+                Event::MissionCompleted { .. } | Event::MissionLost { .. } => true,
                 Event::GreatWorkCompleted { .. }
                 | Event::GreatWorkLost { .. }
                 | Event::CapitalTaken { .. }

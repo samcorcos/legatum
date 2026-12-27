@@ -1851,6 +1851,10 @@ pub struct PlayerView {
     /// a Live or Held goal always has one. Rivals' progress is private.
     #[serde(default)]
     pub faction_goal: Option<crate::goals::FactionGoalView>,
+    /// Mission trees (Beta): all 12 of your own, and what every other empire has begun or done
+    /// (`missions::views`). Empty with the beta off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missions: Vec<crate::missions::MissionView>,
     /// The viewer's one-time actions and pending free technologies (`rules::actions`).
     #[serde(default)]
     pub actions: crate::rules::actions::ActionsView,
@@ -2120,6 +2124,7 @@ impl PlayerView {
             objective_accounting: Vec::new(),
             development: None,
             faction_goal: None,
+            missions: Vec::new(),
             actions: Default::default(),
             courier_halls: self.courier_halls.clone(),
             imperial_diwans: Vec::new(),
@@ -3900,6 +3905,7 @@ fn build_player_view(
             objective_accounting: Vec::new(),
             development: None,
             faction_goal: None,
+            missions: Vec::new(),
             actions: Default::default(),
             courier_halls: public.courier_halls.clone(),
             imperial_diwans: public.imperial_diwans.clone(),
@@ -4156,6 +4162,7 @@ fn build_player_view(
             state, me, cache,
         )),
         faction_goal: crate::goals::view(state, me),
+        missions: crate::missions::views(state, me, visible),
         actions: crate::rules::actions::view(state, me),
         courier_halls,
         imperial_diwans,

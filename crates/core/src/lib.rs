@@ -32,6 +32,7 @@ pub mod kind_set;
 pub mod landmarks;
 pub mod los;
 pub mod mapgen;
+pub mod missions;
 pub mod objectives;
 pub mod orders;
 pub mod path;

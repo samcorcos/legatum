@@ -623,6 +623,17 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
         Order::Raze { city: c, razing } => {
             (city(c), if *razing { "raze" } else { "stop raze" }.into())
         }
+        Order::PursueMission {
+            chapter,
+            route,
+            city: at,
+        } => (
+            at.as_ref().map(city).unwrap_or_default(),
+            format!(
+                "{} mission {chapter}.{route}",
+                if at.is_some() { "pursue" } else { "stop" }
+            ),
+        ),
         Order::SetProvinceSeat { city: c, active } => (
             city(c),
             if *active {

@@ -779,6 +779,8 @@ pub enum VpSource {
     /// The faction goal of empire `of`. Usually scored by `of` itself; a held goal (a
     /// capturable item) scores for whoever holds the item.
     FactionGoal { of: PlayerId },
+    /// A mission of the holder's own tree (`missions`), Mission trees beta only.
+    Mission { chapter: u8, route: u8 },
 }
 
 /// Derived citizen priorities for the current build; never a player setting.

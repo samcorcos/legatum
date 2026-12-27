@@ -162,14 +162,23 @@ pub fn goal_switch(rule: GoalRule) -> Option<FactionRule> {
     }
 }
 
-/// Whether `rule`'s goal is switched off in `rules`: it scores nothing and cannot be reached.
-pub fn rule_switched_off(rules: RuleExperiments, rule: GoalRule) -> bool {
+/// Whether `--rule-off` switched the goal off.
+fn ablated(rules: RuleExperiments, rule: GoalRule) -> bool {
     goal_switch(rule).is_some_and(|r| rules.rule_off(r))
+}
+
+/// Whether `rule`'s goal is switched off in `rules`: it scores nothing and cannot be reached.
+/// With mission trees on every standalone goal is: a mission may still ask for its deed, and
+/// `switched_off` says whether one does now.
+pub fn rule_switched_off(rules: RuleExperiments, rule: GoalRule) -> bool {
+    rules.missions || ablated(rules, rule)
 }
 
 /// Whether empire `p`'s own goal is switched off.
 pub fn switched_off(state: &GameState, p: PlayerId) -> bool {
-    rule_switched_off(state.setup.rule_experiments, rule(state, p))
+    let rules = state.setup.rule_experiments;
+    ablated(rules, rule(state, p))
+        || (rules.missions && !crate::missions::great_deed_open(state, p))
 }
 
 /// The goal facts of a faction's own rule, as played under `rules`: a switched-off goal is worth
@@ -530,7 +539,8 @@ pub fn known_colonia_open(view: &crate::view::PlayerView) -> bool {
     view.players.iter().any(|p| {
         p.id == view.me
             && p.rule() == GoalRule::Colonia
-            && !rule_switched_off(view.rule_experiments, GoalRule::Colonia)
+            && !ablated(view.rule_experiments, GoalRule::Colonia)
+            && crate::missions::great_deed_allowed(view, p.faction)
     }) && !view.colonias.iter().any(|c| c.of == view.me)
 }
 

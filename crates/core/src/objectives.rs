@@ -511,6 +511,9 @@ pub fn price_target(price: &Price, card_era: u8) -> u32 {
 
 /// The price of Age `era`'s card for the game in `state`, at today's Age.
 pub fn price_now(state: &GameState, era: u8) -> Option<(Objective, Price)> {
+    if crate::missions::enabled(state) {
+        return None;
+    }
     let card = card_of(&state.setup, era)?;
     let scale = state.setup.rule_experiments.objective_scale_percent();
     Some((card, card.price(era, revealed_era(state), scale)))
@@ -664,6 +667,9 @@ pub fn pay_blocker(state: &GameState, p: PlayerId, era: u8, units: &[UnitId]) ->
     };
     if record.scored.is_some() {
         return Some("You have already scored that Age".into());
+    }
+    if crate::missions::enabled(state) {
+        return Some("Missions score in this game, not Age cards".into());
     }
     let (card, price) = price_for(state, p, era)?;
     if !matches!(card, Objective::Triumph) && !units.is_empty() {

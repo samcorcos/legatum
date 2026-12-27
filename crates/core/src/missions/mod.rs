@@ -1,0 +1,893 @@
+//! Mission trees (Beta, `RuleExperiments::missions`, #3430): historical missions replace Age
+//! cards and the standalone faction goal as the way to score. `grammar` holds the words,
+//! `trees` one tree for each people, `text` the rule a player reads. This file is the engine:
+//! where a mission can begin, what counts, when it scores.
+//!
+//! The rules in short: a chapter opens for everyone when its World Age begins, and a mission
+//! needs the one above it in its branch. It is begun in a city, and everything counts from that
+//! turn. One mission at a time in each branch and in each city. Chapters 1 and 2 score for good,
+//! chapters 3 and 4 while their city is held.
+
+pub mod grammar;
+pub mod text;
+pub mod trees;
+
+pub use grammar::*;
+
+use crate::bitset::BitSet;
+use crate::events::Event;
+use crate::hex::Hex;
+use crate::state::{City, GameState};
+use crate::types::*;
+use crate::{data, diplomacy, goals, improvements, objectives, roads, rules};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+pub fn enabled(state: &GameState) -> bool {
+    state.setup.rule_experiments.missions
+}
+
+/// One mission's place in its tree. `chapter` is 1..=`CHAPTERS`, `route` (the branch, left to
+/// right) 1..=`BRANCHES`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct Slot {
+    pub chapter: u8,
+    pub route: u8,
+}
+
+impl Slot {
+    pub fn new(chapter: u8, route: u8) -> Option<Self> {
+        ((1..=CHAPTERS).contains(&chapter) && (1..=BRANCHES).contains(&route))
+            .then_some(Self { chapter, route })
+    }
+    pub fn all() -> impl Iterator<Item = Slot> {
+        (1..=CHAPTERS).flat_map(|chapter| (1..=BRANCHES).map(move |route| Slot { chapter, route }))
+    }
+    /// The key of its record in `Player::missions`.
+    pub fn key(self) -> u8 {
+        (self.chapter - 1) * BRANCHES + self.route
+    }
+    pub fn vp(self) -> u32 {
+        CHAPTER_VP[usize::from(self.chapter - 1)]
+    }
+    /// The World Age (1-based) that opens it.
+    pub fn age(self) -> u8 {
+        CHAPTER_AGE[usize::from(self.chapter - 1)]
+    }
+    /// Whether it scores only while its city is held.
+    pub fn held(self) -> bool {
+        self.chapter >= HELD_FROM
+    }
+    pub fn above(self) -> Option<Slot> {
+        Slot::new(self.chapter.wrapping_sub(1), self.route)
+    }
+    pub fn mission(self, faction: Faction) -> &'static Mission {
+        &trees::tree(faction).branches[usize::from(self.route - 1)].missions
+            [usize::from(self.chapter - 1)]
+    }
+}
+
+/// A mission an empire has begun (`Player::missions`, by `Slot::key`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissionRecord {
+    pub city: CityId,
+    /// Kept so a lost or razed city can still be named.
+    pub city_name: String,
+    /// The turn it began in this city.
+    pub started: u32,
+    /// The city's population and the empire's Gold when it began.
+    pub base_population: i32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub base_gold: i32,
+    /// Still being worked on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub active: bool,
+    /// The turn it was first completed. It opens the mission below it for good.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<u32>,
+    /// It scores now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub scoring: bool,
+    /// Running or total counts, one for each deed; 0 for deeds read from the board.
+    pub counts: Vec<u32>,
+    /// Rival cities already counted, so trading one city back and forth counts once.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub taken: BTreeSet<CityId>,
+}
+
+fn is_zero(n: &i32) -> bool {
+    *n == 0
+}
+
+/// Where a mission stands for its empire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    /// Its Age has not begun, or the mission above it is not done.
+    Locked,
+    Available,
+    Active,
+    Scored,
+    /// Done, but its city is gone: no VP until you retake it or do the mission again elsewhere.
+    Lost,
+}
+
+/// How far one deed has come. `now` is what stands there this turn for a deed that must last
+/// (units present, of units needed).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeedProgress {
+    pub have: i32,
+    pub need: i32,
+    pub done: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub now: Option<(i32, i32)>,
+}
+
+impl DeedProgress {
+    fn of(have: i32, need: i32) -> Self {
+        let have = have.max(0);
+        Self {
+            have,
+            need,
+            done: have >= need,
+            now: None,
+        }
+    }
+}
+
+pub fn record(state: &GameState, p: PlayerId, slot: Slot) -> Option<&MissionRecord> {
+    state.player(p).missions.get(&slot.key())
+}
+
+pub fn status(state: &GameState, p: PlayerId, slot: Slot) -> Status {
+    match record(state, p, slot) {
+        Some(r) if r.active => Status::Active,
+        Some(r) if r.scoring => Status::Scored,
+        Some(r) if r.done.is_some() => Status::Lost,
+        _ if locked(state, p, slot).is_some() => Status::Locked,
+        _ => Status::Available,
+    }
+}
+
+/// Why no city can begin it yet.
+pub fn locked(state: &GameState, p: PlayerId, slot: Slot) -> Option<String> {
+    if objectives::revealed_era(state) < slot.age() {
+        return Some(format!(
+            "Opens when the {} Age begins",
+            text::age_name(slot.age())
+        ));
+    }
+    let above = slot.above()?;
+    record(state, p, above)
+        .is_none_or(|r| r.done.is_none())
+        .then(|| {
+            format!(
+                "Finish {} first",
+                above.mission(state.player(p).faction).name
+            )
+        })
+}
+
+/// Why `city` does not fit `site`.
+fn site_blocker(state: &GameState, p: PlayerId, c: &City, site: Site) -> Option<String> {
+    let map = &state.map;
+    let near = |r: i32, test: &dyn Fn(Terrain) -> bool| {
+        c.pos
+            .within_iter(r)
+            .any(|h| map.get(h).is_some_and(|t| test(t.terrain)))
+    };
+    let from_capital = || {
+        state
+            .capital_of(p)
+            .map_or(0, |capital| capital.pos.distance(c.pos))
+    };
+    let fits = match site {
+        Site::Provincial => !c.is_capital,
+        Site::Capital => c.is_capital,
+        Site::Frontier(n) => frontier_distance(state, p, c, n).is_some(),
+        Site::Distant(n) => !c.is_capital && from_capital() >= n,
+        Site::Small(n) => c.population <= n,
+        Site::Coastal => near(1, &|t| matches!(t, Terrain::Coast | Terrain::Ocean)),
+        Site::River => map.get(c.pos).is_some_and(|t| t.river != 0),
+        Site::Highland => near(1, &|t| matches!(t, Terrain::Hills | Terrain::Mountains)),
+        Site::Desert => near(1, &|t| t == Terrain::Desert),
+        Site::Conquered => state.team_of(c.founder) != state.team_of(p),
+    };
+    if fits {
+        return None;
+    }
+    Some(match site {
+        Site::Distant(n) => format!("{} of {n} tiles from your capital", from_capital()),
+        Site::Small(n) => format!("Population {}, needs {n} or less", c.population),
+        Site::Provincial => "This is your capital".into(),
+        Site::Capital => "Only in your capital".into(),
+        Site::Frontier(n) => format!("No rival land within {n} tiles"),
+        Site::Coastal => "Not on the coast".into(),
+        Site::River => "No river here".into(),
+        Site::Highland => "No Hills or Mountains next to it".into(),
+        Site::Desert => "No Desert next to it".into(),
+        Site::Conquered => "Not founded by a rival".into(),
+    })
+}
+
+/// How far the nearest rival land the empire has explored lies from `c`, up to `reach` tiles.
+fn frontier_distance(state: &GameState, p: PlayerId, c: &City, reach: i32) -> Option<i32> {
+    let explored = &state.player(p).explored;
+    c.pos
+        .within_iter(reach)
+        .filter(|h| {
+            state.map.index(*h).is_some_and(|i| {
+                explored.get(i)
+                    && state.map.tiles[i]
+                        .owner
+                        .is_some_and(|o| !o.is_barbarian() && !state.same_team(o, p))
+            })
+        })
+        .map(|h| h.distance(c.pos))
+        .min()
+}
+
+/// Why empire `p` cannot begin the mission in `city` now, or None when the order is legal.
+pub fn city_blocker(state: &GameState, p: PlayerId, slot: Slot, city: CityId) -> Option<String> {
+    let Some(c) = state.cities.get(&city).filter(|c| c.owner == p) else {
+        return Some("No such city of yours".into());
+    };
+    if let Some(r) = record(state, p, slot) {
+        if r.active && r.city == city {
+            return Some("Already under way here".into());
+        }
+        if r.scoring {
+            return Some("Already done".into());
+        }
+    }
+    let faction = state.player(p).faction;
+    if let Some(other) = Slot::all()
+        .find(|s| *s != slot && record(state, p, *s).is_some_and(|r| r.active && r.city == city))
+    {
+        return Some(format!("Busy with {}", other.mission(faction).name));
+    }
+    if c.resistance > 0 {
+        return Some("Still resisting your rule".into());
+    }
+    let mission = slot.mission(faction);
+    if let Some(reason) = mission
+        .site
+        .iter()
+        .find_map(|site| site_blocker(state, p, c, *site))
+    {
+        return Some(reason);
+    }
+    let fresh = fresh_record(state, p, c, mission);
+    mission.deeds.iter().enumerate().find_map(|(i, deed)| {
+        let done = || progress(state, p, &fresh, i, *deed, None).done;
+        match deed {
+            Deed::Build(b) if done() => {
+                Some(format!("Already has {}", text::a_building(faction, *b)))
+            }
+            Deed::Reach(n) if done() => Some(format!("Already at population {n}")),
+            Deed::Improve(kind, n) if done() => {
+                Some(format!("Already has {}", text::improvements(*kind, *n)))
+            }
+            _ => None,
+        }
+    })
+}
+
+fn fresh_record(state: &GameState, p: PlayerId, c: &City, mission: &Mission) -> MissionRecord {
+    MissionRecord {
+        city: c.id,
+        city_name: c.name.clone(),
+        started: state.turn,
+        base_population: c.population,
+        base_gold: state.player(p).gold,
+        active: true,
+        done: None,
+        scoring: false,
+        counts: vec![0; mission.deeds.len()],
+        taken: BTreeSet::new(),
+    }
+}
+
+/// Why `p` cannot give this `Order::PursueMission`.
+pub fn check_order(
+    state: &GameState,
+    p: PlayerId,
+    chapter: u8,
+    route: u8,
+    city: Option<CityId>,
+) -> Result<(), String> {
+    if !enabled(state) {
+        return Err("Missions are not enabled in this game".into());
+    }
+    let slot = Slot::new(chapter, route).ok_or("No such mission")?;
+    let Some(city) = city else {
+        return if record(state, p, slot).is_some_and(|r| r.active) {
+            Ok(())
+        } else {
+            Err("That mission is not under way".into())
+        };
+    };
+    match locked(state, p, slot).or_else(|| city_blocker(state, p, slot, city)) {
+        Some(reason) => Err(reason),
+        None => Ok(()),
+    }
+}
+
+/// Begin, move or stop a mission. The order has been checked.
+pub(crate) fn apply_order(
+    state: &mut GameState,
+    p: PlayerId,
+    chapter: u8,
+    route: u8,
+    city: Option<CityId>,
+    events: &mut Vec<Event>,
+) {
+    let slot = Slot::new(chapter, route).expect("checked");
+    let done = record(state, p, slot).and_then(|r| r.done);
+    let Some(city) = city else {
+        stop(state, p, slot);
+        return;
+    };
+    let mission = slot.mission(state.player(p).faction);
+    let mut fresh = fresh_record(state, p, &state.cities[&city], mission);
+    fresh.done = done;
+    events.push(Event::MissionBegun {
+        player: p,
+        chapter,
+        route,
+        city,
+        name: fresh.city_name.clone(),
+    });
+    state.player_mut(p).missions.insert(slot.key(), fresh);
+}
+
+/// Give up work on a mission; one completed before stays completed.
+fn stop(state: &mut GameState, p: PlayerId, slot: Slot) {
+    let missions = &mut state.player_mut(p).missions;
+    if let Some(r) = missions.get_mut(&slot.key()) {
+        if r.done.is_none() {
+            missions.remove(&slot.key());
+        } else {
+            r.active = false;
+            r.scoring = false;
+        }
+    }
+}
+
+/// The units an empire has standing in or next to a city, that `test` accepts.
+fn units_at(
+    state: &GameState,
+    p: PlayerId,
+    c: &City,
+    test: impl Fn(&crate::state::Unit) -> bool,
+) -> i32 {
+    state
+        .units_of(p)
+        .filter(|u| rules::is_military(u.kind) && u.pos.distance(c.pos) <= 1 && test(u))
+        .count() as i32
+}
+
+/// Progress of deed `index` of a mission recorded as `r`. `sight` limits what blocks a road to
+/// what the empire sees; None reads the true board (turn resolution).
+fn progress(
+    state: &GameState,
+    p: PlayerId,
+    r: &MissionRecord,
+    index: usize,
+    deed: Deed,
+    sight: Option<&BitSet>,
+) -> DeedProgress {
+    let of = DeedProgress::of;
+    let counted = r.counts.get(index).copied().unwrap_or(0) as i32;
+    let Some(c) = state.cities.get(&r.city).filter(|c| c.owner == p) else {
+        return of(0, 1);
+    };
+    match deed {
+        Deed::Grow(n) => of(c.population - r.base_population, n),
+        Deed::Reach(n) => of(c.population, n),
+        Deed::Build(b) => of(i32::from(data::has_building(&c.buildings, b)), 1),
+        Deed::Fortify(n) => of(
+            if c.walls_level > 0 {
+                1 + i32::from(c.walls_upgrades)
+            } else {
+                0
+            },
+            1 + i32::from(n),
+        ),
+        Deed::Road => {
+            let joined = state
+                .capital_of(p)
+                .is_some_and(|capital| joined(state, p, c.pos, capital.pos, sight));
+            of(i32::from(joined), 1)
+        }
+        Deed::Garrison { units, turns } => DeedProgress {
+            now: Some((units_at(state, p, c, |_| true), units)),
+            ..of(counted, turns as i32)
+        },
+        Deed::Muster { class, units } => of(
+            units_at(state, p, c, |u| {
+                u.created_turn >= r.started && data::unit_class(u.kind) == Some(class)
+            }),
+            units,
+        ),
+        Deed::Veterans { level, units } => {
+            let off = state.setup.rule_experiments.faction_rules_off;
+            let faction = state.player(p).faction;
+            of(
+                units_at(state, p, c, |u| {
+                    rules::promotion::level_for_rules(off, faction, u.xp) >= level
+                }),
+                units,
+            )
+        }
+        Deed::Peace(turns) => of(counted, turns as i32),
+        Deed::Friends(n) => of(friends(state, p), n.min(rival_teams(state, p)).max(1)),
+        Deed::Conquer(n) | Deed::Camps(n) | Deed::Found(n) | Deed::Work(_, n) => {
+            of(counted, n as i32)
+        }
+        Deed::Link(n) => of(
+            state
+                .cities_of(p)
+                .filter(|o| o.id != c.id && joined(state, p, c.pos, o.pos, sight))
+                .count() as i32,
+            n,
+        ),
+        Deed::Repel(n) | Deed::Raid(n) => of(counted, n as i32),
+        Deed::Gift(n) => of(counted, n),
+        Deed::Abroad { units, turns } => DeedProgress {
+            now: Some((units_abroad(state, p), units)),
+            ..of(counted, turns as i32)
+        },
+        Deed::Treasury(n) => of(state.player(p).gold.saturating_sub(r.base_gold), n),
+        Deed::Improve(kind, n) => of(
+            state
+                .map
+                .tiles
+                .iter()
+                .filter(|t| {
+                    t.city == Some(c.id)
+                        && t.improved
+                        && !t.pillaged
+                        && improvements::tile_kind(state, t) == Some(kind)
+                })
+                .count() as i32,
+            n,
+        ),
+        Deed::GreatDeed => of(i32::from(goals::reached(state, p)), 1),
+    }
+}
+
+fn joined(state: &GameState, p: PlayerId, a: Hex, b: Hex, sight: Option<&BitSet>) -> bool {
+    let link = match sight {
+        Some(v) => roads::connected_unblocked_visible(state, p, a, b, v),
+        None => roads::connected_unblocked(state, p, a, b),
+    };
+    matches!(link, roads::RoadLinkStatus::Connected { .. })
+}
+
+/// Military units of `p` on land of another team it has Open Borders or an Alliance with.
+fn units_abroad(state: &GameState, p: PlayerId) -> i32 {
+    state
+        .units_of(p)
+        .filter(|u| {
+            rules::is_military(u.kind)
+                && state.map.get(u.pos).and_then(|t| t.owner).is_some_and(|o| {
+                    !o.is_barbarian()
+                        && !state.same_team(o, p)
+                        && (state.borders_open(p, o) || state.allied(p, o))
+                })
+        })
+        .count() as i32
+}
+
+/// Other living teams with Open Borders or an Alliance with `p`'s.
+/// Other teams still in the game: nobody can befriend more than these.
+fn rival_teams(state: &GameState, p: PlayerId) -> i32 {
+    let team = state.team_of(p);
+    let teams: BTreeSet<TeamId> = state
+        .players
+        .iter()
+        .filter(|q| q.alive && q.team != team)
+        .map(|q| q.team)
+        .collect();
+    teams.len() as i32
+}
+
+fn friends(state: &GameState, p: PlayerId) -> i32 {
+    let team = state.team_of(p);
+    let allies = diplomacy::allied_teams(state, team);
+    let mut teams: BTreeSet<TeamId> = allies.into_iter().collect();
+    for q in state.players.iter().filter(|q| q.alive && q.team != team) {
+        if state.borders_open(p, q.id) {
+            teams.insert(q.team);
+        }
+    }
+    teams.retain(|t| state.team_alive(*t));
+    teams.len() as i32
+}
+
+fn at_war_with_anyone(state: &GameState, p: PlayerId) -> bool {
+    state
+        .players
+        .iter()
+        .any(|q| q.alive && !state.same_team(p, q.id) && state.at_war(p, q.id))
+}
+
+/// Whether the people's own great deed (`goals`) can be worked on now: only while a mission that
+/// asks for it is under way.
+pub fn great_deed_open(state: &GameState, p: PlayerId) -> bool {
+    !p.is_barbarian()
+        && Slot::all().any(|s| {
+            record(state, p, s).is_some_and(|r| r.active)
+                && s.mission(state.player(p).faction)
+                    .deeds
+                    .contains(&Deed::GreatDeed)
+        })
+}
+
+/// `great_deed_open` for viewer `view.me`, and always true outside a missions game.
+pub fn great_deed_allowed(view: &crate::view::PlayerView, faction: Faction) -> bool {
+    !view.rule_experiments.missions
+        || view.missions.iter().any(|m| {
+            m.player == view.me
+                && m.status == Status::Active
+                && Slot::new(m.chapter, m.route)
+                    .is_some_and(|s| s.mission(faction).deeds.contains(&Deed::GreatDeed))
+        })
+}
+
+/// Why the building behind a people's great deed cannot be built now in a missions game.
+pub fn great_deed_blocker(state: &GameState, p: PlayerId) -> Option<String> {
+    if !enabled(state) || great_deed_open(state, p) {
+        return None;
+    }
+    let faction = state.player(p).faction;
+    Some(
+        match Slot::all().find(|s| s.mission(faction).deeds.contains(&Deed::GreatDeed)) {
+            Some(s) => format!("Begin the mission {} first", s.mission(faction).name),
+            None => "Not used in a missions game".into(),
+        },
+    )
+}
+
+/// End of turn: count, complete, and drop or restore what a lost city held. `events` are the
+/// turn's so far.
+pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
+    if !enabled(state) {
+        return;
+    }
+    let players: Vec<(PlayerId, Faction)> = state
+        .players
+        .iter()
+        .filter(|p| !p.missions.is_empty())
+        .map(|p| (p.id, p.faction))
+        .collect();
+    let mut news = Vec::new();
+    for (p, faction) in players {
+        for slot in Slot::all() {
+            let Some(r) = record(state, p, slot) else {
+                continue;
+            };
+            let mut r = r.clone();
+            let owned = state.cities.get(&r.city).is_some_and(|c| c.owner == p);
+            if r.active {
+                if !owned {
+                    news.push(Event::MissionLost {
+                        player: p,
+                        chapter: slot.chapter,
+                        route: slot.route,
+                        name: r.city_name.clone(),
+                        vp: 0,
+                    });
+                    stop(state, p, slot);
+                    continue;
+                }
+                let mission = slot.mission(faction);
+                count(state, p, &mut r, mission, events);
+                let complete = mission
+                    .deeds
+                    .iter()
+                    .enumerate()
+                    .all(|(i, d)| progress(state, p, &r, i, *d, None).done);
+                if complete {
+                    let again = r.done.is_some();
+                    r.done.get_or_insert(state.turn);
+                    r.active = false;
+                    r.scoring = true;
+                    r.counts.clear();
+                    r.taken.clear();
+                    news.push(Event::MissionCompleted {
+                        player: p,
+                        chapter: slot.chapter,
+                        route: slot.route,
+                        city: r.city,
+                        name: r.city_name.clone(),
+                        vp: slot.vp(),
+                        again,
+                    });
+                }
+            } else if slot.held() && r.done.is_some() && r.scoring != owned {
+                r.scoring = owned;
+                news.push(if owned {
+                    Event::MissionCompleted {
+                        player: p,
+                        chapter: slot.chapter,
+                        route: slot.route,
+                        city: r.city,
+                        name: r.city_name.clone(),
+                        vp: slot.vp(),
+                        again: true,
+                    }
+                } else {
+                    Event::MissionLost {
+                        player: p,
+                        chapter: slot.chapter,
+                        route: slot.route,
+                        name: r.city_name.clone(),
+                        vp: slot.vp(),
+                    }
+                });
+            }
+            state.player_mut(p).missions.insert(slot.key(), r);
+        }
+    }
+    events.extend(news);
+}
+
+/// Add this turn to the deeds that are counted. A run that has reached its target stays reached.
+fn count(
+    state: &GameState,
+    p: PlayerId,
+    r: &mut MissionRecord,
+    mission: &Mission,
+    events: &[Event],
+) {
+    let c = &state.cities[&r.city];
+    for (i, deed) in mission.deeds.iter().enumerate() {
+        let n = r.counts[i];
+        let run = |target: u32, holds: bool| match (n >= target, holds) {
+            (true, _) => n,
+            (false, true) => n + 1,
+            (false, false) => 0,
+        };
+        let seen = |test: &dyn Fn(&Event) -> bool| events.iter().filter(|e| test(e)).count() as u32;
+        r.counts[i] = match *deed {
+            Deed::Garrison { units, turns } => run(turns, units_at(state, p, c, |_| true) >= units),
+            Deed::Peace(turns) => run(turns, !at_war_with_anyone(state, p)),
+            Deed::Abroad { units, turns } => run(turns, units_abroad(state, p) >= units),
+            Deed::Repel(_) => {
+                n + seen(&|e| {
+                    matches!(e, Event::UnitDestroyed { owner, at, .. }
+                        if !state.same_team(p, *owner)
+                            && state.at_war(p, *owner)
+                            && at.distance(c.pos) <= REPEL_RANGE)
+                })
+            }
+            Deed::Raid(_) => {
+                n + seen(&|e| matches!(e, Event::TilePillaged { raider, .. } if *raider == p))
+            }
+            Deed::Gift(_) => {
+                n + events
+                    .iter()
+                    .map(|e| match e {
+                        Event::GoldGiven { from, to, amount }
+                            if *from == p && !state.same_team(p, *to) =>
+                        {
+                            (*amount).max(0) as u32
+                        }
+                        _ => 0,
+                    })
+                    .sum::<u32>()
+            }
+            Deed::Camps(_) => {
+                n + seen(&|e| matches!(e, Event::BarbarianCampCleared { by, .. } if *by == p))
+            }
+            Deed::Found(_) => {
+                n + seen(&|e| matches!(e, Event::CityFounded { owner, .. } if *owner == p))
+            }
+            Deed::Conquer(_) => {
+                for e in events {
+                    match e {
+                        Event::CityCaptured { city, from, to, .. }
+                            if *to == p && !from.is_barbarian() && !state.same_team(p, *from) =>
+                        {
+                            // Taking back your own city is not a conquest.
+                            if state
+                                .cities
+                                .get(city)
+                                .is_none_or(|c| !state.same_team(p, c.founder))
+                            {
+                                r.taken.insert(*city);
+                            }
+                        }
+                        // The Celts sack the cities they take.
+                        Event::CityRazed {
+                            city,
+                            from,
+                            by,
+                            ordered: false,
+                            bombed: false,
+                            ..
+                        } if *by == p && !from.is_barbarian() && !state.same_team(p, *from) => {
+                            r.taken.insert(*city);
+                        }
+                        _ => {}
+                    }
+                }
+                r.taken.len() as u32
+            }
+            Deed::Work(project, _) => {
+                let running = match c.producing {
+                    Some(ProductionItem::Project { project: now }) => {
+                        now == project
+                            || (now == IndustryProject::Grow && project == IndustryProject::Food)
+                    }
+                    _ => false,
+                };
+                n + u32::from(running && c.resistance == 0)
+            }
+            _ => n,
+        };
+    }
+}
+
+/// VP from missions, for `scoring::each_vp`.
+pub(crate) fn each_vp(state: &GameState, p: PlayerId, mut add: impl FnMut(VpSource, u32)) {
+    for slot in Slot::all() {
+        if record(state, p, slot).is_some_and(|r| r.scoring) {
+            add(
+                VpSource::Mission {
+                    chapter: slot.chapter,
+                    route: slot.route,
+                },
+                slot.vp(),
+            );
+        }
+    }
+}
+
+/// One of the viewer's cities as a place for a mission.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissionCity {
+    pub city: CityId,
+    /// Why it cannot begin here. Omitted when it can.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocker: Option<String>,
+    /// Where each deed would stand on the first turn. Only for a city that can host it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deeds: Vec<DeedProgress>,
+}
+
+/// A mission as `PlayerView` shows it. The static part (names, history, rules) is
+/// `text::catalog`. Rivals' missions list only what is under way or done, without progress.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MissionView {
+    pub player: PlayerId,
+    pub chapter: u8,
+    pub route: u8,
+    pub status: Status,
+    /// Why it is locked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocker: Option<String>,
+    /// Its city: always for your team, for a rival only where you have explored the city's tile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub city: Option<CityId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub city_name: Option<String>,
+    /// The turn it began, or for a finished one the turn it was first done.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deeds: Vec<DeedProgress>,
+    /// Your own cities, best placed first, for a mission you can begin or move.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cities: Vec<MissionCity>,
+}
+
+pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionView> {
+    if !enabled(state) {
+        return Vec::new();
+    }
+    let team = state.team_of(me);
+    let mut out = Vec::new();
+    for q in &state.players {
+        let (own, ours) = (q.id == me, q.team == team);
+        for slot in Slot::all() {
+            let status = status(state, q.id, slot);
+            let r = record(state, q.id, slot);
+            if r.is_none() && !own {
+                continue;
+            }
+            let mission = slot.mission(q.faction);
+            let known_city = r.filter(|r| {
+                ours || state.cities.get(&r.city).is_some_and(|c| {
+                    state
+                        .map
+                        .index(c.pos)
+                        .is_some_and(|i| state.player(me).explored.get(i))
+                })
+            });
+            let deeds = match r {
+                Some(r) if r.active && ours => mission
+                    .deeds
+                    .iter()
+                    .enumerate()
+                    .map(|(i, d)| progress(state, q.id, r, i, *d, Some(visible)))
+                    .collect(),
+                _ => Vec::new(),
+            };
+            let open = matches!(status, Status::Available | Status::Active | Status::Lost);
+            out.push(MissionView {
+                player: q.id,
+                chapter: slot.chapter,
+                route: slot.route,
+                status,
+                blocker: (status == Status::Locked)
+                    .then(|| locked(state, q.id, slot))
+                    .flatten(),
+                city: known_city.map(|r| r.city),
+                city_name: known_city.map(|r| r.city_name.clone()),
+                since: r.map(|r| {
+                    if r.active {
+                        r.started
+                    } else {
+                        r.done.unwrap_or(r.started)
+                    }
+                }),
+                deeds,
+                cities: if own && open {
+                    host_cities(state, me, slot, mission, visible)
+                } else {
+                    Vec::new()
+                },
+            });
+        }
+    }
+    out
+}
+
+/// Every city of `p` with its reason or its starting progress: those that can host it first,
+/// then by how much is already in place.
+fn host_cities(
+    state: &GameState,
+    p: PlayerId,
+    slot: Slot,
+    mission: &Mission,
+    visible: &BitSet,
+) -> Vec<MissionCity> {
+    let mut out: Vec<(i32, MissionCity)> = state
+        .cities_of(p)
+        .map(|c| {
+            let blocker = city_blocker(state, p, slot, c.id);
+            let deeds: Vec<DeedProgress> = if blocker.is_none() {
+                let fresh = fresh_record(state, p, c, mission);
+                mission
+                    .deeds
+                    .iter()
+                    .enumerate()
+                    .map(|(i, d)| progress(state, p, &fresh, i, *d, Some(visible)))
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let ready = deeds
+                .iter()
+                .map(|d| (d.have.min(d.need) * 100) / d.need.max(1))
+                .sum::<i32>();
+            let rank = if blocker.is_some() { -1 } else { ready };
+            (
+                rank,
+                MissionCity {
+                    city: c.id,
+                    blocker,
+                    deeds,
+                },
+            )
+        })
+        .collect();
+    out.sort_by_key(|(rank, c)| (-*rank, c.city));
+    out.into_iter().map(|(_, c)| c).collect()
+}
+
+#[cfg(test)]
+mod tests;

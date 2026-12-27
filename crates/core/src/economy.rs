@@ -2897,6 +2897,15 @@ fn building_check_at_era<R: Reason>(
             )
         }));
     }
+    if matches!(
+        building,
+        BuildingKind::YamRelayStation
+            | BuildingKind::ImperialDiwan
+            | BuildingKind::WallsOfConstantinople
+    ) && let Some(reason) = crate::missions::great_deed_blocker(state, city.owner)
+    {
+        return Some(R::word(|| reason));
+    }
     if building == BuildingKind::YamRelayStation
         && let Some(reason) = yam_relay_station_blocker(state, city)
     {

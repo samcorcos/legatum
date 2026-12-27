@@ -44,6 +44,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             food_tribute: None,
             levy: None,
             eras: Default::default(),
+            missions: Default::default(),
             great_work_completed: None,
             great_work_holder: None,
             faction_goal_done: false,

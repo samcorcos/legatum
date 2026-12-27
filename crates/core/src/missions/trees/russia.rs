@@ -10,27 +10,48 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "Ostrog",
-                    history: "Cossacks and traders crossed Siberia from one log fort to the next. Tobolsk, Tomsk and Yakutsk all began as an ostrog on a river bank.",
+                    history: "Fur traders had already travelled the rivers of western Siberia when Russian forces built a fort at Tobolsk in 1587. By 1604 they had another base for the advance east at Tomsk.",
                     site: &[Distant(5), Small(4)],
-                    deeds: &[Fortify(0), Grow(2)],
+                    deeds: &[
+                        Fortify(0),
+                        Grow(2),
+                        Garrison {
+                            units: 2,
+                            turns: 10,
+                        },
+                    ],
                 },
                 Mission {
                     name: "The Siberian Tract",
-                    history: "The post road to Siberia ran for thousands of miles over mud and ice. Villages along it had to keep horses ready for the tsar’s couriers.",
+                    history: "Along the Moscow road near Lake Baikal, government post stations replaced older stopping places in the nineteenth century. Travellers paid for hot food, rest and a change of horses.",
                     site: &[Distant(6)],
-                    deeds: &[Road, Grow(3)],
+                    deeds: &[
+                        Road,
+                        Grow(3),
+                        Muster {
+                            class: Mounted,
+                            units: 2,
+                        },
+                    ],
                 },
                 Mission {
                     name: "The rear arsenal",
-                    history: "In 1941 whole factories were taken apart, loaded on trains and rebuilt beyond the Urals. Some were turning out tanks before their new roofs were on.",
+                    history: "The Soviet Union moved Tank Factory 183 east from Kharkiv in 1941. At Nizhny Tagil parts of the factory stood open to the winter sky. Workers finished 25 tanks there in December.",
                     site: &[Distant(6)],
-                    deeds: &[Build(Factory), Muster { class: Melee, units: 2 }],
+                    deeds: &[
+                        Build(Factory),
+                        Muster {
+                            class: Mounted,
+                            units: 3,
+                        },
+                        Grow(2),
+                    ],
                 },
                 Mission {
                     name: "Trans-Siberian Railway",
-                    history: "Begun in 1891 from both ends at once, the railway carried millions of settlers east and tied Moscow to the Pacific.",
+                    history: "Work on the Trans-Siberian Railway began in 1891. Some bridges and sleepers used green timber that later buckled.",
                     site: &[Distant(8)],
-                    deeds: &[Road, Build(ResearchLab), Grow(4)],
+                    deeds: &[Link(4), Found(2), Grow(5)],
                 },
             ],
         },
@@ -39,27 +60,34 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "Novgorod’s market",
-                    history: "Novgorod grew rich on furs and wax. Its citizens met in assembly and hired their princes, and could send them away.",
+                    history: "Novgorod supplied Hanseatic merchants with wax for candles and pitch for ships as well as furs. Goods passed from town to town on their way west to Bruges.",
                     site: &[Provincial],
-                    deeds: &[Build(Market), Peace(15)],
+                    deeds: &[Build(Market), Peace(17)],
                 },
                 Mission {
-                    name: "A window to the west",
-                    history: "Peter the Great built his new capital on a cold marsh taken from Sweden. Tens of thousands of conscripts dug its foundations, and many died there.",
-                    site: &[Provincial, Coastal],
-                    deeds: &[Build(University), Grow(3)],
+                    name: "Hare Island",
+                    history: "In 1703 Russia built a fortress of timber and earth on Hare Island in the Neva delta. The growing city of St Petersburg relied on forced labour by conscripts and convicts.",
+                    site: &[Coastal, Provincial],
+                    deeds: &[
+                        Fortify(1),
+                        Grow(3),
+                        Muster {
+                            class: Melee,
+                            units: 2,
+                        },
+                    ],
                 },
                 Mission {
                     name: "The zemstvo schools",
-                    history: "From 1864 elected district councils built village schools and sent doctors to places that had never seen one.",
-                    site: &[Provincial],
+                    history: "Russia’s reform of 1864 introduced elected local councils in parts of European Russia. By 1912 the zemstvos had opened 40,000 primary schools and about 2,000 hospitals.",
+                    site: &[Provincial, Small(6)],
                     deeds: &[Build(Mill), Build(University), Reach(10)],
                 },
                 Mission {
                     name: "Akademgorodok",
-                    history: "In 1957 the Soviet Union began a city of scientists in the Siberian forest, far from Moscow and a little freer for it.",
-                    site: &[Distant(6)],
-                    deeds: &[Build(ResearchLab), Work(Science, 12)],
+                    history: "In 1957 the Soviet Union founded a town for scientists at Novosibirsk. The research institutes of Akademgorodok share a forest with a botanical garden beside the Ob reservoir.",
+                    site: &[Distant(6), Small(7)],
+                    deeds: &[Build(ResearchLab), Link(2), Grow(5)],
                 },
             ],
         },
@@ -68,27 +96,54 @@ pub(super) const TREE: Tree = Tree {
             missions: [
                 Mission {
                     name: "Service lands",
-                    history: "Moscow’s grand princes paid their cavalry in land. A servitor who failed to answer the muster could lose his estate.",
+                    history: "After annexing Novgorod in 1478, Moscow executed or forcibly resettled opponents and divided their estates among loyal cavalrymen. Peasant rents helped support the riders.",
                     site: &[Provincial],
-                    deeds: &[Muster { class: Melee, units: 3 }, Grow(1)],
+                    deeds: &[
+                        Muster {
+                            class: Mounted,
+                            units: 2,
+                        },
+                        Grow(2),
+                        Work(Food, 9),
+                    ],
                 },
                 Mission {
                     name: "The Zasechnaya line",
-                    history: "To slow raiders from the steppe, Muscovy felled forests into barriers hundreds of miles long and garrisoned the gaps.",
+                    history: "Muscovy used bogs, ditches and barriers of timber to check Crimean Tatar raids. Sentries watched south of the Tula line while troops spent summers along the Oka.",
                     site: &[Frontier(4)],
-                    deeds: &[Fortify(1), Garrison { units: 3, turns: 10 }],
+                    deeds: &[
+                        Fortify(1),
+                        Garrison {
+                            units: 3,
+                            turns: 12,
+                        },
+                    ],
                 },
                 Mission {
                     name: "Cossack host",
-                    history: "Cossack hosts held land along the borders in return for service. Each man brought his own horse.",
+                    history: "The Russian Empire granted Cossack communities land in common and exemptions from taxation. In return it expected the men to serve in mounted units.",
                     site: &[Frontier(4)],
-                    deeds: &[Muster { class: Mounted, units: 3 }, Garrison { units: 4, turns: 10 }],
+                    deeds: &[
+                        Muster {
+                            class: Mounted,
+                            units: 3,
+                        },
+                        Repel(2),
+                        Grow(2),
+                    ],
                 },
                 Mission {
-                    name: "Defence in depth",
-                    history: "In 1812 Russia’s armies fell back past Moscow rather than be destroyed. Napoleon held the city for five weeks, then lost his army on the road home.",
-                    site: &[Frontier(5)],
-                    deeds: &[Fortify(3), Garrison { units: 5, turns: 15 }, Reach(10)],
+                    name: "The camp at Tarutino",
+                    history: "After leaving Moscow, Kutuzov swung his army round to Tarutino. The Nara River protected the front of his camp while engineers dug trenches on the wooded flank.",
+                    site: &[River, Provincial],
+                    deeds: &[
+                        Fortify(3),
+                        Garrison {
+                            units: 5,
+                            turns: 15,
+                        },
+                        Reach(10),
+                    ],
                 },
             ],
         },

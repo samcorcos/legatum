@@ -64,6 +64,17 @@ pub enum Deed {
     Improve(ImprovementKind, i32),
     /// The city runs this project for this many turns in all, instead of building.
     Work(IndustryProject, u32),
+    /// Roads join the city to this many of your other cities, with no enemy on them.
+    Link(i32),
+    /// Enemy units (barbarians too) destroyed within `REPEL_RANGE` tiles of the city.
+    Repel(u32),
+    /// Rival tile improvements pillaged.
+    Raid(u32),
+    /// Gold given to other teams.
+    Gift(i32),
+    /// At least `units` military units on land of a team you have Open Borders or an Alliance
+    /// with, at the end of `turns` turns running.
+    Abroad { units: i32, turns: u32 },
     /// The people's own great deed (`goals`): the Royal Tomb, the Diwan, the Colonia and so on.
     GreatDeed,
 }
@@ -95,6 +106,8 @@ pub struct Tree {
     pub branches: [Branch; BRANCHES as usize],
 }
 
+/// How near the city an enemy must fall for `Deed::Repel`.
+pub const REPEL_RANGE: i32 = 3;
 pub const CHAPTERS: u8 = 4;
 pub const BRANCHES: u8 = 3;
 /// The World Age that opens each chapter: Classical, Renaissance, Machine Age, Modern.
