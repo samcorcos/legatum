@@ -34,7 +34,7 @@ fn place(at: vec2i) -> vec3f {
         let vv = dot(v,v);
         sum += max(0.,dot(v,n)-.12-.0003*away)*max(0.,1.-vv/(reach*reach))/(sqrt(vv)+.4);
     }
-    return vec4(max(0.,1.-sum*.30),away/6000.,0.,1.);
+    return vec4(max(0.,1.-sum*.45),away/6000.,0.,1.);
 }
 @fragment fn calm(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let c = vec2i(at.xy);
