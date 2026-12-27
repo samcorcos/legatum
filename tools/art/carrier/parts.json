@@ -20,12 +20,17 @@
     "flat stone radius": 18.7,
     "base radius": 20
   },
+  "on_screen_css_px": {
+    "note": "In the game at 1000x600, default lean",
+    "1.25": {"base wide": 48, "ramp": [12, 10], "soldier high": 12},
+    "2.4": {"base wide": 94, "ramp": [24, 20], "soldier high": 23}
+  },
   "parts": [
     {"part": "hull", "colour": "sand and olive bands", "on": "wheels"},
     {"part": "small turret and gun", "colour": "sand", "on": "hull roof, forward"},
     {"part": "opening", "colour": "dark olive, darkest at the back", "on": "hull rear"},
-    {"part": "ramp with cross treads", "colour": "olive", "on": "hinge along the hull floor; toe just above the stone"},
+    {"part": "ramp with cross treads", "colour": "dark olive, darker than the stone and the soldier", "on": "hinge along the hull floor; toe just above the stone"},
     {"part": "struts", "colour": "gunmetal", "on": "door frame to ramp sides"},
-    {"part": "soldier stepping down, rifle across the chest", "colour": "sand uniform, olive armour and helmet", "on": "ramp, both boots"}
+    {"part": "soldier stepping down, rifle across the chest", "colour": "pale sand uniform and helmet cover, dark armour, gloves and boots, so he shows in the hull's shade", "on": "ramp, both boots"}
   ]
 }
