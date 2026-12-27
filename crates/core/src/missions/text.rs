@@ -181,7 +181,7 @@ fn great_deed(faction: Faction) -> String {
         }
         goals::GoalRule::Colonia => {
             format!(
-                "A level {} veteran founds a city within {} tiles of rival land",
+                "Found a Colonia Victrix with a level {} veteran within {} tiles of rival land",
                 goals::COLONIA_LEVEL,
                 goals::COLONIA_BORDER_REACH
             )

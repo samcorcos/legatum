@@ -61,7 +61,7 @@ pub(super) const TREE: Tree = Tree {
                     history: "Huayna Capac seized the Cochabamba valley to grow maize for his army. By colonial testimony 14,000 people were brought from many nations to work it. Some were resettled for good.",
                     site: &[Distant(6)],
                     deeds: &[
-                        Improve(Farm, 5),
+                        Improve(Farm, 4),
                         Muster {
                             class: Melee,
                             units: 3,
@@ -85,7 +85,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "The potato park",
                     history: "In 2004 six Quechua communities near Pisac signed an agreement with the International Potato Center in Lima. More than 400 native varieties went from its collection back to village fields.",
                     site: &[Highland, Distant(5)],
-                    deeds: &[Build(ResearchLab), Improve(Farm, 5), Grow(4)],
+                    deeds: &[Build(ResearchLab), Improve(Farm, 4), Grow(4)],
                 },
             ],
         },

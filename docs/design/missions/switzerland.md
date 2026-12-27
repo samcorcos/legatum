@@ -18,7 +18,7 @@ In March 1608 a horse carrying Hugh O’Neill’s money slipped into the Schöll
 
 Vincenzo Vela commemorated the men who died building the Gotthard railway tunnel. His relief shows workers carrying a dead colleague away, one holding a miner’s lamp over him. [Swiss National Museum, Vela’s memorial](https://blog.nationalmuseum.ch/en/2023/01/vincenzo-velas-victims-of-labour-memorial/).
 
-**Trade-off** Join a far town to three cities, dig three mines and grow by four.
+**Trade-off** Join a far town to three cities, dig two mines and grow by four.
 
 ### Beneath the Alps
 

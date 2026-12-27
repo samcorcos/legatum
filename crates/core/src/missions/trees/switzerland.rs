@@ -31,7 +31,7 @@ pub(super) const TREE: Tree = Tree {
                     name: "Victims of labour",
                     history: "Vincenzo Vela commemorated the men who died building the Gotthard railway tunnel. His relief shows workers carrying a dead colleague away, one holding a miner’s lamp over him.",
                     site: &[Distant(6)],
-                    deeds: &[Link(3), Improve(Mine, 3), Grow(4)],
+                    deeds: &[Link(3), Improve(Mine, 2), Grow(4)],
                 },
                 Mission {
                     name: "Beneath the Alps",

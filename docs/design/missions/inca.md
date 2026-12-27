@@ -52,7 +52,7 @@ Huayna Capac seized the valleys for state maize, mainly for the army. Colonial t
 
 **Disputed** The source itself says “if accurate” of the 14,000.
 
-**Trade-off** Five farms go to a far valley, and three units take people from the fields.
+**Trade-off** Four farms go to a far valley, and three units take people from the fields.
 
 ### The knots remember
 
