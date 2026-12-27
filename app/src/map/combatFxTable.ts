@@ -1,15 +1,17 @@
 // Drawing the combat plan (combatFx.ts) over the 3D table. The board and its pieces are solid, so its fights are too: small shaded
-// missiles with a soft shadow on the ground, a short warm flash, thrown earth, and the painted smoke of combatFxDraw.ts. No ink,
+// missiles with a soft shadow on the ground, a short warm flash, thrown earth, and smoke of its own. No ink,
 // outline, spike or ring: those belong to the engraved 2D map, and over a painted miniature they look like a cartoon.
 // Everything is small, so that a figure stays in sight while it's hit, and it all steps aside for the plates.
-import { ARC, INTERCEPT_BURSTS, interceptImpacts, interceptPoses, rnd, type CombatPlan, type FxCapture, type FxClash, type FxDeath, type FxIntercept, type FxLoot, type FxShot, type Pt } from './combatFx';
-import { AIR_HEIGHT, GUNPOWDER, HEAVY, PER_SHOT, airAt, cachedSprite, cloud, drawAircraft, drawInterceptLabel, drawLootAmount, drawPlane, drawRazed, drawTrail, easeOut, playFx, washDab, type AirShade, type FxView } from './combatFxDraw';
+import { ARC, INTERCEPT_BURSTS, interceptImpacts, interceptPoses, rnd, type CombatPlan, type FxCapture, type FxClash, type FxDeath, type FxIntercept, type FxLoot, type FxShot, type Pt, type ShotKind } from './combatFx';
+import { AIR_HEIGHT, GUNPOWDER, HEAVY, PER_SHOT, airAt, cachedSprite, drawAircraft, drawInterceptLabel, drawLootAmount, drawPlane, drawRazed, drawTrail, easeOut, playFx, washDab, type AirShade, type FxView } from './combatFxDraw';
 import { airPlanImage } from '../unitArt';
 import type { Rect } from './compass';
 import type { Terrain } from '../types';
 
-/** Units that burn when they are lost. */
-const MACHINES: ReadonlySet<string> = new Set(['Howitzer', 'Artillery', 'RocketArtillery', 'EarlyTank', 'Tank', 'MainBattleTank', 'MechanisedInfantry', 'CombatDrone', 'HunterKiller', 'AutonomousArmour']);
+/** Units that burn when they are lost: vehicles, and guns with their powder beside them. */
+const MACHINES: ReadonlySet<string> = new Set(['FieldCannon', 'Howitzer', 'Artillery', 'RocketArtillery', 'EarlyTank', 'Tank', 'MainBattleTank', 'MechanisedInfantry', 'CombatDrone', 'HunterKiller', 'AutonomousArmour']);
+/** What goes up in flames where it lands. A stone, a ball and small shot only hit. */
+const BURSTS: ReadonlySet<ShotKind> = new Set(['shell', 'rocket', 'drone', 'bombs']);
 export type Ground = 'earth' | 'sand' | 'snow' | 'stone' | 'water';
 export interface TableView extends FxView {
   /** Where a point this high over the ground is on screen (world units). */
@@ -57,7 +59,7 @@ export const groundUnder = (land: Terrain | null | undefined): Ground =>
 
 /** A lump lit from the left, as the pieces are. */
 function lump(kind: Thrown, variant: number): HTMLCanvasElement | null {
-  return cachedSprite(`${kind}${variant}`, (g) => {
+  return cachedSprite(`table-lump-${kind}${variant}`, (g) => {
     // A drop is a soft thing drawn out along its way, a plank a short straight one.
     if (kind === 'water') { washDab(g, 48, 48, 46, 17, '244,250,250', 0.6); return; }
     const [light, body, dark] = THROWN[kind], n = 7;
@@ -228,6 +230,11 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const wide = r * more * (0.75 + 0.4 * k);
     if (k >= 0 && k < 1) stamp(glowSprite(Math.floor(t0) % 3), x, y, wide, wide, (1 - k * k) * veil(x, y, r));
   };
+  /** From far away a blow is no more than this: a puff or two in the colour of its ground, and a flash where something burst. All of it scales with the hex. */
+  const speck = (tone: Air, seed: number, t0: number, life: number, p: Pt, n: number, big: number, climb: number, thick: number, flash = false) => {
+    if (flash) glow(t0, p.x, p.y, Math.min(6, hp * 0.5), 170);
+    air(tone, seed, t0, life, p.x, p.y, n, big * 0.4, big, 0.3, climb, thick);
+  };
   const glint = (t0: number, x: number, y: number) => {
     const k = (t - t0) / 110;
     if (k >= 0 && k < 1) stamp(glintSprite(), x, y, hp * 0.17, hp * 0.17, (1 - k) * veil(x, y, hp * 0.17));
@@ -280,12 +287,11 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   };
 
   function shot(s: FxShot) {
-    const a = v.toScreen(s.from), b = v.toScreen(s.to), volley = s.kind === 'arrows' || s.kind === 'bolts' ? VOLLEY[s.kind] : null, n = volley ? volley[s.city ? 'wall' : 'n'] : PER_SHOT[s.kind], thick = share.get(s) ?? 1;
+    const a = v.toScreen(s.from), b = v.toScreen(s.to), volley = s.kind === 'arrows' || s.kind === 'bolts' ? VOLLEY[s.kind] : null, n = volley ? volley[s.city ? 'wall' : 'n'] : PER_SHOT[s.kind], thick = share.get(s) ?? 1, on: Ground = s.atCity ? 'stone' : v.ground(s.to);
     if (v.far) {
       const k = (t - s.launch) / s.flight;
       if (k > 0 && k < 1) stamp(round(false), a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k - Math.hypot(b.x - a.x, b.y - a.y) * ARC[s.kind] * 4 * k * (1 - k), 1.8, 1.8, 1);
-      if (s.hit && !volley) glow(s.launch + s.flight, b.x, b.y, 6, 170);
-      cloud(ctx, 'dust', s.seed, t, s.launch + s.flight, 480, b.x, b.y, 2, 1.5, 4, 3, { x: 0, y: -2 }, 0.7 * thick, veil);
+      speck(on, s.seed, s.launch + s.flight, 480, b, 2, 0.32, 0.15, 0.9 * thick, s.hit && BURSTS.has(s.kind));
       return;
     }
     const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1, sx = (b.x - a.x) / dist, sy = (b.y - a.y) / dist;
@@ -305,7 +311,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       // A gun's own blast lifts the dust from under it.
       if (big && !s.city) air(v.ground(s.from), s.seed + 40, s.launch, 700, a.x + sx * hp * 0.2, a.y + sy * hp * 0.2, 5, 0.05, 0.17, 0.42, 0.03, 0.5);
     }
-    const on = s.atCity ? 'stone' : v.ground(s.to), heavy = HEAVY.has(s.kind), edge = s.kind === 'ball' || s.kind === 'stone' ? 0.62 : 0.4, side = Math.abs(sx) > 0.35 ? -Math.sign(sx) : rnd(s.seed, 16) < 0.5 ? -1 : 1;
+    const heavy = HEAVY.has(s.kind), edge = s.kind === 'ball' || s.kind === 'stone' ? 0.62 : 0.4, side = Math.abs(sx) > 0.35 ? -Math.sign(sx) : rnd(s.seed, 16) < 0.5 ? -1 : 1;
     // A rocket's smoke stays in the air where it went, and thins there.
     const trail = (path: (q: number) => Pt, t0: number, long: number) => {
       for (let i = 0; i < 30; i++) { const q = (i + 0.4) / 30.6, at = path(q); air('smoke', s.seed + 60 + i, t0 + long * q, 800, at.x, at.y, 1, 0.075, 0.18, 0.04, 0.05, 0.62); }
@@ -335,7 +341,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       const end = ground(1, 0, upA, upB);
       if (s.kind === 'rocket') trail(path, lj, fj);
       if (HEAVY.has(s.kind)) {
-        const powder = s.kind !== 'stone' && s.kind !== 'ball';
+        const powder = BURSTS.has(s.kind);
         burst(s.seed + j * 17, lj + fj, on, end.x, end.y, (s.kind === 'bombs' ? 0.85 : powder ? 1 : 0.8) * (s.atCity ? 1.25 : 1), powder, thick, { x: sx * (powder ? 0.08 : 0.3), y: 0 }, end.x < b.x ? -1 : 1);
       }
       if (k >= 1) {
@@ -423,15 +429,15 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   }
 
   function clash(c: FxClash, stepMs: number) {
-    const a = v.toScreen(c.from), b = v.toScreen(c.to), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, thick = share.get(c) ?? 1;
+    const a = v.toScreen(c.from), b = v.toScreen(c.to), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, thick = share.get(c) ?? 1, on: Ground = c.atCity ? 'stone' : v.ground(c.to), under = v.ground(c.from);
     const p = { x: a.x + dx * 0.62, y: a.y + dy * 0.62 };
     if (v.far) {
-      if (c.hit) glow(c.t, p.x, p.y, 6, 170);
-      cloud(ctx, 'dust', c.seed, t, c.t, 480, p.x, p.y, 2, 1.5, 4, 3, { x: 0, y: -2 }, 0.7 * thick, veil);
+      speck(on, c.seed, c.t, 480, p, 2, 0.32, 0.15, 0.9 * thick, c.hit && c.armour);
       return;
     }
-    const on = c.atCity ? 'stone' : v.ground(c.from), ux = dx / d, uy = dy / d;
-    if (c.mounted && on !== 'water') air(on, c.seed + 3, c.t - stepMs * 0.45, 800, a.x + dx * 0.25, a.y + dy * 0.25 + hp * 0.1, 7, 0.06, 0.2, 0.32, 0.12, 0.7, { x: -ux * 0.3, y: 0 });
+    const ux = dx / d, uy = dy / d;
+    // The approach is over the attacker's own ground, the blow on the ground of what it strikes.
+    if (c.mounted && under !== 'water') air(under, c.seed + 3, c.t - stepMs * 0.45, 800, a.x + dx * 0.25, a.y + dy * 0.25 + hp * 0.1, 7, 0.06, 0.2, 0.32, 0.12, 0.7, { x: -ux * 0.3, y: 0 });
     if (c.guns) report(c.seed + 4, c.t - stepMs * 0.3, a.x + dx * 0.2, a.y + dy * 0.2 - hp * 0.45, ux, uy, c.armour ? 1.15 : 0.7);
     if (c.armour) { burst(c.seed, c.t, on, b.x - ux * hp * 0.4, b.y - uy * hp * 0.32, 0.8, true, thick, STILL, ux > 0 ? -1 : 1); return; }
     jolt(c.seed, c.t, on, p.x, p.y, hp * 0.32, 1, thick, { x: ux * 0.15, y: 0 });
@@ -442,7 +448,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   /** A loss. A man is seen to fall, and raises the dust as he lands; a machine burns under a dark column; a boat goes down in foam. */
   function death(d: FxDeath, at: Pt) {
     const p = v.toScreen(at), on = v.ground(at), wet = on === 'water', machine = !wet && MACHINES.has(d.unit.kind);
-    if (v.far) { cloud(ctx, machine ? 'soot' : 'dust', d.seed, t, d.t, 900, p.x, p.y, 3, 2, 5, 2, { x: 1, y: machine ? -9 : -3 }, 0.9, veil); return; }
+    if (v.far) { speck(machine ? 'soot' : on, d.seed, d.t, 900, p, 3, 0.38, machine ? 1 : 0.2, 0.95); return; }
     if (wet) {
       air(on, d.seed, d.t + 60, 720, p.x, p.y, 9, 0.1, 0.26, 0.22, 0.6, 0.95);
       air(on, d.seed + 2, d.t + 160, 1000, p.x, p.y + hp * 0.06, 16, 0.07, 0.16, 0.85, 0.01, 0.85);
@@ -460,7 +466,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   }
 
   function intercept(x: FxIntercept) {
-    if (v.far) { const m = v.toScreen(x.meet); cloud(ctx, 'soot', x.seed, t, x.tMeet, 700, m.x, m.y, 3, 2, 5, 3, { x: 0, y: -4 }, 0.8, veil); drawInterceptLabel(ctx, x, t, v); return; }
+    if (v.far) { const m = v.toScreen(x.meet); speck('soot', x.seed, x.tMeet, 700, m, 3, 0.38, 0.35, 0.8); drawInterceptLabel(ctx, x, t, v); return; }
     const now = interceptPoses(x, t);
     drawTrail(ctx, x, 'striker', t, v, x.seed);
     if (x.fighter) drawTrail(ctx, x, 'fighter', t, v, x.seed + 50);
@@ -510,7 +516,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
 
   function capture(c: FxCapture) {
     const p = v.toScreen(c.at);
-    if (v.far) { cloud(ctx, 'dust', c.city, t, c.t, 900, p.x, p.y, 5, 2, 7, 7, { x: 0, y: -3 }, 0.8, veil); return; }
+    if (v.far) { speck('stone', c.city, c.t, 900, p, 5, 0.42, 0.25, 0.8); return; }
     if (c.razed) {
       air('soot', c.city + 31, c.t, 1900, p.x, p.y - hp * 0.05, 12, 0.12, 0.42, 0.5, 1.8, 0.88, { x: 0.3, y: 0 });
       air('stone', c.city + 32, c.t, 1300, p.x, p.y, 12, 0.1, 0.32, 0.95, 0.1, 0.8);
@@ -525,7 +531,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
 
   function loot(l: FxLoot) {
     const a = v.toScreen(l.at), b = v.toScreen(l.to);
-    if (v.far) { cloud(ctx, 'dust', l.seed, t, l.t, 800, a.x, a.y, 4, 2, 6, 5, { x: 0, y: -2 }, 0.8, veil); return; }
+    if (v.far) { speck('earth', l.seed, l.t, 800, a, 4, 0.36, 0.2, 0.8); return; }
     air('earth', l.seed, l.t, 1000, a.x, a.y + hp * 0.12, 7, 0.08, 0.24, 0.45, 0.12, 0.7, { x: (b.x - a.x) * 0.25 / hp, y: 0 });
     if (l.gold <= 0) return;
     const r = Math.max(2.5, hp * 0.06);

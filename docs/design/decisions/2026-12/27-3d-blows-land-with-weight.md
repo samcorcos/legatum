@@ -9,12 +9,15 @@ its trail hanging along the whole path. Bombs walk round the base of what they s
 **Beside the piece, not on it.** A single heavy shot lands at the side it came from, and on a town at the wall that faces the gun. The struck
 piece, its banner and the damage number stay in sight, and an attack on a town reads as an attack on its walls.
 
-**A loss is plain.** A man is seen to fall first; as he lands, a low, wide puff of the ground's own colour goes up. Only a lost machine burns
-under a dark column. A boat goes down in a splash, a ring of foam and a few planks.
+**A loss is plain.** A man is seen to fall first; as he lands, a low, wide puff of the ground's own colour goes up. Only a lost machine (a gun or a
+vehicle) burns under a dark column. A boat goes down in a splash, a ring of foam and a few planks.
 
 **After the art review of the arrows (same day).** Arrows and bolts fade out where they cross a town's sign, stay near a man's length close up,
 have softer shadows and throw up less earth. In water they sink at once.
 Among a town's roofs they are gone almost as they land. A volley opens out on its way. A cannonball strikes the wall that faces it.
+
+**From far away** a blow is a puff or two in the colour of the ground it strikes, with a flash only where a shell, rocket, bomb or drone bursts
+or a tank fires. A loss keeps its three looks there. Every mark scales with the hex, down to the whole world in one view.
 
 **Rejected.** Dark smoke over every hit: it hid the piece and made a scratch look like a loss. Dark smoke over a fallen man: a cavalry charge
 looked like an explosion.
