@@ -19,8 +19,9 @@ SHEET = np.array([768, 512])
 # The metal is painted in squares of 64 pixels, eight to a row, numbered from the
 # top left. Each square is one tone, and the original gives each tone one job.
 CHARCOAL, STEEL, SHADE = 1, 11, 3
-PLATES = (8, 9, 10, 12)
-EDGE, BRIGHT = 22, 27
+# How far up a plate must face for each square, darkest first.
+PLATES = ((-1, 7), (0.1, 9), (0.4, 12), (0.8, 18))
+EDGE, BRIGHT = 28, 31
 # How far each finish shines, of 255.
 GLOSS = {"plate": 60, "edge": 95, "joint": 120}
 
@@ -133,13 +134,15 @@ def rebuild(v, faces, near):
     width = np.zeros(len(v))
     np.maximum.at(width, flat[faces[:, 0]], area / sides.max(1))
     top, width = top[flat], width[flat]
-    for low, high, to in ((7, 13, SHADE), (16, 18, PLATES[0]), (18, 20, PLATES[1])):
-        c = metal & (was >= low) & (was < high)
-        paint_at(v, c, to, "plate")
-    paint_at(v, metal & (was >= 20) & (was < 23), PLATES[2], "plate")
-    paint_at(v, metal & (was >= 23) & (was < 28), PLATES[3], "plate")
+    # Plates lighten as they turn to the sky, as the painting's do.
+    sky = np.zeros(len(v))
+    np.add.at(sky, flat, n[:, 2])
+    sky = (sky / np.maximum(np.bincount(flat, minlength=len(v)), 1))[flat]
     bevel = metal & (was >= 28)
-    paint_at(v, bevel & (width >= 0.95), PLATES[3], "plate")
+    plate = metal & (was >= 16) & (was < 28) | bevel & (width >= 0.95)
+    paint_at(v, metal & (was >= 7) & (was < 13), SHADE, "plate")
+    for steepest, to in PLATES:
+        paint_at(v, plate & (sky >= steepest), to, "plate")
     paint_at(v, bevel & (width < 0.95), EDGE, "edge")
     paint_at(v, metal & ((was < 4) | (was >= 13) & (was < 16)), CHARCOAL, "joint")
 
@@ -204,7 +207,6 @@ def main():
     manifest = json.loads(source("manifest.json"))
     corners = np.frombuffer(source("mesh.v"), CORNER)
     indices = np.frombuffer(source("mesh.i"), "<u2")
-    skins = np.frombuffer(source("skin.v"), "u1").reshape(-1, 8)
     out = {name: bytearray() for name in ("mesh.v", "mesh.i", "skin.v")}
     for level in manifest["models"]["walker"]["levels"]:
         a, n = level["corners"]
