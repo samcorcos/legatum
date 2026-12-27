@@ -15,6 +15,8 @@ import sys
 
 import numpy as np
 
+import hinge
+
 SOURCE = "c48ef4dd781d994966224625a1587a833bff102e"
 PACK = Path("assets/tabletop/unit-carrier")
 BODY = Path("assets/tabletop/unit-infantry")
@@ -564,6 +566,8 @@ def limits(manifest, out):
     size = sum(map(len, out.values())) + (PACK / "paint.webp").stat().st_size
     assert size <= 600_000 and manifest["bones"] <= 7
     print(f"pack {size} bytes")
+    for name, (gap, reach) in zip(("fine", "coarse"), hinge.check(manifest, {n: bytes(d) for n, d in out.items()})):
+        print(f"{name}: hinge middle {gap:.3f} outside the ramp, hull floor at {reach:.0%} of the rod's radius, worst of every pose")
     toes = on_ramp(0, LONG)
     slope = np.degrees(np.arctan2(HINGE[2] - toes[2], HINGE[1] - toes[1]))
     assert slope <= 30
