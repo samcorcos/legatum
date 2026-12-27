@@ -37,7 +37,7 @@ HINGE = np.array([0, REAR, FLOOR]) * SCALE + SHIFT
 # Swatches: column and row on the sheet's 64-pixel grid.
 NIGHT, IRON, SOOT, MOSS = (0, 0), (2, 0), (4, 0), (6, 0)
 STEEL, OLIVE, LEAF = (1, 1), (3, 1), (5, 1)
-KHAKI, STRAW, SAND = (1, 2), (3, 2), (5, 2)
+KHAKI, STRAW, SAND, PALE = (1, 2), (3, 2), (5, 2), (0, 3)
 
 
 def source(pack):
@@ -256,9 +256,9 @@ LIMBS = {"arm": ((7, 8, 9), (13, 14, 15)), "leg": ((10, 11, 12), (16, 17, 18))}
 SIZE = 0.305  # from the Infantry's own size to the ramp's
 # The pieces of each copy that are body and clothes, by the bones they hang on. The
 # beret, pack, pouches, rifle, grenade and base stay behind.
-CLOTHES = {TORSO: STRAW, HEAD: SAND, (1, 10, 16): STRAW, (16, 17, 18): STRAW, (10, 11, 12): STRAW,
-           (4, 7, 8): STRAW, (4, 13, 14): STRAW, (7, 8): STRAW, (13, 14): STRAW,
-           (8, 9): SAND, (14, 15): SAND, (11, 12): SOOT, (17, 18): SOOT}
+CLOTHES = {TORSO: PALE, HEAD: SAND, (1, 10, 16): STRAW, (16, 17, 18): PALE, (10, 11, 12): PALE,
+           (4, 7, 8): PALE, (4, 13, 14): PALE, (7, 8): PALE, (13, 14): PALE,
+           (8, 9): SOOT, (14, 15): SOOT, (11, 12): SOOT, (17, 18): SOOT}
 
 
 def joints(q):
@@ -397,7 +397,7 @@ def kit(near):
             vest.box([x, 5.0 - 0.12 * x * x, 25.4], [1.2, 0, 0], [0, 0.9, 0], [0, 0, 1.5], OLIVE, 125, 5, ((1, -1),))
     helmet = Parts()
     shell = [oval(36.6, 3.5, 3.6, 3.9, sides, 1.9), oval(39.6, 3.45, 3.9, 3.8, sides, 0.3), oval(42.0, 2.2, 2.4, 2.4, sides), np.array([[0, -0.6, 42.8]])]
-    helmet.rings(shell, LEAF, 127, 5)
+    helmet.rings(shell, STRAW, 127, 5)
     helmet.face(shell[0], NIGHT, 50, [0, 0, -1], 5)
     gun = Parts()
     rifle(gun, near)
@@ -549,7 +549,7 @@ def build(with_soldier=True):
     model["high"] = round(top, 3)
     model["radius"] = round(reach, 3)
     manifest["clips"]["march"]["stride"] = round(manifest["clips"]["march"]["stride"] * SCALE, 3)
-    manifest["base"]["rest"] = 2.2
+    manifest["base"]["rest"] = 2.6
     for name, data in out.items():
         manifest["sha256"][name] = hashlib.sha256(data).hexdigest()
     return manifest, out
