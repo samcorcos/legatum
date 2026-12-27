@@ -24,7 +24,7 @@ The fence, the night rule, the bathhouse and the demand for wax are in [Peterhof
 
 ### Plant a fort in Siberia
 
-Yermak’s conquest and the legend of the tsar’s armour are in [Encyclopedia of Russian History, Yermak](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/yermak-timofeyevich). Tobolsk in 1587 is in [Presidential Library, Tobolsk](https://web.archive.org/web/2023/https://www.prlib.ru/en/history/619312). The capture of Seid Akhmat by a trick in 1588 is in [e-history.kz, The last khan of the Siberian land, p. 2](https://e-history.kz/storage/upload/library_en_files/iblock/244/24482feb9affc19ee6539b86142d8901.pdf#page=2), and the invitation in [Conquest of the Khanate of Sibir](https://en.wikipedia.org/wiki/Conquest_of_the_Khanate_of_Sibir). What an ostrog was: [Ostrog](https://en.wikipedia.org/wiki/Ostrog_%28fortress%29). Tribute in furs and forced labour followed across Siberia. [University of California Press, The Hunt for Furs in Siberia](https://content.ucpress.edu/chapters/12780.ch02.pdf#page=3), pp. 57 and 62.
+Yermak the Cossack chieftain, his conquest and the legend of the tsar’s armour are in [Encyclopedia of Russian History, Yermak](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/yermak-timofeyevich). Tobolsk in 1587 is in [Presidential Library, Tobolsk](https://web.archive.org/web/2023/https://www.prlib.ru/en/history/619312). The capture of Seid Akhmat by a trick in 1588 is in [e-history.kz, The last khan of the Siberian land, p. 2](https://e-history.kz/storage/upload/library_en_files/iblock/244/24482feb9affc19ee6539b86142d8901.pdf#page=2), and the invitation in [Conquest of the Khanate of Sibir](https://en.wikipedia.org/wiki/Conquest_of_the_Khanate_of_Sibir). What an ostrog was: [Ostrog](https://en.wikipedia.org/wiki/Ostrog_%28fortress%29). Tribute in furs and forced labour followed across Siberia. [University of California Press, The Hunt for Furs in Siberia](https://content.ucpress.edu/chapters/12780.ch02.pdf#page=3), pp. 57 and 62.
 
 **Disputed or uncertain** The armour is a story that “may be true”, so the card says some said it.
 
@@ -42,9 +42,7 @@ The logs cut near Uglich, the journey down the Volga and the four weeks are in [
 
 ### Raise a city on a marsh
 
-The date and the island are in [State Museum of the History of St Petersburg](https://spbmuseum.ru/themuseum/museum_complex/peterpaul_fortress/ppk.php?lang_ui=en). The conscripts are in [Encyclopedia of Russian History, Peter and Paul Fortress](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/peter-and-paul-fortress). Alexei’s flogging and death are in [Alexei Petrovich](https://en.wikipedia.org/wiki/Alexei_Petrovich,_Tsarevich_of_Russia).
-
-**Disputed or uncertain** How Alexei died is disputed. The card says only where.
+The date and the island are in [State Museum of the History of St Petersburg](https://spbmuseum.ru/themuseum/museum_complex/peterpaul_fortress/ppk.php?lang_ui=en). The conscripts are in [Encyclopedia of Russian History, Peter and Paul Fortress](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/peter-and-paul-fortress).
 
 **Trade-off** Pay for stronger Walls far from home and raise two units without stopping the city’s growth.
 
@@ -60,7 +58,7 @@ The runaways and their raids are in [Encyclopedia of Russian History, Cossacks](
 
 ### Open the road to Irkutsk
 
-The food, rest and horses are in [Taltsy Museum, Post station](https://talci-irkutsk.ru/pochtovaya-stantsiya). The arrival at Irkutsk on 21 January 1827, the paper she signed and the shackles are in [Maria Volkonskaya](https://en.wikipedia.org/wiki/Maria_Volkonskaya).
+The food, rest and horses are in [Taltsy Museum, Post station](https://talci-irkutsk.ru/pochtovaya-stantsiya). The arrival at Irkutsk on 21 January 1827, the paper she signed, and the shackles of Sergey Volkonsky, whom she had married,, are in [Maria Volkonskaya](https://en.wikipedia.org/wiki/Maria_Volkonskaya).
 
 **Disputed or uncertain** The museum describes stations near Lake Baikal in the nineteenth century, not a station she is known to have used.
 
@@ -86,7 +84,7 @@ The councils and their schools and hospitals are in [Encyclopedia of Russian His
 
 ### Cross Siberia by rail
 
-The policeman’s attack at Ōtsu is in [Japan Center for Asian Historical Records](https://jacar.go.jp/english/exhibition/nichiro/cloud_nikorai2.htm), and Nicholas at Vladivostok on 31 May 1891 in [Russian Life, Siberia’s Iron Road](https://www.russianlife.com/magazine/may-june-2001/siberias-iron-road). The wheelbarrow and the 2.5 million who moved between 1895 and 1916 are in [Encyclopedia of Russian History, Trans-Siberian Railway](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/trans-siberian-railway).
+Nicholas at Vladivostok on 31 May 1891 is in [Russian Life, Siberia’s Iron Road](https://www.russianlife.com/magazine/may-june-2001/siberias-iron-road). The wheelbarrow and the 2.5 million who moved between 1895 and 1916 are in [Encyclopedia of Russian History, Trans-Siberian Railway](https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/trans-siberian-railway).
 
 **Disputed or uncertain** Settlers had other reasons to go besides the railway.
 
@@ -130,7 +128,7 @@ The date, the secret site at Baikonur, Anna Takhtarova and her granddaughter, an
 
 ## Future Age
 
-### Build a second rail east
+### Lay a second line east
 
 The prisoners, the revival of March 1974, the fear of a Chinese attack, the spike when “less than a third” of the line worked and the declared completion of 1991 are in [Seventeen Moments in Soviet History, BAM](https://seventeenmoments.web.illinois.edu/1980-2/bam/).
 
@@ -149,5 +147,5 @@ The docking, the handshake and the changed labels are in [NASA, Historic Handsha
 ## Three weakest missions
 
 - **Win the fur trade** is ordinary trade, and only the treaty makes it awkward.
-- **Build a second rail east** asks for a defended route but cannot tell it from the first railway.
+- **Lay a second line east** asks for a defended route but cannot tell it from the first railway.
 - **Put a man in orbit** takes any world wonder, because none in the game is Russian.

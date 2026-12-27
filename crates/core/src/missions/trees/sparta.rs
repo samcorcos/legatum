@@ -43,7 +43,7 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Raise them hard",
+                name: "Raise boys as soldiers",
                 why: "Take the boys young and feed them little. Nobody will want to fight the men.",
                 history: "Spartan boys left home at seven to live in companies. Plutarch says that from twelve they had one coat a year, slept on rushes they broke off by hand, and stole to eat. Any who were caught were whipped, for stealing so badly.",
                 site: &[Provincial],
@@ -62,7 +62,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Take the rich valley",
-                why: "Better soil lies over the mountains. Take it, and other hands will feed your army.",
+                why: "Better soil lies over the mountains. Take it, and make its people feed your army.",
                 history: "Sparta conquered the Messenians and turned them into helots, bound to land they no longer owned. The Spartan poet Tyrtaeus said they carried half their crop to their masters, like donkeys worn out by heavy loads.",
                 site: &[Frontier(5)],
                 deeds: &[Conquer(1), Veterans { level: 2, units: 2 }],
@@ -71,9 +71,9 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "March the helots north",
-                why: "Your helots outnumber you. Arm the boldest and send them to fight far from home.",
-                history: "Thucydides says Sparta invited its bravest helots to claim their freedom. About two thousand were chosen and crowned, then secretly killed. Sparta sent 700 others far away to fight as soldiers under Brasidas.",
+                name: "Arm your serfs",
+                why: "The people you hold in bondage outnumber you. Arm the boldest and send them far away.",
+                history: "Sparta held a whole people, the helots, in bondage. Thucydides says about two thousand of the bravest were promised freedom, crowned, then secretly killed. Sparta sent 700 others far away to fight as soldiers under Brasidas.",
                 site: &[Frontier(5)],
                 deeds: &[
                     Muster {
@@ -85,8 +85,8 @@ pub(super) const TREE: Tree = Tree {
                 prize: Prize::Gold { amount: 400 },
             },
             Mission {
-                name: "Pay for a fleet",
-                why: "Athens rules the sea. Find the silver to hire rowers, and the war is yours.",
+                name: "Find the silver for war",
+                why: "Your enemy is richer than you. Find the silver to pay an army that can beat it.",
                 history: "Sparta needed a fleet to beat Athens, and Persia paid for it. When Prince Cyrus asked Lysander what would please him most, he asked for one more obol, a small silver coin, a day for each sailor.",
                 site: &[Distant(4)],
                 deeds: &[
@@ -142,7 +142,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Move up to the castle",
                 why: "The open valley is no longer safe. Build high, and people will climb to join you.",
-                history: "In 1249 a Frankish lord built a castle on a steep hill near Sparta. Years of war followed, and the people of Sparta left their open city to settle under its walls.",
+                history: "In 1249 a Frankish lord built a castle at Mystras, on a steep hill near Sparta. Years of war followed, and the people of Sparta left their open city to settle under its walls.",
                 site: &[Distant(4)],
                 deeds: &[Fortify(2), Road, Grow(5)],
                 prize: Prize::Units {
@@ -164,7 +164,7 @@ pub(super) const TREE: Tree = Tree {
                 },
             },
             Mission {
-                name: "Draw Sparta again",
+                name: "Rebuild Sparta",
                 why: "Your people have a country again. Bring them down from the hill to a new city.",
                 history: "After independence the new Greek state built Sparta again on its ancient site, with wide streets and squares. Most people left Mystras, ruined in the war, and came back down to the valley.",
                 site: &[Provincial, Small(10)],
@@ -183,7 +183,7 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Answer the runner",
+                name: "Answer the call for help",
                 why: "Sparta once came too late. Build the road and keep the friends to be there in time.",
                 history: "In 490 BC an Athenian runner begged Sparta for help against Persia. The Spartans said their law made them wait for the full moon. In 1982 British airmen retraced the run in under two days.",
                 site: &[Distant(6)],
@@ -211,7 +211,7 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Raise the freed city",
+                name: "Help the freed city",
                 why: "People you once held down built walls to keep you out. Now help their city stand.",
                 history: "Thebes broke Sparta’s army, then built the walled city of Messene in 369 BC for Messenians who had been helots. It ended Spartan rule over them. Since 1986 archaeologists have uncovered its theatre, stadium and mighty walls.",
                 site: &[Conquered],
@@ -221,7 +221,7 @@ pub(super) const TREE: Tree = Tree {
                 },
             },
             Mission {
-                name: "Prove Thucydides wrong",
+                name: "Build a lasting city",
                 why: "Raise a city so grand that nobody in times to come can doubt what Sparta was.",
                 history: "Thucydides warned that if Sparta were ever deserted, its temples and scattered villages would make people doubt that it had been so strong. The ruins of Athens, he thought, would make that city look twice as powerful as it was.",
                 site: &[Provincial],

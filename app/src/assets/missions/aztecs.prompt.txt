@@ -17,7 +17,7 @@ The prompts of the existing paintings are further down under their OLD ids (last
 | 5-2 | Fight for the fields | existing | 3-4 |
 | 6-1 | Dig up the great temple | existing | 2-4 |
 | 6-2 | Cover a library in stone | existing |  |
-| 7-1 | Save the last chinampas | existing | 1-4 |
+| 7-1 | Save the lake farms | existing | 1-4 |
 | 7-2 | Dig out the neighbours | existing |  |
 | 8-1 | Bring back the lake | existing |  |
 | 8-2 | Photograph a black hole | existing |  |

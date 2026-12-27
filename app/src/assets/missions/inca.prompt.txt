@@ -8,7 +8,7 @@ The prompts of the existing paintings are further down under their OLD ids (last
 | 1-1 | Put inns on the road | existing | 1-1 |
 | 1-2 | Freeze the harvest | existing | 2-1 |
 | 2-1 | Make the stones fight | existing | 3-1 |
-| 2-2 | Fill 497 storehouses | existing | 1-2 |
+| 2-2 | Stock the cold plain | existing | 1-2 |
 | 3-1 | Plant the army’s maize | existing | 2-2 |
 | 3-2 | Build in the clouds | existing |  |
 | 4-1 | Run the mule trains | existing | 1-3 |

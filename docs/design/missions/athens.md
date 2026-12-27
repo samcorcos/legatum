@@ -4,7 +4,7 @@ From the Medieval Age on, the tree uses the later history of the city and of Gre
 
 ## Classical
 
-### Turn silver into ships
+### Spend the silver on arms
 
 Herodotus tells of the ten drachmas each and the ships Themistocles won in their place. [Herodotus 7.144, Macaulay translation](https://www.gutenberg.org/cache/epub/2456/pg2456.txt). The mines were worked by slave labour. [Laurium](https://en.wikipedia.org/wiki/Laurium).
 
@@ -30,7 +30,7 @@ The walls ran for about six kilometres. [Long Walls](https://en.wikipedia.org/wi
 
 **Trade-off** Spend on Walls, an upgrade and Roadworks away from the capital while other towns go without.
 
-### Catch the first ship
+### Take the rebel city
 
 Thucydides tells of the two votes, the rowers’ meals, the late rescue and the executions. [Thucydides 3.36 to 3.50](http://classics.mit.edu/Thucydides/pelopwar.mb.txt).
 
@@ -48,7 +48,7 @@ The end of philosophy teaching in 529 is known directly only from the chronicler
 
 **Trade-off** Give away scarce Gold, win a friend and put the University far from the capital.
 
-### Guard the king’s jewel
+### Guard the Acropolis
 
 Pedro IV granted twelve men with four months’ pay and praised the castle of Athens as a jewel. [William Miller, The Latins in the Levant, p. 315](https://archive.org/stream/latinsinlevanthi00mill/latinsinlevanthi00mill_djvu.txt). The Florentine Acciaioli family took over in 1388. [Duchy of Athens](https://en.wikipedia.org/wiki/Duchy_of_Athens).
 
@@ -58,7 +58,7 @@ Pedro IV granted twelve men with four months’ pay and praised the castle of At
 
 ## Industrial
 
-### Open the doors to all
+### Teach your rivals
 
 The university’s own history gives the 52 students, their origins and the free attendance. [University of Athens, Establishment](https://estories.uoa.gr/en/establishment).
 
@@ -108,7 +108,7 @@ The pits in the floors, the crates, the gold in the Bank of Greece and the diggi
 
 ## Modern
 
-### Call from the gates
+### Build a rebel radio
 
 The magazine reprints the list from Leonidas Kallivretakis’s study for the National Hellenic Research Foundation, with the place where each of the 24 was hurt. [LiFO, list of the 24 dead](https://www.lifo.gr/node/548541). The study itself is [Polytechnic ’73: the question of the victims, 2004](https://helios.eie.gr/helios/bitstream/10442/8782/1/LK_2004_02_TEXT.pdf). The site refused our copy, so we read the reprint. The transmitter and the tank are in [Athens Polytechnic uprising](https://en.wikipedia.org/wiki/Athens_Polytechnic_uprising).
 
@@ -134,11 +134,13 @@ The scanner was shipped from the UK to the National Archaeological Museum for th
 
 **Trade-off** Build a road to a far coast, then give its workshops over to Science.
 
-### Bring the marbles home
+### Ask for the marbles back
 
 The opening in June 2009, the top floor turned to match the Parthenon and its glass walls are in [Acropolis Museum](https://en.wikipedia.org/wiki/Acropolis_Museum). The plaster casts for the pieces in London are in [Al Jazeera, Acropolis Museum’s “pain and loss”](https://www.aljazeera.com/economy/2009/6/22/acropolis-museums-pain-and-loss).
 
-**Disputed or uncertain** Britain and Greece still disagree over who should have the sculptures. The card takes no side. The mission’s name is the Greek goal.
+Greece has long asked for their return. [The Art Newspaper, 2021](https://www.theartnewspaper.com/2021/10/04/british-museum-should-review-its-position-on-the-parthenon-marbles-unesco-body-says).
+
+**Disputed or uncertain** Britain and Greece still disagree over who should have the sculptures. The card says that Greece has asked, and takes no side.
 
 **Trade-off** Four units stand guard and 1,500 Gold sits unspent in the last Age.
 

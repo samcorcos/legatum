@@ -44,15 +44,10 @@ pub fn improvements(kind: ImprovementKind, n: i32) -> String {
     count(n, name, &many)
 }
 
-/// "2 Reisläufer", "1 Field Cannon", "2 Riflemen".
+/// "2 Reisläufer", "1 Field Cannon", "2 Riflemen", "3 Legionaries".
 fn units(faction: Faction, unit: UnitKind, n: i32) -> String {
-    let name = crate::data::unit_name_for(faction, unit);
-    let many = match name.strip_suffix("man") {
-        Some(stem) => format!("{stem}men"),
-        None if name == "Reisläufer" || name.ends_with("ry") => name.into(),
-        None => format!("{name}s"),
-    };
-    count(n, name, &many)
+    let name = data::unit_name_for(faction, unit);
+    count(n, name, &data::plural_unit(name))
 }
 
 /// Digits with commas: "1,000".
@@ -95,7 +90,7 @@ fn prize_text(faction: Faction, p: Prize) -> PrizeText {
             Prize::Gold { .. } => "Paid when you finish.".into(),
             Prize::Units { .. } => "They appear in the mission’s city.".into(),
             Prize::Building { .. } => {
-                format!("Built in the mission’s city, or {price} Gold if one stands there.")
+                format!("Built in the mission’s city, or {price} Gold if the city already has one.")
             }
         },
     }
@@ -179,7 +174,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
         }
         Deed::Veterans { level, units } => format!(
             "Station {} of level {level} or higher in or next to the city",
-            count(units, "unit", "units")
+            count(units, "military unit", "military units")
         ),
         Deed::Peace(n) => format!("Stay out of War for {n} turns in a row"),
         Deed::Friends(n) => format!(
@@ -216,9 +211,9 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
             "Pillage {}",
             count(n as i32, "rival improvement", "rival improvements")
         ),
-        Deed::Gift(n) => format!("Give other empires {n} Gold in gifts"),
+        Deed::Gift(n) => format!("Give rival teams {n} Gold in gifts"),
         Deed::Abroad { units, turns } => format!(
-            "Keep {} on Open Borders or allied land for {turns} turns in a row",
+            "Keep {} on Open Borders or Alliance partners’ land for {turns} turns in a row",
             count(units, "military unit", "military units")
         ),
         Deed::Treasury(n) => {
@@ -322,6 +317,9 @@ pub struct MissionText {
     /// Which of `deeds` is a saving of Gold, if one is: the screens warn where Gold is spent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub treasury: Option<usize>,
+    /// Which deed is the world wonder, which the player chooses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wonder: Option<usize>,
     pub vp: u32,
     /// The World Age (1-based) that opens it.
     pub age: u8,
@@ -363,6 +361,7 @@ pub fn tree(faction: Faction) -> TreeText {
                     rival_deeds: deeds(Whose::Theirs, m),
                     great_deed: m.deeds.iter().position(|d| *d == Deed::GreatDeed),
                     treasury: m.deeds.iter().position(|d| matches!(d, Deed::Treasury(_))),
+                    wonder: m.deeds.iter().position(|d| matches!(d, Deed::Wonder(_))),
                     vp: slot.vp(),
                     age: slot.age(),
                     age_name: age_name(slot.age()),

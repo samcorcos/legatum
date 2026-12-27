@@ -18,7 +18,7 @@ Slot is <Age chapter 1-8>-<mission 1-2>. The older record under this section num
 | russia-6-2 | Hold the ruined city | existing |  |
 | russia-7-1 | Build a city of science | existing | Akademgorodok |
 | russia-7-2 | Put a man in orbit | existing |  |
-| russia-8-1 | Build a second rail east | existing | A second Pacific line |
+| russia-8-1 | Lay a second line east | existing | A second Pacific line |
 | russia-8-2 | Shake hands in orbit | existing |  |
 
 ## OpenAI paintings for #3522

@@ -10,7 +10,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Feed the city",
                 why: "Fill the granaries, or some ambitious man will win the hungry crowd before you do.",
-                history: "Augustus paid for tickets that brought grain to a hundred thousand Romans or more. Yet he wrote that free grain made people too lazy to farm, and that he longed to end it. But some ambitious man would only bring it back.",
+                history: "Augustus paid for tickets that brought grain to 100,000 Romans or more. Yet he wrote that free grain made people too lazy to farm, and that he longed to end it. He kept it, he said, because some ambitious man would only bring it back.",
                 site: &[Capital],
                 deeds: &[Work(Food, 10), Grow(2), Treasury(150)],
                 prize: Prize::Units {
@@ -39,7 +39,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Camp like a legion",
                 why: "Dig in far from home, so that no raider dares to come near your road.",
-                history: "Josephus led Jewish troops against Rome, surrendered, and took the family name of the emperor who freed him. Then he told readers what he had faced: an army that would not fight until it had levelled the ground and walled a square camp.",
+                history: "Josephus fought against Rome, then changed sides. He told readers that a Roman army on the march would not fight until it had levelled the ground and walled a square camp.",
                 site: &[Distant(5)],
                 deeds: &[
                     Fortify(0),
@@ -82,7 +82,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Drill a slack army",
                 why: "Turn the fortune tellers out of camp, then take the army to somebody else’s land.",
-                history: "At Numantia in Spain, Scipio found his army so slack that he threw out the traders and fortune tellers, banned beds and slept on straw himself. Two centuries later Josephus described a Roman camp as a sudden city, with a market place and workshops.",
+                history: "At Numantia in Spain, Scipio found his army so slack that he threw out the traders and fortune tellers, banned beds and slept on straw himself.",
                 site: &[Distant(5)],
                 deeds: &[Build(Forge), Repel(2), Raid(2)],
                 prize: Prize::Units {
@@ -102,8 +102,8 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Pay off the army",
-                why: "Pay old soldiers what you promised, and young ones will sign up to replace them.",
-                history: "In AD 6 Augustus set up a fund to pay off soldiers after twenty years. Eight years later, men on the Rhine took their general’s hand as if to kiss it. They pushed his fingers into their mouths to feel their toothless gums.",
+                why: "Set aside the Gold you promised old soldiers, and young ones will sign up after them.",
+                history: "In AD 6 Augustus began a fund to pay off soldiers after twenty years. Eight years later, old soldiers still serving on the Rhine took their general’s hand as if to kiss it. They pushed his fingers into their mouths to feel their toothless gums.",
                 site: &[Distant(5)],
                 deeds: &[
                     Treasury(700),
@@ -122,7 +122,7 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Settle among enemies",
-                why: "Plant veterans under a rival’s nose, and wall the town as Colchester never was.",
+                why: "Plant veterans under a rival’s nose, and give the town the walls it will need.",
                 history: "At Camulodunum, now Colchester, Roman veterans threw Britons out of their homes and called them slaves. They had a grand temple but no walls. When Boudica’s revolt reached them, the last soldiers held out in the temple for two days.",
                 site: &[Frontier(4)],
                 deeds: &[
@@ -140,7 +140,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Carry water to the city",
-                why: "A great city is thirsty. Bring the hills to it, and keep the thieves off the pipes.",
+                why: "A great city is thirsty. Bring it water from the hills, and keep thieves off the pipes.",
                 history: "Claudius brought water into Rome on stone arches. Some forty years later Frontinus took charge of the supply and found it was being stolen. Landowners tapped the channels for their fields, and his own workmen sold public water to shops and attic rooms.",
                 site: &[Small(9), Provincial],
                 deeds: &[Link(2), Road, Grow(6)],

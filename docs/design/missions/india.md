@@ -12,7 +12,7 @@ The order fills a storehouse with rice, oil and small coins against water, fire 
 
 **Trade-off** Distance eats this town’s income, and the Gold it needs must sit unspent.
 
-### Trade war for elephants
+### Make peace for elephants
 
 Seleucus gave land to Sandrocottus “in consequence of a marriage contract, and received in return five hundred elephants”. [Strabo 15.2.9, tr. Hamilton and Falconer](https://www.gutenberg.org/cache/epub/44886/pg44886.txt). They fought until they “contracted a marriage relationship”. [Appian, Syrian Wars 55](https://web.archive.org/web/2023/https://www.livius.org/sources/content/appian/appian-the-syrian-wars/appian-the-syrian-wars-11/). Elephants fought for his side at Ipsus. [Wikipedia, Battle of Ipsus](https://en.wikipedia.org/wiki/Battle_of_Ipsus).
 
@@ -51,6 +51,8 @@ It was the Mughal capital for only some ten years. [UNESCO](https://web.archive.
 ### Raid by the rules
 
 No women or children captured, no cows taken, and the whole army searched at the frontier against an earlier inventory, with any excess deducted from pay. [Sabhasad, tr. Surendranath Sen, Siva Chhatrapati](https://archive.org/stream/sivachhatrapatib00sensuoft/sivachhatrapatib00sensuoft_djvu.txt). Khafi Khan wrote that his men were to do no harm to mosques, the Quran or women. [Elliot and Dowson, volume 7](https://archive.org/stream/cu31924073036778/cu31924073036778_djvu.txt).
+
+Shivaji as founder of an independent Maratha kingdom: [EBSCO, Sivaji](https://www.ebsco.com/research-starters/history/sivaji).
 
 **Disputed** Rules are not proof of conduct. Jadunath Sarkar thought private looting could not be stopped, and the same rules allow men to be captured.
 
@@ -98,11 +100,13 @@ Britain’s Salt Act forbade Indians to collect or sell salt. The police had cru
 
 Polling in Chini, now Kalpa, came first because of the snow. [The Tribune](https://www.tribuneindia.com/news/himachal/himachal-cm-jai-ram-thakur-meets-family-members-of-indias-first-voter-shyam-saran-negi-448892/amp). Chini was then a tehsil of Mahasu district and covered the upper Kinnaur valley. [Government of Himachal Pradesh, Kinnaur district](https://hpkinnaur.nic.in/history/). Literacy was about 18 percent, with symbols and separate boxes. [Live History India](https://livehistoryindia.com/story/eras/indias-first-elections-finally-india-speaks).
 
+The first votes of the first general election were cast there. [1951–52 Indian general election](https://en.wikipedia.org/wiki/1951%E2%80%9352_Indian_general_election).
+
 **Disputed** None on these points.
 
 **Trade-off** A town so far out that corruption eats its harvest must become a city joined to others.
 
-### Dam the Sutlej
+### Dam the mountain river
 
 Nehru called it the “New Temple of Resurgent India” and said it was built “with the unrelenting toil of man for the benefit of mankind”. [Wikipedia, Bhakra Dam](https://en.wikipedia.org/wiki/Bhakra_Dam). The old town of Bilaspur was submerged, and its shrines show when the water recedes. [The Tribune](https://www.tribuneindia.com/news/archive/himachal-tribune/bilaspur-s-submerged-shrines-832455).
 
@@ -120,7 +124,7 @@ The church became the first office and 183 families moved out. [Onmanorama](http
 
 **Trade-off** A small town studies when it could build.
 
-### Make every tax one
+### Make one tax for all
 
 22 states abolished their border check posts within three days of the start on 1 July 2017; the posts checked goods and tax and caused long queues of lorries. [The Quint](https://www.thequint.com/india/2017/07/03/gst-on-first-working-day). It began at midnight in a session of Parliament. [Prime Minister’s Office](https://www.pmindia.gov.in/en/news_updates/india-ushers-in-gst-amid-historic-midnight-session-of-parliament/).
 
@@ -130,7 +134,7 @@ The church became the first office and 183 families moved out. [Onmanorama](http
 
 ## Future Age
 
-### Reach the Moon’s south
+### Land on the Moon
 
 A software glitch made the 2019 lander veer off course within five kilometres of the Moon, and contact was lost. The 2023 craft was similar in design and landed on 23 August 2023. [The Planetary Society](https://www.planetary.org/space-missions/chandrayaan-3). It was the first to land near the lunar south pole. [Live Science](https://www.livescience.com/space/the-moon/india-lands-on-moon-chandrayaan-3-becomes-worlds-1st-spacecraft-to-land-near-lunar-south-pole).
 
@@ -148,6 +152,6 @@ Founded in 2015 by India and France during the Paris climate conference; it now 
 
 ## Three weakest missions
 
-- **Fly from a fishing town** and **Reach the Moon’s south** are both study missions, one Age apart.
-- **Make every tax one** uses the Imperial Diwan, a Mughal office, for a modern tax.
+- **Fly from a fishing town** and **Land on the Moon** are both study missions, one Age apart.
+- **Make one tax for all** uses the Imperial Diwan, a Mughal office, for a modern tax.
 - **Sell your own milk** is a city builder’s mission with a protest story.

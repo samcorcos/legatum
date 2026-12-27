@@ -27,7 +27,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Steal the secret of silk",
                 why: "Silk from the east costs a fortune. Learn to make it, and the fortune is yours.",
-                history: "Procopius says monks brought silkworm eggs from the east to the emperor Justinian. Another writer of the same century, Theophanes, credits a Persian who hid them in a hollow cane. Later tellers gave the monks the cane.",
+                history: "Procopius says monks brought silkworm eggs from the east to the emperor Justinian. Another writer of the same century, Theophanes, credits a Persian who hid them in a hollow cane. The popular story mixes the two.",
                 site: &[Distant(4)],
                 deeds: &[Build(Market), Friends(1), Grow(2)],
                 prize: Prize::Gold { amount: 300 },
@@ -35,9 +35,9 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Endow the holy mountain",
+                name: "Settle the holy mountain",
                 why: "Give the monks a far headland, and they will keep your books when cities burn.",
-                history: "Hermits lived on Mount Athos before Athanasius built a great monastery there in the 960s. They complained to the emperor, who ruled that both ways of life could stay. His charter was written on goatskin and is still called the Goat.",
+                history: "Hermits lived on Mount Athos before Athanasius built a great monastery there in the 960s. The hermits complained to the emperor, who ruled that both ways of life could stay. His charter was written on goatskin and is still called the Goat.",
                 site: &[Distant(5)],
                 deeds: &[Road, Fortify(0), Treasury(250)],
                 prize: Prize::Building {
@@ -83,7 +83,7 @@ pub(super) const TREE: Tree = Tree {
                 },
             },
             Mission {
-                name: "Teach at Mystras",
+                name: "Teach in the hill town",
                 why: "The empire is shrinking. Its best ideas can still win over the world.",
                 history: "In the last years of the empire, the philosopher Plethon taught a circle of students in the hill town of Mystras. One of them, the monk Bessarion, later became a cardinal in Rome.",
                 site: &[Distant(4)],
@@ -94,7 +94,7 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Make the city safe again",
-                why: "Men once crept in by night and took it. Build walls that nobody will creep past.",
+                why: "Your own men crept in by night to win it back. Make sure no enemy can do the same.",
                 history: "Crusaders took Constantinople in 1204. In 1261 a small Byzantine force found most of its defenders away. Men climbed the walls, killed drowsy guards, broke down a blocked gate and won back the city.",
                 site: &[Capital],
                 deeds: &[
@@ -122,7 +122,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Speak for the sultan",
                 why: "The sultan needs people who know every tongue. Make yourselves hard to replace.",
-                history: "After the empire fell, some Greek families of Constantinople rose through trade and learning. From the 1660s they supplied the Ottoman court’s chief interpreters. In the next century many were sent to rule Wallachia and Moldavia.",
+                history: "After the empire fell, some Greek families of Constantinople rose through trade and learning. From the 1660s they supplied the Ottoman court’s chief interpreters. In the next century many were sent to rule Wallachia and Moldavia, north of the Danube.",
                 site: &[Frontier(5)],
                 deeds: &[Build(StockExchange), Gift(600), Friends(2)],
                 prize: Prize::Units {
@@ -159,7 +159,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Replan the burnt city",
-                why: "Half the city has burned. Do not put it back as it was. Draw a better one.",
+                why: "Half the city has burned. Do not copy the old one. Draw a better one.",
                 history: "In 1917 fire left more than 70,000 people homeless in Thessaloniki, once a great Byzantine city. Most were Jews, and many left for good. The architect Ernest Hébrard planned a new centre, with squares and façades that recalled Byzantium.",
                 site: &[Provincial],
                 deeds: &[Grow(6), Link(2), Treasury(900)],
@@ -170,9 +170,9 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Save the great church",
-                why: "Its dome has fallen and its gold lies under plaster. Make it a wonder again.",
-                history: "The dome of Justinian’s great church, Hagia Sophia, fell in 558 and was rebuilt steeper. The Ottomans made the church a mosque, and its mosaics were covered. From 1931, with Atatürk’s permission, an American team uncovered them.",
+                name: "Restore Hagia Sophia",
+                why: "Its dome once fell and its mosaics were hidden. Make it a wonder again.",
+                history: "The dome of Hagia Sophia, Justinian’s church, fell in 558 and was rebuilt steeper. The Ottomans made the church a mosque, and its mosaics were covered. From 1931 an American team uncovered them, and it was a museum until becoming a mosque again in 2020.",
                 site: &[Capital],
                 deeds: &[Wonder(None), Grow(3)],
                 prize: Prize::Gold { amount: 1200 },

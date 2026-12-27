@@ -15,7 +15,7 @@ Files are `switzerland-<chapter>-<route>.webp`. The older ids and titles further
 | 5-1 | Tunnel the Alps | existing |
 | 5-2 | Master the watch | existing |
 | 6-1 | Man the mountain forts | existing |
-| 6-2 | Keep the world’s peace | existing |
+| 6-2 | Care for the wounded | existing |
 | 7-1 | Hold the world’s gold | existing |
 | 7-2 | Dam the high valley | existing |
 | 8-1 | Become the crossroads | existing |

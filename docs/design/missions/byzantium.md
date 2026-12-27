@@ -22,7 +22,7 @@ Procopius tells of the monks and says nothing of a cane. [Procopius, The Roman S
 
 ## Medieval Age
 
-### Endow the holy mountain
+### Settle the holy mountain
 
 Vasiliev covers the hermits, their complaint and the emperor’s ruling. [A. A. Vasiliev, History of the Byzantine Empire](https://www.ellopos.net/elpenor/vasilief/social-political-developments.asp?pg=8). The goatskin and the nickname are in [Athanasius the Athonite](https://en.wikipedia.org/wiki/Athanasius_the_Athonite).
 
@@ -48,7 +48,7 @@ Gagik was enticed to Constantinople, imperial forces took Ani and the Seljuks st
 
 **Trade-off** Take a city by force, though you could have bought one, and still leave three units at home on the border.
 
-### Teach at Mystras
+### Teach in the hill town
 
 The encyclopedia covers Bessarion’s time at Mistra and his studies with Plethon. [Stanford Encyclopedia of Philosophy, Bessarion](https://plato.stanford.edu/entries/bessarion/).
 
@@ -79,6 +79,8 @@ The article covers the aim, the phrase and the crates stacked in 1485. [Bibliote
 ### Speak for the sultan
 
 The encyclopedia covers the first chief interpreter, the Greek hold on the post and the step up to prince. [Encyclopædia Britannica 1911, Dragoman](https://en.wikisource.org/wiki/1911_Encyclop%C3%A6dia_Britannica/Dragoman). The years of rule, 1711 to 1821, are in [Encyclopædia Britannica 1911, Phanariotes](https://en.wikisource.org/wiki/1911_Encyclop%C3%A6dia_Britannica/Phanariotes).
+
+Wallachia lies north of the lower Danube. [Wallachia](https://en.wikipedia.org/wiki/Wallachia). Moldavia is its neighbour to the north-east.
 
 **Disputed or uncertain** Britannica dates the first appointment to 1665 and newer works to 1661, so the card gives the decade.
 
@@ -112,9 +114,11 @@ More than 70,000 homeless, of whom 52,000 were Jews, the emigration of about hal
 
 ## Modern Age
 
-### Save the great church
+### Restore Hagia Sophia
 
 The fall of 558 and the narrower, steeper dome: [Agathias and Theophanes, translated, Columbia University](https://projects.mcah.columbia.edu/medieval-architecture/htm/or/ma_or_gloss_collapse.htm). Atatürk’s permission of June 1931, the start that December and the mosaics covered since the building became a mosque: [Dumbarton Oaks, Byzantine Institute](https://doaks.org/resources/bliss-tyler-correspondence/annotations/byzantine-institute).
+
+The museum: [National Geographic, Hagia Sophia](https://www.nationalgeographic.com/history/article/hagia-sophia-stripped-museum-status-paving-way-mosque). The return to a mosque in July 2020: [Stanford, Church, Mosque, Museum](https://history.stanford.edu/news/church-mosque-museum-reflections-monuments-turkey-and-spain-patricia-blessing-and-ali).
 
 **Disputed or uncertain** Not every mosaic was covered at once: some stayed visible for centuries after 1453. The card says only that they were covered.
 

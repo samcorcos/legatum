@@ -6,15 +6,13 @@ Some episodes are earlier or later than their Age. The monks’ waterworks and L
 
 ### Power the mines
 
-The ponds of about 1225 and the monastery’s wealth are in [World Heritage in the Harz, Walkenried Monastery](https://www.welterbeimharz.de/en/world-heritage-harz/upper-harz-water-management-system/walkenried-monastery). The miners’ later work is in [Walkenried Monastery, UNESCO World Heritage](https://kloster-walkenried.de/en/museum/unesco-world-heritage). The plague and the twelve monks are in [Walkenried Abbey](https://en.wikipedia.org/wiki/Walkenried_Abbey).
-
-**Disputed or uncertain** The plague was one cause of the decline among several.
+The ponds of about 1225 and the monastery’s wealth are in [World Heritage in the Harz, Walkenried Monastery](https://www.welterbeimharz.de/en/world-heritage-harz/upper-harz-water-management-system/walkenried-monastery). The miners’ later work is in [Walkenried Monastery, UNESCO World Heritage](https://kloster-walkenried.de/en/museum/unesco-world-heritage).
 
 **Trade-off** A hill town spends ten turns on science and builds a Workshop when it could train units.
 
-### Hire an army for Lübeck
+### Guard the merchants
 
-The defeat and the execution of 1363 are in [Johann Wittenborg](https://en.wikipedia.org/wiki/Johann_Wittenborg). Warendorp’s soldiers in 1362, his council seat and his command are in [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/sfz84517.html). The year he became mayor is in [Bruno von Warendorp](https://en.wikipedia.org/wiki/Bruno_von_Warendorp).
+Lübeck’s leading place in the Hanse is in [Hanseatic League](https://en.wikipedia.org/wiki/Hanseatic_League). The defeat and the execution of 1363 are in [Johann Wittenborg](https://en.wikipedia.org/wiki/Johann_Wittenborg). Warendorp’s soldiers in 1362, his council seat and his command are in [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/sfz84517.html). The year he became mayor is in [Bruno von Warendorp](https://en.wikipedia.org/wiki/Bruno_von_Warendorp).
 
 **Disputed or uncertain** The council’s sentence also named “other reasons” that are not known.
 
@@ -22,7 +20,7 @@ The defeat and the execution of 1363 are in [Johann Wittenborg](https://en.wikip
 
 ## Medieval
 
-### Take Helsingborg castle
+### Take the straits castle
 
 The siege, Warendorp’s death and the surrender are in [Deutsche Biographie, Brun Warendorp](https://www.deutsche-biographie.de/sfz84517.html). The first defeat is in [Johann Wittenborg](https://en.wikipedia.org/wiki/Johann_Wittenborg), and the peace in [Treaty of Stralsund](https://en.wikipedia.org/wiki/Treaty_of_Stralsund_%281370%29).
 
@@ -50,9 +48,7 @@ The trials in red and the buyers’ own craftsmen are in [Gutenberg Museum, The 
 
 ### Bring clean water
 
-The separation by 1545 is in [UNESCO, Water Management System of Augsburg](https://whc.unesco.org/en/list/1580). Raising spring water with river water is in [Augsburg water system, Lower Waterworks](https://wassersystem-augsburg.de/en/objects/lower-waterworks). The ponds are in [Montaigne’s journal, volume 1, tr. Waters](https://www.gutenberg.org/cache/epub/70838/pg70838.txt), which spells the family Foulcres.
-
-**Disputed or uncertain** The journal of 1580 was written down by Montaigne’s secretary.
+The separation by 1545 is in [UNESCO, Water Management System of Augsburg](https://whc.unesco.org/en/list/1580). Raising spring water with river water is in [Augsburg water system, Lower Waterworks](https://wassersystem-augsburg.de/en/objects/lower-waterworks).
 
 **Trade-off** A river town builds a Forge, then needs two farms to feed three more people.
 
@@ -78,7 +74,7 @@ Haniel’s need for coke and the closing date are in [Zollverein](https://en.wik
 
 ### Open a free port
 
-The customs deal and the 20,000 are in [Speicherstadt](https://en.wikipedia.org/wiki/Speicherstadt). The dockers, the notices of November 1883 and the lack of help are in [Hamburg Historical Museums, Before the Speicherstadt](https://www.shmh.de/journal-before-the-speicherstadt/). The district is described in [UNESCO, Speicherstadt and Kontorhaus District](https://whc.unesco.org/en/list/1467/).
+The customs deal and the 20,000 are in [Speicherstadt](https://en.wikipedia.org/wiki/Speicherstadt). The islands cleared, the dockers, the notices of November 1883 and the lack of help are in [Hamburg Historical Museums, Before the Speicherstadt](https://www.shmh.de/journal-before-the-speicherstadt/). The district is described in [UNESCO, Speicherstadt and Kontorhaus District](https://whc.unesco.org/en/list/1467/).
 
 **Disputed or uncertain** Counts of the people moved run from 20,000 to 25,000.
 
@@ -94,9 +90,9 @@ The street lamps, the measurements and Planck’s “act of desperation” are i
 
 ## World War
 
-### Raid like the Emden
+### Strike and be gone
 
-The nearly two dozen ships and the end at the Cocos Islands on 9 November 1914 are in [SMS Emden](https://en.wikipedia.org/wiki/SMS_Emden). The searchlights, the oil tanks and the five dead are in [Bombardment of Madras](https://en.wikipedia.org/wiki/Bombardment_of_Madras). The Australian cruiser was HMAS Sydney. [Battle of Cocos](https://en.wikipedia.org/wiki/Battle_of_Cocos).
+The nearly two dozen ships and the end at the Cocos Islands on 9 November 1914 are in [SMS Emden](https://en.wikipedia.org/wiki/SMS_Emden). The oil tanks and the five dead are in [Bombardment of Madras](https://en.wikipedia.org/wiki/Bombardment_of_Madras). The Australian cruiser was HMAS Sydney. [Battle of Cocos](https://en.wikipedia.org/wiki/Battle_of_Cocos).
 
 **Disputed or uncertain** Accounts of the oil lost differ, so the card gives no figure.
 
@@ -114,7 +110,7 @@ The first plant at Oppau in 1913 and the wartime nitric acid for explosives are 
 
 ### Keep Berlin fed
 
-The 19,000 workers and the three months are in [Allied Museum, The Berlin Airlift](https://www.alliiertenmuseum.de/en/thema/the-berlin-airlift-1948-49/). The warning of 20 November, the silence and the demolition of 16 December are in [Bill Downs, CBS report from Berlin](https://www.billdownscbs.com/2017/02/1948-french-destroy-soviet-controlled.html).
+The coal and food, the 19,000 workers and the three months are in [Allied Museum, The Berlin Airlift](https://www.alliiertenmuseum.de/en/thema/the-berlin-airlift-1948-49/). The warning of 20 November, the silence and the demolition of 16 December are in [Bill Downs, CBS report from Berlin](https://www.billdownscbs.com/2017/02/1948-french-destroy-soviet-controlled.html).
 
 **Disputed or uncertain** Tegel was already open when the towers came down.
 
@@ -130,11 +126,11 @@ All of this is in [Max Planck Society, history](https://www.mpg.de/195481/histor
 
 ## Future
 
-### Bottle a star
+### Build a fusion reactor
 
 The million assembly hours, the 100 million degrees and the first plasma of a tenth of a second in December 2015 are in [Max Planck Society, First plasma in Wendelstein 7-X](https://www.mpg.de/9792950/wendelstein-7-x-fusion-plasma).
 
-**Disputed or uncertain** The hours cover the main assembly of the whole machine, not the magnets alone. It is an experiment and makes no power. The first plasma was helium at about one million degrees.
+**Disputed or uncertain** The hours cover the main assembly of the whole machine, so the card says a machine. It is an experiment and makes no power. The first plasma was helium at about one million degrees.
 
 **Trade-off** Give a whole wonder’s Production to science late in the race, and keep a friend.
 
@@ -149,5 +145,5 @@ The 70,000 marchers and both chants are in [City of Leipzig, Autumn ’89](https
 ## Three weakest missions
 
 - **Measure the light** sets Gold aside for the institute without testing the accuracy of instruments.
-- **Raid like the Emden** counts pillaged land because the game has no ships.
-- **Bottle a star** can be any wonder the city can build.
+- **Strike and be gone** counts pillaged land because the game has no ships.
+- **Build a fusion reactor** can be any wonder the city can build.

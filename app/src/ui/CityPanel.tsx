@@ -1,4 +1,4 @@
-import { cityMissionLines, handPickNote, missionTag, MISSION_ICON, savingWarning } from '../missions/model';
+import { cityMissionLines, handPickNote, missionTag, MISSION_ICON, savingWarning, wonderAskedIn } from '../missions/model';
 import { ProductionAdvice } from './ProductionAdvice';
 import { bearing, empireIfMet, empireOfPlayer, UNKNOWN_EMPIRE, unmetPlayer, withDeclaredWars } from '../empires';
 import { rivalBuilders as rivalsOnWonder, rivalBuilderText } from '../wonderRace';
@@ -1424,7 +1424,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {owner?.faction === 'Mongols' && <section aria-label="Yam Relay Station"><div className="cp-sub">Yam Relay Station · one per empire</div>{yamCard && <div className="prod-list">{renderOption(yamCard)}</div>}{!yamCard && <p className="hint">{yamRelayHint(view, city)}</p>}</section>}
       <section className="cp-great-works" aria-label="World wonders">
         <h3 className="cp-great-works-head">{missions ? 'World wonders' : <>World wonders · <Amount sign="+" n={GREAT_WORK_VP} unit="VP" /> while held</>}</h3>
-        {missions && !ownCompletedWonder?.completed ? <p className="hint" data-testid="wonders-for-missions">{availableWonderCards.length ? 'Your mission here asks for one. Choose Build, then pick a highlighted tile.' : 'You build one when a mission asks for it.'}</p>
+        {missions && !ownCompletedWonder?.completed ? <p className="hint" data-testid="wonders-for-missions">{availableWonderCards.length ? 'Your mission here asks for one. Choose Build, then pick a highlighted tile.' : wonderAskedIn(view, city.id, orders) ? 'Your mission here asks for one, but this city can’t build one yet.' : 'You build one when a mission asks for it.'}</p>
           : ownCompletedWonder?.completed
           ? <p className="hint" data-testid="wonder-limit-used">You built your world wonder: {baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction)}. Each empire builds only one.</p>
           : availableWonderCards.length + unavailableWonderCards.length === 0

@@ -27,7 +27,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const dir = `test-results/guide-text/${size.name}`;
     await mkdir(dir, { recursive: true });
     for (const chapter of CHAPTERS) {
-      await guide.getByRole('button', { name: chapter.button }).click();
+      await guide.getByRole('button', { name: chapter.button }).click(); // gate-allow: `chapter` is this loop’s variable, not text on screen
       await writeFile(`${dir}/${chapter.id}.txt`, await guide.locator('.guide-page').innerText());
       if (chapter.id === 'combat' || chapter.id === 'race') {
         await page.mouse.move(5, size.height / 2);

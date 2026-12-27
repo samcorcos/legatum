@@ -112,7 +112,7 @@ The mosaic uses naturally coloured stones that O’Gorman looked for in several 
 
 ## Modern Age
 
-### Save the last chinampas
+### Save the lake farms
 
 Some 20,922 chinampas were counted in 2019, with 3,586 in use. [FAO Mexico](https://web.archive.org/web/2024/https://www.fao.org/mexico/noticias/detail-events/es/c/1256562). The city took water from Xochimilco’s springs from the late nineteenth century, and wild axolotls survive in small numbers. [Wikipedia, Xochimilco](https://en.wikipedia.org/wiki/Xochimilco).
 
@@ -148,6 +148,6 @@ The Large Millimeter Telescope in Sierra Negra, Puebla took part in the 2017 obs
 
 ## Three weakest missions
 
-- **Save the last chinampas** asks for a Supermarket, which is not how chinampa farmers sell.
+- **Save the lake farms** asks for a Supermarket, which is not how chinampa farmers sell.
 - **Photograph a black hole** is mostly study.
 - **Move to higher ground** is about a move that never happened, as the card says.

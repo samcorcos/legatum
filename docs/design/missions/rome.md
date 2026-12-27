@@ -50,7 +50,7 @@ His own war is in [Josephus](https://en.wikipedia.org/wiki/Josephus). The camp i
 
 ### Drill a slack army
 
-Scipio is in [Appian, Wars in Spain 85](https://cts.perseids.org/read/greekLit/tlg0551/tlg007/perseus-eng2/14.85-15.93). The market is in [Josephus, Jewish War 3.5.2](https://sourcebooks.fordham.edu/ancient/josephus-warb.asp).
+Scipio is in [Appian, Wars in Spain 85](https://cts.perseids.org/read/greekLit/tlg0551/tlg007/perseus-eng2/14.85-15.93).
 
 **Disputed or uncertain** Appian wrote nearly three centuries after Numantia.
 

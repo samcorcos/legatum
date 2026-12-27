@@ -4,18 +4,18 @@ Slot is <Age chapter 1-8>-<mission 1-2>. The older record under this section num
 
 | Slot | Mission | Painting | Episode in the older record |
 | --- | --- | --- | --- |
-| celts-1-1 | Make Rome pay | existing | Woe to the vanquished |
+| celts-1-1 | Hold a city to ransom | existing | Woe to the vanquished |
 | celts-1-2 | Trade tin at low tide | existing | Tin at low tide |
-| celts-2-1 | Settle Little Britain | existing | Little Britain |
+| celts-2-1 | Settle across the sea | existing | Little Britain |
 | celts-2-2 | Copy the great book | existing |  |
 | celts-3-1 | Bargain with the queen | existing | The pirate’s petition |
-| celts-3-2 | Print it in Irish | existing | The friars’ typeface |
+| celts-3-2 | Print books in Irish | existing | The friars’ typeface |
 | celts-4-1 | Break the tollgates | existing | Rebecca’s daughters |
 | celts-4-2 | Swim the cattle south | existing | The swimming cattle |
 | celts-5-1 | Build a quarry college | existing | The quarrymen’s college |
 | celts-5-2 | Win back the hill | existing |  |
 | celts-6-1 | Write the island down | existing | The island of books |
-| celts-6-2 | Answer the call | existing |  |
+| celts-6-2 | Fight on from abroad | existing |  |
 | celts-7-1 | Hollow out a mountain | existing | The hollow mountain |
 | celts-7-2 | Refuse the reactor | existing | The stones of Plogoff |
 | celts-8-1 | Save the Manx language | existing | A letter in Manx |
@@ -36,7 +36,7 @@ Iona, Scotland, circa 800, a monk at work on a great gospel book. Interior of a 
 celts-5-2 (1536, 1024)
 Braes, Isle of Skye, April 1882. A narrow stony cart track runs between a steep heather hillside on the left and the sea on the right. In the foreground on the slope, eight crofters seen from behind, mostly women in dark wool skirts, shawls and white caps, with two men in flat bonnets, stand shoulder to shoulder with stones in their hands. Below them a small dark column of police in plain long coats and helmets halts on the track in the middle distance. Low cloud lifts from the hills, wet spring light on slate-blue water. Tense but still, nobody struck, no batons raised, no badges. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge. Vary every pose and costume. One seated, two stooping among the heather, one in profile cradling a stone at waist height, others upright and turned in different directions, hands mostly hidden by shawls. Avoid a repeated row of arms or fists. Show the entire winding road.
 
-### celts-6-2: Answer the call
+### celts-6-2: Fight on from abroad
 celts-6-2 (1536, 1024)
 Île de Sein, Brittany, dawn in late June 1940. A stout wooden Breton fishing boat with a tan sail half raised leaves a low granite harbour wall at centre, its deck crowded with about fifteen fishermen in blue canvas smocks, berets and caps, backs turned, looking out to sea. On the quay in the left foreground three women in black dresses with small plain black headdresses and one boy watch them go, seen from behind. Low stone houses and a plain striped lighthouse behind, flat calm sea in pale rose and slate. Quiet farewell. No uniforms, no weapons, no names on the boat. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
 

@@ -9,6 +9,44 @@ it('writes unit plurals the way the turn report and alarms say them', () => {
     .toEqual(['Legionaries', 'Spearmen', 'Infantry', 'Archers', 'Combat Drones']);
 });
 
+// The same list as `PRIZE_PLURALS` in crates/core/src/missions/tests.rs, which fails if a mission gives a unit that is not on it.
+it.each([
+  ['Archer', 'Archers'],
+  ['Arquebusier', 'Arquebusiers'],
+  ['Artillery', 'Artillery'],
+  ['Cataphract', 'Cataphracts'],
+  ['Cavalry', 'Cavalry'],
+  ['Chariot Archer', 'Chariot Archers'],
+  ['Combat Drone', 'Combat Drones'],
+  ['Cossack', 'Cossacks'],
+  ['Crossbowman', 'Crossbowmen'],
+  ['Cuirassier', 'Cuirassiers'],
+  ['Eagle Warrior', 'Eagle Warriors'],
+  ['Early Tank', 'Early Tanks'],
+  ['Field Cannon', 'Field Cannons'],
+  ['Gaesatae', 'Gaesatae'],
+  ['Howitzer', 'Howitzers'],
+  ['Hunter-Killer', 'Hunter-Killers'],
+  ['Infantry', 'Infantry'],
+  ['Keshig', 'Keshigs'],
+  ['Legionary', 'Legionaries'],
+  ['Mechanised Infantry', 'Mechanised Infantry'],
+  ['Panzer', 'Panzers'],
+  ['Pikeman', 'Pikemen'],
+  ['Reisläufer', 'Reisläufer'],
+  ['Rifleman', 'Riflemen'],
+  ['Rocket Artillery', 'Rocket Artillery'],
+  ['Spartan Hoplite', 'Spartan Hoplites'],
+  ['Spearman', 'Spearmen'],
+  ['Tagmatic Soldier', 'Tagmatic Soldiers'],
+  ['Tank', 'Tanks'],
+  ['Trench Infantry', 'Trench Infantry'],
+  ['War Elephant', 'War Elephants'],
+  ["Warak'aq", "Warak'aqs"],
+])('writes the plural of a mission prize: %s, %s', (one, many) => {
+  expect(pluralUnit(one)).toBe(many);
+});
+
 it("upgrades a faction's renamed Walls under that name, so one build reads one name everywhere (#2152)", () => {
   const upgrade = { kind: 'Building', building: 'UpgradeWalls' } as const;
   expect(itemName(upgrade, 'Switzerland')).toBe('Upgrade Alpine Redoubt');

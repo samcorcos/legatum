@@ -86,9 +86,9 @@ Guisan’s report of 25 July 1940, the encirclement by the Axis powers and the m
 
 **Trade-off** Upgrade a redoubt that Gold cannot buy, far from the cities that pay for it.
 
-### Keep the world’s peace
+### Care for the wounded
 
-In 1864 a committee in Geneva persuaded governments to agree that armies must care for wounded soldiers whichever side they fought on. The treaty also gave medical services a common emblem. [ICRC, Our history](https://www.icrc.org/en/our-history).
+In 1864 a committee in Geneva persuaded governments to agree that armies must care for wounded soldiers whichever side they fought on. The treaty also gave medical services a common emblem. The committee became the International Committee of the Red Cross. [ICRC, Our history](https://www.icrc.org/en/our-history).
 
 **Trade-off** Equip a small town to feed the wounded and finance relief across the border even at the expense of interest.
 
@@ -96,7 +96,9 @@ In 1864 a committee in Geneva persuaded governments to agree that armies must ca
 
 ### Hold the world’s gold
 
-Before the Swiss National Bank opened in 1907, politicians had to agree on a home for it. The compromise gave it two head offices, one in Bern and one in Zurich. [Swiss National Bank, institutional history](https://www.snb.ch/en/snb-explained/history).
+In the Second World War the Swiss National Bank took in gold from Germany, the United States, Britain and Canada, and kept other countries’ gold accounts. [US State Department report, 1997](https://fcit.usf.edu/holocaust/resource/gold/GoldF2.htm). Over three quarters of the gold the German central bank sent abroad went through Switzerland, until Allied pressure stopped it in 1945. [Swissinfo](https://www.swissinfo.ch/eng/banking-fintech/swiss-supplied-arms-to-nazi-war-machine/2613736). The Bergier Commission, the Swiss inquiry, found that some had been looted from victims of the concentration camps. [JTA](https://www.jta.org/archive/switzerlands-central-bank-made-no-effort-to-ensure).
+
+**Disputed or uncertain** How much the bank knew about the victims’ gold, and when, is argued over, and so are the totals. The card gives neither.
 
 **Trade-off** Complete the great deed, and keep four units still for twelve turns at a far city.
 
@@ -126,6 +128,6 @@ All of this is in [CERN, The birth of the Web](https://home.cern/science/computi
 
 ## Three weakest missions
 
-- **Keep the world’s peace** uses Food and gifts because armies cannot offer medical care.
+- **Care for the wounded** uses Food and gifts because armies cannot offer medical care.
 - **Bridge the gorge** can count later mounted units in place of packhorses.
 - **Give the world the Web** is mostly saving and research. The risk is the unspent Gold.

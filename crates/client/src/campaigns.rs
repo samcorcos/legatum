@@ -312,27 +312,7 @@ pub fn offer<'v>(
     None
 }
 
-/// TS `pluralUnit`.
-pub fn plural_unit(name: &str) -> String {
-    if ["Infantry", "Cavalry", "Artillery", "Armour"]
-        .iter()
-        .any(|s| name.ends_with(s))
-    {
-        return name.into();
-    }
-    if let Some(stem) = name.strip_suffix("man") {
-        return format!("{stem}men");
-    }
-    let b = name.as_bytes();
-    if b.len() >= 2 && b[b.len() - 1] == b'y' && !b"aeiou".contains(&b[b.len() - 2]) {
-        return format!("{}ies", &name[..name.len() - 1]);
-    }
-    if name.ends_with('s') {
-        name.into()
-    } else {
-        format!("{name}s")
-    }
-}
+pub use legatum_core::data::plural_unit;
 
 /// TS `armyWords`: "3 Horse Archers, 1 Horseman", most numerous first.
 pub fn army_words(view: &PlayerView, units: &[&UnitView]) -> String {

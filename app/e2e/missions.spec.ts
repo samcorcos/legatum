@@ -62,18 +62,24 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(page.locator('.ms-node')).toHaveCount(16);
     await expect(page.locator('.ms-chip .ms-prize-art')).toHaveCount(16);
     expect(await cut(page)).toEqual([]);
-    // The bar goes to the last pair, however far down it is.
+    // The bar goes to the last mission of all, however far down it is.
     await page.getByTestId('mission-todo').locator('.ms-goal').click();
-    await expect(page.getByTestId('mission-8-1')).toBeInViewport({ ratio: 0.9 });
-    await expect(page.getByTestId('mission-8-1')).toHaveAttribute('aria-pressed', 'true');
+    const finish = page.getByTestId('mission-8-2'), partner = page.getByTestId('mission-8-1');
+    await expect(finish).toBeInViewport({ ratio: 0.9 });
+    await expect(finish).toHaveAttribute('aria-pressed', 'true');
+    // It stands alone, centred and largest, under its partner.
+    const [f, p, tree] = await Promise.all([finish, partner, page.locator('.ms-row.last')].map(async (l) => (await l.boundingBox())!));
+    expect(f!.y).toBeGreaterThan(p!.y + p!.height);
+    expect(f!.width).toBeGreaterThan(p!.width);
+    expect(Math.abs(f!.x + f!.width / 2 - (tree!.x + tree!.width / 2))).toBeLessThan(3);
     await page.getByTestId('mission-7-1').click();
     await expect(page.getByTestId('mission-prize')).toBeVisible();
     await page.keyboard.press('ArrowDown');
     await expect(page.getByTestId('mission-8-1')).toBeFocused();
-    await page.keyboard.press('ArrowRight');
-    await expect(page.getByTestId('mission-8-2')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(finish).toBeFocused();
     await page.keyboard.press('ArrowUp');
-    await expect(page.getByTestId('mission-7-2')).toBeFocused();
+    await expect(partner).toBeFocused();
   });
 });
 

@@ -1,8 +1,9 @@
 // A mission tree as data, for the desktop page, the phone page, the sidebar and the city panels: each mission's words
 // joined to where it stands, with this turn's order laid over it. Pure. The rules are the engine's: what is locked,
 // which cities fit and why not, and how far each deed is all come in the view.
-import { factionGoalDeed, factionGoalRule, factionGoalVp, sameItem } from '../data';
+import { factionGoalDeed, factionGoalRule, factionGoalVp, isGreatWork, sameItem } from '../data';
 import type { CityId, DeedProgress, Faction, MissionCity, MissionStatus, MissionView, Order, PlayerId, PlayerView, ProductionItem } from '../types';
+import { productionQueue } from '../orders';
 import { HOLD_TURNS } from '../victoryHold';
 import { CHAPTERS, ROUTES, missionText, type MissionText, type MissionTreeText } from './catalog';
 
@@ -96,6 +97,8 @@ export function missionRows(view: PlayerView, tree: MissionTreeText, player: Pla
   return CHAPTERS.map((chapter) => ROUTES.map((route) => missionNode(view, player, tree.missions.find((m) => m.chapter === chapter && m.route === route)!, orders)));
 }
 
+/** The one mission the whole tree builds to: drawn alone, last and largest. It opens with its partner, not after it. */
+export const isFinish = (slot: Slot): boolean => slot.chapter === CHAPTERS.at(-1) && slot.route === ROUTES.at(-1);
 /** `won`: it scores. `open`: done once, then lost, so the way stays open but wears no gold. */
 export type Way = 'won' | 'open' | 'shut';
 /** What a mission does for the way down to the next Age. */
@@ -178,7 +181,18 @@ export function handPickNote(view: PlayerView, city: CityId, orders: readonly Or
   const work = missionWork(view, city, orders);
   return work && !sameItem(item, work.next) ? ` Then it goes back to ${work.name}.` : '';
 }
-/** The saving of Gold a mission under way asks for, until it is reached: spending holds it back. */
+/** A mission of yours under way still waits for you to choose its world wonder. `soon`: it began this turn, and its city lists wonders from the next. `none`: the city can build none yet. */
+export function wonderToChoose(view: PlayerView, node: MissionNode, orders: readonly Order[]): 'now' | 'soon' | 'none' | null {
+  const at = node.text.wonder, city = view.cities.find((c) => c.id === node.view?.city), d = city?.detail;
+  if (at === undefined || node.state !== 'active' || node.view?.player !== view.me || !d || node.view.deeds?.[at]?.done) return null;
+  if (productionQueue([...orders], city!.id, d.producing, d.production_queue).some((x) => x.kind === 'Wonder' && isGreatWork(x.building))) return null;
+  if (d.options.some((o) => o.item.kind === 'Wonder' && isGreatWork(o.item.building))) return 'now';
+  return node.order ? 'soon' : 'none';
+}
+/** Whether your mission under way in this city asks for a world wonder still to build. */
+export const wonderAskedIn = (view: PlayerView, city: CityId, orders: readonly Order[] = []): boolean => missionsOn(view)
+  && ownNodes(view, orders).some((n) => n.state === 'active' && n.view?.city === city && n.text.wonder !== undefined && !n.view.deeds?.[n.text.wonder]?.done);
+/** The saving of Gold a mission under way asks for, until it is reached. The count keeps its best, so spending slows it and never lowers it. */
 export function savingFor(view: PlayerView, orders: readonly Order[] = []): { name: string; have: number; need: number } | null {
   if (!missionsOn(view)) return null;
   for (const n of ownNodes(view, orders)) {
@@ -190,7 +204,7 @@ export function savingFor(view: PlayerView, orders: readonly Order[] = []): { na
 /** The one line beside anything that costs Gold, while a mission saves it. */
 export function savingWarning(view: PlayerView, orders: readonly Order[] = []): string | null {
   const s = savingFor(view, orders);
-  return s && `Spending Gold sets back ${s.name}: ${s.have.toLocaleString('en-US')} of ${s.need.toLocaleString('en-US')} saved.`;
+  return s && `Saving Gold for ${s.name}: ${s.have.toLocaleString('en-US')} of ${s.need.toLocaleString('en-US')}. Spending slows it.`;
 }
 /** The missions that score only while this city is held. */
 export function missionsHeldBy(view: PlayerView, city: CityId): { text: MissionText; player: PlayerId }[] {

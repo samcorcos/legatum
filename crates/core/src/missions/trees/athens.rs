@@ -8,8 +8,8 @@ pub(super) const TREE: Tree = Tree {
     missions: [
         [
             Mission {
-                name: "Turn silver into ships",
-                why: "Spend the silver on ships instead of sharing it out, and the sea is yours.",
+                name: "Spend the silver on arms",
+                why: "Spend the silver on soldiers, not on handouts, and no invader will catch you unready.",
                 history: "Around 483 BC the Athenians meant to share out their silver, ten drachmas each. Themistocles persuaded them to build warships with it instead. Enslaved people dug the ore.",
                 site: &[Provincial, Highland],
                 deeds: &[
@@ -42,7 +42,7 @@ pub(super) const TREE: Tree = Tree {
                 prize: Prize::Building { building: Mill },
             },
             Mission {
-                name: "Catch the first ship",
+                name: "Take the rebel city",
                 why: "A rebel city must fall. What you do with its people is still being argued.",
                 history: "In 427 BC Athens voted to kill every man in rebel Mytilene, then changed its mind. A second ship chased the first, its crew eating at the oars, and arrived just in time. Athens still executed more than a thousand prisoners.",
                 site: &[Frontier(5)],
@@ -69,7 +69,7 @@ pub(super) const TREE: Tree = Tree {
                 prize: Prize::Building { building: Bank },
             },
             Mission {
-                name: "Guard the king’s jewel",
+                name: "Guard the Acropolis",
                 why: "Others want the finest hill in the world. Walls and archers will keep it yours.",
                 history: "In 1380 Athens belonged to the king of Aragon. He granted twelve men to defend the Acropolis, which he called the most precious jewel in the world. Eight years later a Florentine lord took it.",
                 site: &[Distant(5)],
@@ -92,7 +92,7 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Open the doors to all",
+                name: "Teach your rivals",
                 why: "Teach anyone who comes, rivals too, and trust that you will still lead.",
                 history: "When the University of Athens opened in 1837 it had 52 students. Most came from the Ottoman Empire, outside the new Greek kingdom. They paid nothing to attend.",
                 site: &[Capital],
@@ -112,7 +112,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Revive the Games",
                 why: "Rebuild the old stadium in marble, and invite the world to compete in it.",
-                history: "In 1896 Athens held the first modern Olympic Games. Georgios Averoff paid to restore the ancient stadium. Spyros Louis, a shepherd from nearby Marousi, won the marathon and was offered riches. He asked only for a cart to carry his water.",
+                history: "In 1896 Athens held the first modern Olympic Games, after Georgios Averoff paid to restore the ancient stadium. Spyros Louis, a shepherd from nearby Marousi, won the marathon. Offered riches, he asked only for a cart to carry his water.",
                 site: &[Provincial],
                 deeds: &[Wonder(None), Friends(1)],
                 prize: Prize::Gold { amount: 1000 },
@@ -131,7 +131,7 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Blow up the viaduct",
-                why: "An enemy lives on its supply line. Get rivals to work together for one night and cut it.",
+                why: "An enemy lives on its supply line. Slip in at night and cut it.",
                 history: "In November 1942 two rival Greek resistance groups and a British team blew up the Gorgopotamos viaduct, cutting the railway between Thessaloniki and Athens. Italian engineers repaired it in 19 days. By 1943 the resistance groups were fighting each other.",
                 site: &[Frontier(5)],
                 deeds: &[
@@ -159,8 +159,8 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Call from the gates",
-                why: "Build a voice the soldiers cannot silence, and hold the gates while it speaks.",
+                name: "Build a rebel radio",
+                why: "Build a radio the soldiers cannot silence, and hold the gates while it speaks.",
                 history: "In November 1973 students at the Athens Polytechnic built a radio transmitter and called for help against the military junta. A tank broke down their gate. A later study named 24 dead, struck down in streets and homes across the city.",
                 site: &[Provincial],
                 deeds: &[Build(ResearchLab), Repel(3), Grow(4)],
@@ -183,16 +183,16 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Read the bronze machine",
-                why: "Bring the scanner to the wreck’s treasure, and learn what the ancients knew.",
+                why: "A machine two thousand years old came up from a wreck. Find out what it did.",
                 history: "Sponge divers found a wreck off Antikythera in 1900. In it was a bronze machine of gears that followed the sun and moon. In 2005 an X-ray scanner was shipped from Britain to Athens to read its hidden parts.",
                 site: &[Distant(6), Coastal],
                 deeds: &[Road, Friends(2), Work(Science, 10)],
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {
-                name: "Bring the marbles home",
-                why: "Build a home fit for the lost sculptures, and leave their places waiting.",
-                history: "The museum below the Acropolis opened in 2009. Its top floor is turned to line up with the Parthenon, in full view through the glass. White plaster casts stand in for the sculptures that are in the British Museum in London.",
+                name: "Ask for the marbles back",
+                why: "Build a museum for the Parthenon’s sculptures, and leave room for the ones in London.",
+                history: "The museum below the Acropolis opened in 2009. Its top floor is turned to line up with the Parthenon, in full view through the glass. White plaster casts stand in for the sculptures in the British Museum, which Greece has asked to have back.",
                 site: &[Distant(5)],
                 deeds: &[
                     Link(2),
