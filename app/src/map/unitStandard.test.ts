@@ -37,7 +37,7 @@ describe('a unit\'s standard', () => {
   });
 
   it('hangs an order on the right and a padlock on the left, both at once', () => {
-    const { cloths } = paint({ held: true, order: { icon: 'mark-move', alarm: false } }), mid = cloths.map((c) => c.x + c.w / 2);
+    const { cloths } = paint({ left: 'mark-lock', order: { icon: 'mark-move', alarm: false } }), mid = cloths.map((c) => c.x + c.w / 2);
     const { half } = standardBox(10, null);
     expect(cloths).toHaveLength(3);
     expect(mid[0]).toBeGreaterThan(50 + half);

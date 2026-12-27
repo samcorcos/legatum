@@ -1,6 +1,7 @@
 // What stands upright over the pieces of the 3D table: one badge for each unit and one plate for each town. A piece is a
 // painted miniature, so its badge alone has to say what it is, whose, how hurt and how seasoned.
 import { unitClass, unitIconName } from '../data';
+import { isColoniaFounder } from '../goalCities';
 import { hexEq, hexToPixel, tileIndex } from '../hex';
 import { rankLevel } from '../rankInsignia';
 import type { Faction, Hex, PlayerView, UnitKind, UnitView } from '../types';
@@ -54,7 +55,7 @@ export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, high:
 /**
  * The badge: a small standard in its owner's color with the unit's own icon, never one shared by its class, so that an upgrade shows.
  */
-export function drawPieceBadge(ctx: CanvasRenderingContext2D, u: UnitView, at: Point, r: number, dpr: number, faction: Faction | undefined, marks: Pick<UnitStandard, 'doomed' | 'order' | 'held'> = {}): void {
+export function drawPieceBadge(ctx: CanvasRenderingContext2D, u: UnitView, at: Point, r: number, dpr: number, faction: Faction | undefined, marks: Pick<UnitStandard, 'doomed' | 'order' | 'left'> = {}): void {
   const barbarian = u.owner === 255;
   drawUnitStandard(ctx, {
     symbol: unitIconName(u.kind as UnitKind, faction),
@@ -62,9 +63,11 @@ export function drawPieceBadge(ctx: CanvasRenderingContext2D, u: UnitView, at: P
   }, at, r, dpr);
 }
 export const pieceRank = (u: UnitView, faction: Faction | undefined) => u.military ? rankLevel(u.level ?? 0, faction) : null;
+/** The mark on a unit's left: a padlock while a rule holds it, else the laurel of a veteran who can found your Colonia Victrix. */
+export const leftMark = (view: Pick<PlayerView, 'actions'>, u: UnitView) => u.occupation_lock != null ? 'mark-lock' : isColoniaFounder(view, u.id) ? 'goal-colonia' : null;
 /** Everything the badge covers, with the small cloths it has: for clicks and for what must keep clear of it. */
-export function badgeRect(at: Point, r: number, u: UnitView, faction: Faction | undefined, order: boolean): Rect {
-  const { half, top, bottom, side } = standardBox(r, pieceRank(u, faction)), left = half + (u.occupation_lock != null ? side : 2), right = half + (order ? side : 2);
+export function badgeRect(at: Point, r: number, u: UnitView, faction: Faction | undefined, order: boolean, onLeft: boolean): Rect {
+  const { half, top, bottom, side } = standardBox(r, pieceRank(u, faction)), left = half + (onLeft ? side : 2), right = half + (order ? side : 2);
   return { x: at.x - left, y: at.y + top - 1, w: left + right, h: bottom - top + 2 };
 }
 
@@ -104,8 +107,8 @@ export function restingBadges(view: PlayerView, cam: Camera, w: number, h: numbe
     const spot = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner)));
     if (spot.foot.x < -100 || spot.foot.x > w + 100 || spot.foot.y < -100 || spot.foot.y > h + 200) return;
     // Your own units always keep the room for an order, so that no plate moves when you give one.
-    const badge = badgeRect(spot.badge, r, u, factions.get(u.owner), u.owner === view.me), half = PIECE_BASE * cam.zoom;
-    out.push({ pos: u.pos, held: u.id === held, badge, rect: { x: Math.min(badge.x, spot.foot.x - half), y: badge.y, w: Math.max(badge.w, 2 * half), h: spot.front.y - badge.y } });
+    const badge = badgeRect(spot.badge, r, u, factions.get(u.owner), u.owner === view.me, !!leftMark(view, u)), half = PIECE_BASE * cam.zoom, x = Math.min(badge.x, spot.foot.x - half);
+    out.push({ pos: u.pos, held: u.id === held, badge, rect: { x, y: badge.y, w: Math.max(badge.x + badge.w, spot.foot.x + half) - x, h: spot.front.y - badge.y } });
   });
   return out;
 }

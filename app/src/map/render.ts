@@ -76,7 +76,7 @@ import { type ConfirmMark, drawConfirmMark } from './confirmMark';
 import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawTileCandidates, type AirOverlay } from './airOverlay';
 import { shownPlane } from './aircraftHud';
 import { standardBox, traceStandard } from './unitStandard';
-import { badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
 
@@ -1242,9 +1242,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           : mine && u.standing_order ? { icon: u.standing_order === 'Heal' ? 'mark-heal' : u.standing_order === 'AutoFire' ? 'mark-autofire' : 'mark-sleep', alarm: false }
           : mine && u.goto ? { icon: 'mark-move', alarm: false }
           : (mine || focused) && u.fortify > 0 ? { icon: 'fortify', alarm: false } : null;
-        drawPieceBadge(ctx, u, badge, r, dpr, faction, { doomed, order, held: u.occupation_lock != null });
-        unitHits.push({ id: u.id, hex: u.pos, rect: badgeRect(badge, r, u, faction, !!order) });
-        if (mine && isColoniaFounder(view, u.id)) drawColoniaSeal(ctx, badge.x, badge.y + box.top - 6, tw, dpr);
+        const left = leftMark(view, u);
+        drawPieceBadge(ctx, u, badge, r, dpr, faction, { doomed, order, left });
+        unitHits.push({ id: u.id, hex: u.pos, rect: badgeRect(badge, r, u, faction, !!order, !!left) });
         if (target) {
           tableStrengthMarks.push({
             theirs: matchupStrength(u, faction, strengthCue!.sel, false),

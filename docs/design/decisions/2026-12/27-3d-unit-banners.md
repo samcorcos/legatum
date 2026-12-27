@@ -12,6 +12,7 @@ suggested trying several alternatives and picking the best one. Issue #3445.
   the same reason: the icon over a unit says what the unit is, and an upgrade must change it.
 - Rank is stitched in gold under the symbol, with the same chevrons and bars as on the unit's page.
 - A soldier's cloth is swallow-tailed, a civilian's is cut straight, and a barbarian's is dark with a red hem.
+- A small cloth on the left holds a padlock while a rule holds the unit, or the laurel of a veteran who can found Colonia Victrix.
 - An order hangs beside it on a smaller pale cloth. Red is only for trouble: an order that will fail, a disband, a unit that will be lost
   or one short of supply. Before, every order given this turn was red.
 

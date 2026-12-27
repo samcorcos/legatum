@@ -26,8 +26,8 @@ export interface UnitStandard {
   doomed?: boolean;
   /** What it was told to do. `alarm`: something is wrong, the only case for red. */
   order?: { icon: string; alarm: boolean } | null;
-  /** A rule holds it in place: a padlock on the other side. */
-  held?: boolean;
+  /** The icon of a second small cloth, on the left. */
+  left?: string | null;
 }
 
 /** Where the cloth hangs round the middle of a badge of radius `r`. A high rank makes it longer, and it then hangs from higher up, so that it never covers a head. */
@@ -111,7 +111,7 @@ export function drawUnitStandard(ctx: CanvasRenderingContext2D, s: UnitStandard,
   };
   // The small cloths go first, tucked behind the large one.
   if (s.order) small(s.order.icon, at.x + box.half + box.side / 2 - 0.5, s.order.alarm);
-  if (s.held) small('mark-lock', at.x - box.half - box.side / 2 + 0.5, false);
+  if (s.left) small(s.left, at.x - box.half - box.side / 2 + 0.5, false);
   const ink = symbolInk(s.color), cut = s.military ? r * 0.26 : 0;
   const main = hung(`${r}|${s.symbol}|${s.color}|${s.military}|${!!s.barbarian}|${s.rank ?? 0}`, w, h, cut, dpr, (g) => {
     // Two soft folds.
@@ -129,9 +129,9 @@ export function drawUnitStandard(ctx: CanvasRenderingContext2D, s: UnitStandard,
   });
   ctx.drawImage(main.c, snap(at.x - main.ax), under - main.ay, main.w, main.h);
   // The pole reaches a little past the cloth, and runs on over a small one.
-  const left = at.x - box.half - 1.5, long = w + 3, share = Math.max(0, Math.min(1, s.hp / 100)), from = s.held ? left - box.side : left;
+  const left = at.x - box.half - 1.5, long = w + 3, share = Math.max(0, Math.min(1, s.hp / 100)), from = s.left ? left - box.side : left;
   ctx.fillStyle = T.ink;
-  if (s.order || s.held) ctx.fillRect(from, top + 1, long + (s.order ? box.side : 0) + left - from, 2.5);
+  if (s.order || s.left) ctx.fillRect(from, top + 1, long + (s.order ? box.side : 0) + left - from, 2.5);
   const hurt = s.hp < 100 || s.doomed;
   if (!hurt) { ctx.fillRect(left, top + 1, long, 2.5); return; }
   ctx.fillStyle = s.doomed ? T.red : T.ink;

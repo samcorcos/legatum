@@ -4,7 +4,7 @@ import { hexToPixel, tileIndex } from '../hex';
 import type { Hex, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier } from './cityArt';
 import { HEX_SIZE } from './grid';
-import { badgeRadius, badgeRect, drawPieceBadge, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, TOWN_SCALE, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, TOWN_SCALE, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
 import { drawUnitStandard, standardBox, symbolInk } from './unitStandard';
 import { tableStandIn } from './tableStandIn';
 import { drawWonderBadges, wonderBoxes } from './wonderArt';
@@ -90,16 +90,32 @@ describe('a unit\'s badge', () => {
     }
   });
 
+  it('has a padlock or a founder\'s laurel on its left, and the padlock first', () => {
+    const v = { ...view([{ pos: { q: 1, r: 1 } }]), actions: { colonia: { founders: [0] } } } as unknown as PlayerView, u = v.units[0]!;
+    expect(leftMark(v, u)).toBe('goal-colonia');
+    expect(leftMark(v, { ...u, occupation_lock: 1 })).toBe('mark-lock');
+    expect(leftMark(v, { ...u, id: 9 })).toBeNull();
+  });
+
+  it('is inside its piece\'s whole box, an order with it, so that a plate over any of it fades', () => {
+    for (const zoom of [0.62, 1.25, 1.5, 2.4]) {
+      const [piece] = restingBadges(view([{ pos: { q: 5, r: 5 } }]), cam(50, 0, zoom), W, H, new Map([[0, 'Rome']]), new Map([['5,5', { sorted: view([{ pos: { q: 5, r: 5 } }]).units }]]), 0);
+      const { rect, badge } = piece!;
+      expect(rect.x).toBeLessThanOrEqual(badge.x);
+      expect(rect.x + rect.w).toBeGreaterThanOrEqual(badge.x + badge.w);
+    }
+  });
+
   it('changes its symbol when the unit is upgraded within its class', () => {
     const u = view([{ pos: { q: 1, r: 1 } }]).units[0]!;
     vi.mocked(drawUnitStandard).mockClear();
-    for (const kind of ['Spearman', 'Musketman', 'Archer', 'Crossbowman'] as const) drawPieceBadge(none, { ...u, kind }, { x: 50, y: 50 }, 10, 1, 'Russia');
-    expect(drawn().map(([, s]) => s.symbol)).toEqual(['unit-spearman', 'unit-musketman', 'unit-archer', 'unit-crossbowman']);
+    for (const kind of ['Spearman', 'Phalangite', 'Archer', 'CompositeArcher'] as const) drawPieceBadge(none, { ...u, kind }, { x: 50, y: 50 }, 10, 1, 'Russia');
+    expect(drawn().map(([, s]) => s.symbol)).toEqual(['unit-spearman', 'unit-phalangite', 'unit-archer', 'unit-compositearcher']);
   });
 
   it('is clicked wherever it is drawn, small cloths too, and nowhere else', () => {
     const u = view([{ pos: { q: 1, r: 1 } }]).units[0]!, at = { x: 50, y: 50 }, { half, side } = standardBox(8, null);
-    const bare = badgeRect(at, 8, u, 'Rome', false), ordered = badgeRect(at, 8, u, 'Rome', true), held = badgeRect(at, 8, { ...u, occupation_lock: 1 }, 'Rome', false);
+    const bare = badgeRect(at, 8, u, 'Rome', false, false), ordered = badgeRect(at, 8, u, 'Rome', true, false), held = badgeRect(at, 8, u, 'Rome', false, true);
     expect(bare.x + bare.w).toBeLessThan(50 + half + 4);
     expect(ordered.x + ordered.w).toBeGreaterThanOrEqual(50 + half + side);
     expect(ordered.x).toBe(bare.x);
