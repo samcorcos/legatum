@@ -784,7 +784,7 @@ fn a_deed_counted_from_a_start_or_a_goal_shows_its_real_figures() {
     let tomb = progress(&s, P0, &r, 0, Deed::GreatDeed, None);
     let total = tomb.total.unwrap();
     assert!(!tomb.done);
-    assert_eq!((total.of, total.have), (TotalOf::Goal, 5));
+    assert_eq!((total.of, total.have), (TotalOf::Work, 5));
     assert_eq!(total.need, goals::TOMB_TURNS as i32);
 }
 
@@ -853,6 +853,24 @@ fn projected_missions_matches_core_start_move_and_stop_transitions() {
     s.player_mut(P0).veterans_retired = 2;
 
     let view = crate::view::player_view(&s, P0);
+    // The mission shows 2 retired where it is, and none in a city it would move to.
+    let i = x
+        .mission(Faction::Sparta)
+        .deeds
+        .iter()
+        .position(|d| *d == Deed::GreatDeed)
+        .unwrap();
+    let shown = view
+        .missions
+        .iter()
+        .find(|m| m.player == P0 && (m.chapter, m.route) == (x.chapter, x.route))
+        .unwrap();
+    let retired = |d: &[DeedProgress]| d[i].total.map(|t| (t.of, t.have));
+    assert_eq!(retired(&shown.deeds), Some((TotalOf::Work, 2)));
+    let other = shown.cities.iter().find(|c| c.city == town_b).unwrap();
+    assert_eq!(other.blocker, None);
+    assert_eq!(retired(&other.deeds), Some((TotalOf::Work, 0)));
+
     let mut proj = ProjectedMissions::from_view(&view, Faction::Sparta);
     assert!(proj.great_deed_allowed());
     assert_eq!(proj.work.veterans_retired, 2);

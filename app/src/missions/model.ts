@@ -168,7 +168,7 @@ export const openMissions = (view: PlayerView, missions: readonly MissionText[])
 export function lostProgress(node: MissionNode): string | null {
   const deeds = node.view?.deeds ?? [];
   if (node.done) return node.done === 1 ? 'the deed already done' : `the ${node.done} deeds already done`;
-  const begun = deeds.some((d) => d.have > 0);
+  const begun = deeds.some((d) => d.have > 0 || (d.total?.of === 'work' && d.total.have > 0));
   return begun ? 'the progress on its deeds' : null;
 }
 

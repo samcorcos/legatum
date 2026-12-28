@@ -94,6 +94,9 @@ describe('the model', () => {
     const at = (deeds: DeedProgress[]) => lostProgress(missionNode(stand({ '1.1': ['active', { city: home, deeds }] }), 0, text(1, 1)));
     expect(at([deed(0, 2), deed(0, 1)])).toBeNull();
     expect(at([deed(1, 2), deed(0, 1)])).toBe('the progress on its deeds');
+    // Work on a great deed is lost too; what it counts on the board is not.
+    expect(at([{ ...deed(0, 1), total: { of: 'work', have: 2, need: 3 } }])).toBe('the progress on its deeds');
+    expect(at([{ ...deed(0, 1), total: { of: 'goal', have: 2, need: 3 } }])).toBeNull();
     expect(at([deed(2, 2), deed(0, 1)])).toBe('the deed already done');
     expect(at([deed(2, 2), deed(1, 1)])).toBe('the 2 deeds already done');
   });
@@ -315,7 +318,7 @@ describe('the screens', () => {
   });
   it('a growing city names the population to reach, and a great deed shows what it counts', async () => {
     await show(<Deeds words={['Grow the city by 3 population', 'Build the Royal Tomb']} whose="their"
-      deeds={[{ ...deed(1, 3), total: { of: 'population', have: 7, need: 9 } }, { ...deed(0, 1), total: { of: 'goal', have: 5, need: 20 } }]} />);
+      deeds={[{ ...deed(1, 3), total: { of: 'population', have: 7, need: 9 } }, { ...deed(0, 1), total: { of: 'work', have: 5, need: 20 } }]} />);
     const [grow, tomb] = [...host.querySelectorAll('li')].map((l) => l.textContent);
     expect(grow).toBe('Grow the city to 9 population3 more than when the mission began7/9');
     expect(tomb).toBe('Build the Royal Tomb5/20');

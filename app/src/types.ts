@@ -1342,8 +1342,8 @@ export interface DeedProgress {
   /** A Garrison: the units standing there this turn, and how many it asks for. */
   now?: [number, number];
   /** The real figure now and the one that finishes the deed: the treasury, the city's population, or what a great deed
-   * counts. `have` and `need` are then a gain from a start the player can't see, or only done or not. */
-  total?: { of: 'gold' | 'population' | 'goal'; have: number; need: number };
+   * counts (`work` is lost when the mission stops or moves: tomb turns, veterans retired). `have` and `need` are then a gain from a start the player can't see, or only done or not. */
+  total?: { of: 'gold' | 'population' | 'goal' | 'work'; have: number; need: number };
 }
 
 /** One of your own cities as a place for a mission: legal and nearest to done first, the rest with the reason. */

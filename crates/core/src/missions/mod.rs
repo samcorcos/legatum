@@ -333,8 +333,11 @@ pub enum TotalOf {
     Gold,
     /// The city's population.
     Population,
-    /// What the great deed counts: turns on the tomb, veterans retired.
+    /// What the great deed counts on the board: foundries, wild camps, Gold.
     Goal,
+    /// Work on the great deed that is lost when the mission stops or moves (`drop_great_deed`):
+    /// turns on the tomb, veterans retired.
+    Work,
 }
 
 impl DeedProgress {
@@ -737,8 +740,13 @@ fn great_deed_total(state: &GameState, p: PlayerId) -> Option<DeedTotal> {
     ) {
         return None;
     }
+    let of = if matches!(goals::rule(state, p), Retire | Tomb) {
+        TotalOf::Work
+    } else {
+        TotalOf::Goal
+    };
     goals::view(state, p).map(|v| DeedTotal {
-        of: TotalOf::Goal,
+        of,
         have: v.value,
         need: v.target,
     })
@@ -1193,7 +1201,14 @@ fn host_cities(
                     .deeds
                     .iter()
                     .enumerate()
-                    .map(|(i, d)| progress(state, p, &fresh, i, *d, Some(visible)))
+                    .map(|(i, d)| {
+                        let mut d = progress(state, p, &fresh, i, *d, Some(visible));
+                        // Moving here would start that work over.
+                        if let Some(t) = d.total.as_mut().filter(|t| t.of == TotalOf::Work) {
+                            t.have = 0;
+                        }
+                        d
+                    })
                     .collect()
             } else {
                 Vec::new()
