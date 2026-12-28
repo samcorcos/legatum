@@ -25,17 +25,27 @@ const BRIDGE = 7.3;
 /** How far the tallest landmarks lift a piece off the ground (`place` in their packs). Every other landmark and natural wonder lifts it less than 2. */
 const LIFT: Partial<Record<BuildingKind, number>> = { MaribDam: 14.5, HighlandParkFordPlant: 12.2, SuezCanal: 4.4, GrandCanal: 3.3 };
 
+/** The tile a piece is drawn on: `home` while it moves, else its own. */
+const tileOf = (view: PlayerView, u: UnitView, home: number) => view.tiles[home >= 0 ? home : tileIndex(u.pos, view.width, view.height)];
+
 /** How tall a unit's piece stands, in world units: its head, not the tip of its spear (the packs' `high`). On the water every unit is a ship.
  * `home` is the tile it is drawn on while it moves, which is not yet the one it is going to. */
 export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): number {
   const kind = u.kind as UnitKind;
-  const tile = view.tiles[home >= 0 ? home : tileIndex(u.pos, view.width, view.height)];
+  const tile = tileOf(view, u, home);
   if (tile?.terrain === 'Coast') return 17;
   // The man who serves it stands taller than the gun.
   if (kind === 'FieldCannon') return 40;
   if (kind === 'Knight' && faction === 'India') return TALLEST + (tile?.landmark ? LIFT[tile.landmark.building] ?? 2 : tile?.wonder ? 2 : 0);
   // An aircraft on its stand reaches as far back as up.
   return unitClass(kind) === 'Air' ? 41 : isRigid(kind, faction) ? 27 : 46;
+}
+/** Where a unit's shot starts, in world units: ahead of its piece's own middle, and over the ground. The point of the shot starts there. The Keshig
+ *  (the Mongols' Cataphract) shoots over his horse's head: it is the `tail` of his arrow that leaves his bow hand, or the feathers would hang in the mane.
+ *  `home` is the tile it is drawn on while it moves, as in `pieceHeight`. */
+export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): { reach: number; high: number; tail: boolean } {
+  if (u.kind === 'Cataphract' && faction === 'Mongols' && tileOf(view, u, home)?.terrain !== 'Coast') return { reach: 15, high: 38.5, tail: true };
+  return { reach: 14, high: pieceHeight(view, u, faction, home) * 0.6, tail: false };
 }
 /** Half the width of a piece's base, in world units. */
 const PIECE_BASE = 12;
