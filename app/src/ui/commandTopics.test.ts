@@ -1,0 +1,185 @@
+// @vitest-environment happy-dom
+import { WONDERS, WONDER_INFO } from '../wonders';
+import { perkName } from '../promotion';
+import { beforeEach, expect, it } from 'vitest';
+import { BUILDING_KINDS, FACTIONS, FACTION_INFO, RULES, IMPROVEMENT_KINDS, TECHS, TECH_NAME, TERRAIN_NAME, UNIT_KINDS, availableToPlayer, itemName } from '../data';
+import { RESOURCES, RESOURCE_INFO } from '../resources';
+import { useGame } from '../store';
+import { citiesFixture } from '../test/citiesFixture';
+import { viewFromFixture } from '../test/fixtureEngine';
+import type { Faction, ProductionItem, VeteranPerk } from '../types';
+import { destinations, searchDestinations, type Destination } from './commandDestinations';
+import { missionTree } from '../missions/catalog';
+import { useMissionsUi } from '../missions/state';
+import { GUIDE_ALIASES, guideTopics } from './guideIndex';
+import { useGuide } from './guideState';
+
+let rows: Destination[] = [];
+const load = (industry = false, faction?: Faction, off: string[] = []) => {
+  const seen = viewFromFixture(citiesFixture(), 0);
+  const view = !faction ? seen : { ...seen, players: seen.players.map((p) => p.id === seen.me ? { ...p, faction } : p),
+    rule_experiments: { ...seen.rule_experiments, faction_rules_off: off } } as typeof seen;
+  useGame.setState({ ...useGame.getInitialState(), views: [industry ? { ...view, industry: {} as never } : view], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
+  rows = [...destinations(useGame.getState(), () => {}, () => {}), ...guideTopics()];
+};
+beforeEach(() => load());
+const find = (query: string) => searchDestinations(rows, query);
+/** The named thing is a row of its own, with an explanation. */
+const explained = (name: string) => find(name).some((r) => r.label.toLowerCase() === name.toLowerCase() && r.text?.some((line) => line.length > 6));
+
+it('finds and explains every named thing in the rules', () => {
+  const items: ProductionItem[] = [
+    ...UNIT_KINDS.map((unit) => ({ kind: 'Unit', unit }) as const),
+    ...BUILDING_KINDS.map((building) => ({ kind: 'Building', building }) as const),
+    ...IMPROVEMENT_KINDS.map((improvement) => ({ kind: 'Improvement', improvement, tile: { q: 0, r: 0 } }) as const),
+  ];
+  const names = [
+    ...TECHS.map((t) => TECH_NAME[t]), ...RESOURCES.map((r) => RESOURCE_INFO[r].name), ...Object.values(TERRAIN_NAME),
+    // Every people's own versions too, not only the viewer's.
+    ...FACTIONS.flatMap((f) => items.filter((it) => availableToPlayer(f, it, false)).map((it) => itemName(it, f))),
+    ...FACTIONS.map((f) => FACTION_INFO[f].name), ...WONDERS.map((w) => WONDER_INFO[w].name),
+    ...(Object.keys(RULES.promotion.perks) as VeteranPerk[]).map(perkName),
+  ];
+  expect(names.filter((name) => !explained(name))).toEqual([]);
+});
+
+it('explains Steel: the technology, and with Industry the supply first', () => {
+  expect(find('steel')[0]).toMatchObject({ label: 'Steel', detail: expect.stringContaining('Technology') });
+  load(true);
+  expect(find('steel')[0]).toMatchObject({ label: 'Steel', detail: 'Industry supply' });
+  expect(find('steel')[0]!.text!.join(' ')).toContain('Factory');
+});
+
+it('opens Research at the technology', () => {
+  find('steel')[0]!.go();
+  expect(useGame.getState()).toMatchObject({ techOpen: true, techFocus: { tech: 'Steel' } });
+});
+
+it('finds a rule by a word in its text, and opens the Guide there', () => {
+  const [hit] = find('helot');
+  expect(hit!.text!.join(' ')).toMatch(/helot/);
+  hit!.go();
+  expect(useGuide.getState()).toMatchObject({ open: true, heading: hit!.label });
+});
+
+it('keeps things to look up out of the list until the player types', () => {
+  expect(find('').some((r) => r.topic)).toBe(false);
+});
+
+it('answers a name typed as a question, and a word from the start only', () => {
+  expect(find('What is steel?')[0]).toMatchObject({ label: 'Steel' });
+  expect(find('how do I win')[0]!.label).toMatch(/^Winning/);
+  expect(find('orders').some((r) => r.label === 'Borders')).toBe(false);
+});
+
+it('names Guide headings that exist', () => {
+  const labels = new Set(guideTopics().map((r) => r.label));
+  expect(Object.keys(GUIDE_ALIASES).filter((name) => !labels.has(name))).toEqual([]);
+});
+
+it('finds every Guide name typed as it is shown', () => {
+  const shown = guideTopics();
+  expect(shown.length).toBeGreaterThan(150);
+  expect(shown.filter((r) => !find(r.label).some((hit) => hit.label === r.label && hit.text?.[0])).map((r) => r.label)).toEqual([]);
+  expect(find('?')[0]!.label).toBe('?');
+  expect(find('Ctrl+K')[0]!.label).toContain('Ctrl+K');
+});
+
+it('goes to a place of that name first, as before', () => {
+  const places = rows.filter((r) => !r.topic);
+  const names = places.flatMap((place) => [place.name ?? place.label, ...place.aliases.split(' ').filter(Boolean)]);
+  for (const query of names) expect(find(query)[0], query).toBe(searchDestinations(places, query)[0]);
+  // Typed part way, a place still leads unless what is typed is something's whole name.
+  for (const query of names.flatMap((name) => [3, 4, 5, 6].filter((n) => n < name.length).map((n) => name.slice(0, n)))) {
+    const [hit] = find(query), [place] = searchDestinations(places, query);
+    if (hit !== place) expect(hit!.label.toLowerCase(), query).toMatch(new RegExp(`(^|\\W)${query.trim().toLowerCase().replace(/[^a-z ]/g, '.')}`));
+  }
+  expect(find('scou')[0]!.topic).toBeFalsy();
+});
+
+it('gives terrain as the player’s own people work and cross it', () => {
+  const hills = () => find('hills').find((r) => r.detail === 'Terrain')!.text!.join(' ');
+  load(false, 'Egypt');
+  expect(hills()).not.toContain('Production');
+  for (const name of ['Quarry', 'Lumber Mill']) expect(find(name)[0]!.text!.join(' ')).toContain('you have no Production');
+  expect(find('Mine').find((r) => r.label === 'Mine')!.text!.join(' ')).toContain('Gold on Copper');
+  load(false, 'Inca');
+  expect(hills()).toContain('Costs 1 move ');
+  load(false, 'Inca', ['inca_terrain_mobility']);
+  expect(hills()).toContain('Costs 2 moves ');
+});
+
+it('explains another people’s own building, and says you can’t build it', () => {
+  load(false, 'Switzerland');
+  for (const [name, own] of [['Royal Granary', 'Granary'], ['Castrum', 'Alpine Redoubt'], ['Ruhr Foundry', 'Forge']] as const) {
+    const [hit] = find(name);
+    expect(hit).toMatchObject({ label: name, detail: expect.stringContaining('Building · ') });
+    expect(hit!.text!.at(-1)).toBe(`Your empire can't build it. It has the ${own} instead.`);
+  }
+});
+
+it('finds each of your missions, and opens it', () => {
+  const view = useGame.getState().views![0]!;
+  useGame.setState({ views: [{ ...view, rule_experiments: { ...view.rule_experiments, missions: true } } as typeof view] });
+  rows = [...destinations(useGame.getState(), () => {}, () => {}), ...guideTopics()];
+  const missions = missionTree(view.players.find((p) => p.id === view.me)!.faction)!.branches.flatMap((b) => b.missions);
+  expect(missions.length).toBe(12);
+  for (const m of missions) {
+    const hit = find(m.name).find((r) => r.detail.startsWith('Mission'))!;
+    expect(hit.text!.join(' '), m.name).toContain(m.deeds[0]);
+    hit.go();
+    expect(useMissionsUi.getState().slot).toEqual({ chapter: m.chapter, route: m.route });
+  }
+});
+
+it('answers the words players bring from other games', () => {
+  for (const [word, label] of [['religion', 'Coming from other 4X games'], ['Happiness', 'Coming from other 4X games'], ['spies', 'Coming from other 4X games'],
+    ['district', 'Coming from other 4X games'], ['plane', 'Aircraft (Machine Age on)'], ['debt', 'Bankruptcy'], ['bankruptcy', 'Bankruptcy'], ['difficulty', 'AI level']] as const) {
+    expect(find(word)[0]?.label, word).toBe(label);
+  }
+  // What is shown answers the question, not only the heading.
+  for (const word of ['debt', 'deficit', 'bankrupt', 'bankruptcy']) expect(find(word)[0]!.text!.join(' '), word).toContain('military unit disbands');
+  expect(find('difficulty')[0]!.text!.join(' ')).toContain('how well the AI empires play');
+  expect(find('religion')[0]!.text!.join(' ')).toContain('no religion');
+  find('bankruptcy')[0]!.go();
+  expect(useGuide.getState()).toMatchObject({ section: 'cities', heading: 'Bankruptcy' });
+});
+
+it('says all of what an Industry building does, and what aircraft need', () => {
+  load(true);
+  expect(find('Fertilizer Works')[0]!.text!.join(' ')).toMatch(/adds 2 extra Food.*Losing Niter/);
+  for (const name of ['Haber–Bosch Plant', 'Haber Bosch', 'Bosch']) expect(find(name)[0], name).toMatchObject({ label: 'Haber–Bosch Plant' });
+  expect(find('Bosch')[0]!.text!.join(' ')).toMatch(/converts 1 Steel to 2 Niter.*ends road support/);
+  for (const industry of [false, true]) {
+    load(industry);
+    const stealth = rows.flatMap((r) => r.body ?? []).find((p) => p.includes('Jet Bombers to Stealth Bombers'))!;
+    expect(stealth).toContain('in an Industry game, 1 Silicon and 1 Machines');
+  }
+});
+
+it('never shows an empty explanation', () => {
+  for (const industry of [false, true]) {
+    load(industry);
+    for (const r of rows) if (r.topic) expect(r.text?.join(' '), r.label).toMatch(/\p{L}{2}/u);
+  }
+});
+
+it('says what uses each resource in this game, Industry or not', () => {
+  const told = (query: string) => find(query).flatMap((r) => r.text ?? []).join(' ');
+  expect(told('niter banks')).toContain('Cuirassiers and Banks');
+  expect(told('oil howitzers')).toContain('Machine Age · Oil · Trench Infantry, Howitzers');
+  load(true);
+  expect(told('niter banks')).toContain('Banks use no Niter');
+  expect(told('niter banks')).not.toContain('Cuirassiers and Banks');
+  expect(told('iron howitzers')).toContain('Machine Age · Iron · Trench Infantry and Howitzers');
+  const table = rows.flatMap((r) => r.body ?? []).filter((line) => / · (Iron|Niter|Coal|Oil|Silicon) · /.test(line));
+  expect(table).toHaveLength(8);
+  for (const line of table) expect(line).not.toMatch(/· Oil ·|Universities|Banks|Research Labs/);
+  expect(told('new land units use')).toContain('Forges use Iron, Factories Coal');
+  const fusion = () => find('fusion power')[0]!.text!.join(' ');
+  expect(fusion()).toContain('Factories no longer need Coal.');
+  expect(fusion()).not.toMatch(/Stock Exchanges|Labs/);
+  expect(told('fusion power')).toContain('frees Factories from Coal.');
+  load();
+  expect(fusion()).toContain('Factories, Stock Exchanges and Labs need no Coal or Oil');
+});

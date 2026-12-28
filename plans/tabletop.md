@@ -98,7 +98,14 @@ clock, and only where the seat sees the hex now. Far off neither can be seen to 
 Every town flies a pennant or two in its owner's colour (`flags.rs`, #3646), which the page sends in the last column of
 `update_cities`. They stream with the wind that sways the woods (`wind.wgsl`). `ROOFS` names the places a pole can stand on
 each kind of town: picked by eye, because the highest thing on a lot is often a tree or the cross of a church. **A new town pack, or
-new houses in an old one, needs its row there**; a test fails for a town without a clear roof.
+new houses in an old one, needs its row there**; a test fails for a town without a clear roof. They are never drawn shorter than 10 page pixels until they fade out,
+because at normal zoom their true size is a speck.
+
+The water at a finished built wonder stirs too (#3652): the Marib Dam, Grand Canal, Suez Canal, Venetian Arsenal,
+Bletchley Park, Great Library and Kennedy Space Center. `tools/art/tabletop/landmark_water.py` marks it in the packs, with
+the way it runs; run it again after rebuilding one. `stirred` in `models.wgsl` moves light over the wonder's own paint, so
+on a stopped clock the picture is the paint alone. The canal's barges and the Arsenal's galley are parts that move, like
+those of a Quarry. A building site, a wonder that is only remembered, and one on land the seat does not know hold still.
 
 A small fire burns in the hearth of a Barbarian Camp (`crates/render/src/board/campfire.rs`, `campfire.wgsl`), only where the seat sees
 the camp now. The renderer draws the flames and their light on the ground, and `models.wgsl` puts the same wavering light on the camp. It asks

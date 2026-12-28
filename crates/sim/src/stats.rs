@@ -361,7 +361,7 @@ pub struct GoalCitySummary {
     /// Seats whose goal city a rival held at the end, and seats whose city changed hands at all.
     pub rival_holds_at_end: u32,
     pub changed_hands: u32,
-    /// Rome: seats that had a level-3 melee unit while the Colonia was open, the first turn,
+    /// Rome: seats that had a melee unit of the founding level while the Colonia was open, the first turn,
     /// and the seat-turns with one, of which no legal Colonia site existed on the map.
     pub founder_seats: u32,
     pub founder_turn: Option<Dist>,
@@ -1187,11 +1187,11 @@ pub fn render_markdown(meta: &RunMeta, s: &Summary, records: &[GameRecord]) -> S
             |d: &Option<Dist>| d.as_ref().map_or("-".to_string(), |d| d.median.to_string());
         o += "\n## Goal cities (Rome's Colonia, Egypt's tomb)\n\nPer seat of the faction: its goal city \
               stood (median first turn), the seat scored it, held it at the end, a rival held it at the \
-              end, it changed hands. Rome: seats with a level-3 melee unit while the Colonia was open \
+              end, it changed hands. Rome: seats with a melee unit of the founding level (3, or 2 with missions) while the Colonia was open \
               (median first turn) and the share of those seat-turns with no legal Colonia site on the \
               map. Egypt: seats that started the work (median first start), work turns and pauses per \
               starting seat.\n\n\
-              | Faction | Seats | Stood | Turn | Scored | Held at end | Rival holds | Changed hands | Level 3 | Turn | No site | Started | Turn | Work turns | Pauses |\n\
+              | Faction | Seats | Stood | Turn | Scored | Held at end | Rival holds | Changed hands | Founder | Turn | No site | Started | Turn | Work turns | Pauses |\n\
               | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n";
         for (f, c) in &s.goal_cities {
             let per = |n: u64, d: u32| {

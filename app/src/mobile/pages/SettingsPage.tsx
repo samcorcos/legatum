@@ -4,7 +4,6 @@
 import { useEffect, useState } from 'react';
 import { buildLabel } from '../../buildLabel';
 import { buildTime } from '../../buildTime';
-import { CAMPAIGN_OFFER_AT, useCampaignOffers } from '../../campaigns';
 import { playSound, useCombatFx, useHaptics, useSound, type SoundPrefs } from '../../feel';
 import { hapticsAvailable } from '../../feel/haptics';
 import { settingsSyncLine, shownSync, useUnsyncedGame } from '../../platform/accountFlow';
@@ -27,7 +26,6 @@ export function SettingsPage({ onClose, onAccount }: { onClose: () => void; onAc
   const practised = Object.values(advisor.practice).some((n) => (n ?? 0) > 0);
   const [reset, setReset] = useState(false);
   useEffect(() => { if (!reset) return; const t = window.setTimeout(() => setReset(false), 2500); return () => window.clearTimeout(t); }, [reset]);
-  const campaigns = useCampaignOffers();
   const fx = useCombatFx();
   const reduced = useReducedMotion();
   const haptics = useHaptics();
@@ -63,7 +61,6 @@ export function SettingsPage({ onClose, onAccount }: { onClose: () => void; onAc
               <Icon name="ui-chevron-down" size={14} className="m-chev" />
             </button>}
         </li>}
-        <li><SwitchRow label="Offer campaigns" sub={`When ${CAMPAIGN_OFFER_AT} of your units head for one enemy city`} on={campaigns.enabled} onChange={campaigns.setEnabled} /></li>
         <li><SwitchRow label="Map animations" sub={reduced ? 'Off while your phone asks for reduced motion' : 'Off: instant moves; damage numbers still show'}
           on={fx.enabled && !reduced} disabled={reduced} onChange={(on) => fx.update({ enabled: on })} testid="settings-animations" /></li>
         {hapticsAvailable() && <li><SwitchRow label="Vibration" on={haptics.enabled} onChange={haptics.setEnabled} testid="settings-vibration" /></li>}

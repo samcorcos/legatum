@@ -601,12 +601,6 @@ pub struct UnitView {
     /// Private intent, visible only to the owner. Absent in older saves/views.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation: Option<Automation>,
-    /// Own units only: the city this unit's campaign targets.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub campaign: Option<CityId>,
-    /// Own units only: this turn's attacks gain the Prepared assault bonus.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub prepared: bool,
     /// Private standing order; the combat defense bonus below is independent of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standing_order: Option<StandingOrder>,
@@ -724,8 +718,6 @@ impl UnitView {
             goto: self.goto,
             path: Vec::new(),
             automation: self.automation,
-            campaign: self.campaign,
-            prepared: self.prepared,
             standing_order: self.standing_order,
             needs_orders: self.needs_orders,
             attack_target: self.attack_target,
@@ -927,9 +919,6 @@ pub struct CityDetail {
     pub last_auto_pick: Option<ProductionItem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_queued: Option<ProductionItem>,
-    /// Campaign target city this city's current build is automatically reinforcing (`campaigns`, #3333).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub campaign_reinforcement: Option<CityId>,
     pub production_stored: i32,
     pub production_cost: Option<i32>,
     pub turns_to_complete: Option<i32>,
@@ -1829,9 +1818,6 @@ pub struct PlayerView {
     /// Only this player's failed founding locations; no enemy city or rejection reason.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub failed_city_sites: BTreeSet<Hex>,
-    /// Only this player's open campaigns (`campaigns`).
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub campaigns: Vec<crate::campaigns::CampaignView>,
     /// Provinces (#3333): this empire's provincial Seats, member cities, paid Patterns, and
     /// catch-up Production forecasts. Empty when `provinces` is off or no Seats exist.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2101,7 +2087,7 @@ impl PlayerView {
     /// builds slim combat `UnitView`s (dropping `path`, `name`, `record`, upgrade/pillage UI
     /// previews so callers can mutate `units` in place without cloning non-combat fields),
     /// clones only `aircraft` and `courier_halls`, and drops all unshared UI/planning collections
-    /// (`city_gap_blocked`, `failed_city_sites`, `supply`, `campaigns`, `observed_threats`,
+    /// (`city_gap_blocked`, `failed_city_sites`, `supply`, `observed_threats`,
     /// `barbarian_camps` — ranged shots at empty camps are not simulated here, etc.).
     pub fn clone_for_combat_sim(&self) -> Self {
         self.clone_for_combat_sim_filtered(|_| true)
@@ -2133,7 +2119,6 @@ impl PlayerView {
             units: Shared::from(units),
             cities: Shared::from(cities),
             failed_city_sites: BTreeSet::new(),
-            campaigns: Vec::new(),
             provinces: Vec::new(),
             city_gap_blocked: Shared::default(),
             observed_threats: Vec::new(),
@@ -3311,7 +3296,6 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         build_automation: c.build_automation,
         last_auto_pick: c.last_auto_pick,
         auto_queued: c.auto_queued,
-        campaign_reinforcement: c.campaign_reinforcement,
         production_stored: c.production_stored,
         production_cost: None,
         turns_to_complete: None,
@@ -3909,7 +3893,6 @@ fn build_player_view(
             units,
             cities: cities.into(),
             failed_city_sites: Default::default(),
-            campaigns: Vec::new(),
             provinces: Vec::new(),
             city_gap_blocked,
             observed_threats: Vec::new(),
@@ -4156,7 +4139,6 @@ fn build_player_view(
         units,
         cities: cities.into(),
         failed_city_sites: player.failed_city_sites.clone(),
-        campaigns: crate::campaigns::views(state, me),
         provinces: crate::provinces::views(state, me),
         city_gap_blocked,
         observed_threats: visibility::threat_observations(state, me, visible),
@@ -4487,8 +4469,6 @@ fn unit_view(
         goto: if own { u.goto } else { None },
         path: if own { u.path.clone() } else { Vec::new() },
         automation: if own { u.automation } else { None },
-        campaign: if own { u.campaign } else { None },
-        prepared: own && u.prepared,
         standing_order: if own { u.standing_order } else { None },
         needs_orders: own && u.needs_orders,
         attack_target: if own { u.attack_target } else { None },
@@ -5143,7 +5123,6 @@ fn city_detail(
         build_automation: c.build_automation,
         last_auto_pick: c.last_auto_pick,
         auto_queued: c.auto_queued,
-        campaign_reinforcement: c.campaign_reinforcement,
         production_stored: c.production_stored,
         production_cost,
         turns_to_complete: production_cost

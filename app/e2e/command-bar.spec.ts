@@ -16,7 +16,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
       return { orders: s.orders, selection: s.selection, focus: s.focus, turn: s.views![s.seat]!.turn };
     });
     const before = await state();
-    const search = page.getByRole('combobox', { name: 'Ask a question, or find a screen, place or setting' });
+    const search = page.getByRole('combobox', { name: 'Ask a question, or find anything in the game' });
     const go = async (q: string) => {
       await page.keyboard.press('Control+k');
       await expect(search).toBeFocused();
@@ -66,6 +66,26 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
     await expect(page.locator('dialog[data-dismissible="guide"]')).toContainText('⌘K');
     await go('victory');
     await expect(page.getByTestId('objective-sheet')).toBeVisible();
+    // Looking something up: what it is, whole inside the window, and Enter opens it.
+    const told = page.locator('.command-text');
+    for (const [query, name, says] of [['steel', 'Steel', 'Howitzer'], ['uluru', 'Uluru', 'Gold'], ['what is occupation lock', 'Occupation lock', 'conquered']]) {
+      await page.keyboard.press('Control+k');
+      await search.fill(query!);
+      await expect(page.getByRole('option', { selected: true })).toContainText(name!);
+      await expect(told).toContainText(says!);
+      const box = (await page.locator('.command-bar').boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+      await page.screenshot({ path: testInfo.outputPath(`command-bar-${query}.png`) });
+      await search.press('Escape');
+    }
+    await go('steel');
+    await expect(page.locator('dialog.tech-modal')).toBeVisible();
+    await expect(page.locator('dialog.tech-modal').getByRole('heading', { name: 'Steel' })).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath('research-at-steel.png') });
+    await go('occupation lock');
+    await expect(page.locator('dialog[data-dismissible="guide"]').getByText('Occupation lock.')).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath('guide-at-rule.png') });
+    await go('victory');
     await page.keyboard.press('Control+k');
     await search.fill('sound');
     await search.press('Enter');
