@@ -77,12 +77,14 @@ sets `self.ambient` when it needs another frame. The board clears that request b
 the seat's current sight. Something drawn only for the sun or remembered from a previous turn cannot keep it running.
 The page combines those requests with water on its existing slow idle tick.
 
-Foot soldiers and riders breathe at slightly different rates. The renderer makes two variations of their standing pose
-when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid mounts stay still.
+A person without a standing clip breathes, each at a slightly different rate. The renderer makes two variations of the standing
+pose when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid chariot stay still.
 
-The Spearman, Archer and Rifleman have a standing clip of their own (#3404), which replaces the breath and never adds to
-it. `tools/art/tabletop/idle.py` writes it into a pack from the pack's own joints and a CC0 idle; run it again after
-rebuilding one. A clip named `idle` must loop, hold 3 to 255 rows and be the last in `poses.f32`, where the shader looks
+Nearly every person has a standing clip of their own (#3404), which replaces the breath and never adds to it. The Barbarian
+Spearman still breathes. `tools/art/tabletop/idle.py` writes it into a pack from the pack's own joints and a CC0 idle; run it again after
+rebuilding one. The War Elephant and the horses with their riders have clips from the same script, with formulas of our own for the
+animals: ears, trunk, neck, head and tail move, and legs, barrel and stone never do. Without a march, the War Elephant goes on
+standing as it glides along. A clip named `idle` must loop, hold 3 to 255 rows and be the last in `poses.f32`, where the shader looks
 for it. The renderer refuses a pack in which two clips share a row. With either kind, a march (`march::step`) and a
 strike (`idle::kept`) blend with the standing pose at both ends, and a fall (`idle::kept`) only at its start.
 
@@ -93,12 +95,20 @@ the body still snaps.
 A wonder's falling water runs down its model, and its spray (`spray.rs`) hangs over the foot of the falls; both go by the same
 clock, and only where the seat sees the hex now. Far off neither can be seen to move, so neither asks for frames.
 
+A small fire burns in the hearth of a Barbarian Camp (`crates/render/src/board/campfire.rs`, `campfire.wgsl`), only where the seat sees
+the camp now. The renderer draws the flames and their light on the ground, and `models.wgsl` puts the same wavering light on the camp. It asks
+for 8 Hz, fades out where a map unit is under 0.7 to 0.4 of the page's pixels, and then asks for nothing. It never smokes.
+
 Visible water keeps the shared 8 Hz cadence. On a dry board, a breathing figure requests only 4 Hz on that
 same clock. A page without a visible effect can rest.
 
 One wind blows over the board, the way the sea's swell runs. Trees, hedges and tufts of grass bend with it, and their shadows
 with them (`wind.rs` says how far, `wind.wgsl` when). A plant asks for 8 Hz while it is in view, in sight and large enough for
 its top to move about half a device pixel. Anything else the wind carries should drift the same way.
+
+A Quarry and a Mine have parts that move while they are in sight and not pillaged: a hoist, an ore cart, a winding wheel. The works'
+pack lists their poses over one round of 24 seconds, and a corner names its part. `works::moved` picks the poses for a tile, and asks for
+8 Hz while a map unit is at least a device pixel.
 
 ## Walking on the 3D map
 

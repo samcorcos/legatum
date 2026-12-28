@@ -31,7 +31,7 @@ import { availableWords, pointsAvailable, recommendedCard, turnsToScore, vpWords
 import { ageCards as playCards } from '../ageCards';
 import { payDanger, strongerRivalClose, teamArmy } from '../payDanger';
 import { isScoreGame, scoreTurnLimit, thousands } from '../score';
-import { isProvinceManagedMember } from '../provinces';
+import { foodEaten, isProvinceManagedMember } from '../provinces';
 import { missionSummary, missionsOn } from '../missions/model';
 
 /** A build a tip may name: one short of a resource, or a unit with no room, can't start or be bought now. */
@@ -449,7 +449,7 @@ function foodTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
     const changed = pending && !(sameItem(producing, detail.producing) || (!producing && !detail.producing));
     const selected = producing ? detail.options.find((o) => sameItem(o.item, producing)) : null;
     const yields = changed ? producing ? selected?.yields ?? detail.yields : detail.idle_yields ?? detail.yields : detail.yields;
-    if (yields.total.food - 2 * city.population >= 0) continue;
+    if (yields.total.food - foodEaten(city) >= 0) continue;
     const faction = v.players.find((p) => p.id === v.me)?.faction;
     const option = detail.options.find((o) => o.item.kind === 'Building' && faction && (buildingStatsFor(faction, o.item.building).yields.food ?? 0) > 0)
       ?? detail.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Food' && o.yields.total.food > yields.total.food)
