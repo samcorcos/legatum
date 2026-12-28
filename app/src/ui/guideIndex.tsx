@@ -9,12 +9,12 @@ import { GUIDE_SECTIONS, guideName, useGuide, type GuideSection } from './guideS
 
 /** Words a player may type for a part of the Guide whose heading uses others. */
 export const GUIDE_ALIASES: Record<string, string> = {
-  'Begin your campaign': 'ruins', 'Growth and production': 'food population yields project', 'City upkeep': 'gold treasury debt deficit bankrupt', 'Map key': 'colours symbols',
+  'Begin your campaign': 'ruins', 'Growth and production': 'food population yields project', 'City upkeep': 'gold', 'Map key': 'colours symbols',
   Borders: 'territory tiles', 'Improvements: resources and terrain': 'builder builders worker workers', 'Research with a purpose': 'science technology',
   'Eras and prerequisites': 'age diffusion', 'Three classes, one triangle': 'counter counters', 'Sight and terrain': 'vision fog view',
   Veterans: 'experience xp promotion promotions level', 'Rest and make space': 'heal healing stacking', 'Walls levels': 'defence defense',
   'Winning · hold the target': 'win', 'The victory race': 'vp points score', 'Diplomacy: Peace, Alliance or War': 'treaty truce',
-  'Make the lobby yours': 'difficulty', 'Aircraft (Machine Age on)': 'plane planes airplane airplanes',
+  'AI level': 'difficulty easy normal hard', Bankruptcy: 'bankrupt debt deficit treasury negative disband', 'Aircraft (Machine Age on)': 'plane planes airplane airplanes',
   'Coming from other 4X games': 'civ religion faith culture tourism loyalty happiness amenity amenities housing spy spies espionage navy ship ships boat boats district districts',
 };
 
@@ -81,7 +81,8 @@ function chapterTopics(page: Element, section: GuideSection, label: string): Des
       } else current?.body.push(text);
     }
   }
-  return parts.map(({ name, detail, body, under, termsFirst }) => {
+  // A heading over pictures alone explains nothing.
+  return parts.filter(({ body, under }) => body.length || under.length).map(({ name, detail, body, under, termsFirst }) => {
     const names = under.join(', ') + '.';
     return {
       label: name, detail, aliases: GUIDE_ALIASES[name] ?? '', topic: detail !== 'Guide', body,

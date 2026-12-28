@@ -31,7 +31,8 @@ const FILLER = new Set("a an the of what whats what's is are does do how i my to
 const tokens = (text: string) => text.split(/[^\p{L}\p{N}'-]+/u).filter(Boolean);
 /** Each word starts a word of the text: "orders" is not "Borders". */
 const hasWords = (text: string, words: string[]) => {
-  const starts = tokens(text);
+  // "Bosch" is in Haber-Bosch.
+  const starts = tokens(text).flatMap((token) => [token, ...token.split('-')]);
   return !!words.length && words.every((word) => starts.some((start) => start.startsWith(word)));
 };
 
