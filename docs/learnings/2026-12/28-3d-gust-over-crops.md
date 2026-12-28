@@ -8,3 +8,4 @@
 - **Ask what covers a crop, not whether its colour changed.** Dust on a road can be as brown as the wheat. `worn` returns its coverage, and `beside_road` measures from the road.
 - **Add light, do not multiply it.** Multiplying the paint makes a yellow field yellower. Adding the same amount to red, green and blue makes it paler and no more colourful, and `a_gust_crosses_the_crops_only_in_sight` checks that.
 - **Judge it on a difference picture as well as a film.** Frame less first frame, times four, shows at once whether hedges, roads, yards and remembered land stay out of it.
+- **After a merge, look for new shaders that join `ground.wgsl`.** Each shader is a list of files in its own `.rs`. `ground.wgsl` now needs `wind.wgsl` and `crops.wgsl` in every such list, and a list added on `master` in the meantime merges cleanly, passes Clippy and fails only when a drawing test runs.
