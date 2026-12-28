@@ -553,7 +553,7 @@ def make_clothes(b, skin, bare):
     drape = Cloth(bare)
     front, back, hem = s["front"], s["back"], s["hem"]
     wide = 0
-    for level, (m, n) in enumerate(((11, 10), (8, 7), (5, 5))):
+    for level, (m, n) in enumerate(((10, 9), (7, 6), (5, 4))):
         rows, across = zip(*(drape.outline(y, hem, 0.42, n) for y in np.linspace(front, back, m)))
         rows = np.array(rows)
         wide = wide or float(np.mean(across))
@@ -570,7 +570,7 @@ def make_clothes(b, skin, bare):
             b.add(level, p * [turn, 1, 1], f, u, "body", paint="quilt", gloss=30)
             b.add(level, lp * [turn, 1, 1], lf2, lu2, "body", paint="wine")
         # Tassels at the hem.
-        count = (7, 5, 0)[level]
+        count = (5, 4, 0)[level]
         for k in range(count):
             y = front + (back - front) * (k + 0.5) / count
             x = np.interp(-y, -rows[:, -1, 1], rows[:, -1, 0])
@@ -582,7 +582,7 @@ def make_clothes(b, skin, bare):
     b.swatch("tassel", 24, 12, banded(rgb(150, 108, 48), GOLD, rgb(222, 178, 92)))
 
     # The brow cloth, on the skin of the head.
-    for level, (m, n) in enumerate(((9, 6), (6, 4), (4, 3))):
+    for level, (m, n) in enumerate(((9, 6), (5, 4), (4, 3))):
         rows = []
         for t in np.linspace(0, 1, m):
             y = s["brow"][0] + (s["brow"][1] - s["brow"][0]) * t
@@ -616,7 +616,7 @@ def make_clothes(b, skin, bare):
     b.swatch("gilt", 32, 8, plain(GOLD, 0.35))
 
     # Girths round the belly, and a breast strap from the cloth's front corners.
-    for level, n in enumerate((16, 12, 9)):
+    for level, n in enumerate((15, 10, 7)):
         for y in s["girths"]:
             under = []
             for a in np.radians(np.linspace(96, 264, n)):
@@ -671,7 +671,7 @@ def swept_strap(b, level, line, half_wide, about, bone):
 def make_tusks(b):
     line, _, _ = curve(PARTS["body"]["tusk"], 40)
     thick = np.interp(np.linspace(0, 1, 40), [0, 0.3, 0.75, 1], [0.86, 0.84, 0.66, 0.3])
-    for level, (n, sides) in enumerate(((9, 8), (6, 6), (4, 4))):
+    for level, (n, sides) in enumerate(((8, 7), (6, 5), (4, 4))):
         k = np.linspace(0, 39, n).astype(int)
         for turn in (1, -1):
             swept(b, level, "ivory", line[k] * [turn, 1, 1], thick[k], sides, "head", gloss=90)
@@ -698,7 +698,7 @@ def make_howdah(b):
 
     for level in range(3):
         # Two stuffed rolls along the ribs and a pad between them carry the box.
-        rolls = np.linspace(front + 0.9, back - 0.9, (6, 5, 3)[level])
+        rolls = np.linspace(front + 0.9, back - 0.9, (5, 4, 3)[level])
         line = np.stack([0 * rolls + h["rolls"][0], rolls, 0 * rolls + h["rolls"][1]], 1)
         fat = np.full(len(rolls), 1.3)
         fat[[0, -1]] = 0.75

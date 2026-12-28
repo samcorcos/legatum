@@ -412,7 +412,7 @@ def mahout(b, swept):
     limb(b, "mahout.left", who, "left", 1.06, left_arm)
     fist(b, who, SKIN, (110, 52, 28))
     flat_hand(b, who, SKIN)
-    onhead = head(b, who, SKIN, (310, 140, 60), 0.24, dict(beard=0.0, chin=4))
+    onhead = head(b, who, SKIN, (296, 128, 50), 0.24, dict(beard=0.0, chin=4))
 
     # The turban: a long cloth wound aslant, higher behind, with its end tucked in at the side.
     top = [(0.150, 0.205, 0.235, -0.03), (0.185, 0.262, 0.292, -0.035), (0.245, 0.285, 0.312, -0.045), (0.310, 0.268, 0.292, -0.055), (0.365, 0.205, 0.222, -0.06), (0.395, 0.110, 0.12, -0.065), (0.40, 0.012, 0.012, -0.065)]
@@ -428,7 +428,7 @@ def mahout(b, swept):
         return c
 
     swatch(b, "turban", turban, 84, 64, wound)
-    for level, (keep, sides) in enumerate((((0, 1, 2, 3, 4, 6), 10), ((0, 2, 4, 6), 7), ((0, 2, 4, 6), 6))):
+    for level, (keep, sides) in enumerate((((0, 1, 2, 3, 4, 6), 10), ((0, 2, 4, 6), 7), ((0, 2, 4, 6), 5))):
         pack_tube(b, level, turban, keep, sides, who + ".head", "turban", light=0.6)
 
     # His legs lie down each side of the neck. They stay with it.
@@ -534,7 +534,7 @@ def warrior(b, swept):
     limb(b, "warrior.left", who, "left", 1.10, lambda *a: sleeve(*a, shawl=True), sleeves)
     fist(b, who, SKIN * 0.97, (110, 52, 28))
     flat_hand(b, who, SKIN * 0.97)
-    onhead = head(b, who, SKIN * 0.97, (350, 160, 76), None, dict(beard=1.0, chin=2, band=GOLD * 1.05))
+    onhead = head(b, who, SKIN * 0.97, (332, 144, 60), None, dict(beard=1.0, chin=2, band=GOLD * 1.05))
     # The knot of his hair, low on the crown behind.
     knot = Tube(onhead([(0, -0.17, 0.27), (0, -0.23, 0.33), (0, -0.29, 0.39), (0, -0.33, 0.43)]), np.array([0.10, 0.075, 0.115, 0.02]) * 0.355 * k, np.array([0.10, 0.075, 0.105, 0.02]) * 0.355 * k, [1, 0, 0])
     swatch(b, "knot", knot, 40, 24, lambda x, y, p, n: np.where((np.abs(x - 0.33) < 0.09)[:, None], GOLD, HAIR * (1.0 + 0.5 * (np.sin(y * 40 + x * 8) > 0))[:, None]))
