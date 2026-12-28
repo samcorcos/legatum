@@ -890,12 +890,15 @@ struct Sheet { @builtin(position) clip: vec4f, @location(0) @interpolate(flat) p
     let c = vec2(f32(i&1u),f32(i>>1u));
     return Sheet(vec4(to.xy+c*to.zw,0.,1.),part);
 }
+// Counted in whole texels from the page's own corner. Blended from corner to corner it would be rounded otherwise in every
+// place on the sheet, and one page would have as many paints as places.
+fn on_page(v: Sheet) -> vec2f {
+    let across = round(v.part.z*v.part.w);
+    return v.part.xy+v.clip.xy%across*(v.part.z/across);
+}
 // Past the known land a page repeats the paint of its edge, so whatever lies under the unknown never reaches it.
 @fragment fn paint_page(v: Sheet) -> @location(0) vec4f {
-    // Counted in whole texels from the page's own corner. Blended from corner to corner it would be rounded otherwise in every
-    // place on the sheet, and one page would have as many paints as places.
-    let across = round(v.part.z*v.part.w);
-    let p = v.part.xy+v.clip.xy%across*(v.part.z/across);
+    let p = on_page(v);
     let n = near(p);
     if n.hex.x == 0u { return vec4(.45,.47,.35,0.); }
     let at = p-middle(n.at);

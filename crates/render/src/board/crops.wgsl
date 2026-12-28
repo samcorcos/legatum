@@ -8,21 +8,23 @@ const STRAW = .1;
 fn sways(crop: vec4f) -> f32 { return select(select(.45,1.,crop.r > crop.g),0.,crop.w > 2.); }
 // ---- painted once
 @fragment fn paint_crops(v: Sheet) -> @location(0) vec4f {
-    let n = near(v.p);
+    let p = on_page(v);
+    let scale = v.part.w;
+    let n = near(p);
     if !tilled(n.hex) || (n.hex.x&BURNT) != 0u { return vec4(0.); }
-    let at = v.p-middle(n.at);
+    let at = p-middle(n.at);
     // Clear of the yard and its track.
-    var crop = 1.-smoothstep(.05,.3,worn(vec3(0.),v.p,at,n.hex.w,v.scale).a);
+    var crop = 1.-smoothstep(.05,.3,worn(vec3(0.),p,at,n.hex.w,scale).a);
     // Clear of a road, its banks and the dust beside it.
     if (n.hex.w&63u) != 0u {
-        let road = course(at,n.hex,n.hex.z>>4u,0.,1./v.scale);
+        let road = course(at,n.hex,n.hex.z>>4u,0.,1./scale);
         crop *= smoothstep(road.half_+2.5,road.half_+4.5,road.way-1.8*road.meets);
     }
     // Clear of a beach, and of a river's banks. The shore's numbers tell a river up to 8 units off.
-    let here = shore_at(v.p);
+    let here = shore_at(p);
     crop *= smoothstep(13.,15.5,here.inland);
     if here.half_width > 0. && here.inside > -7.9 { crop *= smoothstep(4.5,6.5,from_river(here,half_river(here))); }
-    if crop > 0. { crop *= farmed(v.p,n.at,((n.hex.z>>2u)&3u) == 2u,v.scale).sways; }
+    if crop > 0. { crop *= farmed(p,n.at,((n.hex.z>>2u)&3u) == 2u,scale).sways; }
     return vec4(crop,0.,0.,1.);
 }
 // ---- in every frame
