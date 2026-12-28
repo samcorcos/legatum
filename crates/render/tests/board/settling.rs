@@ -217,6 +217,47 @@ fn what_comes_with_a_pack_that_is_still_loading_rises_once_it_is_here() {
     }
 }
 
+/// Two boards that differ in their owner's colour alone tell where the pennant is.
+#[test]
+fn a_pennant_rises_with_its_roof() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut boards = [[200, 40, 40], [40, 80, 200]].map(|color| {
+        let mut board = land(&gpu, true);
+        let town = serde_json::json!([0, [[TOWN, 7, 0, 1, "Sparta", 0, 0, 0, color]]]);
+        board.update_cities(&town.to_string()).unwrap();
+        let wanted = board.packs_wanted();
+        gpu.install(&mut board, &wanted);
+        board.update_cities("[0, []]").unwrap();
+        (board, town)
+    });
+    let look = |boards: &mut [(Board, serde_json::Value); 2], seconds| {
+        boards.each_mut().map(|(board, _)| {
+            let view = [360., 240.];
+            board.set_view(middle(TOWN), 3., 50., 0., view).unwrap();
+            gpu.picture_at(board, [720, 480], seconds)
+        })
+    };
+    // How far down the screen the pennant is, on average.
+    let row = |[a, b]: [image::RgbaImage; 2]| {
+        let changed = a.enumerate_pixels().filter(|(x, y, p)| {
+            let q = b.get_pixel(*x, *y);
+            p.0.iter().zip(q.0).any(|(p, q)| p.abs_diff(q) > 8)
+        });
+        let rows: Vec<_> = changed.map(|(_, y, _)| y as f32).collect();
+        assert!(rows.len() > 20, "{} pixels", rows.len());
+        rows.iter().sum::<f32>() / rows.len() as f32
+    };
+    look(&mut boards, 5.);
+    boards
+        .iter_mut()
+        .for_each(|(board, town)| board.update_cities(&town.to_string()).unwrap());
+    let [first, then, rest] = [6., 6.2, 7.].map(|seconds| row(look(&mut boards, seconds)));
+    println!("{first} {then} {rest}");
+    assert!(first > then + 3. && then > rest + 3.);
+}
+
 /// A Royal Tomb may move to the next hex, or come before its moment in the turn, and its row does not say which.
 #[test]
 fn a_tomb_stands_at_once() {

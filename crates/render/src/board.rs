@@ -12,6 +12,7 @@ pub mod cast;
 mod deposits;
 mod finish;
 mod fish;
+mod flags;
 mod flight;
 mod gpu;
 mod ground;
@@ -96,6 +97,7 @@ pub struct Board {
     models: Models,
     finish: finish::Finish,
     fish: fish::Fish,
+    flags: flags::Flags,
     afloat: afloat::Afloat,
     spray: spray::Spray,
     /// The waterfalls in view, for their spray.
@@ -315,6 +317,7 @@ impl Board {
         Self {
             models: Models::new(d, &lit, &blind, &ground.layouts),
             fish: fish::Fish::new(d, &lit, &ground.layouts),
+            flags: flags::Flags::new(d, &lit),
             afloat: afloat::Afloat::new(d, &lit, &ground.layouts),
             ground,
             finish: finish::Finish::new(d, &lit, format),
@@ -407,6 +410,7 @@ impl Board {
             self.burnt.clear();
             self.landmarks.clear();
             self.fish.clear();
+            self.flags.clear();
             self.caravans = Default::default();
             self.bare.clear();
             // Without known land no ground is laid, and nothing would set the bridges out again.
@@ -677,8 +681,14 @@ impl Board {
             let came = self.settling.town(tile);
             let fresh =
                 |k: usize| !matches!(came, Some(Came::Lots(old)) if old.contains(&places[k].lot));
-            let fresh = came.map(|_| &fresh as &dyn Fn(usize) -> bool);
-            (self.models).build(d, &name, &from, &houses, ring, size(city), &ground, fresh);
+            let parts = came.map(|_| &fresh as &dyn Fn(usize) -> bool);
+            let mesh =
+                (self.models).build(d, &name, &from, &houses, ring, size(city), &ground, parts);
+            let ringed = (own.plan.walls.as_ref()).filter(|_| towns::walled(city.walls));
+            let spots = flags::spots(tile, &from, &houses, ringed, size(city), &mesh);
+            let rises = |spot| flags::roof(&from, &houses, size(city), spot).is_some_and(fresh);
+            let poles = spots.into_iter().map(|spot| (spot, rises(spot)));
+            self.flags.set(tile, poles.collect());
             let more: Vec<_> = towns::works(age(city), city.walls, roads).collect();
             if more.is_empty() {
                 self.models.raze(d, &rings);
@@ -695,6 +705,7 @@ impl Board {
                 );
             }
         } else {
+            self.flags.set(tile, vec![]);
             self.models.raze(d, &name);
             self.models.raze(d, &rings);
         }
@@ -1616,6 +1627,15 @@ impl Board {
         }
         self.afloat.send(d, q);
         self.spray.rise(d, q, &self.falls, seconds);
+        let down = |tile| {
+            let (_, own) = self.models.find(&built_town(tile))?;
+            let high = own.pack.models.get(models::TOWN)?.high;
+            self.settling.below(Kind::Town, tile, seconds, high)
+        };
+        let near = scale(&view, 1.);
+        if (self.flags).fly(d, q, &self.cities, &self.land, &sees, near, down) && seconds > 0. {
+            self.ambient = self.ambient.max(8);
+        }
         self.discs.send(d, q);
         self.campfires.light(d, q, &self.fires);
         self.hexes(d, q, &view, density, &sees, &sun.sees());
@@ -1672,6 +1692,7 @@ impl Board {
             self.ground
                 .draw(&mut pass, &self.shown[usize::from(sun)], sun);
             if !sun {
+                self.flags.draw(&mut pass);
                 self.fish.draw(&mut pass, groups);
                 self.afloat.draw(&mut pass, groups);
                 self.discs.draw(&mut pass);
@@ -2053,7 +2074,7 @@ impl Board {
                         rows: [if flows { wonders::WATER } else { 0 }, 0],
                         ..Stand::new([x, y, foot], 0., live(tile))
                     };
-                    stand(pack, model, body, [1.8 * model.high, 0.], 1.);
+                    stand(pack, model, body, ONE_COPY, 1.);
                     let (middle, radius) = spray::bound([x, y, foot]);
                     if flows && live(tile) && sees(middle, radius) {
                         let pixels = near([x, y, foot]);
@@ -2089,7 +2110,7 @@ impl Board {
                 if let Some(boats) = loaded.pack.round.filter(|_| stirs) {
                     here.blend = works::moved(boats, *tile, self.drawn);
                 }
-                let visible = stand(pack, model, here, [1.8 * model.high, 0.], 1.);
+                let visible = stand(pack, model, here, ONE_COPY, 1.);
                 self.rising |= visible && down.is_some();
                 if visible && stirs {
                     self.ambient = self.ambient.max(landmarks::RATE);
@@ -2370,6 +2391,10 @@ fn scale(view: &View, density: f32) -> impl Fn([f32; 3]) -> f32 + use<> {
 /// that a tall piece and a short one turn finer together: on a sharp screen at 0.8x and 1.7x. The page stops at 2.4x.
 const PIECES_FINE: [f32; 2] = [3.4, 1.6];
 
+/// For what there are only a handful of on a map, as wonders: the near copy at every zoom, so that nothing on it changes as the
+/// view comes nearer.
+const ONE_COPY: [f32; 2] = [0.; 2];
+
 /// Which copy of a model to draw, 0 the finest, for a thing `pixels` high.
 fn copy(pixels: f32, fine: [f32; 2]) -> usize {
     fine.iter().position(|&f| pixels > f).unwrap_or(2)
@@ -2472,6 +2497,11 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_wonder_keeps_its_near_copy_from_as_far_off_as_the_page_goes() {
+        assert!((1..100).all(|pixels| copy(pixels as f32 / 10., ONE_COPY) == 0));
     }
 
     /// A river may wander as near as this to a hex's middle. A tank that rests there stands on the ground and rises as it

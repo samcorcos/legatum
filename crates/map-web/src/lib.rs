@@ -245,7 +245,7 @@ mod wasm {
                 .map_err(JsValue::from_str)
         }
 
-        /// `[seat, [[tile, id, tier, era, faction, walls, approaches], ...]]`, by tile.
+        /// `[seat, [[tile, id, tier, era, faction, walls, approaches, burnt, color], ...]]`, by tile.
         pub fn update_cities(&mut self, json: &str) -> Result<(), JsValue> {
             validate_packet_json(json).map_err(JsValue::from_str)?;
             self.board.update_cities(json).map_err(JsValue::from)

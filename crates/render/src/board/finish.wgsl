@@ -13,6 +13,13 @@ fn place(at: vec2i) -> vec3f {
     let q = board.back*vec4((vec2f(a)+.5)/vec2f(size)*vec2(2.,-2.)+vec2(-1.,1.),textureLoad(depth,a,0),1.);
     return q.xyz/q.w;
 }
+// The shorter of the steps to the two places beside this one, which stays on the same thing. At the picture's edge there is no
+// place on one side, and that step is nothing.
+fn shorter(a: vec3f, b: vec3f) -> vec3f {
+    let aa = dot(a,a);
+    let bb = dot(b,b);
+    return select(a,b,aa == 0. || (bb > 0. && bb < aa));
+}
 @fragment fn contact(@builtin(position) at: vec4f) -> @location(0) vec4f {
     let c = 2*vec2i(at.xy);
     let p = place(c);
@@ -21,7 +28,7 @@ fn place(at: vec2i) -> vec3f {
     let d = place(c+vec2(0,2))-p;
     let u = p-place(c-vec2(0,2));
     let to_eye = board.eye-p;
-    var n = normalize(cross(select(d,u,dot(u,u) < dot(d,d)),select(r,l,dot(l,l) < dot(r,r))));
+    var n = normalize(cross(shorter(d,u),shorter(r,l)));
     n *= sign(dot(n,to_eye));
     let away = length(to_eye);
     let reach = 11.;

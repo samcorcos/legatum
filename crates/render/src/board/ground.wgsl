@@ -339,7 +339,9 @@ fn course(at: vec2f, hex: vec4u, wonder: u32, rough: f32, pixel: f32) -> Course 
     let bits = hex.w;
     let ways = countOneBits(bits&63u);
     let open = (bits&TOWN) == 0u && wonder == 0u;
-    let on = select(1.,smoothstep(1.,16.,length(at)+rough),ways == 1u && open);
+    // In a town it frays out on the square, over less ground.
+    let ends = select(smoothstep(1.,16.,length(at)+rough),smoothstep(0.,9.,distance(at,square_of(hex))+.7*rough),(bits&TOWN) != 0u);
+    let on = select(1.,ends,ways == 1u && wonder == 0u);
     // The gate is as large as its town.
     let town = f32(hex.x>>8u)/100.;
     let wide = select(2.55,1.9,(bits&TOWN) != 0u);
@@ -878,22 +880,26 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
 }
 
 // ---- painted once: a page, its place on the sheet, its left and top on the map, its width there, its texels to a unit
-struct Sheet { @builtin(position) clip: vec4f, @location(0) p: vec2f, @location(1) @interpolate(flat) scale: f32 }
+struct Sheet { @builtin(position) clip: vec4f, @location(0) @interpolate(flat) part: vec4f }
 @vertex fn page(@builtin(vertex_index) i: u32, @location(0) to: vec4f, @location(1) part: vec4f) -> Sheet {
     let c = vec2(f32(i&1u),f32(i>>1u));
-    return Sheet(vec4(to.xy+c*to.zw,0.,1.),part.xy+c*part.z,part.w);
+    return Sheet(vec4(to.xy+c*to.zw,0.,1.),part);
 }
 // Past the known land a page repeats the paint of its edge, so whatever lies under the unknown never reaches it.
 @fragment fn paint_page(v: Sheet) -> @location(0) vec4f {
-    let n = near(v.p);
+    // Counted in whole texels from the page's own corner. Blended from corner to corner it would be rounded otherwise in every
+    // place on the sheet, and one page would have as many paints as places.
+    let across = round(v.part.z*v.part.w);
+    let p = v.part.xy+v.clip.xy%across*(v.part.z/across);
+    let n = near(p);
     if n.hex.x == 0u { return vec4(.45,.47,.35,0.); }
-    let at = v.p-middle(n.at);
+    let at = p-middle(n.at);
     var out = vec2(0.);
     for (var i = 0; i < 6; i++) {
         let d = vec2(cos(f32(i)*1.0471976),sin(f32(i)*1.0471976));
         out += d*max(dot(at-out,d)-31.8,0.);
     }
-    return painted(v.p-out,v.scale);
+    return painted(p-out,v.part.w);
 }
 
 // ---- fog of war
@@ -1044,7 +1050,9 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         scale = FINEST/f32(1u<<u32(level));
         let q = vec2i(floor((p+LEAD)*scale/240.));
         place = textureLoad(ready,clamp(q,vec2(0),size-1)+vec2(0,level*size.y),0);
-        if place.w == 1u { at = vec2f(place.xy)*256.+8.+(p+LEAD)*scale-vec2f(q)*240.; break; }
+        // In 256ths of a texel, as fine as the chip blends: with more, the same place would be rounded otherwise in every page of
+        // the store.
+        if place.w == 1u { at = vec2f(place.xy)*256.+8.+round(256.*((p+LEAD)*scale-vec2f(q)*240.))/256.; break; }
     }
     if place.w == 0u { return vec4(.45,.47,.35,0.); }
     let whole = vec2f(textureDimensions(store).xy);
