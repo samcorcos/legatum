@@ -29,6 +29,9 @@ JOINTS = {(41, 43): (-3.764, -10.701, 25.829), (43, 44): (-5.943, -7.967, 25.277
           (41, 46): (-2.097, -14.628, 25.606), (46, 47): (0.153, -13.057, 27.842), (47, 48): (-2.734, -12.339, 26.719),
           (58, 59): (6.578, -10.729, 22.341), (59, 60): (5.151, -7.904, 22.642), (61, 62): (0.122, -10.729, 22.341), (62, 63): (1.549, -7.904, 22.642)}
 GRIP = (-9.102, -5.363, 25.929)
+# The first row of the fall, his bow with its string, and the bones of both horses' legs.
+FALL, BOWS = 62, {49, 50, 51, 52, 53}
+LEGS = {first + k for first in (4, 22) for k in range(5, 17)}
 
 
 def meets(a, b, triangle):
@@ -197,7 +200,32 @@ class Chariot(unittest.TestCase):
         for row in range(len(self.poses)):
             for (one, other), place in JOINTS.items():
                 self.assertLess(math.dist(self.carried(place, one, row), self.carried(place, other, row)), 0.05, f"row {row}: bones {one} and {other} come apart")
-            self.assertLess(math.dist(self.carried(GRIP, HAND, row), self.carried(GRIP, BOW, row)), 0.05, f"row {row}: the bow is out of his hand")
+            if row not in range(FALL + 1, FALL + self.listed["clips"]["fall"]["count"]):
+                self.assertLess(math.dist(self.carried(GRIP, HAND, row), self.carried(GRIP, BOW, row)), 0.05, f"row {row}: the bow is out of his hand")
+
+    def test_the_bow_drops_when_he_falls(self):
+        """It stayed stiff in his hand, up in the air."""
+        last = FALL + self.listed["clips"]["fall"]["count"] - 1
+        for n in range(3):
+            for things in (BOWS, {ARROW}):
+                corners = self.corners(n, things)
+                heights = [sum(self.at(c, row)[2] for c in corners) / len(corners) for row in range(FALL, last + 1)]
+                # The arrow may roll flat once it is down: a hair, not a lift.
+                self.assertTrue(all(b < a + 0.03 for a, b in zip(heights, heights[1:])), f"copy {n}: {things} goes up: {heights}")
+                lies = [self.at(c, last) for c in corners]
+                self.assertTrue(all(STONE < z < STONE + 1.2 and math.hypot(x, y) < 20 for x, y, z in lies), f"copy {n}: {things} doesn't lie on the stone")
+
+    def test_the_horses_are_round(self):
+        """Fewer than half of the source's triangles, with normals worked out from those, looked cut with a knife. Near a leg's joint every
+        edge between two triangles has to be soft: the same normal on both sides."""
+        size = len((PACK / "mesh.v").read_bytes()) // 24
+        normals = [struct.unpack_from("<3b", (PACK / "mesh.v").read_bytes(), 24 * i + 12) for i in range(size)]
+        for n in range(3):
+            points = {}
+            for c in self.corners(n, LEGS):
+                points.setdefault(tuple(round(v, 3) for v in self.places[c]), []).append(normals[c])
+            hard = sum(any(sum(a * b for a, b in zip(one, other)) < 0.7 * math.hypot(*one) * math.hypot(*other) for one in near for other in near) for near in points.values())
+            self.assertLess(hard / len(points), 0.12, f"copy {n}")
 
     def test_the_reins_end_in_the_drivers_hands(self):
         for n in range(3):

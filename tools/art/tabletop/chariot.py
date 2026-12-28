@@ -19,7 +19,7 @@ from pathlib import Path
 
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from PIL import Image
 
@@ -32,6 +32,7 @@ SHEET = 768
 QUALITY = 86
 STONE = 2.772
 # How the SHA-256 of each `mesh.v` and `poses.f32` begins, so that the piece numbers below still mean the same.
+WHOLE = ("body", "feet")  # Parts that get a new place on the sheet, in whole pieces.
 SOURCES = {"horseman": ("230bd326", "34b57d73"), "archer": ("76999d92", "531db7ba"), "elephant": ("60b1fb9e", "d65b2081")}
 # The commit at which each pack is read from Git.
 PINNED = {"horseman": "919a5703566c60e90fbb7bdc5d1853ad2b858bf4", "archer": "919a5703566c60e90fbb7bdc5d1853ad2b858bf4",
@@ -110,6 +111,7 @@ class Source:
             piece = after
         self.p, self.t, self.piece = spots.astype(float), tris, piece[tris[:, 0]]
         self.uv = c["uv"][t] / 65535.0
+        self.n = c["n"][t][:, :, :3] / 127.0
         self.bones, self.shares = np.zeros((len(spots), 4), int), np.zeros((len(spots), 4))
         self.bones[weld], self.shares[weld] = h["bones"], h["shares"] / 255.0
 
@@ -124,7 +126,7 @@ class Source:
     def take(self, pieces, colour=None):
         keep = np.isin(self.piece, pieces)
         used, t = np.unique(self.t[keep], return_inverse=True)
-        return Part(self.p[used], t.reshape(-1, 3), self.uv[keep], self.paint, colour, self.bones[used], self.shares[used])
+        return Part(self.p[used], t.reshape(-1, 3), self.uv[keep], self.paint, colour, self.bones[used], self.shares[used], self.n[keep])
 
     def posed(self, part, row, change=None):
         """The points of a part of this source in one of its poses."""
@@ -134,11 +136,11 @@ class Source:
 
 
 class Part:
-    """Welded points, triangles, a place on `image` for each corner, and what holds each point."""
+    """Welded points, triangles, a place on `image` and a normal for each corner, and what holds each point."""
 
-    def __init__(self, p, t, uv, image, colour=None, bones=None, shares=None):
+    def __init__(self, p, t, uv, image, colour=None, bones=None, shares=None, n=None):
         self.p, self.t, self.uv = np.asarray(p, float), np.asarray(t, int), np.asarray(uv, float)
-        self.image, self.colour, self.bones, self.shares = image, colour, bones, shares
+        self.image, self.colour, self.bones, self.shares, self.n = image, colour, bones, shares, n
 
     def tree(self):
         return BVHTree.FromPolygons([Vector(v) for v in self.p.tolist()], self.t.tolist())
@@ -151,14 +153,15 @@ class Model:
 
     def __init__(self, level):
         self.level = level
-        self.p, self.t, self.uv, self.crease, self.gloss, self.own, self.holds = [], [], [], [], [], [], []
+        self.p, self.t, self.uv, self.crease, self.gloss, self.own, self.holds, self.n = [], [], [], [], [], [], [], []
         self.count = 0
 
     def sides(self, *by_level):
         return by_level[self.level]
 
-    def add(self, p, t, uv, holds, crease=50, gloss=0, own=0):
-        """`holds` is a bone's name, or a row of shares over all the bones for each point."""
+    def add(self, p, t, uv, holds, crease=50, gloss=0, own=0, n=None):
+        """`holds` is a bone's name, or a row of shares over all the bones for each point. `n` is a normal for each corner, where
+        a finer model knows better than these triangles."""
         p, t = np.asarray(p, float), np.asarray(t, int).reshape(-1, 3)
         if isinstance(holds, str):
             row = np.zeros(len(BONES))
@@ -172,6 +175,7 @@ class Model:
         self.crease.append(np.full(len(t), max(crease, self.sides(80, 95, 110))))
         self.gloss.append(np.full(len(t), gloss))
         self.own.append(np.broadcast_to(own, (len(t), 3)))
+        self.n.append(np.full((len(t), 3, 3), np.nan) if n is None else n)
         self.count += len(p)
 
 
@@ -248,6 +252,88 @@ def lathe(model, sheet, middle, along, profile, colour, sides, holds, crease=40,
 
 # ---- the sheet ----
 
+def halves(part):
+    """For each triangle of a horse, which half of which limb it is on: outer or inner, cut along the limb's middle."""
+    corner = part.p[part.t]
+    held = np.zeros((len(part.t), 18))
+    for k in range(4):
+        for j in range(3):
+            np.add.at(held, (np.arange(len(part.t)), part.bones[part.t[:, j], k] % 18), part.shares[part.t[:, j], k])
+    limb = np.array([0, 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5, 5, 5])[held.argmax(1)]
+    middle = corner.mean(1)
+    half = np.zeros(len(part.t), int)
+    for i in np.unique(limb):
+        own = limb == i
+        along = middle[own][:, 1 if i == 0 else 2]
+        # The middle of the limb at a few heights, or for the trunk and neck at a few lengths.
+        cuts = np.linspace(along.min(), along.max(), 9 if i == 0 else 5)
+        near = [np.abs(along - c) <= (cuts[1] - cuts[0]) for c in cuts]
+        axis = np.interp(along, cuts, [(middle[own][n, 0].min() + middle[own][n, 0].max()) / 2 if n.any() else 0 for n in near])
+        half[own] = 2 * i + (middle[own][:, 0] > axis)
+    # A triangle or a few on their own go to the half that most of their neighbours are in.
+    edges = {}
+    for f, tri in enumerate(part.t):
+        for k in range(3):
+            edges.setdefault(tuple(sorted((tri[k], tri[k - 1]))), []).append(f)
+    beside = [[] for _ in part.t]
+    for fs in edges.values():
+        for f in fs:
+            beside[f] += [g for g in fs if g != f]
+    for _ in range(40):
+        patch = np.full(len(part.t), -1)
+        for f in range(len(part.t)):
+            if patch[f] < 0:
+                todo, patch[f] = [f], f
+                while todo:
+                    g = todo.pop()
+                    for n in beside[g]:
+                        if patch[n] < 0 and half[n] == half[g]:
+                            patch[n] = f
+                            todo.append(n)
+        names, sizes = np.unique(patch, return_counts=True)
+        small = [n for n in names[np.argsort(sizes, kind="stable")] if (patch == n).sum() < 24]
+        for n in small:
+            own = np.flatnonzero(patch == n)
+            out = [half[g] for f in own for g in beside[f] if patch[g] != n]
+            if out:
+                half[own] = np.bincount(out).argmax()
+                break
+        else:
+            break
+    return half, edges
+
+
+def unwrapped(part):
+    """A new place for each corner of a part of a horse, in whole pieces. The source's own lie in hundreds of scraps, and every edge of
+    one costs corners twice. In pixels of the source's picture, so that it keeps its size."""
+    half, edges = halves(part)
+    mesh = bpy.data.meshes.new("skin")
+    mesh.from_pydata(part.p.tolist(), [], part.t.tolist())
+    mesh.uv_layers.new(name="sheet")
+    for e in mesh.edges:
+        fs = edges[tuple(sorted(e.vertices))]
+        e.use_seam = len({half[f] for f in fs}) > 1
+    thing = bpy.data.objects.new("skin", mesh)
+    bpy.context.scene.collection.objects.link(thing)
+    bpy.context.view_layer.objects.active = thing
+    thing.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.unwrap(method="ANGLE_BASED", margin=0.01)
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.object.mode_set(mode="OBJECT")
+    out = np.empty(len(mesh.loops) * 2, np.float32)
+    mesh.uv_layers["sheet"].data.foreach_get("uv", out)
+    bpy.data.objects.remove(thing)
+    out = out.reshape(-1, 3, 2).astype(float)
+
+    def area(uv):
+        a, b = uv[:, 1] - uv[:, 0], uv[:, 2] - uv[:, 0]
+        return np.abs(a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]).sum()
+
+    return out * math.sqrt(area(part.uv * part.image.shape[1::-1]) / area(out))
+
 def noise(h, w, cell, seed):
     """Soft spots about `cell` pixels wide, from 0 to 1."""
     dice = np.random.default_rng(seed)
@@ -296,7 +382,7 @@ class Sheet:
             spans[name] = (len(faces), len(faces) + len(part.t))
             p += part.p.tolist()
             faces += (part.t + count).tolist()
-            uv += (part.uv.reshape(-1, 2) * (w, h) * density).tolist()
+            uv += ((unwrapped(part) if name in WHOLE else part.uv * (w, h)).reshape(-1, 2) * density).tolist()
             count += len(part.p)
         mesh = bpy.data.meshes.new("sheet")
         mesh.from_pydata(p, [], faces)
@@ -445,12 +531,12 @@ def finish(model):
     """Normals, how open each corner lies to the sky, and one row for each different corner."""
     p, t, uv = np.concatenate(model.p), np.concatenate(model.t), np.concatenate(model.uv)
     holds, crease = np.concatenate(model.holds), np.concatenate(model.crease)
-    gloss, own = np.concatenate(model.gloss), np.concatenate(model.own)
+    gloss, own, known = np.concatenate(model.gloss), np.concatenate(model.own), np.concatenate(model.n)
     e = p[t]
     face = -np.cross(e[:, 1] - e[:, 0], e[:, 2] - e[:, 0])
     size = np.linalg.norm(face, axis=1)
     keep = size > 1e-7
-    t, uv, crease, gloss, own, e, face, size = (a[keep] for a in (t, uv, crease, gloss, own, e, face, size))
+    t, uv, crease, gloss, own, known, e, face, size = (a[keep] for a in (t, uv, crease, gloss, own, known, e, face, size))
     unit = face / size[:, None]
     wedge = np.empty((len(t), 3))
     for k in range(3):
@@ -469,6 +555,7 @@ def finish(model):
             soft |= fs == f
             w = np.array([wedge[a, b] for a, b in around])
             n[f, k] = (unit[fs] * (w * soft)[:, None]).sum(0)
+    n = np.where(np.isnan(known), n, known)
     n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9)
     # Corners at one point that look almost the same way share one direction, and so one row.
     for around in round_p:
@@ -486,15 +573,31 @@ def finish(model):
     r = np.sqrt(1 - z * z)
     sky = np.stack([r * np.cos(golden * np.arange(rays)), r * np.sin(golden * np.arange(rays)), z], 1)
     seen, openness = {}, np.empty((len(t), 3))
+    # A round body has one openness at each point, evened out with the points beside it: from a corner's own normal a ray can start
+    # under the next triangle, and that corner came out black.
+    rounded = ~np.isnan(known).any((1, 2))
+    whole_n = np.zeros_like(p)
+    for k in range(3):
+        np.add.at(whole_n, t[rounded, k], unit[rounded] * wedge[rounded, k, None])
     for f, tri in enumerate(t):
         for k in range(3):
-            key = (tri[k], *np.round(n[f, k], 1))
+            key = (tri[k],) if rounded[f] else (tri[k], *np.round(n[f, k], 1))
             if key not in seen:
-                up = Vector(n[f, k])
+                up = Vector(whole_n[tri[k]]).normalized() if rounded[f] else Vector(n[f, k])
                 turn = up.to_track_quat("Z", "Y")
-                at = Vector(p[tri[k]]) + up * 0.12
+                at = Vector(p[tri[k]]) + up * (0.3 if rounded[f] else 0.12)
                 seen[key] = sum(tree.ray_cast(at, turn @ Vector(d), 12)[0] is None for d in sky.tolist()) / rays
             openness[f, k] = seen[key]
+    one = np.zeros(len(p))
+    one[t[rounded]] = openness[rounded]
+    for _ in range(3):
+        total, count = one.copy(), np.ones(len(p))
+        for k in range(3):
+            for j in (1, 2):
+                np.add.at(total, t[rounded, k], one[t[rounded, k - j]])
+                np.add.at(count, t[rounded, k], 1)
+        one = total / count
+    openness[rounded] = one[t[rounded]]
     openness = (0.34 + 0.8 * openness).clip(0, 1)
 
     # Four holds a corner at most, and their shares make exactly 255.
@@ -590,17 +693,66 @@ def spread(part, names):
 
 def only(part, keep):
     used, t = np.unique(part.t[keep], return_inverse=True)
-    got = Part(part.p[used], t.reshape(-1, 3), part.uv[keep], part.image, part.colour, part.bones[used], part.shares[used])
+    got = Part(part.p[used], t.reshape(-1, 3), part.uv[keep], part.image, part.colour, part.bones[used], part.shares[used], part.n[keep])
     got.sheet = part.sheet[keep]
     return got
 
 
-def add_part(model, part, p, holds, ratio, crease=70, flip=False, weld=0.0):
-    """A borrowed piece in its new place, with fewer triangles."""
-    q, t, uv, near = reduce(part, p, ratio, weld)
-    if flip:
-        t, uv = t[:, ::-1], uv[:, ::-1]
-    model.add(q, t, uv, holds[near], crease)
+def corners_of(tri, at_):
+    """How much of each corner of a triangle there is at a point in it."""
+    a, b, c = tri
+    one, two, way = b - a, c - a, at_ - a
+    d = np.array([[one @ one, one @ two], [one @ two, two @ two]])
+    v, w = np.linalg.solve(d, (one @ way, two @ way)) if abs(np.linalg.det(d)) > 1e-12 else (0, 0)
+    out = np.array([1 - v - w, v, w]).clip(0)
+    return out / out.sum()
+
+
+def tucked(q, t, tree, deep):
+    """A coarser copy's points drawn in until its triangles lie under the whole piece, `deep` below it. The next coarser copy casts the
+    shadow, and where one bridged a hollow it showed as a dark fleck with hard edges."""
+    q = q.copy()
+    share = np.array([(1, 0, 0), (0, 1, 0), (0, 0, 1), (.5, .5, 0), (0, .5, .5), (.5, 0, .5), (.34, .33, .33), (.7, .15, .15), (.15, .7, .15), (.15, .15, .7)])
+    for _ in range(14):
+        move, count = np.zeros_like(q), np.zeros(len(q))
+        for tri in t:
+            for s in share:
+                spot = s @ q[tri]
+                near, way, _, far = tree.find_nearest(Vector(spot))
+                # A pack's triangles run the other way round, so the tree's directions point inward.
+                over = -(spot - np.array(near)) @ np.array(way) + deep
+                if over > 0.01 and far < 1.6:
+                    move[tri] += (s[:, None] > 0.1) * np.array(way) * min(over, 0.6)
+                    count[tri] += s > 0.1
+        if not count.any():
+            break
+        q += move / np.maximum(count, 1)[:, None]
+    return q
+
+
+def add_part(model, part, put, holds, ratio):
+    """A borrowed piece in its new place, with fewer triangles. It keeps the roundness and the holds of the whole piece: each corner
+    takes the normal, and each point the shares, of the spot of the whole one that is nearest."""
+    q, t, uv, _ = reduce(part, part.p, ratio)
+    tree = part.tree()
+
+    def spot(v):
+        where, _, face_, _ = tree.find_nearest(Vector(v))
+        return face_, corners_of(part.p[part.t[face_]], np.array(where))
+
+    held = np.array([k @ holds[part.t[f]] for f, k in map(spot, q)])
+    middle, n = q[t].mean(1), np.empty((len(t), 3, 3))
+    for i, tri in enumerate(t):
+        for k in range(3):
+            f, share = spot(q[tri[k]] * 0.9 + middle[i] * 0.1)
+            n[i, k] = share @ part.n[f]
+    turn_ = put[:3, :3] / np.cbrt(abs(np.linalg.det(put[:3, :3])))
+    n = n @ turn_.T
+    if np.linalg.det(turn_) < 0:
+        t, uv, n = t[:, ::-1], uv[:, ::-1], n[:, ::-1]
+    if model.level:
+        q = tucked(q, t, tree, model.sides(0, 0.10, 0.18))
+    model.add(at(put, q), t, uv, held, 80, n=n)
 
 
 def hit(tree, start, way, far=30):
@@ -647,7 +799,7 @@ def coat(c, p):
     ahead = np.hypot(y - 17.7, (z - 30.5) * 1.35)
     soft = lambda far, wide: ((1 - far / wide) * 3).clip(0, 1)
     out = out * (1 - 0.45 * ((y - z * 0.45 - 7.6) / 2.2).clip(0, 1) * (z < 28.5))
-    for spot, wide, colour in ((ahead, 1.35, np.array([92, 58, 36])), (ahead, 0.82, np.array([20, 14, 12])), (np.hypot(y - 17.95, z - 30.75), 0.26, np.array([215, 205, 190])),
+    for spot, wide, colour in ((ahead, 1.35, np.array([92, 58, 36])), (ahead, 0.82, np.array([20, 14, 12])), (np.hypot(y - 17.95, z - 30.85), 0.15, np.array([190, 178, 160])),
                                (np.hypot(y - 20.9, z - 25.9), 0.55, np.array([34, 22, 18]))):
         k = soft(spot, wide) * (np.abs(x - 0.75) > 0.55)
         out = out * (1 - k) + colour * k
@@ -656,14 +808,18 @@ def coat(c, p):
 
 def stocking(c, p, v):
     """The dark points of a dun horse: from the knees and hocks down, without an edge."""
-    low = ((13.2 - p[:, 2:]) / 4.2).clip(0, 1)
-    return c * (1 - 0.62 * low) + np.array([44, 33, 28]) * (0.8 + v / 260) * 0.62 * low
+    low = ((13.4 - p[:, 2:]) / 3.4).clip(0, 1)
+    low = 0.92 * low * low * (3 - 2 * low)
+    return c * (1 - low) + np.array([70, 51, 40]) * (0.74 + v / 260) * low
 
 
 def pastern(c, p):
-    """White socks go; the hoof is horn."""
+    """The Horseman's white socks as dark ones, and the hooves below them as pale horn, so that a hoof shows against the leg."""
     v = light(c)
-    return stocking(np.array([160, 108, 66]) * (0.60 + 0.0024 * v), p, v * 0.5)
+    # The horn is brown in the source, the sock above it white and the leg above that black.
+    brown = ((c[:, :1] - c[:, 2:]) / np.maximum(c[:, :1], 1) - 0.18) / 0.08
+    sock = 1 - brown.clip(0, 1) * ((150 - v) / 30).clip(0, 1) * ((v - 48) / 12).clip(0, 1)
+    return np.array([70, 51, 40]) * (0.74 + v / 700) * sock + np.array([150, 122, 90]) * (0.52 + 0.0075 * v).clip(0, 1.2) * (1 - sock)
 
 
 def face(c, p):
@@ -1557,9 +1713,9 @@ def build(level, sheet, parts, horseman, elephant):
     team = {s: Horse(s, horseman) for s in SIDES}
     for horse in team.values():
         horse.crown = horse.place(hit(trees, (top[0], top[1] - 0.2, 40), (0, 0, -1)))
-        for name, ratio in (("bare", (0.47, 0.205, 0.145)), ("feet", (0.22, 0.12, 0.10)), ("breast", (0.20, 0.10, 0)), ("bridle", (0.48, 0.24, 0))):
+        for name, ratio in (("bare", (0.82, 0.34, 0.145)), ("feet", (0.72, 0.30, 0.10)), ("breast", (0.20, 0.10, 0)), ("bridle", (0.48, 0.24, 0))):
             if ratio[level]:
-                add_part(model, parts[name], horse.place(parts[name].p), spread(parts[name], horse.names), ratio[level], 80, horse.flip < 0)
+                add_part(model, parts[name], horse.put, spread(parts[name], horse.names), ratio[level])
         blanket(model, sheet, horse, trees)
         plume(model, sheet, horse, trees)
     harness(model, sheet, team, trees)
@@ -1590,6 +1746,36 @@ def build(level, sheet, parts, horseman, elephant):
 def posed(p, holds, pose):
     m = (pose[holds["bones"]] * (holds["shares"][:, :, None, None] / 255.0)).sum(1)
     return np.einsum("nij,nj->ni", m[:, :, :3], p) + m[:, :, 3]
+
+
+def between_frames(a, b, k, sink):
+    """Part of the way from one rigid frame to another: `k` of the turn, and `sink` of the way down."""
+    turn_ = Matrix(a[:3, :3].tolist()).to_quaternion().slerp(Matrix(b[:3, :3].tolist()).to_quaternion(), k)
+    out = np.eye(4)
+    out[:3, :3] = np.array(turn_.to_matrix())
+    out[:3, 3] = a[:3, 3] + (b[:3, 3] - a[:3, 3]) * (k, k, sink)
+    return out
+
+
+# Where the bow and the arrow come to lie when he is hit: on the open side of the stone, which the falling team rolls away from.
+BOW_LIES = frame((-15.6, -2.0, STONE + 0.60), (0, 0, 1.0), unit((-1.0, -0.12, 0)), unit((0.12, -1.0, 0)))
+ARROW_LIES = frame((-18.7, 4.4, STONE + 0.55), unit((0.99, 0.15, 0)), unit((0.15, -0.99, 0)), (0, 0, -1.0))
+
+
+def dropped(t, m, inverse):
+    """The bow and the arrow, let go in the first row of the fall."""
+    k = smooth(t / 0.72)
+    sink = min(t / 0.72, 1) ** 2
+    held = archer(WATCHES, WATCHES + 68)
+    # The string goes home as he lets go of it.
+    slack = archer(WATCHES, WATCHES + 68, drawn=1 - smooth(t / 0.16))
+    bow = between_frames(held["bow"], BOW_LIES, k, sink)
+    for name in ("bow", "bow_top", "bow_foot", "string_top", "string_foot"):
+        m[B[name]] = (bow @ np.linalg.inv(slack["bow"]) @ slack[name] @ inverse[name])[:3]
+    # The arrow slips forward off the string and rolls off his hand, and so clear of his arm, before it drops.
+    ahead = held["arrow"].copy()
+    ahead[:3, 3] += held["arrow"][:3, 1] * 7.0 * smooth(t / 0.20) + np.array([0, 1.4, 0]) * smooth(t / 0.12)
+    m[B["arrow"]] = (between_frames(ahead, ARROW_LIES, smooth((t - 0.08) / 0.70), min(max(t - 0.04, 0) / 0.72, 1) ** 2) @ inverse["arrow"])[:3]
 
 
 def pulse(t, start, top, end):
@@ -1637,9 +1823,9 @@ def movements(elephant, team, points, holds):
         crew = archer(WATCHES + 2 * wave(t, 1, 0.2), sway=bounce) | driver(rein=0.28 * wave(t, 2, 0.1), sway=bounce * (-1, 1, 1), lean=11 + 1.5 * wave(t, 2, 0.4), nod=6 - 1.5 * wave(t, 2, 0.45))
         rows.append(row(crew, [trot(left, t), trot(right, t + APART)], tilt))
     # Everything goes over together, as the other mounted pieces do, and comes to rest on the stone. On the way down the horses kick,
-    # the reins go slack and the bow drops.
+    # the reins go slack, and the bow drops out of his hand.
     fall = elephant.listed["clips"]["fall"]
-    solid = holds["bones"][:, 0] > 0
+    solid = (holds["bones"][:, 0] > 0) & ~np.isin(holds["bones"][:, 0], [B[b] for b in ("bow", "bow_top", "bow_foot", "string_top", "string_foot", "arrow")])
     for i in range(FALLS):
         t = i / (FALLS - 1)
         k = t * (fall["count"] - 1)
@@ -1650,13 +1836,14 @@ def movements(elephant, team, points, holds):
         lifts = {"fore_l": ((0, 1.2 * kick, 2.6 * kick + 0.8 * limp), -40 * kick - 22 * limp), "fore_r": ((0, 0.6 * kick, 1.6 * kick + 1.6 * limp), -30 * kick - 30 * limp),
                  "hind_l": ((0, -1.0 * kick, 1.0 * kick + 0.5 * limp), -20 * kick), "hind_r": ((0, 0.8 * limp, 1.3 * kick + 0.9 * limp), -26 * limp)}
         horses = [h.pose(neck=(9 * kick - 7 * limp, 0), head=(-8 * limp, 0), tail=(-14 * kick, 0), lifts=lifts, plume=(-8 * kick, 0)) for h in (left, right)]
-        crew = archer(WATCHES - 12 * limp, WATCHES + 68 - 26 * limp, drawn=1 - 0.75 * limp, low=math.radians(26) * limp, sway=(0, 0, -0.8 * limp)) | driver(rein=-0.5 * limp, sway=(0.3 * limp, 0, -1.0 * limp), lean=9 + 16 * limp, nod=6 + 18 * limp)
+        crew = archer(WATCHES - 12 * limp, WATCHES + 68 - 26 * limp, drawn=1 - 0.75 * limp, low=math.radians(58) * limp, sway=(0, 0, -0.8 * limp)) | driver(rein=-0.5 * limp, sway=(0.3 * limp, 0, -1.0 * limp), lean=9 + 16 * limp, nod=6 + 18 * limp)
         m = row(crew, horses)
         q = posed(points, holds, m)[solid] @ own.T
         turned = math.degrees(math.acos(np.clip((np.trace(own) - 1) / 2, -1, 1))) / 87
         if i:
             over = whole(np.c_[own, (-(q[:, 0].min() + q[:, 0].max()) / 2 * min(turned, 1), 0, STONE - q[:, 2].min())])
             m[1:] = [(over @ whole(k))[:3] for k in m[1:]]
+            dropped(t, m, inverse)
         else:
             m = rest
         rows.append(m)
