@@ -392,9 +392,7 @@ impl Planner<'_> {
             .gpt_deals
             .iter()
             .filter(|g| {
-                g.from == v.me
-                    && g.turns_left > 0
-                    && !v.diplomacy.commercial_partners.contains(&g.to)
+                g.from == v.me && g.turns_left > 0 && v.diplomacy.blocked_partners.contains(&g.to)
             })
             .map(|g| g.gold_per_turn)
             .fold(0_i32, i32::saturating_add);
@@ -402,6 +400,7 @@ impl Planner<'_> {
             .gold_per_turn
             .total
             .saturating_sub(suspended)
+            .min(v.diplomacy.offer_gpt_cap.unwrap_or(i32::MAX))
             .saturating_sub(pending)
             .saturating_sub(self.gpt_committed)
             .max(0)
@@ -2981,9 +2980,8 @@ mod tests {
                 turns_left: 10,
             });
         assert_eq!(planner(&v).available_gpt(), 8);
-        v.diplomacy
-            .commercial_partners
-            .retain(|&id| id != PlayerId(2));
+        // Told that the road is cut, however open the known roads look.
+        v.diplomacy.blocked_partners = vec![PlayerId(2)];
         let p = planner(&v);
         assert_eq!(p.available_gpt(), 4);
         assert_eq!(p.trade_gpt_cap(), 1);

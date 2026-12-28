@@ -11,6 +11,8 @@
 # there (app/src/platform/gameUpload.ts), and _headers lets the page connect to it. Unset, nothing is uploaded.
 # LEGATUM_ACCOUNTS_URL (optional) is the accounts & cloud-saves Worker (infra/accounts): when set, players can
 # sign in to sync games across devices, and _headers lets the page connect to it. Unset, accounts are hidden.
+# LEGATUM_ASK_URL (optional) is the typed-questions Worker (infra/ask): when set, a player who agrees can have Claude
+# answer in the command bar, and _headers lets the page connect to it. Unset, the bar gives its written answers only.
 # Usage: scripts/build-web.sh [--skip-wasm]     --skip-wasm reuses an engine already in app/src/wasm-pkg
 # LEGATUM_WEB_MAP=1 adds the optional 3D map (Settings > Map view), building it unless --skip-wasm (then run
 # scripts/build-map-web.sh first). By default the site holds none of it.
@@ -80,8 +82,13 @@ accounts_url="${accounts_url%/}"
 if [ -n "$accounts_url" ] && ! [[ "$accounts_url" =~ ^(https://[A-Za-z0-9.-]+|http://(localhost|127\.0\.0\.1)(:[0-9]{1,5})?)$ ]]; then
   echo "LEGATUM_ACCOUNTS_URL must be an https origin (or local http://localhost:PORT)" >&2; exit 1
 fi
+ask_url="${LEGATUM_ASK_URL:-}"
+ask_url="${ask_url%/}"
+if [ -n "$ask_url" ] && ! [[ "$ask_url" =~ ^https://[A-Za-z0-9.-]+$ ]]; then
+  echo "LEGATUM_ASK_URL must be an https origin such as https://ask.playlegatum.com" >&2; exit 1
+fi
 # Bundled PNG art is served as WebP on the website (app/vite-plugin-webp.ts). LEGATUM_WEBP=0 keeps PNG.
-LEGATUM_WEBP="${LEGATUM_WEBP:-1}" VITE_LEGATUM_BUILD_ID="$LEGATUM_BUILD_ID" VITE_LEGATUM_RELAY_URL="$relay" VITE_LEGATUM_GAMES_URL="$games_url" VITE_LEGATUM_ACCOUNTS_URL="$accounts_url" VITE_LEGATUM_MAP_PREVIEW="$map" npm run build
+LEGATUM_WEBP="${LEGATUM_WEBP:-1}" VITE_LEGATUM_BUILD_ID="$LEGATUM_BUILD_ID" VITE_LEGATUM_RELAY_URL="$relay" VITE_LEGATUM_GAMES_URL="$games_url" VITE_LEGATUM_ACCOUNTS_URL="$accounts_url" VITE_LEGATUM_ASK_URL="$ask_url" VITE_LEGATUM_MAP_PREVIEW="$map" npm run build
 # Before earlier builds' files join: this build holds the 3D map only when asked.
 found="$(find dist -name 'mapSurface*' -o -name 'legatum_map*' | wc -l | tr -d ' ')"
 if [ "$found" -ne $((map * 3)) ]; then echo "the site holds $found files of the 3D map; expected $((map * 3))" >&2; exit 1; fi
@@ -93,9 +100,10 @@ if [ -z "$relay" ]; then
 else
   sed -e "s|$default_relay|$relay|; s|${default_relay/https/wss}|$(printf %s "$relay" | sed 's/^http/ws/')|" hosted/_headers > dist/_headers
 fi
-# The page may also connect to the upload and accounts Workers, and to nothing else off its own site.
+# The page may also connect to the upload, accounts and questions Workers, and to nothing else off its own site.
 if [ -n "$games_url" ]; then sed -i.bak "s#connect-src 'self'#connect-src 'self' $games_url#" dist/_headers && rm dist/_headers.bak; fi
 if [ -n "$accounts_url" ]; then sed -i.bak "s#connect-src 'self'#connect-src 'self' $accounts_url#" dist/_headers && rm dist/_headers.bak; fi
+if [ -n "$ask_url" ]; then sed -i.bak "s#connect-src 'self'#connect-src 'self' $ask_url#" dist/_headers && rm dist/_headers.bak; fi
 if [ "${LEGATUM_SKIP_VERSION_ARCHIVE:-0}" != 1 ]; then
   # Publish this build at v/<id>/ too and keep earlier builds' pages (all deploys for 3 days, plus the newest
   # build per RULES_VERSION for 30 days) so older saves open in a matching build.

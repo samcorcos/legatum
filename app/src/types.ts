@@ -369,6 +369,8 @@ export interface SupplyView {
   idle?: string[];
   /** Builds in progress holding supply for when they finish ("Forge in Bern"). */
   held?: string[];
+  /** Imports your deals promise that don't arrive this turn, by seller (core `UndeliveredImport`). Omitted when none. */
+  undelivered?: { from: PlayerId; amount: number; road_blocked?: boolean }[];
   /** Supply left for one more user: supplied − used − held. */
   spare: number;
 }
@@ -1126,6 +1128,12 @@ export interface DiplomacyView {
   gpt_deals?: ActiveGptDeal[];
   food_deals?: { from: PlayerId; to: PlayerId; food_per_turn: number; turns_left: number }[];
   commercial_partners?: PlayerId[];
+  /** Partners in a running deal of yours whom no open road reaches now (core `DiplomacyView::blocked_partners`). Omitted when none. */
+  blocked_partners?: PlayerId[];
+  /** Buyers whose Food from you is fixed at `effective_food_transfers` this turn (core `DiplomacyView::food_sent_fixed`). Omitted when none. */
+  food_sent_fixed?: PlayerId[];
+  /** The most Gold a turn that the check on an offer lets you promise (core `DiplomacyView::offer_gpt_cap`): it can be under your income. Omitted when you have no Gold deal running. */
+  offer_gpt_cap?: number;
   exportable_food?: [PlayerId, number][];
   effective_food_transfers?: [PlayerId, number][];
   /** Active strategic resource supply leases involving this team. Omitted when none. */

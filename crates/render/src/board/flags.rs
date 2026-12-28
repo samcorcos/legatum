@@ -17,9 +17,12 @@ use wgpu::{
     VertexStepMode, vertex_attr_array,
 };
 
+/// A building's model, and a place on it.
+type Roof = (&'static str, [f32; 2]);
+
 /// Where a pole can stand on each kind of town: a building's model, then the place on it. The first is the best. They are
 /// picked by eye, because the highest thing on a lot is often a tree, a chimney or the cross of a church.
-const ROOFS: [(&str, [(&str, [f32; 2]); 3]); 12] = [
+const ROOFS: [(&str, [Roof; 3]); 12] = [
     (
         "town-ancient-hamlet",
         [
@@ -139,7 +142,7 @@ const WIND: [f32; 2] = [0.966, -0.259];
 
 /// How high the highest surface of a mesh lies over a place.
 fn top((corners, indices): &(Vec<Corner>, Vec<u16>), [x, y]: [f32; 2]) -> Option<f32> {
-    let over = |t: &[u16]| {
+    let over = |t: &[u16; 3]| {
         let [a, b, c] = [0, 1, 2].map(|k| corners[t[k] as usize].position);
         let whole = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]);
         let u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / whole;
@@ -150,7 +153,12 @@ fn top((corners, indices): &(Vec<Corner>, Vec<u16>), [x, y]: [f32; 2]) -> Option
         let over = whole.abs() > 1e-6 && u.min(v).min(w) > -0.001;
         over.then(|| u * a[2] + v * b[2] + w * c[2])
     };
-    indices.chunks_exact(3).filter_map(over).reduce(f32::max)
+    indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .filter_map(over)
+        .reduce(f32::max)
 }
 
 /// Where the poles of a town stand, counted from the middle of its hex and of its ground. `mesh` is the whole town as it is

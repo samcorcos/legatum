@@ -3441,6 +3441,13 @@ fn build_player_view(
 ) -> PlayerView {
     let full = mode == BuildMode::Full;
     let tactical = mode == BuildMode::Tactical;
+    let given = state;
+    let carried = if tactical {
+        std::borrow::Cow::Borrowed(state)
+    } else {
+        crate::deal_start::DealStart::carried(state, me)
+    };
+    let state = &*carried;
     let lightweight = matches!(mode, BuildMode::Map | BuildMode::Tactical);
     let detail = if full {
         ViewDetail::Full
@@ -3488,17 +3495,14 @@ fn build_player_view(
                 )
             })
     });
+    let paid = crate::deal_start::DealStart::of(state, Some(me)).and_then(|s| s.gold());
     let income = (!lightweight).then(|| {
+        if let Some(paid) = paid {
+            return economy::player_income_with_payments(state, me, &corridor_out, paid);
+        }
         if has_project_export {
             let wonders = economy::map_wonders(state);
             return economy::player_income_with_exports(state, me, &wonders, &corridor_out);
-        }
-        if state
-            .diplomacy
-            .as_ref()
-            .is_some_and(|d| !d.gpt_deals.is_empty())
-        {
-            return economy::player_income_visible(state, me);
         }
         let cached = public
             .player_incomes
@@ -4122,6 +4126,7 @@ fn build_player_view(
     // The map-only view returned above; every other view carries the city prices.
     let city_buys = crate::buy_city::buy_views(state, me, &known_cities);
     let diplomacy = crate::diplomacy::view_detail_with_public(
+        given,
         state,
         me,
         full,
@@ -4443,6 +4448,23 @@ fn unit_view(
             )
         })
         .flatten();
+    // No form can be supplied: the panel names the next one up and what it lacks.
+    let plan = match plan {
+        Some(p)
+            if full
+                && !crate::resources::upgrade_has_supply_with(
+                    state,
+                    u.owner,
+                    u,
+                    p.0,
+                    |_| 0,
+                    unit_supply,
+                ) =>
+        {
+            crate::rules::units::next_upgrade_step(state, u.owner, u.kind)
+        }
+        plan => plan,
+    };
     let upgrade_supply_blocker = plan.as_ref().and_then(|plan| {
         if full {
             crate::resources::upgrade_blocker_with_supply(state, u.owner, u, plan.0, 0, unit_supply)
@@ -4546,6 +4568,10 @@ fn unit_view(
         }),
         upgrade_held_back: (full && own)
             .then(|| {
+                // Held back is about an upgrade that can go ahead; a blocked one has its own reason.
+                if upgrade_supply_blocker.is_some() {
+                    return None;
+                }
                 crate::rules::units::upgrade_held_back_with_supply(
                     state,
                     u.owner,

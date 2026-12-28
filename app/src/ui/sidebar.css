@@ -280,7 +280,7 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   box-shadow: 0 3px 14px #211b1724;
   pointer-events: auto;
 }
-.right-sidebar .turn-details.quiet:not(:has(.siege-alerts, .air-watch)) { display: none; }
+.right-sidebar .turn-details.quiet:not(:has(.siege-alerts, .trade-alerts, .air-watch)) { display: none; }
 .right-sidebar .turn-details > .ph {
   text-align: left;
   padding: 6px 10px 4px;

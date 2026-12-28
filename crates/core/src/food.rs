@@ -107,6 +107,24 @@ impl Network {
         local + pooled
     }
 
+    /// Food that leaves whatever the network seems able to spare: the start of the turn showed it
+    /// going, and a cut out of sight can split the network. Never more than was harvested.
+    fn debit(&mut self, amount: i32) -> i32 {
+        let mut left = amount;
+        for city in &mut self.cities {
+            let kept = city.net.max(0) - city.contribution - city.retained_sale;
+            let taken = left.min(kept.max(0));
+            city.retained_sale += taken;
+            left -= taken;
+        }
+        let pooled = left.min(self.pool.max(0));
+        self.pool -= pooled;
+        let sent = amount - left + pooled;
+        self.available = (self.available - sent).max(0);
+        self.available_pool = self.available_pool.min(self.pool);
+        sent
+    }
+
     fn distribute(self, turn: u32, out: &mut BTreeMap<CityId, Flow>) {
         let count = self.cities.len();
         let mut flows: Vec<_> = self
@@ -218,13 +236,29 @@ impl Plan {
             net.prepare(state.turn, bonus_percent(state, owner));
         }
         if let Some(d) = &state.diplomacy {
+            // The viewer's own deals go by what arrives at the start of the turn (`deal_start`).
+            let start = crate::deal_start::DealStart::of(state, viewer);
+            let mut arriving: BTreeMap<(PlayerId, bool), i32> = BTreeMap::new();
             for deal in &d.food_deals {
                 if !d.contract_live(state, deal.from, deal.to, deal.turns_left)
                     || viewer.is_some_and(|v| v != deal.from && v != deal.to)
                 {
                     continue;
                 }
-                let delivered = plan.ship(state, sight, deal.from, deal.to, deal.food_per_turn);
+                let mut amount = deal.food_per_turn;
+                let (partner, food) = if viewer == Some(deal.to) {
+                    (deal.from, start.and_then(|s| s.food(deal.from)))
+                } else {
+                    (deal.to, start.and_then(|s| s.food_sent(deal.to)))
+                };
+                if let Some(food) = food {
+                    let left = arriving
+                        .entry((partner, deal.from == partner))
+                        .or_insert(food);
+                    amount = amount.min(*left);
+                    *left -= amount;
+                }
+                let delivered = plan.ship_own(state, sight, start, deal, amount);
                 if delivered > 0 {
                     plan.transfers.push((deal.from, deal.to, delivered));
                 }
@@ -235,6 +269,56 @@ impl Plan {
             }
         }
         plan
+    }
+
+    /// One running contract. With a `start` record the viewer's own road counts as open or cut
+    /// by it; where the known roads don't explain a delivery, any of their road cities may
+    /// send or take it, so as not to show which road is cut.
+    fn ship_own(
+        &mut self,
+        state: &GameState,
+        sight: &roads::CommercialSight,
+        start: Option<&crate::deal_start::DealStart>,
+        deal: &crate::diplomacy::ActiveFoodDeal,
+        amount: i32,
+    ) -> i32 {
+        let (from, to) = (deal.from, deal.to);
+        let Some((start, viewer)) = start.zip(self.viewer) else {
+            return self.ship(state, sight, from, to, amount);
+        };
+        let partner = if from == viewer { to } else { from };
+        let known = roads::commercial_connected_with_sight(state, from, to, sight);
+        if amount <= 0 || !start.passes(state, partner, known) {
+            return 0;
+        }
+        if known && start.food_sent(to).is_none() {
+            return self.ship(state, sight, from, to, amount);
+        }
+        let mut sent = self.route(state, sight, from, to, amount, None);
+        if from == viewer && start.food_sent(to).is_some() {
+            for (&(owner, _), net) in &mut self.networks {
+                if owner != viewer || sent == amount {
+                    continue;
+                }
+                let food = net.debit(amount - sent);
+                sent += food;
+                if food > 0 {
+                    self.legs.push(Leg {
+                        from,
+                        to,
+                        food,
+                        pooled: true,
+                        cities: net.cities.iter().map(|c| c.id).collect(),
+                    });
+                }
+            }
+            // The measured total stands even when the known roads explain less of it, such as a
+            // sharing bonus earned over a road the viewer has not seen. No city pays for the rest.
+            if self.networks.keys().any(|n| n.0 == viewer) {
+                return amount;
+            }
+        }
+        sent
     }
 
     fn ship(
@@ -249,9 +333,12 @@ impl Plan {
             return 0;
         }
         let both = sight.components(state, from, to);
-        self.route(state, sight, from, to, amount, &both)
+        self.route(state, sight, from, to, amount, Some(&both))
     }
 
+    /// `both` labels the roads the two empires share. `None`: the known roads don't explain a
+    /// delivery that is known to pass, so all of the viewer's road cities are on it, and the
+    /// partner's are not asked for (the viewer may not know them, or remember them wrongly).
     fn route(
         &mut self,
         state: &GameState,
@@ -259,18 +346,22 @@ impl Plan {
         from: PlayerId,
         to: PlayerId,
         amount: i32,
-        both: &[Option<usize>],
+        both: Option<&[Option<usize>]>,
     ) -> i32 {
-        let label = |id: &CityId| state.map.index(state.cities[id].pos).and_then(|i| both[i]);
+        let at = |i: usize| both.map_or(Some(0), |both| both[i]);
+        let label = |id: &CityId| state.map.index(state.cities[id].pos).and_then(at);
         // Visible forecasts know the contract and public endpoints, never
         // another player's private harvest, production or competing sales.
         let foreign = |p| self.viewer.is_some_and(|v| v != p);
         let endpoints = |p| {
+            if both.is_none() && foreign(p) {
+                return BTreeSet::from([0]);
+            }
             state
                 .cities_of(p)
                 .filter_map(|c| {
                     let i = state.map.index(c.pos)?;
-                    both[i].filter(|_| sight.endpoint(state, c, i))
+                    at(i).filter(|_| state.map.is_road(c.pos) && sight.endpoint(state, c, i))
                 })
                 .collect::<BTreeSet<_>>()
         };
@@ -420,6 +511,8 @@ pub struct ViewerFoodDeal {
     pub both: Vec<Option<usize>>,
     /// Counterparty public commercial endpoint tile indices (non-razing cities).
     pub partner_endpoints: Vec<usize>,
+    /// A sale whose `amount` leaves even when the known roads show no Food to spare.
+    pub fixed: bool,
 }
 
 /// Pure single-viewer shared Food harvest and Food-deal adjustment helper sharing [`Network`]
@@ -510,6 +603,11 @@ pub fn viewer_adjustments_from(
                     break;
                 }
             }
+            if deal.fixed {
+                for net in networks.values_mut() {
+                    left -= net.debit(left);
+                }
+            }
         }
     }
     let mut out = BTreeMap::new();
@@ -594,6 +692,7 @@ pub fn forecast_flows(
     viewer: PlayerId,
     exports: Option<&BTreeMap<CityId, i32>>,
 ) -> BTreeMap<CityId, Flow> {
+    let state = &*crate::deal_start::DealStart::carried(state, viewer);
     forecast_flows_and_legs(state, viewer, exports).0
 }
 
@@ -653,7 +752,7 @@ impl ExportBatch {
         for (seller, buyer, owed) in std::mem::take(&mut plan.unfilled) {
             if seller == from {
                 let labels = physical.get_or_insert_with(|| sight.physical_components(state));
-                plan.route(state, sight, from, buyer, owed, labels);
+                plan.route(state, sight, from, buyer, owed, Some(&**labels));
             }
         }
         for &(buyer, amount) in reservations {
@@ -712,7 +811,10 @@ pub fn effective_food_transfers(state: &GameState) -> Vec<Transfer> {
     transfers(state, None, None)
 }
 
-pub fn effective_food_transfers_visible(state: &GameState, viewer: PlayerId) -> Vec<Transfer> {
+pub(crate) fn effective_food_transfers_visible(
+    state: &GameState,
+    viewer: PlayerId,
+) -> Vec<Transfer> {
     transfers(state, Some(viewer), None)
 }
 

@@ -110,7 +110,7 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
   Bern. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron."; none at all: "Needs 1
   Iron: you have none yet. Bring an Iron deposit inside your borders." (no Mine: it adds supply only on a deposit); all of it leased out: "Needs 1 Iron: all your Iron is leased out. Bring another Iron deposit …" with the Mine; unrevealed: "Needs Iron: Iron Working reveals Iron on
   the map". Under a Levy that takes the resource, none-at-all reads "Needs 1 Iron: the Levy takes all your Iron until turn N." (`resources::levy_text`; see victory-and-scoring.md, Levy). Upgrades: "upgrading to Pikeman: no Iron to spare: …".
-  The top-bar supply alert is red only for an active shortage or a build/upgrade currently blocked by supply; an upgrade whose technology is still unknown does not make a 0/0 chip red.
+  The top-bar supply alert is red only for an active shortage, a build/upgrade currently blocked by supply, or an import that hasn’t arrived; an upgrade whose technology is still unknown does not make a 0/0 chip red.
 - **Short of supply, the newest users go idle** (`update_supply`, run once at the end of resolution, after
   borders and the ResourcesRevealed announcement): each empire keeps `Player::supply`, one `SupplyRecord` per
   user (`SupplyUser::Building{city, building}` or `Unit{unit}`, sorted) with `since` = the turn the empire
@@ -140,7 +140,7 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
   the idle count changes (idle 0 with `used` > 0: covered again; idle 0 with `used` 0: the last user was lost, nothing came back, and the report says "No building or unit uses Coal any more", `format.ts` `SupplyShortage`).
 - **View:** `PlayerView.supply: Vec<SupplyView{resource, revealed_by, revealed, supplied: Breakdown (one line
   per deposit, "Iron near Lugano, with a Mine" 3), used: Breakdown ("Forge in Lugano" 1, "Pikeman ×3" 3), idle:
-  [labels, newest first], held: ["Forge in Bern"], spare}>`; `ProductionOption.supply_need` and
+  [labels, newest first], held: ["Forge in Bern"], undelivered: [{from, amount, road_blocked}], spare}>`; `ProductionOption.supply_need` and
   `resource_blocker`; `UnitView.upgrade_need` (own) and `unsupplied` (any visible unit, so a rival's forecast
   is right); `CityDetail.idle_buildings: [{building, resource}]`. The top bar shows "Iron 1 / 6" (spare /
   supplied, `app/src/ui/SupplyChips.tsx::supplyFraction`) with the breakdown tooltip; the web phone and the native iPhone show only the spare on a coin under the top bar (`app/src/mobile/shell/Hud.tsx::SupplyRail`; `crates/native/src/supply.rs`, whose words come from `crates/client/src/supply.rs`, a port of the web tip: change both); numbers come from the view only. Only revealed resources get a chip (`app/src/ui/SupplyChips.tsx::chipSupplies`); which technology reveals the next one is on the tech tree's "Reveals …" line (2026-12-06; the muted "Niter: revealed by Gunpowder" chip was removed).
