@@ -61,7 +61,9 @@ fn with_hidden(s: &GameState, owner: PlayerId, pos: Hex) -> GameState {
 #[test]
 fn a_hidden_enemy_on_the_road_changes_no_advice() {
     let (mut s, capital, town) = human(Faction::Rome);
-    s.player_mut(P0).techs.extend(TechId::ALL);
+    // Not every technology: the last ones see the whole map.
+    let known = TechId::ALL.into_iter().filter(|t| data::era_index(*t) <= 3);
+    s.player_mut(P0).techs.extend(known);
     open_age(&mut s, 3);
     finish(&mut s, slot(1, 1), capital);
     s.cities.get_mut(&town).unwrap().walls_level = 1;
@@ -128,7 +130,11 @@ fn a_hidden_enemy_on_a_trade_road_changes_no_advice() {
     open_age(&mut s, 2);
     s.player_mut(P0).is_human = true;
     for p in [P0, P1] {
-        let techs = [TechId::BronzeWorking, TechId::IronWorking];
+        let techs = [
+            TechId::BronzeWorking,
+            TechId::IronWorking,
+            TechId::Mathematics,
+        ];
         s.player_mut(p).techs.extend(techs);
     }
     s.map.get_mut(at(15, 6)).unwrap().resource = Some(Resource::Iron);
@@ -325,12 +331,13 @@ fn a_queued_project_outlives_the_missions_own() {
 fn a_city_trains_no_more_than_its_mission_asks_for() {
     let (mut s, _, town) = human(Faction::Rome);
     let x = named(Faction::Rome, "Give land to the poor");
+    s.cities.get_mut(&town).unwrap().population = 4;
     begin(&mut s, x, town);
     let cost = data::unit_stats_for(Faction::Rome, UnitKind::Spearman).cost;
     let r = s.player_mut(P0).missions.get_mut(&x.key()).unwrap();
     r.counts[1] = 1;
     let c = s.cities.get_mut(&town).unwrap();
-    (c.population, c.producing) = (4, Some(SPEARMAN));
+    c.producing = Some(SPEARMAN);
     c.production_stored = cost - 1;
     c.production_queue = vec![GRANARY];
     let next = play(&s, vec![]);
@@ -350,10 +357,11 @@ fn a_project_counts_only_the_turns_it_ran() {
         .into_iter()
         .filter(|t| data::era_index(*t) <= x.age());
     s.player_mut(P0).techs.extend(known);
+    s.cities.get_mut(&town).unwrap().population = 3;
     begin(&mut s, x, town);
     let cost = data::building_stats_for(Faction::Switzerland, BuildingKind::Granary).cost;
     let c = s.cities.get_mut(&town).unwrap();
-    (c.population, c.producing) = (3, Some(GRANARY));
+    c.producing = Some(GRANARY);
     c.production_stored = cost - 1;
     let food = ProductionItem::Project {
         project: IndustryProject::Food,
