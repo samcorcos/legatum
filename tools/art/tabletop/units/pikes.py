@@ -349,8 +349,9 @@ def plate(k, blur=3):
     return 1 - step(0.38, 0.62, np.where(k.level == 0, *calm) / 255)
 
 
-def slim(k, scale):
-    """The shaft closer to its own middle line. The point keeps its size."""
+def slim(k, scales):
+    """The shaft closer to its own middle line, by a share for each level: far off, a thin one would break up into dots. The point keeps
+    its size."""
     long = k.high - k.low
     held = (k.bone == WEAPON) & (np.linalg.norm(long, axis=1) > 25)[k.piece]
     middle = k.p[held].mean(0)
@@ -358,17 +359,19 @@ def slim(k, scale):
     d = k.p[held] - middle
     across = d - np.outer(d @ axis, axis)
     across -= (across.min(0) + across.max(0)) / 2
-    k.p[held] += across * (scale - 1)
+    level = np.searchsorted([l["corners"][0] for l in k.levels], np.nonzero(held)[0], side="right") - 1
+    k.p[held] += across * (np.array(scales)[level] - 1)[:, None]
     return held
 
 
 def wood(k, where, dark, light):
-    """A worked shaft: grain along it, light on its upper side."""
+    """A worked shaft: grain along it. The copies for far off are paler, to show on grass."""
     P = k.P[where]
     axis = np.linalg.svd(P - P.mean(0), full_matrices=False)[2][0]
     d = P @ axis
     grain = 0.5 + 0.3 * np.sin(d * 0.9 + 2 * np.sin(d * 0.23)) + 0.2 * cloud(P, 0.7)
-    k.lay(where, mix(rgb(dark), rgb(light), grain))
+    colour = mix(rgb(dark), rgb(light), grain)
+    k.lay(where, mix(colour, rgb("d8b484"), 0.55 * (k.level[where] > 0)))
 
 
 def brim(k, hat, edge, keep, up=0.0, tip=None):
@@ -408,7 +411,7 @@ def pikeman(k):
     face = head & ~hat
     chest = k.bone == B["spine_03"]
     brim(k, hat, 2.7, 0.68, 0.45)
-    shaft = slim(k, 0.66)
+    shaft = slim(k, (0.74, 1.0, 1.1))
     # The collar comes down off his chin.
     near = chest & (p[:, 2] > 29.4)
     less = 0.55 * (1 - step(2.6, 4.6, np.hypot(*(p[near, :2] - J["neck_01"][:2]).T)))
@@ -456,7 +459,7 @@ def pikeman(k):
     k.lay(on, flesh(was[on]))
     leather = (bone == B["foot_l"]) | (bone == B["foot_r"])
     k.lay(leather, shaded(mix(rgb("7a4c2c"), rgb("8d5a36"), 0.5 + 0.5 * cloud(P, 1)), N, O)[leather])
-    wood(k, k.on(shaft), "85603f", "ad8358")
+    wood(k, k.on(shaft), "94693f", "bd9062")
     ahead = (0.0, 1.0)
     k.stand({"neck_01": [0, 0, 0.3], "Head": back(ahead, 13) + [0, 0, 0.35]})
 
@@ -468,7 +471,7 @@ def reislaufer(k):
     face = head & ~hat
     ahead = (0.5, 0.87)
     brim(k, hat, 2.9, 0.74, 0.5, back(ahead, 9))
-    shaft = slim(k, 0.72)
+    shaft = slim(k, (0.76, 1.0, 1.1))
     k.open[face] = np.maximum(k.open[face], 0.8)
 
     k.texels()
@@ -508,7 +511,7 @@ def reislaufer(k):
     k.lay(on, flesh(was[on]))
     on = k.on(hat)
     k.lay(on, np.clip(was[on] * 1.04, 0, 1))
-    wood(k, k.on(shaft), "85603f", "ad8358")
+    wood(k, k.on(shaft), "94693f", "bd9062")
     k.stand({"neck_01": back(ahead, 4), "Head": back(ahead, 8)})
 
 
@@ -599,7 +602,7 @@ def tagmatic_soldier(k):
     face = head & ~helmet & ~coif
     ahead = (0.65, 0.76)
     brim(k, helmet, 9, 1, 0.45, back(ahead, 5))
-    shaft = slim(k, 0.68)
+    shaft = slim(k, (0.76, 1.0, 1.1))
     k.open[face] = np.maximum(k.open[face], 0.85)
     low = coif & (k.p[:, 2] < 31.5)
     k.p[low] += k.n[low] * [0.3, 0.3, 0]  # clear of the shoulders
@@ -631,7 +634,7 @@ def tagmatic_soldier(k):
     k.lay(on, np.clip(was[on] * 1.15, 0, 1), 1 - bare[on])
     on = k.on(face)
     k.lay(on, flesh(was[on], 1.05))
-    wood(k, k.on(shaft), "7a5236", "a87a52")
+    wood(k, k.on(shaft), "8c6040", "b88a5e")
     k.stand({"neck_01": back(ahead, 3), "Head": back(ahead, 7)})
 
 
