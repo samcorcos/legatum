@@ -407,9 +407,7 @@ def bake(works, width, height):
     x = y = row = 0
     models = {n: [] for n in works}
     solids = {n: np.concatenate([[(on[0], on[i], on[i + 1]) for i in range(1, len(on) - 1)] for on, *_ in w.faces]) for n, w in works.items()}
-    built = dict(solids)
-    for n, w in works.items():
-        solids[n] = np.concatenate([built[n], *(levels[-1][0][levels[-1][3]] for _, levels in w.herd)])
+    # A herd shuts no light out of what is built, or its shade would stay when it is gone.
     # The light takes nearly all of the time. It is the same however many processes (`JOBS`) share it.
     faces = [(*charts[i][2:], works[charts[i][0]].faces[charts[i][1]][1], solids[charts[i][0]]) for i in order]
     with Pool(int(os.environ.get('JOBS', 1))) as pool:
@@ -484,7 +482,7 @@ def bake(works, width, height):
                 corner, size = coats[id(coat)]
                 tris.extend((sides + sum(map(len, pos))).tolist())
                 pos.append(at), normal.append(facing), uvs.append((corner + uv * size) / [width, height])
-                opens.append(seen_whole(at, facing, np.concatenate([built[name], at[sides], *others])))
+                opens.append(seen_whole(at, facing, np.concatenate([solids[name], at[sides], *others])))
                 extra += [(0, 0, 0, 255)] * len(at)
             pos, normal = np.concatenate(pos), np.concatenate(normal)
             levels.append(dict(pos=pos, normal=normal, open=np.concatenate(opens), uv=np.concatenate(uvs).clip(0, 1), tris=np.array(tris)))
