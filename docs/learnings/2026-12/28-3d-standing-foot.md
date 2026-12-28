@@ -8,3 +8,6 @@
 - **A kneeler can't shift his hips.** His knee is on the stone, and would slide. The Composite Archer only turns and breathes.
 - **Ask the pack first.** Each bone's place, what touches which hand and how straight each arm is all come out of the files. A small
   drawing program of one's own shows a pack in a second, with no build and no graphics card.
+- **A joint worked out from poses can be missing a number.** The Keshig's head only turns about the upright in his clips, so any height suits
+  them equally, and least squares gave the stone's. His head slid off his neck. Every residual was zero; only a picture, and how far the head
+  went (6.8 units against 2.2), showed it. Take what the poses leave open from the shape: the lower end of the head.

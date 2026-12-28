@@ -77,8 +77,8 @@ sets `self.ambient` when it needs another frame. The board clears that request b
 the seat's current sight. Something drawn only for the sun or remembered from a previous turn cannot keep it running.
 The page combines those requests with water on its existing slow idle tick.
 
-Foot soldiers and riders breathe at slightly different rates. The renderer makes two variations of their standing pose
-when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid chariot stay still.
+A person without a standing clip breathes, each at a slightly different rate. The renderer makes two variations of the standing
+pose when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid chariot stay still.
 
 Nearly every person has a standing clip of their own (#3404), which replaces the breath and never adds to it. The Barbarian
 Spearman still breathes. `tools/art/tabletop/idle.py` writes it into a pack from the pack's own joints and a CC0 idle; run it again after

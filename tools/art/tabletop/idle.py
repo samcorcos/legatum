@@ -55,9 +55,10 @@ UNITS = {
 }
 KNEELS = 'composite-archer',  # His hips can't shift without his knee sliding on the stone.
 
-# The bones of a horse's tail. Then its rider's hips, chest and head, what goes with the chest, and the hand on a weapon.
-MOUNTED = dict.fromkeys(('horseman', 'cataphract', 'cavalry', 'cuirassier'), ([4, 5], 18, 19, 20, [21, 22, 25, 26], 27, 30))
-MOUNTED['rider'] = [4], 17, 18, 19, [20, 21, 23, 31], 24, 26
+# The bones of a horse's tail. Then its rider's hips, chest and head, what goes with the chest, and a hand with its weapon.
+MOUNTED = dict.fromkeys(('horseman', 'cataphract', 'cavalry', 'cuirassier'), ([4, 5], 18, 19, 20, [21, 22, 25, 26], [27, 30]))
+MOUNTED['rider'] = [4], 17, 18, 19, [20, 21, 23, 31], [24, 26]
+MOUNTED['keshig'] = [4, 5], 18, 19, 20, [21, 22, 25, 26, 27, 30], []  # Bow, arrow and both hands stay as one.
 ALL = [*UNITS, 'elephant', *MOUNTED]
 
 
@@ -234,7 +235,7 @@ def elephant():
     return out
 
 
-def mounted(poses, grip, tail, hips, chest, head, upper, hand, weapon):
+def mounted(poses, grip, chin, tail, hips, chest, head, upper, held):
     """A horse and its rider at rest. The horse lets its head sink and looks aside, then lifts it, and flicks its tail twice. The rider's
     upper body takes the library's idle about his waist in one piece, so his far hand keeps the reins and his shield. A long weapon
     leans half as far, about his grip on it. Legs, barrel and stone stay as they are."""
@@ -242,11 +243,12 @@ def mounted(poses, grip, tail, hips, chest, head, upper, hand, weapon):
     turns, _ = library()
     out = np.tile(np.eye(3, 4), (ROWS, poses.shape[1], 1, 1))
 
-    def joint(bone, on):
+    def joint(bone, on, near=np.zeros(3)):
+        """`near` settles what the poses leave open: the Keshig's head only ever turns about his neck, at no height."""
         d = poses[:, bone] - poses[:, on]
-        return np.linalg.lstsq(d[..., :3].reshape(-1, 3), -d[..., 3].ravel(), rcond=1e-3)[0]
+        return near + np.linalg.lstsq(d[..., :3].reshape(-1, 3), -(d[..., 3] + d[..., :3] @ near).ravel(), rcond=1e-3)[0]
 
-    neck, poll, waist, nape = joint(2, 1), joint(3, 2), joint(chest, hips), joint(head, chest)
+    neck, poll, waist, nape = joint(2, 1), joint(3, 2), joint(chest, hips), joint(head, chest, chin)
     dock = [joint(b, a) for a, b in zip((1, *tail), tail)]
     for i, t in enumerate(np.arange(ROWS) / ROWS):
         m = out[i]
@@ -257,7 +259,8 @@ def mounted(poses, grip, tail, hips, chest, head, upper, hand, weapon):
         lean = sum(turns[b][i] for b in ('spine_01', 'spine_02', 'spine_03')) * SEATED
         m[upper] = m[chest] = hung(m[hips], np.degrees(lean), waist)
         m[head] = hung(m[chest], np.degrees((turns['neck_01'][i] + turns['Head'][i]) * SEATED), nape)
-        m[[hand, weapon]] = hung(m[chest], np.degrees(lean) * -.6, grip)
+        if held:
+            m[held] = hung(m[chest], np.degrees(lean) * -.6, grip)
     return out
 
 
@@ -316,7 +319,8 @@ def made(folder, unit):
     if unit == 'elephant':
         rows = elephant()
     elif unit in MOUNTED:
-        rows = mounted(moving, palm(folder, MOUNTED[unit][-2]), *MOUNTED[unit])
+        rows = mounted(moving, MOUNTED[unit][-1] and palm(folder, MOUNTED[unit][-1][0]),
+                       lowest(folder, [MOUNTED[unit][3]]), *MOUNTED[unit])
     else:
         feet = [lowest(folder, bones) if on == 'end' else None for _, bones, _, on in UNITS[unit][0]]
         rows = standing(moving, feet, 0 * SHIFT if unit in KNEELS else SHIFT, *UNITS[unit])
