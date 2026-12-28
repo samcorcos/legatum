@@ -1506,6 +1506,15 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                     }
                 }
             }
+            Order::RemoveSiege { unit }
+                if data::SIEGE_USES_IRON
+                    && view
+                        .units
+                        .iter()
+                        .any(|u| u.id == *unit && u.owner == view.me && u.siege) =>
+            {
+                *running_net.entry(Resource::Iron).or_default() -= 1;
+            }
             _ => {}
         }
     }
@@ -2393,6 +2402,42 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
             if industry && legatum_core::industry::unit_machines_need(a.kind) {
                 out.machines_delta -= 1;
             }
+        }
+    }
+
+    // Removed Siege frees its Iron.
+    if data::SIEGE_USES_IRON {
+        for (idx, order) in orders.iter().enumerate() {
+            let Order::RemoveSiege { unit } = order else {
+                continue;
+            };
+            let first = orders
+                .iter()
+                .position(|o| crate::plan::unit_action(o) == Some(*unit));
+            if first != Some(idx) || rejected.contains(&idx) {
+                continue;
+            }
+            let Some(u) = view
+                .units
+                .iter()
+                .find(|u| u.id == *unit && u.owner == view.me && u.siege)
+            else {
+                continue;
+            };
+            *out.net.entry(Resource::Iron).or_default() -= 1;
+            *out.freed.entry(Resource::Iron).or_default() += 1;
+            out.entries.push((
+                Resource::Iron,
+                UsedEntry {
+                    label: format!("Removing Siege from {}", unit_name(u.kind, faction)),
+                    count: -1,
+                    targets: vec![SupplyTarget::Unit {
+                        id: u.id.0,
+                        hex: u.pos,
+                    }],
+                    idle: None,
+                },
+            ));
         }
     }
 

@@ -64,6 +64,7 @@ fn order_tag(order: &Order) -> &'static str {
         Order::RangedAttack { .. } => "RangedAttack",
         Order::UpgradeUnit { .. } => "UpgradeUnit",
         Order::UpgradeSiege { .. } => "UpgradeSiege",
+        Order::RemoveSiege { .. } => "RemoveSiege",
         Order::PromoteUnit { .. } => "PromoteUnit",
         Order::RenameUnit { .. } => "RenameUnit",
         Order::Pillage { .. } => "Pillage",
@@ -121,6 +122,7 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "RangedAttack",
     "UpgradeUnit",
     "UpgradeSiege",
+    "RemoveSiege",
     "PromoteUnit",
     "RenameUnit",
     "Pillage",
@@ -1299,6 +1301,7 @@ fn generate_exhaustive_fuzz_orders(
         });
         list.push(Order::UpgradeUnit { unit: sample_unit });
         list.push(Order::UpgradeSiege { unit: sample_unit });
+        list.push(Order::RemoveSiege { unit: sample_unit });
         list.push(Order::PromoteUnit {
             unit: sample_unit,
             perk: pick(&mut rng, ALL_PERKS),
@@ -3032,7 +3035,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
     );
 
     // Turn 2: P2 accepts P0's Trade proposal (activating GPT + resource lease), P1 spends free
-    // tech from Athens Broadcast, P0 toggles Raze off, P1 pauses Tomb, P6 reopens Sakoku.
+    // tech from Athens Broadcast, P0 toggles Raze off and removes the Siege, P1 pauses Tomb, P6 reopens Sakoku.
     let prop_id = state1
         .diplomacy
         .as_ref()
@@ -3053,6 +3056,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
                     city: p0_captured,
                     razing: false,
                 },
+                Order::RemoveSiege { unit: p0_vet },
                 Order::AirRecon {
                     plane: p0_fighter,
                     target: Hex::from_offset(6, 5),
@@ -3096,6 +3100,7 @@ fn active_execution_of_advanced_mechanics_and_save_load_roundtrip() {
     }
     let (mut original, _) = resolve_turn(&state1, &turn2_orders);
     assert_deep_invariants(&original, "active_execution turn2");
+    assert!(!original.units[&p0_vet].siege, "RemoveSiege did not apply");
     assert!(
         !original.diplomacy.as_ref().unwrap().gpt_deals.is_empty(),
         "accepted Trade did not activate GPT deal"

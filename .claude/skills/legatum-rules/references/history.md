@@ -5,7 +5,9 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
-**Rules 180 (2026-12-28).** Player campaigns are removed (#3694), with *Prepared assault* and the opt-in campaign mobilization experiment: `Order::SetCampaign`, `Order::SetCampaignMaintain`, `Unit.campaign`, `Unit.prepared`, `Player.campaigns`, `City::campaign_reinforcement`, `RuleExperiments::mobilization` and the three campaign events are gone. Rules 131, 137 and 170 below describe what they did. The AI empires' own war planning (`crates/ai/src/campaign.rs`) is a different thing and is unchanged.
+**Rules 181 (2026-12-28).** Player campaigns are removed (#3694), with *Prepared assault* and the opt-in campaign mobilization experiment: `Order::SetCampaign`, `Order::SetCampaignMaintain`, `Unit.campaign`, `Unit.prepared`, `Player.campaigns`, `City::campaign_reinforcement`, `RuleExperiments::mobilization` and the three campaign events are gone. Rules 131, 137 and 170 below describe what they did. The AI empires' own war planning (`crates/ai/src/campaign.rs`) is a different thing and is unchanged.
+
+**Rules 180 (2026-12-28).** `RemoveSiege` takes equipped Siege off a unit in its owner's territory and frees its Iron (#3692). Save shape unchanged. See `combat.md`.
 
 **Rules 179 (2026-12-27).** A unit on a Mountain sees 4 tiles, over Forest and Hills (#3565). Only Swiss units can stand there. Save shape unchanged. See `map-and-exploration.md`.
 

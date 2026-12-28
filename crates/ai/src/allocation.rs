@@ -305,6 +305,7 @@ pub(crate) mod tests {
             | Order::RangedAttack { .. }
             | Order::UpgradeUnit { .. }
             | Order::UpgradeSiege { .. }
+            | Order::RemoveSiege { .. }
             | Order::PromoteUnit { .. }
             | Order::RenameUnit { .. }
             | Order::Pillage { .. }

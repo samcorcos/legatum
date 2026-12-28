@@ -1,11 +1,12 @@
 // A unit's orders as the tray's orbs (docs/design/phone-native/02-spec.md, section 7), ranked so the five that fit a
 // 320 px tray are the ones that matter now. The unit page (pages/UnitPage.tsx) asks the same list for what did not fit.
-import { cancelSelected, disbandSelected, foundCitySelected, healSelected, pillageSelected, siegeSelected, skipSelected, sleepSelected,
+import { cancelSelected, disbandSelected, foundCitySelected, healSelected, pillageSelected, removeSiegeSelected, siegeSelected, skipSelected, sleepSelected,
   toggleAutoExploreSelected, toggleAutoFireSelected, toggleMoveSelected, toggleRangedMode, upgradeSelected } from '../../commands';
-import { attacksInMelee, canAutoExplore } from '../../data';
+import { attacksInMelee, canAutoExplore, SIEGE_USES_IRON } from '../../data';
 import { clearRetire } from '../../goalActions';
 import { hexEq } from '../../hex';
 import { useGame } from '../../store';
+import { canRemoveSiege } from '../shared';
 import type { PlayerView, UnitKind, UnitView } from '../../types';
 import type { useUnitCard } from '../../ui/unitCardModel';
 
@@ -84,6 +85,7 @@ export function unitOrbs(m: Card, unit: UnitView, view: PlayerView): Orb[] {
       const firing = m.standing === 'AutoFire' || (pending?.type === 'SetAutoFire' && pending.enabled);
       orbs.push({ key: 'autoFire', label: firing ? 'Stop auto-fire' : 'Auto-fire', icon: 'mark-autofire', onClick: toggleAutoFireSelected, on: firing });
     }
+    if (canRemoveSiege(unit, view)) orbs.push({ key: 'removeSiege', label: 'Remove Siege', icon: 'ui-siege', onClick: removeSiegeSelected, on: pending?.type === 'RemoveSiege', sub: SIEGE_USES_IRON ? 'Frees 1 Iron' : undefined });
     // A Settler founds and never rests; a Roman melee unit can found a city and is still a soldier.
     if (!m.canFound || unit.military) orbs.push({ key: 'rest', label: m.canFortify ? 'Fortify' : 'Sleep', icon: m.canFortify ? 'fortify' : 'mark-sleep', onClick: sleepSelected, on: m.standing === 'Sleep' && !m.released, target: 'fortify' });
     orbs.push({ key: 'skip', label: 'Skip turn', icon: 'mark-skip', onClick: skipSelected, on: pending?.type === 'SkipUnit' });

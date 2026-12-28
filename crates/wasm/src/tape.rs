@@ -122,6 +122,7 @@ impl Tape {
                                     | "RangedAttack"
                                     | "UpgradeUnit"
                                     | "UpgradeSiege"
+                                    | "RemoveSiege"
                                     | "PromoteUnit"
                                     | "RenameUnit"
                                     | "Pillage"
@@ -573,6 +574,7 @@ mod tests {
             },
             Order::UpgradeUnit { unit: UnitId(21) },
             Order::UpgradeSiege { unit: UnitId(22) },
+            Order::RemoveSiege { unit: UnitId(34) },
             Order::PromoteUnit {
                 unit: UnitId(31),
                 perk: legatum_core::VeteranPerk::Bulwark,
@@ -635,7 +637,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 43;
+    const ORDER_VARIANTS: usize = 44;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -682,6 +684,7 @@ mod tests {
             Order::SetCityProvinceOverride { .. } => 39,
             Order::SetCityDisposition { .. } => 40,
             Order::PursueMission { .. } => 42,
+            Order::RemoveSiege { .. } => 43,
         }
     }
 

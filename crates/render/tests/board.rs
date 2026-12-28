@@ -1073,6 +1073,62 @@ fn a_work_is_worked_only_in_sight() {
     }
 }
 
+/// A Barbarian Camp in sight has a fire that flickers and asks for the slow clock. A remembered one has a cold hearth, and the
+/// fire stands still while the clock stands at 0. Its light never leaves the camp's own hex.
+#[test]
+fn a_camp_fire_burns_only_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    for live in [true, false] {
+        let tiles = vec![("Grassland", live, 0); count as usize];
+        let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+        let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
+        let camp = serde_json::json!([0, [{"tile": tile, "kind": "Camp"}]]);
+        board.update_sites(&camp.to_string()).unwrap();
+        // Without the grass, which sways.
+        gpu.install(&mut board, &["works".into()]);
+        assert_eq!(board.works(), [tile as u32]);
+        let mut look = |zoom, seconds| {
+            // From straight above: 480 device pixels are 240 of the page's, with the hex in the middle.
+            board.set_view([x, y], zoom, 90., 0., [240., 240.]).unwrap();
+            (
+                gpu.picture_at(&mut board, [480, 480], seconds),
+                board.ambient(),
+            )
+        };
+        let (still, asked) = look(2.4, 0.);
+        assert_eq!(asked, 0, "a stopped clock");
+        // Flames are the only thing here that is bright, and far more red than blue.
+        let flame = |p: &&image::Rgba<u8>| p[0] > 215 && p[0] > p[2].saturating_add(90);
+        assert_eq!(still.pixels().filter(flame).count() > 20, live);
+        for seconds in [2., 5.] {
+            let (then, asked) = look(2.4, seconds);
+            assert_eq!(asked, if live { 8 } else { 0 });
+            let changed = still.enumerate_pixels().zip(then.pixels());
+            let changed: Vec<_> = changed.filter(|((.., a), b)| a != b).collect();
+            assert!(if live {
+                changed.len() > 200
+            } else {
+                changed.is_empty()
+            });
+            // Nothing outside the hex changes, 31.2 map units from its middle to each side, with one for the edge.
+            for ((px, py, _), _) in changed {
+                let [a, b] = [px, py].map(|v| (v as f32 + 0.5 - 240.).abs() / 4.8);
+                assert!(a.max(0.5 * a + 0.866 * b) < 32.2, "{px} {py}");
+            }
+        }
+        assert_eq!(look(2.4, 0.), (still, 0), "as it was");
+        assert_eq!(look(0.2, 5.).1, 0, "too far off");
+    }
+}
+
 /// A wood in sight sways and asks for the slow clock. A remembered one keeps still, and so does every one while the clock
 /// stands at 0, too far off to be seen moving, or out of view.
 #[test]
@@ -1174,7 +1230,8 @@ fn figure(
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
     let mut board = small_board(gpu, &land.to_string(), shore);
-    let units = serde_json::json!([0, [{"id": 1, "kind": kind, "faction": people, "color": [20, 80, 100, 255]}]]);
+    let units = serde_json::json!([0, [{"id": 1, "kind": kind, "faction": people.filter(|p| *p != "Barbarians"),
+        "raider": people == Some("Barbarians"), "color": [20, 80, 100, 255]}]]);
     board.update_units(&units.to_string()).unwrap();
     gpu.packs(&mut board);
     let home = SIZE[0] * 4 + 5;
@@ -1201,9 +1258,10 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
             .map(|(a, b)| u64::from(a.abs_diff(*b)));
         off.sum::<u64>()
     };
-    // The Musketman has no clip of his own, and breathes.
-    for kind in ["Spearman", "Archer", "Rifleman", "Horseman", "Musketman"] {
-        let mut draw = figure(&gpu, kind, None);
+    // The Barbarian Spearman has no clip of his own, and breathes.
+    let kinds = ["Spearman", "Archer", "Rifleman", "Horseman", "Pikeman"].map(|k| (k, None));
+    for (kind, people) in kinds.into_iter().chain([("Spearman", Some("Barbarians"))]) {
+        let mut draw = figure(&gpu, kind, people);
         let still = draw(0., 0., 0.);
         // A movement that starts or ends on a stopped clock does so from the same pose.
         for (clip, share) in [(1., 0.), (1., 1.), (2., 0.), (2., 1.), (4., 0.)] {

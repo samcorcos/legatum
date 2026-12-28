@@ -68,7 +68,7 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
             return Some(unit_icon(*kind, ctx.faction(*owner)));
         }
         E::UnitUpgraded { to, owner, .. } => return Some(unit_icon(*to, ctx.faction(*owner))),
-        E::SiegeBought { unit, owner, .. } => {
+        E::SiegeBought { unit, owner, .. } | E::SiegeRemoved { unit, owner } => {
             return Some(unit_icon(ctx.unit_kind(*unit)?, ctx.faction(*owner)));
         }
         E::UnitHealed { .. } => "mark-heal",
@@ -141,7 +141,7 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::ResourcesRevealed { resource, .. } | E::SupplyShortage { resource, .. } => {
             return Some(format!("resource-{resource:?}").to_lowercase());
         }
-        E::SteelShortage { .. } => "building-factory",
+        E::SteelShortage { .. } => "resource-steel",
         E::WarDeclared { .. }
         | E::WarJoined { .. }
         | E::CallToArms { .. }

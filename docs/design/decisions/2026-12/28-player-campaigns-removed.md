@@ -8,6 +8,6 @@
   #3333), which only fed campaigns.
 - **What stays:** the AI empires' own war planning, which shares the word but not the code; city automation and
   auto-explore, the delegation the game keeps; the Provinces and Mission trees betas.
-- **Saves:** rules 180. Old recordings that hold campaign orders still open; the orders are skipped.
+- **Saves:** rules 181. Old recordings that hold campaign orders still open; the orders are skipped.
 - **Later:** a General who runs a campaign for the player (2026-10-04) rests on the same idea, so it needs new evidence
   before it is proposed again.
