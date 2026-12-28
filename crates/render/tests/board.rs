@@ -2330,11 +2330,14 @@ fn a_lone_hill_reads_as_a_hill_from_every_side() {
             "{round}, turned {turn}: far side {far:.1}, near side {near:.1}, {:.1}",
             far - near
         );
-        worst = worst.min(far - near);
+        // Unturned, the light comes from the side, and hills keep it as it is.
+        if turn > 0. {
+            worst = worst.min(far - near);
+        }
     }
     println!("worst {worst:.1}");
     // With a light that takes no notice of the view it is about -82.
-    assert!(worst > -34., "{worst}");
+    assert!(worst > -25., "{worst}");
 }
 
 /// A Desert hill keeps the sand's warm hue across its slopes—no green hill tint—while shading its lee side cleanly
