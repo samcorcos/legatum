@@ -27,7 +27,11 @@
 .command-bar .command-answer :is(h3, p) + p { margin-top: 8px; }
 .command-bar .command-answer .command-by { font-size: 13px; color: var(--ink-2); }
 .command-answer:not(:empty) + [role=listbox] { max-height: calc(12px + round(down, 26dvh, 40px)); }
-.ask-city { margin: 8px 0; align-self: flex-start; }
+.ask-city { margin: 8px 14px; align-self: flex-start; }
+.m-city-page .ask-city { margin-inline: 0; }
 .m-shell .command-bar { margin-top: 24px; }
 .m-shell .command-bar [role=option] { min-height: 44px; }
+/* A phone's answer is read whole; the follow-ups take what is left. */
+.m-shell .command-answer:not(:empty) { max-height: 54dvh; }
+.m-shell .command-answer:not(:empty) + [role=listbox] { max-height: calc(12px + round(down, 24dvh, 44px)); }
 .m-shell .command-search button, .m-city-page .ask-city { min-height: 44px; }
