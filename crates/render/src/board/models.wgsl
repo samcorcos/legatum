@@ -11,6 +11,8 @@ const PILLAGED = 7u;
 const TREE = 6u;
 // `works::GIFTS`: an Ancient Ruin, whose gold and lit door catch the eye until it is claimed.
 const GIFTS = 5u;
+// `campfire::CAMP`: a Barbarian Camp in sight, lit by the fire in its hearth.
+const CAMP = 24u;
 // `wonders::WATER`: a natural wonder, whose falls and rapids move.
 const WATER = 13u;
 // `landmarks::PLOT`: a wonder on its plain plot, on land the seat does not know.
@@ -197,7 +199,9 @@ fn firelight(fires: u32, at: vec3f, n: vec3f, paint: vec3f, black: f32) -> vec3f
 // passes over it. The clock stands at 0 when nothing may move, and then the gleam is away.
 fn gilt(shine: f32, at: vec3f, foot: vec3f, paint: vec3f) -> vec3f {
     let own = fract(board.seconds/7.+chance(floor(foot.xy)));
-    let gleam = exp(-pow((at.x+.5*at.z-mix(-40.,220.,own))/9.,2.))*f32(board.seconds > 0.);
+    // Not pow(), which gives no number for a base below 0 on some graphics chips: the ruin was black there.
+    let away = (at.x+.5*at.z-mix(-40.,220.,own))/9.;
+    let gleam = exp(-away*away)*f32(board.seconds > 0.);
     // The door is lit from inside. Bronze and stone only shine by daylight.
     let lamp = smoothstep(.95,.99,shine);
     return smoothstep(.85,.9,shine)*(paint*(.35+.5*lamp)+vec3(1.,.86,.45)*.8*gleam*(1.-lamp));
@@ -254,6 +258,9 @@ fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
         if v.fires != BASIN { c = stirred(c,v.extra.x*255.,v.p,1./(v.clip.w*board.reach.w)); }
     } else if v.fires == GIFTS {
         if v.tint.w > .5 { fire = gilt(v.extra.y,v.p-v.foot,v.foot,c); }
+    } else if (v.fires&0xffffu) == CAMP {
+        let turn = f32((v.fires>>16u)&7u)*1.0471976;
+        fire = camp_light(v.p-v.foot,n,c,turn,camp_luck(v.foot.xy))*f32(v.fires>>19u)/255.;
     } else if v.fires != 0u && v.fires != TREE && v.fires != PLOT && v.fires != PROP {
         let black = charred(v.fires,v.p-v.foot);
         // Soot is grey, whatever it lies on.

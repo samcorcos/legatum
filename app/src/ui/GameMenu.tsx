@@ -1,3 +1,4 @@
+import { AskRing } from './ask/AskRing';
 import { CommandBar, useCommandBar } from './CommandBar';
 import type { MenuPage } from './commandDestinations';
 
@@ -211,7 +212,8 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
           <path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       </button>
-      {commands.visible && <CommandBar close={commands.close} menu={setOpenDialog} sidebar={(page) => showSidebar(page, openRail)} />}
+      {commands.visible && <CommandBar close={commands.close} places={{ menu: setOpenDialog, sidebar: (page) => showSidebar(page, openRail) }} />}
+      <AskRing />
       {loadFile.question}
       {openDialog === 'earlier' && turn !== undefined && <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={() => setOpenDialog('none')} />}
       {open && (
@@ -239,7 +241,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
               {signedIn ? [account.label, account.sub].filter(Boolean).join(' · ') : 'Sign in…'}
             </button>
           )}
-          {commands.open && <button onClick={openWindow(commands.open)}>Command bar <span className="menu-key">⌘K / Ctrl+K</span></button>}
+          {commands.open && <button onClick={openWindow(commands.open)}>Ask or search <span className="menu-key">⌘K / Ctrl+K</span></button>}
           <button onClick={openDialogFromMenu('settings')}>Settings</button>
           {!readOnly && !inOnlineGame && speechRecognitionSupported() && (
             <button
