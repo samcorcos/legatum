@@ -1158,9 +1158,10 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
     // Fine unevenness of the paint itself.
     let e = raw_swell(p*.31);
     let g = raw_swell(p*.83);
-    let trodden = worn(base,p,p-middle(hex),n.hex.w,scale);
-    base = trodden.rgb;
-    if (n.hex.x&BURNT) != 0u { base = burnt(base,p,p-middle(hex),n.hex.w,scale); }
+    let slope_ = normalize(lie.xyz*2.-1.);
+    let ease = eased(slope_,lie.w);
+    var n = normalize(ease.xyz+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
+    var base = c.rgb+in_the_wind(p,kept,dx,dy,own.hex,zoom)*dot(c.rgb,vec3(.3,.6,.1));
     var gloss = c.a;
     if c.a > .004 {
         // Water moves only where it is in sight.

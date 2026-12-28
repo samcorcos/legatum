@@ -381,19 +381,21 @@ pub fn pass_over_all<'e>(
     to: &[&TextureView],
     load: wgpu::LoadOp<wgpu::Color>,
 ) -> wgpu::RenderPass<'e> {
-    let color = |&view: &&TextureView| {
-        Some(wgpu::RenderPassColorAttachment {
-            view,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load,
-                store: wgpu::StoreOp::Store,
-            },
+    let colors: Vec<_> = (to.iter())
+        .map(|&view| {
+            Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })
         })
-    };
+        .collect();
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        color_attachments: &to.iter().map(color).collect::<Vec<_>>(),
+        color_attachments: &colors,
         ..Default::default()
     })
 }
