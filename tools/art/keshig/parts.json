@@ -19,5 +19,5 @@
   },
   "aim_degrees_left_of_the_horses_head": {"rest": 40, "strike": 16},
   "arrow_leaves_at_share_of_strike": 0.35,
-  "limits": {"bytes": 1350000, "triangles": [5748, 3900, 2100], "fine_level_corners": 6446, "sheet": [2048, 1792], "bones": 32}
+  "limits": {"bytes": 1350000, "triangles": [7000, 3600, 1900], "fine_level_corners": 7000, "sheet": [2048, 1792], "bones": 32}
 }

@@ -39,7 +39,7 @@ def load(pack, copy):
     level = next(iter(listed["models"].values()))["levels"][copy]
     (c, cs), (i, n) = level["corners"], level["indices"]
     v = np.fromfile(pack / "mesh.v", CORNER)[c:c + cs]
-    own = np.fromfile(pack / "skin.v", "u1").reshape(-1, 8)[c:c + cs, 0] == 1
+    own = np.fromfile(pack / "skin.v", "u1").reshape(-1, 8)[c:c + cs, 0] > 0
     f = np.fromfile(pack / "mesh.i", "<u2")[i:i + n].reshape(-1, 3).astype(int)
     a = listed["base"]["rest"]
     turn = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]])

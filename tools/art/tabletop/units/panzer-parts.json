@@ -1,0 +1,91 @@
+{
+ "type": "Panzer IV Ausf. H (1943), with its spaced plates",
+ "about": "Sizes in metres of the real vehicle. panzer.py builds the model at 5.95 map units to a metre and stops if one is off by more than 5%.",
+ "sources": {
+  "TE": "https://tanks-encyclopedia.com/ww2/nazi_germany/panzer_iv_ausf_h",
+  "WP": "https://en.wikipedia.org/wiki/Panzer_IV",
+  "DE": "https://dewiki.de/Lexikon/Panzer_IV",
+  "LS": "https://lonesentry.com/ordnance/tag/pzkpfw-iv (US Ordnance, 1945; read in the Internet Archive)",
+  "PS": "https://panzerserra.blogspot.com/2020/05/panzer-iv-ausf-h-sdkfz-1612-with.html",
+  "drawing": "measured off the side view at TE, scaled to the overall length; about 5% either way"
+ },
+ "counts": {
+  "road wheels a side": 8,
+  "return rollers a side": 4,
+  "links a side": "98 or 99; the model has 99",
+  "hull plates a side": 6,
+  "doors in the turret's plates": "a pair on each side",
+  "muzzle brake": "two baffles"
+ },
+ "places": "Driver and visor left, ball gun right, one lamp on the left guard, spare links across the nose, aerial at the left rear, silencer across the tail.",
+ "sizes": {
+  "hull length": {
+   "metres": 5.92,
+   "from": "WP, PS"
+  },
+  "length with gun": {
+   "metres": 7.02,
+   "from": "WP, PS"
+  },
+  "width over plates": {
+   "metres": 3.3,
+   "from": "DE"
+  },
+  "width over guards": {
+   "metres": 2.88,
+   "from": "WP, PS"
+  },
+  "height": {
+   "metres": 2.68,
+   "from": "WP, TE"
+  },
+  "fire height": {
+   "metres": 1.96,
+   "from": "drawing"
+  },
+  "ground clearance": {
+   "metres": 0.38,
+   "from": "LS"
+  },
+  "track width": {
+   "metres": 0.4,
+   "from": "WP, PS"
+  },
+  "link pitch": {
+   "metres": 0.121,
+   "from": "LS"
+  },
+  "track contact": {
+   "metres": 3.51,
+   "from": "LS"
+  },
+  "middle to middle of tracks": {
+   "metres": 2.41,
+   "from": "LS"
+  },
+  "road wheel": {
+   "metres": 0.47,
+   "from": "LS"
+  },
+  "between road wheels": {
+   "metres": 0.5,
+   "from": "drawing"
+  },
+  "superstructure roof": {
+   "metres": 1.82,
+   "from": "drawing"
+  },
+  "turret roof": {
+   "metres": 2.38,
+   "from": "drawing"
+  },
+  "drive wheel over its teeth": {
+   "metres": 0.86,
+   "from": "drawing"
+  },
+  "idler with its belt": {
+   "metres": 0.71,
+   "from": "drawing"
+  }
+ }
+}

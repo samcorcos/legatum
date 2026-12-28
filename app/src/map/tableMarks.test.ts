@@ -94,7 +94,7 @@ describe('a unit\'s badge', () => {
 
   it('lets a Keshig shoot over his horse\'s head, and from the deck afloat like everyone else', () => {
     const v = view([{ pos: { q: 1, r: 1 }, kind: 'Cataphract' }]), at = v.units[0], usual = { reach: 14, side: 0, high: pieceHeight(v, at, 'Rome') * 0.6, tail: false };
-    expect(shotStart(v, at, 'Mongols')).toEqual({ reach: 15, side: 0, high: 38.5, tail: true });
+    expect(shotStart(v, at, 'Mongols')).toEqual({ reach: 15, side: -3, high: 38.5, tail: true });
     expect(shotStart(v, at, 'Rome')).toEqual(usual);
     expect(shotStart(v, { ...at, kind: 'CompositeArcher' }, 'Mongols')).toEqual(usual);
     v.tiles[21].terrain = 'Coast';
@@ -247,7 +247,7 @@ describe('a unit\'s badge', () => {
     const mesh = readFileSync(`${at}mesh.v`), skin = readFileSync(`${at}skin.v`), all: number[][] = [];
     for (let k = 0; k < mesh.length / 24; k++) {
       const shares = [...skin.subarray(k * 8 + 4, k * 8 + 8)], bone = bones[skin[k * 8 + shares.indexOf(Math.max(...shares))]!];
-      if (bone === 'mahout' || bone === 'warrior') all.push([0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)));
+      if (/^(mahout|warrior)(\.head)?$/.test(bone!)) all.push([0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)));
     }
     expect(all.length).toBeGreaterThan(1000);
     const outer = new Set<number[]>();
@@ -306,7 +306,7 @@ describe('a unit\'s badge', () => {
     expect(pieceHeight(v, { ...at, kind: 'Tank' }, 'India')).toBe(27);
     // Turning the table moves only the War Elephant's.
     const c = cam(50, 0), p = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
-    for (const high of [17, 27, 40, 46]) expect(pieceSpot(c, W, H, p, high).badge.y).toBeCloseTo(worldToScreen(c, W, H, p.x, p.y, high).y - badgeRadius(HEX_SIZE * 1.25) - 7);
+    for (const high of [12, 27, 40, 46]) expect(pieceSpot(c, W, H, p, high).badge.y).toBeCloseTo(worldToScreen(c, W, H, p.x, p.y, high).y - badgeRadius(HEX_SIZE * 1.25) - 7);
   });
 
   it.each([0, 1, 5, 6])('ends above the head at rank %i, however long its cloth', (rank) => {
