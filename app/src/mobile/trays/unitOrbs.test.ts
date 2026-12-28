@@ -25,7 +25,7 @@ describe('splitOrbs', () => {
 
 describe('shortBlocker', () => {
   it('cuts a blocker sentence to the few words that fit under an orb', () => {
-    expect(shortBlocker('Needs Gunpowder')).toBe('Needs Gunpowder');
+    expect(shortBlocker('Research Gunpowder first')).toBe('Needs Gunpowder');
     expect(shortBlocker('Needs 80 Gold (20 on hand)')).toBe('Needs 80 Gold');
     expect(shortBlocker('No Iron to spare after your queued orders.')).toBe('No spare Iron');
     expect(shortBlocker('Units upgrade only in your territory')).toBe('Not in your territory');
@@ -61,6 +61,13 @@ describe('unitOrbs', () => {
     const { shown, rest } = splitOrbs(all);
     expect(shown.map((o) => o.key)).toEqual(['siege', 'heal', 'rest', 'skip']);
     expect(rest.map((o) => o.key)).toEqual(['pillage', 'explore', 'campaign']);
+  });
+
+  it('offers Remove Siege in your own territory only', () => {
+    const sieged = { ...unit, owner: 0, pillage: null, siege: true, siege_offer: null } as unknown as UnitView;
+    const on = (owner: number | null) => ({ ...view, width: 1, height: 1, tiles: [{ owner }] }) as unknown as PlayerView;
+    expect(unitOrbs(card(), sieged, on(0)).find((o) => o.key === 'removeSiege')).toMatchObject({ label: 'Remove Siege', sub: 'Frees 1 Iron' });
+    expect(unitOrbs(card(), sieged, on(null)).some((o) => o.key === 'removeSiege')).toBe(false);
   });
 
   it('keeps Fortify beside Found city for a Roman melee unit, and gives a Settler no idle orb but Skip turn (#2431)', () => {

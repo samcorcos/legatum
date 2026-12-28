@@ -925,10 +925,62 @@ fn siege_costs_zero_gold_and_one_iron_and_the_unit_acts_next_turn() {
     )));
     assert_eq!(in_use(&next, P0, Resource::Iron), 1);
     assert_eq!(spare(&next, P0, Resource::Iron, None), 1);
-    // Permanent: it keeps Siege through an upgrade.
+    // It keeps Siege through an upgrade.
     let mut upgraded = next.clone();
     upgraded.units.get_mut(&a).unwrap().kind = UnitKind::Phalangite;
     assert!(upgraded.units[&a].siege);
+}
+
+#[test]
+fn removing_siege_frees_its_iron_for_later_orders_and_takes_the_units_turn() {
+    let (mut s, a, b) = siege_game();
+    let c = spawn_unit(&mut s, P0, UnitKind::Spearman, at(5, 6));
+    for id in [a, b] {
+        s.units.get_mut(&id).unwrap().siege = true;
+    }
+    let remove = Order::RemoveSiege { unit: a };
+    // Both Iron are in use, so a third unit can equip only after the first gives its Iron back.
+    assert_eq!(spare(&s, P0, Resource::Iron, None), 0);
+    let early = validate_orders(&s, P0, &[siege(c), remove.clone()]);
+    assert_eq!(early.iter().map(|e| e.index).collect::<Vec<_>>(), vec![0]);
+    let os = orders(P0, vec![remove.clone(), siege(c)]);
+    assert!(validate_orders(&s, P0, &os[&P0]).is_empty());
+    let gold = s.player(P0).gold;
+    let (next, events) = resolve_turn(&s, &os);
+    assert!(!next.units[&a].siege && next.units[&c].siege);
+    assert_eq!(next.units[&a].moves_left, 0);
+    assert_eq!(in_use(&next, P0, Resource::Iron), 2);
+    assert!(
+        events.iter().any(
+            |e| matches!(e, Event::SiegeRemoved { unit, owner } if *unit == a && *owner == P0)
+        )
+    );
+    // The same turn without the order pays the same Gold: removal is free.
+    let kept = resolve_turn(&s, &Default::default()).0;
+    assert_eq!(
+        next.player(P0).gold - gold,
+        kept.player(P0).gold - gold,
+        "removing Siege costs no Gold"
+    );
+    // It can come back on a later turn.
+    let mut later = next.clone();
+    later.units.get_mut(&b).unwrap().siege = false;
+    assert!(validate_orders(&later, P0, &[siege(a)]).is_empty());
+}
+
+#[test]
+fn siege_is_removed_only_in_own_territory_and_only_when_equipped() {
+    let (mut s, a, b) = siege_game();
+    let refused = |s: &GameState, unit: UnitId| {
+        validate_orders(s, P0, &[Order::RemoveSiege { unit }])
+            .first()
+            .map(|e| e.message.clone())
+    };
+    assert!(refused(&s, b).unwrap().contains("no Siege to remove"));
+    s.units.get_mut(&a).unwrap().siege = true;
+    assert_eq!(refused(&s, a), None);
+    s.units.get_mut(&a).unwrap().pos = at(12, 8);
+    assert!(refused(&s, a).unwrap().contains("own territory"));
 }
 
 #[test]
