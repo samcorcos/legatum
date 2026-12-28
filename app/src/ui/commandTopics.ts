@@ -1,9 +1,11 @@
 import {
-  BUILDING_KINDS, BUILDING_NAME, BUILDING_STATS, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, SIEGE_RULE, TECHS, TECH_ERA, TECH_NAME, TERRAIN_NAME,
+  ageName, BUILDING_KINDS, BUILDING_NAME, BUILDING_STATS, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, SIEGE_RULE, TECHS, TECH_ERA, TECH_NAME, TERRAIN_NAME,
   RULES, UNIT_KINDS, UNIT_NAME, UNIT_STATS, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, itemDescription, itemName, itemSummary, pluralUnit, terrainYieldsFor, viewerMoveCost,
 } from '../data';
 import { perkName, perkSummary } from '../promotion';
-import { MACHINES_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, isStrategic, nileYields, resourceBenefitLines, revealHint } from '../resources';
+import { MACHINES_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint } from '../resources';
+import { missionTree } from '../missions/catalog';
+import { openMissions } from '../missions/state';
 import type { State } from '../store';
 import type { ProductionItem, TechId, Terrain, VeteranPerk } from '../types';
 import type { Destination } from './commandDestinations';
@@ -62,7 +64,7 @@ export function topics(s: State): Destination[] {
       const summary = itemSummary(it, people, industry, missions), full = itemDescription(it, people, industry, missions);
       rows.push(topic(name, name === standard ? detail : `${detail} · ${FACTION_INFO[people].name}`, own ? `${standard} ${aliases}` : '', [
         // An improvement's description leaves out what it gives.
-        ...(it.kind === 'Improvement' ? [summary] : []), full,
+        ...(it.kind !== 'Improvement' ? [full] : improvementUseless(people, it.improvement) ? [`Gives you nothing: you have no ${people === 'Inca' ? 'Gold' : 'Production'}`] : [summary, full]),
         ...(name !== standard && !standard.startsWith('Upgrade') && !full.includes('eplaces') ? ['Replaces the ' + standard] : []),
         ...(!own ? ["Your empire can't build it" + (mine ? `. It has the ${mine} instead` : '')] : researched(requires) && !full.includes('Needs ' + TECH_NAME[requires!]) ? ['Unlocked by ' + TECH_NAME[requires!]] : []),
       ], own && researched(requires) ? tech(requires!) : elsewhere));
@@ -78,11 +80,15 @@ export function topics(s: State): Destination[] {
     guide('cities', 'Improvements: resources and terrain'));
   for (const project of ['Gold', 'Science', 'Food', 'Grow'] as const) item({ kind: 'Project', project }, 'City project', '', null, guide('cities', 'Growth and production'));
 
+  if (missions) missionTree(faction)?.branches.forEach((branch) => branch.missions.forEach((m) => rows.push(
+    topic(m.name, 'Mission · ' + branch.name, 'deed', [`${m.vp} VP, from the ${ageName(m.age_name)}. Its city: ${m.site.join('; ')}`, ...m.deeds],
+      () => openMissions({ slot: { chapter: m.chapter, route: m.route } })))));
+
   for (const terrain of Object.keys(TERRAIN_NAME) as Terrain[]) {
     const worked = nileYields(faction, terrainYieldsFor(faction, terrain));
     const yields = YIELD_KEYS.filter((k) => worked[k]).map((k) => `+${worked[k]} ${YIELD_LABEL[k]}`);
     const moves = viewerMoveCost(view, terrain), defence = defenseBonus(terrain);
-    rows.push(topic(TERRAIN_NAME[terrain], 'Terrain', 'tile', [
+    rows.push(topic(TERRAIN_NAME[terrain], 'Terrain', '', [
       yields.length ? 'A worked tile gives ' + yields.join(', ') : 'A worked tile gives nothing by itself',
       ...(moves === null ? [] : [`Costs ${moves} ${moves === 1 ? 'move' : 'moves'} to enter`]),
       ...(defence ? [`A unit defending here gets +${defence} strength`] : []),

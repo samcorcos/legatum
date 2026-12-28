@@ -44,7 +44,8 @@ export function searchDestinations(rows: Destination[], query: string): Destinat
     const words = tokens(q), asked = words.filter((word) => !FILLER.has(word));
     if (asked.length && asked.length < words.length) found = ranked(rows, asked.join(' '));
   }
-  return found.sort((a, b) => a.rank - b.rank).map(({ entry }) => entry);
+  // Of equal matches, a place comes before a thing to look up.
+  return found.sort((a, b) => a.rank - b.rank || Number(!!a.entry.topic) - Number(!!b.entry.topic)).map(({ entry }) => entry);
 }
 
 /** 0 the exact name, then an alias, the start of the name, part of it, any words, and 5 for words in a Guide paragraph. */
@@ -54,7 +55,8 @@ function ranked(rows: Destination[], q: string) {
     const name = normalize(entry.name ?? entry.label);
     const aliases = normalize(entry.aliases);
     const text = name + ' ' + aliases + ' ' + normalize(entry.detail);
-    if (!(entry.topic ? hasWords(text, looked) : words.every((word) => text.includes(word)))) {
+    // The name as shown always matches, even "?".
+    if (name !== q && !(entry.topic ? hasWords(text, looked) : words.every((word) => text.includes(word)))) {
       const found = q.length < 3 ? undefined : entry.body?.find((paragraph) => hasWords(normalize(paragraph), looked));
       return found ? [{ entry: { ...entry, text: [found] }, rank: 5 }] : [];
     }
@@ -75,7 +77,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
   const report = (reportTurn: number | null) => () => s.set({ reportOpen: true, reportTurn, reportFocus: undefined, reportArrow: null });
   const trade = !view.diplomacy.legacy && dealsOn(view);
   const cityTabs = {
-    cities: row('Cities', 'Overview', 'production buildings population economy', overview('cities')),
+    cities: row('Cities', 'Overview', 'production buildings population economy change production', overview('cities')),
     army: row('Army', 'Overview', 'military units upgrades aircraft', overview('army')),
   } satisfies Record<State['citiesTab'], Destination>;
   const deals = {
@@ -84,7 +86,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
     sell: row('Sell resources', 'Quick deals', 'trade exports', diplomacy('trade', null, 'sell')),
   } satisfies Record<State['dealsTab'], Destination>;
   const diplomacyTabs = {
-    inbox: [row('Diplomacy', 'Empires', 'inbox offers peace allies war declare make treaty alliance gift send borders' + (trade ? '' : ' trade deals treaties'), diplomacy('inbox'))],
+    inbox: [row('Diplomacy', 'Empires', 'inbox offers peace allies declare war make peace treaty alliance gift send give gold borders' + (trade ? '' : ' trade deals treaties'), diplomacy('inbox'))],
     trade: trade ? Object.values(deals) : [],
     relations: [row('Relations', 'Diplomacy', 'alliances wars', diplomacy('relations'))],
   } satisfies Record<State['diplomacyTab'], Destination[]>;
@@ -94,23 +96,23 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
     diplomacy: Object.values(diplomacyTabs).flat(),
     victory: [row('Victory race', missionsOn(view) ? 'Missions' : 'Score ledger', 'vp points goals', () => s.set({ vpExpanded: true }))],
     report: s.report ? [row('Turn report', 'Last turn', 'history events battles log', report(null))] : [],
-    guide: [row('How to Play', 'Guide', 'help rules guide', () => useGuide.getState().show())],
+    guide: [row('How to Play', 'Guide', 'help rules guide tutorial', () => useGuide.getState().show())],
   } satisfies Record<DismissibleOverlay, Destination[]>;
   const rows = Object.values(screens).flat();
   rows.push(
     row('This Turn', 'Pending orders', 'decisions tasks', () => sidebar('turn')),
-    row('Rivals', 'Victory race', 'standings leaderboard rankings', () => sidebar('race')),
+    row('Rivals', 'Victory race', 'standings leaderboard rankings stats statistics demographics compare', () => sidebar('race')),
     row('Settings', 'Menu', 'options audio music effects volume graphics preferences', () => menu('settings')),
     row('Menu', 'Settings and files', 'game file', () => menu('menu')),
     row('Map', 'Return to map', 'world', () => s.select(null)));
   if (accountsEnabled()) rows.push(row('Account', 'Menu', 'sign in', () => menu('account')));
-  if (s.client?.kind === 'wasm' && view.turn > 1) rows.push(row('Earlier turns', 'Menu', 'autosaves', () => menu('earlier')));
+  if (s.client?.kind === 'wasm' && view.turn > 1) rows.push(row('Earlier turns', 'Menu', 'autosaves undo turn go back rewind retry replay', () => menu('earlier')));
   if (!s.ready[s.seat] && pendingDecisions(view, orders, errors, s).length)
-    rows.push(row('Next decision', 'This Turn', 'idle pending', () => s.nextDecision()));
+    rows.push(row('Next decision', 'This Turn', 'idle pending next unit next city', () => s.nextDecision()));
   for (const lens of LENSES) rows.push(row(LENS_NAMES[lens] + ' lens', 'Map', lens === 'settle' ? 'settlement sites' : '', () =>
     window.dispatchEvent(new CustomEvent('legatum:choose-lens', { detail: lens }))));
   for (const overlay of OVERLAYS) rows.push(row(OVERLAY_NAMES[overlay], 'Toggle map overlay', 'tiles', () => toggleOverlay(overlay)));
-  for (const section of GUIDE_SECTIONS) rows.push(row(section.label, 'Guide', section.id === 'controls' ? 'keyboard shortcuts hotkeys' : '',
+  for (const section of GUIDE_SECTIONS) rows.push(row(section.label, 'Guide', section.id === 'controls' ? 'keyboard shortcuts hotkeys keys zoom' : '',
     () => useGuide.getState().show(section.id)));
   for (const city of view.cities) rows.push(row(city.name, (city.owner === view.me ? 'Your city' : 'City') + ' · ' + city.pos.q + ', ' + city.pos.r,
     city.is_capital ? 'capital' : '', () => s.select({ kind: 'city', id: city.id }, true)));

@@ -9,6 +9,8 @@ import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
 import type { Faction, ProductionItem, VeteranPerk } from '../types';
 import { destinations, searchDestinations, type Destination } from './commandDestinations';
+import { missionTree } from '../missions/catalog';
+import { useMissionsUi } from '../missions/state';
 import { GUIDE_ALIASES, guideTopics } from './guideIndex';
 import { useGuide } from './guideState';
 
@@ -78,20 +80,29 @@ it('names Guide headings that exist', () => {
 it('finds every Guide name typed as it is shown', () => {
   const shown = guideTopics();
   expect(shown.length).toBeGreaterThan(150);
-  expect(shown.filter((r) => /[\p{L}\p{N}]/u.test(r.label) && !find(r.label).some((hit) => hit.label === r.label && hit.text?.[0])).map((r) => r.label)).toEqual([]);
+  expect(shown.filter((r) => !find(r.label).some((hit) => hit.label === r.label && hit.text?.[0])).map((r) => r.label)).toEqual([]);
+  expect(find('?')[0]!.label).toBe('?');
   expect(find('Ctrl+K')[0]!.label).toContain('Ctrl+K');
 });
 
 it('goes to a place of that name first, as before', () => {
   const places = rows.filter((r) => !r.topic);
-  for (const place of places) for (const query of [place.name ?? place.label, ...place.aliases.split(' ').filter(Boolean)])
-    expect(find(query)[0]!.label, query).toBe(searchDestinations(places, query)[0]!.label);
+  const names = places.flatMap((place) => [place.name ?? place.label, ...place.aliases.split(' ').filter(Boolean)]);
+  for (const query of names) expect(find(query)[0], query).toBe(searchDestinations(places, query)[0]);
+  // Typed part way, a place still leads unless what is typed is something's whole name.
+  for (const query of names.flatMap((name) => [3, 4, 5, 6].filter((n) => n < name.length).map((n) => name.slice(0, n)))) {
+    const [hit] = find(query), [place] = searchDestinations(places, query);
+    if (hit !== place) expect(hit!.label.toLowerCase(), query).toMatch(new RegExp(`(^|\\W)${query.trim().toLowerCase().replace(/[^a-z ]/g, '.')}`));
+  }
+  expect(find('scou')[0]!.topic).toBeFalsy();
 });
 
 it('gives terrain as the player’s own people work and cross it', () => {
   const hills = () => find('hills').find((r) => r.detail === 'Terrain')!.text!.join(' ');
   load(false, 'Egypt');
   expect(hills()).not.toContain('Production');
+  for (const name of ['Quarry', 'Lumber Mill']) expect(find(name)[0]!.text!.join(' ')).toContain('you have no Production');
+  expect(find('Mine').find((r) => r.label === 'Mine')!.text!.join(' ')).toContain('Gold on Copper');
   load(false, 'Inca');
   expect(hills()).toContain('Costs 1 move ');
   load(false, 'Inca', ['inca_terrain_mobility']);
@@ -104,5 +115,26 @@ it('explains another people’s own building, and says you can’t build it', ()
     const [hit] = find(name);
     expect(hit).toMatchObject({ label: name, detail: expect.stringContaining('Building · ') });
     expect(hit!.text!.at(-1)).toBe(`Your empire can't build it. It has the ${own} instead.`);
+  }
+});
+
+it('finds each of your missions, and opens it', () => {
+  const view = useGame.getState().views![0]!;
+  useGame.setState({ views: [{ ...view, rule_experiments: { ...view.rule_experiments, missions: true } } as typeof view] });
+  rows = [...destinations(useGame.getState(), () => {}, () => {}), ...guideTopics()];
+  const missions = missionTree(view.players.find((p) => p.id === view.me)!.faction)!.branches.flatMap((b) => b.missions);
+  expect(missions.length).toBe(12);
+  for (const m of missions) {
+    const hit = find(m.name).find((r) => r.detail.startsWith('Mission'))!;
+    expect(hit.text!.join(' '), m.name).toContain(m.deeds[0]);
+    hit.go();
+    expect(useMissionsUi.getState().slot).toEqual({ chapter: m.chapter, route: m.route });
+  }
+});
+
+it('answers the words players bring from other games', () => {
+  for (const [word, label] of [['religion', 'Coming from other 4X games'], ['Happiness', 'Coming from other 4X games'], ['spies', 'Coming from other 4X games'],
+    ['district', 'Coming from other 4X games'], ['plane', 'Aircraft (Machine Age on)'], ['debt', 'City upkeep'], ['difficulty', 'Make the lobby yours']] as const) {
+    expect(find(word)[0]?.label, word).toBe(label);
   }
 });

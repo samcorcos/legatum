@@ -8,9 +8,9 @@ export interface MenuAction { id: 'save' | 'load' | 'pause' | 'feedback' | 'exit
 /** Other words a player may type for an order, by the first words of its button. */
 const WORDS: [start: string, words: string][] = [
   ['Fortify', 'defend guard hold stay'], ['Sleep', 'wait stay'], ['Heal', 'rest recover'], ['Skip this turn', 'wait pass nothing'],
-  ['Auto-explore', 'scout automatic'], ['Found city', 'settle colony'], ['Ranged Attack', 'shoot fire bombard'], ['Upgrade', 'improve modernise'],
-  ['Auto-fire', 'shoot automatic'], ['Pillage', 'raid burn'], ['Disband', 'delete remove dismiss'], ['Move', 'go walk'], ['Equip Siege', 'walls'],
-  ['Cancel order', 'undo'], ['Strike', 'attack bomb'], ['Rebase', 'move base'], ['Build', 'produce train make'], ['Buy', 'purchase'],
+  ['Auto-explore', 'explore scout automatic'], ['Found city', 'settle colony'], ['Ranged Attack', 'shoot fire bombard'], ['Upgrade', 'improve modernise'],
+  ['Auto-fire', 'shoot automatic'], ['Pillage', 'raid burn'], ['Disband', 'delete remove dismiss'], ['Move', 'go walk attack charge'], ['Equip Siege', 'walls'],
+  ['Cancel order', 'undo'], ['Strike', 'attack bomb'], ['Rebase', 'move base'], ['Build', 'produce train make'], ['Buy', 'purchase tile'],
   ['Automate', 'automatic governor'], ['Raze city', 'destroy burn'],
 ];
 const CITY = new Set(['Build', 'Buy', 'Automate', 'Raze city']);

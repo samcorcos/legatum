@@ -193,7 +193,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
   if (pausable) actions.push({ id: 'pause', label: paused ? 'Resume the game' : 'Pause the game', aliases: 'pause resume unpause stop break timer', run: () => setPaused(!paused) });
   if (!readOnly && !inOnlineGame && speechRecognitionSupported()) actions.push({ id: 'feedback', label: `Live game feedback · ${liveFeedbackEnabled ? 'On' : 'Off'}`,
     aliases: 'voice microphone speak', run: () => setLiveFeedbackEnabled(!liveFeedbackEnabled) });
-  const leaving = 'exit quit leave main menu title new game restart';
+  const leaving = 'exit quit leave main menu title new game restart surrender resign concede';
   actions.push(kind !== 'remote' ? { id: 'exit', label: 'Exit to title', aliases: leaving, run: () => goto('title') }
     : hostHere ? { id: 'exit', label: 'End the game for everyone', aliases: leaving, run: () => {
       if (window.confirm('End this game for everyone? Other players go back to the title, and the game cannot be resumed.')) leaveOnline();

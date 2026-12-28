@@ -352,6 +352,13 @@ function improvedTileBonus(r: Resource, upgraded: boolean, railways = false): Yi
 }
 
 /** An improved non-resource terrain tile's bonus (+1 in all cases, rules 87). */
+/** Whether an improvement can give a people nothing at all: Egypt has no Production, the Inca no Gold (core `gives_nothing_for`). */
+export function improvementUseless(faction: Faction, kind: ImprovementKind): boolean {
+  const on = RESOURCES.filter((r) => improvementKindFor(r) === kind);
+  return !on.some(isStrategic) && [improvedTerrainBonus(kind, false), ...on.flatMap((r) => [improvedTileBonus(r, false), improvedTileBonus(r, true)])]
+    .every((y) => Object.values(nileYields(faction, y)).every((n) => !n));
+}
+
 export function improvedTerrainBonus(kind: ImprovementKind, upgraded: boolean, _railways = false): Yields {
   const info = IMPROVEMENT_INFO[kind];
   const b = info.terrainBaseYields, up = upgraded ? info.terrainUpgradeYields : ZERO;

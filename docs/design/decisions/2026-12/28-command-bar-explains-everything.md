@@ -3,7 +3,7 @@
 - **Decision (user, 2026-12-28):** the command bar (⌘K or Ctrl+K) holds everything a player could look for, not only places
   to go. The user searched it for "steel" to learn what Steel is and got "No matches".
 - **What it finds:** technologies, units, buildings, world and natural wonders, improvements, resources, Steel and Machines
-  in an Industry game, terrain, promotions, peoples, and every heading, term and bold rule in the Guide. A word that is only
+  in an Industry game, terrain, promotions, peoples, your missions when they are on, and every heading, term and bold rule in the Guide. A word that is only
   in a rule's text finds that rule, below the names.
 - **What it says:** the highlighted entry's explanation, under the list. The words are the thing's own card or the Guide's,
   so there is no second text to keep true.

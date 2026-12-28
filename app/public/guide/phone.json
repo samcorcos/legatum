@@ -214,7 +214,7 @@
     },
     {
      "k": "p",
-     "t": "There are no Builders or districts. Cities work tiles automatically, and they build both buildings and tile improvements as production items. Borders grow as cities gain population, you can buy tiles with Gold, and conquest can extend your territory. Diplomacy is Peace, Alliance or War, with explicit calls to arms. There is no navy yet. Victory is a race for points that everyone can watch, so a rival’s score matters long before you reach their capital."
+     "t": "There are no Builders or districts. Cities work tiles automatically, and they build both buildings and tile improvements as production items. Borders grow as cities gain population, you can buy tiles with Gold, and conquest can extend your territory. Diplomacy is Peace, Alliance or War, with explicit calls to arms. There is no navy yet. There is no religion, culture, loyalty, happiness or housing, and there are no spies, Great People or city-states. Victory is a race for points that everyone can watch, so a rival’s score matters long before you reach their capital."
     },
     {
      "k": "h",
