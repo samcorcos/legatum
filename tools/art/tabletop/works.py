@@ -67,17 +67,17 @@ def farm(w, irrigated):
         w.round((3.4, -22.4, 0), [(-1, 1.5), (.8, 1.6), (2, 1.), (3., .2)], 'straw')
 
 
-def frame(w, at, foot, top, high, paint, girts, thick=.75):
+def frame(w, at, foot, top, high, paint, girts, thick=.75, tint=.9):
     """Four legs leaning together, with girts round them at (height, half width)."""
     x, y = at
     for a in (-1, 1):
         for b in (-1, 1):
-            w.beam((x + foot * a, y + foot * b, -2), (x + top * a, y + top * b, high), thick, paint)
+            w.beam((x + foot * a, y + foot * b, -2), (x + top * a, y + top * b, high), thick, paint, tint)
     sides = ((-1, -1, 1, -1), (1, -1, 1, 1), (1, 1, -1, 1), (-1, 1, -1, -1))
     for (z, r), (up, s) in zip(girts, (*girts[1:], (high, top))):
         for a, b, c, d in sides:
-            w.beam((x + r * a, y + r * b, z), (x + r * c, y + r * d, z), .6 * thick, paint)
-            w.beam((x + r * a, y + r * b, z), (x + s * c, y + s * d, up), .45 * thick, paint, fine=True)
+            w.beam((x + r * a, y + r * b, z), (x + r * c, y + r * d, z), .6 * thick, paint, tint)
+            w.beam((x + r * a, y + r * b, z), (x + s * c, y + s * d, up), .45 * thick, paint, tint, fine=True)
 
 
 def lumber_mill(w, _):
@@ -116,9 +116,10 @@ def vat(w, at, r, high, paint):
 
 
 def oil(w, deep):
-    paint, tint = ('iron', 1.) if deep else ('timber', .95)
-    frame(w, (0, -21), 4.6, 1.3, 20, paint, ((.6, 4.4), (5.6, 3.6), (10.4, 2.8), (15, 2.1)), .95)
-    w.box((0, -21, 19.8), (4.2, 4.2, .6), paint)
+    # Pale steel, or it is lost against its own dark yard.
+    paint, tint = ('tin', .85) if deep else ('timber', .95)
+    frame(w, (0, -21), 4.6, 1.3, 20, paint, ((.6, 4.4), (5.6, 3.6), (10.4, 2.8), (15, 2.1)), .95, tint)
+    w.box((0, -21, 19.8), (4.2, 4.2, .6), paint, tint=tint)
     w.box((0, -21, 20.4), (2, 2, 1.5), paint, tint=.8)
     w.box((0, -21, -1), (10.4, 10.4, 1.4), 'board', tint=.75)
     # The drill goes up and drops, down through the floor.
@@ -139,10 +140,10 @@ def oil(w, deep):
         w.box((*at[:2], -1), (3.6, 10, 1.7), 'board', .15, .7)
         for x in (-1.5, 1.5):
             for y in (-2.3, 2.3):
-                w.beam(at + [x, y, .5], at + [0, 0, 7.8], .65, 'iron')
+                w.beam(at + [x, y, .5], at + [0, 0, 7.8], .65, 'tin', .75)
         with w.moving(turned(at + [0, 0, 8], [1, 0, 0], lambda t: -.21 * beat(t))):
-            w.beam(at + [0, -5.4, 9.1], at + [0, 4.9, 6.9], (1., 1.3), 'iron', 1.2)
-            w.hull([at + [e, y, z] for e in (-.6, .6) for y, z in ((-5.2, 10.5), (-6.6, 8.6), (-6.3, 6.4), (-5.2, 7))], 'iron', None, 1.2)
+            w.beam(at + [0, -5.4, 9.1], at + [0, 4.9, 6.9], (1., 1.3), 'tin', .85)
+            w.hull([at + [e, y, z] for e in (-.6, .6) for y, z in ((-5.2, 10.5), (-6.6, 8.6), (-6.3, 6.4), (-5.2, 7))], 'tin', None, .85)
             w.box(at + [0, 4.7, 4.6], (1.5, 1.7, 3.2), 'iron')
     else:
         # The beam that lifts it, on a post beside the derrick, and the rod that drives the beam.
@@ -182,10 +183,11 @@ def pan(w, at, turn, long, wide):
     """A shallow tray of boards where the lye dries, white with crystals."""
     c, sn = np.cos(turn), np.sin(turn)
     put = lambda x, y: np.array([at[0] + c * x - sn * y, at[1] + sn * x + c * y, 0])
-    w.box((*at, -1), (long, wide, 1.75), 'salt', turn)
+    # Painted brighter than it looks, for the bake darkens what lies low.
+    w.box((*at, -1), (long, wide, 1.95), 'salt', turn, [1.5, 1.52, 1.62])
     for k in (-1, 1):
         for a, b in ((put(-long / 2 - .4, k * wide / 2), put(long / 2 + .4, k * wide / 2)), (put(k * long / 2, -wide / 2), put(k * long / 2, wide / 2))):
-            w.beam(a + [0, 0, .4], b + [0, 0, .4], (.7, 1.7), 'timber', 1.05)
+            w.beam(a + [0, 0, .4], b + [0, 0, .4], (.7, 1.9), 'timber', 1.05)
 
 
 def bed(w, at, turn, long, wide=1.7, high=2.2):
@@ -216,7 +218,7 @@ def saltpetre(w, more):
         for x, y in ((-24.6, 2.6), (-21.4, 3.6), (-24, 5.8)):
             barrel(w, (x, y, 0), 1.45, 3.2, tint=.85)
         for k in range(2):
-            w.heap((18.6 + 4.6 * k, -17.8 + 4.4 * k, 0), 2.4, 2.6, 'salt')
+            w.heap((18.6 + 4.6 * k, -17.8 + 4.4 * k, 0), 2.6, 2.8, 'salt', 1.3)
 
 
 def carried(low, high, k):
