@@ -802,27 +802,6 @@ impl ClientSession {
                 };
                 unit(*id, line.into(), false)
             }
-            Order::SetCampaign { unit: id, city: at } => unit(
-                *id,
-                match at {
-                    Some(c) => format!("Joins the campaign on {}", self.city_called(*c)),
-                    None => "Leaves its campaign".into(),
-                },
-                false,
-            ),
-            Order::SetCampaignMaintain {
-                city: target,
-                maintain,
-                ..
-            } => city(
-                *target,
-                if *maintain {
-                    "Maintains campaign force"
-                } else {
-                    "Stops maintaining campaign force"
-                }
-                .into(),
-            ),
             Order::Raze { city: id, razing } => city(
                 *id,
                 if *razing {
@@ -840,8 +819,10 @@ impl ClientSession {
                 let faction = self.view.players.iter().find(|p| p.id == self.view.me);
                 let name = faction
                     .zip(legatum_core::missions::Slot::new(*chapter, *route))
-                    .map_or("a mission", |(p, slot)| slot.mission(p.faction).name);
-                city(*id, format!("Begins the mission {name}"))
+                    .map_or("a mission".into(), |(p, slot)| {
+                        format!("the mission “{}”", slot.mission(p.faction).name)
+                    });
+                city(*id, format!("Begins {name}"))
             }
             Order::PursueMission { city: None, .. } => None,
             Order::SetProvinceSeat { city: id, active } => city(
@@ -1013,6 +994,7 @@ impl ClientSession {
             | Order::DisbandUnit { .. }
             | Order::UpgradeUnit { .. }
             | Order::UpgradeSiege { .. }
+            | Order::RemoveSiege { .. }
             | Order::PromoteUnit { .. }
             | Order::RenameUnit { .. }
             | Order::Pillage { .. }

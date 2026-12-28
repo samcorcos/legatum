@@ -122,10 +122,9 @@ impl Tape {
                                     | "RangedAttack"
                                     | "UpgradeUnit"
                                     | "UpgradeSiege"
+                                    | "RemoveSiege"
                                     | "PromoteUnit"
                                     | "RenameUnit"
-                                    | "SetCampaign"
-                                    | "SetCampaignMaintain"
                                     | "Pillage"
                                     | "AirStrike"
                                     | "Rebase"
@@ -575,6 +574,7 @@ mod tests {
             },
             Order::UpgradeUnit { unit: UnitId(21) },
             Order::UpgradeSiege { unit: UnitId(22) },
+            Order::RemoveSiege { unit: UnitId(34) },
             Order::PromoteUnit {
                 unit: UnitId(31),
                 perk: legatum_core::VeteranPerk::Bulwark,
@@ -582,15 +582,6 @@ mod tests {
             Order::RenameUnit {
                 unit: UnitId(32),
                 name: "1st Legio".into(),
-            },
-            Order::SetCampaign {
-                unit: UnitId(33),
-                city: Some(CityId(25)),
-            },
-            Order::SetCampaignMaintain {
-                city: CityId(25),
-                maintain: true,
-                suppliers: vec![CityId(1)],
             },
             Order::Pillage { unit: UnitId(30) },
             Order::AirStrike {
@@ -646,7 +637,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 45;
+    const ORDER_VARIANTS: usize = 44;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -679,7 +670,7 @@ mod tests {
             Order::UpgradeAircraft { .. } => 26,
             Order::Action { .. } => 27,
             Order::AirRecon { .. } => 28,
-            Order::AirHeal { .. } => 43,
+            Order::AirHeal { .. } => 41,
             Order::BuyTile { .. } => 29,
             Order::GiveGold { .. } => 30,
             Order::SetResearchGoal { .. } => 31,
@@ -688,13 +679,12 @@ mod tests {
             Order::Coalition { .. } => 34,
             Order::PromoteUnit { .. } => 35,
             Order::RenameUnit { .. } => 36,
-            Order::SetCampaign { .. } => 37,
-            Order::SetCampaignMaintain { .. } => 38,
-            Order::SetProvinceSeat { .. } => 39,
-            Order::SetProvinceProgramme { .. } => 40,
-            Order::SetCityProvinceOverride { .. } => 41,
-            Order::SetCityDisposition { .. } => 42,
-            Order::PursueMission { .. } => 44,
+            Order::SetProvinceSeat { .. } => 37,
+            Order::SetProvinceProgramme { .. } => 38,
+            Order::SetCityProvinceOverride { .. } => 39,
+            Order::SetCityDisposition { .. } => 40,
+            Order::PursueMission { .. } => 42,
+            Order::RemoveSiege { .. } => 43,
         }
     }
 

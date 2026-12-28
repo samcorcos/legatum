@@ -48,8 +48,12 @@ impl Planner<'_> {
     }
 
     /// We hold `c` and it carries a Colonia or a tomb: our own,
-    /// or one we captured (gene `goal_city_capture`).
+    /// or one we captured (gene `goal_city_capture`). In a missions game the Colonia scores for good.
     pub(crate) fn holds_goal_city(&self, c: &CityView) -> bool {
+        let v = self.view();
+        if v.rule_experiments.missions && v.colonias.iter().any(|g| g.city == c.id) {
+            return false;
+        }
         self.goal_city_at(c).is_some_and(|g| {
             g.holder == self.ctx.me
                 && if g.of == self.ctx.me {
@@ -85,7 +89,10 @@ impl Planner<'_> {
         let Some(g) = self.goal_city_at(city) else {
             return 0;
         };
-        if v.same_team(v.me, g.holder) || self.decisions.goal_city_capture == 0 {
+        if v.rule_experiments.missions
+            || v.same_team(v.me, g.holder)
+            || self.decisions.goal_city_capture == 0
+        {
             return 0;
         }
         let per_vp = if g.of == v.me {

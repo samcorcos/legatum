@@ -32,7 +32,6 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             tile_memory: vec![None; map.len()],
             observed_threats: Vec::new(),
             failed_city_sites: Default::default(),
-            campaigns: Default::default(),
             ruins_explored: 0,
             settlers_trained: 0,
             military_purchases: 0,
@@ -104,6 +103,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
         air_recons: Vec::new(),
         air_contacts: Default::default(),
         history: Default::default(),
+        mission_edition: crate::missions::edition_for(setup),
     }
 }
 
@@ -135,8 +135,6 @@ pub fn unit_with_id(
         path: Vec::new(),
         path_stop_on_block: false,
         automation: None,
-        campaign: None,
-        prepared: false,
         standing_order: None,
         needs_orders: false,
         blocked_turns: 0,

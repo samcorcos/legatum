@@ -295,7 +295,7 @@ pub enum Request {
     },
     /// Show every step again: forget the routines practised.
     AdvisorReset,
-    // Aircraft and campaigns (`air.rs`).
+    // Aircraft (`air.rs`).
     /// Open the air wing page for an aircraft (its base's hangar with it).
     OpenAir {
         plane: UnitId,
@@ -345,15 +345,6 @@ pub enum Request {
         plane: UnitId,
         on: bool,
     },
-    /// Join units to the campaign against `city`, or take them out (None).
-    SetCampaign {
-        units: Vec<UnitId>,
-        city: Option<CityId>,
-    },
-    /// Accept the campaign offer (`campaign_offer`).
-    LaunchCampaign,
-    /// Not now: the offer asks again only when another unit is sent there.
-    DeclineCampaign,
     /// Show the map through `lens` (the lens sheet, `crate::lens`).
     SetLens {
         lens: legatum_client::lens::Lens,
@@ -551,11 +542,6 @@ pub struct Snapshot {
     pub air_page: Option<air::AirPage>,
     /// Aiming an aircraft on the map.
     pub air_aim: Option<air::AirAimSnapshot>,
-    /// The selected unit's campaign, or the offer to start one at the city it is sent at.
-    pub campaign: Option<air::CampaignCard>,
-    /// Units sent at one enemy city: start (or join) a campaign?
-    pub campaign_offer: Option<air::CampaignOfferSnapshot>,
-    pub campaigns: Vec<air::CampaignRow>,
     /// Your aircraft, by base: the city page lists its own and opens their page.
     pub aircraft: Vec<air::AircraftLine>,
     /// The map's lens and what the lens sheet says (`crate::lens`).
@@ -746,7 +732,7 @@ pub struct ClientSession {
     feedback_on: bool,
     /// The turn whose record was last queued for upload, so one moment is queued once.
     uploaded_turn: Option<u32>,
-    /// Aircraft and campaigns (`air.rs`).
+    /// Aircraft (`air.rs`).
     air: air::AirUi,
     /// The map's lens (`crate::lens`).
     lens: crate::lens::LensState,
@@ -771,7 +757,6 @@ enum OpenSheet {
     Deal,
     War(TeamId),
     Waiting(TeamId, legatum_core::diplomacy::ProposalId),
-    Campaign(CityId, bool),
 }
 
 /// The envelope fields a save carries through the native screens untouched (TS `SaveFile`'s extras).
@@ -1206,7 +1191,6 @@ impl ClientSession {
             session.queue_moments(vec![fallen]);
         }
         crate::online::publish_view(session.handle, &session.view);
-        session.drop_campaign_orders();
         // A finished game has no orders to give, nor an empire out of it.
         if !session.view.finished && in_play(&session.view, view_me) {
             let first = next_unit_needing_orders(&session.view, &session.plan.orders, None);
@@ -1215,40 +1199,6 @@ impl ClientSession {
         session.publish_marks();
         session.last_sheet = Self::sheet_of(&session.snapshot()?);
         Ok(session)
-    }
-
-    /// The plan, when it is the list the host held for this seat, back to the player's own orders. A list sent at
-    /// Ready also carries the campaigns' orders for their members, and left in the plan they would read as the
-    /// player's: each member would leave its campaign at the next Ready. They are taken out, with the leave orders
-    /// Ready adds, only when Ready on what is left gives the held list again; any other list is the plan as it was
-    /// (a member's order there is the player's). Automated builds and exploring steps stay: Ready replaces them.
-    fn drop_campaign_orders(&mut self) {
-        let held = self.plan.orders.clone();
-        let acts = |unit: UnitId| held.iter().any(|o| unit_action(o) == Some(unit));
-        let member = |unit: UnitId| {
-            let set = held.iter().rev().find_map(|o| match o {
-                Order::SetCampaign { unit: u, city } if *u == unit => Some(*city),
-                _ => None,
-            });
-            let before = || self.view.units.iter().find(|u| u.id == unit)?.campaign;
-            set.unwrap_or_else(before).is_some()
-        };
-        let own: Vec<Order> = held
-            .iter()
-            .filter(|o| match o {
-                Order::SetCampaign { unit, city: None } => !acts(*unit),
-                o => !unit_action(o).is_some_and(member),
-            })
-            .cloned()
-            .collect();
-        if own.len() == held.len() {
-            return;
-        }
-        self.plan.orders = own;
-        let ready = self.orders_to_submit();
-        if ready.len() != held.len() || !held.iter().all(|o| ready.contains(o)) {
-            self.plan.orders = held;
-        }
     }
 
     /// An online game's next view from the host: a new turn (with the report of the one that ended), or the same turn
@@ -1285,12 +1235,10 @@ impl ClientSession {
         }
         // A reconnect can skip turns: only a turn told as it ends is played on the map.
         let live = new_turn && resync.is_none();
-        let mut held = false;
         match resync {
             Some(orders) if new_turn => {
                 remote.sent = Some(orders.clone());
                 self.plan = Plan::new(orders);
-                held = true;
             }
             // The same turn after a reconnect: this phone's plan stands, and goes to the host again. Joining clears Ready.
             Some(_) => {
@@ -1327,9 +1275,6 @@ impl ClientSession {
             playback::forget(old);
             crate::online::forget_view(old);
             self.handle = crate::next_handle();
-        }
-        if held {
-            self.drop_campaign_orders();
         }
         if new_turn {
             self.notice = None;
@@ -1483,7 +1428,7 @@ impl ClientSession {
     }
 
     /// The planning turn and its orders, as they go to the host: while Ready stands on an unchanged plan, with the
-    /// automated cities' builds, exploring units' steps and campaigns' orders added at Ready (the web's `toggleReady`).
+    /// automated cities' builds and exploring units' steps added at Ready (the web's `toggleReady`).
     pub(crate) fn remote_plan(&self) -> (u32, Vec<Order>) {
         let submit = self.online.as_ref().and_then(|r| r.submit.as_ref());
         let orders = match submit {
@@ -1551,20 +1496,9 @@ impl ClientSession {
     }
 
     /// What End turn and an online Ready submit: the plan, with automated cities choosing their builds now, as the
-    /// web's Ready does; exploring units take their next step; campaigns then add their members' orders
-    /// (`orders_with_campaigns` only appends to the plan), for units without an order of their own.
+    /// web's Ready does; exploring units take their next step.
     fn orders_to_submit(&self) -> Vec<Order> {
-        let mut submitted = self.explore_orders(self.orders_with_automation());
-        let extra: Vec<Order> = self
-            .orders_with_campaigns()
-            .into_iter()
-            .skip(self.plan.orders.len())
-            .filter(|o| {
-                unit_action(o).is_none_or(|u| !submitted.iter().any(|p| unit_action(p) == Some(u)))
-            })
-            .collect();
-        submitted.extend(extra);
-        submitted
+        self.explore_orders(self.orders_with_automation())
     }
 
     /// The game's handle in `GAMES`, owner `CLIENT_OWNER`.
@@ -1868,36 +1802,6 @@ impl ClientSession {
             && let Some(id) = empire.waiting_id()
         {
             return Some(OpenSheet::Waiting(empire.team, id));
-        }
-        let page_open = s.city_page.is_some()
-            || s.research_page.is_some()
-            || s.production_page.is_some()
-            || s.unit_orders.unit_page.is_some()
-            || s.air_page.is_some()
-            || s.report.is_some()
-            || s.game_report.is_some()
-            || s.rivals.is_some()
-            || s.empire.is_some()
-            || s.ledger.is_some()
-            || s.cities_page.is_some()
-            || s.army_page.is_some()
-            || s.turn_list.page.is_some()
-            || s.supply.page.is_some()
-            || s.top.gold_page.is_some()
-            || s.economy.goal_plate.is_some()
-            || s.economy.free_techs.is_some()
-            || s.economy.goal_techs.is_some()
-            || s.economy.city_buy.is_some()
-            || s.team.teammate.is_some()
-            || s.team.age_pay.is_some();
-        let look_open = s.look.tile.is_some() || s.look.city.is_some() || s.look.unit.is_some();
-        if !page_open
-            && !look_open
-            && s.preview.is_none()
-            && s.air_aim.is_none()
-            && let Some(offer) = &s.campaign_offer
-        {
-            return Some(OpenSheet::Campaign(offer.city, offer.joining));
         }
         None
     }
@@ -2219,10 +2123,7 @@ impl ClientSession {
             | Request::HoldAir { .. }
             | Request::CancelAirOrder { .. }
             | Request::PromoteAircraft { .. }
-            | Request::DisbandAircraft { .. }
-            | Request::SetCampaign { .. }
-            | Request::LaunchCampaign
-            | Request::DeclineCampaign) => self.air_request(request)?,
+            | Request::DisbandAircraft { .. }) => self.air_request(request)?,
             Request::SetLens { lens } => {
                 let unit = self.selected_unit().map(|u| u.id);
                 self.lens.set(&self.view, unit, lens);
@@ -2696,18 +2597,13 @@ impl ClientSession {
         } else {
             next_in_cycle(&self.view, hex, current)
         };
-        // A running campaign's target city (its ring on the map) selects the campaign's first unit.
-        let campaign = self.campaign_first_unit_at(hex);
-        if campaign.is_none() && next.is_some_and(|e| self.open_look(e)) {
+        if next.is_some_and(|e| self.open_look(e)) {
             return;
         }
-        // Yours, or the campaign's city.
-        let next = next.filter(|_| campaign.is_none());
-        self.select(match next {
-            Some(CycleEntry::Unit(u)) => Some(Selection::Unit(u)),
-            Some(CycleEntry::City(c)) => Some(Selection::City(c)),
-            None => campaign.map(Selection::Unit),
-        });
+        self.select(next.map(|e| match e {
+            CycleEntry::Unit(u) => Selection::Unit(u),
+            CycleEntry::City(c) => Selection::City(c),
+        }));
     }
 
     fn tap(&mut self, hex: Hex) -> Result<(), String> {
@@ -3082,7 +2978,6 @@ impl ClientSession {
             coverage: self
                 .lens
                 .coverage(&self.view, unit.map(|u| u.id), &self.plan.orders),
-            campaigns: legatum_client::campaigns::campaign_targets(&self.view, &self.plan.orders),
             camps: legatum_render::overlay::camp_marks(&self.view),
             // Aiming an aircraft is its own question: a Settle badge could cover a target's ring, and the aim bar has no
             // room for the lens's key.
@@ -3310,7 +3205,6 @@ impl ClientSession {
                 .clone()
                 .and_then(|v| serde_json::from_value::<ProductionItem>(v).ok()),
         );
-        let campaign_offer = self.campaign_offer();
         let tray = match &selected {
             Some(Selected::Unit { orders, .. }) => Some(orders),
             _ => None,
@@ -3347,7 +3241,6 @@ impl ClientSession {
                 (self.tap, self.unit_orders.war_place(), self.air_place()),
                 (self.selected, tray.map(|t| t.place())),
                 self.look.place(&look),
-                campaign_offer.as_ref().map(|o| o.city),
             )
         );
         Ok(Snapshot {
@@ -3468,9 +3361,6 @@ impl ClientSession {
                 .then(|| crate::lists::army_page(view, orders)),
             air_page: self.air_page(),
             air_aim: self.air_aim(),
-            campaign: self.campaign_card(),
-            campaign_offer,
-            campaigns: self.campaign_rows(),
             aircraft: self.aircraft_lines(),
             lens: self
                 .lens
@@ -3552,12 +3442,11 @@ impl ClientSession {
 
     /// The advisor's suggestion for this moment.
     fn advice_now(&self) -> Option<Suggestion> {
-        // The advisor is off in online games for now, and silent while a moment, look card, aircraft aim, campaign
-        // offer, or promotion chooser holds the screen so the tip and both rings hide together.
+        // The advisor is off in online games for now, and silent while a moment, look card, aircraft aim or
+        // promotion chooser holds the screen so the tip and both rings hide together.
         if self.online.is_some()
             || !self.moments.is_empty()
             || self.air_aiming()
-            || self.campaign_offer().is_some()
             || self.look_snapshot().is_open()
             || self.promotion_open()
         {
