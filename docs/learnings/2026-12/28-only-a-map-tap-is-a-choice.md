@@ -10,4 +10,4 @@ happens when both are open.
 in `app/src/map/tilePickers.ts`), never from `selection`. A selection made elsewhere closes the tool and opens what was
 asked for. The map listens only while the tool is on screen (`live` in `app/src/missions/state.ts`): the first fix
 checked a flag that outlived the game, and would have swallowed every map click in the next one. A small store of its
-own must clear on `sessionResets`, which grows each time a game starts, loads or ends, and when the seat changes. When merging a feature that can select, open or order things from anywhere, try it with each picker open.
+own must clear on `sessionResets`, which grows each time a game starts or loads or an online game is left, and when the seat changes. When merging a feature that can select, open or order things from anywhere, try it with each picker open.
