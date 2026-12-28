@@ -127,7 +127,7 @@ it('shoots from the weapon of one who falls later in the turn, and of no one thi
     vi.mocked(drawTableFx).mockClear();
     draw(paper(), input);
     const muzzle = vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(shot), spot = (reach: number, side: number, high: number) => worldToScreen(cam, W, H, at.x + reach, at.y + side, high);
-    return { muzzle, bow: spot(-3, 4, 25), plain: spot(14, 0, RIDER * 0.6) };
+    return { muzzle, bow: spot(-1, 2, 27), plain: spot(14, 0, RIDER * 0.6) };
   };
   const seen = shoot(true);
   expect(seen.muzzle).toEqual({ x: expect.closeTo(seen.bow.x, 4), y: expect.closeTo(seen.bow.y, 4), tail: false });
