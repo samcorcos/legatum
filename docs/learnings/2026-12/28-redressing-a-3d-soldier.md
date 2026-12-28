@@ -12,3 +12,6 @@ The 3D Pikeman went from the plate of 1500 to the mail and surcoat of about 1300
 - **An old face can keep its shape and lose its paint.** The first packs' faces are cut in sixty scraps on the sheet, so their edges were
   jagged close up. `keep(..., anew=)` in `figure.py` makes one skin of them, wrapped round the head, and `face` in `pikes.py` paints it.
 - **A straight line on a dome is a part, not paint.** Painted ribs wander where the triangles narrow to the crown. A thin rod does not.
+- **A wrist and its elbow must be on the same side of the shaft.** In both pike thrusts the forearm lay through the shaft. Moving the pike
+  was not enough: the wrist went round below it while the elbow went over the top, so they had to cross. The key `aim_r` now takes the wrist
+  over the top too, `elbow_r` lifts the elbow out behind, and the shaft runs about 1.5 units further from the hip.

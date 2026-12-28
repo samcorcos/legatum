@@ -322,11 +322,11 @@ class Figure:
             m[b] = about(whole, J[b], J[b] + np.asarray(key.get("shift", (0, 0, 0)), float) if b == "pelvis" else at(m[PARENT[b]], J[b]))
         return m
 
-    def grip(self, s, q, d, chest):
-        """Where a hand goes that holds a shaft at q along d: its wrist turns towards its own arm."""
-        q0, d0, w0, aim, _ = self.hold[s]
+    def grip(self, s, q, d, chest, aim=(0, 0, 0)):
+        """Where a hand goes that holds a shaft at q along d: its wrist turns towards its own arm, moved by `aim`."""
+        q0, d0, w0, own, _ = self.hold[s]
         d = unit(d)
-        w = perp(at(chest, self.K[f"upperarm_{s}"]) + chest[:, :3] @ aim - q, d)
+        w = perp(at(chest, self.K[f"upperarm_{s}"]) + chest[:, :3] @ (own + np.asarray(aim, float)) - q, d)
         turn = np.stack([d, w, np.cross(d, w)], 1) @ np.stack([d0, w0, np.cross(d0, w0)], 1).T
         return about(turn, q0, q)
 
