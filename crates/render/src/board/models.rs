@@ -32,6 +32,8 @@ pub struct Stand {
     /// instead carry the wheel interpolation and its two rows, independent of the crew.
     /// What grows has the wind here instead (`wind::give`), and a land work how far its parts are (`works::moved`).
     pub blend: [u8; 4],
+    /// How much higher it lies for each unit east and south of its foot, for a boat on the swell (`afloat::ride`).
+    pub tip: [i16; 2],
 }
 
 impl Stand {
@@ -42,6 +44,7 @@ impl Stand {
             turn,
             rows: [0; 2],
             blend: [0; 4],
+            tip: [0; 2],
             owner: [128, 128, 128, 0],
             tint: [128, 128, 128, if seen { 255 } else { 0 }],
         }
@@ -204,7 +207,7 @@ impl Models {
         let corner =
             vertex_attr_array![0 => Float32x3, 1 => Snorm8x4, 2 => Unorm16x2, 3 => Unorm8x4];
         let hold = vertex_attr_array![4 => Uint8x4, 5 => Unorm8x4];
-        let stand = vertex_attr_array![6 => Float32x4, 7 => Float32, 8 => Uint16x2, 9 => Unorm8x4, 10 => Unorm8x4, 11 => Uint8x4];
+        let stand = vertex_attr_array![6 => Float32x4, 7 => Float32, 8 => Uint16x2, 9 => Unorm8x4, 10 => Unorm8x4, 11 => Uint8x4, 12 => Snorm16x2];
         let row = |array_stride, step_mode, attributes| wgpu::VertexBufferLayout {
             array_stride,
             step_mode,
@@ -387,7 +390,8 @@ impl Models {
 
     /// Put a town together as one model named `town` in a pack `name` of its own, so that it draws at one stroke however many
     /// houses it has. It keeps the sheet of `from`, the pack its lots and the pieces of its Walls come from. Its measures are
-    /// the map's. `ground` is how high the land lies at a place from the middle, against the middle itself.
+    /// the map's. It gives back the corners and indices of the nearest level. `ground` is how high the land lies at a place from
+    /// the middle, against the middle itself.
     #[allow(clippy::too_many_arguments)]
     pub fn build(
         &mut self,
@@ -398,9 +402,9 @@ impl Models {
         walls: Option<(&Walls, Vec<(&str, usize)>)>,
         scale: f32,
         ground: &dyn Fn([f32; 2]) -> f32,
-    ) {
+    ) -> (Vec<Corner>, Vec<u16>) {
         let Some((_, source)) = self.find(from) else {
-            return;
+            return Default::default();
         };
         let pack = &source.pack;
         let (mut corners, mut indices): (Vec<Corner>, Vec<u16>) = Default::default();
@@ -432,6 +436,7 @@ impl Models {
                 indices: first[1] as u32..indices.len() as u32,
             });
         }
+        let nearest: [u32; 2] = [levels[0].corners.end, levels[0].indices.end];
         let most = |far: &dyn Fn([f32; 3]) -> f32| {
             corners.iter().map(|c| far(c.position)).fold(1., f32::max)
         };
@@ -465,6 +470,9 @@ impl Models {
             group: source.group.clone(),
         };
         self.put(name, loaded);
+        corners.truncate(nearest[0] as usize);
+        indices.truncate(nearest[1] as usize);
+        (corners, indices)
     }
 
     /// Let go of what [`Self::build`] made. Its place among the packs stays, for a town built there again.

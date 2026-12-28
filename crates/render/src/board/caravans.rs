@@ -936,10 +936,9 @@ mod tests {
 
     #[test]
     fn a_seat_only_has_its_own_goods_on_land_it_knows() {
-        let sight = Sight::read(
-            r#"{"format":5,"seat":1,"size":[3,1],"tiles":[["Plains",true,0],["Plains",true,0],null]}"#,
-        )
-        .unwrap();
+        let sight = serde_json::json!({"format": super::super::packets::FORMAT, "seat": 1, "size": [3, 1],
+            "tiles": [["Plains", true, 0], ["Plains", true, 0], null]});
+        let sight = Sight::read(&sight.to_string()).unwrap();
         let row = |path: &str, load: i32| format!(r#"{{"path":{path},"load":{load},"era":0}}"#);
         let read = |seat: u8, row: String| read(&format!("[{seat},[{row}]]"), &sight);
         assert_eq!(read(1, row("[0,1]", 3)).unwrap()[0].path, [0, 1]);

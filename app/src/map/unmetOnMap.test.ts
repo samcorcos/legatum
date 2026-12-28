@@ -145,6 +145,10 @@ describe('an empire not met yet on the map', () => {
     expect(piece([])).toEqual({ id: 1, kind: 'Pikeman', faction: null, color: [136, 136, 136, 255] });
     expect(piece([1]).faction).toBe('Switzerland');
     expect(piece([1]).color).not.toEqual(piece([]).color);
+    // Nor do the pennants over its towns give it away.
+    const pennant = (met: number[]) => { const v = view(met); return cityRow(v, v.cities[0]!, 27)![8]; };
+    expect(pennant([])).toEqual([136, 136, 136]);
+    expect(pennant([1])).toEqual(piece([1]).color.slice(0, 3));
   });
 
   it('repaints its land when met, though no tile changed', () => {
