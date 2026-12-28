@@ -234,11 +234,11 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     if (flash) glow(t0, p.x, p.y, Math.min(8, hp * 0.5), 220);
     air(tone, seed, t0, life, p.x, p.y, n, big * 0.4, big, 0.3, climb, thick);
   };
-  /** A blow from far away: dust that stands up over the struck piece's head and hangs there long enough to be found, over a darker foot that sets it off from pale land and sea. */
+  /** A blow from far away: dust that stands up over the struck piece's head and hangs there until the shortest turn is over (`total` in combatFx.ts), over a darker foot that sets it off from pale land and sea. */
   const plume = (on: Ground, seed: number, t0: number, p: Pt, thick: number, flash: boolean) => {
     const foot = t - t0, wide = hp * 0.5 * easeOut(Math.min(1, foot / 260));
-    if (foot >= 0 && foot < 900) stamp(softShadow(), p.x, p.y + hp * 0.12, wide, wide * 0.5, 0.6 * thick * (1 - foot / 900) * veil(p.x, p.y, wide));
-    speck(on, seed, t0, 1000, p, 4, 0.42, 0.95, thick, flash);
+    if (foot >= 0 && foot < 800) stamp(softShadow(), p.x, p.y + hp * 0.12, wide, wide * 0.5, 0.6 * thick * (1 - foot / 800) * veil(p.x, p.y, wide));
+    speck(on, seed, t0, 680, p, 4, 0.42, 0.95, thick, flash);
   };
   /** Something on its way from far away: a body no smaller than the eye can hold, and the light it leaves behind. */
   const flying = (s: FxShot, a: Pt, b: Pt) => {
