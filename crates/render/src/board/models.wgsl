@@ -42,7 +42,8 @@ struct Stand {
     // The owner's colour, then how far it is from the first row to the second. What doesn't bend has no rows, and takes
     // this much of its look from the ground instead.
     @location(9) owner: vec4f,
-    // Multiplies its paint, half for no change. Then 1 in sight, 0 for what is only remembered.
+    // Multiplies its paint, half for no change. Then 1 in sight, 0 for what is only remembered. What bends has the ground
+    // it has covered in the first two instead (`march::rolled`).
     @location(10) tint: vec4f,
     // What doesn't bend has the wind here (`wind::give`), or how far a work's parts are (`works::moved`).
     @location(11) blend: vec4u,
@@ -98,11 +99,30 @@ fn pose(k: u32, s: Stand) -> mat3x4f {
     let weight = f32(s.blend.x)/255.;
     return moving*(1.-weight)+between(k,rest,share)*weight;
 }
+// A wheel first turns about its axle by the ground under it, then goes where its bone does (`march::Gait::mount`). As the piece
+// turns on its spot, one side goes forward and the other back.
+fn wheel(k: u32, s: Stand) -> mat3x4f {
+    let at = vec2(textureDimensions(poses).x-3u*(k+1u),0u);
+    let axle = textureLoad(poses,at,0);
+    let ground = u32(s.tint.x*255.+.5)+256u*u32(s.tint.y*255.+.5);
+    let share = f32((ground*u32(axle.w))&65535u)/65536.;
+    let a = 6.2831853*share+s.turn*axle.x*axle.w*6.2831853/2048.;
+    let c = cos(a);
+    let n = sin(a);
+    // Its top goes forward, which is y.
+    let spin = mat4x4f(
+        vec4(1.,0.,0.,0.),
+        vec4(0.,c,n,axle.y-c*axle.y-n*axle.z),
+        vec4(0.,-n,c,axle.z+n*axle.y-c*axle.z),
+        vec4(0.,0.,0.,1.));
+    return spin*pose(u32(textureLoad(poses,at+vec2(1u,0u),0).x),s);
+}
 fn bent(h: Hold, s: Stand) -> mat3x4f {
     var m = mat3x4f();
     for (var i = 0; i < 4; i++) {
         if h.shares[i] == 0. { continue; }
-        m += h.shares[i]*pose(h.bones[i],s);
+        let k = h.bones[i];
+        if k >= 128u { m += h.shares[i]*wheel(k-128u,s); } else { m += h.shares[i]*pose(k,s); }
     }
     return m;
 }
@@ -148,6 +168,7 @@ fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+tipped(turned(p*s.at.w,s
     let m = bent(h,s);
     var v = solid(rides(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
     v.n = vec4(tipped(v.n.xyz,s.tip),v.n.w);
+    v.tint = vec4(vec3(128./255.),1.);
     return v;
 }
 @vertex fn still_sun(c: Corner, s: Stand) -> @builtin(position) vec4f {

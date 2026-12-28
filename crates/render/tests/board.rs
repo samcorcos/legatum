@@ -1033,6 +1033,110 @@ fn a_gun_keeps_its_wheel_angle_through_a_shot() {
     );
 }
 
+/// The Howitzer's wheels, declared in its list, against the same turn baked into the pose it rests in: rolled along, and turned
+/// on the spot, where the two sides go opposite ways.
+#[test]
+fn a_declared_wheel_turns_by_the_ground_under_it() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let folder = app().join("../../assets/tabletop/unit-howitzer");
+    let mut files: BTreeMap<_, _> = ["manifest.json", "mesh.i", "mesh.v", "skin.v", "poses.f32"]
+        .map(|name| (name.to_owned(), std::fs::read(folder.join(name)).unwrap()))
+        .into();
+    let mut pack = legatum_render::board::pack::Pack::read(&files).unwrap();
+    let march = pack.manifest["clips"].as_object_mut().unwrap();
+    let march = march.remove("march").unwrap();
+    // One turn in the clip that the pack has now: its axle is what stays where it is half-way round.
+    let radius = march["stride"].as_f64().unwrap() as f32 / std::f32::consts::TAU;
+    let bend = pack.bend.as_ref().unwrap();
+    let half = march["first"].as_u64().unwrap() + march["count"].as_u64().unwrap() / 2;
+    let half = &bend.poses[(half as u32 * bend.bones + 2) as usize * 12..][..12];
+    let axle = [9., half[7] / 2., half[11] / 2.];
+    pack.manifest["gait"] =
+        serde_json::json!({"wheels": [{"bone": 2, "axle": axle, "radius": radius}]});
+    let paint = image::open(folder.join("paint.webp")).unwrap().to_rgba8();
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE,
+        "tiles": vec![("Plains",true,0);(SIZE[0]*SIZE[1]) as usize], "wonders": []});
+    let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    board.update(&gpu.device, &land.to_string()).unwrap();
+    board
+        .update_units(r#"[0,[{"id":1,"kind":"Howitzer","color":[20,80,100,255]}]]"#)
+        .unwrap();
+    board.set_view([x, y], 2.4, 35., 0., [128., 128.]).unwrap();
+    let rest = pack.manifest["base"]["rest"].as_f64().unwrap() as f32;
+    let mut shot = |list: &serde_json::Value, poses: &[f32], rolled, more: f32| {
+        files.insert("manifest.json".into(), serde_json::to_vec(list).unwrap());
+        files.insert("poses.f32".into(), bytemuck::cast_slice(poses).to_vec());
+        board
+            .install_pack(
+                &gpu.device,
+                &gpu.queue,
+                "unit-howitzer",
+                &files,
+                &|_, _, to| {
+                    gpu.send(to, &paint);
+                    Ok(())
+                },
+            )
+            .unwrap();
+        let row = [
+            0.,
+            tile as f32,
+            x,
+            y,
+            rest + more,
+            1.,
+            0.,
+            0.,
+            1.,
+            rolled,
+            0.,
+            x,
+            y,
+        ];
+        assert_eq!(board.pose_units(&row), [1]);
+        gpu.picture(&mut board, [256, 256])
+    };
+    let changed = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        let far =
+            |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| (0..4).any(|k| a[k].abs_diff(b[k]) > 3);
+        a.pixels().zip(b.pixels()).filter(far).count()
+    };
+    let mut plain = pack.manifest.clone();
+    plain.as_object_mut().unwrap().remove("gait");
+    for (rolled, more) in [(2.8125, 0.), (-7., 0.), (0., 0.5), (700., -1.)] {
+        // A wheel turns a whole number of times in 2048 units.
+        let turns = (2048. / (std::f32::consts::TAU * radius)).round();
+        let angle = (rolled + (rest + more) * axle[0]) * turns * std::f32::consts::TAU / 2048.;
+        let (s, c) = angle.sin_cos();
+        let mut baked = bend.poses.clone();
+        let [_, y, z] = axle;
+        baked[24..36].copy_from_slice(&[
+            1.,
+            0.,
+            0.,
+            0.,
+            0.,
+            c,
+            s,
+            y - c * y - s * z,
+            0.,
+            -s,
+            c,
+            z + s * y - c * z,
+        ]);
+        let actual = shot(&pack.manifest, &bend.poses, rolled, more);
+        let expected = shot(&plain, &baked, rolled, more);
+        let unturned = shot(&plain, &bend.poses, rolled, more);
+        let [off, seen] = [&expected, &unturned].map(|other| changed(&actual, other));
+        assert!(seen > 60, "{rolled} {more}: only {seen} pixels turn");
+        assert!(off < 20, "{rolled} {more}: {off} pixels differ");
+    }
+}
+
 /// A gleam passes over a ruin's gold while the seat sees it. A remembered one keeps still, and so does every one while the
 /// clock stands at 0, as it does when nothing may move.
 #[test]

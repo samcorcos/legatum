@@ -2,6 +2,157 @@
 use super::{models::Clip, pack::Bend, relief};
 use std::f32::consts::TAU;
 
+/// How a pack says it walks and rolls: `gait` in its manifest, beside `clips`. Without one its legs are looked for by the
+/// number of its bones ([`prepare`]), and it has no wheels.
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gait {
+    /// Rounds of the `march` clip to a hex: a half for one step of two feet, one for all four feet of an animal.
+    #[serde(default = "once")]
+    pub cycles: f32,
+    #[serde(default)]
+    pub feet: Vec<Foot>,
+    #[serde(default)]
+    pub wheels: Vec<Wheel>,
+}
+
+/// One leg. It stands as in pose zero, except for the part of the round in which the clip lifts it.
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Foot {
+    /// From the hip or shoulder down. The last is the foot.
+    pub bones: Vec<usize>,
+    /// The share of the round at which it leaves the stone, and for how much of the round it is off it.
+    pub lift: f32,
+    pub swing: f32,
+}
+
+/// One that turns by the ground it covers, on the march and as the piece turns on its spot. Every other movement of its bone
+/// comes on top, so no clip turns it.
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Wheel {
+    pub bone: u32,
+    /// Its middle, in the measures of `mesh.v`. The axle lies across the piece, along x.
+    pub axle: [f32; 3],
+    pub radius: f32,
+}
+
+fn once() -> f32 {
+    1.
+}
+
+/// A corner held by a bone from this number on hangs on a wheel (models.wgsl).
+const WHEEL: usize = 128;
+const WHEELS: usize = 64;
+/// The ground after which the count of it starts again, in map units. Every wheel turns a whole number of times on it, so none jumps.
+const LAP: f32 = 2048.;
+
+/// The ground covered, as the shader takes it: the low byte, then the high one.
+pub fn rolled(ground: f32) -> [u8; 2] {
+    ((ground.rem_euclid(LAP) / LAP * 65536.) as u32 as u16).to_le_bytes()
+}
+
+impl Foot {
+    /// How much of the clip it takes at a point of the round. It bears weight where that is 0.
+    fn lifted(&self, phase: f32) -> f32 {
+        let k = (phase - self.lift).rem_euclid(1.) / self.swing;
+        if k < 1. {
+            relief::smooth(0., 0.3, k.min(1. - k))
+        } else {
+            0.
+        }
+    }
+}
+
+impl Gait {
+    pub fn check(&self, bones: u32, march: Option<&Clip>) -> Result<(), String> {
+        let mut own: Vec<usize> = (self.feet.iter().flat_map(|f| f.bones.iter().copied()))
+            .chain(self.wheels.iter().map(|w| w.bone as usize))
+            .collect();
+        let count = own.len();
+        own.sort_unstable();
+        own.dedup();
+        if count == 0 || own.len() < count || own[0] == 0 || own[count - 1] >= bones as usize {
+            return Err("a gait whose bones are missing, shared or the stone".into());
+        }
+        if !(self.cycles > 0. && self.cycles <= 4. && (2. * self.cycles).fract() == 0.) {
+            return Err("a gait that ends a hex in the middle of a step".into());
+        }
+        let whole = |f: &Foot| {
+            !f.bones.is_empty() && (0. ..1.).contains(&f.lift) && f.swing > 0. && f.swing <= 0.5
+        };
+        if !self.feet.iter().all(whole) {
+            return Err("a foot that is off the ground too long, or never".into());
+        }
+        if !self.feet.is_empty() {
+            let clip = march.ok_or("feet without a march")?;
+            for row in 0..clip.count {
+                let phase = f32::from(row) / f32::from(clip.count);
+                let bear = self.feet.iter().filter(|f| f.lifted(phase) == 0.).count();
+                if 2 * bear < self.feet.len() {
+                    return Err(format!(
+                        "only {bear} feet bear it in row {row} of the march"
+                    ));
+                }
+            }
+        }
+        let round = |w: &Wheel| w.radius > 0.5 && w.axle.iter().all(|v| v.is_finite());
+        if self.wheels.len() > WHEELS || !self.wheels.iter().all(round) {
+            return Err("a wheel that cannot turn".into());
+        }
+        Ok(())
+    }
+
+    /// Keep each foot that bears weight on the stone.
+    pub fn plant(&self, bend: &mut Bend, clip: &Clip) {
+        let width = bend.bones as usize * 12;
+        let (rest, walk) = bend.poses.split_at_mut(usize::from(clip.first) * width);
+        let rows = walk.chunks_exact_mut(width).take(clip.count.into());
+        for (i, pose) in rows.enumerate() {
+            let phase = i as f32 / f32::from(clip.count);
+            for foot in &self.feet {
+                let amount = foot.lifted(phase);
+                for at in foot.bones.iter().map(|b| b * 12) {
+                    for (m, &base) in pose[at..at + 12].iter_mut().zip(&rest[at..]) {
+                        *m = base + amount * (*m - base);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Tell the shader of the wheels: their corners by the number of the bone that holds them, and where each turns in columns
+    /// after the last bone, the last wheel first. This has to come after everything else that touches the poses. It gives back
+    /// how many bones wide they are now.
+    pub fn mount(&self, bend: &mut Bend) -> u32 {
+        let (old, more) = (bend.bones as usize * 12, self.wheels.len());
+        if more == 0 {
+            return bend.bones;
+        }
+        for bone in bend.holds.iter_mut().flat_map(|h| &mut h.bones) {
+            if let Some(k) = (self.wheels.iter()).position(|w| w.bone == u32::from(*bone)) {
+                *bone = (WHEEL + k) as u8;
+            }
+        }
+        let mut poses = Vec::with_capacity(bend.poses.len() / old * (old + 12 * more));
+        for (row, pose) in bend.poses.chunks_exact(old).enumerate() {
+            poses.extend_from_slice(pose);
+            for w in self.wheels.iter().rev() {
+                let mut told = [0.; 12];
+                if row == 0 {
+                    told[..3].copy_from_slice(&w.axle);
+                    told[3] = (LAP / (TAU * w.radius)).round();
+                    told[4] = w.bone as f32;
+                }
+                poses.extend(told);
+            }
+        }
+        bend.poses = poses;
+        bend.bones + more as u32
+    }
+}
+
 /// Foot soldiers take one step per hex. A horse needs the full cycle to
 /// bring its hind legs through. Both blend over the outer quarter-step.
 pub fn step(share: f32, steps: f32, bones: u32) -> (f32, u8) {
@@ -99,6 +250,135 @@ mod tests {
             .fold(0., f32::max)
     }
 
+    /// The same for a pack that says how it walks: a foot that bears weight is where it stands, with every corner of its sole, and
+    /// nothing but the legs is touched.
+    fn stands_on_its_feet(name: &str, pack: &pack::Pack, clip: &Clip, gait: &Gait, old: &[f32]) {
+        let b = pack.bend.as_ref().unwrap();
+        let width = b.bones as usize * 12;
+        let bone = |row: usize, k: usize| &b.poses[row * width + k * 12..][..12];
+        for i in 0..clip.count {
+            let (row, phase) = (
+                usize::from(clip.first + i),
+                f32::from(i) / f32::from(clip.count),
+            );
+            for foot in &gait.feet {
+                let bears = foot.lifted(phase) == 0.;
+                for &k in &foot.bones {
+                    assert!(!bears || bone(row, k) == bone(0, k), "{name} row {row}");
+                }
+            }
+            for k in 0..b.bones as usize {
+                if !gait.feet.iter().any(|f| f.bones.contains(&k)) {
+                    let at = row * width + k * 12;
+                    assert_eq!(&old[at..at + 12], bone(row, k), "{name} row {row} bone {k}");
+                }
+            }
+        }
+        for foot in &gait.feet {
+            let sole = foot.bones[foot.bones.len() - 1];
+            assert!(hoof_travel(pack, clip, sole) > 1., "{name}: bone {sole}");
+            // The stone's top is at 2.77.
+            let low = |(h, c): &(&pack::Hold, &pack::Corner)| {
+                c.position[2] < 3.6 && usize::from(h.bones[0]) == sole
+            };
+            for (hold, corner) in b.holds.iter().zip(&pack.corners).filter(low) {
+                let own = (hold.bones.iter().zip(hold.shares))
+                    .filter(|(b, _)| foot.bones.contains(&usize::from(**b)))
+                    .map(|(_, share)| u32::from(share))
+                    .sum::<u32>();
+                assert!(own > 240, "{name}: the sole at {:?}", corner.position);
+            }
+        }
+    }
+
+    fn walker(change: impl Fn(&mut serde_json::Value)) -> Result<(Gait, Clip, pack::Pack), String> {
+        let pack = pack::Pack::read(&pack::files("unit-walker")).unwrap();
+        // The four beats of a walk: left hind, left fore, right hind, right fore.
+        let foot = |last: usize, lift: f32| serde_json::json!({"bones": [last - 2, last - 1, last], "lift": lift, "swing": 0.25});
+        let mut gait = serde_json::json!({"cycles": 1, "feet": [foot(6, 0.), foot(9, 0.25), foot(12, 0.5), foot(15, 0.75)]});
+        change(&mut gait);
+        let gait: Gait = serde_json::from_value(gait).map_err(|e| e.to_string())?;
+        let clip: Clip = serde_json::from_value(pack.manifest["clips"]["march"].clone()).unwrap();
+        gait.check(pack.bend.as_ref().unwrap().bones, Some(&clip))?;
+        Ok((gait, clip, pack))
+    }
+
+    #[test]
+    fn a_pack_that_says_how_it_walks_does_so() {
+        let (gait, clip, mut pack) = walker(|_| ()).unwrap();
+        let old = pack.bend.as_ref().unwrap().poses.clone();
+        gait.plant(pack.bend.as_mut().unwrap(), &clip);
+        let b = pack.bend.as_ref().unwrap();
+        for i in 0..clip.count {
+            let up = |f: &Foot| f.lifted(f32::from(i) / f32::from(clip.count)) > 0.;
+            assert!(gait.feet.iter().filter(|f| up(f)).count() <= 1);
+        }
+        assert_ne!(old, b.poses);
+        for foot in &gait.feet {
+            assert_eq!(foot.lifted(foot.lift), 0.);
+            assert_eq!(foot.lifted(foot.lift + 0.125), 1.);
+            assert_eq!(foot.lifted(foot.lift + 0.26), 0.);
+        }
+    }
+
+    #[test]
+    fn a_gait_nothing_could_walk_with_is_refused() {
+        type Harm = fn(&mut serde_json::Value);
+        let harms: [(&str, Harm); 11] = [
+            ("nothing", |g| g["feet"] = serde_json::json!([])),
+            ("the stone as a leg", |g| {
+                g["feet"][0]["bones"][0] = 0.into()
+            }),
+            ("a bone that is not there", |g| {
+                g["feet"][0]["bones"][2] = 16.into()
+            }),
+            ("one bone in two legs", |g| {
+                g["feet"][0]["bones"][2] = 9.into()
+            }),
+            ("half a step", |g| g["cycles"] = 0.75.into()),
+            ("a leap", |g| {
+                for k in 0..3 {
+                    g["feet"][k]["lift"] = 0.into();
+                }
+            }),
+            ("a foot that is never down", |g| {
+                g["feet"][0]["swing"] = 0.9.into()
+            }),
+            ("a foot that is never up", |g| {
+                g["feet"][0]["swing"] = 0.into()
+            }),
+            ("a misspelt word", |g| g["feets"] = 4.into()),
+            (
+                "a wheel without a rim",
+                |g| g["wheels"] = serde_json::json!([{"bone": 1, "axle": [0, 0, 5], "radius": 0}]),
+            ),
+            (
+                "a wheel that is a foot",
+                |g| g["wheels"] = serde_json::json!([{"bone": 4, "axle": [0, 0, 5], "radius": 5}]),
+            ),
+        ];
+        for (what, harm) in harms {
+            assert!(walker(harm).is_err(), "{what}");
+        }
+        let wheels: Gait = serde_json::from_value(
+            serde_json::json!({"wheels": [{"bone": 1, "axle": [0, 0, 5], "radius": 5}]}),
+        )
+        .unwrap();
+        assert_eq!(wheels.check(2, None), Ok(()));
+    }
+
+    #[test]
+    fn the_ground_covered_starts_again_without_a_jump() {
+        let read = |ground| u16::from_le_bytes(rolled(ground));
+        assert_eq!([0., 1024., LAP, -LAP / 4.].map(read), [0, 32768, 0, 49152]);
+        assert_eq!(read(-1e-9), 0);
+        // A wheel is off by less than one part in a hundred for that.
+        for radius in [2., 5., 8., 12.] {
+            let turns = LAP / (TAU * radius);
+            assert!((turns.round() / turns - 1.).abs() < 0.02, "{radius}");
+        }
+    }
+
     #[test]
     fn a_supporting_foot_stays_on_the_stone_and_wheels_keep_their_shape() {
         for piece in cast::PIECES {
@@ -111,7 +391,21 @@ mod tests {
             let b = pack.bend.as_mut().unwrap();
             let width = b.bones as usize * 12;
             let old = b.poses.clone();
-            prepare(&name, b, &clip);
+            let gait: Option<Gait> = (pack.manifest.get("gait")).map(|g| {
+                serde_json::from_value(g.clone()).unwrap_or_else(|e| panic!("{name}: {e}"))
+            });
+            match &gait {
+                Some(gait) => {
+                    gait.check(b.bones, Some(&clip)).expect(&name);
+                    gait.plant(b, &clip);
+                }
+                None => prepare(&name, b, &clip),
+            }
+            if let Some(gait) = gait {
+                stands_on_its_feet(&name, &pack, &clip, &gait, &old);
+                continue;
+            }
+            let b = pack.bend.as_mut().unwrap();
             let feet: &[usize] = match piece {
                 "gun" => &[14, 20],
                 "rider" => &[7, 10, 13, 16],

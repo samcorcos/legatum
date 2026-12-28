@@ -2,6 +2,7 @@
 use super::flight::{self, Flight};
 use super::gpu::{self, Draw, Halver, Into, Picture, Rows};
 use super::idle::{self, Idle};
+use super::march::{self, Gait};
 use super::pack::{Corner, Hold, Level, Model, Pack, Pictures};
 use super::plan::Place;
 use super::walls::Walls;
@@ -26,6 +27,8 @@ pub struct Stand {
     /// its look it takes from the ground.
     pub owner: [u8; 4],
     /// Multiplies its paint, 128 for no change. Then 255 in sight, 0 for what is only remembered.
+    /// What bends is always in sight and in its own colours. It has the ground it has covered in the first two
+    /// (`march::rolled`), for its wheels.
     pub tint: [u8; 4],
     /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the
     /// breath in the last two, more an `idle` clip of so many (`idle::Idle::under`). On the field gun the last three bytes
@@ -102,6 +105,7 @@ pub struct Loaded {
     pub idle: Option<Idle>,
     pub flight: Option<Flight>,
     pub base: Option<Base>,
+    pub gait: Option<Gait>,
     corners: Buffer,
     order: Buffer,
     holds: Option<Buffer>,
@@ -275,8 +279,10 @@ impl Models {
             clips: BTreeMap<String, Clip>,
             #[serde(default)]
             base: Option<Base>,
+            #[serde(default)]
+            gait: Option<Gait>,
         }
-        let Moves { clips, base } =
+        let Moves { clips, base, gait } =
             serde_json::from_value(pack.manifest.clone()).map_err(|e| format!("{name}: {e}"))?;
         let rows = pack
             .bend
@@ -292,7 +298,20 @@ impl Models {
             {
                 return Err(format!("{name}: invalid march"));
             }
-            super::march::prepare(name, bend, clip);
+            match &gait {
+                None => march::prepare(name, bend, clip),
+                Some(_) if name == "unit-gun" => {
+                    return Err("unit-gun: its wheels have a way of their own".into());
+                }
+                Some(gait) => {
+                    (gait.check(bend.bones, Some(clip))).map_err(|e| format!("{name}: {e}"))?;
+                    gait.plant(bend, clip);
+                }
+            }
+        } else if let Some(gait) = &gait {
+            let bones = pack.bend.as_ref().map_or(0, |b| b.bones);
+            gait.check(bones, None)
+                .map_err(|e| format!("{name}: {e}"))?;
         }
         let flight = flight::prepare(name, &mut pack, &clips);
         let idle = match (clips.get("idle"), &mut pack.bend) {
@@ -325,11 +344,12 @@ impl Models {
         self.halver
             .run(d, &mut encoder, &self.halve, &paint, 0, None);
         q.submit([encoder.finish()]);
+        let mut across = 3;
+        if let Some(bend) = &mut pack.bend {
+            across *= gait.as_ref().map_or(bend.bones, |g| g.mount(bend));
+        }
         let still = [0f32; 12];
-        let (across, numbers) = pack
-            .bend
-            .as_ref()
-            .map_or((3, &still[..]), |b| (b.bones * 3, &b.poses[..]));
+        let numbers = pack.bend.as_ref().map_or(&still[..], |b| &b.poses[..]);
         let poses = Picture {
             label: name,
             size: [across, rows, 1],
@@ -352,6 +372,7 @@ impl Models {
             flight,
             clips,
             base,
+            gait,
             corners: make(bytemuck::cast_slice(&pack.corners), BufferUsages::VERTEX),
             order: make(bytemuck::cast_slice(&pack.indices), BufferUsages::INDEX),
             holds: pack
@@ -459,6 +480,7 @@ impl Models {
             idle: Default::default(),
             flight: None,
             base: None,
+            gait: None,
             corners: buffer(
                 d,
                 name,
