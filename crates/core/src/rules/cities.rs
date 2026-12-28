@@ -1591,7 +1591,7 @@ pub(crate) struct CitySnapshot {
     pub yields: BTreeMap<CityId, Yields>,
     pub corridor_in: BTreeMap<CityId, i32>,
     pub corridor_out: BTreeMap<CityId, i32>,
-    pub food: BTreeMap<CityId, i32>,
+    pub food: BTreeMap<CityId, crate::food::Flow>,
 }
 
 pub(crate) fn city_snapshot(state: &GameState) -> CitySnapshot {
@@ -1632,7 +1632,7 @@ pub(crate) fn city_snapshot(state: &GameState) -> CitySnapshot {
             );
         }
     }
-    let food = crate::food::adjustments(state, &yields, None);
+    let food = crate::food::flows(state, &yields, None);
     CitySnapshot {
         yields,
         corridor_in,
@@ -1694,7 +1694,7 @@ pub(crate) fn process_cities_recorded_with_manual(
             y,
             corridor_in.get(id).copied().unwrap_or(0),
             corridor_out.get(id).copied().unwrap_or(0),
-            food.get(id).copied().unwrap_or(0),
+            food.get(id).map_or(0, |f| f.net()),
             None,
             events,
         );
