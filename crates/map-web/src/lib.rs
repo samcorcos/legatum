@@ -296,6 +296,12 @@ mod wasm {
             self.board.update_fish(json).map_err(JsValue::from)
         }
 
+        /// Where this seat's goods travel this turn: `[seat, [{path, load, era}, ...]]`. Loaded caravans go along each road.
+        pub fn update_caravans(&mut self, json: &str) -> Result<(), JsValue> {
+            validate_packet_json(json).map_err(JsValue::from_str)?;
+            self.board.update_caravans(json).map_err(JsValue::from)
+        }
+
         /// The edges each hex's road leaves by, a bit for each, from the east clockwise. One byte a hex, 0 where unknown.
         pub fn update_roads(&mut self, edges: &[u8]) -> Result<(), JsValue> {
             validate_tile_bytes(edges).map_err(JsValue::from_str)?;

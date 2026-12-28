@@ -138,8 +138,21 @@ impl Network {
     }
 }
 
+/// Food that the viewer sells or buys over one road network of its own.
+#[derive(Clone, Debug)]
+pub(crate) struct Leg {
+    pub from: PlayerId,
+    pub to: PlayerId,
+    pub food: i32,
+    /// The viewer's cities there that the goods can leave from or come in at.
+    pub cities: Vec<CityId>,
+    /// Whether it counts in that network's sharing. Food bought for a city that shares in none ends there.
+    pub pooled: bool,
+}
+
 #[derive(Clone, Default)]
 struct Plan {
+    legs: Vec<Leg>,
     viewer: Option<PlayerId>,
     unfilled: Vec<Transfer>,
     networks: BTreeMap<(PlayerId, usize), Network>,
@@ -280,6 +293,20 @@ impl Plan {
                 if let Some(key) = destination {
                     self.networks.get_mut(key).expect("destination").bought += amount;
                 }
+                let into = origins.iter().find(|l| destinations.contains_key(l));
+                let cities = match destination {
+                    Some(key) => self.networks[key].cities.iter().map(|c| c.id).collect(),
+                    None => state.cities_of(to).map(|c| c.id).collect::<Vec<_>>(),
+                };
+                self.legs.push(Leg {
+                    from,
+                    to,
+                    food: amount,
+                    pooled: destination.is_some(),
+                    cities: (cities.into_iter())
+                        .filter(|c| label(c).as_ref() == into)
+                        .collect(),
+                });
                 return amount;
             }
             return 0;
@@ -291,12 +318,16 @@ impl Plan {
                 continue;
             }
             let count = net.cities.len();
+            let mut over: BTreeMap<usize, i32> = BTreeMap::new();
             for offset in 0..count {
                 let i = (state.turn as usize + offset) % count;
-                let Some(dest) = label(&net.cities[i].id).and_then(|l| destinations.get(&l)) else {
+                let Some((road, dest)) =
+                    label(&net.cities[i].id).and_then(|l| Some((l, destinations.get(&l)?)))
+                else {
                     continue;
                 };
                 let sent = net.sell(i, left);
+                *over.entry(road).or_default() += sent;
                 if let Some(key) = dest
                     && sent > 0
                 {
@@ -305,6 +336,18 @@ impl Plan {
                 left -= sent;
                 if left == 0 {
                     break;
+                }
+            }
+            if self.viewer == Some(from) {
+                for (road, food) in over.into_iter().filter(|o| o.1 > 0) {
+                    let ids = net.cities.iter().map(|c| c.id);
+                    self.legs.push(Leg {
+                        from,
+                        to,
+                        food,
+                        pooled: true,
+                        cities: ids.filter(|c| label(c) == Some(road)).collect(),
+                    });
                 }
             }
             if left == 0 {
@@ -333,11 +376,20 @@ pub(crate) fn flows(
     yields: &Harvest,
     viewer: Option<PlayerId>,
 ) -> BTreeMap<CityId, Flow> {
+    flows_and_legs(state, yields, viewer).0
+}
+
+pub(crate) fn flows_and_legs(
+    state: &GameState,
+    yields: &Harvest,
+    viewer: Option<PlayerId>,
+) -> (BTreeMap<CityId, Flow>, Vec<Leg>) {
     let mut out = BTreeMap::new();
-    for network in Plan::new(state, yields, viewer).networks.into_values() {
+    let plan = Plan::new(state, yields, viewer);
+    for network in plan.networks.into_values() {
         network.distribute(state.turn, &mut out);
     }
-    out
+    (out, plan.legs)
 }
 
 /// Planning-visibility variant of [`adjustments`] using a caller-supplied start-of-turn
@@ -542,13 +594,22 @@ pub fn forecast_flows(
     viewer: PlayerId,
     exports: Option<&BTreeMap<CityId, i32>>,
 ) -> BTreeMap<CityId, Flow> {
+    forecast_flows_and_legs(state, viewer, exports).0
+}
+
+/// The same, and which of its road networks its Food deals use.
+pub(crate) fn forecast_flows_and_legs(
+    state: &GameState,
+    viewer: PlayerId,
+    exports: Option<&BTreeMap<CityId, i32>>,
+) -> (BTreeMap<CityId, Flow>, Vec<Leg>) {
     if !state.map.has_roads() {
-        return BTreeMap::new();
+        return Default::default();
     }
     let yields = harvest(state, &BTreeSet::from([viewer]), Some(viewer), exports);
-    let mut flows = flows(state, &yields, Some(viewer));
+    let (mut flows, legs) = flows_and_legs(state, &yields, Some(viewer));
     flows.retain(|id, _| state.cities[id].owner == viewer);
-    flows
+    (flows, legs)
 }
 
 pub fn exportable(state: &GameState, from: PlayerId, to: PlayerId) -> i32 {
