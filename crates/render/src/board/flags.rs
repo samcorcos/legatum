@@ -206,6 +206,19 @@ pub fn spots(
     all
 }
 
+/// The house whose roof one of these places is on, by its number, or none for a tower.
+pub fn roof(
+    pack: &str,
+    houses: &[(&str, Place)],
+    scale: f32,
+    [x, y, _]: [f32; 3],
+) -> Option<usize> {
+    let roofs = &ROOFS.iter().find(|r| r.0 == pack)?.1;
+    houses.iter().position(|(model, place)| {
+        (roofs.iter()).any(|&(m, at)| m == *model && place.over(at, scale) == [x, y])
+    })
+}
+
 /// One pennant.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
@@ -222,8 +235,8 @@ struct Row {
 pub struct Flags {
     pipe: RenderPipeline,
     rows: gpu::Rows,
-    /// Where the poles of each town stand.
-    poles: BTreeMap<u32, Vec<[f32; 3]>>,
+    /// Where the poles of each town stand, and whether on a house that rises as the town settles.
+    poles: BTreeMap<u32, Vec<([f32; 3], bool)>>,
 }
 
 impl Flags {
@@ -294,12 +307,13 @@ impl Flags {
     }
 
     /// The poles of a town that has been put together, or none once it is gone.
-    pub fn set(&mut self, tile: u32, poles: Vec<[f32; 3]>) {
+    pub fn set(&mut self, tile: u32, poles: Vec<([f32; 3], bool)>) {
         self.poles.insert(tile, poles);
     }
 
     /// Set out the pennants in view, and say whether any of them moves with the clock. `near` is the page's pixels to a unit at a
-    /// place.
+    /// place, and `down` how far the new houses of a town still are below theirs.
+    #[allow(clippy::too_many_arguments)]
     pub fn fly(
         &mut self,
         d: &Device,
@@ -308,6 +322,7 @@ impl Flags {
         land: &Land,
         sees: &impl Fn([f32; 3], f32) -> bool,
         near: impl Fn([f32; 3]) -> f32,
+        down: impl Fn(u32) -> Option<f32>,
     ) -> bool {
         let mut rows = vec![];
         for city in cities {
@@ -316,8 +331,14 @@ impl Flags {
             let w = land.width();
             let [x, y] = geom::center(city.tile as i32 % w, city.tile as i32 / w);
             let foot = land.at(x, y);
-            for [a, b, up] in self.poles.get(&city.tile).into_iter().flatten() {
-                let at = [x + a, y + b, foot + up];
+            let down = down(city.tile).unwrap_or(0.);
+            for ([a, b, up], rises) in self.poles.get(&city.tile).into_iter().flatten() {
+                // From twice as deep as its house, so that it goes up after the roof is there.
+                let at = [
+                    x + a,
+                    y + b,
+                    foot + up - if *rises { 2. * down } else { 0. },
+                ];
                 let near = near(at);
                 let shown = smooth(NEAR[0], NEAR[1], near);
                 if shown > 0.02 && sees(at, MOST * (POLE + LONG)) {

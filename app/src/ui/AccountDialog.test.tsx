@@ -705,7 +705,7 @@ describe('AccountDialog', () => {
     await act(async () => removeButton().click());
 
     expect(button('Continue').disabled).toBe(true);
-    expect(button('Sync game').disabled).toBe(true);
+    expect(button('Sync').disabled).toBe(true);
     expect(button('Delete account').disabled).toBe(true);
     expect(button('Sign out').disabled).toBe(true);
     expect(button('Done').disabled).toBe(true);

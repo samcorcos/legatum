@@ -8,6 +8,11 @@ use legatum_core::kind_set::KindSet;
 use legatum_core::view::*;
 use legatum_core::*;
 
+/// Decode a gzipped JSON fixture embedded with `include_bytes!`.
+pub fn load<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
+    serde_json::from_reader(flate2::read::GzDecoder::new(bytes)).unwrap()
+}
+
 /// A stable personality for hand-built AI tests. These fixtures exercise one decision at a
 /// time; their unrelated behavior must not move when a faction's climbed defaults are banked.
 pub const TEST_KNOBS: crate::Knobs = crate::Knobs::new(55, 40, 45, 80, 35);

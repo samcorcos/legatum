@@ -36,7 +36,7 @@ export function SettingsPage({ onClose, onAccount }: { onClose: () => void; onAc
   const canFullscreen = fullscreenSupported() && !inApp();
   const accountNow = useAccount();
   const { session } = accountNow;
-  const syncState = shownSync(accountNow);
+  const syncState = accountNow.loadingSaves ? 'syncing' : shownSync(accountNow);
   const signedIn = !!session;
   const [unsynced] = useUnsyncedGame();
   // An older "off" switch reads as a slider at zero; moving it up turns that part back on.
