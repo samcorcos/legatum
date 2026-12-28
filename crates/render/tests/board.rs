@@ -920,6 +920,41 @@ fn a_gun_keeps_its_wheel_angle_through_a_shot() {
     *files.get_mut("manifest.json").unwrap() = serde_json::to_vec(&pack.manifest).unwrap();
     *files.get_mut("poses.f32").unwrap() = bytemuck::cast_slice(&bend.poses).to_vec();
     let expected = shot(&files, 0.);
+    if diag() {
+        println!(
+            "DIAG gun wheel turn itself: {:?}",
+            spread(&actual, &unturned)
+        );
+        println!("DIAG gun differ by level: {:?}", spread(&actual, &expected));
+        for ((x, y, a), b) in actual
+            .enumerate_pixels()
+            .zip(expected.pixels())
+            .filter(|((_, _, a), b)| *a != *b)
+        {
+            println!("DIAG   gun {x},{y} {:?} {:?}", a.0, b.0);
+        }
+        // The same baked poses, each number a rounding step or two off.
+        for steps in [1u32, 2, 8, 64, 1024, 16384, 131072] {
+            let mut poses = bend.poses.clone();
+            for (k, v) in poses
+                .iter_mut()
+                .enumerate()
+                .filter(|(k, v)| k % width / 12 == 2 && **v != 0.)
+            {
+                *v = f32::from_bits(if k % 2 == 0 {
+                    v.to_bits() + steps
+                } else {
+                    v.to_bits() - steps
+                });
+            }
+            files.insert("poses.f32".into(), bytemuck::cast_slice(&poses).to_vec());
+            println!(
+                "DIAG gun baked, poses off by {steps} ulp: {:?}",
+                spread(&expected, &shot(&files, 0.))
+            );
+        }
+        return;
+    }
     let changed = |image: &image::RgbaImage| {
         actual
             .pixels()
@@ -1179,7 +1214,47 @@ fn a_wood_shows_the_marks_on_its_ground() {
         at.filter(|&(x, y)| matches!(picture.get_pixel(x, y).0, [30..=255, 0..8, 0..8, _]))
             .count()
     };
+    if diag() {
+        let mut why: BTreeMap<&str, usize> = BTreeMap::new();
+        let mut rows: BTreeMap<u32, usize> = BTreeMap::new();
+        let mut reds: BTreeMap<u8, usize> = BTreeMap::new();
+        let mut rest: BTreeMap<u8, usize> = BTreeMap::new();
+        let mask = image::GrayImage::from_fn(1440, 425, |x, y| {
+            let p = picture.get_pixel(x, y).0;
+            let ok = matches!(p, [30..=255, 0..8, 0..8, _]);
+            if !ok {
+                *why.entry(if p[1].max(p[2]) < 8 {
+                    "dark"
+                } else {
+                    "not red"
+                })
+                .or_default() += 1;
+                *rows.entry(y / 25).or_default() += 1;
+                *reds.entry(p[0] / 16).or_default() += 1;
+                *rest.entry(p[1].max(p[2]) / 8).or_default() += 1;
+            }
+            image::Luma([if ok { 0 } else { 255 }])
+        });
+        println!(
+            "DIAG wood left out {why:?}, by 25 rows {rows:?}, red/16 {reds:?}, other/8 {rest:?}"
+        );
+        let mut png = std::io::Cursor::new(Vec::new());
+        let small = image::imageops::crop_imm(&mask, 0, 0, 480, 425).to_image();
+        small.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let hex: String = png.get_ref().iter().map(|b| format!("{b:02x}")).collect();
+        for part in hex.as_bytes().chunks(4000) {
+            println!("DIAGMASK {}", std::str::from_utf8(part).unwrap());
+        }
+        let mut png = std::io::Cursor::new(Vec::new());
+        let small = image::imageops::crop_imm(&picture, 0, 0, 240, 160).to_image();
+        small.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let hex: String = png.get_ref().iter().map(|b| format!("{b:02x}")).collect();
+        for part in hex.as_bytes().chunks(4000) {
+            println!("DIAGCROP {}", std::str::from_utf8(part).unwrap());
+        }
+    }
     let shown = marked(0..425) as f32 / (425. * 1440.);
+    println!("DIAG wood shown {shown}");
     assert!(shown > 0.98, "the wood hides its marks: {shown}");
     assert_eq!(marked(460..900), 0, "marks on another's ground");
 }
@@ -1287,6 +1362,82 @@ fn unseen_land_changes_no_pixel() {
             "unknown hex {tile} has a height"
         );
     }
+}
+
+/// Diagnostic for issue 3588.
+fn diag() -> bool {
+    std::env::var_os("LEGATUM_DIAG").is_some()
+}
+fn spread(a: &image::RgbaImage, b: &image::RgbaImage) -> BTreeMap<u8, usize> {
+    let mut out = BTreeMap::new();
+    for (a, b) in a.pixels().zip(b.pixels()).filter(|(a, b)| a != b) {
+        *out.entry((0..4).map(|k| a[k].abs_diff(b[k])).max().unwrap())
+            .or_default() += 1;
+    }
+    out
+}
+fn report(
+    gpu: &Gpu,
+    what: &str,
+    boards: [&mut Board; 2],
+    pictures: [&image::RgbaImage; 2],
+    view: [f32; 5],
+) {
+    let [a, b] = pictures;
+    let [one, two] = boards;
+    println!("DIAG {what} differ by level: {:?}", spread(a, b));
+    let again = see(gpu, one, view);
+    println!("DIAG {what} same board twice: {:?}", spread(a, &again));
+    let far = a
+        .enumerate_pixels()
+        .zip(b.pixels())
+        .filter(|((_, _, a), b)| (0..4).any(|k| a[k].abs_diff(b[k]) > 1));
+    for ((x, y, a), b) in far.take(12) {
+        println!(
+            "DIAG   {x},{y} {:?} {:?} {:?}",
+            one.pick([x as f32 / 2., y as f32 / 2.]),
+            a.0,
+            b.0
+        );
+    }
+    let [p, q] = [&*one, &*two].map(|b| b.dump(&gpu.device, &gpu.queue));
+    let only = |p: &BTreeMap<_, _>, q: &BTreeMap<_, _>| {
+        p.keys()
+            .filter(|k| !q.contains_key(k))
+            .copied()
+            .collect::<Vec<((usize, i32, i32), u32)>>()
+    };
+    println!(
+        "DIAG {what} pages {} {}, only in one: {:?}, in two: {:?}",
+        p.len(),
+        q.len(),
+        only(&p, &q),
+        only(&q, &p)
+    );
+    let mut levels: BTreeMap<u8, usize> = BTreeMap::new();
+    let mut shown = 0;
+    for (k, one) in &p {
+        let Some(two) = q.get(k) else { continue };
+        let side = (one.len() / 4).isqrt();
+        for (i, (a, b)) in one
+            .chunks(4)
+            .zip(two.chunks(4))
+            .enumerate()
+            .filter(|(_, (a, b))| a != b)
+        {
+            let most = (0..4).map(|k| a[k].abs_diff(b[k])).max().unwrap();
+            *levels.entry(most).or_default() += 1;
+            if most > 3 && shown < 12 {
+                shown += 1;
+                println!(
+                    "DIAG   page {k:?} texel {},{} {a:?} {b:?}",
+                    i % side,
+                    i / side
+                );
+            }
+        }
+    }
+    println!("DIAG {what} stored texels that differ, by level: {levels:?}");
 }
 
 /// A game that has come in turn by turn looks the same as the whole of it at once: nothing is left where it stood, no
@@ -1397,7 +1548,8 @@ fn a_game_that_grew_looks_like_the_same_game_opened_afresh() {
     };
     let mut grown = fresh(0);
     see(&gpu, &mut grown, VIEWS[1]);
-    for step in 1..STEPS {
+    let last = std::env::var("LEGATUM_DIAG_STEPS").map_or(STEPS, |s| s.parse().unwrap());
+    for step in 1..last {
         send(&mut grown, step, false);
         let mut fresh = fresh(step);
         // Paint left from another view may be a little finer than this view asks for, so both boards see them all first.
@@ -1419,6 +1571,16 @@ fn a_game_that_grew_looks_like_the_same_game_opened_afresh() {
                 .map(|((x, y, a), b)| (fresh.pick([x as f32 / 2., y as f32 / 2.]), a.0, b.0))
                 .collect();
             let some = &differ[..differ.len().min(4)];
+            if diag() {
+                report(
+                    &gpu,
+                    &format!("grew step {step} {view:?}"),
+                    [&mut grown, &mut fresh],
+                    [&a, &b],
+                    *view,
+                );
+                continue;
+            }
             assert!(
                 differ.is_empty() && round < 5000,
                 "step {step}, {view:?}: {} of {round} pixels, {some:?}",
@@ -1493,6 +1655,16 @@ fn farms_join_over_a_shared_edge() {
             a.0.iter().zip(b.0).any(|(a, b)| a.abs_diff(b) > 1)
         };
         let differ = a.pixels().zip(b.pixels()).filter(|p| far(*p)).count();
+        if diag() {
+            report(
+                &gpu,
+                &format!("farms {list:?}"),
+                [&mut grown, &mut fresh],
+                [&a, &b],
+                [x + 31., y, 4., 90., 0.],
+            );
+            continue;
+        }
         assert_eq!(differ, 0, "{list:?} looks otherwise when it grew");
         for across in [-2., 0., 2.] {
             let fields = changed(&a, across);

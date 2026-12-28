@@ -264,7 +264,7 @@ impl Ground {
             mips: PAGE_LEVELS,
             samples: 1,
             format: TextureFormat::Rgba8Unorm,
-            usage: PAINT,
+            usage: PAINT | TextureUsages::COPY_SRC,
         };
         self.store = store.make(d);
         let [w, h] = land.grid.map(|v| v as u32);
@@ -334,6 +334,64 @@ impl Ground {
         let place =
             |[x, y, w, h]: [usize; 4]| [x, y, x + w, y + h].map(|v| v as f32 - super::land::MARGIN);
         parts.into_iter().map(place).collect()
+    }
+
+    /// Diagnostic: the whole store's three levels, a layer after another.
+    pub fn dump(
+        &self,
+        d: &Device,
+        q: &Queue,
+        all: impl Iterator<Item = (Key, u32)>,
+    ) -> std::collections::BTreeMap<(Key, u32), Vec<u8>> {
+        let [gx, gy, gz] = pages::GRID;
+        let mut out = std::collections::BTreeMap::new();
+        let all: Vec<_> = all.collect();
+        for mip in 0..PAGE_LEVELS {
+            let side = PAGE >> mip;
+            let [w, h] = [gx * side, gy * side];
+            let buffer = d.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: u64::from(w * h * 4 * gz),
+                usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            let mut encoder = d.create_command_encoder(&Default::default());
+            encoder.copy_texture_to_buffer(
+                TexelCopyTextureInfo {
+                    mip_level: mip,
+                    ..self.store.as_image_copy()
+                },
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(4 * w),
+                        rows_per_image: Some(h),
+                    },
+                },
+                Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: gz,
+                },
+            );
+            q.submit([encoder.finish()]);
+            buffer
+                .slice(..)
+                .map_async(wgpu::MapMode::Read, |r| r.unwrap());
+            d.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+            let bytes = buffer.slice(..).get_mapped_range().unwrap();
+            for &(k, place) in &all {
+                let [x, y, z] = [place % gx, place / gx % gy, place / gx / gy];
+                let mut page = Vec::new();
+                for row in 0..side {
+                    let at = 4 * ((z * h + y * side + row) * w + x * side) as usize;
+                    page.extend_from_slice(&bytes[at..at + 4 * side as usize]);
+                }
+                out.insert((k, mip), page);
+            }
+        }
+        out
     }
 
     pub fn write_hexes(&self, q: &Queue, hexes: &[[u16; 4]]) {
