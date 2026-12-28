@@ -82,8 +82,8 @@ describe("asking", () => {
 
 describe("the check on a reply", () => {
   it.each([
-    ["a number its sources do not hold", { answer: "It uses 2 Iron." }],
-    ["a number its sources do not hold", { answer: "You have 1,240 Gold." }],
+    ["a number its sources do not hold", { answer: "It uses 977 Iron." }],
+    ["a number its sources do not hold", { answer: "You have 1,250 Gold." }],
     ["unknown source", { sources: ["siege", "nope"] }],
     ["unknown source", { sources: [] }],
     ["unknown place", { show: "gold" }],
@@ -92,6 +92,12 @@ describe("the check on a reply", () => {
     ["not plain text", { answer: "**Siege**" }],
     ["too long", { answer: "Siege ".repeat(200) }],
   ])("refuses %s", (why, change) => expect(check({ ...good, ...change }, facts)).toBe(why));
+
+  it("accepts a number from the game's facts when only the Guide is cited", () => {
+    const n = /\b\d+\b/.exec(facts.map((f) => f.text).join(" "))?.[0];
+    expect(n).toBeTruthy();
+    expect(check({ ...good, answer: `It is ${n}.`, sources: [SECTIONS[0]!.id] }, facts)).toMatchObject({ answer: `It is ${n}.` });
+  });
 
   it("accepts a number from a cited part of the Guide", () => {
     const s = SECTIONS.find((x) => /\b\d+\b/.test(x.text))!;
