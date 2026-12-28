@@ -105,3 +105,34 @@ it.each([
     expect(muzzle, `${share}`).toEqual({ x: expect.closeTo(want.x, 4), y: expect.closeTo(want.y, 4), tail });
   });
 });
+
+it('shoots from the weapon of one who falls later in the turn, and of no one this seat may not see', () => {
+  const shoot = (visible: boolean, met = true) => {
+    const at = hexToPixel(A, HEX_SIZE), cam: Camera = { x: at.x, y: at.y, zoom: 1.25, table: { board: new Board(tableStandIn(6, 6, 0, undefined, true)), lean: 50, turn: 0 } };
+    cam.table!.board.look(cam, W, H);
+    const archer = { id: 7, owner: 1, kind: 'Archer', military: true, siege: false, pos: A, hp: 40, moves_left: 2, max_moves: 2, strength: 10, level: 0, xp: 0 };
+    const shot = { kind: 'arrows', shooter: 7, target: null, from: at, to: { x: at.x + 124.7, y: at.y }, launch: 400, flight: 680, hit: true, city: false, atCity: false, seed: 1 } as unknown as FxShot;
+    const view = {
+      me: 0, team: 0, turn: 5, width: 6, height: 6, finished: false, diplomacy: { met: met ? [0, 1] : [0], strangers: met ? [] : [1], relations: [] },
+      tiles: Array.from({ length: 36 }, (_, i) => ({ explored: true, visible: visible || i !== 14, terrain: 'Plains', owner: null, resource: null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
+      players: [{ id: 0, name: 'Rome', faction: 'Rome', era: 3, team: 0, alive: true }, { id: 1, name: 'Other', faction: 'Egypt', era: 3, team: 1, alive: true }],
+      units: [], cities: [], barbarian_camps: [], research: { known: [] },
+    } as unknown as PlayerView;
+    const death = { unit: archer, t: 1300, seed: 1 }, ghost = { unit: archer, ...at, alpha: 1, sink: 0, tilt: 0 };
+    const plan = { seat: 0, turn: 5, stepMs: 280, total: 3000, volley: 1500, hp: new Map(), ghosts: new Map([[7, archer]]), deaths: [death], shots: [shot], clashes: [], moves: new Map(), captures: [], loots: [], intercepts: [], breaches: [], wallBars: new Map(), cueDelay: new Map() } as unknown as CombatPlan;
+    const input = { view, cam, width: W, height: H, dpr: 1, time: 0, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null,
+      pendingLines: [], pendingMarks: new Map(), rangedTiles: null, seatColor: '#8c3a32', reducedMotion: false, unitPos: new Map(), ghosts: [ghost], fx: { plan, t: 400 } } as unknown as RenderInput, poser = unitPoser();
+    poser.cast(input);
+    input.modeledUnits = poser.pose(input, 1000).places;
+    vi.mocked(drawTableFx).mockClear();
+    draw(paper(), input);
+    const muzzle = vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(shot), spot = (reach: number, side: number, high: number) => worldToScreen(cam, W, H, at.x + reach, at.y + side, high);
+    return { muzzle, bow: spot(-3, 4, 25), plain: spot(14, 0, RIDER * 0.6) };
+  };
+  const seen = shoot(true);
+  expect(seen.muzzle).toEqual({ x: expect.closeTo(seen.bow.x, 4), y: expect.closeTo(seen.bow.y, 4), tail: false });
+  expect(shoot(false).muzzle).toBeNull();
+  // Not met yet, he shoots as a plain Archer.
+  const stranger = shoot(true, false);
+  expect(stranger.muzzle).toEqual({ x: expect.closeTo(stranger.plain.x, 4), y: expect.closeTo(stranger.plain.y, 4), tail: false });
+});
