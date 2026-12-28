@@ -6,7 +6,7 @@ crossing looked like more road with two thin grey lines.
 
 - The deck is now paved in stone darker than any road, between pale walls. Its ends still take the land's own colour.
 - Only the pack's picture changed (`tools/art/bridge/build.py`). The shape, and so `OVER` in `bridges.rs`, stayed.
-- None of the checked-in saves has a river: they are older than rivers. To see bridges in the page, play a new game with
+- None of the saves in `app/e2e/saves/` has a river. To see bridges in the page, play a new game with
   `Game.standard_setup` and `end_turn('{}')`, all seats AI. Before giving a seat to a person in the save, drop `archive` and
   `history`, or loading fails with "saved archive does not match game state".
 - Judge a bridge again whenever the roads change colour.
