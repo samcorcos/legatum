@@ -19,6 +19,8 @@ import { worldToScreen, type Camera, type Point } from './view';
 const TALLEST = 50;
 /** Its stone, and how far out its two men reach at each height. They go round with the piece and the table, so a badge clears them on every side. */
 const TALLEST_BASE = 20, TALLEST_MEN = [[8.5, 50], [10.5, 45], [10.5, 33]] as const;
+/** The body of an aircraft on its rod: `pieceSpot` knows one by this. Then how far out its cabin and fins, and its nose, tail and wingtips, reach at each height. */
+const AIRCRAFT = 41, AIRCRAFT_REACH = [[9, 31.5], [19, 30.5], [20, 25]] as const;
 
 /** A bridge lifts a piece this high at most (`BANK` + `OVER` in crates/render/src/board). Always counted, so that no badge jumps on the way over. */
 const BRIDGE = 7.3;
@@ -37,8 +39,7 @@ export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | un
   // The man who serves it stands taller than the gun.
   if (kind === 'FieldCannon') return 40;
   if (kind === 'Knight' && faction === 'India') return TALLEST + (tile?.landmark ? LIFT[tile.landmark.building] ?? 2 : tile?.wonder ? 2 : 0);
-  // An aircraft on its stand reaches as far back as up.
-  return unitClass(kind) === 'Air' ? 41 : isRigid(kind, faction) ? 27 : 46;
+  return unitClass(kind) === 'Air' || kind === 'CombatDrone' ? AIRCRAFT : isRigid(kind, faction) ? 27 : 46;
 }
 /** Where a shot leaves a unit's weapon, in world units: ahead of the piece's middle, to the right of it, and over the ground. The point of the shot
  *  starts there, or its feathers where `tail` says so. */
@@ -84,16 +85,17 @@ export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, high:
   const at = cam.table!.board.stand(cam, w, h, posed);
   const r = badgeRadius(HEX_SIZE * cam.zoom);
   const foot = worldToScreen(cam, w, h, at.x, at.y), head = worldToScreen(cam, w, h, at.x, at.y, high);
-  if (high >= TALLEST) head.y = tallestTop(cam, w, h, at, high - TALLEST);
+  if (high >= TALLEST) head.y = topOf(cam, w, h, at, Math.max(cam.table!.board.under(at.x, at.y, TALLEST_BASE), BRIDGE) + high - TALLEST, TALLEST_MEN);
+  if (high === AIRCRAFT) head.y = topOf(cam, w, h, at, cam.table!.board.under(at.x, at.y, TALLEST_BASE), AIRCRAFT_REACH);
   const base = PIECE_BASE * cam.zoom * Math.sin(cam.table!.lean * Math.PI / 180);
   return { foot, front: { x: foot.x, y: foot.y + base }, badge: { x: head.x, y: Math.min(head.y - r - HEM_ROOM, foot.y - base - r) } };
 }
 
-/** The highest point on the screen that either man of the tallest piece can reach. */
-function tallestTop(cam: Camera, w: number, h: number, at: Point, lift: number): number {
-  const board = cam.table!.board, stone = Math.max(board.under(at.x, at.y, TALLEST_BASE), BRIDGE) + lift;
+/** The highest point on the screen that a piece can reach, whichever way it is turned: `reach` says how far out it comes at each height over `stone`. */
+function topOf(cam: Camera, w: number, h: number, at: Point, stone: number, reach: readonly (readonly [number, number])[]): number {
+  const board = cam.table!.board;
   let top = Infinity;
-  for (const [out, high] of TALLEST_MEN) for (let k = 0; k < 24; k++) {
+  for (const [out, high] of reach) for (let k = 0; k < 24; k++) {
     const a = k * Math.PI / 12;
     top = Math.min(top, board.at(cam, w, h, at.x + out * Math.cos(a), at.y + out * Math.sin(a), stone + high).y);
   }

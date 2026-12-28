@@ -144,9 +144,46 @@ describe('a unit\'s badge', () => {
     }
   });
 
-  it('stands clear of an aircraft, which reaches as far back as up', () => {
-    const v = view([{ pos: { q: 1, r: 1 } }]), at = v.units[0];
-    expect(pieceHeight(v, { ...at, kind: 'StealthBomber' }, 'Rome')).toBeGreaterThan(pieceHeight(v, { ...at, kind: 'Tank' }, 'Rome') + 12);
+  const AIRCRAFT = ['biplane', 'fighter', 'jet-fighter', 'stealth-fighter', 'bomber', 'jet-bomber', 'stealth-bomber', 'drones'];
+  /** The outermost corners of an aircraft, without its stone. */
+  const plane = (pack: string) => {
+    const mesh = readFileSync(`../assets/tabletop/unit-${pack}/mesh.v`), all: number[][] = [], outer = new Set<number[]>();
+    for (let k = 0; k < mesh.length / 24; k++) all.push([0, 4, 8].map((o) => mesh.readFloatLE(k * 24 + o)));
+    const body = all.filter((p) => p[2]! > 6);
+    for (let k = 0; k < 600; k++) {
+      const z = 1 - (2 * k + 1) / 600, r = Math.sqrt(1 - z * z), a = k * 2.39996, far = (p: number[]) => p[0]! * r * Math.cos(a) + p[1]! * r * Math.sin(a) + p[2]! * z;
+      outer.add(body.reduce((best, p) => far(p) > far(best) ? p : best));
+    }
+    return [...outer];
+  };
+  it.each(AIRCRAFT)('stands clear of the %s, low on the screen and from straight above, whichever way it flies', (pack) => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: pack === 'drones' ? 'CombatDrone' : 'Fighter' }]), high = pieceHeight(v, v.units[0]!, 'Rome'), points = plane(pack), aim = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
+    const land = new Board(tableStandIn(20, 20, 0, undefined, true));
+    let least = Infinity, where = '';
+    for (const [w, h] of [[1000, 600], [1440, 900]] as const) for (const zoom of [0.62, 1.25, 2.4, 4.8]) for (const lean of [20, 35, 50, 70, 90]) for (const low of [0.5, 0.87]) {
+      const c = { ...aim, zoom, table: { lean, turn: 0, board: land } }, at = land.level(c, w, h, w / 2, h * low), stone = land.under(at.x, at.y, 20), r = badgeRadius(HEX_SIZE * zoom);
+      const cloth = pieceSpot(c, w, h, at, high).badge.y + 1 + Math.max(...[0, 1, 2, 3, 4, 5, 6].map((rank) => standardBox(r, rank).bottom));
+      for (let k = 0; k < 12; k++) for (const [x, y, z] of points) {
+        const cos = Math.cos(k * Math.PI / 6), sin = Math.sin(k * Math.PI / 6), clear = land.at(c, w, h, at.x + cos * x! - sin * y!, at.y + sin * x! + cos * y!, stone + z!).y - cloth;
+        if (clear < least) { least = clear; where = `zoom ${zoom}, lean ${lean}, turned ${k * 30}, at ${low} of ${h}`; }
+      }
+    }
+    // The reach of an aircraft is `AIRCRAFT_REACH`: a larger model needs a larger one.
+    expect(least, where).toBeGreaterThan(0);
+  });
+  it('of an aircraft covers no more of the unit in the hex behind than that of a man does', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Fighter' }]), at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), behind = hexToPixel({ q: 5, r: 4 }, HEX_SIZE);
+    const [plane, man] = (['Fighter', 'Archer'] as const).map((kind) => pieceHeight(v, { ...v.units[0]!, kind }, 'Rome'));
+    for (const zoom of [1.25, 2.4, 4.8]) {
+      const r = badgeRadius(HEX_SIZE * zoom), badge = (turn: number, high: number) => {
+        const { x, y } = pieceSpot(cam(50, turn, zoom), W, H, at, high).badge, { half, top, bottom } = standardBox(r, 6);
+        return { x: x - half, y: y + top, w: 2 * half, h: bottom - top };
+      };
+      // It stands to one side of the unit behind it, until the table is turned.
+      const other = pieceSpot(cam(50, 0, zoom), W, H, behind, man!), wide = 12 * zoom;
+      expect(meet(badge(0, plane!), { x: other.foot.x - wide, y: other.badge.y, w: 2 * wide, h: other.front.y - other.badge.y }), `zoom ${zoom}`).toBe(0);
+      for (const turn of [0, 30, 90]) expect(badge(turn, man!).y - badge(turn, plane!).y, `zoom ${zoom}, turn ${turn}`).toBeLessThan(6 * zoom);
+    }
   });
 
   /** The outermost corners of both men on the War Elephant, arms and weapons aside, at every level. No other corner can be the highest on a screen. */
@@ -215,7 +252,7 @@ describe('a unit\'s badge', () => {
     expect(pieceHeight(v, { ...at, kind: 'Tank' }, 'India')).toBe(27);
     // Turning the table moves only the War Elephant's.
     const c = cam(50, 0), p = hexToPixel({ q: 5, r: 5 }, HEX_SIZE);
-    for (const high of [17, 27, 40, 41, 46]) expect(pieceSpot(c, W, H, p, high).badge.y).toBeCloseTo(worldToScreen(c, W, H, p.x, p.y, high).y - badgeRadius(HEX_SIZE * 1.25) - 7);
+    for (const high of [17, 27, 40, 46]) expect(pieceSpot(c, W, H, p, high).badge.y).toBeCloseTo(worldToScreen(c, W, H, p.x, p.y, high).y - badgeRadius(HEX_SIZE * 1.25) - 7);
   });
 
   it.each([0, 1, 5, 6])('ends above the head at rank %i, however long its cloth', (rank) => {
