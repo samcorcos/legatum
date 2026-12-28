@@ -318,6 +318,7 @@ fn ring_at(bearing: f32) -> vec2f {
 fn gate_at(e: i32) -> vec2f { return ACROSS/2.*vec2(cos(f32(e)*1.0471976),sin(f32(e)*1.0471976)); }
 // Small stones lying about: how much of one is here, the light on it, and which stone it is.
 fn stones(p: vec2f, scale: f32) -> vec3f {
+    if scale <= 3. { return vec3(0.); }
     let soft = .04+.5/scale;
     var out = vec3(0.);
     for (var k = 0; k < 9; k++) {
@@ -644,6 +645,7 @@ fn crag(p: vec2f, q: vec2f, lie: vec4f, shade: f32, desert: f32, scale: f32) -> 
     s *= 1.+mix(.14,.34,steep)*beds;
     s *= mix(vec3(1.),vec3(1.05,1.,.93),clamp(.4+3.*grain(q,.05,scale),0.,1.));
     let rubble = (1.-smoothstep(.2,.46,lie.w))*(1.-.45*steep);
+    if rubble <= 0. { return s/255.; }
     let stone = stones(p,scale);
     var scree = mix(vec3(158.,150.,130.),vec3(184.,162.,128.),desert)*(1.+.25*grain(p,.5,scale)+.2*grain(p,1.4,scale));
     scree *= 1.+stone.x*(.16*stone.y+.24*(stone.z-.5));
@@ -687,7 +689,9 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
     let b = here.biome;
     let bare = 1.-rock;
     let size = mix(vec2(4.6,.85)*b.x+vec2(5.7,1.35)*b.y+vec2(5.8,1.5)*b.z+vec2(5.2,1.25)*b.w,vec2(3.1,.8),max(rock,.6*farm.cover));
-    var under = brushed_on(p,dir,size*vec2(1.,1.35),.15,1u,scale);
+    // On bare rock the strokes that lie under the others hardly show.
+    var under: Stroke;
+    if rock < 1. { under = brushed_on(p,dir,size*vec2(1.,1.35),.15,1u,scale); }
     var over = brushed_on(p,dir,size,.15,9u,scale);
     // From far off the strokes are too fine to be strokes, and melt into the color they lie on.
     let close = smoothstep(.8,2.5,scale);
@@ -697,45 +701,49 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
     // Each stroke is the colour of the ground under its own middle, so where grounds meet they meet stroke by stroke.
     let q = p+mix(under.away*under.cover,over.away,over.cover*.8);
     // Along a border each stroke strays a little, and the two grounds interlock.
-    let g = grounds_at(q+4.5*vec2(over.shade,under.shade),scale);
-    let large = grain(q,.021,scale);
-    let patch_ = grain(q.yx+vec2(61.,17.),.04,scale);
-    let grass = toned(q,1,scale,vec3(.704,.748,.529),vec3(169.,182.,136.),.8)*(1.+.10*large);
-    var c = g.biome.y*grass+g.biome.x*toned(q,0,scale,vec3(.847,.792,.572),vec3(188.,184.,146.),1.)*(1.+.08*large);
-    // Dry earth here, cooler growth there.
-    c = mix(c,c*.45+vec3(150.,130.,92.)/255.*.55*(g.biome.x+g.biome.y),.16*smoothstep(.1,.26,patch_));
-    c = mix(c,c*vec3(214.,222.,206.)/255.,.35*smoothstep(.06,.24,-patch_));
-    c *= mix(vec3(1.),vec3(208.,210.,200.)/255.,.8*g.wood);
-    if g.biome.z > 0. {
-        // Long low dunes: a pale crest, then the steep side away from the wind. They crowd here and spread there, and
-        // between the fields of them the sand lies bare, so that no two hexes have the same.
-        let phase = fract(dot(q,vec2(.91309,-.40776))/27.+2.6*grain(q,.012,scale)+1.1*grain(q,.031,scale));
-        let field_ = smoothstep(-.14,.12,grain(q.yx+vec2(23.,91.),.0135,scale));
-        let sand = toned(q,2,scale,vec3(.909,.829,.636),vec3(208.,191.,152.),1.);
-        let lee = smoothstep(.74,.80,phase)*(1.-smoothstep(.90,1.,phase));
-        let crest = smoothstep(.50,.74,phase)*step(phase,.74);
-        c += g.biome.z*mix(mix(sand,vec3(190.,165.,126.)/255.,.55*lee*field_),vec3(222.,208.,172.)/255.,.45*crest*field_);
-    }
-    if g.biome.w > 0. {
-        let frost = smoothstep(.02,.24,grain(q,.066,scale)+.4*grain(q,.14,scale));
-        let moss = smoothstep(.03,.24,grain(q.yx,.082,scale))*(1.-frost);
-        let cold = toned(q,3,scale,vec3(.785,.809,.777),vec3(182.,189.,180.),1.);
-        // Low drifts across the wind, here and there: a pale side to the sun, then a short blue one away from it.
-        let phase = fract(dot(q,vec2(.883,-.469))/20.+.8*grain(q,.027,scale)+.28*grain(q,.07,scale));
-        let some = .55*smoothstep(-.08,.20,grain(q.yx,.036,scale)+.4*grain(q,.09,scale));
-        let crest = smoothstep(.25,.66,phase)*(1.-smoothstep(.66,.74,phase));
-        let lee = smoothstep(.66,.78,phase)*(1.-smoothstep(.80,1.,phase));
-        let frozen = mix(mix(cold,vec3(204.,211.,205.)/255.,.40*frost),vec3(158.,164.,142.)/255.,.38*moss);
-        c += g.biome.w*mix(mix(frozen,vec3(224.,228.,222.)/255.,some*crest),vec3(146.,160.,168.)/255.,some*lee);
+    var g = here;
+    if rock < 1. { g = grounds_at(q+4.5*vec2(over.shade,under.shade),scale); }
+    // Bare rock covers it all.
+    var c = vec3f(0.);
+    if rock < 1. {
+        let large = grain(q,.021,scale);
+        let patch_ = grain(q.yx+vec2(61.,17.),.04,scale);
+        let grass = toned(q,1,scale,vec3(.704,.748,.529),vec3(169.,182.,136.),.8)*(1.+.10*large);
+        c = g.biome.y*grass+g.biome.x*toned(q,0,scale,vec3(.847,.792,.572),vec3(188.,184.,146.),1.)*(1.+.08*large);
+        // Dry earth here, cooler growth there.
+        c = mix(c,c*.45+vec3(150.,130.,92.)/255.*.55*(g.biome.x+g.biome.y),.16*smoothstep(.1,.26,patch_));
+        c = mix(c,c*vec3(214.,222.,206.)/255.,.35*smoothstep(.06,.24,-patch_));
+        c *= mix(vec3(1.),vec3(208.,210.,200.)/255.,.8*g.wood);
+        if g.biome.z > 0. {
+            // Long low dunes: a pale crest, then the steep side away from the wind. They crowd here and spread there, and
+            // between the fields of them the sand lies bare, so that no two hexes have the same.
+            let phase = fract(dot(q,vec2(.91309,-.40776))/27.+2.6*grain(q,.012,scale)+1.1*grain(q,.031,scale));
+            let field_ = smoothstep(-.14,.12,grain(q.yx+vec2(23.,91.),.0135,scale));
+            let sand = toned(q,2,scale,vec3(.909,.829,.636),vec3(208.,191.,152.),1.);
+            let lee = smoothstep(.74,.80,phase)*(1.-smoothstep(.90,1.,phase));
+            let crest = smoothstep(.50,.74,phase)*step(phase,.74);
+            c += g.biome.z*mix(mix(sand,vec3(190.,165.,126.)/255.,.55*lee*field_),vec3(222.,208.,172.)/255.,.45*crest*field_);
+        }
+        if g.biome.w > 0. {
+            let frost = smoothstep(.02,.24,grain(q,.066,scale)+.4*grain(q,.14,scale));
+            let moss = smoothstep(.03,.24,grain(q.yx,.082,scale))*(1.-frost);
+            let cold = toned(q,3,scale,vec3(.785,.809,.777),vec3(182.,189.,180.),1.);
+            // Low drifts across the wind, here and there: a pale side to the sun, then a short blue one away from it.
+            let phase = fract(dot(q,vec2(.883,-.469))/20.+.8*grain(q,.027,scale)+.28*grain(q,.07,scale));
+            let some = .55*smoothstep(-.08,.20,grain(q.yx,.036,scale)+.4*grain(q,.09,scale));
+            let crest = smoothstep(.25,.66,phase)*(1.-smoothstep(.66,.74,phase));
+            let lee = smoothstep(.66,.78,phase)*(1.-smoothstep(.80,1.,phase));
+            let frozen = mix(mix(cold,vec3(204.,211.,205.)/255.,.40*frost),vec3(158.,164.,142.)/255.,.38*moss);
+            c += g.biome.w*mix(mix(frozen,vec3(224.,228.,222.)/255.,some*crest),vec3(146.,160.,168.)/255.,some*lee);
+        }
     }
     let facing = dot(lie.xyz,board.sun);
     // A hill is pale on top and dark round its foot, whichever side it is seen from. With the sun behind the viewer, light
     // alone makes a rise look like a hollow.
-    let high = max(g.hills,g.peaks);
     var over_ = 0.;
-    if high > .01 { over_ = raised(q); }
+    if g.hills > 0. && rock < 1. { over_ = raised(q); }
     let foot = smoothstep(.4,4.,-over_)*g.hills;
-    let crown = smoothstep(.6,5.,over_)*high;
+    let crown = smoothstep(.6,5.,over_)*max(g.hills,g.peaks);
     let rise = smoothstep(.03,.22,steep)*g.hills*bare;
     if rise > 0. {
         // Sand slips to a sharp edge on the side away from the wind and the sun, as its dunes do.

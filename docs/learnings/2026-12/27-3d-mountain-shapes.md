@@ -16,3 +16,11 @@
   floors that climb more brought it to 24%. Lower passes still would hide 18%, but the range then falls apart into cones.
   So the ground now shows a line it hides (`hidden_line` in `ground.wgsl`), by following the line of sight on behind it. That has
   to look where the sight comes out of the ground as well as where it goes in again, or the far face of a crest leaves gaps.
+- **Time each part alone before making one cheaper.** The first ranges cost 1 ms a frame too much on a board full of them. The
+  search for hidden borders and the finer ground beside mountains were blamed first, and a shorter search saved next to nothing.
+  With the shader read from a file, one build timed seven versions, each with one part left out: the cost was the paint of the
+  stone. A gap that grows as the camera moves faster points at the paint, since more pages are painted in a frame.
+- **Paint only what shows.** Under bare rock the painter still mixed grass, sand and snow, laid a whole layer of strokes, blended
+  the grounds a second time and read 17 heights for a Hill's crown. Leaving that out where rock covers all paid for the new stone.
+- **Time on a graphics chip that nobody else is using.** Starts of one program differed by up to 3 ms on a Mac that also drew
+  for other sessions, and by about 0.2 ms on a rented T4. The first cannot settle a limit of 1 ms, however many runs it takes.
