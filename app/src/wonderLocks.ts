@@ -1,7 +1,7 @@
 // The one-per-empire builds a city cannot start, and why: the world wonders it may still build some day, and the
 // Mongols' Yam Relay Station. The desktop city panel (ui/CityPanel.tsx) and the phone's city page
 // (mobile/pages/CityPage.tsx) both show these. No JSX.
-import { BUILDING_STATS, GREAT_WORKS, greatWorkRequirement, isGreatWork, itemName, techName } from './data';
+import { BUILDING_STATS, GREAT_WORKS, greatWorkRequirement, isGreatWork, itemName, techName, buildingRequires } from './data';
 import { isIndustryMode } from './industry';
 import type { BuildingKind, CityView, PlayerView, ProductionItem, ProductionOption } from './types';
 
@@ -35,7 +35,7 @@ export function lockedWonders(view: PlayerView, city: CityView, options: readonl
   const other = otherWonderSite(view, city);
   const blocker = (building: BuildingKind): string => {
     if (other) return `A world wonder is already being built or queued in ${other.city.name}.`;
-    const tech = BUILDING_STATS[building].requires;
+    const tech = buildingRequires(building, isIndustryMode(view));
     if (tech && !view.research.known.includes(tech)) return `Needs ${techName(tech, isIndustryMode(view))}.`;
     const required = greatWorkRequirement(building);
     if (required) {

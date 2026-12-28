@@ -360,12 +360,12 @@ impl Game {
                     ai_cities_alive: state.cities.values().filter(|c| c.owner != proxy).count()
                         as u32,
                     proxy_cities: state.cities_of(proxy).count() as u32,
-                    proxy_techs: state.player(proxy).techs.len() as u32,
+                    proxy_techs: legatum_core::eras::known_count(state.setup.rule_experiments, &state.player(proxy).techs) as u32,
                     ai_techs: state
                         .players
                         .iter()
                         .filter(|p| p.id != proxy)
-                        .map(|p| (p.id.0, p.techs.len() as u32))
+                        .map(|p| (p.id.0, legatum_core::eras::known_count(state.setup.rule_experiments, &p.techs) as u32))
                         .collect(),
                     diagnostics: Some(SnapshotDiagnostics {
                         ai_empires_alive: state

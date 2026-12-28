@@ -7,6 +7,7 @@ import type {
   ImprovementKind,
   PlayerView,
   ProductionItem,
+  Resource,
   RuleSwitches,
   TechId,
   Terrain,
@@ -331,6 +332,28 @@ export const ERA_COUNT = ERA_NAMES.length;
 export const eraName = (era: number): string => ERA_NAMES[Math.min(Math.max(0, era), ERA_COUNT - 1)];
 /** An Age's name from its era's name: "Medieval Age"; "Machine Age" stays as it is, because that era's name already ends in Age. */
 export const ageName = (era: string): string => (/\bAge$/.test(era) ? era : `${era} Age`);
+/** What Industry (Beta) changes in the technology tree; everything it leaves out is the same as Standard. */
+const INDUSTRY_TREE = RULES.industry as unknown as {
+  techsLeftOut: TechId[];
+  requires: Partial<Record<UnitKind | BuildingKind, TechId>>;
+  revealedBy: Partial<Record<Resource, TechId>>;
+  techCardEffects: Record<Faction, Partial<Record<TechId, string[]>>>;
+  techBenefit: Record<Faction, Partial<Record<TechId, boolean>>>;
+};
+const LEFT_OUT: Record<'standard' | 'industry', ReadonlySet<TechId>> = {
+  standard: new Set(RULES.techsLeftOut as unknown as TechId[]), industry: new Set(INDUSTRY_TREE.techsLeftOut),
+};
+/** Whether this game's tree has the technology (core `eras::in_tree`). Every empire starts knowing the ones it leaves out. */
+export const inTree = (tech: TechId, industry = false): boolean => !LEFT_OUT[industry ? 'industry' : 'standard'].has(tech);
+/** The technology a unit or building needs (core `data::unit_requires`, `data::building_requires`). */
+export const unitRequires = (unit: UnitKind, industry = false): TechId | null =>
+  (industry && INDUSTRY_TREE.requires[unit]) || UNIT_STATS[unit].requires;
+export const buildingRequires = (building: BuildingKind, industry = false): TechId | null =>
+  (industry && INDUSTRY_TREE.requires[building]) || BUILDING_STATS[building].requires;
+/** The technology that shows a resource on the map, null for one always shown (core `resources::revealed_by`). */
+export const resourceRevealedBy = (resource: Resource, industry = false): TechId | null =>
+  (industry && INDUSTRY_TREE.revealedBy[resource]) || (RULES.resources[resource].revealedBy as TechId | null);
+
 /** The technologies of one era, in research order. */
 export const eraTechs = (era: number): TechId[] => TECHS.filter((t) => TECH_ERA[t] === era);
 
@@ -939,12 +962,12 @@ const factionEffectLabel = (faction: Faction, label: string): string => {
     : text;
 };
 /** Immediate research effects of a tech (generated from core), in the faction's own words. */
-export const techCardEffectsFor = (faction: Faction, tech: TechId): string[] =>
-  (RULES.techCardEffects as Record<Faction, Record<TechId, string[]>>)[faction][tech].map((label) => factionEffectLabel(faction, label));
+export const techCardEffectsFor = (faction: Faction, tech: TechId, industry = false): string[] =>
+  ((industry && INDUSTRY_TREE.techCardEffects[faction][tech]) || (RULES.techCardEffects as Record<Faction, Record<TechId, string[]>>)[faction][tech]).map((label) => factionEffectLabel(faction, label));
 
-/** Core `data::tech_has_benefit` at default rules: false means the faction skips the tech (known from the start, never researched). */
-export const techHasBenefit = (faction: Faction, tech: TechId): boolean =>
-  (RULES.techBenefit as Record<Faction, Record<TechId, boolean>>)[faction][tech];
+/** Core `data::tech_has_benefit`: false means the faction skips the tech (known from the start, never researched). */
+export const techHasBenefit = (faction: Faction, tech: TechId, industry = false): boolean =>
+  (industry ? INDUSTRY_TREE.techBenefit[faction][tech] : undefined) ?? (RULES.techBenefit as Record<Faction, Record<TechId, boolean>>)[faction][tech];
 
 export const FACTION_PIECES: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, { item: ProductionItem; name: string }> & { Aztecs: null; Celts: null } = {
   Aztecs: null,

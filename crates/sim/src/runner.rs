@@ -1215,7 +1215,7 @@ pub fn record(index: usize, p: &Played, wall_ms: u64, keep_hashes: bool) -> Game
                 alive: x.alive,
                 vp: scoring::vp_total(st, x.id),
                 cities: st.cities_of(x.id).count() as u32,
-                techs: x.techs.len() as u32,
+                techs: legatum_core::eras::known_count(st.setup.rule_experiments, &x.techs) as u32,
                 population: st.cities_of(x.id).map(|c| c.population).sum(),
                 gold: Some(x.gold),
             })

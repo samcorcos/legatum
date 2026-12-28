@@ -307,6 +307,12 @@ pub fn in_tree(rules: RuleExperiments, tech: TechId) -> bool {
     }
 }
 
+/// How many technologies of this game's tree are known: what scores, graphs and reports count, so
+/// the ones the tree leaves out (known from the start) never show up in a number.
+pub fn known_count(rules: RuleExperiments, known: &KindSet<TechId>) -> usize {
+    known.iter().filter(|tech| in_tree(rules, **tech)).count()
+}
+
 /// The era (0-based) a technology belongs to.
 pub fn era_of_tech(tech: TechId) -> u8 {
     TECHS[tech as usize].era

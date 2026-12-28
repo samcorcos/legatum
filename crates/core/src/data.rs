@@ -1322,7 +1322,7 @@ pub fn production_items() -> impl Iterator<Item = ProductionItem> {
 }
 
 /// Rule-aware immediate effects this faction can use, including Industry (Beta) changes
-/// (`SteamPower` Iron Mine +2 Iron supply, `FusionPower` dropping the obsolete Coal/Oil waiver,
+/// (`SteamPower` on improved Iron deposits, `FusionPower` dropping the obsolete Coal/Oil waiver,
 /// and `StealthTechnology` citing Machines + Silicon).
 pub fn tech_card_effects_in(
     rules: crate::experiments::RuleExperiments,
@@ -1335,7 +1335,11 @@ pub fn tech_card_effects_in(
     }
     match tech {
         TechId::SteamPower => {
-            effects.push("Iron Mines +2 Iron supply");
+            effects.push(if faction == Faction::Germany {
+                "Improved Iron deposits supply +4 Iron"
+            } else {
+                "Improved Iron deposits supply +2 Iron"
+            });
         }
         TechId::FusionPower => {
             effects.retain(|line| !line.contains("Coal or Oil"));

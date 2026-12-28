@@ -1,7 +1,7 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
 import type { Breakdown, Faction, PlayerView, Resource, SupplyKind, TechId, UnitKind, UnitView } from '../types';
-import { builtInSiege, isNoGoldPlayer, itemName, siegeExplained, SIEGE_USES_IRON, techName, UNIT_STATS, unitClass, unitStatsFor } from '../data';
+import { builtInSiege, isNoGoldPlayer, itemName, siegeExplained, SIEGE_USES_IRON, techName, unitClass, unitStatsFor, unitRequires } from '../data';
 import { formatSupplyNeeds, isIndustryMode, upgradeIndustrySupplyNeeds } from '../industry';
 import { siegeTier } from '../combat';
 import { aWorks, fixClause, supplyPerMine, withArticle } from '../resources';
@@ -265,8 +265,8 @@ export function upgradeCheck(
   const plan = resolveUpgradePlan(unit, view, reserved, reservedMachines, reservedSteel, reservedMunitions);
   if (!plan) return null;
   const { to, steps, cost, breakdown, need, blocker: supplyBlocker, heldBack } = plan;
-  const tech = UNIT_STATS[to].requires;
   const industry = isIndustryMode(view);
+  const tech = unitRequires(to, industry);
   const hasTech = !tech || view.research.known.includes(tech);
   const noGold = isNoGoldPlayer(view, unit.owner);
   const inUnannexedOutpost = standsInOutpost(unit, view);

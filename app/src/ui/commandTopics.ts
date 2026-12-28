@@ -1,6 +1,6 @@
 import {
-  ageName, BUILDING_KINDS, BUILDING_NAME, BUILDING_STATS, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, siegeRule, TECHS, TECH_ERA, TERRAIN_NAME,
-  RULES, UNIT_KINDS, UNIT_NAME, UNIT_STATS, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, itemDescription, itemName, itemSummary, pluralUnit, techName, terrainYieldsFor, viewerMoveCost,
+  ageName, BUILDING_KINDS, BUILDING_NAME, buildingRequires, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, siegeRule, TECHS, TECH_ERA, TERRAIN_NAME,
+  RULES, UNIT_KINDS, UNIT_NAME, unitRequires, availableToPlayer, defenseBonus, eraName, eraWords, inTree, isGreatWork, itemDescription, itemName, itemSummary, pluralUnit, resourceRevealedBy, techName, terrainYieldsFor, viewerMoveCost,
 } from '../data';
 import { perkName, perkSummary } from '../promotion';
 import { MACHINES_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint } from '../resources';
@@ -42,10 +42,11 @@ export function topics(s: State): Destination[] {
 
   for (const r of RESOURCES) rows.push(topic(RESOURCE_INFO[r].name, isStrategic(r) ? 'Strategic resource' : 'Resource', 'deposit',
     [...resourceBenefitLines(r, research.known, faction, false, undefined, industry),
-      ...(isStrategic(r) && !research.known.includes(RESOURCE_INFO[r].revealedBy!) ? [revealHint(r)] : [])],
+      ...(isStrategic(r) && !research.known.includes(resourceRevealedBy(r, industry)!) ? [revealHint(r, resourceRevealedBy(r, industry))] : [])],
     guide('cities', 'Resources: strategic supply begins with Iron')));
 
   for (const id of TECHS) {
+    if (!inTree(id, industry)) continue;
     const unlocks = techCardUnlocks(research, id, faction, industry).filter((u) => !u.locked);
     const things = unlocks.filter((u) => u.kind !== 'Effect').map((u) => u.label);
     const needs = research.catalog.find((t) => t.tech === id)?.prerequisites ?? [];
@@ -76,10 +77,10 @@ export function topics(s: State): Destination[] {
   };
   for (const unit of UNIT_KINDS) {
     const it = { kind: 'Unit', unit } as const;
-    item(it, 'Unit type', pluralUnit(itemName(it, faction)), UNIT_STATS[unit].requires, guide('combat', 'Three classes, one triangle'));
+    item(it, 'Unit type', pluralUnit(itemName(it, faction)), unitRequires(unit, industry), guide('combat', 'Three classes, one triangle'));
   }
   for (const building of BUILDING_KINDS) item({ kind: 'Building', building }, isGreatWork(building) ? 'World wonder' : 'Building',
-    '', BUILDING_STATS[building].requires, guide('cities', 'Growth and production'));
+    '', buildingRequires(building, industry), guide('cities', 'Growth and production'));
   for (const improvement of IMPROVEMENT_KINDS) item({ kind: 'Improvement', improvement, tile: { q: 0, r: 0 } }, 'Improvement', IMPROVEMENT_INFO[improvement].upgradedName, null,
     guide('cities', 'Improvements: resources and terrain'));
   for (const project of ['Gold', 'Science', 'Food', 'Grow'] as const) item({ kind: 'Project', project }, 'City project', '', null, guide('cities', 'Growth and production'));

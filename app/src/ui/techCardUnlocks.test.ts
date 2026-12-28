@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, TECHS, UNIT_NAME, itemName, techHasBenefit, unitStatsFor } from '../data';
+import { FACTIONS, TECHS, UNIT_NAME, inTree, itemName, techHasBenefit, unitStatsFor } from '../data';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { eraResource } from '../resources';
 import type { Faction, ResearchView, TechUnlock, UnitKind } from '../types';
@@ -130,7 +130,10 @@ describe('faction-accurate tech cards', () => {
     expect(techCardUnlocks(pyramids, 'Masonry', 'Egypt')[0].yields).toEqual([]);
     expect(techCardUnlocks(pyramids, 'Masonry', 'India')[0].yields).toEqual([['production', 1]]);
     expect(techCardUnlocks(research, 'Guilds', 'Egypt').map((u) => u.label)).not.toContain('+1 Production for each Workshop, Forge and Factory');
-    for (const faction of FACTIONS) for (const tech of TECHS) expect(techHasBenefit(faction, tech), `${faction} ${tech}`).toBe(!noBenefit.has(`${faction} ${tech}`));
+    for (const faction of FACTIONS) for (const tech of TECHS) expect(techHasBenefit(faction, tech), `${faction} ${tech}`).toBe(inTree(tech) && !noBenefit.has(`${faction} ${tech}`));
+    // Industry (Beta) has its own tree: Egypt needs Workshops for their goods, and Fusion Power is Production only.
+    const noIndustryBenefit = new Set<string>(['Egypt FusionPower', 'Aztecs Chivalry', 'Inca Currency', 'Inca Banking']);
+    for (const faction of FACTIONS) for (const tech of TECHS) expect(techHasBenefit(faction, tech, true), `Industry ${faction} ${tech}`).toBe(inTree(tech, true) && !noIndustryBenefit.has(`${faction} ${tech}`));
   });
 });
 

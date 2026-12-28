@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { inTree, RULES, TECHS } from '../data';
 import type { TechId, TechOption } from '../types';
 import { techTreeLayout, treeMetrics, TREE_CARD_HEIGHT as H, TREE_CARD_WIDTH as W } from './techTreeLayout';
 const option = (tech: TechId, era: number, prerequisites: TechId[] = []): TechOption => ({ tech, era, prerequisites, researchable: false, cost: { total: 1, parts: [] }, turns: 1, known_by: 0 });
@@ -35,4 +36,22 @@ it('fits five rows into any visible height down to a readable floor, without scr
     expect(m.cardHeight).toBeGreaterThanOrEqual(60);
   }
   expect(treeMetrics(0).cardHeight).toBe(H);
+});
+
+it.each([false, true])('lays out the whole tree in five rows with no line behind a card (Industry: %s)', (industry) => {
+  const standard = RULES.techs as unknown as Record<TechId, { era: number; prerequisites: TechId[] }>;
+  const changed = RULES.industry.techs as unknown as Partial<Record<TechId, { prerequisites: TechId[] }>>;
+  const tree = TECHS.filter((t) => inTree(t, industry))
+    .map((t) => option(t, standard[t].era, (industry && changed[t]?.prerequisites) || standard[t].prerequisites));
+  const m = treeMetrics(480);
+  const { positions, links, height } = techTreeLayout(tree, m, industry);
+  expect(height).toBeLessThanOrEqual(480);
+  expect(new Set([...positions.values()].map((p) => `${p.x},${p.y}`)).size).toBe(tree.length);
+  for (const { from, to, points } of links) for (let i = 1; i < points.length; i++) {
+    const [a, b] = [points[i - 1]!, points[i]!];
+    for (const [id, p] of positions) if (id !== from && id !== to) {
+      const crosses = Math.max(a[0], b[0]) > p.x && Math.min(a[0], b[0]) < p.x + W && Math.max(a[1], b[1]) > p.y && Math.min(a[1], b[1]) < p.y + m.cardHeight;
+      expect(crosses, `${from} → ${to} crosses ${id}`).toBe(false);
+    }
+  }
 });
