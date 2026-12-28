@@ -24,13 +24,18 @@ fn send(gpu: &Gpu, board: &mut Board, turn: usize, live: bool) {
     board.update_landmarks(&wonders).unwrap();
 }
 
-fn country(gpu: &Gpu, turn: usize, live: bool) -> Board {
+/// The land alone, with no pack.
+fn land(gpu: &Gpu, live: bool) -> Board {
     let known: Vec<bool> = (0..SIZE[0] * SIZE[1]).map(|i| i > 0).collect();
     let (size, _) = shores(&known, 4., [0; 4]);
     let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
     let tiles = vec![("Grassland", live, 0); known.len()];
     let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
-    let mut board = bare_board(gpu, &packet.to_string(), (size, inland));
+    bare_board(gpu, &packet.to_string(), (size, inland))
+}
+
+fn country(gpu: &Gpu, turn: usize, live: bool) -> Board {
+    let mut board = land(gpu, live);
     // Each board has the packs of both turns, in one order.
     let mut names = std::collections::BTreeSet::new();
     for turn in [1 - turn, turn] {
@@ -168,6 +173,47 @@ fn a_founded_town_shows_as_it_rises_and_one_with_no_new_house_stays_still() {
     town(&mut board, 0, 2);
     look(&mut board, 11.);
     assert!(!board.rising(), "every house was there before");
+}
+
+/// In play the pack of a finished wonder, or of a town's next look, is asked for only once it is needed.
+#[test]
+fn what_comes_with_a_pack_that_is_still_loading_rises_once_it_is_here() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let wonder = |board: &mut Board, done: bool| {
+        let row = match done {
+            false => serde_json::json!([WONDER, "MaribDam", 3]),
+            true => serde_json::json!([WONDER, "MaribDam"]),
+        };
+        let rows = serde_json::json!([0, [row]]).to_string();
+        board.update_landmarks(&rows).unwrap();
+    };
+    let town = |board: &mut Board, done: bool| {
+        let era = if done { 5 } else { 1 };
+        let rows = serde_json::json!([0, [[TOWN, 7, 0, era, "Sparta", 0, 0]]]).to_string();
+        board.update_cities(&rows).unwrap();
+    };
+    let changes: [&dyn Fn(&mut Board, bool); 2] = [&wonder, &town];
+    for (k, change) in changes.into_iter().enumerate() {
+        for (comes, rises) in [(6.1, true), (9., false)] {
+            let mut board = land(&gpu, true);
+            change(&mut board, false);
+            gpu.install(&mut board, &board.packs_wanted());
+            let frame = |board: &mut Board, seconds| {
+                look(&gpu, board, 1.25, seconds);
+                board.rising()
+            };
+            assert!(!frame(&mut board, 5.));
+            change(&mut board, true);
+            assert!(!frame(&mut board, 6.), "{k}: its pack is not here");
+            let wanted = board.packs_wanted();
+            assert!(!wanted.is_empty(), "{k}");
+            gpu.install(&mut board, &wanted);
+            assert_eq!(frame(&mut board, comes), rises, "{k} at {comes}");
+            assert!(!frame(&mut board, comes + 0.8), "{k} at {comes}");
+        }
+    }
 }
 
 /// Strips to look at, in the folder `LEGATUM_BOARD`: a turn's works as they settle, at three zooms.

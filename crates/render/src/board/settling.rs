@@ -1,7 +1,8 @@
 //! What has just been built settles into place: it rises out of the ground, and comes to rest within a second.
 //!
 //! Only a change on a hex that was in sight on the last frame, and still is, counts as new. So nothing settles when a
-//! game opens, when land comes back into sight, or when the view moves. A pack that comes late shows its model at rest.
+//! game opens, when land comes back into sight, or when the view moves. A new piece's pack may still be on its way: it rises
+//! if it comes in time, and is at rest if it comes later.
 use super::landmarks::Landmark;
 use super::packets::{City, Sight};
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,6 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 const RISE: f32 = 0.7;
 /// Things that come in one frame set off this far apart, and none later than the last number.
 const APART: [f32; 2] = [0.09, 0.27];
+/// How long something new waits for its pack. Later than this it would rise long after what built it.
+const WAIT: f32 = 2.;
 /// How far below its place something starts that takes the place of something else: a share of its height, and at most
 /// so many map units. More would show the old one gone.
 const LOW: [f32; 2] = [0.35, 2.];
@@ -36,8 +39,8 @@ pub enum Came {
 pub struct Settling {
     /// The hexes that the last frame showed in sight.
     seen: Vec<bool>,
-    /// What waits for its first frame, in the order it came.
-    due: Vec<((Kind, u32), Came)>,
+    /// What waits for its first frame or its pack, in the order it came, and since when.
+    due: Vec<((Kind, u32), Came, Option<f32>)>,
     /// What is on its way up, and since when.
     under_way: BTreeMap<(Kind, u32), (Came, f32)>,
 }
@@ -53,14 +56,14 @@ impl Settling {
         let live = (sight.as_ref().and_then(|s| s.tile(tile))).is_some_and(|t| t.1);
         if live && self.seen.get(tile as usize) == Some(&true) {
             self.due.retain(|d| d.0 != (kind, tile));
-            self.due.push(((kind, tile), from));
+            self.due.push(((kind, tile), from, None));
         }
     }
 
     /// A town that grew keeps these lots.
     pub fn keep(&mut self, tile: u32, lots: impl Iterator<Item = usize>) {
-        let own = |d: &&mut ((Kind, u32), Came)| d.0 == (Kind::Town, tile) && d.1 == Came::Other;
-        if let Some(due) = self.due.iter_mut().find(own) {
+        let mut due = self.due.iter_mut();
+        if let Some(due) = due.find(|d| d.0 == (Kind::Town, tile) && d.1 == Came::Other) {
             due.1 = Came::Lots(lots.collect());
         }
     }
@@ -72,17 +75,25 @@ impl Settling {
         due.or_else(|| self.under_way.get(&key).map(|r| &r.0))
     }
 
-    /// Start a frame at this time on the clock. What is due sets off. What no longer `stands`, or has gone out of sight, is
-    /// at rest for good, and on a stopped clock all is.
+    /// Start a frame at this time on the clock. What is due sets off once it `stands`. What no longer does, or has gone out
+    /// of sight, is at rest for good, and on a stopped clock all is.
     pub fn start(&mut self, now: f32, sight: Option<&Sight>, stands: impl Fn(Kind, u32) -> bool) {
         let live = |tile| sight.and_then(|s| s.tile(tile)).is_some_and(|t| t.1);
-        let moves = |&(kind, tile): &(Kind, u32)| now > 0. && live(tile) && stands(kind, tile);
-        self.under_way
-            .retain(|key, (_, since)| moves(key) && now - *since < RISE);
-        let due = std::mem::take(&mut self.due).into_iter();
-        for (n, (key, from)) in due.filter(|(key, _)| moves(key)).enumerate() {
-            let wait = (n as f32 * APART[0]).min(APART[1]);
-            self.under_way.insert(key, (from, now + wait));
+        self.under_way.retain(|&(kind, tile), (_, since)| {
+            now > 0. && live(tile) && stands(kind, tile) && now - *since < RISE
+        });
+        let mut wait = 0_f32;
+        for (key, from, since) in std::mem::take(&mut self.due) {
+            let since = since.unwrap_or(now);
+            if now <= 0. || !live(key.1) || now - since > WAIT {
+                continue;
+            }
+            if stands(key.0, key.1) {
+                self.under_way.insert(key, (from, now + wait));
+                wait = (wait + APART[0]).min(APART[1]);
+            } else {
+                self.due.push((key, from, Some(since)));
+            }
         }
         let tiles = sight.iter().flat_map(|s| &s.tiles);
         self.seen.clear();
@@ -191,6 +202,27 @@ mod tests {
         own.start(6.3, dark.as_ref(), |_, _| true);
         own.start(6.4, light.as_ref(), |_, _| true);
         assert_eq!(own.below(Kind::Work, 0, 6.4, 8.), None);
+    }
+
+    #[test]
+    fn what_waits_for_its_pack_rises_if_it_comes_in_time() {
+        let (light, dark) = (sight([true; 3]), sight([false; 3]));
+        // How far down it is when its pack comes, after this last frame without it.
+        let comes = |without: f32, sight: &Option<Sight>, now| {
+            let mut own = Settling::default();
+            own.start(5., light.as_ref(), |_, _| true);
+            own.add(&light, Kind::Wonder, 1, Came::Other);
+            own.start(6., light.as_ref(), |_, _| false);
+            own.start(without, sight.as_ref(), |_, _| false);
+            assert_eq!(own.below(Kind::Wonder, 1, without, 40.), None);
+            own.start(now, light.as_ref(), |_, _| true);
+            own.below(Kind::Wonder, 1, now, 40.)
+        };
+        assert_eq!(comes(6.1, &light, 6.2), Some(2.));
+        assert_eq!(comes(6.1, &light, 7.9), Some(2.));
+        assert_eq!(comes(6.1, &light, 8.1), None);
+        assert_eq!(comes(6.1, &dark, 6.2), None);
+        assert_eq!(comes(0., &light, 6.2), None);
     }
 
     #[test]
