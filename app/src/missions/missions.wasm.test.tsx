@@ -532,8 +532,12 @@ describe('the advisor', () => {
       const card = { item: food, name: 'Food project', kind: 'project', cost: null, turns: null, chain: [], option: null } as unknown as Parameters<typeof detailFacts>[0];
       return [productionAdvice({ view: v, cityId: home, orders: [], surplus: 0, yields: d.yields, idle: d.yields, options: [], queue: [], producing: food, turns: null, warning: null }).keep,
         detailFacts(card, v, city).classLine]; };
-    expect(said(working)).toEqual([`Food project runs for “${name}” and stops by itself.`, 'Project · for your mission, stops by itself']);
+    expect(said(working)).toEqual([`Food project runs for “${name}” and stops by itself.`, 'Project · stops by itself']);
     expect(said(making)).toEqual(['Food project runs until you switch.', 'Project · runs until you change it']);
+  });
+  it('says on a project’s card, only in a missions game, that a mission’s stops by itself', () => {
+    const text = (missions: boolean) => itemCardText({ kind: 'Project', project: 'Science' }, 'Rome', false, missions);
+    expect(text(true)).toBe(`${text(false)} A project your city runs for a mission stops by itself.`);
   });
   it('answers how to win with what scores now', () => {
     const win = (era: number) => QUESTIONS.find((q) => q.id === 'win')!.answer({ view: { ...view, eras: [{ ...view.eras![0]!, era }] }, orders: [], errors: [] }).text.join(' ');

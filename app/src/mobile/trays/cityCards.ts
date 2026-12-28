@@ -485,7 +485,7 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView, o
     for (const k of ['food', 'production', 'gold', 'science'] as const) if (gain?.[k]) tiles.push({ key: k, icon: k, yieldIcon: k, value: `+${gain[k]}`, word: k.charAt(0).toUpperCase() + k.slice(1), tip: `+${gain[k]} ${k.charAt(0).toUpperCase() + k.slice(1)} on this tile when built.` });
   } else if (item.kind === 'Wonder') {
     classLine = isGreatWork(item.building) ? missionsOn(view) ? 'World wonder · for your mission' : 'World wonder · one in the world' : 'Built on a tile';
-  } else if (item.kind === 'Project') classLine = sameItem(missionWork(view, city.id, orders)?.next, item) ? 'Project · for your mission, stops by itself' : 'Project · runs until you change it';
+  } else if (item.kind === 'Project') classLine = sameItem(missionWork(view, city.id, orders)?.next, item) ? 'Project · stops by itself' : 'Project · runs until you change it';
   const wallsName = itemName({ kind: 'Building', building: 'Walls' }, faction);
   const industry = isIndustryMode(view);
   const effect = isUpgradeWalls(item) ? (wallsRepairing(city, view.players.find((p) => p.id === city.owner)?.era ?? 1) ? `Repairs the ${wallsName} to ${city.walls_max_hp}` : `+${WALL_UPGRADE_BONUS_PERCENT}% ${wallsName} health, up to +${MAX_WALL_UPGRADES * WALL_UPGRADE_BONUS_PERCENT}%`)

@@ -815,13 +815,13 @@ export const IMPROVEMENT_SUMMARY: Record<ImprovementKind, string> = {
   SaltpetreWorks: 'Adds tile yields and Niter supply',
 };
 /** A project's card text. Egypt's projects convert the build progress its surplus Food makes. */
-function projectCopy(project: 'Gold' | 'Science' | 'Food' | 'Grow', faction?: Faction): { summary: string; blurb: string } {
+function projectCopy(project: 'Gold' | 'Science' | 'Food' | 'Grow', faction?: Faction, missions = false): { summary: string; blurb: string } {
   if (project === 'Grow') return { summary: 'Grows the city with its surplus Food instead of building', blurb: 'Surplus Food grows the city. Alone, it keeps growing; with a queued item after it, it grows once, then starts the next item.' };
   const pct = projectPercent(faction, project);
   const from = faction === 'Egypt' ? 'the city’s Food-made build progress' : 'city Production';
   return {
     summary: `Turns ${pct}% of ${from} into ${project}`,
-    blurb: `While it runs, this city builds nothing else, and ${pct}% of ${faction === 'Egypt' ? 'the city’s Food-made build progress' : 'its Production'} comes out as ${project} every turn. It never finishes: pick another item to stop it.`,
+    blurb: `While it runs, this city builds nothing else, and ${pct}% of ${faction === 'Egypt' ? 'the city’s Food-made build progress' : 'its Production'} comes out as ${project} every turn. It never finishes: pick another item to stop it.${missions ? ' A project your city runs for a mission stops by itself.' : ''}`,
   };
 }
 export const improvementName = (kind: ImprovementKind, upgraded = false): string =>
@@ -966,7 +966,7 @@ export function itemCardText(item: ProductionItem, faction?: Faction, industry =
   if (industry && faction === 'Egypt' && item.kind === 'Building' && isWorkshopLine(item.building)) {
     return itemDescription(item, faction, true);
   }
-  return (faction && CARD_TEXT[faction]?.[itemKey(item)]) || itemDescription(item, faction, industry);
+  return (faction && CARD_TEXT[faction]?.[itemKey(item)]) || itemDescription(item, faction, industry, missions);
 }
 
 /** A build card's More adds detail: drop the text's first sentence when it only restates a line the card already shows. */
@@ -1022,7 +1022,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
       : '';
     return `Improves a worked tile owned by this city.${upgradeNote}`;
   }
-  if (item.kind === 'Project') return projectCopy(item.project, faction).blurb;
+  if (item.kind === 'Project') return projectCopy(item.project, faction, missions).blurb;
   const piece = faction ? FACTION_PIECES[faction] : null;
   const pieceText = faction && (PIECE_TEXT[faction]?.[itemKey(item)] ?? (piece && sameItem(item, piece.item) ? FACTION_INFO[faction].unique : undefined));
   if (faction && pieceText) return pieceText;
