@@ -7,8 +7,9 @@ import { Amounts } from './Amounts';
 import { AskRing } from './ask/AskRing';
 import { useSettingRows } from './commandSettings';
 import { useModalDialog } from './useModalDialog';
+import { askClaude, canAskClaude, MAX_QUESTION, useAskClaude, type Reply } from './ask/askClaude';
 import { ASK_EVENT, show, useAsk } from './ask/askState';
-import { isQuestion, matchQuestions, QUESTIONS, suggested, type AskContext } from './ask/questions';
+import { isQuestion, matchQuestions, QUESTIONS, suggested, type Answer, type AskContext } from './ask/questions';
 import './commandBar.css';
 
 const blockers = 'dialog[open]:not([data-dismissible]):not(.command-bar), [data-game-overlay]:not([data-dismissible]):not(.menu):not(.command-bar), .moment-card, .era-takeover, .campaign-launch, .campaign-dispatch';
@@ -59,6 +60,10 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const [asked, setAsked] = useState<string | null>(null);
+  // A question typed for Claude: waiting for the player's yes, for the reply, or answered (null: it couldn't be).
+  const [typedAsk, setTypedAsk] = useState<{ text: string; reply?: Reply | null; consent?: true } | null>(null);
+  const latest = useRef(0);
+  const claude = useAskClaude();
   const state = useGame();
   const context = useAskContext();
   const menu = places?.menu, sidebar = places?.sidebar;
@@ -68,25 +73,47 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
     label: q.ask(context!), detail: 'Ask', aliases: '', stays: true, go: () => {
       // The city's own panel holds the forecast this answer reads.
       if (q.id === 'production' && context!.city && !context!.production) state.select({ kind: 'city', id: context!.city.id }, true);
-      setAsked(q.id); setQuery(''); setIndex(0);
+      restart(q.id); setQuery('');
     },
   }));
-  const question = context && QUESTIONS.find((q) => q.id === asked);
-  const answer = question?.answer(context!);
+  /** Leaves what is on show; a reply still on its way is then dropped. */
+  const restart = (id: string | null = null) => { latest.current++; setAsked(id); setTypedAsk(null); setIndex(0); };
+  const send = async (text: string) => {
+    restart(); setQuery(''); setTypedAsk({ text });
+    const id = latest.current, { seat, views } = useGame.getState();
+    const reply = await askClaude(text, context!);
+    const now = useGame.getState();
+    if (id === latest.current) setTypedAsk({ text, reply: now.seat === seat && now.views?.[seat] === views?.[seat] ? reply : null });
+  };
+  const row = (label: string, detail: string, go: () => void): Destination => ({ label, detail, aliases: '', stays: true, go });
+  const reply = typedAsk?.reply;
+  // Claude couldn't answer: the written answer closest to the words, if there is one.
+  const question = context && QUESTIONS.find((q) => q.id === (reply === null ? matchQuestions(typedAsk!.text)[0] : asked));
+  const answer: Answer | undefined = reply?.answer
+    ? { text: [reply.answer], show: QUESTIONS.find((q) => q.id === reply.show)?.answer(context!).show, next: reply.next } : question?.answer(context!);
   const found = searchDestinations(places ? [...rows, ...settings] : [], query);
   const typed = context && query.trim() ? questions(matchQuestions(query)) : [];
-  const unanswered = !!query.trim() && !found.length && !typed.length;
-  const matches: Destination[] = answer ? [
+  const toClaude = context && query.trim() && claude.allowed !== false && canAskClaude(state) && (isQuestion(query) || !found.length)
+    ? [row(`Ask “${query.trim()}”`, 'Claude', () => {
+      if (claude.allowed) return void send(query);
+      restart(); setQuery(''); setTypedAsk({ text: query, consent: true });
+    })] : [];
+  const unanswered = typedAsk ? reply !== undefined && !answer : !!query.trim() && !found.length && !typed.length && !toClaude.length;
+  const matches: Destination[] = typedAsk?.consent ? [
+    row('Yes, ask Claude', '', () => { claude.allow(true); void send(typedAsk.text); }),
+    row('No, use the built-in answers', '', () => { claude.allow(false); setTypedAsk({ text: typedAsk.text, reply: null }); setIndex(0); })]
+    : typedAsk && reply === undefined ? []
+    : answer ? [
     ...(answer.show ? [{ label: answer.show.label, detail: '', aliases: '', go: () => show(answer.show!) }] : []), ...questions(answer.next)]
     : !context ? found
     : !query.trim() || unanswered ? [...questions(suggested(context)), ...(unanswered ? [] : found)]
-    : isQuestion(query) ? [...typed, ...found] : [...found, ...typed];
-  // Questions offered in place of an answer are not one: Enter takes one only once it is picked.
-  const unpicked = unanswered ? 1 : 0;
+    : isQuestion(query) ? [...toClaude, ...typed, ...found] : [...found, ...toClaude, ...typed];
+  // Questions offered in place of an answer are not one, and a yes must be meant: Enter takes one only once it is picked.
+  const unpicked = unanswered || typedAsk?.consent ? 1 : 0;
   const active = Math.min(index - unpicked, matches.length - 1);
   useLayoutEffect(() => {
     document.getElementById('destination-' + active)?.scrollIntoView?.({ block: 'nearest' });
-  }, [active, query, asked]);
+  }, [active, query, asked, typedAsk]);
   const choose = (entry?: Destination) => {
     if (!entry || document.querySelector(blockers)) return;
     if (entry.stays) return entry.go();
@@ -103,11 +130,11 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
       <input ref={input} role="combobox" aria-label={places ? 'Ask a question, or find a screen, place or setting' : 'Ask a question'} aria-controls="destinations" aria-expanded="true"
         aria-autocomplete="list" aria-activedescendant={active >= 0 ? 'destination-' + active : undefined}
         placeholder={places ? 'Ask a question, or find a city, unit or screen' : 'Ask a question'} value={query} autoComplete="off" spellCheck={false}
-        onChange={(e) => { setQuery(e.target.value); setAsked(null); setIndex(0); }}
+        maxLength={MAX_QUESTION} onChange={(e) => { setQuery(e.target.value); restart(); }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
           if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) choose(matches[active]); }
-          if (e.key === 'Backspace' && !query && asked) { setAsked(null); setIndex(0); }
+          if (e.key === 'Backspace' && !query && (asked || typedAsk)) restart();
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
             if (matches.length) setIndex((Math.max(active, e.key === 'ArrowDown' ? -1 : 0) + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length + unpicked);
@@ -116,7 +143,12 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
       <button onClick={close} aria-label="Close command bar">{places ? 'Esc' : 'Close'}</button>
     </div>
     <div className="command-answer" role="status">
-      {answer && question && <><h3>{question.ask(context!)}</h3>{answer.text.map((t) => <p key={t}><Amounts text={t} /></p>)}</>}
+      {typedAsk && <h3>{typedAsk.text.trim()}</h3>}
+      {typedAsk?.consent && <p>Claude, an AI made by Anthropic, can answer this. Your question goes to Anthropic with facts from your game, such as your cities, units and Gold. Don’t type anything private. You can turn this off in Settings.</p>}
+      {typedAsk && !typedAsk.consent && reply === undefined && <p>Thinking…</p>}
+      {reply === null && claude.allowed && <p>Claude can’t answer right now.</p>}
+      {answer && <>{question && !reply && <h3>{question.ask(context!)}</h3>}{answer.text.map((t) => <p key={t}><Amounts text={t} /></p>)}
+        {reply && <p className="command-by">Answered by Claude. It can be wrong.</p>}</>}
       {unanswered && <p>I don’t know that one yet. You can ask me these.</p>}
     </div>
     <div role="listbox" id="destinations" aria-label="Results">
@@ -125,7 +157,7 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
         <strong>{entry.label}</strong><span>{entry.detail}</span>
       </div>)}
     </div>
-    {places && <footer>↑ ↓ Move　 Enter Choose　 {answer ? 'Backspace Back　 ' : ''}Esc Close</footer>}
+    {places && <footer>↑ ↓ Move　 Enter Choose　 {answer || typedAsk ? 'Backspace Back　 ' : ''}Esc Close</footer>}
   </dialog>;
 }
 

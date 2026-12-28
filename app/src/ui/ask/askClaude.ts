@@ -1,0 +1,50 @@
+// Typed questions go to Claude Haiku through infra/ask, only after the player says yes, and only in a game played alone.
+// The request holds the question and what the bar's own written answers say, never the game itself.
+import { create } from 'zustand';
+import { TECH_NAME, factionName } from '../../data';
+import { localGet, localSet } from '../../platform/storage';
+import type { State } from '../../store';
+import { QUESTIONS, type AskContext } from './questions';
+
+/** scripts/build-web.sh bakes the address in; other builds leave it empty, and typed questions stay on this device. */
+export const ASK_URL: string = String(import.meta.env.VITE_LEGATUM_ASK_URL ?? '').replace(/\/+$/, '');
+const KEY = 'legatum.askClaude';
+export const MAX_QUESTION = 200;
+
+/** `allowed`: null until the player has chosen. */
+export const useAskClaude = create<{ allowed: boolean | null; allow(on: boolean): void }>((set) => ({
+  allowed: { on: true, off: false }[localGet(KEY) ?? ''] ?? null,
+  allow: (on) => { localSet(KEY, on ? 'on' : 'off'); set({ allowed: on }); },
+}));
+
+/** Online and shared games keep to the written answers. */
+export const canAskClaude = (s: Pick<State, 'net' | 'humans'>) => ASK_URL !== '' && !s.net && s.humans.length === 1;
+
+export interface Fact { id: string; question: string; text: string; can_show: boolean }
+
+/** What Claude is told about the game: the bar's written answers, all on this player's screen already, and a line on where the game stands. */
+export function factsFor(c: AskContext): Fact[] {
+  const { view: v } = c, faction = v.players.find((p) => p.id === v.me)?.faction;
+  const known = v.research.known.map((t) => TECH_NAME[t]).join(', ');
+  return [
+    { id: 'game', question: 'Where does my game stand?', text: `${faction ? `You play ${factionName(faction)}. ` : ''}It is turn ${v.turn}. You know these technologies: ${known || 'none yet'}.`, can_show: false },
+    ...QUESTIONS.map((q) => { const a = q.answer(c); return { id: q.id, question: q.ask(c), text: a.text.join(' '), can_show: !!a.show }; }),
+  ];
+}
+
+export interface Reply { answer: string | null; show: string | null; next: string[] }
+
+/** Claude's answer, or null when it can't be had: the caller then shows a written one. */
+export async function askClaude(question: string, c: AskContext): Promise<Reply | null> {
+  try {
+    const response = await fetch(`${ASK_URL}/v1/ask`, {
+      method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(15_000),
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ question: question.trim().slice(0, MAX_QUESTION), facts: factsFor(c) }),
+    });
+    if (!response.ok) return null;
+    const r = await response.json() as Partial<Reply>;
+    if (r.answer !== null && typeof r.answer !== 'string') return null;
+    const ids = new Set(QUESTIONS.map((q) => q.id));
+    return { answer: r.answer, show: r.show && ids.has(r.show) ? r.show : null, next: Array.isArray(r.next) ? r.next.filter((id) => ids.has(id)) : [] };
+  } catch { return null; }
+}

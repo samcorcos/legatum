@@ -4,6 +4,7 @@ import { hapticsAvailable } from '../feel/haptics';
 import { fullscreenSupported, installApp, runningInstalled, setFullscreen, useDisplay } from '../platform/display';
 import { chooseMap, gpuSupported, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
 import { useAdvisor } from './advisorModel';
+import { ASK_URL, useAskClaude } from './ask/askClaude';
 import type { Destination } from './commandDestinations';
 import { useReducedMotion } from './useReducedMotion';
 
@@ -11,6 +12,7 @@ import { useReducedMotion } from './useReducedMotion';
 export function useSettingRows(openSettings: () => void): Destination[] {
   const advisor = useAdvisor();
   const campaigns = useCampaignOffers();
+  const claude = useAskClaude();
   const haptics = useHaptics();
   const sound = useSound();
   const animations = useCombatFx();
@@ -38,6 +40,7 @@ export function useSettingRows(openSettings: () => void): Destination[] {
     toggle('sound', 'audio mute unmute', !sound.muted, (on) => sound.update({ muted: !on })),
     reduced ? blocked('Map animations', 'motion combat')
       : toggle('map animations', 'motion combat', animations.enabled, (enabled) => animations.update({ enabled })));
+  if (ASK_URL) rows.push(toggle('Claude’s answers', 'ask question ai anthropic', !!claude.allowed, claude.allow));
   if (hapticsAvailable()) rows.push(toggle('haptics', 'vibration', haptics.enabled, haptics.setEnabled));
   if (fullscreenSupported()) rows.push(toggle('full screen', 'fullscreen window', display.fullscreen, (on) => { feel.select(); void setFullscreen(on); }));
   if (display.installPrompt && !runningInstalled()) rows.push({

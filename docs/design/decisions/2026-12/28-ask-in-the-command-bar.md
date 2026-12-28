@@ -10,4 +10,4 @@ User, 28 December 2026: “What if we just made the command bar fully interactiv
 
 This replaces the 27 December choice to keep the production explanation as a closed line in the panel. The explanation is the same, still works with the advisor off, and is one click away.
 
-Typed questions will also go to a small hosted model (Claude Haiku), at the user's request. That is a separate change with its own consent and limits. The answers above are what it falls back to.
+Typed questions can also go to a small hosted model: [Claude answers typed questions](28-claude-answers-typed-questions.md).

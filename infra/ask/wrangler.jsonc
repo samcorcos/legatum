@@ -1,0 +1,20 @@
+{
+  // The command bar's typed questions: the page sends one question with facts from the player's game, Claude Haiku answers.
+  // No account id or secrets live here. The Anthropic key is a Worker secret, set once by the maintainer (README).
+  "name": "legatum-ask",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "routes": [{ "pattern": "ask.playlegatum.com", "custom_domain": true }],
+  // No workers.dev address: it would sit outside the zone's edge rules.
+  "workers_dev": false,
+  // The same daily counter as game uploads (infra/games/src/quota.ts), with its own storage.
+  "durable_objects": { "bindings": [{ "name": "QUOTA", "class_name": "Quota" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Quota"] }],
+  "vars": {
+    "ALLOWED_ORIGINS": "https://playlegatum.com,https://www.playlegatum.com,https://legatum-game.pages.dev,*.legatum-game.pages.dev,capacitor://localhost",
+    // Questions all players together may ask per UTC day. This is the bound on what the service can cost.
+    "MAX_QUESTIONS_PER_DAY": "300"
+  },
+  // Off on purpose: request logs would hold players' addresses.
+  "observability": { "enabled": false }
+}

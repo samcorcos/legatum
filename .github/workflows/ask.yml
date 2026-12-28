@@ -1,0 +1,69 @@
+name: Typed questions
+
+# The command bar's typed-questions Worker (infra/ask): tests on every change, deploy from master. It shares the daily
+# counter in infra/games and bundles the Guide. The Anthropic key is a Worker secret set by hand (infra/ask/README.md).
+on:
+  push:
+    branches: [master]
+    paths: ['infra/ask/**', 'infra/games/src/**', 'app/public/guide/phone.json', '.github/workflows/ask.yml']
+  pull_request:
+    paths: ['infra/ask/**', 'infra/games/src/**', 'app/public/guide/phone.json', '.github/workflows/ask.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ask-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/ask
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: infra/ask/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  deploy:
+    # Needs repository secrets CLOUDFLARE_API_TOKEN (Workers Scripts: Edit) and CLOUDFLARE_ACCOUNT_ID.
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/ask
+    # The Cloudflare token is given to the deploy step only, never to `npm ci`: a dependency's install script
+    # must not be able to read it.
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: infra/ask/package-lock.json
+      # No install scripts: they would run before the deploy step and could change what it runs with the token.
+      - run: npm ci --ignore-scripts
+      - name: Deploy (skipped until the Cloudflare secrets exist)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN is not set; skipping the deploy."
+            exit 0
+          fi
+          npx wrangler deploy

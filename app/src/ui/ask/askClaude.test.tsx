@@ -1,0 +1,126 @@
+// @vitest-environment happy-dom
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+
+vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_ASK_URL', 'https://ask.example/'); });
+import { useGame } from '../../store';
+import { citiesFixture } from '../../test/citiesFixture';
+import { viewFromFixture } from '../../test/fixtureEngine';
+import { CommandBar } from '../CommandBar';
+import { useAskClaude } from './askClaude';
+
+const fetched = vi.fn();
+const reply = (body: unknown, status = 200) => fetched.mockImplementation(async () => Response.json(body, { status }));
+const start = (change = {}) => {
+  const view = viewFromFixture(citiesFixture(), 0);
+  useGame.setState({ ...useGame.getInitialState(), views: [view], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false], ...change });
+  render(<CommandBar close={vi.fn()} places={{ menu: vi.fn(), sidebar: vi.fn() }} />);
+  return view;
+};
+const type = (text: string) => userEvent.type(screen.getByRole('combobox'), text);
+const status = () => screen.getByRole('status').textContent;
+
+beforeEach(() => {
+  localStorage.clear();
+  fetched.mockReset();
+  vi.stubGlobal('fetch', fetched);
+  useAskClaude.setState({ allowed: true });
+  reply({ answer: 'Units with Siege.', show: 'win', next: ['gold', 'nope'] });
+});
+afterEach(cleanup);
+
+it('asks before anything is sent, and Enter alone is not a yes', async () => {
+  useAskClaude.setState({ allowed: null });
+  start();
+  await type('why do my spearmen lose?{Enter}{Enter}');
+  expect(status()).toContain('Anthropic');
+  expect(fetched).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole('option', { name: /Yes/ }));
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  expect(status()).toContain('Answered by Claude');
+  expect(localStorage.getItem('legatum.askClaude')).toBe('on');
+  expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Show me the Victory race', 'How do I get more Gold?Ask']);
+});
+
+it('takes no for an answer, then gives the written one and does not ask again', async () => {
+  useAskClaude.setState({ allowed: null });
+  start();
+  await type('how do my units heal?{Enter}');
+  await userEvent.click(screen.getByRole('option', { name: /^No/ }));
+  expect(status()).toContain('Leave the unit alone');
+  await type('how do my units heal?');
+  expect(screen.queryByRole('option', { name: /Claude/ })).toBeNull();
+  expect(fetched).not.toHaveBeenCalled();
+});
+
+it('sends the question and the written answers, and nothing else of the game', async () => {
+  const view = start();
+  await type('why am I poor?{Enter}');
+  const [url, init] = fetched.mock.calls[0]!;
+  expect(url).toBe('https://ask.example/v1/ask');
+  expect(init.credentials).toBe('omit');
+  const body = JSON.parse(init.body);
+  expect(Object.keys(body)).toEqual(['question', 'facts']);
+  expect(body.question).toBe('why am I poor?');
+  for (const f of body.facts) {
+    expect(Object.keys(f)).toEqual(['id', 'question', 'text', 'can_show']);
+    // The Worker's limits (infra/ask/src/model.ts).
+    expect(f.id).toMatch(/^[a-z]{2,16}$/);
+    expect(f.question.length).toBeLessThanOrEqual(120);
+    expect(f.text.length).toBeGreaterThan(0);
+    expect(f.text.length).toBeLessThanOrEqual(2000);
+  }
+  expect(body.facts.length).toBeLessThanOrEqual(20);
+  expect(init.body.length).toBeLessThan(16 * 1024);
+  for (const p of view.players) expect(init.body).not.toContain(p.name);
+});
+
+it('never sends a name the player typed, or a place they cannot see', async () => {
+  const view = viewFromFixture(citiesFixture(), 0);
+  const rival = view.cities.find((c) => c.owner !== view.me) ?? view.cities[0]!;
+  start({ views: [{ ...view, players: view.players.map((p) => ({ ...p, name: 'SENTINEL' + p.id })),
+    cities: [...view.cities, { ...rival, id: 9999, owner: view.players.find((p) => p.id !== view.me)!.id, name: 'HIDDENTOWN', visible: false, detail: undefined }] }] });
+  await type('what is going on?{Enter}');
+  expect(fetched.mock.calls[0]![1].body).not.toMatch(/SENTINEL|HIDDENTOWN/);
+});
+
+it('falls back to the written answer when Claude cannot be reached', async () => {
+  reply({ error: 'off' }, 503);
+  start();
+  await type('how do my units heal?{Enter}');
+  await waitFor(() => expect(status()).toContain('Claude can’t answer right now.'));
+  expect(status()).toContain('Leave the unit alone');
+});
+
+it('says it does not know when Claude does not', async () => {
+  reply({ answer: null, show: null, next: [] });
+  start();
+  await type('who was napoleon?{Enter}');
+  await waitFor(() => expect(status()).toContain('don’t know'));
+});
+
+it('drops a reply to a turn that is over, or to a question left behind', async () => {
+  let answer!: (r: Response) => void;
+  const late = () => fetched.mockImplementation(() => new Promise((r) => { answer = r; }));
+  late();
+  const view = start();
+  await type('how do my units heal?{Enter}');
+  expect(status()).toContain('Thinking');
+  useGame.setState({ views: [{ ...view, turn: view.turn + 1 }] });
+  answer(Response.json({ answer: 'Late words.', show: null, next: [] }));
+  await waitFor(() => expect(status()).toContain('Leave the unit alone'));
+  expect(status()).not.toContain('Late words');
+  late();
+  await type('how do my units heal?{Enter}');
+  await userEvent.keyboard('{Backspace}');
+  answer(Response.json({ answer: 'Late words.', show: null, next: [] }));
+  await new Promise((r) => setTimeout(r, 20));
+  expect(status()).toBe('');
+});
+
+it('keeps to the written answers in a shared or online game', async () => {
+  start({ net: {} as never });
+  await type('how do my units heal?');
+  expect(screen.queryByRole('option', { name: /Claude/ })).toBeNull();
+});

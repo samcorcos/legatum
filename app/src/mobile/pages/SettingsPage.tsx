@@ -11,6 +11,7 @@ import { settingsSyncLine, shownSync, useUnsyncedGame } from '../../platform/acc
 import { accountsEnabled, useAccount } from '../../platform/accounts';
 import { fullscreenSupported, installApp, runningInstalled, setFullscreen, useDisplay } from '../../platform/display';
 import { useAdvisor } from '../../ui/advisorModel';
+import { ASK_URL, useAskClaude } from '../shared';
 import { Icon } from '../../ui/index';
 import { useReducedMotion } from '../../ui/useReducedMotion';
 import { inNativeApp } from '../../platform/phone';
@@ -27,6 +28,7 @@ export function SettingsPage({ onClose, onAccount }: { onClose: () => void; onAc
   const practised = Object.values(advisor.practice).some((n) => (n ?? 0) > 0);
   const [reset, setReset] = useState(false);
   useEffect(() => { if (!reset) return; const t = window.setTimeout(() => setReset(false), 2500); return () => window.clearTimeout(t); }, [reset]);
+  const claude = useAskClaude();
   const campaigns = useCampaignOffers();
   const fx = useCombatFx();
   const reduced = useReducedMotion();
@@ -63,6 +65,7 @@ export function SettingsPage({ onClose, onAccount }: { onClose: () => void; onAc
               <Icon name="ui-chevron-down" size={14} className="m-chev" />
             </button>}
         </li>}
+        {ASK_URL && <li><SwitchRow label="Let Claude answer typed questions" sub="Sends them to Anthropic with facts from your game" on={!!claude.allowed} onChange={claude.allow} /></li>}
         <li><SwitchRow label="Offer campaigns" sub={`When ${CAMPAIGN_OFFER_AT} of your units head for one enemy city`} on={campaigns.enabled} onChange={campaigns.setEnabled} /></li>
         <li><SwitchRow label="Map animations" sub={reduced ? 'Off while your phone asks for reduced motion' : 'Off: instant moves; damage numbers still show'}
           on={fx.enabled && !reduced} disabled={reduced} onChange={(on) => fx.update({ enabled: on })} testid="settings-animations" /></li>
