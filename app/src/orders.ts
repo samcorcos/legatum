@@ -49,6 +49,7 @@ export const UNIT_ACTIONS = new Set<Order['type']>([
   'RangedAttack',
   'UpgradeUnit',
   'UpgradeSiege',
+  'RemoveSiege',
   'Pillage',
 ]);
 
@@ -454,6 +455,8 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       return `${unit(o.unit)}: upgrade`;
     case 'UpgradeSiege':
       return `${unit(o.unit)}: equip Siege`;
+    case 'RemoveSiege':
+      return `${unit(o.unit)}: remove Siege`;
     case 'PromoteUnit':
       return `${unit(o.unit)}: promote (${perkName(o.perk)})`;
     case 'RenameUnit':

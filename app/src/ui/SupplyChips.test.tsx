@@ -123,7 +123,7 @@ it('the top bar chip shows painted art from 24 px up, so Iron and Coal read apar
 });
 
 it('uses painted medallions in small chips too, including the new late resources', () => {
-  for (const resource of ['Iron', 'Niter', 'Oil', 'Silicon']) {
+  for (const resource of ['Iron', 'Niter', 'Oil', 'Silicon', 'Steel', 'Machines']) {
     const chip = renderToStaticMarkup(<SupplyIcon resource={resource} size={16} />);
     expect(chip).toContain('supply-art');
     expect(chip).toContain(`alt="${resource}"`);
@@ -472,6 +472,13 @@ it('top-bar supply chips and tooltips reflect builds, upgrades, Siege, buys, and
   // Equipping Siege takes 1 Iron; disbanding a Pikeman frees 1 Iron.
   const siegeAndDisband: Order[] = [{ type: 'UpgradeSiege', unit: 12 }, { type: 'DisbandUnit', unit: 10 }];
   expect(renderChips(siegeAndDisband).querySelector('[data-testid="supply-Iron"]')?.textContent).toBe('2/4');
+
+  // Removing Siege frees 1 Iron, which another unit's Siege can take in the same turn.
+  const siegeView = { ...view, units: view.units.map((u) => u.id === 12 ? { ...u, siege: true } : u) } as PlayerView;
+  const removal = supplyChip(siegeView, siegeView.supply![0]!, [{ type: 'RemoveSiege', unit: 12 }], []);
+  expect(removal.fraction).toBe('3/4');
+  expect(renderToStaticMarkup(removal.tip)).toContain('Removing Siege from');
+  expect(supplyChip(siegeView, siegeView.supply![0]!, [{ type: 'RemoveSiege', unit: 12 }, { type: 'UpgradeSiege', unit: 10 }], []).fraction).toBe('2/4');
 
   // Switching a city off a start-of-turn held build frees its supply and removes the stale held row.
   const heldView = makeView(1, 2, musket, ['Musketman in Bern']);
