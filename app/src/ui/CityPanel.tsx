@@ -347,7 +347,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {exposed && <Tip as="div" className="cp-status cp-exposed" content={BOMBARD_RULE}><span data-testid="city-exposed">{exposed}</span></Tip>}
       {(fire || heal || bounty !== null || city.greece_captive_at_risk) && <div className="cp-status">
         {heal && <Tip as="div" className="cp-healing-wrap" content={CITY_HEAL_RULE}>
-          <ProgressBar className="cp-healing" testId="city-heal" name="City healing"
+          <ProgressBar className="cp-healing" testId="city-heal" subject={city.id} name="City healing"
             label={heal.blocked ? 'Healing' : `Healing · ${heal.text.replace(/^Heals /, '')}`} color={healthColor(city.max_hp > 0 ? city.hp / city.max_hp : 1)} tone={heal.blocked ? 'paused' : 'good'}
             value={city.hp} max={city.max_hp} turns={heal.blocked ? heal.text : undefined} />
         </Tip>}
@@ -1165,7 +1165,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const nowBlock = <>
       <div className="cp-block">
         {/* The active item shares this row, keeping at least five choices visible at 1280x800. */}
-        <ProgressBar className="cp-production" testId="city-production" name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production} tone={wallsBlocked && !tombStopped ? 'paused' : undefined}
+        <ProgressBar className="cp-production" testId="city-production" subject={`${city.id} ${JSON.stringify(producing)}`} name={egyptBuilding ? 'Built from Food' : 'Production'} color={YIELD_COLORS.production} tone={wallsBlocked && !tombStopped ? 'paused' : undefined}
           label={<span className="cp-now-line"><span className="lbl">{tombStopped && !tombFinishes ? 'Waiting for the Royal Tomb' : 'Now producing'}</span>{producing ? <>
             <span className="cp-now-item"><ItemArt item={producing} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(producing)}</span></span>
           </> : raceLost ? <>
@@ -1278,7 +1278,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </div>}
       {d.resistance > 0 && (
         <Tip as="div" className="cp-block cp-resist" content="A captured city resists: no Food, Production, growth or border growth until resistance ends.">
-          <ProgressBar testId="city-resistance" label="Resistance after capture" tone="paused" color={YIELD_COLORS.production}
+          <ProgressBar testId="city-resistance" subject={city.id} label="Resistance after capture" tone="paused" color={YIELD_COLORS.production}
             value={Math.max(0, CAPTURE_RESISTANCE_TURNS - d.resistance)} max={CAPTURE_RESISTANCE_TURNS}
             turns={`${d.resistance} turn${d.resistance === 1 ? '' : 's'} left`} />
         </Tip>
@@ -1287,7 +1287,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         <div className="cp-progress-cell cp-territory-bar" onPointerEnter={() => setClaimHover(true)} onPointerLeave={() => setClaimHover(false)}
           onFocus={() => setClaimHover(true)} onBlur={() => setClaimHover(false)}>
           <Tip as="div" content={growthTip} summary={growthHeld ?? `Grows at ${d.growth_threshold} Food. Each growth claims one more tile.`}>
-            <ProgressBar testId="city-growth" label={growthLabel} name={growthLabelText} color={YIELD_COLORS.food}
+            <ProgressBar testId="city-growth" subject={city.id} label={growthLabel} name={growthLabelText} color={YIELD_COLORS.food}
               value={d.food_stored} max={d.growth_threshold} amount={`${d.food_stored}/${d.growth_threshold}`} foot={claimFoot ?? <span />}
               turns={growthTurns} tone={growth?.state === 'starving' ? 'bad' : growth?.state === 'growing' ? 'neutral' : 'paused'} />
           </Tip>
