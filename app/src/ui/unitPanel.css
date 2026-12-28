@@ -58,6 +58,7 @@
 .game .refined-unit-panel .improve-cost { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; color: var(--spend); font: 600 12px/1.3 var(--sans); }
 .game .refined-unit-panel .improve-cost.improve-closed { max-width: 118px; align-items: flex-start; color: var(--ink-2); font-weight: 500; font-size: 11px; text-align: left; }
 .game .refined-unit-panel .improve-supply { font-size: 11px; }
+.game .refined-unit-panel .improve-supply.improve-frees { color: var(--good); }
 .game .refined-unit-panel .improve-reason { margin: 6px 0 2px; text-align: left; white-space: normal; overflow: visible; overflow-wrap: break-word; text-overflow: clip; color: var(--ink-2); line-height: 1.4; }
 .game .refined-unit-panel .unit-dismiss { display: flex; justify-content: space-between; border-top: 1px solid var(--rule); padding-top: 5px; }
 .game .refined-unit-panel .unit-dismiss .act { font-size: 11px; min-height: 24px; padding: 3px 6px; border: 1px solid var(--rule); }

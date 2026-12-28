@@ -163,7 +163,7 @@ export function ImproveRow({ label, effect, icon, cost, resource, frees, closed,
     {closed ? <div className="improve-cost improve-closed" id={reasonId}>{closed}</div>
       : <div className="improve-cost" aria-label={costAria}>
         {cost !== null && cost > 0 && <span><Amounts text={`−${thousands(cost)} Gold`} /></span>}
-        {resource && <span className="improve-supply"><Amounts text={`${frees ? 'Frees' : 'Uses'} 1 ${resource}`} /></span>}
+        {resource && <span className={`improve-supply${frees ? ' improve-frees' : ''}`}><Amounts text={`${frees ? 'Frees' : 'Uses'} 1 ${resource}`} /></span>}
       </div>}
   </div>;
 }
