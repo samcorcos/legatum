@@ -32,10 +32,11 @@ const THROWN: Record<Thrown, readonly [string, string, string]> = {
   stone: ['#d2c6aa', '#968970', '#574c40'], water: ['#f4f8f6', '#bfd3d4', '#83a3aa'], wood: ['#b98d58', '#80592f', '#3d2817'],
 };
 /** What hangs in the air after a hit, from its lit side to its shaded one. */
-type Air = Ground | 'smoke' | 'soot' | 'fire';
+type Air = Ground | 'sunlit' | 'smoke' | 'soot' | 'fire';
 const AIR: Record<Air, readonly [string, string, string]> = {
   earth: ['184,164,124', '112,95,67', '60,50,36'], sand: ['230,206,158', '190,160,112', '134,106,70'], snow: ['255,255,255', '226,233,237', '164,178,190'],
   stone: ['236,226,202', '196,182,154', '120,106,86'], water: ['252,254,253', '214,227,227', '150,176,182'],
+  sunlit: ['250,238,208', '224,205,166', '126,102,72'],
   smoke: ['240,238,230', '203,202,196', '136,138,140'], soot: ['128,118,106', '74,67,60', '34,30,27'], fire: ['255,226,150', '240,146,54', '122,52,26'],
 };
 
@@ -234,20 +235,33 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     if (flash) glow(t0, p.x, p.y, Math.min(8, hp * 0.5), 220);
     air(tone, seed, t0, life, p.x, p.y, n, big * 0.4, big, 0.3, climb, thick);
   };
-  /** A blow from far away: dust that stands up over the struck piece's head and hangs there until the shortest turn is over (`total` in combatFx.ts), over a darker foot that sets it off from pale land and sea. */
-  const plume = (on: Ground, seed: number, t0: number, p: Pt, thick: number, flash: boolean) => {
-    const foot = t - t0, wide = hp * 0.5 * easeOut(Math.min(1, foot / 260));
-    if (foot >= 0 && foot < 800) stamp(softShadow(), p.x, p.y + hp * 0.12, wide, wide * 0.5, 0.6 * thick * (1 - foot / 800) * veil(p.x, p.y, wide));
-    speck(on, seed, t0, 680, p, 4, 0.42, 0.95, thick, flash);
+  /** A blow from far away: sunlit dust that rolls out low, most of it on the near side, and leaves the struck piece in sight. A dark foot sets it off from
+   *  pale land, snow and sea. It is gone when the shortest turn ends (`total` in combatFx.ts). */
+  const wave = (on: Ground, seed: number, t0: number, p: Pt, thick: number, flash: boolean) => {
+    const k = (t - t0) / 780;
+    if (k < 0 || k >= 1) return;
+    const e = easeOut(k), show = thick * Math.min(1, (t - t0) / 40) * (1 - k ** 1.6), tone = on === 'earth' || on === 'sand' ? 'sunlit' : on;
+    stamp(softShadow(), p.x, p.y + hp * 0.14, hp * (0.3 + 0.5 * e), hp * (0.18 + 0.27 * e), 0.75 * show * veil(p.x, p.y, hp * 0.6));
+    if (flash) glow(t0, p.x, p.y, Math.min(8, hp * 0.5), 220);
+    for (let i = 0; i < 13; i++) {
+      // From a little behind it on one side, round the front, to a little behind it on the other. The far ones go first, under the near.
+      const turn = (i % 2 ? 1 : -1) * (1 - (i + rnd(seed, i * 4 + 1)) / 13) * 1.95, out = hp * (0.12 + (0.3 + 0.38 * rnd(seed, i * 4 + 2)) * e), r = hp * (0.12 + (0.13 + 0.2 * rnd(seed, i * 4 + 3) ** 2) * (0.35 + 0.65 * e));
+      const x = p.x + Math.sin(turn) * out * 1.15, y = p.y + hp * 0.1 + Math.cos(turn) * out * 0.55 - hp * 0.2 * rnd(seed, i * 4) * e;
+      stamp(billow(tone, (seed + i) % 3), x, y, r * 1.2, r, show * (0.65 + 0.35 * rnd(seed, i * 4 + 2)) * veil(x, y, r));
+    }
   };
-  /** Something on its way from far away: a body no smaller than the eye can hold, and the light it leaves behind. */
+  /** Something on its way from far away: no smaller than the eye can hold, and the light it leaves behind. Three arrows stand for a volley. */
   const flying = (s: FxShot, a: Pt, b: Pt) => {
-    const k = (t - s.launch) / s.flight, high = Math.hypot(b.x - a.x, b.y - a.y) * ARC[s.kind] * 4;
-    if (k <= 0 || k >= 1) return;
-    const path = (q: number) => ({ x: a.x + (b.x - a.x) * q, y: a.y + (b.y - a.y) * q - hp * 0.5 * (1 - q) - high * q * (1 - q) });
-    const p = path(k), r = Math.max(1.8, hp * 0.11), back = path(Math.max(0, k - 0.3)), long = Math.min(1, hp * 1.4 / (Math.hypot(p.x - back.x, p.y - back.y) || 1));
-    streak({ x: p.x + (back.x - p.x) * long, y: p.y + (back.y - p.y) * long }, p, r * 1.2);
-    stamp(round(false), p.x, p.y, r, r, 1);
+    const high = Math.hypot(b.x - a.x, b.y - a.y) * ARC[s.kind] * 4, volley = s.kind === 'arrows' || s.kind === 'bolts' ? s.kind : null;
+    for (let j = 0; j < (volley ? 3 : 1); j++) {
+      const k = (t - s.launch) / s.flight - j * 0.07, off = volley ? (j - 1) * hp * 0.2 : 0;
+      if (k <= 0 || k >= 1) continue;
+      const path = (q: number) => ({ x: a.x + (b.x - a.x) * q + off * 0.5, y: a.y + (b.y - a.y) * q + off - hp * 0.5 * (1 - q) - high * q * (1 - q) });
+      const p = path(k), r = Math.max(1.8, hp * 0.11), back = path(Math.max(0, k - 0.3)), long = Math.min(1, hp * 1.4 / (Math.hypot(p.x - back.x, p.y - back.y) || 1));
+      streak({ x: p.x + (back.x - p.x) * long, y: p.y + (back.y - p.y) * long }, p, r * 1.2);
+      if (volley) { const q = path(k - 0.02); turned(shaftSprite(volley, false), p.x, p.y, hp * 0.42, Math.atan2(p.y - q.y, p.x - q.x), p.x < q.x); }
+      else stamp(round(false), p.x, p.y, r, r, 1);
+    }
   };
   const glint = (t0: number, x: number, y: number) => {
     const k = (t - t0) / 110;
@@ -305,7 +319,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     if (v.far) {
       flying(s, a, b);
       if (GUNPOWDER.has(s.kind)) speck('smoke', s.seed + 9, s.launch, 800, { x: a.x + (b.x - a.x) * 0.12, y: a.y + (b.y - a.y) * 0.12 - hp * 0.3 }, 3, 0.34, 0.2, 0.85);
-      plume(on, s.seed, s.launch + s.flight, b, thick, s.hit && BURSTS.has(s.kind));
+      wave(on, s.seed, s.launch + s.flight, b, thick, s.hit && BURSTS.has(s.kind));
       return;
     }
     const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1, sx = (b.x - a.x) / dist, sy = (b.y - a.y) / dist;
@@ -448,7 +462,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const a = v.toScreen(c.from), b = v.toScreen(c.to), dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, thick = share.get(c) ?? 1, on: Ground = c.atCity ? 'stone' : v.ground(c.to), under = v.ground(c.from);
     const p = { x: a.x + dx * 0.62, y: a.y + dy * 0.62 };
     if (v.far) {
-      plume(on, c.seed, c.t, p, thick, c.hit && !!c.armour);
+      wave(on, c.seed, c.t, p, thick, c.hit && !!c.armour);
       return;
     }
     const ux = dx / d, uy = dy / d;

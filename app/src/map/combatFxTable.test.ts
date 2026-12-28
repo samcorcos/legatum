@@ -113,12 +113,13 @@ it('stays within a hex from far away, down to the whole world in one view', () =
   }
 });
 
-it('shows a blow from far away long enough and large enough to be found', () => {
-  // Half a second after it lands: a good share of a hex, and well over its foot.
-  const hexPx = 21, dust = calls(plan({ shots: [shot('arrows')] }), 2200, { far: true, hexPx }).filter((c) => c.name === 'drawImage' && keys.get(c.args[0])!.startsWith('table-air'));
-  expect(dust.length).toBeGreaterThan(2);
-  expect(Math.max(...dust.map((c) => c.args[3]!))).toBeGreaterThan(hexPx * 0.6);
-  expect(Math.min(...dust.map((c) => c.args[2]!))).toBeLessThan(200 * 0.77 - hexPx * 0.7);
+it('shows a blow from far away in a wave of dust wider than its hex is high, and leaves the piece in sight', () => {
+  // 0.3 s after it lands. The piece stands on (260, 154) on the screen.
+  const hexPx = 21, dust = calls(plan({ shots: [shot('arrows')] }), 2000, { far: true, hexPx }).filter((c) => c.name === 'drawImage' && keys.get(c.args[0])!.startsWith('table-air'));
+  expect(new Set(dust.map((c) => keys.get(c.args[0])!.replace(/\d$/, '')))).toEqual(new Set(['table-air-sunlit']));
+  const left = Math.min(...dust.map((c) => c.args[1]!)), right = Math.max(...dust.map((c) => c.args[1]! + c.args[3]!));
+  expect(right - left).toBeGreaterThan(hexPx * 1.4);
+  for (const c of dust) if (Math.abs(c.args[1]! + c.args[3]! / 2 - 260) < hexPx * 0.3) expect(c.args[2]).toBeGreaterThan(154 - hexPx * 0.6);
 });
 
 it('throws up the ground of what is struck, and the dust of the approach from the ground it crosses', () => {
