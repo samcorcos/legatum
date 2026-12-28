@@ -244,6 +244,15 @@ it('keeps a revealed 0/0 supply neutral when only future upgrades could use it',
   expect(container.querySelector('.supply-oil')?.classList.contains('supply-short')).toBe(true);
 });
 
+it('counts unmet deposit holders without naming them or counting their deposits as separate empires', () => {
+  const view = eraView(3, [], [1, 1, 2].map((owner) => ({ resource: 'Niter', owner })));
+  view.team = 0;
+  view.diplomacy = { met: [], relations: [] } as unknown as PlayerView['diplomacy'];
+  expect(holdersText(view, 'Niter')).toBe('2 unknown empires hold 3 Niter deposits you have seen.');
+  view.diplomacy!.met = [1];
+  expect(holdersText(view, 'Niter')).toBe('Byzantium and an unknown empire hold 3 Niter deposits you have seen.');
+});
+
 it('the missing alert names who needs it and who holds the deposits you have seen', () => {
   expect(missingText('Niter')).toBe('Missing Niter: your gunpowder units and Banks need it.');
   expect(missingText(eraResource(8)!)).toBe(`Missing ${eraResource(8)}: your Future units need it.`);
