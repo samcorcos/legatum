@@ -6,7 +6,8 @@
 Run it from anywhere with NumPy and Pillow. Face, stone, joints and walk come from the packs at SOURCE in the repository's history, so a
 second run gives the same bytes. The rest is made here with `pike_figure.py`. What each man wears and how he fights is from:
 
-- Pikeman, about 1500: kettle hat with a brim drawn to a point before and behind (Fitzwilliam Museum, object 18190).
+- Pikeman, about 1300: iron skull cap over a mail hood, mail shirt, loose wool surcoat open in front, hose and low shoes, as foot soldiers
+  wear them in the Morgan Picture Bible (Morgan Library MS M.638, about 1250). He matches the painting `units/pikeman-source.png`.
 - Reisläufer, about 1515: slashed doublet, parted hose with a codpiece, plumed beret (Urs Graf, Standard Bearer of Unterwalden, 1521,
   Minneapolis Institute of Art 9346). His shirt ends in a low gathered band: the ruff came two generations later.
 - Tagmatic Soldier, about 1000: lamellar coat over a tunic, mail hood, long shield (T. Dawson, "Kremasmata, Kabadion, Klibanion",
@@ -119,7 +120,100 @@ def upright(q, d, d0, q0):
     return about(onto(unit(d0), unit(d)), q0, np.asarray(q, float))
 
 
+CAPE = [(37.2, 2.45, 2.5, 47), (35.8, 2.6, 2.65, 46), (34.4, 2.6, 2.65, 42), (33.5, 2.55, 2.75, 30), (33.0, 2.6, 2.95, 9), (32.4, 2.85, 2.95, 2), (31.6, 3.6, 3.1, 0.5), (30.8, 4.7, 3.55, 0), (29.9, 5.35, 3.95, 0), (29.2, 5.5, 4.1, 0)]  # fmt: skip
+COIF = [(37.2, 2.45, 2.5, 47), (35.8, 2.6, 2.65, 46), (34.4, 2.6, 2.65, 42), (33.5, 2.55, 2.75, 30), (33.0, 2.6, 2.95, 9), (32.4, 2.75, 2.85, 2), (31.8, 3.0, 2.8, 0.5), (31.2, 3.35, 2.85, 0), (30.2, 3.7, 3.0, 0), (29.0, 3.8, 3.1, 0)]  # fmt: skip
+
+
 # --- Pikeman ------------------------------------------------------------------------------
+
+
+def mail_of(rows, many, folds=3):
+    """Dark mail at the size of its rings, so many rows and rings in a row, hanging in soft folds."""
+    def paint(u, v):
+        fold = np.sin(2 * np.pi * (folds * u + 0.8 * v) + 2 * noise(92, u, v, 4, 3))
+        return lit(mail(u * many / 74, v * rows / 30), 0.70 * (1 + 0.20 * fold + 0.10 * noise(93, u, v, 7, 5)))
+    return paint
+
+
+MAIL, SLEEVE = mail_of(24, 34), mail_of(58, 34)
+
+
+def wool(colour, seed, skirt=False):
+    """Faded wool in loose folds, paler where it wears. A skirt's folds open downwards, and its hem is dusty."""
+    def paint(u, v):
+        n = noise(seed, u, v, 6, 3)
+        deep = 0.14 + 0.20 * v if skirt else 0.20
+        fold = np.sin(2 * np.pi * (8 if skirt else 6) * u + 1.6 * noise(seed + 1, u, v, 5, 2) + 1.5)
+        out = lit(rgb(colour), 1 + deep * fold + 0.09 * n + 0.05 * noise(seed + 2, u, v, 24, 13) + 0.03 * noise(seed + 3, u, v, 90, 90))
+        if skirt:
+            dust = step(v + 0.10 * noise(seed + 4, u, v, 11, 4), 0.72, 1.05)
+            out = mix(out, rgb("8f8468"), 0.5 * dust)
+            out = lit(out, 1 - 0.3 * line(v, 0.965, 0.004, 0.01))
+            return lit(out, 1 - 0.3 * line(np.minimum(u, 1 - u), 0.018, 0.003, 0.006))
+        return lit(out, 1 - 0.4 * line(v, 0.045, 0.006, 0.014))
+    return paint
+
+
+def glove(u, v):
+    """A finger of a leather glove, creased at its joints and sewn along its sides."""
+    out = leather("6b432a", 66)(u, v)
+    for q in (0.02, 0.36, 0.68):
+        out = lit(out, 1 - 0.4 * line(v, q, 0.01, 0.05) + 0.2 * line(v, q + 0.11, 0.02, 0.06))
+    return lit(out, 1 - 0.45 * (line(u, 0.0, 0.05, 0.05) + line(u, 1.0, 0.05, 0.05)))
+
+
+def skullcap(fig, level, frame, tone):
+    """A round iron cap without a brim: a riveted band, and one rib from brow to nape."""
+    rows = [(2.5, -0.5), (2.86, -0.45), (2.92, -0.4), (2.92, 0.42), (2.8, 0.48), (2.7, 1.1), (2.4, 1.85), (1.85, 2.5), (1.0, 3.0), (0, 3.2)]
+    pick = [range(10), (0, 1, 3, 5, 6, 7, 9), (1, 4, 6, 9)][level]
+    far = np.r_[0, np.cumsum(np.hypot(*np.diff(np.array(rows), axis=0).T))]
+    far = far / far[-1]
+
+    def paint(u, v):
+        out = steel(tone, 95, wear=0.16)(u, v)
+        out = lit(out, 1 + 0.22 * line(np.cos(2 * np.pi * (u - 0.4)), 1, 0.02, 0.5) * (v > far[4]) - 0.10 * noise(97, u, v, 13, 9))
+        rib = np.abs((u * 2 + 0.0) % 1 - 0.5)
+        out = mix(out, lit(rgb(tone), 1.3), 0.7 * line(rib, 0.5, 0.022, 0.006) * (v > far[4]))
+        out = mix(out, lit(rgb(tone), 0.4), 0.7 * line(rib, 0.462, 0.004, 0.01) * (v > far[4]))
+        out = mix(out, lit(rgb(tone), 0.35), 0.8 * line(v, far[4] + 0.008, 0.004, 0.014))
+        rivet = np.hypot((u * 16 % 1 - 0.5) * 1.15, (v - (far[2] + far[3]) / 2) * 6.5)
+        out = mix(out, lit(rgb(tone), 0.45), 0.7 * line(rivet, 0.22, 0.02, 0.07))
+        return mix(out, lit(rgb(tone), 1.5), 1 - step(rivet, 0.12, 0.2))
+    part = fig.lathe("cap", frame, [rows[k] for k in pick], (24, 14, 8)[level], B["Head"], paint, 120, lambda t, a, x, y, h: (x, y * 1.05, h), (18, 7), far[list(pick)])
+    outward(part, frame[0])
+
+
+def sleeve(fig, level, arm, s, reach, paint, gloss=0):
+    """A sleeve in one piece with its shoulder: it comes out of the body level, turns at the joint and follows the arm to t 1.75."""
+    near = arm.a + unit((fig.K["neck_01"] - arm.a) * [1, 1, 0]) * 2.4 + Z * 0.15
+    over = arm.a + Z * 0.35
+    k = np.linspace(0, 1, (6, 4, 3)[level])[:, None]
+    bend = (1 - k) ** 2 * near + 2 * k * (1 - k) * over + k**2 * arm.place(0.4)
+    ts = np.r_[(-0.5 + 0.9 * k[:, 0]), np.linspace(0.4, 1.75, (11, 6, 4)[level])[1:]]
+    P = np.r_[bend, arm.place(ts[len(k):])]
+    crease = 1 + (0.03 * np.cos(13 * ts) if level == 0 else 0)
+    shares = fig.shares_at(arm, 0.5)[None] * step(ts, -0.3, 0.4)[:, None]
+    arms = arm.shares(np.maximum(ts, 0.4))
+    shares = np.where(ts[:, None] < 0.4, shares, arms)
+    shares[:, B["spine_03"]] = 0
+    shares[:, B["spine_03"]] = 1 - shares.sum(1)
+    fig.rod(f"sleeve_{s}", P, reach(ts) * crease, (12, 7, 5)[level], shares[:, None], paint, gloss)
+
+
+def strap(fig, level, skirt, many):
+    """The end of his belt, hanging over the surcoat it is tied across."""
+    r, c, us, vs = skirt.shape
+    P, S = skirt.p.reshape(r, c, 3), skirt.hang.reshape(r, c, -1)
+    N = skirt.n.reshape(r, c, 3)
+    at_v, at_u = np.linspace(0.0, 0.47, 6 if level == 0 else 3), np.array([0.052, 0.085])
+    def pick(A):
+        i = np.interp(at_v, vs, np.arange(r))
+        j = np.interp(at_u, us, np.arange(c))
+        a, b = np.minimum(i.astype(int), r - 2), np.minimum(j.astype(int), c - 2)
+        f, g = (i - a)[:, None, None], (j - b)[None, :, None]
+        return (A[a][:, b] * (1 - f) + A[a + 1][:, b] * f) * (1 - g) + (A[a][:, b + 1] * (1 - f) + A[a + 1][:, b + 1] * f) * g
+    out = unit(pick(N))
+    fig.grid("strap", pick(P) + out * 0.22, pick(S), leather("5f3a22", 8), (1, 5), pick(P) - out, 30)
 
 
 def pikeman():
@@ -127,52 +221,49 @@ def pikeman():
     wide = 9.8
     r_aim, l_aim = (-1.5, -1.0, -6.0), (1.5, 0.5, -6.5)
     fig = Figure("pikeman", SOURCE, 20, {"head": (4, 0, -24)}, {"r": (q, d, r_aim, 0.42), "l": (q + d * wide, d, l_aim, 0.42)})
-    BLUE, CREAM, TONE = "35456c", "dccfae", "9aa1aa"
+    BLUE, BROWN, TONE = "5d7387", "6d4c30", "72777e"
     for level in range(3):
         base(fig, level)
         fig.keep(level, lambda lo, hi, b: b == 6 and hi[2] < 38, move=fig.lean["Head"], hang=B["Head"])
-        kettle(fig, level, hat_frame(fig, (1.28, -0.55, 36.45), (-0.42, 0.9), 10))
-        n = (22, 14, 9)[level]
-        rows = [(31.3, 2.3, 2.0, 2.1), (30.4, 3.3, 2.7, 2.7), (28.9, 4.05, 3.5, 3.3), (27.2, 4.3, 4.05, 3.45), (25.3, 4.1, 4.1, 3.3), (23.6, 3.65, 3.5, 3.0), (22.3, 3.5, 3.1, 2.9)]
-        rows = rows if level == 0 else [rows[k] for k in ((0, 1, 3, 4, 6) if level == 1 else (0, 2, 4, 6))]
-        stiff = np.zeros(20)
-        stiff[[B["spine_03"], B["spine_02"]]] = 0.8, 0.2
-        vs = (31.3 - np.array(rows)[:, 0]) / 9.0
-        fig.shell("breast", rows, n, breastplate(TONE), stiff, 140, vs=vs)
-        ring = [(32.5, 1.62, 1.5, 1.7), (31.6, 1.75, 1.65, 1.8), (30.9, 2.9, 2.4, 2.5), (30.5, 3.15, 2.65, 2.7)]
-        fig.shell("gorget", ring if level == 0 else ring[::2] if level == 1 else ring[::3], (14, 10, 7)[level], steel(TONE, 31, (0.06, 0.95)), B["spine_03"], 140, 2, half=np.pi)
-        thigh = {s: Limb(fig, ("pelvis", f"thigh_{s}", f"calf_{s}", f"foot_{s}"), fig.toe[s]) for s in "lr"}
-        hose = table([(-0.1, 1.6), (0.1, 2.35), (0.35, 2.75), (0.62, 2.7), (0.85, 1.85), (0.95, 1.6)])
-        puff = lambda t, a: hose(t) * (1 + 0.035 * np.cos(9 * a))
-        # The skirt of three hoops and, hung from it, a plate over each thigh.
-        rows = np.array([(22.7, 3.55, 3.2, 3.0), (21.35, 4.1, 3.65, 3.45), (21.3, 3.95, 3.5, 3.3), (19.95, 4.6, 4.1, 3.95), (19.9, 4.45, 3.95, 3.8), (18.5, 5.0, 4.5, 4.3)])
-        rows = rows if level == 0 else rows[[0, 3, 5]] if level == 1 else rows[[0, 5]]
-        mid = fig.spine(rows[:, 0])[0]
-        hoops = lambda P: fig.clear(P, mid, [(thigh[s], puff) for s in "lr"], 0.12)
-        fig.shell("skirt", rows, n, steel(TONE, 41, rows=3, wear=0.1), None, 130, vs=(22.7 - rows[:, 0]) / 4.2, lift=hoops)
-        belt = [(22.95, 3.55, 3.2, 3.0), (22.85, 3.75, 3.4, 3.2), (22.2, 3.8, 3.45, 3.25), (22.1, 3.6, 3.25, 3.05)]
-        fig.shell("belt", belt[1:3] if level else belt, (18, 12, 8)[level], leather("5f3a22", 7, True, 0.5), None, 30)
+        hood(fig, level, (1.23, -0.6, 0), (-0.42, 0.9, 0), COIF, mail_of(30, 74, 5))
+        skullcap(fig, level, hat_frame(fig, (1.23, -0.6, 36.6), (-0.42, 0.9), 6), TONE)
+        many = (26, 16, 10)[level]
+        legs = {s: Limb(fig, ("pelvis", f"thigh_{s}", f"calf_{s}", f"foot_{s}"), fig.toe[s]) for s in "lr"}
+        hose = table([(0.0, 1.7), (0.15, 2.15), (0.5, 2.05), (0.85, 1.62), (1.0, 1.6), (1.15, 1.45), (1.35, 1.52), (1.6, 1.2), (1.9, 0.95)])
+        # The surcoat: a loose body, wide at the neck and without sleeves, and a skirt that is open in front over the mail shirt.
+        rows = [(31.1, 3.1, 2.7, 2.5), (30.5, 3.95, 3.15, 3.0), (29.6, 4.55, 3.5, 3.3), (28.0, 4.55, 3.75, 3.4), (26.0, 4.5, 3.85, 3.4), (24.2, 4.35, 3.75, 3.35), (22.7, 3.85, 3.35, 3.05)]
+        rows = np.array(rows if level == 0 else [rows[k] for k in ((0, 1, 2, 4, 6) if level == 1 else (0, 2, 6))])
+        scoop = lambda P, a, z, mid: P - Z * (1.5 * step(z, 29.8, 31.1)[:, None] * np.maximum(np.cos(a), 0) ** 2)[..., None]
+        fig.shell("bodice", rows, many, wool(BLUE, 21), None, shape=scoop, vs=(31.1 - rows[:, 0]) / 8.4)
+        rows = np.array([(22.6, 3.85, 3.35, 3.05), (21.2, 4.35, 3.85, 3.6), (19.2, 4.95, 4.45, 4.25), (17.0, 5.4, 4.95, 4.75), (14.8, 5.75, 5.3, 5.1), (12.9, 6.0, 5.55, 5.35)])
+        rows = rows if level == 0 else rows[[0, 2, 3, 5]] if level == 1 else rows[[0, 2, 5]]
+        mid, down = fig.spine(rows[:, 0])[0], (22.6 - rows[:, 0]) / 9.7
+        over = lambda room, n: lambda P: fig.clear(P, mid[:n], [(legs[s], lambda t, a: hose(t)) for s in "lr"], room)
+
+        def hangs(P, a, z, mid):
+            fold = (0.0 if level == 2 else 0.24) * np.cos(8 * a)[None] * down[:, None]
+            apart = 1.25 * (step(down, 0.12, 1) * 1.0)[:, None] * step(np.cos(a), 0.72, 1) * np.where(a < np.pi, 1, -1)
+            return P + fold[..., None] * unit((P - mid[:, None]) * [1, 1, 0]) + apart[..., None] * fig.spine(z)[1][:, None]
+        skirt = fig.shell("surcoat", rows, many, wool(BLUE, 24, True), None, shape=hangs, lift=over(0.75, len(rows)), drop=1.5, slit=True, vs=down, double=level < 2)
+        inner = rows[1:-1] - [0, 0.45, 0.45, 0.45] if level < 2 else rows[1:] - [-1.5, 0.45, 0.45, 0.45]
+        mids = fig.spine(inner[:, 0])[0]
+        fig.shell("mail", inner, (10, 7, 4)[level], MAIL, None, 60, half=1.3, lift=lambda P: fig.clear(P, mids, [(legs[s], lambda t, a: hose(t)) for s in "lr"], 0.3), drop=1.5)
+        belt = [(23.1, 3.95, 3.45, 3.15), (23.0, 4.15, 3.65, 3.35), (22.2, 4.15, 3.65, 3.35), (22.1, 3.95, 3.45, 3.15)]
+        fig.shell("belt", belt[1:3] if level else belt, (20, 12, 8)[level], leather("5f3a22", 7, True, 0.5), None, 30)
+        if level < 2:
+            strap(fig, level, skirt, many)
         for s in "lr":
-            leg = thigh[s]
-            shin = table([(0.8, 1.5), (1.0, 1.42), (1.25, 1.5), (1.5, 1.4), (1.8, 1.0), (2.06, 0.95)])
-            fig.tube(f"hose_{s}", leg, np.linspace(-0.1, 0.95, (9, 6, 4)[level]), puff if level == 0 else lambda t, a: hose(t), (18, 11, 6)[level], stripes(9, BLUE, CREAM, 0.52, 5))
-            fig.tube(f"shin_{s}", leg, np.linspace(0.8, 2.06, (10, 6, 4)[level]), lambda t, a: shin(t) * (1 - 0.1 * np.cos(a) * step(t, 1.15, 1.5)), (10, 7, 5)[level], cloth("3d4a68", 9, 3, 0.1))
-            knee = table([(0.78, 1.62), (0.84, 1.86), (0.97, 1.98), (1.1, 1.86), (1.2, 1.62)])
-            both = fig.shares_at(leg, 1.0)
-            fig.tube(f"knee_{s}", leg, [0.78, 0.84, 0.97, 1.1, 1.2] if level == 0 else [0.8, 0.97, 1.18], lambda t, a: knee(t) * (1 + 0.16 * step(np.cos(a), 0.2, 1)), (12, 8, 5)[level], steel(TONE, 51, (0.1, 0.9), ridge=0.5), both, 140)
-            tasset(fig, level, leg, s, hose, TONE)
-            fig.shoe(s, level, leather("6e4526", 13), 1.35, (0.8, 0.8), 0.95, 2.8)
+            leg = legs[s]
+            ts = np.linspace(0.05, 1.9, (13, 8, 5)[level])
+            fig.tube(f"hose_{s}", leg, ts, lambda t, a: hose(t) * (1 + (0.025 * np.cos(17 * t + 2 * np.cos(a)) if level == 0 else 0)), (12, 8, 5)[level], cloth(BROWN, 9, 3, 0.17))
+            top = table([(1.66, 1.42), (1.72, 1.4), (1.85, 1.2), (2.06, 1.2)])
+            fig.tube(f"ankle_{s}", leg, [1.66, 1.72, 1.85, 2.06] if level == 0 else [1.68, 2.06], lambda t, a: top(t) * (1 + 0.12 * np.cos(a) * step(1.8 - t, 0, 0.14)), (12, 7, 5)[level], leather("4f3120", 14), double=level == 0)
+            fig.shoe(s, level, leather("553420", 13), 1.32, (0.75, 0.75), 0.95, 2.8)
             arm = Limb(fig, ("spine_03", f"upperarm_{s}", f"lowerarm_{s}", f"hand_{s}"))
-            up = table([(-0.05, 1.1), (0.15, 1.65), (0.45, 1.8), (0.75, 1.55), (0.95, 1.2)])
-            fig.tube(f"sleeve_{s}", arm, np.linspace(-0.05, 0.95, (7, 5, 3)[level]), lambda t, a: up(t) * (1 + 0.04 * np.cos(7 * a)), (14, 9, 6)[level], stripes(7, BLUE, CREAM, 0.52, 6))
-            guard(fig, level, arm, s, TONE)
-            can = table([(1.0, 1.15), (1.2, 1.32), (1.45, 1.28), (1.9, 0.92), (2.0, 0.9)])
-            fig.tube(f"vambrace_{s}", arm, np.linspace(1.0, 2.0, (6, 4, 3)[level]), lambda t, a: can(t), (11, 7, 5)[level], steel(TONE, 61, (0.92,), ridge=0.25), None, 135)
-            cop = table([(0.76, 1.25), (0.84, 1.5), (0.98, 1.62), (1.12, 1.5), (1.24, 1.25)])
-            fig.tube(f"elbow_{s}", arm, [0.76, 0.84, 0.98, 1.12, 1.24] if level == 0 else [0.78, 0.98, 1.22] if level == 1 else [0.8, 1.2], lambda t, a: cop(t) * (1 + 0.2 * step(np.cos(a), 0.1, 1)), (11, 7, 5)[level], steel(TONE, 52, (0.1, 0.9), ridge=0.5), fig.shares_at(arm, 1.0), 140)
-            cuff = table([(1.58, 1.62), (1.62, 1.6), (1.85, 1.12), (2.05, 0.95)])
-            fig.tube(f"cuff_{s}", arm, [1.6, 1.72, 1.9, 2.05] if level == 0 else [1.6, 1.86, 2.05] if level == 1 else [1.6, 2.05], lambda t, a: cuff(t), (12, 8, 5)[level], steel(TONE, 63, (0.06,)), B[f"hand_{s}"], 135, double=level == 0)
-            fig.fist(s, level, fingers(TONE), steel(TONE, 65, rows=5, wear=0.08), 135)
+            sleeve(fig, level, arm, s, table([(-0.5, 1.5), (-0.2, 1.8), (0.1, 1.88), (0.4, 1.78), (0.8, 1.6), (1.0, 1.62), (1.3, 1.5), (1.75, 1.15)]), SLEEVE, 60)
+            cuff = table([(1.42, 1.6), (1.5, 1.54), (1.8, 1.12), (2.05, 0.92)])
+            fig.tube(f"cuff_{s}", arm, [1.42, 1.5, 1.65, 1.85, 2.05] if level == 0 else [1.42, 1.8, 2.05] if level == 1 else [1.42, 2.05], lambda t, a: cuff(t), (12, 8, 5)[level], leather("6b432a", 63, True), None, 20, double=level == 0)
+            fig.fist(s, level, glove, leather("6b432a", 65), 20)
         shaft(fig, level, q, d, 20.5, 46.0, 0.40, wood("a87442", 3, [(0.0, 0.02, "77797c"), (0.93, 1.0, "85898f")]), (6.0, 0.72))
         fig.end_level()
 
@@ -190,7 +281,7 @@ def pikeman():
         "foot_l": {0: (0, 0, 0), 0.12: (0, 0, 0), 0.24: (0, 0.2, 1.3), 0.33: (0, 1.5, 0), 0.60: (0, 1.5, 0), 0.70: (0, 0.7, 0.7), 0.80: (0, 0, 0), 1: (0, 0, 0)},
         "heel_r": {0: 0, 0.2: 0, 0.34: 34, 0.44: 34, 0.6: 0, 1: 0},
     }  # fmt: skip
-    down = {  # The pike goes out past his right leg before the knee comes up under it.
+    down = {  # The pike goes out past his right leg before the knee comes up under it, and that foot slides early or his heel cuts the surcoat.
         "at": {0: q, 0.08: (-5.6, -0.4, 18.4), 0.15: (-6.5, -1.5, 20), 0.27: (-5.6, -2, 18), 0.4: (-7.5, -2.7, 15.8), 0.55: (-8.4, -3.7, 9.1), 0.72: (-9.9, -3.8, 4.2), 1: (-9.9, -3.8, 4.2)},
         "to": {0: d, 0.08: (0.08, 0.47, 0.7), 0.15: (0.14, 0.39, 0.79), 0.27: (0.04, 0.7, 0.82), 0.4: (-0.22, 0.87, 0.73), 0.55: (-0.34, 1.33, 0.3), 0.74: (-0.35, 0.85, -0.02), 0.82: (-0.35, 0.85, 0.01), 1: (-0.35, 0.85, -0.02)},
         "slide": {0: wide, 1: wide},
@@ -204,12 +295,12 @@ def pikeman():
         "hips": {0: (0, 0, 0), 0.14: (8, 0, 6), 0.42: (28, 0, 14), 0.72: (76, 0, 26), 1: (76, 0, 26)},
         "waist": {0: (0, 0, 0), 0.12: (14, 0, 6), 0.42: (-10, 0, 10), 0.72: (8, 0, 4), 1: (8, 0, 4)},
         "head": {0: (0, 0, 0), 0.12: (-20, 0, 0), 0.42: (-16, 6, 0), 0.74: (10, 12, 14), 1: (6, 14, 16)},
-        "foot_r": {0: (0, 0, 0), 0.3: (0, 0, 0), 0.72: (-1.6, 9.5, -0.6), 1: (-1.6, 9.5, -0.6)},
-        "tilt_r": {0: (0, 0, 0), 0.3: (0, 0, 0), 0.72: (52, 0, 0), 1: (52, 0, 0)},
+        "foot_r": {0: (0, 0, 0), 0.15: (0, 0, 0), 0.45: (-1.3, 7.6, 0), 0.72: (-1.6, 9.5, -0.6), 1: (-1.6, 9.5, -0.6)},
+        "tilt_r": {0: (0, 0, 0), 0.15: (0, 0, 0), 0.72: (52, 0, 0), 1: (52, 0, 0)},
         "foot_l": {0: (0, 0, 0), 0.4: (0, 0, 0), 0.72: (0.8, 1.2, 0), 1: (0.8, 1.2, 0)},
         "ahead": {0: 0, 0.25: 12, 1: 12},
     }  # fmt: skip
-    return finish(fig, fig.march(walk), fig.clip(STRIKE, strike, make("strike")), fig.clip(FALL, down, make("fall"), steady=True), [WEAPON], 21.0)
+    return finish(fig, fig.march(walk), fig.clip(STRIKE, strike, make("strike")), fig.clip(FALL, down, make("fall"), steady=True), [WEAPON], 18.0)
 
 
 def pikework(fig, q, d, wide, out=(0, 0, 0), aslant=(0, 0, 0)):
@@ -273,48 +364,6 @@ def breastplate(tone):
             out = mix(out, lit(rgb("6b4228"), 1 + 0.1 * noise(8, u, v, 60, 30)), strap)
             out = mix(out, rgb("cfa65a"), strap * line(v, 0.27, 0.018, 0.008))
         return out
-    return paint
-
-
-def guard(fig, level, arm, s, tone):
-    """A shoulder of plates, each over the next."""
-    edges = [(-0.42, 0.02), (-0.36, 1.15), (-0.18, 1.98), (0.04, 2.24), (0.05, 2.12), (0.19, 2.2), (0.20, 2.08), (0.34, 2.12), (0.35, 2.0), (0.48, 1.98)]
-    ts, r = np.array(edges if level == 0 else [edges[k] for k in ((0, 1, 2, 3, 9) if level == 1 else (0, 2, 9))]).T
-    P, mid = arm.ring(ts, lambda t, a: r[:, None], (14, 9, 6)[level])
-    P = P + Z * (0.55 * step(-ts, -0.5, 0.45))[:, None, None]
-    shares = fig.shares_at(arm, 0.5)[None] * step(ts, -0.2, 0.55)[:, None]
-    shares = shares * 0.75
-    shares[:, B["spine_03"]] = 0
-    shares[:, B["spine_03"]] = 1 - shares.sum(1)
-    at_ = (ts + 0.42) / 0.90
-
-    def paint(u, v):
-        out = steel(tone, 71, (0.97,), wear=0.1)(u, v)
-        for q in (0.515, 0.685, 0.85):
-            out = mix(out, lit(rgb(tone), 1.45), 0.7 * line(v, q - 0.025, 0.006, 0.016))
-            out = mix(out, lit(rgb(tone), 0.35), 0.8 * line(v, q + 0.006, 0.005, 0.016))
-            out = mix(out, rgb("c79a52"), 1 - step(np.hypot((u * 6 % 1 - 0.5) * 2.2, (v - q + 0.07) * 13), 0.12, 0.2))
-        return out
-    fig.grid(f"guard_{s}", P, shares[:, None].repeat(P.shape[1], 1), paint, (12, 6), mid[:, None], 140, vs=at_)
-
-
-def tasset(fig, level, leg, s, hose, tone):
-    """A plate of four lames that hangs before the thigh."""
-    many = (9, 6, 4)[level]
-    a = np.radians(np.linspace(-68, 68, many + 1))
-    ts = np.array([0.02, 0.17, 0.175, 0.32, 0.325, 0.47, 0.475, 0.62] if level == 0 else [0.02, 0.32, 0.62])
-    lip = np.array([0, 0.16] * 4) if level == 0 else np.zeros(3)
-    P, mid = leg.ring(ts, lambda t, x: (hose(t) + 0.45 + lip[:, None]) * (1 - 0.0 * x), many, a)
-    hang = np.zeros(fig.bones)
-    hang[[B[f"thigh_{s}"], B["pelvis"]]] = 0.9, 0.1
-    fig.grid(f"tasset_{s}", P, hang, steel(tone, 45, (0.97,), rows=4), (7, 5), mid[:, None], 135, double=True)
-
-
-def fingers(tone):
-    """A finger of a gauntlet: small plates over leather."""
-    def paint(u, v):
-        out = steel(tone, 66, rows=6, wear=0.08)(u, v)
-        return mix(out, lit(rgb("5f3c24"), 1 + 0.1 * noise(6, u, v, 9, 9)), line(u, 0.0, 0.16, 0.03) + line(u, 1.0, 0.16, 0.03))
     return paint
 
 
@@ -540,13 +589,12 @@ def mail(u, v):
     return mix(out, rgb("2f2d2d"), 0.75 * (1 - step(r, 0.10, 0.24)))
 
 
-def hood(fig, level):
-    """A mail hood from under the helmet to the shoulders, open round the face."""
+def hood(fig, level, middle=(0.8, 0.0, 0), ahead=(0.65, 0.76, 0), rows=CAPE, paint=mail):
+    """A mail hood from under the helmet to the shoulders, open round the face. Its rows are (height, half width, depth, half opening in degrees)."""
     m = fig.lean["Head"]
-    o, ahead = np.array([0.8, 0.0, 0]), unit((0.65, 0.76, 0))
+    o, ahead = np.array(middle), unit(ahead)
     side = np.array([ahead[1], -ahead[0], 0])
     chest = fig.spine(np.array([30.0]))
-    rows = [(37.2, 2.45, 2.5, 47), (35.8, 2.6, 2.65, 46), (34.4, 2.6, 2.65, 42), (33.5, 2.55, 2.75, 30), (33.0, 2.6, 2.95, 9), (32.4, 2.85, 2.95, 2), (31.6, 3.6, 3.1, 0.5), (30.8, 4.7, 3.55, 0), (29.9, 5.35, 3.95, 0), (29.2, 5.5, 4.1, 0)]
     rows = rows if level == 0 else [rows[k] for k in ((0, 2, 3, 5, 7, 9) if level == 1 else (0, 2, 5, 9))]
     many, P, hang = (24, 15, 9)[level], [], []
     for z, wide, deep, open_ in rows:
@@ -563,7 +611,7 @@ def hood(fig, level):
         hang.append(np.repeat(w[None], many + 1, 0))
     z = np.array(rows)[:, 0]
     mid = np.array(P).mean(1)
-    fig.grid("hood", np.array(P), np.array(hang), mail, (22, 9), mid[:, None], 60, vs=(37.2 - z) / 8.0, double=level == 0)
+    fig.grid("hood", np.array(P), np.array(hang), paint, (22, 9), mid[:, None], 60, vs=(37.2 - z) / (37.2 - z[-1]), double=level == 0)
 
 
 def spangen(fig, level, frame, tone="8f949b"):

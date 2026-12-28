@@ -1,0 +1,11 @@
+## 2026-12-28: Redressing a 3D soldier
+
+The 3D Pikeman went from the plate of 1500 to the mail and surcoat of about 1300 (#3808) on the same body, hands and strike.
+
+- **A new skirt changes what the old fall may do.** The short plate skirt had room for his right heel as he folded up. The knee-length
+  surcoat did not: heel and shin came out through its back for a few rows. His foot now starts to slide earlier. Count the legs against
+  every layer of cloth again after any change of dress, also in the two far copies.
+- **A sleeve with a bare shoulder wants one piece.** A cap over the shoulder, which plate or lamellar needs, looked like a stump in mail.
+  `sleeve` in `pikes.py` starts level inside the body, turns at the joint and follows the arm.
+- **A slit needs its own weights.** `shell(..., slit=True)` in `figure.py` gives each edge at the front to its own leg, so the surcoat
+  opens as he steps. With weights by place alone both edges moved together.

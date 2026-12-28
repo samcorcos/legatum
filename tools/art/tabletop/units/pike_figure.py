@@ -467,11 +467,11 @@ class Figure:
         far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
         return self.grid(patch, np.array(rows), hang, paint, size, p[:, None], gloss, vs=far / far[-1] if vs is None else vs)
 
-    def shell(self, patch, rows, many, paint, hang=None, gloss=0, power=2.25, shape=None, vs=None, size=None, half=None, lift=None, drop=4.2):
+    def shell(self, patch, rows, many, paint, hang=None, gloss=0, power=2.25, shape=None, vs=None, size=None, half=None, lift=None, drop=4.2, slit=False, double=False):
         """A trunk round the spine from rows of (height, half width, ahead, behind). Column 0 is his back, the middle his front.
-        It goes wholly with his thighs from `drop` below his hips."""
+        It goes wholly with his thighs from `drop` below his hips. With `slit` it begins and ends at his front, and each edge there goes with its own leg."""
         rows = np.asarray(rows, float)
-        a = round_(many) if half is None else np.linspace(-half, half, many + 1)
+        a = np.linspace(0, 2 * np.pi, many + 1) if slit else round_(many) if half is None else np.linspace(-half, half, many + 1)
         c, s = np.cos(a), np.sin(a)
         bulge = (np.abs(c) ** power + np.abs(s) ** power) ** (-1 / power)
         mid, side, ahead = self.spine(rows[:, 0])
@@ -486,7 +486,11 @@ class Figure:
         if lift is not None:
             P = lift(P)
         shares = self.upright(P, drop=drop) if hang is None else hang
-        return self.grid(patch, P, shares, paint, size, mid[:, None], gloss, vs=vs)
+        if slit:
+            own, both = step(c, 0, 0.8), shares[..., B["thigh_l"]] + shares[..., B["thigh_r"]]
+            left = shares[..., B["thigh_l"]] * (1 - own) + both * own * (a < np.pi)
+            shares[..., B["thigh_l"]], shares[..., B["thigh_r"]] = left, both - left
+        return self.grid(patch, P, shares, paint, size, mid[:, None], gloss, vs=vs, double=double)
 
     def spine(self, z):
         """The middle of the trunk at a height, and which way is left and ahead there."""
