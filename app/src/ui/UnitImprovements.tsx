@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
-import type { Breakdown, Faction, PlayerView, Resource, UnitKind, UnitView } from '../types';
+import type { Breakdown, Faction, PlayerView, Resource, TechId, UnitKind, UnitView } from '../types';
 import { builtInSiege, isNoGoldPlayer, itemName, siegeExplained, SIEGE_USES_IRON, TECH_NAME, UNIT_STATS, unitClass, unitStatsFor } from '../data';
 import { siegeTier } from '../combat';
 import { aWorks, fixClause, supplyPerMine, withArticle } from '../resources';
@@ -10,6 +10,7 @@ import { tileIndex } from '../hex';
 import { Amounts } from './Amounts';
 import { thousands } from '../score';
 import { goldOnHand, resolveUpgradePlan } from './productionPurchases';
+import { missingBefore } from './eraResearch';
 import { BreakdownTable, Icon, Kbd, Tip } from './index';
 import { NotMetMark } from './bits';
 import { ResourceReason } from './ResourceReason';
@@ -46,6 +47,26 @@ export const SIEGE_TERRITORY = 'Siege is equipped only in your own territory';
 /** Why an Inca Mit'a upgrade is blocked outside the owner's cities (core `rules::units::check_upgrade`). */
 export const UPGRADE_INCA_CITY = 'Units upgrade only in your own cities';
 
+/** What to research on the way to a technology that can't be started yet ("On the way: Ballistics, Metallurgy and 2 more."). */
+export function techsOnTheWay(view: PlayerView, tech: TechId): string | null {
+  const before = missingBefore(view.research, [], tech).map((t) => TECH_NAME[t]);
+  if (!before.length) return null;
+  return `On the way: ${before.slice(0, 3).join(', ')}${before.length > 3 ? ` and ${before.length - 3} more` : ''}.`;
+}
+
+/** Why, short enough to lead a tooltip: a shortage's remedy stays in the linked line under the buttons. */
+function tipReason(why: string): string {
+  const short = /^(Upgrade and Siege|Upgrade|Siege) needs? 1 ([^.:]+)\. /.exec(why);
+  if (short) return `${short[1]} ${short[1] === 'Upgrade and Siege' ? 'each need' : 'needs'} 1 spare ${short[2]}.`;
+  return `${why.replace(/\.$/, '')}.`;
+}
+
+/** A blocked button's tooltip opens with why, then what the order would give. */
+function BlockedTip({ why, more, effect }: { why: string | null; more?: string | null; effect: string }) {
+  if (!why) return <Amounts text={effect} />;
+  return <><p><b><Amounts text={tipReason(why)} /></b>{more && ` ${more}`}</p><p><Amounts text={effect} /></p></>;
+}
+
 export function upgradeGain(unit: UnitView, faction: Faction, to: UpgradeCheck['to']): string {
   const next = unitStatsFor(faction, to), level = unit.level ?? 0;
   const total = (n: number) => n + strengthBonus(n, level);
@@ -75,7 +96,9 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
   let upgradeWhy = improvementReason(check?.blocker ?? null, check?.need, view);
   let siegeWhy = improvementReason(siegeBlocker ?? null, SIEGE_USES_IRON ? 'Iron' : null, view);
   // With more than one need unmet the upgrade shows its own checklist, so Siege keeps its own line.
-  const upgradeChecklist = !!check && check.needs.filter((n) => !n.met).length > 1;
+  // A missing technology comes first: until it is known, nothing else on the list matters.
+  const techLocked = !!check?.missingTech;
+  const upgradeChecklist = !!check && !techLocked && check.needs.filter((n) => !n.met).length > 1;
   // The same shortage blocks both: one line for both, not two.
   if (!upgradeChecklist && upgradeWhy?.startsWith('Upgrade needs ') && siegeWhy?.startsWith('Siege needs ') && upgradeWhy.slice('Upgrade'.length) === siegeWhy.slice('Siege'.length)) {
     upgradeWhy = siegeWhy = `Upgrade and Siege need ${upgradeWhy.slice('Upgrade needs '.length)}`;
@@ -86,16 +109,21 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
   const upgradeReasonId = upgradeChecklist ? `${id}-upgrade-needs` : upgradeWhy ? `${id}-${reasons.indexOf(upgradeWhy)}` : undefined;
   const siegeReasonId = siegeWhy ? `${id}-${reasons.indexOf(siegeWhy)}` : undefined;
   if (!check && !offer) return null;
+  const upgradeEffect = check ? `${upgradeGain(unit, faction, check.to)}${castrumHeal ? ` · +${castrumHeal} health from Castrum` : ''}` : '';
+  const onTheWay = check?.missingTech ? techsOnTheWay(view, check.missingTech) : null;
+  const siegeEffect = `Full damage to Walls up to level ${['', 'I', 'II', 'III'][siegeTier(view.research.known)]}`;
   return <section className="unit-improve" aria-label="Improve unit">
     <h3><Star size={10} /> Improve <span /></h3>
     {check && <ImproveRow label={`Upgrade to ${itemName({ kind: 'Unit', unit: check.to }, faction)}`}
-      effect={`${upgradeGain(unit, faction, check.to)}${castrumHeal ? ` · +${castrumHeal} health from Castrum` : ''}`} icon="ui-trend-up" hotkey="U" cost={check.cost} resource={check.need}
+      effect={upgradeEffect} locked={techLocked ? check.blocker : null}
+      summary={<BlockedTip why={upgradeWhy} more={onTheWay} effect={upgradeEffect} />} icon="ui-trend-up" hotkey="U" cost={check.cost} resource={check.need}
       primary={primary === 'upgrade'} active={pending === 'UpgradeUnit'} blocked={!!check.blocker} reasonId={upgradeReasonId} onClick={upgradeSelected}
       tip={<>
+        {upgradeWhy && <p><b><Amounts text={tipReason(upgradeWhy)} /></b>{onTheWay && ` ${onTheWay}`}</p>}
         <p>{unitStatsFor(faction, check.to).moves} moves · {unitStatsFor(faction, check.to).strength} strength before promotions{unitStatsFor(faction, check.to).ranged > 0 && ` · ${unitStatsFor(faction, check.to).ranged} ranged · range ${unitStatsFor(faction, check.to).range}`}.</p>
         <p>{castrumHeal ? `Castrum restores ${castrumHeal} health, to ${unit.hp + castrumHeal}/100, once for this upgrade order.` : 'Keeps its health and promotions.'} Can act again next turn.</p>
         {unit.siege && builtInSiege(check.to) && <p>Its Siege is built in from then on, so the Iron the bought Siege used is freed.</p>}
-        {!isNoGoldPlayer(view, unit.owner) && <p>Treasury: <Amounts text={`${thousands(gold)} Gold → ${thousands(gold - (check.cost ?? 0))} Gold`} />.</p>}
+        {!isNoGoldPlayer(view, unit.owner) && check.cost !== null && <p>Treasury: <Amounts text={`${thousands(gold)} Gold → ${thousands(gold - check.cost)} Gold`} />.</p>}
         {(check.breakdown ?? unit.upgrade_breakdown) && <BreakdownTable b={upgradeStepBreakdown((check.breakdown ?? unit.upgrade_breakdown)!, unit.kind as UnitKind, check.steps ?? (unit.upgrade_steps?.length ? unit.upgrade_steps : [check.to]), faction)} title="Upgrade cost" unit="Gold" plain />}
       </>} />}
     {check && held && <div className="upgrade-line unit-better upgrade-held-back" data-better={held.to}>
@@ -103,8 +131,9 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
         <ResourceReason text={`${itemName({ kind: 'Unit', unit: held.to }, faction)} needs ${held.need}`} resource={held.need} />
       </Tip>
     </div>}
-    {offer && <ImproveRow label="Siege" effect={`Full damage to Walls up to level ${['', 'I', 'II', 'III'][siegeTier(view.research.known)]}`}
+    {offer && <ImproveRow label="Siege" effect={siegeEffect}
       icon="ui-siege" cost={offer.price.total > 0 ? offer.price.total : null} resource={SIEGE_USES_IRON ? 'Iron' : null}
+      summary={<BlockedTip why={siegeWhy} effect={siegeEffect} />}
       primary={primary === 'siege'} active={pending === 'UpgradeSiege'} blocked={!!siegeBlocker} reasonId={siegeReasonId} onClick={siegeSelected}
       tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it uses the unit's turn, and the unit keeps Siege for good.</p>{SIEGE_USES_IRON && <p>Uses 1 Iron supply while it exists.</p>}
         {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${thousands(siegeGold)} Gold → ${thousands(siegeGold - offer.price.total)} Gold`} />.</p>
@@ -118,7 +147,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
           {n.met ? <Icon name="ui-check" size={11} className="ui-mark" label="done" /> : <NotMetMark />}
         </span>)}</span>
     </p>}
-    {reasons.map((reason, i) => <p className="act-reason improve-reason" id={`${id}-${i}`} key={reason}>
+    {reasons.map((reason, i) => <p className={`act-reason improve-reason${techLocked && reason === upgradeWhy ? ' on-button' : ''}`} id={`${id}-${i}`} key={reason}>
       <ImproveReason text={namedReason(reason, reason !== upgradeWhy || upgradeChecklist ? 'Siege' : reason === siegeWhy ? 'Upgrade and Siege' : 'Upgrade')}
         resource={reason === upgradeWhy && check?.need ? check.need : reason === siegeWhy && SIEGE_USES_IRON ? 'Iron' : null} />
     </p>)}
@@ -130,6 +159,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
 function namedReason(reason: string, subject: 'Upgrade' | 'Siege' | 'Upgrade and Siege'): string {
   const needs = /^(?:Siege: )?needs /i.exec(reason);
   if (needs) return `${subject} ${subject === 'Upgrade and Siege' ? 'need' : 'needs'} ${reason.slice(needs[0].length)}`;
+  if (/^Research .+ first$/.test(reason)) return `${subject}: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`;
   return /\b(upgrade|siege)\b/i.test(reason) ? reason : `${subject}: ${reason}`;
 }
 
@@ -140,7 +170,9 @@ function ImproveReason({ text, resource }: { text: string; resource: Resource | 
   return <>{subject && <b>{subject}</b>}{resource && rest.includes(resource) ? <ResourceReason text={rest} resource={resource} /> : <Amounts text={rest} />}</>;
 }
 
-export function ImproveRow({ label, effect, icon, cost, resource, closed, primary, active, blocked, reasonId, onClick, tip, hotkey }: {
+export function ImproveRow({ label, effect, icon, cost, resource, closed, primary, active, blocked, reasonId, onClick, tip, hotkey, locked, summary }: {
+  /** `locked`: the technology to research first, on the button in place of the effect. `summary`: the hover text (default: the effect). */
+  locked?: string | null; summary?: ReactNode;
   label: string; effect: string; icon: string; cost: number | null; resource?: Resource | null; closed?: string | null;
   primary: boolean; active: boolean; blocked: boolean; reasonId?: string; onClick(): void; tip: ReactNode; hotkey?: string;
 }) {
@@ -148,11 +180,11 @@ export function ImproveRow({ label, effect, icon, cost, resource, closed, primar
     ? `Costs ${thousands(cost)} Gold${resource ? `; uses 1 ${resource}` : ''}`
     : resource ? `Uses 1 ${resource}` : 'Price unavailable';
   return <div className={`improve-row${blocked ? ' blocked' : ''}${primary ? ' chosen-primary' : ''}`}>
-    <Tip rich content={tip} summary={effect} placement="top">
+    <Tip rich content={tip} summary={summary ?? effect} placement="top">
       <button className={`act${primary ? ' primary' : ''}${active ? ' active' : ''}`} disabled={blocked}
         aria-describedby={reasonId} aria-pressed={active} onClick={onClick}>
         <RingMedallion icon={icon} tone="neutral" size={26} />
-        <span className="improve-copy"><span>{label}</span><small>{effect}</small></span>
+        <span className="improve-copy"><span>{label}</span>{locked ? <small className="improve-locked">{locked}</small> : <small>{effect}</small>}</span>
         {hotkey && <Kbd>{hotkey}</Kbd>}
       </button>
     </Tip>
@@ -178,6 +210,8 @@ export type UpgradeCheck = {
   need?: Resource | null;
   /** What to do first, when something is unmet. */
   blocker: string | null;
+  /** The upgraded unit's technology, while it is still unknown. */
+  missingTech?: TechId | null;
   /** Newer form held back by queued reservations when `to` falls back to an earlier step. */
   heldBack?: { to: UnitKind; need: Resource; reason: string } | null;
 };
@@ -226,13 +260,13 @@ export function upgradeCheck(
     ...(need ? [{ label: `${need} supply: needs 1 spare, you have ${spare > 0 ? spare : 'none'}`, met: hasRawSupply }] : []),
     ...(extraSupplyBlocker ? [{ label: extraSupplyBlocker.replace(/^Needs\s+/i, '').replace(/\.$/, ''), met: false }] : []),
   ];
-  const blocker = !hasTech ? `Needs ${TECH_NAME[tech!]}`
+  const blocker = !hasTech ? `Research ${TECH_NAME[tech!]} first`
     : inUnannexedOutpost ? 'Units cannot upgrade in an occupied outpost.'
     : !inSpot ? (noGold ? UPGRADE_INCA_CITY : UPGRADE_TERRITORY)
     : !noGold && cost !== null && !affordable ? `Needs ${thousands(cost)} Gold (${goldOnHand(gold, view)})`
     : supplyBlocker
     ?? (noGold && unit.upgrade_cost === null && !unit.upgrade_supply_blocker ? UPGRADE_INCA_CITY : null);
-  return { to, steps, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, breakdown, needs, blocker, need, heldBack };
+  return { to, steps, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, breakdown, needs, blocker, missingTech: hasTech ? null : tech, need, heldBack };
 }
 
 /** Why Siege can't be equipped now: the core's reason, then the Gold and Iron that queued orders already use or free. */

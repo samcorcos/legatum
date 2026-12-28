@@ -153,12 +153,6 @@
   },
   {
    "set": "units-miniature",
-   "a": "spartan-hoplite",
-   "b": "spearman",
-   "why": "the same unit: the Spartan Hoplite replaces the Spearman, same era, same role and strength, so a Hoplite reading as a Spearman is correct; the era plaque on the base also says I on both"
-  },
-  {
-   "set": "units-miniature",
    "a": "archer",
    "b": "barbarian-archer",
    "why": "the same unit: a barbarian Archer is the Archer (same era, role and strength), so reading as one is correct; the barbarian's charred base in a blood-red ring and missing owner roundel say whose it is"
