@@ -83,6 +83,40 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await page.screenshot({ path: 'test-results/siege-show-' + width + '.png' });
   });
 
+  test('phone answers lead past an open city and a waiting promotion', async ({ page }) => {
+    test.skip(!phone, 'a desktop panel covers neither');
+    test.setTimeout(150_000);
+    const state = improvementCity(), home = state.cities[0];
+    const id = spawnUnit(state, 0, 'Spearman', home.pos, false).id;
+    await loadFixture(page, coreFixture(state), state.turn);
+    await dismissCelebrations(page);
+    const orders = () => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().orders);
+    const before = await orders();
+    const bar = page.locator('dialog.command-bar');
+    await selectThing(page, 'city', home.id);
+    await page.getByTestId('city-tray-page').click();
+    await page.getByRole('button', { name: 'Ask a question' }).click();
+    await bar.getByRole('combobox').fill('where should I settle?');
+    await bar.getByRole('option', { name: /settle/ }).click();
+    await bar.getByRole('option', { name: 'Show me good sites' }).click();
+    await expect(page.getByTestId('city-page')).toHaveCount(0);
+    await page.screenshot({ path: 'test-results/settle-' + width + '.png' });
+    // A hurt veteran with a perk to choose, put into the view as the core would send it.
+    await page.evaluate((unit) => {
+      const game = (window as unknown as GameWindow).legatum, s = game.getState();
+      game.setState({ views: s.views!.map((v, i) => i !== s.seat ? v : { ...v, units: v.units.map((u) => u.id !== unit ? u
+        : { ...u, hp: 40, level: 1, promotion_choices: ['Bulwark', 'Shock'], resting_heal: { total: 20, parts: [['Home territory', 20]] } }) }) } as never);
+    }, id);
+    await page.getByTestId('menu-medallion').click();
+    await page.getByTestId('menu-ask').click();
+    await bar.getByRole('combobox').fill('how do I heal?');
+    await bar.getByRole('option', { name: /heal my units/ }).click();
+    await bar.getByRole('option', { name: 'Show me' }).click();
+    await expect(page.getByTestId('advisor-ring')).toBeVisible();
+    await page.screenshot({ path: 'test-results/heal-show-' + width + '.png' });
+    expect(await orders()).toEqual(before);
+  });
+
   test('the Royal Tomb explains why the Granary is waiting', async ({ page }) => {
     test.setTimeout(150_000);
     const { fixture, b } = goalCitiesFixture('egyptWork');
