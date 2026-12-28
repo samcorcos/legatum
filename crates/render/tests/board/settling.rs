@@ -181,24 +181,24 @@ fn what_comes_with_a_pack_that_is_still_loading_rises_once_it_is_here() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
-    let wonder = |board: &mut Board, done: bool| {
-        let row = match done {
-            false => serde_json::json!([WONDER, "MaribDam", 3]),
-            true => serde_json::json!([WONDER, "MaribDam"]),
-        };
-        let rows = serde_json::json!([0, [row]]).to_string();
-        board.update_landmarks(&rows).unwrap();
+    let change = |board: &mut Board, k: &str, done: bool| {
+        if k == "wonder" {
+            let row = match done {
+                false => serde_json::json!([WONDER, "MaribDam", 3]),
+                true => serde_json::json!([WONDER, "MaribDam"]),
+            };
+            let rows = serde_json::json!([0, [row]]).to_string();
+            board.update_landmarks(&rows).unwrap();
+        } else {
+            let era = if done { 5 } else { 1 };
+            let rows = serde_json::json!([0, [[TOWN, 7, 0, era, "Sparta", 0, 0]]]).to_string();
+            board.update_cities(&rows).unwrap();
+        }
     };
-    let town = |board: &mut Board, done: bool| {
-        let era = if done { 5 } else { 1 };
-        let rows = serde_json::json!([0, [[TOWN, 7, 0, era, "Sparta", 0, 0]]]).to_string();
-        board.update_cities(&rows).unwrap();
-    };
-    let changes: [&dyn Fn(&mut Board, bool); 2] = [&wonder, &town];
-    for (k, change) in changes.into_iter().enumerate() {
+    for k in ["wonder", "town"] {
         for (comes, rises) in [(6.1, true), (9., false)] {
             let mut board = land(&gpu, true);
-            change(&mut board, false);
+            change(&mut board, k, false);
             let wanted = board.packs_wanted();
             gpu.install(&mut board, &wanted);
             let frame = |board: &mut Board, seconds| {
@@ -206,7 +206,7 @@ fn what_comes_with_a_pack_that_is_still_loading_rises_once_it_is_here() {
                 board.rising()
             };
             assert!(!frame(&mut board, 5.));
-            change(&mut board, true);
+            change(&mut board, k, true);
             assert!(!frame(&mut board, 6.), "{k}: its pack is not here");
             let wanted = board.packs_wanted();
             assert!(!wanted.is_empty(), "{k}");
