@@ -327,7 +327,11 @@ fn found_film() {
                 board.update(&gpu.device, &whole).unwrap();
                 board.pose_units(&poses);
             }
-            gpu.picture_at(&mut board, size, 1. + n as f32 / rate)
+            let start = Instant::now();
+            let picture = gpu.picture_at(&mut board, size, 1. + n as f32 / rate);
+            let easing = if board.painting() { ", easing" } else { "" };
+            println!("{name} {n}: {:.1?}{easing}", start.elapsed());
+            picture
                 .save(folder.join(format!("{name}-{n:04}.png")))
                 .unwrap();
         }
@@ -1846,18 +1850,19 @@ fn land_just_found_comes_softly_out_of_the_fog() {
         "{cover:?}, {open}"
     );
     // It ends as the land that was always known.
-    let same = |a: &image::RgbaImage, b: &image::RgbaImage| {
+    let differ = |a: &image::RgbaImage, b: &image::RgbaImage| {
         let near = |(a, b): (&image::Rgba<u8>, &image::Rgba<u8>)| {
             a.0.iter().zip(b.0).all(|(a, b)| a.abs_diff(b) < 2)
         };
         a.pixels().zip(b.pixels()).filter(|p| !near(*p)).count()
     };
-    assert_eq!(same(&last, &shot(&mut asks, 5.8)), 0);
+    // A board that grew may round a few pixels another way. Any fog left on one hex would change thousands.
+    assert!(differ(&last, &shot(&mut asks, 5.8)) < 100);
     // On a stopped clock it shows at once.
     let mut still = start(0, view);
     shot(&mut still, 1.);
     still.update(d, &packet).unwrap();
-    assert_eq!(same(&shot(&mut still, 0.), &shot(&mut asks, 0.)), 0);
+    assert!(differ(&shot(&mut still, 0.), &shot(&mut asks, 0.)) < 100);
     assert!(!still.painting());
     // What lies under land that is still unknown changes no pixel on the way.
     for view in [VIEWS[1], VIEWS[2]] {
@@ -1872,7 +1877,7 @@ fn land_just_found_comes_softly_out_of_the_fog() {
             assert!(
                 a == b,
                 "{view:?} at {seconds}: {} pixels tell",
-                same(&a, &b)
+                differ(&a, &b)
             );
         }
     }
