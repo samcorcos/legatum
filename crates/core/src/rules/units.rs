@@ -148,6 +148,7 @@ pub fn order_unit(order: &Order) -> Option<UnitId> {
         | Order::RangedAttack { unit, .. }
         | Order::UpgradeUnit { unit }
         | Order::UpgradeSiege { unit }
+        | Order::RemoveSiege { unit }
         | Order::Pillage { unit } => Some(*unit),
         _ => None,
     }
@@ -735,6 +736,14 @@ pub(crate) fn validate_unit_order(
             proj.player_mut(player).gold = *gold;
             if let Some(u) = proj.units.get_mut(&id) {
                 u.siege = true;
+            }
+            Ok(())
+        }
+        Order::RemoveSiege { .. } => {
+            super::siege::check_remove(state, player, u)?;
+            let proj = projected.get_or_insert_with(|| state.clone());
+            if let Some(u) = proj.units.get_mut(&id) {
+                u.siege = false;
             }
             Ok(())
         }
@@ -1727,6 +1736,23 @@ pub fn apply_unit_orders(
                             });
                         }
                         Err(r) => events.push(fail(format!("Siege for unit {} failed: {r}", id.0))),
+                    }
+                }
+                Order::RemoveSiege { .. } => {
+                    match super::siege::check_remove(state, player, &state.units[&id]) {
+                        Ok(()) => {
+                            let u = state.units.get_mut(&id).expect("unit");
+                            u.siege = false;
+                            u.moves_left = 0;
+                            events.push(Event::SiegeRemoved {
+                                unit: id,
+                                owner: player,
+                            });
+                        }
+                        Err(r) => events.push(fail(format!(
+                            "Removing Siege from unit {} failed: {r}",
+                            id.0
+                        ))),
                     }
                 }
                 Order::Pillage { .. } => {
