@@ -37,6 +37,7 @@ import { useLandSound } from './useLandSound';
 import { battleSoundCues } from '../feel/battleSound';
 import { useSettleInspector } from './settleInspector';
 import { PING_PULSE_MS, pingsFor } from '../teamPing';
+import { pinBlocked, setPins } from '../mapPins';
 import { UNFURL_MS, newlyNamed, unfurlAt } from './ribbonUnfurl';
 import type { PingMark } from './pingDraw';
 import { arrowAt, battleCues, cuesAt, replayCues, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
@@ -644,11 +645,14 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     return retirePreview(view, ownSel, retireWeighing);
   }, [swarmOpen, wildOpen, retireWeighing, view, ownSel]);
   const mapLens = useMapLens(view, ownSel, seat, orders);
-  const { lens, overlays, scoreUnit, siteAt, lensTiles, overlayTiles } = mapLens;
+  const { lens, overlays, scoreUnit, siteAt, lensTiles, overlayTiles, pinning, pins, pinAt } = mapLens;
+  const cityPins = useMemo(() => view ? pins.map((hex) => ({ hex, blocked: pinBlocked(view, hex) })) : [], [view, pins]);
+  // Ping and Pins both take the next map click, so neither shows what a selected unit would do there.
+  const marking = pingMode || pinning;
   const { inspectedSite, blockedSiteNote } = useSettleCard(view, mapLens, touchInfo?.hex ?? (tileHoverReady ? hover?.hex : null), hover?.hex);
   // Desktop: the Settle site card stands beside the inspected hex (settleInspector.ts); the draw loop re-places it as the camera moves.
   const placeInspector = useSettleInspector({ phone, hex: touchInfo?.hex ?? null, open: !!inspectedSite, inspectorRef, wrapRef, toScreen: (h) => toScreen(h), zoom: () => cam.current.zoom });
-  const preview = useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, client, forecastTick, pingMode, hover, dragTarget, shell });
+  const preview = useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, client, forecastTick, pingMode: marking, hover, dragTarget, shell });
   const { activePreview, aim, intent, previewTarget, reachFrom, previewDoomed, pathInfo, pathAttack } = preview;
   useEffect(() => {
     if (!inspectRequest) return;
@@ -822,19 +826,19 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Tile pickers: a city's improvable tiles, placing a wonder or buying a tile, an aircraft's target.
   const improveOverlay = useImproveOverlay(view, selection, orders);
   const { placeOverlay, placeNote, placeRefusal, placeLost } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
-  const { airOverlay, airShot, airForecast } = useAirPicker(client, view, selection, orders, orderErrors, hover?.hex, forecastTick, pingMode);
+  const { airOverlay, airShot, airForecast } = useAirPicker(client, view, selection, orders, orderErrors, hover?.hex, forecastTick, marking);
 
   // The phone shell: tags on what the selected unit (or an aircraft aiming a strike) can hit, worked out once per
   // selection and order change (map/targetTags.ts); and the attack a tap aimed goes to the shell's forecast strip.
   const airPick = useGame((s) => s.air);
   const targetTags = useMemo((): DrawnTag[] | null => {
-    if (!shell || !client || !view || pingMode || view.finished) return null;
+    if (!shell || !client || !view || marking || view.finished) return null;
     // A War declared this turn opens before the attacks resolve, so its targets are tagged too (#2099).
     const w = warForecast(client, view, orders ?? [], orderErrors);
     const tags = selection?.kind === 'air' && airPick.what === 'strike' && airPick.plane === selection.id ? strikeTags(w.view, selection.id, orders, w.forecast, w.assault)
       : ownSel && mode !== 'move' ? unitTags(w.view, ownSel, orders, w.forecast, w.assault, mode === 'ranged') : [];
     return tags.length ? tags : null;
-  }, [shell, client, view, ownSel, selection, airPick.what, airPick.plane, orders, orderErrors, mode, pingMode, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shell, client, view, ownSel, selection, airPick.what, airPick.plane, orders, orderErrors, mode, marking, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Everything the draw loop reads, kept in a ref so the loop never re-subscribes.
   const frame = useRef({
@@ -872,6 +876,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     cues: null as { list: MapCue[]; start: number } | null,
     arrow: null as { from: Hex | null; to: Hex; start: number } | null,
     pings: livePings,
+    cityPins,
     anim,
     seat,
     reducedMotion,
@@ -879,7 +884,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
   if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
@@ -1699,6 +1704,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         tombOrder: f.tombOrder,
         cues: f.cues ? cuesAt(plan?.intercepts?.length ? f.cues.list.filter((c) => !c.air) : f.cues.list, cueElapsed, still, cueDelay, plan ? (hex) => cueLeave(plan, hex) : undefined) : [],
         pings: pingMarks,
+        cityPins: f.cityPins,
         ribbonUnfurl,
         reportArrow: (drawnArrow.current = f.arrow ? arrowAt(f.arrow, t - f.arrow.start) : null),
         celebration: !still && f.celebration.active && t >= celebStarted ? { moment: f.celebration.active, elapsed: t - celebStarted, reduced: still, targets: celebrationTargets.current } : undefined,
@@ -1984,7 +1990,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // What the mouse is over. While a unit can be ordered, the card and the route are those of the order a right-click would give.
   const hoverAtScreen = (sx: number, sy: number): Hex => {
     const s = useGame.getState();
-    return selectedOwnUnit() && s.mode !== 'ranged' && !s.pingMode ? orderAtScreen(sx, sy) : targetAtScreen(sx, sy);
+    return selectedOwnUnit() && s.mode !== 'ranged' && !s.pingMode && !s.pinMode ? orderAtScreen(sx, sy) : targetAtScreen(sx, sy);
   };
   // Another unit selected under a mouse that lies still may get another order there.
   useEffect(() => {
@@ -1992,7 +1998,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const hex = h && hoverAtScreen(mouseAt.current.x, mouseAt.current.y);
       return hex && !hexEq(h.hex, hex) ? { hex } : h;
     });
-  }, [selection?.kind, selection?.id, mode, pingMode]);
+  }, [selection?.kind, selection?.id, mode, marking]);
 
   const local = (e: { clientX: number; clientY: number }) => {
     const r = canvasRef.current!.getBoundingClientRect();
@@ -2126,6 +2132,15 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     moveSelected(order.target);
   };
 
+  /** While pinning, a click pins the tile for a city or takes its pin off. False for a tile that can't take one. */
+  const togglePin = (hex: Hex): boolean => {
+    if (!mapLens.key) return false;
+    if (pinAt(hex)) setPins(mapLens.key, pins.filter((p) => !hexEq(p, hex)));
+    else if (siteAt(hex)) setPins(mapLens.key, [...pins, hex]);
+    else return false;
+    return true;
+  };
+
   const touchHex = (point: Point, context: boolean) => {
     // The phone shell: tapping the same spot again confirms the preview even after the map glided under the finger.
     const again = !context && shell && tapPreview && retapsPreview(previewTap.current, point, cam.current);
@@ -2133,6 +2148,13 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const s = useGame.getState();
     const v = s.views?.[s.seat];
     if (!v || s.busy || tileIndex(hex, v.width, v.height) < 0) { resetTouch(); return; }
+    if (pinning && !context) {
+      const pinned = togglePin(hex);
+      if (pinned) feel.select();
+      // A tile that can't take a pin says why.
+      setTouch(pinned ? null : { hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' });
+      return;
+    }
     const unit = selectedOwnUnit();
     // Touch selects another own unit, but an empty own city remains a move destination.
     const selectsUnit = pointerIntent(v, unit, hex, s.mode) === 'select'
@@ -2221,7 +2243,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       moveSelected(hexAtScreen(intent.point.x, intent.point.y));
     } else if (intent.kind === 'mouse') {
       const hex = (mode === 'move' && ownSel ? orderAtScreen : targetAtScreen)(intent.point.x, intent.point.y);
-      if (mode === 'normal' && lens === 'settle' && siteAt(hex)) {
+      if (pinning) {
+        resetTouch();
+        togglePin(hex);
+      } else if (mode === 'normal' && lens === 'settle' && siteAt(hex)) {
         setTouch({ hex, context: false, placement: phone || intent.point.y <= size.current.h / 2 ? 'bottom' : 'top' });
       } else {
         resetTouch();
@@ -2434,7 +2459,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         data-game-map
         data-overlay-slot="map-viewport"
         aria-label={MAP_ARIA_LABEL}
-        className={`map-canvas ${pingMode ? 'is-pinging' : ''} ${aim === 'ranged' ? 'is-ranged' : ''} ${intent === 'select' ? 'is-select' : ''} ${intent === 'peaceful' ? 'is-peaceful' : ''}`}
+        className={`map-canvas ${marking ? 'is-pinging' : ''} ${aim === 'ranged' ? 'is-ranged' : ''} ${intent === 'select' ? 'is-select' : ''} ${intent === 'peaceful' ? 'is-peaceful' : ''}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         // Safari/WKWebView can deliver a mouse move without a matching pointer move.

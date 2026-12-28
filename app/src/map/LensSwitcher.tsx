@@ -15,7 +15,9 @@ import './lenses.css';
  * shows only the "Lens: X" toggle (as on phones) until the selection is cleared.
  * `docked`: integrated along the top edge of the bottom-left Minimap on desktop/tablet (#992 Stage 1).
  * `shell`: the phone shell's Lens medallion, a short sheet when open (styled in mobile/shell/shared.css). */
-export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, ringKey = coloniaRingKey(null), founderName = 'Settler', founderInHand = true, shell = false }: {
+export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, ringKey = coloniaRingKey(null), founderName = 'Settler', founderInHand = true, shell = false, pins }: {
+  /** City pins (mapPins.ts), where this map offers them. */
+  pins?: { on: boolean; count: number; toggle(): void; clear(): void };
   shell?: boolean;
   hasFighters?: boolean;
   hasCoverage?: boolean;
@@ -100,8 +102,11 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
     <i className="overlay-box" aria-hidden="true">{overlays.yields && <svg viewBox="0 0 10 10"><path d="M1.8 5.4 4.1 7.6 8.3 2.6" /></svg>}</i>
     {OVERLAY_NAMES.yields}{!phone && <kbd>{OVERLAY_KEYS.yields}</kbd>}
   </button>;
+  const pinsToggle = pins && <button type="button" aria-pressed={pins.on} aria-keyshortcuts="N" data-testid="pins-button" className="overlay-toggle pins-toggle" title={phone ? undefined : 'Mark tiles for your next cities. Only you see your pins.'} onClick={() => { pins.toggle(); if (compact) close(); }}>
+    Pins{!phone && <kbd>N</kbd>}
+  </button>;
   const settleLegend = <div className="settle-legend">
-    <p><span className="settle-why-more">Better places to found a city are darker green. </span>{touch ? 'Tap' : 'Hover'} a tile for why.<span className="settle-why-more"> No tint: not a site.</span></p>
+    {pins?.on ? !phone && <p data-testid="pins-help">{touch ? 'Tap' : 'Click'} a green tile to pin a city. {touch ? 'Tap' : 'Click'} a pin to remove it.</p> : <p><span className="settle-why-more">Better places to found a city are darker green. </span>{touch ? 'Tap' : 'Hover'} a tile for why.<span className="settle-why-more"> No tint: not a site.</span></p>}
     <div className="settle-scale" aria-label="Site quality, from poor to exceptional">{SETTLE_BANDS.map((band) => <span key={band} data-settle-band={band} title={`${band}: site quality ${bandRange(band)}. The same scale on every map.`}><i className={`settle-swatch band-${band.toLowerCase()}`} aria-hidden="true" /><em>{band}</em></span>)}</div>
     {coloniaFounder && (sites.some((s) => s.colonia)
       ? <p className="settle-colonia-key" data-testid="settle-colonia-key"><i className="settle-ring-gilt" aria-hidden="true" />{ringKey}</p>
@@ -127,6 +132,7 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
       {choices.map((id) => <button key={id} type="button" title={id === 'air' ? 'Air superiority' : undefined} role="radio" aria-checked={id === lens} tabIndex={id === lens ? 0 : -1} onClick={() => { onChange(id); if (compact) close(); }}>{LENS_NAMES[id]}</button>)}
     </div>
     {phone ? yieldsToggle : <Tip className="overlay-tip" placement="top" content={yieldsTooltip}>{yieldsToggle}</Tip>}
+    {pinsToggle}
     </div>
     {/* On a phone the explanation is one plain line under the row, not a separate ⓘ to tap. With Settle chosen the
         sheet is about sites, so the line stays only as the key to icons already on the map. */}
@@ -142,7 +148,8 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
           // A Colonia founder is only ever pointed at Colonia sites, so ordinary spots nearby don't make this untrue.
           // Its sites are already known and ringed, so the way on is to walk toward one, not to explore.
           : <p>{coloniaFounder && sites.some((s) => s.colonia) ? 'No safe Colonia site within reach. Move closer to a gilt ring, or clear nearby threats.' : 'No safe spot within reach. Explore more or clear nearby threats.'}</p>}
-        {settlerId === null && <p>Travel is counted from your capital. Train a Settler to count from where it is.</p>}
+        {pins?.on && pins.count > 0 && <button type="button" className="btn quiet pins-clear" onClick={pins.clear}>Remove all pins ({pins.count})</button>}
+        {settlerId === null && !pins?.on && <p>Travel is counted from your capital. Train a Settler to count from where it is.</p>}
       </>
     </div>}
     </div>

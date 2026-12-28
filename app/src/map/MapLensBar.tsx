@@ -9,6 +9,7 @@ import { tileIndex } from '../hex';
 import { settlementSite } from '../settlement';
 import { useGame } from '../store';
 import type { Hex, PlayerView, UnitView } from '../types';
+import { pinBlocked, pinTooClose, setPins } from '../mapPins';
 import { LensSwitcher } from './LensSwitcher';
 import { Minimap } from './Minimap';
 import { clearTouch, setTapPreview, setTouchInfo } from './mapTouch';
@@ -21,10 +22,12 @@ type MapLensState = ReturnType<typeof useMapLens>;
  * `onInspect` runs when a recommended site is picked, after the map jumps there and opens the site's card. */
 export function MapLensBar({ view, ownSel, lens, phone, desk, onInspect }: { view: PlayerView | null; ownSel: UnitView | null; lens: MapLensState; phone: boolean; desk: boolean; onInspect(): void }) {
   const selection = useGame((s) => s.selection);
-  const { settleUnit } = lens;
+  const canPin = useGame((s) => s.canPin());
+  const { settleUnit, key, pins } = lens;
   const bar = <LensSwitcher hasFighters={view?.aircraft?.some((a) => a.owner === view.me && isFighter(a.kind))}
     hasCoverage={lens.lens === 'air' && !!lens.lensTiles.length} players={view?.players ?? []} me={view?.me} lens={lens.lens} collapsed={!!selection || desk} docked={!phone && !desk} shell={phone}
-    onChange={(next) => { clearTouch(); lens.setLens(next); }} sites={lens.sites} settlerId={settleUnit?.id ?? null}
+    onChange={(next) => { clearTouch(); useGame.getState().setPinMode(false); lens.setLens(next); }}
+    pins={canPin && key ? { on: lens.pinning, count: pins.length, toggle: () => { clearTouch(); useGame.getState().setPinMode(!lens.pinning); }, clear: () => setPins(key, []) } : undefined} sites={lens.sites} settlerId={settleUnit?.id ?? null}
     founderInHand={!!settleUnit && ownSel?.id === settleUnit.id} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} ringKey={coloniaRingKey(view)}
     founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined}
     onInspect={(hex) => {
@@ -36,21 +39,28 @@ export function MapLensBar({ view, ownSel, lens, phone, desk, onInspect }: { vie
   return phone ? bar : <Minimap lenses={bar} />;
 }
 
+/** Why a tile near a pin has no shading while pinning. */
+export const PIN_TOO_CLOSE = 'Too close to your pin. Remove that pin to put a city here.';
+
 /** The Settle lens's words for the inspected tile (the touch card's, else the hovered one once its card may show):
  * the site card's facts, and for the hovered explored land that is not a site, why it is not (the core's rule). */
-export function useSettleCard(view: PlayerView | null, lens: MapLensState, inspectedHex: Hex | null | undefined, hover: Hex | null | undefined) {
-  const { scoreView, scoreUnit, reserved, siteAt, sitesByHex } = lens;
+export function useSettleCard(view: PlayerView | null, lens: MapLensState, inspectedHex: Hex | null | undefined, hovered: Hex | null | undefined) {
+  const { scoreView, scoreUnit, reserved, siteAt, sitesByHex, pinning, pins, pinAt } = lens;
   const inspectedScore = inspectedHex ? siteAt(inspectedHex) : undefined;
   const inspectedSite = useMemo(() => {
     if (!scoreView || !scoreUnit || !inspectedScore) return null;
     const site = settlementSite(scoreView, scoreUnit, inspectedScore.pos, reserved);
     return site ? { ...site, rank: inspectedScore.rank } : null;
   }, [scoreView, scoreUnit, inspectedScore, reserved]);
+  // A finger has no hover: the tapped tile stands in for it.
+  const hover = hovered ?? inspectedHex;
   const hoverTile = view && hover ? view.tiles[tileIndex(hover, view.width, view.height)] : null;
   const blockedSiteNote = useMemo(() => {
+    if (view && hover && pinAt(hover) && pinBlocked(view, hover)) return settleTileNote(view, hover);
+    if (view && hover && pinning && hoverTile?.explored && !settleTileNote(view, hover) && pinTooClose(view, pins, hover)) return PIN_TOO_CLOSE;
     if (lens.lens !== 'settle' || !view || !hover || !hoverTile?.explored || !hoverTile.terrain || !scoreUnit || siteAt(hover)) return undefined;
     return settleTileNote(view, hover);
-  }, [lens.lens, view, hover?.q, hover?.r, hoverTile, scoreUnit, sitesByHex]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [lens.lens, view, hover?.q, hover?.r, hoverTile, scoreUnit, sitesByHex, pinning, pins]); // eslint-disable-line react-hooks/exhaustive-deps
   if (lens.lens === 'air' && view && inspectedHex) {
     const index = tileIndex(inspectedHex, view.width, view.height);
     if (view.tiles[index]?.explored) {

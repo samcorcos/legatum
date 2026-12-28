@@ -512,7 +512,7 @@
     },
     {
      "k": "p",
-     "t": "Known deposits have resource icons on the map. Borders grow toward known strategic deposits, and the Settle lens (Lens, on the right edge above the turn button) shades each site by how good it is and rings the top three. It adds 12 for each known strategic deposit within 3 tiles that no rival owns. Selecting a Settler turns it on."
+     "t": "Known deposits have resource icons on the map. Borders grow toward known strategic deposits, and the Settle lens (Lens, on the right edge above the turn button) shades each site by how good it is and rings the top three. It adds 12 for each known strategic deposit within 3 tiles that no rival owns. Selecting a Settler turns it on. Pins, in the same sheet, marks tiles for your next cities: tap a green tile to pin it, or a pin to remove it. A pinned site counts as taken, so the green tiles left still fit. A pin turns red if a city can no longer go there."
     },
     {
      "k": "h",

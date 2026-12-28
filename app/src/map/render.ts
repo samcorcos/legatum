@@ -73,6 +73,7 @@ import { drawConstructionSites } from './constructionFx';
 import { constructionStage, sitesOf, type ConstructionSite } from './constructionSites';
 import { CONSTRUCTION_ANIMATION, buildPhases, repairedWallsHp } from './momentFx';
 import { drawPingGhost, drawPings, type PingMark } from './pingDraw';
+import { drawCityPins, type CityPin } from './pinDraw';
 import { drawMarchDust, drawMomentFx, drawMomentGround, drawRevealed, revealAt, type MomentView } from './momentFxDraw';
 import { drawImproveHot, drawImproveTiles, drawKeptChip, drawPlaceTiles, drawPriceChips, drawQueuedBuys } from './pickerDraw';
 import { type ConfirmMark, drawConfirmMark } from './confirmMark';
@@ -263,6 +264,8 @@ export interface RenderInput {
   reportArrow?: ReportArrow | null;
   /** Teammates' map pings (teamPing.ts), with each ring's age for its pulse. */
   pings?: PingMark[];
+  /** The player's own pins for future cities (mapPins.ts). */
+  cityPins?: readonly CityPin[];
   /** Name ribbons unfurling (ribbonUnfurl.ts): unit id to how far open (0 closed, 1 open); absent means open. */
   ribbonUnfurl?: ReadonlyMap<number, number>;
   celebration?: MapCelebration;
@@ -1165,6 +1168,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (isFar(hexPx)) drawSprite(ctx, sealSprite(look, spec, sealRadius(hexPx), dpr), p.x, p.y - hexPx * 0.1, 0.85);
     else drawBanner(ctx, look, spec, p.x, p.y - hexPx * BANNER_BOTTOM, Math.round(Math.max(11, Math.min(16, hexPx * 0.42)) * 2) / 2, dpr, 0.85);
   }
+
+  if (inp.cityPins?.length) drawCityPins(ctx, inp.cityPins, S2, hexPx);
 
   // Units. Sharing a tile, they fan out side by side (military right, civilian left) so both
   // tokens read; three or more also carry a count badge.
