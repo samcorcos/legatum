@@ -8,6 +8,7 @@ Usage:
 
 Every target that `cargo test` runs (lib, bins, integration tests, and examples marked `test = true`) lands in
 exactly one group, read from `cargo metadata`, so a new test file or crate is picked up without editing this file.
+The one exception is crates/render's `landscape` half (the 3D map): tools/ci/render_3d_tests.sh runs it.
 Examples without `test = true` are not built here: clippy --all-targets already compiles them.
 
 Why groups: a GitHub-hosted runner for a private repo has 2 cores, and one release build of every test target took

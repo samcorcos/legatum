@@ -608,13 +608,13 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             } else if (goalKind === 'colonia') {
               push(i, e.player, { goalMark: GOAL_CITY_ICON[goalKind], tier: 'legendary', at, title: 'Colonia Victrix', kicker: name ? `Founded at ${name}` : 'Your veterans found the Colonia Victrix',
                 effect: `+${e.vp} VP while you hold it`, lore: 'The veterans were given land on the frontier they won.',
-                details: ['Every empire sees where it stands. A rival that captures it takes the points.', 'If it is razed, found another.'],
+                details: ['Every empire you have met sees where it stands. A rival that captures it takes the points.', 'If it is razed, found another.'],
                 deltas: [{ counter: 'vp', amount: e.vp }], seal: e.vp,
                 gain: { name: 'Colonia Victrix', how: `${You(e.player)} founded the Colonia Victrix${name ? ` at ${name}` : ''}.`, keep: heldWith(name ?? 'it') } });
             } else {
               push(i, e.player, { goalMark: 'emblem-tomb', tier: 'legendary', at, title: 'The Royal Tomb', kicker: name ? `It stands in ${name}` : 'The tomb stands', artSlug: GOAL_ART.Egypt,
                 effect: `+${e.vp} VP while you hold it · your cities build and grow again`, lore: 'Raised in stone, sealed for eternity.',
-                details: ['Every empire sees where it stands. A rival that captures its city takes the points.'],
+                details: ['Every empire you have met sees where it stands. A rival that captures its city takes the points.'],
                 deltas: [{ counter: 'vp', amount: e.vp }], seal: e.vp,
                 gain: { name: 'The Royal Tomb', how: `${You(e.player)} finished the Royal Tomb${name ? ` in ${name}` : ''}.`, keep: heldWith(name ?? 'its city') } });
             }
@@ -626,7 +626,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
                 ? `${who} founded its Colonia Victrix${name ? ` at ${name}` : ''}: ${e.vp} VP to whoever holds it`
                 : `The Royal Tomb stands${name ? ` in ${name}` : ''}: ${e.vp} VP to whoever holds it`,
               lore: goalKind === 'colonia' ? 'Veterans settle on the frontier.' : 'Raised in stone, sealed for eternity.',
-              details: ['Every empire sees where it stands, even through fog. Be at War with its holder and capture the city to take the points.', ...(countOf(e.player) ? [countOf(e.player)!] : [])], deltas: [], seal: e.vp });
+              details: ['Be at War with its holder and capture the city to take the points.', ...(countOf(e.player) ? [countOf(e.player)!] : [])], deltas: [], seal: e.vp });
           }
           break;
         }

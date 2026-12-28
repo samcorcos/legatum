@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { declaredWarTeams, unmetTeam } from '../empires';
+import { declaredWarTeams, hideUnmetLandmarks, unmetTeam, withDeclaredWars } from '../empires';
 import { useGame } from '../store';
 import type { PlayerView } from '../types';
 import { playerColor } from '../theme';
@@ -126,8 +126,9 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
   const alarms = useMemo(() => new Map(cityAlarms.map((a) => [a.cityId, a.kind] as const)), [cityAlarms]);
   const allPings = useGame((st) => st.pings);
   const pingMarks = useMemo(() => pingsFor(view, allPings).map((p) => ({ hex: p.hex, color: mapPlayerColor(p.from) })), [view, allPings]);
-  const latest = useRef({ view, base, layout, dpr, alarms, pingMarks });
-  latest.current = { view, base, layout, dpr, alarms, pingMarks };
+  const marks = useMemo(() => hideUnmetLandmarks(view, withDeclaredWars(view, orders, orderErrors)), [view, orders, orderErrors]);
+  const latest = useRef({ view, marks, base, layout, dpr, alarms, pingMarks });
+  latest.current = { view, marks, base, layout, dpr, alarms, pingMarks };
   useEffect(() => {
     let frame = 0;
     const canvas = ref.current;
@@ -145,7 +146,7 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
       drawMinimapOverlay(
         ctx,
         baseLost ? null : f.base,
-        f.view,
+        f.marks,
         f.layout,
         f.dpr,
         playerColor,
@@ -181,7 +182,7 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
       base.removeEventListener('contextrestored', onContextRestored);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [view, base, layout, dpr, alarms, pingMarks]);
+  }, [marks, base, layout, dpr, alarms, pingMarks]);
 
   const cancelDrag = (canvas?: HTMLCanvasElement | null) => {
     const active = drag.current;

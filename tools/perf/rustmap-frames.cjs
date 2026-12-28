@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // What a frame of the Rust map (?rustmap=1) costs against one of the TypeScript map: the same save, camera and window,
 // one after the other in a real browser at its normal frame rate.
-// Needs a Mac (--use-angle=metal) and app/node_modules with Playwright's Chromium.
+// Needs a Mac (--use-angle=metal) or a Linux host with /dev/dri/renderD128 (Vulkan), and app/node_modules with Playwright's Chromium.
 //
 //   scripts/build-wasm.sh && scripts/build-rustmap.sh && scripts/build-web.sh --skip-wasm
 //   node tools/perf/rustmap-frames.cjs [--rounds 3] [--seconds 3]
@@ -125,7 +125,12 @@ async function measure(browser, url, map, [width, height]) {
 (async () => {
   const { startStaticServer } = await import(`${repo}/app/e2e-hosted/serve.mjs`);
   const server = await startStaticServer(0, `${repo}/app/dist`);
-  const browser = await chromium.launch({ channel: arg('channel'), args: ['--enable-gpu', '--use-angle=metal', '--enable-unsafe-webgpu'] });
+  const gpuArgs = process.env.LEGATUM_SOFTWARE === '1'
+    ? []
+    : process.platform === 'darwin'
+      ? ['--enable-gpu', '--use-angle=metal', '--enable-unsafe-webgpu']
+      : ['--use-gl=angle', '--use-angle=vulkan', '--enable-features=Vulkan', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--disable-software-rasterizer'];
+  const browser = await chromium.launch({ channel: arg('channel'), ...(gpuArgs.length ? { args: gpuArgs } : {}) });
   const best = {};
   const failed = new Set();
   try {

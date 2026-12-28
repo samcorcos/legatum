@@ -21,7 +21,7 @@ pub struct Corner {
     pub normal: [i8; 4],
     pub uv: [u16; 2],
     /// The share of the owner's colour, the gloss, the share of the land's own colour, then whether the land shows through
-    /// the picture where that is clear.
+    /// the picture where that is clear. In the works' pack the last marks what is gone once a work is pillaged.
     pub extra: [u8; 4],
 }
 

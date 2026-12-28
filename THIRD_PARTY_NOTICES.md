@@ -143,6 +143,13 @@ The 3D map's War Elephant is adapted from "Elephant" by SDPM Esare (sdpm)
 riders, howdah and cloths. The adapted body in `assets/tabletop/unit-elephant/` and the copy of the source in
 `tools/art/war-elephant/source.npz` stay under CC BY 4.0. SDPM Esare does not endorse Legatum.
 
+The cattle in the 3D map's Pasture and Ranch are adapted from "Cow" by Josué Boisvert (JosueBoisvert)
+(https://sketchfab.com/3d-models/cow-99d333e3b4e4470a8d7d38436489c001), **CC BY 4.0**
+(https://creativecommons.org/licenses/by/4.0/). Its page credits Thunder (https://sketchfab.com/thunderpwn) with updated
+normal and roughness pictures, which Legatum does not use. Legatum reduced the model, lowered its tail, bent its neck into
+grazing poses, calmed its colours and made three more coats from its own. The cattle in `assets/tabletop/works/` and the copies
+in `tools/art/cow/source.npz` and `herd.npz` stay under CC BY 4.0. Neither author endorses Legatum.
+
 ## Notices in distributed builds
 
 MIT, Apache-2.0, BSD, ISC, Unicode-3.0 and the OFL all require their notices to accompany a binary. The distributed

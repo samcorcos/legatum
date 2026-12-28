@@ -18,6 +18,7 @@ import type { Rect } from '../src/map/compass';
 import type { Hex, Order } from '../src/types';
 import { refsIn, resolveRef } from '../../tools/release/check-dist-refs-lib.mjs';
 import { clearOverlays } from './clearOverlays';
+import { hasLinuxHardwareGpu, LINUX_HARDWARE_GPU_ARGS, mergeChromiumArgs } from '../e2e/chromiumGpu';
 import { planTurn } from './soloMatch';
 import { monitorSurface } from './surfaceMonitor';
 // @ts-expect-error plain .mjs helper without types
@@ -60,12 +61,23 @@ const test = testWithFailingRequests.extend<{}, { site: string }>({
 });
 test.describe.configure({ mode: 'parallel' });
 // Headless Chromium offers no WebGPU adapter by itself, and its software one loses the device on the second frame shown.
-// The 3D tests need a real GPU: a Mac's, or another machine's with LEGATUM_WEBGPU=1.
-const gpu = process.platform === 'darwin' || process.env.LEGATUM_WEBGPU === '1';
+// The 3D tests need a real GPU: a Mac's, a Linux host with /dev/dri/renderD128, or another machine with LEGATUM_WEBGPU=1.
+const software = process.env.LEGATUM_SOFTWARE === '1';
+const linuxGpu = hasLinuxHardwareGpu();
+const gpu = !software && (process.platform === 'darwin' || linuxGpu || process.env.LEGATUM_WEBGPU === '1');
 test.use({
   launchOptions: async ({ browserName, launchOptions }, use) => {
-    const metal = browserName === 'chromium' && process.platform === 'darwin' && built;
-    await use(metal ? { ...launchOptions, args: [...(launchOptions.args ?? []), '--use-angle=metal', '--ignore-gpu-blocklist'] } : launchOptions);
+    if (browserName === 'chromium' && built && !software) {
+      if (process.platform === 'darwin') {
+        await use({ ...launchOptions, args: mergeChromiumArgs(launchOptions.args, ['--use-angle=metal', '--ignore-gpu-blocklist']) });
+        return;
+      }
+      if (process.platform === 'linux' && (linuxGpu || process.env.LEGATUM_WEBGPU === '1')) {
+        await use({ ...launchOptions, args: mergeChromiumArgs(launchOptions.args, LINUX_HARDWARE_GPU_ARGS) });
+        return;
+      }
+    }
+    await use(launchOptions);
   },
 });
 // Only what this build's own page leads to: a deploy's assets folder also holds files kept for older builds.

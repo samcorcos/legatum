@@ -67,7 +67,7 @@ import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
 import { holdAt, marchOf, momentTime, momentsLive, type March } from './momentFx';
 import { atWar, queuedWarTeams, relationKindOf, warQueuedLater, withQueuedWars } from '../diplomacy';
-import { withDeclaredWars } from '../empires';
+import { hideUnmetLandmarks, withDeclaredWars } from '../empires';
 
 import { clampCamera, emptyGesture, fitWorldCamera, gestureStep, isDoubleTap, LONG_PRESS_MS, MIN_ZOOM, MAX_ZOOM, INSPECTION_ZOOM, zoomCamera, type GestureEvent, type Point, type Tap } from './gestures';
 import { retapsPreview, sameOrderContext, tapOrder, type PreviewTap, type TapOrder } from './tapOrders';
@@ -727,7 +727,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // A mission begun or stopped, a rename or War declaration queued this turn shows on the map at once, as on its cards (#2805).
   const drawnView = useMemo(() => {
     if (!view) return view;
-    let next = missionsLaid(withDeclaredWars(view, orders, orderErrors), orders);
+    let next = missionsLaid(hideUnmetLandmarks(withDeclaredWars(view, orders, orderErrors)), orders);
     if (orders.some((o) => o.type === 'RenameUnit')) {
       next = { ...next, units: next.units.map((u) => { const r = u.owner === view.me ? pendingRenameOrder(orders, u.id) : undefined; return r ? { ...u, name: r.name } : u; }) };
     }
@@ -1477,7 +1477,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // Payoff moments (momentFx.ts) on the same speed-scaled clock as the combat playback.
       const onTable = !!cam.current.table;
       // The table shows the board as far as the turn has played.
-      const played = onTable && !still && f.anim?.board?.after === f.view && animT < f.anim.board.total ? f.anim.board : null;
+      const played = onTable && !still && f.anim?.board && hideUnmetLandmarks(f.anim.board.after) === f.view && animT < f.anim.board.total ? f.anim.board : null;
       const mplan = !still ? (onTable && f.anim?.board?.moments) || f.anim?.moments || null : null;
       const mT = mplan && f.anim ? animT : -1;
       const momentsRunning = !!mplan && momentsLive(mplan, mT);
@@ -1663,7 +1663,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       }
       const input: RenderInput = {
         hostBusy: !!surface.current && useGame.getState().busy !== null,
-        view: played?.at(animT) ?? f.view,
+        view: played ? hideUnmetLandmarks(played.at(animT)) : f.view,
         cam: cam.current,
         viewMoves,
         width: size.current.w,

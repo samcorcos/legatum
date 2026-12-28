@@ -11,7 +11,7 @@ import { buyChoice, capitalFallLine, renameSeats, withBuy, withoutBuy } from '..
 import { capitalLine, capitalMark, replacementKickerLine, unseated, type CapitalMark } from '../../capitalMark';
 import { moveSelected, promptWar, rangedSelected } from '../../commands';
 import { itemName, wallLevelLabel } from '../../data';
-import { empireOfPlayer, empireTitle, unmetPlayer, withDeclaredWars } from '../../empires';
+import { empireOfPlayer, empireTitle, hideUnmetLandmarks, unmetPlayer, withDeclaredWars } from '../../empires';
 import { upperFirst, verbFor } from '../../plural';
 import { withThe } from '../../resources';
 import { captureBounty, celticCapture, foreignCityChoice } from '../../foreignCity';
@@ -92,7 +92,7 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
   const warOpen = !!choice && (choice.atWar || choice.declared || 'action' in choice.war);
   const mark = capitalMark(reader, city);
   const fall = capitalFallLine(reader, city);
-  const goal = goalCitiesAt(view, city.id)[0], mission = cityMissionLines(view, city.id)[0]?.text;
+  const goal = goalCitiesAt(hideUnmetLandmarks(view, contactView), city.id)[0], mission = cityMissionLines(view, city.id)[0]?.text;
   const replaced = replacementKickerLine(view, city);
   const exposed = city.visible ? cityExposedLine(reader, city) : null;
   // Core's reason is a sentence: the line says it short, and the reason is a tap away.
@@ -153,7 +153,7 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
         <Tip className="m-st" content={`Strength ${city.strength} in defence.${fire ? ` ${fire.text}.` : ''}`} summary={`Strength ${city.strength}`}><Icon name="fortify" size={14} /><b>{city.strength}</b></Tip>
         {walls && <Tip className="m-st" content={`${wallsName} ${city.walls_hp ?? 0} of ${city.walls_max_hp}. An attack wears ${wallsName === 'Walls' ? 'the Walls' : `the ${wallsName}`} down before the city.`} summary={`${wallsName} ${city.walls_hp ?? 0}`}>
           <Icon name="building-walls" size={15} /><span className="m-meter" role="img" aria-label={`${wallsName} ${city.walls_hp ?? 0}`}><i style={{ width: `${Math.round((100 * (city.walls_hp ?? 0)) / Math.max(1, city.walls_max_hp ?? 1))}%`, background: 'var(--ink-2)' }} /></span><b data-testid="look-walls">{city.walls_hp ?? 0}</b></Tip>}
-        {!walls && city.constantinople_walls && <Tip className="m-st" content="The Walls of Constantinople are breached: no Walls stand before the city." summary="Walls breached">
+        {!walls && city.constantinople_walls && !unmet && <Tip className="m-st" content="The Walls of Constantinople are breached: no Walls stand before the city." summary="Walls breached">
           <Icon name="building-walls" size={15} /><b data-testid="look-walls">Breached</b></Tip>}
         <Tip className="m-st" content={`City health ${city.hp} of ${city.max_hp}`} summary={`Health ${city.hp}`}>
           <Icon name="mark-heal" size={14} /><span className={`m-meter${city.hp < city.max_hp * 0.35 ? ' low' : city.hp < city.max_hp * 0.7 ? ' mid' : ''}`} role="img" aria-label={`Health ${city.hp}`}><i style={{ width: `${Math.round((100 * city.hp) / Math.max(1, city.max_hp))}%` }} /></span><b data-testid="look-hp">{city.hp}</b></Tip>
