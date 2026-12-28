@@ -8,11 +8,10 @@ without asking the player for anything.
 
 ## What earns its place
 
-1. **It is something that would move there anyway:** water, wind, a fire, an animal, a machine at work. A new thing arrives or a number
-   changes, so it settles instead of popping.
+1. **It is something that would move there anyway:** water, wind, a fire, an animal, a machine at work.
 2. **You can find it at normal zoom in the real game, but it never calls you.** Units, name plates, warnings and sieges stay
-   stronger. If you must compare two pictures to see it, drop it. A little larger than life is allowed when true scale can't be seen
-   (town pennants).
+   stronger. If you must compare two pictures to see it, drop it. Don't make it larger than the towns' scale to get it noticed: the town
+   pennants are the only exception (`28-3d-pennants-are-larger-than-life.md`).
 3. **It never says something false.** Smoke means damage, so nothing peaceful smokes. Land the player only remembers stands still, and so
    does a pillaged work: movement must not reveal what the player can't see.
 4. **It is slow, and each thing keeps its own time.** Neighbours never move in step. Things that share a cause share it: woods, crops
@@ -21,8 +20,8 @@ without asking the player for anything.
 6. **It can be turned off and costs little.** Map animations Off and reduced motion stop it. It uses the map's slow shared clock and asks
    for no frames while it is out of view or too small to see.
 
-People, animals and riders are the exception to "quiet": their standing movement uses the stronger of the two strengths the maintainer
-compared (`27-3d-standing-clip-strength.md`).
+For how much a standing figure moves, start from the strength the maintainer chose for three foot units
+(`27-3d-standing-clip-strength.md`), then tune each figure at normal zoom.
 
 ## How to add one
 
