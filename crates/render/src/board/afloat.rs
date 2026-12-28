@@ -18,6 +18,9 @@ const OFTEN: f32 = 0.105;
 const WIND: [f32; 2] = [0.966, -0.259];
 /// From one swell to the next, in map units: a little over two hexes, so that neighbours are never in step.
 const LONG: f32 = 150.;
+/// What all this is made for: how far out a boat's stone reaches and how thick it is, in map units (the pack's `base`).
+#[cfg(test)]
+const STONE: [f32; 2] = [20., 2.772];
 /// How steeply the swell tips a boat, how far it lifts one, and how deep one lies in it, so that no side comes clear of
 /// the water.
 const TIP: f32 = 0.034;
@@ -134,6 +137,7 @@ impl Afloat {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::pack;
     use crate::geom::HEX_W;
 
     const HOME: [f32; 2] = [300., 160.];
@@ -163,8 +167,10 @@ mod tests {
             let now = boat(1, HOME, tick as f32 / 8., 1.);
             let tip = now[1].hypot(now[2]);
             most = most.max(tip);
-            // The side that comes up most, 20 out, stays within a hair of the water.
-            assert!(now[0] + 20. * tip < 1.3 && now[0].abs() < 0.9, "{now:?}");
+            // The side that comes up most stays within a hair of the water, and the one that goes down keeps its edge dry.
+            let [out, thick] = STONE;
+            assert!(now[0] + out * tip < 0.5 * thick, "{now:?}");
+            assert!(now[0] - out * tip + thick > 0.2, "{now:?}");
             for k in 0..3 {
                 let far = (now[k] - last[k]).abs() * [1., 20., 20.][k];
                 assert!(far < 0.2, "{far} in one frame");
@@ -173,6 +179,27 @@ mod tests {
         }
         // From two to four degrees.
         assert!((0.035..0.07).contains(&most), "{most}");
+    }
+
+    #[test]
+    fn the_boats_own_stone_is_the_one_this_is_made_for() {
+        let pack = pack::Pack::read(&pack::files("unit-ship")).unwrap();
+        let base = &pack.manifest["base"];
+        let told = ["radius", "high"].map(|k| base[k].as_f64().unwrap() as f32);
+        assert_eq!(told, STONE);
+        // It stands on the water, reaches so far out, and bears the whole hull.
+        let holds = &pack.bend.as_ref().unwrap().holds;
+        let corners = pack.corners.iter().zip(holds);
+        let (stone, hull): (Vec<_>, Vec<_>) = corners.partition(|(_, h)| h.bones[0] == 0);
+        let out = |p: [f32; 3]| p[0].hypot(p[1]);
+        let far = stone.iter().map(|(c, _)| out(c.position));
+        assert!((far.fold(0., f32::max) - STONE[0]).abs() < 0.05);
+        let low = |of: &[(&pack::Corner, &pack::Hold)]| {
+            let z = of.iter().map(|(c, _)| c.position[2]);
+            z.fold(f32::MAX, f32::min)
+        };
+        assert!(low(&stone).abs() < 0.05);
+        assert!(low(&hull) > STONE[1] - 0.05, "{}", low(&hull));
     }
 
     #[test]
