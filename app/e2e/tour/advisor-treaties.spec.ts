@@ -96,7 +96,7 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
 
   for (const { kind, treaty, save, seat, turn, later, to } of [
     { kind: 'peace', treaty: 'Peace', save: 'p892-race-panel-t203', seat: 2, turn: 203, later: 0, to: 7 },
-    { kind: 'ally', treaty: 'Alliance', save: 'sidebar-mid-t117', seat: 2, turn: 119, later: 2, to: 5 },
+    { kind: 'ally', treaty: 'Alliance', save: 'sidebar-mid-t119', seat: 2, turn: 119, later: 0, to: 5 },
   ] as const) test(`${treaty}: from the tip to the queued offer`, async ({ page }) => {
     test.setTimeout(180_000);
     await open(page, phone, save, seat, turn, kind, later);

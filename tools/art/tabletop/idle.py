@@ -30,7 +30,7 @@ SEATED = 1.5  # The same turns for a rider, who takes all of the spine's at the 
 SHIELD, THROWN, BOW = ('l', [20], .7, ''), ('r', [19], .6, ''), ('lr', [19, 20, 21, 22, 23, 24], .8, '')
 EMPTY = 'l', [], 1, 'spine_03'
 UNITS = {
-    'foot': ([('r', [19], .45, 'hand'), SHIELD], [21, 22, 23]),
+    'foot': ([('r', [19], .45, 'hand'), ('l', [20], 1., '')], []),
     'archer': ([BOW], []),
     'rifleman': ([('lr', [19, 20], .6, '')], []),
     'legionary': ([('r', [19], .45, 'end'), SHIELD], []),
