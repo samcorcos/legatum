@@ -569,8 +569,8 @@ it('turns a shooter who has just struck elsewhere all the way round before he sh
 });
 
 it('sends one who only walks past his friends round them, and lets them stand', () => {
-  for (const [id, way] of [1, 30].flatMap(n => WAYS.map(w => [n, w] as const))) {
-    const p = bare({ moves: new Map([[id, [glide([way, 33, 33 + (33 - way)], 1500)]]]) });
+  for (const [id, [way, out]] of [1, 30].flatMap(n => [[32, 34], [34, 32], [16, 49], [49, 16], [17, 48], [48, 17]].map(w => [n, w as [number, number]] as const))) {
+    const p = bare({ moves: new Map([[id, [glide([way, 33, out], 1500)]]]) });
     // Straight on through the hex: from any side, past one or two.
     for (const others of [[unit(5, 'Infantry', 0, 33), settler(9, 0, 33)], [settler(9, 0, 33)]]) {
       const units = [unit(id, 'Musketman', 0, way), ...others];

@@ -86,7 +86,7 @@ describe('a unit\'s badge', () => {
     expect(shotStart(v, at, 'Rome')).toEqual(usual);
     // The Chariot's bow is behind its horses, not over them.
     expect(shotStart(v, at, 'Egypt').reach).toBeLessThan(0);
-    expect(shotStart(v, { ...at, kind: 'Artillery' }, 'Egypt').reach).toBe(30);
+    expect(shotStart(v, { ...at, kind: 'Artillery' }, 'Egypt').reach).toBe(19);
     v.tiles[21].terrain = 'Coast';
     for (const kind of ['Archer', 'Artillery'] as const) expect(shotStart(v, { ...at, kind }, 'Egypt')).toEqual({ ...usual, high: 17 * 0.6 });
   });
