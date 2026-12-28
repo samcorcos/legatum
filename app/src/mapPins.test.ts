@@ -17,6 +17,7 @@ vi.mock('./platform/archive', () => ({
 }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const SLOT = 'legatum.city-pins.v1';
 const start = () => useGame.getState().startGame(coopVsAiSetup('42', [{ name: 'Ada', faction: 'India' }]));
 const view = (): PlayerView => useGame.getState().views![0];
 
@@ -33,16 +34,16 @@ describe('kept pins', () => {
     editPins('b:0', () => [{ q: 3, r: 4 }]);
     expect(pinsOf(usePins.getState().games, 'a:0')).toEqual([{ q: 1, r: 2 }]);
     editPins('a:0', () => []);
-    expect(JSON.parse(localStorage.getItem('legatum.city-pins.v1')!)).toEqual({ 'b:0': [{ q: 3, r: 4 }] });
+    expect(JSON.parse(localStorage.getItem(SLOT)!)).toEqual({ 'b:0': [{ q: 3, r: 4 }] });
   });
 
   it('adds to what another tab saved, and shows it', () => {
     togglePin('a:0', { q: 1, r: 1 });
-    localStorage.setItem('legatum.city-pins.v1', JSON.stringify({ 'a:0': [{ q: 1, r: 1 }, { q: 5, r: 5 }] }));
+    localStorage.setItem(SLOT, JSON.stringify({ 'a:0': [{ q: 1, r: 1 }, { q: 5, r: 5 }] }));
     togglePin('a:0', { q: 9, r: 9 });
     expect(pinsOf(usePins.getState().games, 'a:0')).toEqual([{ q: 1, r: 1 }, { q: 5, r: 5 }, { q: 9, r: 9 }]);
-    localStorage.setItem('legatum.city-pins.v1', JSON.stringify({ 'a:0': [{ q: 5, r: 5 }] }));
-    window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.city-pins.v1' }));
+    localStorage.setItem(SLOT, JSON.stringify({ 'a:0': [{ q: 5, r: 5 }] }));
+    window.dispatchEvent(new StorageEvent('storage', { key: SLOT }));
     expect(pinsOf(usePins.getState().games, 'a:0')).toEqual([{ q: 5, r: 5 }]);
   });
 
@@ -54,10 +55,10 @@ describe('kept pins', () => {
   });
 
   it('reads past damaged browser storage', () => {
-    localStorage.setItem('legatum.city-pins.v1', JSON.stringify({ x: 'no', y: [{ q: 1.5, r: 0 }, { q: 2, r: 2 }, null] }));
+    localStorage.setItem(SLOT, JSON.stringify({ x: 'no', y: [{ q: 1.5, r: 0 }, { q: 2, r: 2 }, null] }));
     editPins('z', () => [{ q: 0, r: 0 }]);
     expect(usePins.getState().games).toEqual({ y: [{ q: 2, r: 2 }], z: [{ q: 0, r: 0 }] });
-    localStorage.setItem('legatum.city-pins.v1', '{');
+    localStorage.setItem(SLOT, '{');
     expect(() => editPins('z', () => [])).not.toThrow();
   });
 });
