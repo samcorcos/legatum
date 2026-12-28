@@ -95,7 +95,7 @@ it('names what the feedback switch will do, so typing its state never turns it o
       expect(useGame.getState().liveFeedbackEnabled, query).toBe(on);
     }
     await userEvent.clear(screen.getByRole('combobox'));
-    await userEvent.type(screen.getByRole('combobox'), `turn ${on ? 'off' : 'on'} live{Enter}`);
+    await userEvent.type(screen.getByRole('combobox'), `turn ${on ? 'off' : 'on'} live{ArrowDown}{Enter}`);
     expect(useGame.getState().liveFeedbackEnabled).toBe(!on);
   }
   unmount();

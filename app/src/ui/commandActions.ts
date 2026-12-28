@@ -5,28 +5,36 @@ import type { Destination } from './commandDestinations';
 /** What the menu can do now. The menu and the command bar both show these. */
 export interface MenuAction { id: 'save' | 'load' | 'pause' | 'feedback' | 'exit'; label: string; aliases: string; run(): void }
 
-/** Other words a player may type for an order, by the first words of its button. */
+/**
+ * The orders a player gives by name, by the first words of their buttons, with other words for them. Only these run on Enter
+ * (`mustPick`); every other button on a card is found, but picked.
+ */
 const WORDS: [start: string, words: string][] = [
   ['Fortify', 'defend guard hold stay'], ['Sleep', 'wait stay'], ['Heal', 'rest recover'], ['Skip this turn', 'wait pass nothing'],
   ['Auto-explore', 'explore scout automatic'], ['Found city', 'settle colony'], ['Ranged Attack', 'shoot fire bombard'], ['Upgrade', 'improve modernise'],
   ['Auto-fire', 'shoot automatic'], ['Pillage', 'raid burn'], ['Disband', 'delete remove dismiss'], ['Move', 'go walk attack charge'], ['Equip Siege', 'walls'],
-  ['Cancel order', 'undo'], ['Strike', 'attack bomb'], ['Rebase', 'move base'], ['Build', 'produce train make'], ['Buy a tile', 'purchase land border'], ['Buy', 'purchase'],
+  ['Cancel order', 'undo'], ['Strike', 'attack bomb'], ['Rebase', 'move base'], ['Build', 'produce train make'], ['Buy a tile', 'purchase land border'], ['Buy', 'purchase'], ['Cancel buying', 'undo refund'],
   ['Automate', 'automatic governor'], ['Raze city', 'destroy burn'],
 ];
 /** The rest are a unit's: "Move Archer up" in a city's queue is no attack. */
-const CITY = new Set(['Build', 'Buy a tile', 'Buy', 'Automate', 'Raze city']);
+const CITY = new Set(['Build', 'Buy a tile', 'Buy', 'Cancel buying', 'Automate', 'Raze city']);
 const starts = (label: string, start: string) => label.toLowerCase().startsWith(start.toLowerCase());
 const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 
+/** Choices on a card name only the thing chosen: a target, a city, a promotion. Here each says what choosing it does. */
+const CHOICES: [selector: string, does: string][] = [['.air-rebase-targets .air-target', 'Rebase to'], ['.air-target', 'Strike'], ['.promote-choice', 'Promote to']];
+
 function nameOf(button: HTMLButtonElement): string {
-  const label = button.getAttribute('aria-label');
-  if (label) return label;
+  const choice = CHOICES.find(([selector]) => button.matches(selector));
+  if (choice) return choice[1] + ' ' + text(button.firstElementChild);
+  const group = button.closest('[role="radiogroup"]')?.getAttribute('aria-label');
   const copy = button.cloneNode(true) as Element;
   for (const key of copy.querySelectorAll('kbd, svg')) key.remove();
-  return text(copy);
+  return (group ? group + ': ' : '') + (button.getAttribute('aria-label') || text(copy));
 }
 
 const SELECTED_CITY = 'Selected city';
+const isOn = (button: HTMLButtonElement) => button.getAttribute('aria-pressed') === 'true' || button.getAttribute('aria-checked') === 'true';
 const isOff = (button: HTMLButtonElement) => button.disabled || button.getAttribute('aria-disabled') === 'true';
 const pressable = (button: HTMLButtonElement) => button.isConnected && button.checkVisibility?.() !== false;
 
@@ -39,16 +47,19 @@ function cardActions(current: () => boolean): Destination[] {
   return [...document.querySelectorAll<HTMLButtonElement>('.unit-panel button, .city-panel button, .goal-action button')].flatMap((button) => {
     const label = nameOf(button);
     if (button.matches('.ask-city') || button.closest('[role="alertdialog"]') || !/\p{L}{2}/u.test(label) || !pressable(button)) return [];
-    const on = button.getAttribute('aria-pressed') === 'true';
+    const on = isOn(button);
     const off = on || isOff(button);
     const why = on ? 'Already chosen. To change it, use the button on the card.' : off ? button.getAttribute('aria-description') || text(document.getElementById(button.getAttribute('aria-describedby') ?? '')) || "You can't do this now." : '';
     const detail = button.closest('.goal-action') ? 'Faction goal' : button.closest('.city-panel') ? SELECTED_CITY : 'Selected unit';
+    const choice = CHOICES.some(([selector]) => button.matches(selector));
+    const command = choice || detail === 'Faction goal' ? undefined : WORDS.find(([start]) => starts(label, start) && (CITY.has(start) || detail !== SELECTED_CITY));
+    // What a target or a promotion would do, beside its name.
+    const does = choice ? [...button.children].slice(1).map(text).filter(Boolean).join(' · ') : '';
     return [{
-      label, detail, aliases: WORDS.find(([start]) => starts(label, start) && (CITY.has(start) || detail !== SELECTED_CITY))?.[1] ?? '', text: why ? [why] : undefined, stays: off, order: !off,
-      // Production already under way: "stop" and "move" are far likelier to mean something else.
-      pick: button.matches('.queue-move, .queue-remove'),
+      label, detail, aliases: command?.[1] ?? '', text: why || does ? [why || does] : undefined, stays: off, order: !off,
+      pick: !command,
       // The card may have moved on since the bar read it: press only the button the player chose.
-      go: () => { if (!off && current() && pressable(button) && !isOff(button) && button.getAttribute('aria-pressed') !== 'true' && nameOf(button) === label) button.click(); },
+      go: () => { if (!off && current() && pressable(button) && !isOff(button) && !isOn(button) && nameOf(button) === label) button.click(); },
     }];
   });
 }
@@ -57,7 +68,7 @@ function cardActions(current: () => boolean): Destination[] {
 export function actions(s: State, menu: readonly MenuAction[]): Destination[] {
   const view = s.views?.[s.seat];
   if (!view) return [];
-  const rows: Destination[] = menu.map(({ id, label, aliases, run }) => ({ label, detail: 'Menu', aliases, order: true, pick: id === 'exit', go: run }));
+  const rows: Destination[] = menu.map(({ id, label, aliases, run }) => ({ label, detail: 'Menu', aliases, order: true, pick: id === 'exit' || id === 'feedback', go: run }));
   const ready = !!s.ready[s.seat];
   const chosen = (now: State) => now.selection && 'id' in now.selection ? now.selection.kind + now.selection.id : '';
   const current = () => {
@@ -79,7 +90,7 @@ export function actions(s: State, menu: readonly MenuAction[]): Destination[] {
   const later = (label: string, detail: string, aliases: string, needs: string) =>
     rows.push({ label, detail, aliases, topic: true, text: [needs], stays: true, go: () => {} });
   if (ready) later('End turn', 'This Turn', 'next finish done submit ready', 'You are Ready. The turn ends when every player is.');
-  if (!menu.some((a) => a.id === 'pause')) later('Pause the game', 'Online games', 'resume stop break',
+  if (!menu.some((a) => a.id === 'pause')) later('Pause the game', 'Online games', 'pause resume stop break',
     online ? 'The game can’t be paused right now.' : 'There is no need to pause here: the next turn waits until you end this one.');
   if (!menu.some((a) => a.id === 'save')) later('Save to file', 'Menu', 'download export', 'Only the host can save an online game.');
   for (const [start, words] of WORDS) {

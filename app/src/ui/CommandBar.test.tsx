@@ -197,7 +197,36 @@ it('acts at once only on an action’s own name, for each state it can be in', a
   await userEvent.keyboard('{Enter}');
   await search('undo stop razing');
   await userEvent.keyboard('{Enter}');
+  expect(pressed).toHaveLength(2);
+  await userEvent.keyboard('{ArrowDown}{Enter}');
   expect(pressed).toEqual(['Move Archer up', 'Build Archer', 'Undo stop razing']);
+  card.remove();
+});
+
+it('puts help and lookups before a card’s other choices, which wait for a pick', async () => {
+  cleanup();
+  const pressed: string[] = [], card = document.createElement('div');
+  card.innerHTML = `<div class="unit-panel"><button class="air-target"><b>Archer</b><span>2 tiles north</span></button>
+    <ul class="air-rebase-targets"><button class="air-target"><b>Basel</b></button></ul><button class="promote-choice"><span>Drill</span><small>+3 strength</small></button></div>
+    <div class="city-panel"><button>Resume Uluru</button><button>Stop razing</button>
+    <div role="radiogroup" aria-label="Standing programme"><button role="radio" aria-checked="false">Fortify</button><button role="radio" aria-checked="true">Develop</button></div></div>`;
+  card.addEventListener('click', (e) => pressed.push(((e.target as HTMLElement).closest('button')!.textContent!)));
+  document.body.append(card);
+  render(<CommandBar close={close} places={{ menu, sidebar: vi.fn(), actions: [{ id: 'feedback', label: 'Turn on live game feedback', aliases: 'voice', run: () => pressed.push('feedback') }] }} />);
+  const label = () => first().querySelector('strong')?.textContent;
+  for (const [query, top] of [['archer', 'Archer'], ['resume', 'Pause the game'], ['stop', 'Pause the game'], ['pause', 'Pause the game'], ['fortify', 'Fortify'],
+    ['strike archer', 'Strike Archer'], ['rebase to basel', 'Rebase to Basel'], ['promote', 'Promote to Drill'], ['turn o', null], ['turn on', null], ['standing programme: develop', null]] as const) {
+    await search(query);
+    if (top) expect(label(), query).toBe(top);
+    // Looking up an Archer opens Research; nothing on a card may be pressed.
+    if (query !== 'archer') await userEvent.keyboard('{Enter}');
+    expect(pressed, query).toEqual([]);
+  }
+  await search('strike archer');
+  await userEvent.keyboard('{ArrowDown}');
+  expect(document.querySelector('.command-text')?.textContent).toContain('2 tiles north');
+  await userEvent.keyboard('{Enter}');
+  expect(pressed).toEqual(['Archer2 tiles north']);
   card.remove();
 });
 
