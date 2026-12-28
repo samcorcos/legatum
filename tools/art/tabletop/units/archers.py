@@ -14,6 +14,7 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE.parents[1] / 'keshig')]
 from idle import PACKS, PARENT, BONES, about, at, joints, onto, turned  # noqa: E402
+from roll import vector  # noqa: E402
 
 SOURCE = '7450f6e19'
 CORNER = np.dtype([('p', '<f4', 3), ('n', 'i1', 4), ('uv', '<u2', 2), ('extra', 'u1', 4)])
@@ -22,6 +23,7 @@ SHEET = np.array([1536, 1024])
 FREE = 1280, 512  # The empty part of every sheet: 256 wide, 512 high.
 LOOSE = 27  # The row of the strike in which the arrow leaves: the map launches its volley at .35.
 ANKLE = 5.2
+SPRING = .25
 Z = np.array([0, 0, 1.])
 
 
@@ -115,9 +117,9 @@ def blend(rows, t, J):
     if s < 1e-6:
         return rows[i].copy()
     a, b = rows[i], rows[i + 1]
-    u, _, w = np.linalg.svd(a[:, :, :3] * (1 - s) + b[:, :, :3] * s)
-    out = np.zeros(a.shape)
-    out[:, :, :3] = u @ w
+    out = a * (1 - s) + b * s
+    u, _, w = np.linalg.svd(out[:19, :, :3])
+    out[:19, :, :3] = u @ w  # The bow and its string turn little from row to row, and the string may stretch.
     mid = lambda bone, p: at(a[bone], p) * (1 - s) + at(b[bone], p) * s  # noqa: E731
     for k, name in enumerate(BONES):
         if name == 'base':
@@ -128,13 +130,8 @@ def blend(rows, t, J):
         else:
             j = J[name]
             out[k] = about(out[k, :, :3], j, mid(k, j))
-    for k in range(19, len(a)):
-        out[k, :, 3] = mid(k, HELD) - out[k, :, :3] @ HELD
     limbs(out, out, J, J)
     return out
-
-
-HELD = np.zeros(3)
 
 
 def limbs(out, like, J, old):
@@ -159,8 +156,12 @@ def limbs(out, like, J, old):
                 out[i] = about(onto(r @ (J[m] - J[n]), q - p) @ r, J[n], p)
 
 
-def retimed(rows, J, held, tip):
-    """The strike with the draw held until LOOSE. The arrow then leaves the string, and its next one comes from the quiver."""
+def retimed(rows, J, held):
+    """The strike with the draw held until LOOSE. The arrow then leaves the string, and its next one comes from the quiver.
+    The way back has fewer rows than it had, so the ones in which an arm turns fast get more of the time."""
+    turns = np.einsum('rbij,rbij->rb', rows[13:72, 1:19, :, :3], rows[12:71, 1:19, :, :3])
+    slow = np.r_[0, np.cumsum(1 + np.degrees(np.arccos(np.clip((turns - 1) / 2, -1, 1))).max(1) / 15)]
+    after = len(rows) - 1 - LOOSE - 8
     out = []
     for r in range(len(rows)):
         if r <= LOOSE:
@@ -168,7 +169,7 @@ def retimed(rows, J, held, tip):
         elif r <= LOOSE + 8:
             t = 4 + r - LOOSE
         else:
-            t = 12 + (r - LOOSE - 8) * (71 - 12) / (len(rows) - 1 - LOOSE - 8)
+            t = 12 + np.interp((r - LOOSE - 8) / after * slow[-1], slow, np.arange(60))
         row = blend(rows, t, J)
         if 4 < t < 32:  # Out of sight: at the string as it leaves, then in the hand at the quiver.
             hand = at(rows[4, 24], held) if t < 12 else at(rows[32, 24], held)
@@ -176,6 +177,27 @@ def retimed(rows, J, held, tip):
         out.append(row)
     out[-1] = rows[-1]
     return np.array(out)
+
+
+def straightened(poses, mesh):
+    """The Barbarian's upper limb swung past his hand as he loosed, and the string missed its tip. Turn it by SPRING of
+    that, and let the string reach."""
+    top = mesh.p[mesh.bone == 22]
+    tip, nock = top[top[:, 2].argmax()], top[top[:, 2].argmin()]
+    d = poses[1:127, 20] - poses[1:127, 19]
+    hinge = np.linalg.lstsq(d[..., :3].reshape(-1, 3), -d[..., 3].ravel(), rcond=1e-3)[0]
+
+    def limb(row, share):
+        grip = row[19, :, :3]
+        turn = vector(row[20, :, :3] @ grip.T)
+        return about(turned(turn * share) @ grip, hinge, at(row[19], hinge))
+
+    for row in poses[1:127]:
+        row[20] = limb(row, SPRING)
+        start, end = at(row[22], nock), at(row[20], tip)
+        old, new = tip - nock, end - start
+        long = np.eye(3) + (np.linalg.norm(new) / np.linalg.norm(old) - 1) * np.outer(unit(old), unit(old))
+        row[22] = about(onto(row[22, :, :3] @ old, new) @ row[22, :, :3] @ long, nock, start)
 
 
 def taller(poses, clips, J, high):
@@ -466,10 +488,12 @@ def build(name, out):
     end = max(c['first'] + c['count'] for c in clips.values())
     poses = poses[:end]
     J = joints(poses[1:127])
+    if name == 'barbarian-archer':
+        straightened(poses, levels[0])
     s = clips['strike']
     nock = levels[0].p[levels[0].bone == 24]
     nock = nock[nock[:, 1].argmin()]
-    poses[s['first']:][:s['count']] = retimed(poses[s['first']:][:s['count']], J, nock, None)
+    poses[s['first']:][:s['count']] = retimed(poses[s['first']:][:s['count']], J, nock)
     s['hit'] = round(LOOSE / (s['count'] - 1), 3)
     LOOKS[name](m, levels, J)
     high = TALLER[name]
@@ -612,7 +636,7 @@ def paint_barbarian(paint):
     paint.c[hide] = toward(paint.c[hide], [122, 104, 78], np.full(hide.sum(), .55))
     cloth(paint, hide, creases((1, 1, .45), 2.6, 21), [176, 156, 120], [48, 38, 30], 1.4)
     patch = grain(paint.p, 5.5, 33)
-    paint.c[hide & (patch > .62)] = paint.c[hide & (patch > .62)] * [1.18, 1.0, .84]
+    paint.c[hide & (patch > .62)] = paint.c[hide & (patch > .62)] * [.84, .74, .64]
     seam = hide & (np.abs(patch - .62) < .07) & (np.sin((paint.p @ [3., 2., 5.]) * 2) > -.3)
     paint.c[seam] = [44, 32, 24]
     boot = legs & (z < 11.4) & (z > 4.3) & (r > b * 1.35)
