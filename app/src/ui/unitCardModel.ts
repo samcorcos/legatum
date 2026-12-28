@@ -86,7 +86,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   const moveBonus = moveBonusSource(view, unit);
   const level = unit.level ?? 0;
   // An idle unit's strength as the forecast counts it: the core's own loss, off the strength shown.
-  const idleLoss = (unit.unsupplied || unit.unsupplied_steel) ? unit.unsupplied_loss ?? 0 : 0;
+  const idleLoss = (unit.unsupplied || unit.unsupplied_manufactured || unit.unsupplied_steel) ? unit.unsupplied_loss ?? 0 : 0;
   const fullStrength = unit.strength + strengthBonus(unit.strength, level);
   const teammate = !mine && !observerActive && owner?.team === view.team;
   const exploring = isExploring(unit, orders);
@@ -132,7 +132,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   const siegeBalance = spend.available(siegeOrder, siegeAt < 0 ? orders?.length ?? 0 : siegeAt);
   const gold = upgradeBalance.gold;
   const siegeGold = siegeBalance.gold;
-  const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.supply, upgradeBalance.machines);
+  const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.supply, upgradeBalance.machines, upgradeBalance.steel, upgradeBalance.munitions);
   const liveUpgradeTarget = upgrade && (!upgrade.blocker || upgradeAt >= 0) && upgrade.cost !== null ? upgrade.to : null;
   // Or an upgrade: it lands before the shot, and the new kind's defense can survive it (core `unit_phases_before_cities`).
   // Independent of the shot: a ranged unit can have both, and then chooses (one order a turn).
@@ -158,7 +158,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
     : upgradeSavesIt && lastShot && upgrade && !upgrade.blocker ? `${cityFire} Upgrade to save it, or take a last shot.`
     : upgradeSavesIt ? `${cityFire} Only an upgrade saves it.`
     : `${cityFire} No order can save it.`;
-  const siegeBlocked = siegeBlocker(unit, view, siegeGold, siegeBalance.supply);
+  const siegeBlocked = siegeBlocker(unit, view, siegeGold, siegeBalance.supply, siegeBalance.steel, siegeBalance.machines);
   const roleAction = unit.kind === 'Scout' || unit.kind === 'Settler';
   const improvePrimary = doomed ? (upgradeSavesIt && upgrade && !upgrade.blocker ? 'upgrade' : null) : !roleAction && upgrade && !upgrade.blocker ? 'upgrade'
     : !roleAction && unit.siege_offer && !siegeBlocked ? 'siege' : null;

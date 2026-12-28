@@ -15,7 +15,7 @@ import { projectedPopulationForRaze } from '../razeLosses';
 import { RazeConfirm } from './RazeConfirm';
 import { useFocusBack } from '../useFocusBack';
 import { queuedRaze as queuedRazeOrder, withRaze, withoutRaze } from '../razeOrders';
-import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, isWallsWork, greatWorkRules, GREAT_WORKS, GREAT_WORK_VP, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
+import { BUILDING_NAME, BUILDING_STATS, buildingStatsFor, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, isWallsWork, greatWorkRules, GREAT_WORKS, GREAT_WORK_VP, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
@@ -68,7 +68,7 @@ import { revealBelowStickyHead, revealIdleProductionPicker } from './cityPanelSc
 import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
-import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, corridorCityName, isIndustryMode, itemMachinesNeed } from '../industry';
+import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, formatSupplyNeeds, industryBuildingRecipe, isIndustryMode, itemMachinesNeed, itemMunitionsNeed, itemSteelNeed } from '../industry';
 import { CityDispositionSection, CityProvinceSection } from './CityProvinces';
 import { foodEaten, isProvinceManagedMember } from '../provinces';
 
@@ -809,7 +809,12 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const impGain = imp && preview ? nileYields(owner?.faction, preview.gain) : null;
     const terrainTile = terrainAuto && imp ? view.tiles[tileIndex(imp.tile, view.width, view.height)] : undefined;
     const terrainChange = terrainAuto && preview ? terrainYieldChange(owner?.faction, terrainTile?.terrain, preview.gain) : null;
-    const supplyGain = imp && preview?.resource && isStrategic(preview.resource) ? `+${supplyPerMine(view.players.find((p) => p.id === view.me)?.faction)} ${RESOURCE_INFO[preview.resource].name} supply` : '';
+    const ironSteamBonus = industryMode && preview?.resource === 'Iron' && view.research.known.includes('SteamPower')
+      ? 2 * (owner?.faction === 'Germany' ? 2 : 1)
+      : 0;
+    const supplyGain = imp && preview?.resource && isStrategic(preview.resource)
+      ? `+${supplyPerMine(owner?.faction) + ironSteamBonus} ${RESOURCE_INFO[preview.resource].name} supply`
+      : '';
     const gainYields = impGain && YIELD_KEYS.some((k) => impGain[k]) ? yieldsText(impGain) : '';
     const gains = [gainYields, supplyGain].filter(Boolean).join(' and ');
     const repair = !!preview?.repair;
@@ -834,15 +839,42 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const farmGrowth = o.fertilizer_food && city.population < 8 && growthTurns != null
       ? `With Fertilizer Works today, population ${city.population < 6 ? 6 : 8} in ${growthTurns} turn${growthTurns === 1 ? '' : 's'} at current yields.` : null;
     const detail = [fullCopy, effect, hallDetail, farmGrowth, site && isGreatWork(site.building) && !missions ? `Only one empire can complete it. ${rivalBuilders.length ? `Known builders: ${rivalBuilders.join(', ')}.` : 'No known rival builder.'}` : null].filter(Boolean).join(' ');
-    const cardLineBase = site && isGreatWork(site.building) ? `${summaryOf(o.item, owner?.faction).replace(/^World wonder: /, '').replace(/^whoever holds its tile scores (\+\d+ VP)$/, '$1 to its tile holder')}${rivalBuilders.length ? ` · also building: ${rivalBuilders.join(', ')}` : ''}` : [keeps, terrainChange || gains || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
+    const hasCombustion = view.research.known.includes('Combustion');
+    const industryRecipe = industryMode && o.item.kind === 'Building'
+      ? industryBuildingRecipe(o.item.building, owner?.faction, hasCombustion)
+      : null;
+    const buildingYieldLine = (() => {
+      if (!industryRecipe || o.item.kind !== 'Building' || !owner) return '';
+      if (owner.faction === 'Egypt' && isProductionBuilding(o.item.building)) return '0 Production';
+      const y = buildingStatsFor(owner.faction, o.item.building).yields;
+      const line = yieldsText({ food: y.food ?? 0, production: y.production ?? 0, gold: y.gold ?? 0, science: y.science ?? 0 });
+      return line === 'no yield' ? '' : line;
+    })();
+    const cardLineBase = site && isGreatWork(site.building)
+      ? `${summaryOf(o.item, owner?.faction).replace(/^World wonder: /, '').replace(/^whoever holds its tile scores (\+\d+ VP)$/, '$1 to its tile holder')}${rivalBuilders.length ? ` · also building: ${rivalBuilders.join(', ')}` : ''}`
+      : industryRecipe
+        ? [keeps, buildingYieldLine || terrainChange || gains, industryRecipe].filter(Boolean).join(' · ')
+        : [keeps, terrainChange || gains || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
     const cardLine = industryForecast(o, city.id, view.industry) ?? (industryFood(o.item) ? `${cardLineBase} · −1 Food` : cardLineBase);
     const needsMachines = industryMode && itemMachinesNeed(o.item);
-    const supplyLabel = needsMachines
-      ? o.supply_need === 'Silicon' ? 'Uses 1 Machines · 1 Silicon' : 'Uses 1 Machines'
-      : o.supply_need ? needText(o.supply_need) : null;
+    const needsMunitions = industryMode && itemMunitionsNeed(o.item);
+    const needsSteel = industryMode && itemSteelNeed(o.item);
+    const supplyLabel = industryMode && o.supply_needs?.length
+      ? formatSupplyNeeds(o.supply_needs)
+      : needsMachines
+        ? o.supply_need === 'Silicon' ? 'Uses 1 Machines · 1 Silicon' : 'Uses 1 Machines'
+        : needsMunitions
+          ? 'Uses 1 Munitions'
+          : needsSteel
+            ? 'Uses 1 Steel'
+            : o.supply_need ? needText(o.supply_need) : null;
     const supplyTip = needsMachines
-      ? `Needs a working Factory here. Uses 1 Machines supply${o.supply_need === 'Silicon' ? ' and 1 Silicon' : ''}.`
-      : o.supply_need ? `${needText(o.supply_need)} for as long as it exists. ${supplyRuleText(o.supply_need, view.players.find((p) => p.id === view.me)?.faction)}` : undefined;
+      ? `Needs a working Factory here. Uses 1 Machines supply${o.supply_need === 'Silicon' || o.supply_needs?.includes('Silicon') ? ' and 1 Silicon' : ''}.`
+      : needsMunitions
+        ? 'Uses 1 Munitions supply (1 Niter + 1 Coal at a Munitions Works).'
+        : needsSteel
+          ? 'Uses 1 Steel supply (1 Iron at a Forge).'
+          : o.supply_need ? `${needText(o.supply_need)} for as long as it exists. ${supplyRuleText(o.supply_need, view.players.find((p) => p.id === view.me)?.faction)}` : undefined;
     const costLine = <span className="prod-cost">{progress ? <><span className="prod-progress">{progress}</span>{progressAt}</> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}{supplyLabel && <span className="prod-supply-need" title={supplyTip}><Amounts text={supplyLabel} /></span>}</span>;
     // A build that can't start has no turns to give: the reason on the card, or the tomb line above the list, says why.
     const stopped = resourceBlocked || (!active && !!d.walls_blocked && isWallsWork(o.item)) || (tombStopped && o.turns <= 0);
@@ -1203,8 +1235,14 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {wallsBlocked && !tombStopped && <div className="cp-now-blocked" data-testid="now-walls-under-attack" role="status"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
 
         {industryMode && !godView && city.owner === view.me && d.buildings.includes('Factory') && (cityHasWorkingFactory(view, city.id)
-          ? <div className="cp-industry-note working" data-testid="city-working-factory"><Icon name="building-factory" size={14} /> <span>{ammoniaPlant(city) === 'working' ? 'Synthetic ammonia · supplies 2 Niter' : ammoniaPlant(city) === 'building' ? 'Factory · Steel reserved for Haber–Bosch Plant' : 'Working Factory · supplies 1 Steel'}</span></div>
-          : <div className="cp-industry-note idle" data-testid="city-idle-factory"><Icon name="ui-alert" size={12} className="ui-mark" /> <span>{ammoniaPlant(city) === 'working' ? 'Factory idle · supplies no Niter' : 'Factory idle · supplies no Steel'}</span></div>)}
+          ? <div className="cp-industry-note working" data-testid="city-working-factory"><Icon name="building-factory" size={14} /> <span>{ammoniaPlant(city) === 'working' ? 'Synthetic ammonia · supplies 2 Niter' : ammoniaPlant(city) === 'building' ? 'Factory · Steel reserved for Haber–Bosch Plant' : 'Working Factory · supplies 1 Steel · assembles Machines'}</span></div>
+          : <div className="cp-industry-note idle" data-testid="city-idle-factory"><Icon name="ui-alert" size={12} className="ui-mark" /> <span>{ammoniaPlant(city) === 'working' ? 'Factory idle · supplies no Niter' : 'Factory idle · supplies no Steel or Machines'}</span></div>)}
+        {industryMode && !godView && city.owner === view.me && !d.buildings.includes('Factory') && d.buildings.includes('Forge') && (() => {
+          const forgeLabel = owner?.faction === 'Germany' ? 'Ruhr Foundry' : 'Forge';
+          return cityHasWorkingForge(view, city.id)
+            ? <div className="cp-industry-note working" data-testid="city-working-forge"><Icon name="building-forge" size={14} /> <span>{`Working ${forgeLabel} · supplies 1 Steel`}</span></div>
+            : <div className="cp-industry-note idle" data-testid="city-idle-forge"><Icon name="ui-alert" size={12} className="ui-mark" /> <span>{`${forgeLabel} idle · supplies no Steel`}</span></div>;
+        })()}
         {industryMode && !godView && city.owner === view.me && (() => {
           const { incoming, outgoing } = cityCorridors(view, city.id);
           return <>

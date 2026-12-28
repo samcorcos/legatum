@@ -1,7 +1,8 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
-import type { Breakdown, Faction, PlayerView, Resource, TechId, UnitKind, UnitView } from '../types';
-import { builtInSiege, isNoGoldPlayer, itemName, siegeExplained, SIEGE_USES_IRON, TECH_NAME, UNIT_STATS, unitClass, unitStatsFor } from '../data';
+import type { Breakdown, Faction, PlayerView, Resource, SupplyKind, TechId, UnitKind, UnitView } from '../types';
+import { builtInSiege, isNoGoldPlayer, itemName, siegeExplained, SIEGE_USES_IRON, techName, UNIT_STATS, unitClass, unitStatsFor } from '../data';
+import { formatSupplyNeeds, isIndustryMode, upgradeIndustrySupplyNeeds } from '../industry';
 import { siegeTier } from '../combat';
 import { aWorks, fixClause, supplyPerMine, withArticle } from '../resources';
 import { strengthBonus } from '../promotion';
@@ -49,7 +50,7 @@ export const UPGRADE_INCA_CITY = 'Units upgrade only in your own cities';
 
 /** What to research on the way to a technology that can't be started yet ("On the way: Ballistics, Metallurgy and 2 more."). */
 export function techsOnTheWay(view: PlayerView, tech: TechId): string | null {
-  const before = missingBefore(view.research, [], tech).map((t) => TECH_NAME[t]);
+  const before = missingBefore(view.research, [], tech).map((t) => techName(t, isIndustryMode(view)));
   if (!before.length) return null;
   return `On the way: ${before.slice(0, 3).join(', ')}${before.length > 3 ? ` and ${before.length - 3} more` : ''}.`;
 }
@@ -91,10 +92,20 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
     && view.cities.some((c) => c.owner === unit.owner && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r && c.detail?.buildings.includes('Walls'))
     && unitClass(unit.kind) === 'Melee' ? Math.min(50, 100 - unit.hp) : 0;
   const offer = noSiege ? undefined : unit.siege_offer;
+  const industry = isIndustryMode(view);
+  const siegeSupply: SupplyKind | null = SIEGE_USES_IRON ? (industry ? 'Steel' : 'Iron') : null;
+  const upgradeNeeds: SupplyKind[] = check
+    ? industry
+      ? (unit.upgrade_supply_needs?.length && check.to === unit.upgrade_to
+        ? unit.upgrade_supply_needs
+        : upgradeIndustrySupplyNeeds(unit.kind as UnitKind, check.to))
+      : check.need ? [check.need] : []
+    : [];
   // The newer unit its supply holds back: one quiet line under the upgrade, as in the build list.
   const held = check ? check.heldBack : unit.upgrade_held_back;
+  const heldSupply: SupplyKind | null = held ? (held.supply_need ?? held.need) : null;
   let upgradeWhy = improvementReason(check?.blocker ?? null, check?.need, view);
-  let siegeWhy = improvementReason(siegeBlocker ?? null, SIEGE_USES_IRON ? 'Iron' : null, view);
+  let siegeWhy = improvementReason(siegeBlocker ?? null, industry ? null : (SIEGE_USES_IRON ? 'Iron' : null), view);
   // With more than one need unmet the upgrade shows its own checklist, so Siege keeps its own line.
   // A missing technology comes first: until it is known, nothing else on the list matters.
   const techLocked = !!check?.missingTech;
@@ -117,31 +128,33 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
     <h3><Star size={10} /> Improve <span /></h3>
     {check && <ImproveRow label={`Upgrade to ${itemName({ kind: 'Unit', unit: check.to }, faction)}`}
       effect={upgradeEffect} locked={techLocked ? check.blocker : null}
-      summary={<BlockedTip why={upgradeWhy} more={onTheWay} effect={upgradeEffect} />} icon="ui-trend-up" hotkey="U" cost={check.cost} resource={check.need}
+      summary={<BlockedTip why={upgradeWhy} more={onTheWay} effect={upgradeEffect} />} icon="ui-trend-up" hotkey="U" cost={check.cost}
+      resource={upgradeNeeds.length === 1 ? upgradeNeeds[0] : undefined}
+      resources={upgradeNeeds.length > 1 ? upgradeNeeds : undefined}
       primary={primary === 'upgrade'} active={pending === 'UpgradeUnit'} blocked={!!check.blocker} reasonId={upgradeReasonId} onClick={upgradeSelected}
       tip={<>
         {upgradeWhy && <p><b><Amounts text={tipReason(upgradeWhy)} /></b>{onTheWay && ` ${onTheWay}`}</p>}
         <p>{unitStatsFor(faction, check.to).moves} moves · {unitStatsFor(faction, check.to).strength} strength before promotions{unitStatsFor(faction, check.to).ranged > 0 && ` · ${unitStatsFor(faction, check.to).ranged} ranged · range ${unitStatsFor(faction, check.to).range}`}.</p>
         <p>{castrumHeal ? `Castrum restores ${castrumHeal} health, to ${unit.hp + castrumHeal}/100, once for this upgrade order.` : 'Keeps its health and promotions.'} Can act again next turn.</p>
-        {unit.siege && builtInSiege(check.to) && <p>Its Siege is built in from then on, so the Iron the bought Siege used is freed.</p>}
+        {unit.siege && builtInSiege(check.to) && <p>Its Siege is built in from then on, so the {industry ? 'Steel' : 'Iron'} the bought Siege used is freed.</p>}
         {!isNoGoldPlayer(view, unit.owner) && check.cost !== null && <p>Treasury: <Amounts text={`${thousands(gold)} Gold → ${thousands(gold - check.cost)} Gold`} />.</p>}
         {(check.breakdown ?? unit.upgrade_breakdown) && <BreakdownTable b={upgradeStepBreakdown((check.breakdown ?? unit.upgrade_breakdown)!, unit.kind as UnitKind, check.steps ?? (unit.upgrade_steps?.length ? unit.upgrade_steps : [check.to]), faction)} title="Upgrade cost" unit="Gold" plain />}
       </>} />}
-    {check && held && <div className="upgrade-line unit-better upgrade-held-back" data-better={held.to}>
+    {check && held && heldSupply && <div className="upgrade-line unit-better upgrade-held-back" data-better={held.to}>
       <Tip as="span" className="upgrade-detail" placement="right" summary={held.reason} content={<p><Amounts text={held.reason} /></p>}>
-        <ResourceReason text={`${itemName({ kind: 'Unit', unit: held.to }, faction)} needs ${held.need}`} resource={held.need} />
+        <ResourceReason text={`${itemName({ kind: 'Unit', unit: held.to }, faction)} needs ${heldSupply}`} resource={heldSupply} />
       </Tip>
     </div>}
     {offer && <ImproveRow label="Siege" effect={siegeEffect}
-      icon="ui-siege" cost={offer.price.total > 0 ? offer.price.total : null} resource={SIEGE_USES_IRON ? 'Iron' : null}
+      icon="ui-siege" cost={offer.price.total > 0 ? offer.price.total : null} resource={siegeSupply}
       summary={<BlockedTip why={siegeWhy} effect={siegeEffect} />}
       primary={primary === 'siege'} active={pending === 'UpgradeSiege'} blocked={!!siegeBlocker} reasonId={siegeReasonId} onClick={siegeSelected}
-      tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it uses the unit's turn, and you can remove it later.</p>{SIEGE_USES_IRON && <p>Uses 1 Iron supply until it is removed.</p>}
+      tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it uses the unit's turn, and you can remove it later.</p>{siegeSupply && <p>Uses 1 {siegeSupply} supply until it is removed.</p>}
         {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${thousands(siegeGold)} Gold → ${thousands(siegeGold - offer.price.total)} Gold`} />.</p>
           <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>}</>} />}
-    {removable && <ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={null} resource={SIEGE_USES_IRON ? 'Iron' : null} frees
+    {removable && <ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={null} resource={siegeSupply} frees
       primary={false} active={pending === 'RemoveSiege'} blocked={false} onClick={removeSiegeSelected}
-      tip={<><p>Removing Siege uses the unit's turn and frees its Iron.</p><p>You can equip it again in your own territory.</p></>} />}
+      tip={<><p>Removing Siege uses the unit's turn and frees its {siegeSupply ?? 'Iron'}.</p><p>You can equip it again in your own territory.</p></>} />}
     {upgradeChecklist && check && <p className="act-reason improve-reason" id={upgradeReasonId}>
       <span className="act-needs"><b>Upgrade needs</b>{check.needs.map((n) =>
         <span key={n.label} className={n.met ? 'met' : 'unmet'}>
@@ -153,7 +166,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
     </p>}
     {reasons.map((reason, i) => <p className={`act-reason improve-reason${techLocked && reason === upgradeWhy ? ' on-button' : ''}`} id={`${id}-${i}`} key={reason}>
       <ImproveReason text={namedReason(reason, reason !== upgradeWhy || upgradeChecklist ? 'Siege' : reason === siegeWhy ? 'Upgrade and Siege' : 'Upgrade')}
-        resource={reason === upgradeWhy && check?.need ? check.need : reason === siegeWhy && SIEGE_USES_IRON ? 'Iron' : null} />
+        resource={reason === upgradeWhy ? (upgradeNeeds[0] ?? check?.need ?? null) : reason === siegeWhy ? siegeSupply : null} />
     </p>)}
   </section>;
 }
@@ -168,21 +181,24 @@ function namedReason(reason: string, subject: 'Upgrade' | 'Siege' | 'Upgrade and
 }
 
 /** A named reason: its subject in bold, then the rest, with the resource it names as a link to its supply. */
-function ImproveReason({ text, resource }: { text: string; resource: Resource | null }) {
+function ImproveReason({ text, resource }: { text: string; resource: SupplyKind | null }) {
   const subject = /^(?:Upgrade and Siege|Upgrade|Siege)\b:?/.exec(text)?.[0] ?? '';
   const rest = text.slice(subject.length);
   return <>{subject && <b>{subject}</b>}{resource && rest.includes(resource) ? <ResourceReason text={rest} resource={resource} /> : <Amounts text={rest} />}</>;
 }
 
-export function ImproveRow({ label, effect, icon, cost, resource, frees, closed, primary, active, blocked, reasonId, onClick, tip, hotkey, locked, summary }: {
+export function ImproveRow({ label, effect, icon, cost, resource, resources, frees, closed, primary, active, blocked, reasonId, onClick, tip, hotkey, locked, summary }: {
   /** `locked`: the technology to research first, on the button in place of the effect. `summary`: the hover text (default: the effect). */
   locked?: string | null; summary?: ReactNode;
-  label: string; effect: string; icon: string; cost: number | null; resource?: Resource | null; /** The row gives its resource back instead of using it. */ frees?: boolean; closed?: string | null;
+  label: string; effect: string; icon: string; cost: number | null; resource?: SupplyKind | null; resources?: readonly SupplyKind[]; /** The row gives its resource back instead of using it. */ frees?: boolean; closed?: string | null;
   primary: boolean; active: boolean; blocked: boolean; reasonId?: string; onClick(): void; tip: ReactNode; hotkey?: string;
 }) {
+  const list = resources?.length ? resources : resource ? [resource] : [];
+  const rawLabel = formatSupplyNeeds(list);
+  const supplyLabel = rawLabel ? (frees ? rawLabel.replace(/^Uses /, 'Frees ') : rawLabel) : null;
   const costAria = cost !== null && cost > 0
-    ? `Costs ${thousands(cost)} Gold${resource ? `; uses 1 ${resource}` : ''}`
-    : resource ? `${frees ? 'Frees' : 'Uses'} 1 ${resource}` : 'Price unavailable';
+    ? `Costs ${thousands(cost)} Gold${supplyLabel ? `; ${supplyLabel.replace(/^(?:Uses|Frees) /, (m) => m.toLowerCase())}` : ''}`
+    : supplyLabel ?? 'Price unavailable';
   return <div className={`improve-row${blocked ? ' blocked' : ''}${primary ? ' chosen-primary' : ''}`}>
     <Tip rich content={tip} summary={summary ?? effect} placement="top">
       <button className={`act${primary ? ' primary' : ''}${active ? ' active' : ''}`} disabled={blocked} data-command={label === 'Siege' ? 'Equip Siege' : label}
@@ -195,7 +211,7 @@ export function ImproveRow({ label, effect, icon, cost, resource, frees, closed,
     {closed ? <div className="improve-cost improve-closed" id={reasonId}>{closed}</div>
       : <div className="improve-cost" aria-label={costAria}>
         {cost !== null && cost > 0 && <span><Amounts text={`−${thousands(cost)} Gold`} /></span>}
-        {resource && <span className={`improve-supply${frees ? ' improve-frees' : ''}`}><Amounts text={`${frees ? 'Frees' : 'Uses'} 1 ${resource}`} /></span>}
+        {supplyLabel && <span className={`improve-supply${frees ? ' improve-frees' : ''}`}><Amounts text={supplyLabel} /></span>}
       </div>}
   </div>;
 }
@@ -217,7 +233,7 @@ export type UpgradeCheck = {
   /** The upgraded unit's technology, while it is still unknown. */
   missingTech?: TechId | null;
   /** Newer form held back by queued reservations when `to` falls back to an earlier step. */
-  heldBack?: { to: UnitKind; need: Resource; reason: string } | null;
+  heldBack?: { to: UnitKind; need: Resource; supply_need?: SupplyKind | null; reason: string } | null;
 };
 
 /** The unit stands in an occupied outpost of its owner's (core `provinces::in_unannexed_outpost_territory`). */
@@ -243,11 +259,14 @@ export function upgradeCheck(
   gold: number,
   reserved = new Map<Resource, number>(),
   reservedMachines = 0,
+  reservedSteel = 0,
+  reservedMunitions = 0,
 ): UpgradeCheck | null {
-  const plan = resolveUpgradePlan(unit, view, reserved, reservedMachines);
+  const plan = resolveUpgradePlan(unit, view, reserved, reservedMachines, reservedSteel, reservedMunitions);
   if (!plan) return null;
   const { to, steps, cost, breakdown, need, blocker: supplyBlocker, heldBack } = plan;
   const tech = UNIT_STATS[to].requires;
+  const industry = isIndustryMode(view);
   const hasTech = !tech || view.research.known.includes(tech);
   const noGold = isNoGoldPlayer(view, unit.owner);
   const inUnannexedOutpost = standsInOutpost(unit, view);
@@ -263,7 +282,7 @@ export function upgradeCheck(
     ? supplyBlocker
     : null;
   const needs = [
-    ...(tech ? [{ label: TECH_NAME[tech], met: hasTech }] : []),
+    ...(tech ? [{ label: techName(tech, industry), met: hasTech }] : []),
     inUnannexedOutpost
       ? { label: 'outside an occupied outpost', met: false }
       : { label: noGold ? 'in your own city' : 'in your territory', met: inSpot },
@@ -271,7 +290,7 @@ export function upgradeCheck(
     ...(need ? [{ label: `${need} supply: needs 1 spare, you have ${spare > 0 ? spare : 'none'}`, met: hasRawSupply }] : []),
     ...(extraSupplyBlocker ? [{ label: extraSupplyBlocker.replace(/^Needs\s+/i, '').replace(/\.$/, ''), met: false }] : []),
   ];
-  const blocker = !hasTech ? `Research ${TECH_NAME[tech!]} first`
+  const blocker = !hasTech ? `Research ${techName(tech!, industry)} first`
     : inUnannexedOutpost ? 'Units cannot upgrade in an occupied outpost.'
     : !inSpot ? (noGold ? UPGRADE_INCA_CITY : UPGRADE_TERRITORY)
     : !noGold && cost !== null && !affordable ? `Needs ${thousands(cost)} Gold (${goldOnHand(gold, view)})`
@@ -280,10 +299,36 @@ export function upgradeCheck(
   return { to, steps, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, breakdown, needs, blocker, missingTech: hasTech ? null : tech, need, heldBack };
 }
 
-/** Why Siege can't be equipped now: the core's reason, then the Gold and Iron that queued orders already use or free. */
-export function siegeBlocker(unit: UnitView, view: PlayerView, gold: number, reserved: ReadonlyMap<Resource, number>): string | null {
+/** Why Siege can't be equipped now: the core's reason, then the Gold and Iron (or Steel in Industry) that queued orders already use or free. */
+export function siegeBlocker(
+  unit: UnitView,
+  view: PlayerView,
+  gold: number,
+  reserved: ReadonlyMap<Resource, number>,
+  reservedSteel = 0,
+  reservedMachines = 0,
+): string | null {
   const offer = unit.siege_offer;
   if (!offer) return null;
+  if (isIndustryMode(view)) {
+    const iv = view.industry;
+    const steelSpare = iv
+      ? iv.steel_supply
+        - (iv.steel_direct_used ?? 0)
+        - (iv.steel_reserved ?? 0)
+        - iv.machines_used
+        - (iv.machines_reserved ?? 0)
+        - reservedSteel
+        - reservedMachines
+      : 0;
+    const steelCleared = SIEGE_USES_IRON
+      && Boolean(offer.blocker?.includes('Steel'))
+      && (reservedSteel < 0 || reservedMachines < 0)
+      && steelSpare >= 1;
+    if (offer.blocker && !steelCleared) return offer.blocker;
+    if (offer.price.total > 0 && gold < offer.price.total) return `Needs ${thousands(offer.price.total)} Gold (${goldOnHand(gold, view)})`;
+    return SIEGE_USES_IRON && iv && steelSpare < 1 ? 'No Steel to spare after your queued orders.' : null;
+  }
   const ironView = view.supply?.find((s) => s.resource === 'Iron');
   const spare = ironView?.spare ?? 0;
   const reservedIron = reserved.get('Iron') ?? 0;

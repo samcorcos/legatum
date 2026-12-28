@@ -3,7 +3,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { endTurn } from '../../gameOutcome';
 import { pointsAvailable } from '../../pointsAvailable';
-import { TECH_NAME } from '../../data';
+import { techName } from '../../data';
 import { hoardReadout } from '../../factionReadouts';
 import { feel } from '../../feel';
 import { effectiveResearchQueue, researchGoal } from '../../orders';
@@ -22,7 +22,7 @@ import { signed } from '../../ui/bits';
 import { pendingSpend } from '../../ui/productionPurchases';
 import { TradeAlertPill } from '../shared';
 import { chipSupplies, industryChips, supplyChip, SupplyIcon } from '../../ui/SupplyChips';
-import { showIndustryChips } from '../../industry';
+import { isIndustryMode, showIndustryChips, showMachinesChip, showMunitionsChip, showSteelChip } from '../../industry';
 import { techCardUnlocks } from '../../ui/techCardUnlocks';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { compactNumber, tinyNumber } from '../kit/format';
@@ -151,8 +151,9 @@ function Research({ view }: { view: PlayerView }) {
   // Free technologies to choose (a decision the turn waits for): the badge becomes a gilt Free and the tap opens the choice.
   const grant = freeTechGrant(view, orders);
   const free = !readOnly && !view.finished && !!grant.free && !grant.ordered;
-  const label = free ? `Research: choose ${techCount(freeTechTarget(view))}, free` : pause ? `Research paused for your Treatise${pause.resumes ? `, resumes turn ${pause.resumes}` : ''}: ${TECH_NAME[tech!]}`
-    : tech ? `Research: ${TECH_NAME[tech]}${turns == null ? '' : `, ${turns} ${turns === 1 ? 'turn' : 'turns'}`}` : goal ? `Research: heading for ${TECH_NAME[goal]}` : readOnly ? 'Research: idle' : 'Research: choose a technology';
+  const industry = isIndustryMode(view);
+  const label = free ? `Research: choose ${techCount(freeTechTarget(view))}, free` : pause ? `Research paused for your Treatise${pause.resumes ? `, resumes turn ${pause.resumes}` : ''}: ${techName(tech!, industry)}`
+    : tech ? `Research: ${techName(tech, industry)}${turns == null ? '' : `, ${turns} ${turns === 1 ? 'turn' : 'turns'}`}` : goal ? `Research: heading for ${techName(goal, industry)}` : readOnly ? 'Research: idle' : 'Research: choose a technology';
   return (
     <button type="button" className="m-fl m-med m-research" data-advisor-target="research" aria-label={label} aria-haspopup="dialog"
       onClick={() => { useGame.getState().set(free ? { freeTechsOpen: true } : { techOpen: true }); feel.select(); }}>
@@ -186,18 +187,24 @@ function SupplyRail({ view, chips, ind, extras }: { view: PlayerView; chips: Ret
           </Tip>;
         })}
         {ind && <>
-          <Tip key="Steel" rich content={ind.steel.tip} summary={ind.steel.summary} className={`m-fl m-coin${ind.steel.short ? ' short' : ''}`}>
-            <span style={{ display: 'contents' }} role="img" aria-label={`Steel: ${ind.steel.used} used of ${ind.steel.supply} supplied`}>
+          {showSteelChip(view) && <Tip key="Steel" rich content={ind.steel.tip} summary={ind.steel.summary} className={`m-fl m-coin${ind.steel.short ? ' short' : ''}`}>
+            <span style={{ display: 'contents' }} role="img" aria-label={`Steel: ${ind.steel.spare} spare of ${ind.steel.supply} supplied`}>
               <SupplyIcon resource="Steel" size={24} />
-              <i className="m-badge" data-testid="supply-Steel" data-spare={ind.steel.spare}>{ind.steel.used}/{ind.steel.supply}</i>
+              <i className="m-badge" data-testid="supply-Steel" data-spare={ind.steel.spare}>{ind.steel.spare}/{ind.steel.supply}</i>
             </span>
-          </Tip>
-          <Tip key="Machines" rich content={ind.machines.tip} summary={ind.machines.summary} className={`m-fl m-coin${ind.machines.short ? ' short' : ''}`}>
-            <span style={{ display: 'contents' }} role="img" aria-label={`Machines: ${ind.machines.used} used of ${ind.machines.supply} supplied`}>
+          </Tip>}
+          {showMunitionsChip(view) && <Tip key="Munitions" rich content={ind.munitions.tip} summary={ind.munitions.summary} className={`m-fl m-coin${ind.munitions.short ? ' short' : ''}`}>
+            <span style={{ display: 'contents' }} role="img" aria-label={`Munitions: ${ind.munitions.spare} spare of ${ind.munitions.supply} supplied`}>
+              <SupplyIcon resource="Munitions" size={24} />
+              <i className="m-badge" data-testid="supply-Munitions" data-spare={ind.munitions.spare}>{ind.munitions.spare}/{ind.munitions.supply}</i>
+            </span>
+          </Tip>}
+          {showMachinesChip(view) && <Tip key="Machines" rich content={ind.machines.tip} summary={ind.machines.summary} className={`m-fl m-coin${ind.machines.short ? ' short' : ''}`}>
+            <span style={{ display: 'contents' }} role="img" aria-label={`Machines: ${ind.machines.spare} spare of ${ind.machines.supply} supplied`}>
               <SupplyIcon resource="Machines" size={24} />
-              <i className="m-badge" data-testid="supply-Machines" data-spare={ind.machines.spare}>{ind.machines.used}/{ind.machines.supply}</i>
+              <i className="m-badge" data-testid="supply-Machines" data-spare={ind.machines.spare}>{ind.machines.spare}/{ind.machines.supply}</i>
             </span>
-          </Tip>
+          </Tip>}
         </>}
       </div>}
     </div>

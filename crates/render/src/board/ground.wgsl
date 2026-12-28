@@ -398,10 +398,11 @@ fn roaded(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, wonder: u32, scale: f3
 }
 // Trodden earth under and round a land work, and a cart track from it to the road in the middle of the hex. Where no road
 // waits there, the track is lost in the grass.
-fn worn(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec3f {
+// The last value is how much of the ground it covers.
+fn worn(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec4f {
     let yard = ways>>8u;
-    if yard == 0u { return ground; }
-    if (ways&TOWN) != 0u { return settled(ground,p,at,yard,scale); }
+    if yard == 0u { return vec4(ground,0.); }
+    if (ways&TOWN) != 0u { return vec4(settled(ground,p,at,yard,scale),1.); }
     let turn = (f32(yard&7u)-1.)*1.0471976;
     let q = vec2(cos(turn)*at.x+sin(turn)*at.y,cos(turn)*at.y-sin(turn)*at.x);
     let own = textureSampleLevel(yards,clamped,q/72.+.5,yard>>3u,0.).xy;
@@ -420,7 +421,8 @@ fn worn(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec3f {
     let green = smoothstep(0.,.06,ground.g-ground.r);
     earth = mix(mix(earth,vec3(92.,78.,62.),dark)/255.,sqrt(ground),.5*dark*(1.-green));
     earth *= 1.+.16*grain(p,.46,scale)+.18*grain(p,1.6,scale)+.07*grass.shade*grass.cover;
-    return mix(ground,pow(earth,vec3(2.2)),.86*max(trodden,.8*lane))*(1.-.24*ruts);
+    let cover = max(trodden,.8*lane);
+    return vec4(mix(ground,pow(earth,vec3(2.2)),.86*cover)*(1.-.24*ruts),cover);
 }
 // The ground of a pillaged land work, burnt round what stood there and through its pen. The land shows through the char. Flames ran
 // out from it before the wind in tongues, and past them the grass is only singed. The char is nearly grey: a country's red or yellow
@@ -609,7 +611,8 @@ fn plot_watered(p: vec2f, own: bool) -> bool {
     }
     return out;
 }
-struct Farm { color: vec3f, cover: f32, way: vec2f }
+// `sways` is how much of a gust it shows (crops.wgsl).
+struct Farm { color: vec3f, cover: f32, way: vec2f, sways: f32 }
 fn farmed(p: vec2f, hex: vec2i, own_water: bool, scale: f32) -> Farm {
     let bent = p+1.1*vec2(grain(p,.08,scale),grain(p.yx,.08,scale));
     let q = vec2(dot(bent,ASKEW),dot(bent,vec2(-ASKEW.y,ASKEW.x)))/OBLONG;
@@ -653,7 +656,9 @@ fn farmed(p: vec2f, hex: vec2i, own_water: bool, scale: f32) -> Farm {
     if watered { c = mix(vec3(96.,138.,142.)/255.,c,smoothstep(.45,1.1+.4/scale,bank)); }
     out.color = c;
     let ragged = min(7.*grain(p,.075,scale)+3.*grain(p,.26,scale),3.);
-    out.cover = smoothstep(3.5,5.5,deep_in_farmland(p-middle(hex),hex)+ragged);
+    let deep = deep_in_farmland(p-middle(hex),hex);
+    out.cover = smoothstep(3.5,5.5,deep+ragged);
+    out.sways = sways(crop)*smoothstep(1.4,3.2,bank)*out.cover*smoothstep(1.,3.,deep);
     return out;
 }
 
@@ -703,8 +708,8 @@ fn stony(p: vec2f, risen: f32, scale: f32) -> f32 {
     return smoothstep(.10,.46,risen*2.+(.24*grain(p,.35,scale)+.1*grain(p,.9,scale))*smoothstep(0.,.06,risen));
 }
 
-// Dry land, in the screen's own colours.
-fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
+// Dry land, in the screen's own colours. The last value is how much of a gust its crops show.
+fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
     let here = grounds_at(p,scale);
     let steep = length(lie.xy)/max(lie.z,.05);
     let rock = stony(p,lie.w,scale);
@@ -832,7 +837,7 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
     c *= 1.-hollow*(1.-vec3(200.,215.,235.)/255.*.35);
     c = mix(c,c*1.25+vec3(26.,24.,16.)/255.,.26*smoothstep(0.,.030,stand)*(1.-rock*.5));
     // The board's light leaves open ground a little darker than the light these colours were mixed in.
-    return c*mix(1.1,1.,rock);
+    return vec4(c*mix(1.1,1.,rock),farm.sways);
 }
 
 // The ground of a natural wonder has a paint of its own. It gives way to the land round it on a ragged line, before its
@@ -850,8 +855,10 @@ fn wondered(ground: vec3f, at: vec2f, wonder: u32, scale: f32) -> vec3f {
     return mix(ground,own.rgb,own.a);
 }
 
-// The board's paint at one place, as the square root of its colour, then how much of it is water.
-fn painted(p: vec2f, scale: f32) -> vec4f {
+// The board's paint at one place, as the square root of its colour, then how much of it is water. `sways` is how much of a gust it
+// shows (crops.wgsl).
+struct Painted { paint: vec4f, sways: f32 }
+fn painted(p: vec2f, scale: f32) -> Painted {
     let pixel = 1./scale;
     let n = near(p);
     let hex = max(n.at,vec2(0));
@@ -863,14 +870,16 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
     // open ground under it.
     if wonder != 0u { lie.w = 0.; }
     let bare = smoothstep(.06,.2,lie.w);
-    var base = pow(land(p,hex,n.hex,lie,scale),vec3(2.2));
+    let dry = land(p,hex,n.hex,lie,scale);
+    var base = pow(dry.rgb,vec3(2.2));
     var held = 0.;
     if wonder != 0u && wonder != BAY && wonder != REEF && wonder != BUILT {
         let own = wonder_paint(p-middle(hex),wonder,scale);
         base = mix(base,own.rgb,own.a);
         held = own.a;
     }
-    base = worn(base,p,p-middle(hex),n.hex.w,scale);
+    let trodden = worn(base,p,p-middle(hex),n.hex.w,scale);
+    base = trodden.rgb;
     if (n.hex.x&BURNT) != 0u { base = burnt(base,p,p-middle(hex),n.hex.w,scale); }
     let road = roaded(base,p,p-middle(hex),n.hex,wonder,scale);
     base = road.rgb;
@@ -904,7 +913,8 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
     let live = mix(f32((n.second.x&3u) == 2u),f32((n.hex.x&3u) == 2u),side);
     // The sand the waves reach is marked as barely wet, so that a frame knows to look for them there. None reach a wonder's
     // own ground.
-    return vec4(sqrt(mix(past,known,live)),max(max(water,river.wet),.02*step(here.inland,3.6)*step(held,.5)));
+    let paint = vec4(sqrt(mix(past,known,live)),max(max(water,river.wet),.02*step(here.inland,3.6)*step(held,.5)));
+    return Painted(paint,dry.a*clear_of(p,n,trodden.a,here,scale));
 }
 
 // ---- painted once: a page, its place on the sheet, its left and top on the map, its width there, its texels to a unit
@@ -914,13 +924,13 @@ struct Sheet { @builtin(position) clip: vec4f, @location(0) @interpolate(flat) p
     return Sheet(vec4(to.xy+c*to.zw,0.,1.),part);
 }
 // Past the known land a page repeats the paint of its edge, so whatever lies under the unknown never reaches it.
-@fragment fn paint_page(v: Sheet) -> @location(0) vec4f {
+fn page_paint(v: Sheet) -> Painted {
     // Counted in whole texels from the page's own corner. Blended from corner to corner it would be rounded otherwise in every
     // place on the sheet, and one page would have as many paints as places.
     let across = round(v.part.z*v.part.w);
     let p = v.part.xy+v.clip.xy%across*(v.part.z/across);
     let n = near(p);
-    if n.hex.x == 0u { return vec4(.45,.47,.35,0.); }
+    if n.hex.x == 0u { return Painted(vec4(.45,.47,.35,0.),0.); }
     let at = p-middle(n.at);
     var out = vec2(0.);
     for (var i = 0; i < 6; i++) {
@@ -929,6 +939,7 @@ struct Sheet { @builtin(position) clip: vec4f, @location(0) @interpolate(flat) p
     }
     return painted(p-out,v.part.w);
 }
+@fragment fn paint_page(v: Sheet) -> @location(0) vec4f { return page_paint(v).paint; }
 
 // ---- fog of war
 // It lies over all the player does not know. Its colour comes from the line of sight alone, as if painted on two flat
@@ -1078,8 +1089,10 @@ fn hidden_line(p: vec3f) -> vec4f {
     }
     return line;
 }
-// The stored paint at a place, as `painted` gives it: at the right fineness, or the next that is painted here.
-fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
+// Where the stored paint of a place lies: at the right fineness, or the next that is painted here. `scale` is its
+// texels to a unit, or 0 where nothing is painted.
+struct Kept { at: vec2f, layer: u32, scale: f32 }
+fn kept_at(p: vec2f, dx: vec2f, dy: vec2f) -> Kept {
     let a = length(dx);
     let b = length(dy);
     let foot = max(min(a,b),max(a,b)/8.);
@@ -1095,9 +1108,14 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         // the store.
         if place.w == 1u { at = vec2f(place.xy)*256.+8.+round(256.*((p+LEAD)*scale-vec2f(q)*240.))/256.; break; }
     }
-    if place.w == 0u { return vec4(.45,.47,.35,0.); }
+    return Kept(at,place.z,scale*f32(place.w));
+}
+// The stored paint at a place, as `painted` gives it.
+fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f { return paint_of(kept_at(p,dx,dy),dx,dy); }
+fn paint_of(kept: Kept, dx: vec2f, dy: vec2f) -> vec4f {
+    if kept.scale == 0. { return vec4(.45,.47,.35,0.); }
     let whole = vec2f(textureDimensions(store).xy);
-    return textureSampleGrad(store,repeated,at/whole,place.z,dx*scale/whole,dy*scale/whole);
+    return textureSampleGrad(store,repeated,kept.at/whole,kept.layer,dx*kept.scale/whole,dy*kept.scale/whole);
 }
 // How the lie of soft land takes the light. People read a shape as lit from above. The sun stands still over the board, so in
 // some turned views it shines from below on the screen, and a hill's bright near side and dark far side would look like a pit. There
@@ -1116,7 +1134,8 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
     let lie = textureSample(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)));
     let dx = dpdx(p);
     let dy = dpdy(p);
-    let c = stored(p,dx,dy);
+    let kept = kept_at(p,dx,dy);
+    let c = paint_of(kept,dx,dy);
     let a = length(dx);
     let b = length(dy);
     let zoom = 1./max(max(a,b),.001);
@@ -1142,7 +1161,7 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
     let slope_ = normalize(lie.xyz*2.-1.);
     let ease = eased(slope_,lie.w);
     var n = normalize(ease.xyz+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
-    var base = c.rgb;
+    var base = c.rgb+in_the_wind(p,kept,dx,dy,own.hex,zoom)*dot(c.rgb,vec3(.3,.6,.1));
     var gloss = c.a;
     if c.a > .004 {
         // Water moves only where it is in sight.

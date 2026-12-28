@@ -614,7 +614,8 @@ impl Planner<'_> {
                                     .base_production_cost(self.faction, building(k));
                                 step = data::building_predecessor(k);
                             }
-                            let short = data::building_min_population(b) - c.population;
+                            let short =
+                                v.rule_experiments.building_min_population(b) - c.population;
                             if short > 0 {
                                 delay = delay.max(growth(short));
                             }
@@ -1075,8 +1076,7 @@ impl Planner<'_> {
             let home = m.city == Some(c.id);
             let mut want = |item, value| wishes.push((item, value));
             // The city must grow before it may start this building.
-            let too_small =
-                |d| matches!(d, Deed::Build(b) if c.population < data::building_min_population(b));
+            let too_small = |d| matches!(d, Deed::Build(b) if c.population < v.rule_experiments.building_min_population(b));
             match d {
                 Deed::GreatDeed => {
                     // Price the existing goal adviser’s actual steps in every

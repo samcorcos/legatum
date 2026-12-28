@@ -128,6 +128,11 @@ same clock. A page without a visible effect can rest.
 One wind blows over the board, the way the sea's swell runs. Trees, hedges and tufts of grass bend with it, and their shadows
 with them (`wind.rs` says how far, `wind.wgsl` when). A plant asks for 8 Hz while it is in view, in sight and large enough for
 its top to move about half a device pixel. Anything else the wind carries should drift the same way.
+The same gusts pass over ripe crops as light alone (`crops.wgsl`), in streaks. The page's painter knows each plot, so it paints a mask
+beside the paint that tells how much of a gust each place shows (`crops.rs`, half a page's size, about 13 MB). A frame reads it only on a
+farm in sight that a gust is passing. The light is neutral and brings no colour. Green crops show it less. Ploughed plots, banks and
+ditches, roads, yards, water and the land beside it, burnt farms and remembered land do not show it at all. A farm in
+sight and in view asks for the same 8 Hz where a map unit is more than 0.65 of a device pixel. Farther out the gust has faded and asks for none.
 
 Land just found comes out of the fog of war in under a second (`unveil.rs`). Each new hex counts as partly unknown for a
 moment, so the fog's own soft edge draws back over it. The board asks for full frames meanwhile (`Board::painting`), and for

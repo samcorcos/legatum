@@ -2021,3 +2021,178 @@ fn upgrade_lines_follow_the_tech_tree() {
     gaps.dedup();
     assert!(gaps.is_empty(), "{gaps:#?}");
 }
+
+/// Industry (Beta) (#3691): every unit, building, and Siege tier must require the converter
+/// technology and every transitive raw-resource reveal technology for its manufactured and raw
+/// supplies.
+#[test]
+fn industry_unlocks_require_converter_and_raw_reveal_techs() {
+    use crate::experiments::RuleExperiments;
+    use crate::industry::{SupplyKind, item_supply_kinds, unit_supply_kinds};
+    use crate::resources::{Resource, stats};
+    use crate::types::{BuildingKind, Faction, ProductionItem, UnitKind};
+
+    fn all_needed(t: TechId, out: &mut KindSet<TechId>) {
+        if let Some(max) = crate::eras::foundation_era(t) {
+            for d in crate::eras::TECHS.iter().take_while(|d| d.era <= max) {
+                if out.insert(d.id) {
+                    all_needed(d.id, out);
+                }
+            }
+        }
+        for &p in crate::eras::prerequisites(t) {
+            if out.insert(p) {
+                all_needed(p, out);
+            }
+        }
+    }
+
+    let rules = RuleExperiments {
+        industry: true,
+        ..RuleExperiments::default()
+    };
+    let mut late = Vec::new();
+    let mut check_supply = |what: &str, tech: Option<TechId>, supply: SupplyKind| {
+        let Some(tech) = tech else { return };
+        let mut needed = KindSet::new();
+        all_needed(tech, &mut needed);
+        needed.insert(tech);
+
+        let (converters, raws): (&[BuildingKind], &[Resource]) = match supply {
+            SupplyKind::Iron => (&[], &[Resource::Iron]),
+            SupplyKind::Niter => (&[], &[Resource::Niter]),
+            SupplyKind::Coal => (&[], &[Resource::Coal]),
+            SupplyKind::Oil => (&[], &[Resource::Oil]),
+            SupplyKind::Silicon => (&[], &[Resource::Silicon]),
+            SupplyKind::Steel => (&[BuildingKind::Forge], &[Resource::Iron]),
+            SupplyKind::Munitions => (
+                &[BuildingKind::MunitionsWorks],
+                &[Resource::Niter, Resource::Coal],
+            ),
+            SupplyKind::Machines => (
+                &[BuildingKind::Forge, BuildingKind::Factory],
+                &[Resource::Iron, Resource::Oil],
+            ),
+        };
+        for &b in converters {
+            if let Some(b_tech) = crate::data::building_stats(b).requires
+                && !needed.contains(&b_tech)
+            {
+                late.push(format!(
+                    "{what} ({tech:?}) needs {supply:?} via {b:?} ({b_tech:?})"
+                ));
+            }
+        }
+        for &r in raws {
+            if let Some(rev) = stats(r).revealed_by
+                && !needed.contains(&rev)
+            {
+                late.push(format!(
+                    "{what} ({tech:?}) needs {supply:?} -> {r:?}, revealed by {rev:?}"
+                ));
+            }
+        }
+    };
+
+    let no_techs = KindSet::new();
+    for faction in Faction::ALL {
+        for unit in UnitKind::ALL {
+            let tech = crate::data::unit_stats_for(faction, unit).requires;
+            for supply in unit_supply_kinds(rules, unit) {
+                check_supply(&format!("{faction:?} {unit:?}"), tech, supply);
+            }
+        }
+        for building in BuildingKind::ALL {
+            let tech = crate::data::building_stats_for(faction, building).requires;
+            let item = ProductionItem::Building { building };
+            for supply in item_supply_kinds(rules, &no_techs, item) {
+                check_supply(&format!("{faction:?} {building:?}"), tech, supply);
+            }
+        }
+    }
+    for tech in [TechId::Mathematics, TechId::Machinery, TechId::Metallurgy] {
+        check_supply("Industry Siege tier", Some(tech), SupplyKind::Steel);
+    }
+    late.sort();
+    late.dedup();
+    assert!(late.is_empty(), "{late:#?}");
+}
+
+/// Industry (Beta) (#3691) anti-lockout invariant: for every faction and every era from Classical
+/// through Future, removing any single raw strategic resource still leaves at least one
+/// obtainable land military unit from the current or previous era (tracing through converter
+/// chains and faction exclusions such as Aztecs having no horses).
+#[test]
+fn industry_anti_lockout_every_faction_has_land_unit_without_any_one_raw_resource() {
+    use crate::experiments::RuleExperiments;
+    use crate::industry::{SupplyKind, unit_supply_kinds};
+    use crate::resources::Resource;
+    use crate::types::{Faction, ProductionItem, UnitClass, UnitKind};
+
+    let rules = RuleExperiments {
+        industry: true,
+        ..RuleExperiments::default()
+    };
+    let unit_era = |faction: Faction, u: UnitKind| -> u8 {
+        crate::data::unit_stats_for(faction, u)
+            .requires
+            .map_or(0, crate::eras::era_of_tech)
+    };
+    let needs_raw = |u: UnitKind, missing: Resource| -> bool {
+        unit_supply_kinds(rules, u).into_iter().any(|s| match s {
+            SupplyKind::Iron => missing == Resource::Iron,
+            SupplyKind::Niter => missing == Resource::Niter,
+            SupplyKind::Coal => missing == Resource::Coal,
+            SupplyKind::Oil => missing == Resource::Oil,
+            SupplyKind::Silicon => missing == Resource::Silicon,
+            SupplyKind::Steel => missing == Resource::Iron,
+            SupplyKind::Munitions => missing == Resource::Niter || missing == Resource::Coal,
+            SupplyKind::Machines => missing == Resource::Iron || missing == Resource::Oil,
+        })
+    };
+
+    let mut locked = Vec::new();
+    for faction in Faction::ALL {
+        let land_units: Vec<(u8, UnitKind)> = UnitKind::ALL
+            .into_iter()
+            .filter(|&u| {
+                let s = crate::data::unit_stats_for(faction, u);
+                s.military
+                    && crate::data::unit_class(u) != Some(UnitClass::Air)
+                    && u != UnitKind::Scout
+                    && crate::data::available_to_faction_for(
+                        rules,
+                        faction,
+                        ProductionItem::Unit { unit: u },
+                    )
+            })
+            .map(|u| (unit_era(faction, u), u))
+            .collect();
+
+        for era in 1u8..=8 {
+            for missing in Resource::STRATEGIC {
+                let has_recent = land_units
+                    .iter()
+                    .any(|&(e, u)| (e == era || e + 1 == era) && !needs_raw(u, missing));
+                if !has_recent {
+                    locked.push(format!(
+                        "{faction:?} era {era} has no current/previous-era land unit without {missing:?}"
+                    ));
+                }
+                // Through Modern, every era also has at least one CURRENT-era land unit without
+                // any single missing raw resource (including Oil in Modern via RocketArtillery).
+                if era <= 7 {
+                    let has_current = land_units
+                        .iter()
+                        .any(|&(e, u)| e == era && !needs_raw(u, missing));
+                    if !has_current {
+                        locked.push(format!(
+                            "{faction:?} era {era} has no current-era land unit without {missing:?}"
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    assert!(locked.is_empty(), "{locked:#?}");
+}

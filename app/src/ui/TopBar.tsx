@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { endTurn } from '../gameOutcome';
 import { CounterDelta } from '../celebrate/MomentLane';
 import { isReadOnlyObserver, useGame } from '../store';
-import { CALENDAR_NOTE, TECH_NAME, effectiveTurnLimit, showsTurnLimit, calendarLabel, decadenceRules } from '../data';
+import { CALENDAR_NOTE, effectiveTurnLimit, showsTurnLimit, calendarLabel, decadenceRules, techName } from '../data';
+import { isIndustryMode } from '../industry';
 import { effectiveResearchQueue, pendingResearchQueue, researchGoal } from '../orders';
 import { firstScienceForecast } from '../research';
 import { allResearched, eraName, eraNumeral, queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from './eraResearch';
@@ -209,12 +210,12 @@ export function TopBar() {
         </Tip>
         <div className="research-slot">
           <button className={`research-chip ${researching || goal || complete ? '' : 'needs'}`}
-            title={notice ?? (!researching && goal ? `Heading for ${TECH_NAME[goal]}` : undefined)} onClick={() => set({ techOpen: true })}>
+            title={notice ?? (!researching && goal ? `Heading for ${techName(goal, isIndustryMode(view))}` : undefined)} onClick={() => set({ techOpen: true })}>
             <span className="research-label">Research</span>
             {researching ? <span className="research-chip-plan">
               {pause && <span className="research-chip-pause" data-testid="research-chip-pause">Treatise <small>{pause.resumes === null ? noScience ? 'No Science yet' : 'Needs Science' : `until T${pause.resumes}`}</small></span>}
-              {forecasts.slice(0, pause ? 1 : 2).map((f, i, shown) => <span key={f.tech}><span className="research-queue-number">{i + 1}</span> {TECH_NAME[f.tech]} <small>{f.arrivalTurn === null ? noScience ? 'No Science yet' : 'Needs Science' : `T${f.arrivalTurn}`}</small>{i === shown.length - 1 && queue.length > shown.length && ` +${queue.length - shown.length}`}</span>)}
-            </span> : <b>{goal ? `Heading for ${TECH_NAME[goal]}` : complete ? 'Every technology is known' : readOnly ? 'Idle' : 'Choose a technology'}</b>}
+              {forecasts.slice(0, pause ? 1 : 2).map((f, i, shown) => <span key={f.tech}><span className="research-queue-number">{i + 1}</span> {techName(f.tech, isIndustryMode(view))} <small>{f.arrivalTurn === null ? noScience ? 'No Science yet' : 'Needs Science' : `T${f.arrivalTurn}`}</small>{i === shown.length - 1 && queue.length > shown.length && ` +${queue.length - shown.length}`}</span>)}
+            </span> : <b>{goal ? `Heading for ${techName(goal, isIndustryMode(view))}` : complete ? 'Every technology is known' : readOnly ? 'Idle' : 'Choose a technology'}</b>}
             {pending !== null && <span className="pending-dot" aria-label="Pending until Ready" />}
             {/* Progress toward the current technology, as the city panel shows production. */}
             {!pause && researching === r.current && r.current && r.cost ? <span className="research-progress" aria-hidden="true">

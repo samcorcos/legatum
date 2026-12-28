@@ -1,4 +1,4 @@
-// The foam round a boat, after light.wgsl, ground.wgsl and water.wgsl: a thin broken line where its stone meets the water. It
+// The foam round a boat, after ground.wgsl and what follows it: a thin broken line where its stone meets the water. It
 // widens on the side that dips and draws off the side that lifts.
 struct Lap {
     @builtin(position) clip: vec4f,

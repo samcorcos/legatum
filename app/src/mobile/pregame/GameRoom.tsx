@@ -20,6 +20,7 @@ import { canTakeSeat, everyoneReady, lobbyFromStaging, type StagingState } from 
 import { useGame } from '../../store';
 import { Icon } from '../../ui/index';
 import { Page, Portrait, SwitchRow } from '../kit/Page';
+import { LiveFeedbackOption } from './LiveFeedbackOption';
 import { PeopleRoster } from './PeopleRoster';
 import './pregame.css';
 
@@ -212,6 +213,8 @@ function SettingsSheet({ lobby, onChange, onClose }: { lobby: Lobby; onChange: (
         onChange={(on) => onChange(setMissions(lobby, on))}
       /></li>
     </ul>
+    <div className="m-sec">Only for you</div>
+    <LiveFeedbackOption lobby={lobby} onChange={onChange} />
   </Sheet>;
 }
 

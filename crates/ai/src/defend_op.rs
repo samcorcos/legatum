@@ -4763,12 +4763,34 @@ mod tests {
         v.players[ME.0 as usize].era = 4;
         v.turn = 140;
         v.economy.gold_per_turn.total = 60;
-        // City 1 has a pop-6 Workshop and empire has Iron supply, so discretionary Coal reserve is 1
-        // for the upcoming Factory while immediate frontline defense must retain its exception.
+        // City 1 has a pop-6 Workshop, so discretionary Iron reserve is 1 for the upcoming Forge
+        // while immediate frontline defense must retain its exception.
         v.cities[0].detail.as_mut().unwrap().buildings = vec![BuildingKind::Workshop];
+        v.industry = Some(legatum_core::industry::IndustryView {
+            munitions_cities: vec![CityId(1)],
+            munitions_supply: 1,
+            niter_for_munitions: 1,
+            coal_available: 1,
+            ..Default::default()
+        });
         v.supply = vec![
             legatum_core::resources::SupplyView {
                 resource: Resource::Iron,
+                revealed_by: None,
+                revealed: true,
+                supplied: legatum_core::types::Breakdown {
+                    total: 1,
+                    parts: Vec::new(),
+                },
+                deposits: Vec::new(),
+                used: Default::default(),
+                idle: Vec::new(),
+                undelivered: Vec::new(),
+                held: Vec::new(),
+                spare: 1,
+            },
+            legatum_core::resources::SupplyView {
+                resource: Resource::Niter,
                 revealed_by: None,
                 revealed: true,
                 supplied: legatum_core::types::Breakdown {
@@ -4787,7 +4809,7 @@ mod tests {
                 revealed_by: None,
                 revealed: true,
                 supplied: legatum_core::types::Breakdown {
-                    total: 1,
+                    total: 2,
                     parts: Vec::new(),
                 },
                 deposits: Vec::new(),
@@ -4795,14 +4817,14 @@ mod tests {
                 idle: Vec::new(),
                 undelivered: Vec::new(),
                 held: Vec::new(),
-                spare: 1,
+                spare: 2,
             },
         ]
         .into();
         let u1 = v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap();
         u1.upgrade_to = Some(UnitKind::Rifleman);
         u1.upgrade_cost = Some(120);
-        u1.upgrade_need = Some(Resource::Coal);
+        u1.upgrade_need = Some(Resource::Iron);
         u1.upgrade_breakdown = Some(
             legatum_core::types::Breakdown {
                 total: 120,
@@ -4814,12 +4836,12 @@ mod tests {
         let u1 = v.units.iter().find(|u| u.id == UnitId(1)).unwrap();
         let p = defend_planner(&v, CityId(1), 300, 6);
         assert_eq!(
-            crate::supply_value::industry_building_reserve(&v, Resource::Coal),
+            crate::supply_value::industry_building_reserve(&v, Resource::Iron),
             1
         );
         assert!(
             p.industry_reserve_blocks_upgrade(u1),
-            "discretionary upgrade must respect the Coal Factory reserve"
+            "discretionary upgrade must respect the Iron Forge reserve"
         );
         let foes: Vec<&UnitView> = p
             .ctx

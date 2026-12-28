@@ -743,8 +743,7 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
     const rustSupply = call<{ chip: { resource: string; short: boolean }; users: { label: string; targets: unknown[] }[]; spareText: string }[]>(indView, { m: 'supply' });
     const ironTip = rustSupply.find((t) => t.chip.resource === 'Iron')!;
     const oilTip = rustSupply.find((t) => t.chip.resource === 'Oil')!;
-    expect(ironTip.users[0]?.targets).toHaveLength(1);
-    expect(ironTip.spareText).toContain('Trench Infantry');
+    expect(ironTip.spareText).toContain('Forges');
     expect(oilTip.spareText).toContain('Early Tanks or Biplanes');
     expect(oilTip.spareText).not.toContain('Stock Exchanges');
     const faction = indView.players.find((p) => p.id === indView.me)?.faction;

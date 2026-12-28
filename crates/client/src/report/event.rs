@@ -11,7 +11,7 @@ use crate::diplomacy::{plural_name, plural_people, treaty_name, verb_for};
 use crate::supply::fix_clause;
 use legatum_core::data::{
     self, GERMANY_GOAL_CITIES, PROMOTION_STRENGTH_PERCENT, VP_HOLD_TURNS, building_name,
-    is_great_work, tech_name, unit_name,
+    is_great_work, tech_name_in, unit_name,
 };
 use legatum_core::diplomacy::pact::PactChange;
 use legatum_core::diplomacy::{PeaceProposal, Relation, RelationState, TreatyKind, WarCall};
@@ -1269,7 +1269,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 format!(
                     "{} researched {}{unlocks}",
                     who(*player),
-                    tech_name(*tech)
+                    tech_name_in(ctx.after.rule_experiments, *tech)
                 ),
             )
             .players([*player])
@@ -1278,8 +1278,14 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         }
         Event::ResearchQueueAdvanced { player, next } => {
             let text = match next {
-                Some(t) if is_me(*player) => format!("Next research: {}", tech_name(*t)),
-                Some(t) => format!("{}: next research is {}", who(*player), tech_name(*t)),
+                Some(t) if is_me(*player) => {
+                    format!("Next research: {}", tech_name_in(ctx.after.rule_experiments, *t))
+                }
+                Some(t) => format!(
+                    "{}: next research is {}",
+                    who(*player),
+                    tech_name_in(ctx.after.rule_experiments, *t)
+                ),
                 None => {
                     let whose = if mine(*player) {
                         String::new()
@@ -1988,7 +1994,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             from,
             techs,
         } => {
-            let names: Vec<&str> = techs.iter().map(|t| tech_name(*t)).collect();
+            let names: Vec<&str> = techs
+                .iter()
+                .map(|t| tech_name_in(ctx.after.rule_experiments, *t))
+                .collect();
             let source = from
                 .map(|p| format!(" (from {} broadcast)", possessive_of(&who(p))))
                 .unwrap_or_default();
@@ -2086,7 +2095,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 None => {
                     let tech = resources::stats(*resource)
                         .revealed_by
-                        .map_or("Research", tech_name);
+                        .map_or("Research", |t| tech_name_in(ctx.after.rule_experiments, t));
                     line(
                         Discoveries,
                         format!(
@@ -2133,7 +2142,59 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             } else {
                 line(
                     Economy,
-                    "Short of Steel. Build or restore a Factory for +1 Steel.",
+                    "Short of Steel. Build or restore a Forge for +1 Steel.",
+                )
+                .players([*player])
+                .weight(if mine(*player) { 2 } else { 0 })
+                .tone(ctx.tone_for(*player, false))
+            }
+        }
+        Event::MunitionsShortage {
+            player,
+            idle,
+            used,
+            ..
+        } => {
+            if *idle == 0 && *used == 0 {
+                line(Economy, "No unit uses Munitions any more")
+                    .players([*player])
+                    .weight(0)
+                    .tone(Tone::Neutral)
+            } else if *idle == 0 {
+                line(Economy, "Munitions supply restored")
+                    .players([*player])
+                    .weight(if mine(*player) { 2 } else { 0 })
+                    .tone(ctx.tone_for(*player, true))
+            } else {
+                line(
+                    Economy,
+                    "Short of Munitions. Build a Munitions Works and secure Niter and Coal.",
+                )
+                .players([*player])
+                .weight(if mine(*player) { 2 } else { 0 })
+                .tone(ctx.tone_for(*player, false))
+            }
+        }
+        Event::MachinesShortage {
+            player,
+            idle,
+            used,
+            ..
+        } => {
+            if *idle == 0 && *used == 0 {
+                line(Economy, "No unit uses Machines any more")
+                    .players([*player])
+                    .weight(0)
+                    .tone(Tone::Neutral)
+            } else if *idle == 0 {
+                line(Economy, "Machines supply restored")
+                    .players([*player])
+                    .weight(if mine(*player) { 2 } else { 0 })
+                    .tone(ctx.tone_for(*player, true))
+            } else {
+                line(
+                    Economy,
+                    "Short of Machines. Build a working Factory and secure Steel and Oil.",
                 )
                 .players([*player])
                 .weight(if mine(*player) { 2 } else { 0 })
@@ -2151,7 +2212,12 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         }
         Event::SiegeRemoved { unit, owner } => {
             let unit = ctx.unit(*unit, *owner, None);
-            line(Economy, format!("{unit} removed Siege, freeing 1 Iron")).players([*owner])
+            let freed = if ctx.after.rule_experiments.industry {
+                "Steel"
+            } else {
+                "Iron"
+            };
+            line(Economy, format!("{unit} removed Siege, freeing 1 {freed}")).players([*owner])
         }
         Event::UnitUpgraded {
             unit,

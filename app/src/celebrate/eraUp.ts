@@ -1,4 +1,5 @@
-import { TECH_NAME, itemIcon, itemKey } from '../data';
+import { itemIcon, itemKey, techName } from '../data';
+import { isIndustryMode } from '../industry';
 import { eraName, eraNumeral, researchCatalog } from '../ui/eraResearch';
 import type { Faction, PlayerView, ProductionItem, TechId } from '../types';
 
@@ -45,8 +46,9 @@ export function eraUpCardFor(view: PlayerView, era: number, first: boolean): Era
   const me = view.players.find((p) => p.id === view.me);
   const faction = me?.faction ?? 'India';
   const eraTechs = researchCatalog(r).filter((t) => t.era === era);
+  const industry = isIndustryMode(view);
   const techs = eraTechs.map((t) => ({
-    tech: t.tech, name: TECH_NAME[t.tech], cost: t.cost.total, known: known.has(t.tech),
+    tech: t.tech, name: techName(t.tech, industry), cost: t.cost.total, known: known.has(t.tech),
   }));
   const inEra = new Set(eraTechs.map((t) => t.tech));
   const seen = new Set<string>();

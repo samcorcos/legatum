@@ -7,6 +7,8 @@ import type { HostEngine } from './browserHost';
 const createdEngines: { freed: boolean; joinCode?: string | null }[] = [];
 const createdTunnels: StubWebSocket[] = [];
 let wasmQueue: Array<{ resolve: () => void }> = [];
+let recordings: string[] = [];
+const uploads = vi.hoisted(() => ({ on: false }));
 
 vi.mock('../wasmClient', () => ({
   loadWasmPackage: () => new Promise((resolve) => {
@@ -31,7 +33,7 @@ vi.mock('../wasmClient', () => ({
         open_guest_seats() {}
         set_join_code(code?: string | null) { this.joinCode = code; }
         save_game() { return 'save'; }
-        take_recordings() { return '[]'; }
+        take_recordings() { return JSON.stringify(recordings.splice(0)); }
         free() { this.freed = true; }
       },
     });
@@ -44,11 +46,14 @@ vi.mock('../wasmClient', () => ({
   }),
 }));
 
-const recordGameHistoryMock = vi.fn<() => Promise<void>>(async () => {});
-vi.mock('../platform/archive', () => ({ recordGameHistory: (...args: unknown[]) => recordGameHistoryMock(...(args as [])) }));
-vi.mock('../platform/gameUpload', () => ({ uploadsGames: () => false }));
+const recordGameHistoryMock = vi.fn<(json: string) => Promise<void>>(async () => {});
+vi.mock('../platform/archive', () => ({ recordGameHistory: (json: string) => recordGameHistoryMock(json) }));
+vi.mock('../platform/gameUpload', () => ({
+  uploadsGames: () => uploads.on,
+  historyToRecord: (c: { archive(): string }, notes: unknown[]) => (uploads.on && notes.length ? JSON.stringify({ ...JSON.parse(c.archive()), live_feedback: notes }) : c.archive()),
+}));
 
-import { hostedJoinCode, hostedRoomId, hostingRecord, startHosting, stopHosting } from './hosting';
+import { hostedFeedback, hostNextGameWithFeedback, keepHostedFeedback, hostedJoinCode, hostedRoomId, hostingRecord, startHosting, stopHosting } from './hosting';
 
 class StubWebSocket {
   binaryType = '';
@@ -70,6 +75,9 @@ describe('hosting lifecycle', () => {
     createdEngines.length = 0;
     createdTunnels.length = 0;
     wasmQueue = [];
+    recordings = [];
+    uploads.on = false;
+    recordGameHistoryMock.mockClear();
     const store = new Map<string, string>();
     vi.stubGlobal('sessionStorage', {
       getItem: (k: string) => store.get(k) ?? null,
@@ -118,6 +126,73 @@ describe('hosting lifecycle', () => {
     expect(hostingRecord()?.room.room).toBe('room-new');
     expect(hostingHere()).toBe(true);
     expect(createdEngines[1].freed).toBe(false);
+  });
+
+  describe('Live game feedback for the host (#3747)', () => {
+    const note = (text: string) => ({ turn: 1, ts: '2026-12-28T00:00:00.000Z', text });
+    const record = (id: string, turn: number) => JSON.stringify({ metadata: { game_id: id, turn_count: turn } });
+    const filed = () => recordGameHistoryMock.mock.calls.map(([json]) => JSON.parse(json));
+    const host = async () => {
+      uploads.on = true;
+      vi.stubGlobal('fetch', vi.fn(async () => ({
+        ok: true, status: 200, headers: { get: () => null },
+        json: async () => ({ room: 'r', host_key: 'k' }), text: async () => '',
+      })));
+      return startHosting('https://relay.test', announce);
+    };
+
+    it("files the notes with that game's records only, and starts the next game without them", async () => {
+      const h = await host();
+      hostNextGameWithFeedback(true);
+      recordings.push(record('web-a', 0));
+      h.pump();
+      expect(hostedFeedback()).toMatchObject({ on: true, notes: [] });
+      keepHostedFeedback(true, [note('one')]);
+      recordings.push(record('web-a', 1), record('web-b', 0));
+      h.pump();
+      expect(filed().map((r) => [r.metadata.game_id, r.live_feedback?.length])).toEqual([['web-a', undefined], ['web-a', 1], ['web-b', undefined]]);
+      expect(hostedFeedback()).toMatchObject({ on: false, notes: [] });
+    });
+
+    it('never carries the choice made for a game that did not start over to another game', async () => {
+      await host();
+      hostNextGameWithFeedback(true);
+      stopHosting();
+      const other = await host();
+      recordings.push(record('web-b', 0));
+      other.pump();
+      expect(hostedFeedback()).toMatchObject({ on: false, notes: [] });
+      // The same when another room replaces this one without closing it first.
+      hostNextGameWithFeedback(true);
+      const replaced = await host();
+      recordings.push(record('web-c', 0));
+      replaced.pump();
+      expect(hostedFeedback()).toMatchObject({ on: false, notes: [] });
+    });
+
+    it('files notes made since the last record when the host ends the game, once, then forgets them', async () => {
+      const h = await host();
+      recordings.push(record('web-a', 5));
+      h.pump();
+      keepHostedFeedback(true, [note('late')]);
+      stopHosting();
+      stopHosting();
+      expect(filed()).toHaveLength(2);
+      expect(filed()[1]).toMatchObject({ metadata: { game_id: 'web-a', turn_count: 5 }, live_feedback: [note('late')] });
+      expect(hostedFeedback()).toMatchObject({ on: false, notes: [] });
+      expect(sessionStorage.getItem('legatum.online.feedback')).toBeNull();
+    });
+
+    it("keeps the notes over a reload, so the resumed game's first record still has them", async () => {
+      sessionStorage.setItem('legatum.online.save', 'saved');
+      sessionStorage.setItem('legatum.online.feedback', JSON.stringify({ game: 'web-a', on: true, notes: [note('before')] }));
+      uploads.on = true;
+      recordings.push(record('web-a', 5));
+      const h = await startHosting('https://relay.test', announce, { relay: 'https://relay.test', announce, room: { room: 'r', host_key: 'k' } });
+      h.pump();
+      expect(hostedFeedback()).toMatchObject({ on: true, notes: [note('before')] });
+      expect(filed()[0].live_feedback).toEqual([note('before')]);
+    });
   });
 
   it('does not leak an engine or install a host when stopHosting() interrupts startHosting()', async () => {
@@ -446,7 +521,7 @@ describe('hosting lifecycle', () => {
     try {
       const host = await startHosting('https://relay.test', announce, null, { error: onError });
       // Inject a recording into the live engine and pump it, then stop hosting before archive write rejects.
-      (createdEngines[0] as unknown as HostEngine).take_recordings = () => JSON.stringify(['{"history":1}']);
+      (createdEngines[0] as unknown as HostEngine).take_recordings = () => JSON.stringify(['{"metadata":{"game_id":"web-a"}}']);
       host.pump();
       expect(rejectRecording).toBeDefined();
       stopHosting();

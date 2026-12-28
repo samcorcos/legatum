@@ -244,16 +244,19 @@ const EFFECT_WHY: [RegExp, string][] = [
   [/Roadworks link/, 'Your existing Roadworks reach more cities each turn.'],
 ];
 
-function effectHover(entry: TechCardUnlock, faction: Faction): EffectHover {
+function effectHover(entry: TechCardUnlock, faction: Faction, industry = false): EffectHover {
   const text = entry.label;
   const up = parseUpgradeEffect(text);
   const revealed = /^Reveals (\w+) on the map/.exec(text);
   const upgradeWhere = faction === 'Inca' ? 'in your own cities for free' : 'in your territory for Gold';
-  const why = revealed ? `Once learned, ${revealed[1]} deposits show on your map.` : up
+  const rawWhy = revealed ? `Once learned, ${revealed[1]} deposits show on your map.` : up
     ? `Your ${pluralUnit(itemName({ kind: 'Unit', unit: up.from }, faction))} can be upgraded ${upgradeWhere}, keeping their experience.${/ and lose the bow$/.test(text) ? ' An upgraded Keshig loses its bow.' : ''}`
     : entry.upgrades.length
       ? `Your ${entry.upgrades.map((u) => pluralUnit(itemName({ kind: 'Unit', unit: u.from }, faction))).join(' and ')} can be upgraded ${upgradeWhere}, keeping their experience.`
       : (EFFECT_WHY.find(([re]) => re.test(text))?.[1] ?? 'A permanent bonus that applies from the turn after the research.').replace(/\{(\w+)\}/, (_, family: string) => familyNames(faction, family));
+  const why = industry && /^(?:Siege|Units can equip Siege): full damage to Walls/.test(text)
+    ? rawWhy.replace('using 1 Iron.', 'using 1 Steel.')
+    : rawWhy;
   return {
     type: 'effect', text, icon: entry.icon, why,
     upgrade: up ? {
@@ -264,9 +267,9 @@ function effectHover(entry: TechCardUnlock, faction: Faction): EffectHover {
 }
 
 /** The hovercard for one unlock entry of a tech card. */
-export function unlockHover(entry: TechCardUnlock, faction: Faction, missions = false): UnlockHover {
+export function unlockHover(entry: TechCardUnlock, faction: Faction, missions = false, industry = false): UnlockHover {
   const item = entry.unlock?.item;
   if (item?.kind === 'Unit') return unitHover(entry, item.unit, faction);
   if (item?.kind === 'Building') return buildingHover(entry, item.building, faction, missions);
-  return effectHover(entry, faction);
+  return effectHover(entry, faction, industry);
 }

@@ -13,8 +13,9 @@ use super::{ClientSession, Named, Picker};
 use crate::art::{Picture, benefits, large, tech_art};
 use legatum_client::age_cards::{Status, age_cards};
 use legatum_client::purchase::research_goal;
-use legatum_core::data::{DEFAULT_TURN_LIMIT, tech_name};
+use legatum_core::data::{DEFAULT_TURN_LIMIT, tech_name_in};
 use legatum_core::eras::{era_name, research_path, researchable_with};
+use legatum_core::experiments::RuleExperiments;
 use legatum_core::kind_set::KindSet;
 use legatum_core::objectives::Price;
 use legatum_core::research::TechUnlock;
@@ -376,8 +377,8 @@ fn older_text(n: usize) -> Option<String> {
     }
 }
 
-fn names(techs: &[TechId], between: &str) -> String {
-    let names: Vec<&str> = techs.iter().map(|t| tech_name(*t)).collect();
+fn names(techs: &[TechId], between: &str, rules: RuleExperiments) -> String {
+    let names: Vec<&str> = techs.iter().map(|t| tech_name_in(rules, *t)).collect();
     names.join(between)
 }
 
@@ -391,8 +392,8 @@ fn alone(line: String) -> String {
 }
 
 /// "Masonry, then Mathematics, +2 more".
-fn in_order(queue: &[TechId]) -> Option<String> {
-    let first = names(&queue[..queue.len().min(2)], ", then ");
+fn in_order(queue: &[TechId], rules: RuleExperiments) -> Option<String> {
+    let first = names(&queue[..queue.len().min(2)], ", then ", rules);
     match queue.len() {
         0 => None,
         1 | 2 => Some(first),
@@ -432,13 +433,14 @@ fn card(f: &Forecast, queue: &[TechId], schedule: &[Option<i32>], o: &TechOption
         (_, Some(n)) => Some(schedule[n - 1]),
         _ => Some(f.schedule(&[o.tech])[0]),
     };
+    let rules = f.view.rule_experiments;
     let needs = match o.missing_prerequisites.as_slice() {
         [] => older_text(o.missing_foundations.len()),
-        missing => Some(names(missing, ", ")),
+        missing => Some(names(missing, ", ", rules)),
     };
     TechCard {
         tech: o.tech,
-        name: tech_name(o.tech).into(),
+        name: tech_name_in(rules, o.tech).into(),
         picture,
         state,
         order,
@@ -549,6 +551,7 @@ fn detail(
     };
     let play = !view.finished && state != TechState::Known;
     let queued = play && order.is_some();
+    let rules = view.rule_experiments;
     let needs = |techs: &[TechId]| -> Vec<Need> {
         techs
             .iter()
@@ -556,7 +559,7 @@ fn detail(
                 let (state, order) = state_of(view, queue, option(view, *t)?);
                 Some(Need {
                     item: *t,
-                    name: tech_name(*t).into(),
+                    name: tech_name_in(rules, *t).into(),
                     state,
                     order,
                 })
@@ -578,7 +581,7 @@ fn detail(
         .collect();
     Some(TechDetail {
         tech,
-        name: tech_name(tech).into(),
+        name: tech_name_in(rules, tech).into(),
         picture: large(tech_art(view, tech).0),
         era: era_name(o.era),
         state,
@@ -593,7 +596,7 @@ fn detail(
         can_go_first: queued && order != Some(1) && o.researchable,
         can_remove: queued,
         removes: (queued && !also.is_empty()).then(|| match also.len() {
-            1 | 2 => format!("Removing it also removes {}.", names(&also, " and ")),
+            1 | 2 => format!("Removing it also removes {}.", names(&also, " and ", rules)),
             n => format!("Removing it also removes {n} other technologies in your queue."),
         }),
     })
@@ -645,10 +648,11 @@ fn heading_for(view: &PlayerView, orders: &[Order], queue: &[TechId]) -> Option<
     let path = research_path(&known_set(view), goal);
     let first = *path.first()?;
     let fills = "The queue fills when the turn ends.";
+    let rules = view.rule_experiments;
     Some(HeadingFor {
         goal: Named {
             item: goal,
-            name: tech_name(goal).into(),
+            name: tech_name_in(rules, goal).into(),
         },
         picture: large(tech_art(view, goal).0),
         first,
@@ -656,7 +660,7 @@ fn heading_for(view: &PlayerView, orders: &[Order], queue: &[TechId]) -> Option<
         line: if first == goal {
             fills.into()
         } else {
-            format!("{} comes first. {fills}", tech_name(first))
+            format!("{} comes first. {fills}", tech_name_in(rules, first))
         },
     })
 }
@@ -735,7 +739,7 @@ fn research_page(
         notes: notes(&f),
         queue: queued,
         summary,
-        in_order: in_order(queue),
+        in_order: in_order(queue, view.rule_experiments),
         eras,
         known_eras,
         advised,
@@ -1077,7 +1081,7 @@ mod tests {
             heading.line,
             format!(
                 "{} comes first. The queue fills when the turn ends.",
-                tech_name(first)
+                tech_name_in(s.view.rule_experiments, first)
             )
         );
         call(&mut s, json!({ "m": "end_turn" }));
@@ -1087,7 +1091,7 @@ mod tests {
         assert!(p.heading_for.is_none());
         assert_eq!((p.queue[0].tech, p.queue.len()), (first, heading.count));
         assert_eq!(p.queue.last().unwrap().tech, goal);
-        let two = names(&queue(&p)[..2], ", then ");
+        let two = names(&queue(&p)[..2], ", then ", s.view.rule_experiments);
         assert_eq!(
             p.in_order,
             Some(format!("{two}, +{} more", heading.count - 2))

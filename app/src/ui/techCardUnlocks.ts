@@ -88,9 +88,14 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     ({ label, key: null, icon: effectIcon(label), kind: 'Effect', yields: [], strength: null, upgradeFrom: null, notes: [], upgrades: [], unlock: null, locked: null, wonder: false, tech, ...extra });
   const unitRow = (unit: UnitKind) => items.find((item) => item.unlock?.item.kind === 'Unit' && item.unlock.item.unit === unit);
   const effects: TechCardUnlock[] = [];
-  // There, of the buildings Fusion Power frees, only a Factory uses supply (core `building_need_with_techs`).
-  const lines = techCardEffectsFor(faction, tech).map((line) =>
-    industry ? line.replace(/^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/, 'Factories no longer need Coal') : line);
+  // In Industry mode, Factories, Stock Exchanges, and Research Labs never use Coal or Oil, so
+  // Fusion Power's building-supply waiver does not apply; Steam Power instead boosts improved Iron mines.
+  const lines = techCardEffectsFor(faction, tech).filter((line) =>
+    !(industry && /^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/.test(line)));
+  if (industry && tech === 'SteamPower') {
+    const bonus = faction === 'Germany' ? 4 : 2;
+    lines.push(`Improved Iron deposits supply +${bonus} Iron`);
+  }
   // A rule that only describes a unit this card unlocks belongs in that unit's row, so the card never states a unit's stats twice.
   for (const label of lines) {
     const detail = parseUpgradeDetail(label);

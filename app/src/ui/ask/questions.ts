@@ -2,7 +2,8 @@
 import { isExploring } from '../../automation';
 import { siegeTier } from '../../combat';
 import { plannedGrowth } from '../../citiesOverview';
-import { builtInSiege, itemKey, itemName, isNoGoldPlayer, landMilitary, sameItem, SIEGE_USES_IRON, TECH_NAME } from '../../data';
+import { builtInSiege, itemKey, itemName, isNoGoldPlayer, landMilitary, sameItem, SIEGE_USES_IRON, techName } from '../../data';
+import { isIndustryMode } from '../../industry';
 import { atWar } from '../../diplomacy';
 import { empireTitle } from '../../empires';
 import { cityFireIsLethal, upgradeSaves } from '../../cityFire';
@@ -120,19 +121,22 @@ function siege(c: AskContext): Answer {
   const choices = ownCities(v).map((city) => ({ city, options: startable(c, city, pending).filter(soldier) })).filter((x) => x.options.length);
   const trains = [...new Set([...training.map((t) => t.o), ...choices.flatMap((x) => x.options)].map((o) => itemName(o.item, factionOf(v))))];
   if (trains.length) text.push(`You can train these now: ${list(trains)}.`);
+  const industry = isIndustryMode(v);
+  const siegeSupplyName = industry ? 'Steel' : 'Iron';
   if (!siegeTier(v.research.known)) {
-    text.push(effectiveResearchQueue(accepted(c), v.research)[0] === 'Mathematics' ? `You are researching ${TECH_NAME.Mathematics}.`
-      : `Research ${TECH_NAME.Mathematics} first.`, `Then a soldier in your own territory can equip Siege${SIEGE_USES_IRON ? ' with 1 spare Iron' : ''}. Scouts can’t.`);
+    const mathLabel = techName('Mathematics', industry);
+    text.push(effectiveResearchQueue(accepted(c), v.research)[0] === 'Mathematics' ? `You are researching ${mathLabel}.`
+      : `Research ${mathLabel} first.`, `Then a soldier in your own territory can equip Siege${SIEGE_USES_IRON ? ` with 1 spare ${siegeSupplyName}` : ''}. Scouts can’t.`);
     return { text, show: tech('Mathematics'), next };
   }
   const spend = pendingSpend(v, orders, errors), given = accepted(c);
   const offers = army.filter((u) => u.siege_offer && !given.some((o) => o.type === 'UpgradeSiege' && o.unit === u.id)).map((u) => {
-    const { gold, supply } = spend.available({ type: 'UpgradeSiege', unit: u.id });
-    return { u, held: noOrders(c, u), blocker: siegeBlocker(u, v, gold, supply) };
+    const { gold, supply, steel, machines } = spend.available({ type: 'UpgradeSiege', unit: u.id });
+    return { u, held: noOrders(c, u), blocker: siegeBlocker(u, v, gold, supply, steel, machines) };
   });
   const open = offers.find((o) => !o.blocker && !o.held);
   if (open) {
-    text.push(`Your ${where(v, open.u)} can equip Siege now. It uses ${SIEGE_USES_IRON ? '1 Iron and ' : ''}the unit’s turn.`);
+    text.push(`Your ${where(v, open.u)} can equip Siege now. It uses ${SIEGE_USES_IRON ? `1 ${siegeSupplyName} and ` : ''}the unit’s turn.`);
     return { text, show: pick(open.u, 'siege'), next };
   }
   const equipping = army.find((u) => given.some((o) => o.type === 'UpgradeSiege' && o.unit === u.id));
@@ -153,12 +157,12 @@ function siege(c: AskContext): Answer {
     const unit = itemName(start.o.item, factionOf(v)), under = start === training[0];
     text.push(under ? `${start.city.name} is training ${a(unit)}.` : `Train ${a(unit)} in ${start.city.name}.`);
     if (start.o.item.kind === 'Unit' && builtInSiege(start.o.item.unit)) text.push('It has Siege built in.');
-    else text.push(`Then select it in your territory and choose Siege.${SIEGE_USES_IRON ? ` That uses 1 spare Iron.${start.o.supply_need === 'Iron' ? ` ${a(unit).replace(/^a/, 'A')} uses 1 as well.` : ''}` : ''}`);
+    else text.push(`Then select it in your territory and choose Siege.${SIEGE_USES_IRON ? ` That uses 1 spare ${siegeSupplyName}.${start.o.supply_need === siegeSupplyName ? ` ${a(unit).replace(/^a/, 'A')} uses 1 as well.` : ''}` : ''}`);
     return { text, show: openCity(start.city, under ? undefined : { kind: 'control', name: 'build', value: itemKey(start.o.item) }), next: ['iron', 'capture', 'war'] };
   }
   const first = offers.find((o) => !o.held);
   if (!first && offers[0]) text.push(offers[0].held!);
-  const reason = first && improvementReason(first.blocker, SIEGE_USES_IRON ? 'Iron' : null, v)?.replace(/^Siege: /, '');
+  const reason = first && improvementReason(first.blocker, industry ? null : (SIEGE_USES_IRON ? 'Iron' : null), v)?.replace(/^Siege: /, '');
   if (first && reason) text.push(`Your ${where(v, first.u)} can’t equip Siege yet. ${reason.charAt(0).toUpperCase()}${reason.slice(1)}${/[.!]$/.test(reason) ? '' : '.'}`);
   return { text, next };
 }
@@ -217,7 +221,7 @@ function gold(c: AskContext): Answer {
   const name = itemName(market, factionOf(v));
   const planned = ownCities(v).find((x) => onTheWay(c, x, market));
   const at = ownCities(v).find((x) => !onTheWay(c, x, market) && startable(c, x).some((o) => sameItem(o.item, market)));
-  if (!v.research.known.includes('Currency')) return { text: [...text, `Research ${TECH_NAME.Currency} to build ${a(name)}, which makes Gold.`], show: tech('Currency'), next: ['production', 'iron', 'win'] };
+  if (!v.research.known.includes('Currency')) return { text: [...text, `Research ${techName('Currency', isIndustryMode(v))} to build ${a(name)}, which makes Gold.`], show: tech('Currency'), next: ['production', 'iron', 'win'] };
   if (at) text.push(`${a(name).replace(/^a/, 'A')} in ${at.name} would make more Gold.`);
   else if (planned) text.push(`${planned.name} already has ${a(name)} on the way.`);
   text.push('You can also sell spare resources in a deal.');
@@ -248,8 +252,8 @@ function upgrade(c: AskContext): Answer {
   let held: string | null = null;
   for (const u of ownUnits(v)) {
     if (pendingUnitOrder(given, u.id)) continue;
-    const { gold: left, supply, machines } = spend.available({ type: 'UpgradeUnit', unit: u.id });
-    const check = upgradeCheck(u, v, left, supply, machines);
+    const { gold: left, supply, machines, steel, munitions } = spend.available({ type: 'UpgradeUnit', unit: u.id });
+    const check = upgradeCheck(u, v, left, supply, machines, steel, munitions);
     if (!check || check.blocker || check.cost == null) continue;
     const why = noOrders(c, u, upgradeSaves(v, u, check.to));
     if (why) { held ??= why; continue; }
@@ -304,7 +308,7 @@ function defend(c: AskContext): Answer {
   if (faction === 'Mongols') return { text: ['Keep a unit in each city that is close to a rival. The Mongols never build Walls.'], next };
   const name = itemName(wallsItem, faction);
   const text = [`Build ${name} and keep a unit inside. A city with ${name} shoots at enemies in range. One without can’t.`];
-  if (!v.research.known.includes('Masonry')) return { text: [...text, `Research ${TECH_NAME.Masonry} first to build ${name}.`], show: tech('Masonry'), next };
+  if (!v.research.known.includes('Masonry')) return { text: [...text, `Research ${techName('Masonry', isIndustryMode(v))} first to build ${name}.`], show: tech('Masonry'), next };
   const open = ownCities(v).filter((x) => !x.walls && !onTheWay(c, x, wallsItem));
   const can = open.find((x) => !x.detail!.walls_blocked && startable(c, x).some((o) => sameItem(o.item, wallsItem)));
   text.push(open.length ? `${counted(open.length, 'city', 'cities')} of yours ${open.length === 1 ? 'has' : 'have'} none: ${list(open.length > 4 ? [...open.slice(0, 3).map((c) => c.name), `${open.length - 3} more`] : open.map((c) => c.name))}.`
@@ -316,7 +320,7 @@ function iron({ view: v, orders, errors }: AskContext): Answer {
   const start = v.supply?.find((x) => x.resource === 'Iron');
   const s = start && pendingSupply(v, orders, errors).effectiveSupply(start);
   const next = ['siege', 'upgrade', 'settle'];
-  if (!s || !s.revealed) return { text: [`You can’t see Iron yet. ${s?.revealed_by ? `Research ${TECH_NAME[s.revealed_by]} to find it on the map.` : ''}`.trim()],
+  if (!s || !s.revealed) return { text: [`You can’t see Iron yet. ${s?.revealed_by ? `Research ${techName(s.revealed_by, isIndustryMode(v))} to find it on the map.` : ''}`.trim()],
     show: s?.revealed_by ? tech(s.revealed_by) : undefined, next };
   return { text: [`You get ${s.supplied.total} Iron and have ${Math.max(0, s.spare)} to spare.`, fixClause('Iron', suppliesAny(s), factionOf(v)), 'You can also lease it from another empire in a deal.'], next };
 }

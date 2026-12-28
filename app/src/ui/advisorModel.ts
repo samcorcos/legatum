@@ -5,7 +5,7 @@ import { create } from 'zustand';
 import { aimSteps } from './advisorAim';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
-import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, RULES, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, TECH_NAME, wallsRepairing, wallsUpgradeName } from '../data';
+import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, RULES, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, techName, wallsRepairing, wallsUpgradeName } from '../data';
 import { cityFireIsLethal } from '../cityFire';
 import { placeName } from '../empires';
 import { isThreat, peacefulAt } from '../diplomacy';
@@ -127,20 +127,22 @@ const DEFENCE_TECHS = new Set<TechId>(['Masonry', 'Mathematics', 'Feudalism', 'M
 function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>, view: PlayerView): string {
   const tech = order.type === 'SetResearch' ? order.tech : order.techs[0];
   if (!tech) return RESEARCH_FALLBACK;
-  const unlocks = techCardUnlocks(view.research, tech, factionOf(view), isIndustryMode(view));
+  const industry = isIndustryMode(view);
+  const unlocks = techCardUnlocks(view.research, tech, factionOf(view), industry);
   const military = DEFENCE_TECHS.has(tech) && unlocks.find((u) => u.kind === 'Unit' || u.label === 'Walls');
   const nearArmy = view.units.some((u) => u.military && otherSide(view, u.owner) && ownCities(view).some((c) => distance(c.pos, u.pos) <= 6)
     && (isThreat(view, u.owner) || (view.players.find((p) => p.id === u.owner)?.army ?? 0) > (view.players.find((p) => p.id === view.me)?.army ?? 0)));
   const ahead = view.players.some((p) => p.alive && otherSide(view, p.id) && p.era > view.research.era + 1
     && view.cities.some((c) => c.owner === p.id && ownCities(view).some((own) => distance(c.pos, own.pos) <= 12)));
-  if (military && (nearArmy || ahead)) return `${nearArmy ? 'A foreign military unit is near one of your cities' : 'A rival is ahead in research'}: ${TECH_NAME[tech]} unlocks ${military.label}.`;
+  const label = techName(tech, industry);
+  if (military && (nearArmy || ahead)) return `${nearArmy ? 'A foreign military unit is near one of your cities' : 'A rival is ahead in research'}: ${label} unlocks ${military.label}.`;
   const resource = revealedByTech(tech)[0];
-  if (resource) return `${TECH_NAME[tech]} shows ${resource} on the map.`;
-  if (tech === EMBARK_TECH) return `${TECH_NAME[tech]} lets your land units cross Coast tiles.`;
+  if (resource) return `${label} shows ${resource} on the map.`;
+  if (tech === EMBARK_TECH) return `${label} lets your land units cross Coast tiles.`;
   const unlock = unlocks.find((u) => u.kind !== 'Effect' && !u.locked);
   if (!unlock) return RESEARCH_FALLBACK;
   const main = unlock.yields.find(([key]) => key === 'food' || key === 'production' || key === 'gold' || key === 'science');
-  return `${TECH_NAME[tech]} unlocks the ${unlock.label}${main ? `: +${main[1]} ${YIELD_LABEL[main[0]]} in a city` : ''}.`;
+  return `${label} unlocks the ${unlock.label}${main ? `: +${main[1]} ${YIELD_LABEL[main[0]]} in a city` : ''}.`;
 }
 const nearestCity = (v: PlayerView, at: Hex) => ownCities(v).sort((a, b) => distance(a.pos, at) - distance(b.pos, at))[0];
 /**
@@ -207,9 +209,10 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       // strictly for the strategic Steel/Machines industrial chain.
       if (faction === 'Egypt' && view.rule_experiments?.industry) {
         if (item.building === 'Workshop') return `Workshop adds no Production for Egypt, but unlocks Forge and Factory in ${city.name} for Steel and Machines.`;
-        if (item.building === 'Forge') return `Forge adds no Production for Egypt, but unlocks Factory in ${city.name} for Steel and Machines.`;
-        if (item.building === 'Factory') return `Factory adds no Production for Egypt, but supplies 1 Steel in ${city.name} to build Armour and Aircraft.`;
+        if (item.building === 'Forge') return `Forge adds no Production for Egypt, but turns 1 Iron into 1 Steel in ${city.name}.`;
+        if (item.building === 'Factory') return `Factory adds no Production for Egypt, but keeps your Forge Steel and assembles Machines in ${city.name} for armour and aircraft.`;
       }
+      if (item.building === 'MunitionsWorks') return `Munitions Works turns 1 Niter and 1 Coal into 1 Munitions in ${city.name}.`;
       const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
       if (gain) return `${itemName(item, faction)} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
@@ -358,12 +361,13 @@ function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 
   const queue = effectiveResearchQueue(validOrders(ctx), ctx.view.research);
   const matched = techs.findIndex((tech, i) => queue[i] !== tech);
   const done = matched < 0 ? techs.length : matched;
-  const names = techs.map((tech) => TECH_NAME[tech]);
+  const industry = isIndustryMode(ctx.view);
+  const names = techs.map((tech) => techName(tech, industry));
   const title = names.length > 1 ? `Queue research: ${names.join(', then ')}` : names.length ? `Research ${names[0]}` : 'Choose research';
   const steps: AdvisorStep[] = [
     { instruction: `${ctx.touch ? 'Tap' : 'Click'} Research at the top.`, key: ctx.touch ? undefined : 'T', target: control('research') },
     { instruction: names[0] ? `${ctx.touch ? 'Tap' : 'Click'} ${names[0]}.` : 'Choose a technology.', target: techs[0] ? control('tech', techs[0]) : null },
-    ...techs.slice(1).map((tech): AdvisorStep => ({ instruction: `${ctx.touch ? 'Tap' : 'Click'} + on ${TECH_NAME[tech]} to queue it next.`, target: control('queueTech', tech) })),
+    ...techs.slice(1).map((tech): AdvisorStep => ({ instruction: `${ctx.touch ? 'Tap' : 'Click'} + on ${techName(tech, industry)} to queue it next.`, target: control('queueTech', tech) })),
   ];
   const firstTech = techs[0];
   return { id: 'research', title, why: order && firstTech ? researchWhy({ type: 'SetResearch', tech: firstTech }, ctx.view) : RESEARCH_FALLBACK,
@@ -452,8 +456,9 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
     ? v.cities.find((c) => c.id === build.city && c.owner === v.me) : null;
   const plannedTechs = plan?.flatMap((order) => order.type === 'SetResearch' ? [order.tech]
     : order.type === 'SetResearchQueue' ? order.techs : []) ?? [];
+  const industry = isIndustryMode(v);
   const tech = plannedTechs.find((planned) => eraTechs.has(planned) && !known.has(planned)) ?? null;
-  const techChoices = tech ? techCardUnlocks(v.research, tech, factionOf(v), isIndustryMode(v)) : [];
+  const techChoices = tech ? techCardUnlocks(v.research, tech, factionOf(v), industry) : [];
   const plannedBuilds = builds.flatMap((order) => {
     const choice = order.type === 'SetProduction' ? order.item : order.type === 'SetProductionQueue' ? order.queue[0] : null;
     return choice ? [itemName(choice, factionOf(v))] : [];
@@ -467,16 +472,17 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
   const researchNames = tech ? techUnlocks.filter((name) => otherNames.includes(name)).slice(0, buildName ? 2 : 3) : [];
   const extraNames = otherNames.filter((name) => !researchNames.includes(name));
   const queuedTech = v.research.queue?.[0] ?? v.research.current;
+  const tName = (t: TechId) => techName(t, industry);
   const why = buildName && city
     ? researchNames.length && extraNames.length ? `This era brings ${joinNames(names)}.`
-      : `You can now build ${buildName} in ${city.name}.${researchNames.length ? ` Research ${TECH_NAME[tech!]} for ${joinNames(researchNames)}.` : tech && effect ? ` Research ${TECH_NAME[tech]}: ${effect}.` : extraNames.length ? ` This era also brings ${joinNames(extraNames)}.` : ''}`
-    : tech && researchNames.length ? `Research ${TECH_NAME[tech]} for ${joinNames(researchNames)}.${extraNames.length ? ` This era also brings ${joinNames(extraNames)}.` : ''}`
-      : tech ? effect ? `Research ${TECH_NAME[tech]}: ${effect}.` : `Research ${TECH_NAME[tech]} next.`
+      : `You can now build ${buildName} in ${city.name}.${researchNames.length ? ` Research ${tName(tech!)} for ${joinNames(researchNames)}.` : tech && effect ? ` Research ${tName(tech)}: ${effect}.` : extraNames.length ? ` This era also brings ${joinNames(extraNames)}.` : ''}`
+    : tech && researchNames.length ? `Research ${tName(tech)} for ${joinNames(researchNames)}.${extraNames.length ? ` This era also brings ${joinNames(extraNames)}.` : ''}`
+      : tech ? effect ? `Research ${tName(tech)}: ${effect}.` : `Research ${tName(tech)} next.`
         : names.length ? `This era brings ${joinNames(names)}.`
-          : queuedTech ? `Your next technology is ${TECH_NAME[queuedTech]}.` : `Choose a ${v.research.era_name} era technology.`;
+          : queuedTech ? `Your next technology is ${tName(queuedTech)}.` : `Choose a ${v.research.era_name} era technology.`;
   return { id: `era:${v.me}:${eraUp.era}:${eraUp.hash}`, title: `${v.research.era_name} era: what's new`, why,
     steps: [city && buildName ? { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${city.name} to build ${buildName}.`, target: tile(city.pos) }
-      : { instruction: tech ? `${ctx.touch ? 'Tap' : 'Click'} Research, then choose ${TECH_NAME[tech]}.` : queuedTech ? `${ctx.touch ? 'Tap' : 'Click'} Research to review ${TECH_NAME[queuedTech]}.` : `${ctx.touch ? 'Tap' : 'Click'} Research to choose a technology.`, target: control('research') }],
+      : { instruction: tech ? `${ctx.touch ? 'Tap' : 'Click'} Research, then choose ${tName(tech)}.` : queuedTech ? `${ctx.touch ? 'Tap' : 'Click'} Research to review ${tName(queuedTech)}.` : `${ctx.touch ? 'Tap' : 'Click'} Research to choose a technology.`, target: control('research') }],
     current: 0, acknowledge: true };
 }
 
@@ -520,12 +526,13 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   if (!seen.includes('researchQueue') && !skipped.includes('researchQueue') &&
       nextTech &&
       ((ctx.techOpen && queue.length === 1) || (ctx.researchQueueDrained && !researchChosen(orders, v.research)))) {
+    const nextLabel = techName(nextTech, isIndustryMode(v));
     return { id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: ctx.techOpen ? 1 : 0,
       why: queue.length ? (ctx.shell ? 'Queued technologies keep research moving. Research sets your path; + Queue adds a technology after it.' : ctx.touch ? 'Queued technologies keep research moving. Tapping a later technology sets your path there; + adds it to your queue.' : 'Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.') : 'Choose a technology to resume research.',
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Research at the top.`, target: control('research') },
         { instruction: queue.length
-          ? `${ctx.touch ? 'Tap' : 'Click'} + on ${TECH_NAME[nextTech]} to queue it next.`
-          : `${ctx.touch ? 'Tap' : 'Click'} ${TECH_NAME[nextTech]} to research it next.`, target: control('queueTech', nextTech) }] };
+          ? `${ctx.touch ? 'Tap' : 'Click'} + on ${nextLabel} to queue it next.`
+          : `${ctx.touch ? 'Tap' : 'Click'} ${nextLabel} to research it next.`, target: control('queueTech', nextTech) }] };
   }
   const pendingQueue = pendingResearchQueue(orders);
   if (pendingQueue?.length && choice?.type === 'SetResearchQueue' && !skipped.includes('research')) {
@@ -538,8 +545,9 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const firstChosen = pendingResearchQueue(orders)?.[0];
   const heading = !queue.length && orders.some((o) => o.type === 'SetResearchGoal' || o.type === 'SetResearchQueue') ? researchGoal(orders, v.research) : null;
   if (ctx.techOpen && (firstChosen || heading) && !skipped.includes('closeResearch') && !learned(practice, 'closeResearch')) {
-    const tech = firstChosen && TECH_NAME[firstChosen];
-    return { id: 'closeResearch', title: 'Close Research', why: heading ? `You are heading for ${TECH_NAME[heading]}. Your other decisions are on the map.` : tech ? `${tech} is chosen. Your other decisions are on the map.` : 'Your research is chosen. Your other decisions are on the map.',
+    const industry = isIndustryMode(v);
+    const tech = firstChosen && techName(firstChosen, industry);
+    return { id: 'closeResearch', title: 'Close Research', why: heading ? `You are heading for ${techName(heading, industry)}. Your other decisions are on the map.` : tech ? `${tech} is chosen. Your other decisions are on the map.` : 'Your research is chosen. Your other decisions are on the map.',
       steps: [{ instruction: ctx.phone ? 'Tap Done.' : `${ctx.touch ? 'Tap' : 'Click'} Close.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }], current: 0 };
   }
   // A city alarm is answered on the map: when the Hard plan supports the city, that order comes before the alarm.
@@ -584,7 +592,9 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const guns = !seen.includes('barbarianGuns') && !ctx.techOpen && !ctx.selection ? campGunsInReach(v) : null;
   if (guns) {
     return { id: 'barbarianGuns', title: 'Barbarian guns fire over hills',
-      why: 'Half the empires know Steel, so barbarian guns now fire over hills and forests.',
+      why: isIndustryMode(v)
+        ? 'Half the empires know Indirect Fire, so barbarian guns now fire over hills and forests.'
+        : 'Half the empires know Steel, so barbarian guns now fire over hills and forests.',
       steps: [{ instruction: `Keep your ${unitName(v, guns.unit)} back from the barbarians, or clear their camp.`, target: { kind: 'tile', hex: guns.at } }],
       current: 0, acknowledge: true };
   }

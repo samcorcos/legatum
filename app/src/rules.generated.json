@@ -47,6 +47,7 @@
     "MaribDam": "Marib Dam",
     "Market": "Market",
     "Mill": "Mill",
+    "MunitionsWorks": "Munitions Works",
     "ResearchLab": "Research Lab",
     "RiceStorehouse": "Rice Storehouse",
     "Roadworks": "Roadworks",
@@ -285,6 +286,18 @@
       "warBuilding": false,
       "yields": {
         "food": 3,
+        "gold": 0,
+        "production": 0,
+        "science": 0
+      }
+    },
+    "MunitionsWorks": {
+      "cityStrength": 0,
+      "cost": 200,
+      "requires": "Industrialization",
+      "warBuilding": false,
+      "yields": {
+        "food": 0,
         "gold": 0,
         "production": 0,
         "science": 0
@@ -1782,6 +1795,18 @@
           "science": 0
         }
       },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "ResearchLab": {
         "cityStrength": 0,
         "cost": 360,
@@ -2163,6 +2188,18 @@
         "warBuilding": false,
         "yields": {
           "food": 3,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
           "gold": 0,
           "production": 0,
           "science": 0
@@ -2554,6 +2591,18 @@
           "science": 0
         }
       },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "ResearchLab": {
         "cityStrength": 0,
         "cost": 360,
@@ -2935,6 +2984,18 @@
         "warBuilding": false,
         "yields": {
           "food": 3,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
           "gold": 0,
           "production": 0,
           "science": 0
@@ -3326,6 +3387,18 @@
           "science": 0
         }
       },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "ResearchLab": {
         "cityStrength": 0,
         "cost": 360,
@@ -3707,6 +3780,18 @@
         "warBuilding": false,
         "yields": {
           "food": 3,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
           "gold": 0,
           "production": 0,
           "science": 0
@@ -4098,6 +4183,18 @@
           "science": 0
         }
       },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "ResearchLab": {
         "cityStrength": 0,
         "cost": 360,
@@ -4479,6 +4576,18 @@
         "warBuilding": false,
         "yields": {
           "food": 3,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
           "gold": 0,
           "production": 0,
           "science": 0
@@ -4870,6 +4979,18 @@
           "science": 0
         }
       },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "ResearchLab": {
         "cityStrength": 0,
         "cost": 360,
@@ -5251,6 +5372,18 @@
         "warBuilding": false,
         "yields": {
           "food": 3,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
           "gold": 0,
           "production": 0,
           "science": 0
@@ -5642,6 +5775,18 @@
           "science": 0
         }
       },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "ResearchLab": {
         "cityStrength": 0,
         "cost": 360,
@@ -6028,6 +6173,18 @@
           "science": 0
         }
       },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "ResearchLab": {
         "cityStrength": 0,
         "cost": 360,
@@ -6409,6 +6566,18 @@
         "warBuilding": false,
         "yields": {
           "food": 3,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
           "gold": 0,
           "production": 0,
           "science": 0
@@ -12542,7 +12711,7 @@
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 182,
+  "saveVersion": 183,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -12821,6 +12990,18 @@
         "warBuilding": false,
         "yields": {
           "food": 3,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
           "gold": 0,
           "production": 0,
           "science": 0
@@ -13212,6 +13393,18 @@
           "science": 0
         }
       },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "ResearchLab": {
         "cityStrength": 0,
         "cost": 360,
@@ -13593,6 +13786,18 @@
         "warBuilding": false,
         "yields": {
           "food": 3,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
           "gold": 0,
           "production": 0,
           "science": 0
@@ -13984,6 +14189,18 @@
           "science": 0
         }
       },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "ResearchLab": {
         "cityStrength": 0,
         "cost": 360,
@@ -14365,6 +14582,18 @@
         "warBuilding": false,
         "yields": {
           "food": 3,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
           "gold": 0,
           "production": 0,
           "science": 0
@@ -14756,6 +14985,18 @@
           "science": 0
         }
       },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "ResearchLab": {
         "cityStrength": 0,
         "cost": 360,
@@ -15137,6 +15378,18 @@
         "warBuilding": false,
         "yields": {
           "food": 3,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
           "gold": 0,
           "production": 0,
           "science": 0
@@ -15528,6 +15781,18 @@
           "science": 0
         }
       },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "ResearchLab": {
         "cityStrength": 0,
         "cost": 360,
@@ -15909,6 +16174,18 @@
         "warBuilding": false,
         "yields": {
           "food": 3,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
           "gold": 0,
           "production": 0,
           "science": 0
@@ -16300,6 +16577,18 @@
           "science": 0
         }
       },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "ResearchLab": {
         "cityStrength": 0,
         "cost": 360,
@@ -16681,6 +16970,18 @@
         "warBuilding": false,
         "yields": {
           "food": 3,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
           "gold": 0,
           "production": 0,
           "science": 0
@@ -17072,6 +17373,18 @@
           "science": 0
         }
       },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
       "ResearchLab": {
         "cityStrength": 0,
         "cost": 360,
@@ -17453,6 +17766,18 @@
         "warBuilding": false,
         "yields": {
           "food": 3,
+          "gold": 0,
+          "production": 0,
+          "science": 0
+        }
+      },
+      "MunitionsWorks": {
+        "cityStrength": 0,
+        "cost": 200,
+        "requires": "Industrialization",
+        "warBuilding": false,
+        "yields": {
+          "food": 0,
           "gold": 0,
           "production": 0,
           "science": 0

@@ -30,7 +30,7 @@ import { useScrollHint } from './useScrollHint';
 import { Star } from '../brand/ornaments';
 import { PlayerBadge } from './PlayerBadge';
 import { UNSUPPLIED_STRENGTH_PERCENT, needText, unitNeed, unsuppliedPenalty } from '../resources';
-import { isIndustryMode, unitMachinesNeed } from '../industry';
+import { isIndustryMode, unitMachinesNeed, unsuppliedConverterHint, unsuppliedManufacturedGood, unsuppliedShortageName } from '../industry';
 
 /** Opening a picker scrolls it into view, so a long dock card never hides the list it just opened (8.9.25 UI review: the rebase list was clipped at 1000x600). */
 const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
@@ -134,9 +134,13 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       </div>
       <div className={`up-status ${!observerActive && (why.length || stopped) ? 'bad' : !observerActive && state.kind === 'ordered' ? 'pending' : !observerActive && unanswered && !quiet ? '' : 'standing'}`}>{quiet ? withoutAsk(status) : status}</div>
       {!observerActive && why.length > 0 && <p className="up-status-why" data-testid="unit-order-error">{why[0]}</p>}
-      {plane.unsupplied && plane.unsupplied_steel && <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> No {plane.unsupplied} or Steel supply (needs a working Factory): strikes and interceptions are {UNSUPPLIED_STRENGTH_PERCENT}% weaker.</p>}
-      {plane.unsupplied && !plane.unsupplied_steel && <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> No {plane.unsupplied} supply: strikes and interceptions are {UNSUPPLIED_STRENGTH_PERCENT}% weaker.</p>}
-      {!plane.unsupplied && plane.unsupplied_steel && <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied-steel"><Icon name="ui-alert" size={12} className="ui-mark" /> −{UNSUPPLIED_STRENGTH_PERCENT}%: no Steel supply — needs a working Factory.</p>}
+      {(() => {
+        const mfg = unsuppliedManufacturedGood(plane);
+        if (plane.unsupplied && mfg) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> No {plane.unsupplied} or {mfg} supply ({unsuppliedConverterHint(mfg)}): strikes and interceptions are {UNSUPPLIED_STRENGTH_PERCENT}% weaker.</p>;
+        if (plane.unsupplied) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> No {plane.unsupplied} supply: strikes and interceptions are {UNSUPPLIED_STRENGTH_PERCENT}% weaker.</p>;
+        if (mfg) return <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied-steel"><Icon name="ui-alert" size={12} className="ui-mark" /> −{UNSUPPLIED_STRENGTH_PERCENT}%: no {mfg} supply — {unsuppliedConverterHint(mfg)}.</p>;
+        return null;
+      })()}
     </div>
     <div className="unit-panel-body" ref={scroll} tabIndex={overflow ? 0 : undefined} role="region" aria-label="Unit details and actions">
       <div className="up-stats">
@@ -150,9 +154,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <b>{unlimited ? 'Map' : range}</b>
         </Tip>
         {(() => {
-          const short = plane.unsupplied && plane.unsupplied_steel
-            ? `${plane.unsupplied} and Steel`
-            : plane.unsupplied ?? (plane.unsupplied_steel ? 'Steel' : null);
+          const short = unsuppliedShortageName(plane);
           const loss = short ? unsuppliedPenalty(stats.ranged) : 0;
           const strike = stats.ranged - loss;
           const airLoss = short ? unsuppliedPenalty(stats.strength) : 0;
