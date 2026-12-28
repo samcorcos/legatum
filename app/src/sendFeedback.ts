@@ -60,12 +60,12 @@ export const FEEDBACK_ISSUES = 'https://github.com/samcorcos/legatum/issues?q=la
 
 const FAILED: Trouble = { text: 'Your feedback could not be sent. It is still here: try again in a minute.' };
 const UNSURE: Trouble = { text: 'We couldn’t confirm whether your feedback was posted. Your text is still here. Check GitHub before posting again.', check: true };
-/** The server's own refusals (infra/feedback/src/index.ts). Any other error may come from in between, after it was posted. */
+/** The server's own refusals, by status and error (infra/feedback/src/index.ts). Any other answer may come from in between, after it was posted. */
 const REFUSED: Record<string, Trouble> = {
-  today: { text: 'No more feedback can be sent today. It is still here: try again tomorrow.' },
-  off: { text: 'Feedback is turned off for now.' },
-  failed: FAILED,
-  'bad feedback': FAILED,
+  '429 today': { text: 'No more feedback can be sent today. It is still here: try again tomorrow.' },
+  '503 off': { text: 'Feedback is turned off for now.' },
+  '502 failed': FAILED,
+  '422 bad feedback': FAILED,
 };
 
 export async function sendFeedback(text: string, details: Detail[]): Promise<{ url: string } | { trouble: Trouble }> {
@@ -77,7 +77,7 @@ export async function sendFeedback(text: string, details: Detail[]): Promise<{ u
     });
     const r = await response.json() as { number?: unknown; error?: unknown };
     if (response.ok && Number.isSafeInteger(r.number)) return { url: `https://github.com/samcorcos/legatum/issues/${r.number as number}` };
-    return { trouble: (Object.hasOwn(REFUSED, String(r.error)) && REFUSED[String(r.error)]) || UNSURE };
+    return { trouble: (typeof r.error === 'string' && REFUSED[`${response.status} ${r.error}`]) || UNSURE };
   } catch {
     return { trouble: UNSURE };
   }
