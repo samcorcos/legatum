@@ -12,7 +12,7 @@ A hospice on the Gotthard Pass appears in records from 1237. Monks ran it at fir
 
 ### Win foreign trade
 
-A buyer in the old Swiss Confederacy might pay with a horseman or a head. The pictures on the cavallotto and the testone gave the coins their names. [Swiss National Museum, Swiss franc](https://blog.nationalmuseum.ch/en/2020/08/swiss-franc/).
+From the early 15th century pack trains took salt and hard Sbrinz cheese from central Switzerland over the Brünig, Grimsel and Gries passes to Val Formazza in Italy. They returned with wine, spices and textiles. [Swissinfo, Old alpine trading route revived](https://www.swissinfo.ch/eng/banking-fintech/old-alpine-trading-route-revived/995202).
 
 **Trade-off** Give a trading partner both coin and access to your land before the mint can earn its keep.
 

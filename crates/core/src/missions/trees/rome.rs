@@ -96,7 +96,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Pay off the army",
                 why: "Set aside the Gold you promised old soldiers, and young ones will sign up after them.",
-                history: "In AD 6 Augustus began a fund to pay off soldiers after twenty years. Eight years later, old soldiers still serving on the Rhine took their general’s hand as if to kiss it. They pushed his fingers into their mouths to feel their toothless gums.",
+                history: "In AD 6 Augustus began a fund to pay off soldiers after twenty years’ service. Eight years later, old soldiers still on the Rhine took their general’s hand as if to kiss it. They pushed his fingers into their mouths to feel their toothless gums.",
                 site: &[Distant(5)],
                 deeds: &[
                     Treasury(490),
@@ -115,7 +115,7 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Sail in winter",
-                why: "Carry the merchants’ risk yourself, and grain ships will come when no others sail.",
+                why: "Pay for any ship lost to storms, and grain will come even in winter.",
                 history: "When grain ran short, a crowd in the Forum pelted the emperor Claudius with crusts, and he barely escaped by a back door. After that, says Suetonius, he offered to pay for whatever merchants lost to storms, if they would bring grain in winter.",
                 site: &[Coastal],
                 deeds: &[Build(StockExchange), Gift(350), Friends(1)],

@@ -94,7 +94,7 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Run the mule trains",
-                why: "Whoever runs the mules hears every village’s complaints. Learn the roads.",
+                why: "Run mules between your towns, and you will know every road and every complaint.",
                 history: "Before he led a rebellion, Túpac Amaru II ran mule trains on the trade routes to the silver mines of Potosí. He spent 1777 in Lima, asking for his people to be spared forced labour in the mines. He was refused.",
                 site: &[Distant(5)],
                 deeds: &[
@@ -155,7 +155,7 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Weave the bridge anew",
-                why: "A road is only as good as its worst crossing. Remake it every year, together.",
+                why: "A road is only as good as its worst crossing. Remake the bridge every year, together.",
                 history: "Every June four Quechua communities twist grass into ropes, let last year’s bridge fall into the Apurímac gorge and weave a new one. Cars use a metal bridge nearby, but people still cross the grass one on foot.",
                 site: &[Distant(5)],
                 deeds: &[Link(2), Work(Food, 8), Grow(4)],
@@ -214,7 +214,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Ride over the city",
-                why: "Four parts, one road, and no room left for it. Hang the road from a cable.",
+                why: "The city has no room left for roads. Hang one from a cable above it.",
                 history: "Since 2014 cable cars have joined La Paz in Bolivia to El Alto on the high plain above it. The network is the longest of its kind in the world. Every station has a Spanish name and an Aymara one.",
                 site: &[Distant(5), Small(10)],
                 deeds: &[Build(Supermarket), Link(2), Grow(5)],

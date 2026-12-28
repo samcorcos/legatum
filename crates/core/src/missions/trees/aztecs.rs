@@ -9,7 +9,7 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Farm the lake",
-                why: "There is no land left to give your people. Build some.",
+                why: "Your people need more land. Found a new town, and build farms out into the lake.",
                 history: "Farmers marked out beds in the shallow lake, built them up with mud and rotting plants, and planted willows round the edges. Canals between the beds watered the crops.",
                 site: &[Provincial, Small(3)],
                 deeds: &[Found(1), Improve(Farm, 3)],
@@ -166,7 +166,7 @@ pub(super) const TREE: Tree = Tree {
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
-                name: "Dig out the neighbours",
+                name: "Rescue the neighbours",
                 why: "You learned to pull people from the rubble. Go wherever the ground shakes next.",
                 history: "After the 1985 earthquake in Mexico City, young people with no training searched fallen buildings to find survivors. They became the Topos, the Moles of Tlatelolco. The next year they went to help in San Salvador, and later to many other countries.",
                 site: &[Provincial],
@@ -190,7 +190,7 @@ pub(super) const TREE: Tree = Tree {
             },
             Mission {
                 name: "Photograph a black hole",
-                why: "You kept the mountains. Put a great dish on a volcano, and see what nobody has ever seen.",
+                why: "Put a great dish on a volcano, and see what nobody has ever seen.",
                 history: "A telescope on the Sierra Negra, a volcano in Puebla, joined others around the world in 2017 to act as one. Together they produced the first images of black holes. Their sharpness could pick out a doughnut on the Moon.",
                 site: &[Distant(5)],
                 deeds: &[Build(ResearchLab), Work(Science, 8), Link(2)],

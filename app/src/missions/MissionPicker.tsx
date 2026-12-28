@@ -62,7 +62,7 @@ export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boole
         return <li key={c.city} className={`${c.city === pointed ? 'on' : ''}${c.blocker ? ' blocked' : ''}`}>
           <button type="button" data-city={c.city} aria-disabled={!!c.blocker} data-testid={`mission-city-${c.city}`} onClick={() => choose(c)} onPointerEnter={(e) => { if (e.pointerType === 'mouse') look(c.city); }}>
             <span><b>{c.name}</b>
-              <small>{here ? 'Working on it now' : c.blocker ?? (c.next ? `First: ${itemName(c.next, faction)}` : text.wonder !== undefined && !c.deeds?.[text.wonder]?.done ? 'You choose its wonder' : 'Its own builds go on')}</small>
+              <small>{here ? 'Working on it now' : c.blocker ?? (c.next ? `First: ${itemName(c.next, faction)}` : text.wonder !== undefined && !c.deeds?.[text.wonder]?.done ? 'You choose its wonder' : 'Keeps its own builds')}</small>
               {has.map((deed) => <small key={deed} className="ms-has"><Icon name="ui-check" size={12} /> {deed}</small>)}
             </span>
             {!c.blocker && <span className="ms-choose">Choose</span>}

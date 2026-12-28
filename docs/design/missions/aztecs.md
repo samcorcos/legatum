@@ -120,7 +120,7 @@ Some 20,922 chinampas were counted in 2019, with 3,586 in use. [FAO Mexico](http
 
 **Trade-off** Six growths and the roads go to a small far town when they could go to armies.
 
-### Dig out the neighbours
+### Rescue the neighbours
 
 A group of youths with no training, experience or equipment searched collapsed buildings. The group was formed in February 1986, helped after the San Salvador earthquake that year, and has since worked in more than twenty countries. [Wikipedia, Topos de Tlatelolco](https://en.wikipedia.org/wiki/Topos_de_Tlatelolco). The name and the founding month are confirmed by [the brigade’s own history](https://topos.mx/en/about-us/history).
 

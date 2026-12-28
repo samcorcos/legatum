@@ -537,7 +537,7 @@ fn an_age_opens_after_either_mission_of_the_age_before() {
     let [a, b] = [1, 2].map(|route| slot(1, route).mission(f).name);
     assert_eq!(
         locked(&s, P0, slot(2, 1)).unwrap(),
-        format!("Finish {a} or {b} first")
+        format!("Finish “{a}” or “{b}” first")
     );
     finish(&mut s, slot(1, 2), town);
     for route in 1..=ROUTES {
@@ -1360,7 +1360,10 @@ fn a_wonder_belongs_to_its_mission_and_nobody_races_for_it() {
     let why = wonder_blocker(&s, P0, town, b).unwrap();
     assert_eq!(
         why,
-        format!("Begin the mission {} in this city first", x.mission(f).name)
+        format!(
+            "Begin the mission “{}” in this city first",
+            x.mission(f).name
+        )
     );
     begin(&mut s, x, town);
     assert_eq!(wonder_blocker(&s, P0, town, b), None);

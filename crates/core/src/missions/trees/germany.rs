@@ -62,7 +62,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Print the Bible",
                 why: "Back an inventor with borrowed money, and put books in every town.",
-                history: "Gutenberg tried printing his Bible’s headings in red, gave up, and left gaps for each buyer to have coloured by hand. In 1455 his backer Johann Fust sued him for the money he had lent. Gutenberg probably lost the Bibles and much of his workshop.",
+                history: "Gutenberg tried printing his Bible’s headings in red, gave up, and left gaps for each buyer to have filled by hand. In 1455 his backer Johann Fust sued him for the money he had lent. Gutenberg probably lost the Bibles and much of his workshop.",
                 site: &[Small(6)],
                 deeds: &[Build(Library), Work(Science, 7), Treasury(210)],
                 prize: Prize::Building {

@@ -66,7 +66,7 @@ export function MissionCardBody({ view, node, tree, mine, orders = [], heading =
       <h4>What to do</h4>
       <Deeds words={mine ? text.deeds : text.rival_deeds} deeds={node.view?.deeds} scored={node.state === 'scored'} saving={text.treasury} />
       {work && <p className="ms-keep" data-testid="mission-work">{work}</p>}
-      {other && after && <p className="ms-keep">This or {other.name} opens the {after.age_name} missions.</p>}
+      {other && after && <p className="ms-keep">This or “{other.name}” opens the {after.age_name} missions.</p>}
       <p className="ms-keep">{text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} the city.` : 'Kept for good once scored.'}</p>
       <p className="ms-history">{text.history}</p>
     </div>
@@ -78,7 +78,7 @@ export function MissionActions({ view, node, orders, onOpen, btn = 'btn', primar
   if (view.finished) return node.view?.city !== undefined && city ? <button type="button" className={primary} onClick={() => showMissionCity(view, node)}>Show {city} on the map</button> : null;
   const slot = { chapter: node.chapter, route: node.route };
   if (node.order?.city === null) return <>
-    <p className="ms-why" role="status">Stopped. What you built stays; turns counted and Gold saved are lost when the turn ends.</p>
+    <p className="ms-why" role="status">Stopped. You keep your Gold and what you built, but the mission’s count starts over.</p>
     <button type="button" className={primary} onClick={() => cancelMission(node)} data-testid="mission-cancel">Keep going</button>
   </>;
   if (node.state === 'active') return <div className="ms-acts">
