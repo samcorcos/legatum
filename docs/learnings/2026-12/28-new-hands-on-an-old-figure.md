@@ -6,3 +6,4 @@
 - **Piece numbers change when the stance does.** `Pack.near` numbers pieces by place, so list them after `Pack.stand` has run. A list taken from another stance left an old hand inside the new one.
 - **Dark angular spots on cloth are cast shadows**, not paint or bad triangles. They were on the old packs too. Check with a false colour before repainting.
 - **Painted straps look torn close up**, because their edge follows the texels. A thin strip of its own laid over the coat (`Figure.over`) is clean and takes under 120 triangles.
+- **A second hand on a weapon needs its own check.** The first hand carries the rifle and the second arm is only drawn in to its reach, so it can miss without any error. Measure the grip's distance from the stock, and the forearm's, in every row while both hands hold it. A palm from below keeps the wrist clear.

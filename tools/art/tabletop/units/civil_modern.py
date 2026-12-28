@@ -983,13 +983,19 @@ def trench_clips(pack):
     slide = lambda d: np.c_[np.eye(3), gun.way * d]  # noqa: E731
     walk = march(p, up=2.4, ahead=(3.4, 4.2), lean=-6, twist=5)
     # The left hand under the stock, its thumb to the muzzle.
-    under = about(basis(gun.left * -.75 + gun.up * .65, gun.way) @ basis(left.ahead, left.up).T, left.grip, gun.at(15.2, -.32))
+    turned_in = basis(gun.left * -.35 + gun.up * .7, gun.way) @ basis(left.ahead, left.up).T
+    arm = sum(np.linalg.norm(pack.J[a] - pack.J[b]) for a, b in (('upperarm_l', 'lowerarm_l'), ('lowerarm_l', 'hand_l')))
 
     def grasp(row, m, k, bend=0.):
-        """The left hand from the pack's strap to the rifle."""
-        a, b = row[B['spine_03']], join(m, under)
+        """The left hand from the pack's strap to the rifle: as far along its stock as his arm reaches. On the way it swings out to his left."""
+        a = row[B['spine_03']]
+        for far in np.arange(13.6, 11., -.05):
+            b = join(m, about(turned_in, left.grip, gun.at(far, -.32)))
+            if np.linalg.norm(at(b, pack.J['hand_l']) - at(a, pack.J['upperarm_l'])) < .99 * arm:
+                break
         turn = between(a[:, :3], b[:, :3], float(k))
-        p.arm(row, 'l', about(turn, left.grip, at(a, left.grip) * (1 - k) + at(b, left.grip) * k), bend)
+        place = at(a, left.grip) * (1 - k) + at(b, left.grip) * k + np.sin(np.pi * k) * np.array([2.2, 1.2, -.6])
+        p.arm(row, 'l', about(turn, left.grip, place), bend)
 
     def go(row, t):
         side = walk(row, t)
@@ -999,19 +1005,19 @@ def trench_clips(pack):
     def blow(row, t):
         # On guard with his left side forward, then a long step and the whole of his right side behind the point. He draws it back and stands.
         p.body(row, keys([(0, 0, 0, 0), (.2, -.4, -1.8, -1.5), (.35, .5, 3.8, -2.3), (.45, .5, 4., -2.4), (.64, -.1, -.4, -1.3), (.9, 0, 0, 0), (1, 0, 0, 0)], t),
-               keys([(0, 0, 0, 0), (.2, -2, 0, 16), (.35, -9, 0, 2), (.45, -10, 0, 0), (.64, -3, 0, 12), (.9, 0, 0, 0), (1, 0, 0, 0)], t),
-               keys([(0, 0, 0, 0), (.2, -8, 0, 26), (.35, -15, 0, -12), (.45, -16, 0, -14), (.64, -8, 0, 18), (.9, 0, 0, 0), (1, 0, 0, 0)], t),
-               keys([(0, 0, 0, 0), (.2, 6, 0, -36), (.35, 14, 0, 8), (.45, 15, 0, 12), (.64, 6, 0, -26), (.9, 0, 0, 0), (1, 0, 0, 0)], t))
+               keys([(0, 0, 0, 0), (.2, -2, 0, 16), (.35, -9, 0, 6), (.45, -10, 0, 5), (.64, -3, 0, 12), (.9, 0, 0, 0), (1, 0, 0, 0)], t),
+               keys([(0, 0, 0, 0), (.2, -8, 0, 26), (.35, -15, 0, 0), (.45, -16, 0, -2), (.64, -8, 0, 18), (.9, 0, 0, 0), (1, 0, 0, 0)], t),
+               keys([(0, 0, 0, 0), (.2, 6, 0, -36), (.35, 14, 0, -6), (.45, 15, 0, -3), (.64, 6, 0, -26), (.9, 0, 0, 0), (1, 0, 0, 0)], t))
         k = keys([(0, 0, 0), (.06, 0, 0), (.14, .8, 1.), (.2, 1.4, 0), (.27, 3.4, 1.7), (.34, 5.6, 0), (.5, 5.6, 0), (.58, 3.2, 1.4), (.66, 1.4, 0), (.76, 1.4, 0), (.84, .6, .8), (.92, 0, 0), (1, 0, 0)], t)
         p.leg(row, 'l', (0, k[0], k[1]), (6 * k[1], 0, 0))
         k = keys([(0, 0), (.24, 0), (.36, 1), (.48, 1), (.62, 0), (1, 0)], t)[0]
         p.leg(row, 'r', (0, .5 * k, 1.5 * k), (-30 * k, 0, 0))
         d = keys([(0, 0), (.04, 0), (.17, -15.6), (.72, -15.6), (.92, 0), (1, 0)], t)[0]
         spot = gun.way * -15.6 + grip  # The small of the stock.
-        place = keys([(0, *spot), (.09, -7.4, 1.2, 13.5), (.2, -4.6, -4.2, 24.8), (.35, -2.7, 5.4, 28.6), (.45, -2.7, 5.9, 28.6), (.62, -4.5, -3.0, 25.4), (.76, -6.4, .2, 17.), (.92, *spot), (1, *spot)], t)
-        turn = turns([(0, one), (.2, tip(-76, 0, -4)), (.35, tip(-84, 0, -5)), (.45, tip(-83, 0, -5)), (.62, tip(-76, 0, -4)), (.92, one), (1, one)], t)
+        place = keys([(0, *spot), (.09, -7.4, 1.2, 13.5), (.2, -3.9, -2.6, 25.4), (.35, -1.9, 4.4, 27.8), (.45, -1.9, 4.8, 27.8), (.62, -3.9, -2.2, 25.6), (.7, -4.6, -2.2, 24.4), (.8, -7., .4, 16.5), (.92, *spot), (1, *spot)], t)
+        turn = turns([(0, one), (.2, tip(-76, 0, -4)), (.35, tip(-84, 0, -5)), (.45, tip(-83, 0, -5)), (.62, tip(-76, 0, -4)), (.7, tip(-70, 0, -4)), (.92, one), (1, one)], t)
         m = p.hold(row, [19, 20], spot, turn, place, [('r', 0, slide(d))])
-        grasp(row, m, keys([(0, 0), (.06, 0), (.2, 1), (.68, 1), (.86, 0), (1, 0)], t)[0])
+        grasp(row, m, keys([(0, 0), (.06, 0), (.2, 1), (.62, 1), (.76, 0), (1, 0)], t)[0])
 
     down = fall(p, 7.4)
 
