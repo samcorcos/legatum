@@ -175,7 +175,10 @@ pub(crate) fn tech_unlocks_for(
                     unlock.yields = stats.yields;
                     unlock.city_strength = stats.city_strength;
                     unlock.predecessor = data::building_predecessor(building);
-                    unlock.min_population = data::building_min_population(building);
+                    unlock.min_population = state
+                        .setup
+                        .rule_experiments
+                        .building_min_population(building);
                     // A world wonder this empire can never build says so in place of its price and forecasts.
                     if full && data::is_great_work(building) {
                         unlock.locked_note =

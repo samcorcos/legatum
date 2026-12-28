@@ -50,8 +50,35 @@ describe("asking", () => {
     expect((await post({ question: "q", facts })).status).toBe(502);
     vi.stubGlobal("fetch", async () => new Response("no", { status: 500 }));
     const r = await post({ question: "secret words", facts });
-    expect(r.status).toBe(502);
+    expect(r.status).toBe(503);
     expect(await r.text()).not.toContain("secret");
+  });
+
+  it.each([
+    ["credit", 402, "billing_error", "There is an issue with your billing."],
+    ["credit", 429, "rate_limit_error", "You have reached your API usage limits: you will regain access on 2027-01-01."],
+    ["credit", 400, "invalid_request_error", "You have reached your specified API usage limits."],
+    ["credit", 400, "invalid_request_error", "Your credit balance is too low to access the API."],
+    ["key", 401, "authentication_error", "invalid x-api-key"],
+    ["busy", 429, "rate_limit_error", "Too many requests."],
+    ["busy", 529, "overloaded_error", "Overloaded"],
+    ["failed", 400, "invalid_request_error", "messages: bad"],
+    ["failed", 404, "not_found_error", "model: claude-haiku"],
+  ])("says %s for a %i %s", async (error, status, type, message) => {
+    vi.stubGlobal("fetch", async () => Response.json({ type: "error", error: { type, message } }, { status }));
+    const r = await post({ question: "secret words", facts });
+    expect(r.status).toBe(error === "failed" ? 502 : 503);
+    expect(await r.json()).toEqual({ error });
+  });
+
+  it("knows a reached spending limit by its code, whatever the words", async () => {
+    vi.stubGlobal("fetch", async () => Response.json({ type: "error", error: { type: "rate_limit_error", message: "Try later.", details: { error_code: "enforced_spend_limit_reached" } } }, { status: 429 }));
+    expect(await (await post({ question: "q", facts })).json()).toEqual({ error: "credit" });
+  });
+
+  it("says busy when Claude can't be reached", async () => {
+    vi.stubGlobal("fetch", async () => { throw new TypeError("network"); });
+    expect(await (await post({ question: "q", facts })).json()).toEqual({ error: "busy" });
   });
 
   it("asks nothing without a key, from another page, or for a body the game would not send", async () => {

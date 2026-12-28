@@ -17,7 +17,8 @@ import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { cardName, nextPriceLine } from './ageCards';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
+import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, FACTION_GOAL, RULES, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, techName, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
+import { isIndustryMode } from './industry';
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { unseated } from './capitalMark';
 import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, possessiveOf, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
@@ -132,6 +133,8 @@ export interface ReportContext {
   playerFaction?(id: PlayerId): Faction | undefined;
   /** Mission trees: an Age has no card to open. */
   missions?: boolean;
+  /** Industry (Beta) composable material chains mode. */
+  industry?: boolean;
   /** The viewer uses no Gold (the Inca's Mit'a): rewards are paid as Food. */
   noGold?: boolean;
   /** An era's name from the core ("Consolidation"), for the era events. */
@@ -226,6 +229,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     unitKindBefore: (id) => kindsBefore.get(id) ?? null,
     // An unmet empire's faction stays hidden: its units and buildings take their generic names.
     missions: missionsOn(after),
+    industry: isIndustryMode(after),
     playerFaction: (id) => (unmetPlayer(after, id) ? undefined : players.get(id)?.faction),
     unmetFaction: (faction) => unmetFaction(after, faction),
     noGold: isNoGoldPlayer(after),
@@ -1057,8 +1061,18 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
   }
   if (e.type === 'SteelShortage') {
     const unitWord = e.idle === 1 ? 'unit is' : 'units are';
-    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of Steel: ${e.idle} armoured or air ${unitWord} idle`
+    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of Steel: ${e.idle} ${unitWord} idle`
       : e.used > 0 ? `${whose} Steel supply is restored` : `${whose} units no longer use Steel`;
+  }
+  if (e.type === 'MunitionsShortage') {
+    const unitWord = e.idle === 1 ? 'unit is' : 'units are';
+    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of Munitions: ${e.idle} ${unitWord} idle`
+      : e.used > 0 ? `${whose} Munitions supply is restored` : `${whose} units no longer use Munitions`;
+  }
+  if (e.type === 'MachinesShortage') {
+    const unitWord = e.idle === 1 ? 'unit is' : 'units are';
+    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of Machines: ${e.idle} ${unitWord} idle`
+      : e.used > 0 ? `${whose} Machines supply is restored` : `${whose} units no longer use Machines`;
   }
   return { ...l, text: capEmpire(text), details: l.details.filter((d) => d !== 'Banked for your next Buy order.').map((d) => capEmpire(plain(d))) };
 }
@@ -1736,14 +1750,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'TechResearched':
       // Your own tech names what it unlocked (as growth does) and reopens its unlock card from the report.
-      return line('science', `${who(ctx, e.player)} researched ${TECH_NAME[e.tech]}${e.player === ctx.me && ctx.techUnlocks?.(e.tech).length ? ` · unlocks ${ctx.techUnlocks(e.tech).join(', ')}` : ''}`, {
+      return line('science', `${who(ctx, e.player)} researched ${techName(e.tech, ctx.industry)}${e.player === ctx.me && ctx.techUnlocks?.(e.tech).length ? ` · unlocks ${ctx.techUnlocks(e.tech).join(', ')}` : ''}`, {
         players: [e.player],
         ...(e.player === ctx.me ? { reopenTech: e.tech } : {}),
         weight: mine(e.player) ? 1 : 0,
         tone: toneFor(e.player),
       });
     case 'ResearchQueueAdvanced':
-      return line('science', e.next ? (e.player === ctx.me ? `Next research: ${TECH_NAME[e.next]}` : `${who(ctx, e.player)}: next research is ${TECH_NAME[e.next]}`) : `${mine(e.player) ? '' : `${who(ctx, e.player)}: `}Research queue finished: choose next`, {
+      return line('science', e.next ? (e.player === ctx.me ? `Next research: ${techName(e.next, ctx.industry)}` : `${who(ctx, e.player)}: next research is ${techName(e.next, ctx.industry)}`) : `${mine(e.player) ? '' : `${who(ctx, e.player)}: `}Research queue finished: choose next`, {
         players: [e.player],
         weight: mine(e.player) && !e.next ? 2 : 0,
       });
@@ -1808,7 +1822,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: toneFor(e.owner),
       });
     case 'RuinExplored': {
-      const reward = ruinText(e.reward, ctx.cityName, ctx.playerFaction?.(e.owner));
+      const reward = ruinText(e.reward, ctx.cityName, ctx.playerFaction?.(e.owner), ctx.industry);
       return line('discoveries', `${unitLabel(ctx, e.unit, e.owner)} explored an ancient ruin: ${reward.effect}`, {
         details: reward.details,
         at: e.at,
@@ -2057,7 +2071,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: e.player === ctx.me || ctx.team.includes(e.player) ? 'good' : 'neutral',
       });
     case 'FreeTechsChosen':
-      return line('science', `${who(ctx, e.player)} chose ${e.techs.length} free ${e.techs.length === 1 ? 'technology' : 'technologies'}: ${e.techs.map((t) => TECH_NAME[t]).join(', ')}${e.from !== null ? ` (from ${possessiveOf(who(ctx, e.from))} broadcast)` : ''}`, {
+      return line('science', `${who(ctx, e.player)} chose ${e.techs.length} free ${e.techs.length === 1 ? 'technology' : 'technologies'}: ${e.techs.map((t) => techName(t, ctx.industry)).join(', ')}${e.from !== null ? ` (from ${possessiveOf(who(ctx, e.from))} broadcast)` : ''}`, {
         players: [e.player],
         weight: 1,
         tone: toneFor(e.player),
@@ -2093,7 +2107,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const name = RESOURCE_INFO[e.resource].name;
       const tech = RESOURCE_INFO[e.resource].revealedBy;
       return e.city === null
-        ? line('discoveries', `${tech ? TECH_NAME[tech] : 'Research'} reveals ${name}: you have no ${name} deposit inside your borders yet. Bring one inside to get ${name}.`, {
+        ? line('discoveries', `${tech ? techName(tech, ctx.industry) : 'Research'} reveals ${name}: you have no ${name} deposit inside your borders yet. Bring one inside to get ${name}.`, {
           players: [e.player],
           weight: mine(e.player) ? 1 : 0,
           tone: toneFor(e.player),
@@ -2127,12 +2141,36 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       if (e.idle === 0 && e.used === 0) return line('economy', 'No unit uses Steel any more', { players: [e.player], weight: 0, tone: 'neutral' });
       if (e.idle === 0) return line('economy', 'Steel supply restored', { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) });
       const unitWord = e.idle === 1 ? 'unit is' : 'units are';
-      const have = e.supplied === 0 ? 'no working Factories' : e.supplied === 1 ? '1 working Factory' : `${e.supplied} working Factories`;
-      return line('economy', 'Short of Steel. Build or restore a Factory for +1 Steel.', {
+      const have = e.supplied === 0 ? 'no working Forges' : e.supplied === 1 ? '1 Steel' : `${e.supplied} Steel`;
+      return line('economy', 'Short of Steel. Build or restore a Forge for +1 Steel.', {
         players: [e.player],
         weight: mine(e.player) ? 2 : 0,
         tone: toneFor(e.player, false),
-        details: [`${e.idle} armoured or air ${unitWord} idle (${have}; need ${e.used}).`],
+        details: [`${e.idle} ${unitWord} idle (${have}; need ${e.used}).`],
+      });
+    }
+    case 'MunitionsShortage': {
+      if (e.idle === 0 && e.used === 0) return line('economy', 'No unit uses Munitions any more', { players: [e.player], weight: 0, tone: 'neutral' });
+      if (e.idle === 0) return line('economy', 'Munitions supply restored', { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) });
+      const unitWord = e.idle === 1 ? 'unit is' : 'units are';
+      const have = e.supplied === 0 ? 'no Munitions' : `${e.supplied} Munitions`;
+      return line('economy', 'Short of Munitions. Build a Munitions Works and secure Niter and Coal.', {
+        players: [e.player],
+        weight: mine(e.player) ? 2 : 0,
+        tone: toneFor(e.player, false),
+        details: [`${e.idle} ${unitWord} idle (${have}; need ${e.used}).`],
+      });
+    }
+    case 'MachinesShortage': {
+      if (e.idle === 0 && e.used === 0) return line('economy', 'No unit uses Machines any more', { players: [e.player], weight: 0, tone: 'neutral' });
+      if (e.idle === 0) return line('economy', 'Machines supply restored', { players: [e.player], weight: mine(e.player) ? 2 : 0, tone: toneFor(e.player) });
+      const unitWord = e.idle === 1 ? 'unit is' : 'units are';
+      const have = e.supplied === 0 ? 'no Machines' : `${e.supplied} Machines`;
+      return line('economy', 'Short of Machines. Build a working Factory and secure Steel and Oil.', {
+        players: [e.player],
+        weight: mine(e.player) ? 2 : 0,
+        tone: toneFor(e.player, false),
+        details: [`${e.idle} ${unitWord} idle (${have}; need ${e.used}).`],
       });
     }
     case 'SiegeBought':
@@ -2143,7 +2181,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });
     case 'SiegeRemoved':
-      return line('economy', `${unitLabel(ctx, e.unit, e.owner)} removed Siege, freeing 1 Iron`, {
+      return line('economy', `${unitLabel(ctx, e.unit, e.owner)} removed Siege, freeing 1 ${ctx.industry ? 'Steel' : 'Iron'}`, {
         players: [e.owner],
         icon: ctx.unitKind(e.unit) ? unitIconName(ctx.unitKind(e.unit)!, ctx.playerFaction?.(e.owner)) : undefined,
       });

@@ -299,7 +299,7 @@ pub fn validate_action(state: &GameState, player: PlayerId, action: &Action) -> 
             }
             let mut chosen = BTreeSet::new();
             for tech in techs {
-                let name = data::tech_name(*tech);
+                let name = data::tech_name_in(state.setup.rule_experiments, *tech);
                 if p.techs.contains(tech) {
                     return Err(format!("{name} is already researched"));
                 }

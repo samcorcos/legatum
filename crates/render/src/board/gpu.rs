@@ -213,13 +213,14 @@ pub fn module(d: &Device, label: &str, parts: &[&str]) -> ShaderModule {
 }
 
 /// How a pipeline draws: into the sun's depth, into the multisampled picture, thinly over what is already in that, or over a
-/// whole flat texture.
+/// whole flat texture, or over two at once.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Into {
     Sun,
     Picture,
     Over,
     Flat(TextureFormat),
+    Two([TextureFormat; 2]),
 }
 
 pub struct Draw<'a> {
@@ -241,10 +242,10 @@ impl Draw<'_> {
         });
         let buffers: Vec<_> = self.buffers.iter().cloned().map(Some).collect();
         let format = match into {
-            Into::Flat(format) => format,
+            Into::Flat(format) | Into::Two([format, _]) => format,
             _ => PICTURE,
         };
-        let targets = [Some(match into {
+        let mut targets = vec![Some(match into {
             // The picture's alpha says how deep the fog lies there (finish.wgsl).
             Into::Over => wgpu::ColorTargetState {
                 format,
@@ -253,6 +254,9 @@ impl Draw<'_> {
             },
             _ => format.into(),
         })];
+        if let Into::Two([_, second]) = into {
+            targets.push(Some(second.into()));
+        }
         let topology = if self.strip {
             wgpu::PrimitiveTopology::TriangleStrip
         } else {
@@ -271,12 +275,14 @@ impl Draw<'_> {
                 topology,
                 ..Default::default()
             },
-            depth_stencil: (!matches!(into, Into::Flat(_))).then(|| wgpu::DepthStencilState {
-                format: DEPTH,
-                depth_write_enabled: Some(into != Into::Over),
-                depth_compare: Some(CompareFunction::LessEqual),
-                stencil: Default::default(),
-                bias: Default::default(),
+            depth_stencil: (!matches!(into, Into::Flat(_) | Into::Two(_))).then(|| {
+                wgpu::DepthStencilState {
+                    format: DEPTH,
+                    depth_write_enabled: Some(into != Into::Over),
+                    depth_compare: Some(CompareFunction::LessEqual),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }
             }),
             multisample: wgpu::MultisampleState {
                 count: if matches!(into, Into::Picture | Into::Over) {
@@ -366,16 +372,30 @@ pub fn pass_over<'e>(
     to: &TextureView,
     load: wgpu::LoadOp<wgpu::Color>,
 ) -> wgpu::RenderPass<'e> {
+    pass_over_all(encoder, &[to], load)
+}
+
+/// The same over some of one size at once.
+pub fn pass_over_all<'e>(
+    encoder: &'e mut wgpu::CommandEncoder,
+    to: &[&TextureView],
+    load: wgpu::LoadOp<wgpu::Color>,
+) -> wgpu::RenderPass<'e> {
+    let colors: Vec<_> = (to.iter())
+        .map(|&view| {
+            Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load,
+                    store: wgpu::StoreOp::Store,
+                },
+            })
+        })
+        .collect();
     encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: to,
-            depth_slice: None,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load,
-                store: wgpu::StoreOp::Store,
-            },
-        })],
+        color_attachments: &colors,
         ..Default::default()
     })
 }

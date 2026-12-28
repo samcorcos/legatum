@@ -450,10 +450,13 @@ pub enum BuildingKind {
     KennedySpaceCenter,
     FertilizerWorks,
     HaberBoschPlant,
+    /// Industry (Beta) (#3691): independent converter building turning `1 Niter + 1 Coal` into
+    /// `1 Munitions` supply on demand.
+    MunitionsWorks,
 }
 
 impl BuildingKind {
-    pub const ALL: [BuildingKind; 32] = [
+    pub const ALL: [BuildingKind; 33] = [
         BuildingKind::RiceStorehouse,
         BuildingKind::Granary,
         BuildingKind::Workshop,
@@ -486,6 +489,7 @@ impl BuildingKind {
         BuildingKind::KennedySpaceCenter,
         BuildingKind::FertilizerWorks,
         BuildingKind::HaberBoschPlant,
+        BuildingKind::MunitionsWorks,
     ];
 }
 

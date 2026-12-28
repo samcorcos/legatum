@@ -1,4 +1,5 @@
 //! The ground's textures, its stored pages and the meshes that carry them (ground.wgsl).
+use super::crops::{self, Crops};
 use super::gpu::{self, Draw, Halver, Into, Picture, Rows};
 use super::land::{Land, Rect};
 use super::pack::Pictures;
@@ -58,6 +59,8 @@ pub struct Ground {
     pub groups: Option<[BindGroup; 2]>,
     page: RenderPipeline,
     list: Rows,
+    crops: Crops,
+    page_and_crops: RenderPipeline,
     meshes: [Mesh; 3],
     pipes: Pipes,
 }
@@ -171,10 +174,13 @@ impl Ground {
                 ],
             ),
         ];
+        let crops = Crops::new(d, SHEET, PAGE_LEVELS);
         let parts = [
             include_str!("light.wgsl"),
             include_str!("ground.wgsl"),
             include_str!("water.wgsl"),
+            include_str!("wind.wgsl"),
+            include_str!("crops.wgsl"),
         ];
         let module = gpu::module(d, "ground", &parts);
         let row = |array_stride, step_mode, attributes| wgpu::VertexBufferLayout {
@@ -193,7 +199,7 @@ impl Ground {
         let draw = |vertex, fragment, buffers, strip| {
             Draw {
                 module: &module,
-                groups: &[light, &layouts[0], &layouts[1]],
+                groups: &[light, &layouts[0], &layouts[1], &crops.layout],
                 vertex,
                 fragment,
                 buffers,
@@ -220,6 +226,9 @@ impl Ground {
             floor: draw("floor_of_fog", Some("veil_color"), &[], true),
         };
         let page = unlit("page", Some("paint_page"), &spots, true, Into::Flat(plain));
+        let page_and_crops = Some("paint_page_and_crops");
+        let both = Into::Two([plain, crops::FORMAT]);
+        let page_and_crops = unlit("page", page_and_crops, &spots, true, both);
         let halver = Halver::new(d);
         let small = |label, format| data(d, label, [1, 1], format);
         let layers = GROUNDS.len() as u32;
@@ -257,6 +266,8 @@ impl Ground {
             repeated: gpu::sampler(d, AddressMode::Repeat, 8),
             groups: None,
             page,
+            crops,
+            page_and_crops,
             list: Rows::default(),
             meshes: CUTS.map(|n| Mesh::hex(d, n)),
             pipes,
@@ -280,6 +291,7 @@ impl Ground {
             usage: PAINT,
         };
         self.store = store.make(d);
+        self.crops.resize(d, PAGE_LEVELS);
         let [w, h] = land.grid.map(|v| v as u32);
         self.heights = data(d, "heights", [w, h], TextureFormat::R16Float);
         let lay = Picture {
@@ -573,8 +585,17 @@ impl Ground {
             let count = list.len() as u32;
             for mip in 0..PAGE_LEVELS {
                 let sheet = gpu::level(&self.sheet, 0, mip);
-                let mut pass = gpu::pass_over(encoder, &sheet, LoadOp::Clear(Color::BLACK));
-                pass.set_pipeline(&self.page);
+                let black = LoadOp::Clear(Color::BLACK);
+                let mut pass;
+                // The mask has no level as fine as the page's first.
+                if let Some(level) = mip.checked_sub(crops::FIRST) {
+                    let crops = gpu::level(&self.crops.sheet, 0, level);
+                    pass = gpu::pass_over_all(encoder, &[&sheet, &crops], black);
+                    pass.set_pipeline(&self.page_and_crops);
+                } else {
+                    pass = gpu::pass_over(encoder, &sheet, black);
+                    pass.set_pipeline(&self.page);
+                }
                 pass.set_bind_group(0, blind, &[]);
                 pass.set_bind_group(1, land, &[]);
                 pass.set_vertex_buffer(0, rows.slice(..));
@@ -586,8 +607,11 @@ impl Ground {
         for (n, &(_, place)) in list.iter().enumerate() {
             let [x, y, z] = spot(place);
             let (col, row) = ((n % across) as u32, (n / across) as u32);
-            for mip_level in 0..PAGE_LEVELS {
-                let side = PAGE >> mip_level;
+            let paint = (0..PAGE_LEVELS).map(|mip| (&self.sheet, &self.store, mip, 0));
+            let crops = (crops::FIRST..PAGE_LEVELS)
+                .map(|mip| (&self.crops.sheet, &self.crops.store, mip, crops::FIRST));
+            for (sheet, store, mip, first) in paint.chain(crops) {
+                let (side, mip_level) = (PAGE >> mip, mip - first);
                 let at = |texture, [x, y, z]: [u32; 3]| TexelCopyTextureInfo {
                     texture,
                     mip_level,
@@ -599,8 +623,8 @@ impl Ground {
                     aspect: wgpu::TextureAspect::All,
                 };
                 encoder.copy_texture_to_texture(
-                    at(&self.sheet, [col, row, 0]),
-                    at(&self.store, [x, y, z]),
+                    at(sheet, [col, row, 0]),
+                    at(store, [x, y, z]),
                     Extent3d {
                         width: side,
                         height: side,
@@ -630,6 +654,7 @@ impl Ground {
         pass.set_bind_group(1, land, &[]);
         if !sun {
             pass.set_bind_group(2, store, &[]);
+            pass.set_bind_group(3, &self.crops.group, &[]);
         }
         pass.set_pipeline(if sun {
             &self.pipes.ground_sun

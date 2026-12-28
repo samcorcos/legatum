@@ -479,10 +479,11 @@ impl ClientSession {
     }
 
     fn free_techs_ordered(&self) -> Option<Vec<String>> {
+        let rules = self.view.rule_experiments;
         ordered_free_techs(&self.plan.orders).map(|techs| {
             techs
                 .iter()
-                .map(|t| legatum_core::data::tech_name(*t).to_string())
+                .map(|t| legatum_core::data::tech_name_in(rules, *t).to_string())
                 .collect()
         })
     }
@@ -878,7 +879,7 @@ impl ClientSession {
             },
             research_goal: research_goal(view, orders).map(|t| Named {
                 item: t,
-                name: legatum_core::data::tech_name(t).into(),
+                name: legatum_core::data::tech_name_in(view.rule_experiments, t).into(),
             }),
             research_goal_art: research_goal(view, orders).map(|t| tech_art(view, t).0),
             conversion: conversion_options(view, orders),

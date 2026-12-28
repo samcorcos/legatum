@@ -9,6 +9,7 @@ mod bridges;
 mod campfire;
 mod caravans;
 pub mod cast;
+mod crops;
 mod deposits;
 mod finish;
 mod fish;
@@ -30,6 +31,7 @@ pub mod peaks;
 mod plan;
 mod relief;
 pub mod scatter;
+mod settling;
 mod spray;
 pub mod towns;
 mod unveil;
@@ -45,6 +47,7 @@ use legatum_core::types::{ImprovementKind, PlayerId, Terrain};
 use models::{Crowd, Models, Stand};
 use packets::{City, Improvement, Sight, Site, Unit};
 use scatter::Tree;
+use settling::{Came, Kind, Settling};
 use std::collections::{BTreeMap, BTreeSet};
 use wgpu::{
     BindGroup, BindingResource, BufferUsages, Color, Device, LoadOp, Operations, Queue, StoreOp,
@@ -130,6 +133,9 @@ pub struct Board {
     drawn: f32,
     /// Highest idle frame rate requested by a visible model. Rebuilt during each draw.
     ambient: u8,
+    /// What has just been built and is still rising, and whether the last frame showed any of it.
+    settling: Settling,
+    rising: bool,
     /// What grows on each hex, and the hexes that have to be planted again.
     growth: Vec<Growth>,
     bare: BTreeSet<u32>,
@@ -172,6 +178,8 @@ struct Work {
 /// One town as it is laid out: what that follows from, the plan, and the map of its ground (`works::yard`).
 struct Town {
     of: (String, usize, u8, u8, u8),
+    /// The land under it has changed since.
+    stale: bool,
     plan: plan::Plan,
     yard: Vec<[u8; 4]>,
 }
@@ -350,6 +358,8 @@ impl Board {
             caravans: Default::default(),
             drawn: 0.,
             ambient: 0,
+            settling: Settling::default(),
+            rising: false,
             growth: vec![],
             bare: BTreeSet::new(),
             feet: None,
@@ -393,6 +403,7 @@ impl Board {
             self.unveil.see(&before, &sight.tiles);
         }
         if another {
+            self.settling.look_away();
             self.unveil.clear();
             self.pages.clear();
             self.ground.resize(d, &self.land, size);
@@ -482,7 +493,7 @@ impl Board {
         self.turns.retain(|&tile, _| away(tile));
         for (&tile, town) in &mut self.towns {
             if !away(tile) {
-                town.of.0.clear();
+                town.stale = true;
             }
         }
     }
@@ -490,6 +501,19 @@ impl Board {
     pub fn update_cities(&mut self, json: &str) -> Result<(), String> {
         let cities = packets::rows(json, self.sight()?, |c: &City| c.tile)?;
         if cities != self.cities {
+            // A new age that leaves a town its pack ends no rise: its houses stay, or a few change on the way up.
+            let one = |c: &City| (c.tile, c.id, c.tier, town(c));
+            let look = |c: &[City]| c.iter().map(one).collect::<Vec<_>>();
+            let other = changed(&look(&self.cities), &look(&cities), |c| c.0);
+            self.settling.end(Kind::Town, other);
+            for city in &cities {
+                if self.settling.town(city.tile).is_some() {
+                    continue;
+                }
+                if let Some(came) = settling::grown(&self.cities, city, town) {
+                    (self.settling).add(&self.land.sight, Kind::Town, city.tile, came);
+                }
+            }
             // The ground shows only where a town stands, how large, and whether its roads draw in to gates.
             let one = |c: &City| (c.tile, c.tier, c.walls > 0);
             let shown = |c: &[City]| c.iter().map(one).collect::<Vec<_>>();
@@ -502,6 +526,14 @@ impl Board {
             self.unsettled = true;
         }
         Ok(())
+    }
+
+    /// The hexes where something solid that is not a land improvement stands.
+    fn taken(&self) -> BTreeSet<u32> {
+        let sites = self.sites.iter().filter(|s| works::site(s.kind).is_some());
+        let cities = self.cities.iter().map(|c| c.tile);
+        let sites = sites.map(|s| s.tile);
+        cities.chain(self.landmarks()).chain(sites).collect()
     }
 
     /// The model of the land work, camp or ruin on each hex.
@@ -523,6 +555,8 @@ impl Board {
     /// Set out the land works, and level the ground under them and the towns. The first step of the next frame does it once
     /// for all the packets that came before it.
     fn settle(&mut self) {
+        // A work with something else on its hex is hidden, and does not wait for a pack.
+        self.settling.end(Kind::Work, self.taken());
         let Some(sight) = &self.land.sight else {
             return;
         };
@@ -611,8 +645,16 @@ impl Board {
             let roads = self.roads[city.tile as usize];
             let of = (look, age(city), city.tier.min(3), city.walls, roads);
             let old = before.remove(&city.tile);
+            // What stood there, or would have, had its pack been here.
+            let had = self.settling.grew(city.tile).map(|was| {
+                let laid = old.as_ref().filter(|o| o.of.0 == of.0);
+                match laid {
+                    Some(old) => old.plan.places.iter().map(|p| p.lot).collect(),
+                    None => BTreeSet::from_iter(towns::chosen(lots, age(was), population(was))),
+                }
+            });
             let new = match old {
-                Some(old) if old.of == of => old,
+                Some(old) if old.of == of && !old.stale => old,
                 old => {
                     let [x, y] = geom::center(city.tile as i32 % w, city.tile as i32 / w);
                     let site = plan::Site {
@@ -627,7 +669,7 @@ impl Board {
                     // A road that meets no house still opens a gate.
                     let same = old.as_ref().is_some_and(|o| {
                         let walls = o.of.3 == of.3 && (of.3 == 0 || o.of.4 == of.4);
-                        walls && (&o.plan, &o.of.0, o.of.1) == (&plan, &of.0, of.1)
+                        walls && !o.stale && (&o.plan, &o.of.0, o.of.1) == (&plan, &of.0, of.1)
                     });
                     match old {
                         Some(old) if same => Town { of, ..old },
@@ -639,11 +681,20 @@ impl Board {
                                 |at| plan.distance(at),
                                 |at| walls.map_or(f32::MAX, |w| w.outside(at)),
                             );
-                            Town { of, plan, yard }
+                            Town {
+                                of,
+                                stale: false,
+                                plan,
+                                yard,
+                            }
                         }
                     }
                 }
             };
+            if let Some(had) = had {
+                let has = new.plan.places.iter().map(|p| p.lot);
+                self.settling.keep(city.tile, had, has);
+            }
             self.towns.insert(city.tile, new);
         }
         anew.extend(before.into_keys());
@@ -672,10 +723,18 @@ impl Board {
             let houses: Vec<_> = places.map(|p| (&lots[p.lot].model[..], *p)).collect();
             let walls = |pieces| own.plan.walls.as_ref().map(|w| (w, pieces));
             let ring = walls(towns::ring(city.walls, roads).collect());
-            let mesh = (self.models).build(d, &name, &from, &houses, ring, size(city), &ground);
+            let places = &own.plan.places;
+            let came = self.settling.town(tile);
+            let fresh =
+                |k: usize| !matches!(came, Some(Came::Lots(old)) if old.contains(&places[k].lot));
+            let parts = came.map(|_| &fresh as &dyn Fn(usize) -> bool);
+            let mesh =
+                (self.models).build(d, &name, &from, &houses, ring, size(city), &ground, parts);
             let ringed = (own.plan.walls.as_ref()).filter(|_| towns::walled(city.walls));
             let spots = flags::spots(tile, &from, &houses, ringed, size(city), &mesh);
-            self.flags.set(tile, spots);
+            let rises = |spot| flags::roof(&from, &houses, size(city), spot).is_some_and(fresh);
+            let poles = spots.into_iter().map(|spot| (spot, rises(spot)));
+            self.flags.set(tile, poles.collect());
             let more: Vec<_> = towns::works(age(city), city.walls, roads).collect();
             if more.is_empty() {
                 self.models.raze(d, &rings);
@@ -688,6 +747,7 @@ impl Board {
                     walls(more),
                     size(city),
                     &ground,
+                    None,
                 );
             }
         } else {
@@ -741,6 +801,12 @@ impl Board {
         let landmarks = landmarks::read(json, self.sight()?)?;
         if landmarks != self.landmarks {
             let moved = changed(&self.landmarks, &landmarks, |l| l.0);
+            self.settling.end(Kind::Wonder, moved.iter().copied());
+            for mark in &landmarks {
+                if let Some(came) = settling::raised(&self.landmarks, mark) {
+                    (self.settling).add(&self.land.sight, Kind::Wonder, mark.0, came);
+                }
+            }
             self.landmarks = landmarks;
             self.found(moved);
         }
@@ -760,6 +826,15 @@ impl Board {
     pub fn update_improvements(&mut self, json: &str) -> Result<(), String> {
         let improvements = packets::rows(json, self.sight()?, |i: &Improvement| i.tile)?;
         if improvements != self.improvements {
+            let one = |i: &Improvement| (i.tile, i.kind);
+            let kinds = |i: &[Improvement]| i.iter().map(one).collect::<Vec<_>>();
+            let other = changed(&kinds(&self.improvements), &kinds(&improvements), |i| i.0);
+            self.settling.end(Kind::Work, other);
+            for new in &improvements {
+                if let Some(came) = settling::worked(&self.improvements, &self.sites, new) {
+                    (self.settling).add(&self.land.sight, Kind::Work, new.tile, came);
+                }
+            }
             let field = |i: &Improvement| match (i.kind, i.upgraded) {
                 (ImprovementKind::Farm, false) => 1,
                 (ImprovementKind::Farm, true) => 2,
@@ -1142,6 +1217,16 @@ impl Board {
     /// Frames per second requested by visible models on the shared idle clock.
     pub fn ambient(&self) -> u8 {
         self.ambient
+    }
+
+    /// Whether something in the last frame is still rising into its place, so that another should follow at once.
+    pub fn rising(&self) -> bool {
+        self.rising
+    }
+
+    /// The host shows another moment of the game, not the next one: what differs in it was there before.
+    pub fn look_away(&mut self) {
+        self.settling.look_away();
     }
 
     /// Whether the last frame left ground to paint, or land that still comes out of the fog, so that another should follow though nothing moves.
@@ -1568,6 +1653,16 @@ impl Board {
         ];
         let (sees, sun) = (view.sees(), light::Sun::over(&view, bounds));
         self.drawn = seconds;
+        let sight = self.land.sight.as_ref();
+        self.settling
+            .start(seconds, sight, |kind, tile| match kind {
+                Kind::Work => self.works.contains_key(&tile),
+                Kind::Town => self.towns.contains_key(&tile),
+                Kind::Wonder => self
+                    .landmarks
+                    .iter()
+                    .any(|l| l.0 == tile && self.places.contains_key(&l.pack())),
+            });
         let units = self.poses.iter().map(|p| p.at);
         let seen = |[x, y]: [f32; 2]| sees([x, y, 12.], 60.);
         let unveiled = (self.unveil).frame(&self.hexes, [w, h], seconds, units, seen);
@@ -1582,8 +1677,13 @@ impl Board {
         }
         self.afloat.send(d, q);
         self.spray.rise(d, q, &self.falls, seconds);
-        if (self.flags).fly(d, q, &self.cities, &self.land, &sees, scale(&view, 1.)) && seconds > 0.
-        {
+        let down = |tile| {
+            let (_, own) = self.models.find(&built_town(tile))?;
+            let high = own.pack.models.get(models::TOWN)?.high;
+            self.settling.below(Kind::Town, tile, seconds, high)
+        };
+        let near = scale(&view, 1.);
+        if (self.flags).fly(d, q, &self.cities, &self.land, &sees, near, down) && seconds > 0. {
             self.ambient = self.ambient.max(8);
         }
         self.discs.send(d, q);
@@ -1764,6 +1864,7 @@ impl Board {
         sunlit: &impl Fn([f32; 3], f32) -> bool,
     ) {
         self.ambient = 0;
+        self.rising = false;
         self.falls.clear();
         self.afloat.laps.clear();
         self.discs.list.clear();
@@ -1786,6 +1887,12 @@ impl Board {
                 .as_ref()
                 .and_then(|s| s.tile(tile))
                 .is_some_and(|t| t.1)
+        };
+        // How far below its place something new still is.
+        let (settling, now) = (&self.settling, self.drawn);
+        let below = |kind, tile, high| {
+            let below = settling.below(kind, tile, now, high);
+            below.filter(|_| live(tile))
         };
         // `fine` is how many device pixels high a thing has to show for each finer level.
         let mut stand =
@@ -1827,23 +1934,27 @@ impl Board {
             let at = [x, y, land.under(x, y, base).max(over) + on];
             let march = loaded.clips.get("march");
             // pose_units already rejects tiles that are only remembered.
-            // The War Elephant, aircraft and drones have no march, so they stand as they glide along.
+            // Whatever has no march, such as an aircraft, stands as it glides along.
             let clip = p.clip.filter(|&c| c != "march" || march.is_some());
             let idle = loaded.idle.filter(|_| self.drawn > 0. && clip.is_none());
             let mut blend = [0; 4];
-            let gun = name == "unit-gun";
+            let gait = loaded.gait.as_ref();
+            let gun = name == "unit-gun" && gait.is_none();
             // Keep the wheel angle through a strike or fall as well as at rest.
             if let Some(clip) = march.filter(|_| gun) {
                 let ([a, b], part) = clip.at(p.rolled / clip.stride);
                 blend = [0, part, a as u8, b as u8];
             }
             let (rows, part) = match (clip, march) {
-                (Some("march") | None, Some(clip)) if loaded.idle.is_none() && !gun => {
+                (Some("march") | None, Some(clip))
+                    if loaded.idle.is_none() && !gun && gait.is_none() =>
+                {
                     clip.at(p.rolled / clip.stride)
                 }
                 (Some("march"), Some(clip)) => {
                     let bones = loaded.pack.bend.as_ref().map_or(0, |b| b.bones);
-                    let (phase, rest) = march::step(p.share, p.steps, bones);
+                    let steps = gait.map_or(p.steps, |g| 2. * g.cycles * p.steps);
+                    let (phase, rest) = march::step(p.share, steps, bones);
                     blend[0] = rest;
                     if let Some(idle) = loaded.idle {
                         blend = idle.under(unit.id, self.drawn, rest);
@@ -1874,6 +1985,9 @@ impl Board {
                     owner: [r, g, b, part],
                     ..Stand::new(at, p.turn(loaded.base.map_or(0., |b| b.rest)), true)
                 };
+                if gait.is_some() {
+                    [body.tint[0], body.tint[1]] = march::rolled(p.rolled);
+                }
                 if idle.is_some() {
                     let middle = [x, y, at[2] + model.high / 2.];
                     if sees(middle, model.radius.hypot(model.high / 2.)) {
@@ -1978,15 +2092,27 @@ impl Board {
             );
             let at = [x, y, land.at(x, y)];
             for name in [built_town(city.tile), built_walls(city.tile)] {
-                if let Some((pack, own)) = models.find(&name)
-                    && let Some(model) = own.pack.models.get("town")
-                {
+                let Some((pack, own)) = models.find(&name) else {
+                    continue;
+                };
+                let high = own.pack.models.get(models::TOWN).map_or(0., |m| m.high);
+                let down = below(Kind::Town, city.tile, high);
+                let parts = match down.filter(|_| own.pack.models.contains_key(models::FRESH)) {
+                    Some(down) => [(models::KEPT, 0.), (models::FRESH, down)],
+                    None => [(models::TOWN, 0.), ("", 0.)],
+                };
+                for (part, down) in parts {
+                    let Some(model) = own.pack.models.get(part) else {
+                        continue;
+                    };
+                    let at = [x, y, at[2] - down];
                     // Low roofs and walls spread wide: they turn finer by how large the map shows, not by their height.
                     let body = Stand {
                         rows: towns::fires(city.id, city.burnt),
                         ..Stand::new(at, 0., live(city.tile))
                     };
-                    stand(pack, model, body, [1.8 * model.high, 0.], 1.);
+                    let visible = stand(pack, model, body, [1.8 * model.high, 0.], 1.);
+                    self.rising |= visible && part == models::FRESH;
                 }
             }
         }
@@ -2027,7 +2153,9 @@ impl Board {
             let known = land.sight.as_ref().and_then(|s| s.tile(*tile)).is_some();
             let z = if known { land.at(x, y) } else { land::OPEN };
             if let Some(model) = loaded.pack.models.get(&mark.model(known)) {
-                let mut here = Stand::new([x, y, z], 0., live(*tile));
+                let down = below(Kind::Wonder, *tile, model.high);
+                let at = [x, y, z - down.unwrap_or(0.)];
+                let mut here = Stand::new(at, 0., live(*tile));
                 if !known {
                     here.rows[0] = landmarks::PLOT;
                 }
@@ -2040,6 +2168,7 @@ impl Board {
                     here.blend = works::moved(boats, *tile, self.drawn);
                 }
                 let visible = stand(pack, model, here, ONE_COPY, 1.);
+                self.rising |= visible && down.is_some();
                 if visible && stirs {
                     self.ambient = self.ambient.max(landmarks::RATE);
                 }
@@ -2079,6 +2208,8 @@ impl Board {
                 under.sort_by(f32::total_cmp);
                 let z = under.get(under.len() / 2).copied().unwrap_or(0.);
                 let seen = live(tile);
+                let down = below(Kind::Work, tile, model.high);
+                let z = z - down.unwrap_or(0.);
                 let fire = (seen && work.model == "camp")
                     .then(|| campfire::Fire::new([x, y, z], work.turn, near([x, y, z]) / density))
                     .flatten();
@@ -2095,6 +2226,7 @@ impl Board {
                     ..Stand::new([x, y, z], work.turn, seen)
                 };
                 let visible = stand(pack, model, body, [60., 0.], 1.);
+                self.rising |= visible && down.is_some();
                 if visible && body.blend != [0; 4] {
                     self.ambient = self.ambient.max(works::RATE);
                 }
@@ -2140,6 +2272,20 @@ impl Board {
         }
         // What grows gives way to the wind where the seat sees it, and near enough to be seen moving.
         let blows = self.drawn > 0.;
+        // The gust shows on crops too.
+        let across = land.sight.as_ref().map_or(1, |s| s.size[0]);
+        let waves = |(i, &field): (usize, &u8)| {
+            let [x, y] = geom::center(i as i32 % across, i as i32 / across);
+            let at = [x, y, 0.];
+            matches!(field, 1 | 2)
+                && live(i as u32)
+                && !self.burnt.contains(&(i as u32))
+                && near(at) > wind::CROPS
+                && sees(at, 45.)
+        };
+        if blows && self.fields.iter().enumerate().any(waves) {
+            self.ambient = self.ambient.max(wind::RATE);
+        }
         let mut grow = |pack, model: &pack::Model, mut plant: Stand, fine, share| {
             if blows && plant.tint[3] > 0 {
                 plant.blend = wind::give(share, model.high * plant.scale, near(plant.at));

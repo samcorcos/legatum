@@ -3265,7 +3265,7 @@ impl ClientSession {
                     .into_iter()
                     .map(|t| Named {
                         item: t,
-                        name: legatum_core::data::tech_name(t).into(),
+                        name: legatum_core::data::tech_name_in(view.rule_experiments, t).into(),
                     })
                     .collect(),
                 turns_left: self.research_turns_left(),

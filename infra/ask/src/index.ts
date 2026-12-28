@@ -7,7 +7,7 @@
 import { saveVersion as RULES } from "../../../app/src/rules.generated.json";
 import { originAllowed } from "../../games/src/index";
 import { Quota, capFrom, clientIp } from "../../games/src/quota";
-import { Ask, askModel, check } from "./model.ts";
+import { Ask, askModel, check, troubleOf } from "./model.ts";
 
 export { Quota, RULES };
 
@@ -35,18 +35,19 @@ async function ask(request: Request, env: Env): Promise<Response> {
   try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { return json({ error: "body must be JSON" }, 400); }
   // An older build, kept so that a saved game can be finished, has other rules than the Guide this Worker holds.
   const { rules, ...question } = Object(body) as Record<string, unknown>;
-  if (rules !== RULES) return json({ error: "other rules" }, 409);
+  if (rules !== RULES) return json({ error: "rules" }, 409);
   const parsed = Ask.safeParse(question);
   if (!parsed.success) return json({ error: "bad question" }, 422);
   const taken = await env.QUOTA.getByName("quota").take(
     clientIp(request), QUESTIONS_PER_ADDRESS, Date.now(), capFrom(env.MAX_QUESTIONS_PER_DAY, DEFAULT_QUESTIONS_PER_DAY));
-  if (!taken.ok) return json({ error: "too many questions today" }, 429, { "Retry-After": String(taken.retryAfter) });
+  if (!taken.ok) return json({ error: "today", retry_after: taken.retryAfter }, 429, { "Retry-After": String(taken.retryAfter) });
   try {
     const checked = check(await askModel(env.ANTHROPIC_API_KEY, parsed.data), parsed.data.facts);
-    return typeof checked === "string" ? json({ error: checked }, 502) : json(checked);
-  } catch {
+    return typeof checked === "string" ? json({ error: "answer", why: checked }, 502) : json(checked);
+  } catch (e) {
     // Not logged: the SDK's error can hold the request.
-    return json({ error: "no answer" }, 502);
+    const error = troubleOf(e);
+    return json({ error }, error === "failed" ? 502 : 503);
   }
 }
 

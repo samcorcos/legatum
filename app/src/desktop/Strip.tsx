@@ -1,7 +1,8 @@
 // The strip along the top: what you have (Gold, Science, strategic resources), what you are researching, and the
 // victory race as the leaders' faces (docs/design/desktop-native/02-spec.md, section 4).
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
-import { TECH_NAME, decadenceRules } from '../data';
+import { techName, decadenceRules } from '../data';
+import { isIndustryMode } from '../industry';
 import { feel } from '../feel';
 import { connectionTip, connectionWord } from '../connectionWords';
 import { effectiveResearchQueue, researchGoal } from '../orders';
@@ -95,7 +96,8 @@ function Research({ view }: { view: PlayerView }) {
   // With nothing queued, a goal fills the queue when the turn ends: nothing to choose.
   const goal = researchGoal(orders, r);
   const complete = allResearched(r);
-  const name = tech ? TECH_NAME[tech] : goal ? `Heading for ${TECH_NAME[goal]}` : complete ? 'Every technology is known' : readOnly ? 'Idle' : 'Choose a technology';
+  const industry = isIndustryMode(view);
+  const name = tech ? techName(tech, industry) : goal ? `Heading for ${techName(goal, industry)}` : complete ? 'Every technology is known' : readOnly ? 'Idle' : 'Choose a technology';
   return (
     <button type="button" className={`d-research${tech || goal || complete ? '' : ' needs'}`} data-advisor-target="research" aria-haspopup="dialog" title={treatiseNotice(forecastView) ?? undefined}
       aria-label={tech ? `Research: ${name}${turns == null ? '' : `, ${counted(turns, 'turn')}`}` : `Research: ${name}`}

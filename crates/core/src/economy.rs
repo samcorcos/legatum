@@ -3391,7 +3391,7 @@ pub fn building_item_check<R: Reason>(
     if building == BuildingKind::HaberBoschPlant && starting && !env.has_working_factory() {
         return Some(R::word(|| crate::industry::NEEDS_WORKING_FACTORY.into()));
     }
-    let required = data::building_min_population(building);
+    let required = rules.building_min_population(building);
     if (starting || (faction == Faction::Egypt && rules.egypt_construction()))
         && env.population() < required
     {
@@ -3662,7 +3662,9 @@ pub fn production_item_check<R: Reason>(
         }));
     }
     if let Some(tech) = data::item_requires_for_rules(rules, item).filter(|t| !env.knows_tech(*t)) {
-        return Some(R::word(|| format!("Requires {}", data::tech_name(tech))));
+        return Some(R::word(|| {
+            format!("Requires {}", data::tech_name_in(rules, tech))
+        }));
     }
     if env.has_constantinople_walls()
         && matches!(item, ProductionItem::Building { building } if data::is_walls_line(building))

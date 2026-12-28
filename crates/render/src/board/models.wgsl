@@ -42,7 +42,8 @@ struct Stand {
     // The owner's colour, then how far it is from the first row to the second. What doesn't bend has no rows, and takes
     // this much of its look from the ground instead.
     @location(9) owner: vec4f,
-    // Multiplies its paint, half for no change. Then 1 in sight, 0 for what is only remembered.
+    // Multiplies its paint, half for no change. Then 1 in sight, 0 for what is only remembered. What bends has the ground
+    // it has covered in the first two instead (`march::rolled`).
     @location(10) tint: vec4f,
     // What doesn't bend has the wind here (`wind::give`), or how far a work's parts are (`works::moved`).
     @location(11) blend: vec4u,
@@ -98,11 +99,46 @@ fn pose(k: u32, s: Stand) -> mat3x4f {
     let weight = f32(s.blend.x)/255.;
     return moving*(1.-weight)+between(k,rest,share)*weight;
 }
+// Where the pose texture tells of the wheel or track of this number.
+fn told(k: u32) -> vec2u { return vec2(textureDimensions(poses).x-3u*(k+1u),0u); }
+// How many times round a wheel is, or by how many links a track has run. `axle` has its x, and last how many it makes on 2048
+// units of ground.
+fn rounds(axle: vec4f, s: Stand) -> f32 {
+    let ground = u32(s.tint.x*255.+.5)+256u*u32(s.tint.y*255.+.5);
+    return f32((ground*u32(axle.w))&65535u)/65536.+s.turn*axle.x*axle.w/2048.;
+}
+// A wheel first turns about its axle by the ground under it, then goes where its bone does (`march::Gait::mount`). As the piece
+// turns on its spot, one side goes forward and the other back.
+fn wheel(k: u32, s: Stand) -> mat3x4f {
+    let at = told(k);
+    let axle = textureLoad(poses,at,0);
+    let part = textureLoad(poses,at+vec2(1u,0u),0);
+    if part.y != 0. { return pose(u32(part.x),s); }
+    let a = 6.2831853*rounds(axle,s);
+    let c = cos(a);
+    let n = sin(a);
+    // Its top goes forward, which is y.
+    let spin = mat4x4f(
+        vec4(1.,0.,0.,0.),
+        vec4(0.,c,n,axle.y-c*axle.y-n*axle.z),
+        vec4(0.,-n,c,axle.z+n*axle.y-c*axle.z),
+        vec4(0.,0.,0.,1.));
+    return spin*pose(u32(part.x),s);
+}
+// A track keeps its shape, and its paint runs along it by the same ground: how far back in the sheet a corner looks.
+fn run(h: Hold, s: Stand) -> vec2f {
+    if h.bones.x < 128u { return vec2f(0.); }
+    let at = told(h.bones.x-128u);
+    let part = textureLoad(poses,at+vec2(1u,0u),0);
+    if part.y == 0. { return vec2f(0.); }
+    return part.zw*fract(rounds(textureLoad(poses,at,0),s));
+}
 fn bent(h: Hold, s: Stand) -> mat3x4f {
     var m = mat3x4f();
     for (var i = 0; i < 4; i++) {
         if h.shares[i] == 0. { continue; }
-        m += h.shares[i]*pose(h.bones[i],s);
+        let k = h.bones[i];
+        if k >= 128u { m += h.shares[i]*wheel(k-128u,s); } else { m += h.shares[i]*pose(k,s); }
     }
     return m;
 }
@@ -148,6 +184,8 @@ fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+tipped(turned(p*s.at.w,s
     let m = bent(h,s);
     var v = solid(rides(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
     v.n = vec4(tipped(v.n.xyz,s.tip),v.n.w);
+    v.tint = vec4(vec3(128./255.),1.);
+    v.uv -= run(h,s);
     return v;
 }
 @vertex fn still_sun(c: Corner, s: Stand) -> @builtin(position) vec4f {

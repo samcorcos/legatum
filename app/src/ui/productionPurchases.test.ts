@@ -560,10 +560,11 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
         initial.tileCity[idxOf(initial, h)] = c.id;
       }
     }
-    // One unimproved Iron deposit gives 2 Iron; 1 Pikeman uses 1 Iron -> exactly 1 spare Iron.
+    // One unimproved Iron deposit gives 2 Iron; in Industry #3691 Pikeman is free so 1 Forge
+    // in City 1 uses 1 Iron -> exactly 1 spare Iron (for University/Forge parity check).
     const ironDeposit = neighbors(initial.cities[0]!.pos)[0]!;
     initial.resource![idxOf(initial, ironDeposit)] = 'Iron';
-    spawnUnit(initial, 0, 'Pikeman', fromOffset(8, 8), false);
+    initial.cities[0]!.buildings.push('Workshop', 'Forge');
 
     const wasm = makeCore();
     wasm.load(coreFixture(initial));
@@ -633,17 +634,18 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       expect(localBuyForge).toBeTruthy();
     }
 
-    // 3. Industry infantry override (`unit_need_in`): TrenchInfantry consumes Iron under Industry, not under Standard.
+    // 3. Under Industry #3691, TrenchInfantry consumes Munitions (Niter + Coal), NOT raw Iron,
+    // so queuing TrenchInfantry leaves the sole spare Iron free for City 2's Forge!
     const queueTrench: Order[] = [{ type: 'SetProductionQueue', city: 1, queue: [trench] }];
     const queueTrenchAndForge: Order[] = [...queueTrench, { type: 'SetProductionQueue', city: 2, queue: [forge] }];
     const engineTrenchErrs = wasm.validate(0, queueTrenchAndForge);
     const pendingTrench = pendingSupply(view, queueTrench, []);
     const rustTrenchIron = clientCall<{ chip: { resource: string }; spare: number }[]>(view, { m: 'supply', orders: queueTrench, errors: [] })
       .find((t) => t.chip.resource === 'Iron')!;
-    expect(pendingTrench.effectiveSupply(iron).spare).toBe(industry ? 0 : 1);
-    expect(rustTrenchIron.spare).toBe(industry ? 0 : 1);
-    expect(Boolean(liveResourceBlocker(view, c2, c2ForgeOpt, pendingTrench))).toBe(industry);
-    expect(engineTrenchErrs.some((e) => e.index === 1)).toBe(industry);
+    expect(pendingTrench.effectiveSupply(iron).spare).toBe(1);
+    expect(rustTrenchIron.spare).toBe(1);
+    expect(Boolean(liveResourceBlocker(view, c2, c2ForgeOpt, pendingTrench))).toBe(false);
+    expect(engineTrenchErrs.some((e) => e.index === 1)).toBe(false);
   });
 
   it('preserves active Machines and Silicon training reservations on remote/local Industry purchases and live Machines chips (#3347)', () => {
@@ -688,7 +690,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       initial.resource![idxOf(initial, c1Ring[1]!)] = 'Oil';
       if (siliconDeposits > 0) {
         initial.resource![idxOf(initial, c2Ring[0]!)] = 'Silicon';
-        spawnUnit(initial, 0, 'HunterKiller', fromOffset(8, 8), false);
+        spawnUnit(initial, 0, 'CombatDrone', fromOffset(8, 8), false);
       }
       const wasm = makeCore();
       wasm.load(coreFixture(initial));
@@ -719,7 +721,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     const indQueued = industryChips(v1, queueTank, []);
     expect(indQueued.machines.spare).toBe(0);
     expect(indQueued.machines.used).toBe(1);
-    expect(indQueued.machines.summary).toContain('1 queued this turn, 0 to spare');
+    expect(indQueued.machines.summary).toContain('0 of 1 spare (0 in use, 1 queued this turn)');
     const tipHtml = renderToStaticMarkup(indQueued.machines.tip);
     expect(tipHtml).toContain('Queued: Tank in City 1');
     expect(tipHtml).toContain('<span>Spare</span><span>0</span>');
@@ -1073,7 +1075,8 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     const indWasm = makeCore();
     indWasm.load(coreFixture(indState));
     const iv = indWasm.view(0);
-    expect(iv.industry!.steel_supply).toBe(1);
+    // City 1 has Factory (1 Steel + 1 Factory), City 2 has Forge (1 Steel) -> 2 Steel, 1 Machines.
+    expect(iv.industry!.steel_supply).toBe(2);
     expect(iv.industry!.machines_supply).toBe(1);
     const ic1 = iv.cities.find((c) => c.id === 1)!;
     const tank: ProductionItem = { kind: 'Unit', unit: 'Tank' };
@@ -1089,19 +1092,17 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(purchasePreviews(remote(), ic1, iv, tankAndBuyFactory, []).options.get(itemKey(tank))?.reason).toBeNull();
     const indWithFactory = industryChips(iv, tankAndBuyFactory, []);
     expect(indWithFactory.steel.supply).toBe(2);
-    expect(indWithFactory.steel.spare).toBe(2);
     expect(indWithFactory.machines.supply).toBe(2);
     expect(indWithFactory.machines.spare).toBe(1);
-    expect(renderToStaticMarkup(indWithFactory.steel.tip)).toContain('Factory in City 2');
 
-    // Cancellation or rejection of BuyItem(Factory) reverts Steel/Machines and blocks BuyItem(Tank).
+    // Cancellation or rejection of BuyItem(Factory) reverts Machines and blocks BuyItem(Tank).
     const tankOnly: Order[] = [{ type: 'SetProduction', city: 1, item: tank }];
     expect(purchasePreviews(remote(), ic1, iv, tankOnly, []).options.get(itemKey(tank))?.reason).toContain('Machines');
-    expect(industryChips(iv, tankOnly, []).steel.supply).toBe(1);
+    expect(industryChips(iv, tankOnly, []).machines.supply).toBe(1);
     const rejectedFactoryErr: OrderError[] = [{ index: 1, message: 'Not enough Gold' }];
     expect(purchasePreviews(remote(), ic1, iv, tankAndBuyFactory, rejectedFactoryErr).options.get(itemKey(tank))?.reason).toContain('Machines');
-    expect(industryChips(iv, tankAndBuyFactory, rejectedFactoryErr).steel.supply).toBe(1);
-    expect(renderToStaticMarkup(industryChips(iv, tankAndBuyFactory, rejectedFactoryErr).steel.tip)).not.toContain('Factory in City 2');
+    expect(industryChips(iv, tankAndBuyFactory, rejectedFactoryErr).machines.supply).toBe(1);
+    expect(industryChips(iv, tankAndBuyFactory, rejectedFactoryErr).steel.supply).toBe(2);
   });
 
   it('buying a prerequisite starts the newly legal queued build, and buying an active Plant keeps Steel diverted during queue advance', () => {
@@ -1795,36 +1796,34 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       return { wasm, view: wasm.view(0), tankId: t1.id };
     };
 
-    // 1. Two Tanks on 1 Factory + 2 Oil -> 1 Machine: disbanding Tank 1 clears Steel and Machines shortage warnings.
+    // 1. Two Tanks on 1 Factory (2 Steel total with City 2's Forge) + 2 Oil -> 1 Machine:
+    // disbanding Tank 1 clears the Machines shortage warning cleanly.
     const two = buildTankDisbandFixture('700017', 2);
-    expect(two.view.industry!.steel_supply).toBe(1);
+    expect(two.view.industry!.steel_supply).toBe(2);
     expect(two.view.industry!.machines_supply).toBe(1);
     expect(two.view.industry!.machines_used).toBe(2);
     const disbandFirst: Order[] = [{ type: 'DisbandUnit', unit: two.tankId }];
     expect(two.wasm.validate(0, disbandFirst)).toEqual([]);
 
     const beforeTwo = industryChips(two.view, [], []);
-    expect(beforeTwo.steel.short).toBe(true);
-    expect(beforeTwo.steel.summary).toContain('needs 2, supplies 1');
+    expect(beforeTwo.machines.short).toBe(true);
     expect(renderToStaticMarkup(beforeTwo.machines.tip)).toContain('Short by 1');
 
     const afterTwo = industryChips(two.view, disbandFirst, []);
     expect(afterTwo.steel.used).toBe(1);
-    expect(afterTwo.steel.supply).toBe(1);
-    expect(afterTwo.steel.spare).toBe(0);
+    expect(afterTwo.steel.supply).toBe(2);
+    expect(afterTwo.steel.spare).toBe(1);
     expect(afterTwo.steel.short).toBe(false);
-    expect(afterTwo.steel.summary).toContain('1 of 1 used for Machines, 0 free for road corridors');
     const steelTwoTip = renderToStaticMarkup(afterTwo.steel.tip);
-    expect(steelTwoTip).toContain('Steel · 1 of 1 used');
     expect(steelTwoTip).not.toContain('Short of Steel');
 
     expect(afterTwo.machines.used).toBe(1);
     expect(afterTwo.machines.supply).toBe(1);
     expect(afterTwo.machines.spare).toBe(0);
-    expect(afterTwo.machines.summary).toContain('1 of 1 used, 1 freed this turn, 0 to spare');
+    expect(afterTwo.machines.summary).toContain('0 of 1 spare (1 in use, 1 freed this turn)');
     expect(afterTwo.machines.summary).not.toContain('needs 2');
     const machTwoTip = renderToStaticMarkup(afterTwo.machines.tip);
-    expect(machTwoTip).toContain('Machines · 1 of 1 used');
+    expect(machTwoTip).toContain('Machines · 0 spare of 1');
     expect(machTwoTip).not.toContain('Short of Machines');
     expect(machTwoTip).not.toContain('Short by');
     expect(machTwoTip).not.toContain('1 idle');
@@ -1832,8 +1831,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     // Undo and rejection restore the original shortage warnings.
     const rejDisband: OrderError[] = [{ index: 0, message: 'Unit already acted' }];
     const rejectedTwo = industryChips(two.view, disbandFirst, rejDisband);
-    expect(rejectedTwo.steel.short).toBe(true);
-    expect(rejectedTwo.steel.summary).toContain('needs 2, supplies 1');
+    expect(rejectedTwo.machines.short).toBe(true);
     expect(renderToStaticMarkup(rejectedTwo.machines.tip)).toContain('Short by 1');
 
     // 2. One Tank on 1 Factory + 2 Oil -> 1 Machine: disbanding it updates Steel to 0/1 (1 free) and Machines to 0/1 (1 spare).
@@ -1843,26 +1841,26 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
 
     const afterOne = industryChips(one.view, disbandOnly, []);
     expect(afterOne.steel.used).toBe(0);
-    expect(afterOne.steel.supply).toBe(1);
-    expect(afterOne.steel.spare).toBe(1);
+    expect(afterOne.steel.supply).toBe(2);
+    expect(afterOne.steel.spare).toBe(2);
     expect(afterOne.steel.short).toBe(false);
-    expect(afterOne.steel.summary).toContain('0 of 1 used for Machines, 1 free for road corridors');
+    expect(afterOne.steel.summary).toContain('2 of 2 spare');
     const steelOneTip = renderToStaticMarkup(afterOne.steel.tip);
-    expect(steelOneTip).toContain('Steel · 0 of 1 used');
-    expect(steelOneTip).toContain('Free for road corridors</span><span>1</span>');
+    expect(steelOneTip).toContain('Steel · 2 spare of 2');
+    expect(steelOneTip).toContain('Spare</span><span>2</span>');
 
     expect(afterOne.machines.used).toBe(0);
     expect(afterOne.machines.supply).toBe(1);
     expect(afterOne.machines.spare).toBe(1);
     expect(afterOne.machines.short).toBe(false);
-    expect(afterOne.machines.summary).toContain('0 of 1 used, 1 freed this turn, 1 to spare');
-    expect(renderToStaticMarkup(afterOne.machines.tip)).toContain('Machines · 0 of 1 used');
+    expect(afterOne.machines.summary).toContain('1 of 1 spare (0 in use, 1 freed this turn)');
+    expect(renderToStaticMarkup(afterOne.machines.tip)).toContain('Machines · 1 spare of 1');
 
-    // Undo and rejection revert Steel back to 1/1 (0 free) and Machines back to 1/1 (0 spare).
+    // Undo and rejection revert Steel back to 1/2 (1 spare) and Machines back to 0/1 (0 spare).
     expect(industryChips(one.view, [], []).steel.used).toBe(1);
-    expect(industryChips(one.view, [], []).steel.spare).toBe(0);
+    expect(industryChips(one.view, [], []).steel.spare).toBe(1);
     expect(industryChips(one.view, disbandOnly, rejDisband).steel.used).toBe(1);
-    expect(industryChips(one.view, disbandOnly, rejDisband).steel.spare).toBe(0);
+    expect(industryChips(one.view, disbandOnly, rejDisband).steel.spare).toBe(1);
   });
 
   it('Cavalry to Autonomous Armour upgrade accounts for Oil, Silicon, and Machines, blocks a second upgrade when Machines runs out, and preserves Silicon-only fallback', () => {
@@ -1875,6 +1873,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       faction: 'Athens' | 'Inca' = 'Athens',
       lastUnitInCity = false,
       coalMined = true,
+      withNiter = false,
     ) => {
       const setup = makeStandardSetup(seed, faction, 'India', 'P0', 'P1');
       setup.width = setup.height = 20;
@@ -1912,10 +1911,14 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       st.improved![idxOf(st, ring[0]!)] = 1;
       st.resource![idxOf(st, ring[1]!)] = 'Oil'; // 2 Oil
       st.resource![idxOf(st, ring[2]!)] = 'Silicon'; // 2 Silicon
-      st.resource![idxOf(st, ring[5]!)] = 'Coal'; // 2 Coal for Cavalry + Factories
+      st.resource![idxOf(st, ring[5]!)] = 'Coal'; // 2 Coal
       st.improved![idxOf(st, ring[5]!)] = coalMined ? 1 : 0;
+      if (withNiter) {
+        const ring2 = neighbors(st.cities[1]!.pos);
+        st.resource![idxOf(st, ring2[0]!)] = 'Niter'; // 2 Niter
+      }
       for (let i = 0; i < siliconUsers; i++) {
-        spawnUnit(st, 0, 'HunterKiller', fromOffset(8 + i, 8), false);
+        spawnUnit(st, 0, 'CombatDrone', fromOffset(8 + i, 8), false);
       }
       const ids = unitsToSpawn.map((kind, i) => {
         const pos = lastUnitInCity && i === unitsToSpawn.length - 1 ? st.cities[0]!.pos : ring[3 + i]!;
@@ -1926,18 +1929,26 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       return { wasm, view: wasm.view(0), ids };
     };
 
-    // 0. One Coal to spare and no Machines: the first Cuirassier takes the Coal, and the second is refused for Coal at
-    // Cavalry, in the engine and here, never for the Machines a newer form needs (#3695).
-    const cuiFix = buildUpgradeFixture('700018', 1, 0, ['Cuirassier', 'Cuirassier', 'Cavalry', 'Tank'], 20000, 'Athens', true, false);
-    const [cui1, cui2] = cuiFix.ids as [number, number];
-    const cuiUp: Order[] = [{ type: 'UpgradeUnit', unit: cui1 }, { type: 'UpgradeUnit', unit: cui2 }];
-    expect(cuiFix.view.supply!.find((x) => x.resource === 'Coal')!.spare).toBe(1);
-    const cuiErrors = cuiFix.wasm.validate(0, cuiUp);
-    expect(cuiErrors.map((e) => e.index)).toEqual([1]);
-    expect(cuiErrors[0]!.message).toMatch(/upgrading to Cavalry: .*Coal/);
-    const cuiQueued = pendingSpend(cuiFix.view, cuiUp.slice(0, 1), []).available({ type: 'UpgradeUnit', unit: cui2 });
-    const cuiCheck = upgradeCheck(cuiFix.view.units.find((u) => u.id === cui2)!, cuiFix.view, cuiQueued.gold, cuiQueued.supply, cuiQueued.machines)!;
-    expect(cuiCheck).toMatchObject({ to: 'Cavalry', steps: ['Cavalry'], cost: 100, need: 'Coal', blocker: 'No Coal to spare after your queued orders.' });
+    // 0. One Niter to spare and no Munitions or Machines: the first Pikeman takes the Niter, and the second is refused
+    // for Niter at Musketman, in the engine and here, never for the Munitions or Machines a newer form needs (#3695).
+    const pikeFix = buildUpgradeFixture('700018', 1, 0, ['Pikeman', 'Pikeman', 'Musketman', 'Tank'], 20000, 'Athens', true, false, true);
+    const [pike1, pike2] = pikeFix.ids as [number, number];
+    const pikeUp: Order[] = [{ type: 'UpgradeUnit', unit: pike1 }, { type: 'UpgradeUnit', unit: pike2 }];
+    expect(pikeFix.view.supply!.find((x) => x.resource === 'Niter')!.spare).toBe(1);
+    const pikeErrors = pikeFix.wasm.validate(0, pikeUp);
+    expect(pikeErrors.map((e) => e.index)).toEqual([1]);
+    expect(pikeErrors[0]!.message).toMatch(/upgrading to Musketman: .*Niter/);
+    const pikeQueued = pendingSpend(pikeFix.view, pikeUp.slice(0, 1), []).available({ type: 'UpgradeUnit', unit: pike2 });
+    const pikeCheck = upgradeCheck(
+      pikeFix.view.units.find((u) => u.id === pike2)!,
+      pikeFix.view,
+      pikeQueued.gold,
+      pikeQueued.supply,
+      pikeQueued.machines,
+      pikeQueued.steel,
+      pikeQueued.munitions,
+    )!;
+    expect(pikeCheck).toMatchObject({ to: 'Musketman', steps: ['Musketman'], cost: 58, need: 'Niter', blocker: 'No Niter to spare after your queued orders.' });
 
     // 1. 1 Factory, 2 Oil, 2 Silicon, 2 Cavalry: upgrading Cav 1 uses 1 Oil, 1 Silicon, 1 Machine, frees 1 Coal,
     // and blocks Cav 2 for Machines (matching WASM rejecting index 1).
@@ -1961,7 +1972,8 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     const pendingUp1 = pendingSupply(cavFix.view, up1, []);
     expect(pendingUp1.net.get('Oil')).toBe(1);
     expect(pendingUp1.net.get('Silicon')).toBe(1);
-    expect(pendingUp1.net.get('Coal')).toBe(-1);
+    // In Industry #3691, Cavalry uses Steel (reused atomically into Machines), not Coal.
+    expect(pendingUp1.net.get('Coal')).toBeUndefined();
     expect(industryChips(cavFix.view, up1, []).machines.spare).toBe(0);
     const rustUp1 = clientCall<{ chip: { resource: string }; spare: number }[]>(cavFix.view, { m: 'supply', orders: up1, errors: [] });
     expect(rustUp1.find((t) => t.chip.resource === 'Oil')?.spare).toBe(1);
@@ -2040,11 +2052,13 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     // Before queuing Cav 2: upgradeCheck advertises the exact MainBattleTank fallback (cost, steps, Oil need, heldBack).
     const fb2 = pendingSpend(fallbackFix.view, fUp1, []).available({ type: 'UpgradeUnit', unit: fCav2Id });
     expect(fb2.machines).toBe(1);
-    const checkCav2 = upgradeCheck(fCav2, fallbackFix.view, fb2.gold, fb2.supply, fb2.machines)!;
+    expect(fb2.steel).toBe(-1);
+    const checkCav2 = upgradeCheck(fCav2, fallbackFix.view, fb2.gold, fb2.supply, fb2.machines, fb2.steel, fb2.munitions)!;
     expect(checkCav2.to).toBe('MainBattleTank');
     expect(checkCav2.steps).toEqual(['EarlyTank', 'Tank', 'MainBattleTank']);
     expect(checkCav2.cost).toBe(shorterCost);
-    expect(checkCav2.need).toBe('Oil');
+    // Under Industry #3691, MainBattleTank directly uses Machines (no raw Oil leak on upgrade_need).
+    expect(checkCav2.need).toBeNull();
     expect(checkCav2.blocker).toBeNull();
     expect(checkCav2.heldBack).toMatchObject({ to: 'AutonomousArmour', need: 'Silicon' });
     expect(upgradeStepBreakdown(fCav2.upgrade_breakdown!, fCav2.kind, checkCav2.steps!, 'Athens').total).toBe(shorterCost);
@@ -2068,16 +2082,16 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     ]);
     // Both already-queued units remain cancellable/accurate when checked via available(order, index).
     const fb1Queued = spendBoth.available({ type: 'UpgradeUnit', unit: fCav1Id }, 0);
-    expect(upgradeCheck(fCav1, fallbackFix.view, fb1Queued.gold, fb1Queued.supply, fb1Queued.machines)).toMatchObject({
+    expect(upgradeCheck(fCav1, fallbackFix.view, fb1Queued.gold, fb1Queued.supply, fb1Queued.machines, fb1Queued.steel, fb1Queued.munitions)).toMatchObject({
       to: 'AutonomousArmour',
       cost: fullCost,
       blocker: null,
     });
     const fb2Queued = spendBoth.available({ type: 'UpgradeUnit', unit: fCav2Id }, 1);
-    expect(upgradeCheck(fCav2, fallbackFix.view, fb2Queued.gold, fb2Queued.supply, fb2Queued.machines)).toMatchObject({
+    expect(upgradeCheck(fCav2, fallbackFix.view, fb2Queued.gold, fb2Queued.supply, fb2Queued.machines, fb2Queued.steel, fb2Queued.munitions)).toMatchObject({
       to: 'MainBattleTank',
       cost: shorterCost,
-      need: 'Oil',
+      need: null,
       blocker: null,
     });
 
@@ -2103,7 +2117,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(tightFix.wasm.validate(0, fUpBoth)).toEqual([]);
     const tightFb2 = pendingSpend(tightView, fUp1, []).available({ type: 'UpgradeUnit', unit: fCav2Id });
     expect(tightFb2.gold).toBe(shorterCost);
-    expect(upgradeCheck(tightView.units.find((u) => u.id === fCav2Id)!, tightView, tightFb2.gold, tightFb2.supply, tightFb2.machines)).toMatchObject({
+    expect(upgradeCheck(tightView.units.find((u) => u.id === fCav2Id)!, tightView, tightFb2.gold, tightFb2.supply, tightFb2.machines, tightFb2.steel, tightFb2.munitions)).toMatchObject({
       to: 'MainBattleTank',
       cost: shorterCost,
       blocker: null,
@@ -2122,7 +2136,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     // Undo / rejection of Cav 1 restores Cav 2's full AutonomousArmour target and cost.
     const rejCav1: OrderError[] = [{ index: 0, message: 'Unit already acted' }];
     const fb2Rej = pendingSpend(fallbackFix.view, fUp1, rejCav1).available({ type: 'UpgradeUnit', unit: fCav2Id });
-    expect(upgradeCheck(fCav2, fallbackFix.view, fb2Rej.gold, fb2Rej.supply, fb2Rej.machines)).toMatchObject({
+    expect(upgradeCheck(fCav2, fallbackFix.view, fb2Rej.gold, fb2Rej.supply, fb2Rej.machines, fb2Rej.steel, fb2Rej.munitions)).toMatchObject({
       to: 'AutonomousArmour',
       cost: fullCost,
       need: 'Silicon',
@@ -2130,13 +2144,13 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       heldBack: null,
     });
 
-    // 4. Reverse direction: 2 Hunter-Killers consume both Silicon (0 spare), so Cavalry starts held back at
-    // MainBattleTank (shorterCost). Disbanding HK 1 BEFORE upgrading Cavalry unlocks AutonomousArmour (fullCost)
+    // 4. Reverse direction: 2 Combat Drones consume both Silicon (0 spare), so Cavalry starts held back at
+    // MainBattleTank (shorterCost). Disbanding Drone 1 BEFORE upgrading Cavalry unlocks AutonomousArmour (fullCost)
     // and leaves 0 spare Silicon; upgrading BEFORE disbanding keeps MainBattleTank (shorterCost) and 1 spare Silicon.
     const unlockFix = buildUpgradeFixture('700021', 2, 2, ['Cavalry']);
     const [uCavId] = unlockFix.ids as [number];
     const uCav = unlockFix.view.units.find((u) => u.id === uCavId)!;
-    const hk1 = unlockFix.view.units.find((u) => u.kind === 'HunterKiller')!;
+    const hk1 = unlockFix.view.units.find((u) => u.kind === 'CombatDrone')!;
     const uSil = unlockFix.view.supply!.find((s) => s.resource === 'Silicon')!;
     expect(uSil.spare).toBe(0);
     expect(uCav.upgrade_to).toBe('MainBattleTank');
@@ -2167,7 +2181,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
 
     // Ordering A (Disband -> Upgrade): after disbanding HK 1, upgradeCheck advertises AutonomousArmour (fullCost, no heldBack).
     const afterDisband = pendingSpend(unlockFix.view, disbandHk, []).available({ type: 'UpgradeUnit', unit: uCavId });
-    const unlockedCheck = upgradeCheck(uCav, unlockFix.view, afterDisband.gold, afterDisband.supply, afterDisband.machines)!;
+    const unlockedCheck = upgradeCheck(uCav, unlockFix.view, afterDisband.gold, afterDisband.supply, afterDisband.machines, afterDisband.steel, afterDisband.munitions)!;
     expect(unlockedCheck).toMatchObject({
       to: 'AutonomousArmour',
       cost: fullCost,
@@ -2181,7 +2195,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     const spendDisbandThenUp = pendingSpend(unlockFix.view, disbandThenUp, []);
     expect(spendDisbandThenUp.gold).toBe(unlockFix.view.economy.gold - fullCost);
     const queuedAt1 = spendDisbandThenUp.available({ type: 'UpgradeUnit', unit: uCavId }, 1);
-    expect(upgradeCheck(uCav, unlockFix.view, queuedAt1.gold, queuedAt1.supply, queuedAt1.machines)).toMatchObject({
+    expect(upgradeCheck(uCav, unlockFix.view, queuedAt1.gold, queuedAt1.supply, queuedAt1.machines, queuedAt1.steel, queuedAt1.munitions)).toMatchObject({
       to: 'AutonomousArmour',
       cost: fullCost,
       blocker: null,
@@ -2193,7 +2207,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(pendingDisbandThenUp.freed.get('Silicon')).toBe(1);
     expect(pendingDisbandThenUp.effectiveSupply(uSil).spare).toBe(0);
     expect(pendingDisbandThenUp.entries.filter((e) => e.resource === 'Silicon').map((e) => [e.label, e.delta])).toEqual([
-      ['Disbanding Hunter-Killer', -1],
+      ['Disbanding Combat Drone', -1],
       ['Upgrading Cavalry to Autonomous Armour', 1],
     ]);
     const rustDisbandThenUp = clientCall<{ chip: { resource: string; summary: string }; spare: number; queued: { label: string; count: number }[] }[]>(
@@ -2204,7 +2218,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(rustUnlockSil.spare).toBe(0);
     expect(rustUnlockSil.chip.summary).toContain('1 of 2 at work, 1 queued this turn, 1 freed this turn, 0 to spare');
     expect(rustUnlockSil.queued.map((q) => [q.label, q.count])).toEqual([
-      ['Disbanding Hunter-Killer', -1],
+      ['Disbanding Combat Drone', -1],
       ['Upgrading Cavalry to Autonomous Armour', 1],
     ]);
 
@@ -2212,10 +2226,10 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     const spendUpThenDisband = pendingSpend(unlockFix.view, upThenDisband, []);
     expect(spendUpThenDisband.gold).toBe(unlockFix.view.economy.gold - shorterCost);
     const queuedAt0 = spendUpThenDisband.available({ type: 'UpgradeUnit', unit: uCavId }, 0);
-    expect(upgradeCheck(uCav, unlockFix.view, queuedAt0.gold, queuedAt0.supply, queuedAt0.machines)).toMatchObject({
+    expect(upgradeCheck(uCav, unlockFix.view, queuedAt0.gold, queuedAt0.supply, queuedAt0.machines, queuedAt0.steel, queuedAt0.munitions)).toMatchObject({
       to: 'MainBattleTank',
       cost: shorterCost,
-      need: 'Oil',
+      need: null,
       blocker: null,
       heldBack: { to: 'AutonomousArmour', need: 'Silicon' },
     });
@@ -2231,7 +2245,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     );
     expect(rustUpThenDisband.find((t) => t.chip.resource === 'Silicon')).toMatchObject({
       spare: 1,
-      queued: [{ label: 'Disbanding Hunter-Killer', count: -1 }],
+      queued: [{ label: 'Disbanding Combat Drone', count: -1 }],
     });
     expect(rustUpThenDisband.find((t) => t.chip.resource === 'Oil')?.queued.map((q) => q.label)).toEqual([
       'Upgrading Cavalry to Main Battle Tank',
@@ -2242,12 +2256,12 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     const midGoldFix = buildUpgradeFixture('700021', 2, 2, ['Cavalry'], fullCost - 1);
     const [mCavId] = midGoldFix.ids as [number];
     const mCav = midGoldFix.view.units.find((u) => u.id === mCavId)!;
-    const mHk1 = midGoldFix.view.units.find((u) => u.kind === 'HunterKiller')!;
+    const mHk1 = midGoldFix.view.units.find((u) => u.kind === 'CombatDrone')!;
     const mDisband: Order[] = [{ type: 'DisbandUnit', unit: mHk1.id }];
     expect(midGoldFix.wasm.validate(0, [...mDisband, { type: 'UpgradeUnit', unit: mCavId }])).toHaveLength(1);
     expect(midGoldFix.wasm.validate(0, [{ type: 'UpgradeUnit', unit: mCavId }, ...mDisband])).toEqual([]);
     const mBal = pendingSpend(midGoldFix.view, mDisband, []).available({ type: 'UpgradeUnit', unit: mCavId });
-    expect(upgradeCheck(mCav, midGoldFix.view, mBal.gold, mBal.supply, mBal.machines)).toMatchObject({
+    expect(upgradeCheck(mCav, midGoldFix.view, mBal.gold, mBal.supply, mBal.machines, mBal.steel, mBal.munitions)).toMatchObject({
       to: 'AutonomousArmour',
       cost: fullCost,
       blocker: `Needs ${fullCost} Gold (you have ${fullCost - 1})`,
@@ -2257,18 +2271,18 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     // Undo / rejection of DisbandUnit reverts Cavalry back to MainBattleTank with its held-back hint.
     const rejDisbandHk: OrderError[] = [{ index: 0, message: 'Unit locked' }];
     const afterUndo = pendingSpend(unlockFix.view, [], []).available({ type: 'UpgradeUnit', unit: uCavId });
-    expect(upgradeCheck(uCav, unlockFix.view, afterUndo.gold, afterUndo.supply, afterUndo.machines)).toMatchObject({
+    expect(upgradeCheck(uCav, unlockFix.view, afterUndo.gold, afterUndo.supply, afterUndo.machines, afterUndo.steel, afterUndo.munitions)).toMatchObject({
       to: 'MainBattleTank',
       cost: shorterCost,
-      need: 'Oil',
+      need: null,
       blocker: null,
       heldBack: { to: 'AutonomousArmour', need: 'Silicon' },
     });
     const afterRej = pendingSpend(unlockFix.view, disbandHk, rejDisbandHk).available({ type: 'UpgradeUnit', unit: uCavId });
-    expect(upgradeCheck(uCav, unlockFix.view, afterRej.gold, afterRej.supply, afterRej.machines)).toMatchObject({
+    expect(upgradeCheck(uCav, unlockFix.view, afterRej.gold, afterRej.supply, afterRej.machines, afterRej.steel, afterRej.munitions)).toMatchObject({
       to: 'MainBattleTank',
       cost: shorterCost,
-      need: 'Oil',
+      need: null,
       blocker: null,
       heldBack: { to: 'AutonomousArmour', need: 'Silicon' },
     });
@@ -2321,7 +2335,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
       const disbandIncaTank: Order[] = [{ type: 'DisbandUnit', unit: iTankId }];
       expect(incaFix.wasm.validate(0, [...disbandIncaTank, { type: 'UpgradeUnit', unit: iCavId }])).toEqual([]);
       const iBal = pendingSpend(incaFix.view, disbandIncaTank, []).available({ type: 'UpgradeUnit', unit: iCavId });
-      expect(upgradeCheck(iCav, incaFix.view, iBal.gold, iBal.supply, iBal.machines)).toMatchObject({
+      expect(upgradeCheck(iCav, incaFix.view, iBal.gold, iBal.supply, iBal.machines, iBal.steel, iBal.munitions)).toMatchObject({
         to: 'AutonomousArmour',
         cost: 0,
         blocker: null,

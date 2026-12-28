@@ -252,11 +252,43 @@ it('never sends a name the player typed, or a place they cannot see', async () =
   expect(fetched.mock.calls[0]![1].body).not.toMatch(/SENTINEL|HIDDENTOWN/);
 });
 
-it('falls back to the written answer when Claude cannot be reached', async () => {
-  reply({ error: 'off' }, 503);
+it.each([
+  [{ error: 'today', retry_after: 17_000 }, 429, 'No questions left for Claude today. Ask again in 5 hours.'],
+  [{ error: 'today', retry_after: 60 }, 429, 'Ask again in an hour.'],
+  [{ error: 'credit' }, 503, 'Claude’s questions are used up for now.'],
+  [{ error: 'busy' }, 503, 'Claude is busy. Try again in a minute.'],
+  [{ error: 'answer', why: 'too long' }, 502, 'Claude’s answer failed a check'],
+  [{ error: 'rules' }, 409, 'Claude can’t answer for this version of the game.'],
+  [{ error: 'off' }, 503, 'turned off for now'],
+  [{ error: 'key' }, 503, 'Claude can’t answer right now.'],
+  [{ error: 'failed' }, 502, 'Claude can’t answer right now.'],
+  [{ error: 'constructor' }, 500, 'Claude can’t answer right now.'],
+])('says why when the server gives %o, then the written answer', async (body, code, words) => {
+  reply(body, code);
   start();
   await type('how do my units heal?{Enter}');
-  await waitFor(() => expect(status()).toContain('Claude can’t answer right now.'));
+  await waitFor(() => expect(status()).toContain(words));
+  expect(status()).toContain('Leave the unit alone');
+});
+
+it.each([['how do i heal my units', 1], ['how do my units heal?', 2]])('heads the written answer to %s with %i question(s)', async (typed, headings) => {
+  reply({ error: 'busy' }, 503);
+  start();
+  await type(typed + '{Enter}');
+  await waitFor(() => expect(status()).toContain('Leave the unit alone'));
+  expect(document.querySelectorAll('.command-answer h3')).toHaveLength(headings);
+});
+
+it.each([
+  ['the connection fails', new TypeError('Failed to fetch'), true, 'Claude can’t answer right now.'],
+  ['the player is offline', new TypeError('Failed to fetch'), false, 'You’re offline'],
+  ['it takes too long', new DOMException('', 'TimeoutError'), true, 'Claude took too long. Try again.'],
+])('says so when %s', async (_, error, online, words) => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(online);
+  fetched.mockRejectedValue(error);
+  start();
+  await type('how do my units heal?{Enter}');
+  await waitFor(() => expect(status()).toContain(words));
   expect(status()).toContain('Leave the unit alone');
 });
 

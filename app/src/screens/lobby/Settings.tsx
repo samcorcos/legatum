@@ -199,13 +199,13 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
             </label>
           </div>
         </div>
-        {change && lobby.mode !== 'host' && !lobby.observer && (
+        {change && !lobby.observer && (
           <Segmented label="Live game feedback" value={lobby.liveFeedback ? 'On' : 'Off'} options={[
             { id: 'Off', label: 'Off', sub: 'Play normally' },
             { id: 'On', label: 'On', sub: speechSupported ? 'Dictate thoughts as you play' : 'Needs Chrome, Edge, or Safari', disabled: !speechSupported },
           ]} onChange={(value: 'On' | 'Off') => onChange?.({ ...lobby, liveFeedback: value === 'On' && speechSupported })} />
         )}
-        {change && lobby.mode !== 'host' && !lobby.observer && lobby.liveFeedback && (
+        {change && !lobby.observer && lobby.liveFeedback && (
           <div className="muted lobby-level-note" data-testid="live-feedback-note">
             Your browser&rsquo;s speech service turns your voice into text (in Chrome, audio goes to Google). Legatum uploads only the text with the game. Nearby voices can be picked up, and you can pause anytime.
           </div>

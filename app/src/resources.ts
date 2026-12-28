@@ -1,9 +1,9 @@
 // Map resources (G11 increment 1): display data exported from crates/core/src/resources.rs by
 // crates/ai/tests/ui_rules.rs, plus the words the UI uses for them. The core is authoritative.
 import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, itemName, pluralUnit } from './data';
-import { isFootInfantryOrArtillery, isIndustryMode, unitMachinesNeed } from './industry';
+import { isIndustryMode, unitDirectRawNeed, unitMachinesNeed, unitMunitionsNeed } from './industry';
 import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
-import { empireOfPlayer, PEOPLE_NAME } from './empires';
+import { empireIfMet, PEOPLE_NAME, UNKNOWN_EMPIRE } from './empires';
 import { possessiveName } from './plural';
 import { distance, hexAt } from './hex';
 import { terrainYields } from './settlement';
@@ -24,9 +24,10 @@ export const STRATEGIC_RESOURCES = RULES.supply.strategic as unknown as Resource
 const ERA_RESOURCES = RULES.supply.eraResources as unknown as (Resource | null)[];
 /** The resource an era's new units and key building use; the last era's for any later one. */
 export const eraResource = (era0: number): Resource | null => ERA_RESOURCES[Math.max(0, Math.min(era0, ERA_RESOURCES.length - 1))];
-/** Industry's two made supplies, as their tooltips and the command bar put them. */
-export const STEEL_RULE = 'Each working Factory supplies 1 Steel unless committed to a Haber–Bosch Plant. Spare Steel lets cities send Production by road.';
-export const MACHINES_RULE = '1 Steel and 1 Oil make 1 Machines supply. Each tank or aircraft uses 1.';
+/** Industry's three manufactured supplies, as their tooltips and the command bar put them. */
+export const STEEL_RULE = 'Each working Forge turns 1 Iron into 1 Steel. A Factory keeps this unless diverted to a Haber–Bosch Plant, and spare Steel lets cities send Production by road.';
+export const MUNITIONS_RULE = 'Each working Munitions Works turns 1 Niter and 1 Coal into 1 Munitions on demand for industrial infantry and rocket artillery.';
+export const MACHINES_RULE = 'Each working Factory turns 1 Steel and 1 Oil into 1 Machines on demand for armour, mechanised infantry and aircraft.';
 
 export const RESOURCE_INFO = RULES.resources as unknown as Record<Resource, ResourceInfo>;
 /** Deposits a technology makes visible on the map. Bonus resources are already visible. */
@@ -51,11 +52,11 @@ export const RESOURCE_USERS: Partial<Record<Resource, string>> = {
   Silicon: 'your Future units',};
 
 const INDUSTRY_RESOURCE_USERS: Partial<Record<Resource, string>> = {
-  Iron: 'your Classical, Medieval, Machine Age, World War and Modern foot infantry and artillery units, and Forges',
-  Niter: 'your gunpowder units and Fertilizer Works',
-  Coal: 'your Industrial units and Factories',
-  Oil: 'your armour and aircraft (paired with Steel for Machines)',
-  Silicon: 'your Future units',
+  Iron: 'your Forges (1 Iron → 1 Steel)',
+  Niter: 'your Musketmen, Fertilizer Works, and Munitions Works (1 Niter + 1 Coal → 1 Munitions)',
+  Coal: 'your Munitions Works (1 Niter + 1 Coal → 1 Munitions)',
+  Oil: 'your Factories (1 Steel + 1 Oil → 1 Machines)',
+  Silicon: 'your Future drones, armour, and stealth aircraft',
 };
 
 /** Who needs a resource, in the viewer's faction's building names (rule-aware for Industry mode). */
@@ -66,21 +67,15 @@ export const resourceUsers = (resource: Resource, faction?: Faction | string, in
 export function resourceUsersThisEra(resource: Resource, era: number, faction?: Faction | string, industry = false): string {
   const forges = forgesName(faction as Faction | undefined);
   if (industry) {
-    if (resource === 'Iron') return era === 1
-      ? `Phalangites, Composite Archers, Cataphracts, ${forges} and Siege`
-      : era === 2 ? `Pikemen, Crossbowmen, Knights, ${forges} and Siege`
-      : era === 5 ? `Trench Infantry, Howitzers, ${forges} and Siege`
-      : era === 6 ? `Infantry, Artillery, ${forges} and Siege`
-      : era === 7 ? `Mechanised Infantry, Rocket Artillery, ${forges} and Siege`
-      : `${forges}, Siege and Iron units from other eras`;
-    if (resource === 'Niter') return era === 3 ? 'Musketmen, Arquebusiers and Cuirassiers' : 'Fertilizer Works and gunpowder units';
-    if (resource === 'Coal') return era === 4 ? 'Riflemen, Field Cannons, Cavalry and Factories' : 'Factories and Industrial units from earlier eras';
-    if (resource === 'Oil') return era === 5 ? 'Early Tanks and Biplanes (with Steel for Machines)'
-      : era === 6 ? 'Tanks, Fighters and Bombers (with Steel for Machines)'
-      : era === 7 ? 'Main Battle Tanks, Jet Fighters and Jet Bombers (with Steel for Machines)'
-      : era === 8 ? 'Autonomous Armour and Stealth aircraft (with Steel for Machines)'
-      : 'armour and aircraft (with Steel for Machines)';
-    if (resource === ERA_RESOURCES[ERA_RESOURCES.length - 1]) return 'Hunter-Killers, Combat Drones, Autonomous Armour and Stealth aircraft';
+    if (resource === 'Iron') return `${forges} (1 Iron → 1 Steel)`;
+    if (resource === 'Niter') return era === 3 ? 'Musketmen' : 'Musketmen, Fertilizer Works and Munitions Works';
+    if (resource === 'Coal') return 'Munitions Works (1 Niter + 1 Coal → 1 Munitions)';
+    if (resource === 'Oil') return era === 5 ? 'Early Tanks and Biplanes (via Machines)'
+      : era === 6 ? 'Tanks, Fighters and Bombers (via Machines)'
+      : era === 7 ? 'Mechanised Infantry, Main Battle Tanks and Jets (via Machines)'
+      : era === 8 ? 'Hunter-Killers, Autonomous Armour and Stealth aircraft (via Machines)'
+      : 'Factories (1 Steel + 1 Oil → 1 Machines)';
+    if (resource === ERA_RESOURCES[ERA_RESOURCES.length - 1]) return 'Combat Drones, Autonomous Armour and Stealth aircraft';
     return 'bonus Gold on a worked Copper tile';
   }
   if (resource === 'Iron') return era === 1
@@ -104,36 +99,44 @@ export const isStrategic = (r: Resource): boolean => RESOURCE_INFO[r].class === 
 /** The supply a unit uses while it exists in standard rules (Pikeman: Iron). */
 export const unitNeed = (u: UnitKind): Resource | null => UNIT_NEEDS[u] ?? null;
 
-/** Rule-aware primary strategic supply need (`core::resources::unit_need_in`). */
+/** Rule-aware direct raw strategic supply need (`core::resources::unit_need_in`). */
 export const unitNeedIn = (u: UnitKind, industry = false): Resource | null =>
-  industry && isFootInfantryOrArtillery(u) ? 'Iron' : unitNeed(u);
+  industry ? unitDirectRawNeed(u) : unitNeed(u);
 
-/** Whether `u` consumes `resource` under the active rules (`core::resources::unit_uses_resource_in`). */
-export const unitUsesResourceIn = (u: UnitKind, resource: Resource, industry = false): boolean =>
-  unitNeedIn(u, industry) === resource || (industry && resource === 'Oil' && unitMachinesNeed(u));
+/** Whether `u` consumes raw `resource` directly or via Munitions/Machines (`core::resources::unit_uses_resource_in`). */
+export const unitUsesResourceIn = (u: UnitKind, resource: Resource, industry = false): boolean => {
+  if (!industry) return unitNeed(u) === resource;
+  return unitDirectRawNeed(u) === resource
+    || ((resource === 'Niter' || resource === 'Coal') && unitMunitionsNeed(u))
+    || (resource === 'Oil' && unitMachinesNeed(u));
+};
 
-/** The primary supply a unit uses under the active rules (`core::resources::unit_need_in`). */
+/** The primary raw supply a unit uses under the active rules (`core::resources::unit_need_in`). */
 export const unitNeedFor = (view: Pick<PlayerView, 'industry' | 'rule_experiments'>, u: UnitKind): Resource | null =>
   unitNeedIn(u, isIndustryMode(view));
 
-/** All strategic supplies a unit consumes under the active rules (`core::resources::unit_uses_resource_in`). */
+/** All raw strategic supplies a unit consumes under the active rules (`core::resources::unit_uses_resource_in`). */
 export function unitNeedsFor(view: Pick<PlayerView, 'industry' | 'rule_experiments'>, u: UnitKind): Resource[] {
   const industry = isIndustryMode(view);
-  const primary = unitNeedIn(u, industry);
+  if (!industry) {
+    const primary = unitNeed(u);
+    return primary ? [primary] : [];
+  }
+  if (unitMunitionsNeed(u)) return ['Niter', 'Coal'];
+  const primary = unitDirectRawNeed(u);
   const out: Resource[] = primary ? [primary] : [];
-  if (industry && unitMachinesNeed(u) && primary !== 'Oil') out.push('Oil');
+  if (unitMachinesNeed(u) && primary !== 'Oil') out.push('Oil');
   return out;
 }
 
 const FUSION_WAIVED = new Set<BuildingKind>(['Factory', 'StockExchange', 'ResearchLab']);
 
-/** The supply a building tier uses while it stands (core `resources::building_need_with_techs`: Industry limits building supply to Forge and Factory; Fusion Power waives Coal/Oil). */
+/** The supply a building tier uses while it stands (core `resources::building_need_with_techs`: Industry limits direct building supply to Forge (Iron) and Fertilizer Works (Niter)). */
 export function buildingNeedFor(view: Pick<PlayerView, 'research' | 'industry' | 'rule_experiments'>, building: BuildingKind): Resource | null {
   const hasFusion = !!view.research?.known?.includes('FusionPower');
   if (isIndustryMode(view)) {
     if (building === 'Forge') return 'Iron';
     if (building === 'FertilizerWorks') return 'Niter';
-    if (building === 'Factory') return hasFusion ? null : 'Coal';
     return null;
   }
   return FUSION_WAIVED.has(building) && hasFusion ? null : BUILDING_NEEDS[building] ?? null;
@@ -405,7 +408,7 @@ export interface DepositSurvey {
 }
 
 /** Where the deposits of a resource the viewer has seen lie. Your own team's deposits are not counted: they already supply you. */
-export function depositHolders(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 'width'> & Partial<Pick<PlayerView, 'cities' | 'units'>>, resource: Resource): DepositSurvey {
+export function depositHolders(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 'width' | 'team' | 'diplomacy'> & Partial<Pick<PlayerView, 'cities' | 'units'>>, resource: Resource): DepositSurvey {
   const team = view.players.find((p) => p.id === view.me)?.team;
   const origins: Hex[] = [...(view.cities ?? []).filter((c) => c.owner === view.me).map((c) => c.pos), ...(view.cities?.some((c) => c.owner === view.me) ? [] : (view.units ?? []).filter((u) => u.owner === view.me).map((u) => u.pos))];
   const away = (h: Hex) => (origins.length ? Math.min(...origins.map((o) => distance(o, h))) : 0);
@@ -423,7 +426,7 @@ export function depositHolders(view: Pick<PlayerView, 'tiles' | 'players' | 'me'
     } else return;
     if (!nearest || away(hex) < away(nearest)) nearest = hex;
   });
-  return { empires: [...holders].sort((a, b) => a - b).map((id) => empireOfPlayer(view, id)), held, unclaimed, nearestUnclaimed, nearest };
+  return { empires: [...holders].sort((a, b) => a - b).map((id) => empireIfMet(view, id)), held, unclaimed, nearestUnclaimed, nearest };
 }
 
 const PEOPLES = new Set(Object.values(PEOPLE_NAME));
@@ -438,7 +441,9 @@ export function withThe(name: string): string {
 
 /** "Switzerland holds", "The Mongols hold", "Byzantium and the Celts hold": who holds something, in a sentence. */
 export function empireHolds(names: readonly string[]): string {
-  const list = listEmpires(names);
+  const known = names.filter((name) => name !== UNKNOWN_EMPIRE);
+  const hidden = names.length - known.length;
+  const list = listEmpires(hidden > 1 ? [...known, `${hidden} unknown empires`] : names);
   const plural = names.length > 1 || PEOPLES.has(names[0].split(' · ')[0]);
   return `${list.replace(/^./, (c) => c.toUpperCase())} ${plural ? 'hold' : 'holds'}`;
 }

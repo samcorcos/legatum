@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useGame } from './store';
 import { listAutosaves } from './platform/autosaveStore';
+import { hostNextGameWithFeedback } from './net/hosting';
 import { rememberedSeat, rememberSeat, type ServerStatus } from './remote';
 import { buildSetup, newLobby, problems, rememberDifficulty, levelOf, setSlot, trimSeatName, type Lobby, type LobbyMode } from './lobby';
 import { closeStaging, configFromLobby, everyoneReady, isValidStagingSnapshot, lobbyFromStaging, withOccupants, stagingEnabled, startStaging, settingsAcknowledged, StagingSettingsWriter, type StagingConfig, type StagingState } from './staging';
@@ -319,6 +320,7 @@ export function useLobbyFlow() {
   const start = () => {
     if (draft.kind !== 'editing' || blockers.length || busy) return;
     const current = draft.lobby;
+    if (mode === 'host') hostNextGameWithFeedback(current.liveFeedback === true);
     if (room) {
       setDraft({ kind: 'starting', lobby: current, writeSettings: draft.writeSettings, restoredRoomId: draft.restoredRoomId });
       set({ busy: 'Starting…', error: null });

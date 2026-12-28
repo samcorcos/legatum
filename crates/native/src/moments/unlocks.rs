@@ -5,7 +5,7 @@
 use super::{Moment, MomentFigure, MomentUnlock, era_art, roman, world_era};
 use crate::art::{Benefit, Picture, benefits, item_picture};
 use legatum_client::plan::research_chosen;
-use legatum_core::data::tech_name;
+use legatum_core::data::tech_name_in;
 use legatum_core::research::TechUnlock;
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, Faction, ProductionItem, TechId};
@@ -72,7 +72,7 @@ fn row(view: &PlayerView, tech: TechId, faction: Faction) -> MomentUnlock {
             },
             |b| picture(b, faction),
         ),
-        name: tech_name(tech).into(),
+        name: tech_name_in(view.rule_experiments, tech).into(),
         text: gives.first().map(|b| match gives.len() - 1 {
             0 => b.line.clone(),
             more => format!("{} · {more} more", b.line),
@@ -107,7 +107,7 @@ fn research_line(view: &PlayerView) -> Option<String> {
         // The goal fills the empty queue as the turn ends.
         return r
             .goal
-            .map(|goal| format!("Heading for {}.", tech_name(goal)));
+            .map(|goal| format!("Heading for {}.", tech_name_in(view.rule_experiments, goal)));
     };
     let turns = r.schedule.iter().find(|s| s.tech == next);
     let turns = match turns.and_then(|s| s.turns) {
@@ -115,7 +115,10 @@ fn research_line(view: &PlayerView) -> Option<String> {
         Some(n) => format!(" · {n} turns"),
         None => String::new(),
     };
-    Some(format!("Research continues: {}{turns}", tech_name(next)))
+    Some(format!(
+        "Research continues: {}{turns}",
+        tech_name_in(view.rule_experiments, next)
+    ))
 }
 
 /// The rows a plate shows; the Research page has the rest.
@@ -181,7 +184,7 @@ pub(super) fn tech_moment(view: &PlayerView, tech: TechId) -> Moment {
             roman(era + 1),
             legatum_core::data::era_name(era + 1)
         ),
-        tech_name(tech).into(),
+        tech_name_in(view.rule_experiments, tech).into(),
         "good",
     );
     let all = unlocks(view, tech, faction);

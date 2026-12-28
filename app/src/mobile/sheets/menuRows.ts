@@ -30,7 +30,7 @@ export interface MenuContext {
   hash: boolean;
   /** An online game this player can pause or resume (pause.ts::canPause). */
   pause?: boolean;
-  /** Opt-in voice narration is available (local non-observer game with Web Speech API support). */
+  /** Opt-in voice narration is available (your own game or one you host, with Web Speech API support). */
   liveFeedback?: boolean;
 }
 

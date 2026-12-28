@@ -520,23 +520,23 @@
     },
     {
      "k": "p",
-     "t": "Industry is an optional late-game logistics mode available when starting a Standard game in the browser or on Classic screens. Coal and Oil appear in uneven borderland fields worth fighting over. Universities, Banks, Stock Exchanges and Research Labs need no strategic supply."
+     "t": "Industry is an optional manufacturing and logistics mode available when starting a Standard game in the browser or on Classic screens. Raw deposits feed converter buildings that supply Steel, Munitions and Machines. Coal and Oil appear in uneven borderland fields worth fighting over. Universities, Banks, Stock Exchanges and Research Labs need no strategic supply."
     },
     {
      "k": "p",
-     "t": "**Steel and Machines.** Each non-resisting city of yours with a working Forge and Factory supplies 1 Steel unless you commit it to a Haber–Bosch Plant. Once you know Combustion, each 1 Steel paired with 1 Oil supplies 1 Machines. Armour and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. Future Autonomous Armour and Stealth aircraft also use 1 Silicon. Machine Age through Modern infantry and artillery use Iron instead."
+     "t": "**Steel, Munitions and Machines.** Each working **Forge** (or Germany’s Ruhr Foundry, 180 Production at population 3) converts **1 Iron → 1 Steel**, and keeps making Steel when upgraded to a Factory. Steel equips Siege, Crossbowmen, Knights, Arquebusiers, Cuirassiers, Field Cannons, Cavalry, Howitzers and Artillery. Steam Power adds +2 Iron supply from each improved Iron deposit (+4 for Germany). At Industrialization, a **Munitions Works** (200 Production, population 4) converts **1 Niter + 1 Coal → 1 Munitions** on demand for Riflemen, Trench Infantry, Infantry and Rocket Artillery. A **Factory** needs no Coal in Industry. Once you know Combustion, it converts **1 Steel + 1 Oil → 1 Machines** on demand. Armour, Mechanised Infantry, Hunter-Killers and aircraft each use 1 Machines supply and need a working Factory in the city that builds or buys them. Future Autonomous Armour and Stealth aircraft also use 1 Silicon. Machine Age’s indirect-fire technology is called **Indirect Fire** in Industry mode."
     },
     {
      "k": "p",
-     "t": "**Egypt.** In Industry mode, Egypt does not skip Bronze Working or Assembly Line. Its cities still pay in Food to build Workshops, Forges and Factories. Those buildings give 0 Production, but unlock Steel, Machines, tanks and aircraft."
+     "t": "**Egypt.** In Industry mode, Egypt does not skip Bronze Working or Assembly Line. Its cities still pay in Food to build Workshops, Forges, Munitions Works and Factories. Those buildings give 0 Production, but supply Steel, Munitions, Machines, armour and aircraft."
     },
     {
      "k": "p",
-     "t": "**Niter and fertilizer.** In an Industry game, Banks use no Niter. After Industrialization, build **Fertilizer Works** in a city with a Mill and a working Farm. It commits 1 Niter. Every worked, unpillaged Farm here adds 2 extra Food per turn, including Wheat Farms. Five Farms add 10 extra Food, six add 12. Losing Niter stops the bonus."
+     "t": "**Niter and fertilizer.** Banks no longer use Niter. After Industrialization, build **Fertilizer Works** in a city with a Mill and a working Farm. It commits 1 Niter. Every worked, unpillaged Farm here adds 2 extra Food per turn, including Wheat Farms. Five Farms add 10 extra Food, six add 12. Losing Niter stops the bonus."
     },
     {
      "k": "p",
-     "t": "With Mass Mobilisation, build a **Haber–Bosch Plant** to switch a working Factory permanently from 1 Steel to 2 Niter. Construction reserves the Steel immediately. You lose its road support and may have fewer Machines for tanks and aircraft. The plant supplies your own farms and army while the Factory runs. You can lease only mined Niter to other empires."
+     "t": "With Mass Mobilisation, build a **Haber–Bosch Plant** to switch a working Factory’s Forge permanently from 1 Steel to 2 Niter. Construction reserves the Steel immediately. You lose its road support and have 1 less Steel for equipment and Machines. The plant supplies your own farms, Munitions Works and army while the Factory runs. You can lease only mined Niter to other empires."
     },
     {
      "k": "p",
@@ -2406,7 +2406,7 @@
     },
     {
      "k": "p",
-     "t": "Legatum’s original artwork, cinematics, writing and branding are All Rights Reserved (to the extent rights exist; see LICENSE-ART). The Niter, Oil, Silicon, Steel and Machines resource medallions were generated with an OpenAI image model, selected and resized for the game. Their prompts and provenance are in the resource art README."
+     "t": "Legatum’s original artwork, cinematics, writing and branding are All Rights Reserved (to the extent rights exist; see LICENSE-ART). The Niter, Oil, Silicon, Steel, Munitions and Machines resource medallions (and the Munitions Works unlock miniature) were generated with an OpenAI image model, selected and resized for the game. Their prompts and provenance are in the resource art README and asset provenance table."
     },
     {
      "k": "h",

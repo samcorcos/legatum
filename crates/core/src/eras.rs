@@ -436,10 +436,29 @@ pub fn research_path(known: &KindSet<TechId>, target: TechId) -> Vec<TechId> {
 
 /// Human-readable error explaining why `tech` cannot be researched (or queued at its position).
 pub fn blocker_message(tech: TechId, blocker: &ResearchBlocker, queued: bool) -> String {
-    let name = crate::data::tech_name(tech);
+    blocker_message_in(
+        crate::experiments::RuleExperiments::default(),
+        tech,
+        blocker,
+        queued,
+    )
+}
+
+/// Rule-aware research blocker message (displays Machine Age `Steel` as `"Indirect Fire"` in
+/// Industry mode).
+pub fn blocker_message_in(
+    rules: crate::experiments::RuleExperiments,
+    tech: TechId,
+    blocker: &ResearchBlocker,
+    queued: bool,
+) -> String {
+    let name = crate::data::tech_name_in(rules, tech);
     match blocker {
         ResearchBlocker::MissingPrerequisites(missing) => {
-            let names: Vec<&str> = missing.iter().map(|t| crate::data::tech_name(*t)).collect();
+            let names: Vec<&str> = missing
+                .iter()
+                .map(|t| crate::data::tech_name_in(rules, *t))
+                .collect();
             if queued {
                 format!("{name} requires {} queued before it", names.join(", "))
             } else {

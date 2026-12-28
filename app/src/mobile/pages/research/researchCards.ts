@@ -1,7 +1,7 @@
 // What the phone's Research page shows, without JSX (docs/design/phone-native/02-spec.md, section 10): the eras as
 // lists of technology cards, each card's state and one line, and what Research and + Queue would do to the queue.
 // The queue rules are the research screens' own (`ui/eraResearch.ts`), so every screen queues the same way.
-import { TECH_NAME } from '../../../data';
+import { techName } from '../../../data';
 import type { ResearchView, TechId } from '../../../types';
 import { arrivalText, eraName, eraNumeral, legalQueue, queueSchedule, queueThrough, researchCatalog, type QueueSlot } from '../../../ui/eraResearch';
 
@@ -34,14 +34,14 @@ export interface EraSection {
 }
 
 /** Every era of this empire's catalog, in order, each technology with its state and its place in the queue. */
-export function eraSections(r: ResearchView, queue: readonly TechId[], schedule: readonly QueueSlot[]): EraSection[] {
+export function eraSections(r: ResearchView, queue: readonly TechId[], schedule: readonly QueueSlot[], industry = false): EraSection[] {
   const known = new Set(r.known);
   const eras = new Map<number, TechCard[]>();
   for (const t of researchCatalog(r)) {
     const done = known.has(t.tech), n = done ? -1 : queue.indexOf(t.tech);
     const state: CardState = done ? 'known' : n === 0 ? 'researching' : n > 0 ? 'queued' : t.researchable ? 'available' : 'locked';
     const card: TechCard = {
-      tech: t.tech, name: TECH_NAME[t.tech], era: t.era, cost: t.cost.total, state,
+      tech: t.tech, name: techName(t.tech, industry), era: t.era, cost: t.cost.total, state,
       order: n >= 0 ? n + 1 : null, arrival: n >= 0 ? schedule[n]?.arrivalTurn ?? null : null,
       needs: (t.missing_prerequisites ?? []).filter((p) => !known.has(p)),
       older: (t.missing_foundations ?? []).filter((p) => !known.has(p)),
@@ -75,11 +75,11 @@ export function arrivalIfStarted(r: ResearchView, tech: TechId, science: number,
 }
 
 /** The dock's lines: `2 queued` and the names in order; one line when nothing is (the now card says what to do). */
-export function dockLines(queue: readonly TechId[], schedule: readonly QueueSlot[], lastTurn: number, complete = false, goal: TechId | null = null): { head: string; names: string } {
-  if (!queue.length) return { head: complete ? 'Every technology is known' : goal ? `Heading for ${TECH_NAME[goal]}` : 'Nothing queued', names: '' };
+export function dockLines(queue: readonly TechId[], schedule: readonly QueueSlot[], lastTurn: number, complete = false, goal: TechId | null = null, industry = false): { head: string; names: string } {
+  if (!queue.length) return { head: complete ? 'Every technology is known' : goal ? `Heading for ${techName(goal, industry)}` : 'Nothing queued', names: '' };
   const last = schedule[queue.length - 1]?.arrivalTurn;
   // A turn after the last one is never named (legatum-ui, issue 2133).
-  return { head: `${queue.length} queued${!last ? '' : ` · ${arrivalText(last, lastTurn)}`}`, names: queue.map((t) => TECH_NAME[t]).join(', ') };
+  return { head: `${queue.length} queued${!last ? '' : ` · ${arrivalText(last, lastTurn)}`}`, names: queue.map((t) => techName(t, industry)).join(', ') };
 }
 
 /** The ordinal a queued card's open view says (`Queued second`). */

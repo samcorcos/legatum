@@ -91,7 +91,7 @@ export function AccountDialog({
           <h2 id={titleId}>Sign in</h2>
           {phase.kind === 'signedOutEmail' || phase.kind === 'sendingCode' ? (
             <form onSubmit={(e) => void sendCode(e)}>
-              <p>Continue your games on another device. We&apos;ll email you a 6-digit code, so you don&apos;t need a password.</p>
+              <p>Continue your games on another device. We&apos;ll email you a 6&#8209;digit code, so you don&apos;t need a password.</p>
               <div className="account-field">
                 <label htmlFor="account-email-input">Email address</label>
                 <input
@@ -123,14 +123,14 @@ export function AccountDialog({
             </form>
           ) : (
             <form onSubmit={(e) => void submitCode(e)}>
-              <p>Enter the 6-digit code sent to <strong>{email.trim()}</strong>.</p>
+              <p>Enter the 6&#8209;digit code sent to <strong>{email.trim()}</strong>.</p>
               {(phase.kind === 'signedOutCode' || phase.kind === 'verifyingCode') && phase.devCode && (
                 <p className="account-dev-hint" data-testid="dev-code-hint">
                   Local dev code: <strong>{phase.devCode}</strong>
                 </p>
               )}
               <div className="account-field">
-                <label htmlFor="account-code-input">6-digit code</label>
+                <label htmlFor="account-code-input">6&#8209;digit code</label>
                 <input
                   ref={field}
                   id="account-code-input"
@@ -243,7 +243,7 @@ export function AccountDialog({
                 disabled={mutating}
                 onClick={() => { remove.disarm(); void handleImportLocal(); }}
               >
-                {phase.kind === 'importingSave' ? 'Syncing…' : 'Sync game'}
+                {phase.kind === 'importingSave' ? 'Syncing…' : 'Sync'}
               </button>
             </div>
           )}

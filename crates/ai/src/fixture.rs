@@ -8,6 +8,11 @@ use legatum_core::kind_set::KindSet;
 use legatum_core::view::*;
 use legatum_core::*;
 
+/// Decode a gzipped JSON fixture embedded with `include_bytes!`.
+pub fn load<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> T {
+    serde_json::from_reader(flate2::read::GzDecoder::new(bytes)).unwrap()
+}
+
 /// A stable personality for hand-built AI tests. These fixtures exercise one decision at a
 /// time; their unrelated behavior must not move when a faction's climbed defaults are banked.
 pub const TEST_KNOBS: crate::Knobs = crate::Knobs::new(55, 40, 45, 80, 35);
@@ -484,6 +489,7 @@ impl ViewBuilder {
             upgrade_cost: None,
             upgrade_options: Vec::new(),
             unsupplied: None,
+            unsupplied_manufactured: None,
             unsupplied_steel: false,
             resting_heal: Default::default(),
         });
@@ -501,7 +507,10 @@ impl ViewBuilder {
             upgrade_steps: Vec::new(),
             upgrade_breakdown: None,
             upgrade_need: None,
+            upgrade_supply_needs: Vec::new(),
             unsupplied: None,
+            unsupplied_manufactured: None,
+            unsupplied_siege_steel: false,
             unsupplied_steel: false,
             unsupplied_loss: None,
             upgrade_supply_blocker: None,
@@ -771,6 +780,7 @@ impl ViewBuilder {
                             focus_reason: "test fixture".into(),
                         },
                         supply_need: None,
+                        supply_needs: Vec::new(),
                         resource_blocker: None,
                         no_room: false,
                         upkeep: None,
