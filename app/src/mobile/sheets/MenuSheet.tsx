@@ -101,7 +101,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
   const listed = room ? listedRoomName(room) : null;
   const signedIn = !!session && accountsEnabled();
   const { rows, more } = menuRows({
-    kind, hostHere, turn: view.turn, godView, watching, accounts: accountsEnabled(), listed: !!listed, hash: !!hash, pause: pausable, ask: !readOnly && !view.finished, feedback: canSendFeedback(),
+    kind, hostHere, finished: view.finished, turn: view.turn, godView, watching, accounts: accountsEnabled(), listed: !!listed, hash: !!hash, pause: pausable, ask: !readOnly && !view.finished, feedback: canSendFeedback(),
     liveFeedback: !readOnly && (kind !== 'remote' || hostHere) && speechRecognitionSupported(),
   });
   // God view is nobody's: no empire's name or portrait in the head.
@@ -152,13 +152,14 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
       </li>;
       case 'exit': return <Row key={id} testid="menu-exit" className="quiet" icon={line('exit')} label="Exit to title" onTap={go(() => s().goto('title'))} />;
       case 'leave': return <Row key={id} testid="menu-leave" className="quiet" icon={line('exit')} label="Leave the game" sub="Frees your seat" onTap={go(() => s().leaveOnline())} />;
+      case 'close': return <Row key={id} testid="menu-close" className="quiet" icon={line('exit')} label="Close the game" onTap={go(() => s().leaveOnline())} />;
       case 'end': return <Row key={id} testid="menu-end" className={`quiet${armed ? ' armed' : ''}`} icon={line('exit')}
-        label={armed ? 'Tap again to end the game' : 'End the game for everyone'}
-        sub={armed ? 'Everyone goes back to the title. It cannot be resumed.' : 'Everyone goes back to the title'}
+        label={armed ? 'Tap again to end the game' : kind === 'remote' ? 'End the game for everyone' : 'End game'}
+        sub={armed ? 'Nobody wins, and it cannot be resumed.' : kind === 'remote' ? 'Everyone sees the game report' : 'See the game report'}
         onTap={() => {
-          // Ending everyone's game asks first, as the desktop menu does: here the first tap arms it, the second ends it.
+          // Ending a game asks first, as the desktop menu does: here the first tap arms it, the second ends it.
           if (!armed) { setArmed(true); feel.select(); window.clearTimeout(disarm.current); disarm.current = window.setTimeout(() => setArmed(false), 4000); return; }
-          onClose(); s().leaveOnline(); feel.commit();
+          onClose(); s().endGame(); feel.commit();
         }} />;
     }
   };

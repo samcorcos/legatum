@@ -1469,7 +1469,12 @@ export interface PlayerView {
   finished: boolean;
   /** True once a won game has been resumed after victory ("One more turn"). */
   continued_after_victory?: boolean;
-  /** The game's public record (core `history::GameHistory`), present only once the game is finished. */
+  /** True once the players ended the game themselves ("End game"). */
+  ended_early?: boolean;
+  /**
+   * The game's record (core `history::GameHistory`): complete once the game is finished. During play it is for the
+   * charts, with only the VP of an empire you have not met and no places (`GameHistory::during_play`).
+   */
   history?: GameHistory | null;
   /** Full map terrain in row-major tile order for the post-game map replay (present only when finished). */
   replay_terrain?: Terrain[];

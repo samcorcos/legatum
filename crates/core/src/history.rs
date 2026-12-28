@@ -1,6 +1,6 @@
 //! The game's record: one integer sample per empire per resolved turn plus a short chronicle of
-//! landmark events. It feeds the post-game report and is public only once the game is finished
-//! (`PlayerView::history`). Deterministic and integer-only; written by `record` at the end of
+//! landmark events. It feeds the post-game report, and during play the charts on the Rivals table
+//! (`PlayerView::history`, `GameHistory::during_play`). Deterministic and integer-only; written by `record` at the end of
 //! `rules::resolve_turn`.
 
 use crate::events::Event;
@@ -181,6 +181,56 @@ impl GameHistory {
             && self.chronicle.is_empty()
             && self.owner_deltas.is_empty()
             && self.city_events.is_empty()
+    }
+
+    /// What a player may see while the game goes on: every number of each empire they know, only the
+    /// VP of the others, the wars (every declaration is public), and the foundings, captures and
+    /// razings of an empire they know, with no city named. The map changes and the other landmarks wait for the end of the game.
+    pub fn during_play(&self, knows: impl Fn(PlayerId) -> bool) -> GameHistory {
+        let empires: Vec<EmpireHistory> = self
+            .empires
+            .iter()
+            .enumerate()
+            .map(|(i, e)| match knows(PlayerId(i as u8)) {
+                true => e.clone(),
+                false => EmpireHistory {
+                    vp: e.vp.clone(),
+                    ..Default::default()
+                },
+            })
+            .collect();
+        let known = |p: PlayerId| !p.is_barbarian() && knows(p);
+        let chronicle = self
+            .chronicle
+            .iter()
+            .filter(|c| match c {
+                Chronicle::Founded { player, .. } | Chronicle::Eliminated { player, .. } => {
+                    known(*player)
+                }
+                Chronicle::Captured { by, from, .. } | Chronicle::Razed { by, from, .. } => {
+                    known(*by) || known(*from)
+                }
+                Chronicle::War { .. } => true,
+                _ => false,
+            })
+            .cloned()
+            .map(|mut c| {
+                if let Chronicle::Founded { city, .. }
+                | Chronicle::Captured { city, .. }
+                | Chronicle::Razed { city, .. } = &mut c
+                {
+                    city.clear();
+                }
+                c
+            })
+            .collect();
+        GameHistory {
+            first_turn: self.first_turn,
+            empires,
+            chronicle,
+            owner_deltas: Vec::new(),
+            city_events: Vec::new(),
+        }
     }
 
     /// The number of turns recorded (the shortest series).
@@ -592,34 +642,78 @@ mod tests {
     }
 
     #[test]
-    fn view_carries_history_only_when_finished_and_full() {
+    fn view_carries_the_whole_history_only_when_finished_and_full() {
         let mut s = play(3);
-        let public = public_view(&s);
         let full =
             |s: &GameState| player_view_detail(s, PlayerId(0), &public_view(s), ViewDetail::Full);
+        let live = full(&s);
+        let shown = live.history.expect("the charts show during play");
+        assert!(shown.owner_deltas.is_empty() && shown.city_events.is_empty());
         assert!(
-            full(&s).history.is_none(),
-            "rivals' numbers stay hidden during play"
-        );
-        assert!(
-            full(&s).replay_terrain.is_empty(),
+            live.replay_terrain.is_empty(),
             "unexplored terrain stays hidden during play"
         );
         s.finished = true;
         assert_eq!(full(&s).history.as_ref(), Some(&s.history));
         assert_eq!(full(&s).replay_terrain.len(), s.map.tiles.len());
-        for detail in [ViewDetail::Decisions, ViewDetail::Map] {
-            let v = player_view_detail(&s, PlayerId(0), &public, detail);
-            assert!(v.history.is_none());
-            assert!(v.replay_terrain.is_empty());
+        for finished in [false, true] {
+            s.finished = finished;
+            for detail in [ViewDetail::Decisions, ViewDetail::Map] {
+                let v = player_view_detail(&s, PlayerId(0), &public_view(&s), detail);
+                assert!(v.history.is_none());
+                assert!(v.replay_terrain.is_empty());
+            }
         }
-        let json = serde_json::to_string(&full(&s)).unwrap();
-        assert!(json.contains("\"history\""));
-        assert!(json.contains("\"replay_terrain\""));
-        s.finished = false;
-        let live_json = serde_json::to_string(&full(&s)).unwrap();
-        assert!(!live_json.contains("\"history\""));
-        assert!(!live_json.contains("\"replay_terrain\""));
+    }
+
+    #[test]
+    fn during_play_an_empire_you_have_not_met_shows_only_its_vp() {
+        let mut s = play(3);
+        let mut d = crate::diplomacy::DiplomacyState::new(s.players.iter().map(|p| p.team));
+        d.contacts = Some(Default::default());
+        s.diplomacy = Some(d);
+        s.history.chronicle = vec![
+            Chronicle::Founded {
+                turn: 1,
+                player: PlayerId(0),
+                city: "Mine".into(),
+            },
+            Chronicle::Founded {
+                turn: 1,
+                player: PlayerId(1),
+                city: "Theirs".into(),
+            },
+            Chronicle::Goal {
+                turn: 2,
+                player: PlayerId(1),
+            },
+        ];
+        let seen = |s: &GameState| crate::view::player_view(s, PlayerId(0)).history.unwrap();
+        let unmet = seen(&s);
+        assert_eq!(unmet.empires[0], s.history.empires[0]);
+        assert_eq!(
+            unmet.empires[1],
+            EmpireHistory {
+                vp: s.history.empires[1].vp.clone(),
+                ..Default::default()
+            }
+        );
+        let founded = |player, city: &str| Chronicle::Founded {
+            turn: 1,
+            player: PlayerId(player),
+            city: city.into(),
+        };
+        assert_eq!(unmet.chronicle, vec![founded(0, "")], "no city is named");
+
+        // Someone watching the whole map sees every empire.
+        let watched = crate::view::observer_view(&s).history.unwrap();
+        assert_eq!(watched.empires, s.history.empires);
+
+        let (a, b) = (s.players[0].team, s.players[1].team);
+        s.diplomacy.as_mut().unwrap().meet(a, b);
+        let met = seen(&s);
+        assert_eq!(met.empires, s.history.empires);
+        assert_eq!(met.chronicle, vec![founded(0, ""), founded(1, "")]);
     }
 
     #[test]

@@ -3,7 +3,7 @@ import { useGame, type State } from '../store';
 import type { Destination } from './commandDestinations';
 
 /** What the menu can do now. The menu and the command bar both show these. */
-export interface MenuAction { id: 'save' | 'load' | 'pause' | 'feedback' | 'sendFeedback' | 'exit'; label: string; aliases: string; run(): void }
+export interface MenuAction { id: 'save' | 'load' | 'pause' | 'feedback' | 'sendFeedback' | 'end' | 'exit'; label: string; aliases: string; run(): void }
 
 /**
  * The orders a player gives by name, by the first words of their buttons, with other words for them. Only these run on Enter

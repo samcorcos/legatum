@@ -3,6 +3,7 @@
 // engine, else narrow `PostGameInput` via `Game.client_call`), plus chart metadata and tiny
 // presentation helpers (`seriesOf`, `drawnLength`, `eraAt`, `timelineByEra`).
 import { ERA_NAMES } from './data';
+import { unmetSeats } from './empires';
 import { liveReportEngineFor, precomputedReportFor } from './settlement';
 import { playerInk } from './theme';
 import type { Chronicle, Faction, GameHistory, PlayerId, PlayerView, TeamId } from './types';
@@ -40,6 +41,8 @@ export interface ReportEmpire {
   winner: boolean;
   alive: boolean;
   fell?: number;
+  /** Not met yet: only its VP is shown, under no name. */
+  unmet?: boolean;
 }
 
 export interface EraBand {
@@ -143,12 +146,13 @@ export function hasPostGame(view: PlayerView | null | undefined): boolean {
 export function postGame(view: PlayerView, { neutral = false }: { neutral?: boolean } = {}): PostGame | null {
   if (!hasPostGame(view)) return null;
   const h = view.history!;
-  const precomputed = precomputedReportFor(view, neutral);
+  // The engine's own report is the finished game's: during play the record in the view is all there is.
+  const precomputed = view.finished ? precomputedReportFor(view, neutral) : null;
   let raw: RustGameReport | null;
   if (precomputed !== null) {
     raw = JSON.parse(precomputed) as RustGameReport | null;
   } else {
-    const live = liveReportEngineFor(view);
+    const live = view.finished ? liveReportEngineFor(view) : null;
     if (live?.engine.player_game_report) {
       raw = JSON.parse(live.engine.player_game_report(live.player, neutral, true)) as RustGameReport | null;
     } else {
@@ -226,6 +230,27 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
     neutral: raw.neutral,
   };
 }
+
+/** Whether there is a line to draw: two turns played, so two points on it. */
+export function hasCharts(view: PlayerView): boolean {
+  return (view.history?.empires[0]?.vp.length ?? 0) > 1;
+}
+
+/**
+ * The charts during play: the report over the record so far, with every empire you have not met unnamed. Its events
+ * (whose cities are not named) only feed the statistics.
+ */
+export function liveCharts(view: PlayerView, { neutral = false }: { neutral?: boolean } = {}): PostGame | null {
+  const pg = hasCharts(view) ? postGame(view, { neutral }) : null;
+  if (!pg) return null;
+  const hidden = neutral ? new Set<PlayerId>() : unmetSeats(view);
+  const empires = pg.empires.map((e) => (hidden.has(e.id) ? { ...e, name: NOT_MET, label: NOT_MET, ink: UNMET_INK, unmet: true } : e));
+  // The empires you know first, each group in the report's order.
+  empires.sort((a, b) => Number(!!a.unmet) - Number(!!b.unmet));
+  return { ...pg, empires, stats: pg.stats.filter((r) => !hidden.has(r.empire.id)), markers: [], timeline: [], story: [] };
+}
+const NOT_MET = 'Not met yet';
+const UNMET_INK = '#9a8f7c';
 
 /** Era of a turn: the last band begun at or before it (1 = the first era). */
 export function eraAt(bands: EraBand[], turn: number): number {

@@ -10,6 +10,8 @@ import { feel } from '../feel';
 import { HoldStrips, rowRelation, type RowRelation } from './VpHoldings';
 import { RivalsTable } from './RivalsTable';
 import { isScoreGame, ledgerName, scoreTurnLimit } from '../score';
+import { hasCharts } from '../postgame';
+import { ChartsDialog } from './ChartsDialog';
 import { LeaderRibbon } from './LeaderRibbon';
 import { SidebarAgeCards } from './EraObjectives';
 import { SidebarFactionGoal } from './FactionGoalProgress';
@@ -39,6 +41,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   const drawerRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
   const [rivalsOpen, setRivalsOpen] = useState(false);
+  const [chartsOpen, setChartsOpen] = useState(false);
   const model = useMemo(() => (view ? buildVpModel(view, { neutral: observer.active }) : null), [view, observer.active]);
 
   const restoreOpenerFocus = () => {
@@ -130,6 +133,12 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   const scored = isScoreGame(view);
   const activePerspective = observer.active ? observer.perspective : spectator.unlocked ? spectator.perspective : undefined;
 
+  const openCharts = () => {
+    setRivalsOpen(false);
+    if (finished) useGame.getState().openGameReport(); else setChartsOpen(true);
+    feel.select();
+  };
+
   const raceDetails = <>
     <LeaderRibbon
       view={view}
@@ -154,6 +163,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
           <header className="lr-popover-head vhc-head">
             <h3>Victory race</h3>
             <div className="lr-popover-head-actions">
+              {hasCharts(view) && <button type="button" className="link" aria-haspopup="dialog" onClick={openCharts}>Charts</button>}
               <button type="button" className="link" aria-haspopup="dialog" onClick={() => { setRivalsOpen(false); openLedger(); }}>{ledgerName(view)}</button>
               <button type="button" className="lr-popover-close" aria-label="Close Rivals table" onClick={() => { setRivalsOpen(false); restoreOpenerFocus(); }}>×</button>
             </div>
@@ -207,6 +217,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   return (
     <section ref={panel} className="panel vp leader-ribbon-dock" aria-label="Victory race" data-overlay-slot="victory-race">
       {raceDetails}
+      {chartsOpen && !finished && <ChartsDialog view={view} neutral={fullMap} onClose={() => { setChartsOpen(false); restoreOpenerFocus(); }} />}
     </section>
   );
 }

@@ -1032,6 +1032,18 @@ impl Session {
         Ok(())
     }
 
+    /// End the game now, at the players' request ("End game"). Its archive closes as abandoned, so
+    /// nobody counts it as a draw.
+    pub fn end_early(&mut self) -> Result<(), String> {
+        self.state.end_early()?;
+        self.invalidate_state_hash();
+        self.ai_plan = AiPlanState::Idle;
+        if let Some(history) = &mut self.history {
+            history.stop("abandoned");
+        }
+        Ok(())
+    }
+
     pub fn save_json(&self) -> String {
         let mut value = crate::json::state_to_value(&self.state);
         if let Some(history) = &self.history {
@@ -1092,7 +1104,15 @@ impl Session {
             // continued turns advance the state hash past the finalized archive's last turn.
             let frozen_at_victory =
                 session.state.continued_after_victory && history.metadata.finished_at.is_some();
-            if (!frozen_at_victory && hash != session.state.hash().to_string())
+            // Ending a game early changes the state after its last recorded turn: check that turn's.
+            let recorded = if session.state.ended_early() {
+                let mut state = session.state.clone();
+                state.finished = false;
+                state.hash()
+            } else {
+                session.state.hash()
+            };
+            if (!frozen_at_victory && hash != recorded.to_string())
                 || history.tape.setup != session.state.setup
             {
                 return Err("saved archive does not match game state".into());

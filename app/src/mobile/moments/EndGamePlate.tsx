@@ -62,7 +62,7 @@ export default function EndGamePlate() {
   const visible = !!view && (view.finished ? !dismissed : defeated && myId !== null && !defeatDismissed.includes(myId));
   const hasReport = Boolean(view?.finished && hasPostGame(view));
   const pg = useMemo(() => (hasReport && stage === 'report' && view ? postGame(view, { neutral: watching }) : null), [hasReport, stage, view, watching]);
-  const filmKind: MomentFilm | null = !visible || !view || watching ? null : defeated ? 'defeat' : view.winner !== null ? (view.winner === view.team ? 'victory' : 'defeat') : null;
+  const filmKind: MomentFilm | null = !visible || !view || watching || view.ended_early ? null : defeated ? 'defeat' : view.winner !== null ? (view.winner === view.team ? 'victory' : 'defeat') : null;
   // One film token per game & outcome: dismissing and reopening in the same game never replays, while a new game replays cleanly.
   const filmId = useMemo(() => ({}), [filmScope, filmKind]);
   if (!visible || !view) return null;

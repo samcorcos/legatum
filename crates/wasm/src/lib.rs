@@ -1065,6 +1065,12 @@ impl Game {
         Ok(())
     }
 
+    pub fn end_early_inner(&mut self) -> Result<(), String> {
+        self.session.end_early()?;
+        self.invalidate_view();
+        Ok(())
+    }
+
     pub fn save_json(&self) -> String {
         self.session.save_json()
     }
@@ -1805,6 +1811,11 @@ impl Game {
     /// Resume a won single-player game after victory ("One more turn").
     pub fn continue_after_victory(&mut self) -> Result<(), BindErr> {
         js(guard(|| self.continue_after_victory_inner()))
+    }
+
+    /// End the game now, at the player's request ("End game").
+    pub fn end_early(&mut self) -> Result<(), BindErr> {
+        js(guard(|| self.end_early_inner()))
     }
 
     /// Plan one more AI empire's orders for this turn while the human plans, and return how many

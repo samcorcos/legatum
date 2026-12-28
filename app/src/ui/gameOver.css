@@ -356,6 +356,13 @@ dialog.gameover.go-report {
   .mr-empires { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 82px; }
 }
 
+/* The charts during play (ChartsDialog.tsx): the report's page with one short head. */
+.pg-live-head { display: flex; align-items: flex-end; gap: 14px; }
+.gameover.go-end .pg-live-head h2 { margin: 0 0 6px; font: 700 26px/1 var(--display); color: var(--ink); }
+.pg-live-head .pg-tabs { flex: 1; min-width: 0; }
+.pg-live-head > .btn { margin-bottom: 5px; }
+.gameover.go-end .pg-unmet { margin: 4px 6px; font: 400 12.5px/1.3 var(--sans); color: var(--muted); }
+
 /* Reuse the era film's full-screen player before the existing result card. */
 .modal.gameover.go-filming { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; border-radius: 0; background: #000; }
 .go-filming .et-cine { --et-paper: #f3ead6; }

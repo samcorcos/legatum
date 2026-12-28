@@ -353,6 +353,7 @@ impl ViewBuilder {
                 winner: None,
                 finished: false,
                 continued_after_victory: false,
+                ended_early: false,
                 history: None,
             },
         };

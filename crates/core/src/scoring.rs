@@ -1129,12 +1129,12 @@ mod continue_after_victory_tests {
         assert!(!won.can_continue_after_victory());
         assert!(won.continue_after_victory().is_err());
 
-        // View exposes continued_after_victory and keeps fog-of-war (history hidden).
+        // View exposes continued_after_victory; its record is the one of a game in play.
         let view = crate::view::player_view(&won, PlayerId(0));
         assert!(view.continued_after_victory);
         assert!(!view.finished);
         assert_eq!(view.winner, Some(TeamId(0)));
-        assert!(view.history.is_none());
+        assert!(view.history.unwrap().owner_deltas.is_empty());
 
         // Serde round-trip preserves continued_after_victory.
         let saved = serde_json::to_string(&won).unwrap();
@@ -1170,6 +1170,40 @@ mod continue_after_victory_tests {
                 .iter()
                 .any(|e| matches!(e, Event::GameWon { .. } | Event::GameDrawn { .. }))
         );
+    }
+
+    #[test]
+    fn ending_a_game_early_leaves_no_winner_and_is_no_draw() {
+        let (mut s, _) = resolve_turn(&single_player_game(), &no_orders());
+        assert!(!s.ended_early());
+        s.end_early().unwrap();
+        assert!(s.finished && s.ended_early() && s.winner.is_none());
+        assert!(s.end_early().is_err(), "it is already over");
+        assert!(!s.can_continue_after_victory());
+        let view = crate::view::player_view(&s, PlayerId(0));
+        assert!(view.finished && view.ended_early);
+        assert_eq!(view.history.as_ref(), Some(&s.history));
+        let loaded: GameState = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert!(loaded.ended_early());
+
+        // A draw by the rules is not an early end.
+        let mut drawn = single_player_game();
+        drawn.setup.turn_limit = Some(drawn.turn);
+        drawn.cities.clear();
+        city(&mut drawn, 0, hex(2, 5), 3);
+        city(&mut drawn, 1, hex(8, 5), 3);
+        let (drawn, _) = resolve_turn(&drawn, &no_orders());
+        assert!(drawn.finished && !drawn.ended_early());
+
+        // Ending a game played on past its victory keeps its winner.
+        let mut won = s.clone();
+        won.winner = Some(TeamId(0));
+        won.continue_after_victory().unwrap();
+        assert!(!won.ended_early());
+        won.end_early().unwrap();
+        assert!(won.ended_early());
+        assert_eq!(won.winner, Some(TeamId(0)));
+        assert!(!won.can_continue_after_victory());
     }
 
     #[test]

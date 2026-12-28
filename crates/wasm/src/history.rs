@@ -1266,6 +1266,30 @@ mod tests {
     }
 
     #[test]
+    fn an_ended_game_closes_its_archive_as_abandoned_and_round_trips_its_save() {
+        let mut setup = GameSetup::standard(7, [Faction::Sparta, Faction::Egypt]);
+        setup.players[0].is_human = true;
+        let mut session = Session::new(&setup, |_| BrainKind::Scripted);
+        session.step(&OrderMap::new());
+        session.end_early().unwrap();
+        assert!(session.end_early().is_err());
+        let archive = session.history.as_ref().unwrap();
+        archive.validate().unwrap();
+        assert_eq!(archive.metadata.outcome, "abandoned");
+        assert!(archive.metadata.finished_at.is_some());
+
+        let saved = session.save_json();
+        let reloaded = Session::from_save_json(&saved, |_| BrainKind::Scripted).unwrap();
+        assert!(reloaded.state.ended_early());
+        assert!(reloaded.history.is_some());
+
+        // An ended save whose state is not the recorded one is still refused.
+        let mut tampered: serde_json::Value = serde_json::from_str(&saved).unwrap();
+        tampered["players"][0]["gold"] = 9999.into();
+        assert!(Session::from_save_json(&tampered.to_string(), |_| BrainKind::Scripted).is_err());
+    }
+
+    #[test]
     fn continue_after_victory_freezes_archive_and_round_trips_save() {
         let mut setup = GameSetup::standard(7, [Faction::Sparta, Faction::Egypt]);
         setup.players.truncate(2);

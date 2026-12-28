@@ -925,9 +925,11 @@ fn decided_on_score(input: &InputRef<'_>) -> bool {
                     Chronicle::Won { reason, .. } => {
                         Some(reason.contains(" has the highest score ("))
                     }
+                    Chronicle::Drawn { .. } => Some(true),
                     _ => None,
                 })
-                .unwrap_or(true))
+                // Neither won nor drawn: the players ended it before the score was final.
+                .unwrap_or(false))
 }
 
 fn stat_row(e: &Empire, input: &InputRef<'_>) -> StatRow {

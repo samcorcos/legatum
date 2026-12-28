@@ -491,6 +491,8 @@ export interface State {
   openGameReport(): void;
   /** Resume a won game after victory ("One more turn"): a local single-human game, or the online host for everyone. */
   continueAfterVictory(): void;
+  /** End the game now ("End game") and show its report: a local game, or the online host's for everyone. */
+  endGame(): void;
   /** Watch the staging room (host lobby and join screen). */
   enterStaging(host?: boolean): void;
   exitStaging(leaveSeat?: boolean): void;
@@ -2682,6 +2684,33 @@ export const useGame = create<State>((set, get) => {
         try { remember(client, client.save()); } catch { /* non-fatal */ }
         queueAutosave(client);
         startPlanningAhead();
+      } catch (e) {
+        set({ error: String(e) });
+      }
+    },
+
+    endGame: () => {
+      const { client, views, humans, observer, busy } = get();
+      if (client instanceof RemoteClient) {
+        // Online: only the host may end it; its finished view (and every guest's) arrives from the game.
+        if (views && hostingHere() && !client.endGame()) set({ error: connectionFirst('open') });
+        return;
+      }
+      if (!client?.endEarly || !views || observer.active || busy || views[0]?.finished) return;
+      stopPlanningAhead();
+      stopTraining();
+      try {
+        client.endEarly();
+        set({
+          ...resetTransientOverlays(),
+          views: readViews(client, humans),
+          outcomeDismissed: false,
+          outcomeStage: 'report',
+          lastHash: client.hash?.() ?? null,
+          error: null,
+        });
+        try { remember(client, client.save()); } catch { /* non-fatal */ }
+        queueAutosave(client);
       } catch (e) {
         set({ error: String(e) });
       }
