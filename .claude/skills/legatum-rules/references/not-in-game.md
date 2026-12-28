@@ -7,7 +7,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 | Civ-6-style system | Status |
 |---|---|
-| Manually routed caravans | **Absent** — automatic road connections carry Food and trade (rules 176, `diplomacy.md`) |
+| Manually routed caravans | **Absent** — automatic road connections carry Food and trade (rules 176, `diplomacy.md`). The caravans on the 3D map only picture it (`caravans.rs`) |
 | Districts | **Absent** |
 | Builders / worker units | **Absent** — improvements are built by cities as production items (§3, Tile improvements) |
 | Religion | **Absent** |

@@ -8,7 +8,7 @@ import type { Event, Order } from '../src/types';
 import { initSync, mission_trees } from '../src/wasm-pkg/legatum.js';
 import { expect, test } from './fixtures';
 import { readSaveFile } from './autosave';
-import { missionSave, openMissionGame } from './missionSave';
+import { active, key, missionSave, openMissionGame } from './missionSave';
 import { hexPoint, posOf } from './tour/helpers';
 
 const orders = (page: Page) => page.evaluate(() => {
@@ -225,5 +225,28 @@ for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) t
     await page.locator('.ms-cities button[aria-disabled="false"]').first().tap();
     expect(await orders(page)).toMatchObject([{ chapter: 3, route: 2 }]);
     await expect(page.locator('.m-turn')).toBeVisible();
+  });
+});
+
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }, { width: 390, height: 844 }, { width: 320, height: 568 }]) test.describe(`totals ${size.width}x${size.height}`, () => {
+  const phone = size.width < 500;
+  test.use({ viewport: size, hasTouch: phone, isMobile: phone });
+  test('growth counts the city’s population, and the Royal Tomb its turns', async ({ page }) => {
+    initSync({ module: readFileSync(fileURLToPath(new URL('../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
+    const egypt = (JSON.parse(mission_trees()) as MissionTreeText[]).find((t) => t.faction === 'Egypt')!;
+    const tomb = egypt.missions.find((m) => m.great_deed !== undefined)!, grow = egypt.missions.find((m) => m.grow !== undefined && m !== tomb)!;
+    await openMissionGame(page, { phone, faction: 'Egypt', missions: { [key(grow.chapter, grow.route)]: active(35, 'Basel', 90, [0, 0, 0]), [key(tomb.chapter, tomb.route)]: active(28, 'Bern', 90, [0, 0, 0]) } });
+    if (phone) { await page.locator('.m-turn').tap(); await page.getByTestId('turn-missions').tap(); } else await page.getByTestId('open-missions').click();
+    for (const [m, deed, count] of [[grow, grow.grow!, /^\d+ of 9\d population$/], [tomb, tomb.great_deed!, /^0\/15$/]] as const) {
+      await page.getByTestId(`mission-${m.chapter}-${m.route}`).click();
+      const row = page.locator('.ms-deeds li').nth(deed), number = row.locator('.ms-count');
+      await expect(number).toHaveText(count);
+      await number.scrollIntoViewIfNeeded();
+      await expect(number).toBeInViewport({ ratio: 1 });
+      expect(await row.evaluate((li) => li.scrollWidth - li.clientWidth)).toBeLessThanOrEqual(0);
+      expect(await sideways(page)).toBeLessThanOrEqual(0);
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${m === grow ? 'grow' : 'tomb'}-${size.width}.png` });
+      if (phone && m === grow) await page.keyboard.press('Escape');
+    }
   });
 });
