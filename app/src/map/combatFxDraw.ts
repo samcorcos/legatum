@@ -94,6 +94,8 @@ export interface FxView {
   cityGround?(id: number): Pt | null;
   /** What the cities' banners cover on screen, bars and meters included: a caption keeps clear of them, and on the 3D table smoke thins out over them. */
   plates?: readonly Box[];
+  /** What the turn's damage figures cover on screen, those not showing yet included: the interception slip keeps clear of them. */
+  figures?: readonly Box[];
   /** Where a shot leaves a modelled unit's weapon, on screen. A painted unit has none: its shot leaves its token. */
   muzzle?(s: FxShot): Pt | null;
 }
@@ -484,17 +486,17 @@ function fighterRise(x: FxIntercept): number {
 
 /** Where the slip may stand, first choice first: hexes aside from the meeting, on the side away from the Fighter's city, and up from its usual height. */
 const SLIP_SPOTS: readonly Pt[] = [0, 1].flatMap((y) => [0.9, -0.9, 2.2, -2.2].map((x) => ({ x, y })));
-/** Zoomed out, where nothing flies: over the meeting, or under it. */
-const SLIP_SPOTS_FAR: readonly Pt[] = [{ x: 0, y: 0 }, { x: 0, y: -3.2 }];
-/** The spot each slip took at a zoom, so that it stays put while the view pans. */
-const slipSpots = new WeakMap<FxIntercept, { hexPx: number; spot: Pt }>();
+/** Zoomed out, where nothing flies: over the meeting, under it, further off, then beside it. */
+const SLIP_SPOTS_FAR: readonly Pt[] = [...[0, -3.2, 1.6, -4.8, 3.2].map((y) => ({ x: 0, y })), ...[0, -1.5].flatMap((y) => [6, -6].map((x) => ({ x, y })))];
+/** The spot each slip took, and what it hid there: it stays put while the view pans and zooms, unless it comes to hide more. */
+const slipSpots = new WeakMap<FxIntercept, { hexPx: number; far: boolean; spot: Pt; aircraft: number; marks: number }>();
 /** How much of `b` lies under `a` (0 to 1). */
 const under = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) / (b.w * b.h);
 
-/** The first of the slip's spots clear of both aircraft for as long as it is up, and of the banners; else the one that hides least. `box`: the slip at a spot, its result told. */
+/** The first of the slip's spots clear of both aircraft for as long as it is up, of the banners and of the damage figures; else the one that hides least. `box`: the slip at a spot, its result told. */
 function slipSpot(x: FxIntercept, v: FxView, box: (spot: Pt) => Box): Pt {
   const kept = slipSpots.get(x);
-  if (kept?.hexPx === v.hexPx) return kept.spot;
+  if (kept?.hexPx === v.hexPx && kept.far === v.far) return kept.spot;
   const flying: { box: Box; alpha: number }[] = [];
   if (!v.far) for (let dt = 0; dt < INTERCEPT_LABEL_MS; dt += 100) {
     const { striker, fighter } = interceptPoses(x, x.tMeet + dt);
@@ -504,16 +506,24 @@ function slipSpot(x: FxIntercept, v: FxView, box: (spot: Pt) => Box): Pt {
       flying.push({ box: { x: at.x - r, y: at.y - r, w: 2 * r, h: 2 * r }, alpha: p.alpha });
     }
   }
-  const hides = (spot: Pt) => {
+  const over = (spot: Pt) => {
     const b = box(spot);
-    return flying.reduce((sum, f) => sum + f.alpha * under(b, f.box), 0) + (v.plates ?? []).reduce((sum, p) => sum + 10 * under(p, b), 0);
+    return {
+      aircraft: flying.reduce((sum, f) => sum + f.alpha * under(b, f.box), 0),
+      marks: (v.plates ?? []).reduce((sum, p) => sum + 10 * under(p, b), 0) + (v.figures ?? []).reduce((sum, f) => sum + 3 * under(b, f), 0),
+    };
   };
-  let best = { spot: { x: 0, y: 0 }, cost: Infinity };
-  for (const spot of v.far ? SLIP_SPOTS_FAR : SLIP_SPOTS) {
-    const cost = hides(spot);
-    if (cost < best.cost - 0.05) best = { spot, cost };
+  if (kept?.far === v.far) {
+    // A wing's edge for a moment is no reason to move; a banner or a figure is.
+    const now = over(kept.spot);
+    if (now.aircraft < kept.aircraft + 0.5 && now.marks < kept.marks + 0.05) { kept.hexPx = v.hexPx; return kept.spot; }
   }
-  slipSpots.set(x, { hexPx: v.hexPx, spot: best.spot });
+  let best = { spot: { x: 0, y: 0 }, aircraft: Infinity, marks: 0 };
+  for (const spot of v.far ? SLIP_SPOTS_FAR : SLIP_SPOTS) {
+    const cost = over(spot);
+    if (cost.aircraft + cost.marks < best.aircraft + best.marks - 0.05) best = { spot, ...cost };
+  }
+  slipSpots.set(x, { hexPx: v.hexPx, far: v.far, ...best });
   return best.spot;
 }
 

@@ -32,7 +32,7 @@ import { getTerrainVariant } from './terrainVariant';
 import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, K, PIP_HALF, sealRadius, boundary, centerX, centerY, hexPath, isFar, neighborIndex, stackOffset, stackSpacing, tokenHalf, tracePolylines } from './grid';
 import { computeLabels, type MapLabel } from './labels';
 import { reachTiles } from './reach';
-import { cueSpot, spreadCues, type MapCue, type ReportArrow } from './cues';
+import { cueBox, cueSpot, spreadCues, type MapCue, type ReportArrow } from './cues';
 import { drawPopulationNotches, drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
 import { cityExposed } from '../bombard';
 import type { SiegeLevel } from '../siege';
@@ -1573,10 +1573,23 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ctx.restore();
   }
 
+  // Where the turn's damage figures go: placed before the fights are drawn, whose captions keep clear of them.
+  const cueSize = Math.round(Math.max(12, Math.min(18, hexPx * 0.5)));
+  const figures = (inp.cues ?? []).map((c) => {
+    const own = c.unit == null ? banners.find((b) => hexEq(b.c.pos, c.hex))?.cover : undefined;
+    // Where a unit fell behind a banner, its token was drawn raised: the word goes over that.
+    const tile = S2(c.hex);
+    if (!own && !far && !table) tile.y -= bannerLift(tile.x, tile.y, tw, hexPx, liftCovers);
+    const spot = cueSpot(c.text, cueSize, hexPx, tile, c.unit != null ? unitStands.get(c.unit) : undefined, table ? badgeRadius(hexPx) + 6 : far ? tw : tw * 1.85 + 11, own, bannerCovers, far);
+    return { cue: c, text: c.text, own: !!own, spot };
+  }).sort((a, b) => Number(b.own) - Number(a.own));
+  // A city's figure keeps its place; the others step clear of it.
+  const spots = spreadCues(figures, cueSize, bannerCovers);
+
   // Combat playback: missiles, clashes, losses and captures over the units and banners, under the damage cues.
   if (inp.fx) {
     const f0 = performance.now();
-    const fxView: FxView = { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far, w, h, colorOf: mapPlayerColor, plates: bannerCovers,
+    const fxView: FxView = { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far, w, h, colorOf: mapPlayerColor, plates: bannerCovers, figures: figures.map((f, i) => cueBox(f.text, cueSize, spots[i])),
       cityGround: (id) => {
         const c = view.cities.find((x) => x.id === id);
         if (!c) return null;
@@ -1680,17 +1693,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   });
 
   // Battle results from the last turn: damage and losses by the units and cities that took them, fading out.
-  const cueSize = Math.round(Math.max(12, Math.min(18, hexPx * 0.5)));
-  const figures = (inp.cues ?? []).map((c) => {
-    const own = c.unit == null ? banners.find((b) => hexEq(b.c.pos, c.hex))?.cover : undefined;
-    // Where a unit fell behind a banner, its token was drawn raised: the word goes over that.
-    const tile = S2(c.hex);
-    if (!own && !far && !table) tile.y -= bannerLift(tile.x, tile.y, tw, hexPx, liftCovers);
-    const spot = cueSpot(c.text, cueSize, hexPx, tile, c.unit != null ? unitStands.get(c.unit) : undefined, table ? badgeRadius(hexPx) + 6 : far ? tw : tw * 1.85 + 11, own, bannerCovers, far);
-    return { cue: c, text: c.text, own: !!own, spot };
-  }).sort((a, b) => Number(b.own) - Number(a.own));
-  // A city's figure keeps its place; the others step clear of it.
-  const spots = spreadCues(figures, cueSize, bannerCovers);
   for (const [i, { cue: c }] of figures.entries()) {
     if (c.alpha <= 0) continue;
     const p = spots[i];

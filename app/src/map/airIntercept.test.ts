@@ -183,4 +183,27 @@ describe('the "Intercepted" slip keeps clear (#2428)', () => {
     const far = met(0, { x: 120, y: 0 }), out = seen({ far: true, hexPx: 14 }), at = slip(far, end, out);
     expect(meets(slip(met(0, { x: 120, y: 0 }), end, { ...out, plates: [at] }), at)).toBe(false);
   });
+
+  it('zoomed out, keeps clear of a damage figure under the meeting and of the seal over it, not yet showing or not', () => {
+    const x = () => met(0, { x: 120, y: 0 }), end = x().tOut + 600;
+    for (const hexPx of [12.6, 14.4, 18]) {
+      const far = { far: true, hexPx, toScreen: (p: { x: number; y: number }) => ({ x: p.x * hexPx / HEX_SIZE, y: p.y * hexPx / HEX_SIZE }) };
+      const usual = slip(x(), end, seen(far)), seal = { x: usual.x + 40, y: usual.y + 8, w: 60, h: 40 };
+      const second = slip(x(), end, seen({ ...far, plates: [seal] }));
+      const figure = { x: second.x + 60, y: second.y + 10, w: 24, h: 28 };
+      const box = slip(x(), end, seen({ ...far, plates: [seal], figures: [figure] }));
+      expect([meets(box, seal), meets(box, figure)]).toEqual([false, false]);
+    }
+  });
+
+  it('stays put while the view zooms, unless it comes to cover a banner', () => {
+    const x = met(0, { x: 0, y: -120 }), end = x.tOut + 600;
+    const zoomed = (hexPx: number, over: Partial<FxView> = {}) => seen({ hexPx, toScreen: (p) => ({ x: p.x * hexPx / HEX_SIZE, y: p.y * hexPx / HEX_SIZE }), ...over });
+    /** Its middle, in hexes from the meeting. */
+    const aside = (v: FxView, of = x) => { const b = slip(of, end, v); return Math.round((b.x + b.w / 2 - v.toScreen(of.meet).x) / v.hexPx * 10) / 10; };
+    const first = aside(zoomed(72));
+    for (let hexPx = 70; hexPx >= 46; hexPx -= 2) expect(aside(zoomed(hexPx))).toBe(first);
+    const plate = slip(x, end, zoomed(60));
+    expect(meets(slip(x, end, zoomed(61, { plates: [plate] })), plate)).toBe(false);
+  });
 });

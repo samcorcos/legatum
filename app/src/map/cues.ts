@@ -100,10 +100,10 @@ export function cueSpot(text: string, size: number, hexPx: number, tile: { x: nu
   const down = meetsBanner(banners, at.x, y, text.length * size * 0.3, size);
   return { x: at.x, y: down ? under : y, down, under };
 }
-/** The nearest place clear of the banners for a figure that hangs below what it is about (`x`, `y`: its middle): under the one it meets, else past its side. */
+/** The nearest place clear of the banners for a figure that hangs below what it is about (`x`, `y`: its middle): under the one it meets or past its side, whichever is nearer. */
 function pastBanner(banners: readonly Box[], x: number, y: number, half: number, size: number): { x: number; y: number } {
   const met = banners.filter((b) => meetsBanner([b], x, y, half, size));
-  const spots = met.flatMap((b) => [{ x, y: b.y + b.h + size / 2 + CUE_DRIFT }, { x: b.x - half, y }, { x: b.x + b.w + half, y }]);
+  const spots = met.flatMap((b) => [{ x, y: b.y + b.h + size / 2 + CUE_DRIFT + CLEAR }, { x: b.x - half - CLEAR, y }, { x: b.x + b.w + half + CLEAR, y }]);
   const far = (p: { x: number; y: number }) => Math.abs(p.x - x) + Math.abs(p.y - y);
   return spots.filter((p) => !meetsBanner(banners, p.x, p.y, half, size)).sort((a, b) => far(a) - far(b))[0] ?? { x, y };
 }
@@ -129,7 +129,14 @@ export function spreadCues(figures: readonly { text: string; spot: CueSpot }[], 
 }
 const CUE_LIFT = 0.95;
 /** How far a cue drifts up (px). */
-const CUE_DRIFT = 10;
+export const CUE_DRIFT = 10;
+/** The gap left beside a banner (px): exactly on its edge, rounding would sometimes count as touching, and the figure would jump as the view pans. */
+const CLEAR = 0.5;
+/** All a figure covers from its pop to the end of its drift, for the captions that keep clear of it. */
+export const cueBox = (text: string, size: number, at: { x: number; y: number }): Box => {
+  const half = text.length * size * 0.3;
+  return { x: at.x - half, y: at.y - size / 2 - CUE_DRIFT, w: half * 2, h: size + CUE_DRIFT + 6 };
+};
 
 /** A clicked combat line's arrow: attacker (when the viewer saw it) to target, then it fades. */
 export interface ReportArrow {
