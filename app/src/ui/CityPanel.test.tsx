@@ -708,6 +708,7 @@ it('shows every Buy price as a spend chip on the button, and the chosen buy agai
     useGame.setState({ orders: [[{ type: 'BuyItem', city: city.id, item: { kind: 'Unit', unit: 'Spearman' } }]] });
     root.render(<CityPanel city={city} view={view} />);
   });
+  expect(container.querySelector('.production-choice[data-item="u:Spearman"] .btn-buy')!.getAttribute('aria-label')).toBe('Cancel buying Spearman');
   const chosen = container.querySelector('.production-choice[data-item="u:Spearman"] .btn-buy.active .cost-chip .sr-only')!;
   // This fixture's treasury is short: the chosen card shows the spend against the treasury.
   const after = view.economy.gold - price;

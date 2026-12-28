@@ -9,6 +9,8 @@ import numpy as np
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[3] / 'app'
+# The mark on what is gone once a work is pillaged. The part that moves which it belongs to is added to that.
+HERD = 128
 TEXELS = 8  # to a map unit, near what the paintings themselves have
 # A patch of a painting, drawn 320 wide: its corner, then the ends of its two sides, the first along the grain.
 SWATCHES = {
@@ -146,16 +148,18 @@ class Work:
         # Living things made from a source model. They are gone once the work is pillaged.
         self.herd = []
         # How each part moves, and which part the corners of a face go with, by its number. 0 stands still.
-        self.moves, self.part = [], {}
+        self.moves, self.part, self.over = [], {}, set()
 
     @contextmanager
-    def moving(self, move, where=lambda p: True):
+    def moving(self, move, where=lambda p: True, over=False):
         """What is built in here goes as one part. `move` gives its 3 by 4 at a share of the round, and at 0 leaves it where
-        it is built. Corners not `where` it asks stay, so that a rope can hang from a beam that does not move."""
+        it is built. Corners not `where` it asks stay, so that a rope can hang from a beam that does not move. `over` is
+        for what turns right over: it keeps its under sides, which nobody sees on the rest."""
         first = len(self.faces)
         yield
         self.moves.append(move)
         for k in range(first, len(self.faces)):
+            self.over |= {k} if over else set()
             self.part[k] = [len(self.moves) * bool(where(p)) for p in self.faces[k][0]]
 
     def face(self, outline, paint, away, tint=1., turf=None, normals=None, fine=False, grain=None):
@@ -167,12 +171,17 @@ class Work:
             self.turf[len(self.faces)] = turf
         self.faces.append((on, np.repeat(n[None], len(on), 0) if normals is None else unit(normals), paint, grain, tint, fine))
 
-    def beast(self, levels, coat, at, turn):
+    def beast(self, levels, coat, at, turn, moves=(), parts=None):
         """One that stands at a place, its head to the east unless turned. Each level is places, directions, places on its
-        coat from 0 to 1, and triangles."""
+        coat from 0 to 1, and triangles. `moves` are its parts that move, on its own ground,
+        and `parts` tells for each level which of them a corner goes with, from 1, or 0 for none."""
         c, s = np.cos(turn), np.sin(turn)
         spin = np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]])
-        self.herd.append((coat, [(p @ spin + [*at, 0], n @ spin, uv, tris) for p, n, uv, tris in levels]))
+        there, back = (np.r_[m, [[0, 0, 0, 1]]] for m in (np.c_[spin.T, [*at, 0]], np.c_[spin, -spin @ [*at, 0]]))
+        first = len(self.moves)
+        self.moves += [lambda t, move=move: (there @ np.r_[move(t), [[0, 0, 0, 1]]] @ back)[:3] for move in moves]
+        parts = [[p and p + first for p in level] for level in parts] if moves else [[0] * len(p) for p, *_ in levels]
+        self.herd.append((coat, [(p @ spin + [*at, 0], n @ spin, uv, tris, part) for (p, n, uv, tris), part in zip(levels, parts)]))
 
     def hull(self, points, paint, grain=None, tint=1., smooth=False, fine=False):
         """The convex solid round these points. `fine` parts are left out of the light level."""
@@ -322,7 +331,7 @@ class Work:
         self.hull([put(.9 * x, k * .8 * y * w, z) for x, y in rim for k in (-1, 1) for z in (1.8, 1.96)], 'board', [c, s, 0], .28)
         for k in (-1, 1):
             for (a, b), (x, y) in zip(rim, rim[1:]):
-                self.beam(put(a, k * b * w, 2.1), put(x, k * y * w, 2.1), (.35, .5), tint=1.1)
+                self.beam(put(a, k * b * w, 2.1), put(x, k * y * w, 2.1), (.35, .5), tint=1.1, fine=True)
         self.beam(put(l, 0, 1), put(l * 1.12, 0, 3.6), .5)
         for x in (-.5, 0, .42):
             self.beam(put(x * l, -.8 * w, 2.05), put(x * l, .8 * w, 2.05), (.8, .2), tint=1.05, fine=True)
@@ -420,7 +429,7 @@ def bake(works, width, height):
     order = sorted(range(len(charts)), key=lambda i: -charts[i][8][1])
     x = y = row = 0
     models = {n: [] for n in works}
-    sides = lambda faces: np.concatenate([[(on[0], on[i], on[i + 1]) for i in range(1, len(on) - 1)] for on, *_ in faces])
+    sides = lambda faces: np.concatenate([np.zeros((0, 3, 3)), *[[(on[0], on[i], on[i + 1]) for i in range(1, len(on) - 1)] for on, *_ in faces]])
     solids = {n: sides(w.faces) for n, w in works.items()}
     # What moves throws no lasting shade on what stands still.
     fixed = {n: sides([f for k, f in enumerate(w.faces) if k not in w.part]) for n, w in works.items()}
@@ -462,7 +471,7 @@ def bake(works, width, height):
         q = q[:, ::-1] if turn else q
         uv = (q + [x + pad + .5, y + pad + .5]) / [width, height]
         # The view never leans lower than 20 degrees, so nobody sees a side that faces the ground, nor one that sees no sky.
-        if m[2] > -.94 and max(seen.max(), corner.max()) > 0:
+        if k in works[name].over or m[2] > -.94 and max(seen.max(), corner.max()) > 0:
             models[name].append((k, uv, .3 + .7 * corner))
         x += w + 2 * pad
     # The coats lie in a row under the faces, each with its edge carried out over the gap.
@@ -497,13 +506,13 @@ def bake(works, width, height):
                 pos.append(on), normal.append(normals), uvs.append(uv), opens.append(open_), tris.extend(fan)
             herd = works[name].herd
             for k, (coat, shapes) in enumerate(herd):
-                at, facing, uv, sides = shapes[light]
+                at, facing, uv, sides, part = shapes[light]
                 others = [s[-1][0][s[-1][3]] for j, (_, s) in enumerate(herd) if j != k]
                 corner, size = coats[id(coat)]
                 tris.extend((sides + sum(map(len, pos))).tolist())
                 pos.append(at), normal.append(facing), uvs.append((corner + uv * size) / [width, height])
                 opens.append(seen_whole(at, facing, np.concatenate([solids[name], at[sides], *others])))
-                extra += [(0, 0, 0, 255)] * len(at)
+                extra += [(0, 0, 0, HERD + (p and p + before[name])) for p in part]
             pos, normal = np.concatenate(pos), np.concatenate(normal)
             levels.append(dict(pos=pos, normal=normal, open=np.concatenate(opens), uv=np.concatenate(uvs).clip(0, 1), tris=np.array(tris)))
             if np.any(extra):

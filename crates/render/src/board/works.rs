@@ -30,7 +30,7 @@ pub const SHOWS: f32 = 1.;
 
 /// Whether a model has parts that move.
 pub fn busy(model: &str) -> bool {
-    matches!(model, "quarry" | "deep-quarry" | "mine" | "deep-mine")
+    !matches!(model, "farm" | "camp" | "ruin") && !model.starts_with("tomb")
 }
 
 /// `Stand::blend` of a work, or of a built wonder with boats, whose parts move: 0, how far it is from one pose to the next, and the two. Every tile is at a
@@ -251,6 +251,7 @@ impl Feet {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::pack::Corner;
     use crate::geom::HEX_SIZE;
 
     /// A yard in the north, from north-west to north-east.
@@ -397,6 +398,39 @@ mod tests {
     }
 
     #[test]
+    fn a_herd_looks_up_and_never_into_the_ground() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        let bend = pack.bend.as_ref().unwrap();
+        // How high a corner is in each pose.
+        let highs = |c: &Corner| -> Vec<f32> {
+            let ([x, y, z], part) = (c.position, c.extra[3] as usize % 128);
+            (bend.poses.chunks(bend.bones as usize * 12))
+                .map(|row| &row[part * 12 + 8..][..4])
+                .map(|m| m[0] * x + m[1] * y + m[2] * z + m[3])
+                .collect()
+        };
+        for name in ["pasture", "ranch"] {
+            for level in &pack.models[name].levels {
+                let corners =
+                    &pack.corners[level.corners.start as usize..level.corners.end as usize];
+                let mut most = BTreeMap::new();
+                for c in corners.iter().filter(|c| c.extra[3] > 128) {
+                    let highs = highs(c);
+                    let low = highs.iter().copied().fold(f32::MAX, f32::min);
+                    // It nods a little as it crops the grass.
+                    assert!(low > 0.2 && low > highs[0] - 0.15, "{name} {low}");
+                    let up = most.entry(c.extra[3]).or_insert(0f32);
+                    *up = highs.iter().fold(*up, |up, z| up.max(z - highs[0]));
+                }
+                // Three parts to a neck. The last is the head.
+                let heads: Vec<_> = most.values().skip(2).step_by(3).collect();
+                assert_eq!(heads.len(), if name == "pasture" { 2 } else { 4 });
+                assert!(heads.iter().all(|&&up| up > 1.), "{name} {heads:?}");
+            }
+        }
+    }
+
+    #[test]
     fn only_a_pastures_herd_goes_when_it_is_pillaged() {
         let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
         for (name, model) in &pack.models {
@@ -406,23 +440,21 @@ mod tests {
                     &pack.corners[level.corners.start as usize..level.corners.end as usize];
                 if herd {
                     let beasts = if name == "pasture" { 5 } else { 8 };
-                    let marked = corners.iter().filter(|c| c.extra[3] == 255).count();
+                    let marked = corners.iter().filter(|c| c.extra[3] >= 128).count();
                     assert_eq!(marked % beasts, 0, "{name}");
                     assert!(marked / beasts <= [480, 240][far], "{name}");
                 }
                 let sides = &pack.indices[level.indices.start as usize..level.indices.end as usize];
                 let mark = |&i: &u16| corners[i as usize].extra[3];
-                assert_eq!(corners.iter().any(|c| c.extra[3] == 255), herd, "{name}");
-                assert!(corners.iter().any(|c| c.extra[3] == 0), "{name}");
-                // The shader asks for more than half, so a side goes whole or stays whole. The rest are parts that move.
-                assert!(corners.iter().all(|c| matches!(c.extra[3], 0..128 | 255)));
-                let gone = |i| mark(i) == 255;
+                assert_eq!(corners.iter().any(|c| c.extra[3] >= 128), herd, "{name}");
+                // A side goes whole or stays whole.
+                let gone = |i| mark(i) >= 128;
                 assert!(
                     sides
                         .chunks(3)
                         .all(|s| s.iter().all(|i| gone(i) == gone(&s[0])))
                 );
-                let moves = corners.iter().any(|c| matches!(c.extra[3], 1..128));
+                let moves = corners.iter().any(|c| c.extra[3] % 128 > 0);
                 assert_eq!(moves, busy(name), "{name}");
             }
         }
