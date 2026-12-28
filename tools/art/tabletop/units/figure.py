@@ -261,6 +261,28 @@ class Figure:
             hold = [(o, np.repeat(np.asarray(q, float), sides + 1)) for o, q in hold]
         return self.grid(level, P, box, hold, vs=vs, inside=mid, **more)
 
+    def over(self, part, places, off=.12, ahead=1):
+        """Places brought to `off` before an old piece of the near copy as seen from straight in front, or from behind with `ahead` -1."""
+        body = self.levels[0][0]
+        a, b, c = (body.v['p'][body.f[self.part[0] == part]].astype(float)[:, k] for k in range(3))
+        out = np.array(places, float)
+        whole = (b[:, 0] - a[:, 0]) * (c[:, 2] - a[:, 2]) - (b[:, 2] - a[:, 2]) * (c[:, 0] - a[:, 0])
+        whole = np.where(np.abs(whole) < 1e-9, np.inf, whole)
+        for p in out:
+            q = ((p[0] - a[:, 0]) * (c[:, 2] - a[:, 2]) - (p[2] - a[:, 2]) * (c[:, 0] - a[:, 0])) / whole
+            r = ((b[:, 0] - a[:, 0]) * (p[2] - a[:, 2]) - (b[:, 2] - a[:, 2]) * (p[0] - a[:, 0])) / whole
+            on = (q >= 0) & (r >= 0) & (q + r <= 1)
+            if on.any():
+                p[1] = ahead * ((ahead * (a[:, 1] + q * (b[:, 1] - a[:, 1]) + r * (c[:, 1] - a[:, 1])))[on].max() + off)
+        return out
+
+    def like(self, skin, part, level=0):
+        """A new skin moves as the nearest corner of an old piece does."""
+        body = self.levels[level][0]
+        k = np.unique(body.f[self.part[level] == part])
+        skin.h = body.h[k][((skin.v['p'][:, None] - body.v['p'][k][None]) ** 2).sum(2).argmin(1)].copy()
+        return skin
+
     def light(self, names, much=.2, dark=None):
         """Bake a light from above into some new patches, by the way that the near copy faces there. `dark(places)` darkens by up to 1."""
         p, level = self.pack, p_level(self)
@@ -493,6 +515,36 @@ def hand_paint(tone, seed=3):
     return paint
 
 
+class Along:
+    """Measures along a gun: from the middle of its butt towards the muzzle, up to its sights, and to its left."""
+
+    def __init__(self, fig, base, way, up, bone):
+        self.fig, self.base, self.way, self.bone = fig, np.asarray(base, float), unit(way), bone
+        self.up = across(np.asarray(up, float), self.way)
+        self.left = np.cross(self.up, self.way)
+
+    def at(self, s, up=0., left=0.):
+        s, up, left = np.broadcast_arrays(*(np.asarray(q, float) for q in (s, up, left)))
+        return self.base + s[..., None] * self.way + up[..., None] * self.up + left[..., None] * self.left
+
+    def bar(self, level, rows, sides, box, power=2., **more):
+        """A bar from rows of (how far along, how high, half its height, half its width)."""
+        q = np.array(rows, float)
+        return self.fig.tube(level, self.at(q[:, 0], q[:, 1]), q[:, 3], q[:, 2], self.left, sides, box, self.bone, power=power, caps=more.pop('caps', True), **more)
+
+
+def elbow(J, s, hand, out):
+    """Where the elbow goes when the wrist goes to `hand`, on the side that `out` points to."""
+    a, b, c = (J[f'{n}_{s}'] for n in ('upperarm', 'lowerarm', 'hand'))
+    one, two = np.linalg.norm(b - a), np.linalg.norm(c - b)
+    way = np.asarray(hand, float) - a
+    far = np.linalg.norm(way)
+    if far > .995 * (one + two):
+        raise SystemExit(f'the {s} hand is {far - one - two:.1f} out of reach')
+    x = (one ** 2 - two ** 2 + far ** 2) / (2 * far)
+    return a + way / far * x + across(np.asarray(out, float), way / far) * np.sqrt(max(one ** 2 - x ** 2, 0))
+
+
 # --- Clips -------------------------------------------------------------------------------------------------------------------------
 
 def keys(table, t, loop=False):
@@ -518,6 +570,15 @@ def basis(ahead, up):
     a = unit(ahead)
     u = across(np.asarray(up, float), a)
     return np.stack([a, u, np.cross(a, u)], 1)
+
+
+def join(a, b):
+    """One move after another: b first."""
+    return np.c_[a[:, :3] @ b[:, :3], a[:, :3] @ b[:, 3] + a[:, 3]]
+
+
+def back(a):
+    return np.c_[a[:, :3].T, -a[:, :3].T @ a[:, 3]]
 
 
 def between(a, b, t):
@@ -603,10 +664,14 @@ class Poser:
 
     def hold(self, row, bones, grip, turn, place, hands):
         """A thing turned about its `grip`, which goes to a place. The hands on it go with it: ((side, bend), ...). The first hand draws it in
-        if it can't reach."""
+        if it can't reach. A third entry says how a hand has moved on the thing since the standing row."""
         m = about(turn, grip, np.asarray(place, float))
-        for k, (s, bend) in enumerate(hands):
-            got = self.arm(row, s, m, bend)
+        for k, (s, bend, *slid) in enumerate(hands):
+            if slid:
+                got = self.arm(row, s, join(m, slid[0]), bend)
+                got = join(got, back(slid[0]))
+            else:
+                got = self.arm(row, s, m, bend)
             if not k:
                 m = got
         for b in bones:
@@ -635,14 +700,14 @@ def march(poser, up=2.6, ahead=(1.6, 5.), lean=-4., sway=.7, bob=.45, twist=6., 
     return pose
 
 
-def fall(poser, height, side=1., back=3.2):
+def fall(poser, height, side=1., far=3.2):
     """He is hit, his knees give, and he goes down backwards and lies still. `height` is where his hips lie. It gives back how far he is down."""
     J = poser.J
     drop = height - J['pelvis'][2]
 
     def pose(row, t):
-        hips = keys([(0, 0, 0, 0), (.14, .3 * side, -1.4, -.7), (.36, .8 * side, -3.2, .34 * drop), (.62, 1.2 * side, -back - 1.6, drop + .2),
-                     (.72, 1.2 * side, -back - 2., drop + .9), (.84, 1.2 * side, -back - 2.2, drop), (1, 1.2 * side, -back - 2.2, drop)], t)
+        hips = keys([(0, 0, 0, 0), (.14, .3 * side, -1.4, -.7), (.36, .8 * side, -3.2, .34 * drop), (.62, 1.2 * side, -far - 1.6, drop + .2),
+                     (.72, 1.2 * side, -far - 2., drop + .9), (.84, 1.2 * side, -far - 2.2, drop), (1, 1.2 * side, -far - 2.2, drop)], t)
         tilt = keys([(0, 0, 0, 0), (.14, -7, 3 * side, 0), (.36, 22, 6 * side, 5 * side), (.62, 80, 8 * side, 14 * side), (.72, 76, 8 * side, 15 * side),
                      (.84, 81, 8 * side, 15 * side), (1, 81, 8 * side, 15 * side)], t)
         chest = keys([(0, 0, 0, 0), (.12, -16, 5 * side, 8 * side), (.36, -14, 4 * side, 5 * side), (.62, 14, 0, 0), (.74, 2, 0, 0), (1, 6, 0, 0)], t)

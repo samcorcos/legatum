@@ -5,6 +5,7 @@
     python3 tools/art/tabletop/units/civil_modern.py --check [UNIT ...]    make them again elsewhere and compare every byte
 
 It reads its input from Git at SOURCE, needs NumPy and Pillow (made with 1.26.4 and 10.2.0), and ends with roll.py and idle.py.
+kit.py turns the old figure and paints it in space. figure.py takes its hands, arms, feet, clothes and weapons off and makes new ones, and poses the clips.
 Axes: x east, y south, z up. A figure faces +y, so his left is +x."""
 import sys, tempfile
 from pathlib import Path
@@ -12,7 +13,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit import B, Pack, idle, mix, noise, rgb, step  # noqa: E402
-from figure import X, Y, Z, Figure, Hand, Poser, about, at, basis, between, curve, fall, foot, hand_paint, keys, limb, march, turned, turns, unit  # noqa: E402
+from figure import X, Y, Z, Along, Figure, Hand, Poser, about, at, basis, between, curve, elbow, fall, foot, hand_paint, join, keys, limb, march, turned, turns, unit  # noqa: E402
 import roll  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -98,47 +99,12 @@ STEEL = [rgb(44, 48, 56), rgb(128, 133, 140), rgb(206, 210, 214)]
 FACE = rgb(226, 172, 134)
 
 
-def boots(t, new, on):
-    """Brown leather with a dark sole, a worn toe and laces."""
-    p, n = t['p'], t['n']
-    v = .12 * noise(p, .8, 3) + .45 * n[:, 2] - .15
-    laces = (np.sin(p[:, 2] * 9) > .2) & (n[:, 1] > .35) & (p[:, 2] > 4.2)
-    v = np.where(laces, v + .5, v)
-    new[on] = ramp(np.where(p[:, 2] < 3.35, -1, v), [rgb(38, 24, 17), rgb(98, 64, 42), rgb(164, 116, 80)])[on]
-
-
-def rifle(t, new, on):
-    """Walnut and dull steel, with their old shades."""
-    old = t['old']
-    g, wood = grey(old), step(old[:, 0] - old[:, 2], .08, .2)
-    blade = t['p'][:, 2] > (28 if t['p'][:, 0].mean() > 0 else 32.2)
-    new[on] = mix(ramp((g - .55) / .3 + .25 * blade, STEEL), ramp((g - .42) / .2, WOOD), wood)[on]
-
-
-def thin(pack, share):
-    """The bayonet, much too wide for its length, drawn in to its own middle line."""
-    for level, (first, count) in enumerate(k['indices'] for k in pack.levels):
-        c = pack.corners(level)
-        p = pack.v['p'][c].astype(float)
-        part = pack.parts(p, pack.i[first:first + count].reshape(-1, 3).astype(int))
-        for k in np.unique(part[pack.bone[c] == 19]):
-            mine = np.flatnonzero(part == k)
-            if p[mine, 2].min() > 27:
-                low, tip = (p[mine][on].mean(0) for on in (p[mine, 2] < p[mine, 2].min() + .8, p[mine, 2] > p[mine, 2].max() - .1))
-                line = low + (tip - low) * ((p[mine, 2] - low[2]) / (tip[2] - low[2]))[:, None]
-                pack.v['p'][c.start + mine] = line + (p[mine] - line) * [share, share, 1]
-
-
 def infantry(pack):
-    """The Infantry looks up, holds his grenade high and clear of his head, and wears olive drab with pale webbing."""
+    """The Infantry: an American rifleman of 1944 with an M1 rifle, a grenade ready beside his head, olive drab and pale webbing."""
     J = pack.J
-    ARM = [B['upperarm_r'], B['lowerarm_r'], HAND['r'], 20]
 
     def edit(row, clip, x):
-        # He throws as he did. Only what comes before and after is new.
-        keep = 1 if clip != 'strike' else 1 - step(x, 0, .22) + step(x, .74, 1)
-        look(pack, row, 12 + 12 * keep, 0)
-        pack.turn(row, ARM, J['upperarm_r'], np.array([13., -15, 0]) * keep)
+        look(pack, row, 24)
 
     def rule(t):
         p, n, old, bone, lo, hi = (t[k] for k in ('p', 'n', 'old', 'bone', 'lo', 'hi'))
@@ -149,7 +115,7 @@ def infantry(pack):
         body = bone < 19
         arm = np.isin(bone, [4, 7, 8, 13, 14]) & (hi[:, 0] - lo[:, 0] < 8) & (lo[:, 1] > -7)
         leg = (lo[:, 2] < 6) & (hi[:, 2] > 15) & (hi[:, 2] < 23)
-        head, foot = np.isin(bone, [5, 6]) & (lo[:, 2] > 33), (hi[:, 2] < 7) & (lo[:, 2] > 2.8) & body & (bone > 0)
+        head = np.isin(bone, [5, 6]) & (lo[:, 2] > 33)
         jacket = (lo[:, 2] > 23) & (hi[:, 2] > 34.2) & (lo[:, 1] > -7) & (hi[:, 0] - lo[:, 0] > 10)
         skirt = (hi[:, 2] < 25.2) & (lo[:, 2] > 18) & (hi[:, 0] - lo[:, 0] > 9) & (bone > 0)
         flap = (hi[:, 2] < 22.8) & (lo[:, 2] > 19) & (hi[:, 2] - lo[:, 2] < 3)
@@ -168,19 +134,20 @@ def infantry(pack):
                              + .16 * crease(np.sin(p[:, 2] * 1.3 + 2.2 * noise(p, 2.4, 9)), .25) * step(p[:, 2], 8, 10), folds)
         hang = crease(np.sin(round_ * 9 + 1.6 * noise(p, [2, 2, 5], 11)), .3) * (.25 + .5 * step(z, 21, 24))
         folds = np.where(skirt | flap, .55 * hang + .5 * old_folds, folds)
-        folds = np.where(jacket, .95 * old_folds, folds)
+        folds = np.where(jacket, .42 * old_folds + .3 * crease(np.sin(1.5 * z + 1.2 * np.abs(x) + 2 * noise(p, 2.4, 13)), .3) * step(z, 33, 29), folds)
         wool = arm | leg | skirt | flap | jacket
         new[wool] = cloth(t, olive, folds)[wool]
         new[leg] = cloth(t, drab, folds)[leg]
 
         # Webbing: two braces, a belt, pouches and gaiters.
         brace = np.minimum(np.abs(x - np.interp(z, [25, 33.8], [-2.17, -2.66])), np.abs(x - np.interp(z, [25, 33.6], [1.44, 2.77])))
-        strap = jacket & (n[:, 1] > -.2) & (y > 0) & (brace < .3) & (z > 25)
+        strap = jacket & (n[:, 1] > -.2) & (y > 0) & (brace < .16) & (z > 25)
         belt = jacket & (z < 25.3) & (z > 23.7)
         gaiter = leg & (z < 7.9)
         lit = np.clip((g - .6) / .22, -1, 1) + .2 * n[:, 2]
         canvas = strap | belt | pouch | can
-        new[canvas] = ramp(np.where(strap, .35 + .15 * noise(p, .3, 8), lit), web)[canvas]
+        new[canvas] = ramp(lit, web)[canvas]
+        new[strap] = olive[0]
         new[pouch & (np.abs(p[:, 2] - 24.85) < .07)] = web[0]
         new[belt & (np.abs(x + .35) < .55) & (n[:, 1] > 0)] = rgb(150, 132, 92)
         lace = np.abs(np.abs(np.arctan2(p[:, 0] - np.sign(p[:, 0]) * 3.4, p[:, 1]) * np.sign(p[:, 0])) - 1.4) < .12
@@ -197,52 +164,22 @@ def infantry(pack):
         shell = head & (hi[:, 2] > 41.2)
         new[shell] = ramp((g - .3) / .2 + .25 * n[:, 2] - .05, [rgb(40, 40, 27), rgb(104, 100, 68), rgb(196, 184, 138)])[shell]
         face = head & ~shell & (hi[:, 2] > 39) & (old[:, 0] > .45)
-        new[face] = skin(old, FACE)[face] * 1.06
-        fist = np.isin(bone, [9, 15]) & (hi[:, 2] - lo[:, 2] < 5)
-        new[fist] = skin(old, FACE)[fist] * 1.04
-        boots(t, new, foot)
-        rifle(t, new, bone == 19)
-        shot = (bone == 20) & (hi[:, 2] - lo[:, 2] > 1.5)
-        middle = np.array([-6.45, 1.85, 43.9])
-        cut = np.minimum(np.abs(np.sin((p[:, 2] - middle[2]) * 5)), np.abs(np.sin(np.arctan2(*(p - middle)[:, :2].T) * 4)))
-        new[shot] = ramp(np.where(cut < .2, -.7, .1 + .5 * n[:, 2]), [rgb(26, 29, 22), rgb(66, 72, 54), rgb(124, 130, 102)])[shot]
+        new[face] = mix(skin(old, FACE) * 1.06, ramp((g - .56) / .3, SKIN), np.full(len(p), .6))[face]
         return new
 
     pack.paint(rule)
-    thin(pack, .55)
     pack.stand(edit)
+    take(pack, INFANTRY_HANDS, {'l': (.8, -.9, -.2), 'r': (-.8, -.5, -.7)})
+    remake_infantry(pack, pack.J)
+    infantry_clips(pack)
 
 
 def trench(pack):
-    """The Trench Infantry lifts his head and holds his pack's strap. His coat gets buttons, a front edge and hanging folds."""
-    J, near = pack.J, pack.corners(0)
-    spots, bone = pack.v['p'][near].astype(float), pack.bone[near]
-    wood = spots[bone == 19]
-    stock = [wood[np.abs(wood[:, 2] - z) < 1.2].mean(0) for z in (13, 32)]
-    palm = spots[bone == HAND['l']].mean(0)
+    """The Trench Infantry: a French infantryman of 1916 in horizon blue, with a Lebel rifle and its long needle of a bayonet. One hand is on his pack's strap."""
+    J = pack.J
 
     def edit(row, clip, x):
-        was, chest = row.copy(), B['spine_03']
         look(pack, row, 27, 4)
-        keep = 1 if clip != 'strike' else 1 - step(x, 0, .15) + step(x, .85, 1)
-        pack.turn(row, [HAND['l']], J['hand_l'], np.array([0, 30., 0]) * keep)
-        row[HAND['l'], :, 3] += row[chest, :, :3] @ np.array([-.7, -.55, .7]) * keep
-        if clip == 'strike':
-            # The bayonet's tip dipped as he thrust. It keeps a little above the level now, and both hands go with the rifle.
-            aim = row[19, :, :3] @ np.array([.02, -.04, 1.])
-            lift = max(0, 6 - np.degrees(np.arcsin(aim[2] / np.linalg.norm(aim)))) * step(x, .06, .16) * (1 - step(x, .6, .72))
-            grip, side = row[HAND['r'], :, :3] @ J['hand_r'] + row[HAND['r'], :, 3], np.cross(aim, [0, 0, 1.])
-            up = idle.turned(np.radians(lift) * side / np.linalg.norm(side))
-            for b in (HAND['l'], HAND['r'], 19, 20):
-                row[b] = np.c_[up @ row[b, :, :3], up @ (row[b, :, 3] - grip) + grip]
-            pack.arm(row, was, 'r')
-            # His left hand closes on the stock. It hung up to 1.7 beside it.
-            low, high, at = (row[b, :, :3] @ q + row[b, :, 3] for b, q in ((19, stock[0]), (19, stock[1]), (HAND['l'], palm)))
-            along = (high - low) / np.linalg.norm(high - low)
-            off = low + along * (along @ (at - low)) - at
-            gap = np.linalg.norm(off)
-            row[HAND['l'], :, 3] += off / gap * max(gap - .5, 0) * step(x, .08, .18) * (1 - step(x, .56, .66))
-        pack.arm(row, was, 'l')
 
     def rule(t):
         p, n, old, bone, lo, hi = (t[k] for k in ('p', 'n', 'old', 'bone', 'lo', 'hi'))
@@ -255,7 +192,8 @@ def trench(pack):
         jacket = (lo[:, 2] > 23) & (hi[:, 2] > 34.5) & (lo[:, 1] > -7) & (hi[:, 0] - lo[:, 0] > 10)
         skirt = (lo[:, 2] < 21) & (hi[:, 2] > 20) & (lo[:, 2] > 11) & body & ((hi[:, 0] - lo[:, 0] > 9) | (bone == 16))
         bag = lo[:, 1] < -7
-        hide = step(old[:, 0] - old[:, 2], .1, .22) * (jacket & (z < 33.6))
+        strap = step(old[:, 0] - old[:, 2], .1, .22) * (jacket & (z < 33.9))
+        hide = strap * (z < 25.4)
 
         folds = np.zeros(len(p))
         for side, hand in (('l', 1), ('r', -1)):
@@ -265,7 +203,7 @@ def trench(pack):
         round_ = np.arctan2(p[:, 0] - .7, p[:, 1])
         fall = np.sin(round_ * 10 + 1.5 * noise(p, [2.5, 2.5, 7], 11))
         folds = np.where(skirt, crease(fall, .3) * (.45 + .4 * step(np.abs(z - 18.5), 1, 5)), folds)
-        folds = np.where(jacket, np.clip((g - .53) / .16, -1, 1) + .1, folds)
+        folds = np.where(jacket, np.where(strap > .2, 0, .42 * np.clip((g - .53) / .16, -1, 1)) + .3 * crease(np.sin(1.4 * z + 1.1 * np.abs(x) + 2 * noise(p, 2.4, 13)), .3) * step(z, 33, 29) + .05, folds)
         front = (n[:, 1] > .1) & (y > 1)
         middle = np.interp(z, [12, 25, 33], [-.2, -.2, .1])
         edge = front & (np.abs(x - middle - .1) < .1) & (z < 31.5) & (z > 25)
@@ -275,20 +213,19 @@ def trench(pack):
         new[wool] = mix(cloth(t, blue, folds, .06), rgb(150, 122, 92), .3 * step(z, 15, 12.2) * step(noise(p, 1.1, 21), -.3, .6))[wool]
         new = mix(new, ramp((g - .33) / .16 + .15, LEATHER), hide)
         near = dark(p, p[hide > .5], .5) * (wool & (hide < .5))
+        near = np.maximum(near, .8 * (jacket & (y > 0)) * step(np.minimum(np.abs(p[:, 0] - 3.5), np.abs(p[:, 0] + 1.9)), .6, .35))
         new = mix(new, blue[0], .6 * near)
         # Two rows of brass buttons.
         for up in (31.1, 29.1, 27.1, 21.6, 19.4):
             for aside in (-1.35, 1.35):
                 far = np.hypot(x - middle - aside, z - up)
                 on = front & (jacket | skirt) & (hide < .5)
-                new[on & (far < .5)] = blue[0]
-                new[on & (far < .37)] = rgb(168, 122, 62)
-                new[on & (np.hypot(x - middle - aside + .1, z - up - .12) < .18)] = rgb(244, 214, 150)
+                new[on & (far < .38)] = blue[0]
+                new[on & (far < .29)] = rgb(150, 112, 62)
+                new[on & (np.hypot(x - middle - aside + .08, z - up - .09) < .12)] = rgb(226, 194, 132)
 
         pouch = body & (lo[:, 2] > 22.9) & (hi[:, 2] < 25.8) & (hi[:, 0] - lo[:, 0] < 4)
         new[pouch] = ramp((g - .32) / .16 + .3 * n[:, 2], LEATHER)[pouch]
-        wrap = leg & ~wool
-        new[wrap] = ramp((g - .42) / .17 + .1, [rgb(74, 56, 34), rgb(166, 142, 100), rgb(222, 202, 158)])[wrap]
         flask = body & (lo[:, 0] > 4.5) & (hi[:, 2] < 25) & (lo[:, 2] > 19)
         new[flask] = ramp((g - .52) / .2, [rgb(60, 52, 38), rgb(142, 126, 92), rgb(204, 188, 148)])[flask]
         sack = bag & (z < 32.2) & ~((old[:, 0] - old[:, 2] > .2) & (g < .4))
@@ -297,16 +234,14 @@ def trench(pack):
         shell = head & (hi[:, 2] > 42.5)
         new[shell] = ramp((g - .34) / .16 + .3 * n[:, 2] - .05, [rgb(40, 44, 54), rgb(100, 112, 130), rgb(186, 196, 208)])[shell]
         face = head & ~shell & (old[:, 0] > .5)
-        new[face] = skin(old, FACE)[face] * 1.06
-        fist = np.isin(bone, [9, 15]) & (hi[:, 2] - lo[:, 2] < 4)
-        new[fist] = skin(old, FACE)[fist] * 1.04
-        boots(t, new, body & (hi[:, 2] < 7))
-        rifle(t, new, bone >= 19)
+        new[face] = mix(skin(old, FACE) * 1.06, ramp((g - .56) / .3, SKIN), np.full(len(p), .6))[face]
         return new
 
     pack.paint(rule)
-    thin(pack, .6)
     pack.stand(edit)
+    take(pack, TRENCH_HANDS, {'l': (.7, -.4, -1.), 'r': (-.7, -.8, -.4)})
+    remake_trench(pack, pack.J)
+    trench_clips(pack)
 
 
 def settler(pack):
@@ -476,7 +411,7 @@ def remake_scout(pack, J):
     fig.drop([0, 1, 2, 3, 8, 13, 15, 16, 17, 19, 27, 30, 31, 33], cut, far=[11, 15, 18, 24, 25, 26, 29, 32])
     fig.thin(0, {5: 310, 23: 160})
     fig.thin(1, {14: 310, 5: 150, 22: 150})
-    fig.thin(2, {14: 66, 5: 32, 22: 66, 21: 10, 6: 40, 9: 40, 12: 32, 28: 32, 10: 40, 23: 22})
+    fig.thin(2, {14: 62, 5: 30, 22: 62, 21: 10, 6: 36, 9: 30, 12: 28, 28: 28, 10: 36, 23: 18})
     # What hung under his old arms goes in to the chest, and the lining clear of the cloak.
     for k, (body, *_) in enumerate(fig.levels):
         p = body.v['p']
@@ -751,6 +686,345 @@ def scout_clips(pack):
 
     p.clip('march', 48, .9, go, True, stride=35.94)
     p.clip('strike', 64, 1.1, blow, hit=.35)
+    p.clip('fall', 44, .7, drop)
+    p.write(pack)
+
+
+def shoulders(fig, part, J, wide):
+    """An old coat's shoulders go in under the new sleeves."""
+    middle = (J['upperarm_l'] + J['upperarm_r'])[0] / 2
+    for k, (body, *_) in enumerate(fig.levels):
+        c = np.unique(body.f[fig.part[k] == part])
+        p = body.v['p'][c]
+        x, high = p[:, 0] - middle, step(p[:, 2], 26.5, 29.5)
+        past = np.maximum(np.abs(x) - wide, 0)
+        p[:, 0] -= np.sign(x) * past * .85 * high
+        p[:, 2] -= .35 * past * step(p[:, 2], 31, 33)
+        body.v['p'][c] = p
+
+
+def take(pack, hands, out):
+    """The standing figure's arms go to new hands. `out` says which way each elbow points."""
+    for s, hand in hands.items():
+        pack.J[f'lowerarm_{s}'] = elbow(pack.J, s, hand.wrist, out[s])
+        pack.J[f'hand_{s}'] = hand.wrist
+
+
+# The M1 rifle: 43 1/2 inches, 23.8 units. The stock ends behind the gas cylinder, and the bayonet's blade is 10 inches.
+GARAND = np.array([7.5, 1.0, 2.8]), np.array([.03, .045, 1.]), np.array([-.35, -1., 0])
+GRIP = Along(None, *GARAND, 19).at(19.3, -.15)
+INFANTRY_HANDS = {
+    'l': Hand(True, GRIP, (-.35, .92, .05), GARAND[1], .44, 1.),
+    'r': Hand(False, (-9.0, .3, 38.2), (.05, .25, 1.), (.85, .1, .3), .72, 1.),
+}
+SERVICE = [rgb(38, 24, 17), rgb(88, 57, 38), rgb(150, 108, 76)]
+OLIVE = [rgb(40, 43, 28), rgb(110, 114, 78), rgb(176, 176, 132)]
+DRAB = [rgb(38, 39, 27), rgb(98, 98, 68), rgb(158, 154, 114)]
+WEB = [rgb(84, 68, 40), rgb(186, 164, 114), rgb(236, 218, 170)]
+
+
+def boot(tone):
+    """A laced boot: a cap over its toes, a seam and rows of laces on the instep."""
+    def rule(u, v):
+        m = np.abs(u - .5)
+        lace = (np.abs(np.sin(v * 52)) < .4) & (m < .10) & (v > .30) & (v < .68)
+        out = .05 + .28 * grain(u, v, 5, 8, 6) + .45 * step(m, .42, .1) - .7 * (np.abs(v - .80) < .012) - .8 * step(m, .38, .5) - .5 * (np.abs(m - .115) < .012) * ((v > .28) & (v < .7))
+        return np.where(lace, .9, out)
+    return flat(tone)(rule)
+
+
+def wood(u, v):
+    return flat(WOOD)(lambda u, v: .05 + .35 * grain(u, v, 9, 7, 4) + .22 * grain(u, v, 26, 9, 8))(u, v)
+
+
+def steel(u, v):
+    return flat(STEEL)(lambda u, v: -.25 + .25 * np.cos(TAU * u) + .22 * grain(u, v, 4, 9, 3))(u, v)
+
+
+def garand(fig, level, wood_, steel_, web_):
+    gun = Along(fig, *GARAND, 19)
+    n = [10, 6, 4][level]
+    few = lambda rows: rows if level == 0 else rows[::2] if level == 1 and len(rows) > 3 else [rows[0], rows[-1]]  # noqa: E731
+    stock = [(0, -1.45, 1.22, .40), (.4, -1.45, 1.26, .46), (3.4, -1.2, 1.0, .46), (6., -.84, .56, .38), (7.4, -.62, .54, .40), (8.5, -.5, .74, .54), (13.4, -.42, .68, .56), (17.6, -.24, .54, .48), (19.6, -.14, .44, .42)]
+    if level:
+        stock = [stock[k] for k in ((0, 2, 3, 5, 6, 8) if level == 1 else (0, 3, 8))]
+    gun.bar(level, stock, n, wood_, 2.6)
+    if level < 2:
+        gun.bar(level, few([(8.3, .18, .34, .40), (8.6, .24, .46, .44), (12.4, .24, .44, .44), (12.9, .16, .3, .36)]), [6, 4][level], steel_, 3)
+        gun.bar(level, few([(12.9, .18, .34, .40), (19.5, .12, .28, .32)]), [6, 4][level], wood_, 2.4)
+    gun.bar(level, [(19.3, .08, .20, .20), (23.8, .08, .17, .17)], [7, 4, 3][level], steel_)
+    if level < 2:
+        gun.bar(level, [(19.4, -.36, .20, .20), (22.0, -.36, .20, .20)], [6, 3][level], steel_)
+    if not level:
+        gun.bar(0, [(21.5, .42, .34, .07), (22.1, .42, .26, .07)], 4, steel_)
+        gun.bar(0, [(8.7, .74, .22, .16), (9.3, .74, .22, .16)], 4, steel_)
+        gun.bar(0, [(12.2, .1, .13, .72), (12.5, .1, .13, .72)], 4, steel_)
+        guard = gun.at([7.3, 7.6, 8.6, 9.2], [-1.05, -1.6, -1.65, -1.15])
+        fig.tube(0, curve(guard, 6), .14, .07, gun.left, 4, steel_, 19)
+    # The bayonet under the muzzle, and a canvas sling drawn tight.
+    gun.bar(level, [(21.9, -.62, .24, .18), (24.2, -.62, .26, .18)], [6, 4, 3][level], wood_, 3)
+    if not level:
+        gun.bar(0, [(24.15, -.30, .52, .10), (24.35, -.30, .52, .10)], 4, steel_)
+    gun.bar(level, few([(24.3, -.60, .27, .07), (28.4, -.60, .24, .06), (29.6, -.50, .03, .02)]), 4, steel_)
+    if level < 2:
+        fig.tube(level, curve(gun.at([1.6, 2.6, 9., 15.6, 16.4], [-2.35, -2.6, -1.75, -1.15, -.75]), [7, 4][level]), .27, .06, gun.left, 4, web_, 19)
+
+
+def remake_infantry(pack, J):
+    fig = Figure(pack)
+    fig.drop([1, 2, 3, 4, 6, 9, 10, 11, 20, 23, 25, 31, 32, *range(27, 31), 33, 34], far=[17, 14, 22])
+    fig.thin(0, {7: 860, 13: 300, 8: 300, 19: 460})
+    fig.thin(1, {7: 360, 13: 120, 8: 130, 19: 200, 16: 130})
+    fig.thin(2, {7: 110, 13: 40, 8: 44, 19: 60, 16: 50})
+    shoulders(fig, 7, J, 4.3)
+    fig.settle()
+    sleeve_ = fig.patch('sleeve', 110, 150, flat(OLIVE)(lambda u, v: .02 + .55 * crease(np.sin(TAU * v * 4.5 + 1.9 * np.cos(TAU * u + 1) + 4.5 * grain(u, v, 5, 3, 3)), .3) * (.35 + .65 * np.exp(-((v - .5) / .2) ** 2) + .3 * step(v, .7, 1))
+                                                         + .1 * grain(u, v, 12, 12, 5) - .9 * (np.abs(v - .93) < .008)))
+    leg_ = fig.patch('leg', 120, 150, flat(DRAB)(lambda u, v: .0 + .5 * crease(np.sin(TAU * v * 3.5 + 1.7 * np.cos(TAU * u) + 4.5 * grain(u, v, 5, 3, 7)), .3) * (.3 + .7 * step(v, .4, .7)) + .1 * grain(u, v, 14, 12, 5) - .5 * (np.abs(u - .25) < .008)))
+
+    def legging(u, v):
+        out = flat([c * .92 for c in WEB])(lambda u, v: .0 + .14 * grain(u, v, 18, 14, 5) + .3 * crease(np.sin(TAU * v * 2.5 + 2 * grain(u, v, 3, 3, 4)), .3) - .7 * (np.abs(v - .04) < .02) - .8 * (np.abs(u - .06) < .008))(u, v)
+        m = np.minimum(u, 1 - u)
+        zig = np.abs(((v * 9) % 1) - .5) * 2
+        out = mix(out, WEB[0], 1. * (np.abs(np.where(u > .5, u - 1, u) - (.045 * (zig * 2 - 1))) < .010) * (v > .06) * (v < .95))
+        return mix(out, rgb(120, 92, 48), 1. * (np.hypot((m - .052) * 9, ((v * 9) % 1 - .5)) < .22))
+    legging_ = fig.patch('legging', 100, 84, legging)
+    hand_ = fig.patch('hand', 150, 72, hand_paint(SKIN))
+    boot_, sole_ = fig.patch('boot', 84, 110, boot(SERVICE)), fig.patch('sole', 90, 12, sole)
+    wood_, steel_ = fig.patch('wood', 48, 250, wood), fig.patch('steel', 28, 120, steel)
+    web_ = fig.patch('web', 22, 120, flat(WEB)(lambda u, v: .15 + .25 * grain(u, v, 9, 40, 6) - .6 * step(np.abs(np.cos(TAU * u)), .86, .96)))
+    shot_ = fig.patch('grenade', 64, 48, flat([rgb(26, 29, 22), rgb(70, 77, 54), rgb(134, 140, 106)])(
+        lambda u, v: .35 - 1.2 * (np.minimum(np.abs(np.sin(TAU * u * 4)), np.abs(np.sin(TAU * v * 3.5))) < .3)))
+    grab = INFANTRY_HANDS['r']
+    for level in range(3):
+        for s, hand in INFANTRY_HANDS.items():
+            hand.make(fig, level, hand_, HAND[s])
+            a, b, c = (J[f'{n}_{s}'] for n in ('upperarm', 'lowerarm', 'hand'))
+            limb(fig, level, (a, b, c), (B[f'upperarm_{s}'], B[f'lowerarm_{s}']),
+                 [(-.22, 1.1, 1.2), (-.05, 1.55, 1.65), (.2, 1.62, 1.75), (.6, 1.42, 1.5), (1., 1.32, 1.36), (1.5, 1.12, 1.14), (1.88, .84, .84), (1.93, .86, .86), (1.94, .56, .56)], [12, 7, 4][level],
+                 [11, 7, 4][level], sleeve_, Z if s == 'l' else X, above=4, below=HAND[s], folds=lambda t, a: .12 * np.sin(8 * t + 2 * np.sin(a)) * step(t, .3, .7))
+            side = X if s == 'l' else -X
+            a, b, c = (J[f'{n}_{s}'] for n in ('thigh', 'calf', 'foot'))
+            limb(fig, level, (a, b, c), (B[f'thigh_{s}'], B[f'calf_{s}']),
+                 [(.0, 2.1, 2.4), (.3, 2.25, 2.45), (.7, 2.0, 2.15), (1., 1.82, 1.95), (1.2, 1.74, 1.85), (1.36, 1.78, 1.9), (1.46, 1.5, 1.6), (1.47, 1.1, 1.2)], [10, 7, 4][level],
+                 [12, 8, 5][level], leg_, side, above=B['pelvis'], folds=lambda t, a: .13 * np.sin(9 * t + 1.7 * np.sin(a)) * step(t, .5, .9))
+            limb(fig, level, (a, b, c), (B[f'thigh_{s}'], B[f'calf_{s}']), [(1.36, 1.3, 1.42), (1.55, 1.26, 1.42), (1.8, 1.05, 1.16), (1.98, 1.02, 1.14), (2.17, 1.16, 1.4)], [6, 3, 2][level],
+                 [12, 7, 4][level], legging_, side, below=B[f'foot_{s}'])
+            foot(fig, level, c, {'l': (.55, .85), 'r': (-.3, 1)}[s], boot_, sole_, B[f'foot_{s}'], size=1.12)
+        garand(fig, level, wood_, steel_, web_)
+        # A grenade: a squared iron body, its fuse and the lever down its side.
+        up = grab.up
+        many = [8, 5, 3][level]
+        t = np.linspace(-1, 1, many)
+        fig.tube(level, grab.grip + np.outer(t * 1.22, up), .80 * np.sqrt(np.maximum(1 - (t * .93) ** 2, 0)), .80 * np.sqrt(np.maximum(1 - (t * .93) ** 2, 0)), grab.ahead, [10, 7, 4][level], shot_, 20, caps=True)
+        if level < 2:
+            fig.tube(level, grab.grip + np.outer([1.15, 1.75], up), .30, .30, grab.ahead, [6, 4][level], steel_, 20)
+        if not level:
+            lever = grab.grip + np.outer([1.78, 1.7, .9, -.3], up) + np.outer([-.2, .5, .98, 1.02], unit(grab.ahead + .5 * grab.back))
+            fig.tube(0, curve(lever, 6), .07, .2, grab.ahead, 4, steel_, 20)
+        if level < 2:  # The braces, from the belt over his shoulders to the pack.
+            for way in (1, -1):
+                front = fig.over(7, [[.15 + way * x, 0, z] for x, z in ((1.75, 25.2), (1.85, 26.6), (2.0, 28.2), (2.2, 29.8), (2.4, 31.4), (2.55, 32.8), (2.6, 33.8))], .2)
+                back = fig.over(7, [[.15 + way * x, 0, z] for x, z in ((2.6, 33.6), (2.5, 32.4))], ahead=-1)
+                top = [front[-1] * (1 - k) + back[0] * k + Z * 1.15 for k in (.3, .7)]
+                line = curve([*front, *top, *back], [14, 7][level])
+                fig.like(fig.tube(level, line, .40, .07, X, 4, web_, 4, caps=None), 7, level)
+    fig.finish()
+    fig.light(['sleeve', 'leg', 'legging', 'boot'], .2)
+    print(pack.unit, fig.counts(), f'{fig.used.mean():.0%} of the sheet')
+
+
+def infantry_clips(pack):
+    p, one = Poser(pack, INFANTRY_HANDS), np.eye(3)
+    gun, shot = GRIP, INFANTRY_HANDS['r'].grip
+    walk = march(p, up=2.4, ahead=(3.2, 4.4), lean=-6, twist=6)
+
+    def go(row, t):
+        side = walk(row, t)
+        p.hold(row, [19], gun, tip(-38 + 2 * side), gun + [.5, 1.2 - 1.6 * side, 1.4], [('l', 0)])
+        p.hold(row, [20], shot, tip(-34, 0, 0), [-7.4, 4.8 + 1.2 * side, 31.0], [('r', 48)])
+
+    def blow(row, t):
+        # He leans back over his right leg, steps in with his left, throws over his shoulder and follows it through. Then he takes another from his belt.
+        p.body(row, keys([(0, 0, 0, 0), (.2, -.7, -1.9, -.9), (.35, .5, 2.3, -.9), (.47, .6, 3.0, -1.5), (.72, .3, 1.2, -.7), (1, 0, 0, 0)], t),
+               keys([(0, 0, 0, 0), (.2, 5, 0, 12), (.35, -7, 0, -10), (.47, -11, 0, -16), (.72, -3, 0, -4), (1, 0, 0, 0)], t),
+               keys([(0, 0, 0, 0), (.2, 13, 0, 24), (.35, -10, 0, -22), (.47, -26, 0, -34), (.72, -10, 0, -6), (1, 0, 0, 0)], t),
+               keys([(0, 0, 0, 0), (.2, -8, 0, -34), (.35, 8, 0, 28), (.47, 22, 0, 40), (.72, -6, 0, 8), (.85, 0, 0, 2), (1, 0, 0, 0)], t))
+        k = keys([(0, 0, 0), (.08, 0, 0), (.2, 1.4, 3.2), (.33, 4., 0), (.66, 4., 0), (.8, 1.8, 1.2), (.92, 0, 0), (1, 0, 0)], t)
+        p.leg(row, 'l', (0, k[0], k[1]), (7 * k[1], 0, 0))
+        k = keys([(0, 0), (.27, 0), (.38, 1), (.5, 1), (.72, 0), (1, 0)], t)[0]
+        p.leg(row, 'r', (0, .8 * k, 1.5 * k), (-32 * k, 0, 0))
+        p.hold(row, [19], gun, turns([(0, one), (.2, tip(-34)), (.35, tip(-52, 6)), (.5, tip(-40, 6)), (.9, one), (1, one)], t),
+               keys([(0, *gun), (.2, 7.4, 6.2, 25.6), (.35, 9.4, 1.4, 24.6), (.5, 9.2, -.2, 24.2), (.72, 8.6, 1.8, 24.4), (.9, *gun), (1, *gun)], t), [('l', 0)])
+        hand = keys([(0, *shot), (.2, -8.4, -7.6, 36.), (.28, -7., -3.4, 41.6), (.35, -4.2, 5.2, 42.6), (.42, -1.2, 9.6, 36.), (.5, .4, 8.6, 29.), (.68, -3.6, 5.4, 26.4), (.74, -3.8, 5.8, 26.8), (.93, *shot), (1, *shot)], t)
+        turn = turns([(0, one), (.2, tip(42)), (.28, tip(18)), (.35, tip(-34)), (.5, tip(-104)), (.7, tip(-100)), (.93, one), (1, one)], t)
+        m = p.hold(row, [20], shot, turn, hand, [('r', 0)])
+        if .35 < t < .7:
+            # It flies as far as the next hex, and lies out of sight under the stone until he takes the next.
+            k = (t - .35) / .24
+            place = at(blow.last, shot) + [2.5 * k, 74 * k, 14 * k - 53 * k * k] if k < 1 else np.array([0, 0, -19.])
+            row[20] = about(tip(-34 - 500 * k), shot, place)
+        elif t <= .35:
+            blow.last = m
+
+    down = fall(p, 7.2)
+
+    def drop(row, t):
+        k = down(row, t)
+        p.hold(row, [19], gun, turns([(0, one), (.2, tip(-4)), (.66, tip(74, 12, -14)), (1, tip(74, 12, -14))], t),
+               keys([(0, *gun), (.2, 9., 2, 22.6), (.4, 11.4, -4, 16), (.66, 13.6, -9.5, 3.4), (1, 13.6, -9.5, 3.2)], t), [('l', 0)])
+        p.free(row, 'r', keys([(0, *pack.J['hand_r']), (.2, -10., 2.5, 35.5), (.45, -12.6, 2.5, 34), (.72, -13.4, -2.6, 33.2), (1, -13.4, -2.8, 32.8)], t),
+               turns([(0, one), (.45, tip(-10, -40)), (.72, tip(20, -78)), (1, tip(20, -78))], t))
+        row[20] = row[HAND['r']]
+
+    p.clip('march', 48, .8, go, True, stride=23.905)
+    p.clip('strike', 78, 1.3, blow, hit=.35)
+    p.clip('fall', 44, .7, drop)
+    p.write(pack)
+
+
+# The Lebel rifle: 1.30 metres, 28 units, and a bayonet with 52 centimetres of thin cross-shaped blade.
+LEBEL = np.array([-7.7, 2.9, 2.8]), np.array([-.035, .0, 1.]), np.array([.3, -1., 0])
+TRENCH_HANDS = {
+    'r': Hand(False, Along(None, *LEBEL, 19).at(23.4, -.12), (.3, .95, .05), LEBEL[1], .44, 1.),
+    'l': Hand(True, (3.6, 3.75, 29.5), (-1, .16, .12), (.03, -.22, 1), .26, 1.),
+}
+BLUE = [rgb(50, 56, 70), rgb(126, 136, 152), rgb(192, 201, 212)]
+
+
+def lebel(fig, level, wood_, steel_):
+    gun = Along(fig, *LEBEL, 19)
+    n = [10, 6, 4][level]
+    stock = [(0, -1.5, 1.2, .40), (.4, -1.5, 1.24, .46), (4., -1.15, .92, .46), (7., -.72, .52, .38), (8.4, -.52, .54, .42), (9.6, -.55, .74, .50), (13.8, -.5, .66, .52), (14.4, -.28, .54, .48), (20., -.2, .46, .42), (25.2, -.12, .38, .36)]
+    if level:
+        stock = [stock[k] for k in ((0, 2, 3, 5, 7, 9) if level == 1 else (0, 3, 9))]
+    gun.bar(level, stock, n, wood_, 2.6)
+    if level < 2:
+        gun.bar(level, [(9., -.2, .5, .46), (9.3, -.2, .62, .56), (13.9, -.2, .62, .56), (14.2, -.2, .5, .5)] if not level else [(9., -.2, .62, .56), (14.2, -.2, .62, .56)], [8, 4][level], steel_, 3.4)
+    gun.bar(level, [(25., .02, .21, .21), (28, .02, .19, .19)], [7, 4, 3][level], steel_)
+    if not level:
+        for s, high in ((18.2, .50), (24.6, .42)):
+            gun.bar(0, [(s, -.17, high, high * .94), (s + .5, -.17, high, high * .94)], 8, steel_, 2.6)
+        gun.bar(0, [(15., .42, .16, .22), (17., .42, .16, .22)], 4, steel_)
+        gun.bar(0, [(27.3, .34, .2, .06), (27.7, .34, .2, .06)], 4, steel_)
+        fig.tube(0, curve(gun.at([8.2, 8.5, 9.8, 10.3], [-1.0, -1.65, -1.75, -1.25]), 6), .14, .07, gun.left, 4, steel_, 19)
+        fig.tube(0, gun.at([9.9, 9.9, 9.7], [.1, -.15, -.35], [-.5, -1.1, -1.5]), [.12, .12, .24], [.12, .12, .24], gun.way, 5, steel_, 19, caps=True)
+    gun.bar(level, [(25.7, -.62, .26, .2), (28.2, -.58, .28, .22)], [6, 4, 3][level], steel_, 3)
+    if not level:
+        gun.bar(0, [(28.1, -.25, .62, .12), (28.35, -.25, .62, .12)], 4, steel_)
+    gun.bar(level, [(28.3, -.55, .19, .19), (36.5, -.55, .15, .15), (39.4, -.55, .02, .02)], [4, 4, 3][level], steel_)
+
+
+def remake_trench(pack, J):
+    fig = Figure(pack)
+    small = [k for k in np.unique(fig.part[0]).tolist() if (fig.part[0] == k).sum() < 22]
+    fig.drop([1, 2, 3, 4, 14, 16, 25, 30, 31, 33, 35, *small], far=[13, 32])
+    fig.thin(0, {12: 1150, 11: 470, 21: 330, 24: 460, 18: 330})
+    fig.thin(1, {12: 390, 11: 190, 21: 120, 24: 200, 18: 150})
+    fig.thin(2, {12: 110, 11: 76, 21: 40, 24: 60, 18: 60, 23: 8, 34: 12})
+    shoulders(fig, 12, J, 4.2)
+    for k, (body, *_) in enumerate(fig.levels):  # His flask hung in the air beside him.
+        body.v['p'][np.unique(body.f[fig.part[k] == 34])] += [-.75, .1, .2]
+    fig.settle(False)
+    wood_, steel_ = fig.patch('wood', 48, 250, wood), fig.patch('steel', 28, 160, steel)
+    blue = flat(BLUE)
+    sleeve_ = fig.patch('sleeve', 110, 150, blue(lambda u, v: .05 + .55 * crease(np.sin(TAU * v * 4.5 + 1.9 * np.cos(TAU * u + 1) + 4.5 * grain(u, v, 5, 3, 3)), .3) * (.35 + .65 * np.exp(-((v - .5) / .2) ** 2) + .3 * step(v, .7, 1))
+                                                 + .1 * grain(u, v, 12, 12, 5) - .9 * (np.abs(v - .84) < .008) - .5 * (v > .965)))
+    leg_ = fig.patch('leg', 70, 50, blue(lambda u, v: -.45 + .3 * grain(u, v, 6, 4, 5)))
+
+    def wrap(u, v):
+        """Bands of cloth wound up from the boot, each over the last."""
+        k = (v * 9 + u + .12 * grain(u, v, 6, 9, 4)) % 1
+        out = flat([rgb(56, 58, 64), rgb(124, 130, 138), rgb(184, 190, 196)])(lambda u, v: .35 - 1.35 * step(k, .80, .97) + .25 * step(k, .2, 0) + .16 * grain(u, v, 14, 14, 5))(u, v)
+        return mix(out, rgb(122, 98, 72), .45 * step(v, .45, 1) * step(grain(u, v, 7, 5, 9), -.4, .5))
+    wrap_ = fig.patch('puttee', 100, 100, wrap)
+    hand_ = fig.patch('hand', 150, 72, hand_paint(SKIN))
+    boot_, sole_ = fig.patch('boot', 84, 110, boot([rgb(30, 21, 16), rgb(76, 51, 36), rgb(136, 100, 74)])), fig.patch('sole', 90, 12, sole)
+    strap_ = fig.patch('strap', 20, 120, flat(LEATHER)(lambda u, v: .15 + .35 * grain(u, v, 3, 16, 6) - .6 * step(np.abs(np.cos(TAU * u)), .82, .95)))
+    grab = TRENCH_HANDS['l']
+    for level in range(3):
+        for s, hand in TRENCH_HANDS.items():
+            hand.make(fig, level, hand_, HAND[s])
+            a, b, c = (J[f'{n}_{s}'] for n in ('upperarm', 'lowerarm', 'hand'))
+            limb(fig, level, (a, b, c), (B[f'upperarm_{s}'], B[f'lowerarm_{s}']),
+                 [(-.22, 1.1, 1.2), (-.05, 1.6, 1.7), (.2, 1.7, 1.82), (.6, 1.52, 1.6), (1., 1.42, 1.48), (1.5, 1.3, 1.34), (1.86, 1.16, 1.16), (1.9, 1.2, 1.2), (1.91, .6, .6)], [12, 7, 4][level],
+                 [11, 7, 4][level], sleeve_, Z, above=4, below=HAND[s], folds=lambda t, a: .12 * np.sin(8 * t + 2 * np.sin(a)) * step(t, .3, .7))
+            side = X if s == 'l' else -X
+            a, b, c = (J[f'{n}_{s}'] for n in ('thigh', 'calf', 'foot'))
+            legs = (B[f'thigh_{s}'], B[f'calf_{s}'])
+            limb(fig, level, (a, b, c), legs, [(.35, 1.9, 2.1), (.8, 1.75, 1.95), (1.05, 1.55, 1.7)], [4, 3, 2][level], [10, 6, 4][level], leg_, side)
+            limb(fig, level, (a, b, c), legs, [(.93, 1.6, 1.7), (.96, 1.85, 2.0), (1.15, 1.75, 1.95), (1.4, 1.8, 2.05), (1.7, 1.42, 1.55), (1.98, 1.14, 1.24), (2.17, 1.16, 1.4)], [9, 5, 3][level],
+                 [13, 8, 5][level], wrap_, side, below=B[f'foot_{s}'])
+            foot(fig, level, c, {'l': (.42, .9), 'r': (-.25, 1)}[s], boot_, sole_, B[f'foot_{s}'], size=1.12)
+        lebel(fig, level, wood_, steel_)
+        if level < 2:  # Two leather straps from the belt over his shoulders to the pack. He holds the left one a little off his chest.
+            for way in (1, -1):
+                x = [3.3, 3.45, 3.5, 3.55, 3.5, 3.4] if way > 0 else [-1.75, -1.85, -1.9, -1.9, -1.9, -1.85]
+                front = fig.over(12, [[a, 0, z] for a, z in zip(x, (25.3, 27.2, 29.2, 31., 32.6, 34.))], .2)
+                if way > 0:
+                    front = np.array([front[0], front[1] + [0, .35, 0], grab.grip - grab.up * 1.0, grab.grip + grab.up * 1.0, front[4] + [0, .25, 0], front[5]])
+                rear = np.array([[x[-1], -3.6, 34.9], [x[-1], -4.6, 33.4]])
+                top = [front[-1] * (1 - k) + rear[0] * k + Z * h for k, h in ((.3, 1.1), (.75, .9))]
+                fig.like(fig.tube(level, curve([*front, *top, *rear], [15, 8][level]), .42, .09, X, 4, strap_, 4, caps=None), 12, level)
+            # The flask's strap crosses his chest from the other shoulder.
+            line = fig.over(12, [[a, 0, z] for a, z in ((-1.9, 33.6), (-1.5, 32.3), (-.4, 30.7), (1., 29.), (2.4, 27.3), (3.9, 25.7), (4.9, 24.9))], .22)
+            line = np.array([*line, [6.1, -.9, 24.2], [6.1, -2.4, 23.6]])
+            fig.like(fig.tube(level, curve(line, [13, 6][level]), .2, .07, (.75, 0, .65), 4, strap_, 4, caps=None), 12, level)
+    fig.finish()
+    fig.light(['sleeve', 'puttee', 'boot'], .2)
+    print(pack.unit, fig.counts(), f'{fig.used.mean():.0%} of the sheet')
+
+
+def trench_clips(pack):
+    p, one = Poser(pack, TRENCH_HANDS), np.eye(3)
+    gun = Along(None, *LEBEL, 19)
+    right, left = TRENCH_HANDS['r'], TRENCH_HANDS['l']
+    grip = right.grip
+    slide = lambda d: np.c_[np.eye(3), gun.way * d]  # noqa: E731
+    walk = march(p, up=2.4, ahead=(3.4, 4.2), lean=-6, twist=5)
+    # The left hand under the stock, its thumb to the muzzle.
+    under = about(basis(gun.left * -.75 + gun.up * .65, gun.way) @ basis(left.ahead, left.up).T, left.grip, gun.at(15.2, -.32))
+
+    def grasp(row, m, k, bend=0.):
+        """The left hand from the pack's strap to the rifle."""
+        a, b = row[B['spine_03']], join(m, under)
+        turn = between(a[:, :3], b[:, :3], float(k))
+        p.arm(row, 'l', about(turn, left.grip, at(a, left.grip) * (1 - k) + at(b, left.grip) * k), bend)
+
+    def go(row, t):
+        side = walk(row, t)
+        p.hold(row, [19, 20], grip, tip(-17 + 1.5 * side), grip + gun.way * 7 + [-.5, 1.3 * side - .5, -.8], [('r', 0, slide(-7))])
+        p.arm(row, 'l', row[B['spine_03']])
+
+    def blow(row, t):
+        # On guard with his left side forward, then a long step and the whole of his right side behind the point. He draws it back and stands.
+        p.body(row, keys([(0, 0, 0, 0), (.2, -.4, -1.8, -1.5), (.35, .5, 3.8, -2.3), (.45, .5, 4., -2.4), (.64, -.1, -.4, -1.3), (.9, 0, 0, 0), (1, 0, 0, 0)], t),
+               keys([(0, 0, 0, 0), (.2, -2, 0, 16), (.35, -9, 0, 2), (.45, -10, 0, 0), (.64, -3, 0, 12), (.9, 0, 0, 0), (1, 0, 0, 0)], t),
+               keys([(0, 0, 0, 0), (.2, -8, 0, 26), (.35, -15, 0, -12), (.45, -16, 0, -14), (.64, -8, 0, 18), (.9, 0, 0, 0), (1, 0, 0, 0)], t),
+               keys([(0, 0, 0, 0), (.2, 6, 0, -36), (.35, 14, 0, 8), (.45, 15, 0, 12), (.64, 6, 0, -26), (.9, 0, 0, 0), (1, 0, 0, 0)], t))
+        k = keys([(0, 0, 0), (.06, 0, 0), (.14, .8, 1.), (.2, 1.4, 0), (.27, 3.4, 1.7), (.34, 5.6, 0), (.5, 5.6, 0), (.58, 3.2, 1.4), (.66, 1.4, 0), (.76, 1.4, 0), (.84, .6, .8), (.92, 0, 0), (1, 0, 0)], t)
+        p.leg(row, 'l', (0, k[0], k[1]), (6 * k[1], 0, 0))
+        k = keys([(0, 0), (.24, 0), (.36, 1), (.48, 1), (.62, 0), (1, 0)], t)[0]
+        p.leg(row, 'r', (0, .5 * k, 1.5 * k), (-30 * k, 0, 0))
+        d = keys([(0, 0), (.04, 0), (.17, -15.6), (.72, -15.6), (.92, 0), (1, 0)], t)[0]
+        spot = gun.way * -15.6 + grip  # The small of the stock.
+        place = keys([(0, *spot), (.09, -7.4, 1.2, 13.5), (.2, -4.6, -4.2, 24.8), (.35, -2.7, 5.4, 28.6), (.45, -2.7, 5.9, 28.6), (.62, -4.5, -3.0, 25.4), (.76, -6.4, .2, 17.), (.92, *spot), (1, *spot)], t)
+        turn = turns([(0, one), (.2, tip(-76, 0, -4)), (.35, tip(-84, 0, -5)), (.45, tip(-83, 0, -5)), (.62, tip(-76, 0, -4)), (.92, one), (1, one)], t)
+        m = p.hold(row, [19, 20], spot, turn, place, [('r', 0, slide(d))])
+        grasp(row, m, keys([(0, 0), (.06, 0), (.2, 1), (.68, 1), (.86, 0), (1, 0)], t)[0])
+
+    down = fall(p, 7.4)
+
+    def drop(row, t):
+        k = down(row, t)
+        p.hold(row, [19, 20], grip, turns([(0, one), (.15, tip(3)), (.66, tip(76, -12, 12)), (1, tip(76, -12, 12))], t),
+               keys([(0, *grip), (.2, -9.6, 2, 25), (.42, -12, -5, 16), (.66, -13.4, -11, 3.4), (1, -13.4, -11, 3.2)], t), [('r', 0)])
+        wrist = pack.J['hand_l']
+        p.free(row, 'l', keys([(0, *wrist), (.2, 7.2, 5.6, 31), (.45, 11.4, 3.6, 33.6), (.72, 12.8, -2.6, 33), (1, 12.8, -2.8, 32.4)], t),
+               turns([(0, one), (.45, tip(-20, 30, -50)), (.72, tip(-60, 30, -80)), (1, tip(-60, 30, -80))], t))
+
+    p.clip('march', 48, .8, go, True, stride=23.906)
+    p.clip('strike', 74, 1.25, blow, hit=.35)
     p.clip('fall', 44, .7, drop)
     p.write(pack)
 
