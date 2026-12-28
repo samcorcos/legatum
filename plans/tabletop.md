@@ -134,6 +134,10 @@ farm in sight that a gust is passing. The light is neutral and brings no colour.
 ditches, roads, yards, water and the land beside it, burnt farms and remembered land do not show it at all. A farm in
 sight and in view asks for the same 8 Hz where a map unit is more than 0.65 of a device pixel. Farther out the gust has faded and asks for none.
 
+Land just found comes out of the fog of war in under a second (`unveil.rs`). Each new hex counts as partly unknown for a
+moment, so the fog's own soft edge draws back over it. The board asks for full frames meanwhile (`Board::painting`), and for
+none afterwards.
+
 Every improvement but the plain Farm has parts that move while it is in sight and not pillaged: a hoist, an ore cart, a nodding pump, cattle that look up. The works'
 pack lists their poses over one round of 24 seconds, and a corner names its part. `works::moved` picks the poses for a tile, and asks for
 8 Hz while a map unit is at least a device pixel.
