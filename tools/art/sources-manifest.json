@@ -247,11 +247,6 @@
    "sha256": "761a40ceec831c7cb8cba83854eae0f05a6373d592f9e5abbd70991ee826c119"
   },
   {
-   "path": "app/src/assets/units/pikeman-source.png",
-   "bytes": 667133,
-   "sha256": "d8a3411648dcb165684a321008b1215c5e5cb0d28b124ac44a08a2dd8c8fcaf5"
-  },
-  {
    "path": "app/src/assets/units/reislaufer-source.png",
    "bytes": 757234,
    "sha256": "dd45bf57b3beb24c9d51c357715fcfa2330155ca87d4907f8e227c3da15afdb9"

@@ -9,7 +9,7 @@
     64,
     114
   ],
-  "figureHeightFrac": 0.5653,
+  "figureHeightFrac": 0.3988,
   "facings": [
     "se",
     "sw"
@@ -26,8 +26,8 @@
     },
     "move": {
       "fps": {
-        "se": 5.6,
-        "sw": 5.6
+        "se": 6.9,
+        "sw": 6.9
       },
       "loop": true,
       "sheet": "pikeman-move-sheet.webp"
@@ -43,7 +43,7 @@
       "attackKind": "melee"
     }
   },
-  "figureWidthFrac": 0.6719,
-  "bodyHeightFrac": 0.3945,
-  "bodyWidthFrac": 0.25
+  "figureWidthFrac": 0.5782,
+  "bodyHeightFrac": 0.3906,
+  "bodyWidthFrac": 0.3907
 }

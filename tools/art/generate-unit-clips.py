@@ -213,16 +213,21 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     },
     "pikeman": {
         "idle": (
-            "Animate this medieval pikeman miniature standing ready in place in a subtle calm breathing loop: "
-            "chest rises and falls slightly, tall steel-tipped pike shifts a fraction, both feet stay firmly planted."
+            "Animate this medieval militia pikeman miniature standing ready in place in a subtle calm breathing loop: "
+            "chest rises and falls slightly, while both arms and the long pike stay almost perfectly still at exactly the same height and exactly the same slight downward angle: the pike never swings, tips up or tips down. No wind: the wool surcoat and belt end "
+            "hang straight down and still. Both feet stay firmly planted on the exact same spot."
         ),
         "move": (
-            "Game sprite animation on a treadmill: the medieval pikeman immediately marches steadily in place and keeps marching "
-            "for the entire clip without slowing down or stopping, sturdy heel-to-toe march with tall pike bobbing slightly."
+            "Game sprite animation on a treadmill: the medieval militia pikeman in an iron skull cap, mail and a plain blue wool surcoat "
+            "immediately marches in place to the right and keeps marching for the entire clip without slowing down or stopping. Sturdy "
+            "heel-to-toe march in place, always the same size, the long pike held level at shoulder height in both hands, always the same "
+            "full length, bobbing slightly, surcoat hem swaying naturally. No plate armour, no shield."
         ),
         "attack": (
-            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the pikeman stays the exact same size in the frame throughout. "
-            "Lowers and thrusts the pike sharply forward diagonally toward the bottom-right, then smoothly withdraws back to the exact starting ready pose."
+            "Strictly locked tripod camera with ZERO zoom out and ZERO camera movement; the pikeman stays the exact same size in the frame throughout "
+            "and both feet stay planted on the exact same spot. "
+            "He draws the long pike back a little, thrusts it sharply forward to the right with both arms in one crisp push, always the same full "
+            "length, then smoothly withdraws it to the exact starting ready pose."
         ),
     },
     "crossbowman": {
