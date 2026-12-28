@@ -507,7 +507,7 @@ mod tests {
             bounty: None,
             walled: false,
         };
-        let raze = |city, from, by, ordered| -> Event {
+        let raze = |city, from, by, ordered: bool| -> Event {
             serde_json::from_value(serde_json::json!({
                 "type": "CityRazed", "city": city, "from": from, "by": by, "at": {"q": 1, "r": 1},
                 "ordered": ordered, "bombed": !ordered,
