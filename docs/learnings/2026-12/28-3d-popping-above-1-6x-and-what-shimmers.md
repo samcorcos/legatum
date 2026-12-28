@@ -6,6 +6,8 @@ and hills. Each frame was laid over the next through the camera's own sum for fl
 - A step in a model goes by device pixels, so a plain screen takes at 1.8x the one a sharp screen takes at 0.9x. Look at both.
 - The built wonders were the one thing that changed plainly: the Kennedy Space Center lost its pond and paths, the Ford Plant swapped a gantry. There are only a handful
   on a map, so they and Ha Long Bay now keep their near copy at every zoom (`ONE_COPY` in `board.rs`).
+- That has a price: far off, where the far copies stood, the near ones flicker a little more while the view pans. Close round four wonders, 4.6% of the pixels became 5.4%
+  at 0.4x on a plain screen, and 2.6% became 3.1% at 0.6x on a sharp one. A change of shape in front of the player is the worse of the two.
 - **A flat floor of a few large triangles can't hold a share that varies.** The Kennedy floor took the land's colour by what each of its 24 rim corners
   happened to stand on, and one grassy corner washed out a third of the floor. `tools/art/tabletop/floors.py` evens it.
 - Units at 1.6x to 1.8x on a sharp screen, mountains, single trees and towns on a plain one also change copy. In the pictures it is a slight change of a crown or an edge. Near copies of
