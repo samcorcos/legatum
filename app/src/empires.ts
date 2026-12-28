@@ -104,7 +104,8 @@ export function withDeclaredWars<V extends Pick<PlayerView, 'team' | 'diplomacy'
 
 /**
  * `view` without the marks that only one people can have and that you have not met: the Walls of Constantinople (drawn as
- * ordinary Walls), the Yam Relay Station (its building site too), the Colonia Victrix and the Royal Tomb. The map and the tile card read this, so
+ * ordinary Walls), the Yam Relay Station (its building site too), the Colonia Victrix, the Royal Tomb and the missions of
+ * its tree, whose names and colours are its own. The map, the tile card and a city's mission lines read this, so
  * none of them names an empire before contact (#2805). A mark your team holds stays. `known` is the view that counts
  * queued War declarations as contact (`withDeclaredWars`). The same view gives the same answer, and itself when it hides
  * nothing: the turn's playback on the 3D map compares views. The view that watches the whole map counts everyone as met.
@@ -126,9 +127,10 @@ function withoutLandmarks(view: PlayerView, known: PlayerView): PlayerView {
   const marked = (c: PlayerView['cities'][number]) => unmet.has(c.owner) && !!(c.constantinople_walls || c.constantinople_walls_stage || site(c));
   const station = (t: PlayerView['tiles'][number]) => !!t.landmark && !isGreatWork(t.landmark.building) && hides(t.landmark.of, t.owner);
   const goals = [view.courier_halls, view.colonias, view.royal_tombs, view.tomb_sites];
-  if (!view.cities.some(marked) && !view.tiles.some(station) && !goals.some((list) => list?.some((g) => hides(g.of, g.holder)))) return view;
+  if (!view.cities.some(marked) && !view.tiles.some(station) && !goals.some((list) => list?.some((g) => hides(g.of, g.holder))) && !view.missions?.some((m) => unmet.has(m.player))) return view;
   return {
     ...view,
+    missions: view.missions?.filter((m) => !unmet.has(m.player)),
     cities: view.cities.some(marked) ? view.cities.map((c) => (marked(c) ? {
       ...c, constantinople_walls: false, constantinople_walls_stage: 0, walls_building: c.walls_building || !!c.constantinople_walls_stage,
       construction: site(c) ? null : c.construction,

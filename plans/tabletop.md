@@ -95,6 +95,12 @@ the body still snaps.
 A wonder's falling water runs down its model, and its spray (`spray.rs`) hangs over the foot of the falls; both go by the same
 clock, and only where the seat sees the hex now. Far off neither can be seen to move, so neither asks for frames.
 
+The water at a finished built wonder stirs too (#3652): the Marib Dam, Grand Canal, Suez Canal, Venetian Arsenal,
+Bletchley Park, Great Library and Kennedy Space Center. `tools/art/tabletop/landmark_water.py` marks it in the packs, with
+the way it runs; run it again after rebuilding one. `stirred` in `models.wgsl` moves light over the wonder's own paint, so
+on a stopped clock the picture is the paint alone. The canal's barges and the Arsenal's galley are parts that move, like
+those of a Quarry. A building site, a wonder that is only remembered, and one on land the seat does not know hold still.
+
 A small fire burns in the hearth of a Barbarian Camp (`crates/render/src/board/campfire.rs`, `campfire.wgsl`), only where the seat sees
 the camp now. The renderer draws the flames and their light on the ground, and `models.wgsl` puts the same wavering light on the camp. It asks
 for 8 Hz, fades out where a map unit is under 0.7 to 0.4 of the page's pixels, and then asks for nothing. It never smokes.
@@ -118,6 +124,27 @@ a separate step for each half of the last hex.
 The page keeps its usual move and combat times. Legs follow the steps across bends, while the stone eases
 along the path. At either end the figure blends with its current standing pose over a quarter of a footfall.
 The gun crew steps independently of the wheels. See #3390 and the 27 December note on the tabletop march.
+
+## Caravans
+
+Loaded caravans go along the roads where the seat's own goods travel (#3389). The core says which way and how much
+(`crates/core/src/caravans.rs`, `PlayerView::caravans`), for the picture alone: Food is pooled, so it picks the nearest
+giver for each city that gains, and a deal between empires runs between their nearest connected cities (for Food, on the network the forecast uses). The page sends
+the routes after the roads they follow (`caravanPacket`), and `leaks` checks them.
+
+`crates/render/src/board/caravans.rs` keeps everyone on the road from frame to frame. Ten Food send one every 12 seconds and
+thirty send three times as many; 1 to 3 Food, which is what most cities send, all send one every 30 seconds, or nobody would notice them. The most on the whole map is about 60, and the
+sending aims to take no stretch of road or town gate more than four fifths of the time. With more goods than that every road
+sends fewer by the same share, so these times are the shortest. Nobody waits on the road, so nobody can jam: all go at a
+steady pace, and one sets off only at a moment when its whole way will be clear of everyone already on the road or booked to
+leave who goes the same way (`compare`, `clear`). A road between busy ones may so send fewer than its share. They keep to the
+right, make way for one coming towards them and bear out round a piece. They follow the course the ground paints (`bridges::course`). They are drawn only on hexes in sight, and not on a
+natural wonder, whose road has a course of its own. While one is in view it asks for 12 frames a second, and while a
+road with goods is in view with nobody on it, for 3, so that the next one sets off.
+
+One pack holds the four models (`assets/tabletop/caravans`): the packhorse to the Medieval era, the wagon to the Industrial era,
+the lorry through the World War era and the semi after it. `tools/art/caravans/tabletop.py` builds it with Blender. The two horses walk with
+the legs of the Horseman's march, at the stride their speed asks for.
 
 ## Fish
 

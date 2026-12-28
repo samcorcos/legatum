@@ -46,7 +46,7 @@ pub(crate) struct CityForecasts {
 /// Slim `GameState` copy for `forecast_cities`: keeps every field read by `cities::grow`,
 /// `cities::spawn_tile`, `cities::produce`, `economy::upkeep*`, and `cities::bankruptcy_victim`,
 /// while leaving multi-megabyte fog/history buffers (`tile_memory`, `explored`, `observed_threats`,
-/// `campaigns`, `history`) empty. Exhaustively destructures `GameState` and `Player` so newly
+/// `history`) empty. Exhaustively destructures `GameState` and `Player` so newly
 /// added fields must be classified at compile time.
 fn clone_for_city_forecast(state: &GameState) -> GameState {
     let GameState {
@@ -71,6 +71,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
         air_recons: _,
         air_contacts: _,
         history: _,
+        mission_edition,
     } = state;
     let players = players
         .iter()
@@ -93,7 +94,6 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 tile_memory: _,
                 observed_threats: _,
                 failed_city_sites: _,
-                campaigns: _,
                 ruins_explored,
                 settlers_trained,
                 military_purchases,
@@ -148,7 +148,6 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
                 tile_memory: Vec::new(),
                 observed_threats: Vec::new(),
                 failed_city_sites: Default::default(),
-                campaigns: Default::default(),
                 ruins_explored: *ruins_explored,
                 settlers_trained: *settlers_trained,
                 military_purchases: *military_purchases,
@@ -209,6 +208,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
         air_recons: Vec::new(),
         air_contacts: Default::default(),
         history: Default::default(),
+        mission_edition: *mission_edition,
     }
 }
 

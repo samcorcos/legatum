@@ -170,10 +170,7 @@ pub use proxy_playbook::{
     PROXY_V6_VERSION, PROXY_V7_VERSION, PROXY_V8_MONGOLS_VERSION, PROXY_V8_SPARTA_VERSION,
 };
 pub use random::RandomBrain;
-pub use scripted::{
-    CampaignPhase, CampaignPlan, OrderStage, OrderTrace, RejectedOrder, ScriptedBrain,
-    campaign_search_config,
-};
+pub use scripted::{OrderStage, OrderTrace, RejectedOrder, ScriptedBrain};
 pub use strategy::Strategy;
 
 /// View-derived opponent observations and strategic adjustments retained in session saves.

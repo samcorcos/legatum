@@ -75,7 +75,7 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
       [/The victory race/, 'The Imperial Diwan (India)', '05-guide-diwan'],
       [/The peoples/, 'Imperial Diwan', '06-guide-peoples-india'],
     ] as const) {
-      await guide.getByRole('button', { name: chapter }).click();
+      await guide.getByRole('button', { name: chapter }).click(); // gate-allow: `chapter` is this loop’s variable, not text on screen
       const p = guide.locator('.guide-page p', { hasText: text }).first();
       if (await p.count()) {
         await p.scrollIntoViewIfNeeded();
@@ -86,7 +86,7 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     }
     const vs = guide.locator('.guide-piece-vs', { hasText: 'Revenue Office' });
     for (const chapter of [/The peoples/, /Cities & research/, /The victory race/]) {
-      await guide.getByRole('button', { name: chapter }).click();
+      await guide.getByRole('button', { name: chapter }).click(); // gate-allow: `chapter` is this loop’s variable, not text on screen
       if (await vs.count()) { await vs.first().evaluate((el) => el.scrollIntoView({ block: 'center' })); await page.mouse.move(5, 5); await shot(page, size, '07-guide-piece-vs'); break; }
     }
   });

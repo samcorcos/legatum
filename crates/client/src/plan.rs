@@ -53,6 +53,7 @@ pub fn unit_action(order: &Order) -> Option<UnitId> {
         | Order::RangedAttack { unit, .. }
         | Order::UpgradeUnit { unit, .. }
         | Order::UpgradeSiege { unit, .. }
+        | Order::RemoveSiege { unit }
         | Order::Pillage { unit, .. } => Some(*unit),
         _ => None,
     }
@@ -85,7 +86,8 @@ pub fn production_queue(
     current: Option<ProductionItem>,
     tail: &[ProductionItem],
 ) -> Vec<ProductionItem> {
-    match orders.iter().find(|o| is_production_order(o, city)) {
+    // The last one stands: a mission's queue follows the player's own (TS `missions/plan.ts`).
+    match orders.iter().rfind(|o| is_production_order(o, city)) {
         Some(Order::SetProductionQueue { queue, .. }) => queue.clone(),
         Some(Order::SetProduction { item, .. }) => vec![*item],
         _ => current.into_iter().chain(tail.iter().copied()).collect(),
@@ -292,9 +294,8 @@ impl Plan {
 }
 
 /// TS `unitsNeedingOrders`: the viewer's units waiting for an order, by id. Resting defence
-/// never suspends the cycle, only explicit standing orders; a campaign's members take orders
-/// from it; a unit city fire is sure to destroy this turn is never asked, unless it can still
-/// shoot or an upgrade saves it.
+/// never suspends the cycle, only explicit standing orders; a unit city fire is sure to destroy
+/// this turn is never asked, unless it can still shoot or an upgrade saves it.
 pub fn units_needing_orders<'v>(view: &'v PlayerView, orders: &[Order]) -> Vec<&'v UnitView> {
     let mut out: Vec<&UnitView> = view
         .units
@@ -305,13 +306,6 @@ pub fn units_needing_orders<'v>(view: &'v PlayerView, orders: &[Order]) -> Vec<&
             }
             if let Some(pending) = pending_unit_order(orders, u.id) {
                 return matches!(pending, Order::SetAutomation { automation: None, path, .. } if path.is_empty());
-            }
-            let joined = orders.iter().rev().find_map(|o| match o {
-                Order::SetCampaign { unit, city } if *unit == u.id => Some(*city),
-                _ => None,
-            });
-            if joined.map_or(u.campaign.is_some(), |city| city.is_some()) {
-                return false;
             }
             if city_fire_is_lethal(view, u) && !has_ranged_shot(view, u) && !upgrade_saves(view, u)
             {
@@ -642,6 +636,24 @@ struct PreCityUnitResult {
     gold: i32,
 }
 
+/// A Siege refusal about Iron only (core `siege::check`: "Siege: no Iron to spare…"), which supply
+/// freed by an earlier order can clear. Territory and technology refusals have no colon.
+fn is_siege_supply_blocker(blocker: &str) -> bool {
+    blocker.starts_with("Siege: ")
+}
+
+/// Core `rules::siege::check_remove`'s place test: own territory outside an occupied outpost.
+fn in_own_annexed_land(view: &PlayerView, pos: Hex) -> bool {
+    view.tile(pos).is_some_and(|t| t.owner == Some(view.me))
+        && !view.cities.iter().any(|c| {
+            c.owner == view.me
+                && c.detail.as_ref().is_some_and(|d| {
+                    d.disposition != CityDisposition::Annexed
+                        && (c.pos == pos || d.territory.contains(&pos))
+                })
+        })
+}
+
 /// Apply pre-city unit-phase orders (`DisbandUnit`, `UpgradeUnit`, `UpgradeSiege`) in list order
 /// to strategic supply and treasury, returning validly disbanded friendly ground units, disbanded
 /// friendly aircraft, upgraded unit kinds/siege state, and remaining gold (mirrors
@@ -812,7 +824,12 @@ fn project_pre_city_unit_orders(
             Order::UpgradeSiege { .. } => {
                 if !u.siege
                     && let Some(offer) = u.siege_offer.as_deref()
-                    && offer.blocker.is_none()
+                    && (offer.blocker.is_none()
+                        || (supply.has_supply
+                            && offer
+                                .blocker
+                                .as_deref()
+                                .is_some_and(is_siege_supply_blocker)))
                     && gold >= offer.price.total
                 {
                     if supply.has_supply
@@ -829,6 +846,14 @@ fn project_pre_city_unit_orders(
                     }
                     upgraded_units.insert(id, (u.kind, true));
                 }
+            }
+            Order::RemoveSiege { .. } if u.siege && in_own_annexed_land(view, u.pos) => {
+                if supply.has_supply
+                    && let Some(r) = resources::siege_need()
+                {
+                    supply.spare[r as usize] += 1;
+                }
+                upgraded_units.insert(id, (u.kind, false));
             }
             _ => {}
         }
@@ -2952,6 +2977,9 @@ fn sim_settle_territory(
 struct SimEmpireContext {
     own_great_work_done: bool,
     great_deed_allowed: bool,
+    /// Which of `data::GREAT_WORKS` the city's missions let it build. All outside a missions game.
+    wonders_here: [bool; data::GREAT_WORKS.len()],
+    race: bool,
     other_city_building_great_work: bool,
     other_city_building_yam_relay: bool,
     other_city_building_diwan: bool,
@@ -2972,8 +3000,9 @@ impl SimEmpireContext {
         completed_great_works: &KindSet<BuildingKind>,
         completed_yam_relay: bool,
         completed_diwan: bool,
-        great_deed_allowed: bool,
+        missions: &legatum_core::missions::ProjectedMissions,
     ) -> Self {
+        let wonders_here = data::GREAT_WORKS.map(|b| missions.wonder_allowed(cid, b));
         let own_great_work_done = !completed_great_works.is_empty()
             || view
                 .great_works
@@ -3048,7 +3077,9 @@ impl SimEmpireContext {
         }
         Self {
             own_great_work_done,
-            great_deed_allowed,
+            great_deed_allowed: missions.great_deed_allowed(),
+            wonders_here,
+            race: !view.rule_experiments.missions,
             other_city_building_great_work,
             other_city_building_yam_relay,
             other_city_building_diwan,
@@ -3148,11 +3179,16 @@ impl economy::ProductionCheckEnv for SimProductionEnv<'_> {
     }
     fn great_work_blocker<R: economy::Reason>(&self, building: BuildingKind) -> Option<R> {
         if self.empire.own_great_work_done
-            || self
-                .view
-                .great_works
+            || !data::GREAT_WORKS
                 .iter()
-                .any(|gw| gw.completed == Some(building))
+                .zip(self.empire.wonders_here)
+                .any(|(b, here)| *b == building && here)
+            || (self.empire.race
+                && self
+                    .view
+                    .great_works
+                    .iter()
+                    .any(|gw| gw.completed == Some(building)))
             || self.empire.other_city_building_great_work
         {
             return Some(R::word(String::new));
@@ -3316,10 +3352,32 @@ fn sim_mission_city_eligible(
         return false;
     }
     let mission = slot.mission(faction);
-    let capital_pos = sim_cities
-        .values()
-        .find(|c| c.view.is_capital)
-        .map(|c| c.view.pos);
+    // Core `holds_its_work`: the city with the mission's wonder or great deed always fits.
+    let listed = view
+        .missions
+        .iter()
+        .find(|m| m.player == view.me && m.chapter == slot.chapter && m.route == slot.route)
+        .and_then(|m| m.cities.iter().find(|mc| mc.city == cid));
+    if listed.is_some_and(|mc| {
+        mission.deeds.iter().zip(&mc.deeds).any(|(d, now)| {
+            use legatum_core::missions::Deed;
+            now.done && matches!(d, Deed::Wonder(_) | Deed::GreatDeed)
+        })
+    }) {
+        return true;
+    }
+    let home = legatum_core::missions::home_among(
+        sim_cities
+            .iter()
+            .filter(|(_, c)| c.view.owner == view.me)
+            .map(|(id, c)| legatum_core::missions::HomeCandidate {
+                city: *id,
+                is_capital: c.view.is_capital,
+                first_capital: c.view.original_capital_of == Some(view.me),
+                population: c.population,
+            }),
+    );
+    let home_pos = home.map(|id| sim_cities[&id].view.pos);
     let player_team = |p: PlayerId| view.players.iter().find(|q| q.id == p).map(|q| q.team);
     mission.site.iter().all(|&site| {
         if view.tiles.is_empty()
@@ -3340,9 +3398,9 @@ fn sim_mission_city_eligible(
         }
         legatum_core::missions::site_fits(
             site,
-            sim.view.is_capital,
+            home == Some(cid),
             sim.population,
-            || capital_pos.map_or(0, |cap| cap.distance(sim.view.pos)),
+            || home_pos.map_or(0, |pos| pos.distance(sim.view.pos)),
             |reach| {
                 sim.view.pos.within_iter(reach).any(|h| {
                     view.tile(h).is_some_and(|t| {
@@ -4392,7 +4450,7 @@ fn raze_forecast_single_pass(
                     &completed_great_works,
                     completed_yam_relay,
                     completed_diwan,
-                    projected_missions.great_deed_allowed(),
+                    &projected_missions,
                 );
                 let sim = sim_cities.get_mut(cid).expect("checked");
                 if sim_item_invalid(
@@ -4435,7 +4493,15 @@ fn raze_forecast_single_pass(
                 manual_production.insert(*cid);
             }
             Order::SetProductionQueue { city: cid, queue } => {
-                if !sim_cities.contains_key(cid) || queue.len() > 50 {
+                let Some(sim) = sim_cities.get(cid) else {
+                    continue;
+                };
+                // Core: a mission's work runs ahead of a full queue of the player's own.
+                let host = view.rule_experiments.missions && projected_missions.hosts(*cid);
+                let standing = sim.production_queue.len() + usize::from(sim.producing.is_some());
+                if queue.len() > standing.max(50) + usize::from(host)
+                    || (queue.len() > 50 && !view.rule_experiments.missions)
+                {
                     continue;
                 }
                 let empire = SimEmpireContext::for_city(
@@ -4445,7 +4511,7 @@ fn raze_forecast_single_pass(
                     &completed_great_works,
                     completed_yam_relay,
                     completed_diwan,
-                    projected_missions.great_deed_allowed(),
+                    &projected_missions,
                 );
                 let sim = sim_cities.get_mut(cid).expect("checked");
                 let mut projected_buildings = sim.buildings.clone();
@@ -4563,7 +4629,7 @@ fn raze_forecast_single_pass(
                     &completed_great_works,
                     completed_yam_relay,
                     completed_diwan,
-                    projected_missions.great_deed_allowed(),
+                    &projected_missions,
                 );
                 let sim = sim_cities.get_mut(cid).expect("checked");
                 if bought.contains(cid)
@@ -5780,7 +5846,7 @@ fn raze_forecast_single_pass(
                         &completed_great_works,
                         completed_yam_relay,
                         completed_diwan,
-                        great_deed_allowed,
+                        &projected_missions,
                     );
                     let was_egypt_build = d.producing.is_some_and(|item| {
                         matches!(item, ProductionItem::Building { .. })
@@ -5814,7 +5880,7 @@ fn raze_forecast_single_pass(
                 &completed_great_works,
                 completed_yam_relay,
                 completed_diwan,
-                great_deed_allowed,
+                &projected_missions,
             );
             let can_schedule = |item: ProductionItem| -> bool {
                 if sim_item_invalid(
@@ -6005,7 +6071,7 @@ fn raze_forecast_single_pass(
                 &completed_great_works,
                 completed_yam_relay,
                 completed_diwan,
-                great_deed_allowed,
+                &projected_missions,
             );
             let item_is_valid_egypt = item_for_shared.is_some_and(|item| {
                 matches!(item, ProductionItem::Building { .. })
@@ -6144,7 +6210,7 @@ fn raze_forecast_single_pass(
                         &completed_great_works,
                         completed_yam_relay,
                         completed_diwan,
-                        great_deed_allowed,
+                        &projected_missions,
                     );
                     if sim_item_invalid(
                         view,
@@ -6325,7 +6391,7 @@ fn raze_forecast_single_pass(
                     &pre_phase6_completed_great_works,
                     pre_phase6_completed_yam_relay,
                     pre_phase6_completed_diwan,
-                    great_deed_allowed,
+                    &projected_missions,
                 );
                 let gate_open = sim.producing.is_some_and(|item| {
                     !egypt
@@ -6398,7 +6464,7 @@ fn raze_forecast_single_pass(
                 &pre_phase6_completed_great_works,
                 pre_phase6_completed_yam_relay,
                 pre_phase6_completed_diwan,
-                great_deed_allowed,
+                &projected_missions,
             );
             let egypt_valid = sim.producing.is_some_and(|item| {
                 matches!(item, ProductionItem::Building { .. })
@@ -6509,7 +6575,7 @@ fn raze_forecast_single_pass(
             &completed_great_works,
             completed_yam_relay,
             completed_diwan,
-            great_deed_allowed,
+            &projected_missions,
         );
         let sim = sim_cities.get_mut(&c.id).expect("own city");
         let Some(d) = c.detail.as_ref() else {
@@ -7098,7 +7164,7 @@ fn raze_forecast_single_pass(
             &pre_phase6_completed_great_works,
             pre_phase6_completed_yam_relay,
             pre_phase6_completed_diwan,
-            great_deed_allowed,
+            &projected_missions,
         );
         let c_gate_open = c_pre.producing.is_some_and(|item| {
             !c_egypt
@@ -7401,7 +7467,7 @@ fn raze_forecast_single_pass(
         &pre_phase6_completed_great_works,
         pre_phase6_completed_yam_relay,
         pre_phase6_completed_diwan,
-        great_deed_allowed,
+        &projected_missions,
     );
     let dest_reachable = city_reveal_reachable_builds(
         view,
@@ -7943,6 +8009,79 @@ mod tests {
     use super::*;
     use crate::tests::{city, game_with, hex, view_of};
     use legatum_core::diplomacy::RelationState;
+
+    /// The forecast moves one unit's Siege Iron to another exactly as the core does: list order
+    /// decides, and a refused removal credits nothing.
+    #[test]
+    fn removed_siege_iron_goes_to_the_next_unit_in_list_order() {
+        use crate::tests::unit;
+        let mut state = game_with(
+            &[0, 1],
+            &[Faction::Switzerland, Faction::Rome],
+            RelationState::Peace,
+        );
+        let me = PlayerId(0);
+        let home = hex(4, 4);
+        let c = city(&mut state, 0, home);
+        let near = home.neighbors();
+        for h in near {
+            let t = state.map.get_mut(h).unwrap();
+            t.owner = Some(me);
+            t.city = Some(c);
+        }
+        state.map.get_mut(near[0]).unwrap().resource = Some(Resource::Iron);
+        state
+            .player_mut(me)
+            .techs
+            .extend([TechId::Mathematics, TechId::IronWorking]);
+        let a = unit(&mut state, 0, UnitKind::Spearman, near[1]);
+        let b = unit(&mut state, 0, UnitKind::Spearman, near[2]);
+        // Fill the rest of the supply with Siege, so none is spare.
+        state.units.get_mut(&a).unwrap().siege = true;
+        while resources::spare(&state, me, Resource::Iron, None) > 0 {
+            let id = unit(&mut state, 0, UnitKind::Spearman, near[3]);
+            state.units.get_mut(&id).unwrap().siege = true;
+        }
+        let run = |state: &legatum_core::GameState, orders: &[Order]| {
+            let view = view_of(state.clone(), 0);
+            let mut supply = SimSupply::from_view(&view, None, false);
+            let result = project_pre_city_unit_orders(
+                &view,
+                orders,
+                Faction::Switzerland,
+                &state.player(me).techs,
+                &mut BTreeSet::new(),
+                &mut supply,
+            );
+            let refused = legatum_core::rules::validate_orders(state, me, orders).len();
+            (
+                supply.spare[Resource::Iron as usize],
+                result.upgraded_units,
+                refused,
+            )
+        };
+        let (remove, equip) = (
+            Order::RemoveSiege { unit: a },
+            Order::UpgradeSiege { unit: b },
+        );
+        let spearman = |siege| (UnitKind::Spearman, siege);
+
+        let (spare, units, refused) = run(&state, &[remove.clone(), equip.clone()]);
+        assert_eq!((spare, refused), (0, 0), "B took the Iron A gave back");
+        assert_eq!(
+            units,
+            BTreeMap::from([(a, spearman(false)), (b, spearman(true))])
+        );
+
+        let (spare, units, refused) = run(&state, &[equip, remove.clone()]);
+        assert_eq!((spare, refused), (1, 1), "B asked before the Iron was back");
+        assert_eq!(units, BTreeMap::from([(a, spearman(false))]));
+
+        state.units.get_mut(&a).unwrap().pos = hex(9, 9);
+        let (spare, units, refused) = run(&state, &[remove]);
+        assert_eq!((spare, refused), (0, 1), "Siege stays on outside own land");
+        assert!(units.is_empty());
+    }
 
     /// A city on its final raze turn burns at turn end and must not ask for production
     /// (TS `idleCitiesNeedingProduction` + `isRazingFinalTurn`), while multi-turn razes and

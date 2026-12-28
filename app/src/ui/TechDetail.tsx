@@ -13,6 +13,7 @@ import { YIELD_KEYS, YIELD_LABEL } from './bits';
 import { Amount, Amounts } from './Amounts';
 import type { AmountUnit } from './amountParts';
 import { WhereToBuild } from './WhereToBuild';
+import { missionsOn } from '../missions/model';
 
 /** India's city rules, said once above every unlock that adds yields. */
 export function IndiaForecastNote({ unlocks }: { unlocks: TechUnlock[] }) {
@@ -89,7 +90,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   if (unlock.unit_strength) benefits.push(`${unlock.unit_strength} strength`);
   if (unlock.unit_ranged) benefits.push(`${unlock.unit_ranged} ranged, ${unlock.item.kind === 'Unit' && hasUnlimitedAirRange(unlock.item.unit) ? 'strikes anywhere on the map' : `range ${unlock.unit_range}`}${unlock.item.kind === 'Unit' && isAircraft(unlock.item.unit) ? '' : `, ${unlock.unit_moves} moves`}`);
   if (unlock.siege_bonus) benefits.push(`+${unlock.siege_bonus} ranged against city health`);
-  if (greatWork) benefits.push('+1 VP to its builder while held');
+  if (greatWork && !missionsOn(view)) benefits.push('+1 VP to its builder while held');
   const noGold = isNoGoldPlayer(view);
   // No yield or strength to list, so what it does is its short rule.
   if (unlock.item.kind === 'Building' && (unlock.item.building === 'Agoge' || unlock.item.building === 'AirDefence')) benefits.push(itemDescription(unlock.item, faction));
@@ -107,7 +108,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
     {factionNote && <p className="research-faction-note"><Amounts text={factionNote} /></p>}
     {/* Once "Compare all cities" is open, its rows say it. */}
     {showNeeds && <p className={where.sites.some((s) => s.reason === needs) ? 'needs-in-rows' : undefined}>{needs}.</p>}
-    {greatWork && <p>One wonder per empire, and each only once in the world. It goes on your land, within 3 tiles of the city.</p>}
+    {greatWork && <p>{missionsOn(view) ? 'You build one when a mission asks for it.' : 'One wonder per empire, and each only once in the world.'} It goes on your land, within 3 tiles of the city.</p>}
     {!!unlock.min_population && <p>Needs population {unlock.min_population} to start or buy{building && ', not to keep'}.</p>}
     {/* The headline forecast; its research + build split and assumptions are the breakdown (pillar 5). */}
     {!unlock.locked_note && (build || noBuild) && <p className="research-first-build">{build && turns !== null

@@ -543,12 +543,6 @@ pub struct Unit {
     pub path_stop_on_block: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub automation: Option<Automation>,
-    /// The enemy city this unit's campaign targets (`campaigns`). Kept by every other order.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub campaign: Option<CityId>,
-    /// This turn's attacks gain the Prepared assault bonus (`campaigns::PREPARED_PERCENT`).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub prepared: bool,
     /// Only an explicit order suspends the order cycle across turns.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standing_order: Option<StandingOrder>,
@@ -564,7 +558,7 @@ pub struct Unit {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attack_target: Option<UnitId>,
     /// Bought Siege (`Order::UpgradeSiege`, `rules::siege`): this unit's attacks on a city ignore
-    /// the Walls its owner's siege technology reaches. Permanent, kept through unit upgrades
+    /// the Walls its owner's siege technology reaches. Kept until removed (`Order::RemoveSiege`) and through unit upgrades
     /// until one into an Industrial or later kind, which has Siege built in and drops this
     /// (`data::built_in_siege`; it is always false on those). Public (the siege gear is drawn
     /// beside it). Omitted when false.
@@ -732,11 +726,6 @@ pub struct City {
     /// Cleared on any ownership transfer.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub razing: bool,
-    /// Campaign target city (`campaigns::Campaign`) this city's current build is automatically
-    /// reinforcing (#3333). Cleared by manual `SetProduction`/`SetProductionQueue`, city
-    /// ownership transfer, or when the campaign ends. Omitted when `None`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub campaign_reinforcement: Option<CityId>,
     /// Provinces (#3333): this city is a provincial Seat coordinating nearby Annexed cities.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub province_seat: bool,
@@ -1206,9 +1195,6 @@ pub struct Player {
     /// Retained across turns and saves so a stateless AI cannot retry the same failed site.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub failed_city_sites: BTreeSet<Hex>,
-    /// Open campaigns by target city (`campaigns`).
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub campaigns: BTreeMap<CityId, crate::campaigns::Campaign>,
     pub ruins_explored: u32,
     /// Settlers this empire has trained (raises the next settler's cost).
     pub settlers_trained: i32,
@@ -1263,7 +1249,7 @@ pub struct Player {
     /// India's Imperial Diwan stays with its city when captured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diwan_city: Option<CityId>,
-    /// Rome's Colonia Victrix: the city a level-3 veteran founded beside a rival's border. It
+    /// Rome's Colonia Victrix: the city a veteran of `goals::colonia_level` founded beside a rival's border. It
     /// stays the Colonia when captured (`goals::colonia_city`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colonia_city: Option<CityId>,
@@ -1401,6 +1387,9 @@ pub struct GameState {
     /// `resolve_turn`). Empty until a turn resolves; public only once the game is finished.
     #[serde(default, skip_serializing_if = "crate::history::GameHistory::is_empty")]
     pub history: crate::history::GameHistory,
+    /// Which mission trees this game plays (`missions::EDITION`); 0, and omitted, without missions.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub mission_edition: u32,
 }
 
 thread_local! {
@@ -1528,7 +1517,6 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     tile_memory: Vec::new(),
     observed_threats: Vec::new(),
     failed_city_sites: BTreeSet::new(),
-    campaigns: BTreeMap::new(),
     ruins_explored: 0,
     settlers_trained: 0,
     military_purchases: 0,

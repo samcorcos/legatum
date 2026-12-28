@@ -179,9 +179,14 @@ pub enum Order {
         unit: UnitId,
     },
     /// Buy Siege for a land military unit in own territory (`rules::siege`): its attacks on a
-    /// city then ignore enemy Walls, for good. Costs Gold and 1 Iron supply; the unit acts next
-    /// turn.
+    /// city then ignore enemy Walls until it is removed (`RemoveSiege`). Costs no Gold and uses 1
+    /// Iron supply; the unit acts next turn.
     UpgradeSiege {
+        unit: UnitId,
+    },
+    /// Take equipped Siege off a unit in own territory (`rules::siege`): no Gold, frees its Iron for
+    /// later orders this turn; the unit acts next turn.
+    RemoveSiege {
         unit: UnitId,
     },
     /// Choose one of the two A/B veteran specializations for a ground combat unit that has
@@ -196,23 +201,6 @@ pub enum Order {
     RenameUnit {
         unit: UnitId,
         name: String,
-    },
-    /// Put a land military unit in a campaign against an enemy city (`Some`) or take it out
-    /// (`None`) (`campaigns`). Free action: the unit still has its one order this turn.
-    SetCampaign {
-        unit: UnitId,
-        city: Option<CityId>,
-    },
-    /// Enable or disable automatic replacement feeding for an active campaign (`campaigns`, #3333).
-    /// Enabling requires `TechId::MassMobilisation` and at least one living member; disabling is
-    /// always allowed on an active campaign. Free action: never consumes a unit's turn. When
-    /// `suppliers` is empty, any eligible friendly city near the front may supply replacements;
-    /// when non-empty, only those owned cities do.
-    SetCampaignMaintain {
-        city: CityId,
-        maintain: bool,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        suppliers: Vec<CityId>,
     },
     /// Land military unit (not Scout, not occupation-locked) pillages an at-War empire's
     /// improved, non-pillaged resource tile (non-city-centre). Clears fortify; resolves after

@@ -9,7 +9,6 @@ use super::reasons::{city_production_failure, quarry_escaped, true_minus, victor
 use super::{Block, Category, Ctx, ReportLine, Step, Target, Tone, battle, line, literal_line};
 use crate::diplomacy::{plural_name, plural_people, treaty_name, verb_for};
 use crate::supply::fix_clause;
-use legatum_core::campaigns::STALL_TURNS;
 use legatum_core::data::{
     self, GERMANY_GOAL_CITIES, PROMOTION_STRENGTH_PERCENT, VP_HOLD_TURNS, building_name,
     is_great_work, tech_name, unit_name,
@@ -17,9 +16,7 @@ use legatum_core::data::{
 use legatum_core::diplomacy::pact::PactChange;
 use legatum_core::diplomacy::{PeaceProposal, Relation, RelationState, TreatyKind, WarCall};
 use legatum_core::event_visibility::VisibleEvent;
-use legatum_core::events::{
-    CampaignEnd, Defender, FoodReward, PursuitOutcome, RuinReward, TileContestRule,
-};
+use legatum_core::events::{Defender, FoodReward, PursuitOutcome, RuinReward, TileContestRule};
 use legatum_core::goals::{INCA_GRANARIES_NET_FOOD, SAKOKU_TURNS, SWISS_HOARD_GOLD, TOMB_TURNS};
 use legatum_core::resources::{self, Resource};
 use legatum_core::rules::movement::{
@@ -897,93 +894,6 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             .players([*owner])
             .weight(2)
         }
-        Event::CampaignEnded {
-            owner,
-            city_name,
-            reason,
-            turns: n,
-            lost,
-            ..
-        } => {
-            let units = count(*lost as usize, "unit", "units");
-            let start = format!("Campaign of {city_name}");
-            let (text, tone) = match reason {
-                CampaignEnd::Taken => {
-                    let lost = if *lost > 0 {
-                        format!("{units} lost")
-                    } else {
-                        "no units lost".into()
-                    };
-                    (
-                        format!(
-                            "{start}: the city has fallen after {}, {lost}. The army awaits orders.",
-                            turns(*n)
-                        ),
-                        ctx.tone_for(*owner, true),
-                    )
-                }
-                CampaignEnd::Lost => (
-                    format!("{start} ended: the city no longer stands. The army awaits orders."),
-                    Tone::Neutral,
-                ),
-                CampaignEnd::Peace => (
-                    format!(
-                        "{start} ended: you are at Peace with its owner. The army awaits orders."
-                    ),
-                    Tone::Neutral,
-                ),
-                CampaignEnd::Defeated => (
-                    format!("{start} failed: all {units} fell."),
-                    ctx.tone_for(*owner, false),
-                ),
-                CampaignEnd::CalledOff => (
-                    format!("{start} called off. The army awaits orders."),
-                    Tone::Neutral,
-                ),
-            };
-            line(Orders, text).players([*owner]).weight(2).tone(tone)
-        }
-        // An ally reads this line too: the campaign is its owner's.
-        Event::CampaignStalled {
-            owner, city_name, ..
-        } => {
-            let stalled = format!(
-                "campaign on {city_name} has stalled: no damage to the city for {}.",
-                turns(STALL_TURNS.into())
-            );
-            let text = if is_me(*owner) {
-                format!("Your {stalled} Send more units, bring Siege, or give orders yourself.")
-            } else {
-                format!("{} {stalled}", ctx.whose(*owner))
-            };
-            line(Orders, text)
-                .players([*owner])
-                .weight(2)
-                .tone(ctx.tone_for(*owner, false))
-        }
-        Event::CampaignReinforcement {
-            player,
-            unit,
-            target,
-            kind,
-            from_city,
-        } => {
-            let unit_label = ctx.unit_name(*unit, *player, Some(*kind));
-            let from = ctx.city(*from_city);
-            let dest = ctx.city(*target);
-            let text = if is_me(*player) {
-                format!("{from} reinforced your campaign on {dest} with {unit_label}.")
-            } else {
-                format!(
-                    "{from} reinforced {} campaign on {dest} with {unit_label}.",
-                    ctx.whose(*player)
-                )
-            };
-            line(Orders, text)
-                .players([*player])
-                .weight(1)
-                .tone(ctx.tone_for(*player, true))
-        }
         Event::UnitDisbanded {
             unit,
             owner,
@@ -1817,9 +1727,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             line(
                 Victory,
                 format!(
-                    "{} {verb} {} (+{vp} VP)",
+                    "{} {verb} {}{}",
                     who(*player),
-                    the_name(building_name(*building))
+                    the_name(building_name(*building)),
+                    worth('+', *vp)
                 ),
             )
             .players([*player])
@@ -1834,9 +1745,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         } => line(
             Victory,
             format!(
-                "{} lost {} (−{vp} VP)",
+                "{} lost {}{}",
                 who(*player),
-                the_name(building_name(*building))
+                the_name(building_name(*building)),
+                worth('−', *vp)
             ),
         )
         .players([*player])
@@ -2236,6 +2148,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 format!("{unit} equipped Siege: full damage to Walls")
             };
             line(Economy, text).players([*owner])
+        }
+        Event::SiegeRemoved { unit, owner } => {
+            let unit = ctx.unit(*unit, *owner, None);
+            line(Economy, format!("{unit} removed Siege, freeing 1 Iron")).players([*owner])
         }
         Event::UnitUpgraded {
             unit,
@@ -3145,6 +3061,15 @@ fn war_text(ctx: &Ctx, r: &Relation) -> (String, Tone) {
 }
 
 /// What an empire's goal gained or lost says; `again` is none when it was lost.
+/// What a world wonder is worth, after its name. Nothing in a missions game, where it scores nothing.
+fn worth(sign: char, vp: u32) -> String {
+    if vp == 0 {
+        String::new()
+    } else {
+        format!(" ({sign}{vp} VP)")
+    }
+}
+
 /// Mission trees: one line for a mission begun, done or lost.
 fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     let (Event::MissionBegun {
@@ -3200,8 +3125,19 @@ fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         .at(at(city))
         .players([*player]),
         Event::MissionCompleted {
-            city, vp, again, ..
+            city,
+            vp,
+            again,
+            prize,
+            ..
         } => {
+            let gave = owner
+                .zip(*prize)
+                .map(|(p, prize)| {
+                    let name = legatum_core::missions::text::prize(p.faction, prize);
+                    format!(" and {name}")
+                })
+                .unwrap_or_default();
             let did = if *again {
                 "scored a mission again"
             } else {
@@ -3209,7 +3145,7 @@ fn mission_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             };
             line(
                 Category::Victory,
-                format!("{who} {did}{place}{title} (+{vp} VP)"),
+                format!("{who} {did}{place}{title} (+{vp} VP{gave})"),
             )
             .at(at(city))
             .players([*player])
@@ -3854,29 +3790,6 @@ mod tests {
             explicit_rival[0].text
         );
         assert_eq!(explicit_rival[0].tone, Tone::Neutral);
-
-        // `CampaignReinforcement` uses `is_me(*player)` so observer views render the anchor seat
-        // in third person while a seated player sees second person.
-        let reinforce = serde_json::from_value::<Vec<_>>(serde_json::json!([{
-            "type": "CampaignReinforcement",
-            "player": 0,
-            "target": mongol_city.0,
-            "unit": 99,
-            "kind": "Spearman",
-            "from_city": swiss_city.0
-        }]))
-        .unwrap();
-        let seated_reinf = format_events(None, &seated, &reinforce);
-        assert_eq!(
-            seated_reinf[0].text,
-            "Bern reinforced your campaign on Tithe Station with Spearman."
-        );
-        let obs_reinf = format_events(None, &observer_view_for(&state, PlayerId(0)), &reinforce);
-        assert_eq!(
-            obs_reinf[0].text,
-            "Bern reinforced Switzerland's campaign on Tithe Station with Spearman."
-        );
-        assert_eq!(obs_reinf[0].tone, Tone::Neutral);
     }
 
     /// A player-authored veteran name starting with "an unknown empire" or "the Mongols" must not

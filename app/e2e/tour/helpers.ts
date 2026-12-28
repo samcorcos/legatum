@@ -228,7 +228,7 @@ export const primaries = (page: Page) => page.locator('.btn.primary:visible, .ac
  * after the report's button is found or after the report opens: from here on, put them off ("Decide later" changes nothing).
  */
 export async function openReport(page: Page) {
-  // As in campaigns.spec.ts: closing one can open the next rival's at once, so don't wait for the plate to go.
+  // Closing one can open the next rival's at once, so don't wait for the plate to go.
   await page.addLocatorHandler(page.getByTestId('peace-talks'),
     (talks) => talks.getByRole('button', { name: 'Decide later' }).click({ timeout: 2_000 }).catch(() => undefined), { noWaitAfter: true });
   const report = page.getByRole('complementary', { name: 'Turn report' });
