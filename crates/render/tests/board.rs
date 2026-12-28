@@ -663,8 +663,8 @@ fn packs_fetched_ahead_follow_from_what_the_seat_knows() {
     );
 }
 
-/// When another player takes the board, no frame shows the last one's ground: each is what a board that never knew the
-/// last player draws.
+/// When another player takes the board, no frame shows the last one's ground or borders: each is what a board that
+/// never knew the last player draws.
 #[test]
 fn another_player_never_sees_the_ground_of_the_last() {
     let Some(gpu) = gpu() else {
@@ -683,8 +683,17 @@ fn another_player_never_sees_the_ground_of_the_last() {
     let mut asks = Board::new(d, TextureFormat::Rgba8Unorm);
     asks.update(d, &first).unwrap();
     let packs = asks.packs_wanted();
+    // The last player's borders, which show on a ridge even from behind it.
+    let page = image::RgbaImage::from_fn(1024, 1024, |x, y| {
+        let line = x % 60 < 6 || y % 60 < 6;
+        image::Rgba(if line { [255, 0, 0, 255] } else { [0; 4] })
+    });
     for view in VIEWS {
         let mut taken = small_board(&gpu, &first, own.clone());
+        let send = |to: TexelCopyTextureInfo| gpu.send(to, &page);
+        taken
+            .install_page(d, q, [1024; 2], [0.; 2], [1024.; 2], send)
+            .unwrap();
         let last = see(&gpu, &mut taken, view);
         let mut fresh = Board::new(d, TextureFormat::Rgba8Unorm);
         gpu.grounds(&mut fresh);
