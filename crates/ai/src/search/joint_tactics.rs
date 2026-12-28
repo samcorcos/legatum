@@ -11433,11 +11433,12 @@ mod tests {
         let neutral_city = place_test_city(&mut st, PlayerId(2), off(11, 2));
         let _ = neutral_city;
         let my_knight = place_test_unit(&mut st, PlayerId(0), UnitKind::Knight, off(6, 6));
+        let _scout = place_test_unit(&mut st, PlayerId(0), UnitKind::Scout, off(8, 6));
         let foe_knight = place_test_unit(&mut st, PlayerId(1), UnitKind::Knight, off(7, 6));
         let foe_tank = place_test_unit(&mut st, PlayerId(1), UnitKind::Tank, off(7, 5));
-        let neutral_knight = place_test_unit(&mut st, PlayerId(2), UnitKind::Knight, off(8, 4));
+        // Adjacent to my_knight so neutral_knight is strictly visible in `view.units`.
+        let neutral_knight = place_test_unit(&mut st, PlayerId(2), UnitKind::Knight, off(6, 5));
         legatum_core::rules::air::base_new(&mut st, foe_city, UnitKind::Bomber);
-        let foe_bomber = st.aircraft.last().unwrap().id;
 
         resources::update_supply(&mut st, &mut Vec::new());
         legatum_core::visibility::update_explored(&mut st);
@@ -11445,6 +11446,8 @@ mod tests {
 
         // Explicitly verify public rival land shortages & steel_idle import ONLY for visible
         // combatant land units, while excluding non-combatants and rival aircraft.
+        let mut marked_rivals = 0;
+        let mut marked_neutral = 0;
         for u in &mut view.units {
             if u.owner == PlayerId(1) {
                 u.unsupplied = Some(if u.kind == UnitKind::Tank {
@@ -11453,10 +11456,28 @@ mod tests {
                     Resource::Iron
                 });
                 u.unsupplied_steel = u.kind == UnitKind::Tank;
+                marked_rivals += 1;
             } else if u.id == neutral_knight {
                 u.unsupplied = Some(Resource::Iron);
                 u.unsupplied_steel = true;
+                marked_neutral += 1;
             }
+        }
+        assert_eq!(marked_rivals, 2, "both rival land units must be marked");
+        assert_eq!(
+            marked_neutral, 1,
+            "visible non-combatant unit must be marked so exclusion is non-vacuous"
+        );
+        if !view
+            .air_sightings
+            .iter()
+            .any(|s| s.owner == PlayerId(1) && s.city == foe_city)
+        {
+            view.air_sightings.push(legatum_core::view::AirSighting {
+                owner: PlayerId(1),
+                kind: UnitKind::Bomber,
+                city: foe_city,
+            });
         }
         assert!(
             view.units
@@ -11510,9 +11531,20 @@ mod tests {
             &arena.state,
             &arena.state.units[&foe_knight]
         ));
-        // Rival aircraft shortages remain private and are NEVER imported.
-        if let Some(a) = arena.state.aircraft.iter().find(|a| a.id == foe_bomber) {
+        // Rival aircraft is non-vacuously present in arena, and its shortages remain private.
+        let rival_planes: Vec<_> = arena
+            .state
+            .aircraft
+            .iter()
+            .filter(|a| a.city == foe_city && a.kind == UnitKind::Bomber)
+            .collect();
+        assert!(
+            !rival_planes.is_empty(),
+            "sighted rival Bomber must be inserted by enrich_for_air so the check is non-vacuous"
+        );
+        for a in rival_planes {
             assert_eq!(resources::aircraft_unsupplied(&arena.state, a), None);
+            assert!(!resources::aircraft_unsupplied_steel(&arena.state, a));
         }
         // Non-combatant player(2) supply and steel_idle stay strictly empty.
         assert!(arena.state.player(PlayerId(2)).supply.is_empty());
@@ -12738,8 +12770,15 @@ mod tests {
         use legatum_core::rules::promotion;
         use legatum_core::{GameSetup, VeteranPerk, player_view};
 
+        // Part 1 (A2b — non-vacuous end-to-end projection through `choose`):
+        // Low-HP ungarrisoned enemy city at (8,6); friendly Archer at (7,6) triggers a real
+        // Attack theater, while our tier-3-eligible Spearman at (5,6) is 3 hexes away (base
+        // moves = 2, so it can ONLY storm (8,6) this turn if `choose_with_air` projects its
+        // pending `Order::PromoteUnit { perk: Vanguard }` [+1 move -> 3] onto `view`!).
         let mut setup = GameSetup::all_ai(112);
         setup.players.truncate(2);
+        setup.players[0].faction = legatum_core::Faction::India;
+        setup.players[1].faction = legatum_core::Faction::Germany;
         setup.width = 16;
         setup.height = 12;
         setup.legacy_all_war = true;
@@ -12748,60 +12787,116 @@ mod tests {
         let mut st = blank_game(&setup, map);
         st.turn = 40;
         let _my_city = place_test_city(&mut st, PlayerId(0), off(2, 6));
-        let _foe_city = place_test_city(&mut st, PlayerId(1), off(12, 6));
-        // Spearman 3 hexes away from wounded enemy Spearman; base move = 2, Vanguard = 3!
-        // Place a Scout at (7,5) so the enemy Spearman 3 hexes away is visible in PlayerView.
-        let my_u = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(5, 6));
-        let _scout = place_test_unit(&mut st, PlayerId(0), UnitKind::Scout, off(7, 5));
-        let foe_u = place_test_unit(&mut st, PlayerId(1), UnitKind::Spearman, off(8, 6));
-        st.units.get_mut(&foe_u).unwrap().hp = 20;
-        // Grant enough XP for level 1 + make promotion choices available.
-        let thresh = promotion::threshold_for(st.player(PlayerId(0)).faction, 1).unwrap();
-        st.units.get_mut(&my_u).unwrap().xp = thresh;
+        let foe_city = place_test_city(&mut st, PlayerId(1), off(8, 6));
+        st.cities.get_mut(&foe_city).unwrap().hp = 15;
+        let my_spear = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(5, 6));
+        let my_helper = place_test_unit(&mut st, PlayerId(0), UnitKind::Archer, off(7, 6));
+        assert_eq!(st.unit_moves_of(&st.units[&my_spear]), 2);
+        // Grant tier-3 XP with 2 prior perks so Spearman has Melee tier-3 `[Stalwart, Vanguard]`.
+        let thresh = promotion::threshold_for(st.player(PlayerId(0)).faction, 3).unwrap();
+        {
+            let u = st.units.get_mut(&my_spear).unwrap();
+            u.xp = thresh;
+            u.promotions = vec![VeteranPerk::Bulwark, VeteranPerk::HoldTheLine];
+        }
+        let n_tiles = st.map.len();
+        for i in 0..n_tiles {
+            st.player_mut(PlayerId(0)).explored.set(i);
+        }
         legatum_core::visibility::update_explored(&mut st);
         let view = player_view(&st, PlayerId(0));
-        let uv = view.units.iter().find(|u| u.id == my_u).unwrap();
-        let choices = uv
+        let sv = view.units.iter().find(|u| u.id == my_spear).unwrap();
+        let choices = sv
             .promotion_choices
-            .expect("level-1 unit has promotion choices");
-        let chosen_perk = choices[0];
+            .expect("tier-3 Spearman has promotion choices");
+        assert!(
+            choices.contains(&VeteranPerk::Vanguard),
+            "Melee tier-3 choices must include Vanguard (+1 move)"
+        );
 
-        // 1. Verify `choose` keeps `Order::PromoteUnit` intact in returned orders.
         let brain = ScriptedBrain::new(st.player(PlayerId(0)).faction, 112, PlayerId(0));
         let cfg = SearchConfig::parse("k=0,jt,jtd=1").unwrap();
-        let scripted = vec![
-            Order::PromoteUnit {
-                unit: my_u,
-                perk: chosen_perk,
-            },
-            Order::SkipUnit { unit: my_u },
+        // Control (no PromoteUnit): Spearman has only 2 moves and CANNOT capture (8,6) 3 hexes away.
+        let scripted_no_promo = vec![
+            Order::SkipUnit { unit: my_spear },
+            Order::SkipUnit { unit: my_helper },
         ];
-        let (out_orders, _) = choose(
+        let (out_no_promo, ev_no_promo) = choose(
             &brain,
             &cfg,
             &view,
-            scripted,
+            scripted_no_promo,
             &crate::OperationAllocation::default(),
         );
         assert!(
-            out_orders.contains(&Order::PromoteUnit {
-                unit: my_u,
-                perk: chosen_perk,
+            ev_no_promo.is_some(),
+            "Attack theater must actually run joint_tactics search"
+        );
+        assert!(
+            !out_no_promo.contains(&Order::MoveUnit {
+                unit: my_spear,
+                to: off(8, 6),
+            }),
+            "without Vanguard projection, 2-move Spearman cannot storm enemy city 3 hexes away"
+        );
+
+        // Treatment (pending `PromoteUnit(Vanguard)`): `choose_with_air` projects Vanguard
+        // (+1 move -> 3), preserves `Order::PromoteUnit` untouched, and storms (8,6) 3 hexes away!
+        let scripted_with_promo = vec![
+            Order::PromoteUnit {
+                unit: my_spear,
+                perk: VeteranPerk::Vanguard,
+            },
+            Order::SkipUnit { unit: my_spear },
+            Order::SkipUnit { unit: my_helper },
+        ];
+        let (out_with_promo, ev_with_promo) = choose(
+            &brain,
+            &cfg,
+            &view,
+            scripted_with_promo,
+            &crate::OperationAllocation::default(),
+        );
+        assert!(
+            ev_with_promo.is_some(),
+            "Attack theater must actually run joint_tactics search with pending promotion"
+        );
+        assert!(
+            out_with_promo.contains(&Order::PromoteUnit {
+                unit: my_spear,
+                perk: VeteranPerk::Vanguard,
             }),
             "Order::PromoteUnit must survive joint_tactics::choose untouched"
         );
+        assert!(
+            out_with_promo.contains(&Order::MoveUnit {
+                unit: my_spear,
+                to: off(8, 6),
+            }),
+            "pending Vanguard (+1 move) projection must let Spearman storm enemy city 3 hexes away"
+        );
 
-        // 2. Verify Vanguard (+1 move) expands both `unit_portfolio` and `state.unit_moves_of`
-        //    so a 2-move Spearman with Vanguard (3 moves) can reach 3 hexes away.
-        st.units
+        // Part 2 (A2a — `unit_portfolio`, `squad_restarts`, `fast_tactical_orders_inner`,
+        // `fast_tactical_orders_state_v2`): verify Vanguard (+1 move, 2 -> 3) expands reachability
+        // across all tactical selectors.
+        let mut st2 = blank_game(&setup, Map::new(16, 12, Terrain::Plains));
+        st2.turn = 40;
+        let _my_city2 = place_test_city(&mut st2, PlayerId(0), off(2, 6));
+        let _foe_city2 = place_test_city(&mut st2, PlayerId(1), off(12, 6));
+        let my_u = place_test_unit(&mut st2, PlayerId(0), UnitKind::Spearman, off(5, 6));
+        let _scout = place_test_unit(&mut st2, PlayerId(0), UnitKind::Scout, off(7, 5));
+        let foe_u = place_test_unit(&mut st2, PlayerId(1), UnitKind::Spearman, off(8, 6));
+        st2.units.get_mut(&foe_u).unwrap().hp = 20;
+        st2.units
             .get_mut(&my_u)
             .unwrap()
             .promotions
             .push(VeteranPerk::Vanguard);
-        let max_moves = st.unit_moves_of(&st.units[&my_u]);
+        let max_moves = st2.unit_moves_of(&st2.units[&my_u]);
         assert_eq!(max_moves, 3, "Vanguard must grant +1 move (2 -> 3)");
-        st.units.get_mut(&my_u).unwrap().moves_left = max_moves;
-        let view_v = player_view(&st, PlayerId(0));
+        st2.units.get_mut(&my_u).unwrap().moves_left = max_moves;
+        legatum_core::visibility::update_explored(&mut st2);
+        let view_v = player_view(&st2, PlayerId(0));
         let theater = Theater {
             kind: TheaterKind::Field,
             center: off(8, 6),
@@ -12811,6 +12906,11 @@ mod tests {
         };
         let arena = Arena::from_view(&view_v, &theater, 1, 6);
         let arena_view = player_view(&arena.state, PlayerId(0));
+        let target_a = arena.to_arena(off(8, 6)).unwrap();
+        let charge_order = Order::MoveUnit {
+            unit: my_u,
+            to: target_a,
+        };
         let port = unit_portfolio(
             &arena,
             &arena_view,
@@ -12823,22 +12923,41 @@ mod tests {
             TacticsProfile::from_config(&cfg),
             &BTreeSet::new(),
         );
-        let target_a = arena.to_arena(off(8, 6)).unwrap();
         assert!(
-            port.contains(&Order::MoveUnit {
-                unit: my_u,
-                to: target_a,
-            }),
+            port.contains(&charge_order),
             "Vanguard Spearman 3 hexes away must get a melee attack option in unit_portfolio"
         );
-        // Verify continuation `fast_tactical_orders_inner` also reaches 3 hexes via `unit_moves_of`.
-        let cont = fast_tactical_orders_inner(&arena.state, PlayerId(0), None, false, false);
+        let restarts = squad_restarts(
+            &arena,
+            &arena_view,
+            &view_v,
+            &theater,
+            &[Order::SkipUnit { unit: my_u }],
+            &BTreeSet::new(),
+            &BTreeSet::new(),
+            TacticsProfile::from_config(&cfg),
+            &BTreeSet::new(),
+        );
         assert!(
-            cont.contains(&Order::MoveUnit {
-                unit: my_u,
-                to: target_a,
-            }),
-            "continuation must honor state.unit_moves_of(u) for Vanguard +1 move"
+            restarts
+                .iter()
+                .any(|(_, orders)| orders.contains(&charge_order)),
+            "squad_restarts must honor u.max_moves for Vanguard +1 move"
+        );
+        let cont_v1 = fast_tactical_orders_inner(&arena.state, PlayerId(0), None, false, false);
+        assert!(
+            cont_v1.contains(&charge_order),
+            "fast_tactical_orders_inner must honor state.unit_moves_of(u) for Vanguard +1 move"
+        );
+        let cont_v2 = fast_tactical_orders_state_v2(
+            &arena.state,
+            PlayerId(0),
+            None,
+            ContinuationMode::Standard,
+        );
+        assert!(
+            cont_v2.contains(&charge_order),
+            "fast_tactical_orders_state_v2 must honor state.unit_moves_of(u) for Vanguard +1 move"
         );
     }
 
@@ -13040,6 +13159,157 @@ mod tests {
             resting_heal(&arena_heal, &arena_heal.units[&my_u]),
             resting_heal(&st_heal, &st_heal.units[&my_u]),
             "resting_heal on opened non-combatant tile must match core exactly"
+        );
+    }
+
+    #[test]
+    fn arena_a5c_covers_alliance_cobelligerent_courier_hall_and_rivers() {
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::{BuildingKind, GameSetup, player_view};
+
+        let mut setup = GameSetup::all_ai(116);
+        setup.players.truncate(5);
+        setup.players[4].faction = legatum_core::Faction::Mongols;
+        setup.width = 18;
+        setup.height = 14;
+        setup.legacy_all_war = false;
+        setup.barbarians = false;
+        let map = Map::new(18, 14, Terrain::Plains);
+        let mut st = blank_game(&setup, map);
+        st.turn = 60;
+        let t = |p: u8| st.team_of(PlayerId(p));
+        let (t0, t1, t2, t3) = (t(0), t(1), t(2), t(3));
+
+        // P0 at War with P1.
+        set_test_war(&mut st, t0, t1);
+        // P2: co-belligerent ally (allied with P0, at War with P1 -> mutually passable!).
+        set_test_war(&mut st, t2, t1);
+        {
+            let dip = st.diplomacy.as_mut().unwrap();
+            dip.meet(t0, t2);
+            if let Some(r) = dip.relations.iter_mut().find(|r| r.between(t0, t2)) {
+                r.state = RelationState::Alliance;
+            } else {
+                dip.relations.push(legatum_core::diplomacy::Relation {
+                    a: t0,
+                    b: t2,
+                    state: RelationState::Alliance,
+                    effective_turn: 1,
+                    guarantee_until: 0,
+                    version: 0,
+                    security: None,
+                    war_id: None,
+                    declarers: vec![],
+                });
+            }
+            // P3: mutual Alliance with BOTH P0 and P1.
+            for other in [t0, t1] {
+                dip.meet(other, t3);
+                if let Some(r) = dip.relations.iter_mut().find(|r| r.between(other, t3)) {
+                    r.state = RelationState::Alliance;
+                } else {
+                    dip.relations.push(legatum_core::diplomacy::Relation {
+                        a: other,
+                        b: t3,
+                        state: RelationState::Alliance,
+                        effective_turn: 1,
+                        guarantee_until: 0,
+                        version: 0,
+                        security: None,
+                        war_id: None,
+                        declarers: vec![],
+                    });
+                }
+            }
+        }
+        let _my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
+        let _foe_city = place_test_city(&mut st, PlayerId(1), off(12, 6));
+        // P4 holds a Yam Relay Station (CourierHall) -> open to every empire unless Sakoku!
+        let p4_city = place_test_city(&mut st, PlayerId(4), off(14, 2));
+        st.cities
+            .get_mut(&p4_city)
+            .unwrap()
+            .buildings
+            .insert(BuildingKind::YamRelayStation);
+        st.player_mut(PlayerId(4)).hall_city = Some(p4_city);
+
+        let my_u = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(6, 6));
+        let _foe_u = place_test_unit(&mut st, PlayerId(1), UnitKind::Spearman, off(9, 6));
+
+        let cobell_hex = off(7, 5);
+        let cobell_nb = cobell_hex.neighbor(0); // East neighbor (8,5), unowned Plains
+        let alliance_hex = off(7, 7);
+        let courier_hex = off(8, 7);
+        let closed_nb = cobell_hex.neighbor(5); // NW neighbor, closed neutral P4 once Sakoku hits
+        st.map.get_mut(cobell_hex).unwrap().owner = Some(PlayerId(2));
+        st.map.get_mut(alliance_hex).unwrap().owner = Some(PlayerId(3));
+        st.map.get_mut(courier_hex).unwrap().owner = Some(PlayerId(4));
+        // Paint river between opened `cobell_hex` and playable `cobell_nb`, plus between
+        // `cobell_hex` and `closed_nb` (owned by P4).
+        st.map.get_mut(closed_nb).unwrap().owner = Some(PlayerId(4));
+        st.map.set_river_edge(cobell_hex, 0);
+        st.map.set_river_edge(cobell_hex, 5);
+
+        let n = st.map.len();
+        for i in 0..n {
+            st.player_mut(PlayerId(0)).explored.set(i);
+        }
+        legatum_core::visibility::update_explored(&mut st);
+        let view_open = player_view(&st, PlayerId(0));
+        let theater = Theater {
+            kind: TheaterKind::Field,
+            center: off(8, 6),
+            city: None,
+            enemy: PlayerId(1),
+            units: vec![my_u],
+        };
+        let arena_open = Arena::from_view(&view_open, &theater, 1, 6);
+        let tile_open = |h: Hex| {
+            arena_open
+                .state
+                .map
+                .get(arena_open.to_arena(h).unwrap())
+                .unwrap()
+        };
+        assert_eq!(tile_open(cobell_hex).terrain, Terrain::Plains);
+        assert_eq!(tile_open(cobell_hex).owner, None);
+        assert_eq!(tile_open(alliance_hex).terrain, Terrain::Plains);
+        assert_eq!(tile_open(courier_hex).terrain, Terrain::Plains);
+        assert!(
+            arena_open.state.map.has_river_between(
+                arena_open.to_arena(cobell_hex).unwrap(),
+                arena_open.to_arena(cobell_nb).unwrap()
+            ),
+            "river edge between opened co-belligerent tile and playable land neighbor must be preserved"
+        );
+
+        // Now P4 enters Sakoku -> Yam Relay Station tiles close to Ocean, and river edge into
+        // `closed_nb` is stripped while river edge into playable `cobell_nb` stays intact!
+        st.player_mut(PlayerId(4)).sakoku_turns = Some(5);
+        let view_sakoku = player_view(&st, PlayerId(0));
+        let arena_sakoku = Arena::from_view(&view_sakoku, &theater, 1, 6);
+        assert_eq!(
+            arena_sakoku
+                .state
+                .map
+                .get(arena_sakoku.to_arena(courier_hex).unwrap())
+                .unwrap()
+                .terrain,
+            Terrain::Ocean
+        );
+        assert!(
+            !arena_sakoku.state.map.has_river_between(
+                arena_sakoku.to_arena(cobell_hex).unwrap(),
+                arena_sakoku.to_arena(closed_nb).unwrap()
+            ),
+            "river edge pointing into Sakoku-closed Ocean tile must be stripped"
+        );
+        assert!(
+            arena_sakoku.state.map.has_river_between(
+                arena_sakoku.to_arena(cobell_hex).unwrap(),
+                arena_sakoku.to_arena(cobell_nb).unwrap()
+            ),
+            "river edge into playable land neighbor must stay preserved"
         );
     }
 }
