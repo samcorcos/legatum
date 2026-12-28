@@ -1,5 +1,5 @@
-// tools/release/keep-builds.mjs: every build stays playable at v/<id>/ and is listed in versions.json, so a game
-// always finishes on the version it started on (app/src/platform/versions.ts reads the list).
+// tools/release/keep-builds.mjs: each build stays playable at v/<id>/ for a while and is listed in versions.json,
+// so an older save opens in the build that wrote it while that is kept, then in a kept build with matching rules (app/src/platform/versions.ts reads the list).
 import { execFile, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';

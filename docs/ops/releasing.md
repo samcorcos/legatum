@@ -44,7 +44,8 @@ Without the two secrets it passes with a notice and deploys nothing, so forks st
 | `CLOUDFLARE_ACCOUNT_ID` | secret | The Cloudflare account that owns the Pages project. |
 | `CLOUDFLARE_PAGES_PROJECT` | variable, optional | The Pages project name. Default `legatum-game` (`legatum` belongs to someone else). Project names are unique across Cloudflare: if `legatum-game` is taken, creation fails with a clear message; set this to a free name. The address becomes `https://<name>.pages.dev`. |
 | `LEGATUM_SITE_URL` | variable, optional | The public address used in the link-preview tags, for a custom domain. Default: `homepage` in `app/package.json`. |
-| `LEGATUM_GAMES_URL` | variable, optional | The game-upload Worker (`infra/games`, deployed separately). Set, every game played on the site is uploaded there and the page may connect to it; unset, nothing is uploaded. A custom domain must also be added to `ALLOWED_ORIGINS` in `infra/games/wrangler.jsonc`, or the Worker refuses its uploads (they stay queued in the browser). |
+| `LEGATUM_GAMES_URL` | variable, optional | The game-upload Worker (`infra/games`, deployed separately). Set, every game played on the site is uploaded there and the page may connect to it; unset, no game records are uploaded. A custom domain must also be added to `ALLOWED_ORIGINS` in `infra/games/wrangler.jsonc`, or the Worker refuses its uploads (they stay queued in the browser). |
+| `LEGATUM_ACCOUNTS_URL` | variable, optional | The accounts Worker, deployed separately. Set, players can sign in and sync their saves; unset, there is no sign-in. See `infra/accounts/README.md`. |
 
 ### What the hosted build is
 
@@ -78,7 +79,7 @@ copying into `app/dist/assets` every file used in the last 3 days (from `asset-h
 file referenced by a kept `v/<id>/index.html` page (for older saves). A production deploy run by hand must set it too:
 `LEGATUM_CARRY_ASSETS_FROM=https://legatum-game.pages.dev scripts/build-web.sh`.
 
-### Every game finishes on the version it started on
+### How the site opens older saves
 
 A deploy can also change the rules (`RULES_VERSION`), and a build refuses a save made with other rules. So every
 deploy stays playable for 3 days after replacement (covering open tabs and active online rooms), and the newest

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Keeps earlier builds of the game playable on the website, so a game always finishes on the version it started on.
+// Keeps earlier builds of the game playable on the website for a while, so an older save can still open: in the build that wrote it
+// while that is kept, then in a kept build with matching rules.
 //
 // Each deploy publishes its build twice: at the site root (the newest version, where new games start) and at
 // v/<id>/ (a copy of its index.html with <base href="../../">, so its scripts, art and public files load from the

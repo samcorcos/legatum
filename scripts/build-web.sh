@@ -55,8 +55,8 @@ fi
 version="$(node -p "require('./package.json').version")"
 commit="$(git rev-parse --short=7 HEAD 2>/dev/null || true)"
 export LEGATUM_BUILD_LABEL="${LEGATUM_BUILD_LABEL:-Version $version${commit:+ · web $commit}}"
-# The build's id: its address on the site is v/<id>/ (tools/release/keep-builds.mjs), and saves record it so an
-# older game opens in the build that made it. The commit, plus a hash of the uncommitted changes when there are any.
+# The build's id: its address on the site is v/<id>/ (tools/release/keep-builds.mjs), and saves record it: an
+# older save prefers that build while it is kept, then a kept build with matching rules. The commit, plus a hash of the uncommitted changes when there are any.
 if [ -z "${LEGATUM_BUILD_ID:-}" ]; then
   LEGATUM_BUILD_ID="${commit:-local}"
   if [ -n "$commit" ] && [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
