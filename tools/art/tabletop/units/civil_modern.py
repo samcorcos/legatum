@@ -13,7 +13,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from kit import B, Pack, idle, mix, noise, rgb, step  # noqa: E402
-from figure import X, Y, Z, Along, Figure, Hand, Poser, about, at, basis, between, curve, elbow, fall, foot, hand_paint, join, keys, limb, march, turned, turns, unit  # noqa: E402
+from figure import X, Y, Z, Along, Figure, Hand, Poser, about, at, basis, between, curve, drop_forward, elbow, fall, foot, hand_paint, join, keys, limb, march, turned, turns, unit  # noqa: E402
 import roll  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[4]
@@ -638,9 +638,9 @@ def scout_clips(pack):
     wrist = pack.J['hand_l']
     still, one = np.eye(3), np.eye(3)
 
-    def worn(row, flow=0., flat=0.):
+    def worn(row, flow=0., down=0.):
         m = row[B['spine_03']]
-        hang = between(m[:, :3], np.eye(3), .5 * (1 - flat)) * [1, 1 - .8 * flat, 1]  # Cloth doesn't lean as far as he does. Under him it lies flat.
+        hang = between(m[:, :3], np.eye(3), .5 * (1 - down))  # Cloth doesn't lean as far as he does, until it lies on his back.
         row[19] = about(hang @ tip(flow), pack.J['neck_01'], at(m, pack.J['neck_01']))
         row[21] = row[B['pelvis']]
 
@@ -673,16 +673,17 @@ def scout_clips(pack):
                       (.7, to((-.2, .9, .2), (0, -.3, .95))), (.93, still), (1, still)], t))
         worn(row, keys([(0, 0), (.2, 3), (.36, -12), (.5, -4), (.65, 3), (1, 0)], t)[0])
 
-    down = fall(p, 8, lie=92, knees=(0, 30))
+    down = drop_forward(p, 8.2, 94)
 
     def drop(row, t):
-        down(row, t)
-        place = keys([(0, *staff), (.15, -11.4, -8, 28), (.4, -13.4, -9, 20), (.66, -15, -12, 4.2), (1, -15, -12, 4.2)], t)
-        turn = turns([(0, one), (.15, tip(3)), (.66, tip(66, -14, 10)), (1, tip(66, -14, 10))], t)
+        k = down(row, t)
+        place = keys([(0, *staff), (.15, -11.2, -7.2, 30.5), (.4, -12.6, 1, 26), (.64, -13.6, 13, 5), (1, -13.6, 13, 5)], t)
+        turn = turns([(0, one), (.15, tip(3)), (.4, tip(-45, 0, 4)), (.64, tip(-110, 0, 8)), (1, tip(-110, 0, 8))], t)
         p.hold(row, [20], staff, turn, place, [('r', 0)])
-        p.free(row, 'l', keys([(0, *wrist), (.2, 9, 3, 39.5), (.45, 13, 3, 35.5), (.72, 14.0, -3.2, 33.5), (1, 14.0, -3.4, 33)], t),
-               turns([(0, still), (.45, to((.4, .8, .3), (-.2, -.2, .9))), (.72, to((.9, -.1, .3), (-.1, .2, .9))), (1, to((.9, -.1, .3), (-.1, .2, .9)))], t))
-        worn(row, 0, float(step(t, .2, .5)))
+        # The hand he shaded his eyes with goes out to break his fall.
+        p.free(row, 'l', keys([(0, *wrist), (.2, 8.9, 6.3, 37.3), (.42, 12, 8.1, 37.8), (.66, 14.7, 4.3, 34.7), (1, 14.7, 4.3, 34.7)], t),
+               turns([(0, still), (.42, to((.2, .5, .85), (0, -.85, .5))), (.66, to((.3, .1, .95), (0, -1, .1))), (1, to((.3, .1, .95), (0, -1, .1)))], t))
+        worn(row, keys([(0, 0), (.2, 4), (.45, -12), (.6, -6), (.78, 11), (1, 11)], t)[0], k)
 
     p.clip('march', 48, .9, go, True, stride=35.94)
     p.clip('strike', 64, 1.1, blow, hit=.35)
@@ -1019,7 +1020,7 @@ def trench_clips(pack):
         m = p.hold(row, [19, 20], spot, turn, place, [('r', 0, slide(d))])
         grasp(row, m, keys([(0, 0), (.06, 0), (.2, 1), (.62, 1), (.76, 0), (1, 0)], t)[0])
 
-    down = fall(p, 8.2, lie=88)
+    down = fall(p, 8.2, lie=88, feet=5)
 
     def drop(row, t):
         k = down(row, t)
