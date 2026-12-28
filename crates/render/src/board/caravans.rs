@@ -291,7 +291,7 @@ impl Caravans {
 
     /// Everyone on the roads, round the pieces that stand there.
     pub fn shown(&self, pieces: &[scatter::Stand]) -> impl Iterator<Item = Shown> {
-        self.out.iter().map(|w| {
+        self.out.iter().map(move |w| {
             let (route, way) = (&self.routes[w.route], &self.ways[w.route]);
             let place = |gone: f32| {
                 let ([x, y], [a, b]) = way.on(gone.clamp(0., way.long));
