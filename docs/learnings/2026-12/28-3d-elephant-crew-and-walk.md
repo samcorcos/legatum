@@ -16,3 +16,5 @@
   from `march::prepare`, which leaves a pack with this many bones alone.
 - **A mask by distance from the middle takes the inside of a foot too.** The hind feet had a spur behind them, because the stance moved only what lay
   more than 1.5 units out, and the tail's bone held what was nearer. Near the ground, whatever isn't the tail is foot.
+- **Round the poses, and the file packs to half.** 38 bones over 141 rows compressed to 165 KB as plain floats, because their last digits are
+  noise. In steps of 1/4096 for the turns and 1/256 for the places no corner moves by more than 0.02 and they compress to 91 KB.

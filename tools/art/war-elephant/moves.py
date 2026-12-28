@@ -187,9 +187,9 @@ def rows_of(men, animal=None, feet=None):
         slide = m.get("slide", (0, 0, 0))
         left = hung(out[rests], np.zeros(3), (), slide) if free is None else hung(chest, ARMS[who]["left"]["hand"], (), free)
         out[who + ".left.hand"] = arm(out, who, "left", chest, left)
-    # What stays where it is stays there to the last bit.
-    still = np.eye(3, 4)
-    return np.stack([still if np.abs(out[name][:3] - still).max() < 1e-9 else out[name][:3] for name in BONES])
+    # In steps that move no corner by more than 0.02: what stays where it is stays there to the last bit, and the file packs to half.
+    steps = np.array([4096, 4096, 4096, 256.0])
+    return np.stack([np.round(out[name][:3] * steps) / steps + 0.0 for name in BONES])
 
 
 def chained(rest, new):
