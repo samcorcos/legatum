@@ -1,7 +1,7 @@
 # On the 3D map, the fog of war draws back softly (2026-12-28)
 
 **Decision (issue #3651, part of the round of small motion the user asked for after liking the surf).** Land a unit has just
-found comes out of the fog in about two thirds of a second, nearest the unit first.
+found comes out of the fog in about three quarters of a second, nearest the unit first.
 
 **What it means.**
 - The rules alone decide what the seat may see. The easing can only show that land later, never sooner, and nothing on the way

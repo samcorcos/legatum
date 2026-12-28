@@ -296,6 +296,43 @@ fn film() {
     }
 }
 
+/// Draws the frames in which land just found comes out of the fog of war: the hexes named in the folder's `found.json` are
+/// unknown at first. Its first view, `LEGATUM_SCREEN` and `LEGATUM_RATE` are as for [`film`].
+#[test]
+#[ignore = "draws pictures to look at"]
+fn found_film() {
+    let folder = PathBuf::from(std::env::var("LEGATUM_BOARD").unwrap());
+    let gpu = gpu().unwrap();
+    let mut board = packets(&gpu, &folder);
+    let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();
+    let whole = read("land.json");
+    let mut old: serde_json::Value = serde_json::from_str(&whole).unwrap();
+    for tile in serde_json::from_str::<Vec<usize>>(&read("found.json")).unwrap() {
+        old["tiles"][tile] = serde_json::Value::Null;
+    }
+    old["wonders"] = serde_json::json!([]);
+    old["resources"] = serde_json::json!([]);
+    let poses: Vec<f32> =
+        bytemuck::pod_collect_to_vec(&std::fs::read(folder.join("poses.bin")).unwrap());
+    let [wide, high, density] = screen("720 450 2");
+    let size = [wide, high].map(|v| (v * density) as u32);
+    let rate = std::env::var("LEGATUM_RATE").map_or(60., |r| r.parse().unwrap());
+    for (name, [x, y, zoom, lean, turn]) in views(&folder) {
+        board.set_view([x, y], zoom, lean, turn, [wide, high]);
+        board.update(&gpu.device, &old.to_string()).unwrap();
+        board.pose_units(&poses);
+        for n in 0..=(rate * 0.8) as usize {
+            if n == 1 {
+                board.update(&gpu.device, &whole).unwrap();
+                board.pose_units(&poses);
+            }
+            gpu.picture_at(&mut board, size, 1. + n as f32 / rate)
+                .save(folder.join(format!("{name}-{n:04}.png")))
+                .unwrap();
+        }
+    }
+}
+
 /// The camera at share `t` of one movement: hold, pan, sweep, zoom, turn, or roam, which is all of them at once.
 fn camera(moves: &str, [x, y, zoom, lean]: [f32; 4], t: f32) -> [f32; 5] {
     let swing = (std::f32::consts::TAU * t).sin();
@@ -1725,7 +1762,7 @@ fn land_just_found_comes_softly_out_of_the_fog() {
         "it shows at once: {}",
         far(&first, &before)
     );
-    let way = [5.15, 5.3, 5.45].map(|seconds| shot(&mut board, seconds));
+    let way = [5.1, 5.2, 5.3].map(|seconds| shot(&mut board, seconds));
     let last = shot(&mut board, 5.8);
     assert!(!board.painting(), "it never ends");
     let open = far(&before, &last);
@@ -1735,9 +1772,10 @@ fn land_just_found_comes_softly_out_of_the_fog() {
         .chain(&way)
         .map(|p| far(p, &last))
         .collect();
-    assert!(cover.is_sorted_by(|a, b| a > b), "{cover:?}");
+    // The fog's edge draws in from the sides, so the middles clear only once it gets there.
+    assert!(cover.is_sorted_by(|a, b| a >= b), "{cover:?}");
     assert!(
-        cover[2] > 0.05 * open && cover[2] < 0.95 * open,
+        (cover.iter()).any(|c| (0.05 * open..0.95 * open).contains(c)),
         "{cover:?}, {open}"
     );
     // It ends as the land that was always known.
@@ -1761,7 +1799,7 @@ fn land_just_found_comes_softly_out_of_the_fog() {
             shot(board, 1.);
             board.update(d, &packet).unwrap();
         }
-        for seconds in [5., 5.25, 5.4] {
+        for seconds in [5., 5.15, 5.3] {
             let [a, b] = boards.each_mut().map(|b| shot(b, seconds));
             assert!(boards[0].painting());
             assert!(

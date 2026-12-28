@@ -2,12 +2,11 @@
 //! unknown for a moment (`late` in ground.wgsl), so the fog's own soft edge draws back over it. This can only show land later
 //! than the seat may see it. The board already holds nothing else, and units and works stand clear of the fog throughout.
 use super::packets::Known;
-use super::relief::smooth;
 use crate::{geom, noise};
 use std::collections::BTreeMap;
 
 /// Seconds that one hex takes, and the most that the farthest waits for the nearest.
-const EACH: f32 = 0.4;
+const EACH: f32 = 0.45;
 const APART: f32 = 0.3;
 /// Map units the clearing runs in a second.
 const SPEED: f32 = 450.;
@@ -86,7 +85,8 @@ impl Unveil {
             self.0
                 .insert(tile, Some(seconds + (wait - first).min(APART)));
         }
-        let late = |begins: f32| 1. - smooth(begins, begins + EACH, seconds);
+        // Quickly to where the fog begins to thin, then slowly.
+        let late = |begins: f32| (1. - (seconds - begins) / EACH).clamp(0., 1.).powi(2);
         self.0
             .retain(|_, begins| begins.is_some_and(|b| late(b) > 0.));
         let mut out = hexes.to_vec();
@@ -146,16 +146,16 @@ mod tests {
         let first = late(&mut unveil, 7., &finder).unwrap();
         assert_eq!(row(&first), [0, 0, 0, 127, 127, 127, 0, 0]);
         let mut last = first;
-        for step in 1..12 {
+        for step in 1..14 {
             let now = late(&mut unveil, 7. + step as f32 * 0.05, &finder).unwrap();
             assert!(now.iter().zip(&last).all(|(now, last)| now <= last));
             last = now;
-            if step == 5 {
+            if step == 3 {
                 let row = row(&last);
                 assert!(row[3] < row[4] && row[4] < row[5], "{row:?}");
             }
         }
-        assert_eq!(late(&mut unveil, 7.8, &finder).unwrap(), [0; 40]);
+        assert_eq!(late(&mut unveil, 7.85, &finder).unwrap(), [0; 40]);
         assert!(!unveil.busy() && late(&mut unveil, 7.9, &finder).is_none());
     }
 
