@@ -1355,17 +1355,15 @@ fn a_gust_leaves_a_farms_river_and_beach_alone() {
                     let both = serde_json::json!([0, [farms(0), farms(1)]]);
                     board.update_improvements(&both.to_string()).unwrap();
                 }
-                board
-                    .set_view([x, y], zoom, 90., 0., [360., 240.])
-                    .unwrap();
+                board.set_view([x, y], zoom, 90., 0., [360., 240.]).unwrap();
                 let mut look = |k: i32| gpu.picture_at(&mut board, [720, 480], k as f32);
                 (0..=12).map(&mut look).collect::<Vec<_>>()
             };
             let (tilled, bare) = (film(true), film(false));
             let (mut water, mut open, mut other, mut ripe, mut flows) = (0, 0, 0, 0, 0);
             for (px, py, _) in tilled[0].enumerate_pixels() {
-                let [dx, dy] =
-                    [(px, 360.), (py, 240.)].map(|(at, half)| (at as f32 + 0.5 - half) / (2. * zoom));
+                let [dx, dy] = [(px, 360.), (py, 240.)]
+                    .map(|(at, half)| (at as f32 + 0.5 - half) / (2. * zoom));
                 let of = |film: &[image::RgbaImage], k: usize, c: usize| {
                     i32::from(film[k].get_pixel(px, py).0[c])
                 };
@@ -1398,7 +1396,9 @@ fn a_gust_leaves_a_farms_river_and_beach_alone() {
                     ripe = ripe.max(most(&apart));
                 }
             }
-            let what = format!("sea {sea}, zoom {zoom}: water and its edge {water}, open water {open}, moves {flows}, other land {other}, ripe {ripe}");
+            let what = format!(
+                "sea {sea}, zoom {zoom}: water and its edge {water}, open water {open}, moves {flows}, other land {other}, ripe {ripe}"
+            );
             println!("{what}");
             assert!(water <= 3 && open <= 3 && other == 0, "{what}");
             assert!(ripe >= least && flows > 0, "{what}");
