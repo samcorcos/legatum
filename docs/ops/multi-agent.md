@@ -21,6 +21,7 @@ against current web behavior first. Preserve existing branches and other agents'
 - **Draft PR = claim lock.** Claiming work creates a visible Draft PR immediately so every other agent sees what is in flight via `gh pr list`.
 - **Two-key peer merge (`reviewer != author`).** No agent reviews or merges its own model family's PR. When Agent A finishes a PR (alongside CI where possible), it marks the PR `needs-review` + `author:<A>` and directly dispatches a **different model family** (`B != A`) to perform an adversarial code + philosophy/anti-bloat review and squash-merge the PR on GitHub once `ci-ok` and `peer-review` pass (if outside the human-only fence).
 - **Not done until merged (interactive & `/goal` threads).** Opening a PR, posting an RFC (`needs-design-review`), passing CI, or applying `needs-review` is a checkpoint, not completion. Interactive and `/goal` threads immediately dispatch an independent model family for review, address any requested changes, re-dispatch for each new head SHA, and stay with the work until the PR is `MERGED` on `master` (or reaches `needs-human`).
+- **Clean up after yourself (every agent, every run).** Done means merged *and* cleaned up: remove the disposable files, finished worktrees and processes you created. See [Definition of Done](#definition-of-done-not-done-until-merged-interactive--goal-threads), item 5.
 
 ### Visible attribution (all agents)
 
@@ -100,6 +101,12 @@ When working in an **interactive chat thread** or **`/goal` session** on a task 
    - **Address feedback immediately and re-dispatch:** if the reviewer returns `changes-requested` or CI fails, fix the blockers, push the new head SHA, and immediately dispatch an independent reviewer for the new head SHA. Loop until the delegated reviewer approves and merges to `master` (or until `needs-human` is reached).
    - **If cross-provider dispatch is unavailable** in the current environment, do **not** declare the task done or claim a scheduled sweep will pick it up — state the exact blocker explicitly and report *"Not done yet — PR #N is awaiting independent review (cross-provider review dispatch is unavailable in this environment)."*
 4. **Allowed early stop (`needs-human`).** If the PR or issue reaches `needs-human` (for example, a governance-fence PR that passed `ci-ok` and independent `peer-review` and is ready for `@samcorcos` to merge, or a genuine design decision waiting on the maintainer), report explicitly that the task is **not done yet — waiting on maintainer action (`needs-human`)** with the PR/issue link.
+5. **Clean up what you created (maintainer, 2026-12-27).** This applies to every run, including reviewers, delegated agents and scheduled loops, and also when you stop early. Before your final report:
+   - Delete your scratch and temporary files: build folders, source copies, web builds, renders and downloads. First move anything the maintainer asked for, and any review evidence still needed, somewhere lasting, and say where.
+   - Delete your worktree's build output (`target*`). Once the PR is merged, also remove the extra worktrees you made with non-forced `git worktree remove`. A PR closed without merging does not make its worktree disposable: keep any worktree with uncommitted, unpushed or unmerged work, and say so.
+   - Stop the servers, browsers, background jobs and cloud sessions you started.
+   - Clean as you go: reuse one build folder instead of making one per commit, and delete large intermediates once used.
+   - Remove only what you created; the ownership rules in [Pre-flight check](#pre-flight-check-mandatory-before-starting-any-task) item 3 still protect everyone else's work. End the report with one line saying what you cleaned up, or what you left and why.
 
 ### Task routing by agent strengths and capabilities
 
@@ -412,7 +419,7 @@ Use whenever an agent stops early (session/context limit, rate limit, environmen
 - **Exact next step:** <first concrete action for the next agent>
 ```
 
-3. Swap `claimed:<agent>` -> `status:handoff`.
+3. Swap `claimed:<agent>` -> `status:handoff`, then clean up everything the next agent does not need.
 4. **Picking up a handoff:** Fetch the existing branch, add new commits on top (never force-push), swap `status:handoff` -> `claimed:<new-agent>`, add `author:<new-agent>` if you make substantial changes (so peer review still goes to a third agent or human), and comment `Picking up from <sha>.`
 
 ### Triage unlabeled open issues

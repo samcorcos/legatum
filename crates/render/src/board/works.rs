@@ -336,4 +336,33 @@ mod tests {
             assert!(feet.distance(name, 0., [0., 0.]) > 10., "{name}");
         }
     }
+
+    #[test]
+    fn only_a_pastures_herd_goes_when_it_is_pillaged() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        for (name, model) in &pack.models {
+            let herd = matches!(name.as_str(), "pasture" | "ranch");
+            for (far, level) in model.levels.iter().enumerate() {
+                let corners =
+                    &pack.corners[level.corners.start as usize..level.corners.end as usize];
+                if herd {
+                    let beasts = if name == "pasture" { 5 } else { 8 };
+                    let marked = corners.iter().filter(|c| c.extra[3] == 255).count();
+                    assert_eq!(marked % beasts, 0, "{name}");
+                    assert!(marked / beasts <= [480, 240][far], "{name}");
+                }
+                let sides = &pack.indices[level.indices.start as usize..level.indices.end as usize];
+                let mark = |&i: &u16| corners[i as usize].extra[3];
+                assert_eq!(corners.iter().any(|c| c.extra[3] == 255), herd, "{name}");
+                assert!(corners.iter().any(|c| c.extra[3] == 0), "{name}");
+                // The shader asks for more than half, so a side goes whole or stays whole.
+                assert!(corners.iter().all(|c| matches!(c.extra[3], 0 | 255)));
+                assert!(
+                    sides
+                        .chunks(3)
+                        .all(|s| s.iter().all(|i| mark(i) == mark(&s[0])))
+                );
+            }
+        }
+    }
 }

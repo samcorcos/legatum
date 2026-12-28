@@ -205,6 +205,8 @@ def feet(name, work):
             for p, q in zip(outline, np.roll(outline, -1, 0)):
                 on.add(tuple(np.floor((p + t * (q - p))[:2] / STEP).astype(int)))
         on.add(tuple(np.floor(outline[:, :2].mean(0) / STEP).astype(int)))
+    for _, levels in work.herd:
+        on |= {tuple(np.floor(p[:2] / STEP).astype(int)) for p in levels[0][0]}
     return sorted([float((x + .5) * STEP), float((y + .5) * STEP)] for x, y in on)
 
 
