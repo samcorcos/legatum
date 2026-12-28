@@ -13688,7 +13688,7 @@
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 183,
+  "saveVersion": 184,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
