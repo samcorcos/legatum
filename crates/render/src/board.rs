@@ -501,12 +501,16 @@ impl Board {
     pub fn update_cities(&mut self, json: &str) -> Result<(), String> {
         let cities = packets::rows(json, self.sight()?, |c: &City| c.tile)?;
         if cities != self.cities {
-            let one = |c: &City| (c.tile, c.id, c.tier, c.era);
+            // A new age that leaves a town its pack ends no rise: its houses stay, or a few change on the way up.
+            let one = |c: &City| (c.tile, c.id, c.tier, town(c));
             let look = |c: &[City]| c.iter().map(one).collect::<Vec<_>>();
             let other = changed(&look(&self.cities), &look(&cities), |c| c.0);
             self.settling.end(Kind::Town, other);
             for city in &cities {
-                if let Some(came) = settling::grown(&self.cities, city) {
+                if self.settling.town(city.tile).is_some() {
+                    continue;
+                }
+                if let Some(came) = settling::grown(&self.cities, city, town) {
                     (self.settling).add(&self.land.sight, Kind::Town, city.tile, came);
                 }
             }
@@ -641,6 +645,14 @@ impl Board {
             let roads = self.roads[city.tile as usize];
             let of = (look, age(city), city.tier.min(3), city.walls, roads);
             let old = before.remove(&city.tile);
+            // What stood there, or would have, had its pack been here.
+            let had = self.settling.grew(city.tile).map(|was| {
+                let laid = old.as_ref().filter(|o| o.of.0 == of.0);
+                match laid {
+                    Some(old) => old.plan.places.iter().map(|p| p.lot).collect(),
+                    None => BTreeSet::from_iter(towns::chosen(lots, age(was), population(was))),
+                }
+            });
             let new = match old {
                 Some(old) if old.of == of && !old.stale => old,
                 old => {
@@ -652,10 +664,6 @@ impl Board {
                         walled: city.walls > 0,
                         dry: &|[a, b]| self.land.dry(x + a, y + b),
                     };
-                    if let Some(old) = old.as_ref().filter(|o| o.of.0 == of.0) {
-                        let lots = old.plan.places.iter().map(|p| p.lot);
-                        self.settling.keep(city.tile, lots);
-                    }
                     let chosen = towns::chosen(lots, age(city), population(city));
                     let plan = plan::plan(lots, &chosen, &site);
                     // A road that meets no house still opens a gate.
@@ -683,6 +691,10 @@ impl Board {
                     }
                 }
             };
+            if let Some(had) = had {
+                let has = new.plan.places.iter().map(|p| p.lot);
+                self.settling.keep(city.tile, had, has);
+            }
             self.towns.insert(city.tile, new);
         }
         anew.extend(before.into_keys());

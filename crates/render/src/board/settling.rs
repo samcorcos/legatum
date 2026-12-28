@@ -31,6 +31,8 @@ pub enum Came {
     Nothing,
     /// It stands in the place of something else.
     Other,
+    /// A town that was this one, with the same pack. Once that is here, the board tells which of its lots are new.
+    Grew(City),
     /// A town that keeps these of its lots. Only what is new in it moves.
     Lots(BTreeSet<usize>),
 }
@@ -68,11 +70,20 @@ impl Settling {
         }
     }
 
-    /// A town that grew keeps these lots.
-    pub fn keep(&mut self, tile: u32, lots: impl Iterator<Item = usize>) {
-        let mut due = self.due.iter_mut();
-        if let Some(due) = due.find(|d| d.0 == (Kind::Town, tile) && d.1 == Came::Other) {
-            due.1 = Came::Lots(lots.collect());
+    /// What a town was before it grew, until [`Self::keep`].
+    pub fn grew(&self, tile: u32) -> Option<&City> {
+        match self.town(tile) {
+            Some(Came::Grew(was)) => Some(was),
+            _ => None,
+        }
+    }
+
+    /// A town that grew had some lots, and has these now. If none is new, nothing in it rises.
+    pub fn keep(&mut self, tile: u32, had: BTreeSet<usize>, has: impl IntoIterator<Item = usize>) {
+        if has.into_iter().all(|lot| had.contains(&lot)) {
+            self.end(Kind::Town, [tile]);
+        } else if let Some(due) = self.due.iter_mut().find(|d| d.0 == (Kind::Town, tile)) {
+            due.1 = Came::Lots(had);
         }
     }
 
@@ -119,20 +130,27 @@ impl Settling {
         let left = (1. - (now - since) / RISE).clamp(0., 1.).powi(2);
         let deep = match from {
             Came::Other => (LOW[0] * high).min(LOW[1]),
-            Came::Nothing | Came::Lots(_) => high,
+            Came::Nothing | Came::Grew(_) | Came::Lots(_) => high,
         };
         Some(deep * left)
     }
 }
 
-/// Whether a town is new or has grown, in size or in age. Another people's, taken this turn, is neither.
-pub fn grown(before: &[City], city: &City) -> Option<Came> {
+/// Whether a town is new or has grown, in size or in age. Another people's, taken this turn, is neither. `pack` names the one
+/// that a town is built from.
+pub fn grown(before: &[City], city: &City, pack: impl Fn(&City) -> String) -> Option<Came> {
     match before.binary_search_by_key(&city.tile, |c| c.tile) {
         Err(_) => Some(Came::Nothing),
         Ok(k) => {
             let old = &before[k];
             let more = city.tier > old.tier || city.era > old.era;
-            (more && (city.id, city.faction) == (old.id, old.faction)).then_some(Came::Other)
+            let same = pack(city) == pack(old);
+            let came = if same {
+                Came::Grew(old.clone())
+            } else {
+                Came::Other
+            };
+            (more && (city.id, city.faction) == (old.id, old.faction)).then_some(came)
         }
     }
 }
@@ -298,8 +316,11 @@ mod tests {
     fn a_town_settles_as_it_grows_and_not_as_it_burns_shrinks_or_falls() {
         let city = |json: &str| serde_json::from_str::<City>(json).unwrap();
         let old = [city(r#"[4,7,1,2,"Rome",0,0,0]"#)];
-        let now = |json| grown(&old, &city(json));
-        assert_eq!(now(r#"[4,7,2,2,"Rome",0,0,0]"#), Some(Came::Other));
+        // The third age has other packs.
+        let pack = |c: &City| (c.era > 2).to_string();
+        let now = |json| grown(&old, &city(json), pack);
+        let grew = Some(Came::Grew(old[0].clone()));
+        assert_eq!(now(r#"[4,7,2,2,"Rome",0,0,0]"#), grew);
         assert_eq!(now(r#"[4,7,1,3,"Rome",0,0,0]"#), Some(Came::Other));
         assert_eq!(now(r#"[5,8,0,2,"Rome",0,0,0]"#), Some(Came::Nothing));
         for same in [
@@ -309,6 +330,23 @@ mod tests {
             r#"[4,7,1,5,"Sparta",0,0,0]"#,
         ] {
             assert_eq!(now(same), None, "{same}");
+        }
+    }
+
+    #[test]
+    fn of_a_town_that_grew_only_new_lots_rise() {
+        let light = sight([true; 3]);
+        let was: City = serde_json::from_str(r#"[1,7,0,1,"Rome",0,0,0]"#).unwrap();
+        let mut own = Settling::default();
+        own.start(5., light.as_ref(), |_, _| true);
+        for (has, came) in [
+            (vec![2, 3], None),
+            (vec![3, 4], Some(Came::Lots([2, 3].into()))),
+        ] {
+            own.add(&light, Kind::Town, 1, Came::Grew(was.clone()));
+            assert_eq!(own.grew(1), Some(&was));
+            own.keep(1, [2, 3].into(), has);
+            assert_eq!((own.town(1), own.grew(1)), (came.as_ref(), None));
         }
     }
 

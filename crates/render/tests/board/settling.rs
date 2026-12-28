@@ -331,6 +331,56 @@ fn a_work_that_something_else_hides_does_not_rise_once_it_is_bare() {
     }
 }
 
+/// A town whose new age builds nothing: some ages share a look, and the turn tells of growth before it tells of the age.
+#[test]
+fn an_age_that_changes_no_house_starts_no_rise_and_ends_none() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let town = |board: &mut Board, tier: usize, era: usize| {
+        let rows = serde_json::json!([0, [[TOWN, 7, tier, era, "Sparta", 0, 0]]]);
+        board.update_cities(&rows.to_string()).unwrap();
+    };
+    let load = |board: &mut Board| {
+        let wanted = board.packs_wanted();
+        assert!(!wanted.is_empty());
+        gpu.install(board, &wanted);
+    };
+    // Its pack comes only once the age has changed.
+    let mut board = land(&gpu, true);
+    town(&mut board, 0, 1);
+    look(&gpu, &mut board, 1.25, 5.);
+    town(&mut board, 0, 2);
+    look(&gpu, &mut board, 1.25, 6.);
+    load(&mut board);
+    look(&gpu, &mut board, 1.25, 6.1);
+    assert!(!board.rising(), "every house was there before");
+    // It grows, and the age follows on its way up. The other board is told of both at once.
+    let mut boards = [7, 8].map(|era| {
+        let mut board = land(&gpu, true);
+        town(&mut board, 0, 7);
+        load(&mut board);
+        look(&gpu, &mut board, 1.25, 5.);
+        town(&mut board, 1, era);
+        look(&gpu, &mut board, 1.25, 6.);
+        assert!(board.rising(), "{era}");
+        look(&gpu, &mut board, 1.25, 6.2);
+        town(&mut board, 1, 8);
+        board
+    });
+    let mut both = |seconds| {
+        let [a, b] = boards
+            .each_mut()
+            .map(|board| (look(&gpu, board, 1.25, seconds), board.rising()));
+        assert_eq!(differ(&a.0, &b.0), 0, "at {seconds}");
+        assert_eq!(a.1, b.1);
+        a
+    };
+    let (way, last) = (both(6.3), both(6.8));
+    assert!(way.1 && !last.1);
+    assert!(differ(&way.0, &last.0) > 100, "it is at rest too soon");
+}
+
 /// Two boards that differ in their owner's colour alone tell where the pennant is.
 #[test]
 fn a_pennant_goes_up_after_its_roof() {

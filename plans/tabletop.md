@@ -156,9 +156,11 @@ The renderer decides what is new: the row has changed, and the hex was in sight 
 settles in a game that opens, on land that comes back into sight, for another player, or as the view moves. What goes out of
 sight while it rises is at rest when it comes back. A new wonder or town may need a pack that is still loading: it rises if
 the pack comes within 2 seconds, and otherwise simply stands there when it comes. A rise ends with what it was for: once that
-is gone, is something else, or lies hidden under a tomb or a wonder's site, nothing there rises for it. The page keeps the
-turn's order by sending each change at its own moment (`playedBoard.ts`). It calls `look_away` when it goes back to an earlier
-turn. While something rises in view, `Board::rising` asks for the next frame at once. On a stopped clock all is at rest.
+is gone, is something else, or lies hidden under a tomb or a wonder's site, nothing there rises for it. A new age counts only
+where it changes the look of a town (`towns::look`): one that brings no new house starts no rise and ends none. The page keeps
+the turn's order by sending each change at its own moment (`playedBoard.ts`). It calls `look_away` when it goes back to an
+earlier turn. While something rises in view, `Board::rising` asks for the next frame at once. On a stopped clock all is at
+rest.
 
 ## Walking on the 3D map
 
