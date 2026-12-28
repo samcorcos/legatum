@@ -37,8 +37,9 @@ export function AftermathLine({ m }: { m: ReturnType<typeof forecastModel> }) {
   );
 }
 
-/** The width a hover forecast takes when its own would cover the selected unit's card: it fits beside a 1000 px map's unit card (#2539). */
-const NARROW = 300;
+/** The widths a hover forecast tries when its own would cover the selected unit's card: 300 px fits beside a 1000 px map's
+ * unit card, and the tallest whole-fight card needs 320 px to keep its foot (#2539). */
+const NARROW = [300, 320];
 
 /**
  * The whole fight at a city in one place (user, 2026-10-19, T187 Lugano): the city, the garrison under it, whether it is
@@ -52,14 +53,15 @@ function AssaultBlock({ m, view, unit, home }: { m: ReturnType<typeof forecastMo
   // Always shown: nothing in a hover card can be clicked (pointer-events: none), so the list is kept short instead (#2114 review).
   const shares = assaultShareLines(m.assault!, m.city!.name, (x) => shareLabel(view, x, unit.id, m.city!.pos), (k) => itemName({ kind: 'Unit', unit: k }, faction), unit.id, itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, m.city!.owner)), (x) => teammateMayMeetDefence(view, x.unit, m.city!.pos));
   // The headline already says it ("You will capture Berea"): short windows drop the repeat under a list of attacks (#2539).
-  const repeatsHead = m.headline.title === `You will capture ${m.city!.name}` && t.capture === `${m.city!.name} is captured this turn.`;
+  const repeatsHead = m.headline.title === `You will ${m.sacked ? 'sack' : 'capture'} ${m.city!.name}` && t.capture === `${m.city!.name} is ${m.sacked ? 'sacked' : 'captured'} this turn.`;
   return (
     <div className="forecast-assault" data-testid="forecast-assault" data-capture={m.assault!.capture_chance} data-attacks={m.assault!.attacks}>
       <div className="forecast-assault-title">{t.title}</div>
       {t.rows.map((r) => (
         <div key={r.key} className={`forecast-assault-row ${r.key}`} data-testid={`forecast-assault-${r.key}`}>
           <span className="forecast-assault-name">{r.label}</span>
-          <span className="forecast-assault-hp"><span className="fside-hp-word">Health</span> {r.hp} → <b>{r.after}</b>{r.note ? <em className={r.after > 0 ? 'carry' : undefined} data-testid="forecast-assault-note"> {r.note}</em> : null}</span>
+          <span className="forecast-assault-hp"><span className="fside-hp-word">Health</span> {r.hp} → <b>{r.after}</b></span>
+          {r.note && <em className={r.after > 0 ? 'forecast-assault-note carry' : 'forecast-assault-note'} data-testid="forecast-assault-note">{r.note}</em>}
         </div>
       ))}
       {shares.length > 0 && <div className="forecast-assault-shares" data-testid="forecast-assault-shares">
@@ -100,7 +102,8 @@ function CombinedBlock({ combined, hideTitle }: { combined: CombinedUnitForecast
       {s.rows.map((r) => (
         <div key={r.key} className={`forecast-assault-row ${r.key}`} data-testid={`forecast-combined-${r.key}`}>
           <span className="forecast-assault-name">{r.label}</span>
-          <span className="forecast-assault-hp"><b>{r.detail}</b>{r.note ? <em className="carry"> {r.note}</em> : null}</span>
+          <span className="forecast-assault-hp"><b>{r.detail}</b></span>
+          {r.note && <em className="forecast-assault-note carry">{r.note}</em>}
         </div>
       ))}
       <div className={`forecast-assault-capture ${s.tone}`} data-testid="forecast-combined-outcome">{s.outcome}</div>

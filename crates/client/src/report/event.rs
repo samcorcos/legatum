@@ -1325,17 +1325,15 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             } else {
                 format!("{first}, so it was taken out of {name}'s queue.")
             };
-            // In TS `format.ts`, seated views keep `wonderLostLine`'s "You got ..." wording
-            // (checked by `app/src/report.wasm.test.ts`), while spectator / watcher views
-            // (`observer_view`, `observer_view_for`, or explicit `watching = true`) name the
-            // losing empire (including when the anchor seat itself lost the race).
-            let recipient = ctx.watching.then(|| who(*owner));
+            // TS `format.ts` twin: "You got ..." for your own city; a teammate's city, and every city
+            // in a watcher's view (`observer_view` or `watching = true`), names the empire.
+            let recipient = who(*owner);
             if let Some(refund) = super::wonder_lost_refund_for(
                 *production,
                 *gold,
                 &name,
                 ctx.faction(*owner),
-                recipient.as_deref(),
+                Some(&recipient),
             ) {
                 text += &format!(" {refund}");
             }
@@ -3752,6 +3750,20 @@ mod tests {
             "Rome completed the Library of Alexandria first: Bern stopped building it. You got 15 Gold back, half the 30 Production Bern had put into it."
         );
         assert_eq!(own[0].tone, Tone::Bad);
+
+        // A teammate's lost race: the Gold went to their empire, not to the reader.
+        let mut allied = state.clone();
+        allied.players[1].team = allied.players[0].team;
+        let mut mate = player_view(&allied, PlayerId(0));
+        mate.diplomacy.met = seated.diplomacy.met.clone();
+        let theirs = format_events(None, &mate, &lost_event(mongol_city, 1, 3, 30, 15));
+        assert!(
+            theirs[0].text.ends_with(
+                ". The Mongols got 15 Gold back, half the 30 Production Tithe Station had put into it."
+            ),
+            "{}",
+            theirs[0].text
+        );
 
         // Real `observer_view()` (anchored on seat 0) names every empire in third person,
         // including when seat 0 itself loses or wins, with neutral tone.

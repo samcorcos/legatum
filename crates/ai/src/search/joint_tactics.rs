@@ -2917,6 +2917,131 @@ struct Rollouts<'a> {
     air_policies: &'a [Vec<Order>],
     /// Per candidate (`unit_orders`), its scores so far.
     known: Vec<(Vec<Order>, Vec<KnownScore>)>,
+    /// Continuation transposition table keyed by exact post-turn arena state, turn index, and
+    /// continuation policy (`foe_cont`). Skips redundant `t+1..=horizon` suffixes when distinct
+    /// Turn-1 candidates or foe modes converge to the same post-turn arena state.
+    cont_tt: ContTable,
+}
+
+const CONT_TT_BUCKETS: usize = 64;
+const CONT_TT_WAYS: usize = 4;
+
+struct ContEntry {
+    fp: u64,
+    after_turn: u32,
+    cont_policy: u8,
+    /// `None` if the suffix drew no dice (valid for all seeds); `Some(seed)` otherwise.
+    seed: Option<u64>,
+    score: i64,
+    /// Exact post-turn `GameState` with `dice_seed` cleared to `None`.
+    state: GameState,
+}
+
+struct ContTable {
+    buckets: Vec<Vec<ContEntry>>,
+    next_way: Vec<u8>,
+}
+
+impl ContTable {
+    fn new(enabled: bool) -> Self {
+        if enabled {
+            Self {
+                buckets: (0..CONT_TT_BUCKETS).map(|_| Vec::new()).collect(),
+                next_way: vec![0; CONT_TT_BUCKETS],
+            }
+        } else {
+            Self {
+                buckets: Vec::new(),
+                next_way: Vec::new(),
+            }
+        }
+    }
+
+    #[inline]
+    fn enabled(&self) -> bool {
+        !self.buckets.is_empty()
+    }
+
+    #[inline]
+    fn bucket(fp: u64) -> usize {
+        let mut z = fp.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        ((z ^ (z >> 31)) as usize) & (CONT_TT_BUCKETS - 1)
+    }
+
+    fn lookup(
+        &self,
+        fp: u64,
+        after_turn: u32,
+        cont_policy: u8,
+        dice_seed: u64,
+        state: &mut GameState,
+    ) -> Option<(i64, bool)> {
+        let b = Self::bucket(fp);
+        let bucket = &self.buckets[b];
+        if bucket.is_empty() {
+            return None;
+        }
+        let saved_seed = state.dice_seed.take();
+        let found = bucket.iter().find_map(|e| {
+            if e.fp == fp
+                && e.after_turn == after_turn
+                && e.cont_policy == cont_policy
+                && e.seed.is_none_or(|sd| sd == dice_seed)
+                && e.state == *state
+            {
+                Some((e.score, e.seed.is_some()))
+            } else {
+                None
+            }
+        });
+        state.dice_seed = saved_seed;
+        found
+    }
+
+    fn insert(&mut self, entry: ContEntry) {
+        let b = Self::bucket(entry.fp);
+        let bucket = &mut self.buckets[b];
+        if bucket.len() < CONT_TT_WAYS {
+            bucket.push(entry);
+        } else {
+            let way = self.next_way[b] as usize;
+            self.next_way[b] = ((way + 1) % CONT_TT_WAYS) as u8;
+            bucket[way] = entry;
+        }
+    }
+}
+
+fn cont_fingerprint(state: &GameState, after_turn: u32, cont_policy: u8) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    let mix = |h: &mut u64, v: u64| {
+        *h = (*h ^ v).wrapping_mul(0x0100_0000_01b3);
+    };
+    mix(&mut h, u64::from(after_turn));
+    mix(&mut h, u64::from(cont_policy));
+    mix(&mut h, u64::from(state.turn));
+    mix(&mut h, state.units.len() as u64);
+    for u in state.units.values() {
+        mix(&mut h, u64::from(u.id.0));
+        mix(
+            &mut h,
+            ((u.pos.q as u32 as u64) << 32) | (u.pos.r as u32 as u64),
+        );
+        mix(
+            &mut h,
+            ((u.hp as u32 as u64) << 32) | (u.moves_left as u32 as u64),
+        );
+        mix(&mut h, u64::from(u.owner.0) | ((u.kind as u64) << 16));
+    }
+    mix(&mut h, state.cities.len() as u64);
+    for c in state.cities.values() {
+        mix(&mut h, u64::from(c.id.0));
+        mix(&mut h, u64::from(c.owner.0) | ((c.hp as u32 as u64) << 16));
+        mix(&mut h, c.walls_hp() as u64);
+    }
+    mix(&mut h, state.aircraft.len() as u64);
+    h
 }
 
 struct KnownScore {
@@ -2930,13 +3055,22 @@ struct KnownScore {
 
 impl Rollouts<'_> {
     /// Play `unit_orders` (combined with `base_other`) out against one foe response and score.
-    fn play(&mut self, unit_orders: &[Order], foe_mode: u8, dice_seed: u64) -> i64 {
+    /// Returns `(score, suffix_used_dice)` where `suffix_used_dice` propagates whether a cached
+    /// continuation suffix drew dice so `score()` never misclassifies seed-dependent results.
+    fn play(&mut self, unit_orders: &[Order], foe_mode: u8, dice_seed: u64) -> (i64, bool) {
         let (me, theater) = (self.me, self.theater);
         let foe_t1 = match foe_mode {
             1 => &self.foes.sortie,
             2 if self.profile.deep => &self.foes.counter_focus,
             3 if self.profile.v2 => &self.foes.siege_rush,
             _ => &self.foes.hard,
+        };
+        let cont_policy: u8 = if self.profile.v2 {
+            v2_foe_cont_mode(theater.kind, foe_mode) as u8
+        } else if self.profile.deep {
+            u8::from(foe_mode == 2)
+        } else {
+            0
         };
         let s = match &mut self.scratch {
             Some(s) => {
@@ -2969,6 +3103,8 @@ impl Rollouts<'_> {
             _ => None,
         };
         let mut decided = None;
+        let mut pending: Vec<(u64, u32, GameState, u64)> = Vec::new();
+        let mut debug_hit: Option<(i64, bool)> = None;
         for t in 1..=self.profile.horizon {
             let mut orders: BTreeMap<PlayerId, Vec<Order>> = BTreeMap::new();
             if t == 1 {
@@ -3031,8 +3167,36 @@ impl Rollouts<'_> {
                     break;
                 }
             }
+            if self.cont_tt.enabled() && t < self.profile.horizon && t <= 2 && debug_hit.is_none() {
+                let fp = cont_fingerprint(s, t, cont_policy);
+                if let Some((cached_score, cached_used_dice)) =
+                    self.cont_tt.lookup(fp, t, cont_policy, dice_seed, s)
+                {
+                    if cfg!(debug_assertions) {
+                        debug_hit = Some((cached_score, cached_used_dice));
+                    } else {
+                        let end_reads = legatum_core::dice_reads();
+                        for (pfp, pt, pstate, preads) in pending {
+                            let used = (end_reads != preads) || cached_used_dice;
+                            self.cont_tt.insert(ContEntry {
+                                fp: pfp,
+                                after_turn: pt,
+                                cont_policy,
+                                seed: used.then_some(dice_seed),
+                                score: cached_score,
+                                state: pstate,
+                            });
+                        }
+                        return (cached_score, cached_used_dice);
+                    }
+                } else {
+                    let mut snap = s.clone();
+                    snap.dice_seed = None;
+                    pending.push((fp, t, snap, legatum_core::dice_reads()));
+                }
+            }
         }
-        score_arena(
+        let score = score_arena(
             self.arena,
             s,
             me,
@@ -3043,7 +3207,23 @@ impl Rollouts<'_> {
             self.preservation,
             self.profile,
             self.peace_teams,
-        )
+        );
+        if let Some((cached_score, _)) = debug_hit {
+            debug_assert_eq!(cached_score, score, "reused continuation suffix score");
+        }
+        let end_reads = legatum_core::dice_reads();
+        for (pfp, pt, pstate, preads) in pending {
+            let used = end_reads != preads;
+            self.cont_tt.insert(ContEntry {
+                fp: pfp,
+                after_turn: pt,
+                cont_policy,
+                seed: used.then_some(dice_seed),
+                score,
+                state: pstate,
+            });
+        }
+        (score, debug_hit.is_some_and(|(_, used)| used))
     }
 
     /// The score of one candidate on sample `i` (cycles over configured foe modes). Combat has
@@ -3072,8 +3252,8 @@ impl Rollouts<'_> {
             return score;
         }
         let reads = legatum_core::dice_reads();
-        let score = self.play(unit_orders, foe_mode, dice_seed);
-        let seed = (legatum_core::dice_reads() != reads).then_some(dice_seed);
+        let (score, suffix_used_dice) = self.play(unit_orders, foe_mode, dice_seed);
+        let seed = (legatum_core::dice_reads() != reads || suffix_used_dice).then_some(dice_seed);
         if let Some(found) = found {
             debug_assert_eq!(found, score, "reused rollout score");
             return found;
@@ -5066,6 +5246,7 @@ pub(crate) fn choose_with_air(
             peace_teams: &peace_teams,
             air_policies: &air_policy_orders,
             known: Vec::new(),
+            cont_tt: ContTable::new(profile.horizon >= 3),
         };
 
         let theater_fixed: BTreeSet<UnitId> =
@@ -11513,6 +11694,167 @@ mod tests {
                 "Steel-unsupplied Bomber (rem HP {hp_unsup_steel}) must deal strictly less damage than supplied control (rem HP {hp_sup_steel})"
             );
         }
+    }
+
+    #[test]
+    fn cont_table_validates_state_and_propagates_dice_seed_dependency() {
+        let mut setup = legatum_core::GameSetup::all_ai(77);
+        setup.width = 6;
+        setup.height = 6;
+        setup.players.truncate(2);
+        let map = Map::new(6, 6, Terrain::Plains);
+        let mut state = blank_game(&setup, map);
+        state.turn = 10;
+        state.dice_seed = Some(1001);
+
+        let mut tt = ContTable::new(true);
+        let fp = cont_fingerprint(&state, 1, 0);
+
+        // 1. Seed-independent suffix hits for any seed and restores state.dice_seed.
+        let mut snap = state.clone();
+        snap.dice_seed = None;
+        tt.insert(ContEntry {
+            fp,
+            after_turn: 1,
+            cont_policy: 0,
+            seed: None,
+            score: 420,
+            state: snap.clone(),
+        });
+        state.dice_seed = Some(9999);
+        assert_eq!(tt.lookup(fp, 1, 0, 9999, &mut state), Some((420, false)));
+        assert_eq!(state.dice_seed, Some(9999));
+        // Different continuation policy or turn misses.
+        assert_eq!(tt.lookup(fp, 1, 1, 9999, &mut state), None);
+        assert_eq!(tt.lookup(fp, 2, 0, 9999, &mut state), None);
+
+        // 2. Seed-dependent suffix only hits for matching seed and propagates used_dice = true.
+        let fp2 = cont_fingerprint(&state, 2, 1);
+        tt.insert(ContEntry {
+            fp: fp2,
+            after_turn: 2,
+            cont_policy: 1,
+            seed: Some(5555),
+            score: -77,
+            state: snap,
+        });
+        assert_eq!(tt.lookup(fp2, 2, 1, 4444, &mut state), None);
+        assert_eq!(tt.lookup(fp2, 2, 1, 5555, &mut state), Some((-77, true)));
+
+        // 3. Any mutation to GameState misses exact equality even if fingerprint were forced equal.
+        state.turn = 11;
+        assert_eq!(tt.lookup(fp, 1, 0, 9999, &mut state), None);
+    }
+
+    #[test]
+    fn rollouts_score_propagates_dice_dependency_from_cached_continuation_suffix() {
+        use legatum_core::game::spawn_unit;
+
+        let mut setup = legatum_core::GameSetup::all_ai(79);
+        (
+            setup.width,
+            setup.height,
+            setup.legacy_all_war,
+            setup.barbarians,
+        ) = (8, 8, true, false);
+        setup.players.truncate(2);
+        let map = Map::new(8, 8, Terrain::Plains);
+        let mut arena = blank_game(&setup, map);
+        arena.turn = 12;
+        let u_me = spawn_unit(&mut arena, PlayerId(0), UnitKind::Spearman, off(2, 3));
+        let _u_foe = spawn_unit(&mut arena, PlayerId(1), UnitKind::Spearman, off(5, 3));
+
+        let theater = Theater {
+            kind: TheaterKind::Field,
+            center: off(3, 3),
+            city: None,
+            enemy: PlayerId(1),
+            units: vec![u_me],
+        };
+        let foes = PrecomputedFoes {
+            hard: BTreeMap::new(),
+            sortie: BTreeMap::new(),
+            counter_focus: BTreeMap::new(),
+            siege_rush: BTreeMap::new(),
+        };
+        let peace_teams = BTreeSet::new();
+        let profile = TacticsProfile::from_depth(3); // horizon = 4, v2 = true
+        let cand = vec![Order::SkipUnit { unit: u_me }];
+
+        let make_rollouts = || Rollouts {
+            arena: &arena,
+            scratch: None,
+            my_orders: Vec::new(),
+            me: PlayerId(0),
+            theater: &theater,
+            center_arena: off(3, 3),
+            base_other: &[],
+            foes: &foes,
+            active_modes: vec![0],
+            value_ctx: None,
+            preservation: PreservationWeights::from_decisions(&crate::DecisionParams::default()),
+            profile,
+            peace_teams: &peace_teams,
+            air_policies: &[],
+            known: Vec::new(),
+            cont_tt: ContTable::new(true),
+        };
+
+        // Compute the exact post-Turn-1 arena state and true score without any dice reads.
+        let mut baseline = make_rollouts();
+        let real_score = baseline.score(&cand, 0, 1111);
+        assert_eq!(
+            baseline.known[0].1[0].seed, None,
+            "deterministic rollout without dice should record seed=None"
+        );
+        let mut t1_state = arena.clone();
+        t1_state.dice_seed = Some(1111);
+        let mut t1_orders = BTreeMap::new();
+        t1_orders.insert(PlayerId(0), cand.clone());
+        play_tactical_turn(&mut t1_state, &t1_orders);
+        heal_arena_cities(&mut t1_state);
+        t1_state.dice_seed = None;
+        let cont_policy = v2_foe_cont_mode(theater.kind, 0) as u8;
+        let fp = cont_fingerprint(&t1_state, 1, cont_policy);
+
+        // Pre-seed a dice-dependent cached suffix for seed 1111. In release builds use a distinct
+        // sentinel score to prove the early-return hit fires without running the suffix or
+        // bumping dice_reads(), and still prevents seed 2222 from reusing the outer score.
+        let cached_score = if cfg!(debug_assertions) {
+            real_score
+        } else {
+            real_score + 12_345
+        };
+        let mut rollouts = make_rollouts();
+        rollouts.cont_tt.insert(ContEntry {
+            fp,
+            after_turn: 1,
+            cont_policy,
+            seed: Some(1111),
+            score: cached_score,
+            state: t1_state,
+        });
+
+        let s1 = rollouts.score(&cand, 0, 1111);
+        assert_eq!(s1, cached_score);
+        assert_eq!(rollouts.known.len(), 1);
+        assert_eq!(rollouts.known[0].1.len(), 1);
+        assert_eq!(
+            rollouts.known[0].1[0].seed,
+            Some(1111),
+            "cached dice-dependent suffix must propagate seed dependency into Rollouts::known"
+        );
+
+        let s2 = rollouts.score(&cand, 0, 2222);
+        assert_eq!(
+            s2, real_score,
+            "second seed must not reuse the dice-dependent outer score from seed 1111"
+        );
+        assert_eq!(
+            rollouts.known[0].1.len(),
+            2,
+            "second seed must evaluate independently and store its own KnownScore entry"
+        );
     }
 
     #[test]

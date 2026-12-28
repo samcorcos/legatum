@@ -12,10 +12,13 @@ touch web-build inputs (`app/**` excluding `*.test.ts(x)` and `app/e2e/tour/**`,
 `rust-toolchain.toml`, `.nvmrc`, `scripts/build-wasm.sh`, `scripts/build-map-web.sh`, `scripts/build-web.sh`,
 `tools/release/**`, `docs/media/legatum-teaser.mp4`, or `.github/workflows/deploy-web.yml`).
 Docs-only, skill, sim/analysis, and non-hosted test pushes to `master` intentionally create no deploy run, so they
-neither rebuild an identical bundle nor cancel an in-flight deploy. When checking deploy health against a newer
-`master` commit that has no run of its own, compare the last green deployed commit against the intervening diff
-(confirming no web-build input changed) or report it unverified rather than assuming a missing run is healthy; use
-`workflow_dispatch` whenever you need an explicit recovery or forced deploy.
+do not rebuild an identical bundle. New pushes no longer cancel a running deploy. GitHub keeps only the last run to
+enter the pending slot, so a `cancelled` run usually means a later one carries its commit. When checking deploy health
+against a newer `master` commit that has no run of its own, compare the last green deployed commit against the
+intervening diff (confirming no web-build input changed) or report it unverified rather than assuming a missing run is
+healthy. For recovery or a forced deploy, start a fresh manual run (`workflow_dispatch`) on `master` and verify the
+deployed SHA. Don't rerun an old run, which publishes its old commit, and don't dispatch from another branch, which can
+displace a waiting `master` run and then deploy nothing.
 
 When triggered, the workflow builds the engine as WebAssembly and the web UI (`scripts/build-web.sh`), plays a short
 game against the result on a plain static server (`npm run e2e:hosted` in `app/`), creates the Cloudflare Pages
@@ -112,8 +115,14 @@ as before.
 
 Every web build, and CI's app build, also runs `tools/release/check-dist-refs.mjs`: it fails if the JS, CSS or HTML
 points to a file the build does not contain (a link to a folder, such as `/`, counts when the folder has an `index.html`).
-A file that only a kept older build's scripts or styles name, and that the live site had already lost, is listed as
-a warning (`unavailable` in `asset-history.json`) and does not stop the build.
+A file that only a kept older build's scripts or styles name, and that the live site had already lost and no
+fallback supplied, is listed as a warning (`unavailable` in `asset-history.json`) and does not stop the build.
+
+To bring such files back, `carry-assets.mjs --fallback https://<deployment>.legatum-game.pages.dev` asks an older
+deployment for what a kept build needs and the live site has lost (only with `--from`). It never replaces a
+file, and a fallback that fails only warns. `scripts/build-web.sh` pins one (issue 2764); remove it once a deploy that
+went live has logged the files as restored, with no `stopped asking` warning, because the live site then carries them
+itself, or after 2027-01-18.
 
 ## The iPhone test build (TestFlight)
 

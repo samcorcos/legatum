@@ -38,9 +38,11 @@ on:
 permissions:
   contents: read
 
+# Merges can come faster than a deploy takes (typically 14 to 18 minutes), so a newer push never cancels the running
+# one. It waits, and GitHub keeps only the last run to start waiting.
 concurrency:
   group: deploy-web
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   # The optional 3D map (Settings > Map view). 0 takes it out of the site again.

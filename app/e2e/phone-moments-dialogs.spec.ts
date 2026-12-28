@@ -255,6 +255,25 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await expect(plate).toHaveCount(0);
   });
 
+  test('an attack on an ally says who attacked whom and where, and fits the plate whole', async ({ page }) => {
+    test.setTimeout(150_000);
+    await boot(page);
+    const v = await view(page);
+    const held = (team: number) => v.cities.some((c) => v.players.some((p) => p.id === c.owner && p.team === team));
+    const [enemy, ally] = [...new Set(v.players.filter((p) => p.team !== v.team && p.alive && (v.diplomacy.met ?? []).includes(p.team) && held(p.team)).map((p) => p.team))];
+    const war = (a: number, b: number): Relation => ({ a: Math.min(a, b), b: Math.max(a, b), state: 'War', security: null, effective_turn: v.turn - 1, guarantee_until: 0, version: 1, war_id: 1, declarers: [enemy] });
+    const events: Event[] = [{ type: 'WarDeclared', relation: war(enemy, ally) }, { type: 'WarJoined', team: v.team, ally, relation: war(enemy, v.team) }];
+    const alarms = alarmsForTurn(events, v, v);
+    expect(alarms.map((a) => a.kind)).toEqual(['allyWar']);
+    await stage(page, { events, alarms });
+    const plate = page.getByTestId('alarm-plate');
+    await expect(plate).toContainText(/ attacked your ally /);
+    await expect(plate.getByTestId('alarm-facts')).toContainText('None of your cities was attacked.');
+    await expect(plate.getByTestId('alarm-facts')).toContainText(/Closest known cities: .+ tiles? apart\./);
+    await check(page, plate, size, 'alarm-ally-war');
+    expect(await plate.locator('.m-vr-body').evaluate((el) => el.scrollHeight - el.clientHeight), 'the ally plate fits whole').toBeLessThanOrEqual(1);
+  });
+
   test('the two race alarms name an empire by its race label, met or not', async ({ page }) => {
     test.setTimeout(150_000);
     await boot(page);

@@ -655,6 +655,10 @@ fn move_why(view: &PlayerView, unit: &UnitView, at: Hex) -> String {
         UnitKind::Scout => return "Exploring finds city sites, ruins and rivals.".into(),
         _ => {}
     }
+    // In sight and empty: a camp only remembered may have its guard.
+    if unit.military && crate::unit_orders::empty_camp_at(view, at) {
+        return "Walking in clears the barbarian camp.".into();
+    }
     let home = own_cities(view).min_by_key(|c| c.pos.distance(at));
     if let Some(home) = home {
         let danger = view

@@ -59,11 +59,7 @@ export function RazeConfirm({ view, city, orders, noGold, onCancel, onConfirm, d
           ))}
         </ul>
       )}
-      {noGold ? (
-        <p>Its tiles are released at 0 population. Turning Raze off or losing the city stops razing.</p>
-      ) : (
-        <p>You gain 10 Gold per population removed (+{razeGold} Gold total if completed). Turning Raze off or losing the city stops razing.</p>
-      )}
+      {!noGold && <p>+{razeGold} Gold in all.</p>}
       <div className="raze-buttons">
         <button type="button" className="btn" data-testid="raze-keep" autoFocus onClick={onCancel}>
           Keep it

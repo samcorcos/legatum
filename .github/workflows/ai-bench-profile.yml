@@ -1,0 +1,70 @@
+name: AI benchmark speed profile
+
+# Trains the speed profile (PGO) that ai-bench.yml compiles legatum-sim with: about 10% faster games,
+# same results. One per simulator commit on master, about 5 minutes on a free runner. If this fails,
+# benchmarks use an older profile or none, and only run slower.
+on:
+  push:
+    branches: [master]
+    paths:
+      - crates/core/**
+      - crates/ai/**
+      - crates/sim/**
+      - crates/wasm/**
+      - crates/archive/**
+      - crates/analysis/**
+      - .cargo/**
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/ai-bench-profile.yml
+
+permissions:
+  contents: read
+
+jobs:
+  train:
+    name: Train speed profile
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      # Must match "Find the speed profile" in ai-bench.yml.
+      - name: Resolve profile key
+        id: key
+        run: |
+          set -euo pipefail
+          entries=$(git ls-tree HEAD -- \
+            crates/core crates/ai crates/sim crates/wasm crates/archive crates/analysis .cargo Cargo.toml Cargo.lock)
+          tree=$(sha256sum <<<"$entries" | cut -c1-24)
+          echo "key=ai-bench-pgo-v1-$(sha256sum rust-toolchain.toml | cut -c1-12)-$tree" >> "$GITHUB_OUTPUT"
+
+      # Same compile settings as ai-bench.yml: with others, function names differ and nothing matches.
+      - name: Build, train and merge
+        run: |
+          set -euo pipefail
+          rustup show >/dev/null
+          rustup component add llvm-tools
+          RUSTFLAGS="-C target-cpu=neoverse-n2 -Cprofile-generate=/tmp/pgo-raw" \
+            cargo build --release --config 'profile.release.lto="thin"' -p legatum-sim --bin legatum-sim
+          rm -rf /tmp/pgo-raw # written by build scripts
+          # The census workload. One process per core, because the counters are not atomic.
+          pids=()
+          for seed in 1000 2000 3000 4000; do
+            target/release/legatum-sim --players 6 --difficulty hard --random-all-factions \
+              --games 2 --seed "$seed" --threads 1 --out-dir "/tmp/train-$seed" >/dev/null &
+            pids+=($!)
+          done
+          for pid in "${pids[@]}"; do wait "$pid"; done
+          mkdir -p /tmp/ai-bench-pgo
+          "$(ls "$(rustc --print sysroot)"/lib/rustlib/*/bin/llvm-profdata)" \
+            merge -o /tmp/ai-bench-pgo/sim.profdata /tmp/pgo-raw/*.profraw
+
+      - name: Save profile
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/ai-bench-pgo/sim.profdata
+          key: ${{ steps.key.outputs.key }}

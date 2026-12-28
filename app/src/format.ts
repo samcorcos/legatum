@@ -1763,7 +1763,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'WonderRaceLost':
       // One wording with the city's decision and the moment card (`wonderRace.ts`).
-      return line('cities', wonderLostLine(who(ctx, e.winner), e.building, ctx.cityName(e.city), e.production, e.gold, e.active ?? true, ctx.playerFaction?.(e.owner)), {
+      return line('cities', wonderLostLine(who(ctx, e.winner), e.building, ctx.cityName(e.city), e.production, e.gold, e.active ?? true, ctx.playerFaction?.(e.owner), who(ctx, e.owner)), {
         players: [e.owner], at: ctx.cityPos(e.city), weight: 2, tone: mine(e.owner) ? 'bad' : 'good',
       });
     case 'TechResearched':
@@ -2238,7 +2238,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('victory', `${own ? 'Your' : cap(possessiveOf(empire(e.team)))} hold on ${e.target} VP was broken after ${e.turns_held} of ${HOLD_TURNS} turns`, {
         weight: 2, tone: own || ally ? 'bad' : 'good',
         // Still at the target: the holder was eliminated.
-        details: [`${e.vp >= e.target ? 'The last city fell' : `VP fell to ${e.vp}, below the ${e.target} needed`}, so the count is back to zero.`],
+        details: [`${e.vp >= e.target ? `${own ? 'Your' : 'Their'} last city fell` : `VP fell to ${e.vp}, below the ${e.target} needed`}, so the count is back to zero.`],
       });
     }
     case 'GameWon':

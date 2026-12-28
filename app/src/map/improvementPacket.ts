@@ -41,6 +41,9 @@ export function sitePacket(view: PlayerView): Site[] {
   });
 }
 
+/** The hexes in sight where this seat sees Fish, in order. The board shows none on remembered water. */
+export const fishPacket = (view: PlayerView): number[] => view.tiles.flatMap((t, tile) => t.explored && t.visible && t.resource === 'Fish' ? [tile] : []);
+
 /** The works standing on the land this seat knows, by tile. */
 export function improvementPacket(view: PlayerView): ImprovementSite[] {
   const { width, height, tiles, me } = view;

@@ -2,7 +2,7 @@
 // (mobile/pages/UnitPage.tsx), so they say the same thing.
 import { siegeTier } from './combat';
 import { builtInSiege, CLASS_NAME, CLASS_NOTE, NO_CLASS_BONUS, RULES, unitClass, unitEraTier, wallLevelLabel } from './data';
-import type { PlayerView, UnitKind, UnitView } from './types';
+import type { PlayerView, Terrain, UnitKind, UnitView } from './types';
 
 const SIEGE_REACH = ['', 'I', 'II', 'III'];
 
@@ -30,5 +30,6 @@ export function lostClassBonus(kind: UnitKind): boolean {
   return (cls === 'Melee' || cls === 'Mounted') && unitEraTier(kind) >= RULES.triangleEndsAtEraTier;
 }
 
-/** How far a unit sees. The figure already counts the Hills it stands on, so the line says so. */
-export const sightSentence = (sight: number, onHills: boolean): string => onHills ? `Sees ${sight} tiles, counting 1 for Hills.` : `Sees ${sight} tiles. Hills add 1.`;
+/** How far a unit sees. The figure already counts the Hills or Mountain it stands on, so the line says so. */
+export const sightSentence = (sight: number, ground: Terrain | null | undefined): string => ground === 'Hills' ? `Sees ${sight} tiles, counting 1 for Hills.`
+  : ground === 'Mountains' ? `Sees ${sight} tiles, counting 2 for the Mountain.` : `Sees ${sight} tiles. Hills add 1.`;

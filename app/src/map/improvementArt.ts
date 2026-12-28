@@ -2,6 +2,7 @@
 // ground that runs across neighbouring farms). The strategic tier remains the resource marker's
 // solid improvement ring (`resourceIcons.ts`). Images are quiet, transparent ground scenes so
 // terrain shows through their edges; the map clips the scene to its own hex.
+import { afresh, type Hold } from './hold';
 import type { Rect } from './compass';
 import type { LookId } from '../brand/look';
 import type { ImprovementKind, PlayerView, Terrain } from '../types';
@@ -331,7 +332,7 @@ function drawFeatheredUnderUnit(
 }
 
 /** Draw after terrain, before resource medallions, unit miniatures and city banners. Returns bounds of banner-displaced paintings so yield clusters stay off them. */
-export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId, covers: readonly Rect[] = [], solid?: ReadonlySet<number>): Rect[] {
+export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, _look: LookId, covers: readonly Rect[] = [], solid?: ReadonlySet<number>, hold: Hold = afresh): Rect[] {
   const r = HEX_SIZE * cam.zoom;
   if (improvementDetail(r) !== 'art') return [];
   const W = view.width;
@@ -352,9 +353,12 @@ export function drawImprovements(ctx: CanvasRenderingContext2D, view: PlayerView
     const full = size * improvementWorldScale(stem);
     const img = improvementImage(stem, full * dpr);
     if (!img) continue;
-    const layout = covers.length ? improvementLayout(x, y, r, covers, full) : { x, y, size: full };
+    const layout = hold(i, r, () => {
+      const at = covers.length ? improvementLayout(x, y, r, covers, full) : { x, y, size: full };
+      return at && { dx: at.x - x, dy: at.y - y, size: at.size };
+    }, (at, by) => at && { dx: at.dx * by, dy: at.dy * by, size: at.size * by });
     if (!layout) continue;
-    const ax = layout.x, ay = layout.y, drawSize = layout.size;
+    const ax = x + layout.dx, ay = y + layout.dy, drawSize = layout.size;
     if (drawSize < full && ay < y - r * 0.15) displaced.push(improvementBounds(ax, ay, drawSize));
     ctx.save();
     ctx.globalAlpha = (t.visible ? 0.92 : 0.64) * (imp.pillaged ? 0.52 : 1);

@@ -28,6 +28,7 @@ type MapDevice = {
   createShaderModule(d: { code: string }): unknown;
   pushErrorScope(filter: 'validation'): void;
   popErrorScope(): Promise<unknown>;
+  queue: { submit(buffers: []): void };
 };
 
 type Host = Window & {
@@ -370,6 +371,28 @@ test.describe('optional Rust map surface', () => {
     expect(await match('2d', played)).toEqual(played);
   });
 
+  test('the side panels say the same and keep their size in 2D and 3D', async ({ page, baseURL }) => {
+    const { errors } = await watch(page, baseURL!);
+    const panels = () => page.evaluate(() => ['.sidebar-scroll', '.turn-details', '.turn-action-dock'].map(s => {
+      const el = document.querySelector<HTMLElement>('.right-sidebar ' + s)!, { x, y, width, height } = el.getBoundingClientRect();
+      return { s, x, y, width, height, text: el.innerText };
+    }));
+    await openLateRace(page);
+    await clearOverlays(page);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }]) {
+      await page.setViewportSize(size);
+      await requestMode(page, '2d');
+      await mode(page, '2d');
+      const painted = await panels();
+      expect(painted.every(p => p.text)).toBe(true);
+      await requestMode(page, '3d');
+      await mode(page, '3d');
+      expect(await panels()).toEqual(painted);
+    }
+    expect(errors).toEqual([]);
+  });
+
   test("the title screen's Settings chooses 3D for the next game", async ({ page, baseURL }) => {
     const { requests, errors } = await watch(page, baseURL!);
     await page.goto('/');
@@ -456,7 +479,12 @@ test.describe('optional Rust map surface', () => {
       });
       await page.waitForTimeout(500);
       await mode(page, '3d');
-      await page.evaluate(() => { for (let i = 0; i < 3; i++) (window as unknown as Host).mapDevice!.createShaderModule({ code: 'broken' }); });
+      await page.evaluate(() => {
+        const device = (window as unknown as Host).mapDevice!;
+        for (let i = 0; i < 3; i++) device.createShaderModule({ code: 'broken' });
+        // A still view submits nothing, and Chrome may sit on the errors until something is submitted.
+        device.queue.submit([]);
+      });
     }
     await expect(map(page)).toHaveAttribute('data-map-status', 'failed');
     await mode(page, '2d');
@@ -1234,28 +1262,6 @@ test.describe('optional Rust map surface', () => {
     expect(requests).toContain(binaryPath);
     await expect(surface(page)).toHaveCount(0);
     await zoom(page);
-    expect(errors).toEqual([]);
-  });
-
-  test('the side panels say the same and keep their size in 2D and 3D', async ({ page, baseURL }) => {
-    const { errors } = await watch(page, baseURL!);
-    const panels = () => page.evaluate(() => ['.sidebar-scroll', '.turn-details', '.turn-action-dock'].map(s => {
-      const el = document.querySelector<HTMLElement>('.right-sidebar ' + s)!, { x, y, width, height } = el.getBoundingClientRect();
-      return { s, x, y, width, height, text: el.innerText };
-    }));
-    await openLateRace(page);
-    await clearOverlays(page);
-    await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }]) {
-      await page.setViewportSize(size);
-      await requestMode(page, '2d');
-      await mode(page, '2d');
-      const painted = await panels();
-      expect(painted.every(p => p.text)).toBe(true);
-      await requestMode(page, '3d');
-      await mode(page, '3d');
-      expect(await panels()).toEqual(painted);
-    }
     expect(errors).toEqual([]);
   });
 

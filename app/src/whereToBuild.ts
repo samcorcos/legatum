@@ -252,7 +252,7 @@ export function whereSummary(w: WhereToBuild, here?: number, why = true): WhereS
   if (once && building) {
     const verb = building.state === 'building' ? 'Building' : 'Queued';
     const where = building.cityId === here ? 'here' : `in ${building.name}`;
-    if (building.waits) return { kind: 'building', text: `Queued ${where}; waits for the tomb` };
+    if (building.waits) return { kind: 'building', text: `Queued ${where}; waits for the Royal Tomb` };
     return { kind: 'building', text: `${verb} ${where}${building.turns ? `; ${turnsWord(building.turns)} left` : ''}` };
   }
   // A tie goes to the city whose panel it is: it is as fast as any.

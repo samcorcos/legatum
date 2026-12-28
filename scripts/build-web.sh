@@ -20,6 +20,10 @@
 # Every build is also published at v/<id>/ and listed in versions.json, and the earlier builds the site lists stay
 # (tools/release/keep-builds.mjs), so a game always finishes on the version it started on. LEGATUM_BUILD_ID
 # overrides the id (default: the commit).
+# LEGATUM_SKIP_LICENSES=1 (CI only; requires a non-empty pre-generated app/public/THIRD_PARTY_LICENSES.txt)
+# reuses an already-generated licence notice file instead of invoking cargo metadata again.
+# LEGATUM_SKIP_VERSION_ARCHIVE=1 (CI map-3d only) skips copying dist/ to v/<id>/ and the teaser mp4; deploy and
+# local builds leave it unset so every shipped build still publishes v/<id>/ and media/legatum-teaser.mp4.
 # LEGATUM_RELAY_URL overrides the relay (default: the live one below); set it to "none" for a build without
 # online play (Multiplayer is disabled when there is no relay).
 # Needs: Rust (cargo + wasm-pack), Node/npm. Check the result with: cd app && npm run e2e:hosted
@@ -103,8 +107,14 @@ if [ "${LEGATUM_SKIP_VERSION_ARCHIVE:-0}" != 1 ]; then
     --label "$LEGATUM_BUILD_LABEL" --commit "$commit" ${LEGATUM_CARRY_ASSETS_FROM:+--from "$LEGATUM_CARRY_ASSETS_FROM"} \
     ${legacy_keep[@]+"${legacy_keep[@]}"}
   # Keep earlier builds' files: every asset used in the last 3 days (open tabs) plus every asset referenced by
-  # a kept v/<id>/ build page above.
-  if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
+  # a kept v/<id>/ build page above. The fallback is the last deployment before the site carried only those files
+  # (#2258; the reader missed lazy stylesheets until #2763). On 2026-12-27 it held all 109 lost styles of the
+  # builds at rules 161 or below (issue 2764).
+  # One deploy puts them back on the live site, which then carries them itself: remove --fallback after that, or
+  # after 2027-01-18, when the last of those builds leaves versions.json.
+  if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" \
+    --fallback https://0ce54fc8.legatum-game.pages.dev \
+    ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
   # The README's teaser poster links to the video on the site: GitHub's own page for an mp4 this size shows
   # "can't show files this big" instead of playing it. Copied after keep-builds so it is not repeated under v/<id>/.
   mkdir -p dist/media
