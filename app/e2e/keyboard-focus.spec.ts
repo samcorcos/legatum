@@ -1,6 +1,5 @@
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
-import { skipEndFilm } from './turnActions';
 import { postGameSave } from '../src/test/postGameFixture';
 import { coreFixture } from '../src/test/coreFixture';
 import { supplyCity } from '../src/test/supplyFixture';
@@ -8,9 +7,9 @@ import { supplyCity } from '../src/test/supplyFixture';
 const ink = 'rgb(43, 36, 25)';
 
 test('keyboard focus follows the dark end plate and the paper report', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   const { game, turn } = postGameSave('swiss-win');
   await openGame(page, game, { turn, waitTurn: false });
-  await skipEndFilm(page);
   await expect(page.getByTestId('game-reveal')).toHaveAttribute('data-settled', 'true');
   await page.keyboard.press('Tab');
   const action = page.locator('.gr-actions .btn.primary');
