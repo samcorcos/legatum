@@ -1,0 +1,21 @@
+/* Figures and bars that settle when a turn opens (settle.tsx). The page's text is always the true figure: the rolling
+   one is drawn over it, only where the browser can keep drawn text out of the accessible name. */
+.roll { position: relative; display: inline-block; }
+@supports (content: 'x' / '') {
+  .roll[data-roll] { -webkit-text-fill-color: transparent; }
+  .roll[data-roll]::after {
+    content: attr(data-roll) / '';
+    position: absolute;
+    top: 0;
+    right: 0;
+    white-space: pre;
+    -webkit-text-fill-color: currentColor;
+    pointer-events: none;
+  }
+}
+
+/* Bars and the race's pips move only while a turn opens; any other change (another city, another technology) is immediate.
+   `data-settle` is set by watchTurns, on a desktop game screen only. */
+:root[data-settle='still'] :is(.pbar-fill, .research-progress > span, .vh-meter-bar i, .d-meter i) { transition: none; }
+:root[data-settle='on'] :is(.pbar-fill, .research-progress > span, .vh-meter-bar i, .d-meter i) { transition: width .4s ease-out; }
+:root[data-settle='on'] .vh-pips i { transition: background-color .4s ease-out, box-shadow .4s ease-out; }

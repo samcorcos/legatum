@@ -20,6 +20,7 @@ import { bankruptcyWarning, FORECAST_ASSUMPTIONS } from '../ui/forecastWarnings'
 import { BreakdownTable, Icon, Kbd, Tip, YieldIcon } from '../ui/index';
 import { PortraitRoundel } from '../ui/premium';
 import { pendingSpend } from '../ui/productionPurchases';
+import { Fill, Roll } from '../ui/settle';
 import { SupplyChips } from '../ui/SupplyChips';
 
 /** The decadence cut, where it applies, as the Gold and Science breakdowns explain it. */
@@ -51,8 +52,8 @@ function Treasury({ view }: { view: PlayerView }) {
       </>}>
       {warn && <Icon name="ui-alert" size={13} label="Treasury warning" />}
       <YieldIcon k="gold" size={15} />
-      <b data-celebration-counter="gold">{thousands(gold)}</b>
-      <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}>{signed(e.gold_per_turn.total)}</span>
+      <b data-celebration-counter="gold"><Roll value={gold} format={thousands} /></b>
+      <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}><Roll value={e.gold_per_turn.total} format={signed} /></span>
     </Tip>
   );
 }
@@ -74,7 +75,7 @@ function Science({ view }: { view: PlayerView }) {
         {none && <div className="bd-note"><Amounts text={none} /></div>}
       </>}>
       <YieldIcon k="science" size={15} />
-      <b className="pos" data-celebration-counter="science">{signed(e.science_per_turn.total)}</b>
+      <b className="pos" data-celebration-counter="science"><Roll value={e.science_per_turn.total} format={signed} /></b>
     </Tip>
   );
 }
@@ -102,7 +103,7 @@ function Research({ view }: { view: PlayerView }) {
       <Icon name="milestone-six-techs" size={15} />
       <span className="d-research-name">{name}</span>
       {tech && pause && <span className="d-turns" data-testid="research-chip-pause">Treatise first</span>}
-      {tech && !pause && <span className="d-meter" aria-hidden="true"><i style={{ width: `${done * 100}%` }} /></span>}
+      {tech && !pause && <span className="d-meter" aria-hidden="true"><Fill as="i" share={done} /></span>}
       {tech && !pause && turns != null && <span className="d-turns">{counted(turns, 'turn')}</span>}
       <Kbd>T</Kbd>
     </button>

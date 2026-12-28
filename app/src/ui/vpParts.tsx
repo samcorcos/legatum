@@ -13,6 +13,7 @@ import { withThe } from '../resources';
 import { useGame } from '../store';
 import { type EraObjective, type Progress, type Source, type VpEmpire, type VpModel } from '../vpModel';
 import type { ObjectiveFamily } from '../types';
+import { Fill } from './settle';
 import './vpParts.css';
 
 const css = (v: Record<string, string | number>) => v as CSSProperties;
@@ -126,7 +127,7 @@ export function EraObjectives({ model, s }: { model: VpModel; s: Source }) {
 /** A goal of one step has nothing to measure: its words stand alone. */
 export function Meter({ p, color }: { p: Progress; color?: string }) {
   return <div className="vh-meter" style={css({ '--oi': color ?? 'var(--ink-2)' })}>
-    {p.target > 1 && <span className="vh-meter-bar" role="progressbar" aria-label={p.label} aria-valuemin={0} aria-valuemax={p.target} aria-valuenow={Math.min(p.value, p.target)}><i style={{ width: `${Math.min(100, (p.value / Math.max(1, p.target)) * 100)}%` }} /></span>}
+    {p.target > 1 && <span className="vh-meter-bar" role="progressbar" aria-label={p.label} aria-valuemin={0} aria-valuemax={p.target} aria-valuenow={Math.min(p.value, p.target)}><Fill as="i" share={Math.min(1, p.value / Math.max(1, p.target))} /></span>}
     <span className="vh-meter-label">{p.label}</span>
   </div>;
 }

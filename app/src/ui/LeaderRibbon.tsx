@@ -6,6 +6,7 @@ import { CounterDelta } from '../celebrate/MomentLane';
 import { PortraitRoundel } from './premium';
 import { TreatyEmblem } from './ringMedallion';
 import { bordersOpen } from '../deals';
+import { Roll } from './settle';
 import { empireVars, VpPips } from './vpParts';
 import { Icon } from './bits';
 import { Tip } from './Tip';
@@ -179,7 +180,7 @@ export function LeaderRibbon({
                   className="lr-vp"
                   data-celebration-counter={row.isMine && !observing ? 'vp' : undefined}
                 >
-                  {scoreOf(row.team) ? <b className="lr-score" data-testid="lr-score">{row.isMine && !observing ? scoreChip(scoreOf(row.team)!) : thousands(scoreOf(row.team)!.score)}</b>
+                  {scoreOf(row.team) ? <b className="lr-score" data-testid="lr-score"><Roll value={scoreOf(row.team)!.score} format={(score) => row.isMine && !observing ? scoreChip({ ...scoreOf(row.team)!, score }) : thousands(score)} /></b>
                     : <VpPips vp={row.vp} target={row.target} perRow={row.target > 10 ? 10 : 5} mine={row.isMine && !observing} />}
                   {row.isMine && !observing && <CounterDelta counter="vp" />}
                 </span>

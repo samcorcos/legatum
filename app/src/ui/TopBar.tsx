@@ -23,6 +23,7 @@ import { TrainingLine, TrainingTip } from './Training';
 import { connectionTip, connectionWord, retrying } from '../connectionWords';
 import { empireOfPlayer } from '../empires';
 import './eraChip.css';
+import { Fill, Roll } from './settle';
 import { PointReadyChip } from './ageCard/PointReadyChip';
 import { counted } from '../plural';
 import { isScoreGame, LAST_TURNS_WARNING, thousands } from '../score';
@@ -167,9 +168,9 @@ export function TopBar() {
         {view.players.find((p) => p.id === view.me)?.faction !== 'Inca' && (
           <Tip content={<><BreakdownTable b={e.gold_per_turn} title="Gold per turn" />{goldNotes}</>} summary={goldSummary ? `Gold per turn: ${e.gold_per_turn.total} · ${goldSummary}` : undefined} className="stat gold-stat">
             <YieldIcon k="gold" size={16} />
-            <b data-celebration-counter="gold">{thousands(gold)}<CounterDelta counter="gold" /></b>
+            <b data-celebration-counter="gold"><Roll value={gold} format={thousands} /><CounterDelta counter="gold" /></b>
             <HoardReadout view={view} gold={gold} />
-            <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}>({signed(e.gold_per_turn.total)})</span>
+            <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}>(<Roll value={e.gold_per_turn.total} format={signed} />)</span>
           </Tip>
         )}
         <TombReadout view={view} />
@@ -192,10 +193,10 @@ export function TopBar() {
           className="stat science-stat"
         >
           <YieldIcon k="science" size={16} />
-          <span className="pos" data-celebration-counter="science">{signed(e.science_per_turn.total)}<CounterDelta counter="science" /></span>
+          <span className="pos" data-celebration-counter="science"><Roll value={e.science_per_turn.total} format={signed} /><CounterDelta counter="science" /></span>
         </Tip>
         <SupplyChips view={view} orders={orders} errors={errors} />
-        <Tip hoverOnly content="Total population in your cities"><span className="population-counter" data-celebration-counter="population"><Icon name="title-most-populous" size={12} className="count-icon ui-mark" label="Population" /><span className="count-label">Pop. </span><b>{view.cities.filter((c) => c.owner === view.me && c.detail).reduce((n, c) => n + c.population, 0)}</b><CounterDelta counter="population" /></span></Tip>
+        <Tip hoverOnly content="Total population in your cities"><span className="population-counter" data-celebration-counter="population"><Icon name="title-most-populous" size={12} className="count-icon ui-mark" label="Population" /><span className="count-label">Pop. </span><b><Roll value={view.cities.filter((c) => c.owner === view.me && c.detail).reduce((n, c) => n + c.population, 0)} format={thousands} /></b><CounterDelta counter="population" /></span></Tip>
         <Tip content={<>
           <div className="bd-title">{eraName(r.era)} era</div>
           <div>{r.era_known} of {r.era_total} {eraName(r.era)} technologies known. Finishing all technologies in this era enters the next era.</div>
@@ -217,7 +218,7 @@ export function TopBar() {
             {pending !== null && <span className="pending-dot" aria-label="Pending until Ready" />}
             {/* Progress toward the current technology, as the city panel shows production. */}
             {!pause && researching === r.current && r.current && r.cost ? <span className="research-progress" aria-hidden="true">
-              <span style={{ width: `${Math.min(100, Math.max(0, researchProgress(forecastView) / r.cost * 100))}%` }} />
+              <Fill share={Math.min(1, Math.max(0, researchProgress(forecastView) / r.cost))} />
             </span> : null}
           </button>
         </div>
