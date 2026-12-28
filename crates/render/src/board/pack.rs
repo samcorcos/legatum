@@ -21,7 +21,8 @@ pub struct Corner {
     pub normal: [i8; 4],
     pub uv: [u16; 2],
     /// The share of the owner's colour, the gloss, the share of the land's own colour, then whether the land shows through
-    /// the picture where that is clear. In the works' pack the last marks what is gone once a work is pillaged.
+    /// the picture where that is clear. In the works' pack the last is 255 for what is gone once a work is pillaged, and else
+    /// the part that moves which the corner goes with (`Pack::round`), 0 for none.
     pub extra: [u8; 4],
 }
 
@@ -53,6 +54,7 @@ pub struct Model {
 #[derive(Debug, PartialEq)]
 pub struct Bend {
     pub bones: u32,
+    /// None in a pack with a `round`, whose corners name their own part.
     pub holds: Vec<Hold>,
     pub poses: Vec<f32>,
 }
@@ -63,6 +65,9 @@ pub struct Pack {
     pub corners: Vec<Corner>,
     pub indices: Vec<u16>,
     pub bend: Option<Bend>,
+    /// How its parts move, where it has any: the seconds in which they all come round, and the steps those take. The poses
+    /// have a row more than that, the first one again.
+    pub round: Option<(f32, u8)>,
     /// The size of `paint.webp`, its sheet.
     pub size: [u32; 2],
     /// The whole list, for what one kind of model adds to it.
@@ -78,6 +83,8 @@ struct Listed {
     bones: u32,
     #[serde(default)]
     poses: usize,
+    #[serde(default)]
+    round: Option<f32>,
 }
 #[derive(Deserialize)]
 struct ListedModel {
@@ -156,11 +163,28 @@ impl Pack {
         if models.is_empty() {
             return Err("An empty pack".into());
         }
-        let bend = if list.bones > 0 {
-            Some(Bend::read(files, list.bones, list.poses, corners.len())?)
-        } else {
-            None
+        let bend = match (list.bones, list.round) {
+            (0, None) => None,
+            (0, Some(_)) => return Err("A round without parts".into()),
+            (bones, None) => {
+                let holds = rows(files, "skin.v")?;
+                Some(Bend::read(files, bones, list.poses, holds, corners.len())?)
+            }
+            (bones, Some(_)) => {
+                let part = |c: &Corner| c.extra[3] == 255 || u32::from(c.extra[3]) < bones;
+                if !corners.iter().all(part) {
+                    return Err("A corner names a missing part".into());
+                }
+                Some(Bend::read(files, bones, list.poses, vec![], 0)?)
+            }
         };
+        let steps = u8::try_from(list.poses.saturating_sub(1)).unwrap_or(0);
+        if list
+            .round
+            .is_some_and(|s| !s.is_finite() || s <= 0. || steps < 2)
+        {
+            return Err("Parts that do not come round".into());
+        }
         let size = list.paint.size;
         if size.iter().any(|s| !(1..=SHEET).contains(s)) {
             return Err(format!("A sheet of {size:?}"));
@@ -170,6 +194,7 @@ impl Pack {
             corners,
             indices,
             bend,
+            round: list.round.map(|seconds| (seconds, steps)),
             size,
             manifest,
         })
@@ -181,9 +206,9 @@ impl Bend {
         files: &BTreeMap<String, Vec<u8>>,
         bones: u32,
         count: usize,
+        holds: Vec<Hold>,
         corners: usize,
     ) -> Result<Self, String> {
-        let holds: Vec<Hold> = rows(files, "skin.v")?;
         let poses: Vec<f32> = rows(files, "poses.f32")?;
         let held = |h: &Hold| {
             h.bones.iter().all(|&b| u32::from(b) < bones)

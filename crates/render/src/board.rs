@@ -1873,11 +1873,21 @@ impl Board {
                 under.sort_by(f32::total_cmp);
                 let z = under.get(under.len() / 2).copied().unwrap_or(0.);
                 let seen = live(tile);
+                // Nobody works in a pillaged one, and nobody knows of one that is only remembered.
+                let busy = seen && !work.pillaged && near([x, y, z]) > works::SHOWS;
+                let parts = loaded
+                    .pack
+                    .round
+                    .filter(|_| busy && works::busy(work.model));
                 let body = Stand {
                     rows: [works::fires(work.model, work.pillaged), 0],
+                    blend: parts.map_or([0; 4], |r| works::moved(r, tile, self.drawn)),
                     ..Stand::new([x, y, z], work.turn, seen)
                 };
                 let visible = stand(pack, model, body, [60., 0.], 1.);
+                if visible && body.blend != [0; 4] {
+                    self.ambient = self.ambient.max(works::RATE);
+                }
                 if visible && seen && work.model == "ruin" && self.drawn > 0. {
                     self.ambient = 8;
                 }
