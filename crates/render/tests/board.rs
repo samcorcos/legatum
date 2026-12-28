@@ -1240,6 +1240,283 @@ fn a_wood_sways_only_in_sight() {
     }
 }
 
+/// The gust passes over ripe crops as light alone, with no hedges here to sway. Remembered, burnt and distant farms keep still,
+/// and so does every one while the clock stands at 0.
+#[test]
+fn a_gust_crosses_the_crops_only_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let middle_ = 5 * SIZE[0] + 5;
+    let [x, y] = middle(middle_);
+    for (live, burnt) in [(true, false), (false, false), (true, true)] {
+        let tiles = vec![("Grassland", live, 0); count as usize];
+        let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+        let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
+        let farms: Vec<_> = [middle_ - 1, middle_, middle_ + 1]
+            .map(|t| serde_json::json!({"tile": t, "kind": "Farm", "upgraded": false, "pillaged": burnt}))
+            .into();
+        board
+            .update_improvements(&serde_json::json!([0, farms]).to_string())
+            .unwrap();
+        let mut look = |[x, y, zoom]: [f32; 3], seconds| {
+            board.set_view([x, y], zoom, 50., 0., [360., 240.]).unwrap();
+            let picture = gpu.picture_at(&mut board, [720, 480], seconds);
+            (picture, board.ambient())
+        };
+        let near = [x, y, 2.4];
+        let (still, asked) = look(near, 0.);
+        assert_eq!(asked, 0, "a stopped clock");
+        let moves = live && !burnt;
+        let mut most = 0;
+        for k in 1..=6 {
+            let (then, asked) = look(near, 2. * k as f32);
+            assert_eq!(asked, if moves { 8 } else { 0 });
+            let changed: Vec<_> = (still.pixels().zip(then.pixels()))
+                .filter(|(a, b)| a != b)
+                .collect();
+            most = most.max(changed.len());
+            for (a, b) in changed {
+                let spread = |p: &image::Rgba<u8>| {
+                    let [r, g, b, _] = p.0;
+                    r.max(g).max(b) - r.min(g).min(b)
+                };
+                assert!((0..3).all(|i| b.0[i] >= a.0[i]), "only light: {a:?} {b:?}");
+                assert!((0..3).all(|i| b.0[i] - a.0[i] < 28), "slight: {a:?} {b:?}");
+                assert!(spread(b) <= spread(a) + 3, "no more colour: {a:?} {b:?}");
+            }
+        }
+        println!("{live} {burnt}: {most}");
+        assert!(if moves { most > 9000 } else { most == 0 }, "{most}");
+        assert_eq!(look(near, 0.), (still, 0), "as it was");
+        assert_eq!(look([x, y, 0.1], 6.).1, 0, "too far off");
+        assert_eq!(look([x + 9000., y, 2.4], 6.).1, 0, "out of view");
+    }
+}
+
+/// One plot lies across the line between a plain farm and a watered one, and takes the gust as one: a ripe plot on both
+/// sides of the line, and a ploughed one on neither. A ditch keeps still too.
+#[test]
+fn a_plot_takes_the_gust_whole_across_a_shared_edge() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let tiles = vec![("Grassland", true, 0); count as usize];
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    let plain = 6 * SIZE[0] + 4;
+    let [x, y] = middle(plain);
+    // From the middle of the shared edge, in map units: where `CROPS` in ground.wgsl and `toss` put these plots.
+    let (ripe, ploughed) = ([[-4., -12.], [4., -12.]], [[-4., 2.], [4., 2.]]);
+    // Where the painter bends the lines between plots, too.
+    let ditch = [15.375, -3.875];
+    for watered in [[false, true], [true, false], [true, true], [false, false]] {
+        let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
+        let farms: Vec<_> = (0..2)
+            .map(|k| serde_json::json!({"tile": plain + k, "kind": "Farm", "upgraded": watered[k as usize], "pillaged": false}))
+            .collect();
+        board
+            .update_improvements(&serde_json::json!([0, farms]).to_string())
+            .unwrap();
+        // Straight down, 8 pixels to a unit.
+        board
+            .set_view([x + 31.176_915, y], 4., 90., 0., [360., 240.])
+            .unwrap();
+        let mut look = |seconds| gpu.picture_at(&mut board, [720, 480], seconds);
+        let still = look(0.);
+        let films: Vec<_> = (1..=12).map(|k| look(k as f32)).collect();
+        // The most a small patch there ever changes.
+        let most = |[dx, dy]: [f32; 2]| {
+            let patch = (0..25).map(|k| {
+                [
+                    358. + 8. * dx + (k % 5) as f32,
+                    238. + 8. * dy + (k / 5) as f32,
+                ]
+            });
+            let change = |[x, y]: [f32; 2]| {
+                let of = |p: &image::RgbaImage| p.get_pixel(x as u32, y as u32).0;
+                let changes = films.iter().map(|f| of(f)[1].abs_diff(of(&still)[1]));
+                changes.max().unwrap()
+            };
+            patch.map(change).max().unwrap()
+        };
+        let [a, b] = ripe.map(most);
+        println!(
+            "{watered:?}: ripe {a} {b}, ploughed {:?}, ditch {}",
+            ploughed.map(most),
+            most(ditch)
+        );
+        assert!(
+            a.min(b) >= 8 && a.abs_diff(b) <= 5,
+            "ripe, {watered:?}: {a} {b}"
+        );
+        assert_eq!(ploughed.map(most), [0; 2], "ploughed, {watered:?}");
+        assert_eq!(most(ditch), 0, "all of a ditch, {watered:?}");
+    }
+}
+
+/// The first frame of a find paints its pages while the fog still lies on it, and they are kept.
+#[test]
+fn a_gust_leaves_a_road_alone_through_a_farm_just_found() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let farm = 6 * SIZE[0] + 4;
+    let land = |found: bool| {
+        let tile = |i| (i != farm || found).then_some(("Grassland", true, 0));
+        let tiles: Vec<_> = (0..count).map(tile).collect();
+        serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []})
+            .to_string()
+    };
+    let (size, _) = shores(&(0..count).map(|i| i > 0).collect::<Vec<_>>(), 4., [0; 4]);
+    let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    let film = |known: bool, road: bool| {
+        let mut board = bare_board(&gpu, &land(known), (size, inland.clone()));
+        board
+            .set_view(middle(farm), 4., 90., 0., [360., 240.])
+            .unwrap();
+        gpu.picture_at(&mut board, [720, 480], 1.);
+        board.update(&gpu.device, &land(true)).unwrap();
+        let works = serde_json::json!([0, [{"tile": farm, "kind": "Farm", "upgraded": false, "pillaged": false}]]);
+        board.update_improvements(&works.to_string()).unwrap();
+        // From the east to the west.
+        let mut roads = vec![0; count as usize];
+        roads[farm as usize] = if road { 0b1001 } else { 0 };
+        board.update_roads(&roads).unwrap();
+        // One frame alone, which paints its pages as it draws. `picture_at` would paint them before the find begins to show.
+        let size = [720, 480];
+        let first = gpu.target(size).create_view(&Default::default());
+        board.draw(&gpu.device, &gpu.queue, &first, size, 5.);
+        let mut look = |seconds| gpu.picture_at(&mut board, size, seconds);
+        let still = look(0.);
+        (still, (6..=18).map(|k| look(k as f32)).collect::<Vec<_>>())
+    };
+    let (plain, _) = film(true, false);
+    let films = [true, false].map(|known| film(known, true));
+    let apart = |a: &image::RgbaImage, b: &image::RgbaImage, x, y| {
+        let [a, b] = [a, b].map(|p| p.get_pixel(x, y).0);
+        a[1].abs_diff(b[1])
+    };
+    for (known, (still, moves)) in [true, false].into_iter().zip(&films) {
+        let (mut road, mut crops, mut on) = (0, 0, 0);
+        for (x, y, _) in still.enumerate_pixels() {
+            let most = moves.iter().map(|m| apart(m, still, x, y)).max().unwrap();
+            // The road is where the same farm without one looks quite another.
+            if apart(still, &plain, x, y) > 24 {
+                (road, on) = (road.max(most), on + 1);
+            } else {
+                crops = crops.max(most);
+            }
+        }
+        println!("always known {known}: road {road} on {on} pixels, crops {crops}");
+        assert!(
+            on > 2000 && road == 0 && crops >= 8,
+            "{known}: {road} {on} {crops}"
+        );
+    }
+}
+
+/// A river and the sea lie in the farms' own hexes. The same land without farms, at the same moments, tells what the water does alone.
+#[test]
+fn a_gust_leaves_a_farms_river_and_beach_alone() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let tiles = vec![("Grassland", true, 0); count as usize];
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let first = 6 * SIZE[0] + 4;
+    let [x, y] = middle(first);
+    // The middle of the edge the two farms share. The water lies to its right, straight up and down the map.
+    let x = x + 31.176_915;
+    let farms = |k: i32| serde_json::json!({"tile": first + k, "kind": "Farm", "upgraded": false, "pillaged": false});
+    let (river, coast) = (14., 22.);
+    for sea in [false, true] {
+        let texel = |i: u32| {
+            let dx = 2. * (i % size[0]) as f32 + 1. - 31.176_915 - x;
+            if sea {
+                let inland = (128. + 8. * (coast - dx)).clamp(0., 255.) as u8;
+                return [inland, 0, 90, 0];
+            }
+            let inside = 1.25 - (dx - river).abs();
+            let near = (128. + 16. * inside).clamp(0., 255.) as u8;
+            [255, near, 90, if near > 0 { 40 } else { 0 }]
+        };
+        let texels: Vec<u8> = (0..size[0] * size[1]).flat_map(texel).collect();
+        // The last is farther out than the whole of a large map, where a river is painted wider than it is.
+        for (zoom, least) in [(4., 8), (1.25, 8), (0.45, 2), (0.06, 0)] {
+            let film = |tilled: bool| {
+                let mut board = bare_board(&gpu, &packet.to_string(), (size, texels.clone()));
+                if tilled {
+                    let both = serde_json::json!([0, [farms(0), farms(1)]]);
+                    board.update_improvements(&both.to_string()).unwrap();
+                }
+                board.set_view([x, y], zoom, 90., 0., [360., 240.]).unwrap();
+                let mut look = |k: i32| gpu.picture_at(&mut board, [720, 480], k as f32);
+                (0..=12).map(&mut look).collect::<Vec<_>>()
+            };
+            let (tilled, bare) = (film(true), film(false));
+            let (mut water, mut open, mut other, mut ripe, mut flows) = (0, 0, 0, 0, 0);
+            for (px, py, _) in tilled[0].enumerate_pixels() {
+                let [dx, dy] = [(px, 360.), (py, 240.)]
+                    .map(|(at, half)| (at as f32 + 0.5 - half) / (2. * zoom));
+                let of = |film: &[image::RgbaImage], k: usize, c: usize| {
+                    i32::from(film[k].get_pixel(px, py).0[c])
+                };
+                // How far apart the two boards' changes are, at the same moment.
+                let apart = |k: usize, c: usize| {
+                    let change = |film: &[image::RgbaImage]| of(film, k, c) - of(film, 0, c);
+                    (change(&tilled) - change(&bare)).abs()
+                };
+                let most = |of: &dyn Fn(usize, usize) -> i32| {
+                    (0..=12)
+                        .flat_map(|k| (0..3).map(move |c| (k, c)))
+                        .map(|(k, c)| of(k, c))
+                        .max()
+                        .unwrap()
+                };
+                if dx.abs() > 64. || dy.abs() > 38. {
+                    other = other.max(most(&apart));
+                    continue;
+                }
+                let off = if sea { coast - dx } else { (dx - river).abs() };
+                if off < if sea { 9. } else { 6.5 } {
+                    water = water.max(most(&apart));
+                }
+                // Well in the water, the paint under it does not show.
+                if off < if sea { -6. } else { 1. } {
+                    open = open.max(most(&|k, c| (of(&tilled, k, c) - of(&bare, k, c)).abs()));
+                    flows = flows.max(most(&|k, c| (of(&bare, k, c) - of(&bare, 0, c)).abs()));
+                }
+                if (dx + 4.).hypot(dy + 12.) < 1.5 {
+                    ripe = ripe.max(most(&apart));
+                }
+            }
+            let what = format!(
+                "sea {sea}, zoom {zoom}: water and its edge {water}, open water {open}, moves {flows}, other land {other}, ripe {ripe}"
+            );
+            println!("{what}");
+            assert!(water <= 3 && other == 0 && ripe >= least, "{what}");
+            // There a pixel is wider than the river, and the crops ask for nothing.
+            if least > 0 {
+                assert!(open <= 3 && flows > 0, "{what}");
+            } else {
+                assert!(ripe <= 1, "{what}");
+            }
+        }
+    }
+}
+
 /// Near the sea the third number of a river's texels turns from a bearing into the depth of the water. A river that runs
 /// straight looks the same there whatever the depth: a depth read as a bearing would show it breaking up, as at a bend.
 #[test]
