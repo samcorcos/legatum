@@ -139,6 +139,12 @@ fn every_icon_of_a_report_line_exists() {
             if !icon || name.starts_with("treaty-") || name.ends_with('-') {
                 continue;
             }
+            if let Some(res) = name.strip_prefix("resource-") {
+                let art = repo().join(format!("app/src/assets/resources/{res}-64.png"));
+                assert!(art.is_file(), "no resource art {}", art.display());
+                seen += 1;
+                continue;
+            }
             assert!(names.iter().any(|n| n == name), "no icon {name}");
             seen += 1;
         }
