@@ -254,8 +254,8 @@ mod tests {
                 let path: Vec<_> = rows.clone().map(|row| place(&pack, row, at)).collect();
                 for (now, next) in path.iter().zip(path.iter().cycle().skip(1)) {
                     let off = now.distance(corner.position.into());
-                    // Hooves and feet stand on the stone, whose top is at 2.77.
-                    assert!(corner.position[2] > 5. || off < 1e-3, "{piece}: {off}");
+                    // Hooves and feet stand on the stone, whose top is at 2.77. The Knight's horse trails its tail to 4.8.
+                    assert!(corner.position[2] > 4.5 || off < 1e-3, "{piece}: {off}");
                     farthest = farthest.max(off);
                     step = step.max(now.distance(*next));
                 }
