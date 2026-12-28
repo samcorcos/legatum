@@ -243,8 +243,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
 
 // The whole fight at a city near the unit's card (#2539): when the forecast can't clear that card at its own width, it goes
 // narrow and covers less of it. The camera puts the city at several places; before, the worst covered over half. The limit is a
-// quarter; the Swiss card is 15 px too tall at 300 px, so it takes 320 px and covers up to 27% with the city at x=640.
-for (const [label, kind, faction, limit] of [['unwalled', 'open', null, 0.25], ['Swiss walled', 'walled', 'Switzerland', 0.3]] as const) {
+// quarter even when Alpine Redoubt wraps above its figures (previously 27% with the city at x=640).
+for (const [label, kind, faction, limit] of [['unwalled', 'open', null, 0.25], ['Swiss walled', 'walled', 'Switzerland', 0.25]] as const) {
   test(`the whole fight at a ${label} city covers at most ${limit * 100}% of the unit's card at 1000x600`, async ({ page }) => {
     const c = fx[kind];
     await page.setViewportSize({ width: 1000, height: 600 });
@@ -274,6 +274,7 @@ for (const [label, kind, faction, limit] of [['unwalled', 'open', null, 0.25], [
       }), { message: `share of the unit's card covered with the city at x=${x}` }).toBeLessThanOrEqual(limit);
       const card = page.locator('.forecast');
       await expectNothingCut(card);
+      await expect(card.locator('.fside-str:visible')).toHaveCount(2);
       await page.screenshot({ path: path.join(shots, `assault-beside-unit-${kind}-${x}.png`) });
     }
   });

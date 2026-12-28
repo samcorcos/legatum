@@ -200,7 +200,7 @@ it('with lit picker tiles all round the hex, covers a few beside it rather than 
   expect(q.left).toBeGreaterThan(hex.x);
 });
 
-it('without lit picker tiles, places the card as before: distance costs nothing', () => {
+it('an empty picker list is the same as no picker', () => {
   const hex = { x: 640, y: 420, r: 30 };
   const banners = [{ left: 680, top: 300, right: 1000, bottom: 560 }, { left: 300, top: 300, right: 600, bottom: 560 }];
   expect(placeCard(hex, size, area, [], { banners })).toEqual(placeCard(hex, size, area, [], { banners, picks: [] }));
@@ -220,4 +220,13 @@ it('counts a panel inside another panel once, so a narrow forecast stays beside 
     route: { from: { x: 612, y: 300 }, tiles: [] },
   });
   expect(p.left).toBe(unit.left - 10 - 300);
+});
+
+it('slides just clear of a panel instead of sending the forecast to the map edge (#2539)', () => {
+  const map = { left: 0, top: 56, right: 1440, bottom: 900 };
+  const panel = { left: 0, top: 400, right: 1440, bottom: 510 };
+  const hex = { x: 720, y: 450, r: 30 };
+  const p = placeCard(hex, { width: 368, height: 300 }, map, [panel]);
+  expect(p.top + 300).toBe(panel.top - 10);
+  expect(p.left).toBe(hex.x + hex.r + 10);
 });

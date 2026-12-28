@@ -4,7 +4,7 @@
 // a route shown the sides facing away from the unit are tried first, so the card never hides the line it
 // is forecasting; otherwise right, left, below, above, in that order. Only when every side covers the unit
 // or a panel (or, with a tile picker open, too many of its lit tiles) does it leave the hex: to the top or bottom strip of the map above or below it, a lane clear
-// of a panel, flush beside the unit, or a side edge, whichever covers least by weight (ties in that order).
+// of a panel, flush beside the unit, or a side edge, whichever covers least by weight. Among equal scores in each group, prefer the shortest gap, then the order above.
 export type Box = { left: number; top: number; right: number; bottom: number };
 
 export interface CardObstacles {
@@ -86,11 +86,14 @@ export function placeCard(
   };
   const pick = (list: { left: number; top: number }[]) => {
     let best: { left: number; top: number } | undefined;
-    let bestCost = Infinity;
+    let bestCost = Infinity, bestGap = Infinity;
     for (const c of list.filter((c) => inside(box(c)) && !hits(box(c), hexBox))) {
       const k = cost(c);
-      if (k < bestCost) { best = c; bestCost = k; }
-      if (k === 0) break;
+      if (k > bestCost) continue;
+      // A clear spot slid to the map edge can be hundreds of pixels farther than one just clear of a panel.
+      const distance = Math.max(gap, apart(box(c), hexBox));
+      if (k < bestCost || distance < bestGap) { best = c; bestCost = k; bestGap = distance; }
+      if (bestCost === 0 && bestGap === gap) break;
     }
     return { best, cost: bestCost };
   };
