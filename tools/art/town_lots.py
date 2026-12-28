@@ -4,7 +4,7 @@
 A pack was built as one round town: `town` with its houses and trees, `less`, `more`, `early` and `late` with the houses only
 some cities have, and a disc under them in six parts (`side0`-`side5`, `road0`-`road5`). This keeps every house and tree as
 it was made, drops the disc, and gives each lot (a building with whatever stands at its walls) a model of its own, counted
-from the lot's own middle and standing on the ground. `towns.rs` lays the lots out. The walls stay as they are.
+from the lot's own middle and standing on the ground. `plan.rs` lays the lots out. The walls stay as they are.
 
     python3 tools/art/town_lots.py assets/tabletop/town-*   # in place; a pack that has lots is left alone
 """

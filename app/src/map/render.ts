@@ -32,7 +32,7 @@ import { getTerrainVariant } from './terrainVariant';
 import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, K, PIP_HALF, sealRadius, boundary, centerX, centerY, hexPath, isFar, neighborIndex, stackOffset, stackSpacing, tokenHalf, tracePolylines } from './grid';
 import { computeLabels, type MapLabel } from './labels';
 import { reachTiles } from './reach';
-import { cueSpot, spreadCues, type MapCue, type ReportArrow } from './cues';
+import { cueBox, cueSpot, spreadCues, type MapCue, type ReportArrow } from './cues';
 import { drawPopulationNotches, drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
 import { cityExposed } from '../bombard';
 import type { SiegeLevel } from '../siege';
@@ -208,8 +208,8 @@ export type PendingMark = 'campaign' | 'explore' | 'move' | 'sleep' | 'heal' | '
 export interface RenderInput {
   /** While the host is occupied, leave room for its next view. */
   hostBusy?: boolean;
-  /** Every unit standing in 3D on this presented surface, living or falling, and where, in world pixels. */
-  modeledUnits?: ReadonlyMap<number, { x: number; y: number }>;
+  /** Every unit standing in 3D on this presented surface, living or falling, and where, in world pixels, and on which tile (`home`): on its way that is not yet where it is going. */
+  modeledUnits?: ReadonlyMap<number, { x: number; y: number; home?: number }>;
   /** The same for the units that have no solid piece there: they stand as their paintings. */
   paintedUnits?: ReadonlyMap<number, { x: number; y: number }>;
   /** The 3D board's trees did not come, so its woods are painted. */
@@ -749,7 +749,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const far = isFar(hexPx);
   const tableSpot = (u: UnitView) => {
     const faction = factionOf.get(u.owner);
-    const spot = pieceSpot(cam, w, h, inp.modeledUnits?.get(u.id) ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceHeight(view, u, faction));
+    const solid = inp.modeledUnits?.get(u.id);
+    const spot = pieceSpot(cam, w, h, solid ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceHeight(view, u, faction, solid?.home));
     // Zoomed out a city's own seal fills its hex, so its units sit at the seal's lower right.
     if (far && vc.cityHexes.has(`${u.pos.q},${u.pos.r}`)) spot.badge = bySeal(S2(u.pos), hexPx);
     return { faction, spot };
@@ -1047,6 +1048,20 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     }
   }
 
+  // Painted camps stay centred under the unit counter; their clear middle is counter-sized. Drawn before
+  // the route, so a move into a camp shows its arrival marker.
+  for (const camp of view.barbarian_camps ?? []) {
+    if (solidWorks?.has(tileIndex(camp.pos, W, view.height))) continue;
+    const p = S2(camp.pos);
+    if (p.x < -80 || p.x > w + 80 || p.y < -80 || p.y > h + 80) continue;
+    const far = isFar(hexPx);
+    const image = mapFeatureImage('camp', far, camp.visible, hexPx);
+    if (image) {
+      const r = far ? Math.max(4, hexPx * 0.3) : Math.max(9, hexPx * 0.88);
+      ctx.drawImage(image, p.x - r, p.y - r, r * 2, r * 2);
+    }
+  }
+
   // Path preview with turn markers.
   const routeBox = inp.path && selUnit ? drawRoute(ctx, inp, S, look, S2, selUnit) : null;
   if (inp.path && inp.pathRisk) drawRouteRisk(ctx, S, S2(inp.pathRisk), hexPx);
@@ -1110,20 +1125,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     drawSelection(ctx, p.x, p.y, hexPx, pulse, orbit, burst);
     ringAt(p.x, p.y);
   }
-
-  // Painted camps stay centred under the unit counter; their clear middle is counter-sized.
-  for (const camp of view.barbarian_camps ?? []) {
-    if (solidWorks?.has(tileIndex(camp.pos, W, view.height))) continue;
-    const p = S2(camp.pos);
-    if (p.x < -80 || p.x > w + 80 || p.y < -80 || p.y > h + 80) continue;
-    const far = isFar(hexPx);
-    const image = mapFeatureImage('camp', far, camp.visible, hexPx);
-    if (image) {
-      const r = far ? Math.max(4, hexPx * 0.3) : Math.max(9, hexPx * 0.88);
-      ctx.drawImage(image, p.x - r, p.y - r, r * 2, r * 2);
-    }
-  }
-
 
   // A damaged city burns for the whole turn: smoke and fires over its art, under banners and units.
   // Each box is what a clipped ambient frame repaints (MapCanvas: smoke and siege rings move without a full redraw).
@@ -1386,7 +1387,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (x < -60 || x > w + 60 || y < -60 || y > h + 60 || g.alpha <= 0) continue;
     if (table) {
       // Its body falls in 3D, and its badge fades with it.
-      const faction = factionOf.get(g.unit.owner), { badge } = pieceSpot(cam, w, h, inp.modeledUnits?.get(g.unit.id) ?? g, pieceHeight(view, g.unit, faction));
+      const faction = factionOf.get(g.unit.owner), solid = inp.modeledUnits?.get(g.unit.id), { badge } = pieceSpot(cam, w, h, solid ?? g, pieceHeight(view, g.unit, faction, solid?.home));
       ctx.save();
       ctx.globalAlpha = g.alpha;
       drawPieceBadge(ctx, g.unit, badge, badgeRadius(hexPx), dpr, faction);
@@ -1573,10 +1574,23 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     ctx.restore();
   }
 
+  // Where the turn's damage figures go: placed before the fights are drawn, whose captions keep clear of them.
+  const cueSize = Math.round(Math.max(12, Math.min(18, hexPx * 0.5)));
+  const figures = (inp.cues ?? []).map((c) => {
+    const own = c.unit == null ? banners.find((b) => hexEq(b.c.pos, c.hex))?.cover : undefined;
+    // Where a unit fell behind a banner, its token was drawn raised: the word goes over that.
+    const tile = S2(c.hex);
+    if (!own && !far && !table) tile.y -= bannerLift(tile.x, tile.y, tw, hexPx, liftCovers);
+    const spot = cueSpot(c.text, cueSize, hexPx, tile, c.unit != null ? unitStands.get(c.unit) : undefined, table ? badgeRadius(hexPx) + 6 : far ? tw : tw * 1.85 + 11, own, bannerCovers, far);
+    return { cue: c, text: c.text, own: !!own, spot };
+  }).sort((a, b) => Number(b.own) - Number(a.own));
+  // A city's figure keeps its place; the others step clear of it.
+  const spots = spreadCues(figures, cueSize, bannerCovers);
+
   // Combat playback: missiles, clashes, losses and captures over the units and banners, under the damage cues.
   if (inp.fx) {
     const f0 = performance.now();
-    const fxView: FxView = { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far, w, h, colorOf: mapPlayerColor,
+    const fxView: FxView = { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far, w, h, colorOf: mapPlayerColor, plates: bannerCovers, figures: figures.map((f, i) => cueBox(f.text, cueSize, spots[i])),
       cityGround: (id) => {
         const c = view.cities.find((x) => x.id === id);
         if (!c) return null;
@@ -1588,7 +1602,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const posed = s.shooter === null ? undefined : inp.modeledUnits?.get(s.shooter), u = table && posed && view.units.find((x) => x.id === s.shooter);
         // Engines and drones are not in the unit's own hands.
         if (!u || s.kind === 'stone' || s.kind === 'drone' || s.kind === 'bombs') return null;
-        const at = table.board.stand(cam, w, h, posed), high = pieceHeight(view, u, factionOf.get(u.owner)) * 0.6, far = Math.hypot(s.to.x - at.x, s.to.y - at.y) || 1;
+        const at = table.board.stand(cam, w, h, posed), high = pieceHeight(view, u, factionOf.get(u.owner), posed.home) * 0.6, far = Math.hypot(s.to.x - at.x, s.to.y - at.y) || 1;
         return worldToScreen(cam, w, h, at.x + (s.to.x - at.x) / far * MUZZLE_REACH, at.y + (s.to.y - at.y) / far * MUZZLE_REACH, high);
       },
     };
@@ -1680,17 +1694,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   });
 
   // Battle results from the last turn: damage and losses by the units and cities that took them, fading out.
-  const cueSize = Math.round(Math.max(12, Math.min(18, hexPx * 0.5)));
-  const figures = (inp.cues ?? []).map((c) => {
-    const own = c.unit == null ? banners.find((b) => hexEq(b.c.pos, c.hex))?.cover : undefined;
-    // Where a unit fell behind a banner, its token was drawn raised: the word goes over that.
-    const tile = S2(c.hex);
-    if (!own && !far && !table) tile.y -= bannerLift(tile.x, tile.y, tw, hexPx, liftCovers);
-    const spot = cueSpot(c.text, cueSize, hexPx, tile, c.unit != null ? unitStands.get(c.unit) : undefined, table ? badgeRadius(hexPx) + 6 : far ? tw : tw * 1.85 + 11, own, bannerCovers, far);
-    return { cue: c, text: c.text, own: !!own, spot };
-  }).sort((a, b) => Number(b.own) - Number(a.own));
-  // A city's figure keeps its place; the others step clear of it.
-  const spots = spreadCues(figures, cueSize, bannerCovers);
   for (const [i, { cue: c }] of figures.entries()) {
     if (c.alpha <= 0) continue;
     const p = spots[i];

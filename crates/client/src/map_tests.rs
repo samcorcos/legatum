@@ -281,6 +281,53 @@ fn an_archer_shoots_what_it_can_hit() {
     assert_eq!(turn_marks(&v, &[], &aiming, |_| None).route, None);
 }
 
+/// A click walks an Archer into an empty camp (it earns the Gold); only Ranged Attack shoots it. A guarded camp is shot.
+#[test]
+fn an_archer_walks_into_an_empty_camp_and_shoots_a_guarded_one() {
+    let mut s = game_with(&[0, 1], &[], RelationState::War);
+    let at = hex(5, 5);
+    let archer = unit(&mut s, 0, UnitKind::Archer, at);
+    let camp = at.neighbor(0).neighbor(0);
+    let mut guarded = s.clone();
+    unit(&mut guarded, 1, UnitKind::Spearman, camp);
+    let shot = MapTap::Order {
+        order: Order::RangedAttack {
+            unit: archer,
+            target: camp,
+        },
+    };
+    for (state, empty) in [(s, true), (guarded, false)] {
+        let mut v = view_of(state, 0);
+        v.barbarian_camps = vec![legatum_core::view::BarbarianCampView {
+            pos: camp,
+            visible: true,
+        }];
+        let av = unit_view(&v, archer);
+        let tap = |mode| map_tap(&v, &[], Some(av), None, 0, mode, camp, true);
+        assert_eq!(tap(TapMode::Ranged), shot);
+        let hover = Pointer {
+            hover: Some(camp),
+            ..pointer(Some(Picked::Unit(archer)))
+        };
+        let route = turn_marks(&v, &[], &hover, |_| None).route;
+        let tags = crate::marks::land_targets(&v, av);
+        if empty {
+            let MapTap::Order { order } = tap(TapMode::Normal) else {
+                panic!("a move to order")
+            };
+            assert!(
+                matches!(order, Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } if to == camp)
+            );
+            assert!(route.is_some_and(|r| !r.attack));
+            assert!(tags.is_empty());
+        } else {
+            assert_eq!(tap(TapMode::Normal), shot);
+            assert!(route.is_none());
+            assert_eq!(tags, vec![(camp, true)]);
+        }
+    }
+}
+
 #[test]
 fn a_failing_order_draws_no_line_and_its_unit_says_so() {
     let b = board();

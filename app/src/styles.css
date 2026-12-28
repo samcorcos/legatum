@@ -3234,8 +3234,13 @@ dialog.settings-modal {
 .forecast-assault-row { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; font-size: 13px; line-height: 1.4; }
 .forecast-assault-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .forecast-assault-hp { font: 400 13px/1.4 var(--num-font); white-space: nowrap; margin-left: auto; }
-.forecast-assault-hp em { font: italic 400 12px/1.4 var(--display); color: var(--bad); }
-.forecast-assault-hp em.carry { color: var(--ink-2); }
+/* A garrison's note ("−31 health, 4 of it from the hit that emptied the city") takes its own full-width line under the
+   name and figures: beside them it ran off the card at every width (#2539). */
+.forecast-assault-note { flex-basis: 100%; text-align: right; font: italic 400 12px/1.25 var(--display); color: var(--bad); }
+.forecast-assault-note.carry { color: var(--ink-2); }
+/* Several attacks on a unit have short notes ("(75 left)"): they stay beside their figures, and only a long one drops to its own line. */
+.forecast-combined .forecast-assault-row { justify-content: flex-end; }
+.forecast-combined .forecast-assault-note { flex-basis: auto; line-height: 1.4; }
 /* Each attack (#2106): every pooled attack that does something, its share of the Walls, health and defenders; the rest share one
    "Not needed" line. Always shown (a hover card cannot be clicked), so it runs as one paragraph to stay short (#2114 review). */
 .forecast-assault-shares { margin-top: 4px; font-size: 12px; line-height: 1.3; }
@@ -3378,8 +3383,8 @@ dialog.settings-modal {
   overflow: hidden;
 }
 /* A Walls bar puts "Alpine Redoubt 100 → 0" in the defender's column, wider than that column's share of the 320 px card: it pushed that whole
-   side against the card's edge (#2539). The card takes the wider measure, as it does for a hold. A hover card takes 300 px instead only
-   where nothing is cut off (`usePlacedCard.ts`). */
+   side against the card's edge (#2539). The card takes the wider measure, as it does for a hold. A hover card takes 300 or 320 px
+   instead, only where that covers less of the selected unit's card and nothing is cut off (`usePlacedCard.ts`). */
 .forecast:has(.fside-walls-bar) { width: 368px; }
 /* A hold adds a second VP line. Make room for it and keep the strength modifiers visible. */
 .forecast:has([data-testid="forecast-hold"]) { width: 368px; }
@@ -4295,7 +4300,7 @@ dialog.gameover::backdrop {
 .city-panel .cp-now-name { font-size: 20px; }
 .cp-now-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
 .cp-now-turns { flex-shrink: 0; white-space: nowrap; }
-/* Egypt's longer lines, "12/50 so far · waits for the tomb" and "+12 from Food/turn · 130 turns", may wrap rather than clip. */
+/* Egypt's longer lines, "12/50 so far · waits for the Royal Tomb" and "+12 from Food/turn · 130 turns", may wrap rather than clip. */
 .cp-now-turns.wrap { display: block; flex-shrink: 1; white-space: normal; min-width: 0; text-align: right; }
 .cp-now-left { white-space: nowrap; }
 .cp-now-blocked { margin-top: 4px; color: var(--bad); font: 600 12px/1.35 var(--sans); }
@@ -4411,13 +4416,14 @@ dialog.gameover::backdrop {
 .production-choice .prod-upkeep { grid-column: 2 / 4; grid-row: 4; font-size: 10px; white-space: normal; }
 .prod-upkeep { text-wrap: pretty; }
 /* Raze: the idle row is the text and its button side by side; the confirm replaces it in place and lists what burns. */
-.cp-raze .raze-row { display: flex; align-items: center; gap: 8px; }
+.cp-raze .raze-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
 .cp-raze .raze-row p, .cp-raze [data-testid="raze-confirm"] p { margin: 0 0 4px; font: 500 12px/1.35 var(--sans); }
 .cp-raze .raze-row p { flex: 1; min-width: 0; margin: 0; text-wrap: pretty; }
 .cp-raze .raze-row .btn { flex: none; }
 .cp-raze .raze-loses { margin: 0 0 4px; padding-left: 16px; font: 500 12px/1.35 var(--sans); }
 .cp-raze .raze-loses .raze-vp { color: var(--bad); font-weight: 700; }
-.cp-raze .raze-buttons { display: flex; gap: 8px; margin-top: 2px; }
+/* Room for the focus ring above and below: it otherwise touches the text and the next heading. */
+.cp-raze .raze-buttons { display: flex; gap: 8px; margin: 6px 0; }
 .btn.danger { color: var(--bad); border-color: var(--bad); }
 .btn.danger.confirm { color: #fff; background: var(--bad); }
 @media (hover: hover) { .btn.danger.confirm:hover:not(:disabled) { background: var(--bad); filter: brightness(1.12); } }

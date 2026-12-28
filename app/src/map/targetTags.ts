@@ -9,7 +9,7 @@ import { atWar, queuedWarTeams, withQueuedWars } from '../diplomacy';
 import type { GameClient } from '../client';
 import { forecastModel, targetTag, type TargetTag } from '../forecastModel';
 import { distance, hexEq, tileIndex } from '../hex';
-import { emptyCampAt, shootsOnTap } from '../rangedTargets';
+import { clearShot, emptyCampAt, shootsOnTap } from '../rangedTargets';
 import type { AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, Hex, Order, PendingPromotion, PlayerView, UnitView } from '../types';
 import { assaultAlongside } from './battlePreview';
 import { reachTiles } from './reach';
@@ -52,8 +52,9 @@ const pendingPromotions = (orders: readonly Order[]): PendingPromotion[] =>
   orders.flatMap((o) => (o.type === 'PromoteUnit' ? [{ unit: o.unit, perk: o.perk }] : []));
 
 /** What a tap on each tile would attack this turn, and how: a unit that fights only at range shoots what it can see
- * in range with a clear line (`shootsOnTap`); any other military unit charges what it can reach (`reachTiles`). */
-export function landTargets(view: PlayerView, unit: UnitView): { at: Hex; mode: AttackMode }[] {
+ * in range with a clear line (`shootsOnTap`); any other military unit charges what it can reach (`reachTiles`).
+ * `aiming`: Ranged Attack is chosen, so an empty barbarian camp is a target too; otherwise a tap walks into it. */
+export function landTargets(view: PlayerView, unit: UnitView, aiming = false): { at: Hex; mode: AttackMode }[] {
   if (unit.owner !== view.me || !unit.military || unit.occupation_lock != null || view.finished) return [];
   const spots: Hex[] = [];
   const add = (h: Hex) => { if (!spots.some((s) => hexEq(s, h))) spots.push(h); };
@@ -61,8 +62,8 @@ export function landTargets(view: PlayerView, unit: UnitView): { at: Hex; mode: 
   for (const c of view.cities) if (c.owner !== view.me && atWar(view, c.owner)) add(c.pos);
   const rangedOnly = unit.ranged > 0 && !attacksInMelee(unit.kind);
   if (rangedOnly) {
-    for (const c of view.barbarian_camps ?? []) if (emptyCampAt(view, c.pos)) add(c.pos);
-    return spots.filter((h) => shootsOnTap(view, unit, h)).map((at) => ({ at, mode: 'Ranged' as const }));
+    const camps = aiming ? (view.barbarian_camps ?? []).map((c) => c.pos).filter((h) => emptyCampAt(view, h) && clearShot(view, unit, h)) : [];
+    return [...spots.filter((h) => shootsOnTap(view, unit, h)), ...camps].map((at) => ({ at, mode: 'Ranged' as const }));
   }
   const reach = reachTiles(view, unit);
   return spots.filter((h) => reach.has(tileIndex(h, view.width, view.height))).map((at) => ({ at, mode: 'Melee' as const }));
@@ -91,8 +92,8 @@ function tagsFrom(view: PlayerView, unit: UnitView, targets: { at: Hex; mode: At
 }
 
 /** Tags for the selected land unit. */
-export function unitTags(view: PlayerView, unit: UnitView, orders: Order[], forecast: Forecast, assault?: AssaultForecast): DrawnTag[] {
-  return tagsFrom(view, unit, landTargets(view, unit), orders, forecast, assault);
+export function unitTags(view: PlayerView, unit: UnitView, orders: Order[], forecast: Forecast, assault?: AssaultForecast, aiming = false): DrawnTag[] {
+  return tagsFrom(view, unit, landTargets(view, unit, aiming), orders, forecast, assault);
 }
 
 /** Tags for an aircraft aiming a strike: what it can hit at War (a target at Peace carries no damage, 02-spec.md). */

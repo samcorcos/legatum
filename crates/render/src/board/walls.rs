@@ -1,0 +1,404 @@
+//! The line of a town's Walls: six corners drawn in as close round its buildings as they go, a tower on each. It follows only
+//! from the places the buildings have before any road comes (`plan.rs`), so a new road opens a gate and moves no wall.
+//!
+//! A pack has each side of a round ring, made for the east. [`Walls::bend`] lays such a side along a straight one.
+use super::pack::Corner;
+use super::plan::inside;
+use crate::geom::HEX_W;
+use crate::noise::rnd;
+use std::f32::consts::{FRAC_PI_3, FRAC_PI_6};
+
+/// How far from the middle the made sides stand, along the wall itself.
+const ROUND: f32 = 20.5;
+/// Half the stretch of a side round its gate that keeps its length.
+const GATE: f32 = 3.6;
+/// How much room the line leaves between itself and a building.
+const FOOT: f32 = 1.5;
+/// Where the line lies at the least, so that every road is on its straight way in at its gate (`ELBOW` in plan.rs).
+const LEAST: f32 = 16.5;
+/// Twice the ground a town of size 1 wants inside.
+const ENOUGH: f32 = 2350.;
+/// How far it stays from the sides of its hex. All six sides of a regular line fit at the largest size.
+const EDGE: f32 = 3.4;
+/// How far out from the line anything stands: the Walls of Constantinople, at the stage that reaches furthest.
+const OUT: f32 = 2.35;
+/// What stays open past that, to the water and to the next hex.
+const SPARE: f32 = 0.25;
+
+/// How far a place lies from the nearest water.
+type Dry<'a> = &'a dyn Fn([f32; 2]) -> f32;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Walls {
+    /// Clockwise from above. The one at `k` lies about 30° past the middle of side `k`.
+    corners: [[f32; 2]; 6],
+    scale: f32,
+}
+
+fn along(a: f32) -> [f32; 2] {
+    [a.cos(), a.sin()]
+}
+
+fn dot([a, b]: [f32; 2], [c, d]: [f32; 2]) -> f32 {
+    a * c + b * d
+}
+
+fn cross([a, b]: [f32; 2], [c, d]: [f32; 2]) -> f32 {
+    a * d - b * c
+}
+
+fn less([a, b]: [f32; 2], [c, d]: [f32; 2]) -> [f32; 2] {
+    [a - c, b - d]
+}
+
+fn unit(v: [f32; 2]) -> [f32; 2] {
+    let long = v[0].hypot(v[1]);
+    v.map(|v| v / long)
+}
+
+impl Walls {
+    /// Where a town's Walls may stand at the most: out in some directions and in at others, by the town's own dice, and on dry
+    /// ground.
+    pub fn mark_out(tile: usize, scale: f32, dry: Dry) -> Self {
+        let dice = |k: usize, salt| rnd(tile as i64, k as i64, salt) as f32;
+        // The furthest a corner goes in a direction.
+        let most = |a: f32| {
+            let [x, y] = along(a).map(f32::abs);
+            (0.5 * HEX_W - EDGE) / x.max(0.5 * x + 0.866 * y)
+        };
+        let least = 0.6 + 0.1 * scale;
+        let draw = |n: usize, wild: f32| Walls {
+            corners: std::array::from_fn(|k| {
+                let a = FRAC_PI_6 + k as f32 * FRAC_PI_3;
+                let a = a + wild * 0.5 * (dice(k + 6 * n, 950) - 0.5);
+                let share = 1. - wild * (1. - least) * dice(k + 6 * n, 951);
+                along(a).map(|v| v * share * most(a))
+            }),
+            scale,
+        };
+        // The first that stays off the water and leaves the town enough ground, or the one that comes nearest to it. Each is a
+        // little tamer than the last.
+        let enough = ENOUGH * scale * scale;
+        let mut best = draw(0, 0.).drained(dry);
+        for n in 0..24 {
+            let walls = draw(n, 1. - 0.02 * n as f32);
+            if walls.ground() < enough || !walls.stands(&[]) {
+                continue;
+            }
+            let walls = walls.drained(dry);
+            let [own, other] = [&walls, &best].map(|w| (w.spare(dry), w.ground()));
+            if own.0 >= SPARE && own.1 >= enough {
+                return walls;
+            }
+            if own > other {
+                best = walls;
+            }
+        }
+        best
+    }
+
+    /// What the furthest ring leaves open past side `e`, to the water or the next hex.
+    fn open(&self, e: usize, dry: Dry) -> f32 {
+        let rim = |k: usize| {
+            let k = k % 6;
+            let [a, b] = [self.way(k), self.way((k + 1) % 6)];
+            let far = OUT * self.scale / (1. + dot(a, b));
+            let [x, y] = self.corners[k];
+            [x + far * (a[1] + b[1]), y - far * (a[0] + b[0])]
+        };
+        let [a, b] = [rim(e + 5), rim(e)];
+        let at = |t: f32| [0, 1].map(|i| a[i] + t * (b[i] - a[i]));
+        let open = (0..=12).map(|n| at(n as f32 / 12.));
+        open.map(|p| dry(p).min(inside(p))).fold(f32::MAX, f32::min)
+    }
+
+    /// The least of all six, or as much as it needs.
+    fn spare(&self, dry: Dry) -> f32 {
+        (0..6).map(|e| self.open(e, dry)).fold(SPARE, f32::min)
+    }
+
+    /// Drawn in from the water and the next hex, as far as its roads let it.
+    fn drained(mut self, dry: Dry) -> Self {
+        let wet = |walls: &Self, e: usize| walls.open(e, dry) < SPARE;
+        for _ in 0..20 {
+            let mut still = true;
+            for k in 0..6 {
+                if wet(&self, k) || wet(&self, (k + 1) % 6) {
+                    let mut new = self.clone();
+                    new.corners[k] = new.corners[k].map(|v| 0.97 * v);
+                    if new.stands(&[]) {
+                        (self, still) = (new, false);
+                    }
+                }
+            }
+            if still {
+                break;
+            }
+        }
+        self
+    }
+
+    /// Draw them in as close round these places as they go.
+    pub fn round(self, inside: &[[f32; 2]], dry: Dry) -> Self {
+        let mut walls = self;
+        // A corner that grows sharper reaches further out.
+        let mut least = walls.spare(dry);
+        // Each corner in turn takes the step that leaves the least ground inside.
+        for step in [1.6, 0.8, 0.4] {
+            for _ in 0..40 {
+                let before = walls.clone();
+                for k in 0..6 {
+                    let [x, y] = walls.corners[k];
+                    let steps = (0..8).filter_map(|way| {
+                        let [a, b] = along(way as f32 * FRAC_PI_6 * 1.5);
+                        let mut new = walls.clone();
+                        new.corners[k] = [x + step * a, y + step * b];
+                        let less = walls.outside(new.corners[k]) < 0.;
+                        (less && new.stands(inside)).then_some(new)
+                    });
+                    let mut steps: Vec<_> = steps.collect();
+                    steps.sort_by(|a, b| a.ground().total_cmp(&b.ground()));
+                    if let Some(best) = steps.into_iter().find(|w| w.spare(dry) >= least) {
+                        (least, walls) = (best.spare(dry), best);
+                    }
+                }
+                if walls == before {
+                    break;
+                }
+            }
+        }
+        walls
+    }
+
+    /// Whether a building's corner can stand here, with room before the wall.
+    pub fn holds(&self, at: [f32; 2]) -> bool {
+        self.outside(at) < -FOOT * self.scale
+    }
+
+    fn side(&self, e: usize) -> [[f32; 2]; 2] {
+        [self.corners[(e + 5) % 6], self.corners[e]]
+    }
+
+    fn way(&self, e: usize) -> [f32; 2] {
+        let [a, b] = self.side(e);
+        unit(less(b, a))
+    }
+
+    /// Twice the ground inside.
+    fn ground(&self) -> f32 {
+        (0..6).map(|e| self.side(e)).map(|[a, b]| cross(a, b)).sum()
+    }
+
+    fn stands(&self, inside: &[[f32; 2]]) -> bool {
+        (0..6).all(|e| {
+            let [a, b] = self.side(e);
+            let way = unit(less(b, a));
+            let [from, to, far] = self.gate(e);
+            let turn = dot(way, unit(less(self.corners[(e + 1) % 6], b)));
+            let own = along(e as f32 * FRAC_PI_3);
+            // A road goes through not far from straight, with a stretch of wall on either hand.
+            cross(own, way) > 0.9
+                && from.min(to) > 1.7 * GATE * self.scale
+                && far > LEAST
+                // Every corner is one, and none is sharp.
+                && (0.17..0.97).contains(&turn)
+                && inside
+                    .iter()
+                    .all(|&p| cross(way, less(p, a)) > FOOT * self.scale - 0.01)
+        })
+    }
+
+    /// Where the road of a side goes through it: how far from its two corners, and from the middle of the hex.
+    fn gate(&self, e: usize) -> [f32; 3] {
+        let [a, b] = self.side(e);
+        let own = along(e as f32 * FRAC_PI_3);
+        let long = less(b, a);
+        let share = -cross(own, a) / cross(own, long);
+        let whole = long[0].hypot(long[1]);
+        let at = [a[0] + share * long[0], a[1] + share * long[1]];
+        [share * whole, (1. - share) * whole, dot(at, own)]
+    }
+
+    /// How far a place lies outside the line, less than 0 inside it.
+    pub fn outside(&self, at: [f32; 2]) -> f32 {
+        let far = (0..6).map(|e| {
+            let [a, b] = self.side(e);
+            -cross(unit(less(b, a)), less(at, a))
+        });
+        far.fold(f32::MIN, f32::max)
+    }
+
+    /// The nearest corner's distance from the middle by the furthest one's: 1 for a regular line.
+    #[cfg(test)]
+    pub fn evenness(&self) -> f32 {
+        let far = self.corners.map(|[x, y]| x.hypot(y));
+        far.into_iter().fold(f32::MAX, f32::min) / far.into_iter().fold(0., f32::max)
+    }
+
+    /// How far the line lies from the middle in a direction.
+    pub fn reach(&self, way: [f32; 2]) -> f32 {
+        let far = (0..6).filter_map(|e| {
+            let [a, b] = self.side(e);
+            let long = less(b, a);
+            let open = cross(way, long);
+            (open > 0.).then(|| cross(a, long) / open)
+        });
+        far.fold(f32::MAX, f32::min)
+    }
+
+    /// The corners of a made side as they stand along side `e`.
+    pub fn bend(&self, e: usize, side: &[Corner]) -> Vec<Corner> {
+        let (scale, [a, b]) = (self.scale, self.side(e));
+        let [from, to, _] = self.gate(e);
+        let way = unit(less(b, a));
+        let out = [way[1], -way[0]];
+        // At a corner two sides meet along the line that halves it.
+        let half = |a: [f32; 2], b: [f32; 2]| cross(a, b) / (1. + dot(a, b));
+        let (before, after) = (self.way((e + 5) % 6), self.way((e + 1) % 6));
+        let mitre = [half(before, way), half(way, after)];
+        let turned = |c: &Corner| c.position[1].atan2(c.position[0]);
+        // Some sides have the tower of their first corner.
+        let tower = side.iter().any(|c| turned(c) < -FRAC_PI_6 - 0.02);
+        let slant = unit([before[0] + way[0], before[1] + way[1]]);
+        let (gate, whole) = (GATE * scale, ROUND * FRAC_PI_6 * scale);
+        let bent = |c: &Corner| {
+            let [x, y, z] = c.position;
+            let (r, a_) = (x.hypot(y), turned(c));
+            let (sin, cos) = a_.sin_cos();
+            // Along the wall and out from it, as the side was made.
+            let [nx, ny] = [c.normal[0], c.normal[1]].map(f32::from);
+            let lit = [cos * ny - sin * nx, cos * nx + sin * ny];
+            let post = tower && a_ < -FRAC_PI_6 + 0.05;
+            let ([x, y], lit, way, out) = if post {
+                let (sin, cos) = (a_ + FRAC_PI_6).sin_cos();
+                let [s, o] = [r * sin * scale, (r * cos - ROUND) * scale];
+                let out = [slant[1], -slant[0]];
+                let at = std::array::from_fn(|i| a[i] + s * slant[i] + o * out[i]);
+                // The tower turns as one.
+                let (sin, cos) = FRAC_PI_6.sin_cos();
+                let lit = [cos * ny + sin * nx, cos * nx - sin * ny];
+                (at, lit, slant, out)
+            } else {
+                let s = a_ * ROUND * scale;
+                let o = (r - ROUND) * scale;
+                let k = usize::from(s > 0.);
+                let long = [from, to][k];
+                let far = match s.abs() {
+                    s if s <= gate => s,
+                    s => gate + (s - gate) * (long - gate) / (whole - gate),
+                };
+                let near = (1. - (long - far) / (long - gate)).clamp(0., 1.);
+                let far = far + near * o * mitre[k];
+                let s = if s > 0. { from + far } else { from - far };
+                let at = std::array::from_fn(|i| a[i] + s * way[i] + o * out[i]);
+                (at, lit, way, out)
+            };
+            let lit = [0, 1].map(|i| (lit[0] * way[i] + lit[1] * out[i]).round() as i8);
+            Corner {
+                position: [x, y, z * scale],
+                normal: [lit[0], lit[1], c.normal[2], c.normal[3]],
+                ..*c
+            }
+        };
+        side.iter().map(bent).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::board::{pack, towns};
+
+    impl Walls {
+        fn hexagon(scale: f32) -> Self {
+            let far = (0.5 * HEX_W - EDGE) / FRAC_PI_6.cos();
+            let corner = |k| along(FRAC_PI_6 + k as f32 * FRAC_PI_3).map(|v| v * far);
+            Walls {
+                corners: std::array::from_fn(corner),
+                scale,
+            }
+        }
+    }
+
+    /// A long town, a round one, and one with nothing in it.
+    fn towns() -> [Walls; 3] {
+        let ring = |[w, h]: [f32; 2]| -> Vec<[f32; 2]> {
+            (0..36)
+                .map(|k| along(k as f32 * FRAC_PI_6 * 0.5))
+                .map(|[x, y]| [w * x, h * y])
+                .collect()
+        };
+        [
+            Walls::hexagon(1.).round(&ring([21., 11.]), &|_| f32::MAX),
+            Walls::hexagon(1.32).round(&ring([24., 24.]), &|_| f32::MAX),
+            Walls::hexagon(0.9).round(&[], &|_| f32::MAX),
+        ]
+    }
+
+    /// Left to itself a large town takes its whole hex, and its Walls are one more tile.
+    #[test]
+    fn no_two_walls_are_alike_and_few_are_regular() {
+        for scale in [0.9, 1.32] {
+            let all: Vec<_> = (0..40)
+                .map(|tile| Walls::mark_out(tile, scale, &|_| f32::MAX))
+                .collect();
+            assert!((1..40).all(|n| all[..n].iter().all(|w| *w != all[n])));
+            let even = all.iter().map(Walls::evenness).sum::<f32>() / 40.;
+            assert!(even < 0.88, "{scale}: {even}");
+        }
+    }
+
+    #[test]
+    fn a_wall_follows_its_town() {
+        let [long, round, bare] = towns();
+        assert!(long.ground() < 0.75 * round.ground());
+        assert!(bare.ground() < long.ground());
+        for walls in [long, round, bare] {
+            assert!(walls.stands(&[]), "{walls:?}");
+            for k in 0..360 {
+                let way = along((k as f32).to_radians());
+                let far = walls.reach(way);
+                assert!(walls.outside(way.map(|v| v * far)).abs() < 0.01);
+                let [x, y] = way.map(|v| (v * far).abs());
+                assert!(0.5 * HEX_W - x.max(0.5 * x + 0.866 * y) > EDGE - 0.01);
+            }
+        }
+    }
+
+    /// Every piece of every ring, bent: it stays by its line and inside the hex, and a gate keeps its shape.
+    #[test]
+    fn a_made_side_lies_along_a_straight_one() {
+        for name in [
+            "town-ancient-hamlet",
+            "town-contemporary-city",
+            towns::WORKS,
+        ] {
+            let pack = pack::Pack::read(&pack::files(name)).unwrap();
+            let rings = pack
+                .models
+                .iter()
+                .filter(|(k, _)| name == towns::WORKS || ["wall", "gate"].contains(&k.as_str()));
+            for (kind, model) in rings {
+                for level in &model.levels {
+                    let r = level.corners.start as usize..level.corners.end as usize;
+                    let made = &pack.corners[r];
+                    for walls in towns() {
+                        for e in 0..6 {
+                            for (c, b) in made.iter().zip(walls.bend(e, made)) {
+                                let [x, y, z] = b.position;
+                                let r = c.position[0].hypot(c.position[1]);
+                                let off = walls.outside([x, y]) - (r - ROUND) * walls.scale;
+                                assert!(off.abs() < 0.9 * walls.scale, "{kind} {off} {c:?}");
+                                assert!((z - c.position[2] * walls.scale).abs() < 1e-3);
+                                let [x, y] = [x.abs(), y.abs()];
+                                assert!(0.5 * HEX_W - x.max(0.5 * x + 0.866 * y) > 0., "{kind}");
+                                let long = |n: [i8; 4]| f32::from(n[0]).hypot(f32::from(n[1]));
+                                assert!((long(c.normal) - long(b.normal)).abs() < 1.5);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

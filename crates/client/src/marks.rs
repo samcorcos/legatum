@@ -676,11 +676,6 @@ pub fn land_targets(view: &PlayerView, unit: &UnitView) -> Vec<(Hex, bool)> {
     }
     let ranged_only = unit.ranged > 0 && !legatum_core::data::attacks_in_melee(unit.kind);
     let mut out: Vec<(Hex, bool)> = if ranged_only {
-        for c in &view.barbarian_camps {
-            if crate::unit_orders::empty_camp_at(view, c.pos) {
-                add(c.pos);
-            }
-        }
         spots
             .into_iter()
             .filter(|&h| shoots_on_tap(view, unit, h))

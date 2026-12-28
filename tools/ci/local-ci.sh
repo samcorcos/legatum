@@ -6,7 +6,8 @@
 #
 # Used while GitHub Actions is unavailable (2026-11-21: the private repo's Actions limit). Every step runs even if an
 # earlier one fails, so one run shows every failure. In a Claude cloud container set LEGATUM_WASM_NO_OPT=1: its proxy
-# blocks the binaryen download wasm-pack needs for wasm-opt. Exit status is non-zero if any step failed.
+# blocks the binaryen download wasm-pack needs for wasm-opt. On Linux, install mesa-vulkan-drivers first, or the 3D map
+# step fails. Exit status is non-zero if any step failed.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -54,6 +55,7 @@ step "Doctests" cargo test --workspace --doc
 for g in $(python3 tools/ci/rust_test_groups.py names | tr -d '[]",'); do
   step "Rust tests: $g" rust_group "$g"
 done
+step "3D map Rust tests" tools/ci/render_3d_tests.sh
 if ! command -v wasm-pack >/dev/null 2>&1; then
   # Same version as CI; a fresh cloud container has none (about a minute to build).
   step "Install wasm-pack 0.15.0" cargo install wasm-pack --version 0.15.0 --locked
@@ -70,7 +72,7 @@ step "App build references" node tools/release/check-dist-refs.mjs app/dist
 step "Relay dependencies" bash -c 'cd infra/relay && npm ci'
 step "Browser smoke tests (site build)" env LEGATUM_RELAY_URL=http://127.0.0.1:8787 LEGATUM_WEB_MAP=1 scripts/build-web.sh --skip-wasm
 step "Browser smoke tests" bash -c 'cd app && npx playwright test --workers=4 --trace off --reporter=list e2e/game.spec.ts e2e/exit-to-title.spec.ts e2e/turn-flow.spec.ts e2e/contrast.spec.ts'
-step "3D map tests" bash -c 'cd app && LEGATUM_WEB_MAP=1 LEGATUM_HOSTED_WORKERS=2 npm run e2e:hosted -- mapSurface'
+step "3D map tests" bash -c 'cd app && LEGATUM_WEB_MAP=1 LEGATUM_HOSTED_WORKERS=2 npm run e2e:hosted -- mapSurface --trace off'
 
 {
   echo "### Local CI: $(git rev-parse --short HEAD) on $(uname -sm), $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo '?') cores"

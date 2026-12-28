@@ -967,7 +967,12 @@ pub fn fight_card(
     let pooled =
         assault.is_some_and(|a| a.attacks > 1) && (held.is_some() || garrison_after.is_some());
     let walls_word = city.map_or("Walls", |c| walls_name(view, c));
-    let sacked = f.sack_gold.is_some();
+    // A Celtic capture burns the city. The core sends `sack_gold` with a melee forecast only, so a ranged aim whose
+    // queued melee attack can take the city asks who is taking it (#2131).
+    let burns = city.is_some_and(|c| {
+        my_faction == Some(Faction::Celts) && c.founder != Some(unit.owner) && !c.original_capital
+    });
+    let sacked = f.sack_gold.is_some() || (burns && assault.is_some_and(|a| a.can_capture));
     let head = headline(&Ends {
         win: win >= 100,
         loss: loss >= 100,
@@ -1231,9 +1236,6 @@ pub fn fight_card(
                 "vp",
             );
         }
-        let burns = my_faction == Some(Faction::Celts)
-            && c.founder != Some(unit.owner)
-            && !c.original_capital;
         if !ranged && !burns {
             for (key, icon, text) in goal_lines(view, c) {
                 note(key, text, Tone::Vp, icon);

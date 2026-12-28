@@ -43,8 +43,8 @@ export function productionAdvice({ view, cityId, orders, surplus, faction, yield
       && waiting.production_stored >= waiting.cost;
     const keep = purchase ?? (next && next.kind !== 'Project' && funded
       ? itemName(next, faction) + ' is already paid for and still finishes this turn.'
-      : next ? itemName(next, faction) + ' waits until you pause or finish the tomb.'
-      : 'You can leave this city idle until you pause or finish the tomb.');
+      : next ? itemName(next, faction) + ' waits until you pause or finish the Royal Tomb.'
+      : 'You can leave this city idle until you pause or finish the Royal Tomb.');
     return { tomb: true as const, why: 'The Royal Tomb takes this city’s surplus Food. No new progress goes into local builds.', keep, pick: undefined };
   }
   const key = egypt ? 'food' : 'production';

@@ -41,6 +41,7 @@ export const LEVEL_GROUND = 4.3;
 export class Board {
   private readonly kept: { aim: Aim; m: Matrix }[] = [];
   private set: Aim | null = null;
+  private readonly bases = new Map<string, number>();
   private last: { sx: number; sy: number; hex: Hex | null } | null = null;
   /** The renderer works on land that is not on screen yet. A pointer at rest keeps the hex it was over. */
   waiting = false;
@@ -76,6 +77,20 @@ export class Board {
 
   place(cam: Camera, w: number, h: number, x: number, y: number, rise = 0): Point {
     return this.at(cam, w, h, x, y, this.renderer.ground(x, y) + rise);
+  }
+
+  /** How high a flat base of radius `wide` stands: on the highest ground under it. The same samples as `under` in crates/render/src/board/land.rs. */
+  under(x: number, y: number, wide: number): number {
+    const key = `${x},${y},${wide}`, known = this.bases.get(key);
+    if (known !== undefined) return known;
+    // Every pass of one frame asks again about the same pieces. The land may have changed by the next.
+    if (!this.bases.size) queueMicrotask(() => this.bases.clear());
+    let z = this.renderer.ground(x, y);
+    for (let k = 0; k < 16; k++) for (const r of [0.25, 0.5, 0.75, 1]) {
+      z = Math.max(z, this.renderer.ground(x + r * wide * Math.cos(k * Math.PI / 8), y + r * wide * Math.sin(k * Math.PI / 8)));
+    }
+    this.bases.set(key, z);
+    return z;
   }
 
   /** The screen point over a place at height `z`, whatever the ground is there. Level ground lies at `LEVEL_GROUND`. */
