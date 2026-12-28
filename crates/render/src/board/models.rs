@@ -32,7 +32,8 @@ pub struct Stand {
     pub tint: [u8; 4],
     /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the
     /// breath in the last two, more an `idle` clip of so many (`idle::Idle::under`). On the field gun the last three bytes
-    /// instead carry the wheel interpolation and its two rows, independent of the crew.
+    /// instead carry the wheel interpolation and its two rows, independent of the crew. A pack that rests where its march left it
+    /// has the same there in a shot or a fall, for every bone, and 0 in the first byte of its tint.
     /// What grows has the wind here instead (`wind::give`), and a land work how far its parts are (`works::moved`).
     pub blend: [u8; 4],
     /// How much higher it lies for each unit east and south of its foot, for a boat on the swell (`afloat::ride`) and for
@@ -303,9 +304,7 @@ impl Models {
         if let (Some(bend), Some(clip)) = (&mut pack.bend, clips.get("march")) {
             if clip.stride <= 0.
                 || clip.first == 0
-                || (name == "unit-gun"
-                    && gait.is_none()
-                    && u32::from(clip.first) + u32::from(clip.count) > 256)
+                || (gait.is_none() && u32::from(clip.first) + u32::from(clip.count) > 256)
             {
                 return Err(format!("{name}: invalid march"));
             }

@@ -77,6 +77,12 @@ fn between(k: u32, rows: vec2u, part: f32) -> mat3x4f {
 fn pose(k: u32, s: Stand) -> mat3x4f {
     let gun = s.blend.z != 0u;
     let part = f32(s.blend.y)/255.;
+    if gun && s.tint.x == 0. {
+        // Where the march left it, then as the shot or the fall moves it.
+        let left = between(k,s.blend.zw,part);
+        let moving = between(k,s.rows,s.owner.w);
+        return mat4x4f(left[0],left[1],left[2],vec4f(0.,0.,0.,1.))*moving;
+    }
     if gun && k == 2u {
         // Turn about the axle first, then follow the carriage through recoil or a fall.
         let wheel = between(k,s.blend.zw,part);

@@ -1952,6 +1952,15 @@ impl Board {
                 let ([a, b], part) = clip.at(p.rolled / clip.stride);
                 blend = [0, part, a as u8, b as u8];
             }
+            // The belts and wheels of a pack that rests where its march left it stay there too, under a shot or a fall.
+            let belts = !gun
+                && gait.is_none()
+                && loaded.idle.is_none()
+                && clip.is_some_and(|c| c != "march");
+            if let Some(clip) = march.filter(|_| belts) {
+                let ([a, b], part) = clip.at(p.rolled / clip.stride);
+                blend = [0, part, a as u8, b as u8];
+            }
             let (rows, part) = match (clip, march) {
                 (Some("march") | None, Some(clip))
                     if loaded.idle.is_none() && !gun && gait.is_none() =>
@@ -1995,6 +2004,8 @@ impl Board {
                 };
                 if gait.is_some() {
                     [body.tint[0], body.tint[1]] = march::rolled(p.rolled);
+                } else if belts {
+                    body.tint[0] = 0;
                 }
                 if idle.is_some() {
                     let middle = [x, y, at[2] + model.high / 2.];
