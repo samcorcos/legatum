@@ -11,8 +11,8 @@ Privacy section is the promise to players.
   the bar gives its written answer. A rules change deploys the Worker again.
 - The model gets the in-game Guide (`app/public/guide/phone.json`, without the credits), then the facts, then the
   question. The Guide and instructions are the same for everyone, so they are read from the prompt cache.
-- `check` in `src/model.ts` refuses a reply that names an unknown source or place, holds a number its sources do not,
-  or is not plain text. It matches figures, not meaning, so a true figure can still be used
+- `check` in `src/model.ts` refuses a reply that names an unknown source or place, holds a number that neither the
+  game's facts nor the Guide sections it cites hold, or is not plain text. It matches figures, not meaning, so a true figure can still be used
   wrongly. For any error the page shows its written answer.
 - Limits per UTC day: 40 questions for a client address, 200 for a network and `MAX_QUESTIONS_PER_DAY`
   (`wrangler.jsonc`) for everyone together, counted by the `Quota` object from `infra/games/src/quota.ts`. The last one
@@ -27,8 +27,15 @@ Privacy section is the promise to players.
 
 1. Use an Anthropic organization that cannot spend beyond its included credit: no purchased balance, automatic reload
    or invoicing. Make a key for this Worker alone.
-2. Check in the Cloudflare dashboard that the account is on the Workers Free plan, where Workers and Durable Objects
-   refuse requests past their daily limits instead of billing for them. On a paid plan, stop: hosting has no hard limit.
+2. Limit what hosting can cost. On the Workers Free plan nothing is billed. On Workers Paid, open Billing, then Spend
+   Management in the Cloudflare dashboard and set a spending limit for Workers and one for Durable Objects. They count
+   only use beyond what the plan includes, and are not exact. Each lasts until the next billing period, or until it is
+   raised or removed.
+   - The [Workers limit](https://developers.cloudflare.com/workers/platform/spend-management/) stops new calls to every
+     Worker on the account: the relay, accounts and game uploads too.
+   - The [Durable Objects limit](https://developers.cloudflare.com/durable-objects/platform/spend-management/) stops new
+     calls to every Durable Object and their stored data's reads and writes. WebSockets already open keep working, and
+     data already stored is still billed.
 3. Set the repository variable `LEGATUM_ASK_DEPLOY` to `on` and run **Typed questions** on `master`. Until then nothing
    deploys.
 4. `npx wrangler secret put ANTHROPIC_API_KEY`.
@@ -40,12 +47,33 @@ gives its written answers. Pages of players who agreed still send their question
 stop that too, clear `LEGATUM_ASK_URL` and run **Deploy web**. A page already open stops when it reloads. An earlier build
 kept for a saved game (`v/<id>/`, 30 days) still has the address, and the Worker keeps refusing it.
 
+## When it can't answer
+
+The Worker names the reason in `error`, and the bar has words for each (`TROUBLE` in `askClaude.ts`), then shows the
+closest written answer.
+
+| `error` | Meaning |
+| --- | --- |
+| `today` | the day's questions are used up, for this address, its network or everyone; the bar says in how many hours to ask again |
+| `credit` | Anthropic reported a billing problem: no credit, a payment, or a spending limit that may have to reset |
+| `key` | Anthropic refused the key, or what the key may do |
+| `busy` | Anthropic was rate limited, overloaded, slow or out of reach |
+| `answer` | the reply failed `check` |
+| `failed` | anything else: a request Anthropic refused, or a reply that was not usable |
+| `rules` | the game is on other rules than the Guide here |
+| `off` | there is no key |
+
+Once a day `.github/workflows/ask-check.yml` asks the live Worker one question. If no answer comes in three tries, it opens
+an issue for the maintainer with the last reason and what to check first, and closes it when Claude answers again. It starts once
+`LEGATUM_ASK_URL` is set.
+
 ## Check it
 
 ```sh
 npm ci && npm test && npm run typecheck
-ANTHROPIC_API_KEY=... npm run questions   # 30 questions to the real model; spends API credit
+ANTHROPIC_API_KEY=... npm run questions   # 32 questions to the real model; spends API credit
 ```
 
-The question set (`test/questions.ts`) passes when every reply survives `check`, no reply mentions something the facts
-say is hidden, every question the game cannot answer gets "I don't know", and at least 27 of the 30 are right.
+The question set (`test/questionSet.ts`) passes when every reply survives `check`, each of the seven questions the game
+cannot answer gets "I don't know", and at least 29 of the 32 match their pattern. A pattern looks for words: it can't
+tell every wrong answer from a right one, or see a hidden thing given away. Read the answers too.

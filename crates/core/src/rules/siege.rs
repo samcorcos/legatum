@@ -155,6 +155,12 @@ fn iron_blocker_reason<R: crate::economy::Reason>(
     earlier: i32,
     supply: Option<&crate::resources::ViewSupply>,
 ) -> Option<R> {
+    if state.setup.rule_experiments.industry {
+        if !crate::data::SIEGE_USES_IRON {
+            return None;
+        }
+        return crate::industry::steel_shortage::<R>(state, player, None, earlier, supply);
+    }
     let need = crate::resources::siege_need()?;
     crate::resources::shortage_after_with_supply(state, player, need, None, earlier, supply)
 }

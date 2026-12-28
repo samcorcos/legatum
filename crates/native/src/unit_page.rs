@@ -276,8 +276,12 @@ impl ClientSession {
                 .map(|why| plain_reason(&why))
                 .or_else(|| {
                     let tech = legatum_core::data::unit_stats(to).requires?;
-                    (!view.research.known.contains(&tech))
-                        .then(|| format!("Needs {}.", legatum_core::data::tech_name(tech)))
+                    (!view.research.known.contains(&tech)).then(|| {
+                        format!(
+                            "Needs {}.",
+                            legatum_core::data::tech_name_in(view.rule_experiments, tech)
+                        )
+                    })
                 }),
         };
         Some(UpgradeLine {

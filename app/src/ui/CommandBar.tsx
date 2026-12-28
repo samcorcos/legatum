@@ -78,8 +78,8 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
   // The row the player moved to. Rows come and go under it (the Guide arrives, another tab turns Claude off), and Enter must not take another.
   const [picked, setPicked] = useState<string | null>(null);
   const [asked, setAsked] = useState<string | null>(null);
-  // A question typed for Claude: waiting for the player's yes (`consent`: the view it was asked in), for the reply, or answered (null: it couldn't be).
-  const [typedAsk, setTypedAsk] = useState<{ text: string; reply?: Reply | null; consent?: PlayerView } | null>(null);
+  // A question typed for Claude: waiting for the player's yes (`consent`: the view it was asked in), for the reply, or answered (null: it couldn't be, and `trouble` says why).
+  const [typedAsk, setTypedAsk] = useState<{ text: string; reply?: Reply | null; trouble?: string; consent?: PlayerView } | null>(null);
   const latest = useRef(0);
   const claude = useAskClaude();
   const state = useGame();
@@ -121,7 +121,9 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
     const id = latest.current, { seat, views } = useGame.getState();
     const reply = await askClaude(text, context!);
     const now = useGame.getState();
-    if (id === latest.current) setTypedAsk({ text, reply: now.seat === seat && now.views?.[seat] === views?.[seat] ? reply : null });
+    if (id !== latest.current) return;
+    if (now.seat !== seat || now.views?.[seat] !== views?.[seat]) setTypedAsk({ text, reply: null, trouble: 'The game moved on. Ask again.' });
+    else setTypedAsk(reply && 'trouble' in reply ? { text, reply: null, trouble: reply.trouble } : { text, reply });
   };
   const row = (label: string, detail: string, go: () => void): Destination => ({ label, detail, aliases: '', stays: true, go });
   const reply = typedAsk?.reply;
@@ -206,8 +208,8 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
       {typedAsk?.consent && <><p>Send this and future typed questions to Claude, an AI made by Anthropic? They include facts from your game, such as city names, units and Gold.</p>
         <p>Leave out private details. You can change this in Settings.</p></>}
       {typedAsk && !typedAsk.consent && reply === undefined && <p>Thinking…</p>}
-      {reply === null && claude.allowed && <p>Claude can’t answer right now.</p>}
-      {answer && <>{question && !reply && <h3>{question.ask(context!)}</h3>}{answer.text.map((t) => <p key={t}><Amounts text={t} /></p>)}
+      {typedAsk?.trouble && <p>{typedAsk.trouble}</p>}
+      {answer && <>{question && !reply && plain(question.ask(context!)) !== plain(typedAsk?.text) && <h3>{question.ask(context!)}</h3>}{answer.text.map((t) => <p key={t}><Amounts text={t} /></p>)}
         {reply && <p className="command-by">Answered by Claude. It can be wrong.</p>}</>}
       {unanswered && <p>I don’t know that one yet. You can ask me these.</p>}
     </div>
@@ -228,3 +230,5 @@ export function AskBar() {
   return <>{bar.visible && <CommandBar close={bar.close} />}<AskRing /></>;
 }
 const noMenu = () => {};
+/** The question as typed is already the heading, so its written twin is not repeated. */
+const plain = (t = '') => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();

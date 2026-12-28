@@ -447,23 +447,20 @@ fn arena_land_passable(state: &GameState, owner: PlayerId, pos: Hex) -> bool {
 fn record_unit_shortage(
     rules: legatum_core::experiments::RuleExperiments,
     supply: &mut Vec<legatum_core::resources::SupplyRecord>,
-    steel_idle: &mut Vec<UnitId>,
+    ind_supply: &mut Vec<legatum_core::industry::IndustrySupplyRecord>,
     id: UnitId,
     kind: UnitKind,
     siege: bool,
     unsupplied: Option<legatum_core::resources::Resource>,
+    unsupplied_mfg: Option<legatum_core::industry::ManufacturedGood>,
+    unsupplied_siege_steel: bool,
     unsupplied_steel: bool,
 ) {
-    use legatum_core::resources::{Resource, SupplyRecord, SupplyUser, siege_need, unit_need_in};
+    use legatum_core::resources::{SupplyRecord, SupplyUser, siege_need_in, unit_need_in};
     if let Some(res) = unsupplied {
         let user = if unit_need_in(rules, kind) == Some(res) {
             Some(SupplyUser::Unit { unit: id })
-        } else if rules.industry
-            && legatum_core::industry::unit_machines_need(kind)
-            && res == Resource::Oil
-        {
-            Some(SupplyUser::Machines { unit: id })
-        } else if siege && siege_need() == Some(res) {
+        } else if siege && siege_need_in(rules) == Some(res) {
             Some(SupplyUser::Siege { unit: id })
         } else {
             None
@@ -477,27 +474,54 @@ fn record_unit_shortage(
             });
         }
     }
-    if unsupplied_steel {
-        steel_idle.push(id);
+    if let Some(material) = unsupplied_mfg {
+        ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
+            user: SupplyUser::Unit { unit: id },
+            material,
+            since: 0,
+            idle: true,
+            bottleneck: None,
+        });
+    } else if unsupplied_steel && !unsupplied_siege_steel {
+        let material = legatum_core::industry::unit_manufactured_need(kind)
+            .unwrap_or(legatum_core::industry::ManufacturedGood::Steel);
+        ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
+            user: SupplyUser::Unit { unit: id },
+            material,
+            since: 0,
+            idle: true,
+            bottleneck: None,
+        });
+    }
+    if unsupplied_siege_steel && siege {
+        ind_supply.push(legatum_core::industry::IndustrySupplyRecord {
+            user: SupplyUser::Siege { unit: id },
+            material: legatum_core::industry::ManufacturedGood::Steel,
+            since: 0,
+            idle: true,
+            bottleneck: None,
+        });
     }
 }
 
-/// Merge newly recorded supply shortages into `player`, keeping `supply` and `steel_idle`
+/// Merge newly recorded supply shortages into `player`, keeping `supply` and `industry_supply`
 /// deterministically sorted and deduplicated (required for `binary_search` in `crates/core`).
 fn merge_shortages(
     player: &mut legatum_core::state::Player,
     records: Vec<legatum_core::resources::SupplyRecord>,
-    steel_idle: Vec<UnitId>,
+    ind_records: Vec<legatum_core::industry::IndustrySupplyRecord>,
 ) {
     if !records.is_empty() {
         player.supply.extend(records);
         player.supply.sort_by_key(|a| a.user);
         player.supply.dedup_by(|a, b| a.user == b.user);
     }
-    if !steel_idle.is_empty() {
-        player.steel_idle.extend(steel_idle);
-        player.steel_idle.sort_unstable();
-        player.steel_idle.dedup();
+    if !ind_records.is_empty() {
+        player.industry_supply.extend(ind_records);
+        player.industry_supply.sort_by_key(|a| (a.user, a.material));
+        player
+            .industry_supply
+            .dedup_by(|a, b| a.user == b.user && a.material == b.material);
     }
 }
 
@@ -659,7 +683,10 @@ impl Arena {
         let rules = s.setup.rule_experiments;
         let mut shortages_by_owner: BTreeMap<
             PlayerId,
-            (Vec<legatum_core::resources::SupplyRecord>, Vec<UnitId>),
+            (
+                Vec<legatum_core::resources::SupplyRecord>,
+                Vec<legatum_core::industry::IndustrySupplyRecord>,
+            ),
         > = BTreeMap::new();
         for u in &view.units {
             next_unit = next_unit.max(u.id.0 + 1);
@@ -671,17 +698,23 @@ impl Arena {
             let unit_pos = unit.pos;
             occupied.insert(unit_pos);
             s.units.insert(unit.id, unit);
-            // Import public supply/steel shortages for both `me` and visible combatant rivals.
-            if u.unsupplied.is_some() || u.unsupplied_steel {
-                let (records, steel_idle) = shortages_by_owner.entry(u.owner).or_default();
+            // Import public supply/manufactured shortages for both `me` and visible combatant rivals.
+            if u.unsupplied.is_some()
+                || u.unsupplied_manufactured.is_some()
+                || u.unsupplied_siege_steel
+                || u.unsupplied_steel
+            {
+                let (records, ind_supply) = shortages_by_owner.entry(u.owner).or_default();
                 record_unit_shortage(
                     rules,
                     records,
-                    steel_idle,
+                    ind_supply,
                     u.id,
                     u.kind,
                     u.siege,
                     u.unsupplied,
+                    u.unsupplied_manufactured,
+                    u.unsupplied_siege_steel,
                     u.unsupplied_steel,
                 );
             }
@@ -721,8 +754,8 @@ impl Arena {
                 city.occupied_from = Some(me);
             }
         }
-        for (owner, (records, steel_idle)) in shortages_by_owner {
-            merge_shortages(s.player_mut(owner), records, steel_idle);
+        for (owner, (records, ind_supply)) in shortages_by_owner {
+            merge_shortages(s.player_mut(owner), records, ind_supply);
         }
 
         // Recent remembered fog threats inside the window (on non-visible tiles).
@@ -870,7 +903,7 @@ impl Arena {
         let mut own_planes = Vec::new();
         let rules = self.state.setup.rule_experiments;
         let mut own_air_supply_records = Vec::new();
-        let mut own_air_steel_idle = Vec::new();
+        let mut own_air_ind_supply = Vec::new();
         for a in view.aircraft.iter().filter(|a| a.owner == me) {
             let is_external_striker = external_in_window_strikers.contains(&a.id);
             let is_passive_held_guard = !is_external_striker
@@ -923,11 +956,13 @@ impl Arena {
             record_unit_shortage(
                 rules,
                 &mut own_air_supply_records,
-                &mut own_air_steel_idle,
+                &mut own_air_ind_supply,
                 a.id,
                 a.kind,
                 false,
                 a.unsupplied,
+                a.unsupplied_manufactured,
+                false,
                 a.unsupplied_steel,
             );
             self.state.next_unit_id = self.state.next_unit_id.max(a.id.0 + 1);
@@ -939,7 +974,7 @@ impl Arena {
         merge_shortages(
             self.state.player_mut(me),
             own_air_supply_records,
-            own_air_steel_idle,
+            own_air_ind_supply,
         );
 
         // Strictly PlayerView-only visible enemy aircraft (`view.air_sightings`).
@@ -2970,7 +3005,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             sakoku_turns,
             goal_rule,
             supply,
-            steel_idle,
+            industry_supply,
             treatise,
             food_tribute,
             levy,
@@ -3038,8 +3073,8 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         if !dp.supply.is_empty() || !supply.is_empty() {
             dp.supply.clone_from(supply);
         }
-        if !dp.steel_idle.is_empty() || !steel_idle.is_empty() {
-            dp.steel_idle.clone_from(steel_idle);
+        if !dp.industry_supply.is_empty() || !industry_supply.is_empty() {
+            dp.industry_supply.clone_from(industry_supply);
         }
         if dp.treatise != *treatise {
             dp.treatise.clone_from(treatise);
@@ -11433,19 +11468,27 @@ mod tests {
             tile.owner = Some(PlayerId(0));
             tile.resource = Some(Resource::Oil);
         }
-        // Supply PlayerId(1)'s Iron so the rival Infantry defender stays supplied in both core and
-        // the Arena, isolating the viewer's own Steel shortage in this test.
-        {
-            let foe_iron = map.get_mut(off(12, 6)).unwrap();
-            foe_iron.owner = Some(PlayerId(1));
-            foe_iron.resource = Some(Resource::Iron);
+        // Supply PlayerId(1)'s Munitions so the rival Infantry defender stays supplied in both
+        // core and the Arena, isolating the viewer's own Machines shortage in this test.
+        for (pos, res) in [(off(12, 6), Resource::Niter), (off(12, 7), Resource::Coal)] {
+            let tile = map.get_mut(pos).unwrap();
+            tile.owner = Some(PlayerId(1));
+            tile.resource = Some(res);
         }
         let mut st = blank_game(&setup, map);
         st.turn = 90;
         st.player_mut(PlayerId(0)).techs.insert(TechId::Combustion);
-        st.player_mut(PlayerId(1)).techs.insert(TechId::IronWorking);
+        st.player_mut(PlayerId(1)).techs.insert(TechId::Gunpowder);
+        st.player_mut(PlayerId(1))
+            .techs
+            .insert(TechId::Industrialization);
         let _my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
-        let _foe_city = place_test_city(&mut st, PlayerId(1), off(11, 6));
+        let foe_city = place_test_city(&mut st, PlayerId(1), off(11, 6));
+        st.cities
+            .get_mut(&foe_city)
+            .unwrap()
+            .buildings
+            .insert(legatum_core::BuildingKind::MunitionsWorks);
         let tank_a = place_test_unit(&mut st, PlayerId(0), UnitKind::Tank, off(6, 5));
         let tank_b = place_test_unit(&mut st, PlayerId(0), UnitKind::Tank, off(6, 6));
         let foe_inf = place_test_unit(&mut st, PlayerId(1), UnitKind::Infantry, off(7, 5));
@@ -11473,7 +11516,18 @@ mod tests {
         };
         let arena = Arena::from_view(&view, &theater, 1, 6);
         let expected_steel = vec![tank_a.min(tank_b), tank_a.max(tank_b)];
-        assert_eq!(arena.state.player(PlayerId(0)).steel_idle, expected_steel);
+        let mut actual_idle: Vec<UnitId> = arena
+            .state
+            .player(PlayerId(0))
+            .industry_supply
+            .iter()
+            .filter_map(|r| match r.user {
+                resources::SupplyUser::Unit { unit: id } if r.idle => Some(id),
+                _ => None,
+            })
+            .collect();
+        actual_idle.sort();
+        assert_eq!(actual_idle, expected_steel);
         assert!(arena.state.player(PlayerId(0)).supply.is_empty());
         assert!(resources::unit_unsupplied_steel(
             &arena.state,
@@ -11502,9 +11556,19 @@ mod tests {
 
         // Survives `reset_arena_state` across rollouts even if scratch state was mutated.
         let mut scratch = arena.state.clone();
-        scratch.player_mut(PlayerId(0)).steel_idle.clear();
+        scratch.player_mut(PlayerId(0)).industry_supply.clear();
         reset_arena_state(&mut scratch, &arena.state, 777);
-        assert_eq!(scratch.player(PlayerId(0)).steel_idle, expected_steel);
+        let mut restored_idle: Vec<UnitId> = scratch
+            .player(PlayerId(0))
+            .industry_supply
+            .iter()
+            .filter_map(|r| match r.user {
+                resources::SupplyUser::Unit { unit: id } if r.idle => Some(id),
+                _ => None,
+            })
+            .collect();
+        restored_idle.sort();
+        assert_eq!(restored_idle, expected_steel);
         assert!(resources::unit_unsupplied_steel(
             &scratch,
             &scratch.units[&tank_a]
@@ -11538,11 +11602,11 @@ mod tests {
         let foe_city = place_test_city(&mut st, PlayerId(1), off(9, 6));
         let neutral_city = place_test_city(&mut st, PlayerId(2), off(11, 2));
         let _ = neutral_city;
-        let my_knight = place_test_unit(&mut st, PlayerId(0), UnitKind::Knight, off(6, 6));
+        let my_musket = place_test_unit(&mut st, PlayerId(0), UnitKind::Musketman, off(6, 6));
         let _scout = place_test_unit(&mut st, PlayerId(0), UnitKind::Scout, off(8, 6));
-        let foe_knight = place_test_unit(&mut st, PlayerId(1), UnitKind::Knight, off(7, 6));
+        let foe_musket = place_test_unit(&mut st, PlayerId(1), UnitKind::Musketman, off(7, 6));
         let foe_tank = place_test_unit(&mut st, PlayerId(1), UnitKind::Tank, off(7, 5));
-        // Adjacent to my_knight so neutral_knight is strictly visible in `view.units`.
+        // Adjacent to my_musket so neutral_knight is strictly visible in `view.units`.
         let neutral_knight = place_test_unit(&mut st, PlayerId(2), UnitKind::Knight, off(6, 5));
         legatum_core::rules::air::base_new(&mut st, foe_city, UnitKind::Bomber);
 
@@ -11550,21 +11614,25 @@ mod tests {
         legatum_core::visibility::update_explored(&mut st);
         let mut view = player_view(&st, PlayerId(0));
 
-        // Explicitly verify public rival land shortages & steel_idle import ONLY for visible
-        // combatant land units, while excluding non-combatants and rival aircraft.
+        // Explicitly verify public rival land shortages & manufactured shortages import ONLY for
+        // visible combatant land units, while excluding non-combatants and rival aircraft.
         let mut marked_rivals = 0;
         let mut marked_neutral = 0;
         for u in &mut view.units {
             if u.owner == PlayerId(1) {
-                u.unsupplied = Some(if u.kind == UnitKind::Tank {
-                    Resource::Oil
+                if u.kind == UnitKind::Tank {
+                    u.unsupplied = None;
+                    u.unsupplied_manufactured = Some(legatum_core::ManufacturedGood::Machines);
+                    u.unsupplied_steel = true;
                 } else {
-                    Resource::Iron
-                });
-                u.unsupplied_steel = u.kind == UnitKind::Tank;
+                    u.unsupplied = Some(Resource::Niter);
+                    u.unsupplied_manufactured = None;
+                    u.unsupplied_steel = false;
+                }
                 marked_rivals += 1;
             } else if u.id == neutral_knight {
-                u.unsupplied = Some(Resource::Iron);
+                u.unsupplied = None;
+                u.unsupplied_manufactured = Some(legatum_core::ManufacturedGood::Steel);
                 u.unsupplied_steel = true;
                 marked_neutral += 1;
             }
@@ -11588,7 +11656,8 @@ mod tests {
         assert!(
             view.units
                 .iter()
-                .any(|u| u.id == my_knight && u.unsupplied == Some(Resource::Iron))
+                .any(|u| u.id == my_musket && u.unsupplied == Some(Resource::Niter)),
+            "own Musketman must be unsupplied so the import path is exercised non-vacuously"
         );
 
         let theater = Theater {
@@ -11596,7 +11665,7 @@ mod tests {
             center: off(7, 6),
             city: None,
             enemy: PlayerId(1),
-            units: vec![my_knight],
+            units: vec![my_musket],
         };
         let mut arena = Arena::from_view(&view, &theater, 1, 6);
         let _ = arena.enrich_for_air(
@@ -11612,22 +11681,23 @@ mod tests {
         assert_eq!(
             arena.state.player(PlayerId(0)).supply,
             vec![SupplyRecord {
-                user: SupplyUser::Unit { unit: my_knight },
-                resource: Resource::Iron,
+                user: SupplyUser::Unit { unit: my_musket },
+                resource: Resource::Niter,
                 since: 0,
                 idle: true,
             }]
         );
-        assert!(arena.state.player(PlayerId(0)).steel_idle.is_empty());
+        assert!(arena.state.player(PlayerId(0)).industry_supply.is_empty());
 
         // Visible combatant rival land shortages imported deterministically into player(1).
         assert_eq!(
-            resources::unit_unsupplied(&arena.state, &arena.state.units[&foe_knight]),
-            Some(Resource::Iron)
+            resources::unit_unsupplied(&arena.state, &arena.state.units[&foe_musket]),
+            Some(Resource::Niter)
         );
         assert_eq!(
-            resources::unit_unsupplied(&arena.state, &arena.state.units[&foe_tank]),
-            Some(Resource::Oil)
+            resources::unit_unsupplied_manufactured(&arena.state, &arena.state.units[&foe_tank])
+                .map(|(g, _)| g),
+            Some(legatum_core::ManufacturedGood::Machines)
         );
         assert!(resources::unit_unsupplied_steel(
             &arena.state,
@@ -11635,7 +11705,7 @@ mod tests {
         ));
         assert!(!resources::unit_unsupplied_steel(
             &arena.state,
-            &arena.state.units[&foe_knight]
+            &arena.state.units[&foe_musket]
         ));
         // Rival aircraft is non-vacuously present in arena, and its shortages remain private.
         let rival_planes: Vec<_> = arena
@@ -11652,50 +11722,50 @@ mod tests {
             assert_eq!(resources::aircraft_unsupplied(&arena.state, a), None);
             assert!(!resources::aircraft_unsupplied_steel(&arena.state, a));
         }
-        // Non-combatant player(2) supply and steel_idle stay strictly empty.
+        // Non-combatant player(2) supply and industry_supply stay strictly empty.
         assert!(arena.state.player(PlayerId(2)).supply.is_empty());
-        assert!(arena.state.player(PlayerId(2)).steel_idle.is_empty());
+        assert!(arena.state.player(PlayerId(2)).industry_supply.is_empty());
 
         // Rival shortages survive `reset_arena_state` across rollouts.
         let mut scratch = arena.state.clone();
         scratch.player_mut(PlayerId(1)).supply.clear();
-        scratch.player_mut(PlayerId(1)).steel_idle.clear();
+        scratch.player_mut(PlayerId(1)).industry_supply.clear();
         reset_arena_state(&mut scratch, &arena.state, 7);
         assert_eq!(
-            resources::unit_unsupplied(&scratch, &scratch.units[&foe_tank]),
-            Some(Resource::Oil)
+            resources::unit_unsupplied(&scratch, &scratch.units[&foe_musket]),
+            Some(Resource::Niter)
         );
         assert!(resources::unit_unsupplied_steel(
             &scratch,
             &scratch.units[&foe_tank]
         ));
 
-        // Combat parity: own supplied Knight attacking unsupplied rival Knight matches core to 0 HP.
+        // Combat parity: own supplied Musketman attacking unsupplied rival Musketman matches core to 0 HP.
         let mut st_core = st.clone();
         st_core.player_mut(PlayerId(0)).supply.clear();
-        st_core.player_mut(PlayerId(0)).steel_idle.clear();
+        st_core.player_mut(PlayerId(0)).industry_supply.clear();
         let mut view_core = player_view(&st_core, PlayerId(0));
-        // Ensure rival Knight is genuinely unsupplied in core and view.
+        // Ensure rival Musketman is genuinely unsupplied in core and view.
         assert_eq!(
-            resources::unit_unsupplied(&st_core, &st_core.units[&foe_knight]),
-            Some(Resource::Iron)
+            resources::unit_unsupplied(&st_core, &st_core.units[&foe_musket]),
+            Some(Resource::Niter)
         );
         for u in &mut view_core.units {
-            if u.id == my_knight {
+            if u.id == my_musket {
                 u.unsupplied = None;
             }
         }
         let arena_core = Arena::from_view(&view_core, &theater, 1, 6);
         let core_fight = battle::plan_fight(
             &st_core,
-            my_knight,
-            battle::Target::Unit(foe_knight),
+            my_musket,
+            battle::Target::Unit(foe_musket),
             battle::FightKind::Melee,
         );
         let arena_fight = battle::plan_fight(
             &arena_core.state,
-            my_knight,
-            battle::Target::Unit(foe_knight),
+            my_musket,
+            battle::Target::Unit(foe_musket),
             battle::FightKind::Melee,
         );
         assert_eq!(
@@ -11708,7 +11778,7 @@ mod tests {
         real_orders.insert(
             PlayerId(0),
             vec![Order::MoveUnit {
-                unit: my_knight,
+                unit: my_musket,
                 to: off(7, 6),
             }],
         );
@@ -11719,22 +11789,22 @@ mod tests {
         arena_orders.insert(
             PlayerId(0),
             vec![Order::MoveUnit {
-                unit: my_knight,
+                unit: my_musket,
                 to: arena_core.to_arena(off(7, 6)).unwrap(),
             }],
         );
         play_tactical_turn(&mut arena_sim, &arena_orders);
         assert!(
-            arena_sim.units.get(&foe_knight).is_none_or(|u| u.hp < 100),
+            arena_sim.units.get(&foe_musket).is_none_or(|u| u.hp < 100),
             "combat must actually resolve damage non-vacuously"
         );
         assert_eq!(
-            arena_sim.units.get(&my_knight).map(|u| u.hp),
-            real_sim.units.get(&my_knight).map(|u| u.hp)
+            arena_sim.units.get(&my_musket).map(|u| u.hp),
+            real_sim.units.get(&my_musket).map(|u| u.hp)
         );
         assert_eq!(
-            arena_sim.units.get(&foe_knight).map(|u| u.hp),
-            real_sim.units.get(&foe_knight).map(|u| u.hp)
+            arena_sim.units.get(&foe_musket).map(|u| u.hp),
+            real_sim.units.get(&foe_musket).map(|u| u.hp)
         );
     }
 
@@ -11838,9 +11908,10 @@ mod tests {
             let foe_spear = place_test_unit(&mut st, PlayerId(1), UnitKind::Spearman, off(7, 6));
 
             resources::update_supply(&mut st, &mut Vec::new());
+            assert_eq!(resources::unit_unsupplied(&st, &st.units[&my_armour]), None);
             assert_eq!(
-                resources::unit_unsupplied(&st, &st.units[&my_armour]),
-                Some(Resource::Oil)
+                resources::unit_unsupplied_manufactured(&st, &st.units[&my_armour]).map(|(g, _)| g),
+                Some(legatum_core::ManufacturedGood::Machines)
             );
             legatum_core::visibility::update_explored(&mut st);
             let view = player_view(&st, PlayerId(0));
@@ -11852,15 +11923,16 @@ mod tests {
                 units: vec![my_armour],
             };
             let arena = Arena::from_view(&view, &theater, 1, 6);
+            assert_eq!(arena.state.player(PlayerId(0)).industry_supply.len(), 1);
             assert_eq!(
-                arena.state.player(PlayerId(0)).supply,
-                vec![SupplyRecord {
-                    user: SupplyUser::Machines { unit: my_armour },
-                    resource: Resource::Oil,
-                    since: 0,
-                    idle: true,
-                }]
+                arena.state.player(PlayerId(0)).industry_supply[0].user,
+                SupplyUser::Unit { unit: my_armour }
             );
+            assert_eq!(
+                arena.state.player(PlayerId(0)).industry_supply[0].material,
+                legatum_core::ManufacturedGood::Machines
+            );
+            assert!(arena.state.player(PlayerId(0)).industry_supply[0].idle);
             let real_plan = battle::plan_fight(
                 &st,
                 my_armour,
@@ -11906,9 +11978,11 @@ mod tests {
                         tile.resource = Some(res);
                     }
                 }
-                let foe_iron = map.get_mut(off(12, 6)).unwrap();
-                foe_iron.owner = Some(PlayerId(1));
-                foe_iron.resource = Some(Resource::Iron);
+                for (pos, res) in [(off(12, 6), Resource::Niter), (off(12, 7), Resource::Coal)] {
+                    let tile = map.get_mut(pos).unwrap();
+                    tile.owner = Some(PlayerId(1));
+                    tile.resource = Some(res);
+                }
                 let mut st = blank_game(&setup, map);
                 st.turn = 140;
                 st.dice_seed = Some(54321);
@@ -11920,16 +11994,29 @@ mod tests {
                         .techs
                         .insert(TechId::Industrialization);
                 }
-                st.player_mut(PlayerId(1)).techs.insert(TechId::IronWorking);
+                st.player_mut(PlayerId(1)).techs.insert(TechId::Gunpowder);
+                st.player_mut(PlayerId(1))
+                    .techs
+                    .insert(TechId::Industrialization);
                 let my_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
                 if with_factory {
                     st.cities
                         .get_mut(&my_city)
                         .unwrap()
                         .buildings
+                        .insert(legatum_core::BuildingKind::Forge);
+                    st.cities
+                        .get_mut(&my_city)
+                        .unwrap()
+                        .buildings
                         .insert(legatum_core::BuildingKind::Factory);
                 }
-                let _foe_city = place_test_city(&mut st, PlayerId(1), off(11, 6));
+                let foe_city = place_test_city(&mut st, PlayerId(1), off(11, 6));
+                st.cities
+                    .get_mut(&foe_city)
+                    .unwrap()
+                    .buildings
+                    .insert(legatum_core::BuildingKind::MunitionsWorks);
                 let my_spotter =
                     place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(6, 5));
                 let foe_target =
@@ -11964,9 +12051,23 @@ mod tests {
                 );
                 assert_eq!(own_planes, vec![aid]);
                 if with_factory {
-                    assert!(arena.state.player(PlayerId(0)).steel_idle.is_empty());
+                    assert!(
+                        arena
+                            .state
+                            .player(PlayerId(0))
+                            .industry_supply
+                            .iter()
+                            .all(|r| !r.idle)
+                    );
                 } else {
-                    assert_eq!(arena.state.player(PlayerId(0)).steel_idle, vec![aid]);
+                    assert!(
+                        arena
+                            .state
+                            .player(PlayerId(0))
+                            .industry_supply
+                            .iter()
+                            .any(|r| r.user == resources::SupplyUser::Unit { unit: aid } && r.idle)
+                    );
                 }
                 assert!(arena.state.player(PlayerId(0)).supply.is_empty());
                 arena.state.dice_seed = st.dice_seed;

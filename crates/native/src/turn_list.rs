@@ -880,9 +880,10 @@ impl ClientSession {
                 }
                 .into(),
             ),
-            Order::SetResearch { tech } => {
-                plain("Research", legatum_core::data::tech_name(*tech).into())
-            }
+            Order::SetResearch { tech } => plain(
+                "Research",
+                legatum_core::data::tech_name_in(view.rule_experiments, *tech).into(),
+            ),
             Order::SetResearchQueue { techs } if techs.is_empty() => {
                 plain("Research", "Nothing chosen".into())
             }
@@ -891,13 +892,17 @@ impl ClientSession {
                 names(
                     techs
                         .iter()
-                        .map(|t| legatum_core::data::tech_name(*t).to_string())
+                        .map(|t| {
+                            legatum_core::data::tech_name_in(view.rule_experiments, *t).to_string()
+                        })
                         .collect(),
                 ),
             ),
             Order::SetResearchGoal { tech } => plain(
                 "Research goal",
-                tech.map_or("None".into(), |t| legatum_core::data::tech_name(t).into()),
+                tech.map_or("None".into(), |t| {
+                    legatum_core::data::tech_name_in(view.rule_experiments, t).into()
+                }),
             ),
             Order::SetScienceConversion { to } => {
                 plain("Science", format!("Turns into {to:?} from now on"))

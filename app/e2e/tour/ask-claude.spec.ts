@@ -1,7 +1,7 @@
 // A typed question answered by Claude, with the server stubbed. Needs a build made with the same address:
 //   LEGATUM_ASK_URL=https://ask.example LEGATUM_RELAY_URL=http://127.0.0.1:8787 scripts/build-web.sh
 //   LEGATUM_ASK_URL=https://ask.example npx playwright test e2e/tour/ask-claude.spec.ts
-import { test, expect } from '../fixtures';
+import { test, testWithFailingRequests, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
 import { dismissCelebrations, loadFixture } from './helpers';
@@ -48,6 +48,36 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await shot('answer');
     await bar.getByRole('option', { name: 'Show me in Research' }).click();
     await expect(page.getByTestId('advisor-ring')).toBeVisible();
+  });
+
+  testWithFailingRequests('says why there is no answer, with the written one if it is close', async ({ page }) => {
+    test.setTimeout(150_000);
+    let error: object = { error: 'answer', why: 'too long' };
+    await page.route(url + '/**', (route) => route.fulfill({ status: 502, json: error,
+      headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' } }));
+    await page.addInitScript(() => localStorage.setItem('legatum.askClaude', 'on'));
+    await loadFixture(page, coreFixture(improvementCity()), 12);
+    await dismissCelebrations(page);
+    if (phone) {
+      await page.getByTestId('menu-medallion').click();
+      await page.getByTestId('menu-ask').click();
+    } else await page.keyboard.press('Control+k');
+    const bar = page.locator('dialog.command-bar'), input = bar.getByRole('combobox'), status = bar.getByRole('status');
+    const ask = async (name: string, text: string, says: RegExp) => {
+      await input.fill(text);
+      await input.press('Enter');
+      await expect(status).toContainText(says);
+      await page.screenshot({ path: `test-results/claude-${name}-${width}.png` });
+      // The reason is read first: it is in the window, and nothing is cut off sideways.
+      const box = (await status.locator('p').first().boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+      expect(await status.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    };
+    await ask('trouble-written', 'what units are good for attacking cities?', /failed a check.*Siege/s);
+    await ask('trouble-no-match', 'zzzzzz', /failed a check/);
+    error = { error: 'today', retry_after: 80_000 };
+    await ask('trouble-today', 'which units are good for attacking cities', /Ask again in 23 hours.*What units are good.*Siege/s);
   });
 
   test('Settings says what is sent, and a no in another tab stops this one', async ({ page, context }) => {

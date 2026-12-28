@@ -136,13 +136,15 @@ mod tests {
     fn standing_keeps_the_base_and_legs_of_each_rig() {
         for piece in cast::PIECES {
             let name = format!("unit-{piece}");
-            let mut b = pack::Pack::read(&pack::files(&name)).unwrap().bend.unwrap();
+            let pack = pack::Pack::read(&pack::files(&name)).unwrap();
+            let walks = pack.manifest.get("gait").is_some();
+            let mut b = pack.bend.unwrap();
             let size = b.bones as usize * 12;
             let original = b.poses.len();
             let Some(rows) = prepare(&name, &mut b) else {
-                // Whatever else has as many bones as a person or more is named here, so that no person slips through.
+                // Whatever else has as many bones as a person says how it goes, or is named here, so that no person slips through.
                 let known =
-                    b.bones < 20 || b.bones == 32 || matches!(piece, "gun" | "elephant" | "ship");
+                    b.bones < 20 || b.bones == 32 || walks || matches!(piece, "gun" | "ship");
                 assert!(known, "{piece} has {} bones", b.bones);
                 assert_eq!(original, b.poses.len());
                 continue;

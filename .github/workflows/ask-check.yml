@@ -1,0 +1,31 @@
+name: Typed questions check
+
+# Asks the live questions Worker one question a day, as a player's page would, so that a dead key or used-up credit is
+# noticed. A failure opens an issue for the maintainer; the next good answer closes it. Idle until the site offers
+# Claude (LEGATUM_ASK_URL).
+on:
+  schedule:
+    - cron: '17 15 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: ask-check
+
+jobs:
+  ask:
+    if: vars.LEGATUM_ASK_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Ask, and report
+        env:
+          ASK_URL: ${{ vars.LEGATUM_ASK_URL }}
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: bash tools/ops/ask-check.sh

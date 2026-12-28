@@ -965,10 +965,20 @@ it('reads the supply events: found, short and restored', () => {
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 0, supplied: 8, used: 8 }, ctx)).toMatchObject({ text: 'Iron supply restored', tone: 'good' });
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Oil', idle: 0, supplied: 3, used: 1 }, { ...ctx, me: -1, team: [], watching: true }).text).toBe("Ana's Oil supply is restored");
   expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 1, supplied: 0, used: 1 }, ctx)).toMatchObject({
-    text: 'Short of Steel. Build or restore a Factory for +1 Steel.',
-    details: ['1 armoured or air unit is idle (no working Factories; need 1).'],
+    text: 'Short of Steel. Build or restore a Forge for +1 Steel.',
+    details: ['1 unit is idle (no working Forges; need 1).'],
     tone: 'bad',
     icon: 'resource-steel',
+  });
+  expect(formatEvent({ type: 'MunitionsShortage', player: 0, idle: 1, supplied: 0, used: 1 }, ctx)).toMatchObject({
+    text: 'Short of Munitions. Build a Munitions Works and secure Niter and Coal.',
+    tone: 'bad',
+    icon: 'resource-munitions',
+  });
+  expect(formatEvent({ type: 'MachinesShortage', player: 0, idle: 1, supplied: 0, used: 1 }, ctx)).toMatchObject({
+    text: 'Short of Machines. Build a working Factory and secure Steel and Oil.',
+    tone: 'bad',
+    icon: 'resource-machines',
   });
   expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, ctx)).toMatchObject({ text: 'Steel supply restored', tone: 'good' });
   expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, { ...ctx, me: -1, team: [], watching: true }).text).toBe("Ana's Steel supply is restored");

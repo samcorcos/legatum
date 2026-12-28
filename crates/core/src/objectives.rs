@@ -506,32 +506,51 @@ pub fn levy_users(state: &GameState, p: PlayerId, resources: &[Resource]) -> u32
     {
         return 0;
     }
-    let industry = state.setup.rule_experiments.industry;
-    levy_users_from(
-        crate::resources::current_users(state, p)
-            .into_iter()
-            .filter_map(|(user, r)| match user {
-                crate::resources::SupplyUser::Unit { unit }
-                | crate::resources::SupplyUser::Machines { unit } => Some((Some(unit), r)),
-                crate::resources::SupplyUser::Building { city, building }
-                    if industry
-                        && matches!(
-                            building,
-                            BuildingKind::Forge
-                                | BuildingKind::Factory
-                                | BuildingKind::FertilizerWorks
-                        )
-                        && state.cities.get(&city).is_some_and(|c| {
-                            crate::resources::building_is_working(state, c, building)
-                        }) =>
+    let rules = state.setup.rule_experiments;
+    let industry = rules.industry;
+    let mut entries: Vec<(Option<UnitId>, Resource)> = crate::resources::current_users(state, p)
+        .into_iter()
+        .filter_map(|(user, r)| match user {
+            crate::resources::SupplyUser::Unit { unit }
+            | crate::resources::SupplyUser::Machines { unit } => Some((Some(unit), r)),
+            crate::resources::SupplyUser::Building { city, building }
+                if industry
+                    && matches!(
+                        building,
+                        BuildingKind::Forge | BuildingKind::Factory | BuildingKind::FertilizerWorks
+                    )
+                    && state.cities.get(&city).is_some_and(|c| {
+                        crate::resources::building_is_working(state, c, building)
+                    }) =>
+            {
+                Some((None, r))
+            }
+            _ => None,
+        })
+        .collect();
+    if industry {
+        for u in state.units_of(p) {
+            for &r in resources {
+                if crate::resources::unit_uses_resource_in(rules, u.kind, r)
+                    && crate::resources::unit_need_in(rules, u.kind) != Some(r)
                 {
-                    Some((None, r))
+                    entries.push((Some(u.id), r));
                 }
-                _ => None,
-            }),
-        resources,
-        |r| supply_before_levy(state, p, r),
-    )
+            }
+        }
+        for a in &state.aircraft {
+            if state.cities.get(&a.city).is_some_and(|c| c.owner == p) {
+                for &r in resources {
+                    if crate::resources::unit_uses_resource_in(rules, a.kind, r)
+                        && crate::resources::unit_need_in(rules, a.kind) != Some(r)
+                    {
+                        entries.push((Some(a.id), r));
+                    }
+                }
+            }
+        }
+    }
+    levy_users_from(entries, resources, |r| supply_before_levy(state, p, r))
 }
 
 /// The number a card's progress counts up to (`progress`), for the card of Age `card_era`.

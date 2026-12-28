@@ -1789,11 +1789,23 @@ fn industry_and_provinces_dormant_outpost_factory_does_not_supply_steel() {
         0
     );
     assert_eq!(
-        crate::resources::in_use(&s_still_occ, p0, Resource::Coal),
+        crate::resources::in_use(&s_still_occ, p0, Resource::Iron),
         0
     );
-    assert!(s_still_occ.player(p0).steel_idle.contains(&tank));
-    assert!(s_still_occ.player(p0).steel_idle.contains(&fighter));
+    assert!(
+        s_still_occ
+            .player(p0)
+            .industry_supply
+            .iter()
+            .any(|r| r.user == crate::resources::SupplyUser::Unit { unit: tank } && r.idle)
+    );
+    assert!(
+        s_still_occ
+            .player(p0)
+            .industry_supply
+            .iter()
+            .any(|r| r.user == crate::resources::SupplyUser::Unit { unit: fighter } && r.idle)
+    );
     assert!(crate::resources::unit_unsupplied_steel(
         &s_still_occ,
         &s_still_occ.units[&tank]
@@ -1822,18 +1834,18 @@ fn industry_and_provinces_dormant_outpost_factory_does_not_supply_steel() {
     assert!(
         turn_ev.iter().any(|e| matches!(
             e,
-            Event::SteelShortage {
+            Event::MachinesShortage {
                 player,
                 idle: 2,
                 supplied: 0,
                 used: 2,
             } if *player == p0
         )),
-        "expected SteelShortage(idle=2, supplied=0, used=2), got {turn_ev:?}"
+        "expected MachinesShortage(idle=2, supplied=0, used=2), got {turn_ev:?}"
     );
 
-    // Annexing the outpost wakes its Factory (1 Coal used, 1 Steel supplied): the older Tank is
-    // restored immediately while the newer Fighter remains the sole Steel-short unit.
+    // Annexing the outpost wakes its Forge + Factory (1 Iron used, 1 Steel & 1 Machines supplied):
+    // the older Tank is restored immediately while the newer Fighter remains Machines-short.
     let (mut s_annex, annex_ev) = resolve_turn(
         &s_still_occ,
         &orders_for(
@@ -1852,8 +1864,14 @@ fn industry_and_provinces_dormant_outpost_factory_does_not_supply_steel() {
         crate::industry::supply_summary(&s_annex, p0).steel_supply,
         1
     );
-    assert_eq!(crate::resources::in_use(&s_annex, p0, Resource::Coal), 1);
-    assert!(!s_annex.player(p0).steel_idle.contains(&tank));
+    assert_eq!(crate::resources::in_use(&s_annex, p0, Resource::Iron), 1);
+    assert!(
+        !s_annex
+            .player(p0)
+            .industry_supply
+            .iter()
+            .any(|r| r.user == crate::resources::SupplyUser::Unit { unit: tank } && r.idle)
+    );
     assert!(!crate::resources::unit_unsupplied_steel(
         &s_annex,
         &s_annex.units[&tank]
@@ -1862,7 +1880,13 @@ fn industry_and_provinces_dormant_outpost_factory_does_not_supply_steel() {
         &s_annex,
         &s_annex.units[&tank]
     ));
-    assert!(s_annex.player(p0).steel_idle.contains(&fighter));
+    assert!(
+        s_annex
+            .player(p0)
+            .industry_supply
+            .iter()
+            .any(|r| r.user == crate::resources::SupplyUser::Unit { unit: fighter } && r.idle)
+    );
     let fighter_mid = s_annex.aircraft.iter().find(|a| a.id == fighter).unwrap();
     assert!(crate::resources::aircraft_unsupplied_steel(
         &s_annex,
@@ -1871,17 +1895,17 @@ fn industry_and_provinces_dormant_outpost_factory_does_not_supply_steel() {
     assert!(
         annex_ev.iter().any(|e| matches!(
             e,
-            Event::SteelShortage {
+            Event::MachinesShortage {
                 player,
                 idle: 1,
                 supplied: 1,
                 used: 2,
             } if *player == p0
         )),
-        "expected SteelShortage(idle=1, supplied=1, used=2), got {annex_ev:?}"
+        "expected MachinesShortage(idle=1, supplied=1, used=2), got {annex_ev:?}"
     );
 
-    // Adding a second working Factory on the capital restores the Fighter as well (0 Steel idle).
+    // Adding a second working Factory on the capital restores the Fighter as well (0 Machines idle).
     {
         let c = s_annex.cities.get_mut(&cap).unwrap();
         c.buildings.insert(BuildingKind::Workshop);
@@ -1894,7 +1918,7 @@ fn industry_and_provinces_dormant_outpost_factory_does_not_supply_steel() {
         crate::industry::supply_summary(&s_annex, p0).steel_supply,
         2
     );
-    assert!(s_annex.player(p0).steel_idle.is_empty());
+    assert!(s_annex.player(p0).industry_supply.iter().all(|r| !r.idle));
     let fighter_after = s_annex.aircraft.iter().find(|a| a.id == fighter).unwrap();
     assert!(!crate::resources::aircraft_unsupplied_steel(
         &s_annex,
@@ -1903,13 +1927,13 @@ fn industry_and_provinces_dormant_outpost_factory_does_not_supply_steel() {
     assert!(
         ev2.iter().any(|e| matches!(
             e,
-            Event::SteelShortage {
+            Event::MachinesShortage {
                 player,
                 idle: 0,
                 supplied: 2,
                 used: 2,
             } if *player == p0
         )),
-        "expected SteelShortage(idle=0, supplied=2, used=2) once 2 Factories cover Tank + Fighter, got {ev2:?}"
+        "expected MachinesShortage(idle=0, supplied=2, used=2) once 2 Factories cover Tank + Fighter, got {ev2:?}"
     );
 }

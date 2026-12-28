@@ -6,7 +6,8 @@
 // `Action::ChooseFreeTechs`, which resolves when the turn ends.
 import { useEffect, useId, useRef, useState } from 'react';
 import { PlayerBadge } from './PlayerBadge';
-import { FACTION_INFO, TECH_NAME } from '../data';
+import { techName, FACTION_INFO } from '../data';
+import { isIndustryMode } from '../industry';
 import { empireOfPlayer, empireTitle, unmetPlayer } from '../empires';
 import { chooseFreeTechs, freeTechAllowed, freeTechGrant, freeTechTarget, pickState, togglePick } from '../goalActions';
 import { eraName, eraNumeral, researchCatalog } from './eraResearch';
@@ -129,6 +130,7 @@ export function FreeTechPicker() {
     onOpen: (el) => { setChosen([]); el.querySelector('.ftp-body')?.scrollTo(0, 0); },
   });
   if (!up || !view || !free) return null;
+  const industry = isIndustryMode(view);
   const research = view.research;
   const from = free.from !== null ? view.players.find((p) => p.id === free.from) : undefined;
   const hidden = !!from && unmetPlayer(view, from.id);
@@ -140,7 +142,7 @@ export function FreeTechPicker() {
     if (left !== 0) return;
     const techs = chosen;
     set({ freeTechsOpen: false });
-    answerDecision(`${techs.length} free ${techs.length === 1 ? 'technology' : 'technologies'} ordered: ${techs.map((t) => TECH_NAME[t]).join(', ')}`,
+    answerDecision(`${techs.length} free ${techs.length === 1 ? 'technology' : 'technologies'} ordered: ${techs.map((t) => techName(t, industry)).join(', ')}`,
       (orders) => chooseFreeTechs(orders, techs), undefined, 'queue');
   };
   const visibleCatalog = researchCatalog(research);
@@ -176,7 +178,7 @@ export function FreeTechPicker() {
                 <span className="ftp-mark" aria-hidden="true">
                   {state === 'chosen' ? <b>{chosen.indexOf(t) + 1}</b> : state === 'known' ? <Icon name="ui-check" size={12} /> : <b>{eraNumeral(era)}</b>}
                 </span>
-                <span className="ftp-name">{TECH_NAME[t]}</span>
+                <span className="ftp-name">{techName(t, industry)}</span>
                 <span className="ftp-note">
                   {state === 'known' ? 'Known'
                     : state === 'blocked' ? (allowed && researchable ? 'Not known by Athens' : 'Learn its earlier technologies first')

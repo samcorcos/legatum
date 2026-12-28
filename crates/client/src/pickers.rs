@@ -166,8 +166,14 @@ fn site(
             .resource
             .filter(|r| legatum_core::resources::is_strategic(*r))
             .map(|r| {
-                let off = view.rule_experiments.faction_rules_off;
-                let n = legatum_core::resources::mine_supply_gain(faction, off);
+                let techs: legatum_core::kind_set::KindSet<_> =
+                    view.research.known.iter().copied().collect();
+                let n = legatum_core::resources::mine_supply_gain_for(
+                    view.rule_experiments,
+                    faction,
+                    &techs,
+                    r,
+                );
                 format!("{n} {} supply", legatum_core::resources::name(r))
             });
         let adds = match supply {
@@ -264,15 +270,16 @@ pub fn research_rows(view: &PlayerView) -> Vec<PickerRow<TechId>> {
         .available
         .iter()
         .map(|t| {
+            let rules = view.rule_experiments;
             let missing: Vec<&str> = t
                 .missing_prerequisites
                 .iter()
                 .chain(t.missing_foundations.iter())
-                .map(|m| legatum_core::data::tech_name(*m))
+                .map(|m| legatum_core::data::tech_name_in(rules, *m))
                 .collect();
             PickerRow {
                 item: t.tech,
-                name: legatum_core::data::tech_name(t.tech).into(),
+                name: legatum_core::data::tech_name_in(rules, t.tech).into(),
                 turns: t.turns,
                 cost: t.cost.total,
                 sites: Vec::new(),

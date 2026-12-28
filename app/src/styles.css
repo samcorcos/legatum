@@ -1104,9 +1104,9 @@ dialog.settings-modal {
 .faction-goal-meter { display: block; height: 4px; overflow: hidden; border-radius: 2px; background: color-mix(in srgb, var(--gilt) 20%, var(--panel)); box-shadow: inset 0 0 0 1px var(--rule); }
 .faction-goal-meter i { display: block; height: 100%; background: var(--gilt); }
 /* Strategic supply: one chip per revealed resource after Science, spare / supplied. */
-.supplies { display: flex; align-items: center; height: 100%; }
+.supplies { display: flex; align-items: center; height: 100%; gap: 2px; }
 .supply-stat.supply-era { box-shadow: inset 0 -3px var(--gilt); }
-.supply-stat.supply-short { box-shadow: inset 0 -3px var(--bad); }
+.supply-stat.supply-short { box-shadow: inset 0 -3px var(--bad); padding-inline: 6px; }
 .supply-stat.supply-era.supply-short { box-shadow: inset 0 -3px var(--bad), inset 0 3px var(--gilt); }
 /* Desktop and tablet: totals keep their content width, and the research cell takes what is left
    and truncates last. A shrinking total drew over its neighbour ("Coal 30 (0)" over "Pop."). */
@@ -1142,8 +1142,8 @@ dialog.settings-modal {
   .topbar[data-compact~='art'] .supply-stat .supply-art { width: 24px; height: 24px; }
   .topbar[data-compact~='erachip'] .supply-stat b { font-size: 0; }
   .topbar[data-compact~='erachip'] .supply-stat b::after { content: attr(data-spare); font-size: 16px; }
-  .topbar[data-compact~='erachip'] .supply-stat:is(.supply-steel, .supply-machines) b { font-size: 16px; }
-  .topbar[data-compact~='erachip'] .supply-stat:is(.supply-steel, .supply-machines) b::after { content: none; }
+  .topbar[data-compact~='erachip'] .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines) b { font-size: 16px; }
+  .topbar[data-compact~='erachip'] .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines) b::after { content: none; }
   /* Four revealed supplies and a treasury warning can share a laptop bar without clipping research. */
   .topbar[data-compact~='erachip'] .supply-stat { padding-inline: 4px; }
   .topbar[data-compact~='erachip'] :is(.gold-stat, .science-stat, .turn) { padding-inline: 6px; }
@@ -1235,8 +1235,8 @@ dialog.settings-modal {
   .topbar .supply-stat:not(.supply-short) .supply-name { display: none; }
   .topbar .supply-stat b { font-size: 0; }
   .topbar .supply-stat b::after { content: attr(data-spare); font-size: 16px; }
-  .topbar .supply-stat:is(.supply-steel, .supply-machines) b { font-size: 16px; }
-  .topbar .supply-stat:is(.supply-steel, .supply-machines) b::after { content: none; }
+  .topbar .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines) b { font-size: 16px; }
+  .topbar .supply-stat:is(.supply-steel, .supply-munitions, .supply-machines) b::after { content: none; }
   .topbar .supply-stat { padding-inline: 7px; gap: 4px; }
 }
 /* Four totals (Gold, Science, population, research) share a tablet-width bar:
@@ -4205,6 +4205,12 @@ dialog.gameover::backdrop {
 :root .tip-trigger[data-esc-focus] {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
+}
+/* Top-bar supply chips sit tight against neighbouring chips and the army icon, so keep their focus frame inside. */
+:root .topbar .supply-stat:focus-visible,
+:root .topbar .supply-stat[data-esc-focus] {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .player-badge {
   display: inline-grid;

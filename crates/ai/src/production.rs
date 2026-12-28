@@ -1658,7 +1658,11 @@ impl Planner<'_> {
         }
         if let ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } =
             item
-            && pop_after_buys < data::building_min_population(building)
+            && pop_after_buys
+                < self
+                    .view()
+                    .rule_experiments
+                    .building_min_population(building)
         {
             return true;
         }
@@ -1941,12 +1945,15 @@ impl Planner<'_> {
             .filter(|o| match o {
                 Order::UpgradeUnit { unit } => {
                     v.units.iter().find(|u| u.id == *unit).is_some_and(|u| {
-                        legatum_core::resources::unit_need_in(v.rule_experiments, u.kind)
-                            != Some(legatum_core::Resource::Oil)
-                            && u.upgrade_to.is_some_and(|to| {
-                                legatum_core::resources::unit_need_in(v.rule_experiments, to)
+                        let uses_oil = |k: UnitKind| {
+                            if v.rule_experiments.industry {
+                                legatum_core::industry::unit_machines_need(k)
+                            } else {
+                                legatum_core::resources::unit_need_in(v.rule_experiments, k)
                                     == Some(legatum_core::Resource::Oil)
-                            })
+                            }
+                        };
+                        !uses_oil(u.kind) && u.upgrade_to.is_some_and(uses_oil)
                     })
                 }
                 Order::BuyItem {
@@ -3198,16 +3205,17 @@ impl Planner<'_> {
             && (matches!(
                 building,
                 BuildingKind::Factory
+                    | BuildingKind::MunitionsWorks
                     | BuildingKind::FertilizerWorks
                     | BuildingKind::HaberBoschPlant
             ) || (matches!(building, BuildingKind::Workshop | BuildingKind::Forge)
-                && c.population >= 4
-                && self.view().era_of(self.view().me) >= 3
+                && c.population >= 3
+                && self.view().era_of(self.view().me) >= 1
                 && self
                     .view()
                     .industry
                     .as_ref()
-                    .is_none_or(|ind| ind.factory_cities.len() < 3)))
+                    .is_none_or(|ind| ind.forge_cities.len() < 3 || ind.factory_cities.len() < 3)))
         {
             return chosen;
         }
@@ -5608,6 +5616,43 @@ impl Planner<'_> {
                             opt.fertilizer_food.unwrap_or_default()
                                 * if threatened { 30 } else { 90 }
                         }
+                        B::MunitionsWorks => {
+                            if !self.view().rule_experiments.industry {
+                                0
+                            } else {
+                                let ind = self.view().industry.as_ref();
+                                let mw_count = ind.map_or(0, |i| i.munitions_cities.len());
+                                let mw_building = self
+                                    .ctx
+                                    .own_cities
+                                    .iter()
+                                    .filter(|city| {
+                                        city.detail.as_ref().is_some_and(|cd| {
+                                            cd.producing
+                                                == Some(ProductionItem::Building {
+                                                    building: BuildingKind::MunitionsWorks,
+                                                })
+                                        })
+                                    })
+                                    .count();
+                                let mw_total = mw_count + mw_building;
+                                let niter_avail = ind.map_or(0, |i| i.niter_for_munitions);
+                                let coal_avail = ind.map_or(0, |i| i.coal_available);
+                                let cap_inputs = niter_avail.min(coal_avail) as usize;
+                                let tight = ind.is_some_and(|i| i.munitions_spare() <= 1);
+                                if cap_inputs == 0 && mw_total >= 1 {
+                                    40
+                                } else if !threatened && mw_total == 0 && cap_inputs > 0 {
+                                    1100 + k.military * 4 + k.economy * 2
+                                } else if !threatened && (mw_total < cap_inputs.min(3) || tight) {
+                                    650 + k.military * 3 + k.economy * 2
+                                } else if mw_total < cap_inputs.min(3) {
+                                    320 + k.military * 2
+                                } else {
+                                    60
+                                }
+                            }
+                        }
                         BuildingKind::Mill | BuildingKind::Supermarket => {
                             let inca_granaries = self.no_gold()
                                 && (self.goal_pending()
@@ -5694,17 +5739,10 @@ impl Planner<'_> {
                                         };
                                         score += unlock;
                                     }
-                                    BuildingKind::Forge
-                                        if era >= 3
-                                            || self.view().research.known.contains(
-                                                &legatum_core::TechId::Industrialization,
-                                            )
-                                            || self.view().research.current
-                                                == Some(
-                                                    legatum_core::TechId::Industrialization,
-                                                ) =>
-                                    {
-                                        // Prepare Forges so cities can immediately build Factories.
+                                    BuildingKind::Forge => {
+                                        // Forges supply Steel from Iron Working (Classical) on,
+                                        // unlocking Siege, Crossbowmen, Knights, Artillery and
+                                        // later Factories.
                                         let forges_total = self
                                             .ctx
                                             .own_cities
@@ -5723,9 +5761,16 @@ impl Planner<'_> {
                                                 })
                                             })
                                             .count();
-                                        let prep = if !threatened && forges_total < 3 {
+                                        let steel_tight = self
+                                            .view()
+                                            .industry
+                                            .as_ref()
+                                            .is_some_and(|ind| ind.steel_spare() <= 1);
+                                        let prep = if !threatened && forges_total == 0 {
+                                            820 + k.economy * 3 + k.military * 3 + zero_yield_boost
+                                        } else if !threatened && (forges_total < 3 || steel_tight) {
                                             550 + k.economy * 3 + k.military * 2 + zero_yield_boost
-                                        } else if factories < 3 {
+                                        } else if factories < 3 && era >= 3 {
                                             if self.faction == Faction::Egypt {
                                                 360 + k.economy * 3 + k.military * 2
                                             } else {
@@ -5880,8 +5925,14 @@ impl Planner<'_> {
                                     })
                                     .count();
                                 if !threatened
-                                    && era >= 3
-                                    && c.population >= 4
+                                    && ((era >= 1
+                                        && self
+                                            .view()
+                                            .research
+                                            .known
+                                            .contains(&legatum_core::TechId::IronWorking)
+                                        && c.population >= 3)
+                                        || (era >= 3 && c.population >= 4))
                                     && factories < 3
                                     && staging_cities < 3
                                 {
@@ -6238,13 +6289,17 @@ impl Planner<'_> {
             .resource
             .filter(|r| legatum_core::resources::is_strategic(*r));
         let supply = if let Some(resource) = strategic {
+            let techs: legatum_core::kind_set::KindSet<_> =
+                self.view().research.known.iter().copied().collect();
             3 * crate::supply_value::own_gain_cached(
                 self.view(),
                 &self.supply_demand,
                 resource,
-                legatum_core::resources::mine_supply_gain(
+                legatum_core::resources::mine_supply_gain_for(
+                    self.view().rule_experiments,
                     self.faction,
-                    self.view().rule_experiments.faction_rules_off,
+                    &techs,
+                    resource,
                 ),
             ) * self.decisions.supply_value_percent
                 / 100
@@ -6267,14 +6322,18 @@ impl Planner<'_> {
         // The Forge or Factory its supply lets us build is worth its priority (the Mine is
         // half the way there), so a Mine on the deposit that caps an industry beats lesser work.
         let unlock = if let Some(resource) = strategic {
+            let techs: legatum_core::kind_set::KindSet<_> =
+                self.view().research.known.iter().copied().collect();
             self.decisions.industry_priority
                 * crate::supply_value::own_gain_cached(
                     self.view(),
                     &self.supply_demand,
                     resource,
-                    legatum_core::resources::mine_supply_gain(
+                    legatum_core::resources::mine_supply_gain_for(
+                        self.view().rule_experiments,
                         self.faction,
-                        self.view().rule_experiments.faction_rules_off,
+                        &techs,
+                        resource,
                     ),
                 )
                 * self.decisions.supply_value_percent
@@ -12389,19 +12448,12 @@ mod coastal_fish_tests {
             relay_started: false,
             sites: 0,
         };
+        // Under #3691, Industry Factories consume 0 Coal (Coal feeds Munitions Works on demand),
+        // so surplus Rifleman purchases no longer conflict with waiting Factories.
         p.buy_surplus_army(&mut tally, 0);
-        assert!(
-            !p.orders.iter().any(|o| matches!(
-                o,
-                Order::BuyItem {
-                    item: ProductionItem::Unit {
-                        unit: UnitKind::Rifleman
-                    },
-                    ..
-                }
-            )),
-            "surplus Rifleman buy must not consume the last Coal reserved for waiting Factories: {:?}",
-            p.orders
+        assert_eq!(
+            crate::supply_value::industry_building_reserve(&v, Resource::Coal),
+            0
         );
     }
 
@@ -12503,6 +12555,7 @@ mod coastal_fish_tests {
             machines_reserved: 1,
             factory_cities: vec![CityId(1), CityId(2)],
             active_corridors: Vec::new(),
+            ..Default::default()
         });
         v.supply = vec![legatum_core::resources::SupplyView {
             resource: Resource::Oil,
@@ -12658,22 +12711,9 @@ mod coastal_fish_tests {
             )),
             "at least one Factory must survive generation enforcement and final budgeting: {budgeted:?}"
         );
-        assert!(
-            !budgeted.iter().any(|o| matches!(
-                o,
-                Order::BuyItem {
-                    item: ProductionItem::Unit {
-                        unit: UnitKind::Rifleman
-                    },
-                    ..
-                }
-            )),
-            "discretionary surplus buy must not be upgraded to a Coal Rifleman that displaces Factory: {budgeted:?}"
-        );
 
-        // Direct generation-pass check: even if an earlier discretionary pass emitted a Musketman
-        // buy alongside a Factory start, `enforce_purchase_generation` drops the unaffordable
-        // Rifleman replacement rather than stealing the Factory's Coal.
+        // Direct generation-pass check: a Factory start survives alongside Rifleman under #3691
+        // because Industry Factories no longer consume Coal.
         let mut p2 = crate::scripted::Planner::new(
             &v,
             crate::Knobs::for_faction(Faction::Germany),
@@ -12708,18 +12748,6 @@ mod coastal_fish_tests {
                 }
             )),
             "Factory start must survive after enforce_purchase_generation: {budgeted2:?}"
-        );
-        assert!(
-            !budgeted2.iter().any(|o| matches!(
-                o,
-                Order::BuyItem {
-                    item: ProductionItem::Unit {
-                        unit: UnitKind::Rifleman
-                    },
-                    ..
-                }
-            )),
-            "discretionary Musketman buy must not convert to a Rifleman stealing Factory Coal: {budgeted2:?}"
         );
     }
 
@@ -12865,18 +12893,6 @@ mod coastal_fish_tests {
                 }
             )),
             "sole queued Factory must survive generation enforcement when reserve reaches 0: {budgeted:?}"
-        );
-        assert!(
-            !budgeted.iter().any(|o| matches!(
-                o,
-                Order::BuyItem {
-                    item: ProductionItem::Unit {
-                        unit: UnitKind::Rifleman
-                    },
-                    ..
-                }
-            )),
-            "discretionary Musketman buy must not become a Rifleman stealing the sole Factory's Coal: {budgeted:?}"
         );
 
         // Case B: Hard Rome on turn 85 (`buy_rome_melee` window, no injected orders).

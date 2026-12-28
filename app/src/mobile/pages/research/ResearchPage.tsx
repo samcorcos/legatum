@@ -4,7 +4,7 @@
 // dock with Done, the one filled button once something is queued.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isIndustryMode } from '../../../industry';
-import { TECH_NAME, effectiveTurnLimit } from '../../../data';
+import { techName, effectiveTurnLimit } from '../../../data';
 import { feel } from '../../../feel';
 import { effectiveResearchQueue, researchGoal, setResearchGoal, setResearchQueue } from '../../../orders';
 import { firstScienceForecast, researchTitle } from '../../../research';
@@ -75,7 +75,8 @@ function Page({ view }: { view: PlayerView }) {
   const forecastView = withOrderedTreatise(view, orders, errors);
   const owed = unpaidTreatise(forecastView);
   const schedule = queueSchedule(forecastView.research, queue, science, view.turn, owed);
-  const sections = useMemo(() => eraSections(r, queue, schedule), [r, queue.join(), schedule.map((s) => s.arrivalTurn).join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const industry = isIndustryMode(view);
+  const sections = useMemo(() => eraSections(r, queue, schedule, industry), [r, queue.join(), schedule.map((s) => s.arrivalTurn).join(), industry]); // eslint-disable-line react-hooks/exhaustive-deps
   const catalog = researchCatalog(r);
   const knownCount = catalog.filter((t) => r.known.includes(t.tech)).length;
   const complete = knownCount === catalog.length;
@@ -121,7 +122,7 @@ function Page({ view }: { view: PlayerView }) {
   // Done is the one filled button once something is queued, unless an open card offers Research: that is then the call.
   const cardLeads = !!open && !locked && (open.state === 'available' || open.state === 'locked');
   const doneFilled = (queue.length > 0 || !!goal || complete) && !cardLeads;
-  const dock = dockLines(queue, schedule, lastTurn, complete, goal);
+  const dock = dockLines(queue, schedule, lastTurn, complete, goal, industry);
   const badge = (n: number) => <i className={`m-tc-qn${opened.current ? ' pop' : ''}`} aria-hidden="true">{n}</i>;
   const now = queue[0];
   const nowCard = now ? sections.flatMap((s) => s.cards).find((c) => c.tech === now) : undefined;
@@ -211,7 +212,7 @@ function Page({ view }: { view: PlayerView }) {
       </span>
     </button> : <div className="m-rp-now-card empty">
       <span className="m-rp-art m-rp-art-none" style={{ width: 56, height: 56 }}><YieldIcon k="science" size={26} /></span>
-      <span className="m-tc-text"><small>{goal ? 'Heading for' : 'Researching now'}</small><b>{goal ? TECH_NAME[goal] : 'Nothing'}</b><small>{goal ? pause ? `Waits for ${readOnly ? 'the' : 'your'} Treatise` : 'Starts when the turn ends' : locked ? 'Viewing only' : 'Tap a technology to choose'}</small></span>
+      <span className="m-tc-text"><small>{goal ? 'Heading for' : 'Researching now'}</small><b>{goal ? techName(goal, industry) : 'Nothing'}</b><small>{goal ? pause ? `Waits for ${readOnly ? 'the' : 'your'} Treatise` : 'Starts when the turn ends' : locked ? 'Viewing only' : 'Tap a technology to choose'}</small></span>
       {goal && !locked && <button type="button" className="m-btn m-rp-clear" data-testid="clear-goal" onClick={() => {
         editOrders((o) => setResearchGoal(o, null, r), 'queue');
         page.current?.focus({ preventScroll: true });

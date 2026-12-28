@@ -7,6 +7,7 @@
 // 2026-11-15: Egypt and Rome building and unit icons, including Byzantium’s Tagmatic icon, refresh Vitest’s per-file glob cache.
 // 2026-12-04: Lumber Mill and Aquaculture improvement icons refresh Vitest’s per-file glob cache.
 // 2026-12-06: Fish resource medallion and Fishing Boats improvement icon (#932).
+// 2026-12-28: Munitions resource medallion and Munitions Works building icon (#3691).
 const urls = {
   ...import.meta.glob<string>('./assets/icons/*.svg', { eager: true, query: '?url', import: 'default' }),
   // Faction glyphs (heraldry pass): `glyph-<faction>` for marks below ~40 px.

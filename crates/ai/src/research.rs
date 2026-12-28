@@ -812,11 +812,50 @@ impl Planner<'_> {
                 TechId::Industrialization => {
                     100 + k.economy + k.military / 2 + self.decisions.industry_tech_bonus
                 }
-                // The Suez Canal and +1 Production from Mines on a resource.
+                // The Suez Canal, +1 Production from Mines on a resource, and in Industry
+                // +2 Iron supply (+4 Germany) from each improved Iron deposit.
                 TechId::SteamPower => {
+                    let steam_iron = if self.view().rule_experiments.industry {
+                        let mined_iron = self
+                            .view()
+                            .supply
+                            .iter()
+                            .find(|s| s.resource == legatum_core::Resource::Iron)
+                            .map_or(0, |s| {
+                                s.deposits
+                                    .iter()
+                                    .filter(|d| {
+                                        d.mined && !d.pillaged && !d.blocked && !d.unguarded_outpost
+                                    })
+                                    .count() as i32
+                            });
+                        if mined_iron > 0 {
+                            let mult = if self.faction == Faction::Germany
+                                && !self.view().rule_experiments.faction_rules_off.contains(
+                                    legatum_core::experiments::FactionRule::GermanyDoubleSupply,
+                                ) {
+                                2
+                            } else {
+                                1
+                            };
+                            crate::supply_value::own_gain(
+                                self.view(),
+                                legatum_core::Resource::Iron,
+                                mined_iron
+                                    * legatum_core::industry::STEAM_POWER_IRON_MINE_BONUS
+                                    * mult,
+                            )
+                            .min(140)
+                        } else {
+                            0
+                        }
+                    } else {
+                        0
+                    };
                     35 + k.economy / 2
                         + self.ctx.own_cities.len() as i32 * 6
                         + if great_work { 35 } else { 0 }
+                        + steam_iron
                 }
                 TechId::Railways => 35 + k.aggression / 2 + k.economy / 4,
                 TechId::MilitaryScience => {

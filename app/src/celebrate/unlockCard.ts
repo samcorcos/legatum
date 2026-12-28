@@ -1,7 +1,7 @@
 import { missionsOn } from '../missions/model';
 import { eraName, eraNumeral, techTurns } from '../ui/eraResearch';
 import { isIndustryMode } from '../industry';
-import { BUILDING_STATS, FACTION_PIECES, RULES, buildingCardStats, nileWonder, GREAT_WORK_VP, GERMANY_FACTORY_NOTE, TECH_NAME, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
+import { BUILDING_STATS, FACTION_PIECES, RULES, buildingCardStats, nileWonder, GREAT_WORK_VP, GERMANY_FACTORY_NOTE, techName, greatWorkRequirement, isGreatWork, itemDescription, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
 import { addsText, onlyAddsRules, pieceComparison, standardText } from '../pieceCompare';
 import { TECH_QUOTE } from '../techQuotes';
 import { techCardUnlocks, techUnlockSummary } from '../ui/techCardUnlocks';
@@ -168,6 +168,6 @@ export function unlockCardFor(view: PlayerView, tech: TechId): UnlockCard {
     tiles, keys: tiles.flatMap((t) => t.key ? [t.key] : []),
     show, primary: show ? 'show' : chooseNext ? 'research' : 'continue',
     chooseNext,
-    next: current ? { name: TECH_NAME[current], turns: techTurns(view, current), unlocks: nextUnlocks.length ? nextUnlocks.join(', ') : null } : null,
+    next: current ? { name: techName(current, isIndustryMode(view)), turns: techTurns(view, current), unlocks: nextUnlocks.length ? nextUnlocks.join(', ') : null } : null,
   };
 }

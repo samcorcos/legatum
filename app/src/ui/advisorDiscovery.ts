@@ -436,7 +436,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // unless the upgrade itself saves it (it lands before the shot).
   if (selected && available('modernize')) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeUnit', unit: unit.id }, ctx.orders.length);
-    const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply, balance.machines);
+    const upgrade = upgradeCheck(unit, v, balance.gold, balance.supply, balance.machines, balance.steel, balance.munitions);
     const liveTarget = upgrade && !upgrade.blocker && upgrade.cost != null ? upgrade.to : null;
     if (upgrade && !upgrade.blocker && upgrade.cost != null && (!cityFireIsLethal(v, unit) || upgradeSaves(v, unit, liveTarget))) {
       const priceText = isNoGoldPlayer(v) ? 'for free' : `for ${thousands(upgrade.cost)} Gold`;
@@ -447,7 +447,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   }
   if (selected && available('siege') && unit.siege_offer && !cityFireIsLethal(v, unit)) {
     const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeSiege', unit: unit.id }, ctx.orders.length);
-    if (!siegeBlocker(unit, v, balance.gold, balance.supply)) return lesson('siege', 'Equip Siege',
+    if (!siegeBlocker(unit, v, balance.gold, balance.supply, balance.steel, balance.machines)) return lesson('siege', 'Equip Siege',
       siegeExplained(Math.max(1, siegeTier(v.research.known))),
       [{ instruction: `${click} Siege.`, target: control('siege') }], 0);
   }

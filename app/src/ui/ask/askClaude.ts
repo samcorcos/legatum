@@ -50,18 +50,35 @@ export function factsFor(c: AskContext): Fact[] {
 
 export interface Reply { answer: string | null; show: string | null; next: string[] }
 
-/** Claude's answer, or null when it can't be had or the player no longer allows it: the caller then shows a written one. */
-export async function askClaude(question: string, c: AskContext): Promise<Reply | null> {
+/** What the player reads for each `error` the Worker gives (infra/ask/src). A written answer follows, if one is close. */
+const NO_ANSWER = 'Claude can’t answer right now.';
+const TROUBLE: Record<string, string> = {
+  credit: 'Claude’s questions are used up for now.',
+  busy: 'Claude is busy. Try again in a minute.',
+  answer: 'Claude’s answer failed a check, so it isn’t shown. Try other words.',
+  rules: 'Claude can’t answer for this version of the game.',
+  off: 'Claude’s answers are turned off for now.',
+};
+const troubleOf = (error: unknown, retryAfter: unknown) => {
+  if (error !== 'today') return (Object.hasOwn(TROUBLE, String(error)) && TROUBLE[String(error)]) || NO_ANSWER;
+  const hours = Math.ceil(Number(retryAfter) / 3600);
+  return `No questions left for Claude today. Ask again in ${hours > 1 ? `${hours} hours` : 'an hour'}.`;
+};
+
+/** Claude's answer, or why there is none. Null when the player no longer allows it. */
+export async function askClaude(question: string, c: AskContext): Promise<Reply | { trouble: string } | null> {
   if (!reread()) return null;
   try {
     const response = await fetch(`${ASK_URL}/v1/ask`, {
       method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(15_000),
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ rules: RULES_VERSION, question: question.trim().slice(0, MAX_QUESTION), facts: factsFor(c) }),
     });
-    if (!response.ok) return null;
-    const r = await response.json() as Partial<Reply>;
-    if (r.answer !== null && typeof r.answer !== 'string') return null;
+    const r = await response.json() as Partial<Reply> & { error?: string; retry_after?: number };
+    if (!response.ok) return { trouble: troubleOf(r.error, r.retry_after) };
+    if (r.answer !== null && typeof r.answer !== 'string') return { trouble: NO_ANSWER };
     const ids = new Set(QUESTIONS.map((q) => q.id));
     return { answer: r.answer, show: r.show && ids.has(r.show) ? r.show : null, next: Array.isArray(r.next) ? r.next.filter((id) => ids.has(id)) : [] };
-  } catch { return null; }
+  } catch (e) {
+    return { trouble: !navigator.onLine ? 'You’re offline, so Claude can’t answer.' : e instanceof DOMException && e.name === 'TimeoutError' ? 'Claude took too long. Try again.' : NO_ANSWER };
+  }
 }

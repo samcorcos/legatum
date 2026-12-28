@@ -17,7 +17,7 @@
 use crate::pickers::{item_name, on_held_tile, unit_name};
 use crate::plan::{Decision, pending_decisions, research_chosen, unit_action, wonder_elsewhere};
 use crate::rel::team_of;
-use legatum_core::data::{attacks_in_melee, building_stats_for, tech_name};
+use legatum_core::data::{attacks_in_melee, building_stats_for};
 use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{
     BuildingKind, CityId, Faction, Hex, IndustryProject, Order, PlayerId, ProductionItem, TechId,
@@ -454,7 +454,7 @@ fn improvement_effect(city: &CityView, item: &ProductionItem, name: &str) -> Str
 
 /// TS `researchWhy`: why the Hard plan researches `tech`, from what the view shows.
 pub fn research_why(view: &PlayerView, tech: TechId) -> String {
-    let name = tech_name(tech);
+    let name = legatum_core::data::tech_name_in(view.rule_experiments, tech);
     let unlocks: Vec<&legatum_core::research::TechUnlock> = view
         .research
         .unlocks
@@ -838,7 +838,10 @@ fn research_suggestion(
     };
     let pick = match tech {
         Some(t) => step(
-            format!("Tap {}.", tech_name(t)),
+            format!(
+                "Tap {}.",
+                legatum_core::data::tech_name_in(view.rule_experiments, t)
+            ),
             control_value(Control::Tech, t),
         ),
         None => step("Choose a technology.", None),
@@ -851,7 +854,12 @@ fn research_suggestion(
         id: "research".into(),
         title: tech.map_or_else(
             || "Choose research".into(),
-            |t| format!("Research {}", tech_name(t)),
+            |t| {
+                format!(
+                    "Research {}",
+                    legatum_core::data::tech_name_in(view.rule_experiments, t)
+                )
+            },
         ),
         why: tech.map_or_else(|| RESEARCH_FALLBACK.into(), |t| research_why(view, t)),
         detail: None,

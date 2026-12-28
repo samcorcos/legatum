@@ -12,7 +12,7 @@ import { tombOnAfterOrders } from '../../goalCities';
 import { tileIndex } from '../../hex';
 import { improvementName, improvementShortTitle, improvementSites, improvementWhere, isTerrainImprovement } from '../../improvements';
 import { effectiveProduction, productionQueue } from '../../orders';
-import { isIndustryMode } from '../../industry';
+import { formatSupplyNeeds, isIndustryMode, unitIndustrySupplyKinds } from '../../industry';
 import { nileYields } from '../../resources';
 import { foodEaten, isUnannexedOutpost, provinceForSeat, provinceWillScheduleBuild } from '../../provinces';
 import { shortReason } from '../../whereToBuild';
@@ -473,6 +473,10 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView, o
     const stats = unitStatsFor(faction ?? 'India', item.unit);
     const cls = unitClass(item.unit);
     classLine = cls ? CLASS_NAME[cls] : stats.military ? 'Military unit' : 'Civilian';
+    const supplyNeeds = isIndustryMode(view)
+      ? formatSupplyNeeds(unitIndustrySupplyKinds(item.unit))
+      : (o?.supply_need ? `Uses 1 ${o.supply_need}` : null);
+    if (supplyNeeds) classLine = `${classLine} · ${supplyNeeds}`;
     if (stats.military && stats.strength > 0) tiles.push({ key: 'strength', icon: 'fortify', value: String(stats.strength), word: 'strength', tip: `Strength ${stats.strength} ${cls === 'Air' ? 'against other aircraft' : 'in attack and defence'}.` });
     if (stats.ranged > 0) tiles.push({ key: 'ranged', icon: 'unit-archer', value: String(stats.ranged), word: hasUnlimitedAirRange(item.unit) ? 'map range' : `range ${stats.range}`,
       tip: `Ranged strength ${stats.ranged}${hasUnlimitedAirRange(item.unit) ? '. Strikes anywhere on the map' : `, up to ${stats.range} tile${stats.range === 1 ? '' : 's'} away`}.` });
