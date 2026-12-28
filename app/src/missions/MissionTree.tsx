@@ -54,7 +54,8 @@ export function TreeTodo({ view, tree, rows, orders, onPick }: { view: PlayerVie
       {ready.length === 1 ? <><span>{first.state === 'lost' ? 'Begin again' : 'Begin'}</span> <b>{first.text.name}</b></> : <b>{readyLine(ready.length)}</b>}
     </button>}
     {!now.length && <p>{rows.flat().some((n) => n.order) ? 'Nothing more this turn.' : 'No mission can begin yet. Open a locked one to see what it needs.'}</p>}
-    {goal.state !== 'scored' && <button type="button" className="ms-goal" data-testid="mission-goal" onClick={() => onPick({ chapter: goal.chapter, route: goal.route })}>
+    {/* Under way, the finish is named among the first. */}
+    {goal.state !== 'scored' && !under.includes(goal) && <button type="button" className="ms-goal" data-testid="mission-goal" onClick={() => onPick({ chapter: goal.chapter, route: goal.route })}>
       <MissionArt faction={tree.faction} text={goal.text} /><span><small>Building to</small> <b>{goal.text.name}</b></span>
     </button>}
   </div>;

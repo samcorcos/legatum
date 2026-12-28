@@ -345,8 +345,10 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const level = (nth: number) => manyWalls ? `To +${Math.min(MAX_WALL_UPGRADES, (city.walls_upgrades ?? 0) + nth) * WALL_UPGRADE_BONUS_PERCENT}% health` : '';
   // Banked progress is said once, on an item's first queued copy.
   const rows0 = new Set<string>();
-  // A queued item is done after everything before it: the turns add up (at today's yields).
-  let done = waiting || walls ? null : item?.kind === 'Project' ? null : turns && turns > 0 ? turns : null;
+  const tag = city.owner === view.me && !tomb ? missionTag(view, city.id, orders, item) : null, mission = tag && `${tag.charAt(0).toLowerCase()}${tag.slice(1)}`;
+  // A queued item is done after everything before it: the turns add up (at today's yields). A mission's own work comes
+  // before the whole queue and has no known length, so then each row gives only its own time.
+  let done = waiting || walls || tag ? null : item?.kind === 'Project' ? null : turns && turns > 0 ? turns : null;
   // With several upgrades queued, "Under attack" is said once: an upgrade after the first Walls work keeps only its level.
   let attackSaid = walls && !tomb;
   const rows: QueueRow[] = queue.flatMap((q, i) => {
@@ -391,7 +393,6 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     return { item: b.item, name: itemLabel(view, city, b.item), progress: costInFactionYield(faction ?? 'India', b.progress),
       cost: listed === null ? null : costInFactionYield(faction ?? 'India', listed), why: u ? shortWhy(u.reason) : null };
   });
-  const tag = city.owner === view.me && !tomb ? missionTag(view, city.id, orders, item) : null, mission = tag && `${tag.charAt(0).toLowerCase()}${tag.slice(1)}`;
   const old = d.producing;
   const setAside = changed && old && old.kind !== 'Project' && d.production_stored > 0 && !sameItem(old, item)
     ? { name: itemLabel(view, city, old), progress: costInFactionYield(faction ?? 'India', d.production_stored) } : null;

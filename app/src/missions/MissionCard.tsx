@@ -92,7 +92,7 @@ export function MissionActions({ view, node, orders, onOpen, btn = 'btn', primar
     const why = cannotBegin(view, node, orders), busy = inTheWay(view, node, orders);
     // No city can help while two are under way: the way on is one of those.
     if (busy.length) return <div className="ms-busy"><p className="ms-why">{why}.</p>
-      {busy.map((n) => <button key={`${n.chapter}-${n.route}`} type="button" className={btn} data-testid={`mission-busy-${n.chapter}-${n.route}`} onClick={() => onOpen({ chapter: n.chapter, route: n.route })}>Open {n.text.name}</button>)}</div>;
+      {busy.map((n) => <button key={`${n.chapter}-${n.route}`} type="button" className={btn} data-testid={`mission-busy-${n.chapter}-${n.route}`} onClick={() => onOpen({ chapter: n.chapter, route: n.route })}>Open “{n.text.name}”</button>)}</div>;
     return <>{why && <p className="ms-why">{why}.</p>}
       <button type="button" className={why ? btn : primary} onClick={() => { feel.select(); pickCity(slot); }} data-testid="mission-choose">{why ? 'See your cities' : 'Choose a city'}</button></>;
   }

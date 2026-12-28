@@ -1919,7 +1919,7 @@ dialog.settings-modal {
 .city-panel > .cp-capital { padding: 4px 14px; }
 .cp-goal-city { display: flex; align-items: flex-start; gap: 6px; font: 600 12px/1.3 var(--sans); color: var(--ink); }
 .cp-mission { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; }
-.cp-mission > span:first-of-type { flex: 1 1 auto; }
+.cp-mission > .cp-mission-text { flex: 1 1 auto; }
 .cp-mission:hover { background: var(--panel-2); }
 .cp-goal-city svg { flex: 0 0 auto; color: var(--gilt, #8f6f1c); margin-top: 1px; }
 .cp-kicker .capital-star { display: block; }

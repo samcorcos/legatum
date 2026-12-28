@@ -14,7 +14,7 @@
 .m-seat-act.armed { color: var(--accent); text-decoration-thickness: 2px; }
 .m-seat-act.m-danger.armed { color: var(--bad); }
 /* Armed: the label stays; the row's second line says what the second tap does. */
-.m-seat.armed .m-row-text small { color: var(--accent); font-weight: 600; }
+.m-seat.armed .m-row-text small, .m-row-text small.m-ask { color: var(--accent); font-weight: 600; }
 
 /* Why the end-turn button asks a second tap (a player is away, or the host is reconnecting): one line over the foot. */
 .m-foot-why { flex: 1 1 100%; margin: 0 0 2px; font-size: 13px; line-height: 1.35; color: var(--accent); font-weight: 600; }

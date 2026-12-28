@@ -94,7 +94,7 @@ export function MissionsPage({ view, close, closeRef, ledger }: { view: PlayerVi
     <header className="ms-head">
       <div>
         <h2 id="vh-sheet-title">{p.mine ? tree?.title ?? 'Missions' : upperFirst(`${possessiveName(withThe(empireOfPlayer(view, p.player)))} missions: ${tree?.title ?? ''}`)}</h2>
-        {tree && <p className="ms-ambition" title={tree.ambition}>{tree.ambition}</p>}
+        {tree && <p className="ms-ambition">{tree.ambition}</p>}
       </div>
       <TreeOwners view={view} owners={p.owners} player={p.player} onPick={(id) => ui.set({ player: id, slot: null })} />
       <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label="Close missions">Close <kbd className="kbd">Esc</kbd></button>

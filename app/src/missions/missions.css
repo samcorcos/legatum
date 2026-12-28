@@ -17,7 +17,6 @@
 .ms-head > div:first-child { flex: 1 1 auto; min-width: 0; }
 .ms-head h2 { margin: 0; font: 600 26px/1.05 var(--display); }
 .ms-ambition { margin: 2px 0 0; font: italic 500 15px/1.25 var(--display); color: var(--ink-2); }
-.ms-head .ms-ambition { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 1100px) { .ms-head .ms-ambition { font-size: 14px; } }
 .ms-owners { flex: none; display: flex; gap: 6px; }
 .ms-owners button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
@@ -202,6 +201,8 @@
 .ms-phone .ms-todo { flex-wrap: wrap; margin: 10px 0 0; padding: 0; border: 0; background: none; }
 .ms-phone .ms-todo h3, .ms-phone .ms-todo p { flex: 1 0 100%; }
 .ms-phone .ms-todo button { flex: 1 1 100%; min-height: 44px; font-size: 15px; }
+.ms-phone .ms-todo > button { white-space: normal; flex-wrap: wrap; }
+.ms-phone .ms-todo > button > b { overflow: visible; }
 .ms-phone .ms-todo .ms-goal { flex: 1 1 100%; margin: 0; }
 .ms-phone .ms-goal .ms-art { width: 60px; height: 40px; }
 .ms-phone .ms-tree { --gap: 74px; min-height: 0; margin: 12px -10px 0; padding: 14px 8px 28px; }
@@ -225,9 +226,10 @@
 .ms-phone .ms-node.finish .ms-chip .ms-prize-art { width: 42px; height: 42px; }
 .ms-phone .ms-stamp { top: 5px; right: 5px; width: 28px; height: 28px; }
 .ms-phone .ms-head { padding: 10px 0 0; flex-wrap: wrap; gap: 8px; }
-.ms-phone .ms-head .ms-ambition { font-size: 15px; white-space: normal; }
+.ms-phone .ms-head .ms-ambition { font-size: 15px; }
 .ms-phone .ms-owners { flex: 0 1 auto; flex-wrap: wrap; }
 .ms-phone .ms-owners button { width: 44px; height: 44px; }
+.ms-mpage .m-nav h1 { white-space: normal; }
 .ms-mpage .m-page-body { padding: 0; }
 .ms-mpage .ms-card-body { overflow: visible; }
 .ms-mpage .ms-art.big { height: auto; aspect-ratio: 3 / 2; max-height: 34vh; width: 100%; }

@@ -332,7 +332,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {capMark && !(capMark.founder === reader.me && city.owner === reader.me) && <div className="cp-capital"><CapitalNote view={reader} mark={capMark} testId="city-capital" /></div>}
       {/* Mission trees: the mission this city hosts, and any that score while it is held. */}
       {cityMissionLines(view, city.id, orders).map(({ text, slot }) => {
-        const line = <><Icon name={MISSION_ICON} size={16} /><span>{text}</span></>;
+        const line = <><Icon name={MISSION_ICON} size={16} /><span className="cp-mission-text">{text}</span></>;
         return slot ? <button key={text} type="button" className="cp-capital cp-goal-city cp-mission" data-testid="city-mission" onClick={() => { openMissions({ slot }); feel.select(); }}>{line}<span aria-hidden="true">›</span></button>
           : <div key={text} className="cp-capital cp-goal-city" data-testid="city-mission">{line}</div>;
       })}

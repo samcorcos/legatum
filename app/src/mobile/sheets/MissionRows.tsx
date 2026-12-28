@@ -16,7 +16,7 @@ export function MissionRows({ view, onLeave }: { view: PlayerView; onLeave(): vo
   const row = (key: string, name: string, sub: string, slot: Slot | null, wonder?: () => void) => <li key={key}>
     <button type="button" className="m-row" data-testid={key} onClick={() => { onLeave(); if (wonder) wonder(); else { openMissions({ slot }); feel.select(); } }}>
       <span className="m-row-art m-emblem"><Icon name={MISSION_ICON} size={20} /></span>
-      <span className="m-row-text"><span className="m-row-line"><b>{name}</b></span><small className={wonder ? 'm-neg' : undefined}>{sub}</small></span>
+      <span className="m-row-text"><span className="m-row-line"><b>{name}</b></span><small className={wonder ? 'm-ask' : undefined}>{sub}</small></span>
       <Icon name="ui-chevron-down" size={14} className="m-chev" />
     </button>
   </li>;

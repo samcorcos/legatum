@@ -36,6 +36,7 @@ import { MissionsPage } from './MissionsPage';
 import { MissionTree } from './MissionTree';
 import { SidebarMissions } from './SidebarMissions';
 import { MissionRows } from '../mobile/sheets/MissionRows';
+import { cityNow } from '../mobile/trays/cityCards';
 import { useMissionsUi } from './state';
 
 const deed = (have: number, need: number): DeedProgress => ({ have, need, done: have >= need });
@@ -113,6 +114,11 @@ describe('the model', () => {
     expect(missionTag(v, home, orders, granary)).toBe(`For “${text(1, 1).name}”`);
     expect(missionTag(v, home, orders, warrior)).toBe(`Then back to “${text(1, 1).name}”`);
     expect(missionTag(v, home, orders, null)).toBe(`Next for “${text(1, 1).name}”`);
+    // On the phone a queued build says only its own time: the mission's work, of no known length, comes first.
+    const queued = { ...v, cities: v.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, turns_to_complete: 3, production_queue: [warrior] } } : c)) };
+    const rows = (o: Order[]) => cityNow({ view: queued, city: queued.cities.find((c) => c.id === home)!, orders: o }).rows.map((r) => r.note).join();
+    expect(rows([])).toMatch(/^Done in/);
+    expect(rows([{ type: 'PursueMission', chapter: 1, route: 1, city: home }])).toMatch(/once started$/);
     // Its item comes before the queue, so the queue's list opens with it, unless the city is on it already.
     expect(missionThen(v, home, orders, granary)).toBeNull();
     expect(missionThen(v, home, orders, warrior)).toEqual({ name: text(1, 1).name, next: granary });
@@ -533,6 +539,8 @@ describe('the screens', () => {
     const node = missionNode(v, 0, m);
     expect(wonderToChoose(cannot, node, [])).toBe('none');
     expect(wonderToChoose(v, node, [])).toBe('now');
+    expect(standWords(v, node, true)).toBe('Choose the wonder');
+    expect(standWords(cannot, node, true)).toMatch(/^0 of/);
     await show(<MissionsPage view={v} close={() => {}} closeRef={{ current: null }} ledger={null} />);
     expect(by('mission-todo')!.textContent).toContain(`Choose the wonder for ${m.name}`);
     await show(<MissionActions view={v} node={node} orders={[]} onOpen={() => {}} />);
@@ -586,7 +594,7 @@ describe('the screens', () => {
     const opened: unknown[] = [], third = missionNode(v, 0, text(2, 1));
     await show(<MissionActions view={v} node={third} orders={[]} onOpen={(s) => opened.push(s)} />);
     expect(by('mission-choose')).toBeNull();
-    expect(by('mission-busy-1-1')!.textContent).toBe(`Open ${text(1, 1).name}`);
+    expect(by('mission-busy-1-1')!.textContent).toBe(`Open “${text(1, 1).name}”`);
     await act(async () => by('mission-busy-1-2')!.click());
     expect(opened).toEqual([two]);
     const tree = missionTree('Russia')!;

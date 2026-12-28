@@ -264,8 +264,9 @@ export function stateWords(node: MissionNode, mine: boolean): string {
     case 'unknown': return mine ? '' : 'Not begun';
   }
 }
-/** The same for the tree and the card, which must agree: one of yours that is open but cannot begin says why. */
+/** The same for the tree and the card, which must agree: one of yours that is open but cannot begin says why, and one that waits for its world wonder says so. */
 export function standWords(view: PlayerView, node: MissionNode, mine: boolean, orders: readonly Order[] = []): string {
+  if (mine && wonderToChoose(view, node, orders) === 'now') return 'Choose the wonder';
   const why = mine && !node.order && (node.state === 'available' || node.state === 'lost') ? cannotBegin(view, node, orders) : null;
   if (!why) return stateWords(node, mine);
   const short = why === HANDS_FULL ? `${MAX_UNDER_WAY} missions already under way` : 'No city fits yet';
