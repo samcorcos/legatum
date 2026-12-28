@@ -156,7 +156,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
       case 'close': return <Row key={id} testid="menu-close" className="quiet" icon={line('exit')} label="Close the game" onTap={go(() => s().leaveOnline())} />;
       case 'end': return <Row key={id} testid="menu-end" className={`quiet${armed ? ' armed' : ''}`} icon={line('exit')}
         label={armed ? 'Tap again to end the game' : kind === 'remote' ? 'End the game for everyone' : 'End game'}
-        sub={armed ? 'Nobody wins, and it cannot be resumed.' : kind === 'remote' ? 'Everyone sees the game report' : 'See the game report'}
+        sub={armed ? 'It cannot be resumed.' : kind === 'remote' ? 'Everyone sees the game report' : 'See the game report'}
         onTap={() => {
           // Ending a game asks first, as the desktop menu does: here the first tap arms it, the second ends it.
           if (!armed) { setArmed(true); armedAt.current = performance.now(); feel.select(); window.clearTimeout(disarm.current); disarm.current = window.setTimeout(() => setArmed(false), 4000); return; }

@@ -2026,6 +2026,8 @@ export const useGame = create<State>((set, get) => {
           ? snapshotReport(rc.lastTurn, rc.lastTurn.events, view, nextSpectator.watching)
           : null;
         const reportState = recovered ? { report: recovered, reportHistory: [recovered] } : {};
+        // The host just ended the game: every seat goes to the report, even one that had put an earlier win away.
+        const ended = !!view.ended_early && !prev?.[0]?.ended_early;
         if (!prev || get().client !== rc) {
           // First view after joining.
           const importedIntros = hostedIntroHistory ?? [];
@@ -2083,6 +2085,7 @@ export const useGame = create<State>((set, get) => {
             ...emptySeats(1),
             orders,
             busy: null,
+            ...(ended ? { outcomeStage: 'report' as const } : {}),
           });
         } else {
           // Same game and turn (a teammate's diplomacy or an observer perspective switch): keep
@@ -2107,6 +2110,7 @@ export const useGame = create<State>((set, get) => {
             orders,
             errors: [rc.validate(seatPlayer, submitted)],
             ...(hex ? { focus: { hex, seq: ++focusSeq } } : {}),
+            ...(ended ? { ...resetTransientOverlays(), ...emptySeats(1), outcomeDismissed: false, outcomeStage: 'report' as const } : {}),
           });
         }
       },
@@ -2703,6 +2707,7 @@ export const useGame = create<State>((set, get) => {
         client.endEarly();
         set({
           ...resetTransientOverlays(),
+          ...emptySeats(humans.length),
           views: readViews(client, humans),
           outcomeDismissed: false,
           outcomeStage: 'report',

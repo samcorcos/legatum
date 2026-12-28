@@ -42,6 +42,16 @@ describe.skipIf(!available)('charts during play (WASM)', () => {
         expect(series[m] ?? [], `${m} of empire ${e.id}`).toHaveLength(e.unmet ? 0 : turns);
       }
     }
+    // A city an unmet rival won or lost names only the side this player knows; the known side's counts stay whole.
+    const strange = new Set(strangers.map((e) => e.id));
+    const sides = view.history!.chronicle!.flatMap((c) => c.kind === 'Captured' || c.kind === 'Razed' ? [c.by, c.from] : []);
+    expect(sides.length).toBeGreaterThan(0);
+    expect(sides.filter((id) => strange.has(id))).toEqual([]);
+    const live = new Map(pg.stats.map((r) => [r.empire.id, [r.founded, r.captured, r.lost, r.wars]]));
+    client.endEarly();
+    for (const r of postGame(client.view(0))!.stats) {
+      if (live.has(r.empire.id)) expect([r.founded, r.captured, r.lost, r.wars], r.empire.name).toEqual(live.get(r.empire.id));
+    }
     // The record during play holds no replay and marks no city.
     expect(pg.markers).toEqual([]);
     expect(view.history!.owner_deltas ?? []).toEqual([]);

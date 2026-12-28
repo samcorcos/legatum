@@ -2463,17 +2463,18 @@ fn assert_player_view_privacy_and_consistency(
     // city's name, and no map changes; the full map terrain never leaks.
     if !state.finished {
         if let Some(history) = &view.history {
-            for (i, e) in history.empires.iter().enumerate() {
-                let team = state.players[i].team;
-                let known = team == viewer_team
+            let is_known = |team: TeamId| {
+                team == viewer_team
                     || state.diplomacy.as_ref().is_none_or(|d| {
                         d.met(viewer_team, team)
                             || d.relation(viewer_team, team).is_some_and(|r| {
                                 r.state != legatum_core::diplomacy::RelationState::Peace
                                     || r.guarantee_until > 0
                             })
-                    });
-                if !known {
+                    })
+            };
+            for (i, e) in history.empires.iter().enumerate() {
+                if !is_known(state.players[i].team) {
                     let only_vp = legatum_core::history::EmpireHistory {
                         vp: e.vp.clone(),
                         ..Default::default()
@@ -2490,6 +2491,15 @@ fn assert_player_view_privacy_and_consistency(
             );
             for c in &history.chronicle {
                 use legatum_core::history::Chronicle;
+                if let Chronicle::Captured { by, from, .. } | Chronicle::Razed { by, from, .. } = c
+                {
+                    for side in [by, from] {
+                        assert!(
+                            side.is_barbarian() || is_known(state.player(*side).team),
+                            "{context}: history told of unmet empire {side:?}"
+                        );
+                    }
+                }
                 match c {
                     Chronicle::Founded { city, .. }
                     | Chronicle::Captured { city, .. }

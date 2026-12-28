@@ -733,6 +733,8 @@ export class RemoteClient implements GameClient {
         const resync = prev.kind === 'awaiting-view' && prev.resync;
         const welcomeOrders = prev.kind === 'awaiting-view' ? prev.welcomeOrders : null;
         const resetOrders = !this.cachedView || this.viewGameId !== this.gameId || this.cachedView.turn !== msg.view.turn;
+        // The host ended the game on this same turn: there is nothing left to order.
+        const ended = !!msg.view.ended_early && !this.cachedView?.ended_early;
         this.cachedView = msg.view;
         this.viewGameId = this.gameId;
         this.observerUnlocked = msg.observer === true;
@@ -746,20 +748,20 @@ export class RemoteClient implements GameClient {
         this.razeLosses.clear();
         this.razeReq.clear();
         if (resetOrders) this.combinedQueueRev = 0;
-        if (resync) {
+        if (resync && !ended) {
           // Only deliberate unsent edits for this same game/turn can replace the snapshot.
           // A reload has no such draft; previously sent orders are never blindly replayed.
           this.orders = !resetOrders && this.unsentOrders !== null ? this.unsentOrders : welcomeOrders!;
           this.sentOrders = JSON.stringify(welcomeOrders);
           if (resetOrders) this.unsentOrders = null;
-        } else if (resetOrders) {
+        } else if (resetOrders || ended) {
           this.orders = [];
           this.sentOrders = '[]';
           this.unsentOrders = null;
           // Lists sent for the turn that resolved get no reply: the host drops a past turn's frame.
           this.validatingOrders = [];
         }
-        if (resync || resetOrders) this.errors = [];
+        if (resync || resetOrders || ended) this.errors = [];
         if (resetOrders && !turn) {
           const report = prev.kind === 'awaiting-view' ? prev.report : undefined;
           this.lastTurn = report?.turn === msg.view.turn ? resolvedTurn(report) : null;

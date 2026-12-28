@@ -5,8 +5,8 @@
 - **Charts during play.** The Rivals table has a Charts button (the phone's Victory race page too). It opens the game report's own charts and statistics up to the last turn: VP, Cities, Territory, Population, Production, Science, Technologies, Gold and Army points for every empire. This replaces the rule of 2026-10-17 that rivals' records stay hidden while play goes on. The agent had suggested holding back Territory, Population, Production and Technologies; the user chose all of them.
 - **An empire you have not met stays unknown.** Only its VP is drawn, with no name, as on the Rivals table (agent's reading of the existing contact rule).
 - **The timeline and the map replay stay in the report at the end.** They are not statistics, and they name places you may not have seen (agent's reading).
-- **End game** sits in the menu above Exit to title. It asks once, ends the game with no winner, and opens the game report. Exit to title is still how you stop and play on later. Online, only the host can end the game, and every player sees the report instead of being dropped on the title.
-- An ended game is not a draw. It reads "Game ended", plays no victory or defeat film, and its record counts as abandoned. No field is saved for it: a finished game with neither a winner nor a draw in its chronicle was ended early, so saves keep their shape and `RULES_VERSION` stays.
+- **End game** sits in the menu above Exit to title. It asks once, ends the game, and opens the game report. Nobody wins by it; a win from before One more turn stands. Exit to title is still how you stop and play on later. Online, only the host can end the game, and every player sees the report instead of being dropped on the title.
+- An ended game is not a draw. It reads "Game ended", plays no victory or defeat film, and its record counts as abandoned (a win already recorded before One more turn stays). No field is saved for it: a finished game with neither a winner nor a draw in its chronicle was ended early, so saves keep their shape and `RULES_VERSION` stays.
 - The AI empires are not given these records.
 
 (#3832)

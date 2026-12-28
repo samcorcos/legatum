@@ -204,6 +204,20 @@ it("keeps my order errors and Ready when a teammate's diplomacy sends a same-tur
   expect(useGame.getState().errors).toEqual([[{ index: 0, message: 'bad order' }]]);
 });
 
+it.each([['host', true], ['guest', false]] as const)('opens the report on the %s when the game is ended, even after an earlier win was put away', (_who, isLocal) => {
+  const socket = joinReadyWithRejectedOrder();
+  const net = useGame.getState().net!;
+  // A game played on past its victory: this seat had closed that outcome, and has a dialog open.
+  useGame.setState({ net: { ...net, status: { ...net.status!, is_local: isLocal } }, outcomeDismissed: true, outcomeStage: 'reveal', techOpen: true });
+  const ended = { ...view, finished: true, ended_early: true, continued_after_victory: true, winner: view.team };
+  socket.push({ type: 'view', view: ended });
+  expect(useGame.getState()).toMatchObject({ outcomeDismissed: false, outcomeStage: 'report', techOpen: false, orders: [[]], errors: [[]], ready: [false] });
+  // Closed to look at the map, a later view of the same ended game does not bring it back.
+  useGame.setState({ outcomeDismissed: true });
+  socket.push({ type: 'view', view: { ...ended } });
+  expect(useGame.getState().outcomeDismissed).toBe(true);
+});
+
 it("clears my order errors and Ready when the next turn's view arrives", () => {
   const socket = joinReadyWithRejectedOrder();
   socket.push({ type: 'view', view: { ...view, turn: view.turn + 1 } });

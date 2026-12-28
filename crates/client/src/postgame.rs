@@ -1,5 +1,5 @@
-//! The game report: the finished game's recorded history (`PlayerView::history`, present only once a game is over)
-//! for both the web report (desktop and phone) and the native iPhone report. Every number is one the core recorded:
+//! The game report: the game's recorded history (`PlayerView::history`: whole once a game is over, and
+//! `GameHistory::during_play` for the charts until then) for both the web report (desktop and phone) and the native iPhone report. Every number is one the core recorded:
 //! this file only picks, sorts, counts and words them.
 
 use crate::deals::thousands;

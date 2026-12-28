@@ -107,7 +107,7 @@ export interface GameClient {
   endTurn(humanOrders: Record<number, Order[]>): TurnResult;
   /** Resume a won single-player game after victory ("One more turn"). Local engine only; online, the host uses `RemoteClient.continueGame`. */
   continueAfterVictory?(): void;
-  /** End the game now ("End game"): it is finished, with no winner. Local engine only; online, the host uses `RemoteClient.endGame`. */
+  /** End the game now ("End game"): it is finished, and nobody wins by it (an earlier win stands). Local engine only; online, the host uses `RemoteClient.endGame`. */
   endEarly?(): void;
   /**
    * Decide one more AI empire's orders for this turn now, while the player plans, and return how many empires are

@@ -11,8 +11,8 @@ export function EndGameDialog({ everyone, onEnd, onCancel }: { everyone: boolean
   const { dialogProps } = useModalDialog({ onClose: onCancel, initialFocus: back });
   return <dialog {...dialogProps} className="modal end-turn-confirmation replace-game" data-testid="end-game" data-game-overlay="" aria-labelledby={title} aria-describedby={description}>
     <h2 id={title}>{everyone ? 'End the game for everyone?' : 'End this game?'}</h2>
-    <p id={description}>{everyone ? 'The game ends with no winner, and every player sees the game report. It cannot be resumed.'
-      : 'The game ends with no winner, and you see the game report. To play on later, choose Exit to title instead.'}</p>
+    <p id={description}>{everyone ? 'Play ends, and every player sees the game report. The game cannot be resumed.'
+      : 'Play ends, and you see the game report. To play on later, choose Exit to title instead.'}</p>
     <div className="end-turn-actions">
       <button className="btn primary" onClick={onEnd}>End game</button>
       <button ref={back} className="btn" onClick={onCancel}>Keep playing</button>

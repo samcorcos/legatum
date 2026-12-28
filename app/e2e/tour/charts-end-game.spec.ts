@@ -27,6 +27,16 @@ for (const size of SIZES) test.describe(`charts ${size.name}`, () => {
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.y + box.height).toBeLessThanOrEqual(size.height + 0.5);
     await shot(page, size, '2-charts-vp');
+    // Picking out an unmet rival's line never shows its portrait: only your own stays at the end of its line.
+    const strangers = charts.locator('.hc-line:has(path[stroke="#9a8f7c"]) .hc-hit');
+    await expect(strangers).toHaveCount(3);
+    for (const line of await strangers.all()) {
+      await line.dispatchEvent('pointerover');
+      await expect(charts.locator('.hc-line.focus')).toHaveCount(1);
+      await expect(charts.locator('.hc-end')).toHaveCount(1);
+      await expect(charts.locator('.hc-end.mine')).toHaveCount(1);
+      await line.dispatchEvent('pointerout');
+    }
     await charts.locator('[role="tab"][data-tab="growth"]').click();
     for (const name of ['Science', 'Population', 'Army points']) {
       await charts.getByRole('radio', { name }).click();

@@ -185,7 +185,8 @@ impl GameHistory {
 
     /// What a player may see while the game goes on: every number of each empire they know, only the
     /// VP of the others, the wars (every declaration is public), and the foundings, captures and
-    /// razings of an empire they know, with no city named. The map changes and the other landmarks wait for the end of the game.
+    /// razings of an empire they know, with no city named. The other side of a capture, when they have
+    /// not met it, reads as barbarian: the known side still counts it, and nothing says who it was. The map changes and the other landmarks wait for the end of the game.
     pub fn during_play(&self, knows: impl Fn(PlayerId) -> bool) -> GameHistory {
         let empires: Vec<EmpireHistory> = self
             .empires
@@ -220,6 +221,15 @@ impl GameHistory {
                 | Chronicle::Razed { city, .. } = &mut c
                 {
                     city.clear();
+                }
+                if let Chronicle::Captured { by, from, .. } | Chronicle::Razed { by, from, .. } =
+                    &mut c
+                {
+                    for side in [by, from] {
+                        if !known(*side) {
+                            *side = PlayerId::BARBARIAN;
+                        }
+                    }
                 }
                 c
             })
@@ -704,6 +714,43 @@ mod tests {
             city: city.into(),
         };
         assert_eq!(unmet.chronicle, vec![founded(0, "")], "no city is named");
+
+        // A city taken from or by an empire you have not met keeps the known side only.
+        let fight = |by, from| Chronicle::Captured {
+            turn: 2,
+            by,
+            from,
+            city: String::new(),
+        };
+        let burn = |by, from| Chronicle::Razed {
+            turn: 2,
+            by,
+            from,
+            city: String::new(),
+            ordered: false,
+            bombed: true,
+        };
+        let (me, other, nobody) = (PlayerId(0), PlayerId(1), PlayerId::BARBARIAN);
+        let before = std::mem::replace(
+            &mut s.history.chronicle,
+            vec![
+                fight(me, other),
+                fight(other, me),
+                burn(me, other),
+                burn(other, me),
+                fight(other, nobody),
+            ],
+        );
+        assert_eq!(
+            seen(&s).chronicle,
+            vec![
+                fight(me, nobody),
+                fight(nobody, me),
+                burn(me, nobody),
+                burn(nobody, me),
+            ]
+        );
+        s.history.chronicle = before;
 
         // Someone watching the whole map sees every empire.
         let watched = crate::view::observer_view(&s).history.unwrap();
