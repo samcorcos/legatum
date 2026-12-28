@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
 import { coopVsAiSetup } from './gameSetup';
 import { hexEq } from './hex';
-import { openPins, pinBlocked, pinTooClose, pinsOf, setPins, usePins } from './mapPins';
+import { editPins, openPins, pinBlocked, pinTooClose, pinsOf, togglePin, usePins } from './mapPins';
 import { pinKey, useGame } from './store';
 import { useMapLens } from './map/useMapLens';
 import type { PlayerView } from './types';
@@ -29,15 +29,25 @@ afterEach(() => { useGame.getState().stopResolving(); });
 
 describe('kept pins', () => {
   it('keeps each game and player apart, and forgets a game with no pins', () => {
-    setPins('a:0', [{ q: 1, r: 2 }]);
-    setPins('b:0', [{ q: 3, r: 4 }]);
+    editPins('a:0', () => [{ q: 1, r: 2 }]);
+    editPins('b:0', () => [{ q: 3, r: 4 }]);
     expect(pinsOf(usePins.getState().games, 'a:0')).toEqual([{ q: 1, r: 2 }]);
-    setPins('a:0', []);
+    editPins('a:0', () => []);
     expect(JSON.parse(localStorage.getItem('legatum.city-pins.v1')!)).toEqual({ 'b:0': [{ q: 3, r: 4 }] });
   });
 
+  it('adds to what another tab saved, and shows it', () => {
+    togglePin('a:0', { q: 1, r: 1 });
+    localStorage.setItem('legatum.city-pins.v1', JSON.stringify({ 'a:0': [{ q: 1, r: 1 }, { q: 5, r: 5 }] }));
+    togglePin('a:0', { q: 9, r: 9 });
+    expect(pinsOf(usePins.getState().games, 'a:0')).toEqual([{ q: 1, r: 1 }, { q: 5, r: 5 }, { q: 9, r: 9 }]);
+    localStorage.setItem('legatum.city-pins.v1', JSON.stringify({ 'a:0': [{ q: 5, r: 5 }] }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'legatum.city-pins.v1' }));
+    expect(pinsOf(usePins.getState().games, 'a:0')).toEqual([{ q: 5, r: 5 }]);
+  });
+
   it('remembers the last 32 games', () => {
-    for (let i = 0; i < 40; i++) setPins(`g${i}:0`, [{ q: i, r: 0 }]);
+    for (let i = 0; i < 40; i++) editPins(`g${i}:0`, () => [{ q: i, r: 0 }]);
     const kept = Object.keys(usePins.getState().games);
     expect(kept).toHaveLength(32);
     expect(kept.at(-1)).toBe('g39:0');
@@ -45,10 +55,10 @@ describe('kept pins', () => {
 
   it('reads past damaged browser storage', () => {
     localStorage.setItem('legatum.city-pins.v1', JSON.stringify({ x: 'no', y: [{ q: 1.5, r: 0 }, { q: 2, r: 2 }, null] }));
-    setPins('z', [{ q: 0, r: 0 }]);
+    editPins('z', () => [{ q: 0, r: 0 }]);
     expect(usePins.getState().games).toEqual({ y: [{ q: 2, r: 2 }], z: [{ q: 0, r: 0 }] });
     localStorage.setItem('legatum.city-pins.v1', '{');
-    expect(() => setPins('z', [])).not.toThrow();
+    expect(() => editPins('z', () => [])).not.toThrow();
   });
 });
 
@@ -71,7 +81,7 @@ describe('pins on a real map', () => {
     expect(got.current!.lens).toBe('settle');
     const before = got.current!.sites, best = before.find((s) => s.rank === 1) ?? before[0];
     expect(best).toBeTruthy();
-    act(() => setPins(pinKey(useGame.getState())!, [best.pos]));
+    act(() => editPins(pinKey(useGame.getState())!, () => [best.pos]));
     const after = got.current!.sites;
     expect(after.length).toBeLessThan(before.length);
     expect(after.find((s) => hexEq(s.pos, best.pos))?.rank).toBeNull();
@@ -80,6 +90,9 @@ describe('pins on a real map', () => {
     act(() => useGame.getState().setPinMode(false));
     act(() => got.current!.setLens('settle'));
     expect(got.current!.sites).toHaveLength(before.length);
+    // A pin whose city stands is forgotten, not only hidden.
+    act(() => editPins(pinKey(useGame.getState())!, () => [best.pos, view().cities[0].pos]));
+    expect(pinsOf(usePins.getState().games, pinKey(useGame.getState()))).toEqual([best.pos]);
     act(() => root.unmount());
   });
 
@@ -89,7 +102,7 @@ describe('pins on a real map', () => {
     expect(pinKey(s)).toMatch(/:0$/);
     s.setPinMode(true);
     expect(useGame.getState()).toMatchObject({ pinMode: true, pingMode: false, mode: 'normal' });
-    setPins(pinKey(s)!, [{ q: 1, r: 1 }]);
+    editPins(pinKey(s)!, () => [{ q: 1, r: 1 }]);
     expect(useGame.getState().orders[0]).toEqual([]);
     s.setPinMode(false);
     useGame.setState({ views: [{ ...view(), finished: true }] });

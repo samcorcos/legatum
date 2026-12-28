@@ -6,7 +6,7 @@ import { isReadyFounder, reservedSettlements, settlementScores } from '../settle
 import { buildLensTiles, resolveLens, type MapLens } from './lenses';
 import { buildOverlayTiles, useOverlays } from './overlays';
 import { pinKey, useGame } from '../store';
-import { openPins, pinTooClose, pinsOf, usePins } from '../mapPins';
+import { editPins, openPins, pinTooClose, pinsOf, usePins } from '../mapPins';
 import { hexEq } from '../hex';
 import { airCoverage } from './airCoverage';
 import { withProxySettler } from './settleAdvice';
@@ -21,6 +21,8 @@ export function useMapLens(view: PlayerView | null, ownSel: UnitView | null, sea
   const key = useGame(pinKey);
   const saved = usePins((s) => pinsOf(s.games, key));
   const pins = useMemo(() => view ? openPins(view, saved) : [], [view, saved]);
+  // A pin whose city stands is done for good, even if that city later falls.
+  useEffect(() => { if (view && key && pins.length < saved.length) editPins(key, (list) => openPins(view, list)); }, [view, key, pins, saved]);
   // Overlays are the viewer's own and ride through every lens, auto-Settle included.
   const overlays = useOverlays();
   useEffect(() => { setSettlerLens(null); }, [seat, selectedSettler?.id]);

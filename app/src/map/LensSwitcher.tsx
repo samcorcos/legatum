@@ -106,7 +106,7 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
     Pins{!phone && <kbd>N</kbd>}
   </button>;
   const settleLegend = <div className="settle-legend">
-    {pins?.on ? !phone && <p data-testid="pins-help">{touch ? 'Tap' : 'Click'} a green tile to pin a city. {touch ? 'Tap' : 'Click'} a pin to remove it.</p> : <p><span className="settle-why-more">Better places to found a city are darker green. </span>{touch ? 'Tap' : 'Hover'} a tile for why.<span className="settle-why-more"> No tint: not a site.</span></p>}
+    {pins?.on ? !phone && <p data-testid="pins-help">{touch ? 'Tap' : 'Click'} a green tile to pin a city, or a pin to remove it.</p> : <p><span className="settle-why-more">Better places to found a city are darker green. </span>{touch ? 'Tap' : 'Hover'} a tile for why.<span className="settle-why-more"> No tint: not a site.</span></p>}
     <div className="settle-scale" aria-label="Site quality, from poor to exceptional">{SETTLE_BANDS.map((band) => <span key={band} data-settle-band={band} title={`${band}: site quality ${bandRange(band)}. The same scale on every map.`}><i className={`settle-swatch band-${band.toLowerCase()}`} aria-hidden="true" /><em>{band}</em></span>)}</div>
     {coloniaFounder && (sites.some((s) => s.colonia)
       ? <p className="settle-colonia-key" data-testid="settle-colonia-key"><i className="settle-ring-gilt" aria-hidden="true" />{ringKey}</p>
@@ -115,7 +115,7 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
   return <section ref={panel} className="map-lenses" data-lens={lens} data-overlays={overlaysOn.length ? 'on' : undefined} data-overlay-slot={isDocked ? undefined : 'map-tools'} data-docked={isDocked || undefined} data-compact={compact} data-chip={chip || undefined} data-open={compact && open} aria-label="Map options" onKeyDown={(e) => {
     if (compact && open && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
   }}>
-    {compact && <button ref={toggle} type="button" className="lens-toggle" aria-label={chip ? `Lens: ${LENS_NAMES[lens]}` : undefined} aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(!open)}>{chip ? 'Lens' : <>Lens: {LENS_NAMES[lens]}</>}{overlaysOn.length > 0 && <span className="lens-toggle-overlays"> · {overlaysOn.map((o) => OVERLAY_NAMES[o]).join(', ')}</span>}</button>}
+    {compact && <button ref={toggle} type="button" className="lens-toggle" aria-label={chip ? `Lens: ${LENS_NAMES[lens]}` : undefined} aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(!open)}>{chip ? 'Lens' : pins?.on ? 'Pinning' : <>Lens: {LENS_NAMES[lens]}</>}{overlaysOn.length > 0 && <span className="lens-toggle-overlays"> · {overlaysOn.map((o) => OVERLAY_NAMES[o]).join(', ')}</span>}</button>}
     <div id={contentId} className="lens-content" data-overlay-slot={phone && open ? 'map-inspector' : undefined} hidden={compact && !open} role={compact ? 'region' : undefined} aria-label={compact ? 'Choose map options' : undefined}>
     {compact && !phone && <div className="lens-sheet-head"><b>Choose map options</b><button className="btn quiet" aria-label="Close map options" onClick={close}>Close</button></div>}
     {/* A phone's Lens is a short sheet: its name and a bare close glyph, then one row of choices (the toggle hides). */}

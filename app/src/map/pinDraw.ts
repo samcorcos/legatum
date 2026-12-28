@@ -6,10 +6,12 @@ import { ATLAS } from './style';
 
 export interface CityPin { hex: Hex; blocked: boolean }
 
-export function drawCityPins(ctx: CanvasRenderingContext2D, pins: readonly CityPin[], toScreen: (hex: Hex) => { x: number; y: number }, hexPx: number): void {
+export function drawCityPins(ctx: CanvasRenderingContext2D, pins: readonly CityPin[], occupied: (hex: Hex) => boolean, toScreen: (hex: Hex) => { x: number; y: number }, hexPx: number): void {
   const r = Math.max(6, Math.min(15, hexPx * 0.34));
   for (const { hex, blocked } of pins) {
-    const { x, y } = toScreen(hex);
+    const at = toScreen(hex), aside = occupied(hex);
+    // A unit there would hide it: the pin stands over the tile's upper right edge instead.
+    const x = at.x + (aside ? hexPx * 0.62 : 0), y = at.y - (aside ? hexPx * 0.4 : 0);
     const tip = y + r * 0.9, cy = tip - r * 1.75;
     ctx.save();
     ctx.beginPath();

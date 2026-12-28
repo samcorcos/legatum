@@ -1169,7 +1169,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     else drawBanner(ctx, look, spec, p.x, p.y - hexPx * BANNER_BOTTOM, Math.round(Math.max(11, Math.min(16, hexPx * 0.42)) * 2) / 2, dpr, 0.85);
   }
 
-  if (inp.cityPins?.length) drawCityPins(ctx, inp.cityPins, S2, hexPx);
+  if (inp.cityPins?.length) drawCityPins(ctx, inp.cityPins, (h) => vc.byTile.has(`${h.q},${h.r}`), S2, hexPx);
 
   // Units. Sharing a tile, they fan out side by side (military right, civilian left) so both
   // tokens read; three or more also carry a count badge.

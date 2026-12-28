@@ -53,6 +53,17 @@ for (const size of SIZES) test.describe(`city pins ${size.name}`, () => {
     await page.mouse.click(next.x, next.y);
     expect(await stored(page)).toEqual([hex]);
 
+    // A right-click while pinning orders nothing, and a unit standing on a pin does not hide it.
+    await page.evaluate((hex) => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![0]);
+      const unit = v.units.find((u) => u.owner === v.me)!;
+      unit.pos = hex;
+      store.setState({ views: [v, ...s.views!.slice(1)], selection: { kind: 'unit', id: unit.id } });
+    }, hex);
+    await page.mouse.click(next.x, next.y, { button: 'right' });
+    expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().orders[0])).toEqual([]);
+    await parkMouse(page);
+    await shot(page, size, '07-unit-on-pin');
     // The pin outlives pinning, and a reload.
     await page.keyboard.press('n');
     await expect(button).toHaveAttribute('aria-pressed', 'false');
@@ -84,6 +95,15 @@ for (const size of SIZES) test.describe(`city pins ${size.name}`, () => {
     expect(await stored(page)).toEqual([]);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('pins-button')).toHaveAttribute('aria-pressed', 'false');
+
+    // The desktop frame folds the lens bar away: its label says pinning is on.
+    await page.goto('/?client=wasm&desk=1');
+    await page.getByRole('button', { name: /^Continue/ }).click();
+    await expect(page.locator('.lens-toggle')).toBeVisible({ timeout: 60_000 });
+    await page.keyboard.press('n');
+    await expect(page.locator('.lens-toggle')).toHaveText('Pinning');
+    await parkMouse(page);
+    await shot(page, size, '08-desk');
   });
 });
 

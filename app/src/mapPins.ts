@@ -16,23 +16,34 @@ type PinsByGame = Record<string, Hex[]>;
 
 const isHex = (h: unknown): h is Hex => !!h && typeof h === 'object' && Number.isInteger((h as Hex).q) && Number.isInteger((h as Hex).r);
 
-function read(): PinsByGame {
+/** The browser's copy, or null when it can't be read. */
+function read(): PinsByGame | null {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(MEMORY) ?? '{}');
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
     return Object.fromEntries(Object.entries(raw).flatMap(([key, list]) => Array.isArray(list) ? [[key, list.filter(isHex).slice(-MAX_PINS)]] : []));
-  } catch { return {}; }
+  } catch { return null; }
 }
 
-export const usePins = create<{ games: PinsByGame }>(() => ({ games: read() }));
+export const usePins = create<{ games: PinsByGame }>(() => ({ games: read() ?? {} }));
 
-/** Replaces one game's pins. Reads the browser's copy first, so a game open in another tab keeps its own. */
-export function setPins(key: string, pins: Hex[]): void {
-  const { [key]: _old, ...others } = { ...usePins.getState().games, ...read() };
-  const games = Object.fromEntries([...Object.entries(others).slice(1 - MAX_GAMES), ...(pins.length ? [[key, pins.slice(-MAX_PINS)] as const] : [])]);
+// The same game open in another tab: its pins show here too.
+if (typeof window !== 'undefined') window.addEventListener('storage', (e) => {
+  if (e.key === MEMORY || e.key === null) usePins.setState({ games: read() ?? {} });
+});
+
+/** Changes one game's pins. The change is made to the browser's copy, which another tab may have added to. */
+export function editPins(key: string, edit: (pins: Hex[]) => Hex[]): void {
+  const { [key]: old = NO_PINS, ...others } = read() ?? usePins.getState().games;
+  const pins = edit(old).slice(-MAX_PINS);
+  const games = Object.fromEntries([...Object.entries(others).slice(1 - MAX_GAMES), ...(pins.length ? [[key, pins] as const] : [])]);
   usePins.setState({ games });
   try { localStorage.setItem(MEMORY, JSON.stringify(games)); } catch { /* Storage is off or full: the pins last until the page closes. */ }
 }
+
+/** Pins a tile, or takes its pin off. */
+export const togglePin = (key: string, hex: Hex): void =>
+  editPins(key, (pins) => pins.some((p) => hexEq(p, hex)) ? pins.filter((p) => !hexEq(p, hex)) : [...pins, hex]);
 
 export const pinsOf = (games: PinsByGame, key: string | null): Hex[] => (key && games[key]) || NO_PINS;
 
@@ -41,10 +52,7 @@ export const openPins = (view: PlayerView, pins: readonly Hex[]): Hex[] =>
   pins.filter((p) => !view.cities.some((c) => hexEq(c.pos, p)));
 
 /** A pin whose tile can no longer take a city, by the engine's founding rule. */
-export const pinBlocked = (view: PlayerView, pin: Hex): boolean => {
-  const blocker = siteBlocker(view, pin);
-  return blocker !== null && blocker !== 'FailedBefore';
-};
+export const pinBlocked = (view: PlayerView, pin: Hex): boolean => siteBlocker(view, pin) !== null;
 
 /** The pin that would stand too close to a city on `hex`, if any. The pin's own tile does not count. */
 export function pinTooClose(view: PlayerView, pins: readonly Hex[], hex: Hex): Hex | undefined {

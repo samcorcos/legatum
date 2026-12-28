@@ -753,7 +753,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   const pointing = useAsk((s) => !!s.ring);
   const gamePaused = useGame((s) => isPaused(s.net));
   // The phone shell's empire page keeps the card up: a diplomacy tip's second step rings its Make a deal or Give Gold.
-  const paused = useGame((s) => !!s.busy || !!s.endTurnConfirmation || s.reportOpen || (s.diplomacyOpen && !shell) || !!s.ready[s.seat] ||
+  // While pinning, a map click pins a tile, so a lesson that asks for one would mislead.
+  const paused = useGame((s) => s.pinMode || !!s.busy || !!s.endTurnConfirmation || s.reportOpen || (s.diplomacyOpen && !shell) || !!s.ready[s.seat] ||
     (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
   const [blockingOverlay, setBlockingOverlay] = useState(false);
   useEffect(() => {

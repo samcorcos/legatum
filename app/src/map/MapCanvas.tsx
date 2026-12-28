@@ -37,7 +37,7 @@ import { useLandSound } from './useLandSound';
 import { battleSoundCues } from '../feel/battleSound';
 import { useSettleInspector } from './settleInspector';
 import { PING_PULSE_MS, pingsFor } from '../teamPing';
-import { pinBlocked, setPins } from '../mapPins';
+import { pinBlocked, togglePin } from '../mapPins';
 import { UNFURL_MS, newlyNamed, unfurlAt } from './ribbonUnfurl';
 import type { PingMark } from './pingDraw';
 import { arrowAt, battleCues, cuesAt, replayCues, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
@@ -2133,11 +2133,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   };
 
   /** While pinning, a click pins the tile for a city or takes its pin off. False for a tile that can't take one. */
-  const togglePin = (hex: Hex): boolean => {
-    if (!mapLens.key) return false;
-    if (pinAt(hex)) setPins(mapLens.key, pins.filter((p) => !hexEq(p, hex)));
-    else if (siteAt(hex)) setPins(mapLens.key, [...pins, hex]);
-    else return false;
+  const pinClick = (hex: Hex): boolean => {
+    if (!mapLens.key || !(pinAt(hex) || siteAt(hex))) return false;
+    togglePin(mapLens.key, hex);
     return true;
   };
 
@@ -2149,7 +2147,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const v = s.views?.[s.seat];
     if (!v || s.busy || tileIndex(hex, v.width, v.height) < 0) { resetTouch(); return; }
     if (pinning && !context) {
-      const pinned = togglePin(hex);
+      const pinned = pinClick(hex);
       if (pinned) feel.select();
       // A tile that can't take a pin says why.
       setTouch(pinned ? null : { hex, context, placement: phone || point.y <= size.current.h / 2 ? 'bottom' : 'top' });
@@ -2245,7 +2243,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const hex = (mode === 'move' && ownSel ? orderAtScreen : targetAtScreen)(intent.point.x, intent.point.y);
       if (pinning) {
         resetTouch();
-        togglePin(hex);
+        pinClick(hex);
       } else if (mode === 'normal' && lens === 'settle' && siteAt(hex)) {
         setTouch({ hex, context: false, placement: phone || intent.point.y <= size.current.h / 2 ? 'bottom' : 'top' });
       } else {
@@ -2297,7 +2295,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     e.currentTarget.setPointerCapture(e.pointerId);
     const u = selectedOwnUnit();
     stepGesture({ type: 'down', id: e.pointerId, point, kind: lastPointerType.current, button: e.button,
-      pathDrag: e.button === 0 && !!u && hexEq(u.pos, badgeAt(point.x, point.y)?.hex ?? hexAtScreen(point.x, point.y)) && useGame.getState().mode === 'normal' });
+      pathDrag: e.button === 0 && !pinning && !!u && hexEq(u.pos, badgeAt(point.x, point.y)?.hex ?? hexAtScreen(point.x, point.y)) && useGame.getState().mode === 'normal' });
     if (holdTimer.current) {
       clearTimeout(holdTimer.current);
       holdTimer.current = null;
@@ -2370,6 +2368,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     }
     secondaryContextMenu.current = 'idle';
     resetTouch();
+    // Pinning plans cities: no click on the map gives an order until it ends.
+    if (pinning) return;
     const p = local(e);
     // Shift+right-click adds a stop to the route; a plain right-click plans the whole route.
     if (e.shiftKey) addWaypointSelected(orderAtScreen(p.x, p.y));
@@ -2481,7 +2481,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       <MapLensBar view={view} ownSel={ownSel} lens={mapLens} phone={phone} desk={desk} onInspect={() => setHover(null)} />
       <MapCards preview={preview} view={view} orders={orders} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
         mouse={lastPointerType.current === 'mouse'} gesturing={!!gesture.current.contacts.length} tileHoverReady={tileHoverReady}
-        inspectorRef={inspectorRef} lens={lens} scoreUnit={scoreUnit} siteAt={siteAt} inspectedSite={inspectedSite} canPing={canPing}
+        inspectorRef={inspectorRef} lens={lens} scoreUnit={scoreUnit} siteAt={siteAt} inspectedSite={inspectedSite} pinClick={pinning && hover ? (pinAt(hover.hex) ? 'remove' : 'add') : undefined} canPing={canPing}
         placeNote={placeNote} placeRefusal={placeRefusal} placeLost={placeLost} airForecast={airForecast} airShot={airShot} blockedSiteNote={blockedSiteNote}
         clickHex={clickHex} confirmOrder={confirmOrder} />
     </div>
