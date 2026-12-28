@@ -20,7 +20,13 @@ Slots are `<Age 1 to 8>-<route 1 or 2>`, with 1 the Classical Age and 8 the Futu
 | sparta-7-1 | Answer the call for help | existing (The long run) |
 | sparta-7-2 | Press the olives | existing |
 | sparta-8-1 | Help the freed city | existing (The city of freed helots) |
-| sparta-8-2 | Build a lasting city | existing |
+| sparta-8-2 | Build a lasting city | OpenAI edit |
+
+## sparta-8-2.webp — art review edit for #3522
+
+2026-12-28 · OpenAI built-in image generation, opaque 1536 × 1024 PNG, resized with Lanczos to 768 × 512 WebP at quality 82. Reference: the previous sparta-8-2.webp at 6c2ed4f0d.
+
+Recompose from ground level very close to a few large scattered weathered pale rectangular foundation stones lying low in golden grass in an olive grove at sunset, their lit tops and long shadows dominate foreground. Only isolated broken straight courses one stone high. Remove the theatre completely, no curves, steps, terraces or seating. Remove people and framing tree entirely. Several small complete silver olive trees in middle distance only, sky open from edge to edge, modern Sparta's pale apartment buildings and glowing windows beyond, violet Mount Taygetus behind, fiery orange sunset. Preserve the reference painting's refined naturalistic oil brushwork, colours and light. Full bleed landscape 3:2. No text, flags, logos, symbols or watermark.
 
 ## OpenAI paintings for #3522
 
