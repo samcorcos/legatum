@@ -79,7 +79,7 @@ test('Walls Buy is disabled with the Production-only reason while Build remains 
   const card = panel.locator('.production-choice[data-item="b:Walls"]');
   const buy = card.locator('.btn-buy');
   await expect(buy).toBeDisabled();
-  await expect(card.locator('.production-refusal')).toHaveText("Walls must be built with Production; they can't be bought.");
+  await expect(card.locator('.production-refusal')).toHaveText("Walls can't be bought.");
   await expect(card.getByRole('button', { name: 'Build Walls' })).toBeEnabled();
   await buy.click({ force: true });
   expect(await productionOrders(page)).toEqual([]);

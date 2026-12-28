@@ -405,19 +405,6 @@ jobs:
           path: app/public
       - name: Write engine + 3D map receipt
         run: scripts/build-map-web.sh --write-receipt
-      - name: Install app, relay, and Chromium
-        run: |
-          npm ci --prefer-offline --no-audit --no-fund --prefix app
-          (cd app && npx playwright install --with-deps chromium) &
-          pid_pw=$!
-          rc=0
-          if [ "${{ matrix.relay }}" = "true" ]; then
-            npm ci --prefer-offline --no-audit --no-fund --prefix infra/relay &
-            pid_relay=$!
-            wait "$pid_relay" || rc=$?
-          fi
-          wait "$pid_pw" || rc=$?
-          exit "$rc"
       - name: Restore WebP art conversion cache
         id: webp-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -427,14 +414,28 @@ jobs:
           key: webp-v1-${{ hashFiles('app/vite-plugin-webp.ts', 'app/package-lock.json', 'app/src/assets/**/*.png') }}
           restore-keys: |
             webp-v1-
-      - name: Build the site for the local relay
-        run: scripts/build-web.sh --skip-wasm
+      - name: Install dependencies, Chromium, and build the site
         env:
           LEGATUM_RELAY_URL: http://127.0.0.1:8787
           LEGATUM_WEB_MAP: 1 # as on the live site (deploy-web.yml)
           LEGATUM_SKIP_LICENSES: 1
           LEGATUM_WEBP_CACHE_DIR: ${{ github.workspace }}/app/.webp-cache
           LEGATUM_WEBP_CACHE_PRUNE: 1
+        run: |
+          npm ci --prefer-offline --no-audit --no-fund --prefix app
+          scripts/build-web.sh --skip-wasm &
+          pid_build=$!
+          (cd app && npx playwright install --with-deps chromium) &
+          pid_pw=$!
+          rc=0
+          if [ "${{ matrix.relay }}" = "true" ]; then
+            npm ci --prefer-offline --no-audit --no-fund --prefix infra/relay &
+            pid_relay=$!
+            wait "$pid_relay" || rc=$?
+          fi
+          wait "$pid_build" || rc=$?
+          wait "$pid_pw" || rc=$?
+          exit "$rc"
       - name: Save pruned WebP cache on master
         if: github.ref == 'refs/heads/master' && matrix.id == 'game' && steps.webp-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -504,12 +505,6 @@ jobs:
           path: app/public
       - name: Write engine + 3D map receipt
         run: scripts/build-map-web.sh --write-receipt
-      - name: Install app dependencies
-        run: npm ci --prefer-offline --no-audit --no-fund
-        working-directory: app
-      - name: Install Chromium
-        run: npx playwright install chromium
-        working-directory: app
       - name: Restore WebP art conversion cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -517,13 +512,22 @@ jobs:
           key: webp-v1-${{ hashFiles('app/vite-plugin-webp.ts', 'app/package-lock.json', 'app/src/assets/**/*.png') }}
           restore-keys: |
             webp-v1-
-      - name: Build the site with the 3D map
-        run: scripts/build-web.sh --skip-wasm
+      - name: Install dependencies, Chromium, and build the 3D site
         env:
           LEGATUM_RELAY_URL: none
           LEGATUM_SKIP_LICENSES: 1
           LEGATUM_SKIP_VERSION_ARCHIVE: 1
           LEGATUM_WEBP_CACHE_DIR: ${{ github.workspace }}/app/.webp-cache
+        run: |
+          npm ci --prefer-offline --no-audit --no-fund --prefix app
+          scripts/build-web.sh --skip-wasm &
+          pid_build=$!
+          (cd app && npx playwright install chromium) &
+          pid_pw=$!
+          rc=0
+          wait "$pid_build" || rc=$?
+          wait "$pid_pw" || rc=$?
+          exit "$rc"
       - name: 3D map tests (${{ matrix.label }})
         run: npm run e2e:hosted -- mapSurface ${{ matrix.args }} --trace off --reporter=list
         working-directory: app

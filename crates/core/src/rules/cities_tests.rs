@@ -393,12 +393,12 @@ fn walls_line_cannot_be_bought_but_finishes_with_production() {
         );
         assert_eq!(
             economy::buy_blocker(&s, city(&s, id), item).as_deref(),
-            Some("Walls must be built with Production; they can't be bought.")
+            Some("Walls can't be bought.")
         );
         assert!(
             validate_city_order(&s, P0, &Order::BuyItem { city: id, item })
                 .unwrap_err()
-                .contains("Walls must be built with Production; they can't be bought.")
+                .contains("Walls can't be bought.")
         );
         assert!(economy::production_cost(&s, P0, item) > 0);
     }
