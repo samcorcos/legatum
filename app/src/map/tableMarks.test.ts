@@ -88,7 +88,7 @@ describe('a unit\'s badge', () => {
     expect(shotStart(v, at, 'Egypt').reach).toBeLessThan(0);
     expect(shotStart(v, { ...at, kind: 'Artillery' }, 'Egypt').reach).toBe(25);
     v.tiles[21].terrain = 'Coast';
-    for (const kind of ['Archer', 'Artillery'] as const) expect(shotStart(v, { ...at, kind }, 'Egypt')).toEqual({ ...usual, high: 12 * 0.6 });
+    for (const kind of ['Archer', 'Artillery'] as const) expect(shotStart(v, { ...at, kind }, 'Egypt')).toEqual({ ...usual, high: 17 * 0.6 });
   });
 
   it('lets a Keshig shoot over his horse\'s head, and from the deck afloat like everyone else', () => {

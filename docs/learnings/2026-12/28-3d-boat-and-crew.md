@@ -13,3 +13,6 @@
 - **Two photographs of a scale model from opposite sides are a scaled view.** Read the stations off both as shares of the length from one
   stated edge; where they agree, they stand. `boat.py` then finds the seats as laid in the mesh and compares those, because a check on the
   numbers they were made from can't fail. What isn't to scale (the oars) is listed as such in `boat-parts.json`, with the real figure.
+- **A badge clears a long piece's far end, not its top.** The new boat is lower, so her badge was brought down from 17 to 12. In the game it
+  then touched the hull and hid the far oars, because from the usual camera a stern that points away stands higher on the screen than a
+  man's head on board. It is back at 17. Look at a badge in the game with the piece lying in several directions.
