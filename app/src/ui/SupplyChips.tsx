@@ -5,7 +5,7 @@
 // an alert mark and the idle count, never colour alone. The numbers and every line come from the core's `SupplyView`.
 import { coarsePointer } from './useCoarsePointer';
 import { useRef } from 'react';
-import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, levyClause, levyUntil, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
+import { MACHINES_RULE, RESOURCE_INFO, STEEL_RULE, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, levyClause, levyUntil, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
 import type { Breakdown, Faction, Hex, Order, OrderError, PlayerView, Resource, SupplyView } from '../types';
 import { placeName } from '../empires';
 import { BreakdownTable, Tip } from './index';
@@ -552,7 +552,7 @@ export function SteelTip({ view, orders = [], errors = [] }: { view: PlayerView;
         </div>;
       })}
     </div>}
-    <div className="bd-note">Each working Factory supplies 1 Steel unless committed to a Haber–Bosch Plant. Spare Steel lets cities send Production by road.</div>
+    <div className="bd-note">{STEEL_RULE}</div>
   </div>;
 }
 
@@ -605,7 +605,7 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
     {short
       ? <div className="bd-row neg supply-totals"><span>Needs {machinesUsed}, supplies {machinesSupply}</span><b>Short by {Math.max(1, machinesUsed - machinesSupply)}</b></div>
       : <div className="bd-row bd-total"><span>Spare</span><span>{Math.max(0, spare)}</span></div>}
-    <div className="bd-note">1 Steel and 1 Oil make 1 Machines supply. Each tank or aircraft uses 1.</div>
+    <div className="bd-note">{MACHINES_RULE}</div>
   </div>;
 }
 

@@ -24,6 +24,10 @@ export const STRATEGIC_RESOURCES = RULES.supply.strategic as unknown as Resource
 const ERA_RESOURCES = RULES.supply.eraResources as unknown as (Resource | null)[];
 /** The resource an era's new units and key building use; the last era's for any later one. */
 export const eraResource = (era0: number): Resource | null => ERA_RESOURCES[Math.max(0, Math.min(era0, ERA_RESOURCES.length - 1))];
+/** Industry's two made supplies, as their tooltips and the command bar put them. */
+export const STEEL_RULE = 'Each working Factory supplies 1 Steel unless committed to a Haber–Bosch Plant. Spare Steel lets cities send Production by road.';
+export const MACHINES_RULE = '1 Steel and 1 Oil make 1 Machines supply. Each tank or aircraft uses 1.';
+
 export const RESOURCE_INFO = RULES.resources as unknown as Record<Resource, ResourceInfo>;
 /** Deposits a technology makes visible on the map. Bonus resources are already visible. */
 export const revealedByTech = (tech: TechId): Resource[] => STRATEGIC_RESOURCES.filter((r) => RESOURCE_INFO[r].revealedBy === tech);

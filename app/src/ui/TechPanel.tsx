@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
 import { feel } from '../feel';
 import type { TechId } from '../types';
@@ -15,6 +15,7 @@ import './research.css';
 
 export function TechPanel() {
   const open = useGame((s) => s.techOpen);
+  const focus = useGame((s) => s.techFocus);
   const observerActive = useGame(isReadOnlyObserver);
   const view = useGame((s) => s.views ? s.views[s.seat] : null);
   const orders = useGame((s) => s.orders[s.seat]);
@@ -24,6 +25,7 @@ export function TechPanel() {
   const closeButton = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const visible = open && !!view;
+  useEffect(() => { if (!open) set({ techFocus: null }); }, [open]);
   const close = () => set({ techOpen: false });
   const { dialogProps } = useModalDialog({ open: visible, onClose: close, initialFocus: closeButton, restoreFocus: true, backdrop: 'pointerdown', windowEscape: true, trapKeys: true });
   if (!visible || !view) return null;
@@ -97,7 +99,7 @@ export function TechPanel() {
           </div>
         </>}
       </section>}
-      <TechTree view={forecastView} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} complete={complete} watching={observerActive} open={visible} pending={pendingResearchQueue(seatOrders) !== null} onResearchNow={researchNow} onReplace={replaceOnTree} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} />
+      <TechTree view={forecastView} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} complete={complete} watching={observerActive} open={visible} focus={focus} pending={pendingResearchQueue(seatOrders) !== null} onResearchNow={researchNow} onReplace={replaceOnTree} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} />
       <div className="modal-foot muted">Forecasts use today's Science, prices and discounts; other empires and city growth can change them. Stored Science carries over, with at most one technology finished per turn.</div>
   </dialog>;
 }

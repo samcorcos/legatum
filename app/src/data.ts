@@ -1004,7 +1004,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
   }
   if (item.kind === 'Improvement') {
     const info = IMPROVEMENT_INFO[item.improvement];
-    const upgradeNote = info.upgradeTech
+    const upgradeNote = info.upgradeTech && info.upgradedName !== info.name
       ? ` Becomes ${/^[AEIOU]/.test(info.upgradedName) ? 'an' : 'a'} ${info.upgradedName} by itself with ${TECH_NAME[info.upgradeTech]}.`
       : '';
     return `Improves a worked tile owned by this city.${upgradeNote}`;

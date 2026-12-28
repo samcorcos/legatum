@@ -41,6 +41,8 @@ interface Props {
   watching?: boolean;
   /** The dialog is open: the tree scrolls to your era each time it opens, once it is laid out. */
   open?: boolean;
+  /** The technology to show, when Research was opened for one. */
+  focus?: { tech: TechId } | null;
   /** True when the research queue has unsent edits waiting for Ready. */
   pending?: boolean;
   onResearchNow(t: TechId): void;
@@ -79,7 +81,7 @@ type TechHover =
 
 const NO_HOVER: TechHover = { kind: 'none' };
 
-export function TechTree({ view, faction, queue, schedule, goal, locked, complete = false, watching = false, open = true, pending = false, onResearchNow, onReplace, onQueue, onRemove, onClearQueue, onGoal }: Props) {
+export function TechTree({ view, faction, queue, schedule, goal, locked, complete = false, watching = false, open = true, focus = null, pending = false, onResearchNow, onReplace, onQueue, onRemove, onClearQueue, onGoal }: Props) {
   const r = view.research;
   const scroller = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLDivElement>(null);
@@ -125,9 +127,10 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
   };
   const choice = selected && r.catalog.some((t) => t.tech === selected) ? selected : queue[0] ?? r.catalog.find((t) => t.researchable && !r.known.includes(t.tech))?.tech ?? (complete ? bands.find((b) => b.era === r.era)?.techs[0] : r.catalog[0]?.tech);
   // The card the side panel describes is always in view, never behind the panel or past the edge.
-  const showChoice = () => {
-    const el = scroller.current, at = choice ? pos.get(choice) : undefined;
+  const showChoice = (tech = choice) => {
+    const el = scroller.current, at = tech ? pos.get(tech) : undefined;
     if (!el || !at) return;
+    if (at.x < el.scrollLeft) el.scrollLeft = at.x - 24;
     if (at.x + W + 24 > el.scrollLeft + el.clientWidth) el.scrollLeft = at.x + W + 24 - el.clientWidth;
     if (at.y + H + 8 > el.scrollTop + el.clientHeight) el.scrollTop = at.y + H + 8 - el.clientHeight;
   };
@@ -143,6 +146,13 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
     });
     return () => cancelAnimationFrame(frame);
   }, [open, r.era, layout]);
+  useLayoutEffect(() => {
+    if (!open || !focus) return;
+    select(focus.tech);
+    setDetailsHidden(false);
+    const frame = requestAnimationFrame(() => showChoice(focus.tech));
+    return () => cancelAnimationFrame(frame);
+  }, [open, focus]);
   // A name keeps one line beside its date: a long one steps down in size first (two lines of the smallest name are
   // over 30 px tall). Then every benefit stays on its card: a card whose list does not fit steps down to denser type.
   useLayoutEffect(() => {

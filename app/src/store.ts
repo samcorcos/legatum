@@ -338,6 +338,8 @@ export interface State {
   /** A victory-hold card reopened from its turn-report line (shown over the game until closed). */
   holdReopen: HoldCard | null;
   techOpen: boolean;
+  /** A technology for Research to show as it opens; a new object each time, so the same one can be asked for again. */
+  techFocus: { tech: TechId } | null;
   /** The Cities overview (every city of yours in one table). */
   citiesOpen: boolean;
   citiesTab: 'cities' | 'army';
@@ -677,6 +679,7 @@ export function resetTransientOverlays(): Partial<State> {
     reportArrow: null,
     reportFocus: undefined,
     techOpen: false,
+    techFocus: null,
     citiesOpen: false,
     citiesTab: 'cities',
     diplomacyTab: 'inbox',
@@ -2360,6 +2363,7 @@ export const useGame = create<State>((set, get) => {
     siegeSeen: {},
     holdReopen: null,
     techOpen: false,
+    techFocus: null,
     citiesOpen: false,
     citiesTab: 'cities',
     diplomacyTab: 'inbox',

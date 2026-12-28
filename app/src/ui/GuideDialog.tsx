@@ -1,14 +1,19 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { Wordmark } from '../brand/ornaments';
 import { GUIDE_SECTIONS, GuideContent } from './GuideContent';
-import { isGuideShortcut, useGuide } from './guideState';
+import { guideBlocks } from './guideExport';
+import { guideName, isGuideShortcut, useGuide } from './guideState';
 import { useCoarsePointer } from './useCoarsePointer';
 import { isDialogTabStopVisible, useModalDialog } from './useModalDialog';
 import './Guide.css';
 import guideArt from '../assets/art/title-keyart-c-road-at-dawn-1600.jpg';
 
+/** Where the command bar's row for this name points (`guideIndex.tsx`). */
+export const findHeading = (page: Element, name: string): Element | undefined =>
+  [...page.querySelectorAll('h3, h4, h5, summary, dt, b, strong')].find((el) => guideName(guideBlocks(el).map((b) => b.t).join(' ').replace(/\\(.)/g, '$1')) === name);
+
 export function GuideDialog() {
-  const { open, section, show, close } = useGuide();
+  const { open, section, heading, show, close } = useGuide();
   const page = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const touch = useCoarsePointer();
@@ -22,8 +27,14 @@ export function GuideDialog() {
   });
 
   useEffect(() => {
-    page.current?.scrollTo(0, 0);
-  }, [section, open]);
+    const el = page.current;
+    if (!el) return;
+    el.scrollTo(0, 0);
+    const target = open && heading && findHeading(el, heading);
+    if (!target) return;
+    for (let d = target.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
+    el.scrollTop = target.getBoundingClientRect().top - el.getBoundingClientRect().top - 12;
+  }, [section, open, heading]);
 
   // On a phone the chapters are one sideways row: keep the open chapter's tab in view (it can start off-screen when
   // How to Play opens at a later chapter, or a link inside a chapter jumps to another).

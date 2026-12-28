@@ -1,0 +1,86 @@
+import {
+  BUILDING_KINDS, BUILDING_NAME, BUILDING_STATS, FACTIONS, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, SIEGE_RULE, TECHS, TECH_ERA, TECH_NAME, TERRAIN_NAME, TERRAIN_YIELDS,
+  RULES, UNIT_KINDS, UNIT_NAME, UNIT_STATS, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, itemDescription, itemName, itemSummary, pluralUnit, unitTileMoveCost,
+} from '../data';
+import { perkName, perkSummary } from '../promotion';
+import { MACHINES_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, isStrategic, resourceBenefitLines, revealHint } from '../resources';
+import type { State } from '../store';
+import type { ProductionItem, TechId, Terrain, VeteranPerk } from '../types';
+import type { Destination } from './commandDestinations';
+import { useGuide, type GuideSection } from './guideState';
+import { benefitLine, techCardUnlocks } from './techCardUnlocks';
+import { YIELD_KEYS, YIELD_LABEL } from './yieldKeys';
+
+const sentence = (text: string) => /[.!?]$/.test(text) ? text : text + '.';
+
+/**
+ * Every named thing in the rules, with what it is. The words are the ones its card shows, so nothing is written twice.
+ * The Guide's own headings and rules are added by `guideIndex.tsx`.
+ */
+export function topics(s: State): Destination[] {
+  const view = s.views?.[s.seat];
+  const faction = view?.players.find((p) => p.id === view.me)?.faction;
+  if (!view || !faction) return [];
+  const { research } = view;
+  const industry = !!view.industry, missions = !!view.rule_experiments?.missions;
+  const topic = (label: string, detail: string, aliases: string, text: string[], go: () => void): Destination =>
+    ({ label, detail, aliases, text: text.map(sentence), topic: true, go });
+  const guide = (section: GuideSection, heading: string) => () => useGuide.getState().show(section, heading);
+  const tech = (id: TechId) => () => s.set({ techOpen: true, techFocus: { tech: id } });
+  const researched = (id: TechId | null) => !!id && research.catalog.some((t) => t.tech === id);
+  const rows: Destination[] = [];
+
+  if (industry) rows.push(
+    topic('Steel', 'Industry supply', 'factory factories', [STEEL_RULE, MACHINES_RULE], guide('cities', 'Steel and Machines')),
+    topic('Machines', 'Industry supply', 'machine', [MACHINES_RULE], guide('cities', 'Steel and Machines')));
+
+  for (const r of RESOURCES) rows.push(topic(RESOURCE_INFO[r].name, isStrategic(r) ? 'Strategic resource' : 'Resource', 'deposit',
+    [...resourceBenefitLines(r, research.known, faction, false, undefined, industry),
+      ...(isStrategic(r) && !research.known.includes(RESOURCE_INFO[r].revealedBy!) ? [revealHint(r)] : [])],
+    guide('cities', 'Resources: strategic supply begins with Iron')));
+
+  for (const id of TECHS) {
+    const unlocks = techCardUnlocks(research, id, faction).filter((u) => !u.locked);
+    const things = unlocks.filter((u) => u.kind !== 'Effect').map((u) => u.label);
+    const needs = research.catalog.find((t) => t.tech === id)?.prerequisites ?? [];
+    rows.push(topic(TECH_NAME[id], 'Technology · ' + eraWords(eraName(TECH_ERA[id])), 'tech research', [
+      ...(things.length ? ['Unlocks ' + things.join(', ')] : []),
+      ...unlocks.filter((u) => u.kind === 'Effect').map(benefitLine),
+      ...(!researched(id) ? ['Your empire has no use for it, so you never research it'] : research.known.includes(id) ? ['You know it']
+        : needs.length ? ['Needs ' + needs.map((t) => TECH_NAME[t]).join(', ')] : []),
+    ], researched(id) ? tech(id) : () => s.set({ techOpen: true })));
+  }
+
+  const item = (it: ProductionItem, detail: string, aliases: string, requires: TechId | null, elsewhere: () => void, replaces?: string) => {
+    // Another people's own building is explained too.
+    const own = availableToPlayer(faction, it, industry), people = own ? faction : FACTIONS.find((f) => availableToPlayer(f, it, industry));
+    if (!people) return;
+    const summary = itemSummary(it, people, industry, missions), full = itemDescription(it, people, industry, missions);
+    rows.push(topic(itemName(it, people), detail, aliases,
+      [...(full.includes(sentence(summary).slice(0, -1)) ? [] : [summary]), full, ...(replaces && replaces !== itemName(it, people) ? ['Replaces the ' + replaces] : []),
+        ...(!own ? ["Your empire can't build it"] : researched(requires) ? ['Unlocked by ' + TECH_NAME[requires!]] : [])],
+      own && researched(requires) ? tech(requires!) : elsewhere));
+  };
+  for (const unit of UNIT_KINDS) {
+    const it = { kind: 'Unit', unit } as const;
+    item(it, 'Unit type', `${UNIT_NAME[unit]} ${pluralUnit(itemName(it, faction))}`, UNIT_STATS[unit].requires, guide('combat', 'Three classes, one triangle'), UNIT_NAME[unit]);
+  }
+  for (const building of BUILDING_KINDS) item({ kind: 'Building', building }, isGreatWork(building) ? 'World wonder' : 'Building',
+    BUILDING_NAME[building], BUILDING_STATS[building].requires, guide('cities', 'Growth and production'));
+  for (const improvement of IMPROVEMENT_KINDS) item({ kind: 'Improvement', improvement, tile: { q: 0, r: 0 } }, 'Improvement', IMPROVEMENT_INFO[improvement].upgradedName, null,
+    guide('cities', 'Improvements: resources and terrain'));
+  for (const project of ['Gold', 'Science', 'Food', 'Grow'] as const) item({ kind: 'Project', project }, 'City project', '', null, guide('cities', 'Growth and production'));
+
+  for (const terrain of Object.keys(TERRAIN_NAME) as Terrain[]) {
+    const yields = YIELD_KEYS.filter((k) => TERRAIN_YIELDS[terrain][k]).map((k) => `+${TERRAIN_YIELDS[terrain][k]} ${YIELD_LABEL[k]}`);
+    const moves = unitTileMoveCost(view, terrain), defence = defenseBonus(terrain);
+    rows.push(topic(TERRAIN_NAME[terrain], 'Terrain', 'tile', [
+      yields.length ? 'A worked tile gives ' + yields.join(', ') : 'A worked tile gives nothing by itself',
+      ...(moves === null ? [] : [`Costs ${moves} ${moves === 1 ? 'move' : 'moves'} to enter`]),
+      ...(defence ? [`A unit defending here gets +${defence} strength`] : []),
+    ], guide('combat', 'Sight and terrain')));
+  }
+  for (const perk of Object.keys(RULES.promotion.perks) as VeteranPerk[]) rows.push(topic(perkName(perk), 'Promotion', 'perk', [perkSummary(perk)], guide('combat', 'Veterans')));
+  rows.push(topic('Siege', 'Combat', '', [SIEGE_RULE], guide('combat', 'Walls levels')));
+  return rows;
+}

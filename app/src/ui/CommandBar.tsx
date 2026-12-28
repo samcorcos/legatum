@@ -3,6 +3,7 @@ import { closeDismissibleOverlay, OVERLAY_DISMISS_ORDER } from '../gameplayKeys'
 import { isReadOnlyObserver, useGame } from '../store';
 import { useAdvisor } from './advisorModel';
 import { destinations, searchDestinations, type Destination, type MenuPage } from './commandDestinations';
+import { Amounts } from './Amounts';
 import { useSettingRows } from './commandSettings';
 import { useModalDialog } from './useModalDialog';
 import './commandBar.css';
@@ -43,8 +44,17 @@ export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page:
   const state = useGame();
   const rows = useMemo(() => destinations(state, menu, sidebar), [state, menu, sidebar]);
   const settings = useSettingRows(() => menu('settings'));
-  const matches = searchDestinations([...rows, ...settings], query);
+  // The Guide's text is a large file of its own: it arrives while the player types.
+  const [guide, setGuide] = useState<Destination[]>([]);
+  useEffect(() => {
+    let shown = true;
+    import('./guideIndex').then((m) => { if (shown) setGuide(m.guideTopics()); }, () => {});
+    return () => { shown = false; };
+  }, []);
+  const matches = searchDestinations([...rows.map((r) => r.detail === 'Guide' ? { ...guide.find((g) => g.detail === 'Guide' && g.label === r.label), ...r } : r),
+    ...guide.filter((g) => g.detail !== 'Guide'), ...settings], query);
   const active = Math.min(index, matches.length - 1);
+  const text = matches[active]?.text;
   useLayoutEffect(() => {
     document.getElementById('destination-' + active)?.scrollIntoView?.({ block: 'nearest' });
   }, [active, query]);
@@ -62,7 +72,7 @@ export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page:
       </svg>
       <input ref={input} role="combobox" aria-label="Find a screen, place or setting" aria-controls="destinations" aria-expanded="true"
         aria-autocomplete="list" aria-activedescendant={active >= 0 ? 'destination-' + active : undefined}
-        placeholder="Find a screen, city, empire, unit or setting" value={query} autoComplete="off" spellCheck={false}
+        placeholder="Find anything: a city, a unit, Steel, Siege…" value={query} autoComplete="off" spellCheck={false} aria-describedby="destination-text"
         onChange={(e) => { setQuery(e.target.value); setIndex(0); }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
@@ -74,13 +84,14 @@ export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page:
         }} />
       <button onClick={close} aria-label="Close command bar">Esc</button>
     </div>
-    <div role="listbox" id="destinations" aria-label="Results">
+    <div role="listbox" id="destinations" aria-label="Results" data-text={text ? '' : undefined}>
       {matches.map((entry, i) => <div key={i} id={'destination-' + i} role="option" aria-selected={i === active}
-        onMouseDown={(e) => e.preventDefault()} onClick={() => { setIndex(i); choose(entry); }}>
+        onMouseMove={() => setIndex(i)} onMouseDown={(e) => e.preventDefault()} onClick={() => { setIndex(i); choose(entry); }}>
         <strong>{entry.label}</strong><span>{entry.detail}</span>
       </div>)}
     </div>
-    {!matches.length && <p role="status">No matches. Try “cities” or “trade”.</p>}
+    {!matches.length && <p role="status">No matches. Try one word, such as “steel” or “trade”.</p>}
+    {text && <div className="command-text" id="destination-text">{text.map((line, i) => <p key={i}><Amounts text={line} /></p>)}</div>}
     <footer>↑ ↓ Move　 Enter Choose　 Esc Close</footer>
   </dialog>;
 }
