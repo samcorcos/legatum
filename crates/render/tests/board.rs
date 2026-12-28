@@ -1148,12 +1148,16 @@ fn the_depth_of_the_sea_never_bends_a_river() {
 }
 
 /// One unit in the middle of a small board, `clip` and `share` as in a pose's row.
-fn figure(gpu: &Gpu, kind: &str) -> impl FnMut(f32, f32, f32) -> image::RgbaImage {
+fn figure(
+    gpu: &Gpu,
+    kind: &str,
+    people: Option<&str>,
+) -> impl FnMut(f32, f32, f32) -> image::RgbaImage {
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
     let mut board = small_board(gpu, &land.to_string(), shore);
-    let units = serde_json::json!([0, [{"id": 1, "kind": kind, "color": [20, 80, 100, 255]}]]);
+    let units = serde_json::json!([0, [{"id": 1, "kind": kind, "faction": people, "color": [20, 80, 100, 255]}]]);
     board.update_units(&units.to_string()).unwrap();
     gpu.packs(&mut board);
     let home = SIZE[0] * 4 + 5;
@@ -1181,8 +1185,8 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
         off.sum::<u64>()
     };
     // The Musketman has no clip of his own, and breathes.
-    for kind in ["Spearman", "Archer", "Rifleman", "Musketman"] {
-        let mut draw = figure(&gpu, kind);
+    for kind in ["Spearman", "Archer", "Rifleman", "Horseman", "Musketman"] {
+        let mut draw = figure(&gpu, kind, None);
         let still = draw(0., 0., 0.);
         // A movement that starts or ends on a stopped clock does so from the same pose.
         for (clip, share) in [(1., 0.), (1., 1.), (2., 0.), (2., 1.), (4., 0.)] {
@@ -1204,6 +1208,22 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
             }
         }
     }
+}
+
+/// The War Elephant has no march of its own. It goes on standing as it glides along, and doesn't freeze.
+#[test]
+fn a_war_elephant_stands_as_it_glides() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut draw = figure(&gpu, "Knight", Some("India"));
+    let standing = [1., 3.].map(|t| draw(t, 0., 0.));
+    assert!(standing[0] != standing[1], "it never moves");
+    for (t, alone) in [1., 3.].into_iter().zip(&standing) {
+        assert!(*alone == draw(t, 1., 0.5), "at {t}");
+    }
+    // A stopped clock still stops it.
+    assert!(draw(0., 0., 0.) == draw(0., 1., 0.5));
 }
 
 /// The Spearman's pack from before he had a clip, listing part of his fall as one: he would drop off his stone, over and over.
