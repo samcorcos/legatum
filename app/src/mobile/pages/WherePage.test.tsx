@@ -33,14 +33,14 @@ function site(overrides: Partial<BuildSite> = {}): BuildSite {
 describe('WherePage siteLine (#2650)', () => {
   it('shows both saved progress and what the switch pauses when both apply', () => {
     expect(siteLine(site({ stored: 120, banked: 120, replaces: 'Royal Granary' }), 360))
-      .toBe('12 turns · 120\u00a0of\u00a0360 kept · pauses Royal Granary');
+      .toBe('12 turns · 120\u00a0of\u00a0360\u00a0kept · pauses Royal Granary');
     expect(siteLine(site({ stored: 17, banked: 0, replaces: 'Spearman' }), 360))
-      .toBe('12 turns · 17\u00a0of\u00a0360 carried\u00a0over · pauses Spearman');
+      .toBe('12 turns · 17\u00a0of\u00a0360\u00a0carried\u00a0over · pauses Spearman');
   });
 
   it('keeps single-state labels concise when nothing is paused or kept', () => {
     expect(siteLine(site({ stored: 120, banked: 120, idle: true }), 360))
-      .toBe('12 turns · 120\u00a0of\u00a0360 kept · city is idle');
+      .toBe('12 turns · 120\u00a0of\u00a0360\u00a0kept · city is idle');
     expect(siteLine(site({ replaces: 'Walls' }), 360))
       .toBe('12 turns · pauses Walls');
     expect(siteLine(site({ state: 'queued', position: 2, replaces: 'Granary' }), 360))
@@ -48,7 +48,7 @@ describe('WherePage siteLine (#2650)', () => {
     expect(siteLine(site({ state: 'building' }), 360))
       .toBe('12 turns · building it now');
     expect(siteLine(site({ waits: true, stored: 120, banked: 120 }), 360))
-      .toBe('Waits for the tomb · 120\u00a0of\u00a0360 kept');
+      .toBe('Waits for the Royal Tomb · 120\u00a0of\u00a0360\u00a0kept');
   });
 });
 
@@ -88,7 +88,7 @@ describe('WherePage rendered rows', () => {
     act(() => root!.render(<WherePage item={university} here={city.id} view={view} onClose={() => {}} />));
 
     const row = host.querySelector(`[data-testid="where-row"][data-city="${city.id}"]`)!;
-    expect(row.textContent).toContain('120\u00a0of\u00a0360 kept');
+    expect(row.textContent).toContain('120\u00a0of\u00a0360\u00a0kept');
     expect(row.textContent).toContain('pauses Royal Granary');
   });
 });

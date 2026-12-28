@@ -1679,7 +1679,7 @@ it('while the Royal Tomb stops the city, build cards do not say "No output" (#26
   expect(turns()).toContain('No output');
   client.debugState().players[0].tombWork = true;
   show();
-  expect(container.querySelector('.cp-choose-title')!.textContent).toBe('Queue for after the tomb');
+  expect(container.querySelector('.cp-choose-title')!.textContent).toBe('Queue for after the Royal Tomb');
   expect(turns()).not.toContain('No output');
 });
 

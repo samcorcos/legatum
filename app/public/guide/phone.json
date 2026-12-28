@@ -368,7 +368,7 @@
     },
     {
      "k": "p",
-     "t": "You can buy buildings and units with Gold for twice their Production cost. Switzerland pays 175% instead. Banking takes a tenth off the Gold price. Faction cost changes also affect purchases. On a city’s page, Buy beside the build buys what it is making, and shows the price or why not. A purchase completes when the turn ends. It does not spend stored Production or replace a different build. Buying a unit leaves its kept progress in place. Buying a building puts any progress already spent on it toward the current or next build. Each city can buy one item a turn. Units need enough population and room to appear before they move. New units act next turn. A melee unit bought in a city that has a garrison still supports that city this turn (see Supporting a city)."
+     "t": "You can buy buildings and units with Gold for twice their Production cost. Switzerland pays 175% instead. Banking takes a tenth off the Gold price. If your people pay more or less to build something, buying it costs more or less too. On a city’s page, Buy beside the build buys what it is making, and shows the price or why not. A purchase completes when the turn ends. It does not spend stored Production or replace a different build. Buying a unit leaves its kept progress in place. Buying a building puts any progress already spent on it toward the current or next build. Each city can buy one item a turn. Units need enough population and room to appear before they move. New units act next turn. A melee unit bought in a city that has a garrison still supports that city this turn (see Supporting a city)."
     },
     {
      "k": "p",
@@ -902,7 +902,11 @@
     },
     {
      "k": "p",
-     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. A newer unit can outweigh a counter's bonus, so keep your counter units up to date. Ranged has no class bonus: its range is its edge. A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era."
+     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. A newer unit can outweigh a counter's bonus, so keep your counter units up to date. Ranged has no class bonus: its range is its edge."
+    },
+    {
+     "k": "p",
+     "t": "A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era."
     },
     {
      "k": "p",

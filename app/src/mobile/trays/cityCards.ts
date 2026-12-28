@@ -330,7 +330,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const ordered = orders.some((o) => (o.type === 'SetProductionQueue' || o.type === 'SetProduction') && o.city === city.id);
   const raceLost = !producing && !ordered && !tomb ? d.wonder_lost ?? null : null;
   const walls = !!d.walls_blocked && isWallsWork(producing);
-  const status = !item ? '' : tomb ? 'Waits for the tomb' : walls ? 'Under attack' : waiting ? `Waiting: ${waitReason(city, item)}`
+  const status = !item ? '' : tomb ? 'Waits for the Royal Tomb' : walls ? 'Under attack' : waiting ? `Waiting: ${waitReason(city, item)}`
     : item.kind === 'Project' ? rateParts(projectRate(item.project, yields, faction, city.population, d)).text
     : !changed && d.production_stall ? 'Stalled'
     : turns && turns > 0 ? `${turns} turn${turns === 1 ? '' : 's'}` : 'No output';

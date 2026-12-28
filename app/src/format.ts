@@ -2238,7 +2238,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('victory', `${own ? 'Your' : cap(possessiveOf(empire(e.team)))} hold on ${e.target} VP was broken after ${e.turns_held} of ${HOLD_TURNS} turns`, {
         weight: 2, tone: own || ally ? 'bad' : 'good',
         // Still at the target: the holder was eliminated.
-        details: [`${e.vp >= e.target ? 'The last city fell' : `VP fell to ${e.vp}, below the ${e.target} needed`}, so the count is back to zero.`],
+        details: [`${e.vp >= e.target ? `${own ? 'Your' : 'Their'} last city fell` : `VP fell to ${e.vp}, below the ${e.target} needed`}, so the count is back to zero.`],
       });
     }
     case 'GameWon':

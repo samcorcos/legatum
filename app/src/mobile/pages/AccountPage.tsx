@@ -81,7 +81,7 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
         </>}>
         <form id="m-account-form" onSubmit={submit}>
           {onEmail ? <>
-            <p className="m-hint">Keep your games across devices. We email you a 6-digit code: no password.</p>
+            <p className="m-hint">Continue your games on another device. We&apos;ll email you a 6&#8209;digit code, so you don&apos;t need a password.</p>
             <label className="m-label" htmlFor="m-account-email">Email address</label>
             <div className="m-field"><input ref={field} id="m-account-email" className="m-input" type="email" autoComplete="email" placeholder="you@example.com" value={email} readOnly={busy}
               aria-invalid={!!error || undefined} onChange={(e) => flow.setEmail(e.target.value)} /></div>
