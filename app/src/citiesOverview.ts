@@ -9,7 +9,7 @@ import { cityStrengthRule } from './format';
 import { effectiveProduction, isProductionOrder, productionQueue } from './orders';
 import { cityAutomationFocus } from './automation';
 import { foodTakenBy, tombOnAfterOrders } from './goalCities';
-import { isProvinceManagedMember, isUnannexedOutpost, pendingDispositionOrder, provinceWillScheduleBuild } from './provinces';
+import { foodEaten, isProvinceManagedMember, isUnannexedOutpost, pendingDispositionOrder, provinceWillScheduleBuild } from './provinces';
 import { razeStep } from './razeOrders';
 import { cityAfterTombOrder } from './tombForecast';
 import type { CityBuildFocus, CityDisposition, CityDispositionChoice, CityView, Faction, Order, PlayerView, ProductionItem, Yields } from './types';
@@ -104,7 +104,7 @@ export function plannedGrowth(view: PlayerView, standing: CityView, orders: read
   const changed = pending && !(sameItem(producing, d.producing) || (!producing && !d.producing));
   const option = producing ? d.options.find((o) => sameItem(o.item, producing)) : undefined;
   const planned = changed ? (producing ? option?.yields ?? d.yields : d.idle_yields ?? d.yields) : d.yields;
-  const surplus = planned.total.food - 2 * city.population;
+  const surplus = planned.total.food - foodEaten(city);
   const raze = razeStep(city, orders), razing = raze === 'starting' || raze === 'on';
   const tribute = !!view.players.find((p) => p.id === city.owner)?.food_tribute;
   const growth = growthProgress(city, changed || razing !== !!city.razing ? {
