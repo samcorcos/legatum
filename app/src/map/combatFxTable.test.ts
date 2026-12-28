@@ -122,14 +122,42 @@ it('shows a blow from far away in a wave of dust wider than its hex is high, and
   for (const c of dust) if (Math.abs(c.args[1]! + c.args[3]! / 2 - 260) < hexPx * 0.3) expect(c.args[2]).toBeGreaterThan(154 - hexPx * 0.6);
 });
 
-it('sends a shot off from the weapon from far away too, wherever its piece stands in the hex', () => {
-  for (const kind of ['ball', 'shot'] as const) {
-    const one = shot(kind), at = (muzzle?: Pt) => calls(plan({ shots: [one] }), one.launch + 1, { far: true, hexPx: 21, muzzle }).filter((c) => c.name === 'drawImage').map((c) => ({ x: c.args[1]! + c.args[3]! / 2, y: c.args[2]! + c.args[4]! / 2 }));
-    const usual = at(), x = usual.reduce((n, p) => n + p.x, 0) / usual.length;
-    const moved = at({ x: x + 10, y: usual[0]!.y }), now = moved.reduce((n, p) => n + p.x, 0) / moved.length;
-    expect(moved.length).toBe(usual.length);
-    expect(now - x, kind).toBeGreaterThan(5);
+/** Both ends of every arrow or bolt seen from far away at `t`, out of a weapon beside the middle of its hex. */
+const farShafts = (kind: 'arrows' | 'bolts', t: number, hexPx: number, to: number, muzzle?: Pt & { tail?: boolean }) => {
+  const all = calls(plan({ shots: [shot(kind, { to: { x: to, y: 200 } })] }), t, { far: true, hexPx, muzzle });
+  return all.flatMap((c, i) => {
+    if (c.name !== 'drawImage' || keys.get(c.args[0]) !== `table-${kind}`) return [];
+    const back = (name: string) => all.slice(0, i).reverse().find((o) => o.name === name)!.args as number[], [x, y] = back('translate') as [number, number], turn = back('rotate')[0]!, long = c.args[3]!;
+    const at = (share: number) => ({ x: x + Math.cos(turn) * long * share, y: y + Math.sin(turn) * long * share });
+    return [{ feathers: at(-0.5), point: at(0.45) }];
+  });
+};
+
+it('lets each arrow and bolt go from the weapon itself from far away too, by its point or its feathers', () => {
+  for (const kind of ['arrows', 'bolts'] as const) for (const hexPx of [11, 21.6]) for (const to of [260, -60]) for (const tail of [false, true]) for (const j of [0, 1, 2]) {
+    const muzzle = { x: 113, y: 131, tail }, what = `${kind} ${j} at ${hexPx}, to ${to}, by its ${tail ? 'feathers' : 'point'}`;
+    // Each has a release of its own: one more is in the air at every one.
+    const shafts = farShafts(kind, 1000 + j * 0.07 * 700 + 1e-6, hexPx, to, muzzle), end = shafts.at(-1)![tail ? 'feathers' : 'point'];
+    expect(shafts.length, what).toBe(j + 1);
+    expect(Math.abs(end.x - muzzle.x), `${what}, across`).toBeLessThan(hexPx * 0.05);
+    expect(Math.abs(end.y - muzzle.y), `${what}, up and down`).toBeLessThan(hexPx * 0.05);
   }
+});
+
+it('spreads a far volley on its way, and lands it in the same places however it was let go', () => {
+  const apart = (t: number, muzzle?: Pt & { tail?: boolean }) => { const at = farShafts('arrows', t, 21.6, 260, muzzle); return at.map((s) => s.point); };
+  const [held, tail, none] = [{ x: 113, y: 131, tail: false }, { x: 113, y: 131, tail: true }, undefined].map((m) => apart(1698, m));
+  expect(held!.length).toBe(3);
+  for (const [i, p] of held!.entries()) {
+    // The two behind still have a seventh of the way to go at most.
+    expect(Math.hypot(p.x - tail![i]!.x, p.y - tail![i]!.y)).toBeLessThan(21.6 * 0.15);
+    if (i === 0) expect(Math.hypot(p.x - none![i]!.x, p.y - none![i]!.y)).toBeLessThan(21.6 * 0.05);
+  }
+});
+
+it('sends a ball off from the weapon from far away too', () => {
+  const ball = (t: number, muzzle?: Pt) => calls(plan({ shots: [shot('ball')] }), t, { far: true, hexPx: 21.6, muzzle }).filter((c) => keys.get(c.args[0]) === 'table-ball').map((c) => ({ x: c.args[1]! + c.args[3]! / 2, y: c.args[2]! + c.args[4]! / 2 }));
+  expect(ball(1000, { x: 113, y: 131 })).toEqual([{ x: expect.closeTo(113, 6), y: expect.closeTo(131, 6) }]);
 });
 
 it('throws up the ground of what is struck, and the dust of the approach from the ground it crosses', () => {

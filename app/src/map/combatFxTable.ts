@@ -230,11 +230,8 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const wide = r * more * (0.75 + 0.4 * k);
     if (k >= 0 && k < 1) stamp(glowSprite(Math.floor(t0) % 3), x, y, wide, wide, (1 - k * k) * veil(x, y, r));
   };
-  /** From far away a blow is no more than this: a puff or two in the colour of its ground, and a flash where something burst. All of it scales with the hex. */
-  const speck = (tone: Air, seed: number, t0: number, life: number, p: Pt, n: number, big: number, climb: number, thick: number, flash = false) => {
-    if (flash) glow(t0, p.x, p.y, Math.min(8, hp * 0.5), 220);
-    air(tone, seed, t0, life, p.x, p.y, n, big * 0.4, big, 0.3, climb, thick);
-  };
+  /** A few puffs seen from far away: powder where it was fired, what is lost, looted or breached, and a dogfight. All of it scales with the hex. */
+  const speck = (tone: Air, seed: number, t0: number, life: number, p: Pt, n: number, big: number, climb: number, thick: number) => air(tone, seed, t0, life, p.x, p.y, n, big * 0.4, big, 0.3, climb, thick);
   /** A blow from far away: sunlit dust that rolls out low, most of it on the near side, and leaves the struck piece in sight. A dark foot sets it off from
    *  pale land, snow and sea. It is gone when the shortest turn ends (`total` in combatFx.ts). */
   const wave = (on: Ground, seed: number, t0: number, p: Pt, thick: number, flash: boolean) => {
@@ -250,16 +247,25 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       stamp(billow(tone, (seed + i) % 3), x, y, r * 1.2, r, show * (0.65 + 0.35 * rnd(seed, i * 4 + 2)) * veil(x, y, r));
     }
   };
-  /** Something on its way from far away: no smaller than the eye can hold, and the light it leaves behind. Three arrows stand for a volley. */
-  const flying = (s: FxShot, a: Pt, b: Pt) => {
+  /** The middle of a shaft `len` long that points along `d`, when a share `k` of its way is behind it and `p` is there on its path. Its point is on the path.
+   *  But out of a bow held up at `tail` the feathers leave the hand, whatever way the shaft points, and the point is back on the path as it lands. */
+  const laid = (p: Pt, d: Pt, len: number, k: number, tail?: boolean) => {
+    const lead = tail ? len * 0.95 * (1 - k) : 0;
+    return { x: p.x + d.x * (lead - len * 0.45), y: p.y + d.y * (lead - len * 0.45), lead };
+  };
+  /** Something on its way from far away: no smaller than the eye can hold, and the light it leaves behind. Three arrows stand for a volley. They leave the
+   *  weapon `held` one after another, and spread out on their way. Where nothing holds one, they start side by side over the middle of the hex. */
+  const flying = (s: FxShot, a: Pt, b: Pt, held?: { tail?: boolean } | null) => {
     const high = Math.hypot(b.x - a.x, b.y - a.y) * ARC[s.kind] * 4, volley = s.kind === 'arrows' || s.kind === 'bolts' ? s.kind : null;
     for (let j = 0; j < (volley ? 3 : 1); j++) {
       const k = (t - s.launch) / s.flight - j * 0.07, off = volley ? (j - 1) * hp * 0.2 : 0;
-      if (k <= 0 || k >= 1) continue;
-      const path = (q: number) => ({ x: a.x + (b.x - a.x) * q + off * 0.5, y: a.y + (b.y - a.y) * q + off - hp * 0.5 * (1 - q) - high * q * (1 - q) });
+      if (k < 0 || k >= 1) continue;
+      const path = (q: number) => { const out = off * (held ? 1 - (1 - q) ** 2 : 1); return { x: a.x + (b.x - a.x) * q + out * 0.5, y: a.y + (b.y - a.y) * q + out - high * q * (1 - q) }; };
       const p = path(k), r = Math.max(1.8, hp * 0.11), back = path(Math.max(0, k - 0.3)), long = Math.min(1, hp * 1.4 / (Math.hypot(p.x - back.x, p.y - back.y) || 1));
-      streak({ x: p.x + (back.x - p.x) * long, y: p.y + (back.y - p.y) * long }, p, r * 1.2);
-      if (volley) { const q = path(k - 0.02); turned(shaftSprite(volley, false), p.x, p.y, hp * 0.42, Math.atan2(p.y - q.y, p.x - q.x), p.x < q.x); }
+      const was = path(Math.max(0, k - 0.02)), next = path(Math.max(k, 0.001)), one = Math.hypot(next.x - was.x, next.y - was.y) || 1, d = { x: (next.x - was.x) / one, y: (next.y - was.y) / one };
+      const at = volley ? laid(p, d, hp * 0.84, k, held?.tail) : p;
+      streak({ x: at.x + (back.x - p.x) * long, y: at.y + (back.y - p.y) * long }, at, r * 1.2);
+      if (volley) turned(shaftSprite(volley, false), at.x, at.y, hp * 0.42, Math.atan2(d.y, d.x), d.x < 0);
       else stamp(round(false), p.x, p.y, r, r, 1);
     }
   };
@@ -317,10 +323,10 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   function shot(s: FxShot) {
     const a = v.toScreen(s.from), b = v.toScreen(s.to), volley = s.kind === 'arrows' || s.kind === 'bolts' ? VOLLEY[s.kind] : null, n = volley ? volley[s.city ? 'wall' : 'n'] : PER_SHOT[s.kind], thick = share.get(s) ?? 1, on: Ground = s.atCity ? 'stone' : v.ground(s.to);
     if (v.far) {
-      // From the weapon, also where the piece stands beside the middle of its hex. `flying` starts half a hex over the point it is given.
-      const held = v.muzzle?.(s), out = held ? { x: held.x, y: held.y + hp * 0.5 } : a;
-      flying(s, out, b);
-      if (GUNPOWDER.has(s.kind)) speck('smoke', s.seed + 9, s.launch, 800, { x: out.x + (b.x - out.x) * 0.12, y: out.y + (b.y - out.y) * 0.12 - hp * 0.3 }, 3, 0.34, 0.2, 0.85);
+      // From the weapon, also where the piece stands beside the middle of its hex.
+      const held = v.muzzle?.(s), out = held ?? { x: a.x, y: a.y - hp * 0.5 };
+      flying(s, out, b, held);
+      if (GUNPOWDER.has(s.kind)) speck('smoke', s.seed + 9, s.launch, 800, { x: out.x + (b.x - out.x) * 0.12, y: out.y + (b.y - out.y) * 0.12 + hp * 0.14 }, 3, 0.34, 0.2, 0.85);
       wave(on, s.seed, s.launch + s.flight, b, thick, s.hit && BURSTS.has(s.kind));
       return;
     }
@@ -395,8 +401,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       // At the very moment of launch there is no way behind it to point along: out of a raised bow it points the way it is about to go.
       const p = path(k), q = path(Math.max(0, k - 0.03)), next = k === 0 && held?.tail ? path(0.001) : p, dl = Math.hypot(next.x - q.x, next.y - q.y) || 1, d = { x: (next.x - q.x) / dl, y: (next.y - q.y) / dl }, z = high(k), under = ground(k, z, shA, shB);
       if (s.kind === 'arrows' || s.kind === 'bolts') {
-        // Out of a bow held up at `tail` the feathers leave the hand, whatever way the shaft points. The point is back on the path as it lands.
-        const len = shaft * volley!.long, lead = held?.tail ? len * 0.95 * (1 - k) : 0, mid = { x: p.x + d.x * (lead - len * 0.45), y: p.y + d.y * (lead - len * 0.45) }, show = veil(mid.x, mid.y, len * 0.4), back = path(Math.max(0, k - (s.kind === 'bolts' ? 0.3 : 0.17))), ang = Math.atan2(d.y, d.x);
+        const len = shaft * volley!.long, mid = laid(p, d, len, k, held?.tail), lead = mid.lead, show = veil(mid.x, mid.y, len * 0.4), back = path(Math.max(0, k - (s.kind === 'bolts' ? 0.3 : 0.17))), ang = Math.atan2(d.y, d.x);
         shades.moveTo(under.x + sx * (lead - len * 0.75), under.y + sy * (lead - len * 0.75)); shades.lineTo(under.x + sx * lead, under.y + sy * lead);
         streak(back, { x: mid.x - d.x * len * 0.05, y: mid.y - d.y * len * 0.05 }, len * 0.13, show);
         turned(shaftSprite(s.kind, false), mid.x, mid.y, len / 2, ang, d.x < 0, show);
