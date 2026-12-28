@@ -1600,9 +1600,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const posed = s.shooter === null ? undefined : inp.modeledUnits?.get(s.shooter), u = table && posed && view.units.find((x) => x.id === s.shooter);
         // Engines and drones are not in the unit's own hands.
         if (!u || s.kind === 'stone' || s.kind === 'drone' || s.kind === 'bombs') return null;
-        const at = table.board.stand(cam, w, h, posed), { reach, side, high } = shotStart(view, u, factionOf.get(u.owner), posed.home), far = Math.hypot(s.to.x - at.x, s.to.y - at.y) || 1;
+        const at = table.board.stand(cam, w, h, posed), { reach, side, high, tail } = shotStart(view, u, factionOf.get(u.owner), posed.home), far = Math.hypot(s.to.x - at.x, s.to.y - at.y) || 1;
         const dx = (s.to.x - at.x) / far, dy = (s.to.y - at.y) / far;
-        return worldToScreen(cam, w, h, at.x + dx * reach + dy * -side, at.y + dy * reach + dx * side, high);
+        return { ...worldToScreen(cam, w, h, at.x + dx * reach - dy * side, at.y + dy * reach + dx * side, high), tail };
       },
     };
     const fell = (d: FxDeath) => deathPos(inp.fx!.plan, d);

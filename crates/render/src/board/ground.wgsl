@@ -23,6 +23,8 @@
 // Where a page lies in the store, one square a page and one block of them a fineness.
 @group(2) @binding(1) var ready: texture_2d<u32>;
 @group(2) @binding(2) var marks: texture_2d<f32>;
+// Which blocks of the marks have a line in them or half a block away.
+@group(2) @binding(3) var lines: texture_2d<f32>;
 
 const ACROSS = 62.35383;
 const DOWN = 54.;
@@ -316,6 +318,7 @@ fn ring_at(bearing: f32) -> vec2f {
 fn gate_at(e: i32) -> vec2f { return ACROSS/2.*vec2(cos(f32(e)*1.0471976),sin(f32(e)*1.0471976)); }
 // Small stones lying about: how much of one is here, the light on it, and which stone it is.
 fn stones(p: vec2f, scale: f32) -> vec3f {
+    if scale <= 3. { return vec3(0.); }
     let soft = .04+.5/scale;
     var out = vec3(0.);
     for (var k = 0; k < 9; k++) {
@@ -628,6 +631,27 @@ fn standing(p: vec2f) -> f32 {
     return (height_at(p)-round_/12.)/36.;
 }
 
+// The stone of a mountain: warm beds of it, one over another and all tipped the same way, with rubble where it runs out
+// into the grass. `desert` is how much of the land round it is.
+fn crag(p: vec2f, q: vec2f, lie: vec4f, shade: f32, desert: f32, scale: f32) -> vec3f {
+    // Planes that face away from the sun are little darker in paint: the board's light shades them, and twice was black.
+    var s = mix(vec3(128.,117.,103.),vec3(120.,109.,96.),smoothstep(.34,.42,shade));
+    s = mix(s,vec3(156.,143.,124.),smoothstep(.6,.92,shade));
+    s = mix(s,mix(vec3(134.,116.,97.),vec3(164.,145.,120.),smoothstep(.4,.9,shade)),.7*desert);
+    // Some beds are pale and some dark, and none is as thick as the next.
+    let bed = height_at(p)+.16*dot(p,vec2(.8,-.6))+5.*grain(p,.03,scale)+1.2*grain(p,.21,scale);
+    let steep = smoothstep(.5,1.3,length(lie.xy)/max(lie.z,.05));
+    let beds = grain(vec2(bed,7.3),.23,3.*scale)+.55*grain(vec2(bed,31.7),.71,scale);
+    s *= 1.+mix(.14,.34,steep)*beds;
+    s *= mix(vec3(1.),vec3(1.05,1.,.93),clamp(.4+3.*grain(q,.05,scale),0.,1.));
+    let rubble = (1.-smoothstep(.2,.46,lie.w))*(1.-.45*steep);
+    if rubble <= 0. { return s/255.; }
+    let stone = stones(p,scale);
+    var scree = mix(vec3(158.,150.,130.),vec3(184.,162.,128.),desert)*(1.+.25*grain(p,.5,scale)+.2*grain(p,1.4,scale));
+    scree *= 1.+stone.x*(.16*stone.y+.24*(stone.z-.5));
+    return mix(s,scree,.85*rubble)/255.;
+}
+
 // The same for whole hills and mountains: how far a place stands over the land round it, in map units.
 fn raised(p: vec2f) -> f32 {
     var round_ = 0.;
@@ -640,7 +664,7 @@ fn raised(p: vec2f) -> f32 {
 
 // How much of a place is painted as bare rock. `risen` is the last part of its lie: half of its rock and snow together.
 fn stony(p: vec2f, risen: f32, scale: f32) -> f32 {
-    return smoothstep(.10,.32,risen*2.+(.18*grain(p,.35,scale)+.1*grain(p,.9,scale))*smoothstep(0.,.06,risen));
+    return smoothstep(.10,.46,risen*2.+(.24*grain(p,.35,scale)+.1*grain(p,.9,scale))*smoothstep(0.,.06,risen));
 }
 
 // Dry land, in the screen's own colours.
@@ -665,7 +689,9 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
     let b = here.biome;
     let bare = 1.-rock;
     let size = mix(vec2(4.6,.85)*b.x+vec2(5.7,1.35)*b.y+vec2(5.8,1.5)*b.z+vec2(5.2,1.25)*b.w,vec2(3.1,.8),max(rock,.6*farm.cover));
-    var under = brushed_on(p,dir,size*vec2(1.,1.35),.15,1u,scale);
+    // On bare rock the strokes that lie under the others hardly show.
+    var under: Stroke;
+    if rock < 1. { under = brushed_on(p,dir,size*vec2(1.,1.35),.15,1u,scale); }
     var over = brushed_on(p,dir,size,.15,9u,scale);
     // From far off the strokes are too fine to be strokes, and melt into the color they lie on.
     let close = smoothstep(.8,2.5,scale);
@@ -675,43 +701,49 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
     // Each stroke is the colour of the ground under its own middle, so where grounds meet they meet stroke by stroke.
     let q = p+mix(under.away*under.cover,over.away,over.cover*.8);
     // Along a border each stroke strays a little, and the two grounds interlock.
-    let g = grounds_at(q+4.5*vec2(over.shade,under.shade),scale);
-    let large = grain(q,.021,scale);
-    let patch_ = grain(q.yx+vec2(61.,17.),.04,scale);
-    let grass = toned(q,1,scale,vec3(.704,.748,.529),vec3(169.,182.,136.),.8)*(1.+.10*large);
-    var c = g.biome.y*grass+g.biome.x*toned(q,0,scale,vec3(.847,.792,.572),vec3(188.,184.,146.),1.)*(1.+.08*large);
-    // Dry earth here, cooler growth there.
-    c = mix(c,c*.45+vec3(150.,130.,92.)/255.*.55*(g.biome.x+g.biome.y),.16*smoothstep(.1,.26,patch_));
-    c = mix(c,c*vec3(214.,222.,206.)/255.,.35*smoothstep(.06,.24,-patch_));
-    c *= mix(vec3(1.),vec3(208.,210.,200.)/255.,.8*g.wood);
-    if g.biome.z > 0. {
-        // Long low dunes: a pale crest, then the steep side away from the wind.
-        let phase = fract(dot(q,vec2(.91309,-.40776))/21.6+1.5*grain(q,.031,scale));
-        let sand = toned(q,2,scale,vec3(.909,.829,.636),vec3(208.,191.,152.),1.);
-        let lee = smoothstep(.74,.80,phase)*(1.-smoothstep(.90,1.,phase));
-        let crest = smoothstep(.50,.74,phase)*step(phase,.74);
-        c += g.biome.z*mix(mix(sand,vec3(190.,165.,126.)/255.,.60*lee),vec3(222.,208.,172.)/255.,.45*crest);
-    }
-    if g.biome.w > 0. {
-        let frost = smoothstep(.02,.24,grain(q,.066,scale)+.4*grain(q,.14,scale));
-        let moss = smoothstep(.03,.24,grain(q.yx,.082,scale))*(1.-frost);
-        let cold = toned(q,3,scale,vec3(.785,.809,.777),vec3(182.,189.,180.),1.);
-        // Low drifts across the wind, here and there: a pale side to the sun, then a short blue one away from it.
-        let phase = fract(dot(q,vec2(.883,-.469))/20.+.8*grain(q,.027,scale)+.28*grain(q,.07,scale));
-        let some = .55*smoothstep(-.08,.20,grain(q.yx,.036,scale)+.4*grain(q,.09,scale));
-        let crest = smoothstep(.25,.66,phase)*(1.-smoothstep(.66,.74,phase));
-        let lee = smoothstep(.66,.78,phase)*(1.-smoothstep(.80,1.,phase));
-        let frozen = mix(mix(cold,vec3(204.,211.,205.)/255.,.40*frost),vec3(158.,164.,142.)/255.,.38*moss);
-        c += g.biome.w*mix(mix(frozen,vec3(224.,228.,222.)/255.,some*crest),vec3(146.,160.,168.)/255.,some*lee);
+    var g = here;
+    if rock < 1. { g = grounds_at(q+4.5*vec2(over.shade,under.shade),scale); }
+    // Bare rock covers it all.
+    var c = vec3f(0.);
+    if rock < 1. {
+        let large = grain(q,.021,scale);
+        let patch_ = grain(q.yx+vec2(61.,17.),.04,scale);
+        let grass = toned(q,1,scale,vec3(.704,.748,.529),vec3(169.,182.,136.),.8)*(1.+.10*large);
+        c = g.biome.y*grass+g.biome.x*toned(q,0,scale,vec3(.847,.792,.572),vec3(188.,184.,146.),1.)*(1.+.08*large);
+        // Dry earth here, cooler growth there.
+        c = mix(c,c*.45+vec3(150.,130.,92.)/255.*.55*(g.biome.x+g.biome.y),.16*smoothstep(.1,.26,patch_));
+        c = mix(c,c*vec3(214.,222.,206.)/255.,.35*smoothstep(.06,.24,-patch_));
+        c *= mix(vec3(1.),vec3(208.,210.,200.)/255.,.8*g.wood);
+        if g.biome.z > 0. {
+            // Long low dunes: a pale crest, then the steep side away from the wind. They crowd here and spread there, and
+            // between the fields of them the sand lies bare, so that no two hexes have the same.
+            let phase = fract(dot(q,vec2(.91309,-.40776))/27.+2.6*grain(q,.012,scale)+1.1*grain(q,.031,scale));
+            let field_ = smoothstep(-.14,.12,grain(q.yx+vec2(23.,91.),.0135,scale));
+            let sand = toned(q,2,scale,vec3(.909,.829,.636),vec3(208.,191.,152.),1.);
+            let lee = smoothstep(.74,.80,phase)*(1.-smoothstep(.90,1.,phase));
+            let crest = smoothstep(.50,.74,phase)*step(phase,.74);
+            c += g.biome.z*mix(mix(sand,vec3(190.,165.,126.)/255.,.55*lee*field_),vec3(222.,208.,172.)/255.,.45*crest*field_);
+        }
+        if g.biome.w > 0. {
+            let frost = smoothstep(.02,.24,grain(q,.066,scale)+.4*grain(q,.14,scale));
+            let moss = smoothstep(.03,.24,grain(q.yx,.082,scale))*(1.-frost);
+            let cold = toned(q,3,scale,vec3(.785,.809,.777),vec3(182.,189.,180.),1.);
+            // Low drifts across the wind, here and there: a pale side to the sun, then a short blue one away from it.
+            let phase = fract(dot(q,vec2(.883,-.469))/20.+.8*grain(q,.027,scale)+.28*grain(q,.07,scale));
+            let some = .55*smoothstep(-.08,.20,grain(q.yx,.036,scale)+.4*grain(q,.09,scale));
+            let crest = smoothstep(.25,.66,phase)*(1.-smoothstep(.66,.74,phase));
+            let lee = smoothstep(.66,.78,phase)*(1.-smoothstep(.80,1.,phase));
+            let frozen = mix(mix(cold,vec3(204.,211.,205.)/255.,.40*frost),vec3(158.,164.,142.)/255.,.38*moss);
+            c += g.biome.w*mix(mix(frozen,vec3(224.,228.,222.)/255.,some*crest),vec3(146.,160.,168.)/255.,some*lee);
+        }
     }
     let facing = dot(lie.xyz,board.sun);
     // A hill is pale on top and dark round its foot, whichever side it is seen from. With the sun behind the viewer, light
     // alone makes a rise look like a hollow.
-    let high = max(g.hills,g.peaks);
     var over_ = 0.;
-    if high > .01 { over_ = raised(q); }
+    if g.hills > 0. && rock < 1. { over_ = raised(q); }
     let foot = smoothstep(.4,4.,-over_)*g.hills;
-    let crown = smoothstep(.6,5.,over_)*high;
+    let crown = smoothstep(.6,5.,over_)*max(g.hills,g.peaks);
     let rise = smoothstep(.03,.22,steep)*g.hills*bare;
     if rise > 0. {
         // Sand slips to a sharp edge on the side away from the wind and the sun, as its dunes do.
@@ -745,18 +777,19 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
     }
     let shade = facing+.24*grain(q,.27,scale)+.12*grain(q,.8,scale);
     if rock > 0. {
-        // Planes that face away from the sun are no darker in paint: the board's light shades them, and twice was black.
-        var s = mix(vec3(134.,126.,120.),vec3(122.,111.,107.),smoothstep(.34,.42,shade));
-        s = mix(s,vec3(142.,136.,130.),smoothstep(.82,.92,shade))*.84/255.;
-        let snow = smoothstep(.52,.66,lie.w+.05*over.shade);
+        let s = crag(p,q,lie,shade,b.z,scale);
+        // Only the highest peaks carry snow, but in cold country it lies low, and in a desert there is next to none.
+        let line = .79+.18*b.z-.23*b.w;
+        let snow = smoothstep(line-.03,line+.04,lie.w+.03*over.shade);
         var w = mix(vec3(178.,179.,182.),vec3(207.,203.,192.),smoothstep(.40,.56,shade));
         w = mix(w,vec3(236.,228.,212.),smoothstep(.60,.80,shade))/255.;
-        // Rocks at a river's source on a hill take the stone of its own ground, and carry no snow.
+        // Rocks at a river's source on a Hill take the stone of its own ground, and carry no snow. That goes by the hex
+        // itself, or the side of a mountain by a Hill turns grey.
         let stone = mat3x3f(vec3(99.,101.,94.),vec3(127.,129.,118.),vec3(151.,153.,139.))*(b.x+b.y)
             +mat3x3f(vec3(120.,96.,72.),vec3(160.,130.,98.),vec3(188.,158.,122.))*b.z
             +mat3x3f(vec3(132.,135.,133.),vec3(158.,161.,158.),vec3(182.,185.,181.))*b.w;
         let low = mix(mix(stone[0],stone[1],smoothstep(.34,.42,shade)),stone[2],smoothstep(.82,.92,shade))/255.;
-        c = mix(c,mix(mix(s,w,snow),low,smoothstep(.4,.6,g.hills)),rock);
+        c = mix(c,mix(mix(s,w,snow),low,f32((info.z&3u) == HILLS)),rock);
     }
     // Dark strokes under, then own colour and pale ones over them, each with a little of its own.
     let bold = mix(.095*(b.x+b.y)+.03*b.z+.065*b.w,.13,rock)*(1.-.5*farm.cover);
@@ -946,6 +979,58 @@ fn marks_at(p: vec2f) -> vec4f {
     let m = textureSample(marks,clamped,uv);
     return select(m,vec4(0.),board.marks.z == 0. || any(uv < vec2(0.)) || any(uv > vec2(1.)));
 }
+// A line of the page's that this ground hides from the eye, such as a border behind a ridge: it shows through, fainter.
+// What lies hidden is wherever the line of sight comes out of the ground or goes into it again. Ground seen nearly edge
+// on would leave a thread of the line, so there it counts too, less and less, where it runs just below the ground.
+fn hidden_line(p: vec3f) -> vec4f {
+    let down = p.z-3.;
+    if board.marks.z == 0. || down < 5. { return vec4(0.); }
+    let way = normalize(p-board.eye);
+    // Low ground hides little: from a Hill the search is two or three steps long.
+    let long = min(down/max(-way.z,.05),110.);
+    // Most ground has no line behind it, and a look at each block along the way tells, and where to search.
+    let blocks = vec2f(textureDimensions(lines));
+    let begin = (p.xy-board.marks.xy)/board.marks.zw*blocks;
+    let along = way.xy*(long+4.)/board.marks.zw*blocks;
+    let looks = ceil(max(abs(along.x),abs(along.y)));
+    var first = looks;
+    var last = -1.;
+    for (var i = 0.; i < looks; i += 1.) {
+        if textureLoad(lines,vec2i(clamp(begin+along*(i+.5)/looks,vec2(0.),blocks-1.)),0).x > 0. {
+            first = min(first,i);
+            last = i;
+        }
+    }
+    if last < 0. { return vec4(0.); }
+    let step_ = way*max(4.,long/20.);
+    let steps = min(i32(ceil(long/4.)),20);
+    let a_look = (long+4.)/looks/length(step_);
+    let start = max(i32(first*a_look)-1,0);
+    let end = min(i32(ceil((last+1.)*a_look))+1,steps);
+    var at = p+step_*f32(start);
+    var over = select(at.z-height_at(at.xy),-.01,start == 0);
+    var line = vec4f(0.);
+    for (var i = start; i < end; i++) {
+        at += step_;
+        let next = at.z-height_at(at.xy);
+        var q = at.xy;
+        var share = smoothstep(-2.4,-.6,next)*(1.-smoothstep(.3,.5,abs(next-over)/length(step_)));
+        if (next > 0.) != (over > 0.) {
+            q -= step_.xy*next/(next-over);
+            share = 1.;
+        } else if next > 0. {
+            share = 0.;
+        }
+        over = next;
+        if share <= 0. { continue; }
+        let uv = (q-board.marks.xy)/board.marks.zw;
+        if any(uv < vec2(0.)) || any(uv > vec2(1.)) { break; }
+        let m = textureSampleLevel(marks,clamped,uv,0.);
+        let here = .7*share*smoothstep(.5,.85,m.a)*m;
+        if here.a > line.a { line = here; }
+    }
+    return line;
+}
 // The stored paint at a place, as `painted` gives it: at the right fineness, or the next that is painted here.
 fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     let a = length(dx);
@@ -991,6 +1076,7 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         let bed = road.on*(1.-smoothstep(road.half_,road.half_+1.5,road.way-1.8*road.meets));
         mark *= 1.-.75*bed*(1.-smoothstep(.5,.85,mark.a));
     }
+    mark += hidden_line(vec3(p,v.at.z))*(1.-mark.a);
     // Fine unevenness of the paint itself.
     let e = raw_swell(p*.31);
     let g = raw_swell(p*.83);

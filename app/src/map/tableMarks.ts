@@ -25,11 +25,14 @@ const BRIDGE = 7.3;
 /** How far the tallest landmarks lift a piece off the ground (`place` in their packs). Every other landmark and natural wonder lifts it less than 2. */
 const LIFT: Partial<Record<BuildingKind, number>> = { MaribDam: 14.5, HighlandParkFordPlant: 12.2, SuezCanal: 4.4, GrandCanal: 3.3 };
 
+/** The tile a piece is drawn on: `home` while it moves, else its own. */
+const tileOf = (view: PlayerView, u: UnitView, home: number) => view.tiles[home >= 0 ? home : tileIndex(u.pos, view.width, view.height)];
+
 /** How tall a unit's piece stands, in world units: its head, not the tip of its spear (the packs' `high`). On the water every unit is a ship.
  * `home` is the tile it is drawn on while it moves, which is not yet the one it is going to. */
 export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): number {
   const kind = u.kind as UnitKind;
-  const tile = view.tiles[home >= 0 ? home : tileIndex(u.pos, view.width, view.height)];
+  const tile = tileOf(view, u, home);
   if (tile?.terrain === 'Coast') return 17;
   // The man who serves it stands taller than the gun.
   if (kind === 'FieldCannon') return 40;
@@ -37,20 +40,22 @@ export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | un
   // An aircraft on its stand reaches as far back as up.
   return unitClass(kind) === 'Air' ? 41 : isRigid(kind, faction) ? 27 : 46;
 }
-/** Where a shot leaves a unit's weapon, in world units: ahead of the piece's middle, to the right of it, and over the ground. */
-interface ShotStart { reach: number; side: number; high: number }
+/** Where a shot leaves a unit's weapon, in world units: ahead of the piece's middle, to the right of it, and over the ground. The point of the shot
+ *  starts there, or its feathers where `tail` says so. */
+interface ShotStart { reach: number; side: number; high: number; tail: boolean }
+const from = (reach: number, side: number, high: number, tail = false): ShotStart => ({ reach, side, high, tail });
 /** Measured on the packs in `assets/tabletop/`, 0.35 of the way through their strike: the end of the barrel, or of the crossbow. */
 const SHOT_START: Partial<Record<UnitKind, ShotStart>> = {
-  Crossbowman: { reach: 24, side: 5, high: 32.5 }, Arquebusier: { reach: 32, side: 1, high: 32 },
-  FieldCannon: { reach: 23, side: 0, high: 17 }, Howitzer: { reach: 20, side: 0, high: 27.5 }, Artillery: { reach: 30, side: 0, high: 18.5 },
+  Crossbowman: from(24, 5, 32.5), Arquebusier: from(32, 1, 32), FieldCannon: from(23, 0, 17), Howitzer: from(20, 0, 27.5), Artillery: from(30, 0, 18.5),
 };
 /** The point of the arrow on the Chariot: its archer stands behind the horses, on the right. */
-const CHARIOT_SHOT: ShotStart = { reach: -3, side: 4, high: 25 };
+const CHARIOT_SHOT = from(-3, 4, 25);
+/** The Keshig (the Mongols' Cataphract) shoots over his horse's head: it is the `tail` of his arrow that leaves his bow hand, or the feathers would hang in the mane. */
+const KESHIG_SHOT = from(15, 0, 38.5, true);
 /** `home` as in `pieceHeight`. A ship, and any other piece, shoots from in front of its middle. */
 export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): ShotStart {
-  const kind = u.kind as UnitKind, usual = { reach: 14, side: 0, high: pieceHeight(view, u, faction, home) * 0.6 };
-  if (view.tiles[home >= 0 ? home : tileIndex(u.pos, view.width, view.height)]?.terrain === 'Coast') return usual;
-  return kind === 'Archer' && faction === 'Egypt' ? CHARIOT_SHOT : SHOT_START[kind] ?? usual;
+  const kind = u.kind as UnitKind, own = kind === 'Archer' && faction === 'Egypt' ? CHARIOT_SHOT : kind === 'Cataphract' && faction === 'Mongols' ? KESHIG_SHOT : SHOT_START[kind];
+  return own && tileOf(view, u, home)?.terrain !== 'Coast' ? own : from(14, 0, pieceHeight(view, u, faction, home) * 0.6);
 }
 /** Half the width of a piece's base, in world units. */
 const PIECE_BASE = 12;

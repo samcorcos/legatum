@@ -10,8 +10,7 @@ of shrines found at Perachora and Argos.
 **Tried and dropped.** A small stone treasury with half its roof gone looked like a mine or a house at normal zoom. The old arch over a
 heap of gold hid the gold from most sides.
 
-**In a wood.** The trees open round it on its own hex and the next ones, as they do for a Royal Tomb, so that nothing hides the door or the
-gold. A ruin the seat only remembers opens the wood just the same, so the trees never tell that it was claimed.
+**In a wood.** Replaced on 28 December by `28-3d-ruin-in-a-wood-shows-the-wood.md`: trees stand close about it, and none hides it.
 
 **How it behaves.** It faces south where roads and rivers let it, as the Royal Tomb does, so that its door shows in the normal view. A soft
 gleam passes over the gold every seven seconds while the ruin is in sight. Nothing moves when Map animations are off or reduced motion is

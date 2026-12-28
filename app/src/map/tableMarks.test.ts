@@ -81,13 +81,22 @@ describe('a unit\'s badge', () => {
   });
 
   it('lets a shot go from the weapon itself, and from the deck on the water', () => {
-    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Archer' }]), at = v.units[0], usual = { reach: 14, side: 0, high: pieceHeight(v, at, 'Rome') * 0.6 };
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Archer' }]), at = v.units[0], usual = { reach: 14, side: 0, high: pieceHeight(v, at, 'Rome') * 0.6, tail: false };
     expect(shotStart(v, at, 'Rome')).toEqual(usual);
     // The Chariot's bow is behind its horses, not over them.
     expect(shotStart(v, at, 'Egypt').reach).toBeLessThan(0);
     expect(shotStart(v, { ...at, kind: 'Artillery' }, 'Egypt').reach).toBe(30);
     v.tiles[21].terrain = 'Coast';
     for (const kind of ['Archer', 'Artillery'] as const) expect(shotStart(v, { ...at, kind }, 'Egypt')).toEqual({ ...usual, high: 17 * 0.6 });
+  });
+
+  it('lets a Keshig shoot over his horse\'s head, and from the deck afloat like everyone else', () => {
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Cataphract' }]), at = v.units[0], usual = { reach: 14, side: 0, high: pieceHeight(v, at, 'Rome') * 0.6, tail: false };
+    expect(shotStart(v, at, 'Mongols')).toEqual({ reach: 15, side: 0, high: 38.5, tail: true });
+    expect(shotStart(v, at, 'Rome')).toEqual(usual);
+    expect(shotStart(v, { ...at, kind: 'CompositeArcher' }, 'Mongols')).toEqual(usual);
+    v.tiles[21].terrain = 'Coast';
+    expect(shotStart(v, at, 'Mongols')).toEqual(shotStart(v, at, 'Rome'));
   });
 
   it('stands clear of an aircraft, which reaches as far back as up', () => {

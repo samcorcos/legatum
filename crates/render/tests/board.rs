@@ -296,14 +296,26 @@ fn film() {
     }
 }
 
-/// The camera at share `t` of one movement: hold, pan, sweep, zoom or turn.
+/// The camera at share `t` of one movement: hold, pan, sweep, zoom, turn, or roam, which is all of them at once.
 fn camera(moves: &str, [x, y, zoom, lean]: [f32; 4], t: f32) -> [f32; 5] {
     let swing = (std::f32::consts::TAU * t).sin();
     match moves {
         "pan" => [x - 300. + 600. * t, y, zoom, lean, 0.],
-        "sweep" => [x + 700. * swing, y + 250. * swing, zoom, lean, 0.],
+        "sweep" => [
+            x + 700. * swing,
+            y + 250. * swing,
+            zoom,
+            lean + 15. * swing,
+            0.,
+        ],
         "zoom" => [x, y, zoom * 2f32.powf(swing), lean, 0.],
         "turn" => [x, y, zoom, lean, 180. * t],
+        "roam" => {
+            let swing = |times: f32| (std::f32::consts::TAU * times * t).sin();
+            let (x, y) = (x + 500. * swing(5.), y + 200. * swing(7.));
+            let zoom = zoom * 2f32.powf(0.8 * swing(6.));
+            [x, y, zoom, lean + 25. * swing(8.), 180. * swing(3.)]
+        }
         _ => [x, y, zoom, lean, 0.],
     }
 }
@@ -340,7 +352,7 @@ impl Timed {
 
 /// Times the packets in `LEGATUM_BOARD`, and the same game after a hex and after a turn, at the size of a full screen.
 /// Run it on a quiet machine. `LEGATUM_FRAMES` is how many frames each movement takes, and `LEGATUM_NEXT` holds the
-/// packets of the same game a turn later.
+/// packets of the same game a turn later. With `LEGATUM_ROAM` it only roams, for the pass mark in `plans/tabletop.md`.
 #[test]
 #[ignore = "takes a quiet machine"]
 fn timings() {
@@ -379,6 +391,22 @@ fn timings() {
     };
     let nothing = &mut |_: &mut Board, _: usize| ();
     run(&mut board, "hold", [1700., 700., 1.25, 50.], false, nothing).report("opening");
+    run(&mut board, "hold", [1700., 700., 1.25, 50.], false, nothing).report("no marks, flat out");
+    // The page's marks, as a border every sixth hex: the ground looks for lines that it hides.
+    let page = image::RgbaImage::from_fn(2048, 2048, |x, y| {
+        let line = x % 240 < 5 || y % 240 < 5;
+        image::Rgba(if line { [255, 0, 0, 255] } else { [0; 4] })
+    });
+    let send = |to: TexelCopyTextureInfo| gpu.send(to, &page);
+    board
+        .install_page(d, q, [2048; 2], [0.; 2], [3400.; 2], send)
+        .unwrap();
+    if std::env::var("LEGATUM_ROAM").is_ok() {
+        for _ in 0..3 {
+            run(&mut board, "roam", [1700., 700., 1.25, 50.], true, nothing).report("roam");
+        }
+        return;
+    }
     for (name, view) in [
         ("1.25x", [1700., 700., 1.25, 50.]),
         ("0.62x", [1500., 850., 0.62, 50.]),
@@ -632,8 +660,8 @@ fn packs_fetched_ahead_follow_from_what_the_seat_knows() {
     );
 }
 
-/// When another player takes the board, no frame shows the last one's ground: each is what a board that never knew the
-/// last player draws.
+/// When another player takes the board, no frame shows the last one's ground or borders: each is what a board that
+/// never knew the last player draws.
 #[test]
 fn another_player_never_sees_the_ground_of_the_last() {
     let Some(gpu) = gpu() else {
@@ -652,8 +680,17 @@ fn another_player_never_sees_the_ground_of_the_last() {
     let mut asks = Board::new(d, TextureFormat::Rgba8Unorm);
     asks.update(d, &first).unwrap();
     let packs = asks.packs_wanted();
+    // The last player's borders, which show on a ridge even from behind it.
+    let page = image::RgbaImage::from_fn(1024, 1024, |x, y| {
+        let line = x % 60 < 6 || y % 60 < 6;
+        image::Rgba(if line { [255, 0, 0, 255] } else { [0; 4] })
+    });
     for view in VIEWS {
         let mut taken = small_board(&gpu, &first, own.clone());
+        let send = |to: TexelCopyTextureInfo| gpu.send(to, &page);
+        taken
+            .install_page(d, q, [1024; 2], [0.; 2], [1024.; 2], send)
+            .unwrap();
         let last = see(&gpu, &mut taken, view);
         let mut fresh = Board::new(d, TextureFormat::Rgba8Unorm);
         gpu.grounds(&mut fresh);

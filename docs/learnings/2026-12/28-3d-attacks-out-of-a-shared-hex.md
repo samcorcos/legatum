@@ -6,7 +6,7 @@
 - **A stack is counted at the moment, not at the end of the turn** (`stacks` in `app/src/map/unitPoses.ts`). A unit that waits for its step
   keeps its place beside its partner, and the partner moves to the middle only when the other is half-way out.
 - **The partner makes way, not the attacker** (`madeWay`). A lunge ends about where the partner stands, so an attacker that steps round it
-  would strike from the side, in a tenth of a second. The partner has time before the blow, needs at most 14 units, and stays in the hex.
+  would strike from the side, in a tenth of a second. The partner has time before the blow, needs at most 14 units to the side, and stays in the hex. In a lunge it also steps back past the attacker, or its figure would still hide him from the usual view.
 - **One distance for every weapon was wrong by up to 18 units.** `shotStart` in `app/src/map/tableMarks.ts` has the places, measured in the
   packs 0.35 of the way through each strike. That is when the page sends the shot off (`CONTACT`), and not the manifest's `hit`: at the
   Archer's `hit` his arrow has only just left, and by 0.35 his bow has sunk 4 units. A pack with a new pose or weapon needs its row looked at again.

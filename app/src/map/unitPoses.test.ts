@@ -386,6 +386,8 @@ it('lets a partner stand aside as a unit attacks out of the hex they share, and 
       const x = Math.abs(b.x - pt(33).x), y = Math.abs(b.y - pt(33).y);
       expect(x, what).toBeLessThan(HEX_SIZE * Math.sqrt(3) / 2 - 4);
       expect(y + x / Math.sqrt(3), what).toBeLessThan(HEX_SIZE - 4);
+      // At the blow the one who lunges is ahead of him, so that no figure hides the fight.
+      if (!charge && Math.abs(t - 1700) < 9) expect(((a.x - b.x) * (pt(to).x - pt(33).x) + (a.y - b.y) * (pt(to).y - pt(33).y)) / (HEX_SIZE * Math.sqrt(3)), what).toBeGreaterThan(12);
       if (last) expect(Math.hypot(b.x - last.x, b.y - last.y), `${what}, partner's pace at ${t}`).toBeLessThan(4);
       last = b;
     }
