@@ -1,7 +1,7 @@
 """Victoria Falls on the tabletop."""
 import numpy as np
 from PIL import Image, ImageDraw
-from wonder_kit import (FALLS, FLOWS, HIGH, PAINT, ROCK, SHEET, STRIP, brim, coves, distance, edge, field, foot as footing, joined, line, mixed, noise,
+from wonder_kit import (FALLS, FLOWS, HIGH, PAINT, ROCK, SHEET, STRIP, between, brim, coves, distance, edge, field, foot as footing, held, joined, line, mixed, noise,
                         off, on_rock, ribbon, rgb, sampled, scree, shrunk, side_of, smooth, texture, tucked)
 
 # Where each picture of rock lies on the sheet: left, top, width, height. `wonders.py` had filled it down to 1544.
@@ -123,7 +123,11 @@ def victoria(pack):
     cove = coves(x, y, (128, 12, .24), (152, 6, .15), (66, 7, .20), (43, 8, .22), (100, 5, .12)) * smooth(8, 15, lip - y)
     reach = out + (np.maximum(brim(x, y, big, mid), footing(x, y, big, mid)) - out) * back + .018 * mid
     ends = 1.0 - .04 * back - cove
-    shelf = smooth(ends, .80 - .16 * back - .35 * cove, reach) * (north | (y < lip + 2))
+    shelf = smooth(ends, .80 - .16 * back - .35 * cove, reach)
+    # Under a piece the slope stays full: only the paint draws the foot in there, and between the coves spurs of rock stand out.
+    spur = coves(x, y, (140, 5, .17), (112, 4, .15), (83, 6, .18), (54, 5, .15), (30, 5, .12)) * smooth(8, 15, lip - y)
+    own, full = held(x, y, (0, -16.9)), out + (brim(x, y, big, mid) - out) * back + .018 * mid
+    shelf = between(shelf, np.maximum(shelf, smooth(1.0, .80 - .16 * back + spur, full)), own) * (north | (y < lip + 2))
     bank = BANK * smooth(.98, .52, out + .05 * mid) + (.45 * mid + .7 * smooth(12, 20, np.hypot(x - 6, y - 14)) * big.clip(-1, 1)) * smooth(.98, .74, out)
     flank = smooth(20.5, 26.5, abs(x))
     high = np.where(north, TOP * shelf, np.maximum(bank, 0))
@@ -131,7 +135,8 @@ def victoria(pack):
     slope = smooth(15, -3, y - lip) * smooth(22.5, 25, abs(x)) * shelf_side(out, mid) * TOP
     high = np.where(north, high, np.maximum(high, slope))
     # Islands stand a little over the river.
-    river = smooth(-.12, .22, water_shape(x, y, lip, mid, small)) * north * smooth(.90 - .12 * back, .84 - .14 * back, reach + .6 * cove)
+    river = smooth(-.12, .22, water_shape(x, y, lip, mid, small)) * north * between(
+        smooth(.90 - .12 * back, .84 - .14 * back, reach + .6 * cove), smooth(.90 - .09 * back, .84 - .10 * back, out + .02 * mid), own)
     high = high - .55 * river * north
     gone = smooth(.99, .90, out)
     floor = FLOOR + 5.2 * smooth(23, 32, y)

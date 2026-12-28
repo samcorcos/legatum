@@ -57,6 +57,17 @@ def foot(x, y, big, mid):
     return np.maximum(out, .25 * out + .75 * np.hypot(x, y) / 31.2) + .035 * (big + mid)
 
 
+# The widest base of a piece (`base.radius` in assets/tabletop/unit-*/manifest.json) is 20 wide. A road round the back lies as
+# high as the ground does up to 3.6 along it, so its ground must stay as well.
+BASE = 24.
+
+
+def held(x, y, stand):
+    """How much of the ground here a piece needs, which stands at `stand` in crates/render/src/board/wonders.rs: all of it
+    under the widest base, none a little way past that. Land::under seats a base on the highest ground below it."""
+    return smooth(BASE + 4, BASE, np.hypot(x - stand[0], y - stand[1]))
+
+
 def coves(x, y, *cuts):
     """How far the foot of a high back draws in from the hex's side: for each cove its bearing from the east by the north and
     its half width, in degrees, then its depth, 1 being the whole way in."""
@@ -190,8 +201,12 @@ def texture(name):
     return (a / broad.clip(.05))[128:640, 128:640]
 
 
+def between(a, b, t):
+    return a + (b - a) * t
+
+
 def mixed(a, b, t):
-    return a + (b - a) * np.asarray(t)[..., None]
+    return between(a, b, np.asarray(t)[..., None])
 
 
 def shrunk(z, r):

@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 from bay import waterline
 from falls import BASALT, wall
 from mountains import halved, scattered
-from wonder_kit import (PAINT, SHEET, brim, distance, edge, field, foot as footing, joined, line, mixed, noise, off, rgb, sampled, shrunk,
+from wonder_kit import (PAINT, SHEET, between, brim, distance, edge, field, foot as footing, held as kept, joined, line, mixed, noise, off, rgb, sampled, shrunk,
                         side_of, smooth, texture, wound)
 
 # Where the tops and the sides of its columns lie on the sheet: so many squares across, from wet and dark to dry and pale.
@@ -83,6 +83,8 @@ def causeway(pack):
     # Behind, its foot is round and uneven, so that the hex does not show.
     side = brim(x, y, big, mid)
     ease = smooth(.99, .62, side + (np.maximum(side, footing(x, y, big, mid)) - side) * smooth(4, 14, far))
+    # Under a piece the hill stays full.
+    ease = between(ease, np.maximum(ease, smooth(1., .64, side)), kept(x, y, (7.2, -12.4)))
     top = 13.2 + 2.6 * smooth(4, 16, far) + .5 * mid + .12 * small
     high = np.where(head > .5, LAND + (top - LAND) * ease, 0)
     ground = np.where(head > .02, np.where(head > .98, high, 0), 0)

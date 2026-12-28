@@ -2,7 +2,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 from falls import BASALT, curtain, stream, wall
-from wonder_kit import (HIGH, PAINT, brim, coves, distance, edge, field, foot as footing, joined, line, mixed, noise, off, rgb, ribbon, sampled, scree, shrunk,
+from wonder_kit import (HIGH, PAINT, between, brim, coves, distance, edge, field, foot as footing, held as kept, joined, line, mixed, noise, off, rgb, ribbon, sampled, scree, shrunk,
                         side_of, smooth, texture, tucked)
 
 
@@ -40,7 +40,11 @@ def iguazu(pack):
     cove = coves(x, y, (121, 8, .19), (143, 10, .23), (62, 12, .24), (38, 6, .14), (92, 6, .10)) * smooth(7, 14, lip - y)
     reach = out + (np.maximum(brim(x, y, big, mid), footing(x, y, big, mid)) - out) * back + .018 * mid
     ends = 1. - .04 * back - cove
-    land = np.where(north, TOP * smooth(ends, .80 - .16 * back - .35 * cove, reach), 0)
+    land = smooth(ends, .80 - .16 * back - .35 * cove, reach)
+    # Under a piece the slope stays full: only the paint draws the foot in there, and between the coves spurs of rock stand out.
+    spur = coves(x, y, (132, 4, .15), (106, 5, .18), (77, 5, .16), (50, 4, .17), (26, 5, .12)) * smooth(7, 14, lip - y)
+    own, full = kept(x, y, (2.2, -16.2)), out + (brim(x, y, big, mid) - out) * back + .018 * mid
+    land = np.where(north, TOP * between(land, np.maximum(land, smooth(1., .80 - .16 * back + spur, full)), own), 0)
     ease = smooth(9, -2, y - lip) * smooth(19, 23, abs(x)) * side * TOP
     high = np.where(north, land, np.maximum(south, ease))
     isle = np.hypot(x - 2.2, y + 16.2) + .9 * mid + .8 * np.sin(3 * np.arctan2(y + 16.2, x - 2.2) + 2)
@@ -50,7 +54,8 @@ def iguazu(pack):
     v = np.where(isle < 10, np.minimum(v, (isle - 9.2) / 2), v)
     for ix, iy, r in ((-15.4, -7.6, 1.9), (-8.6, -7.4, 1.5), (9.8, -8.6, 1.6), (15.6, -3.4, 1.5), (-20, -6, 2)):
         v = np.minimum(v, (np.hypot((x - ix) / 1.5, y - iy) - r) / 1.5)
-    river = smooth(-.12, .22, v + .16 * mid + .07 * small) * north * smooth(.90 - .12 * back, .84 - .14 * back, reach + .6 * cove)
+    river = smooth(-.12, .22, v + .16 * mid + .07 * small) * north * between(
+        smooth(.90 - .12 * back, .84 - .14 * back, reach + .6 * cove), smooth(.90 - .09 * back, .84 - .10 * back, out + .02 * mid), own)
     high = high - .55 * river
     level = np.where(shelf > .5, SHELF - .5, floor)
     solid = np.where(cut > .5, level, high)
