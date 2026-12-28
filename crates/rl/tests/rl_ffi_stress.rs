@@ -752,7 +752,7 @@ fn out_of_range_action_id_fuzzing_is_safe_and_deterministic() {
         10,
         49,
         50,
-        56,
+        51,
         10_000,
         i32::MAX,
     ];

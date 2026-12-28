@@ -1213,8 +1213,11 @@ fn industry_card_effects(tech: TechId) -> Option<&'static [(&'static str, CardEf
             ("Aircraft heal 10 more in their hangar", Other),
         ],
         Penicillin => &[
-            ("Units heal 10 more in your territory", Other),
-            ("Units heal 5 more outside your territory", Other),
+            ("Resting land units heal 10 more in your territory", Other),
+            (
+                "Resting land units heal 5 more outside your territory",
+                Other,
+            ),
         ],
         MechanisedWarfare => &[
             (

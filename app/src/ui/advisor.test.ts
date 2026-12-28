@@ -576,6 +576,10 @@ describe('one decision at a time', () => {
     const unlockable = view.research.available.find((option) => view.research.unlocks.some((u) => u.tech === option.tech))?.tech;
     expect(advisorWhy({ type: 'SetResearch', tech: unlockable ?? tech }, view))
       .toMatch(unlockable ? /^.+ unlocks the .+\.$/ : /^Research gives your empire new choices\.$/);
+    const beta = { ...view, rule_experiments: { ...view.rule_experiments, industry: true } };
+    expect(advisorWhy({ type: 'SetResearch', tech: 'ScientificMethod' }, beta)).toBe('Scientific Method adds 10% Science in cities with a University.');
+    expect(advisorWhy({ type: 'SetResearch', tech: 'Penicillin' }, beta)).toBe('Penicillin helps your resting land units heal faster.');
+    expect(advisorWhy({ type: 'SetResearch', tech: 'Semiconductors' }, beta)).toBe('Semiconductors shows Silicon on the map.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Sailing' }, view)).toBe('Sailing lets your land units cross Coast tiles.');
     expect(advisorWhy({ type: 'SetResearchQueue', techs: ['Sailing'] }, view)).toBe('Sailing lets your land units cross Coast tiles.');
     expect(advisorSuggestion({ ...ctx([], null, [{ type: 'SetResearch', tech: 'Sailing' }]), techOpen: true }, ['welcome'], [])?.why)

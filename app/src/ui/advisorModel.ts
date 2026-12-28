@@ -139,6 +139,9 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
   const resource = revealedByTech(tech, industry)[0];
   if (resource) return `${label} shows ${resource} on the map.`;
   if (tech === EMBARK_TECH) return `${label} lets your land units cross Coast tiles.`;
+  // Industry's two technologies with nothing to build say what they do.
+  if (tech === 'ScientificMethod') return `${label} adds 10% Science in cities with a University.`;
+  if (tech === 'Penicillin') return `${label} helps your resting land units heal faster.`;
   const unlock = unlocks.find((u) => u.kind !== 'Effect' && !u.locked);
   if (!unlock) return RESEARCH_FALLBACK;
   const main = unlock.yields.find(([key]) => key === 'food' || key === 'production' || key === 'gold' || key === 'science');

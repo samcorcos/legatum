@@ -518,6 +518,14 @@ pub fn research_why(view: &PlayerView, tech: TechId) -> String {
     if tech == legatum_core::data::EMBARK_TECH {
         return format!("{name} lets your land units cross Coast tiles.");
     }
+    // Industry's two technologies with nothing to build say what they do.
+    match tech {
+        TechId::ScientificMethod => {
+            return format!("{name} adds 10% Science in cities with a University.");
+        }
+        TechId::Penicillin => return format!("{name} helps your resting land units heal faster."),
+        _ => {}
+    }
     let Some(unlock) = unlocks.first() else {
         return RESEARCH_FALLBACK.into();
     };
@@ -1384,4 +1392,32 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
         current: 0,
         acknowledge: false,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn industry_technologies_with_no_card_to_build_still_give_a_reason() {
+        let mut setup = legatum_core::GameSetup::all_ai(3);
+        setup.rule_experiments.industry = true;
+        let view = legatum_core::view::player_view(&legatum_core::new_game(&setup), PlayerId(0));
+        for (tech, why) in [
+            (
+                TechId::ScientificMethod,
+                "Scientific Method adds 10% Science in cities with a University.",
+            ),
+            (
+                TechId::Penicillin,
+                "Penicillin helps your resting land units heal faster.",
+            ),
+            (
+                TechId::Semiconductors,
+                "Semiconductors shows Silicon on the map.",
+            ),
+        ] {
+            assert_eq!(research_why(&view, tech), why);
+        }
+    }
 }

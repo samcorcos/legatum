@@ -58,10 +58,27 @@ mod tests {
         let mut global = [0.; GLOBAL_LEN];
         encode_observation(&state, me, &mut spatial, &mut global);
         let available = action::research_mask(&state, me);
-        assert_eq!(available[TechId::Refrigeration as usize], 1);
-        assert_eq!(&global[89..145], &available.map(f32::from));
-        assert_eq!(global[33 + TechId::Refrigeration as usize], 0.);
-        assert_eq!(global[33 + TechId::RecursiveAi as usize], 1.);
+        // Industry-only technologies sit between these in `TechId`; the Standard slots don't move.
+        let slot = |tech| {
+            legatum_core::eras::standard_techs()
+                .position(|t| t == tech)
+                .unwrap()
+        };
+        assert_eq!(legatum_core::eras::standard_techs().count(), 51);
+        assert_ne!(slot(TechId::Refrigeration), TechId::Refrigeration as usize);
+        assert_eq!(available[slot(TechId::Refrigeration)], 1);
+        assert_eq!(&global[84..135], &available.map(f32::from));
+        assert_eq!(global[33 + slot(TechId::Refrigeration)], 0.);
+        assert_eq!(global[33 + slot(TechId::RecursiveAi)], 1.);
+        let action = action::PlayerAction {
+            research: slot(TechId::Refrigeration) as i32,
+            ..Default::default()
+        };
+        assert!(action::decode_orders(&state, me, &action).contains(
+            &legatum_core::orders::Order::SetResearch {
+                tech: TechId::Refrigeration
+            }
+        ));
     }
 
     #[test]
@@ -276,14 +293,14 @@ mod tests {
             }
         }
 
-        // 3. Unmet rivals must have all 8 summary slots zeroed in global[145..201].
+        // 3. Unmet rivals must have all 8 summary slots zeroed in global[135..191].
         let my_team = state.team_of(viewer);
         let mut rival_slot = 0usize;
         for other in &state.players {
             if other.id == viewer {
                 continue;
             }
-            let base = 145 + rival_slot * 8;
+            let base = 135 + rival_slot * 8;
             let met = state
                 .diplomacy
                 .as_ref()

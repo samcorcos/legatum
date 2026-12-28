@@ -762,4 +762,28 @@ mod tests {
         );
         assert!(up_103.player(owner).research_queue.is_empty());
     }
+
+    /// Rules 184 gave Industry (Beta) its own tree. An older Standard position learns only the
+    /// technologies its tree leaves out: Chivalry, which the Aztecs skip but this older position
+    /// still had to research, stays unlearned and queued.
+    #[test]
+    fn upgrade_from_49_leaves_in_tree_technologies_of_an_older_standard_position_alone() {
+        use legatum_core::TechId;
+        let owner = legatum_core::PlayerId(0);
+        let mut state = legatum_core::new_game(&GameSetup::all_ai(3));
+        let rules = state.setup.rule_experiments;
+        let p = state.player_mut(owner);
+        p.faction = legatum_core::Faction::Aztecs;
+        p.techs = [TechId::BronzeWorking].into_iter().collect();
+        p.research_queue = vec![TechId::Chivalry];
+        let mut old: Value = serde_json::from_str(&state_to_json(&state)).unwrap();
+        old["save_version"] = Value::from(183);
+        let up = upgrade_from_49(&old.to_string()).unwrap();
+        let p = up.player(owner);
+        assert_eq!(p.research_queue, vec![TechId::Chivalry]);
+        for tech in TechId::ALL {
+            let known = tech == TechId::BronzeWorking || !legatum_core::eras::in_tree(rules, tech);
+            assert_eq!(p.techs.contains(&tech), known, "{tech:?}");
+        }
+    }
 }

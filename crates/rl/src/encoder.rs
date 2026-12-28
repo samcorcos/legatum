@@ -15,7 +15,7 @@ use legatum_core::eras;
 use legatum_core::resources::{self, Resource};
 use legatum_core::scoring;
 use legatum_core::state::{CityMemory, GameState};
-use legatum_core::types::{Faction, PlayerId, TechId, Terrain};
+use legatum_core::types::{Faction, PlayerId, Terrain};
 use legatum_core::visibility;
 
 /// Maximum supported map width for the fixed spatial tensor layout.
@@ -28,12 +28,10 @@ pub const MAX_TILES: usize = MAX_WIDTH * MAX_HEIGHT;
 pub const SPATIAL_CHANNELS: usize = 32;
 /// Total `f32` elements in one spatial observation (`[32, 48, 32]`, stride `(y * 48 + x) * 32 + ch`).
 pub const SPATIAL_LEN: usize = MAX_TILES * SPATIAL_CHANNELS;
-/// Total `f32` elements in one global empire observation (`[204]`).
-pub const GLOBAL_LEN: usize = 204;
+/// Total `f32` elements in one global empire observation (`[194]`).
+pub const GLOBAL_LEN: usize = 194;
 /// Maximum rival summary slots encoded in the global vector.
 pub const MAX_RIVAL_SLOTS: usize = 7;
-
-const _: () = assert!(TechId::ALL.len() == 56);
 
 #[inline]
 fn grid_base(state: &GameState, tile_idx: usize) -> Option<usize> {
@@ -309,7 +307,7 @@ pub fn encode_observation(
         }
     }
 
-    // --- 4. Global empire vector [204] ---
+    // --- 4. Global empire vector [194] ---
     // [0..13]: Faction one-hot
     global[faction_index(player.faction)] = 1.0;
 
@@ -347,18 +345,18 @@ pub fn encode_observation(
         }
     }
 
-    // [33..89]: Known tech mask (56)
-    // [89..145]: Researchable tech mask (56)
-    for (idx, &tech) in TechId::ALL.iter().enumerate() {
+    // [33..84]: Known tech mask (51)
+    // [84..135]: Researchable tech mask (51)
+    for (idx, tech) in eras::standard_techs().enumerate() {
         if player.techs.contains(&tech) {
             global[33 + idx] = 1.0;
         }
         if player.alive && economy::tech_available(state, me, tech) {
-            global[89 + idx] = 1.0;
+            global[84 + idx] = 1.0;
         }
     }
 
-    // [145..201]: 7 rival summaries (7 x 8 = 56).
+    // [135..191]: 7 rival summaries (7 x 8 = 56).
     // Strictly gated on diplomatic contact (`met`): unmet rivals leave all 8 slots at 0.0
     // so live alive/cities/power/VP are never leaked before contact.
     let mut rival_slot = 0usize;
@@ -369,7 +367,7 @@ pub fn encode_observation(
         if rival_slot >= MAX_RIVAL_SLOTS {
             break;
         }
-        let base = 145 + rival_slot * 8;
+        let base = 135 + rival_slot * 8;
         let met = state
             .diplomacy
             .as_ref()
@@ -398,8 +396,8 @@ pub fn encode_observation(
         rival_slot += 1;
     }
 
-    // [201..204]: meta (3)
-    global[201] = if player.alive { 1.0 } else { 0.0 };
-    global[202] = state.map.width.max(0) as f32 / MAX_WIDTH as f32;
-    global[203] = state.map.height.max(0) as f32 / MAX_HEIGHT as f32;
+    // [191..194]: meta (3)
+    global[191] = if player.alive { 1.0 } else { 0.0 };
+    global[192] = state.map.width.max(0) as f32 / MAX_WIDTH as f32;
+    global[193] = state.map.height.max(0) as f32 / MAX_HEIGHT as f32;
 }

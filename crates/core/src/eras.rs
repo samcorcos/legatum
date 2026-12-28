@@ -251,13 +251,13 @@ pub const SPLIT_TECHS: [(u32, TechId, TechId); 10] = [
 /// contaminating newer positions that chose not to research an earlier split. Never used on a
 /// live game. When `save_version` is `None` (bare unversioned audit states), all splits apply.
 ///
-/// Every empire then also knows the technologies its game leaves out (`data::skipped_techs`), as
-/// it would had the game started now.
+/// Every empire then also knows the technologies its game's tree leaves out (`in_tree`). One its
+/// faction merely skips (`data::skipped_techs`) stays as the position recorded it.
 pub fn grant_split_techs_for_version(state: &mut GameState, save_version: Option<u64>) {
     let rules = state.setup.rule_experiments;
     for player in &mut state.players {
         let mut granted = false;
-        for tech in crate::data::skipped_techs(rules, player.faction) {
+        for tech in TechId::ALL.into_iter().filter(|t| !in_tree(rules, *t)) {
             granted |= player.techs.insert(tech);
         }
         for (introduced_in, old, new) in SPLIT_TECHS {
@@ -315,6 +315,14 @@ pub fn in_tree(rules: RuleExperiments, tech: TechId) -> bool {
     } else {
         !INDUSTRY_ONLY.contains(&tech)
     }
+}
+
+/// Standard's technologies in `TechId` order: the fixed order the learning tools index
+/// (`legatum_rl`), so a technology only Industry (Beta) plays never moves them.
+pub fn standard_techs() -> impl Iterator<Item = TechId> {
+    TechId::ALL
+        .into_iter()
+        .filter(|tech| !INDUSTRY_ONLY.contains(tech))
 }
 
 /// How many technologies of this game's tree are known: what scores, graphs and reports count, so

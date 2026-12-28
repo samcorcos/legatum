@@ -97,7 +97,7 @@ Standard keeps the table above. Industry changes only the lines below; every oth
 | Machine Age | **Automobile** (`Automobile`, needs Combustion and Military Science) | 468 | Early Tank |
 | Machine Age | Steel, Assembly Line, Flight, Electricity | 474, 480, 488, 495 | |
 | World War | Mass Mobilisation (also needs Steel) | 680 | Also unlocks Artillery; its healing line is aircraft only |
-| World War | **Penicillin** (`Penicillin`, needs Scientific Method and Electricity) | 700 | Land units heal 10 more in your territory and 5 more outside it (`data::home_heal_tech`, `data::field_heal_tech`) |
+| World War | **Penicillin** (`Penicillin`, needs Scientific Method and Electricity) | 700 | Resting land units heal 10 more in your territory and 5 more outside it (`data::home_heal_tech`, `data::field_heal_tech`) |
 | World War | Armoured Warfare | 720 | Needs Automobile and Steel |
 | Modern | **Semiconductors** (`Semiconductors`, needs Electronics) | 860 | Reveals Silicon |
 | Modern | Guided Missiles (needs Mass Mobilisation and Semiconductors) | 880 | |
