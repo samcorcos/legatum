@@ -1,8 +1,9 @@
 """Repaint the 3D Early Tank. Run from the repository root with Python, NumPy and Pillow.
 
 The original generator is unavailable. Read the shipped pack from Git, so that a second
-run cannot apply the changes twice. The shape, the rig and the clips stay as they were.
-Only the paint changes, and where the large plates and the track shoes take it from.
+run cannot apply the changes twice. The rig and the clips stay as they were, and so does
+the shape, but for the cab, whose walls now lean inward (`taper`). The paint changes, and
+where the large plates and the track shoes take it from.
 """
 
 import hashlib
@@ -21,12 +22,13 @@ SIZE = (768, 512)
 CELL = 64
 FINE = 4  # The plates are painted at this many times their size, then reduced.
 
-HULL = (112, 89, 64)
-SEAM = (37, 29, 23)
-MUD = (74, 56, 45)
-DRY = (131, 105, 83)
-RUST = (120, 75, 54)
-STUD = (150, 122, 88)
+HULL = (152, 129, 93)
+SEAM = (30, 26, 21)
+MUD = (92, 68, 50)
+DRY = (150, 116, 86)
+RUST = (118, 72, 50)
+STUD = (176, 160, 118)
+WORN = (156, 138, 118)
 
 # The flat colour of each swatch (row, column) in use, in the order the first builder laid them.
 SWATCHES = {
@@ -36,7 +38,7 @@ SWATCHES = {
     (0, 3): (58, 47, 37),  # under the sponsons
     (0, 4): (67, 61, 58),  # gun mounts
     (0, 5): (78, 72, 69),  # gun rings
-    (0, 6): (75, 57, 43),  # straps
+    (0, 6): (66, 58, 41),  # straps
     (0, 7): (98, 71, 58),  # exhaust pipes
     (1, 0): (82, 75, 70),  # gun barrels, dark side to light
     (1, 1): (87, 80, 75),
@@ -46,21 +48,21 @@ SWATCHES = {
     (1, 6): (97, 89, 83),
     (2, 0): (101, 93, 85),
     (2, 1): (99, 91, 84),
-    (2, 3): (68, 54, 42),  # roof edges
-    (2, 4): (104, 82, 60),
+    (2, 3): (74, 66, 47),  # roof edges
+    (2, 4): (133, 113, 80),
     (2, 5): HULL,
     (2, 6): HULL,
     (2, 7): HULL,
-    (3, 0): (114, 90, 65),  # corners of the cab and the sponsons
-    (3, 1): (133, 105, 85),  # worn grips on the shoes
-    (3, 2): (114, 90, 65),
-    (3, 3): (110, 87, 63),
-    (3, 4): (118, 94, 68),
-    (3, 5): (128, 103, 76),
-    (3, 6): (129, 104, 75),  # rivets
-    (3, 7): (131, 106, 79),
+    (3, 0): (170, 147, 107),  # corners of the cab and the sponsons
+    (3, 1): (160, 144, 126),  # worn grips on the shoes
+    (3, 2): (117, 99, 71),
+    (3, 3): (138, 117, 84),
+    (3, 4): (152, 130, 94),
+    (3, 5): (163, 139, 101),
+    (3, 6): (172, 149, 109),  # rivets
+    (3, 7): (165, 141, 104),
 }
-SHOES = {(1, 3): (86, 66, 51), (1, 7): (94, 71, 54), (2, 2): (101, 78, 60)}
+SHOES = {(1, 3): (54, 43, 37), (1, 7): (61, 48, 41), (2, 2): (67, 53, 45)}
 
 
 def source(name):
@@ -123,6 +125,15 @@ class Plate:
             drop = self.rng.uniform(0.6, 2.2) * self.k
             ImageDraw.Draw(self.runs).line((x, y, x, y + drop), 255, round(0.16 * self.k))
 
+    def shadow(self, a, b):
+        """The dark round something that stands out from the plate."""
+        x0, y1 = self.at(a[0], b[0])
+        x1, y0 = self.at(a[1], b[1])
+        mask = Image.new("L", (self.w, self.h))
+        ImageDraw.Draw(mask).rectangle((x0, y0, x1, y1), fill=255)
+        mask = np.asarray(mask.filter(ImageFilter.GaussianBlur(0.5 * self.k)), "f4") / 255
+        self.paint = mix(self.paint, SEAM, 0.85 * mask)
+
     def finish(self, mud=None):
         def soft(image, r):
             return np.asarray(image.filter(ImageFilter.GaussianBlur(r)), "f4") / 255
@@ -155,7 +166,7 @@ def shoe(rng, colour):
     along = np.linspace(0, 1, CELL)[:, None] * np.ones(CELL)
     edge = np.minimum(along, 1 - along)
     paint = mix(paint, MUD, 0.9 * noise(rng, CELL, CELL, 13))
-    paint = mix(paint, DRY, 1.4 * np.exp(-(((along - 0.68) / 0.09) ** 2)) - 0.45)
+    paint = mix(paint, WORN, 1.3 * np.exp(-(((along - 0.68) / 0.09) ** 2)) - 0.4)
     paint = mix(paint, SEAM, 0.55 * np.exp(-(((along - 0.5) / 0.06) ** 2)))
     return mix(paint, SEAM, 1.05 * (1 - edge / 0.16))
 
@@ -172,6 +183,7 @@ STEPS = np.r_[0, np.cumsum(np.hypot(*np.diff(OUTLINE, axis=0).T))]
 def plates():
     """Every plate with a painting of its own, and its left and top on the sheet."""
     side = Plate(3487, (-15, 17.3), (3.7, 15.9), 11.75)
+    side.shadow((-3.9, 6.9), (6.0, 13.0))
     side.seam((-12, 4.6), (-12, 11.2))
     side.seam((-4.4, 6.7), (7.5, 6.7))
     side.seam((1.6, 3.7), (1.6, 6.7))
@@ -181,7 +193,7 @@ def plates():
 
     def low(y, z):
         ends = np.clip((np.abs(y - 1) - 9) / 9, 0, 1)
-        return 1.0 - 0.3 * (z - 3.9) + 0.75 * ends
+        return 1.25 - 0.3 * (z - 3.9) + 0.75 * ends
 
     wrap = Plate(3488, (0, STEPS[-1]), (-5.5, 5.5), 7.4)
     for step in np.delete(STEPS, [0, 2, 11, 13]):
@@ -289,10 +301,23 @@ def lay(corners, faces, made):
     return np.rint(new / SIZE * 65535).astype("<u2")
 
 
+def taper(corners):
+    """Lean the cab's walls inward, as on the painting: wider at its foot, narrower at its roof."""
+    p = corners["p"]
+    cab = (np.abs(p[:, 0]) < 5.2) & (p[:, 2] > 15.25) & (p[:, 1] > 2.3) & (p[:, 1] < 11)
+    wide = 1.1 - 0.26 * (p[cab, 2] - 15.3) / 4.1
+    p[cab, 0] *= wide
+    p[cab, 1] = 6.6 + (p[cab, 1] - 6.6) * wide
+    n = corners["n"][cab, :3] / 127.0
+    n[:, 2] += 0.27 * (np.abs(n[:, 2]) < 0.5)
+    corners["n"][cab, :3] = np.rint(n / np.linalg.norm(n, axis=1, keepdims=True) * 127)
+
+
 def rebuild(corners, faces, skin, made):
     """Give corners that now need two places on the sheet a copy, and drop the unused."""
     every = corners[faces.ravel()].copy()
     every["uv"] = lay(corners, faces, made).reshape(-1, 2)
+    taper(every)
     rows = np.concatenate([every.view("u1").reshape(len(every), -1), skin[faces.ravel()]], 1)
     _, first, back = np.unique(rows, axis=0, return_index=True, return_inverse=True)
     # Keep the first builder's order, which the graphics card reads well.

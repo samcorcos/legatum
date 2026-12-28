@@ -12,7 +12,7 @@ import { STOP_REASON } from './automation';
 // Turn report: events -> human-readable lines, grouped and filterable. Battles are explained
 // with the numbers that decided them (pillar 5: no hidden math).
 import { improvementName, improvementTitle } from './improvements';
-import type { Breakdown, CityView, Event, Faction, Hex, PlayerId, PlayerView, ProductionItem, Resource, TechId, UnitKind, UpkeepPreview } from './types';
+import type { Breakdown, CityView, Event, Faction, Hex, MissionPrize, PlayerId, PlayerView, ProductionItem, Resource, TechId, UnitKind, UpkeepPreview } from './types';
 import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { cardName, nextPriceLine } from './ageCards';
@@ -36,7 +36,7 @@ import { isAircraft, isDogfight, isFighter, readyNotice } from './airText';
 import { wonderLostLine } from './wonderRace';
 import { renameSeats } from './buyCity';
 import { pluralName, pluralPeople, upperFirst, verbFor } from './plural';
-import { missionText } from './missions/catalog';
+import { missionText, prizeGiven } from './missions/catalog';
 import { missionsOn } from './missions/model';
 
 /** Core `MOVE_STOPPED_PREFIX`: the MoveBlocked reason that stops a move after repeated blocked turns. */
@@ -884,10 +884,10 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
 }
 
 /** A mission's line in parts: ": its name" from the engine's catalog, and its city. An empire not met has neither, since both tell which people it is; a city you do not know comes without a name. */
-function missionParts(e: { player: PlayerId; chapter: number; route: number; name: string }, ctx: ReportContext): { met: boolean; title: string; place: string; lost: string } {
+function missionParts(e: { player: PlayerId; chapter: number; route: number; name: string; prize?: MissionPrize }, ctx: ReportContext): { met: boolean; title: string; place: string; lost: string; gave: string | null } {
   const people = ctx.playerFaction?.(e.player), met = people !== undefined;
-  const name = missionText(people, e.chapter, e.route)?.name;
-  return { met, title: name ? `: ${name}` : '', place: met && e.name ? ` in ${e.name}` : '', lost: met && e.name ? e.name : 'a city' };
+  const text = missionText(people, e.chapter, e.route), name = text?.name;
+  return { met, gave: prizeGiven(text, e.prize), title: name ? `: ${name}` : '', place: met && e.name ? ` in ${e.name}` : '', lost: met && e.name ? e.name : 'a city' };
 }
 
 type GoalEvent = Extract<Event, { type: 'FactionGoalCompleted' | 'FactionGoalLost' }>;
@@ -1727,7 +1727,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         at: ctx.cityPos(e.city),
         players: [e.owner],
         weight: 2,
-        details: ['Only one empire can complete this world wonder. Its builder scores +1 VP while holding it.'],
+        details: ctx.missions ? [] : ['Only one empire can complete this world wonder. Its builder scores +1 VP while holding it.'],
       });
     case 'WonderRaceLost':
       // One wording with the city's decision and the moment card (`wonderRace.ts`).
@@ -1893,11 +1893,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.player], weight: 1, tone: toneFor(e.player),
       });
     case 'GreatWorkCompleted':
-      return line('victory', `${who(ctx, e.player)} ${e.again ? 'retook' : e.player === ctx.me ? 'hold' : verbFor(who(ctx, e.player), 'hold')} ${theName(BUILDING_NAME[e.building])} (+${e.vp} VP)`, {
+      return line('victory', `${who(ctx, e.player)} ${e.again ? 'retook' : e.player === ctx.me ? 'hold' : verbFor(who(ctx, e.player), 'hold')} ${theName(BUILDING_NAME[e.building])}${e.vp ? ` (+${e.vp} VP)` : ''}`, {
         players: [e.player], weight: 2, tone: toneFor(e.player),
       });
     case 'GreatWorkLost':
-      return line('victory', `${who(ctx, e.player)} lost ${theName(BUILDING_NAME[e.building])} (−${e.vp} VP)`, {
+      return line('victory', `${who(ctx, e.player)} lost ${theName(BUILDING_NAME[e.building])}${e.vp ? ` (−${e.vp} VP)` : ''}`, {
         players: [e.player], weight: 2, tone: mine(e.player) ? 'bad' : 'good',
       });
     case 'MissionBegun': {
@@ -1906,7 +1906,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'MissionCompleted': {
       const m = missionParts(e, ctx);
-      return line('victory', `${who(ctx, e.player)} ${e.again ? 'scored a mission again' : 'completed a mission'}${m.place}${m.title} (+${e.vp} VP)`, {
+      return line('victory', `${who(ctx, e.player)} ${e.again ? 'scored a mission again' : 'completed a mission'}${m.place}${m.title} (+${e.vp} VP${m.gave ? ` and ${m.gave}` : ''})`, {
         at: m.met ? ctx.cityPos(e.city) : undefined, players: [e.player], weight: 2, tone: toneFor(e.player), openLedger: true,
       });
     }
