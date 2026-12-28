@@ -236,3 +236,83 @@ pub fn bay(wonder: Wonder, at: [f32; 2], sea: [bool; 6], roads: u8) -> f32 {
 pub fn flows(wonder: Wonder) -> bool {
     matches!(wonder, Wonder::VictoriaFalls | Wonder::IguazuFalls)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{fmt::Write, fs, path::Path};
+
+    /// The widest base of a piece on land, and how far its ground may drop: a base is 2.8 high.
+    const BASE: f32 = 20.;
+    const LESS: f32 = 0.5;
+
+    /// How high the ground lies round the stand of each wonder, without roads and with all of them: a line for every 2.5 units
+    /// out, of 32 places round from the east by the south. `-` lies past the hex.
+    fn stands(shapes: &Shapes) -> String {
+        let mut text = String::new();
+        for (k, kind) in KINDS.iter().enumerate() {
+            for roads in [0, 0b11_1111] {
+                writeln!(text, "{kind:?} {roads}").unwrap();
+                for ring in 1..=8 {
+                    let places = (0..32).map(|turn| {
+                        let (s, c) = (turn as f32 * std::f32::consts::TAU / 32.).sin_cos();
+                        let ([x, y], far) = (stand(*kind), ring as f32 * BASE / 8.);
+                        let at = [x + far * c, y + far * s];
+                        if out(at) > 1. {
+                            return "-".into();
+                        }
+                        format!("{:.1}", shapes.with(k, at, roads))
+                    });
+                    writeln!(text, "{}", places.collect::<Vec<_>>().join(" ")).unwrap();
+                }
+            }
+        }
+        text
+    }
+
+    /// A base stands level on the highest ground under it, so ground that drops away leaves it in the air. `stands.txt` holds
+    /// the ground as it was approved: run with STANDS=write after a change that is meant to lower it, and look at a piece there.
+    #[test]
+    fn the_ground_under_a_piece_never_drops() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let units = fs::read_dir(root.join("../../assets/tabletop")).unwrap();
+        for unit in units.map(|e| e.unwrap()) {
+            if unit.file_name().to_string_lossy().starts_with("unit-") {
+                let text = fs::read_to_string(unit.path().join("manifest.json")).unwrap();
+                let manifest: serde_json::Value = serde_json::from_str(&text).unwrap();
+                let wide = manifest["base"]["radius"].as_f64().unwrap_or(0.);
+                assert!(wide <= f64::from(BASE), "{:?}: {wide}", unit.file_name());
+            }
+        }
+        let highs = fs::read(root.join("../../assets/tabletop/wonders/high.u16")).unwrap();
+        let high = |t: &[u8; 2]| (2. * f32::from(u16::from_le_bytes(*t)) / 65535. - 0.5) * HEX_SIZE;
+        let own = highs.as_chunks().0.chunks(SIDE * SIDE);
+        let shapes = Shapes(
+            (KINDS.into_iter().zip(own))
+                .map(|(kind, own)| (kind, own.iter().map(high).collect()))
+                .collect(),
+        );
+        let (now, file) = (stands(&shapes), root.join("src/board/stands.txt"));
+        if std::env::var("STANDS").is_ok_and(|v| v == "write") {
+            fs::write(&file, &now).unwrap();
+        }
+        let before = fs::read_to_string(file).unwrap();
+        assert_eq!(now.lines().count(), before.lines().count());
+        let (mut place, mut dropped) = ("", vec![]);
+        for (now, before) in now.lines().zip(before.lines()) {
+            if now.starts_with(char::is_alphabetic) {
+                assert_eq!(now, before);
+                place = now;
+                continue;
+            }
+            for (now, before) in now.split(' ').zip(before.split(' ')) {
+                if let (Ok(a), Ok(b)) = (now.parse::<f32>(), before.parse::<f32>())
+                    && a < b - LESS
+                {
+                    dropped.push(format!("{place}: {b} to {a}"));
+                }
+            }
+        }
+        assert!(dropped.is_empty(), "{} places: {dropped:#?}", dropped.len());
+    }
+}

@@ -4,6 +4,7 @@
 //! frames. Of a hex the seat has not explored it knows only a built wonder the seat is told of, so nothing drawn
 //! can tell of the land there.
 
+mod afloat;
 mod bridges;
 mod campfire;
 mod caravans;
@@ -95,6 +96,7 @@ pub struct Board {
     finish: finish::Finish,
     fish: fish::Fish,
     flags: flags::Flags,
+    afloat: afloat::Afloat,
     spray: spray::Spray,
     /// The waterfalls in view, for their spray.
     falls: Vec<spray::Falls>,
@@ -311,6 +313,7 @@ impl Board {
             models: Models::new(d, &lit, &blind, &ground.layouts),
             fish: fish::Fish::new(d, &lit, &ground.layouts),
             flags: flags::Flags::new(d, &lit),
+            afloat: afloat::Afloat::new(d, &lit, &ground.layouts),
             ground,
             finish: finish::Finish::new(d, &lit, format),
             spray: spray::Spray::new(d, &lit),
@@ -1559,6 +1562,7 @@ impl Board {
         if self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && seconds > 0. {
             self.ambient = self.ambient.max(8);
         }
+        self.afloat.send(d, q);
         self.spray.rise(d, q, &self.falls, seconds);
         if (self.flags).fly(d, q, &self.cities, &self.land, &sees, scale(&view, 1.)) && seconds > 0.
         {
@@ -1622,6 +1626,7 @@ impl Board {
             if !sun {
                 self.flags.draw(&mut pass);
                 self.fish.draw(&mut pass, groups);
+                self.afloat.draw(&mut pass, groups);
                 self.discs.draw(&mut pass);
                 self.spray.draw(&mut pass);
                 self.campfires.draw(&mut pass);
@@ -1742,6 +1747,7 @@ impl Board {
     ) {
         self.ambient = 0;
         self.falls.clear();
+        self.afloat.laps.clear();
         self.discs.list.clear();
         self.fires.clear();
         self.crowds.iter_mut().for_each(Crowd::clear);
@@ -1844,7 +1850,7 @@ impl Board {
                     base,
                     high: (model.high - down).max(0.),
                 });
-                let body = Stand {
+                let mut body = Stand {
                     rows,
                     blend,
                     owner: [r, g, b, part],
@@ -1858,7 +1864,34 @@ impl Board {
                         self.ambient = self.ambient.max(rate);
                     }
                 }
+                let mut lap = None;
+                if piece == "ship" {
+                    let middle = |tile: u32| {
+                        geom::center(tile as i32 % land.width(), tile as i32 / land.width())
+                    };
+                    let home = middle(p.home);
+                    let harbour = self.cities.iter().any(|c| {
+                        let [a, b] = middle(c.tile);
+                        (a - home[0]).hypot(b - home[1]) < 1.1 * geom::HEX_W
+                    });
+                    let shown =
+                        afloat::takes(afloat::rests(p.clip, p.share, p.steps), harbour, near(at));
+                    afloat::ride(&mut body, unit.id, home, self.drawn, shown);
+                    lap = (shown > 0.).then_some(afloat::Lap {
+                        at: [x, y],
+                        base,
+                        shown,
+                        tip: body.tip,
+                    });
+                }
                 let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
+                if let Some(lap) = lap.filter(|_| visible) {
+                    self.afloat.laps.push(lap);
+                    let (middle, radius) = afloat::bound(body.at, base, model.radius, model.high);
+                    if self.drawn > 0. && sees(middle, radius) {
+                        self.ambient = self.ambient.max(afloat::RATE);
+                    }
+                }
                 if let Some(flight) = loaded.flight.as_ref().filter(|_| visible) {
                     let discs = flight.discs(unit.id, &body, self.drawn);
                     self.discs.list.extend(discs);
