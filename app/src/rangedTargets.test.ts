@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { shootsOnTap } from './rangedTargets';
+import { hasRangedShot, rangedEnemyAt, shootsOnTap } from './rangedTargets';
+import { BARBARIAN } from './barbarians';
 import type { PlayerView, UnitView } from './types';
 
 // A 6x1 strip of flat grassland: your Archer at (0,0), an at-war rival city at (2,0).
@@ -37,12 +38,33 @@ it('Move only redirects a pure ranged unit onto a clear, legal field shot', () =
   expect(shootsOnTap(v, archer, pos, 'move')).toBe(false);
 });
 
-it('Move preserves city and empty camp entry while a normal tap still shoots', () => {
+it('Move still enters a city that a normal tap shoots', () => {
   const v = view(true);
   const pos = v.cities[0].pos;
   expect(shootsOnTap(v, archer, pos, 'move')).toBe(false);
+  expect(shootsOnTap(v, archer, pos, 'normal')).toBe(true);
+});
+
+it('a tap walks into an empty camp; only Ranged Attack shoots it', () => {
+  const v = view(true);
+  const pos = v.cities[0].pos;
   v.cities = [];
   v.barbarian_camps = [{ pos, visible: true }];
+  expect(shootsOnTap(v, archer, pos)).toBe(false);
   expect(shootsOnTap(v, archer, pos, 'move')).toBe(false);
-  expect(shootsOnTap(v, archer, pos, 'normal')).toBe(true);
+  expect(shootsOnTap(v, archer, pos, 'ranged')).toBe(true);
+  // The Ranged Attack order stays on offer, but never as the reason to lead with a shot.
+  expect(rangedEnemyAt(v, pos)).toBe(true);
+  expect(hasRangedShot(v, archer)).toBe(true);
+  expect(hasRangedShot(v, archer, false)).toBe(false);
+});
+
+it('a tap still shoots a camp with a defender on it', () => {
+  const v = view(true);
+  const pos = v.cities[0].pos;
+  v.cities = [];
+  v.barbarian_camps = [{ pos, visible: true }];
+  v.units = [{ ...archer, id: 8, owner: BARBARIAN, kind: 'Spearman', ranged: 0, pos, military: true }];
+  expect(shootsOnTap(v, archer, pos)).toBe(true);
+  expect(hasRangedShot(v, archer, false)).toBe(true);
 });

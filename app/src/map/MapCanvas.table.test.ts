@@ -8,7 +8,7 @@ import { hexEq, hexToPixel, tileIndex } from '../hex';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
 import { FixtureClient, keepAliveCity, refreshVision } from '../test/fixtureEngine';
-import type { Event, Hex } from '../types';
+import type { Event, Hex, PlayerView } from '../types';
 import { centerOnWorld } from './camera';
 import { HEX_SIZE } from './grid';
 import { IDLE_FPS } from './idleLife';
@@ -110,6 +110,19 @@ it('opens in the normal view and clicks land on the hex they appear to land on, 
     expect(useGame.getState().selection).toEqual({ kind: 'unit', id: other.id });
   }
   expect(checked).toBeGreaterThan(200);
+});
+
+it('asks for the ground once, not at every step of the search, when it brings a selected unit clear of the panels', async () => {
+  act(() => useGame.setState({ selection: null }));
+  hook().camera.zoom = 2.4;
+  document.body.firstElementChild!.className = 'game';
+  for (let i = 0; i < 30; i++) frame();
+  const { renderer } = surface.board as unknown as { renderer: { ground(x: number, y: number): number } }, ground = vi.spyOn(renderer, 'ground');
+  act(() => useGame.setState({ selection: { kind: 'unit', id: own.id } }));
+  // Two places on the screen, 65 samples under each, and the few points that every selection asks for.
+  await vi.waitFor(() => { frame(); expect(ground.mock.calls.length).toBeGreaterThan(130); }, { timeout: 5000 });
+  for (let i = 0; i < 40; i++) frame();
+  expect(ground.mock.calls.length).toBeLessThan(300);
 });
 
 it('stays exactly where it is when a unit in clear view is selected', () => {
@@ -825,6 +838,21 @@ it('draws the board as far as the turn has played, and the new view from then on
   act(() => useGame.setState({ anim: { ...anim, start: now + 16 }, views: [{ ...after }] }));
   frame();
   expect(seen[0]).toEqual([0, false, false]);
+});
+
+it('plays the turn back with an unmet empire\'s landmarks left out (#2805)', () => {
+  const start = useGame.getState().views![0]!;
+  const colonia = [{ of: 9, holder: 9, city: 99, at: { q: 9, r: 9 }, name: 'Ostia' }];
+  const after = { ...start, colonias: colonia, players: [...start.players, { ...start.players[0]!, id: 9, team: 9 }], diplomacy: { ...start.diplomacy, met: [], relations: [] } } as unknown as PlayerView;
+  const events = [{ type: 'BarbarianCampCleared', camp: 1, at: { q: 9, r: 9 }, by: 0, unit: null, gold: 1 }] as unknown as Event[];
+  const board = playedBoard(events, { ...after, turn: after.turn - 1, barbarian_camps: [{ pos: { q: 9, r: 9 }, visible: true }] }, after, 40, null, null)!;
+  const seen: unknown[] = [];
+  surface.draw = (input) => { seen.push([input.view.barbarian_camps?.length ?? 0, input.view.colonias?.length]); return true; };
+  const anim = { start: now + 16, duration: 0, rate: 1, paths: new Map(), plan: null, moments: null, board };
+  act(() => useGame.setState({ anim, views: [after] }));
+  while (now < anim.start + board.total + 32) frame();
+  expect(seen[0]).toEqual([1, 0]);
+  expect(seen.at(-1)).toEqual([0, 0]);
 });
 
 it('draws the flat map in the same frame the renderer fails, and never asks it again', () => {

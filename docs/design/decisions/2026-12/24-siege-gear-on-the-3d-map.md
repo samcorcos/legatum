@@ -16,3 +16,16 @@ if any other piece is slipped in.
 
 **Cost.** The map's packets go from format 2 to 3, a unit's pose row holds 13 numbers instead of 11, and there is one
 more pack, `siege-gear`.
+
+## Keep the current models (2026-12-28, issue #3519)
+
+**Decision (Sam).** Keep the current siege models and close draft #3524 unmerged. This covers only these five models.
+No further work on them is planned. Sam gave no separate reason, and this is not a permanent ban.
+
+**What the tests found (not Sam's words).** #3524 tried two rounds of new shapes and paint. In blind naming tests at
+normal zoom (1.25x), with 15 views per set, neither round nor the current models got one clear correct name. The second
+round had more contrast but was not named more reliably. Each set had one viewer, so the tests are small and do not
+prove why the pieces are hard to name.
+
+**What the agents advised.** The [design review](https://github.com/samcorcos/legatum/issues/3519#issuecomment-8136573704)
+recommended stopping, and lists what new evidence would justify another look.

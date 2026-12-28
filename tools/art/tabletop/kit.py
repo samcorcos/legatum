@@ -2,6 +2,7 @@
 
 Map units: x east, y south, z up. A work leaves the hex's middle free for a unit."""
 import os
+from contextlib import contextmanager
 from multiprocessing import Pool
 from pathlib import Path
 import numpy as np
@@ -142,6 +143,20 @@ class Work:
         self.faces, self.luck = [], np.random.default_rng(seed)
         # The share of the land's own colour at the corners of a face, by its number.
         self.turf = {}
+        # Living things made from a source model. They are gone once the work is pillaged.
+        self.herd = []
+        # How each part moves, and which part the corners of a face go with, by its number. 0 stands still.
+        self.moves, self.part = [], {}
+
+    @contextmanager
+    def moving(self, move, where=lambda p: True):
+        """What is built in here goes as one part. `move` gives its 3 by 4 at a share of the round, and at 0 leaves it where
+        it is built. Corners not `where` it asks stay, so that a rope can hang from a beam that does not move."""
+        first = len(self.faces)
+        yield
+        self.moves.append(move)
+        for k in range(first, len(self.faces)):
+            self.part[k] = [len(self.moves) * bool(where(p)) for p in self.faces[k][0]]
 
     def face(self, outline, paint, away, tint=1., turf=None, normals=None, fine=False, grain=None):
         """One flat side that looks away from a place. `turf` is how far each corner is grown over by the land round it."""
@@ -151,6 +166,13 @@ class Work:
         if turf is not None:
             self.turf[len(self.faces)] = turf
         self.faces.append((on, np.repeat(n[None], len(on), 0) if normals is None else unit(normals), paint, grain, tint, fine))
+
+    def beast(self, levels, coat, at, turn):
+        """One that stands at a place, its head to the east unless turned. Each level is places, directions, places on its
+        coat from 0 to 1, and triangles."""
+        c, s = np.cos(turn), np.sin(turn)
+        spin = np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]])
+        self.herd.append((coat, [(p @ spin + [*at, 0], n @ spin, uv, tris) for p, n, uv, tris in levels]))
 
     def hull(self, points, paint, grain=None, tint=1., smooth=False, fine=False):
         """The convex solid round these points. `fine` parts are left out of the light level."""
@@ -365,8 +387,15 @@ def daylight(face):
     return openness(world, np.repeat(m[None], len(world), 0), front, 16).reshape(place.shape[:2]), openness(on, normals, close, 32)
 
 
+def seen_whole(pos, normal, solid):
+    """The light at the corners of something round, past what stands close by."""
+    close = solid[((solid.min(1) < pos.max(0) + 7) & (solid.max(1) > pos.min(0) - 7)).all(1)]
+    return .3 + .7 * openness(pos, normal, close, 32)
+
+
 def bake(works, width, height):
-    """Paint every face into one sheet. Returns the models for `pack` and the picture."""
+    """Paint every face into one sheet. Returns the models for `pack` and the picture. The parts that move are numbered from 1
+    through all the works, in their order."""
     paints = {n: swatch(n) for n in (*SWATCHES, *DRAWN)}
     pad, charts = 2, []
     for name, work in works.items():
@@ -391,9 +420,15 @@ def bake(works, width, height):
     order = sorted(range(len(charts)), key=lambda i: -charts[i][8][1])
     x = y = row = 0
     models = {n: [] for n in works}
-    solids = {n: np.concatenate([[(on[0], on[i], on[i + 1]) for i in range(1, len(on) - 1)] for on, *_ in w.faces]) for n, w in works.items()}
+    sides = lambda faces: np.concatenate([[(on[0], on[i], on[i + 1]) for i in range(1, len(on) - 1)] for on, *_ in faces])
+    solids = {n: sides(w.faces) for n, w in works.items()}
+    # What moves throws no lasting shade on what stands still.
+    fixed = {n: sides([f for k, f in enumerate(w.faces) if k not in w.part]) for n, w in works.items()}
+    before = dict(zip(works, np.cumsum([0] + [len(w.moves) for w in works.values()])))
+    # A herd shuts no light out of what is built, or its shade would stay when it is gone.
     # The light takes nearly all of the time. It is the same however many processes (`JOBS`) share it.
-    faces = [(*charts[i][2:], works[charts[i][0]].faces[charts[i][1]][1], solids[charts[i][0]]) for i in order]
+    faces = [(*charts[i][2:], works[charts[i][0]].faces[charts[i][1]][1],
+              (solids if charts[i][1] in works[charts[i][0]].part else fixed)[charts[i][0]]) for i in order]
     with Pool(int(os.environ.get('JOBS', 1))) as pool:
         lights = pool.map(daylight, faces, 16)
     for i, (seen, corner) in zip(order, lights):
@@ -430,8 +465,18 @@ def bake(works, width, height):
         if m[2] > -.94 and max(seen.max(), corner.max()) > 0:
             models[name].append((k, uv, .3 + .7 * corner))
         x += w + 2 * pad
+    # The coats lie in a row under the faces, each with its edge carried out over the gap.
+    x, y, coats = 0, y + row, {}
+    for coat in {id(c): c for w in works.values() for c, _ in w.herd}.values():
+        h, w = coat.shape[:2]
+        if y + h + 8 > height or x + w + 8 > width:
+            raise ValueError('no room for the coats')
+        sheet[y:y + h + 8, x:x + w + 8] = np.pad(coat, ((4, 4), (4, 4), (0, 0)), 'edge')
+        used[y:y + h + 8, x:x + w + 8] = True
+        coats[id(coat)] = np.array([x + 4, y + 4]), np.array([w, h])
+        x += w + 8
     sheet[~used] = sheet[used].mean(0)
-    print(f'{len(charts)} faces fill {y + row} of {height} rows')
+    print(f'{len(charts)} faces and {len(coats)} coats fill {np.flatnonzero(used.any(1)).max() + 1} of {height} rows')
     out = {}
     for name, faces in models.items():
         levels = []
@@ -447,8 +492,18 @@ def bake(works, width, height):
                 if np.cross(on[1] - on[0], on[2] - on[0]) @ normals[0] > 0:
                     fan = [(a, c, b) for a, b, c in fan]
                 turf = works[name].turf.get(k, [0] * len(on))
-                extra += [(0, GLOSS.get(paint, 0), round(255 * t), 0) for t in turf]
+                part = works[name].part.get(k, [0] * len(on))
+                extra += [(0, GLOSS.get(paint, 0), round(255 * t), p and p + before[name]) for t, p in zip(turf, part)]
                 pos.append(on), normal.append(normals), uvs.append(uv), opens.append(open_), tris.extend(fan)
+            herd = works[name].herd
+            for k, (coat, shapes) in enumerate(herd):
+                at, facing, uv, sides = shapes[light]
+                others = [s[-1][0][s[-1][3]] for j, (_, s) in enumerate(herd) if j != k]
+                corner, size = coats[id(coat)]
+                tris.extend((sides + sum(map(len, pos))).tolist())
+                pos.append(at), normal.append(facing), uvs.append((corner + uv * size) / [width, height])
+                opens.append(seen_whole(at, facing, np.concatenate([solids[name], at[sides], *others])))
+                extra += [(0, 0, 0, 255)] * len(at)
             pos, normal = np.concatenate(pos), np.concatenate(normal)
             levels.append(dict(pos=pos, normal=normal, open=np.concatenate(opens), uv=np.concatenate(uvs).clip(0, 1), tris=np.array(tris)))
             if np.any(extra):

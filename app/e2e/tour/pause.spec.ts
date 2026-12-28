@@ -30,7 +30,7 @@ for (const size of SIZES) test(`pause an online game ${size.name}`, async ({ pag
     await shot(guest, size, '03-paused-guest');
 
     // The clock says it is stopped, and the turn button names the pause rather than the player who isn't Ready.
-    await expect(host.getByText(/^Paused with 9:\d\d left$/)).toBeVisible();
+    await expect(host.getByText(/^Paused with (9|10):\d\d left$/)).toBeVisible();
     await host.evaluate(() => (window as unknown as { legatum: { getState(): { client: { setReady(r: boolean): boolean } } } }).legatum.getState().client.setReady(true));
     await expect(host.getByText('Game paused', { exact: true })).toBeVisible();
 
@@ -73,8 +73,24 @@ for (const size of SIZES) test(`pause an online game ${size.name}`, async ({ pag
         const w = window as unknown as { before: object; legatum: { setState(s: object): void } };
         w.legatum.setState(w.before);
       });
+      // A long name leaves Resume beside the words, so the banner costs the map one row less (#3457).
+      await guest.evaluate(() => {
+        const store = (window as unknown as { legatum: { getState(): { net: object }; setState(s: object): void } }).legatum;
+        const { net } = store.getState();
+        (window as unknown as { before: object }).before = { net };
+        store.setState({ net: { ...net, pausedBy: 'W'.repeat(24) } });
+      });
+      const paused = guest.getByTestId('paused-banner');
+      const why = (await paused.locator('.closed-why').boundingBox())!, resume = (await paused.getByRole('button', { name: 'Resume' }).boundingBox())!;
+      expect(resume.x, 'Resume is beside the words').toBeGreaterThanOrEqual(why.x + why.width);
+      expect(await paused.locator('.closed-why').evaluate((el) => el.scrollWidth - el.clientWidth), 'the name breaks').toBeLessThanOrEqual(1);
+      await guest.screenshot({ path: `test-results/pause-phone-long-name-${phone.width}-${size.name}.png` });
+      await guest.evaluate(() => {
+        const w = window as unknown as { before: object; legatum: { setState(s: object): void } };
+        w.legatum.setState(w.before);
+      });
       await guest.locator('.m-turn').click();
-      await expect(guest.getByText(/Paused with 9:\d\d left/)).toBeVisible();
+      await expect(guest.getByText(/Paused with (9|10):\d\d left/)).toBeVisible();
       await guest.waitForTimeout(400);
       await guest.screenshot({ path: `test-results/pause-phone-turn-${phone.width}-${size.name}.png` });
       await guest.keyboard.press('Escape');

@@ -3,7 +3,7 @@
 use super::pack::Pack;
 use super::packets::SiteKind;
 use super::scatter::from_road;
-use crate::noise::rnd;
+use crate::noise::{hash3, rnd};
 use legatum_core::types::ImprovementKind;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -21,6 +21,28 @@ pub fn fires(model: &str, pillaged: bool) -> u16 {
         _ if pillaged => PILLAGED,
         _ => 0,
     }
+}
+
+/// Frames a second the moving parts ask of the page's slow clock: the wind's own.
+pub const RATE: u8 = 8;
+/// They stand still where a map unit is fewer device pixels than this: nobody could see them move.
+pub const SHOWS: f32 = 1.;
+
+/// Whether a model has parts that move.
+pub fn busy(model: &str) -> bool {
+    matches!(model, "quarry" | "deep-quarry" | "mine" | "deep-mine")
+}
+
+/// `Stand::blend` of a work whose parts move: 0, how far it is from one pose to the next, and the two. Every tile is at a
+/// moment of its own. On a stopped clock they stand as they were built.
+pub fn moved((round, steps): (f32, u8), tile: u32, seconds: f32) -> [u8; 4] {
+    if seconds <= 0. {
+        return [0; 4];
+    }
+    let share = hash3(tile as i32, 0, 5) as f32 + seconds / round;
+    let at = share.rem_euclid(1.) * f32::from(steps);
+    let row = (at as u8).min(steps - 1);
+    [0, ((at - f32::from(row)) * 255.) as u8, row, row + 1]
 }
 
 /// The model of the pack `works` for an improvement, as the 2D map picks its painting. A pillaged one keeps it.
@@ -85,13 +107,19 @@ const ROUND: f32 = 72.;
 /// How many of the maps are the works'. A town's own come after them.
 pub const YARDS: usize = WORN.len();
 
-/// The map of one yard: how far off each place lies from what stands there, and how dark its earth is.
-pub fn yard(dark: u8, far: impl Fn([f32; 2]) -> f32) -> Vec<[u8; 2]> {
+/// The map of one yard: how far off each place lies from what stands there, how dark its earth is, and how far off the line of
+/// a town's Walls lies.
+pub fn yard(
+    dark: u8,
+    far: impl Fn([f32; 2]) -> f32,
+    walls: impl Fn([f32; 2]) -> f32,
+) -> Vec<[u8; 4]> {
     let at = |k: u32| ((k as f32 + 0.5) / YARD as f32 - 0.5) * ROUND;
     (0..YARD * YARD)
         .map(|k| {
-            let far = far([at(k % YARD), at(k / YARD)]);
-            [((far + 2.) * 14.).clamp(0., 255.) as u8, dark]
+            let place = [at(k % YARD), at(k / YARD)];
+            let [far, walls] = [(far(place) + 2.) * 14., walls(place).abs() * 25.];
+            [far as u8, dark, walls as u8, 0]
         })
         .collect()
 }
@@ -171,9 +199,9 @@ impl Feet {
     }
 
     /// A map for each of [`WORN`], facing north: how far off the work stands, and how dark the earth is.
-    pub fn yards(&self) -> Vec<[u8; 2]> {
+    pub fn yards(&self) -> Vec<[u8; 4]> {
         let map = |(model, dark): (&'static str, u8)| {
-            yard(dark, move |[x, y]| {
+            let far = move |[x, y]: [f32; 2]| {
                 match model {
                     // Trodden all over inside its palisade.
                     "camp" => x.hypot(y) - 21.,
@@ -186,7 +214,8 @@ impl Feet {
                     }
                     _ => self.distance(model, 0., [x, y]),
                 }
-            })
+            };
+            yard(dark, far, |_| f32::MAX)
         };
         WORN.into_iter().flat_map(map).collect()
     }
@@ -196,6 +225,16 @@ impl Feet {
         let near = |[a, b]: [f32; 2]| (x - a).hypot(y - b);
         let nearest = self.turned(model, turn).map(near).fold(f32::MAX, f32::min);
         nearest - 0.7 * self.step
+    }
+
+    /// How far a place lies before a work, as the normal view from the south has it, also with the map turned a little to
+    /// either side. A thing there that hides no more ground than this hides none of the work. Beside it and behind it
+    /// nothing does.
+    pub fn before(&self, model: &str, turn: f32, [x, y]: [f32; 2]) -> f32 {
+        let behind = |[a, b]: &[f32; 2]| y > *b && (x - a).abs() < y - b + self.step;
+        let near = |[a, b]: [f32; 2]| (x - a).hypot(y - b);
+        let squares = self.turned(model, turn).filter(behind);
+        squares.map(near).fold(f32::MAX, f32::min) - 0.7 * self.step
     }
 
     /// Whether places lie more than `room` from a work. It turns the work once, for many of them.
@@ -327,6 +366,65 @@ mod tests {
         for name in works.chain(sites) {
             assert!(pack.models[name].radius < HEX_SIZE, "{name}");
             assert!(feet.distance(name, 0., [0., 0.]) > 10., "{name}");
+        }
+    }
+
+    #[test]
+    fn a_works_parts_come_round_without_a_jump() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        let round = pack.round.unwrap();
+        assert_eq!(moved(round, 7, 0.), [0; 4]);
+        let at = |tile, n: i32| {
+            let [_, part, row, next] = moved(round, tile, 0.01 + 0.05 * n as f32);
+            assert_eq!(next, row + 1);
+            f32::from(row) + f32::from(part) / 255.
+        };
+        let steps = f32::from(round.1);
+        let far = (0..1000).map(|n| (at(7, n + 1) - at(7, n)).rem_euclid(steps));
+        assert!(far.fold(0., f32::max) < 0.3);
+        assert!((at(7, 0) - at(8, 0)).abs() > 0.5, "each in its own time");
+        // The last row is the first, where everything stands as it was built.
+        let bend = pack.bend.unwrap();
+        let wide = bend.bones as usize * 12;
+        assert_eq!(bend.poses.len(), wide * (round.1 as usize + 1));
+        let still = |row: &[f32]| {
+            row.iter().enumerate().all(|(k, v)| {
+                let own = if k % 12 % 5 == 0 { 1. } else { 0. };
+                (v - own).abs() < 1e-4
+            })
+        };
+        assert!(still(&bend.poses[..wide]) && still(&bend.poses[bend.poses.len() - wide..]));
+    }
+
+    #[test]
+    fn only_a_pastures_herd_goes_when_it_is_pillaged() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        for (name, model) in &pack.models {
+            let herd = matches!(name.as_str(), "pasture" | "ranch");
+            for (far, level) in model.levels.iter().enumerate() {
+                let corners =
+                    &pack.corners[level.corners.start as usize..level.corners.end as usize];
+                if herd {
+                    let beasts = if name == "pasture" { 5 } else { 8 };
+                    let marked = corners.iter().filter(|c| c.extra[3] == 255).count();
+                    assert_eq!(marked % beasts, 0, "{name}");
+                    assert!(marked / beasts <= [480, 240][far], "{name}");
+                }
+                let sides = &pack.indices[level.indices.start as usize..level.indices.end as usize];
+                let mark = |&i: &u16| corners[i as usize].extra[3];
+                assert_eq!(corners.iter().any(|c| c.extra[3] == 255), herd, "{name}");
+                assert!(corners.iter().any(|c| c.extra[3] == 0), "{name}");
+                // The shader asks for more than half, so a side goes whole or stays whole. The rest are parts that move.
+                assert!(corners.iter().all(|c| matches!(c.extra[3], 0..128 | 255)));
+                let gone = |i| mark(i) == 255;
+                assert!(
+                    sides
+                        .chunks(3)
+                        .all(|s| s.iter().all(|i| gone(i) == gone(&s[0])))
+                );
+                let moves = corners.iter().any(|c| matches!(c.extra[3], 1..128));
+                assert_eq!(moves, busy(name), "{name}");
+            }
         }
     }
 }

@@ -11,7 +11,7 @@ import { cityFireStatus } from './format';
 import { defenderAt, exactOdds, damage } from './combat';
 import { peakAttackCost, previewPath } from './path';
 import { attackAftermath } from './aftermath';
-import { assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, forecastWinLabel, homecoming, homecomingLine } from './ui/forecastWarnings';
+import { assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, celticSack, forecastWinLabel, homecoming, homecomingLine } from './ui/forecastWarnings';
 
 /** The target's name for titles ("Attack Sunken India"), never raw coordinates. */
 export function forecastTargetName(view: PlayerView, target: Hex): string | null {
@@ -294,10 +294,13 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const through = intercept && f.air_defence_teammate && !pooledCity && !combined
     ? { walls: throughWalls, health: Math.min(f.defender_hp, Math.max(0, f.expected_damage_to_defender - throughWalls)) }
     : undefined;
+  // A Celtic capture burns the city (core `rules/battle.rs`). Only a Celtic melee forecast on a city that can burn carries
+  // `sack_gold`, so a ranged aim whose queued melee attack can take the city asks who is taking it (#2131).
+  const sacked = f.sack_gold != null || (!!city && !!assault?.can_capture && celticSack(view, city, unit.owner));
   const baseHeadline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,
-    wallsLose: wallsLoss, intercepted: !!intercept, mayPass: f.air_defence_teammate, through, sacked: f.sack_gold != null,
+    wallsLose: wallsLoss, intercepted: !!intercept, mayPass: f.air_defence_teammate, through, sacked,
     pooled: pooledCity, garrisonHit: !!city && !!defUnit?.military,
     wallsName: city ? itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, city.owner)) : undefined,
   });
@@ -355,8 +358,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   // Occupation lock experiment: a capture that can happen this turn also locks the capturing unit and freezes the city.
   // Taking an empire's last city eliminates it, which lifts the occupation lock at once: only one of the two rows applies.
   const rebelWarning = city && assault?.can_capture && assault.capture_chance > 0 ? lastCityWarning(view, city) : null;
-  // A sacked city burns (the core sends `sack_gold` exactly then): no garrison stays, so no lock.
-  const lockWarning = !rebelWarning && f.sack_gold == null && city && assault?.can_capture && assault.capture_chance > 0 ? occupationLockWarning(view, unit, city) : null;
+  // A sacked city burns: no garrison stays, so no lock.
+  const lockWarning = !rebelWarning && !sacked && city && assault?.can_capture && assault.capture_chance > 0 ? occupationLockWarning(view, unit, city) : null;
   const elsewhereName = elsewhere ? itemName({ kind: 'Unit', unit: elsewhere.kind }, view.players.find((p) => p.id === elsewhere.owner)?.faction) : null;
   const combinedReplyingCount = combinedMe
     ? combined!.attacks.filter((a) => a.attack_kind === 'Melee' && a.damage_to_attacker > 0).length
@@ -406,8 +409,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     // The headline already names the loss: the red risk row would only repeat it.
     risk: headline.kind === 'loss' ? null : risk,
     hpAfter, peak, aftermath, lockWarning, rebelWarning,
-    // A Celtic capture burns the city (the core sends `sack_gold` exactly then): the words say "sack".
-    sacked: f.sack_gold != null,
+    // The words say "sack".
+    sacked,
     // A city you founded comes home with its full population when you retake it (#2105).
     home: !!city && homecoming(city, unit, ranged),
     homeLine: city ? homecomingLine(city, unit, ranged) : null,

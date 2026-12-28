@@ -222,6 +222,10 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await expect(alarm).toHaveAttribute('data-armed', '');
       if (kind === 'breach') await expect(alarm).toContainText('broke the Alliance with you early');
       if (kind === 'cityLost') await expect(alarm.locator('.alarm-fact.strong .alarm-fact-text')).toContainText('seized 80 Gold');
+      if (kind === 'allyWar') {
+        await expect(alarm.locator('.alarm-fact.good')).toHaveText('None of your cities was attacked.');
+        await expect(alarm.locator('.alarm-show')).toHaveText('Show on map');
+      }
       await shot(page, size, name);
       const action = alarm.locator('.alarm-primary');
       await expect(action).toHaveAccessibleName(primary);

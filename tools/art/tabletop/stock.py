@@ -1,5 +1,24 @@
-"""The Pasture and the Ranch: a long byre, and a closed pen beside it with fodder set out in it."""
+"""The Pasture and the Ranch: a long byre, and cattle in a closed pen beside it."""
+import io
+from pathlib import Path
 import numpy as np
+from PIL import Image
+
+COW = Path(__file__).resolve().parents[1] / 'cow/herd.npz'
+
+
+def cattle():
+    """The cow of `tools/art/cow` in each of its poses, near and far, and its coats, linear."""
+    data = np.load(COW)
+    coats = np.asarray(Image.open(io.BytesIO(data['coats'].tobytes())).convert('RGB'), float) / 255
+    side = len(coats)
+
+    def shape(pose, level):
+        way = data[f'{pose}-{level}-n'] / 127
+        return (data[f'{pose}-{level}-p'].astype(float), way / np.linalg.norm(way, axis=1, keepdims=True),
+                data[f'{level}-uv'] / 65535, data[f'{level}-tris'].astype(int))
+    poses = {pose: [shape(pose, level) for level in ('near', 'far')] for pose in ('stand', 'graze', 'graze-aside')}
+    return poses, [coats[:, x:x + side] ** 2.2 for x in range(0, coats.shape[1], side)]
 
 
 def pen(w, corners, high=2.7):
@@ -12,25 +31,15 @@ def pen(w, corners, high=2.7):
     w.fence([*points, points[0]], high, 'timber', 1.6)
 
 
-def rack(w, at, turn, long=6.):
-    """A hayrack: two leaning sides of pale rails on legs, heaped with hay."""
-    c, n = np.cos(turn), np.sin(turn)
-    put = lambda a, b, z: np.array([at[0] + c * a - n * b, at[1] + n * a + c * b, z])
-    l = long / 2
-    w.hull([put(a * l * .9, b, z) for a in (-1, 1) for b, z in ((-.3, 1.2), (.3, 1.2), (-1.35, 3.1), (1.35, 3.1), (0, 4.3))], 'straw', [c, n, 0], 1.1)
-    for b in (-1, 1):
-        w.beam(put(-l, 1.65 * b, 3.2), put(l, 1.65 * b, 3.2), .45, 'timber', 1.6)
-        for a in (-l, -l / 3, l / 3, l):
-            w.beam(put(a, .3 * b, 1.), put(a, 1.65 * b, 3.3), .36, 'timber', 1.5, fine=abs(a) < l)
-        for a in (-l, l):
-            w.beam(put(a, 1.2 * b, -1), put(a, .1 * b, 2.2), .5, 'timber', 1.4)
-
-
 def rick(w, at, r=2.6):
     w.round(at, [(-1, .95 * r), (.5 * r, r), (1.3 * r, .72 * r), (1.95 * r, .12 * r)], 'straw')
 
 
+# Pied, brown, pied, pale and dark, over and over.
+COATS = (0, 1, 0, 2, 3)
+POSES, PAINTS = cattle()
 PEN = [(3.5, -29), (15, -23.5), (27.5, -15), (28.5, -2), (25.5, 9.5), (16, 11.5), (15.8, 2), (13.4, -10.2), (4.6, -15.6)]
+HERD = [((9, -21), 2.7, True), ((17.5, -17.5), .5, True), ((16.5, -9.5), -2.2, False), ((23.5, -9), 1.9, True), ((20.5, -.5), 3.4, True), ((20.5, 7), -.5, True), ((11.6, -15.3), -.3, True), ((25, 2.5), -1.8, False)]
 
 
 def pasture(w, ranch):
@@ -44,8 +53,5 @@ def pasture(w, ranch):
         rick(w, (-25.5, -9.5, 0), 2.7)
     pen(w, PEN)
     w.box((24, -14.2, 0), (4.6, 1.6, 1.4), 'timber', .62)
-    for at, turn in (((19.5, -7.6), 1.1), ((21.6, 4.6), 1.75))[:2 if ranch else 1]:
-        rack(w, at, turn)
-    # What fell from them, and what was strewn by hand.
-    for x, y, r in ((17.2, -11.4, 1.5), (23.2, -4.4, 1.7), (10.6, -19.4, 1.8), (19.4, .6, 1.4), (22.6, 8.2, 1.3))[:5 if ranch else 4]:
-        w.heap((x, y, -.1), r, .5, 'straw', 1.05)
+    for k, (at, turn, grazes) in enumerate(HERD[:8 if ranch else 5]):
+        w.beast(POSES[('graze-aside' if k % 3 == 1 else 'graze') if grazes else 'stand'], PAINTS[COATS[k % len(COATS)]], at, turn)

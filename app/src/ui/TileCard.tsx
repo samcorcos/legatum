@@ -5,7 +5,7 @@ import { improvementKindFor, isDormant } from '../improvements';
 import { shelterNotice } from '../path';
 import { distance, hexEq, tileIndex } from '../hex';
 import { isCalmRouteNote } from '../path';
-import { declaredWarTeams, empireIfMet, empireOfPlayer, placeName, unmetPlayer, withDeclaredWars } from '../empires';
+import { declaredWarTeams, empireIfMet, empireOfPlayer, hideUnmetLandmarks, placeName, unmetPlayer, withDeclaredWars } from '../empires';
 import { upperFirst, verbFor } from '../plural';
 import { Icon, YIELD_KEYS, YIELD_LABEL, YieldIcon } from './bits';
 import { RelationBadge } from './ringMedallion';
@@ -18,6 +18,8 @@ import { Amount, Amounts } from './Amounts';
 import { cityFireStatus } from '../format';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { BARBARIAN_INK, campAt, CAMP_CLEAR_GOLD, isBarbarian } from '../barbarians';
+import { emptyCampLine } from '../campPrize';
+import { emptyCampAt } from '../rangedTargets';
 import { isReadOnlyObserver, useGame } from '../store';
 import { GREAT_WORK_VP, buildingIconName, isGrow, sameItem, wallLevelLabel, wonderTileText, MAX_WALL_UPGRADES } from '../data';
 import { atWar, relationKindOf } from '../diplomacy';
@@ -50,12 +52,13 @@ export function constantinopleWallsLine(view: PlayerView, city: { owner: number 
 const NO_ORDERS: Order[] = [];
 const NO_ERRORS: OrderError[] = [];
 
-export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinforcement, note, refusal, givesUp }: { view: PlayerView; hex: Hex; anchor?: CardAnchor; routeWarning?: string; blockedReason?: string; reinforcement?: { text: string; late: boolean }; note?: string; refusal?: string; /** What a wonder placed here gives up, which `note` states. */ givesUp?: Yields | null }) {
+export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason, reinforcement, note, refusal, givesUp }: { view: PlayerView; hex: Hex; anchor?: CardAnchor; routeWarning?: string; blockedReason?: string; reinforcement?: { text: string; late: boolean }; note?: string; refusal?: string; /** What a wonder placed here gives up, which `note` states. */ givesUp?: Yields | null }) {
   const placed = usePlacedCard<HTMLDivElement>(anchor);
   const selection = useGame((st) => st.selection);
   const watching = useGame(isReadOnlyObserver);
   const orders = useGame((st) => st.orders[st.seat]) ?? NO_ORDERS;
   const errors = useGame((st) => st.errors[st.seat]) ?? NO_ERRORS;
+  const view = hideUnmetLandmarks(seen, watching ? seen : withDeclaredWars(seen, orders, errors));
   const contactView = watching ? view : withDeclaredWars(view, orders, errors);
   const declaredTeams = watching ? [] : declaredWarTeams(orders, errors);
   /** Relation badge for a tile or unit owner: a valid queued War displays "War declared" while keeping engine treaty timing untouched. */
@@ -264,7 +267,9 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
         <div className="tilecard-row barbarian-camp">
           <span className="swatch" style={{ background: BARBARIAN_INK.blood }} /> <b>Barbarian camp</b>
           {!camp.visible && <span className="muted"> · last seen</span>}
-          <div className="muted">{watching ? <>Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" /> once its guard is gone.</> : <>Clear it with a military unit for <Amount n={CAMP_CLEAR_GOLD} unit={isNoGoldPlayer(view) ? 'Food' : 'Gold'} />{isNoGoldPlayer(view) ? ' in your nearest city' : ''} once its guard is gone.</>}</div>
+          <div className="muted" data-testid="camp-prize">{emptyCampAt(view, hex)
+            ? watching ? <>Nobody guards it. Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" />.</> : <Amounts text={emptyCampLine(view, hex)} />
+            : watching ? <>Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" /> once its guard is gone.</> : <>Clear it with a military unit for <Amount n={CAMP_CLEAR_GOLD} unit={isNoGoldPlayer(view) ? 'Food' : 'Gold'} />{isNoGoldPlayer(view) ? ' in your nearest city' : ''} once its guard is gone.</>}</div>
         </div>
       )}
       {city && <div className="tilecard-row">{city.name}{city.visible ? <> · pop {city.population} · strength {city.strength}{!isNoGoldPlayer(view) && cityFaction && city.capture_bounty !== undefined && city.capture_bounty !== null && <> · Capture bounty: ~<Amount n={city.capture_bounty} unit="Gold" /></>}</> : <>{city.walls && <> · {itemName({ kind: 'Building', building: 'Walls' }, cityFaction)} {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}</>} · out of sight</>}</div>}

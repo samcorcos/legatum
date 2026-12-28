@@ -52,7 +52,7 @@ impl Gpu {
         );
     }
 
-    /// The 2D map's own paintings, installed by name.
+    /// The 2D map's own paintings, installed by name (decoded once per process via `sheet`).
     fn grounds(&self, board: &mut Board) {
         for (name, file) in [
             ("Plains", "plains/texture-1024.webp"),
@@ -60,11 +60,11 @@ impl Gpu {
             ("Desert", "desert/texture-variety-1024.webp"),
             ("Tundra", "tundra/texture-1024.webp"),
         ] {
-            let tile = image::open(app().join("terrain/ground").join(file))
-                .unwrap()
-                .to_rgba8();
+            let path = app().join("terrain/ground").join(file);
+            let cached = sheet(path.clone());
+            let tile = cached.get_or_init(|| image::open(&path).unwrap().to_rgba8());
             board
-                .install_ground(&self.device, &self.queue, name, |to| self.send(to, &tile))
+                .install_ground(&self.device, &self.queue, name, |to| self.send(to, tile))
                 .unwrap();
         }
     }
@@ -138,15 +138,12 @@ impl Gpu {
     fn picture_at(&self, board: &mut Board, size: [u32; 2], seconds: f32) -> image::RgbaImage {
         let target = self.target(size);
         let view = target.create_view(&Default::default());
-        let mut frames = 0;
-        loop {
-            board.draw(&self.device, &self.queue, &view, size, seconds);
-            frames += 1;
-            if !board.painting() {
-                break;
-            }
-            assert!(frames < 200, "never painted");
+        let mut batches = 0;
+        while board.paint_ground(&self.device, &self.queue, size, seconds) {
+            batches += 1;
+            assert!(batches < 200, "never painted");
         }
+        board.draw(&self.device, &self.queue, &view, size, seconds);
         self.read(&target)
     }
 
@@ -291,22 +288,35 @@ fn film() {
     };
     let rate = std::env::var("LEGATUM_RATE").map_or(60., |r| r.parse().unwrap());
     let still = read("poses.bin").len();
-    for (n, rows) in read("film.bin").chunks(still).enumerate() {
-        board.pose_units(rows);
+    // Without units it holds one number a frame.
+    for (n, rows) in read("film.bin").chunks(still.max(1)).enumerate() {
+        board.pose_units(&rows[..still]);
         gpu.picture_at(&mut board, size, n as f32 / rate)
             .save(folder.join(format!("frame-{n:04}.png")))
             .unwrap();
     }
 }
 
-/// The camera at share `t` of one movement: hold, pan, sweep, zoom or turn.
+/// The camera at share `t` of one movement: hold, pan, sweep, zoom, turn, or roam, which is all of them at once.
 fn camera(moves: &str, [x, y, zoom, lean]: [f32; 4], t: f32) -> [f32; 5] {
     let swing = (std::f32::consts::TAU * t).sin();
     match moves {
         "pan" => [x - 300. + 600. * t, y, zoom, lean, 0.],
-        "sweep" => [x + 700. * swing, y + 250. * swing, zoom, lean, 0.],
+        "sweep" => [
+            x + 700. * swing,
+            y + 250. * swing,
+            zoom,
+            lean + 15. * swing,
+            0.,
+        ],
         "zoom" => [x, y, zoom * 2f32.powf(swing), lean, 0.],
         "turn" => [x, y, zoom, lean, 180. * t],
+        "roam" => {
+            let swing = |times: f32| (std::f32::consts::TAU * times * t).sin();
+            let (x, y) = (x + 500. * swing(5.), y + 200. * swing(7.));
+            let zoom = zoom * 2f32.powf(0.8 * swing(6.));
+            [x, y, zoom, lean + 25. * swing(8.), 180. * swing(3.)]
+        }
         _ => [x, y, zoom, lean, 0.],
     }
 }
@@ -343,7 +353,7 @@ impl Timed {
 
 /// Times the packets in `LEGATUM_BOARD`, and the same game after a hex and after a turn, at the size of a full screen.
 /// Run it on a quiet machine. `LEGATUM_FRAMES` is how many frames each movement takes, and `LEGATUM_NEXT` holds the
-/// packets of the same game a turn later.
+/// packets of the same game a turn later. With `LEGATUM_ROAM` it only roams, for the pass mark in `plans/tabletop.md`.
 #[test]
 #[ignore = "takes a quiet machine"]
 fn timings() {
@@ -382,6 +392,22 @@ fn timings() {
     };
     let nothing = &mut |_: &mut Board, _: usize| ();
     run(&mut board, "hold", [1700., 700., 1.25, 50.], false, nothing).report("opening");
+    run(&mut board, "hold", [1700., 700., 1.25, 50.], false, nothing).report("no marks, flat out");
+    // The page's marks, as a border every sixth hex: the ground looks for lines that it hides.
+    let page = image::RgbaImage::from_fn(2048, 2048, |x, y| {
+        let line = x % 240 < 5 || y % 240 < 5;
+        image::Rgba(if line { [255, 0, 0, 255] } else { [0; 4] })
+    });
+    let send = |to: TexelCopyTextureInfo| gpu.send(to, &page);
+    board
+        .install_page(d, q, [2048; 2], [0.; 2], [3400.; 2], send)
+        .unwrap();
+    if std::env::var("LEGATUM_ROAM").is_ok() {
+        for _ in 0..3 {
+            run(&mut board, "roam", [1700., 700., 1.25, 50.], true, nothing).report("roam");
+        }
+        return;
+    }
     for (name, view) in [
         ("1.25x", [1700., 700., 1.25, 50.]),
         ("0.62x", [1500., 850., 0.62, 50.]),
@@ -635,8 +661,8 @@ fn packs_fetched_ahead_follow_from_what_the_seat_knows() {
     );
 }
 
-/// When another player takes the board, no frame shows the last one's ground: each is what a board that never knew the
-/// last player draws.
+/// When another player takes the board, no frame shows the last one's ground or borders: each is what a board that
+/// never knew the last player draws.
 #[test]
 fn another_player_never_sees_the_ground_of_the_last() {
     let Some(gpu) = gpu() else {
@@ -655,8 +681,17 @@ fn another_player_never_sees_the_ground_of_the_last() {
     let mut asks = Board::new(d, TextureFormat::Rgba8Unorm);
     asks.update(d, &first).unwrap();
     let packs = asks.packs_wanted();
+    // The last player's borders, which show on a ridge even from behind it.
+    let page = image::RgbaImage::from_fn(1024, 1024, |x, y| {
+        let line = x % 60 < 6 || y % 60 < 6;
+        image::Rgba(if line { [255, 0, 0, 255] } else { [0; 4] })
+    });
     for view in VIEWS {
         let mut taken = small_board(&gpu, &first, own.clone());
+        let send = |to: TexelCopyTextureInfo| gpu.send(to, &page);
+        taken
+            .install_page(d, q, [1024; 2], [0.; 2], [1024.; 2], send)
+            .unwrap();
         let last = see(&gpu, &mut taken, view);
         let mut fresh = Board::new(d, TextureFormat::Rgba8Unorm);
         gpu.grounds(&mut fresh);
@@ -689,6 +724,56 @@ fn another_player_never_sees_the_ground_of_the_last() {
             );
         }
     }
+}
+
+/// Nor do the last player's Walls stand round a town whose own models have yet to come.
+#[test]
+fn another_player_never_sees_the_walls_of_the_last() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (first, known) = land(|_| true);
+    let next = first.replace("\"seat\":0", "\"seat\":1");
+    assert_ne!(first, next);
+    let tile = (3 * SIZE[0] + 4..).find(|&t| known[t as usize]).unwrap();
+    let (size, texels) = shores(&known, 4., [128, 0, 0, 0]);
+    let packs = ["town-ancient-hamlet", "town-walls"].map(String::from);
+    let new = || {
+        let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+        gpu.grounds(&mut board);
+        gpu.install(&mut board, &packs);
+        board
+    };
+    let play = |board: &mut Board, packet: &str, seat: u8, tier: u8, walls: u8, road: u8| {
+        board.update(&gpu.device, packet).unwrap();
+        let all = [0, 0, size[0], size[1]];
+        board
+            .update_shores(&gpu.device, &gpu.queue, size, all, &texels)
+            .unwrap();
+        let city = (tile, 10, tier, 1, "Switzerland", walls, road, 0);
+        let cities = serde_json::json!([seat, [city]]).to_string();
+        board.update_cities(&cities).unwrap();
+        let mut roads = vec![0; known.len()];
+        roads[tile as usize] = road;
+        board.update_roads(&roads).unwrap();
+        board
+            .set_view(middle(tile), 3., 50., 0., [240., 150.])
+            .unwrap();
+        gpu.picture(board, [480, 300])
+    };
+    // A small town with the Walls of Constantinople and a road, then a larger one with neither.
+    let mut board = new();
+    let last = play(&mut board, &first, 0, 0, 9, 1);
+    let taken = play(&mut board, &next, 1, 1, 0, 0);
+    assert!(board.packs_wanted().contains(&"town-ancient-town".into()));
+    let fresh = play(&mut new(), &next, 1, 1, 0, 0);
+    let apart = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        let far =
+            |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| (0..3).any(|k| a[k].abs_diff(b[k]) > 1);
+        a.pixels().zip(b.pixels()).filter(far).count()
+    };
+    assert!(apart(&last, &fresh) > 5000, "no Walls to be seen");
+    assert_eq!(apart(&taken, &fresh), 0);
 }
 
 /// The natural wonders with ground of their own.
@@ -923,6 +1008,52 @@ fn a_ruin_gleams_only_in_sight() {
     // It comes, and it goes again.
     assert!(seen.iter().any(|&n| n > 300) && seen.iter().filter(|&&n| n < 20).count() > 4);
     assert!(remembered.iter().all(|&n| n == 0), "{remembered:?}");
+}
+
+/// The hoist of a Quarry and the cart of a Mine move while the seat sees them. A pillaged work keeps still, so does a
+/// remembered one, and so does every one while the clock stands at 0, too far off to be seen moving, or out of view.
+#[test]
+fn a_work_is_worked_only_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    for kind in ["Quarry", "Mine"] {
+        for (live, pillaged) in [(true, false), (true, true), (false, false)] {
+            let tiles = vec![("Grassland", live, 0); count as usize];
+            let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+            let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
+            let work = serde_json::json!([0, [{"tile": tile, "kind": kind, "upgraded": true, "pillaged": pillaged}]]);
+            board.update_improvements(&work.to_string()).unwrap();
+            // Without the grass, which sways.
+            gpu.install(&mut board, &["works".into()]);
+            let mut look = |[x, y, zoom]: [f32; 3], seconds| {
+                board.set_view([x, y], zoom, 50., 0., [180., 120.]).unwrap();
+                let picture = gpu.picture_at(&mut board, [360, 240], seconds);
+                (picture, board.ambient())
+            };
+            let near = [x, y - 20., 2.4];
+            let (still, asked) = look(near, 0.);
+            assert_eq!(asked, 0, "a stopped clock");
+            let busy = live && !pillaged;
+            for seconds in [4., 9., 15.] {
+                let (then, asked) = look(near, seconds);
+                assert_eq!(asked, if busy { 8 } else { 0 }, "{kind}");
+                let changed = still.pixels().zip(then.pixels()).filter(|(a, b)| a != b);
+                let changed = changed.count();
+                println!("{kind} {live} {pillaged} {seconds}: {changed}");
+                assert!(if busy { changed > 100 } else { changed == 0 }, "{changed}");
+            }
+            assert_eq!(look(near, 0.), (still, 0), "as it was");
+            assert_eq!(look([x, y, 0.3], 6.).1, 0, "too far off");
+            assert_eq!(look([x + 9000., y, 2.4], 6.).1, 0, "out of view");
+        }
+    }
 }
 
 /// A wood in sight sways and asks for the slow clock. A remembered one keeps still, and so does every one while the clock
@@ -1307,7 +1438,8 @@ fn a_game_that_grew_looks_like_the_same_game_opened_afresh() {
             |i: &i32| tiles[*i as usize].is_some_and(|t| !["Coast", "Mountains"].contains(&t.0));
         let cities: Vec<_> = (0..count)
             .filter(|i| dry(i) && own(*i, 4) < 5 + 2 * turns(step, 2))
-            .map(|i| (i, i, 1, 1, "Sparta", 0, 0))
+            // Every other one has Walls, whose feet go down to whatever land comes to lie under them.
+            .map(|i| (i, i, 1, 1, "Sparta", i % 2, 0))
             .collect();
         board
             .update_cities(&serde_json::json!([0, cities]).to_string())
@@ -1814,8 +1946,8 @@ fn a_wonder_on_unknown_land_stands_in_the_fog() {
     }
 }
 
-/// A square pole on a hex's middle, as the Walls of a town without houses. Returns the files of its pack.
-fn pole(wide: f32, high: f32) -> BTreeMap<String, Vec<u8>> {
+/// A square pole on a hex's middle, as a wonder, with the place a piece stands on it. Returns the files of its pack.
+fn pole(wide: f32, high: f32, place: serde_json::Value) -> BTreeMap<String, Vec<u8>> {
     let (mut corners, mut order) = (Vec::new(), Vec::new());
     for [x, y] in [[1., 0.], [0., 1.], [-1., 0.], [0f32, -1.]] {
         let first = corners.len() as u16 / 24;
@@ -1834,7 +1966,7 @@ fn pole(wide: f32, high: f32) -> BTreeMap<String, Vec<u8>> {
     }
     let level = serde_json::json!({"corners": [0, 16], "indices": [0, 24]});
     let model = serde_json::json!({"radius": wide, "high": high, "levels": [level]});
-    let list = serde_json::json!({"format": 1, "paint": {"size": [4, 4]}, "models": {"wall": model}, "lots": []});
+    let list = serde_json::json!({"format": 1, "paint": {"size": [4, 4]}, "models": {"land": model}, "place": place});
     BTreeMap::from([
         ("mesh.v".into(), corners),
         ("mesh.i".into(), order),
@@ -1857,7 +1989,7 @@ fn a_wonder_pack_without_its_place_stays_wanted() {
     let name = "landmark-fab18";
     let wanted = |board: &Board| board.packs_wanted().iter().any(|n| n == name);
     assert!(wanted(&board));
-    let files = pole(10., 20.);
+    let files = pole(10., 20., serde_json::Value::Null);
     let put = board.install_pack(&gpu.device, &gpu.queue, name, &files, &|_, _, _| Ok(()));
     assert!(put.is_err());
     assert!(wanted(&board));
@@ -1899,17 +2031,12 @@ fn a_thin_shadow_is_one_unbroken_line() {
                 .update_shores(&gpu.device, &gpu.queue, [450, 280], [0, 0, 450, 280], &far)
                 .unwrap();
             board
-                .update_cities(&format!("[0,[[{foot},0,0,1,\"Switzerland\",1,0]]]"))
+                .update_landmarks(&serde_json::json!([0, [[foot, "Fab18", 0]]]).to_string())
                 .unwrap();
-            for name in board
-                .packs_wanted()
-                .iter()
-                .filter(|n| n.starts_with("town-"))
-            {
-                board
-                    .install_pack(&gpu.device, &gpu.queue, name, &pole(wide, HIGH), &grey)
-                    .unwrap();
-            }
+            let files = pole(wide, HIGH, serde_json::json!([[0., 0.], 0.]));
+            board
+                .install_pack(&gpu.device, &gpu.queue, "landmark-fab18", &files, &grey)
+                .unwrap();
             let across = board
                 .set_view([x + 20., y - 10.], zoom, lean, 0., [720., 450.])
                 .unwrap();
@@ -2864,4 +2991,65 @@ fn mineral_deposit_stills() {
     let east = see(&gpu, &mut board, [aim_east[0], aim_east[1], 2.4, 50., 0.]);
     east.save(out_dir.join("close24-tank-coal-niter-silicon.png"))
         .unwrap();
+}
+
+#[test]
+fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let size = [720, 450];
+    let tile_grid = [
+        ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+        (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+    ];
+    let dry = [255, 0, 90, 0].repeat((tile_grid[0] * tile_grid[1]) as usize);
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|i| {
+            let terrain = match i % 4 {
+                0 => "Plains",
+                1 => "Grassland",
+                2 => "Hills",
+                _ => "Desert",
+            };
+            Some((terrain, true, 0u8))
+        })
+        .collect();
+    let packet = serde_json::json!({
+        "format": FORMAT,
+        "seat": 0,
+        "size": SIZE,
+        "tiles": tiles,
+        "wonders": [],
+    })
+    .to_string();
+    let aim = middle(4 * SIZE[0] + 4);
+
+    let mut via_paint_ground = small_board(&gpu, &packet, (tile_grid, dry.clone()));
+    via_paint_ground
+        .set_view(aim, 1.4, 50., 0., [360., 225.])
+        .unwrap();
+    let fast_img = gpu.picture(&mut via_paint_ground, size);
+
+    let mut via_full_draw = small_board(&gpu, &packet, (tile_grid, dry));
+    via_full_draw
+        .set_view(aim, 1.4, 50., 0., [360., 225.])
+        .unwrap();
+    let target = gpu.target(size);
+    let view = target.create_view(&Default::default());
+    let mut frames = 0;
+    loop {
+        via_full_draw.draw(&gpu.device, &gpu.queue, &view, size, 0.);
+        frames += 1;
+        if !via_full_draw.painting() {
+            break;
+        }
+        assert!(frames < 200, "never painted");
+    }
+    let full_img = gpu.read(&target);
+    assert_eq!(
+        fast_img.as_raw(),
+        full_img.as_raw(),
+        "paint_ground + single draw must match multi-frame draw pixel for pixel (frames={frames})"
+    );
 }

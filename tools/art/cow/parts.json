@@ -1,0 +1,11 @@
+{
+ "source": {
+  "title": "Cow",
+  "author": "Josué Boisvert (JosueBoisvert), with normal and roughness pictures by Thunder (thunderpwn)",
+  "page": "https://sketchfab.com/3d-models/cow-99d333e3b4e4470a8d7d38436489c001",
+  "licence": "CC BY 4.0, https://creativecommons.org/licenses/by/4.0/",
+  "checked": "2026-12-28",
+  "file": "https://huggingface.co/datasets/allenai/objaverse/resolve/d77892b9b88fbd7967754d6f022fe8fe2bec15a9/glbs/000-042/99d333e3b4e4470a8d7d38436489c001.glb",
+  "sha256": "5abb249d4637ec4c2f303572f1d7ccb53a2a335733633455673f6f57b51454a0"
+ }
+}

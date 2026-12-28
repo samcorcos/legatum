@@ -14,7 +14,7 @@ import { improvementName, improvementShortTitle, improvementSites, improvementWh
 import { effectiveProduction, productionQueue } from '../../orders';
 import { isIndustryMode } from '../../industry';
 import { nileYields } from '../../resources';
-import { isUnannexedOutpost, provinceForSeat, provinceWillScheduleBuild } from '../../provinces';
+import { foodEaten, isUnannexedOutpost, provinceForSeat, provinceWillScheduleBuild } from '../../provinces';
 import { shortReason } from '../../whereToBuild';
 import type { CityView, Faction, ImprovementKind, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
 import { hallStands } from '../../ui/goalText';
@@ -328,7 +328,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const ordered = orders.some((o) => (o.type === 'SetProductionQueue' || o.type === 'SetProduction') && o.city === city.id);
   const raceLost = !producing && !ordered && !tomb ? d.wonder_lost ?? null : null;
   const walls = !!d.walls_blocked && isWallsWork(producing);
-  const status = !item ? '' : tomb ? 'Waits for the tomb' : walls ? 'Under attack' : waiting ? `Waiting: ${waitReason(city, item)}`
+  const status = !item ? '' : tomb ? 'Waits for the Royal Tomb' : walls ? 'Under attack' : waiting ? `Waiting: ${waitReason(city, item)}`
     : item.kind === 'Project' ? rateParts(projectRate(item.project, yields, faction, city.population, d)).text
     : !changed && d.production_stall ? 'Stalled'
     : turns && turns > 0 ? `${turns} turn${turns === 1 ? '' : 's'}` : 'No output';
@@ -506,7 +506,7 @@ export function cityStats(view: PlayerView, city: CityView, orders: readonly Ord
   const egypt = faction === 'Egypt';
   const builds = egypt && !!producing && !isGrow(producing) ? Math.max(0, y.total.production) : 0;
   const stats: CityStat[] = [
-    { key: 'food', value: `${surplus > 0 ? '+' : ''}${surplus}`, bad: surplus < 0, tip: `Food ${y.total.food}, ${2 * city.population} eaten: ${surplus < 0 ? `${-surplus} short` : `${surplus} left over`}.` },
+    { key: 'food', value: `${surplus > 0 ? '+' : ''}${surplus}`, bad: surplus < 0, tip: city.detail!.resistance > 0 ? `${city.name} makes no Food while it resists.` : `Food ${y.total.food}, ${foodEaten(city)} eaten: ${surplus < 0 ? `${-surplus} short` : `${surplus} left over`}.` },
     egypt ? { key: 'production', value: String(builds), tip: `Egypt has no Production. Surplus Food builds what ${city.name} is working on.` }
       : { key: 'production', value: String(y.total.production), tip: `Production ${y.total.production} a turn.` },
     ...(faction === 'Inca' ? [] : [{ key: 'gold' as const, value: String(y.total.gold), tip: `Gold ${y.total.gold} a turn.` }]),

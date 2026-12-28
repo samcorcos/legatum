@@ -292,6 +292,7 @@ pub struct Land {
     pub wonders: Shapes,
     shores: Shores,
     hills: BTreeMap<u32, Hill>,
+    /// Of every hex that has one, or lies beside one and takes its foot.
     mountains: BTreeMap<u32, Mountain>,
     /// A byte a hex, a bit for each side a road leaves by.
     roads: Vec<u8>,
@@ -813,7 +814,13 @@ impl Land {
                 let across = (x0 - NEAR..x1 + NEAR).contains(&at[0]);
                 let down = (y0 - NEAR..y1 + NEAR).contains(&at[1]);
                 let tile = (r * w + c) as u32;
-                if !across || !down || sight.tile(tile).is_none() {
+                if !across || !down {
+                    continue;
+                }
+                // The foot of a known mountain runs on under unknown land, or its slope would drop where that begins.
+                let mountain = self.mountains.get(&tile);
+                near.mountains.extend(mountain.map(|m| ((c, r), m)));
+                if sight.tile(tile).is_none() {
                     continue;
                 }
                 near.known = true;
@@ -823,8 +830,6 @@ impl Land {
                 let roads = self.roads.get(tile as usize).copied().unwrap_or(0);
                 near.wonders
                     .extend(wonder.map(|k| (at, k, roads, &self.wonders)));
-                let mountain = self.mountains.get(&tile);
-                near.mountains.extend(mountain.map(|m| ((c, r), m)));
             }
         }
         near
@@ -889,6 +894,11 @@ impl Land {
         inland > 4. && river > 2.8 && rock.is_some_and(|&r| r < 20)
     }
 
+    /// Whether a mountain stands on this hex or runs out into it.
+    pub fn mountainous(&self, tile: u32) -> bool {
+        self.mountains.contains_key(&tile)
+    }
+
     pub fn known(&self, col: i32, row: i32) -> Option<super::packets::Known> {
         let sight = self.sight.as_ref()?;
         let [w, h] = sight.size;
@@ -938,7 +948,13 @@ fn natural(near: &Near, x: f32, y: f32) -> [f32; 2] {
 /// Open ground, and the hills and mountains on it.
 fn risen(near: &Near, x: f32, y: f32) -> [f32; 2] {
     let roll = 0.6 * swell(x * 0.021, y * 0.021, 5) + 0.3 * swell(x * 0.055, y * 0.055, 6);
-    let flat = 4.3 + 3.4 * (roll + 0.1 * swell(x * 0.17, y * 0.17, 7));
+    let mut flat = 4.3 + 3.4 * (roll + 0.1 * swell(x * 0.17, y * 0.17, 7));
+    // A natural wonder stands on level ground, and the land round it comes level on its way there. Otherwise a step shows
+    // all round its hex.
+    for ([cx, cy], ..) in near.wonders.iter().filter(|w| !w.3.wet(w.1)) {
+        let uneven = 0.06 * swell(x * 0.13, y * 0.13, 8);
+        flat += (OPEN - flat) * wonders::level([x - cx, y - cy], uneven);
+    }
     let mut z = flat;
     let here = geom::tile_at(x, y);
     if let Some((_, hill)) = near.hills.iter().find(|(at, _)| *at == here) {
@@ -951,7 +967,10 @@ fn risen(near: &Near, x: f32, y: f32) -> [f32; 2] {
         return [z, 0.];
     };
     let rise = peak.at([x, y]);
-    [z.max(flat + rise.high), (rise.rock + rise.snow) / 2.]
+    // A hill beside a mountain keeps its own ground.
+    let hill = near.hills.iter().any(|(at, _)| *at == here);
+    let rock = if hill { 0. } else { rise.rock + rise.snow };
+    [z.max(flat + rise.high), rock / 2.]
 }
 
 /// The painted ground a wood, a hill or a mountain stands on: what most of its explored neighbours lie on.
@@ -1490,6 +1509,37 @@ mod tests {
             }
         }
         assert!(high > 400, "{high}");
+    }
+
+    #[test]
+    fn the_land_comes_level_where_a_wonder_begins() {
+        let files = super::super::pack::files("wonders");
+        let pack = super::super::pack::Pack::read(&files).unwrap();
+        let see = |wonder: Option<Wonder>| {
+            let mut s = sight([7, 7], |_, _| Some(Terrain::Plains));
+            s.wonders = wonder.map(|w| (24, w)).into_iter().collect();
+            let mut land = Land {
+                wonders: Shapes::read(&pack, &files).unwrap(),
+                ..Land::default()
+            };
+            land.see(s);
+            land.raise(usize::MAX);
+            land
+        };
+        let (bare, land) = (see(None), see(Some(Wonder::Uluru)));
+        let [cx, cy] = geom::center(3, 3);
+        let mut rough = 0f32;
+        for k in 0..360 {
+            let (s, c) = (k as f32).to_radians().sin_cos();
+            // The hex's own side at this bearing.
+            let side = geom::HEX_W / 2. / c.abs().max(0.5 * c.abs() + 0.866_025_4 * s.abs());
+            let at = |l: &Land, far: f32| l.at(cx + far * c, cy + far * s);
+            rough = rough.max((at(&bare, side) - OPEN).abs());
+            let high = at(&land, side);
+            assert!((high - OPEN).abs() < 0.4, "{high} at {k} degrees");
+            assert_eq!(at(&land, NEAR + 2.), at(&bare, NEAR + 2.), "{k} degrees");
+        }
+        assert!(rough > 0.6, "the plain is level here anyway: {rough}");
     }
 
     #[test]

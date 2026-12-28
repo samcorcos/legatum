@@ -115,8 +115,7 @@ if [ -n "$cache_entry" ] && [ -d "$cache_entry/pkg" ] && [ -f "$cache_entry/mani
     echo "restored 3D map WASM package from exact-input cache ($cache_key)"
     exit 0
   fi
-  echo "discarding invalid 3D map WASM cache entry ($cache_key)" >&2
-  rm -rf "$cache_entry"
+  echo "ignoring invalid 3D map WASM cache entry ($cache_key); publish will replace under lock" >&2
 fi
 
 mkdir -p "$pkg"
@@ -127,7 +126,7 @@ if [ -n "$cache_entry" ]; then
   cp -a "$pkg/map/." "$cache_tmp/pkg/"
   cache_manifest "$cache_tmp/pkg" > "$cache_tmp/manifest"
   printf '%s\n' "$cache_key" > "$cache_tmp/key"
-  mv "$cache_tmp" "$cache_entry"
+  python3 scripts/wasm-cache-key.py --publish "$cache_tmp" "$cache_entry"
   prune_cache
 fi
 if [ "$map_only" = 0 ]; then receipt > "$pkg/map.sha256"; fi

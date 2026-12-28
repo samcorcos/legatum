@@ -40,7 +40,7 @@ struct Stand {
     @location(9) owner: vec4f,
     // Multiplies its paint, half for no change. Then 1 in sight, 0 for what is only remembered.
     @location(10) tint: vec4f,
-    // What doesn't bend has the wind here (`wind::give`).
+    // What doesn't bend has the wind here (`wind::give`), or how far a work's parts are (`works::moved`).
     @location(11) blend: vec4u,
 }
 struct Solid {
@@ -109,11 +109,22 @@ fn fog_on_growth(p: vec3f, foot: vec3f) -> f32 {
     let steep = smoothstep(.4,.75,normalize(board.eye-p).z);
     return fog_on(p.xy,near(p.xy))*mix(1.-smoothstep(1.,7.,p.z-foot.z),1.,steep);
 }
+// The herd of a pillaged pasture, which `extra.w` marks in the works' own pack: nothing there is painted clear.
+fn driven_off(c: Corner, s: Stand) -> bool { return (s.rows.x&7u) == PILLAGED && c.extra.w > .5; }
+// A place on a land work, or with `w` 0 a direction, gone with the part it belongs to. Everything else stays: of what is
+// drawn here only a work at work has a second row.
+fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
+    let part = u32(c.extra.w*255.+.5);
+    if s.blend.x != 0u || s.blend.w == 0u || part == 0u || part == 255u { return v.xyz; }
+    return v*between(part,s.blend.zw,f32(s.blend.y)/255.);
+}
 @vertex fn still(c: Corner, s: Stand) -> Solid {
-    var v = solid(blown(placed(c.p,s),s.at.xyz,s.blend),c.n.xyz,c,s);
+    let p = worked(vec4(c.p,1.),c,s);
+    var v = solid(blown(placed(p,s),s.at.xyz,s.blend),worked(vec4(c.n.xyz,0.),c,s),c,s);
     v.tint = vec4(v.tint.rgb*ruffled(s.at.xy,s.blend),v.tint.w);
     v.extra.z = max(v.extra.z,s.owner.w);
     v.fires = s.rows.x|(s.rows.y<<16u);
+    if driven_off(c,s) { v.clip = vec4(0.,0.,2.,1.); }
     if v.fires == TREE || v.fires == PROP {
         // What is lost in the fog goes back from the eye, so that it cuts no hole in a wonder that stands there.
         let gone = 30.*smoothstep(.8,1.,fog_on_growth(v.p,v.foot));
@@ -126,7 +137,8 @@ fn fog_on_growth(p: vec3f, foot: vec3f) -> f32 {
     return solid(placed(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
 }
 @vertex fn still_sun(c: Corner, s: Stand) -> @builtin(position) vec4f {
-    return board.sun_view*vec4(blown(placed(c.p,s),s.at.xyz,s.blend),1.);
+    if driven_off(c,s) { return vec4(0.,0.,2.,1.); }
+    return board.sun_view*vec4(blown(placed(worked(vec4(c.p,1.),c,s),s),s.at.xyz,s.blend),1.);
 }
 @vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
     return board.sun_view*vec4(placed(vec4(c.p,1.)*bent(h,s),s),1.);

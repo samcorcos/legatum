@@ -82,6 +82,7 @@ function puffSprite(tone: Wash, variant: number): HTMLCanvasElement | null {
   });
 }
 
+type Box = { x: number; y: number; w: number; h: number };
 export interface FxView {
   toScreen(p: Pt): Pt;
   /** Hex radius on screen (px). */
@@ -91,8 +92,12 @@ export interface FxView {
   h: number;
   colorOf(owner: number): string;
   cityGround?(id: number): Pt | null;
-  /** Where a shot leaves a modelled unit's weapon, on screen. A painted unit has none: its shot leaves its token. */
-  muzzle?(s: FxShot): Pt | null;
+  /** What the cities' banners cover on screen, bars and meters included: a caption keeps clear of them, and on the 3D table smoke thins out over them. */
+  plates?: readonly Box[];
+  /** What the turn's damage figures cover on screen, those not showing yet included: the interception slip keeps clear of them. */
+  figures?: readonly Box[];
+  /** Where a shot leaves a modelled unit's weapon, on screen: its point, or its feathers where `tail` says so (3D only). A painted unit has none: its shot leaves its token. */
+  muzzle?(s: FxShot): (Pt & { tail?: boolean }) | null;
 }
 
 export const easeOut = (k: number) => 1 - (1 - k) * (1 - k);
@@ -479,6 +484,49 @@ function fighterRise(x: FxIntercept): number {
   return Math.max(0, ...[x.tMeet, x.tOut].map((t) => (x.meet.y - (interceptPoses(x, t).fighter?.y ?? x.meet.y)) / HEX_SIZE));
 }
 
+/** Where the slip may stand, first choice first: hexes aside from the meeting, on the side away from the Fighter's city, and up from its usual height. */
+const SLIP_SPOTS: readonly Pt[] = [0, 1].flatMap((y) => [0.9, -0.9, 2.2, -2.2].map((x) => ({ x, y })));
+/** Zoomed out, where nothing flies: over the meeting, under it, further off, then beside it. */
+const SLIP_SPOTS_FAR: readonly Pt[] = [...[0, -3.2, 1.6, -4.8, 3.2].map((y) => ({ x: 0, y })), ...[0, -1.5].flatMap((y) => [6, -6].map((x) => ({ x, y })))];
+/** The spot each slip took, and what it hid there: it stays put while the view pans and zooms, unless it comes to hide more. */
+const slipSpots = new WeakMap<FxIntercept, { hexPx: number; far: boolean; spot: Pt; aircraft: number; marks: number }>();
+/** How much of `b` lies under `a` (0 to 1). */
+const under = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) / (b.w * b.h);
+
+/** The first of the slip's spots clear of both aircraft for as long as it is up, of the banners and of the damage figures; else the one that hides least. `box`: the slip at a spot, its result told. */
+function slipSpot(x: FxIntercept, v: FxView, box: (spot: Pt) => Box): Pt {
+  const kept = slipSpots.get(x);
+  if (kept?.hexPx === v.hexPx && kept.far === v.far) return kept.spot;
+  const flying: { box: Box; alpha: number }[] = [];
+  if (!v.far) for (let dt = 0; dt < INTERCEPT_LABEL_MS; dt += 100) {
+    const { striker, fighter } = interceptPoses(x, x.tMeet + dt);
+    for (const [craft, p] of [[x.striker, striker], [x.fighter, fighter]] as const) {
+      if (!craft || !p) continue;
+      const at = airAt(p, v), r = AIR_SPAN[craft] * v.hexPx * 0.42;
+      flying.push({ box: { x: at.x - r, y: at.y - r, w: 2 * r, h: 2 * r }, alpha: p.alpha });
+    }
+  }
+  const over = (spot: Pt) => {
+    const b = box(spot);
+    return {
+      aircraft: flying.reduce((sum, f) => sum + f.alpha * under(b, f.box), 0),
+      marks: (v.plates ?? []).reduce((sum, p) => sum + 10 * under(p, b), 0) + (v.figures ?? []).reduce((sum, f) => sum + 3 * under(b, f), 0),
+    };
+  };
+  if (kept?.far === v.far) {
+    // A wing's edge for a moment is no reason to move; a banner or a figure is.
+    const now = over(kept.spot);
+    if (now.aircraft < kept.aircraft + 0.5 && now.marks < kept.marks + 0.05) { kept.hexPx = v.hexPx; return kept.spot; }
+  }
+  let best = { spot: { x: 0, y: 0 }, aircraft: Infinity, marks: 0 };
+  for (const spot of v.far ? SLIP_SPOTS_FAR : SLIP_SPOTS) {
+    const cost = over(spot);
+    if (cost.aircraft + cost.marks < best.aircraft + best.marks - 0.05) best = { spot, ...cost };
+  }
+  slipSpots.set(x, { hexPx: v.hexPx, far: v.far, ...best });
+  return best.spot;
+}
+
 export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept, t: number, v: FxView) {
   const dt = t - x.tMeet;
   if (dt < 0 || dt > INTERCEPT_LABEL_MS) return;
@@ -488,11 +536,11 @@ export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept
   const alpha = inA * Math.min(1, (INTERCEPT_LABEL_MS - dt) / 450);
   const size = Math.round(Math.max(14, Math.min(22, R * 0.5)));
   const sub = Math.max(12, Math.round(size * 0.68));
-  // Beside the meeting on the side away from the Fighter's city, so the Fighter flying home never passes under it.
+  // Beside the meeting, first on the side away from the Fighter's city: the Fighter flies home past the other.
   const away = x.meet.x >= x.base.x ? 1 : -1;
   // And above them both: a Fighter on the striker's upper flank flies over the meeting.
   const over = Math.max(1.45, fighterRise(x) + 0.65 + size / R);
-  const cx = c.x + (v.far ? 0 : away * R * 0.9), cy = c.y - (v.far ? R * 1.1 : R * (AIR_HEIGHT + over)) - (1 - inA) * 5;
+  const at = (spot: Pt): Pt => ({ x: c.x + away * R * spot.x, y: c.y - R * ((v.far ? 1.1 : AIR_HEIGHT + over) + spot.y) });
   const caption = interceptCaption(x);
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
@@ -504,6 +552,9 @@ export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept
   // What came of it, once the exchange is over: until then the slip says only that the strike was met, and is no bigger.
   const told = easeOut(Math.min(1, Math.max(0, (t - x.tOut) / 300)));
   const tw = w1 + Math.max(0, w2 - w1) * told, padX = size * 0.55;
+  const most = Math.max(w1, w2) + padX * 2;
+  const spot = at(slipSpot(x, v, (s) => { const p = at(s); return { x: p.x - most / 2, y: p.y - size * 0.9, w: most, h: size * 1.12 + sub * 1.15 }; }));
+  const cx = spot.x, cy = spot.y - (1 - inA) * 5;
   const top = cy - size * 0.9, hgt = size * 1.25 + (sub * 1.15 - size * 0.13) * told;
   ctx.globalAlpha = alpha * 0.92; ctx.fillStyle = VELLUM;
   ctx.fillRect(cx - tw / 2 - padX, top, tw + padX * 2, hgt);

@@ -7,15 +7,18 @@ only in the repository's Actions settings (Settings â†’ Secrets and variables â†
 ## The web build (Cloudflare Pages)
 
 `.github/workflows/deploy-web.yml` runs on manual dispatch (`workflow_dispatch`) and on pushes to `master` that
-touch web-build inputs (`app/**` excluding `*.test.ts(x)` and `app/e2e/tour/**`, `crates/core/**`, `crates/ai/**`,
-`crates/wasm/**`, `crates/render/**`, `crates/map-web/**`, `assets/tabletop/**`, `Cargo.toml`, `Cargo.lock`,
+touch web-build inputs (`app/**` excluding `*.test.ts(x)` and `app/e2e/tour/**`, `crates/core/**`, `crates/client/**`,
+`crates/ai/**`, `crates/wasm/**`, `crates/render/**`, `crates/map-web/**`, `assets/tabletop/**`, `.cargo/**`, `Cargo.toml`, `Cargo.lock`,
 `rust-toolchain.toml`, `.nvmrc`, `scripts/build-wasm.sh`, `scripts/build-map-web.sh`, `scripts/build-web.sh`,
 `tools/release/**`, `docs/media/legatum-teaser.mp4`, or `.github/workflows/deploy-web.yml`).
-Docs-only, skill, sim/analysis, and non-hosted test pushes to `master` intentionally create no deploy run, so they
-neither rebuild an identical bundle nor cancel an in-flight deploy. When checking deploy health against a newer
-`master` commit that has no run of its own, compare the last green deployed commit against the intervening diff
-(confirming no web-build input changed) or report it unverified rather than assuming a missing run is healthy; use
-`workflow_dispatch` whenever you need an explicit recovery or forced deploy.
+Docs-only, skill and sim/analysis pushes, and pushes limited to the excluded test paths above, intentionally create no deploy run, so they
+do not rebuild an identical bundle. New pushes no longer cancel a running deploy. GitHub keeps only the last run to
+enter the pending slot, so a `cancelled` run usually means a later one carries its commit. When checking deploy health
+against a newer `master` commit that has no run of its own, compare the last green deployed commit against the
+intervening diff (confirming no web-build input changed) or report it unverified rather than assuming a missing run is
+healthy. For recovery or a forced deploy, start a fresh manual run (`workflow_dispatch`) on `master` and verify the
+deployed SHA. Don't rerun an old run, which publishes its old commit, and don't dispatch from another branch, which can
+displace a waiting `master` run and then deploy nothing.
 
 When triggered, the workflow builds the engine as WebAssembly and the web UI (`scripts/build-web.sh`), plays a short
 game against the result on a plain static server (`npm run e2e:hosted` in `app/`), creates the Cloudflare Pages
@@ -41,7 +44,8 @@ Without the two secrets it passes with a notice and deploys nothing, so forks st
 | `CLOUDFLARE_ACCOUNT_ID` | secret | The Cloudflare account that owns the Pages project. |
 | `CLOUDFLARE_PAGES_PROJECT` | variable, optional | The Pages project name. Default `legatum-game` (`legatum` belongs to someone else). Project names are unique across Cloudflare: if `legatum-game` is taken, creation fails with a clear message; set this to a free name. The address becomes `https://<name>.pages.dev`. |
 | `LEGATUM_SITE_URL` | variable, optional | The public address used in the link-preview tags, for a custom domain. Default: `homepage` in `app/package.json`. |
-| `LEGATUM_GAMES_URL` | variable, optional | The game-upload Worker (`infra/games`, deployed separately). Set, every game played on the site is uploaded there and the page may connect to it; unset, nothing is uploaded. A custom domain must also be added to `ALLOWED_ORIGINS` in `infra/games/wrangler.jsonc`, or the Worker refuses its uploads (they stay queued in the browser). |
+| `LEGATUM_GAMES_URL` | variable, optional | The game-upload Worker (`infra/games`, deployed separately). Set, every game played on the site is uploaded there and the page may connect to it; unset, no game records are uploaded. A custom domain must also be added to `ALLOWED_ORIGINS` in `infra/games/wrangler.jsonc`, or the Worker refuses its uploads (they stay queued in the browser). |
+| `LEGATUM_ACCOUNTS_URL` | variable, optional | The accounts Worker, deployed separately. Set, players can sign in and sync their saves; unset, there is no sign-in. See `infra/accounts/README.md`. |
 
 ### What the hosted build is
 
@@ -75,7 +79,7 @@ copying into `app/dist/assets` every file used in the last 3 days (from `asset-h
 file referenced by a kept `v/<id>/index.html` page (for older saves). A production deploy run by hand must set it too:
 `LEGATUM_CARRY_ASSETS_FROM=https://legatum-game.pages.dev scripts/build-web.sh`.
 
-### Every game finishes on the version it started on
+### How the site opens older saves
 
 A deploy can also change the rules (`RULES_VERSION`), and a build refuses a save made with other rules. So every
 deploy stays playable for 3 days after replacement (covering open tabs and active online rooms), and the newest
@@ -112,8 +116,14 @@ as before.
 
 Every web build, and CI's app build, also runs `tools/release/check-dist-refs.mjs`: it fails if the JS, CSS or HTML
 points to a file the build does not contain (a link to a folder, such as `/`, counts when the folder has an `index.html`).
-A file that only a kept older build's scripts or styles name, and that the live site had already lost, is listed as
-a warning (`unavailable` in `asset-history.json`) and does not stop the build.
+A file that only a kept older build's scripts or styles name, and that the live site had already lost and no
+fallback supplied, is listed as a warning (`unavailable` in `asset-history.json`) and does not stop the build.
+
+To bring such files back, `carry-assets.mjs --fallback https://<deployment>.legatum-game.pages.dev` asks an older
+deployment for what a kept build needs and the live site has lost (only with `--from`). It never replaces a
+file, and a fallback that fails only warns. Pass it in `scripts/build-web.sh` for one deploy, then remove it once that
+deploy is live and logged the files as restored, with no `stopped asking` warning: the live site then carries them
+itself. Used once, on 2026-12-28 (issue 2764, 109 stylesheets).
 
 ## The iPhone test build (TestFlight)
 

@@ -5,7 +5,7 @@ import { ATLAS } from './style';
 import { TerrainCache } from './terrain';
 
 // The renderer keeps the wash off bare rock itself, so the page gives a mountain's foot the same as any land.
-it('draws the same borders on the 3D table as on the painted map, in the same strength, on mountains too', () => {
+it('draws the same lines and bands on the 3D table as on the painted map, in the same strength, and a lighter wash, on mountains too', () => {
   class Trace { hexes = 0; lines = 0; moveTo() {} lineTo() { this.lines++; } closePath() { this.hexes++; } }
   vi.stubGlobal('Path2D', Trace);
   try {
@@ -26,7 +26,9 @@ it('draws the same borders on the 3D table as on the painted map, in the same st
     };
     for (const zoom of [0.4, 1.25, 2.4, 4.8]) {
       const painted = marks(false, zoom), table = marks(true, zoom);
-      expect(table).toEqual(painted);
+      const wash = (d: unknown[]) => d[0] === 'fill' ? [d[0], String(d[1]).replace(/[\d.]+\)$/, ''), d[2]] : d;
+      expect(table.map(wash)).toEqual(painted.map(wash));
+      expect(table.filter((d) => d[0] === 'fill').every((d) => String(d[1]).endsWith(',0.12)'))).toBe(true);
       // Each country's wash covers its one hex, the mountain as well, and nothing cuts an owner's band back to less.
       expect(table.filter((d) => d[0] === 'fill').map((d) => d[2])).toEqual([1, 1]);
       expect(table.filter((d) => d[0] === 'clip').map((d) => d[1])).toEqual([1, 1]);
@@ -52,12 +54,8 @@ it('washes a country\'s sea more lightly than its land on the 3D table, so shall
       cache.drawTerritory(g, [0, 1], 0, 0, 2.5, 0.8);
       return fills;
     };
-    const land = ATLAS.borders.c.tint;
-    expect(washes(false)).toEqual([land]);
-    const [sea, dry] = washes(true);
-    expect(dry).toBe(land);
-    expect(sea).toBeGreaterThan(0);
-    expect(sea).toBeLessThan(land / 2);
+    expect(washes(false)).toEqual([ATLAS.borders.c.tint]);
+    expect(washes(true)).toEqual([0.063, 0.12]);
   } finally {
     vi.unstubAllGlobals();
   }

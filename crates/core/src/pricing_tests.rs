@@ -92,6 +92,28 @@ fn a_peoples_own_cost_is_one_labelled_line_in_every_breakdown() {
 }
 
 #[test]
+fn an_upgrade_price_says_who_pays_more_or_less_like_the_other_breakdowns() {
+    let mut seen = 0;
+    for faction in Faction::ALL {
+        let s = test_game(&[(faction, 0), (Faction::Byzantium, 1)]);
+        for kind in crate::UnitKind::ALL {
+            let Some(price) = crate::rules::units::upgrade_price(&s, P0, kind, false) else {
+                continue;
+            };
+            for (label, amount) in &price.parts {
+                assert_ne!(label, "Faction", "{faction:?} {kind:?}");
+                if label.starts_with("Your people pay") {
+                    let more = *amount > 0;
+                    assert_eq!(label.ends_with("more"), more, "{faction:?} {kind:?}");
+                    seen += 1;
+                }
+            }
+        }
+    }
+    assert!(seen > 0, "no people's upgrade price differs");
+}
+
+#[test]
 fn every_buildable_buys_at_its_faction_percent_of_the_production_cost() {
     for faction in Faction::ALL {
         let mut s = test_game(&[(faction, 0), (Faction::Byzantium, 1)]);

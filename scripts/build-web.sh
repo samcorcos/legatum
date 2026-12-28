@@ -17,9 +17,13 @@
 # LEGATUM_SITE_URL overrides the public address used in the link-preview tags (default: app/package.json homepage).
 # LEGATUM_CARRY_ASSETS_FROM (the production deploy sets it to the live site) keeps the live site's earlier files in
 # the build, so a game left open in a tab keeps its art after the deploy (tools/release/carry-assets.mjs).
-# Every build is also published at v/<id>/ and listed in versions.json, and the earlier builds the site lists stay
-# (tools/release/keep-builds.mjs), so a game always finishes on the version it started on. LEGATUM_BUILD_ID
-# overrides the id (default: the commit).
+# Every build is also published at v/<id>/ and listed in versions.json, and earlier builds stay for a while: each for
+# 3 days, the newest per rules version for 30 (tools/release/keep-builds.mjs), so a game in progress can finish on
+# its own rules. LEGATUM_BUILD_ID overrides the id (default: the commit).
+# LEGATUM_SKIP_LICENSES=1 (CI only; requires a non-empty pre-generated app/public/THIRD_PARTY_LICENSES.txt)
+# reuses an already-generated licence notice file instead of invoking cargo metadata again.
+# LEGATUM_SKIP_VERSION_ARCHIVE=1 (CI map-3d only) skips copying dist/ to v/<id>/ and the teaser mp4; deploy and
+# local builds leave it unset so every shipped build still publishes v/<id>/ and media/legatum-teaser.mp4.
 # LEGATUM_RELAY_URL overrides the relay (default: the live one below); set it to "none" for a build without
 # online play (Multiplayer is disabled when there is no relay).
 # Needs: Rust (cargo + wasm-pack), Node/npm. Check the result with: cd app && npm run e2e:hosted
@@ -51,8 +55,8 @@ fi
 version="$(node -p "require('./package.json').version")"
 commit="$(git rev-parse --short=7 HEAD 2>/dev/null || true)"
 export LEGATUM_BUILD_LABEL="${LEGATUM_BUILD_LABEL:-Version $version${commit:+ · web $commit}}"
-# The build's id: its address on the site is v/<id>/ (tools/release/keep-builds.mjs), and saves record it so an
-# older game opens in the build that made it. The commit, plus a hash of the uncommitted changes when there are any.
+# The build's id: its address on the site is v/<id>/ (tools/release/keep-builds.mjs), and saves record it: an
+# older save prefers that build while it is kept, then a kept build with matching rules. The commit, plus a hash of the uncommitted changes when there are any.
 if [ -z "${LEGATUM_BUILD_ID:-}" ]; then
   LEGATUM_BUILD_ID="${commit:-local}"
   if [ -n "$commit" ] && [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
@@ -104,7 +108,8 @@ if [ "${LEGATUM_SKIP_VERSION_ARCHIVE:-0}" != 1 ]; then
     ${legacy_keep[@]+"${legacy_keep[@]}"}
   # Keep earlier builds' files: every asset used in the last 3 days (open tabs) plus every asset referenced by
   # a kept v/<id>/ build page above.
-  if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
+  if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" \
+    ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
   # The README's teaser poster links to the video on the site: GitHub's own page for an mp4 this size shows
   # "can't show files this big" instead of playing it. Copied after keep-builds so it is not repeated under v/<id>/.
   mkdir -p dist/media

@@ -14,7 +14,7 @@ import { SIZES, loadFixture, shot, showMoment, type GameWindow } from './helpers
 type Net = NonNullable<ReturnType<GameWindow['legatum']['getState']>['net']>;
 
 /** Ben is away and a Hard AI plays for them. A closed connection gives its longest reason. */
-const stage = (page: Page, conn: 'open' | 'reconnecting' | 'closed' = 'open', { name = 'Ben', host = false, here = false } = {}) => page.evaluate(({ conn, name, host, here, closedReason }) => {
+const stage = (page: Page, conn: 'open' | 'reconnecting' | 'closed' = 'open', { name = 'Ben', host = false, here = false, pausedBy = null as string | null } = {}) => page.evaluate(({ conn, name, host, here, pausedBy, closedReason }) => {
   const store = (window as unknown as GameWindow).legatum, s = store.getState();
   const client = s.client!.kind === 'remote' ? s.client : Object.create(s.client!, { kind: { value: 'remote' } }) as typeof s.client;
   const view = s.views![s.seat], others = view.players.filter((p) => p.id !== view.me);
@@ -22,8 +22,8 @@ const stage = (page: Page, conn: 'open' | 'reconnecting' | 'closed' = 'open', { 
     { seat: s.seat, player: view.me, name: 'Ana', connected: true, ready: false, orders: 0 },
     { seat: 1, player: others[0].id, name, faction: others[0].faction, connected: here, reserved: true, stand_in: !here, ready: false, orders: 0 },
   ];
-  store.setState({ client, error: null, net: { status: { is_local: host, seats: [] }, mySeat: s.seat, seats, conn, closedReason, credentialRejected: false } as unknown as Net });
-}, { conn, name, host, here, closedReason: conn === 'closed' ? MSG_TOO_MANY_WINDOWS : null });
+  store.setState({ client, error: null, net: { status: { is_local: host, seats: [] }, mySeat: s.seat, seats, conn, closedReason, pausedBy, credentialRejected: false } as unknown as Net });
+}, { conn, name, host, here, pausedBy, closedReason: conn === 'closed' ? MSG_TOO_MANY_WINDOWS : null });
 const select = (page: Page, kind: 'unit' | 'city' | null) => page.evaluate((kind) => {
   const s = (window as unknown as GameWindow).legatum.getState(), view = s.views![s.seat];
   if (!kind) return s.select(null);
@@ -200,5 +200,36 @@ for (const size of WINDOWS) test(`the turn report and a story card start below t
   for (const conn of ['open', 'closed'] as const) {
     await stage(page, conn);
     await clear(`${conn}-report`, ['.conn-banner', '.report']);
+  }
+});
+
+// The longest a player's name can be, with no space to break at and very wide letters (#3457).
+const LONG = 'W'.repeat(24);
+const BANNER_SIZES = [{ name: '320x568', width: 320, height: 568 }, ...WINDOWS];
+for (const size of BANNER_SIZES) test(`a long name stays inside the paused and away banners ${size.name}`, async ({ page }) => {
+  await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
+  await page.setViewportSize(size);
+  const phone = size.width < 700;
+  await select(page, phone ? null : 'city');
+  for (const pausedBy of [LONG, null]) {
+    // The phone shell says who is away on its supply rail, not in a banner.
+    if (phone && !pausedBy) {
+      await stage(page, 'open', { name: LONG });
+      const chip = (await page.getByTestId('away-plaque').boundingBox())!;
+      expect.soft(chip.x + chip.width, 'the away chip ends on screen').toBeLessThanOrEqual(size.width);
+      continue;
+    }
+    await stage(page, 'open', { name: LONG, pausedBy });
+    const banner = page.locator('.conn-banner');
+    await expect(banner).toContainText(LONG);
+    await shot(page, size as (typeof SIZES)[number], `a09-long-name-${pausedBy ? 'paused' : 'away'}`);
+    const out = await banner.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el.querySelector('.closed-why')!);
+      const b = el.getBoundingClientRect();
+      return { past: Math.max(...[...range.getClientRects()].map((r) => r.right)) - b.right, left: b.left, right: innerWidth - b.right };
+    });
+    expect.soft(out.past, 'the words stay inside the banner').toBeLessThanOrEqual(0);
+    expect.soft(Math.min(out.left, out.right), 'and the banner inside the window').toBeGreaterThanOrEqual(0);
   }
 });

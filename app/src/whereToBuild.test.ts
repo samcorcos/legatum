@@ -112,8 +112,8 @@ describe('where to build', () => {
     expect(w.sites.find((s) => s.name === 'Basel')!.waits).toBeUndefined();
     expect(whereSummary(w).text).toBe('Your cities build nothing while you work on the Royal Tomb');
     const started = whereToBuild(working([city({ id: 1, name: 'Memphis', options: [option(GL, 600, 300, -1)], producing: GL }), basel()]), GL, []);
-    expect(whereSummary(started).text).toBe('Queued in Memphis; waits for the tomb');
-    expect(whereSummary(started, 1).text).toBe('Queued here; waits for the tomb');
+    expect(whereSummary(started).text).toBe('Queued in Memphis; waits for the Royal Tomb');
+    expect(whereSummary(started, 1).text).toBe('Queued here; waits for the Royal Tomb');
     expect(started.sites.find((s) => s.name === 'Basel')!.reason).toBe('Already queued in Memphis; one per empire');
   });
 

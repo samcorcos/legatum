@@ -606,7 +606,7 @@ pub fn wonder_lost_refund(
 }
 
 /// Same as `wonder_lost_refund`, naming `recipient` (capitalized, e.g. `"The Mongols"`) instead of
-/// `"You"` for spectator / unseated views (TS `format.ts::watcherLine`).
+/// `"You"`: a teammate's city, or any city in a watcher's view (TS `wonderRace.ts::wonderLostRefund`).
 pub(crate) fn wonder_lost_refund_for(
     production: i32,
     gold: i32,

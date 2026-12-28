@@ -205,7 +205,19 @@ def feet(name, work):
             for p, q in zip(outline, np.roll(outline, -1, 0)):
                 on.add(tuple(np.floor((p + t * (q - p))[:2] / STEP).astype(int)))
         on.add(tuple(np.floor(outline[:, :2].mean(0) / STEP).astype(int)))
+    for _, levels in work.herd:
+        on |= {tuple(np.floor(p[:2] / STEP).astype(int)) for p in levels[0][0]}
     return sorted([float((x + .5) * STEP), float((y + .5) * STEP)] for x, y in on)
+
+
+# The seconds in which every part that moves comes round, and how many poses that has.
+ROUND, POSES = 24, 96
+
+
+def poses(works):
+    """A row for each pose, and in it what stands still, then every part, as `bake` numbers them."""
+    moves = [lambda t: np.eye(3, 4), *(m for w in works.values() for m in w.moves)]
+    return np.array([[move(k / POSES % 1) for move in moves] for k in range(POSES + 1)])
 
 
 if __name__ == '__main__':
@@ -214,7 +226,8 @@ if __name__ == '__main__':
         make, more = WORKS[n]
         works[n] = Work(sum(map(ord, make.__name__)))
         make(works[n], more)
-    models, sheet = bake(works, 2048, 2048 if len(works) < 8 else 4288)
+    models, sheet = bake(works, 2048, 2048 if len(works) < 8 else 4352)
     # Five texels a unit: the closest view shows 4.8 pixels of one.
     sheet = sheet.resize([v * 5 // 8 for v in sheet.size], Image.LANCZOS)
-    pack(sys.argv[1], models, sheet, lossy=92, feet={'step': STEP, 'covers': {n: feet(n, w) for n, w in works.items()}})
+    pack(sys.argv[1], models, sheet, lossy=92, poses=poses(works), round_=ROUND,
+         feet={'step': STEP, 'covers': {n: feet(n, w) for n, w in works.items()}})

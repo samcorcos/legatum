@@ -4,25 +4,48 @@ import { unitClass, unitIconName } from '../data';
 import { isColoniaFounder } from '../goalCities';
 import { hexEq, hexToPixel, tileIndex } from '../hex';
 import { rankLevel } from '../rankInsignia';
-import type { Faction, Hex, PlayerView, UnitKind, UnitView } from '../types';
+import type { BuildingKind, Faction, Hex, PlayerView, UnitKind, UnitView } from '../types';
 import type { LookId } from '../brand/look';
 import type { CityTier } from './cityArt';
 import type { Rect } from './compass';
 import { CITY_UNIT_DROP, HEX_SIZE, isFar, sealRadius, stackOffset, stackSpacing } from './grid';
-import { isRigid } from './unitModel';
+import { ELEPHANT_ASIDE, elephantWithGear, isRigid, unitPiece } from './unitModel';
 import { TOKEN_INK } from './sprites';
 import { ATLAS, mapPlayerColor } from './style';
 import { drawUnitStandard, standardBox, type UnitStandard } from './unitStandard';
 import { worldToScreen, type Camera, type Point } from './view';
 
-/** How tall a unit's piece stands, in world units: its head, not the tip of its spear (the packs' `high`). On the water every unit is a ship. */
-export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined): number {
+/** The tallest piece, the War Elephant: the helmet of the man in its howdah. */
+const TALLEST = 50;
+/** Its stone, and how far out its two men reach at each height. They go round with the piece and the table, so a badge clears them on every side. */
+const TALLEST_BASE = 20, TALLEST_MEN = [[8.5, 50], [10.5, 45], [10.5, 33]] as const;
+
+/** A bridge lifts a piece this high at most (`BANK` + `OVER` in crates/render/src/board). Always counted, so that no badge jumps on the way over. */
+const BRIDGE = 7.3;
+/** How far the tallest landmarks lift a piece off the ground (`place` in their packs). Every other landmark and natural wonder lifts it less than 2. */
+const LIFT: Partial<Record<BuildingKind, number>> = { MaribDam: 14.5, HighlandParkFordPlant: 12.2, SuezCanal: 4.4, GrandCanal: 3.3 };
+
+/** The tile a piece is drawn on: `home` while it moves, else its own. */
+const tileOf = (view: PlayerView, u: UnitView, home: number) => view.tiles[home >= 0 ? home : tileIndex(u.pos, view.width, view.height)];
+
+/** How tall a unit's piece stands, in world units: its head, not the tip of its spear (the packs' `high`). On the water every unit is a ship.
+ * `home` is the tile it is drawn on while it moves, which is not yet the one it is going to. */
+export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): number {
   const kind = u.kind as UnitKind;
-  if (view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain === 'Coast') return 17;
+  const tile = tileOf(view, u, home);
+  if (tile?.terrain === 'Coast') return 17;
   // The man who serves it stands taller than the gun.
   if (kind === 'FieldCannon') return 40;
+  if (kind === 'Knight' && faction === 'India') return TALLEST + (tile?.landmark ? LIFT[tile.landmark.building] ?? 2 : tile?.wonder ? 2 : 0);
   // An aircraft on its stand reaches as far back as up.
   return unitClass(kind) === 'Air' ? 41 : isRigid(kind, faction) ? 27 : 46;
+}
+/** Where a unit's shot starts, in world units: ahead of its piece's own middle, and over the ground. The point of the shot starts there. The Keshig
+ *  (the Mongols' Cataphract) shoots over his horse's head: it is the `tail` of his arrow that leaves his bow hand, or the feathers would hang in the mane.
+ *  `home` is the tile it is drawn on while it moves, as in `pieceHeight`. */
+export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): { reach: number; high: number; tail: boolean } {
+  if (u.kind === 'Cataphract' && faction === 'Mongols' && tileOf(view, u, home)?.terrain !== 'Coast') return { reach: 15, high: 38.5, tail: true };
+  return { reach: 14, high: pieceHeight(view, u, faction, home) * 0.6, tail: false };
 }
 /** Half the width of a piece's base, in world units. */
 const PIECE_BASE = 12;
@@ -37,19 +60,34 @@ const HEM_ROOM = 7;
 /** In steps of half a pixel: each size is a picture of its own, and a zoom that painted a new one every frame left thousands for the browser to clear away in one long stop. */
 export const badgeRadius = (hexPx: number) => Math.round(Math.max(8, Math.min(13, hexPx * 0.26)) * 2) / 2;
 
-/** From a head to the top of the longest cloth over it. */
-const badgeRise = (r: number) => r + HEM_ROOM - standardBox(r, 6).top;
-
-/** How far over its tile a piece reaches with its badge, on the screen. */
-export const pieceRise = (cam: Camera) => 46 * cam.zoom * Math.cos(cam.table!.lean * Math.PI / 180) + badgeRise(badgeRadius(HEX_SIZE * cam.zoom));
-
 /** Where a piece posed at a world point shows, and where its badge goes: clear of its head, and of the whole piece from straight above. */
 export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, high: number): { foot: Point; front: Point; badge: Point } {
   const at = cam.table!.board.stand(cam, w, h, posed);
   const r = badgeRadius(HEX_SIZE * cam.zoom);
   const foot = worldToScreen(cam, w, h, at.x, at.y), head = worldToScreen(cam, w, h, at.x, at.y, high);
+  if (high >= TALLEST) head.y = tallestTop(cam, w, h, at, high - TALLEST);
   const base = PIECE_BASE * cam.zoom * Math.sin(cam.table!.lean * Math.PI / 180);
   return { foot, front: { x: foot.x, y: foot.y + base }, badge: { x: head.x, y: Math.min(head.y - r - HEM_ROOM, foot.y - base - r) } };
+}
+
+/** The highest point on the screen that either man of the tallest piece can reach. */
+function tallestTop(cam: Camera, w: number, h: number, at: Point, lift: number): number {
+  const board = cam.table!.board, stone = Math.max(board.under(at.x, at.y, TALLEST_BASE), BRIDGE) + lift;
+  let top = Infinity;
+  for (const [out, high] of TALLEST_MEN) for (let k = 0; k < 24; k++) {
+    const a = k * Math.PI / 12;
+    top = Math.min(top, board.at(cam, w, h, at.x + out * Math.cos(a), at.y + out * Math.sin(a), stone + high).y);
+  }
+  return top;
+}
+
+/** The most a piece reaches over its tile with its badge and the longest cloth: in the middle of the screen, or from above at its top edge. */
+export function pieceRise(cam: Camera, w: number, h: number): number {
+  const top = standardBox(badgeRadius(HEX_SIZE * cam.zoom), 6).top;
+  return Math.max(...[h / 2, 0].map((y) => {
+    const { foot, badge } = pieceSpot(cam, w, h, cam.table!.board.level(cam, w, h, w / 2, y), TALLEST);
+    return foot.y - badge.y - top;
+  }));
 }
 
 /**
@@ -72,13 +110,13 @@ export function badgeRect(at: Point, r: number, u: UnitView, faction: Faction | 
 }
 
 /** Takes the flat pictures (built wonders, remembered towns) off every solid piece, which stands on the board under them. */
-export function uncoverPieces(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, posed: ReadonlyMap<number, Point>, factions: ReadonlyMap<number, Faction>): void {
+export function uncoverPieces(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, posed: ReadonlyMap<number, Point & { home?: number }>, factions: ReadonlyMap<number, Faction>): void {
   ctx.save();
   ctx.globalCompositeOperation = 'destination-out';
   for (const u of view.units) {
     const at = posed.get(u.id);
     if (!at) continue;
-    const { foot, front, badge } = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner)));
+    const { foot, front, badge } = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner), at.home));
     // Out to a gun's trail or a spear's point.
     const rx = 1.7 * PIECE_BASE * cam.zoom, ry = 0.62 * (front.y - badge.y), y = (front.y + badge.y) / 2;
     if (foot.x < -rx || foot.x > w + rx || y < -ry || y > h + ry) continue;
@@ -107,6 +145,7 @@ export function restingBadges(view: PlayerView, cam: Camera, w: number, h: numbe
     const at = hexToPixel(u.pos, HEX_SIZE);
     if (sorted.length > 1) { const o = stackOffset(i, hexPx, stackSpacing(hexPx)); at.x += o.x / cam.zoom; at.y += o.y / cam.zoom; }
     if (towns.has(key)) at.y += HEX_SIZE * CITY_UNIT_DROP;
+    if (sorted.length === 1 && u.kind === 'Knight' && elephantWithGear(view, unitPiece(view, u), tileIndex(u.pos, view.width, view.height))) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
     const spot = pieceSpot(cam, w, h, at, pieceHeight(view, u, factions.get(u.owner)));
     if (towns.has(key) && isFar(hexPx)) { const p = hexToPixel(u.pos, HEX_SIZE); spot.badge = bySeal(worldToScreen(cam, w, h, p.x, p.y), hexPx); }
     if (spot.foot.x < -100 || spot.foot.x > w + 100 || spot.foot.y < -100 || spot.foot.y > h + 200) return;

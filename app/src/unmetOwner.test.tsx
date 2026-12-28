@@ -111,6 +111,22 @@ it('the city card, desktop and phone, names the owner only once you have met it'
   }
 });
 
+it('the cards say nothing of the Walls of Constantinople, the Colonia or the tomb until you meet their empire (#2805)', async () => {
+  const breached = { ...city, visible: true, hp: 200, max_hp: 200, strength: 10, walls: false, walls_level: 0, walls_hp: 0, walls_max_hp: 0, constantinople_walls: true } as unknown as CityView;
+  const goal = [{ of: 1, holder: 1, city: 5, at: hex, name: 'Thun' }];
+  const cards = async (met: number[]) => {
+    const v = view(met, { cities: [breached], colonias: goal, tomb_sites: goal });
+    return `${await shown(<TileCard view={v} hex={hex} />)} ${await shown(<CityLookTray city={breached} view={v} />)} ${await shown(<CityPanel city={breached} view={v} />)}`;
+  };
+  // Playing, then watching through this empire's eyes: a watcher sees no more than it does.
+  for (const active of [false, true]) {
+    act(() => useGame.setState((st) => ({ observer: { ...st.observer, active, perspective: 0 } })));
+    expect(await cards([])).not.toMatch(/Constantinople|Breached|Colonia|Royal Tomb/);
+    const met = await cards([1]);
+    for (const words of ['Walls of Constantinople', 'Breached', 'Colonia Victrix', 'Royal Tomb']) expect(met).toContain(words);
+  }
+});
+
 it('a city an ally shows you hides the rules only its people have', async () => {
   const seen = { ...city, visible: true, hp: 200, max_hp: 200, strength: 10, walls_hp: 100, walls_max_hp: 100, capture_bounty: 60 } as CityView;
   const texts = async (met: number[], faction: string, c: CityView) => {
@@ -162,8 +178,8 @@ it('the online seat lists show the player but not the people they lead', () => {
   expect(seatLine(row([1]), view([1]))).toBe('Switzerland · not connected · 2 orders');
 
   const away = (met: number[]) => awayLine(awayPlayers({ client: { kind: 'remote' }, net, views: [view(met)], seat: 0 } as unknown as State), 'until');
-  expect(away([])).toBe("Alice is not connected, so a Hard AI plays Alice's empire until Alice rejoins.");
-  expect(away([1])).toBe('Alice is not connected, so a Hard AI plays Switzerland until Alice rejoins.');
+  expect(away([])).toBe("Alice is not connected, so a Hard AI plays Alice's empire until they rejoin.");
+  expect(away([1])).toBe('Alice is not connected, so a Hard AI plays Switzerland until they rejoin.');
 });
 
 function warFixture(extra: Partial<PlayerView> = {}) {

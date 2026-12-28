@@ -680,6 +680,8 @@ div.seat {
 .conn-banner.closed-banner { flex-wrap: wrap; }
 .closed-acts { display: flex; flex: none; gap: 12px; }
 .closed-why { flex: 1 1 220px; }
+/* A long name with no spaces breaks inside the banner rather than running out of it. */
+.conn-banner .closed-why { min-width: 0; overflow-wrap: anywhere; }
 /* One short line keeps its own width, so the buttons stay beside it where they fit. */
 .closed-why:not(:has(p)) { flex-basis: auto; }
 .spinner + .closed-why:not(:has(p)) { flex-basis: 120px; }

@@ -741,6 +741,37 @@ describe('one decision at a time', () => {
     expect(lastStep(shot, false)?.instruction).toBe('Click Karakorum.');
   });
 
+  it('sends a ranged unit into an empty camp with a move, and says why', async () => {
+    const { view, unit, plan, ctx } = await opening();
+    const to = neighbors(unit.pos)[0];
+    Object.assign(unit, { kind: 'Archer', military: true, ranged: 25, range: 2 });
+    view.units = [unit];
+    view.barbarian_camps = [{ pos: to, visible: true }];
+    const move: Order = { type: 'MoveUnit', unit: unit.id, to };
+    const step = advisorSuggestion(ctx([plan[0], plan[2]], { kind: 'unit', id: unit.id }, [move]), ['welcome', 'autoExplore'], []);
+    expect(step?.steps.at(-1)).toEqual({ instruction: 'Right-click the marked tile. On a trackpad, click with two fingers.', target: { kind: 'tile', hex: to } });
+    expect(step?.why).toBe('Walking in clears the barbarian camp.');
+  });
+
+  it('gives the camp as the reason only for a soldier walking into one seen empty', async () => {
+    const { view, unit } = await opening();
+    const to = neighbors(unit.pos)[0], reason = 'Walking in clears the barbarian camp.';
+    const soldier = { ...unit, kind: 'Spearman' as const, military: true };
+    view.units = [soldier];
+    const why = (u = soldier) => advisorWhy({ type: 'MoveUnit', unit: u.id, to }, view, undefined, u);
+    expect(why()).not.toBe(reason);
+    view.barbarian_camps = [{ pos: to, visible: true }];
+    expect(why()).toBe(reason);
+    expect(advisorWhy({ type: 'RangedAttack', unit: unit.id, target: to }, view, undefined, soldier)).not.toBe(reason);
+    expect(why({ ...soldier, kind: 'Settler' as never, military: false })).not.toBe(reason);
+    // Only remembered: its guard may stand there.
+    view.barbarian_camps = [{ pos: to, visible: false }];
+    expect(why()).not.toBe(reason);
+    view.barbarian_camps = [{ pos: to, visible: true }];
+    view.units = [soldier, { ...soldier, id: 9999, owner: 255, pos: to }];
+    expect(why()).not.toBe(reason);
+  });
+
   it("once the shell's forecast strip is open on the step's target, the last step rings its button", async () => {
     const { view, unit, plan, ctx } = await opening();
     const rival = view.players.find((p) => p.team !== view.team)!;

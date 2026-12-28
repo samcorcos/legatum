@@ -10,8 +10,8 @@ name: CI
 #   pre-generated `THIRD_PARTY_LICENSES.txt` in `wasm-map` so downstream browser jobs skip `rustup` and
 #   crates.io downloads; production `deploy-web.yml` still ships full `wasm-release` + `wasm-opt`),
 #   5 snake-balanced arm64 Vitest shards, master-saved pruned WebP cache, and parallel Playwright workers
-#   (2 x `--workers=4` shards + `mode: 'parallel'` for `e2e-smoke`; dedicated 1-worker `match` shard +
-#   3 x 2-worker shards with `--trace off` for `map-3d` to stay within the 5-macOS concurrency cap).
+#   (2 x `--workers=4` shards + `mode: 'parallel'` for `e2e-smoke`; `map-3d` in 2 macOS jobs with
+#   `--trace off`, so two CI runs fit under the 5-macOS concurrency cap).
 on:
   push:
     branches: [master]
@@ -36,6 +36,7 @@ jobs:
     outputs:
       code: ${{ steps.diff.outputs.code }}
       art: ${{ steps.diff.outputs.art }}
+      map3d: ${{ steps.diff.outputs.map3d }}
       rust-groups: ${{ steps.groups.outputs.names }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -55,6 +56,7 @@ jobs:
           if ! git rev-parse -q --verify "$base^{commit}" >/dev/null; then
             echo "code=true" >> "$GITHUB_OUTPUT"
             echo "art=true" >> "$GITHUB_OUTPUT"
+            echo "map3d=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           files="$(git diff --name-only --no-renames "$base"...HEAD)"
@@ -68,6 +70,11 @@ jobs:
             echo "art=true" >> "$GITHUB_OUTPUT"
           else
             echo "art=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$files" | grep -qE '^(crates/render/|assets/tabletop/|app/public/terrain/ground/|app/src/map/(city|world)Scale\.json$|Cargo\.(toml|lock)$|rust-toolchain|tools/ci/render_3d_tests\.sh$|\.github/workflows/ci\.yml$)'; then
+            echo "map3d=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "map3d=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Rust test groups
         # Every test target lands in exactly one group (checked here), so new tests and crates are never skipped.
@@ -147,7 +154,7 @@ jobs:
         with:
           key: ci-test-arm-${{ matrix.group }}
           save-if: ${{ github.ref == 'refs/heads/master' }}
-      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: cargo-nextest@0.9.100,mold
           fallback: none
@@ -159,6 +166,38 @@ jobs:
           args="$(python3 tools/ci/rust_test_groups.py args '${{ matrix.group }}')"
           echo "cargo nextest run --cargo-profile ci-test $args"
           cargo nextest run --cargo-profile ci-test $args --no-fail-fast
+
+  render-3d:
+    # The 3D map's own Rust tests, drawn on Mesa's software graphics chip; only when the 3D map's own
+    # files change (the filter in `changes`), not for a change to crates/core or crates/client alone.
+    # x86: the drawing tests take a third longer on the arm64 runners.
+    needs: changes
+    if: needs.changes.outputs.map3d == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [hidden-land, rest]
+    name: render-3d (${{ matrix.part }})
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Install pinned Rust toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: render-3d
+          save-if: ${{ github.ref == 'refs/heads/master' }}
+      - name: Build the tests and install the software graphics chip
+        run: |
+          (sudo apt-get update -qq && sudo apt-get install -y -qq mesa-vulkan-drivers) &
+          pid_chip=$!
+          tools/ci/render_3d_tests.sh build
+          wait "$pid_chip"
+      - name: 3D map Rust tests (${{ matrix.part }})
+        run: tools/ci/render_3d_tests.sh ${{ matrix.part }}
 
   wasm-engine:
     needs: changes
@@ -178,7 +217,7 @@ jobs:
         with:
           shared-key: wasm-engine-arm
           save-if: ${{ github.ref == 'refs/heads/master' }}
-      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: wasm-pack@0.15.0
           fallback: none
@@ -230,7 +269,7 @@ jobs:
         with:
           key: wasm-map-arm
           save-if: ${{ github.ref == 'refs/heads/master' }}
-      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
         with:
           tool: wasm-pack@0.15.0
           fallback: none
@@ -405,19 +444,6 @@ jobs:
           path: app/public
       - name: Write engine + 3D map receipt
         run: scripts/build-map-web.sh --write-receipt
-      - name: Install app, relay, and Chromium
-        run: |
-          npm ci --prefer-offline --no-audit --no-fund --prefix app
-          (cd app && npx playwright install --with-deps chromium) &
-          pid_pw=$!
-          rc=0
-          if [ "${{ matrix.relay }}" = "true" ]; then
-            npm ci --prefer-offline --no-audit --no-fund --prefix infra/relay &
-            pid_relay=$!
-            wait "$pid_relay" || rc=$?
-          fi
-          wait "$pid_pw" || rc=$?
-          exit "$rc"
       - name: Restore WebP art conversion cache
         id: webp-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -427,14 +453,28 @@ jobs:
           key: webp-v1-${{ hashFiles('app/vite-plugin-webp.ts', 'app/package-lock.json', 'app/src/assets/**/*.png') }}
           restore-keys: |
             webp-v1-
-      - name: Build the site for the local relay
-        run: scripts/build-web.sh --skip-wasm
+      - name: Install dependencies, Chromium, and build the site
         env:
           LEGATUM_RELAY_URL: http://127.0.0.1:8787
           LEGATUM_WEB_MAP: 1 # as on the live site (deploy-web.yml)
           LEGATUM_SKIP_LICENSES: 1
           LEGATUM_WEBP_CACHE_DIR: ${{ github.workspace }}/app/.webp-cache
           LEGATUM_WEBP_CACHE_PRUNE: 1
+        run: |
+          npm ci --prefer-offline --no-audit --no-fund --prefix app
+          scripts/build-web.sh --skip-wasm &
+          pid_build=$!
+          (cd app && npx playwright install --with-deps chromium) &
+          pid_pw=$!
+          rc=0
+          if [ "${{ matrix.relay }}" = "true" ]; then
+            npm ci --prefer-offline --no-audit --no-fund --prefix infra/relay &
+            pid_relay=$!
+            wait "$pid_relay" || rc=$?
+          fi
+          wait "$pid_build" || rc=$?
+          wait "$pid_pw" || rc=$?
+          exit "$rc"
       - name: Save pruned WebP cache on master
         if: github.ref == 'refs/heads/master' && matrix.id == 'game' && steps.webp-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -455,6 +495,8 @@ jobs:
   map-3d:
     # The optional 3D map on the built site, under the live site's headers. It needs a graphics card, which the Linux
     # runners lack: there Chromium's software one loses the device on the second picture.
+    # Two jobs, because GitHub runs at most 5 macOS jobs at once for this account: with four, one CI run at a time got
+    # its Macs and the next one waited (issue 3623).
     needs: [wasm-engine, wasm-map]
     runs-on: macos-26
     timeout-minutes: 40
@@ -463,21 +505,13 @@ jobs:
       matrix:
         include:
           - id: match
-            label: match
-            workers: 1
-            args: --grep @long-match
-          - id: shard-1
-            label: 1 of 3
-            workers: 2
-            args: --grep-invert @long-match --shard=1/3
-          - id: shard-2
-            label: 2 of 3
-            workers: 2
-            args: --grep-invert @long-match --shard=2/3
-          - id: shard-3
-            label: 3 of 3
-            workers: 2
-            args: --grep-invert @long-match --shard=3/3
+            label: 1 of 2
+            long-match: true
+            shards: 1/3
+          - id: rest
+            label: 2 of 2
+            long-match: false
+            shards: 2/3 3/3
     name: map-3d (${{ matrix.label }})
     env:
       LEGATUM_WEB_MAP: 1
@@ -504,12 +538,6 @@ jobs:
           path: app/public
       - name: Write engine + 3D map receipt
         run: scripts/build-map-web.sh --write-receipt
-      - name: Install app dependencies
-        run: npm ci --prefer-offline --no-audit --no-fund
-        working-directory: app
-      - name: Install Chromium
-        run: npx playwright install chromium
-        working-directory: app
       - name: Restore WebP art conversion cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -517,18 +545,38 @@ jobs:
           key: webp-v1-${{ hashFiles('app/vite-plugin-webp.ts', 'app/package-lock.json', 'app/src/assets/**/*.png') }}
           restore-keys: |
             webp-v1-
-      - name: Build the site with the 3D map
-        run: scripts/build-web.sh --skip-wasm
+      - name: Install dependencies, Chromium, and build the 3D site
         env:
           LEGATUM_RELAY_URL: none
           LEGATUM_SKIP_LICENSES: 1
           LEGATUM_SKIP_VERSION_ARCHIVE: 1
           LEGATUM_WEBP_CACHE_DIR: ${{ github.workspace }}/app/.webp-cache
+        run: |
+          npm ci --prefer-offline --no-audit --no-fund --prefix app
+          scripts/build-web.sh --skip-wasm &
+          pid_build=$!
+          (cd app && npx playwright install chromium) &
+          pid_pw=$!
+          rc=0
+          wait "$pid_build" || rc=$?
+          wait "$pid_pw" || rc=$?
+          exit "$rc"
       - name: 3D map tests (${{ matrix.label }})
-        run: npm run e2e:hosted -- mapSurface ${{ matrix.args }} --trace off --reporter=list
+        # The long match has the machine to itself. Everything else runs two at a time. A failure does not stop the next
+        # group, and each group keeps its own results folder, because Playwright empties the folder it writes to.
+        run: |
+          rc=0
+          tests() { # workers, results folder, then Playwright's own arguments
+            LEGATUM_HOSTED_WORKERS=$1 npm run e2e:hosted -- mapSurface --output "test-results/$2" --trace off --reporter=list "${@:3}" || rc=1
+          }
+          if ${{ matrix.long-match }}; then
+            tests 1 long-match --grep @long-match
+          fi
+          for shard in ${{ matrix.shards }}; do
+            tests 2 "shard-${shard%/*}" --grep-invert @long-match --shard="$shard"
+          done
+          exit "$rc"
         working-directory: app
-        env:
-          LEGATUM_HOSTED_WORKERS: ${{ matrix.workers }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: failure()
         with:
@@ -539,7 +587,7 @@ jobs:
   ci-ok:
     # One check to require in branch protection: green when every job passed or was skipped for a docs-only change.
     if: always()
-    needs: [changes, gates, lint, rust-test, wasm-engine, wasm-map, app-test, art-distinct, app-build, e2e-smoke, map-3d]
+    needs: [changes, gates, lint, rust-test, render-3d, wasm-engine, wasm-map, app-test, art-distinct, app-build, e2e-smoke, map-3d]
     runs-on: ubuntu-24.04-arm
     steps:
       - run: |
