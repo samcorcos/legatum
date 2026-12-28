@@ -187,7 +187,7 @@ def main():
     p, *_, own, _ = load(pack, 0)
     right, up, _ = camera(*VIEWS["normal view"])
     for zoom in (1.25, 2.4):
-        print(f"  3D at {zoom}x, normal view           {np.ptp(p[own] @ right) * zoom:.1f} x {np.ptp(p[own] @ up) * zoom:.1f}")
+        print(f"  3D near copy at {zoom}x, normal view {np.ptp(p[own] @ right) * zoom:.1f} x {np.ptp(p[own] @ up) * zoom:.1f}")
     print("Brightness, 0 to 255:                     5th  50th  95th  contrast  of the painting's  lowest")
     c, still = vehicle(Image.open(UNITS / "tank-panel.png"))
     painted = None

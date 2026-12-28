@@ -22,6 +22,8 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from measure import camera, raster
+
 HERE = Path(__file__).resolve().parent
 KEPT = HERE / "kept"
 PACK = HERE.parents[3] / "assets/tabletop/unit-tank"
@@ -31,6 +33,10 @@ SHEET = (768, 512)
 QUALITY = 92
 CORNER = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("x", "u1", 4)])
 HOLD = np.dtype([("b", "u1", 4), ("s", "u1", 4)])
+
+# How finely a part is built. The map draws FAR and NEAR. WHOLE has every bolt and shoe: the shadows painted into the hull and
+# turret are taken from it, and it is not in the pack.
+FAR, NEAR, WHOLE = 0, 1, 2
 
 # Where each picture lies on the sheet: left, top, width, height. The stone's own part is 512..768 by 0..256.
 HULL = (4, 4, 248, 296)
@@ -127,11 +133,11 @@ def patch(p, box=PLAIN, scale=7.5, shift=0):
     return np.stack([box[0] + box[2] / 2 + a, box[1] + box[3] / 2 + b], -1)
 
 
-def block(size, bevel=0.15, taper=(1, 1), box=PLAIN, shift=0, gloss=45, fine=True):
+def block(size, bevel=0.15, taper=(1, 1), box=PLAIN, shift=0, gloss=45, fine=WHOLE):
     """A box with worn edges, its middle at 0. `taper` narrows x and y toward its foot, which nobody sees and is left open.
-    The far copy has hard edges."""
+    The copies the map draws have hard edges."""
     s, half = Solid(), np.asarray(size, float) / 2
-    bevel = min(bevel, half.min() * 0.8) if fine else 0
+    bevel = min(bevel, half.min() * 0.8) if fine == WHOLE else 0
     signs = [np.array([a, b, c]) for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]
 
     def corner(axis, sign):
@@ -150,7 +156,7 @@ def block(size, bevel=0.15, taper=(1, 1), box=PLAIN, shift=0, gloss=45, fine=Tru
                 sign[axis], sign[u], sign[w] = side, a, b
                 ring.append((axis, sign))
             faces.append(ring if side > 0 else ring[::-1])
-    for axis in range(3 if fine else 0):
+    for axis in range(3 if fine == WHOLE else 0):
         u, w = (axis + 1) % 3, (axis + 2) % 3
         for a in (-1, 1):
             for b in (-1, 1):
@@ -162,7 +168,7 @@ def block(size, bevel=0.15, taper=(1, 1), box=PLAIN, shift=0, gloss=45, fine=Tru
                     sign[axis], sign[u], sign[w] = e, a, b
                     ends.append(sign)
                 faces.append([(u, ends[0]), (w, ends[0]), (w, ends[1]), (u, ends[1])])
-    for sign in signs if fine else ():
+    for sign in signs if fine == WHOLE else ():
         if sign[2] < 0:
             continue
         faces.append([(k, sign.astype(float)) for k in range(3)])
@@ -309,23 +315,33 @@ def track(fine):
     """One track, the vehicle's left. The wheel layout above is its only input. It doesn't move."""
     s = Solid()
     parts = SHOES if fine else 28
-    per = SHOES // parts
     p, ahead, out = belt(parts)
     x0, x1 = TRACK_X
     # Far copy: the band alone, as thick as band and shoe.
-    thick = BAND if fine else BAND + SHOE * 0.8
+    thick = np.full(len(p), BAND if fine == WHOLE else BAND + SHOE * 0.8)
+    shoes, joints = np.arange(parts), np.arange(parts + 1)
+    if fine == NEAR:
+        # Shoes round the two ends only, where they make the outline. The band is thin under them and thick between.
+        shoes = shoes[np.abs(p[:-1, 0] + p[1:, 0]) / 2 > 13]
+        thick = np.interp(np.abs(p[:, 0]), [12, 13], [thick[0], BAND])
+        # It needs a joint only where it bends or changes, or where its picture starts again.
+        bend = np.einsum("ij,ij->i", ahead, np.roll(ahead[:-1], 1, 0)[np.arange(parts + 1) % parts]) < math.cos(math.radians(3))
+        joints = joints[bend | np.roll(bend, -1) | (joints % 8 == 0) | (np.abs(np.abs(p[:, 0]) - 12.5) < 1.2)]
 
     def strip(xa, da, xb, db, box, n):
-        a = np.column_stack([np.full(len(p), xa), p + out * da])
-        b = np.column_stack([np.full(len(p), xb), p + out * db])
-        for i in range(parts):
-            u0 = (i * per % 8) / 8
+        a = np.column_stack([np.full(len(p), xa), p + out * np.reshape(da, (-1, 1))])
+        b = np.column_stack([np.full(len(p), xb), p + out * np.reshape(db, (-1, 1))])
+        for i, end in zip(joints[:-1], joints[1:]):
+            if fine == NEAR and box is TREAD and i in shoes:
+                continue  # the shoes meet at their feet and cover it
+            per = (end - i) * SHOES // parts
+            u0 = (i * SHOES // parts % 8) / 8
             u = [box[0] + (u0 + k * per / 8) * (box[2]) for k in (0, 1)]
             u = [min(max(k, box[0] + 0.6), box[0] + box[2] - 0.6) for k in u]
             w = [box[1] + 1, box[1] + box[3] - 1]
-            q = np.array([a[i], b[i], b[i + 1], a[i + 1]])
+            q = np.array([a[i], b[i], b[end], a[end]])
             t = np.array([[u[0], w[0]], [u[0], w[1]], [u[1], w[1]], [u[1], w[0]]])
-            m = [np.array([n[0], *(out[j] * n[1])]) for j in (i, i, i + 1, i + 1)]
+            m = [np.array([n[0], *(out[j] * n[1])]) for j in (i, i, end, end)]
             m = np.array(m)
             for tri in ((0, 1, 2), (0, 2, 3)):
                 tri = list(tri)
@@ -342,13 +358,13 @@ def track(fine):
         return s
     mid = (p[:-1] + p[1:]) / 2
     long = np.linalg.norm(p[1] - p[0])
-    for i in range(parts):
+    for i in shoes:
         a = p[i + 1] - p[i]
         a /= np.linalg.norm(a)
         o = np.array([a[1], -a[0]])
         u0 = TREAD[0] + (i % 8) * TREAD[2] / 8
         v, m, t = [], [], []
-        for rise, half, wide, lean in ((-0.05, 0.45, 0.16, 0.85), (SHOE, 0.35, 0.04, 0.12)):
+        for rise, half, wide, lean in ((-0.05, 0.53 if fine == NEAR else 0.45, 0.16, 0.85), (SHOE, 0.35, 0.04, 0.12)):
             for sa, sx in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
                 stretch = 1 + (BAND + SHOE) * 0.12
                 q = mid[i] + o * (BAND + rise) + a * sa * half * long * stretch
@@ -364,6 +380,8 @@ def track(fine):
             if np.cross(v[f[1]] - v[f[0]], v[f[2]] - v[f[0]]) @ m[f].sum(0) < 0:
                 f = f[::-1]
             s.add([v[f]], [t[f]], [m[f]], 40)
+        if fine == NEAR:
+            continue
         # The horn that keeps the track between its wheels, near its outer edge where it shows.
         if mid[i][1] < 4 or abs(mid[i][0]) < 12:
             tip = mid[i] - o * 0.62
@@ -381,6 +399,8 @@ def track(fine):
 def wheel(box, r, sides, rings, fine, back, shift=0.0, closed=False):
     """A dished wheel facing the vehicle's left: `rings` of (share of the radius, how far out)."""
     far = [(r, back)] + [(r * k, h) for k, h in rings]
+    if fine == NEAR:
+        far = [far[0], far[1], far[3], far[5], far[7]]
     if not fine:
         far = [far[0], far[1], far[3], (0, rings[-1][1])]
     if closed:
@@ -401,7 +421,7 @@ def gear(teeth, root, tip, depth, fine):
     v = np.concatenate([np.column_stack([ring, np.zeros(n)]), np.column_stack([ring, np.full(n, depth)]), [[0, 0, depth]]])
     at = disc(SPROCKET, tip)(v)
     s.mesh(v, [(n + i, n + (i + 1) % n, 2 * n) for i in range(n)], at, 30)
-    if fine:
+    if fine == WHOLE:
         s.mesh(v, [f for i in range(n) for f in ((i, (i + 1) % n, n + (i + 1) % n), (i, n + (i + 1) % n, n + i))], at, 20)
     return s
 
@@ -424,17 +444,19 @@ def bogie(fine):
         lean = math.degrees(math.atan2(drop, reach))
         s.take(block((0.5, math.hypot(reach, drop) + 0.7, 0.95), 0.14, shift=5 + side, fine=fine),
                turned(0, -side * lean), (8.3, side * reach / 2, (4.15 + WHEEL_Z) / 2))
-        if fine:
+        if fine == WHOLE:
             s.take(lathe([(0.44, 0), (0.42, 0.22), (0, 0.3)], 8, shift=2, crease=50), OUT, (8.5, side * 1.98, WHEEL_Z))
-    s.take(lathe([(0.8, -2.4), (0.8, 0), (0, 0.18)], 11 if fine else 6, uv=disc(WHEEL, 0.8)), OUT, (8.2, -2.2, 7.1))
+    s.take(lathe([(0.8, -2.4), (0.8, 0), (0, 0.18)], 11 if fine == WHOLE else 6, uv=disc(WHEEL, 0.8)), OUT, (8.2, -2.2, 7.1))
     if not fine:
         return s
-    s.take(block((2.5, 2.0, 0.75), 0.14, shift=7), at=(6.9, 1.9, 7.1))
 
     def coil(v):
         return np.stack([SPRING[0] + 2 + (np.arctan2(v[:, 1], v[:, 0]) / math.tau + 0.5) * (SPRING[2] - 4),
                          SPRING[1] + 1 + (v[:, 2] + 1.2) / 2.4 * (SPRING[3] - 2)], -1)
-    s.take(lathe([(0.55, -1.2), (0.55, 1.2)], 7, uv=coil), at=(7.9, 2.2, 5.7))
+    s.take(lathe([(0.55, -1.2), (0.55, 1.2)], 7 if fine == WHOLE else 5, uv=coil), at=(7.9, 2.2, 5.7))
+    if fine == NEAR:
+        return s
+    s.take(block((2.5, 2.0, 0.75), 0.14, shift=7), at=(6.9, 1.9, 7.1))
     s.take(block((2.0, 1.5, 0.5), 0.1, shift=8), turned(0, 12), (7.4, -1.5, 6.6))
     for dy in (-1, 0, 1):
         s.take(rib(1.85, 0.2, 0.22), turned(0, -dy * 7), (8.22, dy * 0.72, 5.75))
@@ -443,17 +465,18 @@ def bogie(fine):
 
 def running(fine):
     s = track(fine)
-    sides = 16 if fine else 8
+    sides = 16 if fine == WHOLE else 8
     dish = [(1.0, 0.0), (0.93, 0.14), (0.76, 0.12), (0.68, -0.2), (0.34, -0.1), (0.28, 0.2), (0.0, 0.26)]
     for i, y in enumerate(WHEELS):
         s.take(wheel(WHEEL, WHEEL_R, sides, dish, fine, -2.2, i * 1.1), OUT, (8.0, y, WHEEL_Z))
-    s.take(wheel(IDLER, IDLER_R, sides + (4 if fine else 1), dish, fine, -2.4, closed=True), OUT, (8.15, *IDLER_AT))
+    s.take(wheel(IDLER, IDLER_R, (9, 9, 20)[fine], dish, fine, -2.4, closed=True), OUT, (8.15, *IDLER_AT))
     s.take(lathe([(0, -2.6), (SPROCKET_R - 0.12, -2.6), (SPROCKET_R - 0.12, 0), (0, 0)], sides, uv=disc(RUBBER, 4)), OUT,
            (8.3, *SPROCKET_AT))
     s.take(gear(13, 2.5, 3.22, 0.34, fine), OUT, (8.44, *SPROCKET_AT))
     if fine:
-        s.take(lathe([(1.3, 0), (1.2, 0.26), (0.62, 0.3), (0.55, 0.5), (0, 0.55)], 14, uv=disc(SPROCKET, 3.22), crease=70), OUT,
-               (8.76, *SPROCKET_AT))
+        cap = [(1.3, 0), (1.2, 0.26), (0.62, 0.3), (0.55, 0.5), (0, 0.55)]
+        s.take(lathe(cap if fine == WHOLE else [cap[0], cap[3], cap[4]], (0, 8, 14)[fine], uv=disc(SPROCKET, 3.22), crease=70),
+               OUT, (8.76, *SPROCKET_AT))
     for y in (-7.92, 0, 7.92):
         s.take(bogie(fine), at=(0, y, 0))
     return s
@@ -461,11 +484,11 @@ def running(fine):
 
 def hull(fine):
     s = Solid()
-    if fine:
+    if fine == WHOLE:
         ys = np.array([-17, -16.7, -16.2, -15.3, -13.5, -10, -6, -2, 2, 5, 6.5, 7.7, 8.8, 9.9, 11, 12.2, 13.3, 14.3, 15.2])
         across = np.sign(q := np.linspace(-1, 1, 23)) * np.abs(q) ** 0.9
     else:
-        ys = np.array([-17, -16.2, -14, -4, 4, 7, 9.5, 12.2, 15.2])
+        ys = np.array([-17, -16.2, -14, -4, 4, 7, *((9, 11, 13) if fine else (9.5, 12.2)), 15.2])
         across = np.array([-1, -0.8, -0.64, -0.5, -0.25, 0, 0.25, 0.5, 0.64, 0.8, 1])
     v = np.concatenate([section(y, across) for y in ys])
     uv = np.array([hull_uv(a, y) for y in ys for a in across])
@@ -476,9 +499,9 @@ def hull(fine):
     tail = np.concatenate([ring, mid])
     s.mesh(tail, [(i + 1, i, len(ring)) for i in range(len(ring) - 1)], patch(tail, PLAIN), 30)
     # The rounded nose over the gears.
-    turn = np.linspace(math.radians(115), math.radians(-95), 13 if fine else 7)
+    turn = np.linspace(math.radians(115), math.radians(-95), (7, 9, 13)[fine])
     ends = [(-5.25, 0.8), (-5.0, 0.95), (-4.3, 1.0), (4.3, 1.0), (5.0, 0.95), (5.25, 0.8)]
-    if not fine:
+    if fine != WHOLE:
         ends = [(-5.25, 0.85), (-4.4, 1.0), (4.4, 1.0), (5.25, 0.85)]
     v = np.array([[x, 12.3 + 3.95 * k * math.cos(t), 5.35 + 3.95 * k * math.sin(t)] for t in turn for x, k in ends])
     uv = np.array([[NOSE[0] + 3 + (x / 5.25 + 1) / 2 * (NOSE[2] - 6), NOSE[1] + 3 + i / (len(turn) - 1) * (NOSE[3] - 6)]
@@ -508,7 +531,7 @@ def hull_uv(across, y):
 def fender(fine):
     """The curved guard over the front of a track, thick enough to show its edge."""
     s = Solid()
-    y = np.array([7.6, 9.5, 11.5, 13.5, 15.2, 16.6, 17.6, 18.2] if fine else [7.6, 11.5, 14.5, 16.6, 18.2])
+    y = np.array([7.6, 9.5, 11.5, 13.5, 15.2, 16.6, 17.6, 18.2] if fine == WHOLE else [7.6, 11.5, 14.5, 16.6, 18.2])
     z = np.interp(y, [7.6, 11.5, 13.5, 15.2, 16.6, 17.6, 18.2], [9.35, 9.4, 9.32, 9.05, 8.55, 7.95, 7.45])
     x0, x1, thick = 5.0, 8.92, 0.34
     rows = []
@@ -523,8 +546,8 @@ def fender(fine):
 
 def turret(fine):
     s = Solid()
-    sides = 30 if fine else 14
-    rows = list(range(len(DOME))) if fine else [0, 2, 4, 5.5, 7, 9]
+    sides = (14, 16, 30)[fine]
+    rows = list(range(len(DOME))) if fine == WHOLE else [0, 2, 4, 5.5, 7, 9]
     a = np.arange(sides) * math.tau / sides
     v = np.concatenate([dome(a, k) for k in rows[:-1]] + [dome(a[:1], rows[-1])])
     uv = np.concatenate([turret_uv(a, k) for k in rows[:-1]] + [turret_uv(a[:1], rows[-1])])
@@ -534,32 +557,38 @@ def turret(fine):
     s.mesh(v, f, uv, 60)
     # A cast collar, then the gun's rounded shield in its recess.
     for size, at, n, box in (((3.75, 1.3, 2.4), (0, 4.75, 15.95), 5.0, GRIME), ((3.2, 2.6, 2.05), (0, 5.1, 15.95), 3.2, PLAIN)):
-        s.take(pillow(size, n, 18 if fine else 10, 6 if fine else 3, box), AHEAD, at)
+        s.take(pillow(size, n, (10, 10, 18)[fine], (3, 3, 6)[fine], box), AHEAD, at)
     r = [(1.4, 0), (1.35, 0.5), (1.05, 0.9), (0.95, 1.4), (0.68, 1.6), (0.55, 11.5), (0.64, 11.6), (0.64, 12.4), (0.34, 12.45)]
+    if fine == NEAR:
+        r = [(1.4, 0.2), (0.95, 1.4), (0.66, 1.7), (0.55, 11.5), (0.64, 11.6), (0.64, 12.45), (0.34, 12.45)]
     if not fine:
         r = [(1.4, 0.2), (0.95, 1.4), (0.66, 1.7), (0.6, 12.45), (0.3, 12.45)]
-    s.take(lathe(r, 14 if fine else 6, uv=barrel_uv), AHEAD, (0, 7.15, 16.0))
-    s.take(lathe([(0.36, 0), (0, 0)], 10 if fine else 6, uv=disc(DARK, 1)), AHEAD, (0, 7.15 + 12.44, 16.0))
+    s.take(lathe(r, (6, 8, 14)[fine], uv=barrel_uv), AHEAD, (0, 7.15, 16.0))
+    s.take(lathe([(0.36, 0), (0, 0)], (6, 8, 10)[fine], uv=disc(DARK, 1)), AHEAD, (0, 7.15 + 12.44, 16.0))
     # The commander's cupola, on the right, and the loader's hatch.
     at = (-2.45, -2.2, TURRET_Z + 4.75)
-    s.take(lathe([(2.4, -0.4), (2.35, 0.4), (2.12, 0.55), (2.0, 1.6), (1.8, 1.85), (1.0, 1.95), (0, 1.98)], 18 if fine else 9, shift=5, crease=40 if fine else 50),
-           at=at)
+    rim = [(2.4, -0.4), (2.35, 0.4), (2.12, 0.55), (2.0, 1.6), (1.8, 1.85), (1.0, 1.95), (0, 1.98)]
+    if fine == NEAR:
+        rim = [rim[k] for k in (0, 2, 3, 4, 6)]
+    s.take(lathe(rim, (9, 10, 18)[fine], shift=5, crease=40 if fine else 50), at=at)
     pane = Solid()
     q = np.array([[0, -0.42, -0.22], [0, 0.42, -0.22], [0, 0.42, 0.22], [0, -0.42, 0.22]])
     pane.mesh(q, [(0, 1, 2), (0, 2, 3)], np.tile([[DARK[0] + 12.0, DARK[1] + 12.0]], (4, 1)))
     for i in range(8):
         turn = turned(2, (i + 0.5) * 45)
-        if fine:
+        if fine == WHOLE:
             s.take(block((0.32, 1.22, 0.74), 0.1, shift=i), turn, np.add(at, turn @ [2.08, 0, 1.07]))
-        s.take(pane, turn, np.add(at, turn @ [2.26 if fine else 2.12, 0, 1.07]))
+        s.take(pane, turn, np.add(at, turn @ [2.26 if fine == WHOLE else 2.12, 0, 1.07]))
     s.take(block((2.9, 2.3, 0.4), 0.14, shift=6, fine=fine), turned(1, 11), (2.6, -0.9, TURRET_Z + 5.42))
     if fine:
-        s.take(block((1.6, 0.35, 0.3), 0.1, shift=3), turned(2, 25), np.add(at, (0, 0, 2.0)))
+        s.take(block((1.6, 0.35, 0.3), 0.1, shift=3, fine=fine), turned(2, 25), np.add(at, (0, 0, 2.0)))
+    if fine == WHOLE:
         s.take(block((1.1, 0.22, 0.24), 0.08, shift=2), turned(1, 11), (2.6, -0.9, TURRET_Z + 5.72))
         s.take(block((0.9, 0.7, 0.7), 0.14, shift=1), at=(2.1, 2.3, TURRET_Z + 5.45))
         s.take(block((0.9, 0.7, 0.7), 0.14, shift=2), at=(-1.4, 2.6, TURRET_Z + 5.4))
+    if fine:
         for x, y, z, spin in ((-5.35, 2.4, 3.75, 25), (5.35, 2.4, 3.75, -25), (-4.6, -5.0, 3.85, -30), (4.6, -5.0, 3.85, 30)):
-            s.take(ring(0.5, 0.17), turned(2, spin), (x, y, TURRET_Z + z + 0.3))
+            s.take(ring(0.5, 0.17, EYE[fine]), turned(2, spin), (x, y, TURRET_Z + z + 0.3))
     return s
 
 
@@ -596,7 +625,10 @@ def pillow(size, n, sides, rows, box):
     return s
 
 
-def ring(r, thick, sides=8):
+EYE = (0, 4, 8)  # the sides of a lifting eye, by how finely it is built
+
+
+def ring(r, thick, sides):
     """A lifting eye, standing in the x-z plane."""
     v = [[(r + thick * math.cos(b)) * math.cos(a), thick * math.sin(b), (r + thick * math.cos(b)) * math.sin(a)]
          for a in np.arange(sides) * math.tau / sides for b in np.arange(3) * math.tau / 3]
@@ -624,33 +656,36 @@ def gear_on_deck(fine):
     for x in (-3.1, 3.1):
         z, n = deck(x, 8.3)
         s.take(block((2.9, 2.6, 0.9), 0.24, shift=x, fine=fine), up_to(n), (x, 8.3, z + 0.15))
-        if fine:
+        if fine == WHOLE:
             s.take(block((1.3, 0.5, 0.3), 0.1, shift=x + 1), up_to(n), np.array([x, 8.3, z + 0.15]) + n * 0.55)
     for side in (-1, 1):
         x, y = side * 5.5, 11.9
         z = 10.9
-        s.take(lathe([(0.35, -1.1), (0.62, -0.75), (1.0, 0.1), (1.02, 0.45), (0.8, 0.5)], 12 if fine else 6, shift=2, crease=50), AHEAD, (x, y, z))
-        s.take(lathe([(0.82, 0), (0, 0.2)], 12 if fine else 6, uv=disc(GLASS, 0.9)), AHEAD, (x, y + 0.44, z))
+        lamp = [(0.35, -1.1), (0.62, -0.75), (1.0, 0.1), (1.02, 0.45), (0.8, 0.5)]
+        s.take(lathe(lamp[::2] if fine == NEAR else lamp, (6, 8, 12)[fine], shift=2, crease=50), AHEAD, (x, y, z))
+        s.take(lathe([(0.82, 0), (0, 0.2)], (6, 8, 12)[fine], uv=disc(GLASS, 0.9)), AHEAD, (x, y + 0.44, z))
         s.take(block((0.6, 0.7, 1.6), 0.12, shift=1, fine=fine), at=(x, y - 0.3, z - 1.2))
         if fine:
-            s.take(ring(0.6, 0.18), turned(2, 90 - side * 20), (side * 6.9, 7.9, 12.55))
-            s.take(ring(0.55, 0.18), turned(2, 90), (side * 4.6, 14.7, 8.55))
-            s.take(ring(0.45, 0.15), turned(2, 90), (side * 3.6, 16.1, 4.6))
+            s.take(ring(0.6, 0.18, EYE[fine]), turned(2, 90 - side * 20), (side * 6.9, 7.9, 12.55))
+            s.take(ring(0.55, 0.18, EYE[fine]), turned(2, 90), (side * 4.6, 14.7, 8.55))
+            s.take(ring(0.45, 0.15, EYE[fine]), turned(2, 90), (side * 3.6, 16.1, 4.6))
+        if fine == WHOLE:
             s.take(block((0.5, 0.35, 0.5), 0.1, box=RUBBER), at=(side * 6.6, -17.05, 9.9))
     # The chest hangs over the right shoulder, with a lid and two straps.
     x, y, z = -7.3, -10.6, 11.9
     s.take(block((4.0, 7.2, 2.7), 0.18, (0.94, 0.97), shift=2, fine=fine), at=(x, y, z - 0.35))
-    s.take(block((4.3, 7.5, 0.75), 0.22, shift=5, fine=fine), at=(x, y, z + 1.3))
+    s.take(block((4.3, 7.5, 0.75), 0.22, shift=5, fine=fine and WHOLE), at=(x, y, z + 1.3))
     for dy in (-2.3, 2.3) if fine else ():
-        s.take(block((4.5, 0.42, 0.86), 0.1, box=GRIME, shift=1), at=(x, y + dy, z + 1.32))
-        s.take(block((0.16, 0.42, 1.5), 0.05, box=GRIME, shift=1), at=(x - 2.08, y + dy, z + 0.2))
-        s.take(block((0.24, 0.62, 0.5), 0.08, shift=1), at=(x - 2.12, y + dy, z - 0.3))
-    if fine:
-        s.take(ring(0.5, 0.12), turned(2, 90), (x, y, z + 1.7))
+        s.take(block((4.5, 0.42, 0.86), 0.1, box=GRIME, shift=1, fine=fine), at=(x, y + dy, z + 1.32))
+        s.take(block((0.16, 0.42, 1.5), 0.05, box=GRIME, shift=1, fine=fine), at=(x - 2.08, y + dy, z + 0.2))
+        if fine == WHOLE:
+            s.take(block((0.24, 0.62, 0.5), 0.08, shift=1), at=(x - 2.12, y + dy, z - 0.3))
+    if fine == WHOLE:
+        s.take(ring(0.5, 0.12, EYE[fine]), turned(2, 90), (x, y, z + 1.7))
     for dy in (0, 1.95):
         at = np.array([-2.0, -13.6 + dy, 14.0])
         s.take(block((1.15, 1.75, 2.7), 0.25, shift=dy, fine=fine), at=at)
-        if fine:
+        if fine == WHOLE:
             s.take(block((0.3, 1.0, 0.45), 0.1, shift=1), at=at + [0, -0.2, 1.55])
             s.take(block((0.45, 0.4, 0.4), 0.1, shift=2), at=at + [0, 0.62, 1.5])
             for turn in (0, 180):
@@ -658,16 +693,17 @@ def gear_on_deck(fine):
                     s.take(rib(1.1, 0.14, 0.12), turned(2, turn) @ turned(0, lean * 32), at + [0.56 if turn == 0 else -0.56, 0, -0.1])
     # A sheet rolled across the deck behind the turret.
     roll = [(0, -3.6), (0.95, -3.55), (1.08, -3.2), (1.0, -1.7), (1.1, -1.2), (1.1, 1.2), (1.0, 1.7), (1.08, 3.2), (0.95, 3.55), (0, 3.6)]
-    if not fine:
+    if fine != WHOLE:
         roll = [(0, -3.6), (1.05, -3.4), (1.05, 3.4), (0, 3.6)]
-    s.take(lathe(roll, 10 if fine else 6, box=GRIME, shift=2, gloss=20), OUT, (2.7, -9.0, 13.85))
+    s.take(lathe(roll, (6, 6, 10)[fine], box=GRIME, shift=2, gloss=20), OUT, (2.7, -9.0, 13.85))
     for dx in (-1.7, 1.7) if fine else ():
-        s.take(lathe([(1.0, -0.2), (1.12, -0.16), (1.12, 0.16), (1.0, 0.2)], 10, box=RUBBER, gloss=20), OUT, (2.7 + dx, -9.0, 13.85))
+        strap = [(1.0, -0.2), (1.12, -0.16), (1.12, 0.16), (1.0, 0.2)]
+        s.take(lathe(strap if fine == WHOLE else strap[1:3], (6, 6, 10)[fine], box=RUBBER, gloss=20), OUT, (2.7 + dx, -9.0, 13.85))
     # The tail: two silencers and a towing eye.
     for side in (-1, 1):
-        s.take(lathe([(0, -1.6), (0.62, -1.55), (0.62, 1.55), (0, 1.6)], 9 if fine else 5, box=RUBBER, crease=50), OUT, (side * 2.6, -16.9, 7.6))
+        s.take(lathe([(0, -1.6), (0.62, -1.55), (0.62, 1.55), (0, 1.6)], 9 if fine == WHOLE else 5, box=RUBBER, crease=50), OUT, (side * 2.6, -16.9, 7.6))
     if fine:
-        s.take(ring(0.6, 0.18), at=(0, -16.9, 4.6))
+        s.take(ring(0.6, 0.18, EYE[fine]), at=(0, -16.9, 4.6))
     return s
 
 
@@ -680,7 +716,25 @@ def vehicle(fine):
     s.take(side)
     s.take(side, mirror=True)
     p, uv, n, gloss = s.all()
+    if fine == NEAR:
+        keep = seen(p)
+        p, uv, n, gloss = p[keep], uv[keep], n[keep], gloss[keep]
     return p + [0, 0, STONE], uv, n, gloss
+
+
+def seen(p):
+    """Which faces show from anywhere the map can look: level with the table up to straight down, all the way round. One that
+    never covers more than 2 of the 100 pixels in a map unit's square covers less than half a pixel at the map's closest zoom.
+    The shadow comes from the far copy, so a face left out does nothing there either."""
+    out = np.zeros(len(p), int)
+    order = np.arange(p.size // 3).reshape(-1, 3)
+    for lean in (0, 10, 22, 36, 52, 70, 90):
+        for turn in range(0, 360, 20 if lean < 90 else 360):
+            right, up, to = camera(turn + lean, lean)
+            at = np.stack([p @ right * 10 + 240, 260 - p @ up * 10, p @ to], -1).reshape(-1, 3)
+            face = raster(at, order, 480, 480, False)[1]
+            out = np.maximum(out, np.bincount(face[face >= 0], minlength=len(p)))
+    return out > 2
 
 
 # ---------------------------------------------------------------- light and paint
@@ -992,8 +1046,7 @@ def level(k, faces):
 
 
 def build():
-    fine, far = vehicle(True), vehicle(False)
-    shape = fine[0]
+    near, far, shape = vehicle(NEAR), vehicle(FAR), vehicle(WHOLE)[0]
 
     def free(place, way):
         at = place.reshape(-1, 3) + [0, 0, STONE]
@@ -1002,7 +1055,7 @@ def build():
     sheet = BytesIO()
     paint(free).save(sheet, "WEBP", quality=QUALITY, method=6)
     corners, order, holds, levels = [], [], [], []
-    for k, faces in enumerate((fine, far)):
+    for k, faces in enumerate((near, far)):
         v, i, h = level(k, faces)
         levels.append({"corners": [sum(map(len, corners)), len(v)], "indices": [sum(a.size for a in order), int(i.size)]})
         corners.append(v)
