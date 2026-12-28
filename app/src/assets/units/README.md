@@ -36,7 +36,7 @@ Six `*-source.png` files are in the repository: Spearman, Archer, Horseman, Main
 | `artillery` | World War II 105 mm field howitzer (M101 manner): rubber tyres on steel disc wheels, a flat gun shield, a split trail, olive drab, no crew (repainted 2026-11-14; it had been an early-20th-century spoked-wheel howitzer). |
 | `howitzer` | Machine Age (First World War) heavy howitzer on large spoked wooden wheels, thick barrel raised high on its cradle, box trail, no crew. The painting that was the Artillery's until 2026-11-14 (the Howitzer had been a sand-tinted recolour of it). |
 | `drone-swarm` | Three compact realistic quadcopter combat drones in a tight formation. |
-| `horseman` | Bronze Age levy rider: a bareheaded, bearded man in a plain linen tunic on a dun horse with a blanket and rope girth, spear raised overhand, a plain rawhide shield on his back (repainted 2026-12-28, #3776; he had been a crested Greek cavalryman). |
+| `horseman` | Bronze Age levy rider: a bareheaded, bearded man in a plain undyed tunic on a dun horse with a blanket and rope girth, spear raised overhand, a plain rawhide shield on his back (repainted 2026-12-28, #3776; he had been a crested Greek cavalryman). |
 | `knight` | Medieval mail-clad knight on barded horse carrying an upright lance. |
 | `cavalry` | 19th-century light cavalry rider on horse with curved sabre. |
 | `tank` | World War II medium tank in the Sherman and T-34 family: rounded cast turret, short 75 mm gun, bogie suspension, plain olive drab, no insignia (repainted 2026-11-14; it was a present-day main battle tank). |
