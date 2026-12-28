@@ -25,7 +25,7 @@ struct Route {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DealStart {
+pub(crate) struct DealStart {
     viewer: PlayerId,
     routes: BTreeMap<PlayerId, Route>,
     goods: BTreeMap<(PlayerId, Resource), i32>,
@@ -87,13 +87,16 @@ impl DealStart {
 
     /// `state`, the start of a turn, carrying what `viewer`'s deals deliver in it.
     pub(crate) fn carried(state: &GameState, viewer: PlayerId) -> Cow<'_, GameState> {
-        if state.deal_start.is_some() {
+        let carries = |d: &crate::diplomacy::DiplomacyState| d.deal_start.is_some();
+        if state.diplomacy.as_ref().is_none_or(carries) {
             return Cow::Borrowed(state);
         }
         match Self::measure(state, viewer) {
             Some(start) => {
                 let mut state = state.clone();
-                state.deal_start = Some(std::sync::Arc::new(start));
+                if let Some(d) = state.diplomacy.as_mut() {
+                    d.deal_start = Some(std::sync::Arc::new(start));
+                }
                 Cow::Owned(state)
             }
             None => Cow::Borrowed(state),
@@ -102,10 +105,8 @@ impl DealStart {
 
     /// The record `state` carries for `viewer`, if any.
     pub(crate) fn of(state: &GameState, viewer: Option<PlayerId>) -> Option<&Self> {
-        state
-            .deal_start
-            .as_deref()
-            .filter(|s| Some(s.viewer) == viewer)
+        let d = state.diplomacy.as_ref()?;
+        d.deal_start.as_deref().filter(|s| Some(s.viewer) == viewer)
     }
 
     /// Whether the viewer's deals with `partner` pass on `state`, a plan that started from here.

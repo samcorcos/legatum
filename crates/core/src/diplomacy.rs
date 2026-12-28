@@ -422,6 +422,10 @@ pub struct DiplomacyState {
     /// The coalition pact against the race leader, if one has formed (rules 97, `pact`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pact: Option<pact::CoalitionPact>,
+    /// What one player's running deals deliver at the start of the turn, on the copy a view or a
+    /// plan works on (`deal_start`). Never set on the game itself, and never saved.
+    #[serde(skip)]
+    pub(crate) deal_start: Option<std::sync::Arc<crate::deal_start::DealStart>>,
 }
 
 /// Why a pending offer ended: one of the two teams declared War on the other.
@@ -468,6 +472,7 @@ impl DiplomacyState {
             food_deals: Vec::new(),
             resource_deals: Vec::new(),
             pact: None,
+            deal_start: None,
         }
     }
 

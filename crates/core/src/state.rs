@@ -1249,7 +1249,7 @@ pub struct Player {
     /// India's Imperial Diwan stays with its city when captured.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub diwan_city: Option<CityId>,
-    /// Rome's Colonia Victrix: the city a level-3 veteran founded beside a rival's border. It
+    /// Rome's Colonia Victrix: the city a veteran of `goals::colonia_level` founded beside a rival's border. It
     /// stays the Colonia when captured (`goals::colonia_city`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub colonia_city: Option<CityId>,
@@ -1387,10 +1387,9 @@ pub struct GameState {
     /// `resolve_turn`). Empty until a turn resolves; public only once the game is finished.
     #[serde(default, skip_serializing_if = "crate::history::GameHistory::is_empty")]
     pub history: crate::history::GameHistory,
-    /// One player's start-of-turn deliveries, on the copy a view or a plan works on
-    /// (`deal_start`). Never set on the game itself, saved or hashed.
-    #[serde(skip)]
-    pub deal_start: Option<std::sync::Arc<crate::deal_start::DealStart>>,
+    /// Which mission trees this game plays (`missions::EDITION`); 0, and omitted, without missions.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub mission_edition: u32,
 }
 
 thread_local! {
