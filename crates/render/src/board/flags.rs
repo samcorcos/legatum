@@ -126,17 +126,20 @@ const CITY: f32 = 1.1;
 /// How far apart two pennants stand at the least.
 const APART: f32 = 9.;
 /// The pole, from its roof to its top, and how long its cloth is: `POLE` and `LONG` in flags.wgsl.
-const POLE: f32 = 3.6;
-const LONG: f32 = 4.6;
+const POLE: f32 = 6.;
+const LONG: f32 = 6.9;
 /// How far below its top nothing of the town may come within reach of the cloth.
-const HEM: f32 = 2.8;
+const HEM: f32 = 4.;
 /// From nothing to all of it between these page pixels to a map unit. Farther off no one could see it move, and it asks for no
 /// frames either.
 const NEAR: [f32; 2] = [0.65, 0.95];
 /// How many page pixels long the cloth should be for whoever looks from farther off: at normal zoom its true size is a speck.
 /// It grows no larger than `MOST` times its size for that, so from far enough off it falls short.
-const REACH: f32 = 10.;
-const MOST: f32 = 2.;
+const REACH: f32 = 20.;
+const MOST: f32 = 2.4;
+/// How far behind the middle of its hex a pole should stand at most, seen from the south as the board opens. Farther back its
+/// cloth blows close under the name plate and the bars, so such a place is only for a town that has no other.
+const BACK: f32 = 16.;
 /// The way the wind blows, as in wind.wgsl.
 const WIND: [f32; 2] = [0.966, -0.259];
 
@@ -172,7 +175,7 @@ pub fn spots(
     mesh: &(Vec<Corner>, Vec<u16>),
 ) -> Vec<[f32; 3]> {
     let roofs = ROOFS.iter().find(|r| r.0 == pack).map_or(&[][..], |r| &r.1);
-    let roofs = roofs.iter().flat_map(|&(model, at)| {
+    let mut roofs = roofs.iter().flat_map(|&(model, at)| {
         let here = houses.iter().filter(move |h| h.0 == model);
         here.map(move |h| h.1.over(at, scale))
     });
@@ -186,7 +189,12 @@ pub fn spots(
         });
         clear.then_some([x, y, z])
     };
-    let mut roofs = roofs.filter_map(stands);
+    let near_first = |places: &mut dyn Iterator<Item = [f32; 2]>| {
+        let mut clear: Vec<_> = places.filter_map(stands).collect();
+        clear.sort_by_key(|p| p[1] < -BACK);
+        clear.into_iter()
+    };
+    let mut roofs = near_first(&mut roofs);
     let mut all: Vec<_> = roofs.next().into_iter().collect();
     let away = |all: &[[f32; 3]], p: &[f32; 3]| {
         let far = |o: &[f32; 3]| (o[0] - p[0]).hypot(o[1] - p[1]);
@@ -196,8 +204,8 @@ pub fn spots(
         Some(walls) => {
             // Any of its towers, by the town's own dice.
             let first = (6. * rnd(i64::from(tile), 0, 3646)) as usize;
-            let towers = (0..6).map(|k| walls.towers()[(first + k) % 6]);
-            towers.filter_map(stands).find(|p| away(&all, p))
+            let mut towers = (0..6).map(|k| walls.towers()[(first + k) % 6]);
+            near_first(&mut towers).find(|p| away(&all, p))
         }
         None if scale > CITY => roofs.find(|p| away(&all, p)),
         None => None,

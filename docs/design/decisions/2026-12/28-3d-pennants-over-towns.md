@@ -7,7 +7,7 @@
 - **Why:** they show the wind, and whose town it is, on the town itself. Nothing else about a town moved.
 - **Plain cloth in the empire's map colour.** No emblem and no real flag: a town changes hands, and a real flag would be wrong for most
   of the ages it flies in. An empire the seat has not met flies grey.
-- **At normal zoom they are drawn larger than life:** the renderer aims for a cloth 10 page pixels long, capped at twice its size in the
+- **At normal zoom they are drawn larger than life** (larger still since `28-3d-pennants-are-larger-than-life.md`)**:** the renderer aims for a cloth 10 page pixels long, capped at twice its size in the
   world. At their true size they were specks there. Close up they are to the towns' scale.
 - A remembered town's pennants hang still, in the last colour the seat knows.
 - The 2D map does not change.
