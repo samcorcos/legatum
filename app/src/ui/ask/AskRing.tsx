@@ -20,7 +20,7 @@ export function AskRing() {
       // The phone groups builds under “All”: open that list, never a build.
       if (el?.hasAttribute('data-advisor-unfold')) el.click();
       else if (el) {
-        el.scrollIntoView?.({ block: 'center' });
+        el.scrollIntoView?.({ block: 'center', inline: 'center' });
         el.focus({ preventScroll: true });
         setHost(el.closest('dialog[open]') ?? document.body);
         window.addEventListener('pointerdown', clear, true);

@@ -7,6 +7,7 @@ User, 28 December 2026: “What if we just made the command bar fully interactiv
 - **Show me.** An answer can open the place it names and ring the control, like the advisor. It never gives an order, so the rule from [the command bar](27-command-bar.md) holds.
 - **Follow-ups.** Each answer offers the questions that usually come next.
 - **No answer.** The bar says it doesn't know that one and offers questions it can answer. Enter never picks one of them unasked.
+- **Facts, not forecasts of its own.** An answer says what is so now, what a thing costs and what the player can do. It never works out which city gets the last Iron or what a waiting queue will start: core settles that when the turn ends, and a second copy of its rules in the bar kept getting it wrong.
 
 This replaces the 27 December choice to keep the production explanation as a closed line in the panel. The explanation is the same, still works with the advisor off, and is one click away.
 

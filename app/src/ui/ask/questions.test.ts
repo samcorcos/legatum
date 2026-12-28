@@ -315,12 +315,8 @@ it('with no soldier to equip, says to train one, where, and what Siege then take
   const spearman: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
   const { c, city } = oneCity(spearman);
   c.view.units = [soldier(c, { id: 901, kind: 'Scout', siege_offer: null })];
-  const iron = (spare: number) => { c.view.supply = c.view.supply?.map((s) => s.resource === 'Iron' ? { ...s, revealed: true, spare } : s); };
-  iron(1);
-  expect(answer('siege', c).text.join(' ')).toContain(`Train a Spearman in ${city.name}. Then select it in your territory and choose Siege. That uses 1 Iron, and you have 1 to spare.`);
+  expect(answer('siege', c).text.join(' ')).toContain(`Train a Spearman in ${city.name}. Then select it in your territory and choose Siege. That uses 1 spare Iron.`);
   expect(answer('siege', c).show?.ring).toEqual({ kind: 'control', name: 'build', value: itemKey(spearman) });
-  iron(0);
-  expect(answer('siege', c).text.join(' ')).toContain('you have none to spare');
   expect(answer('siege', c).next[0]).toBe('iron');
   // Already in training: no card to ring.
   const busy = answer('siege', { ...c, orders: [{ type: 'SetProduction', city: city.id, item: spearman }] });
@@ -336,4 +332,72 @@ it('with no soldier to equip, says to train one, where, and what Siege then take
   const one = withIron();
   one.view.units = [soldier(one, { id: 901 })];
   expect(answer('siege', { ...one, orders: [{ type: 'UpgradeSiege', unit: 901 }] }).text.at(-1)).toContain('equips Siege when the turn ends');
+});
+
+it.each(['Iron', 'room'])('a soldier waiting in the queue for %s is not one in training', (need) => {
+  const pikeman: ProductionItem = { kind: 'Unit', unit: 'Pikeman' }, spearman: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
+  const { c, city } = oneCity(pikeman, spearman);
+  c.view.units = [];
+  const [waits, other] = city.detail!.options;
+  Object.assign(waits, need === 'Iron' ? { resource_blocker: 'No Iron to spare: 1 of 1 used.', supply_need: 'Iron' } : { no_room: true });
+  city.detail!.production_queue = [pikeman];
+  if (need === 'Iron') {
+    const free = answer('siege', c);
+    expect(free.text.join(' ')).toContain('You can train these now: Spearman.');
+    expect(free.text.join(' ')).toContain(`Train a Spearman in ${city.name}.`);
+    expect(free.text.join(' ')).not.toContain('Reisläufer');
+    expect(free.show?.ring).toEqual({ kind: 'control', name: 'build', value: itemKey(spearman) });
+    // One free behind the one that waits can be put first.
+    city.detail!.production_queue = [pikeman, spearman];
+    expect(answer('siege', c).show?.ring).toEqual({ kind: 'control', name: 'build', value: itemKey(spearman) });
+  }
+  // Nothing can start: say what the soldier waits for.
+  city.detail!.production_queue = [pikeman];
+  city.detail!.options = [waits];
+  const stuck = answer('siege', c);
+  expect(stuck.text.join(' ')).toContain(need === 'Iron' ? `The Reisläufer in ${city.name} is waiting for Iron.` : 'is waiting for room to appear.');
+  expect(stuck.show).toBeUndefined();
+  // An active one is in training, whatever a refused order asked for.
+  city.detail!.options = [waits, other];
+  Object.assign(city.detail!, { producing: spearman, production_queue: [] });
+  const refused = answer('siege', { ...c, orders: [{ type: 'SetProduction', city: city.id, item: pikeman }], errors: [{ index: 0, message: 'No' }] as never });
+  expect(refused.text.join(' ')).toContain(`${city.name} is training a Spearman.`);
+});
+
+it('promises no Iron and no start: it says what Siege and the soldier take', () => {
+  const pikeman: ProductionItem = { kind: 'Unit', unit: 'Pikeman' };
+  const { c, city } = oneCity(pikeman);
+  c.view.units = [];
+  Object.assign(city.detail!.options[0], { supply_need: 'Iron' });
+  c.view.supply = c.view.supply?.map((s) => s.resource === 'Iron' ? { ...s, revealed: true, spare: 1 } : s);
+  const says = (extra: Partial<AskContext> = {}) => answer('siege', { ...c, ...extra });
+  const price = 'That uses 1 spare Iron. A Reisläufer uses 1 as well.';
+  // The same price before and after the build is chosen, whatever it replaces.
+  expect(says().text.join(' ')).toContain(`Train a Reisläufer in ${city.name}. Then select it in your territory and choose Siege. ${price}`);
+  const chosen = says({ orders: [{ type: 'SetProduction', city: city.id, item: pikeman }] });
+  expect(chosen.text.join(' ')).toContain(`${city.name} is training a Reisläufer.`);
+  expect(chosen.text.join(' ')).toContain(price);
+  expect(chosen.next[0]).toBe('iron');
+  // Waiting in the queue: another city may take the last Iron first, so it is only in the queue.
+  city.detail!.production_queue = [pikeman];
+  const queued = says();
+  expect(queued.text.join(' ')).toContain(`The Reisläufer in ${city.name} is first in its queue.`);
+  expect(queued.text.join(' ')).not.toMatch(/training|You can train/);
+  expect(queued.show).toBeUndefined();
+});
+
+it('names a soldier whose card shows, not one folded under the newer one in the queue', () => {
+  const [spearman, phalangite, archer] = (['Spearman', 'Phalangite', 'Archer'] as const).map((unit): ProductionItem => ({ kind: 'Unit', unit }));
+  const { c, city } = oneCity(spearman, phalangite, archer);
+  c.view.units = [];
+  city.detail!.production_queue = [phalangite];
+  const ring = (item: ProductionItem) => ({ kind: 'control', name: 'build', value: itemKey(item) });
+  expect(answer('siege', c).show?.ring).toEqual(ring(archer));
+  // Blocked, the newer one no longer leads its line: the Spearman does.
+  city.detail!.options[1] = { ...city.detail!.options[1], resource_blocker: 'No Iron to spare: 1 of 1 used.', supply_need: 'Iron' };
+  expect(answer('siege', c).show?.ring).toEqual(ring(spearman));
+  // Only a folded one could start: say what is next instead of pointing at a card that is not there.
+  city.detail!.options = [city.detail!.options[0], { ...city.detail!.options[1], resource_blocker: null, supply_need: null }];
+  expect(answer('siege', c).show).toBeUndefined();
+  expect(answer('siege', c).text.at(-1)).toContain('is first in its queue.');
 });
