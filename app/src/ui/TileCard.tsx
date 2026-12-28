@@ -58,7 +58,7 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
   const watching = useGame(isReadOnlyObserver);
   const orders = useGame((st) => st.orders[st.seat]) ?? NO_ORDERS;
   const errors = useGame((st) => st.errors[st.seat]) ?? NO_ERRORS;
-  const view = watching ? seen : hideUnmetLandmarks(seen, withDeclaredWars(seen, orders, errors));
+  const view = hideUnmetLandmarks(seen, watching ? seen : withDeclaredWars(seen, orders, errors));
   const contactView = watching ? view : withDeclaredWars(view, orders, errors);
   const declaredTeams = watching ? [] : declaredWarTeams(orders, errors);
   /** Relation badge for a tile or unit owner: a valid queued War displays "War declared" while keeping engine treaty timing untouched. */

@@ -118,9 +118,13 @@ it('the cards say nothing of the Walls of Constantinople, the Colonia or the tom
     const v = view(met, { cities: [breached], colonias: goal, tomb_sites: goal });
     return `${await shown(<TileCard view={v} hex={hex} />)} ${await shown(<CityLookTray city={breached} view={v} />)} ${await shown(<CityPanel city={breached} view={v} />)}`;
   };
-  expect(await cards([])).not.toMatch(/Constantinople|Breached|Colonia|Royal Tomb/);
-  const met = await cards([1]);
-  for (const words of ['Walls of Constantinople', 'Breached', 'Colonia Victrix', 'Royal Tomb']) expect(met).toContain(words);
+  // Playing, then watching through this empire's eyes: a watcher sees no more than it does.
+  for (const active of [false, true]) {
+    act(() => useGame.setState((st) => ({ observer: { ...st.observer, active, perspective: 0 } })));
+    expect(await cards([])).not.toMatch(/Constantinople|Breached|Colonia|Royal Tomb/);
+    const met = await cards([1]);
+    for (const words of ['Walls of Constantinople', 'Breached', 'Colonia Victrix', 'Royal Tomb']) expect(met).toContain(words);
+  }
 });
 
 it('a city an ally shows you hides the rules only its people have', async () => {

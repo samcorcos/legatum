@@ -9,6 +9,8 @@ import { bannerSpec, factionsOnMap, ownerGlyph } from './render';
 import { mapBorderColor, mapPlayerColor, MAP_STYLES } from './style';
 import { TerrainCache } from './terrain';
 import { unitPiece } from './unitModel';
+import { sitesOf } from './constructionSites';
+import { landmarkPacket } from './improvementPacket';
 import { stationSites } from './yamRelayStation';
 
 const GREY = '#888888';
@@ -100,6 +102,18 @@ describe('an empire not met yet on the map', () => {
     const plain = view([]);
     expect(hideUnmetLandmarks(plain)).toBe(plain);
     expect(hideUnmetLandmarks(before)).toBe(hideUnmetLandmarks(before));
+  });
+
+  it('hides a Yam Relay Station being built until met, but never a wonder', () => {
+    const building = (met: number[], kind: string) => {
+      const v = view(met);
+      Object.assign(v.cities[0], { construction: { building: kind, tile: fromOffset(4, 3), stage: 3, progress: 850 } });
+      return hideUnmetLandmarks(v);
+    };
+    expect(sitesOf(building([], 'YamRelayStation'))).toEqual([]);
+    expect(landmarkPacket(building([], 'YamRelayStation'))).toEqual(landmarkPacket(view([])));
+    expect(sitesOf(building([1], 'YamRelayStation'))).toHaveLength(1);
+    expect(sitesOf(building([], 'GreatLibrary'))).toHaveLength(1);
   });
 
   it('builds them as ordinary Walls until met', () => {

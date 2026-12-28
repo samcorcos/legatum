@@ -92,7 +92,7 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
   const warOpen = !!choice && (choice.atWar || choice.declared || 'action' in choice.war);
   const mark = capitalMark(reader, city);
   const fall = capitalFallLine(reader, city);
-  const goal = goalCitiesAt(watching ? view : hideUnmetLandmarks(view, contactView), city.id)[0], mission = cityMissionLines(view, city.id)[0];
+  const goal = goalCitiesAt(hideUnmetLandmarks(view, contactView), city.id)[0], mission = cityMissionLines(view, city.id)[0];
   const replaced = replacementKickerLine(view, city);
   const exposed = city.visible ? cityExposedLine(reader, city) : null;
   // Core's reason is a sentence: the line says it short, and the reason is a tap away.
