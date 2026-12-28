@@ -187,13 +187,13 @@ function SupplyRail({ view, chips, ind, extras }: { view: PlayerView; chips: Ret
         {ind && <>
           <Tip key="Steel" rich content={ind.steel.tip} summary={ind.steel.summary} className={`m-fl m-coin${ind.steel.short ? ' short' : ''}`}>
             <span style={{ display: 'contents' }} role="img" aria-label={`Steel: ${ind.steel.used} used of ${ind.steel.supply} supplied`}>
-              <Icon name="building-factory" size={20} label="Steel" />
+              <SupplyIcon resource="Steel" size={24} />
               <i className="m-badge" data-testid="supply-Steel" data-spare={ind.steel.spare}>{ind.steel.used}/{ind.steel.supply}</i>
             </span>
           </Tip>
           <Tip key="Machines" rich content={ind.machines.tip} summary={ind.machines.summary} className={`m-fl m-coin${ind.machines.short ? ' short' : ''}`}>
             <span style={{ display: 'contents' }} role="img" aria-label={`Machines: ${ind.machines.used} used of ${ind.machines.supply} supplied`}>
-              <Icon name="yield-production" size={20} label="Machines" />
+              <SupplyIcon resource="Machines" size={24} />
               <i className="m-badge" data-testid="supply-Machines" data-spare={ind.machines.spare}>{ind.machines.used}/{ind.machines.supply}</i>
             </span>
           </Tip>

@@ -1,6 +1,6 @@
 # Painted resource medallions
 
-Chosen by the designer on 2026-10-10: use the painted-medallion set for Wheat, Cattle, Stone, Copper, Iron, and Coal. Niter, Oil, and Silicon joined the set on 2026-10-24. Silicon depicts high-purity quartz for chips. These images replace the abstract resource glyphs in the map, Resources lens context, tile and city UI, production needs, supply chips, and Guide.
+Chosen by the designer on 2026-10-10: use the painted-medallion set for Wheat, Cattle, Stone, Copper, Iron, and Coal. Niter, Oil, and Silicon joined the set on 2026-10-24. Silicon depicts high-purity quartz for chips. Fish joined on 2026-12-06, and Industry (Beta) manufactured supplies **Steel** and **Machines** joined on 2026-12-28 (#3684). These images replace the abstract resource glyphs in the map, Resources lens context, tile and city UI, production needs, supply chips, inline amounts, and Guide.
 
 Each resource has prepared 256 px, 128 px, 64 px, and 32 px PNGs (the 128 px files are LANCZOS downscales of the 256 px ones, added 2026-12-04 for 2x research-screen rows). The map uses the appropriate source for the device-pixel output size and caches a high-quality downscale. UI surfaces use the 64 px image at their requested display size; the research screen's "Reveals" rows (tech card, side panel, hovercard) get theirs through `unlockArt.ts` (`effectArtUrl`), at the size the slot asks for (64, 128 or 256 px). The strategic red hairline remains over the painted frame; at far map zoom the existing high-contrast bonus/strategic category marks remain in place. Their palette and the Resources lens key are shared through `map/style.ts`.
 
@@ -9,6 +9,10 @@ The original six were adopted from the painted-medallions folder of docs/design/
 ## Niter, Oil, and Silicon provenance
 
 The three additions were generated with the Codex OpenAI image-generation tool on 2026-10-24, using the shipped Stone, Iron, Copper, Coal, and Wheat PNGs as style, frame, and scale references. Three variants were generated for each; the third set was chosen after the art-distinctness check found the earlier versions too close to other resources at small sizes. Silicon's third variant received one targeted brightness edit. An antialiased circular matte removed stray pixels outside the frame, then the selected originals were downscaled with Pillow LANCZOS to 256, 64, and 32 px. The alternate originals remain outside the repository in the Codex generated-images directory. The exact selected prompts are in `niter.prompt.txt`, `oil.prompt.txt`, and `silicon.prompt.txt`. The images are AI-generated art covered by the repository's `LICENSE-ART` (All Rights Reserved to the extent rights exist).
+
+## Steel and Machines provenance
+
+Generated with OpenAI image generation (Codex) on 2026-12-28 (#3684), using the shipped Iron, Coal, Oil, Silicon, and Wheat PNGs as style, antique-brass double circular ring, and scale references. Both 1254 × 1254 transparent RGBA masters were centered, circular-matted with a supersampled antialiased outer edge, and downscaled with Pillow LANCZOS to 256, 128, 64, and 32 px PNGs. Exact prompts are stored in `steel.prompt.txt` and `machines.prompt.txt`. Covered by `LICENSE-ART`.
 
 ## Prompt
 

@@ -3,16 +3,17 @@ import { YIELD_KEYS, YIELD_LABEL, type YieldKey } from './yieldKeys';
 
 // Kept free of asset imports so the splitter loads in plain Node tests (like yieldKeys.ts).
 
-/** What an amount counts: the four yields, Victory Points and the strategic resources. HP and
+/** What an amount counts: the four yields, Victory Points, the strategic resources, and Industry Steel/Machines. HP and
  * population have no icon in the set, so they stay words. */
-export type AmountUnit = 'Food' | 'Production' | 'Gold' | 'Science' | 'VP' | 'Iron' | 'Niter' | 'Coal' | 'Oil' | 'Silicon';
+export type AmountUnit = 'Food' | 'Production' | 'Gold' | 'Science' | 'VP' | 'Iron' | 'Niter' | 'Coal' | 'Oil' | 'Silicon' | 'Steel' | 'Machines';
 
-/** The strategic resources as amount units (a resource is named beside its icon: their paintings are small and read alike). */
-export const RESOURCE_UNITS: readonly AmountUnit[] = ['Iron', 'Niter', 'Coal', 'Oil', 'Silicon'];
+/** The strategic and Industry resources as amount units (a resource is named beside its icon: their paintings are small and read alike). */
+export const RESOURCE_UNITS: readonly AmountUnit[] = ['Iron', 'Niter', 'Coal', 'Oil', 'Silicon', 'Steel', 'Machines'];
 
 export const AMOUNT_ICON: Record<AmountUnit, string> = {
   Food: 'yield-food', Production: 'yield-production', Gold: 'yield-gold', Science: 'yield-science',
   VP: 'vp', Iron: 'resource-iron', Niter: 'resource-niter', Coal: 'resource-coal', Oil: 'resource-oil', Silicon: 'resource-silicon',
+  Steel: 'resource-steel', Machines: 'resource-machines',
 };
 
 /** The yield key behind a unit, for its tint; null for VP and resources (they take the text colour). */
@@ -27,7 +28,7 @@ export type AmountSegment = { text: string } | { amount: AmountPart };
  * before it), so "T10 Gold" is not an amount, and the unit must be the whole word.
  * A unit with no number ("Science victory", "Gold project") never matches.
  */
-const AMOUNT = /(?<![\w/.,\-–−+])([+−-]?)(\d[\d,]*(?:[–-]\d+|\/\d[\d,]*| → [+−-]?\d[\d,]*)?)[  ](Food|Production|Gold|Science|VP|Iron|Niter|Coal|Oil|Silicon)\b(?!-)/g;
+const AMOUNT = /(?<![\w/.,\-–−+])([+−-]?)(\d[\d,]*(?:[–-]\d+|\/\d[\d,]*| → [+−-]?\d[\d,]*)?)[  ](Food|Production|Gold|Science|VP|Iron|Niter|Coal|Oil|Silicon|Steel|Machines)\b(?!-)/g;
 
 /** Splits prose into plain text and amounts, in order. */
 export function splitAmounts(text: string | null | undefined): AmountSegment[] {

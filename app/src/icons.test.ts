@@ -10,7 +10,7 @@ const ORIGIN_HEX = { q: 0, r: 0 };
 
 describe('icon set', () => {
   it('provides prepared painted resource art at UI size', () => {
-    const PAINTED = ['Wheat', 'Cattle', 'Stone', 'Copper', 'Iron', 'Coal', 'Niter', 'Oil', 'Silicon'];
+    const PAINTED = ['Wheat', 'Cattle', 'Stone', 'Copper', 'Iron', 'Coal', 'Niter', 'Oil', 'Silicon', 'Steel', 'Machines'];
     // Every strategic resource has an engraved mark (amounts, small chips, the fallback); bonus resources have none.
     for (const resource of ['Copper', 'Iron', 'Niter', 'Coal', 'Oil', 'Silicon']) expect(iconUrl(`resource-${resource.toLowerCase()}`), resource).not.toBeNull();
     for (const resource of ['Wheat', 'Cattle', 'Stone']) expect(iconUrl(`resource-${resource.toLowerCase()}`), resource).toBeNull();

@@ -381,14 +381,14 @@ export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders
     {ind && <>
       <Tip key="Steel" rich content={ind.steel.tip} summary={ind.steel.summary}
         className={`stat supply-stat supply-steel${ind.steel.short ? ' supply-short' : ''}`}>
-        <Icon name="building-factory" size={20} className="supply-resource-icon" label="Steel" />
+        <SupplyIcon resource="Steel" size={24} />
         <span className="supply-name">Steel</span>
         {ind.steel.short && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label="Short of Steel" />}
         <b data-testid="supply-Steel" data-spare={ind.steel.spare} aria-label={`Steel: ${ind.steel.used} used of ${ind.steel.supply} supplied`}>{ind.steel.used}/{ind.steel.supply}</b>
       </Tip>
       <Tip key="Machines" rich content={ind.machines.tip} summary={ind.machines.summary}
         className={`stat supply-stat supply-machines${ind.machines.short ? ' supply-short' : ''}`}>
-        <Icon name="yield-production" size={20} className="supply-resource-icon" label="Machines" />
+        <SupplyIcon resource="Machines" size={24} />
         <span className="supply-name">Machines</span>
         {ind.machines.short && <Icon name="ui-alert" size={13} className="ui-mark supply-alert" label="Short of Machines" />}
         <b data-testid="supply-Machines" data-spare={ind.machines.spare} aria-label={`Machines: ${ind.machines.used} used of ${ind.machines.supply} supplied`}>{ind.machines.used}/{ind.machines.supply}</b>
@@ -605,7 +605,7 @@ export function MachinesTip({ view, orders = [], errors = [] }: { view: PlayerVi
     {short
       ? <div className="bd-row neg supply-totals"><span>Needs {machinesUsed}, supplies {machinesSupply}</span><b>Short by {Math.max(1, machinesUsed - machinesSupply)}</b></div>
       : <div className="bd-row bd-total"><span>Spare</span><span>{Math.max(0, spare)}</span></div>}
-    <div className="bd-note">1 Steel and 1 Oil make 1 Machines supply. Each tank or aircraft uses 1.</div>
+    <div className="bd-note"><Amounts text="1 Steel and 1 Oil make 1 Machines supply. Each tank or aircraft uses 1." /></div>
   </div>;
 }
 

@@ -65,3 +65,11 @@ it('thousands are grouped wherever an amount or a price is drawn (#2459)', () =>
   expect(container.querySelector('.cost-after')!.textContent).toBe('1,000 → −1,234, debt');
   expect(container.querySelector('.sr-only')!.textContent).toBe('Costs 1,234 Gold (1,000 → −1,234, debt)');
 });
+
+it('renders Steel and Machines inline amounts with their painted resource medallions (#3684)', () => {
+  render(createElement(Amounts, { text: '1 Steel and 1 Oil make 1 Machines supply.' }));
+  expect([...container.querySelectorAll('.amt')].map((a) => a.getAttribute('data-amount'))).toEqual(['Steel', 'Oil', 'Machines']);
+  expect(container.querySelector('.amt-steel img.amt-icon')?.getAttribute('src')).toContain('steel-32.png');
+  expect(container.querySelector('.amt-machines img.amt-icon')?.getAttribute('src')).toContain('machines-32.png');
+  expect(container.textContent).toBe('1 Steel and 1 Oil make 1 Machines supply.');
+});

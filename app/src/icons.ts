@@ -2,7 +2,8 @@
 // (vector glyphs on the map, text in panels) when a file is missing. The globs below read the folder at transform
 // time, so a shared transform cache (the box's node_modules/.vitest-cache) keeps serving the old file list until this
 // file's text changes: the four new world wonders add their own card and map fallback icons, and the Hunter-Killer,
-// Stealth Fighter and Stealth Bomber their own unit icons, and the occupation lock its padlock mark.
+// Stealth Fighter and Stealth Bomber their own unit icons, and the occupation lock its padlock mark; Steel and
+// Machines join `assets/resources/*.png` as painted supply medallions (#3684).
 // 2026-11-15: Egypt and Rome building and unit icons, including Byzantium’s Tagmatic icon, refresh Vitest’s per-file glob cache.
 // 2026-12-04: Lumber Mill and Aquaculture improvement icons refresh Vitest’s per-file glob cache.
 // 2026-12-06: Fish resource medallion and Fishing Boats improvement icon (#932).
