@@ -43,8 +43,10 @@ fn country(gpu: &Gpu, turn: usize, live: bool) -> Board {
 
 fn look(gpu: &Gpu, board: &mut Board, zoom: f32, seconds: f32) -> image::RgbaImage {
     let [x, y] = middle(MINE);
+    // All three of them, or the mine alone where they are too big to fit.
+    let off = if zoom > 4. { [0., 0.] } else { [35., 25.] };
     board
-        .set_view([x - 35., y - 25.], zoom, 50., 0., [360., 240.])
+        .set_view([x - off[0], y - off[1]], zoom, 50., 0., [360., 240.])
         .unwrap();
     gpu.picture_at(board, [720, 480], seconds)
 }
