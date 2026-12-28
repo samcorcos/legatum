@@ -1,9 +1,9 @@
 """Build the 3D map's stone bridges. Run from the repository root with Python, NumPy and Pillow.
 
-One low arch over a narrow river and two over a wide one. The walls are pale and thick, and the deck is paved, so that a
-crossing shows from far off. At both ends the deck takes the colour of the land it lies on, so the road runs on to it
-without a seam. Everything is worked out from numbers:
-no picture, model or scan goes in. Lengths are map units: x along the road, y across it, z up from the bank.
+One low arch over a narrow river and two over a wide one. The walls are pale and thick, and the deck between them is
+paved in stone darker than any road, so that a crossing shows from far off. At both ends the deck takes the colour of the
+land it lies on, so the road runs on to it without a seam. Everything is worked out from numbers: no picture, model or
+scan goes in. Lengths are map units: x along the road, y across it, z up from the bank.
 """
 
 import hashlib
@@ -66,8 +66,8 @@ def sheet():
     # Damp and moss toward the water.
     damp = np.clip((np.arange(256) - 150) / 100, 0, 1)[:, None, None] * (0.75 + 0.25 * noise(rng, 256, SIZE, 6, 20))[..., None]
     im[slice(*STONE)] = stone * (1 - damp) + stone * np.array([0.62, 0.68, 0.56]) * damp
-    im[slice(*PAVING)] = masonry(rng, 128, 6, 12, (178, 170, 150), (206, 198, 178), (146, 137, 118))
-    im[slice(*CAP)] = masonry(rng, 128, 1, 11, (202, 195, 178), (224, 217, 200), (158, 150, 133))
+    im[slice(*PAVING)] = masonry(rng, 128, 6, 12, (118, 112, 99), (146, 138, 122), (88, 82, 71))
+    im[slice(*CAP)] = masonry(rng, 128, 1, 11, (218, 212, 197), (238, 232, 217), (166, 158, 141))
     return Image.fromarray(np.clip(im, 0, 255).astype(np.uint8))
 
 
