@@ -72,6 +72,7 @@ import { missionsOn } from '../missions/model';
 import { LiveFeedbackPill } from '../ui/LiveFeedbackPill';
 
 import { PingControl } from '../ui/PingControl';
+import { watchTurns } from '../ui/settle';
 import { TopBar } from '../ui/TopBar';
 import { VpTrack } from '../ui/VpTrack';
 import { UnitPanel } from '../ui/UnitPanel';
@@ -291,6 +292,9 @@ export function GameScreen({ phone }: { phone: boolean }) {
       window.removeEventListener('click', returnFocusAfterPointer, true);
     };
   }, []);
+
+  // Bars settle when a turn opens. Phones keep their own.
+  useEffect(() => (mobile ? undefined : watchTurns()), [mobile]);
 
   const [rustMap, setRustMap] = useState(() => rustMapFlag());
   const dropRustMap = useCallback(() => setRustMap(null), []);
