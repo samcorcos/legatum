@@ -1899,6 +1899,60 @@ fn a_wonder_on_unknown_land_stands_in_the_fog() {
     }
 }
 
+/// The water of a finished wonder moves where the seat sees it now, and only there. Nothing else about one does.
+#[test]
+fn water_moves_at_the_wonders_somebody_built() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let wet = [
+        "MaribDam",
+        "GreatLibrary",
+        "GrandCanal",
+        "VenetianArsenal",
+        "BletchleyPark",
+        "SuezCanal",
+        "KennedySpaceCenter",
+    ];
+    let count = SIZE[0] * SIZE[1];
+    let spot = 5 * SIZE[0] + 5;
+    let [x, y] = middle(spot);
+    let (size, _) = shores(&vec![true; count as usize], 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    for land in [Some(true), Some(false), None] {
+        let tiles = vec![land.map(|live| ("Plains", live, 0)); count as usize];
+        let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+        let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
+        for (name, stage) in BUILT {
+            let row = serde_json::json!([0, [[spot, name, stage]]]);
+            board.update_landmarks(&row.to_string()).unwrap();
+            // No trees, whose leaves would move as well.
+            let wanted = board.packs_wanted().into_iter();
+            let own: Vec<_> = wanted.filter(|p| p.starts_with("landmark-")).collect();
+            gpu.install(&mut board, &own);
+            let mut look = |zoom, seconds| {
+                board.set_view([x, y], zoom, 50., 0., [180., 120.]).unwrap();
+                let picture = gpu.picture_at(&mut board, [360, 240], seconds);
+                (picture, board.ambient())
+            };
+            let what = format!("{name} {stage}, sight {land:?}");
+            let moves = land == Some(true) && stage == 0 && wet.contains(&name);
+            let (still, asked) = look(1.25, 0.);
+            assert_eq!(asked, 0, "{what} on a stopped clock");
+            let (then, asked) = look(1.25, 3.);
+            assert_eq!(asked, if moves { 8 } else { 0 }, "{what}");
+            let differ = still.pixels().zip(then.pixels()).filter(|(a, b)| a != b);
+            let changed = differ.count();
+            println!("{what}: {changed} pixels move");
+            assert!(
+                if moves { changed > 60 } else { changed == 0 },
+                "{what}: {changed}"
+            );
+            assert_eq!(look(0.2, 3.).1, 0, "{what} too far off");
+        }
+    }
+}
+
 /// A square pole on a hex's middle, as a wonder, with the place a piece stands on it. Returns the files of its pack.
 fn pole(wide: f32, high: f32, place: serde_json::Value) -> BTreeMap<String, Vec<u8>> {
     let (mut corners, mut order) = (Vec::new(), Vec::new());

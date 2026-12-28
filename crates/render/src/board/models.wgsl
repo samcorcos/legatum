@@ -15,6 +15,8 @@ const GIFTS = 5u;
 const WATER = 13u;
 // `landmarks::PLOT`: a wonder on its plain plot, on land the seat does not know.
 const PLOT = 8u;
+// `landmarks::WATER`: a wonder somebody built, whose corners say where it has water (`stirred`).
+const BASIN = 14u;
 // `scatter::PROP`: something small that belongs to the ground, and goes into the fog of war as a tree does.
 const PROP = 16u;
 
@@ -209,6 +211,24 @@ fn water_paint(uv: vec2f, falls: bool, live: bool, pixel: f32) -> vec3f {
     let fall = mix(vec3(.27,.40,.45),vec3(.93,.96,.95),smoothstep(.28,.62,threads));
     return select(mix(vec3(.13,.235,.24),vec3(.60,.70,.68),.75*smoothstep(.44,.84,foam)),fall,falls);
 }
+// The paint of a built wonder's water, whose `mark` landmark_water.py gives it: its own, with light that slides along a canal or a
+// basin and threads that run down a spillway. It moves both ways about its own tone, so that far off it is only itself.
+fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
+    if mark < .5 { return own; }
+    if mark > 254.5 {
+        return own*(1.+1.1*(rushing(vec2(p.x,-p.z),5.*board.seconds,vec2(1.1,2.9),pixel)-.5));
+    }
+    let painted = mark > 127.5;
+    let bearing = 6.2831853/127.*(mark-select(1.,128.,painted));
+    let way = vec2(cos(bearing),sin(bearing));
+    let at = vec2(dot(p.xy,vec2(-way.y,way.x)),dot(p.xy,way));
+    // Two sets of ripples, one a little across the other, so that the light breaks up instead of sliding by whole.
+    let one = rushing(at*vec2(1.,2.6),1.7*board.seconds,vec2(.62,1.5),pixel);
+    let two = rushing((at+vec2(.22*at.y,31.))*vec2(1.,2.2),-.8*board.seconds,vec2(.5,1.3),pixel);
+    let light = one+two-1.;
+    let wet = select(1.,smoothstep(0.,.012,own.b-own.r),painted);
+    return own*(1.+wet*(.5*light+.9*smoothstep(.16,.42,light)));
+}
 @fragment fn solid_color(v: Solid) -> @location(0) vec4f {
     var n = normalize(v.n.xyz);
     let own = textureSample(paint,repeated,v.uv);
@@ -219,6 +239,9 @@ fn water_paint(uv: vec2f, falls: bool, live: bool, pixel: f32) -> vec3f {
     if v.fires == WATER {
         let wet = water_paint(v.uv,v.extra.x > .75,v.tint.w > .5,1./(v.clip.w*board.reach.w));
         c = select(own.rgb,wet,v.extra.x > .25);
+    } else if v.fires == BASIN {
+        c = own.rgb;
+        if v.tint.w > .5 && board.seconds > 0. { c = stirred(c,v.extra.x*255.,v.p,1./(v.clip.w*board.reach.w)); }
     } else if v.fires == GIFTS {
         if v.tint.w > .5 { fire = gilt(v.extra.y,v.p-v.foot,v.foot,c); }
     } else if v.fires != 0u && v.fires != TREE && v.fires != PLOT && v.fires != PROP {

@@ -24,6 +24,17 @@ pub const GROUND: u8 = 15;
 /// is built on it stands whole.
 pub const PLOT: u16 = 8;
 
+/// What one with water has there where the seat knows the land: `BASIN` in models.wgsl. The water stirs where the seat sees it now.
+pub const WATER: u16 = 14;
+
+/// Frames a second the water asks of the page's slow clock: the sea's own.
+pub const RATE: u8 = 8;
+
+/// Whether that water can be seen to move where a map unit is so many device pixels.
+pub fn stirs(pixels: f32) -> bool {
+    pixels > 0.6
+}
+
 /// One of them, as `[tile, building]`, or `[tile, building, stage]` while it is being built: 1 to 3, as
 /// `constructionStage` in the page counts them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -36,6 +47,21 @@ impl Landmark {
             0 => format!("landmark-{:?}", self.1).to_lowercase(),
             _ => "landmark-site".into(),
         }
+    }
+
+    /// Whether it has water that stirs: `WATER` in landmark_water.py. One that is being built has none.
+    pub fn wet(&self) -> bool {
+        use BuildingKind::*;
+        let kinds = [
+            MaribDam,
+            GrandCanal,
+            SuezCanal,
+            VenetianArsenal,
+            BletchleyPark,
+            GreatLibrary,
+            KennedySpaceCenter,
+        ];
+        self.2 == 0 && kinds.contains(&self.1)
     }
 
     /// Its model there: on land the seat knows, or on a plain plot.
@@ -72,6 +98,7 @@ pub struct Place(pub [f32; 2], pub f32);
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::board::pack::Pack;
 
     #[test]
     fn a_landmark_may_stand_on_land_nobody_has_explored() {
@@ -97,5 +124,44 @@ mod tests {
         assert_eq!(begun[1].pack(), "landmark-site");
         assert_eq!(begun[0].model(true), "early-1-land");
         assert_eq!(begun[1].model(false), "modern-3-plot");
+        assert!(two[0].wet() && !begun[0].wet());
+    }
+
+    /// The shader stirs what is marked, so what must hold still must have no mark.
+    #[test]
+    fn only_the_wonders_with_water_are_marked_and_never_their_plots() {
+        for kind in [
+            BuildingKind::MaribDam,
+            BuildingKind::GreatLibrary,
+            BuildingKind::GrandCanal,
+            BuildingKind::VenetianArsenal,
+            BuildingKind::BletchleyPark,
+            BuildingKind::Fab18,
+            BuildingKind::SuezCanal,
+            BuildingKind::HighlandParkFordPlant,
+            BuildingKind::KennedySpaceCenter,
+            BuildingKind::YamRelayStation,
+        ] {
+            let mark = Landmark(0, kind, 0);
+            let pack = Pack::read(&crate::board::pack::files(&mark.pack())).unwrap();
+            for (name, model) in &pack.models {
+                for level in &model.levels {
+                    let corners =
+                        &pack.corners[level.corners.start as usize..][..level.corners.len()];
+                    let marks: std::collections::BTreeSet<_> =
+                        corners.iter().map(|c| c.extra[0]).collect();
+                    let wet = marks.iter().any(|&m| m > 0);
+                    assert_eq!(wet, mark.wet() && name == "land", "{kind:?} {name}");
+                    // A mark that changed inside a triangle would turn the water round.
+                    let own =
+                        &pack.indices[level.indices.start as usize..level.indices.end as usize];
+                    let whole = own.as_chunks::<3>().0.iter().all(|t| {
+                        let [a, b, c] = t.map(|i| corners[usize::from(i)].extra[0]);
+                        a == b && b == c
+                    });
+                    assert!(whole, "{kind:?} {name}");
+                }
+            }
+        }
     }
 }

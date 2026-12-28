@@ -1839,8 +1839,14 @@ impl Board {
                 let mut here = Stand::new([x, y, z], 0., live(*tile));
                 if !known {
                     here.rows[0] = landmarks::PLOT;
+                } else if mark.wet() {
+                    here.rows[0] = landmarks::WATER;
                 }
-                stand(pack, model, here, [1.8 * model.high, 0.], 1.);
+                let visible = stand(pack, model, here, [1.8 * model.high, 0.], 1.);
+                let stirs = mark.wet() && live(*tile) && landmarks::stirs(near([x, y, z]));
+                if visible && stirs && self.drawn > 0. {
+                    self.ambient = self.ambient.max(landmarks::RATE);
+                }
             }
         }
         if let Some((pack, loaded)) = models.find("bridge") {
@@ -2141,6 +2147,7 @@ mod tests {
     fn no_two_marks_share_a_number() {
         let shader = include_str!("board/models.wgsl");
         let marks = [
+            ("BASIN", landmarks::WATER),
             ("GIFTS", works::fires("ruin", false)),
             ("TREE", scatter::TREE),
             ("PILLAGED", works::PILLAGED),
