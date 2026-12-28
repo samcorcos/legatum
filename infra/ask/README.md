@@ -47,5 +47,6 @@ npm ci && npm test && npm run typecheck
 ANTHROPIC_API_KEY=... npm run questions   # 32 questions to the real model; spends API credit
 ```
 
-The question set (`test/questions.ts`) passes when every reply survives `check`, no reply mentions something the facts
-say is hidden, every question the game cannot answer gets "I don't know", and at least 29 of the 32 are right.
+The question set (`test/questionSet.ts`) passes when every reply survives `check`, each of the seven questions the game
+cannot answer gets "I don't know", and at least 29 of the 32 match their pattern. A pattern looks for words: it can't
+tell every wrong answer from a right one, or see a hidden thing given away. Read the answers too.

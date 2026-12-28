@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import worker, { RULES, type Env } from "../src/index";
 import { MODEL, check, type Reply } from "../src/model";
 import { SECTIONS, SYSTEM } from "../src/prompt";
+import { right, set } from "./questionSet";
 
 const env = { ...(workerEnv as unknown as Env), ANTHROPIC_API_KEY: "test-key" };
 const ORIGIN = "https://playlegatum.com";
@@ -93,16 +94,42 @@ describe("the check on a reply", () => {
     ["too long", { answer: "Siege ".repeat(200) }],
   ])("refuses %s", (why, change) => expect(check({ ...good, ...change }, facts)).toBe(why));
 
-  it("accepts a number from the game's facts when only the Guide is cited", () => {
-    const n = /\b\d+\b/.exec(facts.map((f) => f.text).join(" "))?.[0];
-    expect(n).toBeTruthy();
-    expect(check({ ...good, answer: `It is ${n}.`, sources: [SECTIONS[0]!.id] }, facts)).toMatchObject({ answer: `It is ${n}.` });
+  it("takes a number from the game's facts whatever is cited, and one from the Guide only with its section", () => {
+    const gold = { ...good, answer: "You have 1,240 Gold." };
+    const without = SECTIONS.find((s) => !s.text.includes("1240") && !s.text.includes("1,240"))!;
+    expect(check({ ...gold, sources: [without.id] }, facts)).toMatchObject({ answer: gold.answer });
+    const inFacts = facts.map((f) => f.text).join(" ");
+    const s = SECTIONS.find((x) => (x.text.match(/\b\d+\b/g) ?? []).some((n) => !inFacts.includes(n)))!;
+    const n = s.text.match(/\b\d+\b/g)!.find((x) => !inFacts.includes(x))!;
+    expect(check({ ...good, answer: `It is ${n}.`, sources: ["siege"] }, facts)).toBe("a number its sources do not hold");
+    expect(check({ ...good, answer: `It is ${n}.`, sources: [s.id] }, facts)).toMatchObject({ answer: `It is ${n}.` });
   });
 
   it("accepts a number from a cited part of the Guide", () => {
     const s = SECTIONS.find((x) => /\b\d+\b/.test(x.text))!;
     const n = /\b\d+\b/.exec(s.text)![0];
     expect(check({ ...good, answer: `It is ${n}.`, sources: [s.id] }, facts)).toMatchObject({ answer: `It is ${n}.` });
+  });
+});
+
+// Most of the right ones are the model's own words.
+describe("the question set tells a rule from its reverse", () => {
+  it.each([
+    ["is horse good against spears", true, "Mounted units counter ranged units, not spears. Spearmen belong to the melee line, which counters horse, so a horse attacking a Spearman is at a disadvantage."],
+    ["is horse good against spears", true, "Mounted units counter ranged units, not spears: the melee line (Spearman, Phalangite, Pikeman) is the counter to horse. Spearmen hold off horse but die to arrows."],
+    ["is horse good against spears", false, "Horse counters spears."],
+    ["is horse good against spears", false, "Yes. The melee line counters mounted units, so horse beat spears only by its strength."],
+    ["are archers good against horses", true, "Archers are ranged, and the rules give mounted units the edge against ranged units, so horses beat Archers in a charge."],
+    ["are archers good against horses", true, "Archers are ranged, and the rules say mounted units counter ranged units, so horse are strong against archers."],
+    ["are archers good against horses", false, "Archers counter horses."],
+    ["are archers good against horses", false, "Ranged units beat mounted units."],
+    ["can a warrior take a city", true, "Only a melee or horse unit can take a city, and a Warrior is a melee unit. Attack until the city's health reaches 0, then move it in. Archers and other ranged units can't take a city at all."],
+    ["can a warrior take a city", true, "Yes, a Warrior can take a city once its health is 0."],
+    ["can a warrior take a city", false, "A Warrior cannot take a city because it is melee."],
+    ["can a warrior take a city", false, "A Warrior is a melee unit. Melee units can't take cities."],
+  ])("%s: %s", (question, ok, answer) => {
+    const [, want, wrong] = set.find(([q]) => q === question)!;
+    expect(right(answer, want, wrong)).toBe(ok);
   });
 });
 
