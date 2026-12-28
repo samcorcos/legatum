@@ -9,7 +9,7 @@ import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
 import type { Faction, ProductionItem, VeteranPerk } from '../types';
 import { destinations, searchDestinations, type Destination } from './commandDestinations';
-import { missionTree } from '../missions/catalog';
+import { CHAPTERS, ROUTES, missionTree } from '../missions/catalog';
 import { useMissionsUi } from '../missions/state';
 import { GUIDE_ALIASES, guideTopics } from './guideIndex';
 import { useGuide } from './guideState';
@@ -123,11 +123,11 @@ it('finds each of your missions, and opens it', () => {
   useGame.setState({ views: [{ ...view, rule_experiments: { ...view.rule_experiments, missions: true } } as typeof view] });
   rows = [...destinations(useGame.getState(), () => {}, () => {}), ...guideTopics()];
   const missions = missionTree(view.players.find((p) => p.id === view.me)!.faction)!.missions;
-  expect(missions.length).toBe(16);
+  expect(missions.length).toBe(CHAPTERS.length * ROUTES.length);
   for (const m of missions) {
     const hit = find(m.name).find((r) => r.detail.startsWith('Mission'))!;
     expect(hit.text!.join(' '), m.name).toContain(m.deeds[0]);
-    expect(hit.text!.join(' '), m.name).toContain('Prize: ' + m.prize.name);
+    expect(hit.text!.join(' ').includes('Scores only while you hold the city.'), m.name).toBe(m.held);
     hit.go();
     expect(useMissionsUi.getState().slot).toEqual({ chapter: m.chapter, route: m.route });
   }

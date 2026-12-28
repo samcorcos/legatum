@@ -83,7 +83,8 @@ export function topics(s: State): Destination[] {
   for (const project of ['Gold', 'Science', 'Food', 'Grow'] as const) item({ kind: 'Project', project }, 'City project', '', null, guide('cities', 'Growth and production'));
 
   if (missions) missionTree(faction)?.missions.forEach((m) => rows.push(
-    topic(m.name, 'Mission · ' + ageName(m.age_name), 'deed', [`${m.vp} VP${m.held ? ' while you hold its city' : ''}`, ...(m.site.length ? ['Its city: ' + m.site.join('; ')] : []), ...m.deeds, 'Prize: ' + m.prize.name],
+    topic(m.name, 'Mission · ' + ageName(m.age_name), 'deed', [`${m.vp} VP. Its city: ${m.site.join('; ') || 'any city of yours'}`, ...m.deeds,
+      ...(m.held ? ['Scores only while you hold the city'] : [])],
       () => openMissions({ slot: { chapter: m.chapter, route: m.route } }))));
 
   for (const terrain of Object.keys(TERRAIN_NAME) as Terrain[]) {
