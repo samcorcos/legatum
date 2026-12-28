@@ -1917,7 +1917,8 @@ fn water_moves_at_the_wonders_somebody_built() {
     let count = SIZE[0] * SIZE[1];
     let spot = 5 * SIZE[0] + 5;
     let [x, y] = middle(spot);
-    let (size, _) = shores(&vec![true; count as usize], 4., [0; 4]);
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
     let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
     for land in [Some(true), Some(false), None] {
         let tiles = vec![land.map(|live| ("Plains", live, 0)); count as usize];
