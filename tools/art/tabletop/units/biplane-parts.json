@@ -1,0 +1,22 @@
+{
+  "type": "Sopwith F.1 Camel, 1917",
+  "sources": [
+    "https://en.wikipedia.org/wiki/Sopwith_Camel (span 28 ft, length 18 ft 9 in, lower wing up 5 degrees, upper wing flat)",
+    "https://www.aviation-history.com/sopwith/camel.htm (span, length, height 8 ft 6 in, wing area 231 sq ft)",
+    "https://commons.wikimedia.org/wiki/File:Sopwith_F.1_Camel_drawing.jpg (three views: every other place, measured off them)"
+  ],
+  "note": "Inches. front and back count from the tip of the propeller's boss, low and high from the thrust line, half from the middle to one side. A size may be 5% off, a place 1.5% of the length. `patches` names the pieces of the sheet a part is painted from.",
+  "length": 225, "span": 336,
+  "parts": {
+    "whole aircraft": {"patches": ["boss", "fin-top", "cowl", "body"], "front": 0, "back": 225, "long": 225},
+    "upper wing": {"patches": ["upper-top", "upper-under"], "half": 168, "front": 20.3, "back": 74.3, "long": 54, "high": 46.5},
+    "lower wing": {"patches": ["lower-top", "lower-under"], "half": 168, "front": 39, "back": 93.3, "long": 54, "low": -17, "high": -2},
+    "propeller": {"patches": ["blade"], "low": -40, "high": 40, "front": 4.4, "back": 4.4},
+    "cowling": {"patches": ["cowl"], "half": 20.7, "front": 7.8, "back": 23.5, "tall": 41.3},
+    "body": {"patches": ["body"], "back": 203, "high": 24.8, "low": -17.1},
+    "tailplane": {"patches": ["tail-top"], "half": 47, "front": 177.5, "back": 219, "long": 41.5, "high": 8},
+    "fin and rudder": {"patches": ["fin-top"], "front": 178.5, "back": 225, "low": -6, "high": 30.4, "tall": 36.4},
+    "wheels": {"patches": ["wheel"], "tall": 28, "front": 23.5, "back": 51.5, "low": -59.3, "half": 30.5},
+    "guns": {"patches": ["gun"], "front": 9.2, "high": 25.5}
+  }
+}

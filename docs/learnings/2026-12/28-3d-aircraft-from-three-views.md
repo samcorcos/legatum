@@ -1,0 +1,10 @@
+## 2026-12-28: Aircraft on the 3D map, built in a real type's inches (#3745)
+
+- **Write the builder in the real aircraft's inches** (aft of the nose, side, up from the thrust line) and turn them into map units in one place (`Scale` in `tools/art/tabletop/units/prop_fighters.py`). A number read off a drawing then goes straight in, and one read wrong is easy to find. Both aircraft were recognisable on the first build.
+- **Lay the model's outline over the three-view drawing** in plan, side and front. The table of measurements passed while the Fighter's wingtip corner was visibly too round; the overlay showed it at once.
+- **What names a type is its outline from above:** the Camel's raked tips, the cut in its upper wing and the short nose; the Mustang's root kink, square tips and long nose. Struts, rigging and stubs only add to it.
+- **Rib shading reads as stripes well before it looks strong in the sheet.** Under the game's sun, 8% light and dark across a rib was a deck chair; 5% is cloth.
+- **A wreck needs a floor.** `poses` in `prop_fighters.py` lifts each row of a fall until no corner is inside the stone or the ground, so the keys can aim too low and the aircraft still comes to rest on its wing or its belly.
+- The stand's tip follows the aircraft and its foot doesn't, so it bends. Up to about 3 units and 40 degrees of bank it still looks like a stand.
+- Moving a propeller's hub means moving it in `FLEET` (`crates/render/src/board/flight.rs`) too, with the reach. Until then the disc hangs in the air ahead of the nose; the shared bench shows that as well, because it was built from master.
+- **A wider or taller aircraft swings faster in the same lean.** The Biplane's new upper wing moved its tips 0.464 units between two rows of the waiting lean, over the 0.45 that `each_aircraft_leans_a_little_and_its_stone_never` allows; the old one was at 0.444. The motion is made in `flight.rs`, not in the pack, so its bank is a little smaller there. The test says "jumps", but it was the quickest part of a smooth swing: look at the steps on both sides of the row it names.
