@@ -8307,8 +8307,9 @@ mod tests {
     ///   import lease from P1, dropping Oil to 0 so `EarlyTank` is supply-blocked and `dest`
     ///   falls through to `Settler` and razes (destroying the Fighter).
     /// - Case C: When a hidden hostile P2 unit sits on a fogged road tile carrying P0's active Oil
-    ///   import lease (with `home` also on the road), neither `rebase_options` nor core's
-    ///   `projected_raze_lost_aircraft` leaks the fogged blocker through `advance_queue`.
+    ///   import lease (with `home` also on the road), `rebase_options` and core's
+    ///   `projected_raze_lost_aircraft` both count the Oil as not arriving, as resolution does, so
+    ///   the Fighter is not sent to a city it would be lost in (#3695).
     #[test]
     fn rebase_options_and_projected_raze_account_for_road_gated_leases_and_fog_3378() {
         use crate::tests::{city, game_with, hex, unit};
@@ -8476,10 +8477,10 @@ mod tests {
                 false,
             ),
             (
-                "Case C: hidden P2 enemy on fogged road -> planning visibility keeps Oil import -> no fog leak",
+                "Case C: hidden P2 enemy on fogged road -> P0's own deal delivers nothing -> planning agrees with resolution",
                 true,
                 true,
-                true,
+                false,
                 false,
             ),
         ] {

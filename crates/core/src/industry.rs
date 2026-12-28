@@ -340,6 +340,8 @@ pub(crate) fn existing_machines_blocker(
     } else if oil_supply == 0 {
         if let Some(text) = resources::levy_text_for(state, player, Resource::Oil, supply) {
             Some(format!("Needs 1 Machines: {text}"))
+        } else if let Some(text) = resources::undelivered_clause(state, player, Resource::Oil) {
+            Some(format!("Needs 1 Machines: {text}."))
         } else {
             Some(format!(
                 "Needs 1 Machines: you have no Oil yet. {}",
