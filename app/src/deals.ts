@@ -421,23 +421,28 @@ export function offerResourcesForecast(
   resources: readonly ResourceTerm[],
   orders: readonly Order[],
 ): DealForecast[] {
-  const out: DealForecast[] = [];
   const active: ResourceTerm[] = [];
   for (const raw of resources) {
     const amount = clampDealResource(raw.amount);
-    if (amount === 0) continue;
-    active.push({ resource: raw.resource, amount });
+    if (amount !== 0) active.push({ resource: raw.resource, amount });
+  }
+  const eligible = eligibleTeamRecipients(view, team, active, orders);
+  const out: DealForecast[] = [];
+  for (const term of active) {
+    const amount = term.amount;
     if (amount > 0) {
-      const ordinary = freeExportableResource(view, orders, raw.resource);
-      const credit = renewalExportCreditForTeam(view, team, raw.resource);
+      const ordinary = freeExportableResource(view, orders, term.resource);
+      const credit = eligible.length === 0
+        ? renewalExportCreditForTeam(view, team, term.resource)
+        : eligible.reduce((best, p) => Math.max(best, view.diplomacy?.renewable_export_credit?.[p.id]?.[term.resource] ?? 0), 0);
       const cap = ordinary + credit;
-      const pending = pendingOutgoingResources(view, raw.resource);
-      const replaced = Math.max(0, Math.min(amount, cap) - ordinary);
+      const pending = pendingOutgoingResources(view, term.resource);
+      const replaced = amount <= cap && eligible.length > 0 ? Math.max(0, amount - ordinary) : 0;
       const text = replaced > 0 && replaced === amount
-        ? `You renew ${amount} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns (replaces their expiring lease; no extra ${raw.resource} now).`
+        ? `You renew ${amount} ${term.resource} for ${RESOURCE_DEAL_TURNS} turns (replaces their expiring lease; no extra ${term.resource} now).`
         : replaced > 0
-          ? `You supply ${amount} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns (${replaced} replaces their expiring lease; +${amount - replaced} new now). You have ${ordinary} ordinary spare and ${credit} renewable.`
-          : `You supply ${amount} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns. You have ${cap} spare.`;
+          ? `You supply ${amount} ${term.resource} for ${RESOURCE_DEAL_TURNS} turns (${replaced} replaces their expiring lease; +${amount - replaced} new now). You have ${ordinary} ordinary spare and ${credit} renewable.`
+          : `You supply ${amount} ${term.resource} for ${RESOURCE_DEAL_TURNS} turns. You have ${cap} spare.`;
       out.push({
         tone: 'cost',
         text,
@@ -445,36 +450,49 @@ export function offerResourcesForecast(
           ? {
               error: cap === 0
                 ? (pending > 0
-                    ? `Your spare ${raw.resource} is already pledged in an open offer.`
-                    : `You have no spare ${raw.resource} to lease.`)
-                : `You have ${cap} spare ${raw.resource}, so offer at most ${cap}.`,
+                    ? `Your spare ${term.resource} is already pledged in an open offer.`
+                    : `You have no spare ${term.resource} to lease.`)
+                : `You have ${cap} spare ${term.resource}, so offer at most ${cap}.`,
             }
           : {}),
       });
     } else {
       const want = -amount;
-      const ordinary = theirOrdinaryExportableResource(view, team, raw.resource);
-      const theirCap = theirExportableResource(view, team, raw.resource);
-      const replaced = Math.max(0, Math.min(want, theirCap) - ordinary);
-      const text = replaced > 0 && replaced === want
-        ? `They renew ${want} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns (replaces your expiring lease; no extra ${raw.resource} now).`
-        : replaced > 0
-          ? `They supply ${want} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns (${replaced} replaces your expiring lease; +${want - replaced} new now).`
-          : `They supply ${want} ${raw.resource} for ${RESOURCE_DEAL_TURNS} turns.`;
+      const theirCap = theirExportableResource(view, team, term.resource);
+      let text = `They supply ${want} ${term.resource} for ${RESOURCE_DEAL_TURNS} turns.`;
+      if (want <= theirCap && eligible.length > 0) {
+        let minRep = Infinity;
+        let maxRep = 0;
+        for (const p of eligible) {
+          const ord = spareSupplyOf(view, p.id, term.resource) ?? 0;
+          const rep = Math.max(0, want - ord);
+          if (rep < minRep) minRep = rep;
+          if (rep > maxRep) maxRep = rep;
+        }
+        if (minRep === maxRep) {
+          if (minRep > 0 && minRep === want) {
+            text = `They renew ${want} ${term.resource} for ${RESOURCE_DEAL_TURNS} turns (replaces your expiring lease; no extra ${term.resource} now).`;
+          } else if (minRep > 0) {
+            text = `They supply ${want} ${term.resource} for ${RESOURCE_DEAL_TURNS} turns (${minRep} replaces your expiring lease; +${want - minRep} new now).`;
+          }
+        } else {
+          text = `They supply ${want} ${term.resource} for ${RESOURCE_DEAL_TURNS} turns (up to ${maxRep} replaces your expiring lease depending on who accepts).`;
+        }
+      }
       out.push({
         tone: 'gain',
         text,
         ...(want > theirCap
           ? {
               error: theirCap === 0
-                ? `They have no spare ${raw.resource} to lease.`
-                : `They have ${theirCap} spare ${raw.resource}, so ask for at most ${theirCap}.`,
+                ? `They have no spare ${term.resource} to lease.`
+                : `They have ${theirCap} spare ${term.resource}, so ask for at most ${theirCap}.`,
             }
           : {}),
       });
     }
   }
-  if (active.length > 0 && !out.some((f) => f.error) && eligibleTeamRecipients(view, team, active, orders).length === 0) {
+  if (active.length > 0 && !out.some((f) => f.error) && eligible.length === 0) {
     out.push({
       tone: 'cost',
       text: 'No single empire on that team can supply all these resources: ask for fewer.',

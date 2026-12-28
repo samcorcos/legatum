@@ -3510,3 +3510,137 @@ fn expiring_lease_warnings_ignore_undelivered_and_catch_multi_lease_shortage() {
         "staggered leases expiring within the 5-turn window must warn before shortage hits"
     );
 }
+
+#[test]
+fn concurrent_renewable_and_ordinary_acceptances_both_succeed_in_either_buyer_order() {
+    for swap_buyers in [false, true] {
+        let mut setup = make_industry_setup(9104 + u64::from(swap_buyers), 20, 20, 3);
+        setup.deals = true;
+        setup.players[0].faction = Faction::Germany;
+        setup.players[1].faction = Faction::Rome;
+        setup.players[2].faction = Faction::Athens;
+        let mut s = blank_game(&setup, Map::new(20, 20, Terrain::Grassland));
+        let (seller, renew_buyer, new_buyer) = if swap_buyers {
+            (PlayerId(1), PlayerId(2), PlayerId(0))
+        } else {
+            (PlayerId(1), PlayerId(0), PlayerId(2))
+        };
+        let (renew_team, new_team) = (s.team_of(renew_buyer), s.team_of(new_buyer));
+        for p in &mut s.players {
+            p.techs = TechId::ALL.into_iter().collect();
+            p.gold = 1000;
+        }
+        let (c0, c1, c2) = (CityId(1), CityId(2), CityId(3));
+        s.cities.insert(
+            c0,
+            bare_city(1, PlayerId(0), Hex::from_offset(3, 4), true, 8),
+        );
+        s.cities.insert(
+            c1,
+            bare_city(2, PlayerId(1), Hex::from_offset(7, 4), true, 8),
+        );
+        s.cities.insert(
+            c2,
+            bare_city(3, PlayerId(2), Hex::from_offset(11, 4), true, 8),
+        );
+        s.next_city_id = 4;
+        claim_ring(&mut s, c0);
+        claim_ring(&mut s, c1);
+        claim_ring(&mut s, c2);
+        s.map.roaded = true;
+        for col in 3..11 {
+            let a = Hex::from_offset(col, 4);
+            let b = Hex::from_offset(col + 1, 4);
+            s.map.get_mut(a).unwrap().road |= (1 << 6) | (1 << 0);
+            s.map.get_mut(b).unwrap().road |= (1 << 6) | (1 << 3);
+        }
+        spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, Hex::from_offset(6, 3));
+        spawn_unit(&mut s, PlayerId(1), UnitKind::Scout, Hex::from_offset(4, 3));
+        spawn_unit(
+            &mut s,
+            PlayerId(1),
+            UnitKind::Scout,
+            Hex::from_offset(10, 3),
+        );
+        spawn_unit(&mut s, PlayerId(2), UnitKind::Scout, Hex::from_offset(8, 3));
+        // Seller (Rome) has 3 Oil total and an existing 2-Oil expiring lease (turns_left = 5)
+        // to `renew_buyer`, leaving 1 ordinary spare Oil for `new_buyer`.
+        put_deposit(&mut s, seller, c1, Hex::from_offset(7, 5), Resource::Oil);
+        {
+            let d = s.diplomacy.as_mut().unwrap();
+            d.meet(TeamId(0), TeamId(1));
+            d.meet(TeamId(1), TeamId(2));
+            d.meet(TeamId(0), TeamId(2));
+            d.resource_deals.push(crate::diplomacy::ActiveResourceDeal {
+                from: seller,
+                to: renew_buyer,
+                resource: Resource::Oil,
+                amount: 2,
+                turns_left: 5,
+            });
+        }
+        resources::update_supply(&mut s, &mut Vec::new());
+        crate::visibility::update_explored(&mut s);
+
+        let mut o1 = BTreeMap::new();
+        o1.insert(
+            renew_buyer,
+            vec![crate::orders::Order::ProposeTreaty {
+                to: TeamId(1),
+                kind: crate::diplomacy::TreatyKind::Trade,
+                gold: 150,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: vec![crate::diplomacy::ResourceTerm {
+                    resource: Resource::Oil,
+                    amount: -2,
+                }],
+            }],
+        );
+        o1.insert(
+            new_buyer,
+            vec![crate::orders::Order::ProposeTreaty {
+                to: TeamId(1),
+                kind: crate::diplomacy::TreatyKind::Trade,
+                gold: 150,
+                gold_per_turn: 0,
+                food_per_turn: 0,
+                resources: vec![crate::diplomacy::ResourceTerm {
+                    resource: Resource::Oil,
+                    amount: -1,
+                }],
+            }],
+        );
+        let (s, _) = resolve_turn(&s, &o1);
+        let proposals = &s.diplomacy.as_ref().unwrap().proposals;
+        let pid_renew = proposals.iter().find(|p| p.from == renew_team).unwrap().id;
+        let pid_new = proposals.iter().find(|p| p.from == new_team).unwrap().id;
+        let accepts = vec![
+            crate::orders::Order::RespondToProposal {
+                proposal: pid_renew,
+                accept: true,
+                explanation: None,
+            },
+            crate::orders::Order::RespondToProposal {
+                proposal: pid_new,
+                accept: true,
+                explanation: None,
+            },
+        ];
+        assert!(
+            crate::rules::validate_orders(&s, seller, &accepts).is_empty(),
+            "both concurrent accepts must validate (swap_buyers={swap_buyers})"
+        );
+        let mut o2 = BTreeMap::new();
+        o2.insert(seller, accepts);
+        let (s, events) = resolve_turn(&s, &o2);
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, crate::Event::ProposalInvalidated { .. })),
+            "neither validated concurrent accept may be invalidated (swap_buyers={swap_buyers}): {events:?}"
+        );
+        assert_eq!(resources::supplied(&s, renew_buyer, Resource::Oil), 2);
+        assert_eq!(resources::supplied(&s, new_buyer, Resource::Oil), 1);
+    }
+}

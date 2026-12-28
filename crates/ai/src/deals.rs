@@ -957,10 +957,10 @@ impl Planner<'_> {
                 return None;
             }
             if signed_for_us > 0 {
-                // Core funds new leases from ordinary spare first and only replaces expiring
-                // leases for the shortfall beyond ordinary spare.
+                // Value incoming supply by both the renewal loss it prevents (up to expiring
+                // imports, regardless of whether the seller fulfills from ordinary spare or
+                // replacement) and any immediate marginal need met by ordinary spare.
                 let ordinary = self.ordinary_spare_of(other, known_proposer, term.resource);
-                let extra = signed_for_us.min(ordinary);
                 let expiring = if let Some(seller) = known_proposer {
                     v.diplomacy
                         .resource_deals
@@ -977,10 +977,19 @@ impl Planner<'_> {
                 } else {
                     self.expiring_import_from(other, term.resource)
                 };
-                let renewed = (signed_for_us - extra).min(expiring);
-                let extra_unmet = signed_for_us - renewed;
-                net += self.resource_renewal_buy_gold(term.resource, renewed)
-                    + self.resource_buy_gold(term.resource, extra_unmet);
+                let renewed_cap = signed_for_us.min(expiring);
+                let new_from_spare = signed_for_us.min(ordinary);
+                let renew_first_val = self.resource_renewal_buy_gold(term.resource, renewed_cap)
+                    + self.resource_buy_gold(
+                        term.resource,
+                        (signed_for_us - renewed_cap).min(ordinary),
+                    );
+                let spare_first_val = self.resource_buy_gold(term.resource, new_from_spare)
+                    + self.resource_renewal_buy_gold(
+                        term.resource,
+                        (signed_for_us - new_from_spare).min(expiring),
+                    );
+                net += renew_first_val.max(spare_first_val);
             } else {
                 let need = -signed_for_us;
                 let avail = self.available_resource(term.resource)
@@ -5920,6 +5929,109 @@ mod tests {
         assert!(
             mixed_score.is_none_or(|sc| sc < 0),
             "Gold proposer on mixed Gold+Inca team must not buy GPT with growth Food, got {mixed_score:?}"
+        );
+
+        // Renewal symmetry regression (Opus R2 #3): when an AI leases Oil with 4 turns left
+        // and has no current unmet need, it must accept its own Step 2b renewal terms even when
+        // the seller ALSO holds ordinary spare Oil.
+        let mut s_sym = s.clone();
+        s_sym.players[0].faction = Faction::Germany;
+        s_sym.players[0].gold = 600;
+        // Remove Rome's spare Iron so Step 2 doesn't compete for Rome's offer slot, and give
+        // Rome two extra Oil deposits so it still holds >= 3 ordinary spare alongside the 3-Oil lease.
+        if let Some(t) = s_sym.map.get_mut(r_neighbors[1]) {
+            t.resource = None;
+        }
+        for h in [r_neighbors[2], r_neighbors[3]] {
+            if let Some(t) = s_sym.map.get_mut(h) {
+                t.resource = Some(Resource::Oil);
+                t.owner = Some(p1);
+                t.city = Some(c1);
+            }
+        }
+        // Give Germany an active Tank so losing the expiring 3-Oil lease actually hurts (own_loss > 0),
+        // while current Oil need is fully met (unmet == 0).
+        legatum_core::game::spawn_unit(&mut s_sym, p0, legatum_core::UnitKind::Tank, c0_pos);
+        s_sym.diplomacy.as_mut().unwrap().resource_deals.push(
+            legatum_core::diplomacy::ActiveResourceDeal {
+                from: p1,
+                to: p0,
+                resource: Resource::Oil,
+                amount: 3,
+                turns_left: 4,
+            },
+        );
+        legatum_core::resources::update_supply(&mut s_sym, &mut Vec::new());
+        let v_buyer = player_view(&s_sym, p0);
+        assert!(
+            v_buyer
+                .diplomacy
+                .spare_supply
+                .get(&p1)
+                .and_then(|m| m.get(&Resource::Oil))
+                .copied()
+                .unwrap_or(0)
+                >= 3
+        );
+        let buyer_planner = Planner::new(
+            &v_buyer,
+            Knobs::for_faction(Faction::Germany),
+            Faction::Germany,
+            1,
+        );
+        let offers = buyer_planner.plan_trade_offers(&BTreeSet::new());
+        let (
+            _,
+            _,
+            _,
+            Order::ProposeTreaty {
+                gold,
+                gold_per_turn,
+                resources,
+                ..
+            },
+        ) = offers
+            .into_iter()
+            .find(|(_, to, _, o)| {
+                *to == TeamId(1)
+                    && matches!(
+                        o,
+                        Order::ProposeTreaty { resources, .. }
+                            if resources.iter().any(|t| t.resource == Resource::Oil && t.amount < 0)
+                    )
+            })
+            .expect("buyer Step 2b should propose Oil lease renewal")
+        else {
+            unreachable!()
+        };
+        let seller_offer = PeaceProposal {
+            id: ProposalId(100),
+            kind: TreatyKind::Trade,
+            from: TeamId(1),
+            to: TeamId(0),
+            proposer: p1,
+            created_turn: v_buyer.turn,
+            respond_by: v_buyer.turn + 3,
+            relation_version: 0,
+            gold: -gold,
+            gold_per_turn: -gold_per_turn,
+            food_per_turn: 0,
+            resources: resources
+                .into_iter()
+                .map(|t| ResourceTerm {
+                    resource: t.resource,
+                    amount: -t.amount,
+                })
+                .collect(),
+            consents: Vec::new(),
+            needs: vec![TeamId(0)],
+            required_teams: vec![TeamId(1), TeamId(0)],
+            explanation: None,
+        };
+        let sym_score = buyer_planner.deal_response_score(&seller_offer, TeamId(1), Some(0));
+        assert!(
+            sym_score.is_some_and(|sc| sc >= 0),
+            "buyer must accept its own Step 2b renewal terms even when seller has ordinary spare, got {sym_score:?}"
         );
     }
 }

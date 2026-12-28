@@ -518,24 +518,44 @@ pub fn offer_resources_forecast(
     orders: &[Order],
 ) -> Vec<Forecast> {
     let turns = RESOURCE_DEAL_TURNS;
+    let active: Vec<ResourceTerm> = resources
+        .iter()
+        .filter_map(|raw| {
+            let amount = clamp_resource(raw.amount);
+            (amount != 0).then_some(ResourceTerm {
+                resource: raw.resource,
+                amount,
+            })
+        })
+        .collect();
+    let eligible = eligible_team_recipients_with_orders(view, team, &active, orders);
     let mut out = Vec::new();
-    let mut active = Vec::new();
-    for raw in resources {
-        let amount = clamp_resource(raw.amount);
-        if amount == 0 {
-            continue;
-        }
-        active.push(ResourceTerm {
-            resource: raw.resource,
-            amount,
-        });
-        let name = resource_name(raw.resource);
+    for term in &active {
+        let amount = term.amount;
+        let name = resource_name(term.resource);
         if amount > 0 {
-            let ordinary = free_exportable_resource(view, orders, raw.resource);
-            let credit = renewal_export_credit_for_team(view, team, raw.resource);
+            let ordinary = free_exportable_resource(view, orders, term.resource);
+            let credit = if eligible.is_empty() {
+                renewal_export_credit_for_team(view, team, term.resource)
+            } else {
+                eligible
+                    .iter()
+                    .filter_map(|p| {
+                        view.diplomacy
+                            .renewable_export_credit
+                            .get(&p.id)
+                            .and_then(|m| m.get(&term.resource))
+                            .copied()
+                    })
+                    .fold(0, i32::max)
+            };
             let cap = ordinary + credit;
-            let pending = pending_outgoing_resources(view, raw.resource);
-            let replaced = (amount.min(cap) - ordinary).max(0);
+            let pending = pending_outgoing_resources(view, term.resource);
+            let replaced = if amount <= cap && !eligible.is_empty() {
+                (amount - ordinary).max(0)
+            } else {
+                0
+            };
             let text = if replaced > 0 && replaced == amount {
                 format!(
                     "You renew {amount} {name} for {turns} turns (replaces their expiring lease; no extra {name} now)."
@@ -565,18 +585,34 @@ pub fn offer_resources_forecast(
             });
         } else {
             let want = -amount;
-            let ordinary = their_ordinary_exportable_resource(view, team, raw.resource, &[]);
-            let cap = their_exportable_resource(view, team, raw.resource, &[]);
-            let replaced = (want.min(cap) - ordinary).max(0);
-            let text = if replaced > 0 && replaced == want {
-                format!(
-                    "They renew {want} {name} for {turns} turns (replaces your expiring lease; no extra {name} now)."
-                )
-            } else if replaced > 0 {
-                let added = want - replaced;
-                format!(
-                    "They supply {want} {name} for {turns} turns ({replaced} replaces your expiring lease; +{added} new now)."
-                )
+            let cap = their_exportable_resource(view, team, term.resource, &[]);
+            let text = if want <= cap && !eligible.is_empty() {
+                let mut min_rep = i32::MAX;
+                let mut max_rep = 0i32;
+                for p in &eligible {
+                    let ord = spare_supply_of(view, p.id, term.resource).unwrap_or(0);
+                    let rep = (want - ord).max(0);
+                    min_rep = min_rep.min(rep);
+                    max_rep = max_rep.max(rep);
+                }
+                if min_rep == max_rep {
+                    if min_rep > 0 && min_rep == want {
+                        format!(
+                            "They renew {want} {name} for {turns} turns (replaces your expiring lease; no extra {name} now)."
+                        )
+                    } else if min_rep > 0 {
+                        let added = want - min_rep;
+                        format!(
+                            "They supply {want} {name} for {turns} turns ({min_rep} replaces your expiring lease; +{added} new now)."
+                        )
+                    } else {
+                        format!("They supply {want} {name} for {turns} turns.")
+                    }
+                } else {
+                    format!(
+                        "They supply {want} {name} for {turns} turns (up to {max_rep} replaces your expiring lease depending on who accepts)."
+                    )
+                }
             } else {
                 format!("They supply {want} {name} for {turns} turns.")
             };
@@ -593,10 +629,7 @@ pub fn offer_resources_forecast(
             });
         }
     }
-    if !active.is_empty()
-        && !out.iter().any(|f| f.error.is_some())
-        && eligible_team_recipients_with_orders(view, team, &active, orders).is_empty()
-    {
+    if !active.is_empty() && !out.iter().any(|f| f.error.is_some()) && eligible.is_empty() {
         let text = "No single empire on that team can supply all these resources: ask for fewer.";
         out.push(Forecast {
             tone: "cost",

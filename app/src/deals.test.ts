@@ -422,6 +422,45 @@ describe('strategic resource leases', () => {
     } as unknown as PlayerView;
     const renewForecasts = offerResourcesForecast(renewOnlyView, 1, [{ resource: 'Oil', amount: -2 }], []);
     expect(renewForecasts[0]?.text).toContain('replaces your expiring lease; no extra Oil now');
+
+    // Multi-member team replacement disclosure evaluates ONLY candidates eligible for the full
+    // bundle (Astra R2 #1): A has 0 ordinary Oil, 2 renewable Oil, 1 Iron; B has 1 ordinary Oil, 0 Iron.
+    const teamEligibleRenewal = {
+      team: 0,
+      me: 0,
+      players: [
+        { id: 0, team: 0, alive: true, faction: 'Germany' },
+        { id: 1, team: 1, alive: true, faction: 'Switzerland' },
+        { id: 2, team: 1, alive: true, faction: 'Sparta' },
+      ],
+      diplomacy: {
+        deals: true,
+        commercial_partners: [1, 2],
+        proposals: [],
+        spare_supply: {
+          0: { Oil: 0, Iron: 0 },
+          1: { Oil: 0, Iron: 1 },
+          2: { Oil: 1, Iron: 0 },
+        },
+        renewable_import_spare: {
+          1: { Oil: 2 },
+        },
+      },
+    } as unknown as PlayerView;
+    // Requesting -2 Oil (even without Iron): only player 1 can supply 2, so replacement is 2/2.
+    const twoOil = offerResourcesForecast(teamEligibleRenewal, 1, [{ resource: 'Oil', amount: -2 }], []);
+    expect(twoOil[0]?.text).toContain('replaces your expiring lease; no extra Oil now');
+    // Requesting -2 Oil and -1 Iron: only player 1 qualifies, so replacement is 2/2.
+    const oilAndIron = offerResourcesForecast(
+      teamEligibleRenewal,
+      1,
+      [{ resource: 'Oil', amount: -2 }, { resource: 'Iron', amount: -1 }],
+      [],
+    );
+    expect(oilAndIron[0]?.text).toContain('replaces your expiring lease; no extra Oil now');
+    // Requesting -1 Oil: both 1 (replaces 1) and 2 (adds 1) qualify -> discloses depending on who accepts.
+    const oneOilAmbiguous = offerResourcesForecast(teamEligibleRenewal, 1, [{ resource: 'Oil', amount: -1 }], []);
+    expect(oneOilAmbiguous[0]?.text).toContain('up to 1 replaces your expiring lease depending on who accepts');
   });
 
   it('selects a living Gold-using recipient on a mixed Inca team and blocks gifts from or to pure Inca', () => {

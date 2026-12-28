@@ -3039,12 +3039,15 @@ fn resolve_boundary_pass(
         }
     }
     // The separator also runs when there are no commercial orders.
-    for action in valid
+    let mut actions: Vec<Option<(PlayerId, TeamId, TeamId, Order)>> = valid
         .into_iter()
         .map(Some)
         .chain(std::iter::once(None))
         .chain(commerce.into_iter().map(Some))
-    {
+        .collect();
+    for action_idx in 0..actions.len() {
+        let action = actions[action_idx].take();
+        let later_actions = &actions[action_idx + 1..];
         let Some((player, team, other, order)) = action else {
             // Defenders join at once and the aggressors' allies are called.
             for (aggressor, victim) in began.drain(..) {
@@ -3316,6 +3319,7 @@ fn resolve_boundary_pass(
                         proposer,
                         player,
                         &res_terms,
+                        later_actions,
                     );
                     for relation in ended {
                         let (ta, tb) = (relation.a, relation.b);
@@ -3376,6 +3380,7 @@ fn resolve_boundary_pass(
                         proposer,
                         player,
                         &res_terms,
+                        later_actions,
                     );
                     continue;
                 }
@@ -3398,6 +3403,7 @@ fn resolve_boundary_pass(
                         proposer,
                         player,
                         &res_terms,
+                        later_actions,
                     );
                     events.push(Event::BordersOpened {
                         a,
@@ -3453,6 +3459,7 @@ fn resolve_boundary_pass(
                     proposer,
                     player,
                     &res_terms,
+                    later_actions,
                 );
                 events.push(Event::TreatyActivated { relation });
                 // The next Alliance must see the wars this one brings its partners into.
@@ -3773,18 +3780,78 @@ fn add_deal_gpt(d: &mut DiplomacyState, deal: Option<(PlayerId, PlayerId, i32)>)
     });
 }
 
+/// Ordinary spare supply that later same-turn accepted proposals by `supplier` for `resource`
+/// require beyond their own boundary renewal credit, so an earlier renewable deal does not consume
+/// ordinary spare that a validated concurrent non-renewable deal depends on.
+fn reserved_ordinary_for_later_accepts(
+    fund: &GameState,
+    later_actions: &[Option<(PlayerId, TeamId, TeamId, Order)>],
+    supplier: PlayerId,
+    resource: crate::resources::Resource,
+    boundary_window: u32,
+) -> i32 {
+    let Some(d) = fund.diplomacy.as_ref() else {
+        return 0;
+    };
+    let ordinary_spare = crate::resources::exportable_spare(fund, supplier, resource);
+    let mut needed = 0i32;
+    for action in later_actions {
+        let Some((
+            accepter,
+            _,
+            _,
+            Order::RespondToProposal {
+                proposal,
+                accept: true,
+                ..
+            },
+        )) = action
+        else {
+            continue;
+        };
+        let Some(p) = d.proposals.iter().find(|p| p.id == *proposal) else {
+            continue;
+        };
+        for term in &p.resources {
+            if term.resource != resource || term.amount == 0 {
+                continue;
+            }
+            let (from, to, amt) = if term.amount > 0 {
+                (p.proposer, *accepter, term.amount)
+            } else {
+                (*accepter, p.proposer, -term.amount)
+            };
+            if from != supplier {
+                continue;
+            }
+            let credit = (crate::resources::renewable_exportable_spare_with_window(
+                fund,
+                supplier,
+                to,
+                resource,
+                None,
+                boundary_window,
+            ) - ordinary_spare)
+                .max(0);
+            needed = needed.saturating_add((amt - credit).max(0));
+        }
+    }
+    needed
+}
+
 /// Record new active 30-turn strategic resource supply leases upon deal acceptance.
-/// Ordinary spare funds the new lease first; only the shortfall beyond ordinary spare atomically
-/// consumes expiring leases (`1 <= turns_left < LEASE_RENEWAL_WINDOW` after the boundary tick,
-/// i.e. `2..=LEASE_RENEWAL_WINDOW` during planning; shortest `turns_left` first) for the exact
-/// same `(from, to, resource)` pair so buying extra supply when the seller has spare always adds
-/// supply, and leases outside the planning renewal window (6 -> 5) are never replaced.
+/// Ordinary spare (after reserving units needed by other validated same-turn acceptances) funds
+/// the new lease first; only the remaining shortfall atomically consumes expiring leases
+/// (`1 <= turns_left < LEASE_RENEWAL_WINDOW` after the boundary tick, i.e.
+/// `2..=LEASE_RENEWAL_WINDOW` during planning; shortest `turns_left` first) for the exact same
+/// `(from, to, resource)` pair.
 fn add_deal_resources(
     fund: &mut GameState,
     d: &mut DiplomacyState,
     proposer: PlayerId,
     accepter: PlayerId,
     terms: &[ResourceTerm],
+    later_actions: &[Option<(PlayerId, TeamId, TeamId, Order)>],
 ) {
     let boundary_window = LEASE_RENEWAL_WINDOW.saturating_sub(1);
     for term in terms {
@@ -3801,8 +3868,16 @@ fn add_deal_resources(
             DiplomacyState::new(std::iter::empty()),
         ));
         let ordinary_spare = crate::resources::exportable_spare(fund, from, term.resource);
+        let later_reserved = reserved_ordinary_for_later_accepts(
+            fund,
+            later_actions,
+            from,
+            term.resource,
+            boundary_window,
+        );
         *d = fund.diplomacy.take().expect("diplomacy");
-        let mut remaining_to_replace = (amount - ordinary_spare).max(0);
+        let available_ordinary = (ordinary_spare - later_reserved).max(0);
+        let mut remaining_to_replace = (amount - available_ordinary).max(0);
         if remaining_to_replace > 0 {
             let mut expiring: Vec<(u32, usize)> = d
                 .resource_deals
