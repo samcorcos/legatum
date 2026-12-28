@@ -488,8 +488,8 @@ function fighterRise(x: FxIntercept): number {
 const SLIP_SPOTS: readonly Pt[] = [0, 1].flatMap((y) => [0.9, -0.9, 2.2, -2.2].map((x) => ({ x, y })));
 /** Zoomed out, where nothing flies: over the meeting, under it, further off, then beside it. */
 const SLIP_SPOTS_FAR: readonly Pt[] = [...[0, -3.2, 1.6, -4.8, 3.2].map((y) => ({ x: 0, y })), ...[0, -1.5].flatMap((y) => [6, -6].map((x) => ({ x, y })))];
-/** The spot each slip took, and what it hid there: it stays put while the view pans and zooms, unless it comes to hide more. */
-const slipSpots = new WeakMap<FxIntercept, { hexPx: number; far: boolean; spot: Pt; offset: Pt; aircraft: number; marks: number }>();
+/** The spot each slip took and its offset from the meeting: it stays put while the view pans and zooms, unless it comes to hide more. */
+const slipSpots = new WeakMap<FxIntercept, { hexPx: number; far: boolean; spot: Pt; offset: Pt }>();
 /** How much of `b` lies under `a` (0 to 1). */
 const under = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) / (b.w * b.h);
 
@@ -523,22 +523,17 @@ function slipSpot(x: FxIntercept, v: FxView, box: (spot: Pt) => Box): Pt {
     };
   };
   let best = { spot: { x: 0, y: 0 }, aircraft: Infinity, marks: 0 };
-  if (kept?.far === v.far) {
-    // A wing's edge for a moment is no reason to move; a banner or a figure is.
-    const now = over(kept.spot);
-    if (kept.hexPx !== v.hexPx && now.aircraft < kept.aircraft + 0.5 && now.marks < kept.marks + 0.05) {
-      kept.hexPx = v.hexPx;
-      kept.offset = offset(kept.spot);
-      return kept.spot;
-    }
-    // After an edge forced a bad placement, keep it only if no clearer spot has opened up.
-    best = { spot: kept.spot, ...now };
-  }
   for (const spot of v.far ? SLIP_SPOTS_FAR : SLIP_SPOTS) {
     const cost = over(spot);
     if (cost.aircraft + cost.marks < best.aircraft + best.marks - 0.05) best = { spot, ...cost };
   }
-  slipSpots.set(x, { hexPx: v.hexPx, far: v.far, offset: offset(best.spot), ...best });
+  if (kept?.far === v.far) {
+    // A wingtip grazing the caption needn't move it. Compare with the clearest spot now,
+    // never with the overlap forced by an earlier camera position.
+    const now = over(kept.spot);
+    if (now.aircraft < best.aircraft + 0.35 && now.marks < best.marks + 0.05) best = { spot: kept.spot, ...now };
+  }
+  slipSpots.set(x, { hexPx: v.hexPx, far: v.far, offset: offset(best.spot), spot: best.spot });
   return best.spot;
 }
 

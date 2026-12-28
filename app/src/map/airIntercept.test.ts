@@ -183,6 +183,20 @@ describe('the "Intercepted" slip keeps clear (#2428)', () => {
     expect({ overlaps, jumps, clipped }).toEqual({ overlaps: 0, jumps: 0, clipped: 0 });
   });
 
+  it('rechecks the aircraft while pinching away from the top edge or zooming out around the pointer', () => {
+    const overlaps = [0, 0];
+    for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) for (const wheel of [false, true]) {
+      const x = met(a * Math.PI / 6, { x: Math.cos(b * Math.PI / 6) * 120, y: Math.sin(b * Math.PI / 6) * 120 });
+      const frame = (f: number) => {
+        const r = 72 - (wheel ? 16 : 6) * f;
+        return pan(500, wheel ? 590 + (150 - 590) * r / 72 : 150 + 250 * f, r);
+      };
+      for (let i = 0; i <= 20; i++) slip(x, x.tOut + 600, frame(i / 20));
+      if (hidden(x, frame(1)).length) overlaps[Number(wheel)]++;
+    }
+    expect(overlaps).toEqual([0, 0]);
+  });
+
   it('keeps the whole slip in view when the same fight pans into a corner, then lets it leave', () => {
     for (const hexPx of [14, 72]) {
       const x = met(0, { x: 120, y: 0 });
