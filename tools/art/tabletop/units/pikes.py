@@ -655,6 +655,7 @@ def crossbowman(k):
     k.p[limbs] += k.n[limbs] * 0.16
     stock = held & ((k.high - k.low)[k.piece, 2] > 15)
     k.p[stock] += k.n[stock] * [0.14, 0.14, 0]
+    k.p[held, 2] -= 0.62  # so that the stirrup, swung forward below, still stands on the stone
     k.open[face] = np.maximum(k.open[face], 0.85)
 
     k.texels()
@@ -685,7 +686,7 @@ def crossbowman(k):
     k.lay(on, flesh(was[on]))
     wood(k, k.on(stock), "7d5230", "ab7a4a")
     k.lay(k.on(limbs), (steel(P, N, O, 0.7))[k.on(limbs)])
-    k.stand({"neck_01": back(ahead, 4), "Head": back(ahead, 10)}, weapon=np.radians([9.0, 0, 0]))
+    k.stand({"neck_01": back(ahead, 4), "Head": back(ahead, 10)}, weapon=np.radians([9.0, -4.0, 0]))
 
 
 UNITS = {"pikeman": pikeman, "reislaufer": reislaufer, "tagmatic-soldier": tagmatic_soldier, "crossbowman": crossbowman}
