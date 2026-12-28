@@ -35,7 +35,7 @@ The critic is a fresh agent that made no part of the piece or its earlier versio
 ## 4. Script what you can measure; start from a good model for what must be sculpted
 
 - **Script in Blender:** buildings, walls, bridges, fences, carts, cannon, ships' hulls, field plots.
-- **Start from a well-made source model:** people, horses, elephants and other animals. Then fit, rig, bake, reduce and animate it in Blender. Scripted figures come out as toys; three rounds of scripted Spearmen moved further from the painting (`docs/learnings/2026-11/25-3d-unit-premium-look-source-models.md`).
+- **Start from a well-made source model:** people, horses, elephants and other animals. Then fit, rig, bake, reduce and animate it in Blender. Scripted figures come out as toys; three rounds of scripted Spearmen moved further from the painting (`docs/learnings/2026-11/25-3d-unit-premium-look-source-models.md`). `tools/art/war-elephant/` is a whole example: a CC BY sculpt, riders from shipped packs, a scripted howdah and a check against the parts list.
 - **Sources:** CC0 or CC BY models, recorded in PROVENANCE and the licence files. A paid model generator needs its cost and output terms approved by the maintainer first, like any paid art tool.
 
 ## Tools
