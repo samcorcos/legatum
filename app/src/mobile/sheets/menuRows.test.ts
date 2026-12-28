@@ -41,6 +41,11 @@ describe('menuRows', () => {
     expect(menuRows({ ...local, watching: true }).rows).toEqual(['settings', 'guide', 'cities', 'save', 'more', 'exit']);
   });
 
+  it('offers Send feedback under the rulebook where the build can post it', () => {
+    expect(menuRows({ ...local, feedback: true }).rows.slice(0, 3)).toEqual(['settings', 'guide', 'feedback']);
+    expect(menuRows({ ...local, kind: 'remote', feedback: true }).rows).toContain('feedback');
+  });
+
   it('liveFeedback adds a row directly under Settings when enabled', () => {
     expect(menuRows({ ...local, liveFeedback: true }).rows.slice(0, 3)).toEqual(['settings', 'liveFeedback', 'guide']);
     expect(menuRows({ ...local, liveFeedback: false }).rows).not.toContain('liveFeedback');

@@ -13,7 +13,7 @@ import { topics } from './commandTopics';
 import { GUIDE_SECTIONS, useGuide } from './guideState';
 import { missionsOn } from '../missions/model';
 
-export type MenuPage = 'menu' | 'settings' | 'account' | 'earlier';
+export type MenuPage = 'menu' | 'settings' | 'account' | 'earlier' | 'feedback';
 /**
  * `stays`: the bar and any open screen stay up when it is chosen. Its label then changes, so `name` is what a search
  * ranks: the row must keep its place under the highlight.

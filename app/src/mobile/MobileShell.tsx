@@ -11,6 +11,7 @@ import { PayLayer } from './moments/PayPlate';
 import { RivalNotice } from './moments/RivalNotice';
 import { AccountPage } from './pages/AccountPage';
 import { EarlierTurnPage } from './pages/EarlierTurnPage';
+import { FeedbackPage } from './pages/FeedbackPage';
 import { AlarmLayer } from './pages/race/AlarmPlate';
 import { PeaceTalksLayer, RaceLayer, useRaceLayerOpen } from './pages/race/RaceLayer';
 import { FreeTechLayer } from './pages/research/FreeTechPage';
@@ -306,6 +307,7 @@ export default function MobileShell() {
       {!readOnly && <AskBar />}
       {menuDialog === 'settings' && <SettingsPage onClose={() => setMenuDialog(null)} onAccount={() => setMenuDialog('account')} />}
       {menuDialog === 'account' && <AccountPage onClose={() => setMenuDialog(null)} />}
+      {menuDialog === 'feedback' && <FeedbackPage onClose={() => setMenuDialog(null)} />}
       {menuDialog === 'earlier' && <EarlierTurnPage current={view.turn} onClose={() => setMenuDialog(null)} />}
       {/* The faction goal's confirm and a turn that will not finish are plates, never the desktop dialogs. */}
       {!readOnly && <GoalPlate />}
