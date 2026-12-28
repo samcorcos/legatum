@@ -376,7 +376,7 @@ function attack(to: number, partner: number, charge: boolean, zoom = 1.25) {
 
 it('lets a partner stand aside as a unit attacks out of the hex they share, and never outside that hex', () => {
   // Every side of the hex, from either of the two places.
-  for (const to of [32, 34, 17, 18, 49, 50]) for (const partner of [1, 9]) for (const charge of [false, true]) for (const zoom of [0.62, 1.25, 2.4]) {
+  for (const to of [32, 34, 16, 17, 48, 49]) for (const partner of [1, 9]) for (const charge of [false, true]) for (const zoom of [0.62, 1.25, 2.4]) {
     const at = attack(to, partner, charge, zoom), p = player(), what = `to ${to} past ${partner}, ${charge ? 'charge' : 'lunge'} at ${zoom}`;
     let last: Row | undefined;
     for (let t = 1000; t < 2900; t += 1000 / 60) {
@@ -445,7 +445,7 @@ it('keeps two who share a hex in their own places while others walk through it',
 });
 
 it('makes way in both places for one who attacks as he walks through', () => {
-  for (const id of [1, 30]) for (const to of [32, 34, 17, 18, 49, 50]) {
+  for (const id of [1, 30]) for (const to of [32, 34, 16, 17, 48, 49]) {
     const p = bare({ moves: new Map([[id, [glide([to === 34 ? 32 : 34, 33], 1500)]]]), clashes: [{ ...plan().clashes[0]!, attacker: id, defender: null, from: pt(33), to: pt(to), t: 1920, lunge: true }] });
     // He ends his move elsewhere, but the blow is struck from between the two.
     const seen = played(p, [unit(id, 'Musketman', 0, 33), unit(5, 'Infantry', 0, 33), settler(9, 0, 33)], 1000, 1930);
@@ -491,7 +491,7 @@ it('shows nothing of a unit that this seat may not see', () => {
   expect(still(true)).toEqual(still(false));
 });
 
-const WAYS = [32, 34, 17, 18, 49, 50];
+const WAYS = [32, 34, 16, 17, 48, 49];
 /** A soldier on 33 who strikes at 1700 ms beside a Settler, and what the Settler does meanwhile. Both frames and the clock may run faster. */
 function pair(to: number, advance: boolean, settlers: { steps?: ReturnType<typeof glide>[]; end?: number; death?: number; struck?: [number, number]; at?: number }, { rate = 1, zoom = 1.25, lead = 0, soldierDies = 0 } = {}) {
   const at = 1700 - lead, end = settlers.end ?? 33, soldier = unit(5, 'Musketman', 0, advance ? to : 33), other = settler(9, 0, end);
