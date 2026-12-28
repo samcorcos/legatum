@@ -19,11 +19,12 @@
 12. **Three techs are cut for lack of historical weight:** Composite Armour, Heavy Ordnance and Military Engineering. What they unlock moves to other techs.
 13. **Three techs are added because a student of history would miss them:** Scientific Method, Penicillin and Nuclear Fission.
 14. **Nuclear Fission is power, not weapons, for now.** With nuclear power, an empire no longer needs Oil for energy: Chip Fabs drop their extra Oil. Machines still need Oil. This replaces the October 2026 decision to have nothing nuclear. Sam wants nuclear weapons eventually, but not in this iteration.
+15. **No Uranium for now.** It can come later. Until then nuclear power comes from the tech, with no power plant to build.
+16. **The new tree is for Industry only for now.** Industry will almost certainly be merged into the main game after more testing, but the two stay as separate as possible until then. Standard keeps today's tree.
 
 ## Still open
 
 - The Science cost of each Recursive AI step, and what a step gives Egypt, which has no Production.
-- Whether to add Uranium as a resource, and whether nuclear power needs a power plant building or only the tech.
 - Semiconductors' cost and place in Modern.
 
 The wider rethink of the tree, including the Gunpowder and Combustion fixes, is [#3784](https://github.com/samcorcos/legatum/issues/3784).
