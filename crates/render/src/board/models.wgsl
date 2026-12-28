@@ -67,12 +67,14 @@ fn bone(k: u32, row: u32) -> mat3x4f {
 fn between(k: u32, rows: vec2u, part: f32) -> mat3x4f {
     return bone(k,rows.x)*(1.-part)+bone(k,rows.y)*part;
 }
+const LOSTWHEEL = false;
+const LOSTPART = false;
 fn pose(k: u32, s: Stand) -> mat3x4f {
     let gun = s.blend.z != 0u;
     let part = f32(s.blend.y)/255.;
-    if gun && k == 2u {
+    if gun && k == 2u && !LOSTWHEEL {
         // Turn about the axle first, then follow the carriage through recoil or a fall.
-        let wheel = between(k,s.blend.zw,part);
+        let wheel = between(k,s.blend.zw,select(part,0.,LOSTPART));
         let carriage = between(1u,s.rows,s.owner.w);
         return mat4x4f(wheel[0],wheel[1],wheel[2],vec4f(0.,0.,0.,1.))*carriage;
     }

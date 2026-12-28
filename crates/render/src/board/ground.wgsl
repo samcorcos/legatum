@@ -845,7 +845,7 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
 }
 
 // ---- painted once: a page, its place on the sheet, its left and top on the map, its width there, its texels to a unit
-const EXACT = false;
+const INTERPOLATED = false;
 const SHORT = false;
 const SNAP = false;
 struct Sheet { @builtin(position) clip: vec4f, @location(0) p: vec2f, @location(1) @interpolate(flat) scale: f32, @location(2) @interpolate(flat) part: vec3f }
@@ -856,7 +856,7 @@ struct Sheet { @builtin(position) clip: vec4f, @location(0) p: vec2f, @location(
 // Past the known land a page repeats the paint of its edge, so whatever lies under the unknown never reaches it.
 @fragment fn paint_page(v0: Sheet) -> @location(0) vec4f {
     var v = v0;
-    if EXACT {
+    if !INTERPOLATED {
         let n = round(v.part.z*v.scale);
         v.p = v.part.xy+(v.clip.xy-floor(v.clip.xy/n)*n)*v.part.z/n;
     }

@@ -8,6 +8,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 pub const PAGE: u32 = 256;
 pub const RIM: u32 = 8;
 pub const INNER: u32 = PAGE - 2 * RIM;
+/// How many texels past a place a reading of its paint may reach, seen nearly edge on (`stored` in ground.wgsl). A page
+/// carries the paint of known land on over the unknown land beside it, so a change shows this far outside itself too.
+const REACH: u32 = 12;
 /// Texels to a map unit at the finest. Each next level has half as many.
 pub const FINEST: f32 = 10.;
 pub const LEVELS: usize = 5;
@@ -65,7 +68,8 @@ impl Pages {
         self.asked = None;
         let touches = |k: &Key| {
             let ([x, y], side) = (corner(*k), side(k.0));
-            let rim = RIM as f32 * side / INNER as f32;
+            let reach = std::env::var("LEGATUM_DIAG_REACH").map_or(REACH, |v| v.parse().unwrap());
+            let rim = (RIM + reach) as f32 * side / INNER as f32;
             x - rim < x1 && x + side + rim > x0 && y - rim < y1 && y + side + rim > y0
         };
         self.stale.extend(self.have.keys().filter(|k| touches(k)));
@@ -302,6 +306,33 @@ mod tests {
                 wanted(&v, 2., BOUNDS, hills()).iter().all(held),
                 "at {lean}"
             );
+        }
+    }
+
+    #[test]
+    fn diag_how_much_is_repainted() {
+        for (zoom, lean) in [(1.25, 50.), (0.62, 50.), (2.5, 35.)] {
+            let v = view(900., zoom, lean);
+            for (reach, half) in [("0", 40.), ("12", 40.), ("0", 100.)] {
+                unsafe { std::env::set_var("LEGATUM_DIAG_REACH", reach) };
+                let mut sum = 0;
+                for k in 0..200 {
+                    let mut pages = Pages::default();
+                    if k == 0 {
+                        settle(&mut pages, &v);
+                    }
+                    settle(&mut pages, &v);
+                    let [x, y] = [600. + 37. * (k % 16) as f32, 500. + 41. * (k / 16) as f32];
+                    pages.change([x - half, y - half, x + half, y + half]);
+                    sum += pages
+                        .next(&v, 2., BOUNDS, std::iter::empty(), |_| false)
+                        .len();
+                }
+                println!(
+                    "REPAINT zoom {zoom} lean {lean} reach {reach} half {half}: {} pages a change",
+                    sum as f32 / 200.
+                );
+            }
         }
     }
 

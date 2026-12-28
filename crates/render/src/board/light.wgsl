@@ -23,10 +23,12 @@ fn dither(at: vec2f) -> f32 { return fract(52.9829189*fract(dot(at,vec2(.0671105
 const SUN_WIDTH = .0192;
 const SOFTEST = 2.2;
 const SQUARE = 8;
+const NOSUN = false;
 
 // How much of the sun a place gets. The edge of a shadow is softer the higher the thing that casts it.
 fn sun_on(p: vec3f, n: vec3f, at: vec2f) -> f32 {
     let nl = dot(n,board.sun);
+    if NOSUN { return 1.; }
     if nl <= 0. { return 0.; }
     let q = board.sun_view*vec4(p+n*board.shadow_texel*1.5,1.);
     let uv = q.xy*vec2(.5,-.5)+.5;

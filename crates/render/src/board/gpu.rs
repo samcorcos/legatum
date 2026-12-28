@@ -214,6 +214,21 @@ fn diagnosed(mut text: String) -> String {
             );
         }
     }
+    if std::env::var("LEGATUM_DIAG").is_ok_and(|v| v.contains("CENTROID")) {
+        for (of, count) in [("struct Solid {", 4), ("struct Ground {", 1)] {
+            if let Some(at) = text.find(of) {
+                let end = at + text[at..].find('}').unwrap();
+                let mut part = text[at..end].to_owned();
+                for k in 0..count {
+                    part = part.replace(
+                        &format!("@location({k}) "),
+                        &format!("@location({k}) @interpolate(perspective, centroid) "),
+                    );
+                }
+                text.replace_range(at..end, &part);
+            }
+        }
+    }
     text
 }
 

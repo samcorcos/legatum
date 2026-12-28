@@ -967,12 +967,11 @@ fn a_gun_keeps_its_wheel_angle_through_a_shot() {
         }
         return;
     }
+    // The two reckon the wheel's place in another order, so a colour may round to the next level.
     let changed = |image: &image::RgbaImage| {
-        actual
-            .pixels()
-            .zip(image.pixels())
-            .filter(|(a, b)| a != b)
-            .count()
+        let far =
+            |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| (0..4).any(|k| a[k].abs_diff(b[k]) > 1);
+        actual.pixels().zip(image.pixels()).filter(far).count()
     };
     assert!(changed(&unturned) > 100, "the wheel turn must be visible");
     assert!(
@@ -1271,6 +1270,125 @@ fn a_wood_shows_the_marks_on_its_ground() {
     assert_eq!(marked(460..900), 0, "marks on another's ground");
 }
 
+/// Diagnostic for issue 3588: one board, nothing changed, drawn again and again.
+#[test]
+fn probe_same_board_again() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let switches = std::env::var("LEGATUM_PROBE").unwrap_or_default();
+    let times: usize = std::env::var("LEGATUM_TIMES").map_or(12, |s| s.parse().unwrap());
+    for switch in switches.split(';') {
+        unsafe { std::env::set_var("LEGATUM_DIAG", switch) };
+        let (packet, known) = land(|i| i % 3 != 0);
+        let mut packet: serde_json::Value = serde_json::from_str(&packet).unwrap();
+        // The natural wonders, in the middle of the picture and each beside a hex the seat has not explored.
+        let away = |t: i32, to: [f32; 2]| (middle(t)[0] - to[0]).hypot(middle(t)[1] - to[1]);
+        let mut edges: Vec<i32> = (0..SIZE[0] * SIZE[1])
+            .filter(|&t| known[t as usize] && t % 9 != 4)
+            .filter(|&t| {
+                (0..SIZE[0] * SIZE[1]).any(|o| !known[o as usize] && away(o, middle(t)) < 63.)
+            })
+            .collect();
+        edges.sort_by(|a, b| away(*a, [380., 240.]).total_cmp(&away(*b, [380., 240.])));
+        let mut wonders: Vec<_> = edges.into_iter().zip(WONDERS).collect();
+        assert_eq!(wonders.len(), WONDERS.len());
+        wonders.sort();
+        packet["wonders"] = serde_json::json!(wonders);
+        let packet = packet.to_string();
+        // A texel reaches as far as its neighbour, and the ground looks a unit or two about itself.
+        let mut boards =
+            [[0, 0, 0, 0]].map(|under| small_board(&gpu, &packet, shores(&known, 4., under)));
+        // Roads that lead off into the unknown, over rivers and out of walled towns.
+        let roads: Vec<u8> = (0..known.len())
+            .map(|i| if known[i] { (i * 13 % 64) as u8 } else { 0 })
+            .collect();
+        let towns: Vec<_> = (0..known.len())
+            .filter(|&i| known[i] && i % 9 == 4)
+            .map(|i| (i, i, 1, 5, "Sparta", 1, 20 * (i % 2)))
+            .collect();
+        // Everyone is told of a built wonder, also on land he has not explored. Some stand there, each beside known land.
+        let mut dark: Vec<_> = (0..SIZE[0] * SIZE[1])
+            .filter(|&t| !known[t as usize])
+            .collect();
+        dark.sort_by(|a, b| away(*a, [380., 240.]).total_cmp(&away(*b, [380., 240.])));
+        let free = |t: &i32| known[*t as usize] && t % 9 != 4 && !wonders.iter().any(|w| w.0 == *t);
+        let open = (0..SIZE[0] * SIZE[1]).find(free).unwrap();
+        let mut built = vec![
+            (dark[0], "MaribDam", 0),
+            (dark[1], "GrandCanal", 2),
+            (dark[2], "YamRelayStation", 0),
+            (open, "GreatLibrary", 0),
+        ];
+        built.sort();
+        for board in &mut boards {
+            board.update_roads(&roads).unwrap();
+            board
+                .update_cities(&serde_json::json!([0, towns]).to_string())
+                .unwrap();
+            board
+                .update_landmarks(&serde_json::json!([0, built]).to_string())
+                .unwrap();
+            gpu.packs(board);
+            assert_eq!(board.landmarks().len(), built.len());
+            // The road of a hex the seat has not explored never gets this far.
+            let mut told = roads.clone();
+            told[known.iter().position(|k| !k).unwrap()] = 1;
+            assert!(board.update_roads(&told).is_err());
+            // Nor does a border there.
+            assert!(board.update_borders(&told).is_err());
+            // Nor does a wonder nobody has shown him.
+            let mut told: serde_json::Value = serde_json::from_str(&packet).unwrap();
+            let hidden = known.iter().position(|k| !k).unwrap();
+            told["wonders"] = serde_json::json!([[hidden, "Uluru"]]);
+            assert!(board.update(&gpu.device, &told.to_string()).is_err());
+            assert!(board.packs_wanted().is_empty(), "a pack is missing");
+        }
+
+        let board = &mut boards[0];
+        for view in &VIEWS[..3] {
+            let first = see(&gpu, board, *view);
+            let mut spots: BTreeMap<(u32, u32), (usize, [u8; 4], [u8; 4])> = BTreeMap::new();
+            let mut odd = 0;
+            for _ in 0..times {
+                let next = see(&gpu, board, *view);
+                let mut any = false;
+                for ((x, y, a), b) in first
+                    .enumerate_pixels()
+                    .zip(next.pixels())
+                    .filter(|((_, _, a), b)| *a != *b)
+                {
+                    any = true;
+                    let e = spots.entry((x, y)).or_insert((0, a.0, b.0));
+                    e.0 += 1;
+                }
+                odd += usize::from(any);
+            }
+            let worst = spots
+                .values()
+                .map(|(_, a, b)| (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap())
+                .max();
+            let list: Vec<_> = spots
+                .iter()
+                .take(4)
+                .map(|(at, v)| {
+                    (
+                        at,
+                        board
+                            .pick([at.0 as f32 / 2., at.1 as f32 / 2.])
+                            .map(|p| p.1),
+                        v,
+                    )
+                })
+                .collect();
+            println!(
+                "PROBE [{switch}] {view:?}: {odd} of {times} drawings differ from the first, {} pixels in all, worst {worst:?} {list:?}",
+                spots.len()
+            );
+        }
+    }
+}
+
 /// Whatever land lies under a hex the seat has not explored, no pixel shows it: no shore, slope, tree, shadow or pick.
 #[test]
 fn unseen_land_changes_no_pixel() {
@@ -1353,6 +1471,12 @@ fn unseen_land_changes_no_pixel() {
                 .map(|((x, y, a), b)| (boards[0].pick([x as f32 / 2., y as f32 / 2.]), a.0, b.0))
                 .collect();
             if diag() {
+                stored(
+                    &gpu,
+                    &format!("unseen {view:?} ({k})"),
+                    [&boards[0], &boards[k + 1]],
+                    |t| known[t as usize],
+                );
                 println!(
                     "DIAG unseen {view:?} ({k}): {} pixels {:?}",
                     differ.len(),
@@ -1402,6 +1526,7 @@ fn report(
     boards: [&mut Board; 2],
     pictures: [&image::RgbaImage; 2],
     view: [f32; 5],
+    known: impl Fn(i32) -> bool,
 ) {
     let [a, b] = pictures;
     let [one, two] = boards;
@@ -1420,7 +1545,14 @@ fn report(
             b.0
         );
     }
-    let [p, q] = [&*one, &*two].map(|b| b.dump(&gpu.device, &gpu.queue));
+    if std::env::var_os("LEGATUM_DIAG_DUMP").is_none() {
+        return;
+    }
+    stored(gpu, what, [&*one, &*two], known);
+}
+fn stored(gpu: &Gpu, what: &str, [one, two]: [&Board; 2], known: impl Fn(i32) -> bool) {
+    let mut nearest = f32::MAX;
+    let [p, q] = [one, two].map(|b| b.dump(&gpu.device, &gpu.queue));
     let only = |p: &BTreeMap<_, _>, q: &BTreeMap<_, _>| {
         p.keys()
             .filter(|k| !q.contains_key(*k))
@@ -1447,6 +1579,23 @@ fn report(
         {
             let most = (0..4).map(|k| a[k].abs_diff(b[k])).max().unwrap();
             *levels.entry(most).or_default() += 1;
+            let ((level, col, row), mip) = *k;
+            let scale = 10. / (1 << level) as f32;
+            let texel = |i: usize| ((i as f32 + 0.5) * (1 << mip) as f32 - 8.) / scale;
+            let page = 240. / scale;
+            let at = [
+                col as f32 * page - 64. + texel(i % side),
+                row as f32 * page - 64. + texel(i / side),
+            ];
+            let off = (0..SIZE[0] * SIZE[1])
+                .filter(|&t| known(t))
+                .map(|t| {
+                    let m = middle(t);
+                    let [x, y] = [(at[0] - m[0]).abs(), (at[1] - m[1]).abs()];
+                    (x.max(0.5 * x + 0.866_025_4 * y) - 31.177) * scale
+                })
+                .fold(f32::MAX, f32::min);
+            nearest = nearest.min(off);
             if most > 3 && shown < 12 {
                 shown += 1;
                 println!(
@@ -1457,7 +1606,11 @@ fn report(
             }
         }
     }
-    println!("DIAG {what} stored texels that differ, by level: {levels:?}");
+    println!(
+        "DIAG {what} stored texels that differ: {} most {:?}, the nearest {nearest} texels out of known land",
+        levels.values().sum::<usize>(),
+        levels.keys().last()
+    );
 }
 
 /// A game that has come in turn by turn looks the same as the whole of it at once: nothing is left where it stood, no
@@ -1574,7 +1727,14 @@ fn a_game_that_grew_looks_like_the_same_game_opened_afresh() {
         let mut fresh = fresh(step);
         // Paint left from another view may be a little finer than this view asks for, so both boards see them all first.
         for board in [&mut grown, &mut fresh] {
-            for view in VIEWS {
+            for view in VIEWS
+                .into_iter()
+                .take(if std::env::var_os("LEGATUM_DIAG_FEW").is_some() {
+                    2
+                } else {
+                    4
+                })
+            {
                 see(&gpu, board, view);
             }
         }
@@ -1592,12 +1752,14 @@ fn a_game_that_grew_looks_like_the_same_game_opened_afresh() {
                 .collect();
             let some = &differ[..differ.len().min(4)];
             if diag() {
+                let now = tiles(step);
                 report(
                     &gpu,
                     &format!("grew step {step} {view:?}"),
                     [&mut grown, &mut fresh],
                     [&a, &b],
                     *view,
+                    |t| now[t as usize].is_some(),
                 );
                 continue;
             }
@@ -1682,6 +1844,7 @@ fn farms_join_over_a_shared_edge() {
                 [&mut grown, &mut fresh],
                 [&a, &b],
                 [x + 31., y, 4., 90., 0.],
+                |t| t != dark,
             );
             continue;
         }
