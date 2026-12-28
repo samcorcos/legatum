@@ -1216,7 +1216,7 @@ fn a_declared_track_runs_by_the_ground_under_it() {
             |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| (0..4).any(|k| a[k].abs_diff(b[k]) > 6);
         a.pixels().zip(b.pixels()).filter(far).count()
     };
-    for (rolled, heading) in [(1., 0.), (2048. + 0.5, 0.), (0., 0.125), (3., -0.0625)] {
+    for (rolled, heading) in [(1_f32, 0.), (2048. + 0.5, 0.), (0., 0.125), (3., -0.0625)] {
         let back = ((rolled + heading * side) / link).rem_euclid(1.);
         let actual = shot(true, 0., rolled, heading);
         let [off, seen] = [back, 0.].map(|b| changed(&actual, &shot(false, b, rolled, heading)));
@@ -1247,12 +1247,14 @@ fn a_declared_foot_never_breathes() {
     let [x, y] = middle(tile);
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE,
         "tiles": vec![("Plains",true,0);(SIZE[0]*SIZE[1]) as usize], "wonders": []});
-    let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
-    board.update(&gpu.device, &land.to_string()).unwrap();
+    let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
+    let mut board = small_board(&gpu, &land.to_string(), shore);
     board
         .update_units(r#"[0,[{"id":1,"kind":"Spearman","raider":true,"color":[20,80,100,255]}]]"#)
         .unwrap();
-    board.set_view([x, y], 2.4, 35., 0., [128., 128.]).unwrap();
+    board
+        .set_view([x, y - 14.], 2.4, 35., 0., [128., 128.])
+        .unwrap();
     let mut shots = |list: &serde_json::Value| {
         files.insert("manifest.json".into(), list.to_string().into_bytes());
         let name = "unit-barbarian-spearman";
@@ -1271,13 +1273,23 @@ fn a_declared_foot_never_breathes() {
             })
         })
     };
-    assert!(shots(&list).iter().all(|[a, b]| a != b), "he breathes");
+    // The grass about him may stir. He himself, from the knees to the helmet, is within these columns and rows.
+    let moved = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        let on = |x: u32, y: u32| (108..148).contains(&x) && (70..160).contains(&y);
+        let far = |(x, y, p): &(u32, u32, &image::Rgba<u8>)| {
+            on(*x, *y) && (0..3).any(|k| p[k].abs_diff(b.get_pixel(*x, *y)[k]) > 2)
+        };
+        a.enumerate_pixels().filter(far).count()
+    };
+    let breath = shots(&list).map(|[a, b]| moved(&a, &b));
+    assert!(breath.iter().all(|n| *n > 500), "he breathes: {breath:?}");
     // Bone 2 is his chest, which the breath tips.
     list["gait"] = serde_json::json!({"cycles": 0.5, "feet": [
         {"bones": [2, 10, 11, 12], "lift": 0, "swing": 0.5},
         {"bones": [16, 17, 18], "lift": 0.5, "swing": 0.5}]});
     let now = shots(&list);
-    assert!(now.iter().flatten().all(|p| *p == now[0][0]));
+    let still = now.iter().flatten().map(|p| moved(&now[0][0], p));
+    assert_eq!(still.max(), Some(0));
 }
 
 /// A gleam passes over a ruin's gold while the seat sees it. A remembered one keeps still, and so does every one while the
