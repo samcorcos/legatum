@@ -1234,7 +1234,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             <span className="cp-yield-l">Builds</span>
           </Tip>
         ) : (
-          <Tip key={k} content={<YieldSourceTable yields={yields} k={k} />} summary={<CityYieldHover yields={yields} k={k} eaten={k === 'food' && !unannexedOutpost ? 2 * city.population : undefined} />} className="cp-yield" placement="top">
+          <Tip key={k} content={<YieldSourceTable yields={yields} k={k} population={unannexedOutpost ? undefined : city.population} />} summary={<CityYieldHover yields={yields} k={k} eaten={k === 'food' && !unannexedOutpost ? 2 * city.population : undefined} />} className="cp-yield" placement="top">
             {/* Food is what is left after the population eats, so a starving city reads negative (8.9.23 review: a gross "+2 Food" beside "losing population"). Unannexed outposts neither eat nor grow. */}
             <span><YieldIcon k={k} size={15} /> <b className={k === 'food' && !unannexedOutpost && surplus < 0 ? 'neg' : undefined} data-testid={k === 'food' ? 'city-food-net' : undefined}>{k === 'food' ? (unannexedOutpost ? '0' : signed(surplus)) : yields.total[k]}</b></span>
             <span className="cp-yield-l">{YIELD_LABEL[k]}</span>
