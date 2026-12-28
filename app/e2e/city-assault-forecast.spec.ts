@@ -29,12 +29,16 @@ const fallenSave = coreFixture(long.fixture);
 const sack = assaultFixture(true);
 Object.assign(sack.fixture.cities.find((c) => c.id === sack.walled.city)!, { buildings: [], wallsLevel: 0, hp: 5 });
 const sackSave = coreFixture(sack.fixture);
+const siege = assaultFixture();
+siege.fixture.units.find((u) => u.id === siege.walled.first)!.siege = true;
+siege.fixture.players[0].techs.push('Mathematics');
+const siegeSave = coreFixture(siege.fixture);
 const shots = process.env.ASSAULT_SHOTS ? path.resolve(process.env.ASSAULT_SHOTS) : path.resolve('../.progress/art/assault');
 
 test.beforeEach(async ({ page }, info) => {
   // The WASM engine boots slowly on a loaded machine.
   test.setTimeout(120_000);
-  await openGame(page, info.title.includes('every attack') ? bigSave : info.title.includes('Celtic sack') ? sackSave : info.title.includes('0 health') ? fallenSave : info.title.includes('long city name') ? longSave : coreFixture(fx.fixture), { turn: 2, names: ['Explorer'], timeout: 60_000 });
+  await openGame(page, info.title.includes('Siege line') ? siegeSave : info.title.includes('every attack') ? bigSave : info.title.includes('Celtic sack') ? sackSave : info.title.includes('0 health') ? fallenSave : info.title.includes('long city name') ? longSave : coreFixture(fx.fixture), { turn: 2, names: ['Explorer'], timeout: 60_000 });
   await mkdir(shots, { recursive: true });
 });
 
@@ -241,6 +245,21 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
   });
 }
 
+async function hoverAtX(page: Page, c: Case, x: number) {
+  await page.mouse.move(2, 2);
+  // Panned again until it holds: the map may still be gliding to the selected unit.
+  await expect.poll(async () => {
+    const { x: now } = await cityPoint(page, c);
+    await page.evaluate(({ dx }) => {
+      const m = (window as unknown as { legatumMap: { camera: { x: number; zoom: number }; redraw(): void } }).legatumMap;
+      m.camera.x += dx / m.camera.zoom;
+      m.redraw();
+    }, { dx: now - x });
+    return Math.abs(now - x);
+  }).toBeLessThan(3);
+  await hoverAssault(page, c);
+}
+
 // The whole fight at a city near the unit's card (#2539): when the forecast can't clear that card at its own width, it goes
 // narrow and covers less of it. The camera puts the city at several places; before, the worst covered over half. The limit is a
 // quarter even when Alpine Redoubt wraps above its figures (previously 27% with the city at x=640).
@@ -255,18 +274,7 @@ for (const [label, kind, faction, limit] of [['unwalled', 'open', null, 0.25], [
       s.select({ kind: 'unit', id: c.first }, true);
     }, { c, faction });
     for (const x of [600, 640, 660, 720]) {
-      await page.mouse.move(2, 2);
-      // Panned again until it holds: the map may still be gliding to the selected unit.
-      await expect.poll(async () => {
-        const { x: now } = await cityPoint(page, c);
-        await page.evaluate(({ dx }) => {
-          const m = (window as unknown as { legatumMap: { camera: { x: number; zoom: number }; redraw(): void } }).legatumMap;
-          m.camera.x += dx / m.camera.zoom;
-          m.redraw();
-        }, { dx: now - x });
-        return Math.abs(now - x);
-      }).toBeLessThan(3);
-      await hoverAssault(page, c);
+      await hoverAtX(page, c, x);
       await expect(page.getByTestId('forecast-assault')).toContainText('2 attacks this turn');
       await expect.poll(() => page.evaluate(() => {
         const a = document.querySelector('.forecast')!.getBoundingClientRect(), u = document.querySelector('.unit-panel')!.getBoundingClientRect();
@@ -279,6 +287,24 @@ for (const [label, kind, faction, limit] of [['unwalled', 'open', null, 0.25], [
     }
   });
 }
+
+test('the Siege line aligns with the attack list in a narrow walled forecast', async ({ page }) => {
+  const c = siege.walled;
+  await page.setViewportSize({ width: 1000, height: 701 });
+  await page.evaluate((c) => {
+    const s = (window as unknown as GameWindow).legatum.getState();
+    s.editOrders((o) => [...o, { type: 'MoveUnit', unit: c.second, to: c.pos }]);
+    s.select({ kind: 'unit', id: c.first }, true);
+  }, c);
+  await hoverAtX(page, c, 640);
+  const card = page.locator('.forecast[data-narrow]');
+  const line = card.getByTestId('forecast-walls');
+  await expect(line).toContainText('Siege does full damage');
+  const list = card.getByTestId('forecast-assault');
+  expect((await line.boundingBox())!.x).toBeCloseTo((await list.boundingBox())!.x);
+  await expectNothingCut(card);
+  await page.screenshot({ path: path.join(shots, 'assault-siege-narrow.png') });
+});
 
 // A ranged aim with melee queued behind it on a city the Celts will burn: the longest garrison note, ending "destroyed".
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {

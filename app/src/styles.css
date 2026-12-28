@@ -3376,7 +3376,7 @@ dialog.settings-modal {
   /* Give the 300px card the same text width as the 320px card. One extra line under Alpine Redoubt
      otherwise pushes the last strength modifier out of the card at 1000x600 (#2539). */
   .forecast[data-narrow]:has(.forecast-assault-shares):has(.fside-walls-bar) {
-    :is(.forecast-assault, .forecast-risk) { margin-inline: 6px; }
+    :is(.forecast-assault, .forecast-risk, .forecast-shield) { margin-inline: 6px; }
     :is(.forecast-head, .forecast-vp, .forecast-sides, .forecast-bd, .forecast-foot) { padding-inline: 6px; }
   }
 }
