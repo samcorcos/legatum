@@ -1,8 +1,9 @@
 ## 2026-12-28: Why four drawing tests differed by graphics chip
 
-Issue 3588. The issue suspected stored ground paint read past its own page. It was something else each time.
+Issue 3588.
 
-- **A page's paint depended on where on the sheet it was painted.** Pages are painted side by side on one sheet, then copied to the store. Each texel's place on the map was blended from the page's corners, so it was rounded otherwise in another spot on the sheet, and a stroke's hard edge then fell a texel aside. Two boards paint their pages in another order. On Mesa's software chip that was up to 15 levels in the stored paint of two farms. `paint_page` now counts texels from the page's own corner, and the two boards agree to the bit.
+- **A page's paint depended on where on the sheet it was painted.** Pages are painted side by side on one sheet, then copied to the store. Each texel's place on the map was blended from the page's corners, so it was rounded otherwise in another spot on the sheet, and a stroke's hard edge then fell a texel aside. Two boards paint their pages in another order. On Mesa's software chip that was up to 15 levels in the stored paint of two farms. `paint_page` now counts texels from the page's own corner, and the stored paint of known land agrees to the bit.
+- **So did the reading of it.** Where a page lies in the store is added to the place that is read, and a sum of larger numbers is rounded more coarsely. `stored` now reads in 256ths of a texel, which add up exactly in every page. With both changes a game that grew and the same game opened afresh have no pixel that differs, on Mesa and on an Intel chip. Keeping a reading inside its page, which the issue suggested, did not do that.
 - **The first row and column of the picture had no direction.** The contact shade takes the shorter of the steps to the two places beside a pixel. At the picture's edge one of them is nothing, and a direction made of nothing is not a number. SwiftShader drew it black, seven pixels wide. Other chips drew no shade there.
 - **Rounding, once.** The gun's wheel is reckoned in two ways that should agree. On both software chips every pixel that differed was off by exactly one level. The test now counts pixels more than one level off.
 

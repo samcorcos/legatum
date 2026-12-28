@@ -876,8 +876,6 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
 }
 
 // ---- painted once: a page, its place on the sheet, its left and top on the map, its width there, its texels to a unit
-const SHORT = false;
-const SNAP = false;
 struct Sheet { @builtin(position) clip: vec4f, @location(0) @interpolate(flat) part: vec4f }
 @vertex fn page(@builtin(vertex_index) i: u32, @location(0) to: vec4f, @location(1) part: vec4f) -> Sheet {
     let c = vec2(f32(i&1u),f32(i>>1u));
@@ -1044,27 +1042,17 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     var place = vec4u(0u);
     var at = vec2f(0.);
     var scale = FINEST;
-    var short = 1.;
     for (var level = clamp(i32(floor(log2(FINEST*foot)+.02)),0,LEVELS-1); level < LEVELS; level++) {
         scale = FINEST/f32(1u<<u32(level));
         let q = vec2i(floor((p+LEAD)*scale/240.));
         place = textureLoad(ready,clamp(q,vec2(0),size-1)+vec2(0,level*size.y),0);
-        if place.w == 1u {
-            var own = (p+LEAD)*scale-vec2f(q)*240.;
-            if SNAP { own = round(own*256.)/256.; }
-            if SHORT {
-                let edge = min(own,240.-own);
-                let side = max(abs(dx),abs(dy))*scale;
-                let fit = min(vec2(1.),2.*(edge+5.)/max(side,vec2(.001)));
-                short = min(fit.x,fit.y);
-            }
-            at = vec2f(place.xy)*256.+8.+own;
-            break;
-        }
+        // In 256ths of a texel, as fine as the chip blends: with more, the same place would be rounded otherwise in every page of
+        // the store.
+        if place.w == 1u { at = vec2f(place.xy)*256.+8.+round(256.*((p+LEAD)*scale-vec2f(q)*240.))/256.; break; }
     }
     if place.w == 0u { return vec4(.45,.47,.35,0.); }
     let whole = vec2f(textureDimensions(store).xy);
-    return textureSampleGrad(store,repeated,at/whole,place.z,dx*short*scale/whole,dy*short*scale/whole);
+    return textureSampleGrad(store,repeated,at/whole,place.z,dx*scale/whole,dy*scale/whole);
 }
 @fragment fn ground_color(v: Ground) -> @location(0) vec4f {
     let p = v.at.xy+v.hex;

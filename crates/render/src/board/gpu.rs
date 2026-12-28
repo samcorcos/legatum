@@ -205,20 +205,10 @@ impl Rows {
     }
 }
 
-fn diagnosed(mut text: String) -> String {
-    for name in std::env::var("LEGATUM_DIAG").unwrap_or_default().split(',') {
-        text = text.replace(
-            &format!("const {name} = false;"),
-            &format!("const {name} = true;"),
-        );
-    }
-    text
-}
-
 pub fn module(d: &Device, label: &str, parts: &[&str]) -> ShaderModule {
     d.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(diagnosed(parts.join("\n")).into()),
+        source: wgpu::ShaderSource::Wgsl(parts.join("\n").into()),
     })
 }
 
