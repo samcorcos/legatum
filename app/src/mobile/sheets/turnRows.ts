@@ -10,7 +10,7 @@ import { withThe } from '../../resources';
 import type { EventCategory, ReportLine, Tone } from '../../format';
 import { CATEGORY_ICON } from '../../reportIcons';
 import type { CityAlarm } from '../../siege';
-import type { PendingDecision } from '../../turnFlow';
+import { WONDER_CHOICE, type PendingDecision } from '../../turnFlow';
 import type { Hex, PlayerView, UnitKind } from '../../types';
 
 export interface Row {
@@ -95,6 +95,7 @@ function decisionRow(view: PlayerView, d: PendingDecision, i: number, alarms: re
           return { key, icon: 'city', subject: name, rest: why, sub: then ? cap(then) : 'Choose another build' };
         }
         const waste = city?.detail?.idle_production_waste;
+        if (d.label.startsWith(WONDER_CHOICE)) return { key, icon: 'city', subject: name, rest: 'has nothing to build', sub: WONDER_CHOICE };
         return { key, icon: 'city', subject: name, rest: 'has nothing to build', sub: waste ? `${waste} Production wasted next turn` : 'Choose what it builds' };
       }
       case 'research': return { key, icon: 'yield-science', subject: 'Research', rest: 'needs a choice', sub: 'Choose what to research' };

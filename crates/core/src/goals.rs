@@ -51,7 +51,7 @@ pub enum GoalRule {
     Hall,
     /// Athens: share the learning (Permanent, an action).
     Broadcast,
-    /// Rome: hold the Colonia Victrix, the city a level-3 veteran founded beside a rival's
+    /// Rome: hold the Colonia Victrix, the city a veteran of `colonia_level` founded beside a rival's
     /// border (Held).
     Colonia,
     /// Egypt: hold the royal tomb, which every city stops to build (Held).
@@ -78,8 +78,10 @@ pub const WILD_COOLDOWN_TURNS: u32 = 10;
 /// Sparta, Honour the Fallen: the promotion level a retiring veteran needs.
 pub const SPARTA_RETIRE_LEVEL: u8 = 3;
 
-/// Rome, Colonia Victrix: the promotion level its founding veteran needs.
+/// Rome, Colonia Victrix: the promotion level its founding veteran needs (`colonia_level`).
 pub const COLONIA_LEVEL: u8 = 3;
+/// The same in a missions game, where one mission asks for the Colonia.
+pub const MISSION_COLONIA_LEVEL: u8 = 2;
 /// Rome, Colonia Victrix: the site is beside a rival's border when a rival owns a tile within
 /// this many tiles of it, so the new city's first ring touches that border.
 pub const COLONIA_BORDER_REACH: i32 = 2;
@@ -556,11 +558,11 @@ pub fn colonia_open(state: &GameState, p: PlayerId) -> bool {
 }
 
 /// Whether this founder, founding where it stands, founds its owner's Colonia Victrix: a melee
-/// veteran of `COLONIA_LEVEL` or higher on a site beside a rival's border, while none stands.
+/// veteran of `colonia_level` or higher on a site beside a rival's border, while none stands.
 pub fn founds_colonia(state: &GameState, unit: &Unit) -> bool {
     crate::data::unit_class(unit.kind) == Some(UnitClass::Melee)
         && crate::rules::promotion::level_for(state.player(unit.owner).faction, unit.xp)
-            >= COLONIA_LEVEL
+            >= colonia_level(state.setup.rule_experiments)
         && colonia_open(state, unit.owner)
         && colonia_site(state, unit.owner, unit.pos)
 }
@@ -576,12 +578,21 @@ pub fn known_colonia_open(view: &crate::view::PlayerView) -> bool {
 }
 
 /// Whether the viewer's own `unit` would found the Colonia Victrix on a qualifying site: a melee
-/// veteran of `COLONIA_LEVEL` or higher while the goal is open.
+/// veteran of `colonia_level` or higher while the goal is open.
 pub fn known_colonia_founder(view: &crate::view::PlayerView, unit: &crate::view::UnitView) -> bool {
     unit.owner == view.me
         && crate::data::unit_class(unit.kind) == Some(UnitClass::Melee)
-        && unit.level >= COLONIA_LEVEL
+        && unit.level >= colonia_level(view.rule_experiments)
         && known_colonia_open(view)
+}
+
+/// The promotion level a founder of the Colonia Victrix needs under `rules`.
+pub fn colonia_level(rules: RuleExperiments) -> u8 {
+    if rules.missions {
+        MISSION_COLONIA_LEVEL
+    } else {
+        COLONIA_LEVEL
+    }
 }
 
 /// Every standing Colonia Victrix, for the public view.
@@ -953,6 +964,7 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                 // Not founded: the meter counts the best melee veteran's level toward the one
                 // the founder needs.
                 None => {
+                    let needed = colonia_level(state.setup.rule_experiments);
                     // Between veterans of the same level, one at full health comes first: only it can found.
                     let (best, healthy) = state
                         .units
@@ -963,17 +975,17 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                         })
                         .map(|u| {
                             let level = crate::rules::promotion::level_for(player.faction, u.xp);
-                            (level.min(COLONIA_LEVEL), u.hp >= crate::data::UNIT_HP)
+                            (level.min(needed), u.hp >= crate::data::UNIT_HP)
                         })
                         .max()
                         .unwrap_or((0, false));
-                    let target = i32::from(COLONIA_LEVEL);
+                    let target = i32::from(needed);
                     (
                         i32::from(best),
                         target,
-                        if best >= COLONIA_LEVEL && healthy {
+                        if best >= needed && healthy {
                             format!("A level {target} melee veteran is ready to found it")
-                        } else if best >= COLONIA_LEVEL {
+                        } else if best >= needed {
                             format!(
                                 "Your level {target} melee veteran must heal to full health first"
                             )

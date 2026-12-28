@@ -8,6 +8,7 @@
 // for a human. The picking rules are the desktop picker's (`goalActions.ts`); the order resolves when the turn ends.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { leaderPortraitUrl } from '../../../brand/ornaments';
+import { isIndustryMode } from '../../../industry';
 import { TECH_NAME } from '../../../data';
 import { empireTitle, unmetPlayer } from '../../../empires';
 import { feel } from '../../../feel';
@@ -89,7 +90,7 @@ function FreeTechPage({ view }: { view: PlayerView }) {
           const state = pickState(r, chosen, tech, allowed);
           const isChosen = state === 'chosen';
           const isOpen = openTech === tech;
-          const entries = techCardUnlocks(r, tech, faction);
+          const entries = techCardUnlocks(r, tech, faction, isIndustryMode(view));
           const head = entries[0] ? (entries[0].kind === 'Effect' ? techCardLine(entries[0]) : `unlocks ${entries[0].label}`) : '';
           const full = !isChosen && complete;
           return <div key={tech} className={`m-tc m-ft-card${isChosen ? ' chosen' : full ? ' spare' : ' takeable'}${isOpen ? ' open' : ''}`} data-tech={tech} data-state={state}>

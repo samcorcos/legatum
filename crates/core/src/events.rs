@@ -2,21 +2,6 @@ use crate::hex::Hex;
 use crate::types::*;
 use serde::{Deserialize, Serialize};
 
-/// Why a campaign ended.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum CampaignEnd {
-    /// The player or an ally holds the city.
-    Taken,
-    /// The city no longer exists.
-    Lost,
-    /// No longer at War with the city's owner.
-    Peace,
-    /// Every member died.
-    Defeated,
-    /// The player took every member out (no report).
-    CalledOff,
-}
-
 /// A quote at the instant a find made a city's current Buy affordable.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RuinBuy {
@@ -327,35 +312,6 @@ pub enum Event {
         owner: PlayerId,
         unit_kind: UnitKind,
         at: Hex,
-    },
-    /// A campaign ended (`campaigns`): its members are back under the player's orders.
-    CampaignEnded {
-        owner: PlayerId,
-        city: CityId,
-        city_name: String,
-        reason: CampaignEnd,
-        /// Turns from the start to the end, both counted.
-        turns: u32,
-        /// Members that died.
-        lost: u32,
-        /// The members still alive, now back under the player's orders.
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        army: Vec<UnitId>,
-    },
-    /// A campaign's army has not hurt its city for `campaigns::STALL_TURNS` turns.
-    CampaignStalled {
-        owner: PlayerId,
-        city: CityId,
-        city_name: String,
-    },
-    /// A replacement unit built for a maintained campaign completed and auto-enrolled
-    /// (`campaigns`, #3333). Team-visible only.
-    CampaignReinforcement {
-        player: PlayerId,
-        target: CityId,
-        unit: UnitId,
-        kind: UnitKind,
-        from_city: CityId,
     },
     AutomationStopped {
         unit: UnitId,
@@ -793,6 +749,9 @@ pub enum Event {
         vp: u32,
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         again: bool,
+        /// What it handed over, the first time (own team only).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prize: Option<crate::missions::Prize>,
     },
     /// The city `name` of a mission was lost: with `vp` 0 the unfinished work ends (own team
     /// only); otherwise its VP is gone until the city is retaken (public).

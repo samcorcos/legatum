@@ -24,11 +24,13 @@ it('opens each tab directly, including trade after viewing an empire', () => {
 
 it('limits names to known cities and met empires and ranks exact names before partial ones', () => {
   const view = useGame.getState().views![0];
-  expect(find('mongols')).toEqual([]);
-  expect(find('rome')).toEqual([]);
+  // A Mongol unit to look up is the Guide's, whoever is in this game: it is not a sign of them.
+  const places = (q: string) => find(q).filter((r) => !r.topic);
+  expect(places('mongols')).toEqual([]);
+  expect(places('rome')).toEqual([]);
   view.cities[0].name = 'Róme';
   view.cities[1].name = 'Rome II';
-  expect(find(' ROME ').map((r) => r.label)).toEqual(['Róme', 'Rome II']);
+  expect(places(' ROME ').map((r) => r.label)).toEqual(['Róme', 'Rome II']);
   view.diplomacy.met = [1];
   expect(find('mongols')[0].detail).toContain('Empire');
   find('mongols')[0].go();

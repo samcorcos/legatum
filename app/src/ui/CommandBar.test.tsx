@@ -102,3 +102,15 @@ it('says when it has no answer and offers questions it can answer', async () => 
   await userEvent.keyboard('{ArrowDown}{Enter}');
   expect(screen.getByRole('status').textContent).not.toContain('don’t know');
 });
+
+it('explains a named thing first when asked what it is, and answers other questions first', async () => {
+  for (const query of ['what is siege?', 'what are the Archers']) {
+    await search(query);
+    expect(first().textContent, query).not.toContain('Ask');
+  }
+  await search('what is siege?');
+  expect(first().textContent).toContain('SiegeCombat');
+  expect(screen.getByText('What units are good for attacking cities?')).toBeTruthy();
+  await search('how do I heal my units');
+  expect(first().textContent).toContain('How do I heal my units?');
+});
