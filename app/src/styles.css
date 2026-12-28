@@ -31,6 +31,8 @@ body,
   -webkit-user-select: none;
   user-select: none;
 }
+/* A dialog opened from a panel that lets clicks through to the map (the sidebar) still takes its own. */
+dialog { pointer-events: auto; }
 /* Game UI never highlights as text; typing fields stay selectable. Safari needs the prefix. */
 /* A modal dialog sits in the browser's top layer and Chrome resolves its user-select to text,
    so the shell's none does not reach it: set it on every dialog and popover too. */

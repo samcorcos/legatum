@@ -399,3 +399,18 @@ it("sends an opened cloud save's first upload against the revision just download
     resetAccountStateForTest();
   }
 });
+
+it('End game finishes the open game on its report, and keeps it finished in its autosave', async () => {
+  await start();
+  await autosavesSettled();
+  useGame.getState().endGame();
+  const s = useGame.getState();
+  expect(s.error).toBeNull();
+  expect(s).toMatchObject({ outcomeDismissed: false, outcomeStage: 'report' });
+  expect(s.views![0]).toMatchObject({ finished: true, ended_early: true, winner: null });
+  await vi.waitFor(async () => {
+    await autosavesSettled();
+    const [record] = await listAutosaves();
+    expect(JSON.parse(parseAutosave(record!.text)!.game)).toMatchObject({ finished: true });
+  });
+});

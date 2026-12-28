@@ -74,6 +74,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
   const [moreOpen, setMoreOpen] = useState(false);
   const [armed, setArmed] = useState(false);
   const disarm = useRef<number | undefined>(undefined);
+  const armedAt = useRef(0);
   const lastMore = useRef<HTMLLIElement>(null);
   // The earliest turn Load an earlier turn can go back to, so its line says what is true in this game.
   const [earliest, setEarliest] = useState<number | null | undefined>(undefined);
@@ -158,7 +159,9 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
         sub={armed ? 'Nobody wins, and it cannot be resumed.' : kind === 'remote' ? 'Everyone sees the game report' : 'See the game report'}
         onTap={() => {
           // Ending a game asks first, as the desktop menu does: here the first tap arms it, the second ends it.
-          if (!armed) { setArmed(true); feel.select(); window.clearTimeout(disarm.current); disarm.current = window.setTimeout(() => setArmed(false), 4000); return; }
+          if (!armed) { setArmed(true); armedAt.current = performance.now(); feel.select(); window.clearTimeout(disarm.current); disarm.current = window.setTimeout(() => setArmed(false), 4000); return; }
+          // The second half of a double tap is not an answer.
+          if (performance.now() - armedAt.current < 350) return;
           onClose(); s().endGame(); feel.commit();
         }} />;
     }

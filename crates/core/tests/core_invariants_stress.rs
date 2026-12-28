@@ -2459,12 +2459,51 @@ fn assert_player_view_privacy_and_consistency(
         "{context}: failed_city_sites mismatch"
     );
 
-    // 6. Post-game history & full map terrain must never leak while the game is still active.
+    // 6. While the game is still active, the history shows an unmet empire's VP and nothing else, no
+    // city's name, and no map changes; the full map terrain never leaks.
     if !state.finished {
-        assert!(
-            view.history.is_none(),
-            "{context}: view leaked history while game unfinished"
-        );
+        if let Some(history) = &view.history {
+            for (i, e) in history.empires.iter().enumerate() {
+                let team = state.players[i].team;
+                let known = team == viewer_team
+                    || state.diplomacy.as_ref().is_none_or(|d| {
+                        d.met(viewer_team, team)
+                            || d.relation(viewer_team, team).is_some_and(|r| {
+                                r.state != legatum_core::diplomacy::RelationState::Peace
+                                    || r.guarantee_until > 0
+                            })
+                    });
+                if !known {
+                    let only_vp = legatum_core::history::EmpireHistory {
+                        vp: e.vp.clone(),
+                        ..Default::default()
+                    };
+                    assert_eq!(
+                        *e, only_vp,
+                        "{context}: view leaked unmet empire {i}'s history"
+                    );
+                }
+            }
+            assert!(
+                history.owner_deltas.is_empty() && history.city_events.is_empty(),
+                "{context}: view leaked map history while game unfinished"
+            );
+            for c in &history.chronicle {
+                use legatum_core::history::Chronicle;
+                match c {
+                    Chronicle::Founded { city, .. }
+                    | Chronicle::Captured { city, .. }
+                    | Chronicle::Razed { city, .. } => {
+                        assert!(
+                            city.is_empty(),
+                            "{context}: history named a city during play"
+                        );
+                    }
+                    Chronicle::War { .. } | Chronicle::Eliminated { .. } => {}
+                    other => panic!("{context}: history told {other:?} during play"),
+                }
+            }
+        }
         assert!(
             view.replay_terrain.is_empty(),
             "{context}: view leaked replay_terrain while game unfinished"
