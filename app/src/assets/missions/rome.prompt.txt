@@ -18,7 +18,7 @@ Slots are `<Age 1 to 8>-<route 1 or 2>`, with 1 the Classical Age and 8 the Futu
 | rome-6-1 | Cross to the island | existing (The crossing to Mona) |
 | rome-6-2 | Guard the edge of empire | existing (A gate every mile) |
 | rome-7-1 | Raise the great dome | existing |
-| rome-7-2 | Finish the sun motorway | existing |
+| rome-7-2 | Build the sun motorway | existing |
 | rome-8-1 | Dig under the old city | existing |
 | rome-8-2 | Unite old enemies | existing |
 
@@ -33,7 +33,7 @@ No national cross, coat of arms or flag. No text, numerals, emblems, gore, frame
 Prompt:
 A luminous early morning high above the rooftops of Rome around 1589, looking across at one clear subject: the colossal unfinished dome of the new basilica rising from its completed colonnaded stone drum. The great ribbed shell of pale brick and travertine is two-thirds closed, its tall curved ribs reaching up toward an open ring at the crown, wrapped in a light web of honey-coloured timber scaffolding, ramps and a large wooden treadwheel crane lifting a single pale stone block on ropes. Tiny masons in plain linen shirts, brown breeches and soft caps climb the ramps and give the dome its scale. Below, warm terracotta roofs, umbrella pines and the hazy blue Alban Hills fade into soft golden mist. No finished lantern and nothing at all on top of the dome. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting with confident visible brushwork, thin satin glazes, and parchment-compatible pigments. No lettering, inscriptions, numerals, SPQR, flags, crosses, eagles, emblems, logos, recognisable faces, borders, or frames.
 
-### rome-7-2: Finish the sun motorway (existing)
+### rome-7-2: Build the sun motorway (existing)
 Prompt:
 A wide clear summer morning in the Tuscan Apennines in 1964, with one bold subject: a tall slender new concrete arch viaduct carrying a pale empty two-carriageway motorway in a sweeping curve across a deep wooded valley from the lower left toward distant blue mountains. A single small rounded cream-coloured 1960s Italian family car and, far behind it, one plain ochre lorry with a canvas back cross the bridge in low golden sun, tiny against the great white arches. In the near foreground a stony hillside with olive trees, dry grass and a farmer in a straw hat seen from behind, resting on a hoe beside an old winding mule track that the new road leaves behind. Period-accurate early 1960s vehicles with blank number plates and no road signs. Strict 3:2 landscape, edge-to-edge full bleed. Refined classical museum oil painting with confident visible brushwork, thin satin glazes, and parchment-compatible pigments. No lettering, inscriptions, numerals, SPQR, flags, crosses, eagles, emblems, logos, recognisable faces, borders, or frames.
 

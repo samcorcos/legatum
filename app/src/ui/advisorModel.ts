@@ -425,7 +425,7 @@ export function howToWin(v: PlayerView, shell = false): Suggestion {
   return { id: 'howToWin', title: 'How to win', current: 0, acknowledge: true,
     why: `Get ${target} victory points (VP)${team} and keep them for ${HOLD_TURNS} turns. If nobody does by turn ${effectiveTurnLimit(v.turn_limit)}, the most VP then wins.`,
     // The phone shell rings the race pill, so its line names that control first.
-    steps: [{ instruction: missionsOn(v) ? `${shell && missionsOpen(v) ? 'Tap the Victory race to see your missions. ' : ''}${missionsOpen(v) ? `Missions and rival capitals score VP.${shell ? '' : ' See all opens your mission tree.'}` : 'Rival capitals score VP now. Missions open in the Classical Age.'}`
+    steps: [{ instruction: missionsOn(v) ? `${shell && missionsOpen(v) ? 'Tap the Victory race to see your missions. ' : ''}${missionsOpen(v) ? `Missions and rival capitals score VP.${shell ? '' : ' “See all” opens your mission tree.'}` : 'Rival capitals score VP now. Missions open in the Classical Age.'}`
       : shell ? 'Tap the Victory race to see the score. Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal.'
       : 'Score VP by paying Age cards, taking rival capitals, building world wonders and meeting your faction goal. The Victory race shows the score.', target: control(missionsOn(v) && !shell ? 'missionTree' : 'race') }] };
 }

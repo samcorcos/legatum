@@ -120,7 +120,7 @@ Michelangelo’s death in 1564 with the drum complete, della Porta and Fontana f
 
 **Trade-off** One city gives a great share of its Production to a wonder that scores only while you hold the city.
 
-### Finish the sun motorway
+### Build the sun motorway
 
 The first stone in 1956, about 760 kilometres, 113 viaducts and the opening in 1964: [Webuild, Autostrada del Sole](https://webuildgroup.com/en/projects/autostrada-del-sole-motorway-a1). The route by way of Rome, and commercial vehicles going from two days to about eight hours: [We Build Value](https://www.webuildvalue.com/en/timeless/italy-highway-autostrada-del-sole.html).
 
@@ -149,5 +149,5 @@ The place, the date and the treaty: [Treaty of Rome](https://en.wikipedia.org/wi
 ## Three weakest missions
 
 - **Carry water to the city** uses roads for the channels that fed the city.
-- **Finish the sun motorway** is a growing, building mission that suits a player who is already ahead.
+- **Build the sun motorway** is a growing, building mission that suits a player who is already ahead.
 - **Guard the edge of empire** ends in eight quiet turns if nobody attacks the wall.

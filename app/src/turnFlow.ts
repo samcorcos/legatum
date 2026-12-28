@@ -49,7 +49,7 @@ function waitingReason(city: CityView, item: ProductionItem, faction?: Faction):
 }
 
 /** The same words the missions' own lists use for a mission that waits for its world wonder. */
-export const WONDER_CHOICE = 'Choose the wonder';
+export const WONDER_CHOICE = 'Start the wonder';
 /**
  * An idle city chooses a build; a waiting queue says what it waits for. Null when its queue starts by
  * itself: nothing to decide, unless the city lost a wonder race and waits for its owner's choice.

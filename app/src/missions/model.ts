@@ -208,9 +208,9 @@ export function missionThen(view: PlayerView, city: CityId, orders: readonly Ord
 export function handPickNote(view: PlayerView, city: CityId, orders: readonly Order[], item: ProductionItem): string {
   const work = missionWork(view, city, orders);
   if (!work || sameItem(item, work.next)) return '';
-  return item.kind === 'Project' ? ` “${work.name}” waits until you change it.` : ` Then it goes back to “${work.name}”.`;
+  return item.kind === 'Project' ? ` “${work.name}” waits until you change the project.` : ` Then it goes back to “${work.name}”.`;
 }
-/** A mission of yours under way still waits for you to choose its world wonder. `soon`: it began this turn, and its city lists wonders from the next. `none`: the city can build none yet. */
+/** A mission of yours under way still waits for you to start its world wonder. `soon`: it began this turn, and its city lists wonders from the next. `none`: the city can build none yet. */
 export function wonderToChoose(view: PlayerView, node: MissionNode, orders: readonly Order[]): 'now' | 'soon' | 'none' | null {
   const at = node.text.wonder, city = view.cities.find((c) => c.id === node.view?.city), d = city?.detail;
   if (at === undefined || node.state !== 'active' || node.view?.player !== view.me || !d || node.view.deeds?.[at]?.done) return null;
@@ -221,7 +221,7 @@ export function wonderToChoose(view: PlayerView, node: MissionNode, orders: read
 /** Where a city's world wonders are listed: the panel's section, the phone's build cards, its city page. The Yam Relay Station is placed like a wonder and is not one. */
 export const WONDER_LIST: readonly string[] = ['.city-panel .cp-great-works',
   '[data-testid="build-cards"] [data-item^="w:"]:not([data-item^="w:YamRelayStation:"])', '[data-advisor-build][data-item^="w:"]:not([data-item^="w:YamRelayStation:"])'];
-/** Whether this city's mission waits, now, for you to choose its world wonder. */
+/** Whether this city's mission waits, now, for you to start its world wonder. */
 export const wonderWaits = (view: PlayerView, city: CityId, orders: readonly Order[]): boolean => missionsOn(view)
   && ownNodes(view, orders).some((n) => n.view?.city === city && wonderToChoose(view, n, orders) === 'now');
 /** Whether your mission under way in this city asks for a world wonder still to build. */
@@ -282,7 +282,7 @@ export function stateWords(node: MissionNode, mine: boolean): string {
 }
 /** The same for the tree and the card, which must agree: one of yours that is open but cannot begin says why, and one that waits for its world wonder says so. */
 export function standWords(view: PlayerView, node: MissionNode, mine: boolean, orders: readonly Order[] = []): string {
-  if (mine && wonderToChoose(view, node, orders) === 'now') return 'Choose the wonder';
+  if (mine && wonderToChoose(view, node, orders) === 'now') return 'Start the wonder';
   const why = mine && !node.order && (node.state === 'available' || node.state === 'lost') ? cannotBegin(view, node, orders) : null;
   if (!why) return stateWords(node, mine);
   const short = why === HANDS_FULL ? `${MAX_UNDER_WAY} missions already under way` : 'No city fits yet';

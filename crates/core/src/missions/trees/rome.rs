@@ -172,7 +172,7 @@ pub(super) const TREE: Tree = Tree {
                 prize: Prize::Gold { amount: 1200 },
             },
             Mission {
-                name: "Finish the sun motorway",
+                name: "Build the sun motorway",
                 why: "Join the far ends of the country, and a two-day haul becomes a single day’s work.",
                 history: "Modern Italy laid the first stone of its Sun Motorway in 1956. Eight years later it ran from Milan to Naples by way of Rome, over 113 viaducts. Lorries that had needed two days for the journey now took eight hours.",
                 site: &[Distant(5)],
