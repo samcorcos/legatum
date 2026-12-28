@@ -15,7 +15,7 @@ import { counted } from '../../plural';
 import { isProvinceManagedMember } from '../../provinces';
 import { fixClause, suppliesAny } from '../../resources';
 import { isScoreGame, scoreTurnLimit, thousands } from '../../score';
-import { effectiveResearchQueue, pendingUnitOrder, productionQueue } from '../../orders';
+import { effectiveProduction, effectiveResearchQueue, pendingUnitOrder, productionQueue } from '../../orders';
 import type { State } from '../../store';
 import { pendingDecisions } from '../../turnFlow';
 import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnitView } from '../../types';
@@ -81,13 +81,11 @@ function noBuilds({ view: v, orders }: AskContext, city: CityView): string | nul
 }
 /** What a city builds once this turn's orders apply, then what waits behind it. */
 const queueOf = ({ orders }: AskContext, city: CityView) => productionQueue(orders, city.id, city.detail!.producing, city.detail!.production_queue);
-/** What a city works on next: its active build, or else the first in its queue that can start. The rest wait, as in core. */
-function workingOn(c: AskContext, city: CityView, pending: ReturnType<typeof pendingSupply>): ProductionOption | undefined {
-  if (noBuilds(c, city)) return undefined;
-  const queue = queueOf({ ...c, orders: accepted(c) }, city), { producing, options } = city.detail!;
-  const option = (item: ProductionItem) => options.find((o) => sameItem(o.item, item));
-  if (producing && sameItem(producing, queue[0])) return option(producing);
-  return queue.map(option).find((o) => o && !o.no_room && !liveResourceBlocker(c.view, city, o, pending));
+/** What a city is building: its own build, or one chosen this turn that can start. A waiting queue is only that: core settles who gets the last Iron. */
+function building(c: AskContext, city: CityView, pending: ReturnType<typeof pendingSupply>): ProductionOption | undefined {
+  const { producing, options } = city.detail!, item = noBuilds(c, city) ? null : effectiveProduction(accepted(c), city.id, producing);
+  const o = options.find((x) => sameItem(x.item, item));
+  return sameItem(item, producing) || (o && !o.no_room && !liveResourceBlocker(c.view, city, o, pending)) ? o : undefined;
 }
 /** The city's builds that could start now, by this turn's supply. The first in its queue has no card to point at. */
 function startable(c: AskContext, city: CityView, pending = pendingSupply(c.view, c.orders, c.errors)): ProductionOption[] {
@@ -118,7 +116,7 @@ function siege(c: AskContext): Answer {
   const pending = pendingSupply(v, orders, errors);
   const soldier = (o: ProductionOption | undefined) => o?.item.kind === 'Unit' && landMilitary(o.item.unit);
   const training = ownCities(v).flatMap((city) => {
-    const o = workingOn(c, city, pending);
+    const o = building(c, city, pending);
     return o && soldier(o) ? [{ city, o }] : [];
   });
   const choices = ownCities(v).map((city) => ({ city, options: startable(c, city, pending).filter(soldier) }));
@@ -145,24 +143,16 @@ function siege(c: AskContext): Answer {
     // No soldier to equip yet: train one first. A line's older units are folded away, so it points at the line's best.
     const start = training[0] ?? choices.flatMap(({ city, options }) => unitLines(options, factionOf(v)!).map((line) => ({ city, o: line.main })))[0];
     if (!start) {
-      const held = ownCities(v).filter((x) => !noBuilds(c, x)).flatMap((x) => x.detail!.options.filter((o) => soldier(o) && sameItem(o.item, queueOf(c, x)[0]))
-        .map((o) => ({ x, o, why: waitingTag({ ...x.detail!, producing: null, production_queue: [o.item], options: [{ ...o, resource_blocker: liveResourceBlocker(v, x, o, pending) }] }) })))[0];
-      return { text: [...text, 'None of your cities can train a soldier now.', ...(held ? [`The ${itemName(held.o.item, factionOf(v))} in ${held.x.name} is ${held.why}.`] : [])], next: [held?.why?.endsWith('Iron') ? 'iron' : 'production', ...next.slice(0, 2)] };
+      const queued = ownCities(v).filter((x) => !noBuilds(c, x)).flatMap((x) => x.detail!.options.filter((o) => soldier(o) && sameItem(o.item, queueOf(c, x)[0])).map((o) => ({ x, o })))[0];
+      if (!queued) return { text: [...text, 'None of your cities can train a soldier now.'], next: ['production', ...next.slice(0, 2)] };
+      const { x, o } = queued, resource_blocker = liveResourceBlocker(v, x, o, pending);
+      const why = (resource_blocker || o.no_room) && waitingTag({ ...x.detail!, producing: null, production_queue: [o.item], options: [{ ...o, resource_blocker }] });
+      return { text: [...text, `The ${itemName(o.item, factionOf(v))} in ${x.name} is ${why || 'first in its queue'}.`], next: ['iron', 'production', 'capture'] };
     }
     const unit = itemName(start.o.item, factionOf(v)), under = start === training[0];
-    // The supply already counts what a city builds. A build that starts from a waiting queue, or the one named here, still takes its Iron.
-    const held = (x: CityView, o: ProductionOption) => sameItem(o.item, pending.effectiveProducing.get(x.id) ?? null);
-    text.push(under ? held(start.city, start.o) ? `${start.city.name} is training ${a(unit)}.` : `${start.city.name} starts training ${a(unit)} when the turn ends.` : `Train ${a(unit)} in ${start.city.name}.`);
+    text.push(under ? `${start.city.name} is training ${a(unit)}.` : `Train ${a(unit)} in ${start.city.name}.`);
     if (start.o.item.kind === 'Unit' && builtInSiege(start.o.item.unit)) text.push('It has Siege built in.');
-    else {
-      const iron = v.supply?.find((x) => x.resource === 'Iron');
-      const starting = ownCities(v).filter((x) => {
-        const o = workingOn(c, x, pending);
-        return o?.supply_need === 'Iron' && !held(x, o);
-      }).length;
-      const spare = iron?.revealed ? Math.max(0, pending.effectiveSupply(iron).spare - starting - (!under && start.o.supply_need === 'Iron' ? 1 : 0)) : 0;
-      text.push(`Then select it in your territory and choose Siege.${SIEGE_USES_IRON ? ` That uses 1 Iron, and you ${spare ? `have ${spare}` : 'have none'} to spare.` : ''}`);
-    }
+    else text.push(`Then select it in your territory and choose Siege.${SIEGE_USES_IRON ? ` That uses 1 spare Iron.${start.o.supply_need === 'Iron' ? ` ${a(unit).replace(/^a/, 'A')} uses 1 as well.` : ''}` : ''}`);
     return { text, show: openCity(start.city, under ? undefined : { kind: 'control', name: 'build', value: itemKey(start.o.item) }), next: ['iron', 'capture', 'war'] };
   }
   const first = offers.find((o) => !o.held);
