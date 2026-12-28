@@ -3453,6 +3453,12 @@ fn build_player_view(
 ) -> PlayerView {
     let full = mode == BuildMode::Full;
     let tactical = mode == BuildMode::Tactical;
+    let carried = if tactical {
+        std::borrow::Cow::Borrowed(state)
+    } else {
+        crate::deal_start::DealStart::carried(state, me)
+    };
+    let state = &*carried;
     let lightweight = matches!(mode, BuildMode::Map | BuildMode::Tactical);
     let detail = if full {
         ViewDetail::Full

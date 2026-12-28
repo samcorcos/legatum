@@ -71,6 +71,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
         air_recons: _,
         air_contacts: _,
         history: _,
+        deal_start,
     } = state;
     let players = players
         .iter()
@@ -188,6 +189,7 @@ fn clone_for_city_forecast(state: &GameState) -> GameState {
         })
         .collect();
     GameState {
+        deal_start: deal_start.clone(),
         dice_seed: *dice_seed,
         wonders_discovered: wonders_discovered.clone(),
         barbarians: barbarians.clone(),

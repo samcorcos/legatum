@@ -486,21 +486,14 @@ export function pendingSpend(view: PlayerView, orders: Order[], errors: OrderErr
       if (exported > 0) startExported.set(sv.resource, exported);
     }
     const remStart = new Map(startExported);
-    const commercialPartners = view.diplomacy?.deals ? new Set(view.diplomacy.commercial_partners ?? []) : null;
     for (const deal of resourceDeals) {
       if (deal.from !== view.me || deal.turns_left <= 0 || deal.amount <= 0 || !isStrategic(deal.resource)) continue;
       if (leviedResources.has(deal.resource)) continue;
       const target = (view.players ?? []).find((p) => p.id === deal.to);
       if (!target?.alive || atWar(view, deal.to)) continue;
       const toFaction = FACTION_INFO[target.faction]?.name ?? target.faction;
-      const turnsWord = deal.turns_left === 1 ? 'turn' : 'turns';
-      const exportLabel = `Exported to ${toFaction} (${deal.turns_left} ${turnsWord})`;
-      const deliveredOnView = (view.supply ?? [])
-        .find((sv) => sv.resource === deal.resource)
-        ?.supplied.parts.some(([label, v]) => label === exportLabel && v < 0);
-      // A buyer behind a blocked road takes none of the new supply, however open the known roads look.
+      // Whether a running deal's road is open is told, not read off the known roads.
       if (view.diplomacy?.blocked_partners?.includes(deal.to)) continue;
-      if (commercialPartners && !commercialPartners.has(deal.to) && !deliveredOnView) continue;
       const already = remStart.get(deal.resource) ?? 0;
       const deliveredStart = Math.min(deal.amount, already);
       remStart.set(deal.resource, already - deliveredStart);

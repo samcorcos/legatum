@@ -1,7 +1,7 @@
 import type { PlayerView } from '../types';
 import { openTrade, undeliveredTitle, undeliveredTrades, undeliveredWhy } from '../undelivered';
 import { Icon } from './bits';
-import { Tip } from './Tip';
+import { closeTips, Tip } from './Tip';
 import './tradeAlerts.css';
 
 /** Desktop, in This Turn: one card for each partner whose goods don't arrive (#3695). It stays while they don't. */
@@ -27,7 +27,7 @@ export function TradeAlertPill({ view }: { view: PlayerView }) {
     content={<div className="bd trade-alert-tip">{trades.map((t) => <div key={t.partner}>
       <div className="bd-title">{undeliveredTitle(t)}</div>
       <div className="bd-note">{undeliveredWhy(view, t)}</div>
-      <button type="button" className="btn" onClick={() => openTrade(t.team)}>See the deal</button>
+      <button type="button" className="btn" onClick={() => { closeTips(); openTrade(t.team); }}>See the deal</button>
     </div>)}</div>}>
     <span className="m-trade-in" data-testid="mobile-trade-alert">
       <Icon name="ui-alert" size={15} />

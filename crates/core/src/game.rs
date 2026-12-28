@@ -104,6 +104,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
         air_recons: Vec::new(),
         air_contacts: Default::default(),
         history: Default::default(),
+        deal_start: None,
     }
 }
 

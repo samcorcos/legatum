@@ -1401,6 +1401,10 @@ pub struct GameState {
     /// `resolve_turn`). Empty until a turn resolves; public only once the game is finished.
     #[serde(default, skip_serializing_if = "crate::history::GameHistory::is_empty")]
     pub history: crate::history::GameHistory,
+    /// One player's start-of-turn deliveries, on the copy a view or a plan works on
+    /// (`deal_start`). Never set on the game itself, saved or hashed.
+    #[serde(skip)]
+    pub deal_start: Option<std::sync::Arc<crate::deal_start::DealStart>>,
 }
 
 thread_local! {

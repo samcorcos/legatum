@@ -205,22 +205,24 @@ impl Plan {
             net.prepare(state.turn, bonus_percent(state, owner));
         }
         if let Some(d) = &state.diplomacy {
-            // A party's own deal uses the true roads, as `resources::resource_transfers` does.
-            // With a viewer, only the viewer's own deals get this far.
-            let mut actual = None;
+            // The viewer's own deals go by what arrives at the start of the turn (`deal_start`).
+            let start = crate::deal_start::DealStart::of(state, viewer);
+            let mut arriving: BTreeMap<PlayerId, i32> = BTreeMap::new();
             for deal in &d.food_deals {
                 if !d.contract_live(state, deal.from, deal.to, deal.turns_left)
                     || viewer.is_some_and(|v| v != deal.from && v != deal.to)
                 {
                     continue;
                 }
-                let sight = match viewer {
-                    Some(_) => {
-                        &*actual.get_or_insert_with(|| roads::CommercialSight::new(state, None))
-                    }
-                    None => sight,
-                };
-                let delivered = plan.ship(state, sight, deal.from, deal.to, deal.food_per_turn);
+                let mut amount = deal.food_per_turn;
+                if viewer == Some(deal.to)
+                    && let Some(food) = start.and_then(|s| s.food(deal.from))
+                {
+                    let left = arriving.entry(deal.from).or_insert(food);
+                    amount = amount.min(*left);
+                    *left -= amount;
+                }
+                let delivered = plan.ship_own(state, sight, start, deal, amount);
                 if delivered > 0 {
                     plan.transfers.push((deal.from, deal.to, delivered));
                 }
@@ -231,6 +233,37 @@ impl Plan {
             }
         }
         plan
+    }
+
+    /// One running contract. With a `start` record the viewer's own road counts as open or cut
+    /// by it; a road open where the viewer knows none reaches any of their road cities.
+    fn ship_own(
+        &mut self,
+        state: &GameState,
+        sight: &roads::CommercialSight,
+        start: Option<&crate::deal_start::DealStart>,
+        deal: &crate::diplomacy::ActiveFoodDeal,
+        amount: i32,
+    ) -> i32 {
+        let (from, to) = (deal.from, deal.to);
+        let Some((start, viewer)) = start.zip(self.viewer) else {
+            return self.ship(state, sight, from, to, amount);
+        };
+        let partner = if from == viewer { to } else { from };
+        let known = roads::commercial_connected_with_sight(state, from, to, sight);
+        if amount <= 0 || !start.passes(state, sight.visible_mask(), partner, known) {
+            return 0;
+        }
+        if known {
+            return self.ship(state, sight, from, to, amount);
+        }
+        let anywhere: Vec<_> = state
+            .map
+            .tiles
+            .iter()
+            .map(|t| t.is_road().then_some(0))
+            .collect();
+        self.route(state, sight, from, to, amount, &anywhere)
     }
 
     fn ship(

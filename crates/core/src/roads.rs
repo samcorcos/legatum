@@ -1158,6 +1158,142 @@ mod tests {
         assert_eq!(crate::diplomacy::available_gpt(&s, P0), capacity);
     }
 
+    /// Two roads that share no tile, one from each of the buyer's cities. Something the buyer can't
+    /// see closes one of them to the seller. Whichever it is, trying orders out must read the same.
+    #[test]
+    fn trying_orders_out_does_not_find_the_blocked_road() {
+        use crate::{Order, ProductionItem};
+        let far = at(15, 12);
+        let build = |closed: Option<Hex>| {
+            let mut s = trade_world();
+            found(&mut s, P1, far);
+            connect(&mut s.map, at(3, 6), &[at(15, 6)]);
+            let north: Vec<Hex> = (0..s.map.len())
+                .map(|i| s.map.hex_at(i))
+                .filter(|&h| s.map.is_road(h))
+                .collect();
+            // Its own way round, joined only at the seller's city.
+            let mut south = vec![at(3, 6)];
+            south.extend((7..=12).map(|row| at(3, row)));
+            south.extend((4..=15).map(|col| at(col, 12)));
+            for pair in south.windows(2) {
+                let d = pair[0].neighbors().iter().position(|n| *n == pair[1]);
+                let d = d.expect("adjacent");
+                s.map.get_mut(pair[0]).unwrap().road |= 1 << d;
+                s.map.get_mut(pair[1]).unwrap().road |= 1 << ((d + 3) % 6);
+            }
+            assert!(south[1..].iter().all(|h| !north.contains(h)));
+            s.map.roaded = true;
+            for c in s.cities.values_mut().filter(|c| c.owner == P1) {
+                c.founder = P0;
+                c.original_capital = false;
+                c.is_capital = false;
+            }
+            let (a, b) = (s.team_of(P0), s.team_of(P2));
+            for r in &mut s.diplomacy.as_mut().unwrap().relations {
+                if (r.a, r.b) == (a, b) || (r.a, r.b) == (b, a) {
+                    r.state = RelationState::War;
+                }
+            }
+            add_iron_sale(&mut s);
+            s.player_mut(P1).gold = 1_000;
+            s.player_mut(P1).techs.insert(TechId::Mathematics);
+            for i in 0..s.map.len() {
+                s.player_mut(P1).explored.set(i);
+            }
+            if let Some(h) = closed {
+                assert!(s.map.is_road(h));
+                crate::game::spawn_unit(&mut s, P2, UnitKind::Spearman, h);
+            }
+            s
+        };
+        let states = [build(None), build(Some(at(9, 6))), build(Some(at(9, 12)))];
+        let ids: Vec<_> = states[0].cities_of(P1).map(|c| c.id).collect();
+        let item = ProductionItem::Unit {
+            unit: UnitKind::Phalangite,
+        };
+        let raze = |city| Order::Raze { city, razing: true };
+        let mut plans = Vec::new();
+        for &city in &ids {
+            let make = [
+                Order::SetProduction { city, item },
+                Order::BuyItem { city, item },
+            ];
+            for order in make {
+                plans.push(vec![order.clone()]);
+                for &gone in &ids {
+                    plans.push(vec![raze(gone), order.clone()]);
+                }
+                plans.push(vec![raze(ids[0]), raze(ids[1]), order]);
+            }
+        }
+        let read = |s: &GameState| {
+            assert_eq!(crate::resources::effective_resource_transfers(s).len(), 1);
+            let v = crate::player_view(s, P1);
+            let told: Vec<_> = plans.iter().map(|p| validate(s, p)).collect();
+            (v.supply, v.diplomacy.blocked_partners.clone(), told)
+        };
+        fn validate(s: &GameState, plan: &[Order]) -> Vec<String> {
+            crate::rules::validate_orders(s, P1, plan)
+                .into_iter()
+                .map(|e| e.message)
+                .collect()
+        }
+        let open = read(&states[0]);
+        assert_eq!(open, read(&states[1]));
+        assert_eq!(open, read(&states[2]));
+        // The build goes ahead after razing the other city, and not after razing both.
+        let after = |gone: &[_], city| {
+            let mut plan: Vec<_> = gone.iter().copied().map(raze).collect();
+            plan.push(Order::BuyItem { city, item });
+            validate(&states[1], &plan)
+        };
+        assert_eq!(after(&[ids[1]], ids[0]), Vec::<String>::new());
+        assert_eq!(after(&[ids[0]], ids[1]), Vec::<String>::new());
+        assert!(!after(&ids, ids[0]).is_empty());
+    }
+
+    /// Planning tells the payer that promised Gold isn't arriving; what a proposal is checked
+    /// against, at the turn boundary too, stays the roads they know.
+    #[test]
+    fn a_hidden_cut_does_not_change_which_proposals_stand() {
+        let (mut s, mid) = competing_sales();
+        let d = s.diplomacy.as_mut().unwrap();
+        d.resource_deals.clear();
+        d.gpt_deals.push(ActiveGptDeal {
+            from: P2,
+            to: P0,
+            gold_per_turn: 20,
+            turns_left: 10,
+        });
+        let teams: Vec<_> = (0..4).map(|p| s.team_of(PlayerId(p))).collect();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        for p in [P0, P2] {
+            s.player_mut(p).gold = 100;
+        }
+        for i in 0..s.map.len() {
+            s.player_mut(P0).explored.set(i);
+        }
+        let offer = crate::Order::ProposeTreaty {
+            to: s.team_of(P1),
+            kind: crate::diplomacy::TreatyKind::Trade,
+            gold: 0,
+            gold_per_turn: 10,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let stands = |s: &GameState| {
+            let orders = std::collections::BTreeMap::from([(P0, vec![offer.clone()])]);
+            let (next, _) = crate::rules::resolve_turn(s, &orders);
+            next.diplomacy.unwrap().proposals.len()
+        };
+        assert_eq!(stands(&s), 1);
+        crate::game::spawn_unit(&mut s, PlayerId(3), UnitKind::Spearman, mid);
+        assert!(crate::player_view(&s, P0).economy.gold_per_turn.total < 10);
+        assert_eq!(stands(&s), 1);
+        assert!(crate::rules::validate_orders(&s, P0, &[offer]).is_empty());
+    }
+
     #[test]
     fn a_blocked_upgrade_names_the_next_form_and_the_cut_deal() {
         let mut s = trade_world();

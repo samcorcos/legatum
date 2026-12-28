@@ -66,7 +66,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`desktop
   await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().diplomacyOpen)).toBe(true);
 });
 
-for (const [width, height] of [[320, 568], [390, 844]] as const) test.describe(`phone ${width}x${height}`, () => {
+for (const [width, height] of [[320, 568], [390, 664], [390, 844]] as const) test.describe(`phone ${width}x${height}`, () => {
   test.use({ viewport: { width, height }, hasTouch: true, isMobile: true });
   test('a pill says what is not arriving, and a tap says why', async ({ page }) => {
     await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz');
@@ -74,9 +74,14 @@ for (const [width, height] of [[320, 568], [390, 844]] as const) test.describe(`
     const pill = page.getByTestId('mobile-trade-alert');
     await expect(pill).toContainText('not arriving');
     await inWindow(page, 'mobile-trade-alert');
-    await shot(page, `phone-${width}`);
+    await shot(page, `phone-${width}x${height}`);
     await page.locator('.m-trade-alert').tap();
     await expect(page.locator('.trade-alert-tip')).toContainText('is blocked');
-    await shot(page, `phone-${width}-tip`);
+    await shot(page, `phone-${width}x${height}-tip`);
+    // The deal opens, and nothing of the tip is left over it.
+    await page.locator('.trade-alert-tip').getByRole('button', { name: 'See the deal' }).first().tap();
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().diplomacyOpen)).toBe(true);
+    await expect(page.locator('.trade-alert-tip')).toHaveCount(0);
+    await shot(page, `phone-${width}x${height}-deal`);
   });
 });

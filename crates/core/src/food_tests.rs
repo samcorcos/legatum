@@ -360,3 +360,53 @@ fn unannexed_outposts_do_not_draw_from_the_shared_harvest() {
     s.cities.get_mut(&CityId(2)).unwrap().disposition = CityDisposition::Annexed;
     assert!(adjustments(&s, &y, None)[&CityId(2)] >= 10);
 }
+
+/// #3695: the buyer's forecast shows the Food that really arrives, partial deliveries included,
+/// and trying orders out never looks at the true map again.
+#[test]
+fn a_buyers_view_shows_the_food_that_arrives_not_the_promise() {
+    let (mut s, _) = fixture(&[B, A, A], &[0, 0, 0]);
+    let rich = s.cities.get_mut(&CityId(3)).unwrap();
+    rich.population = 1;
+    rich.buildings.insert(crate::types::BuildingKind::Granary);
+    transit_war(&mut s, A, C);
+    s.cities.get_mut(&CityId(2)).unwrap().population = 1;
+    contract(&mut s, A, B, 30);
+    for i in 0..s.map.len() {
+        s.player_mut(B).explored.set(i);
+    }
+    let arrives = |s: &GameState| -> (i32, i32, i32) {
+        let v = crate::player_view(s, B);
+        assert!(v.diplomacy.blocked_partners.is_empty());
+        let settled: i32 = effective_food_transfers(s).iter().map(|t| t.2).sum();
+        let told = v.diplomacy.effective_food_transfers.iter();
+        let city = v.cities.iter().find(|c| c.id == CityId(1)).unwrap();
+        let shared = city.detail.as_ref().unwrap().shared_food;
+        (settled, told.map(|t| t.1).sum(), shared)
+    };
+    let (whole, told, shared) = arrives(&s);
+    assert!(whole > 0 && whole < 30, "{whole}");
+    assert_eq!((told, shared), (whole, whole));
+    // Hostile to the seller only, and out of the buyer's sight, between the seller's two cities.
+    let at = Hex::from_offset(11, 5);
+    assert!(s.map.is_road(at));
+    crate::game::spawn_unit(&mut s, C, crate::types::UnitKind::Spearman, at);
+    let (part, told, shared) = arrives(&s);
+    assert!(part < whole, "{part} {whole}");
+    assert_eq!((told, shared), (part, part));
+}
+
+/// The deal runs by a road the buyer has never seen: the Food still shows.
+#[test]
+fn food_by_an_unseen_road_is_counted() {
+    let (mut s, _) = fixture(&[B, A], &[0, 0]);
+    let seller = s.cities.get_mut(&CityId(2)).unwrap();
+    seller.population = 1;
+    seller.buildings.insert(crate::types::BuildingKind::Granary);
+    contract(&mut s, A, B, 1);
+    let v = crate::player_view(&s, B);
+    assert!(v.diplomacy.commercial_partners.is_empty());
+    assert_eq!(v.diplomacy.effective_food_transfers, vec![(A, 1)]);
+    let shared = |c: &crate::view::CityView| c.detail.as_ref().map(|d| d.shared_food);
+    assert_eq!(v.cities.iter().find_map(shared), Some(1));
+}

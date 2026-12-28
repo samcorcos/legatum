@@ -447,8 +447,13 @@ fn suspended_gold_stays_promised_and_food_quotes_use_a_connected_teammate() {
         },
         outgoing,
     ];
+    // The view says which deals are cut; how open the known roads look does not matter (#3695).
+    v.diplomacy.blocked_partners = vec![PlayerId(1)];
     assert_eq!(free_gpt(&v, &[]), 7);
     v.diplomacy.commercial_partners.push(PlayerId(1));
+    assert_eq!(free_gpt(&v, &[]), 7);
+    v.diplomacy.blocked_partners.clear();
+    v.diplomacy.commercial_partners.clear();
     v.economy.gold_per_turn.total -= 5;
     assert_eq!(free_gpt(&v, &[]), 7);
 }

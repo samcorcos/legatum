@@ -1848,10 +1848,17 @@ fn base_player_income_inner(
 
 /// Actual Gold transferred this turn for each active GPT deal in `state.diplomacy.gpt_deals`.
 /// Each payer's outgoing payments are capped by `available(payer).max(0)` in deal order, so no
-/// Gold is ever created from nothing when a payer is insolvent. A forecast uses it too: it shows a
-/// player only their own deals, and a party is told whether its Gold arrives (user, 2026-12-28).
+/// Gold is ever created from nothing when a payer is insolvent.
 pub(crate) fn effective_gpt_transfers(
     state: &GameState,
+    available: impl Fn(crate::types::PlayerId) -> i64,
+) -> Vec<i32> {
+    gpt_transfers(state, None, available)
+}
+
+fn gpt_transfers(
+    state: &GameState,
+    viewer: Option<crate::types::PlayerId>,
     available: impl Fn(crate::types::PlayerId) -> i64,
 ) -> Vec<i32> {
     let Some(d) = state.diplomacy.as_ref() else {
@@ -1865,7 +1872,7 @@ pub(crate) fn effective_gpt_transfers(
             || deal.gold_per_turn <= 0
             || !state.player(deal.from).alive
             || !state.player(deal.to).alive
-            || !crate::roads::commercial_connected(state, deal.from, deal.to)
+            || !crate::roads::commercial_connected_inner(state, deal.from, deal.to, viewer)
         {
             out.push(0);
             continue;
@@ -1883,6 +1890,12 @@ pub(crate) fn effective_gpt_transfers(
 pub fn player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerIncome {
     let wonders = map_wonders(state);
     player_income_with_wonders(state, p, &wonders)
+}
+
+/// What a proposal is checked against: income by the viewer's known routes and revealed blockers.
+/// The view shows [`player_income`] instead, what the running deals really pay.
+pub fn player_income_visible(state: &GameState, p: crate::types::PlayerId) -> PlayerIncome {
+    player_income_with_wonders_and_yields(state, p, &map_wonders(state), None, Some(p))
 }
 
 fn apply_gpt_deals(
@@ -1928,7 +1941,7 @@ pub(crate) fn player_income_with_wonders(
     p: crate::types::PlayerId,
     wonders: &[(usize, crate::wonders::Wonder)],
 ) -> PlayerIncome {
-    player_income_with_wonders_and_yields(state, p, wonders, None)
+    player_income_with_wonders_and_yields(state, p, wonders, None, None)
 }
 
 /// `player_income_with_wonders`, accounting for `corridor_out` Production exported from donor
@@ -1951,7 +1964,7 @@ pub(crate) fn player_income_with_exports(
             )
         })
         .collect();
-    player_income_with_wonders_and_yields(state, p, wonders, Some(&city_yields))
+    player_income_with_wonders_and_yields(state, p, wonders, Some(&city_yields), None)
 }
 
 fn player_income_with_wonders_and_yields(
@@ -1959,6 +1972,7 @@ fn player_income_with_wonders_and_yields(
     p: crate::types::PlayerId,
     wonders: &[(usize, crate::wonders::Wonder)],
     city_yields: Option<&std::collections::BTreeMap<crate::types::CityId, Yields>>,
+    viewer: Option<crate::types::PlayerId>,
 ) -> PlayerIncome {
     let mut income = base_player_income_inner(state, p, city_yields, wonders);
     if let Some(d) = state.diplomacy.as_ref()
@@ -1966,7 +1980,7 @@ fn player_income_with_wonders_and_yields(
             deal.turns_left > 0 && deal.gold_per_turn > 0 && (deal.from == p || deal.to == p)
         })
     {
-        let transfers = effective_gpt_transfers(state, |payer| {
+        let transfers = gpt_transfers(state, viewer, |payer| {
             let base = if payer == p {
                 income.gold.total
             } else {

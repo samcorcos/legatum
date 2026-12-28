@@ -8674,9 +8674,11 @@ mod tests {
             unit: UnitKind::Settler,
         };
 
-        for (label, with_food_deal, hidden_blocker, expect_safe) in [
+        for (label, with_food_deal, hidden_blocker, near_city, unseen_road, expect_safe) in [
             (
                 "without Food deal: earlier stays pop 1 -> dest razes",
+                false,
+                false,
                 false,
                 false,
                 false,
@@ -8686,10 +8688,30 @@ mod tests {
                 true,
                 true,
                 false,
+                false,
+                false,
+            ),
+            (
+                "the seller's near city is connected but has no Food, its rich one is cut off out of sight -> dest razes (#3695)",
+                true,
+                true,
+                true,
+                false,
+                false,
+            ),
+            (
+                "the deal runs by a road never seen: it still feeds earlier -> dest survives (#3695)",
+                true,
+                false,
+                false,
+                true,
+                true,
             ),
             (
                 "with active Food deal over road: earlier grows -> completes Settler -> dest survives",
                 true,
+                false,
+                false,
                 false,
                 true,
             ),
@@ -8706,6 +8728,8 @@ mod tests {
                 }
             }
             s.setup.deals = true;
+            let t1 = s.team_of(p1);
+            s.diplomacy.as_mut().unwrap().meet(t0, t1);
             for p in [p0, p1] {
                 for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 5) {
                     s.player_mut(p).techs.insert(t.id);
@@ -8727,6 +8751,10 @@ mod tests {
                 }
             }
             legatum_core::roads::connect(&mut s.map, hex(2, 2), &[hex(10, 2)]);
+            if near_city {
+                let near = city(&mut s, 1, hex(6, 2));
+                s.cities.get_mut(&near).unwrap().population = 9;
+            }
             if with_food_deal {
                 s.diplomacy
                     .as_mut()
@@ -8801,6 +8829,17 @@ mod tests {
                     s.player_mut(p0).explored.set(i);
                 }
             }
+            if unseen_road {
+                let at = s.map.index(hex(8, 2)).unwrap();
+                let tiles = s.map.len();
+                let known: Vec<usize> = (0..tiles)
+                    .filter(|&i| i != at && s.player(p0).explored.get(i))
+                    .collect();
+                s.player_mut(p0).explored = legatum_core::bitset::BitSet::new(tiles);
+                for i in known {
+                    s.player_mut(p0).explored.set(i);
+                }
+            }
             check_state(&s).expect("food-deal test state must satisfy check_state");
 
             let plan_orders = vec![Order::Raze {
@@ -8812,6 +8851,12 @@ mod tests {
             assert!(validate_orders(&s, p0, &turn_orders).is_empty());
 
             let view = player_view(&s, p0);
+            let blocked = &view.diplomacy.blocked_partners;
+            assert_eq!(!blocked.is_empty(), hidden_blocker && !near_city, "{label}");
+            if with_food_deal && !hidden_blocker {
+                let open = view.diplomacy.commercial_partners.contains(&p1);
+                assert_eq!(open, !unseen_road, "{label}");
+            }
             let opt = rebase_options(&view, earlier, &plan_orders)
                 .into_iter()
                 .find(|o| o.city == dest)

@@ -13,6 +13,7 @@ pub mod calendar;
 pub mod campaigns;
 pub mod combat;
 pub mod data;
+pub mod deal_start;
 pub mod diplomacy;
 pub mod economy;
 pub mod eras;

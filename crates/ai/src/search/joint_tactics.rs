@@ -2761,6 +2761,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         air_recons,
         air_contacts,
         history,
+        deal_start: _, // only on a planning copy, never on a game state
     } = src;
     let legatum_core::state::Map {
         width: _,

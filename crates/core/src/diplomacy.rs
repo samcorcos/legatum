@@ -3470,6 +3470,9 @@ fn deal_gpt_payment(p: &PeaceProposal, accepter: PlayerId) -> Option<(PlayerId, 
 
 /// Available positive net Gold per turn an empire can commit to new GPT diplomatic deals.
 pub fn available_gpt(state: &GameState, player: PlayerId) -> i32 {
+    gpt_capacity(state, player, true)
+}
+fn gpt_capacity(state: &GameState, player: PlayerId, visible: bool) -> i32 {
     // A temporary interruption frees cash this turn but does not release the promise.
     let suspended = state.diplomacy.as_ref().map_or(0, |d| {
         d.gpt_deals
@@ -3477,12 +3480,20 @@ pub fn available_gpt(state: &GameState, player: PlayerId) -> i32 {
             .filter(|g| {
                 g.from == player
                     && d.contract_live(state, g.from, g.to, g.turns_left)
-                    && !crate::roads::commercial_connected(state, g.from, g.to)
+                    && !(if visible {
+                        crate::roads::commercial_connected_visible(state, g.from, g.to, player)
+                    } else {
+                        crate::roads::commercial_connected(state, g.from, g.to)
+                    })
             })
             .map(|g| g.gold_per_turn)
             .fold(0_i32, i32::saturating_add)
     });
-    let income = crate::economy::player_income(state, player);
+    let income = if visible {
+        crate::economy::player_income_visible(state, player)
+    } else {
+        crate::economy::player_income(state, player)
+    };
     income.gold.total.saturating_sub(suspended).max(0)
 }
 
@@ -3529,7 +3540,7 @@ fn deal_short(state: &GameState, deal: Option<(PlayerId, PlayerId, i32)>) -> Opt
 fn deal_gpt_short(state: &GameState, deal: Option<(PlayerId, PlayerId, i32)>) -> Option<String> {
     let (payer, _, n) = deal?;
     let p = state.player(payer);
-    (!p.alive || available_gpt(state, payer) < n).then(|| {
+    (!p.alive || gpt_capacity(state, payer, false) < n).then(|| {
         format!(
             "{} could not commit {n} Gold/turn",
             crate::data::faction_name(p.faction)
@@ -4298,23 +4309,30 @@ pub(crate) fn empire_label_seen(
     }
 }
 
-/// `DiplomacyView::blocked_partners`.
-fn blocked_partners(state: &GameState, d: &DiplomacyState, me: PlayerId) -> Vec<PlayerId> {
+/// Everyone `me` has a running deal with (goods, Gold a turn or Food).
+pub(crate) fn running_deal_partners(
+    state: &GameState,
+    d: &DiplomacyState,
+    me: PlayerId,
+) -> BTreeSet<PlayerId> {
     let gold = d.gpt_deals.iter().map(|g| (g.from, g.to, g.turns_left));
     let goods = d
         .resource_deals
         .iter()
         .map(|r| (r.from, r.to, r.turns_left));
     let food = d.food_deals.iter().map(|f| (f.from, f.to, f.turns_left));
-    let partners: BTreeSet<PlayerId> = gold
-        .chain(goods)
+    gold.chain(goods)
         .chain(food)
         .filter(|&(from, to, left)| {
             (from == me || to == me) && d.contract_live(state, from, to, left)
         })
         .map(|(from, to, _)| if from == me { to } else { from })
-        .collect();
-    partners
+        .collect()
+}
+
+/// `DiplomacyView::blocked_partners`.
+fn blocked_partners(state: &GameState, d: &DiplomacyState, me: PlayerId) -> Vec<PlayerId> {
+    running_deal_partners(state, d, me)
         .into_iter()
         .filter(|&p| !crate::roads::commercial_connected(state, me, p))
         .collect()

@@ -172,9 +172,10 @@ export function freeGold(view: PlayerView, orders: Order[]): number {
 /** Positive net Gold/turn available for new GPT commitments. */
 export function freeGpt(view: PlayerView, orders: Order[]): number {
   // Current income excludes interrupted transfers, but a road reopening restores the debt.
-  const partners = view.diplomacy?.commercial_partners;
+  // The view says which running deals are cut; the known roads can look open or shut either way.
+  const blocked = view.diplomacy?.blocked_partners ?? [];
   const suspended = (view.diplomacy?.gpt_deals ?? []).reduce((sum, d) =>
-    d.from === view.me && d.turns_left > 0 && partners && !partners.includes(d.to) ? sum + d.gold_per_turn : sum, 0);
+    d.from === view.me && d.turns_left > 0 && blocked.includes(d.to) ? sum + d.gold_per_turn : sum, 0);
   return Math.max(0, view.economy.gold_per_turn.total - suspended - promisedGpt(view, orders));
 }
 

@@ -98,8 +98,11 @@ pub(crate) struct PreCityUnitProjection {
 
 /// Validate unit-phase orders and project the pre-city `GameState` (after valid unit disbands,
 /// upgrades, and Siege purchases update treasury, unit roster, and strategic supply).
-/// Shared by [`validate_orders`] and [`cities::projected_raze_lost_aircraft`].
+/// Shared by [`validate_orders`] and [`cities::projected_raze_lost_aircraft`]. `state` is `given`
+/// carrying what the player's deals deliver (`deal_start`); proposals are checked against `given`,
+/// by the rule resolution uses.
 pub(crate) fn project_unit_orders_before_cities(
+    given: &GameState,
     state: &GameState,
     player: PlayerId,
     orders: &[Order],
@@ -148,7 +151,7 @@ pub(crate) fn project_unit_orders_before_cities(
     let mut acted = BTreeSet::new();
     let mut vision = None;
     let mut view = None;
-    let diplomacy_errors = crate::diplomacy::validate_orders(state, player, orders);
+    let diplomacy_errors = crate::diplomacy::validate_orders(given, player, orders);
     let mut gold = unit_state.player(player).gold;
     // An attack ordered with this turn's valid War declaration may target that team's land.
     let declared: BTreeSet<TeamId> =
@@ -305,12 +308,14 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
             .collect();
     }
 
+    let carried = crate::deal_start::DealStart::carried(state, player);
+    let (given, state) = (state, &*carried);
     let PreCityUnitProjection {
         mut errors,
         diplomacy_errors,
         ranged_state,
         after_units,
-    } = project_unit_orders_before_cities(state, player, orders);
+    } = project_unit_orders_before_cities(given, state, player, orders);
     // The city check also projects the state after the valid unit and city orders, which aircraft
     // upgrades (paid later, in the ranged phase) spend from.
     let (city_errors, after_cities, evacuated) = cities::validate_city_orders_with_evacuations(

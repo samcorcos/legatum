@@ -1050,19 +1050,56 @@ fn start_connected(
     )
 }
 
-/// Trade partners the view's roads seem to reach although the core says nothing passes: something
-/// out of sight blocks the road. Nothing planned here can count on their deals, unless an order
-/// opens a new endpoint, and then only as an uncertain one.
-fn hidden_blocks(view: &PlayerView, endpoints: &[usize]) -> BTreeSet<PlayerId> {
-    let blocked: BTreeSet<PlayerId> = view.diplomacy.blocked_partners.iter().copied().collect();
-    if blocked.is_empty() {
-        return blocked;
+/// Partners in a running goods or Food deal for whom the core's word and the view's own roads
+/// differ at start of turn: something out of sight cuts the road, or a road out of sight carries it.
+#[derive(Clone, Default)]
+struct HiddenRoads {
+    /// Nothing passes. Nothing planned here can count on these deals, unless an order opens a new
+    /// endpoint, and then only as an uncertain one.
+    cut: BTreeSet<PlayerId>,
+    /// The deals pass, for as long as both ends keep a road city.
+    open: BTreeSet<PlayerId>,
+}
+
+fn hidden_roads(view: &PlayerView, endpoints: &[usize]) -> HiddenRoads {
+    let me = view.me;
+    let goods = view.diplomacy.resource_deals.iter();
+    let food = view.diplomacy.food_deals.iter();
+    let partners: BTreeSet<PlayerId> = goods
+        .map(|d| (d.from, d.to, d.turns_left))
+        .chain(food.map(|d| (d.from, d.to, d.turns_left)))
+        .filter(|&(from, to, left)| left > 0 && (from == me || to == me))
+        .map(|(from, to, _)| if from == me { to } else { from })
+        .collect();
+    if partners.is_empty() || view.tiles.is_empty() {
+        return HiddenRoads::default();
     }
-    if view.tiles.is_empty() {
-        let known = &view.diplomacy.commercial_partners;
-        return blocked.into_iter().filter(|p| known.contains(p)).collect();
-    }
-    start_connected(view, endpoints, &blocked)
+    let known = start_connected(view, endpoints, &partners);
+    let (cut, open): (BTreeSet<_>, BTreeSet<_>) = partners
+        .into_iter()
+        .filter(|p| view.diplomacy.blocked_partners.contains(p) == known.contains(p))
+        .partition(|p| known.contains(p));
+    HiddenRoads { cut, open }
+}
+
+/// The partners a road out of sight still reaches after the orders so far.
+fn still_open(
+    view: &PlayerView,
+    open: &BTreeSet<PlayerId>,
+    own_endpoints: &[usize],
+) -> BTreeSet<PlayerId> {
+    open.iter()
+        .copied()
+        .filter(|&p| {
+            !own_endpoints.is_empty()
+                && !player_at_war_view(view, view.me, p)
+                && view.cities.iter().any(|c| {
+                    c.owner == p
+                        && !c.razing
+                        && view.index(c.pos).is_some_and(|i| view.tiles[i].road != 0)
+                })
+        })
+        .collect()
 }
 
 #[derive(Clone)]
@@ -1096,8 +1133,7 @@ struct SimSupply {
     lease_partners: BTreeSet<PlayerId>,
     /// Lease counterparties commercially connected at start of turn.
     initial_connected: BTreeSet<PlayerId>,
-    /// Partners cut off by something the viewer can't see (`hidden_blocks`).
-    hidden_block: BTreeSet<PlayerId>,
+    hidden: HiddenRoads,
     /// Own commercial road endpoints at start of turn.
     start_endpoints: BTreeSet<usize>,
     /// Lease counterparties currently commercially connected after applied orders.
@@ -1145,7 +1181,7 @@ impl SimSupply {
         }
         let mut initial_connected = BTreeSet::new();
         let start_endpoints = start_endpoints(view);
-        let hidden_block = hidden_blocks(view, &start_endpoints);
+        let hidden = hidden_roads(view, &start_endpoints);
         if has_supply && me_player.is_none_or(|p| p.alive) {
             let partner_known = |other: PlayerId, r: Resource| -> bool {
                 if !view.diplomacy.deals || !revealed[r as usize] {
@@ -1223,21 +1259,10 @@ impl SimSupply {
                 }
             }
             if !lease_partners.is_empty() {
-                if !view.tiles.is_empty() {
-                    initial_connected = start_connected(view, &start_endpoints, &lease_partners);
-                } else {
-                    for &p in &view.diplomacy.commercial_partners {
-                        if lease_partners.contains(&p) && !crate::rel::at_war(view, p) {
-                            initial_connected.insert(p);
-                        }
-                    }
-                    for &(p, _, delta) in &view.diplomacy.effective_resource_transfers {
-                        if delta != 0 && lease_partners.contains(&p) {
-                            initial_connected.insert(p);
-                        }
-                    }
-                }
-                initial_connected.retain(|p| !hidden_block.contains(p));
+                // A party to a running deal is told whether its road is open.
+                let blocked = &view.diplomacy.blocked_partners;
+                initial_connected = lease_partners.clone();
+                initial_connected.retain(|p| !blocked.contains(p));
                 for &(to, r, amount) in &outgoing_leases {
                     if initial_connected.contains(&to) {
                         committed_exports[r as usize] += amount;
@@ -1357,7 +1382,7 @@ impl SimSupply {
             passed_checks: Cell::new(0),
             lease_partners,
             connected_partners: initial_connected.clone(),
-            hidden_block,
+            hidden,
             start_endpoints: start_endpoints.into_iter().collect(),
             initial_connected,
             deposit_before_levy,
@@ -1666,7 +1691,7 @@ impl SimSupply {
     ) {
         // A new endpoint may lead round a hidden blocker; the start-of-turn ones do not.
         if !self.opens_endpoint(own_endpoints) {
-            new_connected.retain(|p| !self.hidden_block.contains(p));
+            new_connected.retain(|p| !self.hidden.cut.contains(p));
         }
         if !self.has_supply || new_connected == self.connected_partners {
             return;
@@ -1713,7 +1738,7 @@ impl SimSupply {
             let amount = if self.initial_connected.contains(&from) {
                 initial_delivered
             } else if self.proven_full_resumed.contains(&(from, r))
-                && !self.hidden_block.contains(&from)
+                && !self.hidden.cut.contains(&from)
             {
                 contract_amount
             } else {
@@ -4033,7 +4058,7 @@ fn raze_forecast_single_pass(
         )
     });
     let mut supply = SimSupply::from_view(view, me_player, has_call_the_wild);
-    let food_hidden_block = supply.hidden_block.clone();
+    let food_hidden = supply.hidden.clone();
     let food_start_endpoints = supply.start_endpoints.clone();
     let mut alloc_seq: u32 = 0;
     let mut new_aircraft_at_dest: Vec<u32> = Vec::new();
@@ -4297,13 +4322,18 @@ fn raze_forecast_single_pass(
             .filter(|&&(_, _, _, m)| m)
             .map(|&(_, o, p, _)| (o, p))
             .collect();
-        let next_connected = commercial_connected_partners_from_endpoints(
+        let mut next_connected = commercial_connected_partners_from_endpoints(
             view,
             &own_endpoints,
             &supply.lease_partners,
             &mil,
             claimed_tiles,
             &edits.released_tiles,
+        );
+        next_connected.extend(
+            still_open(view, &supply.hidden.open, &own_endpoints)
+                .into_iter()
+                .filter(|p| supply.lease_partners.contains(p)),
         );
         supply.sync_commercial_partners(next_connected, &own_endpoints, resumed_policy);
     };
@@ -6502,6 +6532,14 @@ fn raze_forecast_single_pass(
             }
         }
         let mut deals = Vec::new();
+        let open = still_open(view, &food_hidden.open, &own_endpoints);
+        // What arrives now, which can be less than promised when the seller is short.
+        let mut arriving: BTreeMap<PlayerId, i32> = BTreeMap::new();
+        for &(from, amount) in &view.diplomacy.effective_food_transfers {
+            if amount > 0 {
+                *arriving.entry(from).or_default() += amount;
+            }
+        }
         for deal in &view.diplomacy.food_deals {
             if deal.turns_left == 0
                 || deal.food_per_turn <= 0
@@ -6514,7 +6552,7 @@ fn raze_forecast_single_pass(
             let partner = if outgoing { deal.to } else { deal.from };
             // Cut by something out of sight: nothing ships. If an order opened another way round,
             // count the uncertain sale but not the uncertain import.
-            if food_hidden_block.contains(&partner)
+            if food_hidden.cut.contains(&partner)
                 && !(outgoing
                     && own_endpoints
                         .iter()
@@ -6531,14 +6569,26 @@ fn raze_forecast_single_pass(
             {
                 continue;
             }
-            let both = commercial_components_view(
-                view,
-                deal.from,
-                deal.to,
-                mil(),
-                claimed,
-                &map_edits.released_tiles,
-            );
+            let mut amount = deal.food_per_turn;
+            if !outgoing && !view.diplomacy.blocked_partners.contains(&partner) {
+                let left = arriving.entry(partner).or_default();
+                amount = amount.min(*left);
+                *left -= amount;
+            }
+            let both = if open.contains(&partner) {
+                // By a road the player has not seen: any of their road cities may take it.
+                let roads = view.tiles.iter().map(|t| (t.road != 0).then_some(0));
+                roads.collect()
+            } else {
+                commercial_components_view(
+                    view,
+                    deal.from,
+                    deal.to,
+                    mil(),
+                    claimed,
+                    &map_edits.released_tiles,
+                )
+            };
             let partner_endpoints: Vec<usize> = view
                 .cities
                 .iter()
@@ -6547,7 +6597,7 @@ fn raze_forecast_single_pass(
                 .collect();
             deals.push(food::ViewerFoodDeal {
                 outgoing,
-                amount: deal.food_per_turn,
+                amount,
                 both,
                 partner_endpoints,
             });

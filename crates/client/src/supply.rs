@@ -1627,32 +1627,8 @@ pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]
                 continue;
             }
             let to_faction = data::faction_name(target.faction);
-            let turns_word = if deal.turns_left == 1 {
-                "turn"
-            } else {
-                "turns"
-            };
-            let export_label = format!(
-                "Exported to {to_faction} ({} {turns_word})",
-                deal.turns_left
-            );
-            let delivered_on_view = view
-                .supply
-                .iter()
-                .find(|sv| sv.resource == deal.resource)
-                .is_some_and(|sv| {
-                    sv.supplied
-                        .parts
-                        .iter()
-                        .any(|(label, v)| label == &export_label && *v < 0)
-                });
-            // A buyer behind a blocked road takes none of the new supply, however open the known
-            // roads look (`blocked_partners`).
-            if view.diplomacy.blocked_partners.contains(&deal.to)
-                || (view.diplomacy.deals
-                    && !view.diplomacy.commercial_partners.contains(&deal.to)
-                    && !delivered_on_view)
-            {
+            // Whether a running deal's road is open is told, not read off the known roads.
+            if view.diplomacy.blocked_partners.contains(&deal.to) {
                 continue;
             }
             let already = rem_start.entry(deal.resource).or_default();

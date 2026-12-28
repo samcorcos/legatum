@@ -1653,6 +1653,14 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
         .find((t) => t.chip.resource === 'Iron'),
     ).toMatchObject({ spare: 3 });
 
+    // The other way: the deal runs by a road we have not seen, so the buyer takes the new Iron.
+    const openView: PlayerView = { ...dv, diplomacy: { ...dv.diplomacy, commercial_partners: [], blocked_partners: [] } };
+    expect(supplyChip(openView, dIron, buyDiscTile, []).fraction).toBe('1/2');
+    expect(
+      clientCall<{ chip: { resource: string }; spare: number }[]>(openView, { m: 'supply', orders: buyDiscTile, errors: [] })
+        .find((t) => t.chip.resource === 'Iron'),
+    ).toMatchObject({ spare: 1 });
+
     // Connected by road: the active export lease delivers 3 of 4 Iron, leaving 1 for the existing Pikeman (0/1 spare).
     connectForTrade(exportBase);
     const exportSave = coreFixture(exportBase).replace(

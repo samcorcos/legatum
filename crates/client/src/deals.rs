@@ -199,9 +199,7 @@ pub fn free_gpt(view: &PlayerView, orders: &[Order]) -> i32 {
         .gpt_deals
         .iter()
         .filter(|g| {
-            g.from == view.me
-                && g.turns_left > 0
-                && !view.diplomacy.commercial_partners.contains(&g.to)
+            g.from == view.me && g.turns_left > 0 && view.diplomacy.blocked_partners.contains(&g.to)
         })
         .map(|g| g.gold_per_turn)
         .fold(0_i32, i32::saturating_add);
