@@ -74,5 +74,39 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Future | Stealth Technology | 1470 | Stealth Fighter (Jet Fighter upgrade, strike 7, guard 7), Stealth Bomber (Jet Bomber upgrade, strikes anywhere on the map, only Stealth Fighters intercept); both use Silicon; hangars hold 3 |
 | Future | Recursive AI (`RecursiveAi`) | 1510 | Reveal the whole map to the team (not unit sight); +20% Production in every city |
 
+### Industry (Beta) has its own tree (rules 184, #3784)
+
+Standard keeps the table above. Industry changes only the lines below; every other name, cost, era and unlock is the same. One rule shapes it: **a strategic resource and the units that use it are always on separate technologies** (Sam, 2026-12-28; test `industry_never_unlocks_a_unit_with_its_own_material`).
+
+- **How it is built.** One `TechId` enum and table. `eras::INDUSTRY_CHANGES` lists Industry's costs and prerequisites over `eras::TECHS`; `eras::in_tree(rules, tech)` says whether a game's tree has a technology. Every empire starts knowing the ones its tree leaves out (`data::skipped_techs`), so they never block an era, and scores, graphs and reports leave them out (`eras::known_count`). Every lookup (`tech_def`, `prerequisites`, `unit_requires`, `building_requires`, `revealed_by`, `tech_card_effect_list`) takes the game's `RuleExperiments`. The app reads the same differences from `rules.generated.json` (`industry`).
+- **Left out of Industry:** Military Engineering, Heavy Ordnance (`Rocketry`), Composite Armour. **Left out of Standard:** Pike and Shot, Scientific Method, Automobile, Penicillin, Semiconductors.
+- **Technologies per era:** Standard 6, 6, 6, 5, 6, 6, 6, 5, 5; Industry 6, 6, 6, 6, 6, 7, 6, 5, 5. The renamed `Steel` card still reads "Indirect Fire" in Industry.
+
+| Era | Tech | Cost | What differs in Industry |
+|---|---|---:|---|
+| Renaissance | Gunpowder | 200 | Only reveals Niter |
+| Renaissance | **Pike and Shot** (`PikeAndShot`, needs Gunpowder) | 204 | Musketman; Arquebusier |
+| Renaissance | Metallurgy | 208 | Also unlocks the Venetian Arsenal |
+| Renaissance | Banking | 212 | Also halves upgrade Gold (`data::upgrade_discount_tech`) |
+| Renaissance | Printing Press | 216 | |
+| Renaissance | **Scientific Method** (`ScientificMethod`, needs Printing Press) | 220 | +10% Science in cities with a University (`data::SCIENTIFIC_METHOD_PERCENT`) |
+| Industrial | Rifling, Ballistics | 344, 356 | Need Pike and Shot, not Gunpowder |
+| Industrial | Railways | 376 | Needs only Steam Power |
+| Machine Age | Replaceable Parts | 455 | No healing line |
+| Machine Age | Combustion | 460 | Reveals Oil; Oil Wells +1 Gold; no Early Tank |
+| Machine Age | **Automobile** (`Automobile`, needs Combustion and Military Science) | 468 | Early Tank |
+| Machine Age | Steel, Assembly Line, Flight, Electricity | 474, 480, 488, 495 | |
+| World War | Mass Mobilisation (also needs Steel) | 680 | Also unlocks Artillery; its healing line is aircraft only |
+| World War | **Penicillin** (`Penicillin`, needs Scientific Method and Electricity) | 700 | Land units heal 10 more in your territory and 5 more outside it (`data::home_heal_tech`, `data::field_heal_tech`) |
+| World War | Armoured Warfare | 720 | Needs Automobile and Steel |
+| Modern | **Semiconductors** (`Semiconductors`, needs Electronics) | 860 | Reveals Silicon |
+| Modern | Guided Missiles (needs Mass Mobilisation and Semiconductors) | 880 | |
+| Modern | Jet Engines (also needs Semiconductors) | 900 | |
+| Modern | Green Revolution | 920 | |
+| Modern | Mechanised Warfare | 940 | Also unlocks the Main Battle Tank |
+| Future | Autonomous Systems (also needs Semiconductors) | 1350 | No longer reveals Silicon |
+
+Agreed but not built yet (#3766): Nuclear Fission, the Chip Fab and Microchips.
+
 **Game length:** there is one pace and the data tables hold its real prices and turn counts (no game-speed setting, scale or `Quick`). With no configured limit (`None`) the game ends at turn 500 (`data::DEFAULT_TURN_LIMIT`, rules 62; a Blitz game sets 40, `blitz::TURN_LIMIT`); a configured limit (any turn, shorter or longer) ends on
 highest VP (or highest score when `score_victory` is on, as in Blitz). The game's expected length is `data::EXPECTED_GAME_TURNS` = 300 (forecast horizon and AI pacing); `data::FIRST_THIRD_TURNS` = 100.

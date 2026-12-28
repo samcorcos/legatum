@@ -228,12 +228,12 @@ pub const SPLIT_TECHS: [(u32, TechId, TechId); 10] = [
     (104, TechId::Railways, TechId::SteamPower),
     (104, TechId::ReplaceableParts, TechId::AssemblyLine),
     (111, TechId::Currency, TechId::Sailing),
-    // Rules 185 (#3784), Industry (Beta) only; Standard empires start knowing all five.
-    (185, TechId::Gunpowder, TechId::PikeAndShot),
-    (185, TechId::PrintingPress, TechId::ScientificMethod),
-    (185, TechId::Combustion, TechId::Automobile),
-    (185, TechId::MassMobilisation, TechId::Penicillin),
-    (185, TechId::AutonomousSystems, TechId::Semiconductors),
+    // Rules 184 (#3784), Industry (Beta) only; Standard empires start knowing all five.
+    (184, TechId::Gunpowder, TechId::PikeAndShot),
+    (184, TechId::PrintingPress, TechId::ScientificMethod),
+    (184, TechId::Combustion, TechId::Automobile),
+    (184, TechId::MassMobilisation, TechId::Penicillin),
+    (184, TechId::AutonomousSystems, TechId::Semiconductors),
 ];
 
 /// For a position recorded before a split's introducing rules version: an empire that knew the

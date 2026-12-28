@@ -240,6 +240,7 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
         ("Fishing Boats upgrade", I::FishingBoats, true),
         ("Mines upgrade", I::Mine, true),
         ("Quarries upgrade", I::Quarry, true),
+        ("Improved Iron deposits", I::Mine, false),
         ("Pastures +1", I::Pasture, false),
     ];
     if let Some((_, i, upgraded)) = by_words.iter().find(|(words, ..)| starts(words)) {
