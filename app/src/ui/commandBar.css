@@ -16,7 +16,7 @@
   max-height: calc(12px + round(down, min(372px, 60dvh) - 12px, 40px));
 }
 .command-bar [role=option] { justify-content: space-between; padding: 10px 14px; line-height: 20px; cursor: pointer; border-radius: 3px; overflow-wrap: anywhere; }
-.command-bar [role=option] span { font-size: 13px; color: var(--ink-2); text-align: right; }
+.command-bar [role=option] span { overflow-wrap: normal; font-size: 13px; color: var(--ink-2); text-align: right; }
 .command-bar [role=option]:hover, .command-search button:hover { background: var(--panel-3); }
 .command-bar [role=option][aria-selected=true] { background: var(--ink); color: var(--tip-bg); }
 .command-bar [aria-selected=true] span { color: var(--panel-2); }
