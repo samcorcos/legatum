@@ -28,6 +28,8 @@ Set the targets before the first render, then compare each render with the paint
 
 Each fix names a number ("raise the hall roof from 6 to 9 px"), not a feeling. After three rounds without a pass, stop that piece, show the user the pair with the numbers still missed, and carry on with other work. Don't start a fourth round of small edits: the shape or the source is wrong. Passing the numbers is the entry ticket; the art review still judges the look in the running game.
 
+**Siege gear: keep the current models (user, 2026-12-28, #3519).** Sam chose this over the redesign in #3524, for these five models only. No further work on them is planned. The test findings, kept apart from Sam's choice, are in `docs/design/decisions/2026-12/24-siege-gear-on-the-3d-map.md`.
+
 ## 3. The critic didn't build it
 
 The critic is a fresh agent that made no part of the piece or its earlier versions. It gets only the render, the painting in the same frame and the parts list, not the builder's notes. It returns a verdict and at most five problems, worst first, each with a fix in numbers. A review by anyone who made part of the piece is a self-check and doesn't count as the independent art review.
