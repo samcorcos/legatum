@@ -34,7 +34,7 @@ function activation(pack: Pack = async () => ({})) {
   const map = {
     ...tableStandIn(6, 1), update: vi.fn(), update_shores: vi.fn(), update_cities: vi.fn(), update_improvements: vi.fn(), update_roads: vi.fn(), update_borders: vi.fn(), update_units: vi.fn(),
     pose_units: vi.fn((_rows: Float32Array) => new Uint32Array()), install_ground: vi.fn(), packs_wanted: vi.fn((): string[] => []), packs_ahead: vi.fn((): string[] => []), towns: vi.fn(() => new Uint32Array()), works: vi.fn(() => new Uint32Array()), wonders: vi.fn(() => new Uint32Array()), get_ready: vi.fn(() => true), update_sites: vi.fn(), update_landmarks: vi.fn(), update_fish: vi.fn(), landmarks: vi.fn(() => new Uint32Array()), install_pack: vi.fn(), install_page: vi.fn(),
-    draw_view: vi.fn((_w: number, _h: number, _seconds: number) => true), painting: vi.fn(() => false), ambient: vi.fn(() => 0), busy: vi.fn(() => false), has_pending_frame: vi.fn(() => true), free: vi.fn(),
+    draw_view: vi.fn((_w: number, _h: number, _seconds: number) => true), painting: vi.fn(() => false), ambient: vi.fn(() => 0), rising: vi.fn(() => false), look_away: vi.fn(), busy: vi.fn(() => false), has_pending_frame: vi.fn(() => true), free: vi.fn(),
   };
   const open = vi.fn(async (_canvas: HTMLCanvasElement, _lost: (reason: string) => void) => map);
   const init = vi.fn(async (_options: {module_or_path: Request}) => {});
@@ -618,6 +618,20 @@ it('only renews ambient frames for the last presented view and skips hidden time
   boot.map.ambient.mockReturnValue(8);
   surface.draw(frame(surface, view, { reducedMotion: true }));
   expect(surface.board.ambient).toBe(0);
+  surface.dispose();
+});
+
+it('draws again at once while something new rises, and lets nothing settle in an earlier turn', async () => {
+  const boot = activation(), surface = await boot.start(), turn = (n: number) => land(undefined, { turn: n });
+  const draw = (n: number) => { boot.redraw.mockClear(); surface.draw(frame(surface, turn(n))); return boot.redraw.mock.calls.length; };
+  expect(draw(4)).toBe(0);
+  boot.map.rising.mockReturnValue(true);
+  expect(draw(5)).toBe(1);
+  boot.map.rising.mockReturnValue(false);
+  expect(draw(5)).toBe(0);
+  expect(boot.map.look_away).not.toHaveBeenCalled();
+  draw(3);
+  expect(boot.map.look_away).toHaveBeenCalledOnce();
   surface.dispose();
 });
 

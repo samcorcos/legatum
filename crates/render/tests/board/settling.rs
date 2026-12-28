@@ -1,0 +1,129 @@
+//! What has just been built settles into place (`board/settling.rs`).
+use super::*;
+
+const TOWN: i32 = 5 * SIZE[0] + 4;
+const MINE: i32 = 5 * SIZE[0] + 6;
+const WONDER: i32 = 4 * SIZE[0] + 5;
+
+/// One turn of a small country: before it (0), and after its town has grown, its mine is dug and its wonder is finished (1).
+fn send(gpu: &Gpu, board: &mut Board, turn: usize, live: bool) {
+    let tiles = vec![("Grassland", live, 0); (SIZE[0] * SIZE[1]) as usize];
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    board.update(&gpu.device, &packet.to_string()).unwrap();
+    let cities = serde_json::json!([0, [[TOWN, 7, 2 + turn, 3, "Sparta", 0, 0]]]);
+    board.update_cities(&cities.to_string()).unwrap();
+    let mine =
+        serde_json::json!({"tile": MINE, "kind": "Mine", "upgraded": false, "pillaged": false});
+    let works = serde_json::json!([0, vec![mine; turn]]);
+    board.update_improvements(&works.to_string()).unwrap();
+    let wonder = match turn {
+        0 => serde_json::json!([WONDER, "MaribDam", 3]),
+        _ => serde_json::json!([WONDER, "MaribDam"]),
+    };
+    let wonders = serde_json::json!([0, [wonder]]).to_string();
+    board.update_landmarks(&wonders).unwrap();
+}
+
+fn country(gpu: &Gpu, turn: usize, live: bool) -> Board {
+    let known = vec![true; (SIZE[0] * SIZE[1]) as usize];
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let tiles = vec![("Grassland", live, 0); known.len()];
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let mut board = bare_board(gpu, &packet.to_string(), (size, inland));
+    // Each board has the packs of both turns, in one order.
+    let mut names = std::collections::BTreeSet::new();
+    for turn in [1 - turn, turn] {
+        send(gpu, &mut board, turn, live);
+        names.extend(board.packs_wanted());
+    }
+    gpu.install(&mut board, &names.into_iter().collect::<Vec<_>>());
+    board
+}
+
+fn look(gpu: &Gpu, board: &mut Board, zoom: f32, seconds: f32) -> image::RgbaImage {
+    let [x, y] = middle(MINE);
+    board
+        .set_view([x - 35., y - 25.], zoom, 50., 0., [360., 240.])
+        .unwrap();
+    gpu.picture_at(board, [720, 480], seconds)
+}
+
+fn differ(a: &image::RgbaImage, b: &image::RgbaImage) -> usize {
+    let near = |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| {
+        a.0.iter().zip(b.0).any(|(a, b)| a.abs_diff(b) > 1)
+    };
+    a.pixels().zip(b.pixels()).filter(near).count()
+}
+
+#[test]
+fn what_is_new_rises_and_comes_to_rest_as_if_it_had_always_stood_there() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut fresh = country(&gpu, 1, true);
+    let mut rest = |seconds| look(&gpu, &mut fresh, 2.4, seconds);
+    let mut board = country(&gpu, 0, true);
+    look(&gpu, &mut board, 2.4, 5.);
+    assert!(!board.rising(), "a game that opens is at rest");
+    send(&gpu, &mut board, 1, true);
+    let mut off = vec![];
+    for seconds in [6., 6.4] {
+        off.push(differ(
+            &look(&gpu, &mut board, 2.4, seconds),
+            &rest(seconds),
+        ));
+        assert!(board.rising(), "at {seconds}");
+    }
+    assert!(off[0] > off[1] && off[1] > 300, "{off:?}");
+    // Nothing of it in view asks for no frame, and the view comes back to it at rest.
+    board
+        .set_view([9000., 0.], 2.4, 50., 0., [360., 240.])
+        .unwrap();
+    gpu.picture_at(&mut board, [720, 480], 6.5);
+    assert!(!board.rising());
+    let then = look(&gpu, &mut board, 2.4, 7.);
+    assert!(!board.rising());
+    assert_eq!(differ(&then, &rest(7.)), 0);
+}
+
+#[test]
+fn nothing_settles_on_a_stopped_clock_on_remembered_land_or_after_looking_away() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    for (live, seconds, away) in [(true, 0., false), (false, 6., false), (true, 6., true)] {
+        let mut board = country(&gpu, 0, live);
+        look(&gpu, &mut board, 2.4, 5.);
+        if away {
+            board.look_away();
+        }
+        send(&gpu, &mut board, 1, live);
+        let at_once = look(&gpu, &mut board, 2.4, seconds);
+        assert!(!board.rising(), "{live} {seconds} {away}");
+        let rest = look(&gpu, &mut country(&gpu, 1, live), 2.4, seconds);
+        assert_eq!(differ(&at_once, &rest), 0, "{live} {seconds} {away}");
+    }
+}
+
+/// Strips to look at, in the folder `LEGATUM_BOARD`: a turn's works as they settle, at three zooms.
+#[test]
+#[ignore = "draws pictures to look at"]
+fn settling_pictures() {
+    let folder = PathBuf::from(std::env::var("LEGATUM_BOARD").unwrap());
+    let gpu = gpu().unwrap();
+    for zoom in [1.25, 2.6, 4.8] {
+        let mut board = country(&gpu, 0, true);
+        let mut strip = image::RgbaImage::new(720 * 4, 480 * 3);
+        let mut put = |n: i64, picture| {
+            image::imageops::replace(&mut strip, &picture, 720 * (n % 4), 480 * (n / 4));
+        };
+        put(0, look(&gpu, &mut board, zoom, 5.));
+        send(&gpu, &mut board, 1, true);
+        for n in 1..12 {
+            put(n, look(&gpu, &mut board, zoom, 6. + (n - 1) as f32 * 0.1));
+        }
+        let name = format!("settling-{zoom}.png");
+        strip.save(folder.join(name)).unwrap();
+    }
+}

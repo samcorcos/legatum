@@ -430,6 +430,16 @@ mod wasm {
             self.board.painting()
         }
 
+        /// Whether something new is still rising into its place, so that the next frame should follow at once.
+        pub fn rising(&self) -> bool {
+            self.board.rising()
+        }
+
+        /// The coming packets show another moment of the game, not the next one, so nothing in them settles into place.
+        pub fn look_away(&mut self) {
+            self.board.look_away();
+        }
+
         /// Frames per second requested by visible models on the page's idle tick.
         pub fn ambient(&self) -> u8 {
             self.board.ambient()

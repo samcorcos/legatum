@@ -49,6 +49,10 @@ interface WebMap extends TableRenderer, PageHost {
   get_ready(): boolean;
   draw_view(width: number, height: number, seconds: number): boolean;
   painting(): boolean;
+  /** Something new is still rising into its place: the next frame should follow at once. */
+  rising(): boolean;
+  /** The coming packets are not the next turn, so nothing in them settles into place. */
+  look_away(): void;
   ambient(): number;
   busy(): boolean;
   /** The GPU still works on a frame. */
@@ -329,6 +333,8 @@ export async function createMapSurface(
     sent = { seat, packets: held };
     const changed = (method: string, packet: string) => held.get(method) !== packet && !!held.set(method, packet);
     const put = (method: 'update' | 'update_cities' | 'update_improvements' | 'update_sites' | 'update_landmarks' | 'update_fish', packet: string) => { if (changed(method, packet)) map[method](packet); };
+    // An older save, or a turn taken back.
+    if (last && view.turn < last.turn) map.look_away();
     const land = last?.tiles !== view.tiles || !held.size;
     if (land) put('update', terrainRevision(view));
     // Every town the seat knows bends the rivers beside it, in sight or remembered.
@@ -412,7 +418,7 @@ export async function createMapSurface(
       last = input.reducedMotion ? undefined : time;
       board.ambient = input.reducedMotion ? 0 : map.ambient();
       shown = true;
-      if (settling || map.painting()) redraw();
+      if (settling || map.painting() || map.rising()) redraw();
       if (whole || !map.painting() && map.packs_wanted().every((name) => fails.has(name))) whole++;
       input.modeledCities = towns;
       input.modeledImprovements = works;

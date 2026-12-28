@@ -100,6 +100,18 @@ One wind blows over the board, the way the sea's swell runs. Trees, hedges and t
 with them (`wind.rs` says how far, `wind.wgsl` when). A plant asks for 8 Hz while it is in view, in sight and large enough for
 its top to move about half a device pixel. Anything else the wind carries should drift the same way.
 
+## What is new settles into place
+
+A finished land work, a founded or grown town, a wonder and each stage of its building rise out of the ground and come to rest
+in 0.7 seconds (`crates/render/src/board/settling.rs`). What stood nowhere before comes from under the ground. What takes the
+place of something else starts at most 3 units low. In a town that grows only the new houses move, and its Walls never do: the
+page runs its light along new ones. Several things in one frame set off up to 0.27 seconds apart.
+
+The renderer decides what is new: the row has changed, and the hex was in sight on the last frame and still is. So nothing
+settles in a game that opens, on land that comes back into sight, for another player, or as the view moves. The page keeps the
+turn's order by sending each change at its own moment (`playedBoard.ts`). It calls `look_away` when it goes back to an earlier
+turn. While something rises in view, `Board::rising` asks for the next frame at once. On a stopped clock all is at rest.
+
 ## Walking on the 3D map
 
 A march row carries elapsed steps and total steps, plus the distance the wheels have rolled. A foot
