@@ -42,3 +42,9 @@ export function unitPiece(view: PlayerView, unit: UnitView): UnitPiece {
   const met = of.get(owner), gear = siegePropFor(view, unit);
   return { id, kind, faction: met?.faction ?? null, color: met?.color ?? (isBarbarian(owner) ? RAIDER_COLOR : UNMET_COLOR), ...(gear && { gear }), ...(isBarbarian(owner) && { raider: true as const }) };
 }
+
+/** A War Elephant with siege gear beside it: the only piece so long that its gear needs a place of its own (`unitPoses.ts`). */
+export const elephantWithGear = (view: PlayerView, u: UnitView) => u.kind === 'Knight' && !isBarbarian(u.owner)
+  && view.players.find(p => p.id === u.owner)?.faction === 'India' && siegePropFor(view, u) !== null;
+/** How far it stands from the place of any other piece when it has its hex to itself, in world units: that leaves room for the gear. */
+export const ELEPHANT_ASIDE = { x: -6, y: -4 };

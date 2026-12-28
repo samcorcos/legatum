@@ -1,0 +1,7 @@
+## 2026-12-28: the War Elephant went through its own siege tower
+
+- **Cause.** The new elephant (#3492) is 43 units from nose to tail. A rider's siege gear stands 22 units from its middle, so the elephant's hindquarters met the tower whenever it faced away from it: after a blow to the west, and also when struck or turning back to rest.
+- **A second cause, for every unit.** `Board::stand` moves a garrison about 18 units out before its town, on the side of whoever looks. Its siege gear stays behind. With the table turned about 270 degrees, a garrison stands inside its own gear, even at rest (foot, riders and the old elephant). Any measurement that leaves `stand` out is wrong in a town: it finds faults that the game does not show, and misses worse ones.
+- **What changed, for the War Elephant only** (`unitPoses.ts`). With gear beside it and its hex to itself, it stands 6 units left and 4 back. In a town its gear goes back along its side of the hex as the table turns, and keeps 31.5 units away. If the gear is in the way of a blow, the elephant strikes without charging through it. Other units' gear is unchanged, so the second cause is still open for them.
+- **Test.** `elephantGear.test.ts` plays whole blows through the real poser and measures where the shipped models cross, at every 50 ms until all is at rest. It reads the gear's pack too, so new gear shapes are checked against the elephant.
+- A pose at the moment of contact says little: the lunge has carried the piece away from its gear. Look at the return and the turn back to rest.

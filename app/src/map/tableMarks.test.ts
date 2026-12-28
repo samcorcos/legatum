@@ -178,6 +178,18 @@ describe('a unit\'s badge', () => {
     }
   });
 
+  it('stands with a War Elephant that made room for its siege gear', () => {
+    const pos = { q: 5, r: 5 }, at = (siege: boolean, faction: Faction, alone = true) => {
+      const v = { ...view([{ pos, kind: 'Knight', owner: 1, siege }, ...(alone ? [] : [{ pos }])]), players: [{ id: 1, faction, era: 3 }] } as unknown as PlayerView;
+      return restingBadges(v, cam(), W, H, new Map([[1, faction]]), new Map([['5,5', { sorted: v.units }]]))[0]!.badge;
+    };
+    const usual = at(false, 'India'), aside = at(true, 'India');
+    expect(aside.x - usual.x).toBeCloseTo(-6 * 1.25, 0);
+    expect(aside.y).toBeLessThan(usual.y);
+    expect(at(true, 'India', false)).toEqual(at(false, 'India', false));
+    expect(at(true, 'Rome')).toEqual(at(false, 'Rome'));
+  });
+
   it('changes its symbol when the unit is upgraded within its class', () => {
     const u = view([{ pos: { q: 1, r: 1 } }]).units[0]!;
     vi.mocked(drawUnitStandard).mockClear();
