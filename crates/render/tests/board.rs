@@ -1334,6 +1334,14 @@ fn a_boat_rides_the_swell_only_in_sight() {
     }
     assert_eq!(draw(2.4, 0., 0., 0.), (still, 0), "as it was");
     assert_eq!(draw(0.1, 6., 0., 0.).1, 0, "too far off");
+    // The picture's edge is 33 units from its middle. Past it by more than the hull and the foam reach, it asks for nothing.
+    for (aside, asked) in [(68., 0), (-68., 0), (0., 8)] {
+        board
+            .set_view([x + aside, y - 6.], 2.4, 50., 0., [160., 120.])
+            .unwrap();
+        gpu.picture_at(&mut board, [320, 240], 6.);
+        assert_eq!(board.ambient(), asked, "{aside} aside");
+    }
 
     let mut board = sea(&gpu, [home, -1], -400.);
     board.update_units(units).unwrap();

@@ -34,6 +34,8 @@ const HARBOUR: f32 = 0.45;
 /// From nothing to all of it between these device pixels to a map unit. Farther off no one could see it move, and it asks
 /// for no frames either.
 const NEAR: [f32; 2] = [0.5, 0.9];
+/// How far past its stone the foam may lie: as in afloat.wgsl.
+const FOAM: f32 = 4.;
 /// Frames a second it asks of the page's slow clock: the water's own.
 pub const RATE: u8 = 8;
 
@@ -51,6 +53,13 @@ pub fn rests(clip: Option<&str>, share: f32, steps: f32) -> f32 {
 pub fn takes(rests: f32, harbour: bool, pixels: f32) -> f32 {
     let calm = if harbour { HARBOUR } else { 1. };
     rests * calm * smooth(NEAR[0], NEAR[1], pixels)
+}
+
+/// A ball round a boat and its foam and no more, by how far out its stone and its hull reach and how high it is. Only what
+/// lies in view asks for frames, and the bound for drawing is wider than that.
+pub fn bound([x, y, z]: [f32; 3], base: f32, hull: f32, high: f32) -> ([f32; 3], f32) {
+    let wide = hull.max(base + FOAM);
+    ([x, y, z + high / 2.], wide.hypot(high / 2.))
 }
 
 /// Set a boat on the swell: how high it lies, and how it tips. `home` is the middle of its hex.
@@ -157,6 +166,8 @@ mod tests {
         assert!(water.contains("const OFTEN = .105;"));
         assert!(water.contains("let wind = vec2(.966,-.259);"));
         assert_eq!((OFTEN, WIND), (0.105, [0.966, -0.259]));
+        assert!(include_str!("afloat.wgsl").contains("(foot.z+4.)"));
+        assert_eq!(FOAM, 4.);
     }
 
     #[test]
@@ -187,19 +198,27 @@ mod tests {
         let base = &pack.manifest["base"];
         let told = ["radius", "high"].map(|k| base[k].as_f64().unwrap() as f32);
         assert_eq!(told, STONE);
-        // It stands on the water, reaches so far out, and bears the whole hull.
+        // In each copy it stands on the water, reaches so far out, and bears the whole hull.
         let holds = &pack.bend.as_ref().unwrap().holds;
-        let corners = pack.corners.iter().zip(holds);
-        let (stone, hull): (Vec<_>, Vec<_>) = corners.partition(|(_, h)| h.bones[0] == 0);
-        let out = |p: [f32; 3]| p[0].hypot(p[1]);
-        let far = stone.iter().map(|(c, _)| out(c.position));
-        assert!((far.fold(0., f32::max) - STONE[0]).abs() < 0.05);
-        let low = |of: &[(&pack::Corner, &pack::Hold)]| {
-            let z = of.iter().map(|(c, _)| c.position[2]);
-            z.fold(f32::MAX, f32::min)
-        };
-        assert!(low(&stone).abs() < 0.05);
-        assert!(low(&hull) > STONE[1] - 0.05, "{}", low(&hull));
+        for level in &pack.models["ship"].levels {
+            let own = level.corners.start as usize..level.corners.end as usize;
+            let of = |stone: bool, what: fn([f32; 3]) -> f32| {
+                let corners = pack.corners[own.clone()].iter().zip(&holds[own.clone()]);
+                let mine = corners.filter(move |(_, h)| (h.bones[0] == 0) == stone);
+                mine.map(|(c, _)| what(c.position)).collect::<Vec<_>>()
+            };
+            let most = |of: Vec<f32>| of.into_iter().fold(f32::MIN, f32::max);
+            let measured = [
+                most(of(true, |p| p[0].hypot(p[1]))),
+                -most(of(true, |p| -p[2])),
+                most(of(true, |p| p[2])),
+                -most(of(false, |p| -p[2])),
+            ];
+            let [out, thick] = STONE;
+            for (is, made) in measured.into_iter().zip([out, 0., thick, thick]) {
+                assert!((is - made).abs() < 0.05, "{measured:?}");
+            }
+        }
     }
 
     #[test]

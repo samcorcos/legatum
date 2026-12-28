@@ -1820,7 +1820,8 @@ impl Board {
                 let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
                 if let Some(lap) = lap.filter(|_| visible) {
                     self.afloat.laps.push(lap);
-                    if self.drawn > 0. {
+                    let (middle, radius) = afloat::bound(body.at, base, model.radius, model.high);
+                    if self.drawn > 0. && sees(middle, radius) {
                         self.ambient = afloat::RATE;
                     }
                 }
