@@ -8,6 +8,8 @@ vi.hoisted(() => {
   vi.stubEnv('VITE_LEGATUM_MAP_PREVIEW', '1');
   Object.defineProperty(navigator, 'gpu', { value: {}, configurable: true });
 });
+vi.mock('../commands', async (original) => ({ ...(await original<typeof import('../commands')>()), readySelected: vi.fn() }));
+import { readySelected } from '../commands';
 import { useSound } from '../feel';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
@@ -15,6 +17,7 @@ import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
 import { CommandBar, useCommandBar } from './CommandBar';
 import { RazeConfirm } from './RazeConfirm';
+import { ImproveRow } from './UnitImprovements';
 
 const close = vi.fn(), menu = vi.fn();
 beforeEach(() => {
@@ -228,6 +231,40 @@ it('puts help and lookups before a card’s other choices, which wait for a pick
   await userEvent.keyboard('{Enter}');
   expect(pressed).toEqual(['Archer2 tiles north']);
   card.remove();
+});
+
+it('names an improvement by its order, with what it does and costs, or why not', async () => {
+  const equip = vi.fn();
+  for (const blocked of [false, true]) {
+    cleanup();
+    render(<><div className="unit-panel"><ImproveRow label="Siege" effect="Full damage to Walls up to level I" icon="ui-siege" cost={60} primary={false} active={false}
+      blocked={blocked} reasonId="why" onClick={equip} tip="" />{blocked && <p id="why">Siege needs 60 Gold</p>}</div>
+      <CommandBar close={close} places={{ menu, sidebar: vi.fn() }} /></>);
+    await search('equip siege');
+    expect(screen.getAllByRole('option', { name: /^Equip Siege/ })).toHaveLength(1);
+    expect(document.querySelector('.command-text')?.textContent).toContain(blocked ? 'Siege needs 60 Gold' : 'up to level I · Costs 60 Gold');
+    await userEvent.keyboard('{Enter}');
+    expect(equip).toHaveBeenCalledOnce();
+  }
+  await search('siege');
+  expect(first().querySelector('strong')?.textContent).toBe('Siege');
+});
+
+it('keeps planning and pings when told to by name', async () => {
+  cleanup();
+  const setReady = vi.fn(), setPingMode = vi.fn();
+  useGame.setState({ ready: [true], canPing: () => true, setPingMode });
+  vi.mocked(readySelected).mockImplementation(setReady);
+  render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
+  await search('ready');
+  await userEvent.keyboard('{Enter}');
+  expect(setReady).not.toHaveBeenCalled();
+  await search('keep planning');
+  await userEvent.keyboard('{Enter}');
+  expect(setReady).toHaveBeenCalledOnce();
+  await search('ping');
+  await userEvent.keyboard('{Enter}');
+  expect(setPingMode).toHaveBeenCalledWith(true);
 });
 
 it('says you are Ready rather than taking it back, when asked to end the turn', async () => {

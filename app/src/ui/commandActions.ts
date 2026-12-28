@@ -25,6 +25,7 @@ const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace
 const CHOICES: [selector: string, does: string][] = [['.air-rebase-targets .air-target', 'Rebase to'], ['.air-target', 'Strike'], ['.promote-choice', 'Promote to']];
 
 function nameOf(button: HTMLButtonElement): string {
+  if (button.dataset.command) return button.dataset.command;
   const choice = CHOICES.find(([selector]) => button.matches(selector));
   if (choice) return choice[1] + ' ' + text(button.firstElementChild);
   const group = button.closest('[role="radiogroup"]')?.getAttribute('aria-label');
@@ -43,7 +44,7 @@ const pressable = (button: HTMLButtonElement) => button.isConnected && button.ch
  * button, so an order given here has the same check and the same confirmation, and a new button is listed by itself.
  * A confirmation's own buttons are left out: it is answered where its warning shows. So is turning off what is already on.
  */
-function cardActions(current: () => boolean): Destination[] {
+function cardActions(current: () => boolean): (Destination & { command?: string })[] {
   return [...document.querySelectorAll<HTMLButtonElement>('.unit-panel button, .city-panel button, .goal-action button')].flatMap((button) => {
     const label = nameOf(button);
     if (button.matches('.ask-city') || button.closest('[role="alertdialog"]') || !/\p{L}{2}/u.test(label) || !pressable(button)) return [];
@@ -52,11 +53,12 @@ function cardActions(current: () => boolean): Destination[] {
     const why = on ? 'Already chosen. To change it, use the button on the card.' : off ? button.getAttribute('aria-description') || text(document.getElementById(button.getAttribute('aria-describedby') ?? '')) || "You can't do this now." : '';
     const detail = button.closest('.goal-action') ? 'Faction goal' : button.closest('.city-panel') ? SELECTED_CITY : 'Selected unit';
     const choice = CHOICES.some(([selector]) => button.matches(selector));
-    const command = choice || detail === 'Faction goal' ? undefined : WORDS.find(([start]) => starts(label, start) && (CITY.has(start) || detail !== SELECTED_CITY));
-    // What a target or a promotion would do, beside its name.
-    const does = choice ? [...button.children].slice(1).map(text).filter(Boolean).join(' · ') : '';
+    const command = choice || detail === 'Faction goal' ? undefined : WORDS.find(([start]) => starts(label, start) && CITY.has(start) === (detail === SELECTED_CITY));
+    // What a target, a promotion or an improvement would do and cost, beside its name.
+    const does = (choice ? [...button.children].slice(1).map(text)
+      : button.dataset.command ? [text(button.querySelector('small')), button.closest('.improve-row')?.querySelector('.improve-cost')?.getAttribute('aria-label') ?? ''] : []).filter(Boolean).join(' · ');
     return [{
-      label, detail, aliases: command?.[1] ?? '', text: why || does ? [why || does] : undefined, stays: off, order: !off,
+      label, detail, command: command?.[0], aliases: command?.[1] ?? '', text: why || does ? [why || does] : undefined, stays: off, order: !off,
       pick: !command,
       // The card may have moved on since the bar read it: press only the button the player chose.
       go: () => { if (!off && current() && pressable(button) && !isOff(button) && !isOn(button) && nameOf(button) === label) button.click(); },
@@ -95,7 +97,7 @@ export function actions(s: State, menu: readonly MenuAction[]): Destination[] {
   if (!menu.some((a) => a.id === 'save')) later('Save to file', 'Menu', 'download export', 'Only the host can save an online game.');
   for (const [start, words] of WORDS) {
     const city = CITY.has(start);
-    if (card.some((a) => starts(a.label, start) && (city || !a.detail.startsWith(SELECTED_CITY)))) continue;
+    if (card.some((a) => a.command === start)) continue;
     const selected = city ? s.selection?.kind === 'city' : s.selection?.kind === 'unit' || s.selection?.kind === 'air';
     later(start, city ? 'City order' : 'Unit order', words,
       selected ? `The selected ${city ? 'city' : 'unit'} can’t do this now.` : `Select ${city ? 'a city' : 'a unit'} first.`);

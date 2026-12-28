@@ -9,7 +9,8 @@
   says the next turn waits until you end this one.
 - **What it never does** (review of #3704): a confirmation is answered where its warning shows, not from the bar. It does not
   undo what is already on; a queued purchase is found as "Cancel buying". It closes when the turn or Ready changes.
-- **When Enter waits for a pick:** finding is generous, doing is not. Enter ends the turn, pauses, saves, loads, or gives an order
-  from the short list in `commandActions.ts` (`WORDS`: Skip, Fortify, Build, Buy and the like), and only when its own name was
-  typed and no other begins so. Every other button is found, but the player moves to its row first: leaving a game, a strike's
-  target, a promotion, a province's programme, stopping a build, moving or removing a queued item.
+- **When Enter waits for a pick:** finding is generous, doing is not. Enter ends the turn or keeps planning, pauses or resumes,
+  saves, loads, arms a ping for a teammate, or gives an order from the short list in `commandActions.ts` (`WORDS`: Skip,
+  Fortify, Build, Buy and the like), and only when its own name was typed and no other begins so. Every other button is found,
+  but the player moves to its row first: leaving a game, a strike's target, a promotion, a province's programme, stopping a
+  build, moving or removing a queued item. Switches in Settings are as before.
