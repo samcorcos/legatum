@@ -968,6 +968,54 @@ fn a_wood_sways_only_in_sight() {
     }
 }
 
+/// Near the sea the third number of a river's texels turns from a bearing into the depth of the water. A river that runs
+/// straight looks the same there whatever the depth: a depth read as a bearing would show it breaking up, as at a bend.
+#[test]
+fn the_depth_of_the_sea_never_bends_a_river() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []}).to_string();
+    let [x, y] = middle(5 * SIZE[0] + 5);
+    let (size, _) = shores(&land(|_| true).1, 4., [0; 4]);
+    // East along a row to a shore that crosses it.
+    let texels = |depth: u8| {
+        let texel = |at: u32| {
+            let [east, south] = [at % size[0], at / size[0]].map(|n| n as f32 * 2.);
+            let inland = (128. + 8. * (x + 20. - (east - 30.2))).clamp(0., 255.) as u8;
+            let inside = (128. + 16. * (2.4 - (south - 35. - y).abs()).max(-8.)) as u8;
+            // As `carve` in shoreField.ts writes it: bearing 0 is east.
+            let told = inland >= 152 && inside > 80;
+            [inland, inside, if told { 0 } else { depth }, 77]
+        };
+        (0..size[0] * size[1]).flat_map(texel).collect()
+    };
+    let wide = 640;
+    let look = |depth: u8| {
+        let mut board = bare_board(&gpu, &packet, (size, texels(depth)));
+        board
+            .set_view([x + 13., y], 8., 90., 0., [320., 200.])
+            .unwrap();
+        [2., 4.5, 7.].map(|seconds| gpu.picture_at(&mut board, [wide, 400], seconds))
+    };
+    let (east, west) = (look(0), look(128));
+    // Sixteen pixels a unit, `inland` 5 to 11 of them from the shore, and the middle of the water.
+    let (from, to) = (
+        (wide / 2) as i32 + (16. * -4.) as i32,
+        (wide / 2) as i32 + 32,
+    );
+    for (a, b) in east.iter().zip(&west) {
+        for (px, py) in (from..to).flat_map(|px| (184..216).map(move |py| (px as u32, py))) {
+            let off = apart(a, b, px, py);
+            assert!(off < 2., "{px} {py}: {off}");
+        }
+    }
+    // The river does run: this is not still water, or dry land.
+    let moved = |px| (184..216).any(|py| apart(&east[0], &east[1], px, py) > 2.);
+    assert!((from..to).any(|px| moved(px as u32)));
+}
+
 /// One unit in the middle of a small board, `clip` and `share` as in a pose's row.
 fn figure(gpu: &Gpu, kind: &str) -> impl FnMut(f32, f32, f32) -> image::RgbaImage {
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
