@@ -12,11 +12,12 @@ import { ASK_EVENT, show, useAsk } from './ask/askState';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type AskContext } from './ask/questions';
 import './commandBar.css';
 
-const blockers = 'dialog[open]:not([data-dismissible]):not(.command-bar), [data-game-overlay]:not([data-dismissible]):not(.menu):not(.command-bar), .moment-card, .era-takeover, .campaign-launch, .campaign-dispatch';
+const blockers = 'dialog[open]:not([data-dismissible]):not(.command-bar), [data-game-overlay]:not([data-dismissible]):not(.menu):not(.command-bar), .moment-card, .era-takeover, .campaign-launch, .campaign-dispatch, [role="alertdialog"]';
 
 export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
-  const [seat, setSeat] = useState<number | null>(null);
-  const available = useGame((s) => !s.busy && !s.place && !!s.views?.[s.seat] && !s.views[s.seat]?.finished && !isReadOnlyObserver(s) ? s.seat : null);
+  const [seat, setSeat] = useState<string | null>(null);
+  // The turn and Ready belong to it: a bar left open over a new turn closes, or its Enter would answer the wrong one.
+  const available = useGame((s) => !s.busy && !s.place && !!s.views?.[s.seat] && !s.views[s.seat]?.finished && !isReadOnlyObserver(s) ? [s.seat, s.views[s.seat]!.turn, !!s.ready[s.seat]].join() : null);
   const close = () => setSeat(null);
   const open = () => {
     if (available === null || document.querySelector(blockers)) return;
@@ -67,8 +68,10 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
   const menu = places?.menu, sidebar = places?.sidebar;
   const rows = useMemo(() => menu && sidebar ? destinations(state, menu, sidebar) : [], [state, menu, sidebar]);
   const settings = useSettingRows(() => menu?.('settings'));
-  // After the places, so Enter in a bar just opened never ends the turn. Read as the bar opens, while the card it reads is on the screen.
-  const [doing] = useState(() => places ? actions(state, places.actions ?? []) : []);
+  // After the places, so Enter in a bar just opened never ends the turn. Read from the card on the screen, so after it is drawn.
+  const [doing, setDoing] = useState<Destination[]>([]);
+  useLayoutEffect(() => { if (places) setDoing(actions(useGame.getState(), places.actions ?? [])); },
+    [state.views?.[state.seat], state.selection, state.orders[state.seat], places?.actions?.map((a) => a.label).join()]);
   // The Guide's text is a large file of its own: it arrives while the player types.
   const [guide, setGuide] = useState<Destination[]>([]);
   useEffect(() => {
@@ -109,8 +112,8 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
     : !context ? found
     : !query.trim() || unanswered ? [...questions(suggested(context)), ...(unanswered ? [] : found)]
     : isQuestion(query) && !asksWhatIs(query, named[0]) ? [...typed, ...named, ...mentions] : [...named, ...typed, ...mentions];
-  // Questions offered in place of an answer are not one: Enter takes one only once it is picked.
-  const unpicked = unanswered ? 1 : 0;
+  // Questions offered in place of an answer are not one, and "how do I disband?" is not an order: Enter takes one only once it is picked.
+  const unpicked = unanswered || (isQuestion(query) && matches[0]?.order) ? 1 : 0;
   const active = Math.min(index - unpicked, matches.length - 1);
   const text = matches[active]?.text;
   useLayoutEffect(() => {

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -12,7 +12,7 @@ import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
 import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
-import { CommandBar } from './CommandBar';
+import { CommandBar, useCommandBar } from './CommandBar';
 
 const close = vi.fn(), menu = vi.fn();
 beforeEach(() => {
@@ -119,6 +119,49 @@ it('presses the selected card’s own buttons, and gives a blocked one’s reaso
   card.remove();
 });
 
+it('never presses a button that moved on, a confirmation, or one that would undo what is on', async () => {
+  cleanup();
+  const pressed = vi.fn(), card = document.createElement('div');
+  card.className = 'city-panel';
+  card.innerHTML = '<button>Fortify</button><button aria-pressed="true">Automate Bern</button><div role="note"><button>Raze Bern</button></div>';
+  card.addEventListener('click', pressed);
+  document.body.append(card);
+  render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
+  await search('automate');
+  expect(document.querySelector('.command-text')?.textContent).toContain('Already chosen');
+  await userEvent.keyboard('{Enter}');
+  // A question is not an order: Enter waits until one is picked.
+  await search('how do I fortify?');
+  await userEvent.keyboard('{Enter}');
+  expect(close).not.toHaveBeenCalled();
+  await search('fortify');
+  card.querySelector('button')!.textContent = 'Disband';
+  await userEvent.keyboard('{Enter}');
+  expect(pressed).not.toHaveBeenCalled();
+  await search('raze bern');
+  expect(first().textContent).toContain('Raze Bern');
+  card.querySelector('div')!.setAttribute('role', 'alertdialog');
+  await userEvent.keyboard('{Enter}');
+  expect(pressed).not.toHaveBeenCalled();
+  act(() => useGame.setState({ selection: null, orders: [[]] }));
+  await search('raze bern');
+  expect(screen.queryByRole('option', { name: /Raze Bern/ })).toBeNull();
+  card.remove();
+});
+
+it('closes when the turn or Ready changes under it, so its Enter never answers the next turn', () => {
+  cleanup();
+  const Host = () => { const bar = useCommandBar(vi.fn()); return bar.visible ? <CommandBar close={bar.close} places={{ menu, sidebar: vi.fn() }} /> : null; };
+  render(<Host />);
+  const view = useGame.getState().views![0]!;
+  for (const next of [{ ready: [true] }, { views: [{ ...view, turn: view.turn + 1 }], ready: [false] }]) {
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(screen.queryByRole('combobox')).not.toBeNull();
+    act(() => useGame.setState(next));
+    expect(screen.queryByRole('combobox')).toBeNull();
+  }
+});
+
 it('finds what to use by the words for what a player wants to do', async () => {
   cleanup();
   const game = citiesFixture();
@@ -126,7 +169,7 @@ it('finds what to use by the words for what a player wants to do', async () => {
   useGame.setState({ views: [viewFromFixture(game, 0)] });
   render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
   for (const [query, label] of [['mute', 'Turn off sound'], ['declare war', 'Diplomacy'], ['give gold', 'Diplomacy'], ['change production', 'Cities'],
-    ['next unit', 'Next decision'], ['explore', 'Auto-explore'], ['buy tile', 'Buy'], ['buy', 'Buy resources'], ['stats', 'Rivals'], ['zoom', 'Controls'], ['end turn', 'End turn'], ['orders', 'This Turn']] as const) {
+    ['next unit', 'Next decision'], ['explore', 'Auto-explore'], ['buy tile', 'Buy a tile'], ['buy', 'Buy resources'], ['stats', 'Rivals'], ['zoom', 'Controls'], ['end turn', 'End turn'], ['orders', 'This Turn']] as const) {
     await search(query);
     expect(first().textContent, query).toContain(label);
   }

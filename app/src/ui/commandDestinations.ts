@@ -18,6 +18,8 @@ export type MenuPage = 'menu' | 'settings' | 'account' | 'earlier';
  * ranks: the row must keep its place under the highlight.
  */
 export interface Destination { label: string; detail: string; aliases: string; name?: string; stays?: boolean; go(): void;
+  /** It gives an order. */
+  order?: boolean;
   /** Something to look up, listed once the player types. */
   topic?: boolean;
   /** What it is, shown while it is highlighted. */

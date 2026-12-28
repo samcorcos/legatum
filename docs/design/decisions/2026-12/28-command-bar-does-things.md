@@ -7,3 +7,6 @@
 - **How:** it presses the same button the player would, so each check and confirmation is the same.
 - **When it can't be done:** the action is still found, and says why or what to select first. In a game on one screen, "pause"
   says the next turn waits until you end this one.
+- **What it never does** (review of #3704): a confirmation is answered where its warning shows, not from the bar. It does not undo what is
+  already on; a bought item is found as "Cancel buying". It closes when the turn or Ready changes. "How do I disband?" waits
+  until the player picks a row.
