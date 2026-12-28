@@ -35,3 +35,4 @@
 .m-shell .command-answer:not(:empty) { max-height: 54dvh; }
 .m-shell .command-answer:not(:empty) + [role=listbox] { max-height: calc(12px + round(down, 24dvh, 44px)); }
 .m-shell .command-search button, .m-city-page .ask-city { min-height: 44px; }
+.command-bar [role=listbox]:empty { display: none; }
