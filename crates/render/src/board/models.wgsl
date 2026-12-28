@@ -195,7 +195,9 @@ fn firelight(fires: u32, at: vec3f, n: vec3f, paint: vec3f, black: f32) -> vec3f
 // passes over it. The clock stands at 0 when nothing may move, and then the gleam is away.
 fn gilt(shine: f32, at: vec3f, foot: vec3f, paint: vec3f) -> vec3f {
     let own = fract(board.seconds/7.+chance(floor(foot.xy)));
-    let gleam = exp(-pow((at.x+.5*at.z-mix(-40.,220.,own))/9.,2.))*f32(board.seconds > 0.);
+    // Not pow(), which gives no number for a base below 0 on some graphics chips: the ruin was black there.
+    let away = (at.x+.5*at.z-mix(-40.,220.,own))/9.;
+    let gleam = exp(-away*away)*f32(board.seconds > 0.);
     // The door is lit from inside. Bronze and stone only shine by daylight.
     let lamp = smoothstep(.95,.99,shine);
     return smoothstep(.85,.9,shine)*(paint*(.35+.5*lamp)+vec3(1.,.86,.45)*.8*gleam*(1.-lamp));
