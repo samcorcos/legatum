@@ -60,7 +60,7 @@ static FLEET: [(&str, Craft); 8] = [
         "biplane",
         Craft {
             bodies: &[plane(&[vec3(0., 12.8, 22.775)])],
-            reach: 7.13,
+            reach: 7.4,
             ..JET
         },
     ),
@@ -68,7 +68,7 @@ static FLEET: [(&str, Craft); 8] = [
         "fighter",
         Craft {
             bodies: &[plane(&[vec3(0., 14.535, 22.775)])],
-            reach: 6.33,
+            reach: 6.6,
             ..JET
         },
     ),
@@ -76,7 +76,7 @@ static FLEET: [(&str, Craft); 8] = [
         "bomber",
         Craft {
             bodies: &[plane(&[vec3(-5.59, 6.78, 23.08), vec3(5.59, 6.78, 23.08)])],
-            reach: 3.5,
+            reach: 3.7,
             ..JET
         },
     ),
@@ -115,7 +115,7 @@ static FLEET: [(&str, Craft); 8] = [
                     ],
                 },
             ],
-            reach: 2.2,
+            reach: 2.13,
             lifts: true,
         },
     ),
@@ -518,8 +518,9 @@ mod tests {
         for (piece, pack, _, flight) in fleet() {
             let bend = pack.bend.as_ref().unwrap();
             let blades = 1 + flight.craft.bodies.len();
+            let mut counts = vec![];
             for (n, (_, hub)) in flight.craft.hubs().enumerate() {
-                for level in &pack.models[piece].levels {
+                for (fine, level) in pack.models[piece].levels.iter().enumerate() {
                     let own: Vec<_> = (level.corners.clone())
                         .map(|k| k as usize)
                         .filter(|&k| {
@@ -537,6 +538,9 @@ mod tests {
                         low.fold([Vec3::MAX, Vec3::MIN], |[a, b], p| [a.min(p), b.max(p)]);
                     let off = ((low + high) / 2.).distance(hub);
                     assert!(piece == "bomber" || off < 0.12, "{piece} {n}: {off}");
+                    if fine == 0 {
+                        counts.push(own.len());
+                    }
                     for k in own {
                         let row = usize::from(flight.clip.first);
                         let shrunk = place(&pack, bend, row, k).distance(hub);
@@ -544,6 +548,10 @@ mod tests {
                     }
                 }
             }
+            // A stray part near one of them, or a blade's side left behind, would make them differ. The coarser level
+            // simplifies some blades more than others.
+            let alike = counts.iter().all(|&n| n == counts[0]);
+            assert!(alike, "{piece}: {counts:?}");
         }
     }
 

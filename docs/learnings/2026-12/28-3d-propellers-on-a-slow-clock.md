@@ -9,3 +9,6 @@
 - A clip appended this way must be the last in the poses, as an `idle` clip in a file must, because `models.wgsl` counts back from the end.
 - The amount of a disc that shows is worked out from what is missing of its blades. So the two change over together in every blend, and
   no state says which of them is meant to show.
+- Green checks can be about yesterday's models. While this waited in the CI queue, all eight aircraft packs were rebuilt on master, and
+  neither the review nor CI had seen them together with this. Before a merge, look for changed packs under any code that holds numbers
+  from a mesh, merge them in and draw again.

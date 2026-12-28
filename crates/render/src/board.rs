@@ -2452,6 +2452,11 @@ mod tests {
         assert_eq!(draw("CombatDrone", true, [x, y], 5.), (4, true, true));
         assert_eq!(draw("CombatDrone", true, [x, y], 0.), (0, true, true));
         assert_eq!(draw("CombatDrone", false, [x, y], 6.), (0, false, false));
+        assert_eq!(
+            draw("CombatDrone", true, [x + 122., y - 45.], 7.),
+            (0, false, true)
+        );
+        assert!(board.discs.list.is_empty());
     }
 
     #[test]

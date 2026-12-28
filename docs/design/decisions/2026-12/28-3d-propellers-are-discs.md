@@ -5,4 +5,5 @@
   come back as the aircraft falls, and whenever Map animations are off. The stone, the badge and every ground vehicle stay still.
 - **Why a disc:** the map's quiet motion runs on a slow clock of 4 to 8 frames a second. Blades that really turned would jump from
   place to place on it, which asks for attention. A disc is also what the eye makes of a real propeller.
-- **How much:** at normal zoom an aircraft changes about two thirds as much from frame to frame as a standing Spearman.
+- **How much:** at normal zoom an aircraft changes between half and three quarters as much from frame to frame as a standing
+  Spearman.
