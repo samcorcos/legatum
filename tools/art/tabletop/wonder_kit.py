@@ -57,6 +57,21 @@ def foot(x, y, big, mid):
     return np.maximum(out, .25 * out + .75 * np.hypot(x, y) / 31.2) + .035 * (big + mid)
 
 
+def coves(x, y, *cuts):
+    """How far the foot of a high back draws in from the hex's side: for each cove its bearing from the east by the north and
+    its half width, in degrees, then its depth, 1 being the whole way in."""
+    a = np.degrees(np.arctan2(-y, x))
+    return sum(deep * np.exp(-((((a - at + 180) % 360 - 180) / wide) ** 2)) for at, wide, deep in cuts)
+
+
+def scree(c, out, small, mid):
+    """The paint of a high back, whose foot lies at 1: a skirt of rubble there, and past it the map's own land."""
+    out = out + .03 * mid + .02 * small
+    rubble = rgb(142, 122, 94) * (1 + .20 * small + .08 * mid)[..., None]
+    c = mixed(c, rubble, .8 * smooth(.84, .93, out) * smooth(-1.4, .2, small + .5 * mid))
+    return c, smooth(1.03, .95, out)
+
+
 def ring(x, y):
     """How far a place lies from the road round the back (`ring` in crates/render/src/board/wonders.rs)."""
     a = np.radians(np.linspace(-30, 210, 361))

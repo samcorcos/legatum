@@ -2,7 +2,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 from falls import BASALT, curtain, stream, wall
-from wonder_kit import (HIGH, PAINT, brim, distance, edge, field, joined, line, mixed, noise, off, rgb, ribbon, sampled, shrunk,
+from wonder_kit import (HIGH, PAINT, brim, coves, distance, edge, field, foot as footing, joined, line, mixed, noise, off, rgb, ribbon, sampled, scree, shrunk,
                         side_of, smooth, texture)
 
 
@@ -36,7 +36,11 @@ def iguazu(pack):
     round_ = smooth(1., .70, brim(x, y, big, mid))
     south = BANK * round_ * smooth(33, 12, y + .5 * abs(x)) + .5 * mid + .8 * smooth(.2, 1.2, big)
     back = smooth(3, 11, lip - y)
-    land = np.where(north, TOP * smooth(1., .80 - .16 * back, out + (brim(x, y, big, mid) - out) * back + .018 * mid), 0)
+    # Behind, its foot is round. Coves draw it in from the hex's sides, but not the top, and none comes near the brow.
+    cove = coves(x, y, (121, 8, .19), (143, 10, .23), (62, 12, .24), (38, 6, .14), (92, 6, .10)) * smooth(7, 14, lip - y)
+    reach = out + (np.maximum(brim(x, y, big, mid), footing(x, y, big, mid)) - out) * back + .018 * mid
+    ends = 1. - .04 * back - cove
+    land = np.where(north, TOP * smooth(ends, .80 - .16 * back - .35 * cove, reach), 0)
     ease = smooth(9, -2, y - lip) * smooth(19, 23, abs(x)) * side * TOP
     high = np.where(north, land, np.maximum(south, ease))
     isle = np.hypot(x - 2.2, y + 16.2) + .9 * mid + .8 * np.sin(3 * np.arctan2(y + 16.2, x - 2.2) + 2)
@@ -46,7 +50,7 @@ def iguazu(pack):
     v = np.where(isle < 10, np.minimum(v, (isle - 9.2) / 2), v)
     for ix, iy, r in ((-15.4, -7.6, 1.9), (-8.6, -7.4, 1.5), (9.8, -8.6, 1.6), (15.6, -3.4, 1.5), (-20, -6, 2)):
         v = np.minimum(v, (np.hypot((x - ix) / 1.5, y - iy) - r) / 1.5)
-    river = smooth(-.12, .22, v + .16 * mid + .07 * small) * north * smooth(.90 - .09 * back, .84 - .10 * back, out + .02 * mid)
+    river = smooth(-.12, .22, v + .16 * mid + .07 * small) * north * smooth(.90 - .12 * back, .84 - .14 * back, reach + .6 * cove)
     high = high - .55 * river
     level = np.where(shelf > .5, SHELF - .5, floor)
     solid = np.where(cut > .5, level, high)
@@ -70,7 +74,8 @@ def iguazu(pack):
     # The water lies calm on the shelf between the two falls.
     calm = mixed(rgb(96, 142, 148), rgb(138, 178, 178), smooth(-1, 1.4, .7 * mid + .4 * small))
     c = mixed(c, calm, smooth(.3, .6, shelf))
-    pack.ground('IguazuFalls', c, ground.reshape(HIGH, 2, HIGH, 2).mean((1, 3)))
+    c, own = scree(c, np.where(north, reach / ends, 0) * smooth(.2, .8, back), small, mid)
+    pack.ground('IguazuFalls', np.dstack([c, own]), ground.reshape(HIGH, 2, HIGH, 2).mean((1, 3)))
 
     down = side_of(brow, (0, 6))
     foot = np.where(np.arange(len(brow)) < joins, SHELF, FLOOR)
@@ -104,7 +109,7 @@ def iguazu(pack):
     i, j = (((places[:, k] + 36) / 72 * PAINT).astype(int) for k in (1, 0))
     up = places[:, 1] < lip[i, j]
     size = luck.uniform(.27, .43, len(places)) * np.where(up, .85, 1)
-    free = (out[i, j] < .95) & (cut[i, j] == 0) & (river[i, j] < .1) & (isle[i, j] > 9.4) & (rims[i, j] > 1.5)
+    free = ((brim(x, y, big, mid) + .04 * mid)[i, j] < .93) & (cut[i, j] == 0) & (river[i, j] < .1) & (isle[i, j] > 9.4) & (rims[i, j] > 1.5)
     held = np.zeros((0, 3))
     for (px, py), s in zip(places[free], size[free]):
         if (np.hypot(held[:, 0] - px, held[:, 1] - py) > 1.3 + 3.35 * np.maximum(held[:, 2], s)).all():
