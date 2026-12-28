@@ -1,8 +1,9 @@
-"""Take the elephant's shape and skin out of its published file, once, into source.npz.
+"""Take an animal's shape and skin out of its published file, once, into source.npz.
 
-python3 -I extract.py model.glb source.npz
+python3 -I extract.py model.glb source.npz [parts.json]
 
-"Elephant" by SDPM Esare (sdpm), CC BY 4.0. See parts.json for where the file comes from and its SHA-256.
+"Elephant" by SDPM Esare (sdpm), CC BY 4.0, unless another animal's parts.json is named. That file says where the model
+comes from and its SHA-256.
 """
 
 import hashlib
@@ -15,14 +16,13 @@ import sys
 import numpy as np
 from PIL import Image
 
-SOURCE = json.loads((Path(__file__).parent / "parts.json").read_text())["source"]
 WIDTH = {"SCALAR": 1, "VEC2": 2, "VEC3": 3}
 KIND = {5123: "<u2", 5125: "<u4", 5126: "<f4"}
 
 
-def main(glb, out):
+def main(glb, out, parts=Path(__file__).parent / "parts.json"):
     data = Path(glb).read_bytes()
-    assert hashlib.sha256(data).hexdigest() == SOURCE["sha256"], "Not the file in parts.json"
+    assert hashlib.sha256(data).hexdigest() == json.loads(Path(parts).read_text())["source"]["sha256"], "Not the file in parts.json"
     size = struct.unpack("<I", data[12:16])[0]
     scene, blob = json.loads(data[20 : 20 + size]), data[28 + size :]
 
