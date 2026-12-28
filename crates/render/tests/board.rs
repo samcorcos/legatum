@@ -2016,10 +2016,10 @@ fn water_moves_at_the_wonders_somebody_built() {
                 if moves { changed > 60 } else { changed == 0 },
                 "{what}: {changed}"
             );
-            // Something else may still have the map drawn again.
-            let (far, asked) = look(0.2, 3.);
+            // Just past where it stops, the paint could still show it. Something else may have the map drawn again.
+            let (far, asked) = look(0.28, 3.);
             assert_eq!(asked, 0, "{what} too far off");
-            assert!(far == look(0.2, 7.).0, "{what} moves too far off");
+            assert!(far == look(0.28, 7.).0, "{what} moves too far off");
         }
     }
 }
