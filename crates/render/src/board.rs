@@ -12,6 +12,7 @@ pub mod cast;
 mod deposits;
 mod finish;
 mod fish;
+mod flags;
 mod flight;
 mod gpu;
 mod ground;
@@ -94,6 +95,7 @@ pub struct Board {
     models: Models,
     finish: finish::Finish,
     fish: fish::Fish,
+    flags: flags::Flags,
     afloat: afloat::Afloat,
     spray: spray::Spray,
     /// The waterfalls in view, for their spray.
@@ -310,6 +312,7 @@ impl Board {
         Self {
             models: Models::new(d, &lit, &blind, &ground.layouts),
             fish: fish::Fish::new(d, &lit, &ground.layouts),
+            flags: flags::Flags::new(d, &lit),
             afloat: afloat::Afloat::new(d, &lit, &ground.layouts),
             ground,
             finish: finish::Finish::new(d, &lit, format),
@@ -399,6 +402,7 @@ impl Board {
             self.burnt.clear();
             self.landmarks.clear();
             self.fish.clear();
+            self.flags.clear();
             self.caravans = Default::default();
             self.bare.clear();
             // Without known land no ground is laid, and nothing would set the bridges out again.
@@ -656,7 +660,10 @@ impl Board {
             let houses: Vec<_> = places.map(|p| (&lots[p.lot].model[..], *p)).collect();
             let walls = |pieces| own.plan.walls.as_ref().map(|w| (w, pieces));
             let ring = walls(towns::ring(city.walls, roads).collect());
-            (self.models).build(d, &name, &from, &houses, ring, size(city), &ground);
+            let mesh = (self.models).build(d, &name, &from, &houses, ring, size(city), &ground);
+            let ringed = (own.plan.walls.as_ref()).filter(|_| towns::walled(city.walls));
+            let spots = flags::spots(tile, &from, &houses, ringed, size(city), &mesh);
+            self.flags.set(tile, spots);
             let more: Vec<_> = towns::works(age(city), city.walls, roads).collect();
             if more.is_empty() {
                 self.models.raze(d, &rings);
@@ -672,6 +679,7 @@ impl Board {
                 );
             }
         } else {
+            self.flags.set(tile, vec![]);
             self.models.raze(d, &name);
             self.models.raze(d, &rings);
         }
@@ -1556,6 +1564,10 @@ impl Board {
         }
         self.afloat.send(d, q);
         self.spray.rise(d, q, &self.falls, seconds);
+        if (self.flags).fly(d, q, &self.cities, &self.land, &sees, scale(&view, 1.)) && seconds > 0.
+        {
+            self.ambient = self.ambient.max(8);
+        }
         self.discs.send(d, q);
         self.campfires.light(d, q, &self.fires);
         self.hexes(d, q, &view, density, &sees, &sun.sees());
@@ -1612,6 +1624,7 @@ impl Board {
             self.ground
                 .draw(&mut pass, &self.shown[usize::from(sun)], sun);
             if !sun {
+                self.flags.draw(&mut pass);
                 self.fish.draw(&mut pass, groups);
                 self.afloat.draw(&mut pass, groups);
                 self.discs.draw(&mut pass);

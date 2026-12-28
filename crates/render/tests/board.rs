@@ -2738,6 +2738,19 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         assert!(looks.iter().all(|l| differ(l, &still) > 200), "era {era}");
         looks.push(still);
     }
+    // A town's pennants beside the road ask for fewer frames, and take none from the caravans.
+    let mut board = open(true);
+    let town = serde_json::json!([
+        0,
+        [[from + SIZE[0] + 2, 7, 1, 1, "Rome", 0, 0, 0, [200, 40, 40]]]
+    ]);
+    board.update_cities(&town.to_string()).unwrap();
+    gpu.packs(&mut board);
+    shot(&mut board, 0.4);
+    assert_eq!(board.ambient(), 8, "the pennants alone");
+    send(&mut board, 40, 4);
+    shot(&mut board, 0.4);
+    assert_eq!(board.ambient(), 12, "the pennants slow the caravans");
     // With nothing else on the map that moves, the board itself asks for the frames that bring the next one, also when
     // goods come back to a road that had none.
     let mut board = open(true);
@@ -2840,6 +2853,70 @@ fn fish_swim_only_where_the_seat_sees_them() {
     look(&mut board, [x, y], 1.25);
     shot(&mut board, 6.);
     assert!(board.ambient() == 0, "the last seat's fish");
+}
+
+/// Pennants fly over a town in its owner's colour. They stream only over a town in sight, and only while the clock runs.
+#[test]
+fn a_pennant_streams_only_over_a_town_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let differ = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        a.pixels().zip(b.pixels()).filter(|(a, b)| a != b).count()
+    };
+    let [red, blue] = [[200, 40, 40], [40, 80, 200]];
+    for live in [true, false] {
+        let tiles = vec![("Desert", live, 0); count as usize];
+        let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+        let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
+        let own = |board: &mut Board, color: [u8; 3]| {
+            let town = serde_json::json!([0, [[tile, 7, 2, 1, "Rome", 1, 0, 0, color]]]);
+            board.update_cities(&town.to_string()).unwrap();
+        };
+        own(&mut board, red);
+        // Its houses alone: no scrub, which sways too.
+        let own_houses = board
+            .packs_wanted()
+            .into_iter()
+            .filter(|p| p.starts_with("town-"));
+        gpu.install(&mut board, &own_houses.collect::<Vec<_>>());
+        assert_eq!(board.towns(), [tile as u32]);
+        let look = |board: &mut Board, [x, y, zoom]: [f32; 3], seconds| {
+            board.set_view([x, y], zoom, 50., 0., [180., 120.]).unwrap();
+            let picture = gpu.picture_at(board, [360, 240], seconds);
+            (picture, board.ambient())
+        };
+        let near = [x, y, 2.4];
+        let (still, asked) = look(&mut board, near, 0.);
+        assert_eq!(asked, 0, "a stopped clock");
+        for seconds in [3., 6.] {
+            let (then, asked) = look(&mut board, near, seconds);
+            let changed = differ(&still, &then);
+            assert_eq!(asked, if live { 8 } else { 0 });
+            assert!(if live { changed > 40 } else { changed == 0 }, "{changed}");
+        }
+        assert!(look(&mut board, near, 0.).0 == still, "as it was");
+        for far in [[x, y, 0.3], [x + 9000., y, 2.4]] {
+            assert_eq!(look(&mut board, far, 6.).1, 0, "nothing to see at {far:?}");
+        }
+        // Another empire's town differs in its pennants alone, and the board has to be told of nothing else.
+        own(&mut board, blue);
+        let taken = look(&mut board, near, 0.).0;
+        let changed = differ(&still, &taken);
+        assert!(
+            (40..2500).contains(&changed),
+            "{changed} pixels changed hands"
+        );
+        // The town falls to ruins.
+        board.update_cities("[0,[]]").unwrap();
+        assert_eq!(look(&mut board, near, 6.).1, 0, "a pennant over no town");
+    }
 }
 
 #[test]
