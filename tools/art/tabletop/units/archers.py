@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parent), str(HERE.parents[1] / 'keshig')]
+sys.path.insert(0, str(HERE.parent))
 from idle import PACKS, PARENT, BONES, about, at, joints, onto, turned  # noqa: E402
 from roll import vector  # noqa: E402
 
@@ -299,7 +299,7 @@ def bow(mesh, shape, level):
     ahead = unit(ahead - up * (ahead @ up))
     lines, share = [], []
     n = (10, 7, 5)[level]
-    for end, sign in ((low, -1), (top, 1)):
+    for end in (low, top):
         t = np.linspace(0, 1, n + 1)
         rise, back = (end - grip) @ up, (end - grip) @ ahead
         d, r, t = shape(t)
