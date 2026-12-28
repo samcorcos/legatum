@@ -396,10 +396,10 @@ fn a_pennant_goes_up_after_its_roof() {
         board.update_cities("[0, []]").unwrap();
         (board, town)
     });
-    let look = |boards: &mut [(Board, serde_json::Value); 2], seconds| {
+    let look = |boards: &mut [(Board, serde_json::Value); 2], zoom, seconds| {
         boards.each_mut().map(|(board, _)| {
             let view = [360., 240.];
-            board.set_view(middle(TOWN), 3., 50., 0., view).unwrap();
+            board.set_view(middle(TOWN), zoom, 50., 0., view).unwrap();
             gpu.picture_at(board, [720, 480], seconds)
         })
     };
@@ -412,15 +412,25 @@ fn a_pennant_goes_up_after_its_roof() {
         let rows: Vec<_> = changed.map(|(_, y, _)| y as f32).collect();
         (rows.len(), rows.iter().sum::<f32>() / rows.len() as f32)
     };
-    look(&mut boards, 5.);
-    boards
-        .iter_mut()
-        .for_each(|(board, town)| board.update_cities(&town.to_string()).unwrap());
-    let [first, then, rest] = [6., 6.3, 7.].map(|seconds| row(look(&mut boards, seconds)));
-    println!("{first:?} {then:?} {rest:?}");
-    // None of it lies on the ground before its house is there.
-    assert!(first.0 == 0 && then.0 > 20);
-    assert!(then.1 > rest.1 + 3.);
+    // At normal zoom the pole is drawn over twice as long as close up.
+    for (zoom, start) in [(3., 5.), (1.25, 10.)] {
+        let towns = |boards: &mut [(Board, serde_json::Value); 2], there: bool| {
+            for (board, town) in boards {
+                let none = serde_json::json!([0, []]);
+                let cities = if there { &*town } else { &none };
+                board.update_cities(&cities.to_string()).unwrap();
+            }
+        };
+        towns(&mut boards, false);
+        look(&mut boards, zoom, start);
+        towns(&mut boards, true);
+        let [first, then, rest] =
+            [1., 1.4, 2.].map(|later| row(look(&mut boards, zoom, start + later)));
+        println!("{zoom}: {first:?} {then:?} {rest:?}");
+        // None of it stands on the ground before its house is there.
+        assert_eq!(first.0, 0);
+        assert!(then.0 > 20 && then.1 > rest.1 + 3.);
+    }
 }
 
 /// A Royal Tomb may move to the next hex, or come before its moment in the turn, and its row does not say which.

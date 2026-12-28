@@ -19,7 +19,7 @@ export { openPoints } from '../ui/ageCard/openPoints';
 export { MAX_MOVE_PIPS, MovePips } from '../ui/MovePips';
 /** The one shared film player (letterboxed on an upright screen) and the moment playback the plates read
  * (mobile/moments/). Both stay where they are: the desktop takeovers use the same ones. */
-export { Cinematic } from '../celebrate/Cinematic';
+export { Cinematic, type FilmScene } from '../celebrate/Cinematic';
 export { useCelebration };
 /** Your fights are still playing: the turn's story and alarms come after them. */
 export { useStoryWaits } from '../celebrate/FightStrip';

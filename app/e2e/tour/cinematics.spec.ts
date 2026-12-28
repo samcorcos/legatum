@@ -17,37 +17,51 @@ async function expectResultFits(card: Locator, viewport: { width: number; height
   }
 }
 
-/** Mirrors the portrait rules at the end of celebrate/eraTakeover.css. */
+/** Mirrors the caption and portrait rules at the end of celebrate/eraTakeover.css. */
 async function expectFilmFraming(film: Locator, viewport: { width: number; height: number }) {
   const video = film.locator('video');
   const caption = film.locator('.et-cine-cap');
   const skip = (await film.getByRole('button', { name: /^Skip/ }).boundingBox())!;
   expect(skip.y).toBeGreaterThanOrEqual(0);
   expect(skip.y + skip.height).toBeLessThanOrEqual(viewport.height);
-  if (viewport.height < viewport.width) {
-    expect(await video.evaluate((v) => getComputedStyle(v).objectFit)).toBe('cover');
-    await expect(caption).toBeHidden();
-    return;
-  }
-  // Upright: the whole landscape frame shows edge to edge, letterboxed, with Skip below it.
-  const frame = (await video.boundingBox())!;
-  expect(frame.width).toBeCloseTo(viewport.width, 0);
-  expect(frame.height).toBeCloseTo(viewport.width * 9 / 16, 0);
-  expect(frame.y).toBeGreaterThanOrEqual(0);
-  expect(await video.evaluate((v) => getComputedStyle(v).objectFit)).toBe('contain');
-  expect(skip.y).toBeGreaterThanOrEqual(frame.y + frame.height);
-  if (viewport.height * 3 < viewport.width * 4) { await expect(caption).toBeHidden(); return; }
-  // Tall: the title sits above the frame, whole, even when it wraps to several lines.
+  // The words show on every screen: a film that says nothing left new players guessing (#3773).
+  const inside = async () => {
+    const cap = (await caption.boundingBox())!;
+    expect(cap.x).toBeGreaterThanOrEqual(0);
+    expect(cap.x + cap.width).toBeLessThanOrEqual(viewport.width);
+    expect(cap.y + cap.height).toBeLessThanOrEqual(viewport.height);
+    return cap;
+  };
+  await expect(caption).toBeVisible();
+  // In the film's own type: the end screen's paragraph style once left these words tiny and faint.
+  const look = (part: string) => film.locator(part).evaluate((el) => { const c = getComputedStyle(el); return { size: parseFloat(c.fontSize), style: c.fontStyle, color: c.color, opacity: c.opacity }; });
+  await expect.poll(async () => (await look('.et-cine-title')).opacity, { timeout: 15_000 }).toBe('1');
+  expect(await look('.et-cine-title')).toMatchObject({ style: 'normal', color: 'rgb(243, 234, 214)' });
+  expect((await look('.et-cine-title')).size).toBeGreaterThanOrEqual(28);
+  expect((await look('.et-cine-kicker')).size).toBeGreaterThanOrEqual(14);
   const title = film.locator('.et-cine-title');
   const original = await title.textContent();
-  for (const text of [null, 'You meet the Byzantine Empire · Constantine the Great']) {
+  const long = 'You met the Byzantine Empire · Constantine the Great';
+  const upright = viewport.height > viewport.width;
+  expect(await video.evaluate((v) => getComputedStyle(v).objectFit)).toBe(upright ? 'contain' : 'cover');
+  for (const text of [null, long]) {
     if (text) await title.evaluate((el, t) => { el.textContent = t; }, text);
-    const cap = (await caption.boundingBox())!;
-    const now = (await video.boundingBox())!;
-    expect(cap.y).toBeGreaterThanOrEqual(0);
-    expect(cap.y + cap.height).toBeLessThanOrEqual(now.y + 1);
-    expect(now.y + now.height).toBeLessThanOrEqual(skip.y + 1);
-    expect(await film.getByRole('button', { name: /^Skip/ }).evaluate((b) => b.getBoundingClientRect().bottom)).toBeLessThanOrEqual(viewport.height);
+    const cap = await inside();
+    if (!upright) {
+      // Over the lower part of the picture, clear of Skip.
+      expect(cap.y).toBeGreaterThanOrEqual(viewport.height * 0.35);
+      expect(cap.x + cap.width).toBeLessThanOrEqual(skip.x);
+      continue;
+    }
+    // Upright: the whole landscape frame, edge to edge, with the words and Skip under it.
+    const frame = (await video.boundingBox())!;
+    expect(frame.width).toBeCloseTo(viewport.width, 0);
+    expect(frame.height).toBeCloseTo(viewport.width * 9 / 16, 0);
+    expect(frame.y).toBeGreaterThanOrEqual(0);
+    expect(cap.y).toBeGreaterThanOrEqual(frame.y + frame.height);
+    const button = await film.getByRole('button', { name: /^Skip/ }).evaluate((b) => { const r = b.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
+    expect(button.top).toBeGreaterThanOrEqual(cap.y + cap.height);
+    expect(button.bottom).toBeLessThanOrEqual(viewport.height);
   }
   // The tour's screenshots are the record of what players see: put the film's own title back.
   await title.evaluate((el, t) => { el.textContent = t; }, original);
@@ -83,11 +97,11 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
       await page.screenshot({ path: info.outputPath(`${kind}-film.png`) });
       await page.keyboard.press('Tab');
       await expect(skip).toBeFocused();
+      // Twice at once: the second press lands in the card's 600 ms guard and must not close it.
+      await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
       await expect(film).toHaveCount(0);
       const card = kind === 'opening' ? page.getByTestId('people-intro') : page.locator('dialog.gameover');
-      await expect(card).toBeVisible();
-      await page.keyboard.press('Escape');
       await expect(card).toBeVisible();
       const primary = card.locator(kind === 'opening' ? '[data-primary-action]' : '[data-go-primary]');
       await expect(primary).toBeFocused();
@@ -135,7 +149,7 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
   });
 }
 
-// Edge shapes for the portrait rule: a short landscape window, a near-square upright one and the smallest phone.
+// Edge shapes for the caption: a short landscape window, a near-square upright one and the smallest phone.
 for (const viewport of [{ width: 600, height: 500 }, { width: 600, height: 700 }, { width: 320, height: 568 }]) {
   test.describe(`film framing ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });

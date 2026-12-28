@@ -2,7 +2,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { Cinematic, FILM_LOAD_TIMEOUT_MS } from './Cinematic';
+import { Cinematic, FILM_HOLD_S, FILM_LOAD_TIMEOUT_MS } from './Cinematic';
 import * as sound from '../feel/sound';
 
 let host: HTMLDivElement, root: Root;
@@ -239,4 +239,90 @@ it('arms the watchdog on load, waiting, and stalled, requires real currentTime p
   } finally {
     vi.useRealTimers();
   }
+});
+
+/** A film and its card as one scene: happy-dom has no media clock, so the test moves it. */
+function scene(extra: { onGuide?: () => void } = {}) {
+  vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  let frame: FrameRequestCallback | null = null;
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { frame = cb; return 1; });
+  vi.stubGlobal('cancelAnimationFrame', () => { frame = null; });
+  const now = vi.spyOn(performance, 'now').mockReturnValue(10_000);
+  const done = vi.fn(), onContinue = vi.fn();
+  act(() => root.render(<Cinematic src="archer.mp4" kicker="You trained your first" title="Archer" done={done}
+    scene={{ line: 'Strikes from 2 tiles away.', stats: [{ value: 8, label: 'strength' }, { value: 2, label: 'moves' }], onContinue, ...extra }} />));
+  const video = host.querySelector('video')!;
+  let at = 0;
+  Object.defineProperty(video, 'currentTime', { configurable: true, get: () => at, set: (t: number) => { at = t; } });
+  Object.defineProperty(video, 'duration', { configurable: true, get: () => 8 });
+  const seek = (t: number) => { at = t; act(() => { video.dispatchEvent(new Event('timeupdate')); }); act(() => { const f = frame; frame = null; f?.(0); }); };
+  const later = (ms: number) => now.mockReturnValue(10_000 + ms);
+  const press = (key: string) => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); });
+  return { video, seek, later, press, done, onContinue, phase: () => host.querySelector('.et-cine')!.getAttribute('data-phase'), time: () => at };
+}
+
+it('a scene says what it shows, stops before the fade to black and waits for Continue', () => {
+  const s = scene();
+  s.seek(1);
+  expect(host.querySelector('h2')!.textContent).toBe('Archer');
+  expect(host.querySelector('.et-cine-kicker')!.textContent).toBe('You trained your first');
+  expect(host.querySelector('.et-cine-stats')!.textContent).toBe('8 strength2 moves');
+  expect(s.phase()).toBe('playing');
+  s.seek(8 - FILM_HOLD_S);
+  expect(s.phase()).toBe('held');
+  s.seek(7);
+  expect(s.phase()).toBe('held');
+  expect(s.done).not.toHaveBeenCalled();
+  s.later(7000);
+  act(() => host.querySelector<HTMLButtonElement>('.et-skip')!.click());
+  expect(s.onContinue).toHaveBeenCalledTimes(1);
+  expect(s.done).not.toHaveBeenCalled();
+});
+
+it('one press ends a scene at any time, but never a press meant for the screen before it', () => {
+  const s = scene();
+  s.seek(0.3);
+  s.later(300); s.press('Enter');
+  expect(s.onContinue).not.toHaveBeenCalled();
+  s.later(900); s.press('m'); act(() => s.video.click());
+  expect(s.onContinue).not.toHaveBeenCalled();
+  s.press('Escape');
+  expect(s.onContinue).toHaveBeenCalledTimes(1);
+});
+
+it('a scene that ended out of sight goes back to its clear frame, and one that breaks midway keeps its words', () => {
+  const s = scene();
+  s.seek(3);
+  act(() => { s.video.currentTime = 8; s.video.dispatchEvent(new Event('ended')); });
+  expect(s.phase()).toBe('held');
+  expect(s.time()).toBeCloseTo(8 - FILM_HOLD_S);
+  act(() => { s.video.dispatchEvent(new Event('error')); });
+  expect(s.done).not.toHaveBeenCalled();
+  expect(host.querySelector('h2')!.textContent).toBe('Archer');
+});
+
+it('a scene whose film never shows gives way to the card', () => {
+  const s = scene();
+  act(() => { s.video.dispatchEvent(new Event('error')); });
+  expect(s.done).toHaveBeenCalledTimes(1);
+  expect(s.onContinue).not.toHaveBeenCalled();
+});
+
+it('How to Play joins Continue once the scene has stopped, and Tab reaches both', () => {
+  const onGuide = vi.fn();
+  const s = scene({ onGuide });
+  s.seek(1);
+  expect(host.querySelector('[data-unit-intro-guide]')).toBeNull();
+  s.seek(7);
+  const guide = host.querySelector<HTMLButtonElement>('[data-unit-intro-guide]')!;
+  s.press('Tab');
+  expect(document.activeElement).toBe(guide);
+  const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  act(() => { guide.dispatchEvent(enter); });
+  expect(enter.defaultPrevented).toBe(false);
+  expect(s.onContinue).not.toHaveBeenCalled();
+  act(() => guide.click());
+  expect(onGuide).toHaveBeenCalledTimes(1);
+  s.press('Tab');
+  expect(document.activeElement).toBe(host.querySelector('.et-skip'));
 });

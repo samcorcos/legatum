@@ -967,12 +967,12 @@ pub fn fight_card(
     let pooled =
         assault.is_some_and(|a| a.attacks > 1) && (held.is_some() || garrison_after.is_some());
     let walls_word = city.map_or("Walls", |c| walls_name(view, c));
-    // A Celtic capture burns the city. The core sends `sack_gold` with a melee forecast only, so a ranged aim whose
-    // queued melee attack can take the city asks who is taking it (#2131).
+    // A Celtic capture burns the city. The core sends `sack_gold` with a melee forecast only, so even a lone shot
+    // needs the faction rule to explain what a melee unit would do.
     let burns = city.is_some_and(|c| {
         my_faction == Some(Faction::Celts) && c.founder != Some(unit.owner) && !c.original_capital
     });
-    let sacked = f.sack_gold.is_some() || (burns && assault.is_some_and(|a| a.can_capture));
+    let sacked = f.sack_gold.is_some() || burns;
     let head = headline(&Ends {
         win: win >= 100,
         loss: loss >= 100,
@@ -1107,6 +1107,7 @@ pub fn fight_card(
     // an empty city says nothing more than the rows above.
     let (mut result, mut block) = (None, None);
     let whole = assault.filter(|a| a.garrison.is_some() || a.attacks > 1);
+    let captured_now = whole.is_some_and(|a| a.can_capture && a.capture_chance >= 100);
     if let (Some(a), Some(c)) = (whole, city) {
         let g = a.garrison.as_ref();
         let garrison = g.map(|g| format!("{} garrison", kind_name(view, g.owner, g.kind)));
@@ -1241,10 +1242,7 @@ pub fn fight_card(
                 note(key, text, Tone::Vp, icon);
             }
         }
-        if let Some(text) = home_line
-            .clone()
-            .filter(|_| !(whole.is_some_and(|a| a.can_capture && a.capture_chance >= 100)))
-        {
+        if let Some(text) = home_line.clone().filter(|_| !captured_now) {
             note("homecoming", text, Tone::Good, "city");
         }
         if captures
@@ -1311,6 +1309,8 @@ pub fn fight_card(
                 c.name,
                 if ranged {
                     ""
+                } else if sacked {
+                    " A melee attacker sacks the city if the garrison falls."
                 } else {
                     " A melee attacker captures if the garrison falls."
                 }
@@ -1320,8 +1320,10 @@ pub fn fight_card(
                 c.name, g.hp
             ),
             (false, false) => format!(
-                "{} has fallen: you fight its {name} garrison ({} health), and destroying it captures the city.",
-                c.name, g.hp
+                "{} has fallen: you fight its {name} garrison ({} health), and destroying it {} the city.",
+                c.name,
+                g.hp,
+                if sacked { "sacks" } else { "captures" }
             ),
         };
         note("garrison", text, Tone::Plain, "fortify");
@@ -1338,7 +1340,7 @@ pub fn fight_card(
         {
             note("walls", text, tone, "ui-siege");
         }
-        if c.hp > 0 && c.hp < c.max_hp && dealt > 0 {
+        if c.hp > 0 && c.hp < c.max_hp && dealt > 0 && !captured_now {
             note(
                 "city-heal",
                 format!(
@@ -1461,6 +1463,11 @@ pub fn fight_card(
             _ => {}
         }
         rules.push(match (ranged, charges) {
+            (true, true) if sacked => "Charge to sack this city. A shot won't do it.".into(),
+            (_, false) if sacked => "Only a melee unit can sack this city.".into(),
+            (false, true) if sacked => {
+                "To sack this city, your unit must survive and clear every enemy unit in it.".into()
+            }
             (true, true) => "A shot can't take a city. Charge it to capture it.".into(),
             (_, false) => {
                 "Ranged units can't capture cities; move a melee unit in to take it.".into()

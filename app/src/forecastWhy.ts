@@ -18,7 +18,7 @@ import { forecastEraHeadline, outclasses } from './map/unitEra';
 import { isCalmRouteNote } from './path';
 import type { BattleForecast, Breakdown, CombinedUnitForecast, Faction, Hex, PlayerView, UnitKind, UnitView } from './types';
 import { captureUpkeepForecast } from './ui/cityUpkeepForecast';
-import { bombardText, celticSack, cityEntryWarning, garrisonHeadline, homecoming, homecomingLine, spillLine, wallsLine } from './ui/forecastWarnings';
+import { bombardText, cityEntryWarning, garrisonHeadline, homecoming, homecomingLine, spillLine, wallsLine } from './ui/forecastWarnings';
 
 type Model = ReturnType<typeof forecastModel>;
 
@@ -81,7 +81,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const defFaction = factionIfMet(view, m.defOwner);
   const melee = !o.ranged && attacksInMelee(unit.kind);
-  const sacks = !!city && celticSack(view, city, unit.owner);
+  const sacks = m.sacked;
   const notes: WhyNote[] = [];
   const note = (key: string, text: string | null | undefined, tone: WhyNote['tone'], icon: string) => { if (text) notes.push({ key, text, tone, icon }); };
 
@@ -101,7 +101,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (m.aftermath) note('aftermath', m.aftermath.line, m.aftermath.severe ? 'bad' : 'plain', 'mark-move');
   note('lock', m.lockWarning, 'bad', 'mark-lock');
   note('last-city', m.rebelWarning, 'bad', 'ui-alert');
-  if (city && !m.assault && f.garrison) note('garrison', garrisonHeadline(f, view, city.name, o.ranged, air), 'plain', 'fortify');
+  if (city && !m.assault && f.garrison) note('garrison', garrisonHeadline(f, view, city.name, o.ranged, air, sacks), 'plain', 'fortify');
   if (city && f.spill) note('spill', spillLine(f.spill, city.name), f.spill.destroys ? 'bad' : 'plain', 'ui-alert');
   // A strike Air Defence stops never reaches the Walls: no Walls line, so no "This hit breaks them".
   // The city's Walls under its owner's name ("Bern's Alpine Redoubt. This hit breaks it."; #2183).
@@ -111,7 +111,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   // Every plain Walls line goes then; the full-damage Siege line stays.
   const breakTogether = m.pooledCity && m.wallsLoss > 0 && m.wallsLoss >= (f.walls?.hp ?? 0) && (f.walls?.break_chance ?? 0) < 100;
   if (walls && !(breakTogether && walls.tone === 'plain')) note('walls', walls.text, walls.tone === 'good' ? 'good' : 'plain', 'ui-siege');
-  if (city && city.hp > 0 && city.hp < city.max_hp && m.dealt > 0) note('city-heal', `Damaging ${city.name} stops its +${CITY_HEAL} health end-of-turn heal this turn.`, 'good', 'mark-heal');
+  if (city && city.hp > 0 && city.hp < city.max_hp && m.dealt > 0 && !capturedNow(m)) note('city-heal', `Damaging ${city.name} stops its +${CITY_HEAL} health end-of-turn heal this turn.`, 'good', 'mark-heal');
   notes.push(...airDefenceNote(f));
   if (air && !isFighter(unit.kind as UnitKind) && (!f.air_defence || f.air_defence_teammate)) {
     note('air-superiority', unit.kind === 'StealthBomber'
@@ -132,7 +132,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   else if (m.strike) rules.push({ key: 'city-fire-how', text: m.strike.details });
   // With the whole-fight block the capture rule is still there to open, even when the spill destroys the unit.
   // A strike Air Defence stops reaches nothing, so how to take the city is beside the point (#2539). A "may" strike keeps it.
-  if (city && (m.assault || !f.spill?.destroys) && !(f.air_defence && !f.air_defence_teammate)) rules.push({ key: 'capture', text: cityEntryWarning(unit, o.ranged) });
+  if (city && (m.assault || !f.spill?.destroys) && !(f.air_defence && !f.air_defence_teammate)) rules.push({ key: 'capture', text: cityEntryWarning(unit, o.ranged, sacks) });
   if (!o.ranged) {
     rules.push({ key: 'pursuit', text: outrider ? `If it rides away, your ${m.unitLabel} stops where it is and needs orders. If it stays, your ${m.unitLabel} attacks once.`
       : `Your ${m.unitLabel} attacks once, then needs orders.${!city && m.defUnit ? ` If the ${m.defName} moves, your ${m.unitLabel} follows if it can.` : ''}` });
@@ -198,7 +198,7 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   const a = city && m.assault ? assaultText(m, view, homecoming(city, unit, o.ranged)) : null;
   // The capture rule at the bottom already says ranged units can't capture cities; don't repeat it in the result (#2696).
   const captureText = a && !m.assault!.can_capture && rules.some((r) => r.key === 'capture')
-    ? a.capture.replace(/^A shot cannot capture a city\.\s*/, '')
+    ? a.capture.replace(/^A shot cannot (?:capture|sack) a city\.\s*/, '')
     : a?.capture ?? '';
   // Only this attack on the city: Health already has the city, so a garrison whose health changes joins Health and
   // the result sits under it. Other attacks share the target: the whole fight is its own block.
