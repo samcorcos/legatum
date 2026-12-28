@@ -35,7 +35,8 @@ export function check(reply: Reply, facts: Ask["facts"]): { answer: string | nul
   if (/https?:|www\.|<\/?[a-z]|\]\(|\*\*|^\s*[-#]/im.test(answer)) return "not plain text";
   const sources = reply.sources.map((id) => facts.find((f) => f.id === id)?.text ?? SECTIONS.find((s) => s.id === id)?.text);
   if (!sources.length || sources.includes(undefined)) return "unknown source";
-  const known = new Set(sources.flatMap((s) => numbers(s!)));
+  // Its own game's numbers may stand in any answer: the model often uses a fact and lists only the Guide.
+  const known = new Set([...facts.map((f) => f.text), ...sources].flatMap((s) => numbers(s!)));
   if (numbers(answer).some((n) => !known.has(n))) return "a number its sources do not hold";
   if (reply.show !== null && !facts.some((f) => f.id === reply.show && f.can_show)) return "unknown place";
   return { answer, show: reply.show, next };
