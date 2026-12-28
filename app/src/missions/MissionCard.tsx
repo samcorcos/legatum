@@ -66,7 +66,7 @@ export function MissionCardBody({ view, node, tree, mine, orders = [], heading =
       {node.state !== 'active' && <><h4>Where to begin</h4>
         <ul className="ms-site">{(site.length ? site : [`any city of ${mine ? 'yours' : 'theirs'}`]).map((s) => <li key={s}>{upperFirst(s)}</li>)}</ul></>}
       <h4>What to do</h4>
-      <Deeds words={mine ? text.deeds : text.rival_deeds} deeds={node.view?.deeds} scored={node.state === 'scored'} saving={text.treasury} treasury={mine ? node.treasury : undefined} />
+      <Deeds words={mine ? node.words.mine : node.words.rival} deeds={node.view?.deeds} scored={node.state === 'scored'} saving={text.treasury} treasury={mine ? node.treasury : undefined} grow={text.grow} />
       {home && <p className="ms-keep" data-testid="mission-home">{home} counts as your capital.</p>}
       {work && <p className="ms-keep" data-testid="mission-work">{work}</p>}
       <p className="ms-keep">{text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} the city.` : 'Kept for good once scored.'}</p>

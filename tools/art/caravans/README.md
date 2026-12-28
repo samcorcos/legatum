@@ -1,6 +1,6 @@
 # Road freight miniatures
 
-Standalone art studies for #3389. No game assets are loaded or replaced at runtime.
+The caravans on the 3D map's roads (#3389).
 Build from the repository root with Blender 4.0.2, its glTF add-on, NumPy and CPU Cycles.
 
 ```sh
@@ -16,6 +16,9 @@ pack in `assets/tabletop/unit-horseman`. The cargo, wagon, lorry and semi are
 original geometry.
 The ochre band marks the cab on both and continues along the semi trailer.
 
-These are static source models. Decide map scale, simplify for repeated instances,
-test on roads at both zooms and verify visibility in the running game before
-integrating. Avoid shipping the GLBs as individual draw calls per part.
+`tabletop.py` packs all four for the 3D map (`assets/tabletop/caravans`), each at about 3,200, 1,100 and 380 triangles, with one flat
+colour for each paint and the open sky baked into every corner. The horses walk with the bones of the Horseman's march.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P tools/art/caravans/tabletop.py
+```
