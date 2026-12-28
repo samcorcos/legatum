@@ -1,0 +1,6 @@
+## 2026-12-27: Trim the faces nobody can see before the ones they can
+
+- The Mechanised Infantry's close copy cost more to draw than the model it replaced. 289 of its triangles never showed from any angle the camera allows: the soldier's body under his armour, the hull's insides, the undersides of the ramp's fittings. Taking those out first left the pictures the same to the pixel and paid for most of the detail worth keeping.
+- `tools/art/carrier/hidden.py` finds them by taking pictures from all round, at every lean, of the parts that never move against each other. What they hide from the player is then hidden in every pose. The renderer draws both sides of a face, so a check that skips back faces gives wrong answers.
+- Paint coordinates can cost more than shape. The soldier's faces each had their own spot in a plain swatch, so almost no corner was shared. Moving those spots by at most one texel nearly halved his corners. A wheel's ring that takes one flat picture needs 12 corners a side, not 48.
+- Write the list of dropped faces to a file instead of working it out in every build. A face on the edge of the limit could fall either way on another machine, and the pack must rebuild byte for byte.

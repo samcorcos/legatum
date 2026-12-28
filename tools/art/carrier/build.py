@@ -2,7 +2,8 @@
 
 The original generator is unavailable. The shipped carrier and the Infantry's body are
 read from Git at a pinned commit, so a second run gives the same files. The paint sheet
-stays as it was: every new face takes a plain swatch already on it.
+stays as it was: every new face takes a plain swatch already on it. The close copy leaves
+out the faces listed in hidden.json, which hidden.py finds.
 
 --check only tests the committed pack, --no-soldier writes the ramp alone, for comparison.
 """
@@ -18,6 +19,7 @@ import numpy as np
 import hinge
 
 SOURCE = "c48ef4dd781d994966224625a1587a833bff102e"
+HERE = Path("tools/art/carrier")
 PACK = Path("assets/tabletop/unit-carrier")
 BODY = Path("assets/tabletop/unit-infantry")
 CORNER = np.dtype([("p", "<f4", 3), ("n", "i1", 4), ("uv", "<u2", 2), ("extra", "u1", 4)])
@@ -40,6 +42,7 @@ HINGE = np.array([0, REAR, FLOOR]) * SCALE + SHIFT
 NIGHT, IRON, SOOT, MOSS = (0, 0), (2, 0), (4, 0), (6, 0)
 STEEL, OLIVE, LEAF = (1, 1), (3, 1), (5, 1)
 KHAKI, STRAW, SAND, PALE = (1, 2), (3, 2), (5, 2), (0, 3)
+RUBBER, PLATE = (5, 0), (0, 1)
 
 
 def source(pack):
@@ -160,6 +163,72 @@ def wheel(x, y, z, r, half, side):
     out.face(rows[-1], KHAKI, 120, [side, 0, 0])
     out.face(rows[0], NIGHT, 60, [-side, 0, 0])
     return out.mesh()
+
+
+# The close copy's wheel, on the original carrier: how far out each ring lies and its radius,
+# from the inner face to the middle of the hub. The rings either side of a band shade apart.
+RINGS = [(6.47, 3.03), (6.85, 3.71), (8.99, 3.71), (9.48, 3.23), (9.53, 2.14), (9.60, 1.79), (9.25, 1.28), (9.69, 0.83), (9.69, 0)]
+
+
+def near_wheel(v, f, y, side):
+    """The original wheel with its corners shared: the same twelve-sided tyre, shading and
+    baked light, a flat inner face, a six-sided hub, and no loose tread plates."""
+    p = v["p"].astype(float) - [0, y, 6.482]
+    place = np.stack([side * p[:, 0], np.hypot(p[:, 1], p[:, 2])], 1)
+    apart = np.linalg.norm(place[:, None] - RINGS, axis=2)
+    ring = np.where(apart.min(1) < 0.02, apart.argmin(1), -1)
+    turn = np.rint(np.degrees(np.arctan2(p[:, 2], p[:, 1])) / 30 * 2).astype(int) % 24
+    odd = turn[f[(ring[f] == 1).any(1)][0]][0] % 2
+    out, faces = [], []
+
+    def circle(at, band, colour, step=1):
+        """One ring as one band's faces see it: place, shading and light from the original."""
+        used = np.unique(f[(np.sort(ring[f], 1)[:, [0, 2]] == band).all(1)])
+        start = sum(map(len, out))
+        c = np.zeros(12 // step, CORNER)
+        for j in range(len(c)):
+            own = used[(ring[used] == at) & (turn[used] == 2 * step * j + odd)]
+            assert len(own), (at, band, j)
+            c[j] = v[own[0]]
+            c["n"][j, 3] = np.rint(v["n"][own, 3].mean())
+            # One flat picture for the whole ring, so neighbours can share their corners.
+            flat = 4 * SCALE * (p[own[0], 1:] + 0.5 * (place[own[0], 0] - 8))
+            c["uv"][j] = np.rint((np.array(colour) * 64 + 32 + flat) * [65535 / 768, 65535 / 512])
+        out.append(c)
+        return start + np.arange(len(c))
+
+    def face(*tri):
+        c = np.concatenate(out)[list(tri)]
+        n = np.cross(c["p"][1] - c["p"][0], c["p"][2] - c["p"][0])
+        faces.append(tri if n @ c["n"][:, :3].astype(float).sum(0) < 0 else tri[::-1])
+
+    def band(k, colour, near=1, far=1):
+        a, b = circle(k, (k, k + 1), colour, near), circle(k + 1, (k, k + 1), colour, far)
+        for j in range(12):
+            here, there = (j // near, (j + 1) // near % len(a)), (j // far, (j + 1) // far % len(b))
+            if here[0] != here[1]:
+                face(a[here[0]], a[here[1]], b[there[0]])
+            if there[0] != there[1]:
+                face(a[here[1]], b[there[1]], b[there[0]])
+
+    def lid(k, band, colour, step=1):
+        a = circle(k, band, colour, step)
+        for j in range(1, len(a) - 1):
+            face(a[0], a[j], a[j + 1])
+
+    band(1, PLATE)
+    band(2, SOOT)
+    band(3, RUBBER)
+    band(4, KHAKI)
+    band(5, LEAF, 1, 2)
+    band(6, KHAKI, 2, 2)
+    lid(7, (7, 8), STEEL, 2)
+    lid(0, (-1, 0), NIGHT)
+    # The inner face takes the tread's edge, half way across the bevel it replaces.
+    edge, inner = out[0], out[-1]
+    edge["p"][:, 0] = side * (RINGS[0][0] + RINGS[1][0]) / 2
+    inner["p"] = edge["p"]
+    return np.concatenate(out), np.array(faces)
 
 
 def rear(hull):
@@ -455,19 +524,22 @@ def soldier(levels, q, near):
         v["n"][:, :3] = np.rint(unit(v["n"][:, :3] @ own[:, :3].T @ turn.T) * 127)
         made.append(v)
     v = np.concatenate(made)
+    if near:
+        gather(v)
     return v, np.arange(len(v)).reshape(-1, 3)
 
 
 def carrier(v, f, s, near):
     """The original without its rear, smaller and further forward."""
     part = pieces(v, f)
+    old, whole = v.copy(), f
     drop = np.zeros(len(v), bool)
     for g in np.unique(part):
         w = part == g
         p = v["p"][w]
         # The door, its hinges, grips and slats are stuck on behind the hull.
         door = p[:, 1].max() < -15.7 and np.abs(p[:, 0]).max() < 4.6 and s[w, 0].max() == 1
-        tyre = s[w, 0].min() >= 2 and not near
+        tyre = s[w, 0].min() >= 2
         if door or tyre:
             drop |= w
     hull = np.isin(part, part[(s[:, 0] == 1) & (np.ptp(v["p"], axis=0)[1] > 0) & (v["p"][:, 1] < REAR + 0.01) & (np.abs(v["p"][:, 0]) > 9.9)])
@@ -483,12 +555,16 @@ def carrier(v, f, s, near):
     moved = s[:, 0] > 0
     v["p"][moved] = v["p"][moved] * SCALE + SHIFT
     parts = [(v, f, s)]
-    if not near:
-        for axle in range(4):
-            for side in (1, -1):
-                y = -11.72 + 7.95 * axle
+    for axle in range(4):
+        for side in (1, -1):
+            y = -11.72 + 7.95 * axle
+            if near:
+                own = (s[:, 0] == 2 + axle) & (side * old["p"][:, 0] > 0)
+                w, t = near_wheel(old, whole[own[whole[:, 0]]], y, side)
+                w["p"] = w["p"] * SCALE + SHIFT
+            else:
                 w, t = wheel(*(np.array([side * 8.08, y, 6.482]) * SCALE + SHIFT), 3.71 * SCALE, 1.61 * SCALE, side)
-                parts.append((w, t, held(w, 2 + axle)))
+            parts.append((w, t, held(w, 2 + axle)))
     return parts
 
 
@@ -513,6 +589,25 @@ def weld(parts):
     return v[keep], rank[same.ravel()].reshape(-1, 3), s[keep]
 
 
+def gather(v):
+    """Let the soldier's neighbouring faces use the same corners. Each face has its own spot
+    in its swatch, so corners that differ only in that spot are moved together, none by more
+    than one texel. Nothing else about them changes."""
+    size = np.array([65535 / 768, 65535 / 512])
+    at = v["uv"] / size
+    same = v.copy()
+    same["uv"] = at // 64
+    _, group = np.unique(same, return_inverse=True)
+    for g in range(group.max() + 1):
+        left = np.flatnonzero(group == g)
+        while len(left):
+            # The spot with the most others within reach takes them all.
+            close = (np.abs(at[left, None] - at[left]).max(2) <= 0.99).astype(int)
+            near = close[close.sum(1).argmax()] > 0
+            v["uv"][left[near]] = np.rint((at[left[near]].max(0) + at[left[near]].min(0)) / 2 * size)
+            left = left[~near]
+
+
 def poses(q):
     """The same motion about the wheels' new middles, on a smaller vehicle."""
     q = q.astype(float).copy()
@@ -527,19 +622,32 @@ def poses(q):
     return q.astype("<f4")
 
 
+def copy_of(near, hidden, with_soldier=True):
+    """One copy of the model. `hidden` lists the faces to leave out (hidden.py)."""
+    v, f, s = source(PACK)[1][0 if near else 1]
+    source_hull = v["p"][s[:, 0] == 1].copy()
+    parts = carrier(v, f, s, near)
+    extra = [rear(source_hull), ramp(near)]
+    if with_soldier:
+        _, body, walk = source(BODY)
+        extra.append(soldier(body, walk, near))
+    v, f, s = weld(parts + [(w, t, held(w, 1)) for w, t in extra])
+    if hidden:
+        assert hidden["of"] == len(f), "the shapes changed: run hidden.py"
+        v, f, s = weld([(v, np.delete(f, hidden["faces"], 0), s)])
+    return v, f, s
+
+
 def build(with_soldier=True):
-    manifest, levels, q = source(PACK)
-    _, body, walk = source(BODY)
+    manifest, _, q = source(PACK)
     out = {name: bytearray() for name in DATA}
     out["poses.f32"] += poses(q).tobytes()
+    # The list belongs to the finished model, so the ramp alone keeps every face.
+    hidden = json.loads((HERE / "hidden.json").read_text()) if with_soldier else None
     top = reach = 0
-    for level, (v, f, s) in zip(manifest["models"]["carrier"]["levels"], levels, strict=True):
+    for level in manifest["models"]["carrier"]["levels"]:
         near = level["corners"][0] == 0
-        source_hull = v["p"][s[:, 0] == 1].copy()
-        parts = carrier(v, f, s, near)
-        extra = [rear(source_hull), ramp(near)] + ([soldier(body, walk, near)] if with_soldier else [])
-        parts += [(w, t, held(w, 1)) for w, t in extra]
-        v, f, s = weld(parts)
+        v, f, s = copy_of(near, hidden if near else None, with_soldier)
         top = max(top, float(v["p"][:, 2].max()))
         reach = max(reach, float(np.linalg.norm(v["p"][:, :2], axis=1).max()))
         level["corners"] = [len(out["mesh.v"]) // CORNER.itemsize, len(v)]
@@ -558,7 +666,8 @@ def build(with_soldier=True):
 
 
 def limits(manifest, out):
-    """The design review's limits (issue 3496), on the finished files, over every pose."""
+    """The design review's limits (issue 3496), on the finished files, over every pose. The fine
+    copy may have no more triangles or corners than the closed carrier it replaces."""
     v = np.frombuffer(bytes(out["mesh.v"]), CORNER)
     i = np.frombuffer(bytes(out["mesh.i"]), "<u2").astype(int)
     s = np.frombuffer(bytes(out["skin.v"]), "u1").reshape(-1, 8)
@@ -571,7 +680,7 @@ def limits(manifest, out):
     toes = on_ramp(0, LONG)
     slope = np.degrees(np.arctan2(HINGE[2] - toes[2], HINGE[1] - toes[1]))
     assert slope <= 30
-    for level, most, name in zip(manifest["models"]["carrier"]["levels"], ((4600, 10**6), (2870, 6000)), ("fine", "coarse")):
+    for level, most, name in zip(manifest["models"]["carrier"]["levels"], ((3198, 6259), (2870, 6000)), ("fine", "coarse")):
         a, n = level["corners"]
         b, k = level["indices"]
         assert k // 3 <= most[0] and n <= most[1], (name, k // 3, n)
