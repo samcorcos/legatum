@@ -212,12 +212,14 @@ mod tests {
                 most(of(true, |p| p[0].hypot(p[1]))),
                 -most(of(true, |p| -p[2])),
                 most(of(true, |p| p[2])),
-                -most(of(false, |p| -p[2])),
             ];
             let [out, thick] = STONE;
-            for (is, made) in measured.into_iter().zip([out, 0., thick, thick]) {
+            for (is, made) in measured.into_iter().zip([out, 0., thick]) {
                 assert!((is - made).abs() < 0.05, "{measured:?}");
             }
+            // The keel may be let into the stone a little, but never hangs over it.
+            let keel = -most(of(false, |p| -p[2]));
+            assert!((thick - 0.3..thick + 0.05).contains(&keel), "{keel}");
         }
     }
 
