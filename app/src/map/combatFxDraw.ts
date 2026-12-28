@@ -489,14 +489,23 @@ const SLIP_SPOTS: readonly Pt[] = [0, 1].flatMap((y) => [0.9, -0.9, 2.2, -2.2].m
 /** Zoomed out, where nothing flies: over the meeting, under it, further off, then beside it. */
 const SLIP_SPOTS_FAR: readonly Pt[] = [...[0, -3.2, 1.6, -4.8, 3.2].map((y) => ({ x: 0, y })), ...[0, -1.5].flatMap((y) => [6, -6].map((x) => ({ x, y })))];
 /** The spot each slip took, and what it hid there: it stays put while the view pans and zooms, unless it comes to hide more. */
-const slipSpots = new WeakMap<FxIntercept, { hexPx: number; far: boolean; spot: Pt; aircraft: number; marks: number }>();
+const slipSpots = new WeakMap<FxIntercept, { hexPx: number; far: boolean; spot: Pt; offset: Pt; aircraft: number; marks: number }>();
 /** How much of `b` lies under `a` (0 to 1). */
 const under = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) / (b.w * b.h);
 
 /** The first of the slip's spots clear of both aircraft for as long as it is up, of the banners and of the damage figures; else the one that hides least. `box`: the slip at a spot, its result told. */
 function slipSpot(x: FxIntercept, v: FxView, box: (spot: Pt) => Box): Pt {
   const kept = slipSpots.get(x);
-  if (kept?.hexPx === v.hexPx && kept.far === v.far) return kept.spot;
+  // Panning normally moves everything together. At an edge the slip can move relative to the fight.
+  const centre = v.toScreen(x.meet);
+  const offset = (spot: Pt) => {
+    const b = box(spot);
+    return { x: b.x - centre.x, y: b.y - centre.y };
+  };
+  if (kept?.hexPx === v.hexPx && kept.far === v.far) {
+    const p = offset(kept.spot);
+    if (Math.abs(p.x - kept.offset.x) < 0.5 && Math.abs(p.y - kept.offset.y) < 0.5) return kept.spot;
+  }
   const flying: { box: Box; alpha: number }[] = [];
   if (!v.far) for (let dt = 0; dt < INTERCEPT_LABEL_MS; dt += 100) {
     const { striker, fighter } = interceptPoses(x, x.tMeet + dt);
@@ -516,14 +525,18 @@ function slipSpot(x: FxIntercept, v: FxView, box: (spot: Pt) => Box): Pt {
   if (kept?.far === v.far) {
     // A wing's edge for a moment is no reason to move; a banner or a figure is.
     const now = over(kept.spot);
-    if (now.aircraft < kept.aircraft + 0.5 && now.marks < kept.marks + 0.05) { kept.hexPx = v.hexPx; return kept.spot; }
+    if (now.aircraft < kept.aircraft + 0.5 && now.marks < kept.marks + 0.05) {
+      kept.hexPx = v.hexPx;
+      kept.offset = offset(kept.spot);
+      return kept.spot;
+    }
   }
   let best = { spot: { x: 0, y: 0 }, aircraft: Infinity, marks: 0 };
   for (const spot of v.far ? SLIP_SPOTS_FAR : SLIP_SPOTS) {
     const cost = over(spot);
     if (cost.aircraft + cost.marks < best.aircraft + best.marks - 0.05) best = { spot, ...cost };
   }
-  slipSpots.set(x, { hexPx: v.hexPx, far: v.far, ...best });
+  slipSpots.set(x, { hexPx: v.hexPx, far: v.far, offset: offset(best.spot), ...best });
   return best.spot;
 }
 
@@ -540,7 +553,6 @@ export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept
   const away = x.meet.x >= x.base.x ? 1 : -1;
   // And above them both: a Fighter on the striker's upper flank flies over the meeting.
   const over = Math.max(1.45, fighterRise(x) + 0.65 + size / R);
-  const at = (spot: Pt): Pt => ({ x: c.x + away * R * spot.x, y: c.y - R * ((v.far ? 1.1 : AIR_HEIGHT + over) + spot.y) });
   const caption = interceptCaption(x);
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
@@ -553,8 +565,21 @@ export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept
   const told = easeOut(Math.min(1, Math.max(0, (t - x.tOut) / 300)));
   const tw = w1 + Math.max(0, w2 - w1) * told, padX = size * 0.55;
   const most = Math.max(w1, w2) + padX * 2;
-  const spot = at(slipSpot(x, v, (s) => { const p = at(s); return { x: p.x - most / 2, y: p.y - size * 0.9, w: most, h: size * 1.12 + sub * 1.15 }; }));
-  const cx = spot.x, cy = spot.y - (1 - inA) * 5;
+  // Fit the final two lines and the 5px entrance lift before scoring overlaps. An offscreen fight
+  // still travels off the map with its caption, instead of leaving a label stuck to the edge.
+  const height = size * 1.12 + sub * 1.15;
+  const visible = c.x >= 0 && c.x <= v.w && c.y >= 0 && c.y <= v.h;
+  const box = (spot: Pt): Box => {
+    const left = c.x + away * R * spot.x - most / 2;
+    const top = c.y - R * ((v.far ? 1.1 : AIR_HEIGHT + over) + spot.y) - size * 0.9;
+    return {
+      x: visible ? Math.max(0, Math.min(v.w - most, left)) : left,
+      y: visible ? Math.max(5, Math.min(v.h - height, top)) : top,
+      w: most, h: height,
+    };
+  };
+  const rect = box(slipSpot(x, v, box));
+  const cx = rect.x + most / 2, cy = rect.y + size * 0.9 - (1 - inA) * 5;
   const top = cy - size * 0.9, hgt = size * 1.25 + (sub * 1.15 - size * 0.13) * told;
   ctx.globalAlpha = alpha * 0.92; ctx.fillStyle = VELLUM;
   ctx.fillRect(cx - tw / 2 - padX, top, tw + padX * 2, hgt);

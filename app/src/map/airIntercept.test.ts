@@ -164,6 +164,23 @@ describe('the "Intercepted" slip keeps clear (#2428)', () => {
     return [striker, fighter].some((p) => { if (!p || p.alpha < 0.3) return false; const at = airAt(p, v); return meets(box, { x: at.x - 6, y: at.y - 6, w: 12, h: 12 }); });
   });
 
+  it('keeps the whole slip in view when the same fight pans into a corner, then lets it leave', () => {
+    for (const hexPx of [14, 72]) {
+      const x = met(0, { x: 120, y: 0 });
+      const pan = (cx: number, cy: number) => seen({ hexPx, far: hexPx === 14, toScreen: (p) => ({
+        x: cx + (p.x - x.meet.x) * hexPx / HEX_SIZE, y: cy + (p.y - x.meet.y) * hexPx / HEX_SIZE,
+      }) });
+      for (const cx of [500, 2, 998]) for (const cy of [400, 2, 598]) {
+        const v = pan(cx, cy);
+        for (const t of [x.tMeet + 50, x.tOut + 600]) {
+          const b = slip(x, t, v);
+          expect(Math.min(b.x, b.y, v.w - b.x - b.w, v.h - b.y - b.h)).toBeGreaterThanOrEqual(-0.001);
+        }
+      }
+      expect(slip(x, x.tOut + 600, pan(1600, 400)).x).toBeGreaterThan(1000);
+    }
+  });
+
   it('is never over an aircraft, whichever way the strike came and the Fighter goes home', () => {
     const over: string[] = [];
     for (let a = 0; a < 12; a++) for (let b = 0; b < 12; b++) {
