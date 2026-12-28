@@ -129,6 +129,17 @@ class Pack:
                 return np.unique(name[same], return_inverse=True)[1]
             name = new
 
+    def near(self, level):
+        """For each side of a level, the joined piece of the near copy that it belongs to, or lies closest to."""
+        got = []
+        for k in {0, level}:
+            c, (f, m) = self.corners(k), self.levels[k]['indices']
+            tri, v = self.i[f:f + m].reshape(-1, 3).astype(int), self.v[c]
+            got.append((v, tri, np.c_[v['p'][tri].mean(1), 1.5 * (v['n'][tri] / 127.).mean(1)]))
+        v, tri, middle = got[0]
+        name = self.parts(v['p'], tri)[tri[:, 0]]
+        return name if not level else name[np.array([((middle - p) ** 2).sum(1).round(5).argmin() for p in got[1][2]])]
+
     def texels(self, level):
         """Every painted texel of a level: its place on the sheet, and on the figure as it stands, its direction, bone and old colour."""
         h, w = self.sheet.shape[:2]
@@ -158,7 +169,7 @@ class Pack:
         lo = np.array([v['p'][joined == k].min(0) for k in range(joined.max() + 1)])
         hi = np.array([v['p'][joined == k].max(0) for k in range(joined.max() + 1)])
         return {'y': y, 'x': x, 'p': got(v['p']), 'n': n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-6),
-                'bone': bone[t[np.arange(len(t)), s.argmax(1)]], 'old': self.sheet[y, x], 'level': level, 'part': part, 'lo': lo[part], 'hi': hi[part]}
+                'bone': bone[t[np.arange(len(t)), s.argmax(1)]], 'old': self.sheet[y, x], 'level': level, 'part': part, 'near': self.near(level)[who[y, x]], 'lo': lo[part], 'hi': hi[part]}
 
     def paint(self, rule):
         """`rule(texels)` gives every texel its new colour. The colours then run a few texels past each patch, as they did."""
