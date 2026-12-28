@@ -6,8 +6,8 @@
 - **Irrigated Farm:** the lifting wheel turns.
 - **Pasture and Ranch:** some of the cattle look up from the grass now and then, each in its own time. None walks: a cow that slides
   without moving its legs looks wrong.
-- **Lumber Mill:** the log goes slowly through the saw, then back for the next cut.
-- **Oil Well:** the drill rises and drops. A Deep Oil Well's pump nods as well.
+- **Lumber Mill:** a wheel drives the saw. The log goes slowly through it, then back for the next cut.
+- **Oil Well:** a beam lifts the drill and drops it. A Deep Oil Well's pump nods.
 - **Saltpeter Works:** a long pole dips its bucket in a tub.
 - **Quartz Mine:** sand rides up the belt and falls on the heap.
 - **Fishing Boats and Aquaculture:** the boats and the floats ride a light swell, and drift a little.
