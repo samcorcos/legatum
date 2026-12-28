@@ -122,6 +122,16 @@ it('shows a blow from far away in a wave of dust wider than its hex is high, and
   for (const c of dust) if (Math.abs(c.args[1]! + c.args[3]! / 2 - 260) < hexPx * 0.3) expect(c.args[2]).toBeGreaterThan(154 - hexPx * 0.6);
 });
 
+it('sends a shot off from the weapon from far away too, wherever its piece stands in the hex', () => {
+  for (const kind of ['ball', 'shot'] as const) {
+    const one = shot(kind), at = (muzzle?: Pt) => calls(plan({ shots: [one] }), one.launch + 1, { far: true, hexPx: 21, muzzle }).filter((c) => c.name === 'drawImage').map((c) => ({ x: c.args[1]! + c.args[3]! / 2, y: c.args[2]! + c.args[4]! / 2 }));
+    const usual = at(), x = usual.reduce((n, p) => n + p.x, 0) / usual.length;
+    const moved = at({ x: x + 10, y: usual[0]!.y }), now = moved.reduce((n, p) => n + p.x, 0) / moved.length;
+    expect(moved.length).toBe(usual.length);
+    expect(now - x, kind).toBeGreaterThan(5);
+  }
+});
+
 it('throws up the ground of what is struck, and the dust of the approach from the ground it crosses', () => {
   const ground = (p: Pt): Ground => p.x < 130 ? 'sand' : 'snow';
   const tank = sprites(clash({ armour: true, mounted: false }), 1600, 1700, { ground });

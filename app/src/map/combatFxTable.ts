@@ -317,8 +317,10 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   function shot(s: FxShot) {
     const a = v.toScreen(s.from), b = v.toScreen(s.to), volley = s.kind === 'arrows' || s.kind === 'bolts' ? VOLLEY[s.kind] : null, n = volley ? volley[s.city ? 'wall' : 'n'] : PER_SHOT[s.kind], thick = share.get(s) ?? 1, on: Ground = s.atCity ? 'stone' : v.ground(s.to);
     if (v.far) {
-      flying(s, a, b);
-      if (GUNPOWDER.has(s.kind)) speck('smoke', s.seed + 9, s.launch, 800, { x: a.x + (b.x - a.x) * 0.12, y: a.y + (b.y - a.y) * 0.12 - hp * 0.3 }, 3, 0.34, 0.2, 0.85);
+      // From the weapon, also where the piece stands beside the middle of its hex. `flying` starts half a hex over the point it is given.
+      const held = v.muzzle?.(s), out = held ? { x: held.x, y: held.y + hp * 0.5 } : a;
+      flying(s, out, b);
+      if (GUNPOWDER.has(s.kind)) speck('smoke', s.seed + 9, s.launch, 800, { x: out.x + (b.x - out.x) * 0.12, y: out.y + (b.y - out.y) * 0.12 - hp * 0.3 }, 3, 0.34, 0.2, 0.85);
       wave(on, s.seed, s.launch + s.flight, b, thick, s.hit && BURSTS.has(s.kind));
       return;
     }
