@@ -1831,8 +1831,8 @@ impl Board {
             let clip = p.clip.filter(|&c| c != "march" || march.is_some());
             let idle = loaded.idle.filter(|_| self.drawn > 0. && clip.is_none());
             let mut blend = [0; 4];
-            let gun = name == "unit-gun";
             let gait = loaded.gait.as_ref();
+            let gun = name == "unit-gun" && gait.is_none();
             // Keep the wheel angle through a strike or fall as well as at rest.
             if let Some(clip) = march.filter(|_| gun) {
                 let ([a, b], part) = clip.at(p.rolled / clip.stride);

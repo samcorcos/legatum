@@ -294,15 +294,14 @@ impl Models {
         if let (Some(bend), Some(clip)) = (&mut pack.bend, clips.get("march")) {
             if clip.stride <= 0.
                 || clip.first == 0
-                || (name == "unit-gun" && u32::from(clip.first) + u32::from(clip.count) > 256)
+                || (name == "unit-gun"
+                    && gait.is_none()
+                    && u32::from(clip.first) + u32::from(clip.count) > 256)
             {
                 return Err(format!("{name}: invalid march"));
             }
             match &gait {
                 None => march::prepare(name, bend, clip),
-                Some(_) if name == "unit-gun" => {
-                    return Err("unit-gun: its wheels have a way of their own".into());
-                }
                 Some(gait) => {
                     (gait.check(bend.bones, Some(clip))).map_err(|e| format!("{name}: {e}"))?;
                     gait.plant(bend, clip);
@@ -316,8 +315,8 @@ impl Models {
         let flight = flight::prepare(name, &mut pack, &clips);
         let idle = match (clips.get("idle"), &mut pack.bend) {
             (None, Some(_)) if flight.is_some() => flight.as_ref().map(|f| Idle::Own(f.clip)),
-            // The gun's crew has no room for it in `Stand::blend`.
-            (Some(&clip), Some(_)) if name != "unit-gun" => {
+            // Without a gait, the gun has its wheels where this would go in `Stand::blend`.
+            (Some(&clip), Some(_)) if name != "unit-gun" || gait.is_some() => {
                 Some(Idle::own(clip, rows).ok_or_else(|| format!("{name}: invalid idle"))?)
             }
             (Some(_), _) => return Err(format!("{name}: invalid idle")),
@@ -348,7 +347,10 @@ impl Models {
         q.submit([encoder.finish()]);
         let mut across = 3;
         if let Some(bend) = &mut pack.bend {
-            across *= gait.as_ref().map_or(bend.bones, |g| g.mount(bend));
+            across *= match &gait {
+                Some(gait) => gait.mount(bend).map_err(|e| format!("{name}: {e}"))?,
+                None => bend.bones,
+            };
         }
         let still = [0f32; 12];
         let numbers = pack.bend.as_ref().map_or(&still[..], |b| &b.poses[..]);
