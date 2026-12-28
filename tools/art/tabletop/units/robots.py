@@ -540,9 +540,9 @@ def drone(sheet, near):
             s.take(loft(sheet, "arm", [slab(0, 0.62, -0.5, 0.42), slab(long - 0.3, 0.36, -0.3, 0.3)],
                         look="plate+rivets", open_=(4, 5)), along, a)
             motor = [(0.3, -1.95, "dark"), (0.72, -1.55, "brass"), (0.72, -0.95, "dark"), (0.55, -0.85, "steel"), (0.58, -0.3, "edge"),
-                     (0.2, -0.2, "dark"), (0.2, 0.34, "steel"), (0, 0.4, "steel")]
+                     (0.34, -0.2, "dark"), (0.34, 0.34, "steel"), (0, 0.4, "steel")]
             if not near:
-                motor = [motor[0], motor[1], motor[2], motor[4], (0.3, 0.1, "dark"), (0, 0.12, "dark")]
+                motor = [motor[0], motor[1], motor[2], motor[4], (0.35, 0.1, "dark"), (0, 0.12, "dark")]
             s.take(lathe(sheet, motor, 6), at=(sx * HUB[0], sy * HUB[1], 0))
     # The camera hangs in a yoke under the nose, looking a little down.
     look = turned(0, -14) @ AHEAD
@@ -752,6 +752,10 @@ def sound(unit, poses, clips, corners, holds):
                 root = np.hypot(p[:, 0], p[:, 1]) < 0.75
                 shaft = p[root & ~blade & (p[:, 2] < 1)]
                 assert shaft[:, 2].max() > p[root & blade][:, 2].max() - 0.02, "a propeller floats over its motor"
+                # The leaf on either side reaches into the shaft, past its flat sides.
+                wide = np.hypot(*shaft[shaft[:, 2] > 0][:, :2].T).max() * math.cos(math.pi / 6) - 0.01
+                inner = p[root & blade & (np.hypot(p[:, 0], p[:, 1]) < wide)][:, :2]
+                assert len(inner) and (inner @ inner.T).min() < 0, "a propeller misses its shaft"
 
 
 def build(unit):
