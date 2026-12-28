@@ -13400,158 +13400,377 @@ mod tests {
     }
 
     #[test]
-    fn melee_city_trade_v2_matches_core_cover_shortage_mounted_and_spillover() {
+    fn melee_city_trade_v2_matches_core_plan_fight() {
+        use legatum_core::rules::battle::{self, FightKind, Target};
+        use legatum_core::{BuildingKind, GameSetup, TechId, resources};
+
+        let me = PlayerId(0);
+        let foe = PlayerId(1);
+        // (Walls HP left, None = unwalled) x river x supply shortage x every melee kind, HP and Siege.
+        for walls_left in [None, Some(5), Some(100)] {
+            for (river, short) in [(false, false), (true, false), (false, true), (true, true)] {
+                let mut setup = GameSetup::all_ai(99);
+                setup.players.truncate(2);
+                setup.width = 16;
+                setup.height = 12;
+                setup.legacy_all_war = true;
+                setup.barbarians = false;
+                setup.rule_experiments.industry = true;
+                let mut st = blank_game(&setup, Map::new(16, 12, Terrain::Plains));
+                st.player_mut(me).techs.insert(TechId::Mathematics);
+                place_test_city(&mut st, me, off(3, 6));
+                let cid = place_test_city(&mut st, foe, off(8, 6));
+                let c = st.cities.get_mut(&cid).unwrap();
+                c.population = 4;
+                if let Some(left) = walls_left {
+                    c.buildings.insert(BuildingKind::Walls);
+                    c.walls_damage = c.walls_max_hp() - left;
+                }
+                let from = off(7, 6);
+                if river {
+                    let dir = from.direction_to(off(8, 6)).unwrap();
+                    st.map.set_river_edge(from, dir);
+                }
+                let mut ids = Vec::new();
+                for kind in UnitKind::ALL {
+                    if !is_combat_unit(kind) || !data::attacks_in_melee(kind) {
+                        continue;
+                    }
+                    for (hp, siege) in [(100, false), (55, false), (100, true)] {
+                        let id = place_test_unit(&mut st, me, kind, from);
+                        let u = st.units.get_mut(&id).unwrap();
+                        (u.hp, u.siege) = (hp, siege);
+                        ids.push(id);
+                    }
+                }
+                if short {
+                    resources::update_supply(&mut st, &mut Vec::new());
+                }
+                let c = &st.cities[&cid];
+                let city_defs = [0, 1].map(|covered| {
+                    legatum_core::combat::city_defense_vs_total(
+                        st.setup.rule_experiments,
+                        st.player(foe).faction,
+                        c.population,
+                        c.wall_tier(),
+                        covered,
+                        c.hp,
+                        st.era_of(foe),
+                    )
+                });
+                for id in ids {
+                    let u = &st.units[&id];
+                    let got = melee_city_trade_v2(
+                        &st,
+                        u,
+                        st.unit_stats_of(u).strength,
+                        c.pos,
+                        city_defs,
+                        c.wall_tier(),
+                        c.hp,
+                        c.walls_hp(),
+                    );
+                    let f = battle::plan_fight(&st, id, Target::City(cid), FightKind::Melee);
+                    let hit = legatum_core::combat::city_hit(
+                        c.walls_hp(),
+                        c.hp,
+                        f.damage_to_defender,
+                        f.wall_percent,
+                    );
+                    assert_eq!(
+                        got,
+                        (hit.walls + hit.hp, f.damage_to_attacker),
+                        "{:?} hp={} siege={} walls={walls_left:?} river={river} short={short}",
+                        u.kind,
+                        u.hp,
+                        u.siege
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn fast_tactical_orders_state_v2_order_guards_cover_spillover_and_shortages() {
         use legatum_core::resources::{self, Resource};
         use legatum_core::{BuildingKind, GameSetup, TechId};
 
-        let mut setup = GameSetup::all_ai(99);
-        setup.players.truncate(2);
-        setup.width = 16;
-        setup.height = 12;
-        setup.legacy_all_war = true;
-        setup.barbarians = false;
-        setup.rule_experiments.industry = true;
-        let mut map = Map::new(16, 12, Terrain::Plains);
-        // Supply P0 Oil only (no Factory -> Steel shortage only for Tanks; Knight has no Iron -> raw shortage).
-        let oil_tile = map.get_mut(off(2, 6)).unwrap();
-        oil_tile.owner = Some(PlayerId(0));
-        oil_tile.resource = Some(Resource::Oil);
+        let me = PlayerId(0);
+        let foe = PlayerId(1);
+        let base_state = |supply_me: Option<Resource>, supply_foe: Option<Resource>| {
+            let mut setup = GameSetup::all_ai(101);
+            setup.players.truncate(2);
+            setup.width = 16;
+            setup.height = 12;
+            setup.legacy_all_war = true;
+            setup.barbarians = false;
+            let mut map = Map::new(16, 12, Terrain::Plains);
+            if let Some(res) = supply_me {
+                let t = map.get_mut(off(2, 6)).unwrap();
+                t.owner = Some(me);
+                t.resource = Some(res);
+            }
+            if let Some(res) = supply_foe {
+                let t = map.get_mut(off(12, 6)).unwrap();
+                t.owner = Some(foe);
+                t.resource = Some(res);
+            }
+            let mut st = blank_game(&setup, map);
+            st.turn = 80;
+            st.player_mut(me).techs.insert(TechId::Mathematics);
+            st.player_mut(me).techs.insert(TechId::IronWorking);
+            st.player_mut(me).techs.insert(TechId::Chivalry);
+            st.player_mut(me).techs.insert(TechId::Gunpowder);
+            st.player_mut(me).techs.insert(TechId::Steel);
+            st.player_mut(foe).techs.insert(TechId::Masonry);
+            st.player_mut(foe).techs.insert(TechId::IronWorking);
+            st.player_mut(foe).techs.insert(TechId::Chivalry);
+            place_test_city(&mut st, me, off(3, 6));
+            let cid = place_test_city(&mut st, foe, off(9, 6));
+            (st, cid)
+        };
 
-        let mut st = blank_game(&setup, map);
-        st.turn = 120;
-        st.player_mut(PlayerId(0)).techs.insert(TechId::Combustion);
-        st.player_mut(PlayerId(0)).techs.insert(TechId::IronWorking);
-        st.player_mut(PlayerId(0)).techs.insert(TechId::Chivalry);
-        st.player_mut(PlayerId(1)).techs.insert(TechId::Masonry);
-
-        let _p0_city = place_test_city(&mut st, PlayerId(0), off(3, 6));
-        let foe_city_id = place_test_city(&mut st, PlayerId(1), off(8, 6));
+        // 1. `fire_city` siege cover: siege-equipped Archer lowers city_def from city_defs[0] to
+        //    city_defs[1] so its `est_city_dmg` clears `eff_hp`, unlocking a low-HP Spearman storm.
         {
-            let c = st.cities.get_mut(&foe_city_id).unwrap();
-            c.buildings.insert(BuildingKind::Walls);
-            c.population = 4;
-            c.walls_damage = c.walls_max_hp() - 5; // 5 wall HP left -> spillover into city HP!
+            let (mut st, cid) = base_state(None, None);
+            {
+                let c = st.cities.get_mut(&cid).unwrap();
+                c.buildings.insert(BuildingKind::Walls);
+                c.population = 4;
+                c.walls_damage = c.walls_max_hp(); // 0 wall HP left: isolates covered city_def!
+            }
+            let arch = place_test_unit(&mut st, me, UnitKind::Archer, off(7, 6));
+            st.units.get_mut(&arch).unwrap().siege = true;
+            assert!(legatum_core::rules::battle::siege_cover(&st, &st.units[&arch]) > 0);
+            let spear = place_test_unit(&mut st, me, UnitKind::Spearman, off(8, 6));
+            // hp < 25 so Spearman ONLY storms in CityRush when `eff_hp <= est_city_dmg`.
+            st.units.get_mut(&spear).unwrap().hp = 20;
+            let arch_atk = st.unit_stats_of(&st.units[&arch]).ranged
+                + data::siege_city_bonus(UnitKind::Archer);
+            let dmg_at = |chp: i32, cov: u8| {
+                let c = &st.cities[&cid];
+                let def = legatum_core::combat::city_defense_vs_total(
+                    st.setup.rule_experiments,
+                    st.player(foe).faction,
+                    c.population,
+                    c.wall_tier(),
+                    cov,
+                    chp,
+                    st.era_of(foe),
+                );
+                legatum_core::combat::damage(arch_atk, def, 100)
+            };
+            let target_hp = (1..=data::CITY_HP)
+                .find(|&h| dmg_at(h, 0) < h && h <= dmg_at(h, 1))
+                .expect(
+                    "must exist a city HP strictly between uncovered and covered Archer damage",
+                );
+            st.cities.get_mut(&cid).unwrap().hp = target_hp;
+            let orders =
+                fast_tactical_orders_state_v2(&st, me, Some(cid), ContinuationMode::CityRush);
+            assert!(
+                orders.contains(&Order::MoveUnit {
+                    unit: spear,
+                    to: off(9, 6),
+                }),
+                "covered Archer `fire_city` must clear eff_hp={target_hp} and unlock Spearman storm (got {orders:?})"
+            );
         }
 
-        // Built-in Siege Tank (covered > 0, Steel shortage only) vs supplied Knight (mounted -33%, raw Iron shortage)
-        let tank_id = place_test_unit(&mut st, PlayerId(0), UnitKind::Tank, off(7, 6));
-        let knight_id = place_test_unit(&mut st, PlayerId(0), UnitKind::Knight, off(7, 5));
-        let spear_id = place_test_unit(&mut st, PlayerId(0), UnitKind::Spearman, off(7, 7));
-
-        resources::update_supply(&mut st, &mut Vec::new());
-        assert!(resources::unit_is_unsupplied(&st, &st.units[&tank_id]));
-        assert!(resources::unit_is_unsupplied(&st, &st.units[&knight_id]));
-        assert!(!resources::unit_is_unsupplied(&st, &st.units[&spear_id]));
-
-        let c = &st.cities[&foe_city_id];
-        let c_faction = st.player(c.owner).faction;
-        let c_era = legatum_core::eras::era_of(&st, c.owner);
-        let wall_tier = c.wall_tier();
-        let city_defs = [
-            legatum_core::combat::city_defense_vs_total(
+        // 2. `fire_city` `city_hit` spillover: uncovered Archer breaking last 2 wall HP spills
+        //    remaining damage into city HP at full rate, clearing `eff_hp` where `raw*50/100` fails.
+        {
+            let (mut st, cid) = base_state(None, None);
+            {
+                let c = st.cities.get_mut(&cid).unwrap();
+                c.buildings.insert(BuildingKind::Walls);
+                c.population = 3;
+                c.walls_damage = c.walls_max_hp() - 2; // 2 wall HP left
+            }
+            let arch = place_test_unit(&mut st, me, UnitKind::Archer, off(7, 6));
+            let spear = place_test_unit(&mut st, me, UnitKind::Spearman, off(8, 6));
+            st.units.get_mut(&spear).unwrap().hp = 26;
+            let c = &st.cities[&cid];
+            let def0 = legatum_core::combat::city_defense_vs_total(
                 st.setup.rule_experiments,
-                c_faction,
+                st.player(foe).faction,
                 c.population,
-                wall_tier,
+                c.wall_tier(),
                 0,
                 c.hp,
-                c_era,
-            ),
-            legatum_core::combat::city_defense_vs_total(
+                st.era_of(foe),
+            );
+            let arch_atk = st.unit_stats_of(&st.units[&arch]).ranged;
+            let raw = legatum_core::combat::damage(arch_atk, def0, 100);
+            let old_est = raw * 50 / 100;
+            let spill = legatum_core::combat::city_hit(2, 100, raw, 50);
+            let new_est = spill.walls + spill.hp;
+            assert!(
+                new_est > old_est + 1,
+                "raw={raw} old={old_est} new={new_est}"
+            );
+            // Set city.hp so eff_hp = 2 + city.hp lies strictly between old_est and new_est.
+            let target_hp = new_est - 2;
+            assert!(old_est < 2 + target_hp && 2 + target_hp <= new_est);
+            st.cities.get_mut(&cid).unwrap().hp = target_hp;
+            let orders =
+                fast_tactical_orders_state_v2(&st, me, Some(cid), ContinuationMode::CityRush);
+            assert!(
+                orders.contains(&Order::MoveUnit {
+                    unit: spear,
+                    to: off(9, 6),
+                }),
+                "fire_city spillover must clear eff_hp={} (old_est={old_est}, new_est={new_est}; got {orders:?})",
+                2 + target_hp
+            );
+        }
+
+        // 3. `foes` shortage penalty: unsupplied enemy Knight drops defense by 25%, tipping
+        //    DefensiveHold melee threshold from skip to attack.
+        {
+            let (mut st, cid) = base_state(None, None);
+            let spear = place_test_unit(&mut st, me, UnitKind::Spearman, off(6, 6));
+            let foe_knight = place_test_unit(&mut st, foe, UnitKind::Knight, off(7, 6));
+            resources::update_supply(&mut st, &mut Vec::new());
+            assert!(resources::unit_is_unsupplied(&st, &st.units[&foe_knight]));
+            let my_s = st.unit_stats_of(&st.units[&spear]).strength;
+            let fk_base = st.unit_stats_of(&st.units[&foe_knight]).strength;
+            let fk_short = fk_base - resources::unsupplied_penalty(fk_base);
+            // Pick foe HP strictly between supplied and unsupplied DefensiveHold cutoffs (115%).
+            let fhp = (my_s * 100 * 100 / (fk_base * 115)) + 4;
+            assert!(my_s * 100 * 100 < fk_base * fhp * 115);
+            assert!(my_s * 100 * 100 >= fk_short * fhp * 115);
+            st.units.get_mut(&foe_knight).unwrap().hp = fhp;
+            let orders =
+                fast_tactical_orders_state_v2(&st, me, Some(cid), ContinuationMode::DefensiveHold);
+            assert!(
+                orders.contains(&Order::MoveUnit {
+                    unit: spear,
+                    to: off(7, 6),
+                }),
+                "foes shortage must lower foe Knight strength ({fk_base}->{fk_short}) and trigger attack (got {orders:?})"
+            );
+        }
+
+        // 4. Ranged shortage in `est_ranged_dmg` AND `fire_city`:
+        //    (a) Unsupplied Artillery in CityRush no longer estimates a kill on a >25 HP unit -> shoots city.
+        {
+            let (mut st, cid) = base_state(None, None);
+            let art = place_test_unit(&mut st, me, UnitKind::Artillery, off(7, 6));
+            let foe_spear = place_test_unit(&mut st, foe, UnitKind::Spearman, off(6, 6));
+            resources::update_supply(&mut st, &mut Vec::new());
+            assert!(resources::unit_is_unsupplied(&st, &st.units[&art]));
+            let r_base = st.unit_stats_of(&st.units[&art]).ranged;
+            let r_short = r_base - resources::unsupplied_penalty(r_base);
+            let f_str = st.unit_stats_of(&st.units[&foe_spear]).strength;
+            let dmg_sup = legatum_core::combat::damage(r_base, f_str, 100);
+            let dmg_unsup = legatum_core::combat::damage(r_short, f_str, 100);
+            assert!(dmg_sup > dmg_unsup + 2 && dmg_unsup >= 25);
+            let foe_hp = dmg_unsup + 2;
+            assert!(foe_hp > 25 && foe_hp > dmg_unsup && foe_hp <= dmg_sup);
+            st.units.get_mut(&foe_spear).unwrap().hp = foe_hp;
+            let orders =
+                fast_tactical_orders_state_v2(&st, me, Some(cid), ContinuationMode::CityRush);
+            assert!(
+                orders.contains(&Order::RangedAttack {
+                    unit: art,
+                    target: off(9, 6),
+                }),
+                "unsupplied Artillery must not falsely estimate a kill at hp={foe_hp} (dmg_unsup={dmg_unsup}, dmg_sup={dmg_sup}; got {orders:?})"
+            );
+        }
+        //    (b) Unsupplied Artillery `fire_city` estimate is lower -> low-HP Spearman does NOT suicide-storm.
+        {
+            let (mut st, cid) = base_state(None, None);
+            {
+                let c = st.cities.get_mut(&cid).unwrap();
+                c.buildings.insert(BuildingKind::Walls);
+                c.population = 4;
+                c.hp = data::CITY_HP;
+            }
+            let art = place_test_unit(&mut st, me, UnitKind::Artillery, off(7, 6));
+            let spear = place_test_unit(&mut st, me, UnitKind::Spearman, off(8, 6));
+            st.units.get_mut(&spear).unwrap().hp = 20;
+            resources::update_supply(&mut st, &mut Vec::new());
+            assert!(resources::unit_is_unsupplied(&st, &st.units[&art]));
+            let c = &st.cities[&cid];
+            let covered = legatum_core::rules::battle::siege_cover(&st, &st.units[&art]);
+            let def1 = legatum_core::combat::city_defense_vs_total(
                 st.setup.rule_experiments,
-                c_faction,
+                st.player(foe).faction,
                 c.population,
-                wall_tier,
-                1,
+                c.wall_tier(),
+                usize::from(covered > 0) as u8,
                 c.hp,
-                c_era,
-            ),
-        ];
-        assert!(
-            city_defs[1] < city_defs[0],
-            "covered city defense must be strictly lower"
-        );
+                st.era_of(foe),
+            );
+            let r_base = st.unit_stats_of(&st.units[&art]).ranged;
+            let r_unsup = r_base - resources::unsupplied_penalty(r_base);
+            let bonus = data::siege_city_bonus(UnitKind::Artillery);
+            let raw_sup = legatum_core::combat::damage(r_base + bonus, def1, 100);
+            let raw_unsup = legatum_core::combat::damage(r_unsup + bonus, def1, 100);
+            assert!(
+                raw_sup > raw_unsup + 15,
+                "raw_sup={raw_sup} raw_unsup={raw_unsup}"
+            );
+            // Keep city.hp == CITY_HP so city_def stays exact; adjust only remaining wall HP so
+            // eff_hp = walls_hp + CITY_HP lies strictly between raw_unsup and raw_sup.
+            let walls_max = st.cities[&cid].walls_max_hp();
+            let target_eff = (raw_unsup + 10).max(data::CITY_HP + 1);
+            let walls_hp = (target_eff - data::CITY_HP).clamp(1, walls_max);
+            st.cities.get_mut(&cid).unwrap().walls_damage = walls_max - walls_hp;
+            let wall_pct = legatum_core::combat::wall_damage_percent(
+                st.cities[&cid].wall_tier(),
+                covered,
+                false,
+            );
+            let hit_sup =
+                legatum_core::combat::city_hit(walls_hp, data::CITY_HP, raw_sup, wall_pct);
+            let hit_unsup =
+                legatum_core::combat::city_hit(walls_hp, data::CITY_HP, raw_unsup, wall_pct);
+            let est_sup = hit_sup.walls + hit_sup.hp;
+            let est_unsup = hit_unsup.walls + hit_unsup.hp;
+            let eff_hp = walls_hp + data::CITY_HP;
+            assert!(
+                est_unsup < eff_hp && eff_hp <= est_sup,
+                "est_unsup={est_unsup} eff={eff_hp} est_sup={est_sup}"
+            );
+            let orders =
+                fast_tactical_orders_state_v2(&st, me, Some(cid), ContinuationMode::CityRush);
+            assert!(
+                !orders.contains(&Order::MoveUnit {
+                    unit: spear,
+                    to: off(9, 6),
+                }),
+                "unsupplied Artillery fire_city must not overestimate city dmg ({est_unsup} vs {est_sup}) and trigger Spearman storm (got {orders:?})"
+            );
+        }
 
-        // 1. Tank (built-in Siege + Steel shortage): covered city_def drops AND -25% Steel penalty applies.
-        let tank = &st.units[&tank_id];
-        let tank_str = st.unit_stats_of(tank).strength;
-        let (v2_hit, v2_retal) = melee_city_trade_v2(
-            &st,
-            tank,
-            tank_str,
-            c.pos,
-            city_defs,
-            wall_tier,
-            c.hp,
-            c.walls_hp(),
-        );
-        // Compare against exact core attack/defense math with single-OR shortage and covered city_def.
-        let expected_atk = tank_str - resources::unsupplied_penalty(tank_str);
-        let expected_raw = legatum_core::combat::damage(expected_atk, city_defs[1], 100);
-        let expected_res = legatum_core::combat::city_hit(c.walls_hp(), c.hp, expected_raw, 100);
-        assert_eq!(v2_hit, expected_res.walls + expected_res.hp);
-        assert_eq!(
-            v2_retal,
-            legatum_core::combat::damage(city_defs[1], expected_atk, 100)
-        );
-        assert!(
-            expected_res.hp > 0,
-            "must spill over past remaining 5 wall HP into city HP"
-        );
-
-        // 2. Knight (unsupplied raw Iron + -33% mounted vs city + uncovered): v2 strictly lowers hit & raises retal vs old.
-        let knight = &st.units[&knight_id];
-        let knight_str = st.unit_stats_of(knight).strength;
-        let (old_k_hit, old_k_retal) = melee_city_trade(
-            &st,
-            knight,
-            knight_str,
-            c.pos,
-            city_defs[0],
-            wall_tier,
-            c.walls_hp(),
-        );
-        let (v2_k_hit, v2_k_retal) = melee_city_trade_v2(
-            &st,
-            knight,
-            knight_str,
-            c.pos,
-            city_defs,
-            wall_tier,
-            c.hp,
-            c.walls_hp(),
-        );
-        assert!(v2_k_hit < old_k_hit && v2_k_retal > old_k_retal);
-
-        // 3. Uncovered supplied Spearman breaking 5 wall HP spills excess into city HP (unlike old `raw * 50 / 100`).
-        let spear = &st.units[&spear_id];
-        let spear_str = st.unit_stats_of(spear).strength;
-        let (old_s_hit, old_s_retal) = melee_city_trade(
-            &st,
-            spear,
-            spear_str,
-            c.pos,
-            city_defs[0],
-            wall_tier,
-            c.walls_hp(),
-        );
-        let (v2_s_hit, v2_s_retal) = melee_city_trade_v2(
-            &st,
-            spear,
-            spear_str,
-            c.pos,
-            city_defs,
-            wall_tier,
-            c.hp,
-            c.walls_hp(),
-        );
-        assert_eq!(
-            v2_s_retal, old_s_retal,
-            "uncovered supplied Spearman retal matches"
-        );
-        assert!(
-            v2_s_hit >= old_s_hit,
-            "breaking last 5 wall HP must spill remainder into city HP at full rate"
-        );
+        // 5. Melee Pass 2 shortage (`my_str`): unsupplied own Knight drops `my_str` by 25%,
+        //    tipping Standard melee trade check (`70%`) from attack to skip.
+        {
+            let (mut st, cid) = base_state(None, Some(Resource::Iron));
+            let my_knight = place_test_unit(&mut st, me, UnitKind::Knight, off(6, 6));
+            let foe_knight = place_test_unit(&mut st, foe, UnitKind::Knight, off(7, 6));
+            resources::update_supply(&mut st, &mut Vec::new());
+            assert!(resources::unit_is_unsupplied(&st, &st.units[&my_knight]));
+            assert!(!resources::unit_is_unsupplied(&st, &st.units[&foe_knight]));
+            let k_base = st.unit_stats_of(&st.units[&my_knight]).strength;
+            let k_short = k_base - resources::unsupplied_penalty(k_base);
+            st.units.get_mut(&my_knight).unwrap().hp = 60;
+            st.units.get_mut(&foe_knight).unwrap().hp = 75;
+            assert!(k_base * 60 * 100 >= k_base * 75 * 70);
+            assert!(k_short * 60 * 100 < k_base * 75 * 70);
+            let orders =
+                fast_tactical_orders_state_v2(&st, me, Some(cid), ContinuationMode::Standard);
+            assert!(
+                !orders.contains(&Order::MoveUnit {
+                    unit: my_knight,
+                    to: off(7, 6),
+                }),
+                "unsupplied own Knight must drop my_str ({k_base}->{k_short}) and decline unfavorable trade (got {orders:?})"
+            );
+        }
     }
 }
