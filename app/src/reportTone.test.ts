@@ -20,6 +20,14 @@ const ctx: ReportContext = {
   cityPos: (id) => (id === 1 ? { q: 2, r: 2 } : null),
   place: () => 'Beacon',
 };
+it('uses the VP mark until the player meets the empire that gained or lost a goal', () => {
+  for (const type of ['FactionGoalCompleted', 'FactionGoalLost'] as const) {
+    const event = { type, player: 2, faction: 'Egypt', vp: 2 } as const;
+    expect(formatEvents([event], { ...ctx, playerFaction: () => undefined })[0].icon).toBe('vp');
+    expect(formatEvents([event], { ...ctx, playerFaction: () => 'Egypt' })[0].icon).toBe(type === 'FactionGoalCompleted' ? 'emblem-tomb' : 'goal-royal-tomb');
+  }
+});
+
 const at: Hex = { q: 3, r: 1 };
 const ev = (e: Record<string, unknown>) => e as unknown as Event;
 const relation = (over: Record<string, unknown> = {}) => ({ a: 0, b: 2, state: 'War', effective_turn: 13, guarantee_until: 0, version: 1, security: null, war_id: 1, declarers: [2], ...over });
