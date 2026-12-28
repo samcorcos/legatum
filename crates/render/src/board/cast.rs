@@ -2,7 +2,7 @@
 use legatum_core::types::{Faction, UnitKind};
 
 /// Every unit piece, each in the pack `unit-<name>`.
-pub const PIECES: [&str; 50] = [
+pub const PIECES: [&str; 51] = [
     "archer",
     "arquebusier",
     "artillery",
@@ -30,6 +30,7 @@ pub const PIECES: [&str; 50] = [
     "infantry",
     "jet-bomber",
     "jet-fighter",
+    "keshig",
     "landship",
     "legionary",
     "main-battle-tank",
@@ -74,6 +75,7 @@ pub fn piece(kind: UnitKind, faction: Option<Faction>, raider: bool, afloat: boo
         (K::Tank, Some(Faction::Germany)) => return "panzer",
         (K::Phalangite, Some(Faction::Rome)) => return "legionary",
         (K::Archer, Some(Faction::Inca)) => return "warakaq",
+        (K::Cataphract, Some(Faction::Mongols)) => return "keshig",
         (K::CompositeArcher, Some(Faction::Athens)) => return "peltast",
         (K::Phalangite, Some(Faction::Celts)) => return "gaesatae",
         (K::Spearman, Some(Faction::Sparta)) => return "spartan-hoplite",
@@ -149,6 +151,21 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn only_a_mongol_cataphract_is_a_keshig() {
+        for k in UnitKind::ALL {
+            for f in Faction::ALL.into_iter().map(Some).chain([None]) {
+                let own = k == UnitKind::Cataphract && f == Some(Faction::Mongols);
+                assert_eq!(piece(k, f, false, false) == "keshig", own, "{k:?} {f:?}");
+                assert_eq!(piece(k, f, false, true), "ship");
+            }
+        }
+        assert_eq!(
+            piece(UnitKind::Cataphract, None, false, false),
+            "cataphract"
+        );
     }
 
     #[test]
