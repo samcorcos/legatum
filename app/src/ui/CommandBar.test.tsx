@@ -77,3 +77,42 @@ it('selects a clicked setting', async () => {
   await userEvent.click(screen.getByText('Turn off sound'));
   expect(screen.getByRole('option', { selected: true }).textContent).toContain('Turn on sound');
 });
+
+it('does what the menu does, and never by an Enter in a bar just opened', async () => {
+  const run = vi.fn();
+  cleanup();
+  render(<CommandBar close={close} menu={menu} sidebar={vi.fn()} actions={[{ id: 'pause', label: 'Pause the game', aliases: 'pause break', run }]} />);
+  expect(first().textContent).toContain('Cities');
+  await search('pause');
+  expect(first().textContent).toContain('Pause the game');
+  await userEvent.keyboard('{Enter}');
+  expect(run).toHaveBeenCalledOnce();
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it('says why an action can’t be done, and stays open', async () => {
+  for (const [query, says] of [['pause', 'waits until you end'], ['fortify', 'Select a unit first'], ['raze', 'Select a city first']] as const) {
+    await search(query);
+    expect(document.querySelector('.command-text')?.textContent).toContain(says);
+    await userEvent.keyboard('{Enter}');
+  }
+  expect(close).not.toHaveBeenCalled();
+});
+
+it('presses the selected card’s own buttons, and gives a blocked one’s reason', async () => {
+  cleanup();
+  const pressed = vi.fn(), card = document.createElement('div');
+  card.className = 'unit-panel';
+  card.innerHTML = '<button>Fortify<kbd>F</kbd></button><button disabled aria-describedby="why">Found city</button><p id="why">Too close to Bern</p>';
+  card.querySelector('button')!.addEventListener('click', pressed);
+  document.body.append(card);
+  render(<CommandBar close={close} menu={menu} sidebar={vi.fn()} />);
+  await search('settle a city');
+  expect(document.querySelector('.command-text')?.textContent).toContain('Too close to Bern');
+  await userEvent.keyboard('{Enter}');
+  expect(close).not.toHaveBeenCalled();
+  await search('fortify');
+  await userEvent.keyboard('{Enter}');
+  expect(pressed).toHaveBeenCalledOnce();
+  card.remove();
+});

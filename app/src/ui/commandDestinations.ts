@@ -64,7 +64,7 @@ function ranked(rows: Destination[], q: string) {
   });
 }
 
-/** Only the current seat's view supplies names. No entry may issue an order. */
+/** Only the current seat's view supplies names. What the player can do is in `commandActions.ts`. */
 export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: (page: 'turn' | 'race') => void) {
   const view = s.views?.[s.seat];
   if (!view) return [];
@@ -84,7 +84,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
     sell: row('Sell resources', 'Quick deals', 'trade exports', diplomacy('trade', null, 'sell')),
   } satisfies Record<State['dealsTab'], Destination>;
   const diplomacyTabs = {
-    inbox: [row('Diplomacy', 'Empires', 'inbox offers peace allies war' + (trade ? '' : ' trade deals treaties'), diplomacy('inbox'))],
+    inbox: [row('Diplomacy', 'Empires', 'inbox offers peace allies war declare make treaty alliance gift send borders' + (trade ? '' : ' trade deals treaties'), diplomacy('inbox'))],
     trade: trade ? Object.values(deals) : [],
     relations: [row('Relations', 'Diplomacy', 'alliances wars', diplomacy('relations'))],
   } satisfies Record<State['diplomacyTab'], Destination[]>;
@@ -101,7 +101,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
     row('This Turn', 'Pending orders', 'decisions tasks', () => sidebar('turn')),
     row('Rivals', 'Victory race', 'standings leaderboard rankings', () => sidebar('race')),
     row('Settings', 'Menu', 'options audio music effects volume graphics preferences', () => menu('settings')),
-    row('Menu', 'Settings and files', 'game save file pause resume', () => menu('menu')),
+    row('Menu', 'Settings and files', 'game file', () => menu('menu')),
     row('Map', 'Return to map', 'world', () => s.select(null)));
   if (accountsEnabled()) rows.push(row('Account', 'Menu', 'sign in', () => menu('account')));
   if (s.client?.kind === 'wasm' && view.turn > 1) rows.push(row('Earlier turns', 'Menu', 'autosaves', () => menu('earlier')));

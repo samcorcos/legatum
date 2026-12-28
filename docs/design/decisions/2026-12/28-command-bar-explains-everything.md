@@ -10,5 +10,5 @@
 - **Enter:** opens Research at the technology (for a unit or building, the one that unlocks it), or the Guide at that rule.
 - **Order:** a place with that exact name or alias stays first ("scout" is your Scout, "war" opens Diplomacy), then the thing
   itself.
-- **Not changed:** the bar gives no orders, and things to look up stay out of the list until the player types.
+- **Actions** came next, in [their own decision](28-command-bar-does-things.md). Things to look up stay out of the list until the player types.
 - **Another people's own units and buildings** are explained too, marked "Your empire can't build it." and naming the player's own version.

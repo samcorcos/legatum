@@ -2,6 +2,7 @@ import { useMemo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { closeDismissibleOverlay, OVERLAY_DISMISS_ORDER } from '../gameplayKeys';
 import { isReadOnlyObserver, useGame } from '../store';
 import { useAdvisor } from './advisorModel';
+import { actions, type MenuAction } from './commandActions';
 import { destinations, searchDestinations, type Destination, type MenuPage } from './commandDestinations';
 import { Amounts } from './Amounts';
 import { useSettingRows } from './commandSettings';
@@ -36,13 +37,15 @@ export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
   return { open: available !== null ? open : null, visible: seat !== null && seat === available, close };
 }
 
-export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page: MenuPage): void; sidebar(page: 'turn' | 'race'): void }) {
+export function CommandBar({ close, menu, sidebar, actions: menuActions = [] }: { close(): void; actions?: readonly MenuAction[]; menu(page: MenuPage): void; sidebar(page: 'turn' | 'race'): void }) {
   const input = useRef<HTMLInputElement>(null);
   const { dialogProps } = useModalDialog({ onClose: close, initialFocus: input, restoreFocus: true, backdrop: 'pointerdown', trapKeys: true });
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const state = useGame();
   const rows = useMemo(() => destinations(state, menu, sidebar), [state, menu, sidebar]);
+  // After the places, so Enter in a bar just opened never ends the turn. Read as the bar opens, while the card it reads is on the screen.
+  const [doing] = useState(() => actions(state, menuActions));
   const settings = useSettingRows(() => menu('settings'));
   // The Guide's text is a large file of its own: it arrives while the player types.
   const [guide, setGuide] = useState<Destination[]>([]);
@@ -53,7 +56,7 @@ export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page:
   }, []);
   const all = useMemo(() => [
     ...rows.map((r) => r.detail === 'Guide' ? { ...guide.find((g) => g.detail === 'Guide' && g.label === r.label), ...r } : r),
-    ...guide.filter((g) => g.detail !== 'Guide'), ...settings], [rows, guide, settings]);
+    ...doing, ...guide.filter((g) => g.detail !== 'Guide'), ...settings], [rows, doing, guide, settings]);
   const matches = useMemo(() => searchDestinations(all, query), [all, query]);
   const active = Math.min(index, matches.length - 1);
   const text = matches[active]?.text;
@@ -74,7 +77,7 @@ export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page:
       </svg>
       <input ref={input} role="combobox" aria-label="Find anything in the game" aria-controls="destinations" aria-expanded="true"
         aria-autocomplete="list" aria-activedescendant={active >= 0 ? 'destination-' + active : undefined}
-        placeholder="Find anything: a city, a unit, Steel, Siege…" value={query} autoComplete="off" spellCheck={false}
+        placeholder="Find or do anything: Steel, end turn, a city…" value={query} autoComplete="off" spellCheck={false}
         onChange={(e) => { setQuery(e.target.value); setIndex(0); }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
@@ -92,7 +95,7 @@ export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page:
         <strong>{entry.label}</strong><span>{entry.detail}</span>
       </div>)}
     </div>
-    {!matches.length && <p role="status">No matches. Try one word, such as “steel” or “trade”.</p>}
+    {!matches.length && <p role="status">No matches. Try one word, such as “steel” or “save”.</p>}
     {text && <div className="command-text" id="destination-text">{text.map((line, i) => <p key={i}><Amounts text={line} /></p>)}</div>}
     <footer>↑ ↓ Move　 Enter Choose　 Esc Close</footer>
   </dialog>;

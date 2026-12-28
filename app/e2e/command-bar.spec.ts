@@ -83,6 +83,34 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
     await go('occupation lock');
     await expect(page.locator('dialog[data-dismissible="guide"]').getByText('Occupation lock.')).toBeInViewport();
     await page.screenshot({ path: testInfo.outputPath('guide-at-rule.png') });
+    // Doing something: the same order the unit's own button gives, and why not when it can't be done.
+    const type = async (q: string) => { await page.keyboard.press('Control+k'); await search.fill(q); };
+    const best = page.getByRole('option', { selected: true });
+    await type('pause');
+    await expect(best).toContainText('Pause the game');
+    await expect(told).toContainText('waits until you end');
+    await page.screenshot({ path: testInfo.outputPath('command-bar-pause.png') });
+    await search.press('Enter');
+    await expect(search).toBeFocused();
+    await search.fill('save');
+    await expect(best).toContainText('Save to file');
+    await search.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      const s = (window as unknown as Window & { legatum: typeof useGame }).legatum.getState();
+      s.select({ kind: 'unit', id: s.views![s.seat]!.units.find((u) => u.owner === s.views![s.seat]!.me && u.military)!.id });
+    });
+    await expect(page.locator('.unit-panel')).toBeVisible();
+    const given = (await state()).orders.flat().length;
+    await type('skip');
+    await expect(best).toContainText('Skip this turn');
+    await page.screenshot({ path: testInfo.outputPath('command-bar-order.png') });
+    await search.press('Enter');
+    await expect(search).toHaveCount(0);
+    expect((await state()).orders.flat().length).toBe(given + 1);
+    await type('end turn');
+    await expect(best).toContainText('End turn');
+    await search.press('Escape');
     await go('victory');
     await page.keyboard.press('Control+k');
     await search.fill('sound');
