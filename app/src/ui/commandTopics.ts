@@ -13,6 +13,8 @@ import { useGuide, type GuideSection } from './guideState';
 import { benefitLine, techCardUnlocks } from './techCardUnlocks';
 import { YIELD_KEYS, YIELD_LABEL } from './yieldKeys';
 
+/** Their card's second line continues the first, so both are needed. */
+const TWO_LINES = new Set<string>(['FertilizerWorks', 'HaberBoschPlant']);
 const sentence = (text: string) => /[.!?]$/.test(text) ? text : text + '.';
 
 /**
@@ -64,7 +66,7 @@ export function topics(s: State): Destination[] {
       const summary = itemSummary(it, people, industry, missions), full = itemDescription(it, people, industry, missions);
       rows.push(topic(name, name === standard ? detail : `${detail} · ${FACTION_INFO[people].name}`, own ? `${standard} ${aliases}` : '', [
         // An improvement's description leaves out what it gives.
-        ...(it.kind !== 'Improvement' ? [full] : improvementUseless(people, it.improvement) ? [`Gives you nothing: you have no ${people === 'Inca' ? 'Gold' : 'Production'}`] : [summary, full]),
+        ...(it.kind === 'Building' && TWO_LINES.has(it.building) ? [summary, full] : it.kind !== 'Improvement' ? [full] : improvementUseless(people, it.improvement) ? [`Gives you nothing: you have no ${people === 'Inca' ? 'Gold' : 'Production'}`] : [summary, full]),
         ...(name !== standard && !standard.startsWith('Upgrade') && !full.includes('eplaces') ? ['Replaces the ' + standard] : []),
         ...(!own ? ["Your empire can't build it" + (mine ? `. It has the ${mine} instead` : '')] : researched(requires) && !full.includes('Needs ' + TECH_NAME[requires!]) ? ['Unlocked by ' + TECH_NAME[requires!]] : []),
       ], own && researched(requires) ? tech(requires!) : elsewhere));

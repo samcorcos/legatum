@@ -134,7 +134,32 @@ it('finds each of your missions, and opens it', () => {
 
 it('answers the words players bring from other games', () => {
   for (const [word, label] of [['religion', 'Coming from other 4X games'], ['Happiness', 'Coming from other 4X games'], ['spies', 'Coming from other 4X games'],
-    ['district', 'Coming from other 4X games'], ['plane', 'Aircraft (Machine Age on)'], ['debt', 'City upkeep'], ['difficulty', 'Make the lobby yours']] as const) {
+    ['district', 'Coming from other 4X games'], ['plane', 'Aircraft (Machine Age on)'], ['debt', 'Bankruptcy'], ['bankruptcy', 'Bankruptcy'], ['difficulty', 'AI level']] as const) {
     expect(find(word)[0]?.label, word).toBe(label);
+  }
+  // What is shown answers the question, not only the heading.
+  for (const word of ['debt', 'deficit', 'bankrupt', 'bankruptcy']) expect(find(word)[0]!.text!.join(' '), word).toContain('military unit disbands');
+  expect(find('difficulty')[0]!.text!.join(' ')).toContain('how well the AI empires play');
+  expect(find('religion')[0]!.text!.join(' ')).toContain('no religion');
+  find('bankruptcy')[0]!.go();
+  expect(useGuide.getState()).toMatchObject({ section: 'cities', heading: 'Bankruptcy' });
+});
+
+it('says all of what an Industry building does, and what aircraft need', () => {
+  load(true);
+  expect(find('Fertilizer Works')[0]!.text!.join(' ')).toMatch(/adds 2 extra Food.*Losing Niter/);
+  for (const name of ['Haber–Bosch Plant', 'Haber Bosch', 'Bosch']) expect(find(name)[0], name).toMatchObject({ label: 'Haber–Bosch Plant' });
+  expect(find('Bosch')[0]!.text!.join(' ')).toMatch(/converts 1 Steel to 2 Niter.*ends road support/);
+  for (const industry of [false, true]) {
+    load(industry);
+    const stealth = rows.flatMap((r) => r.body ?? []).find((p) => p.includes('Jet Bombers to Stealth Bombers'))!;
+    expect(stealth).toContain('in an Industry game, 1 Silicon and 1 Machines');
+  }
+});
+
+it('never shows an empty explanation', () => {
+  for (const industry of [false, true]) {
+    load(industry);
+    for (const r of rows) if (r.topic) expect(r.text?.join(' '), r.label).toMatch(/\p{L}{2}/u);
   }
 });
