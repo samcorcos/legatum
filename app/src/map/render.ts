@@ -79,7 +79,7 @@ import { type ConfirmMark, drawConfirmMark } from './confirmMark';
 import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawTileCandidates, type AirOverlay } from './airOverlay';
 import { shownPlane } from './aircraftHud';
 import { standardBox, traceStandard } from './unitStandard';
-import { bySeal, badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { bySeal, badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, shotStart, slidePlate, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
 
@@ -141,8 +141,6 @@ export function unitOverlapRect(
 
 /** Half the width of a painted figure's token on the 3D table, in world units: as tall as a solid piece looks from the normal seat. */
 const PAINTED_HALF = 12.6;
-/** How far ahead of a piece's own middle its shot leaves, in world units. */
-const MUZZLE_REACH = 14;
 
 interface VeteranRibbon { id: number; pos: Hex; name: string; x: number; top: number; w: number; hexPx: number }
 /** True when a veteran's name ribbon would lie over another unit's drawn footprint (`unitOverlapRect`). */
@@ -1235,7 +1233,10 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     });
     // The nearest last, however the table is turned.
     placed.sort((a, b) => Number(chosen(a.u)) - Number(chosen(b.u)) || a.spot.foot.y - b.spot.foot.y);
-    if (inp.paintedUnits && !far) for (const { u, faction, spot: { foot } } of placed) if (inp.paintedUnits.has(u.id)) drawPaintedPiece(ctx, look, view, u, foot, z, dpr, faction);
+    // An attacker can be revealed without its tile. It has a badge but no pose on the 3D board.
+    if (!far) for (const { u, faction, spot: { foot } } of placed) {
+      if (!inp.modeledUnits?.has(u.id)) drawPaintedPiece(ctx, look, view, u, foot, z, dpr, faction);
+    }
     for (const { u, faction, spot } of placed) {
       const mine = u.owner === view.me, target = !!strengthCue?.targets.has(u.id);
       const focused = chosen(u) || inp.hover != null && hexEq(u.pos, inp.hover);
@@ -1602,8 +1603,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const posed = s.shooter === null ? undefined : inp.modeledUnits?.get(s.shooter), u = table && posed && view.units.find((x) => x.id === s.shooter);
         // Engines and drones are not in the unit's own hands.
         if (!u || s.kind === 'stone' || s.kind === 'drone' || s.kind === 'bombs') return null;
-        const at = table.board.stand(cam, w, h, posed), high = pieceHeight(view, u, factionOf.get(u.owner), posed.home) * 0.6, far = Math.hypot(s.to.x - at.x, s.to.y - at.y) || 1;
-        return worldToScreen(cam, w, h, at.x + (s.to.x - at.x) / far * MUZZLE_REACH, at.y + (s.to.y - at.y) / far * MUZZLE_REACH, high);
+        const at = table.board.stand(cam, w, h, posed), { reach, high, tail } = shotStart(view, u, factionOf.get(u.owner), posed.home), far = Math.hypot(s.to.x - at.x, s.to.y - at.y) || 1;
+        return { ...worldToScreen(cam, w, h, at.x + (s.to.x - at.x) / far * reach, at.y + (s.to.y - at.y) / far * reach, high), tail };
       },
     };
     const fell = (d: FxDeath) => deathPos(inp.fx!.plan, d);
@@ -2732,9 +2733,14 @@ function drawPaintedPiece(ctx: CanvasRenderingContext2D, look: LookId, view: Pla
   const kind = u.kind as UnitKind, w = PAINTED_HALF * zoom, y = foot.y - miniatureGeometry(w).baseDy;
   if (view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain === 'Coast' && unitClass(kind) !== 'Air') {
     const hull = embarkHullImage(), side = miniatureGeometry(w).S * 1.15;
-    if (hull) ctx.drawImage(hull, foot.x - side / 2, foot.y - side * 0.48, side, side);
-  } else if (isBarbarian(u.owner)) { if (barbarianMiniature(kind)) drawBarbarianToken(ctx, look, kind, u.military, foot.x, y, w, dpr); }
-  else if (miniatureImage(kind, faction)) drawToken(ctx, look, kind, mapPlayerColor(u.owner), u.military, foot.x, y, w, dpr, null, 1, faction);
+    if (hull) {
+      ctx.drawImage(hull, foot.x - side / 2, foot.y - side * 0.48, side, side);
+      return;
+    }
+  }
+  // The token draws its engraved counter until the picture arrives.
+  if (isBarbarian(u.owner)) drawBarbarianToken(ctx, look, kind, u.military, foot.x, y, w, dpr);
+  else drawToken(ctx, look, kind, mapPlayerColor(u.owner), u.military, foot.x, y, w, dpr, null, 1, faction);
 }
 
 function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false, animFrame?: UnitAnimFrame | null, names: { hexPx: number; out: VeteranRibbon[] } | null = null, doomed = false) {

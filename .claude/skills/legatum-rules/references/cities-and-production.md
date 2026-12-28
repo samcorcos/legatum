@@ -11,7 +11,7 @@ reaches population 2 and its first claimed tile around turn 7; it was 10 Food wh
 worked one tile; `data.rs::growth_threshold`,
 `economy.rs::growth_threshold`, breakdown line "First growth").
 
-**Food sharing (rules 176, #3370).** After feeding its citizens, each city contributes half its positive surplus rounded down to the cities of its empire on the same commercial road network (`roads.rs::CommercialSight::components`, `food.rs::adjustments`). Stored Food stays local. Sharing is automatic and independent of Industry and the Deals option. An isolated city keeps its harvest unless it sells Food abroad.
+**Food sharing (rules 176, #3370).** After feeding its citizens, each city contributes half its positive surplus rounded down to the cities of its empire on the same commercial road network (`roads.rs::CommercialSight::components`, `food.rs::adjustments`). Stored Food stays local. A city's Food breakdown lists both halves, "Sent by road" and "Received by road" (bonus and bought Food included; `food.rs::Flow`), then what its people eat and what is left over (#3675). Sharing is automatic and independent of Industry and the Deals option. An isolated city keeps its harvest unless it sells Food abroad.
 
 The network gets a bonus on the shared portion only. Sharing 10 delivers 11 by road, 12 with Railways or 13 with Refrigeration. The rates replace each other. Fractional tenths rotate over ten turns so small, steady pools earn their full bonus. Cover the largest deficits first, then split the rest evenly for growth, including the contributors. Ties and leftover points rotate by turn. A cut road can leave a town dependent on its own reserves, then trigger ordinary starvation and loss of territory. See `diplomacy.md` for transit and sales.
 

@@ -129,11 +129,13 @@ describe('carry-assets', () => {
   describe('--fallback', () => {
     const preload = 'const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./screen.css"])))=>i.map(i=>d[i]);';
     const type = { js: 'application/javascript', css: 'text/css; charset=utf-8', webp: 'image/webp' };
-    /** A deployment serving `files`; `hits` lists what it was asked for. A number is sent as that HTTP status. */
-    async function deployment(files) {
+    /** A deployment serving `files`; `hits` lists what it was asked for. A number is sent as that HTTP status.
+     *  `delays` holds back an answer by that many milliseconds. */
+    async function deployment(files, delays = {}) {
       const hits = [];
-      const server = createServer((q, r) => {
+      const server = createServer(async (q, r) => {
         hits.push(q.url.slice(1));
+        await new Promise(ok => setTimeout(ok, delays[q.url.slice(1)] ?? 0));
         const f = files[q.url.slice(1)] ?? (files['*'] || 404);
         if (typeof f === 'number') { r.statusCode = f; return r.end(); }
         r.setHeader('content-type', f.type ?? type[q.url.split('.').pop()] ?? 'application/json');
@@ -143,12 +145,12 @@ describe('carry-assets', () => {
       return { hits, url: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
     }
     /** Build with one kept page (old.js -> screen.css -> paper.webp) whose styles the live site has lost. */
-    async function carry(fallback, own = {}) {
-      const live = await deployment({ 'asset-history.json': '{"files":{}}', 'assets/old.js': preload });
+    async function carry(fallback, own = {}, { scripts = ['old.js'], liveFiles = { 'assets/old.js': preload }, delays } = {}) {
+      const live = await deployment({ 'asset-history.json': '{"files":{}}', ...liveFiles }, delays);
       const old = await deployment(fallback);
       const dist = site({ 'index.html': '<script src="./assets/current.js"></script>', 'assets/current.js': 'export {}', ...own });
       mkdirSync(join(dist, 'v/old'), { recursive: true });
-      writeFileSync(join(dist, 'v/old/index.html'), '<base href="../../"><script src="./assets/old.js"></script>');
+      writeFileSync(join(dist, 'v/old/index.html'), '<base href="../../">' + scripts.map(s => `<script src="./assets/${s}"></script>`).join(''));
       try {
         const out = await promisify(execFile)(process.execPath,
           [join(tools, 'carry-assets.mjs'), dist, '--from', live.url, '--fallback', old.url],
@@ -171,6 +173,18 @@ describe('carry-assets', () => {
       expect(r.history.unavailable).toEqual([]);
       expect(Object.keys(r.history.files)).toContain('assets/screen.css');
       expect(r.checked.stderr).toBe('');
+    });
+
+    it('restores a lost script even when a later one makes the fallback fail before the live site has answered', async () => {
+      const r = await carry(
+        { 'assets/a.js': preload, 'assets/b.js': 403 }, {},
+        { scripts: ['a.js', 'b.js'], liveFiles: { 'assets/screen.css': css, 'assets/paper.webp': 'paper' }, delays: { 'assets/a.js': 180 } });
+      expect(r.hits).toEqual(['assets/a.js', 'assets/b.js']);
+      expect([r.css, r.art]).toEqual([css, 'paper']);
+      expect(Object.keys(r.history.files)).toContain('assets/a.js');
+      expect(Object.keys(r.history.files)).not.toContain('assets/b.js');
+      expect(r.stderr).toContain('HTTP 403');
+      expect(r.stderr).toMatch(/1 files referenced by kept builds were missing on .*, e\.g\. assets\/b\.js/);
     });
 
     it('never replaces a file of this build', async () => {

@@ -1,0 +1,23 @@
+{
+  "reference": "app/src/assets/units/keshig-panel.png",
+  "note": "The painted horse is stretched in a gallop and the rider shoots backward. The piece keeps the shared mounted rig and shoots forward, because the map turns a unit to face its target. Shares below are of the rider's height, hat to boot.",
+  "counts": {"horse": 1, "rider": 1, "bow": 1, "nocked arrow": 1, "quiver": 1, "saddlebag pair": 1, "bedroll": 1},
+  "painted_shares_of_rider_height": {"bow": 0.62, "hat with brim": 0.17, "brim width": 0.20},
+  "colours": {
+    "coat": "deep blue with ochre edges",
+    "hat brim, collar, cuffs, hem and saddle cloth": "cream fur",
+    "boots, belt and quiver": "dark brown",
+    "horse": "bay with a black mane and tail"
+  },
+  "attached_to": {
+    "quiver": "right hip, mouth forward",
+    "bow": "left hand",
+    "string": "both tips of the bow, and the right hand at full draw",
+    "arrow": "string and left hand",
+    "bedroll and saddlebags": "saddle, behind the rider",
+    "reins": "bit and pommel, lying on the neck"
+  },
+  "aim_degrees_left_of_the_horses_head": {"rest": 40, "strike": 16},
+  "arrow_leaves_at_share_of_strike": 0.35,
+  "limits": {"bytes": 1350000, "triangles": [5748, 3900, 2100], "fine_level_corners": 6446, "sheet": [2048, 1792], "bones": 32}
+}
