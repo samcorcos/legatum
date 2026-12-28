@@ -21,8 +21,8 @@ pub struct Corner {
     pub normal: [i8; 4],
     pub uv: [u16; 2],
     /// The share of the owner's colour, the gloss, the share of the land's own colour, then whether the land shows through
-    /// the picture where that is clear. In the works' pack the last is 255 for what is gone once a work is pillaged, and else
-    /// the part that moves which the corner goes with (`Pack::round`), 0 for none.
+    /// the picture where that is clear. In the works' pack the last is the part that moves which the corner goes
+    /// with (`Pack::round`), 0 for none, and 128 more on what is gone once a work is pillaged.
     pub extra: [u8; 4],
 }
 
@@ -180,7 +180,7 @@ impl Pack {
                 Some(Bend::read(files, bones, list.poses, holds, corners.len())?)
             }
             (bones, Some(_)) => {
-                let part = |c: &Corner| c.extra[3] == 255 || u32::from(c.extra[3]) < bones;
+                let part = |c: &Corner| u32::from(c.extra[3] % 128) < bones;
                 if !corners.iter().all(part) {
                     return Err("A corner names a missing part".into());
                 }

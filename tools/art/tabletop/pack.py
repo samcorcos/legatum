@@ -11,7 +11,7 @@ A level is a dict of numpy arrays, finest level first:
 `pos` is the standing pose. A pack that bends brings `poses`, (rows, bones, 3, 4): each takes a standing corner
 straight to its place, and row 0 leaves it where it is.
 A pack with parts that move brings `poses` and `round`, the seconds they take together. It has no bones: the last byte of a
-corner's `extra` is its part, 0 for none. The last row is the first again."""
+corner's `extra` is its part, 0 for none, with 128 more on what is gone once a work is pillaged. The last row is the first again."""
 from pathlib import Path
 import hashlib, json
 import numpy as np

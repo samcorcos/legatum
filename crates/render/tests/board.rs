@@ -1010,7 +1010,7 @@ fn a_ruin_gleams_only_in_sight() {
     assert!(remembered.iter().all(|&n| n == 0), "{remembered:?}");
 }
 
-/// The hoist of a Quarry and the cart of a Mine move while the seat sees them. A pillaged work keeps still, so does a
+/// Every improvement but a plain Farm has parts that move while the seat sees it. A pillaged work keeps still, so does a
 /// remembered one, and so does every one while the clock stands at 0, too far off to be seen moving, or out of view.
 #[test]
 fn a_work_is_worked_only_in_sight() {
@@ -1023,12 +1023,26 @@ fn a_work_is_worked_only_in_sight() {
     let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
     let tile = 5 * SIZE[0] + 5;
     let [x, y] = middle(tile);
-    for kind in ["Quarry", "Mine"] {
+    let kinds = [
+        ("Farm", true),
+        ("Pasture", false),
+        ("Pasture", true),
+        ("Quarry", true),
+        ("Mine", true),
+        ("LumberMill", false),
+        ("OilWell", false),
+        ("OilWell", true),
+        ("SaltpetreWorks", false),
+        ("QuartzMine", false),
+        ("FishingBoats", false),
+        ("Aquaculture", false),
+    ];
+    for (kind, upgraded) in kinds {
         for (live, pillaged) in [(true, false), (true, true), (false, false)] {
             let tiles = vec![("Grassland", live, 0); count as usize];
             let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
             let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
-            let work = serde_json::json!([0, [{"tile": tile, "kind": kind, "upgraded": true, "pillaged": pillaged}]]);
+            let work = serde_json::json!([0, [{"tile": tile, "kind": kind, "upgraded": upgraded, "pillaged": pillaged}]]);
             board.update_improvements(&work.to_string()).unwrap();
             // Without the grass, which sways.
             gpu.install(&mut board, &["works".into()]);
@@ -1037,7 +1051,7 @@ fn a_work_is_worked_only_in_sight() {
                 let picture = gpu.picture_at(&mut board, [360, 240], seconds);
                 (picture, board.ambient())
             };
-            let near = [x, y - 20., 2.4];
+            let near = [x, y, 2.];
             let (still, asked) = look(near, 0.);
             assert_eq!(asked, 0, "a stopped clock");
             let busy = live && !pillaged;
@@ -1046,7 +1060,7 @@ fn a_work_is_worked_only_in_sight() {
                 assert_eq!(asked, if busy { 8 } else { 0 }, "{kind}");
                 let changed = still.pixels().zip(then.pixels()).filter(|(a, b)| a != b);
                 let changed = changed.count();
-                println!("{kind} {live} {pillaged} {seconds}: {changed}");
+                println!("{kind} {upgraded} {live} {pillaged} {seconds}: {changed}");
                 assert!(if busy { changed > 100 } else { changed == 0 }, "{changed}");
             }
             assert_eq!(look(near, 0.), (still, 0), "as it was");

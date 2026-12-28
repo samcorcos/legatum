@@ -1,6 +1,6 @@
 ## 2026-12-28: How a land work on the 3D map gets a moving part
 
-- Build the part inside `with w.moving(move):` in `tools/art/tabletop/` and name the model in `works::busy`. `move` gives a 3 by 4 for a
+- Build the part inside `with w.moving(move):` in `tools/art/tabletop/` and see that `works::busy` covers the model. `move` gives a 3 by 4 for a
   share of the 24-second round, and must leave the part where it was built at 0. The builder writes the poses. The renderer needs no
   code for the part.
 - A rope that hangs from something still needs no part of its own: `where` lets only its lower corners move.

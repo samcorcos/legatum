@@ -30,7 +30,7 @@ pub const SHOWS: f32 = 1.;
 
 /// Whether a model has parts that move.
 pub fn busy(model: &str) -> bool {
-    matches!(model, "quarry" | "deep-quarry" | "mine" | "deep-mine")
+    !matches!(model, "farm" | "camp" | "ruin") && !model.starts_with("tomb")
 }
 
 /// `Stand::blend` of a work whose parts move: 0, how far it is from one pose to the next, and the two. Every tile is at a
@@ -406,23 +406,21 @@ mod tests {
                     &pack.corners[level.corners.start as usize..level.corners.end as usize];
                 if herd {
                     let beasts = if name == "pasture" { 5 } else { 8 };
-                    let marked = corners.iter().filter(|c| c.extra[3] == 255).count();
+                    let marked = corners.iter().filter(|c| c.extra[3] >= 128).count();
                     assert_eq!(marked % beasts, 0, "{name}");
                     assert!(marked / beasts <= [480, 240][far], "{name}");
                 }
                 let sides = &pack.indices[level.indices.start as usize..level.indices.end as usize];
                 let mark = |&i: &u16| corners[i as usize].extra[3];
-                assert_eq!(corners.iter().any(|c| c.extra[3] == 255), herd, "{name}");
-                assert!(corners.iter().any(|c| c.extra[3] == 0), "{name}");
-                // The shader asks for more than half, so a side goes whole or stays whole. The rest are parts that move.
-                assert!(corners.iter().all(|c| matches!(c.extra[3], 0..128 | 255)));
-                let gone = |i| mark(i) == 255;
+                assert_eq!(corners.iter().any(|c| c.extra[3] >= 128), herd, "{name}");
+                // A side goes whole or stays whole.
+                let gone = |i| mark(i) >= 128;
                 assert!(
                     sides
                         .chunks(3)
                         .all(|s| s.iter().all(|i| gone(i) == gone(&s[0])))
                 );
-                let moves = corners.iter().any(|c| matches!(c.extra[3], 1..128));
+                let moves = corners.iter().any(|c| c.extra[3] % 128 > 0);
                 assert_eq!(moves, busy(name), "{name}");
             }
         }
