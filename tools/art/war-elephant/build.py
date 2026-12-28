@@ -49,9 +49,10 @@ def rgb(*c):
     return np.array(c, float)
 
 
-CRIMSON, WINE, GOLD, BRASS = rgb(146, 34, 40), rgb(88, 20, 30), rgb(206, 158, 72), rgb(196, 146, 66)
-CREAM, TIMBER, LEATHER, IVORY = rgb(232, 218, 188), rgb(126, 80, 44), rgb(84, 54, 36), rgb(236, 222, 190)
-HIDE, PINK, STEEL = rgb(122, 109, 102), rgb(186, 140, 126), rgb(150, 152, 156)
+# The cloths are the painting's madder rose and old gold.
+MADDER, WINE, GOLD, BRASS = rgb(150, 68, 68), rgb(84, 30, 38), rgb(200, 156, 88), rgb(196, 146, 66)
+CREAM, TIMBER, LEATHER, IVORY = rgb(232, 218, 188), rgb(158, 114, 72), rgb(98, 64, 42), rgb(236, 222, 190)
+HIDE, PINK, STEEL = rgb(122, 109, 102), rgb(214, 156, 138), rgb(150, 152, 156)
 
 
 @functools.cache
@@ -222,12 +223,14 @@ def hide(q, p, n, ear, trunk, detail, deep):
     c = c * (1 - 0.18 * smooth(p[:, 2] - FLOOR, 5, 0.3))[:, None] + rgb(12, 6, 0) * smooth(p[:, 2] - FLOOR, 5, 0.3)[:, None]
     # The rims of the ears and the front of the trunk have lost their grey in spots.
     spots = smooth(noise(p * 2.1, 5) * 0.6 + noise(p * 5, 6) * 0.4, 0.42, 0.62)
-    edge = ear * smooth(np.hypot(x - 4.3, z - 14.3), 4.8, 8.4) + ear * 0.5 * smooth(y, 21, 18.5)
+    edge = ear * smooth(np.hypot(x - 4.3, z - 14.3), 4.6, 7.4) + ear * 0.6 * smooth(y, 21, 18)
     face = 0.55 * smooth(z, 20, 23) * (trunk < 0.6) * smooth(y, 20, 22) * (1 - ear)
-    pink = np.clip(edge + face + 0.7 * smooth(trunk, 0.8, 1), 0, 1) * (0.25 + 0.75 * spots)
-    c = c + (PINK * np.clip(detail, 0.6, 1.3)[:, None] - c) * (0.8 * pink)[:, None]
+    pink = np.clip(edge + face + 0.7 * smooth(trunk, 0.8, 1), 0, 1) * np.maximum(0.25 + 0.75 * spots, 0.8 * edge)
+    c = c + (PINK * np.clip(detail, 0.6, 1.3)[:, None] - c) * (0.85 * pink)[:, None]
     # Rings across the trunk.
     c = c * (1 - 0.16 * (trunk > 0.02) * smooth(np.sin(trunk * 120), 0.2, 0.9))[:, None]
+    # The tail darkens to its hair.
+    c = c * (1 - 0.5 * (np.abs(x) < 1.1) * (z < -12.9) * smooth(y, 11, 8))[:, None]
     # Eyelids are dark, and so is the open end of the trunk.
     lid = np.exp(-(((z - 18.8) ** 2 + (y - 23.8) ** 2) / 0.9)) * smooth(np.abs(x), 2.6, 3.2)
     c = c * (1 - 0.55 * lid)[:, None]
@@ -299,24 +302,25 @@ def quilt(w, h, front=True):
 
     def paint(x, y):
         u, v = x * w, y * h
-        c = np.repeat(CRIMSON[None], len(x), 0)
-        # Stitched diamonds, puffed in the middle, a knot of gold where the seams cross.
-        a, b = (u * 0.72 + v) / 1.75, (u * 0.72 - v) / 1.75
+        c = np.repeat(MADDER[None], len(x), 0)
+        # Stitched diamonds, puffed in the middle, a dull gold thread along the seams and a small knot where they cross.
+        a, b = (u * 0.8 + v) / 2.3, (u * 0.8 - v) / 2.3
         da, db = np.abs(a - np.rint(a)), np.abs(b - np.rint(b))
-        c = c * (0.66 + 0.5 * smooth(np.minimum(da, db), 0, 0.3))[:, None]
-        c = np.where((np.hypot(da, db) < 0.16)[:, None], GOLD, c)
+        c = c * (0.62 + 0.56 * smooth(np.minimum(da, db), 0, 0.32))[:, None]
+        c = c + (rgb(150, 92, 66) - c) * (0.6 * smooth(np.minimum(da, db), 0.05, 0.02))[:, None]
+        c = np.where((np.hypot(da, db) < 0.1)[:, None], GOLD, c)
         edge = np.minimum(np.minimum(u, w - u), h - 1.1 - v)
         hem = h - 1.1 - v
         # Gold, then a band of teeth in wine and gold, then gold again.
         tooth = np.where(hem < np.minimum(u, w - u), u, v)
         teeth = np.abs((tooth / 0.95) % 1 - 0.5) * 2
         band = np.where((teeth > (edge - 0.45) / 0.85)[:, None], GOLD, WINE)
-        c = np.where((edge < 1.75)[:, None], rgb(224, 184, 104), c)
+        c = np.where((edge < 1.75)[:, None], rgb(214, 174, 108), c)
         c = np.where((edge < 1.35)[:, None], band, c)
-        c = np.where((edge < 0.42)[:, None], rgb(216, 172, 88), c)
+        c = np.where((edge < 0.42)[:, None], rgb(206, 164, 94), c)
         c = c * (1 - 0.25 * ((edge > 1.75) & (edge < 1.95)))[:, None]
         thread = 0.62 + 0.38 * np.abs(np.sin(u * 9))
-        c = np.where((hem < 0)[:, None], np.where((u / 0.62 % 2 < 1)[:, None], CRIMSON * 0.9, GOLD) * thread[:, None], c)
+        c = np.where((hem < 0)[:, None], np.where((u / 0.62 % 2 < 1)[:, None], MADDER * 0.9, GOLD) * thread[:, None], c)
         return c * (0.9 + 0.2 * noise(np.stack([u * 2, v * 2, 0 * u], 1), 8))[:, None]
 
     return paint
@@ -324,7 +328,7 @@ def quilt(w, h, front=True):
 
 def headdress(x, y):
     """The brow cloth: `x` from the brow back, `y` from the middle to its edge."""
-    c = np.repeat(CRIMSON[None], len(x), 0)
+    c = np.repeat(MADDER[None], len(x), 0)
     ring = np.hypot((x - 0.5) * 2.2, y * 1.5)
     c = np.where((np.abs(ring - 0.62) < 0.1)[:, None], GOLD, c)
     c = np.where((ring < 0.28)[:, None], rgb(226, 188, 104), c)
@@ -561,7 +565,7 @@ def make_clothes(b, skin, bare):
             x = np.interp(-y, -rows[:, -1, 1], rows[:, -1, 0])
             for turn in (1, -1):
                 line = [(turn * x, y, hem + 0.25), (turn * x, y, hem - 0.55), (turn * x, y, hem - 1.7)]
-                swept(b, level, "tassel", line, [0.16, 0.44, 0.34], (5, 3)[level], "body")
+                swept(b, level, "tassel", line, [0.16, 0.46, 0.36], (4, 3)[level], "body")
     b.swatch("quilt", int(abs(front - back) * 13), int(wide * 13), quilt(abs(front - back), wide))
     b.swatch("wine", 32, 8, plain(WINE))
     b.swatch("tassel", 24, 12, banded(rgb(150, 108, 48), GOLD, rgb(222, 178, 92)))
@@ -615,7 +619,17 @@ def make_clothes(b, skin, bare):
             way = np.array([np.sin(a), np.cos(a), 0])
             loop.append(on_skin(bare, np.array([0, front - 0.6, z]), way) + way * 0.28)
         swept_strap(b, level, np.array(loop), 0.55, None, "body")
-    b.swatch("strap", 96, 12, banded(*([GOLD, rgb(150, 100, 48), GOLD, CRIMSON * 0.9] * 5)))
+        # A strap round the haunches, over the tail, and the hair at the tail's end.
+        if level < 2:
+            loop = []
+            for a in np.radians(np.linspace(-84, 84, (12, 8)[level])):
+                way = np.array([np.sin(a), -np.cos(a), 0])
+                loop.append(on_skin(bare, np.array([0, back + 0.4, 25.0 + 1.6 * np.sin(a) ** 2]), way) + way * 0.26)
+            swept_strap(b, level, np.array(loop), 0.5, None, "body")
+            line = [(0, -20.55, 13.2), (0, -20.65, 11.9), (0, -20.55, 9.6)]
+            swept(b, level, "hair", line, [0.3, 0.85, 0.08], (5, 4)[level], "tail")
+    b.swatch("hair", 16, 8, plain(rgb(52, 42, 38), 0.6))
+    b.swatch("strap", 96, 12, banded(*([GOLD, rgb(150, 100, 48), GOLD, MADDER * 0.9] * 5)))
 
 
 def on_skin(bare, start, way):
@@ -712,7 +726,7 @@ def make_howdah(b):
     b.swatch("side", 160, 56, grain(TIMBER, 3, (0.25, 0.75)))
     b.swatch("end", 128, 56, grain(TIMBER, 3, (0.2, 0.8)))
     b.swatch("leather", 64, 32, plain(LEATHER, 0.6))
-    b.swatch("cushion", 48, 48, plain(CRIMSON * 0.92, 0.35))
+    b.swatch("cushion", 48, 48, plain(MADDER * 0.92, 0.35))
 
 
 # The crew
@@ -808,11 +822,11 @@ class Mahout:
         skin = smooth(vivid, 0.3, 0.42) * (c[:, 0] > c[:, 2] * 1.35)
         bare = cloth * smooth(z - (32.0 + (x + 4.2) * 0.72), 0, 0.5) * (z < 39.5)
         shade = np.clip(light / 175, 0.45, 1.2)[:, None]
-        brown = rgb(158, 102, 68)
+        brown = rgb(184, 126, 88)
         c = c + (brown * shade - c) * bare[:, None]
-        c = c + (c * [0.76, 0.66, 0.6] - c) * (skin * (1 - bare))[:, None]
+        c = c + (c * [1.12, 1.04, 0.98] - c) * (skin * (1 - bare))[:, None]
         hem = np.abs(z - (31.6 + (x + 4.2) * 0.72)) < 0.55
-        c = np.where((hem & (cloth > 0.5) & (bare < 0.5) & (z > 30.6))[:, None], rgb(170, 60, 48) * shade, c)
+        c = np.where((hem & (cloth > 0.5) & (bare < 0.5) & (z > 30.6))[:, None], MADDER * 1.1 * shade, c)
         return c
 
 
@@ -864,7 +878,10 @@ class Warrior:
         # What the horse hid was left black: the inside of the cloak, and the lap.
         black = smooth(c.mean(1), 62, 34) * np.where(y < -1.6, smooth(z, 38.2, 37.6), smooth(z, 30.5, 29.5))
         c = c + (np.where((y < -1.6)[:, None], rgb(112, 32, 24), rgb(112, 106, 100)) - c) * black[:, None]
-        return c + (c * [0.84, 0.76, 0.7] - c) * skin[:, None]
+        c = c + (c * [1.16, 1.1, 1.06] - c) * skin[:, None]
+        # His cloak is the madder of the cloths.
+        red = smooth(c[:, 0], c[:, 1] * 1.9, c[:, 1] * 2.6) * (1 - skin)
+        return c + (MADDER * np.clip(c[:, 0] / 140, 0.3, 1.3)[:, None] - c) * (0.85 * red)[:, None]
 
 
 def make_crew(b):
@@ -895,7 +912,7 @@ def make_crew(b):
         for level, sides in enumerate((8, 6, 5)):
             wide = np.array(who.girth) * who.scale
             swept(b, level, name, core[:: 1 if level < 2 else 2], wide[:: 1 if level < 2 else 2], sides, bone, flat=0.62, open=0.6)
-    b.swatch("flesh", 16, 16, plain(rgb(140, 92, 64)))
+    b.swatch("flesh", 16, 16, plain(rgb(160, 108, 76)))
     b.swatch("robe", 16, 16, plain(rgb(128, 40, 28)))
 
     k = Mahout.scale
