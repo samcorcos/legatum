@@ -908,9 +908,7 @@ const diplomacySteps = (touch: boolean, team: TeamId, name: string, goal: 'Peace
   }],
 };
 
-/** What an empire asks for a treaty now (`quickTrade.ts::dealPrice`). In a local game the Peace and Alliance tips
- *  never send you to a sure refusal (the coalition tip isn't checked); online the answer comes later (null), so the tip
- *  shows without a price. */
+/** Skip pending or refused offers. An unavailable quote leaves the advice unpriced. */
 type DealPrice = (team: TeamId, kind: TreatyKind) => number | 'refused' | null;
 const unknownPrice: DealPrice = () => null;
 /** The deal table's steps: when they ask for Gold, its own button fills it in. */

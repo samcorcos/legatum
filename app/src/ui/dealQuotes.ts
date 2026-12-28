@@ -179,9 +179,22 @@ export function useHostResourceQuotes(view: PlayerView, goldPerTurn: boolean): R
   const client = useGame((s) => s.client);
   const online = !!client && typeof client.suggestTradeGold !== 'function' && typeof client.requestDealGold === 'function'
     && !!client.canQuoteDealTrade?.() && (!goldPerTurn || !!client.canQuoteDealGpt?.()) && !view.finished;
-  const scope = useMemo<QuoteScope>(() => ({ client: client ?? null, player: view.me, turn: view.turn }), [client, view.me, view.turn]);
+  const quote = useRequestedQuotes(view, online, MAX_RESOURCE_QUOTES);
+  return useMemo<ResourceQuote | undefined>(() => quote && ((to, gpt, resources) => quote(to, 'Trade', gpt, resources)), [quote]);
+}
+
+/** Only ask about treaties reached by the advisor's plan, never the entire standings. */
+export function useAdvisorQuotes(view: PlayerView | undefined) {
+  const client = useGame((s) => s.client);
+  const online = !!view && !view.finished && !client?.suggestDealGold && canQuoteDeal(client);
+  return useRequestedQuotes(view, online, MAX_QUOTE_CACHE_ENTRIES);
+}
+
+function useRequestedQuotes(view: PlayerView | undefined, online: boolean, limit: number) {
+  const client = useGame((s) => s.client);
+  const scope = useMemo<QuoteScope>(() => ({ client: client ?? null, player: view?.me ?? -1, turn: view?.turn ?? -1 }), [client, view?.me, view?.turn]);
   const [cache, setCache] = useState<TurnQuoteCache>(() => emptyQuoteCache(scope));
-  const wanted = useRef(new Map<string, { scope: QuoteScope; to: number; gpt: number; resources: ResourceTerm[] }>());
+  const wanted = useRef(new Map<string, { scope: QuoteScope; to: number; kind: TreatyKind; terms: [] | [number, ResourceTerm[]] }>());
   // Asks still waiting for an answer. Another client, player or turn starts a new batch, and the old one's answers are dropped.
   const inFlight = useRef<{ scope: QuoteScope; keys: Set<string> }>({ scope, keys: new Set() });
   useEffect(() => {
@@ -206,18 +219,19 @@ export function useHostResourceQuotes(view: PlayerView, goldPerTurn: boolean): R
       const settle = (state: QuoteState) => {
         if (inFlight.current !== batch) return;
         batch.keys.delete(key);
-        setCache((c) => setCachedQuote(c, scope, key, state, MAX_RESOURCE_QUOTES));
+        setCache((c) => setCachedQuote(c, scope, key, state, limit));
       };
-      client!.requestDealGold!(scope.player, ask.to, 'Trade', ask.gpt, ask.resources).then(
+      client!.requestDealGold!(scope.player, ask.to, ask.kind, ...ask.terms).then(
         (quote) => settle({ status: 'done', quote }),
         () => settle({ status: 'failed' }),
       );
     }
   });
-  return useMemo(() => (online ? (to, gpt, resources) => {
-    const key = `${to}:${gpt}:${resources.map((r) => `${r.resource}:${r.amount}`).join(',')}`;
+  return useMemo(() => (online ? (to: number, kind: TreatyKind, ...terms: [] | [number, ResourceTerm[]]) => {
+    const [gpt = 0, resources = []] = terms;
+    const key = `${kind}:${to}:${gpt}:${resources.map((r) => `${r.resource}:${r.amount}`).join(',')}`;
     const state = getCachedQuote(cache, scope, key);
-    if (!state) wanted.current.set(key, { scope, to, gpt, resources });
+    if (!state) wanted.current.set(key, { scope, to, kind, terms });
     return hostQuoteValue(state);
   } : undefined), [online, cache, scope]);
 }

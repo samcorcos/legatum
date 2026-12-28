@@ -83,18 +83,25 @@ export function aiDealTarget(view: PlayerView, team: TeamId): PlayerView['player
 const prices = new WeakMap<PlayerView, Map<string, DealSuggestion>>();
 /**
  * What AI empire `team` asks for a `kind` offer now, as the deal page prices it: the Gold you add (0 when they take it as
- * it stands), 'refused' when no Gold you have would do, or null when the answer isn't known at once (online games, a
- * human empire, no live quotes).
+ * it stands), 'refused' to skip an unaffordable, rejected or still pending tip, null for an unknown price.
  */
-export function dealPrice(client: Pick<GameClient, 'suggestDealGold'> | null | undefined, view: PlayerView, orders: readonly Order[], team: TeamId, kind: TreatyKind): number | 'refused' | null {
-  if (typeof client?.suggestDealGold !== 'function') return null;
+export function dealPrice(client: Pick<GameClient, 'suggestDealGold'> | null | undefined, view: PlayerView, orders: readonly Order[], team: TeamId, kind: TreatyKind,
+  hostQuote?: (to: number, kind: TreatyKind) => DealSuggestion | null | undefined): number | 'refused' | null {
   const target = aiDealTargetForTerms(view, team);
   if (!target) return null;
-  const known = prices.get(view) ?? new Map<string, DealSuggestion>();
-  prices.set(view, known);
-  const key = `${team}:${kind}`;
-  const quote = known.get(key) ?? client.suggestDealGold(view.me, target.id, kind);
-  known.set(key, quote);
+  let quote;
+  if (hostQuote) {
+    quote = hostQuote(target.id, kind);
+    if (quote === undefined) return 'refused'; // Hold this tip until the host answers.
+    if (quote === null) return null; // Timed out: retain the unpriced advice.
+  } else {
+    if (!client?.suggestDealGold) return null;
+    const known = prices.get(view) ?? new Map<string, DealSuggestion>();
+    prices.set(view, known);
+    const key = `${team}:${kind}`;
+    quote = known.get(key) ?? client.suggestDealGold(view.me, target.id, kind);
+    known.set(key, quote);
+  }
   if (quote.unavailable) return null;
   if (quote.no_answer || !quote.acceptable) return 'refused';
   const gold = Math.max(0, clampDealGold(quote.gold));
