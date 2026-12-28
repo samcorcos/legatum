@@ -1235,7 +1235,10 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     });
     // The nearest last, however the table is turned.
     placed.sort((a, b) => Number(chosen(a.u)) - Number(chosen(b.u)) || a.spot.foot.y - b.spot.foot.y);
-    if (inp.paintedUnits && !far) for (const { u, faction, spot: { foot } } of placed) if (inp.paintedUnits.has(u.id)) drawPaintedPiece(ctx, look, view, u, foot, z, dpr, faction);
+    // An attacker can be revealed without its tile. It has a badge but no pose on the 3D board.
+    if (!far) for (const { u, faction, spot: { foot } } of placed) {
+      if (!inp.modeledUnits?.has(u.id)) drawPaintedPiece(ctx, look, view, u, foot, z, dpr, faction);
+    }
     for (const { u, faction, spot } of placed) {
       const mine = u.owner === view.me, target = !!strengthCue?.targets.has(u.id);
       const focused = chosen(u) || inp.hover != null && hexEq(u.pos, inp.hover);
@@ -2732,9 +2735,14 @@ function drawPaintedPiece(ctx: CanvasRenderingContext2D, look: LookId, view: Pla
   const kind = u.kind as UnitKind, w = PAINTED_HALF * zoom, y = foot.y - miniatureGeometry(w).baseDy;
   if (view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain === 'Coast' && unitClass(kind) !== 'Air') {
     const hull = embarkHullImage(), side = miniatureGeometry(w).S * 1.15;
-    if (hull) ctx.drawImage(hull, foot.x - side / 2, foot.y - side * 0.48, side, side);
-  } else if (isBarbarian(u.owner)) { if (barbarianMiniature(kind)) drawBarbarianToken(ctx, look, kind, u.military, foot.x, y, w, dpr); }
-  else if (miniatureImage(kind, faction)) drawToken(ctx, look, kind, mapPlayerColor(u.owner), u.military, foot.x, y, w, dpr, null, 1, faction);
+    if (hull) {
+      ctx.drawImage(hull, foot.x - side / 2, foot.y - side * 0.48, side, side);
+      return;
+    }
+  }
+  // The token draws its engraved counter until the picture arrives.
+  if (isBarbarian(u.owner)) drawBarbarianToken(ctx, look, kind, u.military, foot.x, y, w, dpr);
+  else drawToken(ctx, look, kind, mapPlayerColor(u.owner), u.military, foot.x, y, w, dpr, null, 1, faction);
 }
 
 function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false, animFrame?: UnitAnimFrame | null, names: { hexPx: number; out: VeteranRibbon[] } | null = null, doomed = false) {
