@@ -1,4 +1,4 @@
-// The unit action panel's five common states, served from the real build and core view.
+// The unit action panel's common states, served from the real build and core view.
 import { mkdir } from 'node:fs/promises';
 import type { Locator } from '@playwright/test';
 import { test, expect } from '../fixtures';
@@ -14,7 +14,7 @@ import { callToArmsCoreSave } from '../../src/test/allianceFixture';
 import type { VeteranPerk } from '../../src/types';
 import { SIZES, loadFixture, selectThing, shot, expectReasonsFit, type GameWindow } from './helpers';
 
-const cases = ['fresh', 'upgrade-available', 'resource-blocked', 'siege-available', 'aircraft', 'aircraft-upgrade'] as const;
+const cases = ['fresh', 'technology-blocked', 'upgrade-available', 'resource-blocked', 'siege-available', 'aircraft', 'aircraft-upgrade'] as const;
 /** The perks each kind has taken by its second and third promotion (core `promotion::tier_choices`). */
 const LADDERS: Record<string, VeteranPerk[]> = {
   Spearman: ['Bulwark', 'HoldTheLine'], Archer: ['Volley', 'Overwatch'], Horseman: ['Charge', 'HeavyArmour'], Fighter: ['Dogfighter', 'PrecisionBombing'],
@@ -25,7 +25,7 @@ const baseline = process.env.UNIT_PANEL_BASELINE === '1';
 for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
   for (const scenario of cases) test(scenario, async ({ page }) => {
-    const s = improvementCity({ techs: scenario === 'fresh' ? [] : scenario === 'aircraft-upgrade' ? ['Mathematics', 'IronWorking', 'StealthTechnology'] : ['Mathematics', 'IronWorking'] });
+    const s = improvementCity({ techs: scenario === 'fresh' || scenario === 'technology-blocked' ? [] : scenario === 'aircraft-upgrade' ? ['Mathematics', 'IronWorking', 'StealthTechnology'] : ['Mathematics', 'IronWorking'] });
     const air = scenario.startsWith('aircraft');
     s.players[0].faction = 'Sparta';
     s.cities[0].name = 'Sparta'; s.cities[1].name = 'Bern';
@@ -33,6 +33,7 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     s.cities[1].hp = 200;
     s.units = s.units.filter((u) => u.owner !== 0);
     const unit = spawnUnit(s, 0, scenario === 'siege-available' ? 'Phalangite' : 'Spearman', ring(s.cities[0].pos, 1)[1], false);
+    if (scenario === 'technology-blocked') unit.xp = 0; // No promotion waiting.
     if (scenario === 'resource-blocked') {
       spawnUnit(s, 0, 'Phalangite', ring(s.cities[0].pos, 1)[2], false);
       spawnUnit(s, 0, 'Phalangite', ring(s.cities[0].pos, 1)[4], false);
@@ -169,14 +170,21 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
       expect(result.errors).toEqual([]);
       expect(result.orders).toContainEqual({ type: scenario === 'upgrade-available' ? 'UpgradeUnit' : 'UpgradeSiege', unit: unit.id });
     }
-    if (scenario === 'fresh') {
+    if (scenario === 'technology-blocked') {
       // An upgrade waiting on a technology names it on the button and first in the hover.
       const upgrade = panel.locator('.improve-row', { hasText: 'Upgrade to' });
+      await expect(panel.locator('.improve-reason.on-button')).toBeHidden();
       await expect(upgrade.locator('.improve-locked')).toHaveText('Research Mathematics first');
       await expect(upgrade.locator('.improve-locked')).toBeInViewport({ ratio: 1 });
       await upgrade.locator('button.act').hover({ force: true });
       await expect(page.locator('.tip-bubble').filter({ hasText: 'Research Mathematics first.' })).toBeVisible();
       await shot(page, size, 'upgrade-needs-technology');
+    }
+    if (scenario === 'fresh') {
+      // A promotion waiting folds the greyed upgrade in a short window: its reason stands in its place.
+      const folded = panel.locator('.improve-reason.on-button');
+      if (size.height <= 700) await expect(folded).toHaveText('Upgrade: research Mathematics first');
+      else await expect(folded).toBeHidden();
       await page.mouse.move(size.width / 2, size.height / 2);
       await panel.getByRole('button', { name: 'Move or attack' }).click();
       await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().mode)).toBe('move');
