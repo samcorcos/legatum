@@ -16,16 +16,22 @@ export async function appToken({ id, key }: App, now = Date.now()): Promise<stri
   return `${unsigned}.${base64url(new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", signer, new TextEncoder().encode(unsigned))))}`;
 }
 
+/** GitHub surely opened no issue. After any other error it may have. */
+export class Refused extends Error {}
+
 const post = async (url: string, token: string, body: unknown): Promise<Record<string, unknown>> => {
   const response = await fetch(url, { method: "POST", headers: { ...HEADERS, Authorization: `Bearer ${token}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) });
-  if (!response.ok) { await response.body?.cancel(); throw new Error(`GitHub ${response.status}`); }
+  if (!response.ok) { await response.body?.cancel(); throw response.status < 500 ? new Refused(`GitHub ${response.status}`) : new Error(`GitHub ${response.status}`); }
   return await response.json() as Record<string, unknown>;
 };
 
-/** Open the issue and return its number. */
+/** Open the issue and return its number. Throws `Refused` when none was opened. */
 export async function openIssue(app: App, issue: { title: string; body: string; labels: string[] }): Promise<number> {
-  const { token } = await post(`https://api.github.com/app/installations/${app.installation}/access_tokens`, await appToken(app),
-    { repositories: ["legatum"], permissions: { issues: "write" } });
+  let token: unknown;
+  try {
+    ({ token } = await post(`https://api.github.com/app/installations/${app.installation}/access_tokens`, await appToken(app),
+      { repositories: ["legatum"], permissions: { issues: "write" } }));
+  } catch (e) { throw new Refused(String(e)); }
   const { number } = await post(API, String(token), issue);
   if (typeof number !== "number") throw new Error("GitHub gave no issue number");
   return number;

@@ -13,7 +13,8 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
   test.use({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
   test('is written, posted and followed', async ({ page }) => {
     test.setTimeout(150_000);
-    await page.route(url + '/**', (route) => route.fulfill({ status: 201, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, json: { number: 42 } }));
+    let lost = true;
+    await page.route(url + '/**', (route) => route.fulfill({ status: 201, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, body: lost ? 'cut off' : '{"number":42}' }));
     await loadFixture(page, coreFixture(improvementCity()), 12);
     await dismissCelebrations(page);
     const shot = (name: string) => page.screenshot({ path: `test-results/feedback-${name}-${width}.png` });
@@ -34,6 +35,12 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await shot('written');
     // The warning and the button are both on screen, uncovered, without scrolling.
     for (const target of [form.getByText('This will be public.'), form.getByRole('button', { name: 'Post publicly' })]) await expect(target).toBeInViewport({ ratio: 1 });
+    await form.getByRole('button', { name: 'Post publicly' }).click();
+    // The answer was unreadable, so the player checks before posting again.
+    await expect(form.getByRole('link', { name: 'See posted feedback' })).toBeInViewport({ ratio: 1 });
+    await expect(form.getByRole('button', { name: 'Post publicly' })).toBeInViewport({ ratio: 1 });
+    await shot('unsure');
+    lost = false;
     await form.getByRole('button', { name: 'Post publicly' }).click();
     await expect(form.getByRole('link', { name: 'Open your issue' })).toHaveAttribute('target', '_blank');
     await shot('posted');

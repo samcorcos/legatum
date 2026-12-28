@@ -58,9 +58,31 @@ describe("sending", () => {
   });
 
   it("says it failed when GitHub refuses, without GitHub's words", async () => {
+    const answer = async () => { const r = await post({ text: "hello" }); return [r.status, await r.json()]; };
     github = () => new Response("secret detail", { status: 500 });
-    const r = await post({ text: "hello" });
-    expect([r.status, await r.json()]).toEqual([502, { error: "failed" }]);
+    expect(await answer()).toEqual([502, { error: "failed" }]);
+    github = (url) => url.endsWith("/access_tokens") ? original(url) : new Response("secret detail", { status: 422 });
+    expect(await answer()).toEqual([502, { error: "failed" }]);
+    const r = await post({ text: "hello" }, { e: { ...env, GITHUB_APP_KEY: "not a key" } });
+    expect(await r.json()).toEqual({ error: "failed" });
+  });
+
+  it("is unsure when GitHub may have opened the issue", async () => {
+    for (const lost of [() => new Response("", { status: 502 }), () => { throw new Error("timeout"); }, () => new Response("cut off", { status: 201 })]) {
+      github = (url) => url.endsWith("/access_tokens") ? original(url) : lost();
+      const r = await post({ text: "hello" });
+      expect([r.status, await r.json()]).toEqual([502, { error: "unsure" }]);
+    }
+  });
+
+  it("stops reading a body of unstated length at the limit", async () => {
+    let pulled = 0, cancelled = false;
+    const body = new ReadableStream({ pull(c) { pulled++; c.enqueue(new Uint8Array(8 * 1024)); }, cancel() { cancelled = true; } });
+    const request = new Request("https://feedback.test/v1/feedback", { method: "POST", headers: { Origin: ORIGIN, "CF-Connecting-IP": "203.1.0.1" }, body });
+    expect(request.headers.get("content-length")).toBeNull();
+    expect((await worker.fetch(request, env)).status).toBe(413);
+    expect(cancelled).toBe(true);
+    expect(pulled).toBeLessThan(10);
   });
 
   it("refuses other sites, empty or long text, and details in any other form", async () => {
@@ -100,6 +122,15 @@ describe("a stranger's text", () => {
     const lines = bodyOf(text).split("```text\n")[1]!.split("\n```")[0]!.split("\n");
     expect(Math.max(...lines.map((l) => l.length))).toBeLessThanOrEqual(100);
     expect(lines.join(" ")).toBe(text);
+  });
+
+  it("never cuts a character in half", () => {
+    const whole = (s: string) => !/\p{Surrogate}/u.test(s);
+    for (const text of [`${"a".repeat(99)}🌍 and more`, "🌍".repeat(250), `${"a".repeat(39)}🌍${"b".repeat(40)}`, "half \ud83c left"]) {
+      const { title, body } = issueOf(parse({ text })!);
+      expect([whole(title), whole(body)]).toEqual([true, true]);
+    }
+    expect(bodyOf("🌍".repeat(250)).match(/🌍/gu)).toHaveLength(250);
   });
 
   it("gives a short plain title", () => {

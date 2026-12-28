@@ -1,6 +1,7 @@
 // Send feedback: what a player writes becomes a public GitHub issue, through infra/feedback, and they get its link.
 // The desktop dialog (ui/FeedbackDialog.tsx) and the phone page (mobile/pages/FeedbackPage.tsx) are two looks at this.
 import { useState } from 'react';
+import { create } from 'zustand';
 import { aiLevel } from './aiLevel';
 import { buildLabel } from './buildLabel';
 import { factionName } from './data';
@@ -54,13 +55,19 @@ export function feedbackDetails(s: Pick<State, 'views' | 'seat' | 'client' | 'ne
   return out;
 }
 
-const FAILED = 'Your feedback could not be sent. It is still here: try again in a minute.';
-const TROUBLE: Record<string, string> = {
-  today: 'No more feedback can be sent today. It is still here: try again tomorrow.',
-  off: 'Feedback is turned off for now.',
+export interface Trouble { text: string; /** It may have been posted all the same: show FEEDBACK_ISSUES. */ check?: boolean }
+export const FEEDBACK_ISSUES = 'https://github.com/samcorcos/legatum/issues?q=label%3Aplayer-feedback';
+
+const FAILED: Trouble = { text: 'Your feedback could not be sent. It is still here: try again in a minute.' };
+const UNSURE: Trouble = { text: 'We couldn’t confirm whether your feedback was posted. Your text is still here. Check GitHub before posting again.', check: true };
+const TROUBLE: Record<string, Trouble> = {
+  today: { text: 'No more feedback can be sent today. It is still here: try again tomorrow.' },
+  off: { text: 'Feedback is turned off for now.' },
+  unsure: UNSURE,
 };
 
-export async function sendFeedback(text: string, details: Detail[]): Promise<{ url: string } | { trouble: string }> {
+export async function sendFeedback(text: string, details: Detail[]): Promise<{ url: string } | { trouble: Trouble }> {
+  if (!navigator.onLine) return { trouble: { text: 'You’re offline. Your feedback is still here: send it when you’re back online.' } };
   try {
     const response = await fetch(`${FEEDBACK_URL}/v1/feedback`, {
       method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(30_000), headers: { 'Content-Type': 'application/json' },
@@ -68,32 +75,32 @@ export async function sendFeedback(text: string, details: Detail[]): Promise<{ u
     });
     const r = await response.json() as { number?: unknown; error?: unknown };
     if (response.ok && Number.isSafeInteger(r.number)) return { url: `https://github.com/samcorcos/legatum/issues/${r.number as number}` };
-    return { trouble: (Object.hasOwn(TROUBLE, String(r.error)) && TROUBLE[String(r.error)]) || FAILED };
+    // Only the server's own refusal means that nothing was posted.
+    if (response.ok || typeof r.error !== 'string') return { trouble: UNSURE };
+    return { trouble: Object.hasOwn(TROUBLE, r.error) ? TROUBLE[r.error]! : FAILED };
   } catch {
-    return { trouble: navigator.onLine ? FAILED : 'You’re offline. Your feedback is still here: send it when you’re back online.' };
+    return { trouble: UNSURE };
   }
 }
 
-/** What was written and not sent stays while the page is open, so closing the form loses nothing. */
-let draft = '';
+interface Form { text: string; /** What is being posted now, or null. */ posting: Detail[] | null; trouble: Trouble | null; url: string | null }
+const EMPTY: Form = { text: '', posting: null, trouble: null, url: null };
+/** Outside the form, so closing it loses neither the words nor a post on its way, and opening it again cannot post twice. */
+export const feedbackForm = create<Form>(() => EMPTY);
 
-export function useFeedbackForm() {
-  const [text, setText] = useState(draft);
+export function useFeedbackForm(onClose: () => void) {
+  const { text, posting, trouble, url } = feedbackForm();
   // As it stood when the form opened: the turn the player is writing about.
-  const [details] = useState(() => feedbackDetails(useGame.getState()));
-  const [sending, setSending] = useState(false);
-  const [trouble, setTrouble] = useState<string | null>(null);
-  const [url, setUrl] = useState<string | null>(null);
-  const write = (to: string) => { draft = to; setText(to); };
+  const [now] = useState(() => feedbackDetails(useGame.getState()));
+  const write = (to: string) => feedbackForm.setState({ text: to });
   const send = async () => {
-    if (sending || !text.trim()) return;
-    setSending(true);
-    setTrouble(null);
-    const r = await sendFeedback(text, details);
-    setSending(false);
-    if ('trouble' in r) return setTrouble(r.trouble);
-    draft = '';
-    setUrl(r.url);
+    const form = feedbackForm.getState();
+    if (form.posting || !form.text.trim()) return;
+    feedbackForm.setState({ posting: now, trouble: null });
+    const r = await sendFeedback(form.text, now);
+    feedbackForm.setState('trouble' in r ? { posting: null, trouble: r.trouble } : { ...EMPTY, url: r.url });
   };
-  return { text, write, details, sending, trouble, url, send };
+  // The link stays until the player has seen it and closed the form.
+  const close = () => { if (url) feedbackForm.setState(EMPTY); onClose(); };
+  return { text, write, details: posting ?? now, sending: !!posting, trouble, url, send, close };
 }

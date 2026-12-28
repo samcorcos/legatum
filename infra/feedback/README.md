@@ -11,7 +11,10 @@ Privacy section is the promise to players.
   nothing in it is a mention, link, image or HTML. A detail in any other form than expected refuses the whole request.
 - Limits per UTC day: 10 for a client address and `MAX_FEEDBACK_PER_DAY` (`wrangler.jsonc`) for everyone together, counted
   by the `Quota` object from `infra/games/src/quota.ts` against salted hashes of addresses.
-- Nothing is stored or logged here.
+- The Worker keeps no feedback text or raw addresses and writes no request logs. `Quota` stores a salt, the day's counts by
+  hashed address and network, and the day's total. The next submission on a later UTC day deletes the old counts.
+- The error `failed` means no issue was opened. `unsure` means GitHub did not answer clearly, so one may have been: the
+  game then asks the player to check before posting again.
 
 ## Turn it on
 

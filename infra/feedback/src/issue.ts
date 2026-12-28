@@ -20,8 +20,8 @@ const DETAILS: [key: string, label: string, form: RegExp][] = [
 
 export interface Feedback { text: string; details: Record<string, string> }
 
-/** Control characters, and the invisible ones that hide or reorder text. Tabs and new lines stay. */
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]|[\u{e0000}-\u{e007f}]/gu;
+/** Control characters, halves of characters, and the invisible ones that hide or reorder text. Tabs and new lines stay. */
+const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]|[\u{e0000}-\u{e007f}]|\p{Surrogate}/gu;
 export const clean = (text: string): string => text.replace(/\r\n?/g, "\n").replace(HIDDEN, "").replace(/\n{4,}/g, "\n\n\n").trim();
 
 /** What was sent, checked, or null. */
@@ -40,26 +40,26 @@ export function parse(body: unknown): Feedback | null {
   return { text: words, details: kept };
 }
 
-/** GitHub does not wrap a code block, so long lines are broken at spaces. */
+/** GitHub does not wrap a code block, so long lines are broken at spaces, and never inside a character. */
 const wrap = (text: string): string => text.split("\n").flatMap((line) => {
   const out: string[] = [];
-  let rest = line;
+  let rest = [...line];
   while (rest.length > LINE) {
     const space = rest.lastIndexOf(" ", LINE);
-    const at = space > 0 ? space : LINE;
-    out.push(rest.slice(0, at));
-    rest = rest.slice(space > 0 ? at + 1 : at);
+    out.push(rest.slice(0, space > 0 ? space : LINE).join(""));
+    rest = rest.slice(space > 0 ? space + 1 : LINE);
   }
-  return [...out, rest];
+  return [...out, rest.join("")];
 }).join("\n");
 
 /** The first line, cut at a word, without the characters GitHub reads as something else. */
 function titleOf(text: string): string {
   const first = text.split("\n")[0]!.replace(/[@#`<>[\]\\*_~|]/g, " ").replace(/:\/\//g, " ").replace(/\s+/g, " ").trim();
   if (!first) return "(no title)";
-  if (first.length <= 70) return first;
-  const cut = [...first].slice(0, 70).join("");
-  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 40)).trimEnd()}…`;
+  const letters = [...first];
+  if (letters.length <= 70) return first;
+  const space = letters.lastIndexOf(" ", 69);
+  return `${letters.slice(0, space >= 40 ? space : 70).join("")}…`;
 }
 
 export function issueOf({ text, details }: Feedback): { title: string; body: string; labels: string[] } {

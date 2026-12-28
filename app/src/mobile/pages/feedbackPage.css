@@ -13,3 +13,4 @@
 .m-feedback dt { flex: 0 0 76px; }
 .m-feedback dd { margin: 0; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 .m-feedback .m-feedback-link { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.m-feedback .m-dock-note a { color: var(--ink); }

@@ -13,3 +13,4 @@ dialog.feedback-dialog { width: min(600px, calc(100vw - 32px)); }
 .feedback-dialog dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .feedback-dialog .feedback-trouble { margin: 12px 0 0; color: var(--accent); }
 .feedback-dialog a.btn { display: inline-flex; align-items: center; text-decoration: none; }
+.feedback-dialog .feedback-trouble a { color: var(--ink); }

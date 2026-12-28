@@ -8,7 +8,7 @@ import { parse } from '../../../infra/feedback/src/issue';
 import type { GameClient } from '../client';
 import { factionName } from '../data';
 import { FeedbackPage } from '../mobile/pages/FeedbackPage';
-import { feedbackDetails } from '../sendFeedback';
+import { feedbackDetails, feedbackForm } from '../sendFeedback';
 import { useGame } from '../store';
 import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
@@ -22,6 +22,7 @@ beforeEach(() => {
   fetched.mockReset();
   fetched.mockImplementation(async () => Response.json({ number: 42 }, { status: 201 }));
   vi.stubGlobal('fetch', fetched);
+  feedbackForm.setState(feedbackForm.getInitialState(), true);
   const view = viewFromFixture(citiesFixture(), 0);
   useGame.setState({ ...useGame.getInitialState(), client, views: [view], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
 });
@@ -60,6 +61,68 @@ it('keeps the words when sending fails, also after closing', async () => {
   unmount();
   render(<FeedbackDialog onClose={vi.fn()} />);
   expect(box().value).toBe('Lost?');
+});
+
+const FORMS = [['the dialog', FeedbackDialog, 'Close (Esc)'], ['the phone page', FeedbackPage, 'Keep playing']] as const;
+it.each(FORMS)('%s closed while posting comes back to the same post, then its link, once', async (_name, Form, back) => {
+  let answer!: (r: Response) => void;
+  fetched.mockImplementation(() => new Promise((done) => { answer = done; }));
+  const open = () => { const onClose = vi.fn(() => shown.unmount()); const shown = render(<Form onClose={onClose} />); return onClose; };
+  const leave = async (onClose: ReturnType<typeof open>) => {
+    const button = screen.queryByTitle(back) ?? screen.getByRole('button', { name: back });
+    await userEvent.click(button);
+    expect(onClose).toHaveBeenCalledOnce();
+  };
+  let closed = open();
+  await userEvent.type(box(), 'Once only');
+  await userEvent.click(post());
+  await leave(closed);
+  closed = open();
+  expect([box().value, box().readOnly]).toEqual(['Once only', true]);
+  expect((screen.getByRole('button', { name: 'Posting…' }) as HTMLButtonElement).disabled).toBe(true);
+  await leave(closed);
+  answer(Response.json({ number: 42 }, { status: 201 }));
+  await waitFor(() => expect(feedbackForm.getState().url).toBeTruthy());
+  closed = open();
+  expect(screen.getByRole('link', { name: 'Open your issue' }).getAttribute('href')).toContain('/issues/42');
+  await leave(closed);
+  open();
+  expect(box().value).toBe('');
+  expect(fetched).toHaveBeenCalledOnce();
+});
+
+it.each(FORMS)('%s shows a failure that came while it was closed', async (_name, Form) => {
+  let answer!: (r: Response) => void;
+  fetched.mockImplementation(() => new Promise((done) => { answer = done; }));
+  const { unmount } = render(<Form onClose={vi.fn()} />);
+  await userEvent.type(box(), 'Still here');
+  await userEvent.click(post());
+  unmount();
+  answer(Response.json({ error: 'today' }, { status: 429 }));
+  await waitFor(() => expect(feedbackForm.getState().trouble).toBeTruthy());
+  render(<Form onClose={vi.fn()} />);
+  expect(screen.getByRole('alert').textContent).toContain('try again tomorrow');
+  expect(box().value).toBe('Still here');
+});
+
+it.each([
+  ['a lost answer', async () => { throw new TypeError('network'); }, true],
+  ['a page that is not the server’s', async () => new Response('<html>', { status: 502 }), true],
+  ['an unsure server', async () => Response.json({ error: 'unsure' }, { status: 502 }), true],
+  ['a refusal', async () => Response.json({ error: 'failed' }, { status: 502 }), false],
+] as const)('after %s, says whether it may have been posted', async (_name, answer, check) => {
+  for (const Form of [FeedbackDialog, FeedbackPage]) {
+    fetched.mockImplementation(answer);
+    const { unmount } = render(<Form onClose={vi.fn()} />);
+    feedbackForm.setState({ ...feedbackForm.getInitialState(), text: 'Hello?' });
+    await waitFor(() => expect((post() as HTMLButtonElement).disabled).toBe(false));
+    await userEvent.click(post());
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain(check ? 'Check GitHub before posting again' : 'could not be sent');
+    expect(alert.querySelector('a')?.target).toBe(check ? '_blank' : undefined);
+    expect(box().value).toBe('Hello?');
+    unmount();
+  }
 });
 
 it('the server takes the details of every people, map and kind of game', () => {
