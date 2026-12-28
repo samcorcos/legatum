@@ -1052,13 +1052,13 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
 }
 // How the lie of soft land takes the light. People read a shape as lit from above. The sun stands still over the board, so in
 // some turned views it shines from below on the screen, and a hill's bright near side and dark far side would look like a pit. There
-// its slopes lean the other way in the light, a little further than its painted sides need to come out even. The pale top and
+// its slopes lean the other way in the light, half as far, so the near side is the shaded one. The pale top and
 // dark foot tell the shape. Rock keeps its light. The last part lifts a slope out of the hill's own shadow, which would
 // draw a black rim along its far side.
 fn eased(n: vec3f, rock: f32) -> vec4f {
     let up = normalize(vec2(board.view[0][1],board.view[1][1]));
     let below = smoothstep(.5,.85,-dot(up,normalize(board.sun.xy)))*(1.-smoothstep(.05,.3,rock));
-    return vec4(normalize(vec3(n.xy*(1.-1.25*below),n.z)),below*min(6.,12.*length(n.xy)));
+    return vec4(normalize(vec3(n.xy*(1.-1.5*below),n.z)),below*min(6.,12.*length(n.xy)));
 }
 @fragment fn ground_color(v: Ground) -> @location(0) vec4f {
     let p = v.at.xy+v.hex;
