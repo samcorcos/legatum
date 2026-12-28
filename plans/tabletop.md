@@ -96,7 +96,7 @@ clock, and only where the seat sees the hex now. Far off neither can be seen to 
 The water at a finished built wonder stirs too (#3652): the Marib Dam, Grand Canal, Suez Canal, Venetian Arsenal, Bletchley Park,
 Great Library and Kennedy Space Center. `tools/art/tabletop/landmark_water.py` marks it in the packs, with the way it runs;
 run it again after rebuilding one. `stirred` in `models.wgsl` moves light over the wonder's own paint, so on a stopped clock the
-picture is the paint alone. A building site, a wonder that is only remembered, and one on land the seat does not know hold still.
+picture is the paint alone. The canal's barges and the Arsenal's galley are parts that move, like those of a Quarry. A building site, a wonder that is only remembered, and one on land the seat does not know hold still.
 
 Visible water keeps the shared 8 Hz cadence. On a dry board, a breathing figure requests only 4 Hz on that
 same clock. A page without a visible effect can rest.

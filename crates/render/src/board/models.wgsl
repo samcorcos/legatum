@@ -235,7 +235,8 @@ fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
     let two = rushing((at+vec2(.22*at.y,31.))*vec2(1.,2.2),-.8*board.seconds,vec2(.5,1.3),pixel);
     let light = one+two-1.;
     let wet = select(1.,smoothstep(0.,.012,own.b-own.r),painted);
-    return own*(1.+wet*(.5*light+.9*smoothstep(.16,.42,light)));
+    // Pale water catches less of it, or it would flare.
+    return own*(1.+wet*(.4*light+.75*(1.-own.g)*smoothstep(.16,.42,light)));
 }
 @fragment fn solid_color(v: Solid) -> @location(0) vec4f {
     var n = normalize(v.n.xyz);
