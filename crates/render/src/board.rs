@@ -178,6 +178,8 @@ struct Work {
 /// One town as it is laid out: what that follows from, the plan, and the map of its ground (`works::yard`).
 struct Town {
     of: (String, usize, u8, u8, u8),
+    /// The land under it has changed since.
+    stale: bool,
     plan: plan::Plan,
     yard: Vec<[u8; 4]>,
 }
@@ -491,7 +493,7 @@ impl Board {
         self.turns.retain(|&tile, _| away(tile));
         for (&tile, town) in &mut self.towns {
             if !away(tile) {
-                town.of.0.clear();
+                town.stale = true;
             }
         }
     }
@@ -640,7 +642,7 @@ impl Board {
             let of = (look, age(city), city.tier.min(3), city.walls, roads);
             let old = before.remove(&city.tile);
             let new = match old {
-                Some(old) if old.of == of => old,
+                Some(old) if old.of == of && !old.stale => old,
                 old => {
                     let [x, y] = geom::center(city.tile as i32 % w, city.tile as i32 / w);
                     let site = plan::Site {
@@ -659,7 +661,7 @@ impl Board {
                     // A road that meets no house still opens a gate.
                     let same = old.as_ref().is_some_and(|o| {
                         let walls = o.of.3 == of.3 && (of.3 == 0 || o.of.4 == of.4);
-                        walls && (&o.plan, &o.of.0, o.of.1) == (&plan, &of.0, of.1)
+                        walls && !o.stale && (&o.plan, &o.of.0, o.of.1) == (&plan, &of.0, of.1)
                     });
                     match old {
                         Some(old) if same => Town { of, ..old },
@@ -671,7 +673,12 @@ impl Board {
                                 |at| plan.distance(at),
                                 |at| walls.map_or(f32::MAX, |w| w.outside(at)),
                             );
-                            Town { of, plan, yard }
+                            Town {
+                                of,
+                                stale: false,
+                                plan,
+                                yard,
+                            }
                         }
                     }
                 }

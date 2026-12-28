@@ -170,6 +170,13 @@ fn a_founded_town_shows_as_it_rises_and_one_with_no_new_house_stays_still() {
     town(&mut board, 0, 1);
     board.look_away();
     look(&mut board, 10.);
+    // The page sends a piece of the shore again, which lays the town out anew. That builds no house either.
+    let known: Vec<bool> = (0..SIZE[0] * SIZE[1]).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let piece = [156, 153, 1, 1];
+    board
+        .update_shores(&gpu.device, &gpu.queue, size, piece, &[255, 0, 90, 58])
+        .unwrap();
     town(&mut board, 0, 2);
     look(&mut board, 11.);
     assert!(!board.rising(), "every house was there before");
