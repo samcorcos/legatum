@@ -2,7 +2,7 @@
 
 1,000 seeds (from 440001), each played on both, six Hard AI empires drawn from all 13 peoples, Standard, missions on ([run 52197480467](https://github.com/samcorcos/legatum/actions/runs/52197480467), free runners). **New** is `cb0dec6d9` (rules 180: eight chapters of two missions, 1 VP each, two under way). **Old** is `master` at `456f86812` (four chapters of three missions, later ones worth 2 and 3 VP, three under way, a world wonder worth 1 VP). The new arm also has a newer mission AI, so the gap between them is rules and AI together. No game crashed.
 
-Data: [new](2026-12-27-two-missions-each-age-new.json.gz), [old](2026-12-27-two-missions-each-age-old.json.gz), cut down to what `tools/sim/mission_report.py` reads. Unzip and run `python3 tools/sim/mission_report.py new=FILE`.
+Data: [new](2026-12-27-two-missions-each-age-new.json.gz), [old](2026-12-27-two-missions-each-age-old.json.gz), cut down to what `tools/sim/mission_report.py` reads. Unzip and run `python3 tools/sim/mission_report.py new=FILE`. The variants further down have [one line for each game](2026-12-27-two-missions-each-age-variants.tsv.gz).
 
 **Games without missions did not change.** 120 paired games on `cb0dec6d9` and `456f86812` are identical in every recorded field except clock time ([run 52197497257](https://github.com/samcorcos/legatum/actions/runs/52197497257)).
 
@@ -139,6 +139,70 @@ Chapters 1 to 6, done by fewer than 1 in 20 of the empires that saw their Age. N
 | Sparta | 5-1 | 455 | 239 | 5 |
 | Sparta | 6-1 | 443 | 5 | 1 |
 | Sparta | 6-2 | 443 | 55 | 5 |
+
+## What would shorten the game
+
+Four variants of the new trees, 600 games each on seeds 440001 to 440600, compared with the same seeds of the new arm above. Every run finished with no crash: [three under way and less effort](https://github.com/samcorcos/legatum/actions/runs/52200918872), [the two AI variants](https://github.com/samcorcos/legatum/actions/runs/52201120566). They ran on scratch branches and none is in the game.
+
+- **Less effort:** about 30% less Gold, work, waiting and growth asked for ([all 193 numbers](2026-12-27-two-missions-each-age-lighter-numbers.md)).
+- **Three under way:** three missions at once instead of two.
+- **Steadier AI:** it drops a mission only for one worth four times as much, not twice.
+- **Deeper AI:** it values opening the next Age 2.5 times as much.
+
+| | New, as it is | Less effort | Three under way | Steadier AI | Deeper AI | Old trees |
+| --- | --- | --- | --- | --- | --- | --- |
+| Median last turn | 274 | 249 | 255 | 268 | 272 | 253 |
+| Turns against new, same seed | | −23.2 ± 5.0 | −17.3 ± 4.6 | −2.4 ± 4.7 | −0.2 ± 4.5 | −21.3 ± 5.1 |
+| Turns against old, same seed | +21.3 ± 5.1 | −1.9 ± 4.7 | +4.0 ± 4.7 | +18.8 ± 5.0 | +21.1 ± 5.0 | |
+| Past turn 300 | 30.0% | 16.5% | 17.8% | 26.7% | 28.8% | 15.0% |
+| Past turn 300, points against new | | −13.5 ± 4.3 | −12.2 ± 4.2 | −3.3 ± 4.4 | −1.2 ± 4.3 | −15.0 ± 4.5 |
+| Best over worst win rate (95% range) | 3.3 (2.6–5.2) | 4.0 (3.2–6.1) | 4.5 (3.3–7.7) | 4.1 (2.9–7.0) | 3.2 (2.7–5.6) | 2.8 (2.4–4.4) |
+| Its change against new (95% range) | | +0.7 (−1.2 to +3.1) | +1.3 (−1.0 to +4.3) | +0.9 (−1.0 to +3.3) | −0.1 (−1.4 to +1.5) | −0.4 (−2.1 to +1.0) |
+| Egypt's win rate, best in every column | 32.4% | 37.4% | 35.9% | 31.7% | 31.3% | 31.7% |
+| Winners' pairs: both / one / neither | 39 / 28 / 33 | 44 / 29 / 27 | 47 / 23 / 30 | 39 / 28 / 33 | 38 / 29 / 33 | |
+| Both, points against new (95% range) | | +5.4 (3.9–6.9) | +8.1 (6.7–9.5) | +0.1 (−1.1 to +1.6) | −0.6 (−1.8 to +0.7) | |
+| Missions a winner finishes | 8.0 | 8.6 | 8.6 | 8.1 | 8.1 | 6.6 |
+| Won by capitals | 83 | 47 | 40 | 80 | 83 | 52 |
+
+± is a 95% range. Winners' pairs count every chapter whose Age had begun, 1 to 8.
+
+Winners who did both missions of a pair, by chapter:
+
+| Chapter | New | Less effort | Three under way | Steadier AI | Deeper AI |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 85% | 86% | 86% | 84% | 82% |
+| 2 | 81% | 84% | 90% | 82% | 78% |
+| 3 | 60% | 64% | 75% | 60% | 59% |
+| 4 | 55% | 63% | 66% | 56% | 55% |
+| 5 | 8% | 16% | 21% | 10% | 11% |
+| 6 | 6% | 7% | 8% | 5% | 7% |
+
+- **Less effort brings the length back to the old trees' and is the one to take.** It is also 5.8 ± 4.7 turns shorter than three under way, and keeps the choice of two.
+- **No variant fixes balance.** The changes in best over worst are all within luck. Less effort may help Egypt (+5.0 ± 5.8 points), so Egypt needs its own look.
+- **No variant makes the last Age matter.** Chapter 8 was reached and a mission in it finished in at most 6 of 600 games.
+- **These two AI habits do not explain the length.** Changing them moved it by less than luck. A better AI in other ways could still finish sooner.
+- Four variants were tried on one set of seeds, so check the chosen numbers once more on new seeds.
+
+## Rome's Colonia
+
+300 games with Rome in each, seeds 450001 to 450300, the same for all four ([level 2](https://github.com/samcorcos/legatum/actions/runs/52200936080), [as it is, and moved](https://github.com/samcorcos/legatum/actions/runs/52200952845)). No crash. **Moved** makes 1-2 `Grow(2)` and two melee units, and makes 5-1 the Colonia and a wall (its two melee units and two repelled attacks are dropped).
+
+| | As it is | Level 2 veteran | Moved | Moved, level 2 |
+| --- | --- | --- | --- | --- |
+| 1-2 finished | 4 | 38 | 279 | 279 |
+| 5-1 finished | 39 | 44 | 0 | 7 |
+| Rome ever had a veteran ready to found | 7 | 84 | 2 | 24 |
+| Colonia founded | 4 | 39 | 1 | 8 |
+| Missions Rome finishes | 4.0 | 4.1 | 5.4 | 5.5 |
+| Rome's win rate | 16.3% | 15.3% | 15.7% | 16.0% |
+| Win rate, points against as it is | | −1.0 ± 2.5 | −0.7 ± 4.7 | −0.3 ± 4.8 |
+| Turns against as it is | | −0.9 ± 2.0 | +1.5 ± 6.7 | −0.2 ± 6.5 |
+
+Empires and games out of 300.
+
+- **The rule:** a level 3 veteran is out of reach in the second Age. Asking for level 2 gives 12 times as many ready founders.
+- **The AI:** even at level 2 only 84 of 300 Romes got one, and fewer than half of those founded. It fights too little to raise veterans. A person can plan for it.
+- **Moving it frees 1-2 but blocks 5-1.** Rome finishes about 1.4 more missions, mostly early, and wins no more often. These runs cannot rule out a change of 5 points either way.
 
 ## What the AI explains
 
