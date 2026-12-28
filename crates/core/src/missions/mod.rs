@@ -312,9 +312,29 @@ pub struct DeedProgress {
     pub done: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub now: Option<(i32, i32)>,
-    /// `Treasury` only: the Gold in the treasury, and the total that finishes the deed.
+    /// The figure the player sees elsewhere, where `have` and `need` are not it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gold: Option<(i32, i32)>,
+    pub total: Option<DeedTotal>,
+}
+
+/// A deed's real figure now and the one that finishes it. `have` and `need` count a gain from the
+/// mission's start, which the player cannot see, or only whether a great deed is done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeedTotal {
+    pub of: TotalOf,
+    pub have: i32,
+    pub need: i32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TotalOf {
+    /// Gold in the treasury.
+    Gold,
+    /// The city's population.
+    Population,
+    /// What the great deed counts: turns on the tomb, veterans retired.
+    Goal,
 }
 
 impl DeedProgress {
@@ -325,7 +345,7 @@ impl DeedProgress {
             need,
             done: have >= need,
             now: None,
-            gold: None,
+            total: None,
         }
     }
 }
@@ -607,7 +627,14 @@ fn progress(
         return of(0, 1);
     };
     match deed {
-        Deed::Grow(n) => of(c.population - r.base_population, n),
+        Deed::Grow(n) => DeedProgress {
+            total: Some(DeedTotal {
+                of: TotalOf::Population,
+                have: c.population,
+                need: r.base_population.saturating_add(n),
+            }),
+            ..of(c.population - r.base_population, n)
+        },
         Deed::Build(b) => of(i32::from(data::has_building(&c.buildings, b)), 1),
         Deed::Fortify(n) => of(
             if c.walls_level > 0 {
@@ -664,7 +691,11 @@ fn progress(
         Deed::Treasury(n) => {
             let gold = state.player(p).gold;
             DeedProgress {
-                gold: Some((gold, r.base_gold.saturating_add(n))),
+                total: Some(DeedTotal {
+                    of: TotalOf::Gold,
+                    have: gold,
+                    need: r.base_gold.saturating_add(n),
+                }),
                 ..of(gold.saturating_sub(r.base_gold), n)
             }
         }
@@ -682,8 +713,35 @@ fn progress(
                 .count() as i32,
             n,
         ),
-        Deed::GreatDeed => of(i32::from(goals::met(state, p)), 1),
+        Deed::GreatDeed => {
+            let met = goals::met(state, p);
+            DeedProgress {
+                total: if met {
+                    None
+                } else {
+                    great_deed_total(state, p)
+                },
+                ..of(i32::from(met), 1)
+            }
+        }
     }
+}
+
+/// How far the great deed is, for one that counts something. A Colonia's meter is a veteran's level,
+/// which is not the deed, and the rest are only built or not.
+fn great_deed_total(state: &GameState, p: PlayerId) -> Option<DeedTotal> {
+    use goals::GoalRule::*;
+    if !matches!(
+        goals::rule(state, p),
+        Hoard | ImperialGranaries | Factories | Wild | Retire | Tomb
+    ) {
+        return None;
+    }
+    goals::view(state, p).map(|v| DeedTotal {
+        of: TotalOf::Goal,
+        have: v.value,
+        need: v.target,
+    })
 }
 
 fn joined(state: &GameState, p: PlayerId, a: Hex, b: Hex, sight: Option<&BitSet>) -> bool {

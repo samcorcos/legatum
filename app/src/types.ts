@@ -1341,8 +1341,9 @@ export interface DeedProgress {
   done: boolean;
   /** A Garrison: the units standing there this turn, and how many it asks for. */
   now?: [number, number];
-  /** A Treasury deed: the Gold in the treasury, and the total that finishes it. */
-  gold?: [number, number];
+  /** The real figure now and the one that finishes the deed: the treasury, the city's population, or what a great deed
+   * counts. `have` and `need` are then a gain from a start the player can't see, or only done or not. */
+  total?: { of: 'gold' | 'population' | 'goal'; have: number; need: number };
 }
 
 /** One of your own cities as a place for a mission: legal and nearest to done first, the rest with the reason. */

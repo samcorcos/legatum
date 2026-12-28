@@ -45,7 +45,7 @@ fn fixture(test: fn(Deed) -> bool) -> PlayerView {
                 need: 1,
                 done: !test(d),
                 now: None,
-                gold: None,
+                total: None,
             })
             .collect(),
         cities: vec![],
@@ -369,7 +369,7 @@ fn the_only_frontier_city_is_left_for_the_branch_that_needs_it() {
             need: 1,
             done: true,
             now: None,
-            gold: None,
+            total: None,
         })
         .collect();
     v.missions.push(other);
@@ -559,7 +559,7 @@ fn great_deed_builds_goal_prerequisites_even_away_from_its_host() {
             have: 0,
             need: 1,
             now: None,
-            gold: None,
+            total: None,
         })
         .collect();
     assert_eq!(build(&v), Some(building(B::Workshop)));

@@ -304,7 +304,7 @@ describe('the screens', () => {
   it('a deed that saves Gold names the total to reach once under way, and only what to save before', async () => {
     const m = missionText('Rome', 1, 1)!, i = m.deeds.findIndex((d) => d.includes('Gold'));
     expect(m.deeds[i]).toBe('Save up 150 more Gold, not counting gifts to you');
-    const deeds = m.deeds.map((_, j): DeedProgress => (j === i ? { ...deed(0, 150), gold: [160, 310] } : deed(0, 1)));
+    const deeds = m.deeds.map((_, j): DeedProgress => (j === i ? { ...deed(0, 150), total: { of: 'gold', have: 160, need: 310 } } : deed(0, 1)));
     await show(<Deeds words={m.deeds} deeds={deeds} whose="your" />);
     expect(host.textContent).toContain('Have 310 Gold in your treasury');
     expect(host.textContent).toContain('150 more than when the mission began, plus any Gold given to you');
@@ -312,6 +312,13 @@ describe('the screens', () => {
     await show(<Deeds words={m.deeds} deeds={deeds} />);
     expect(host.textContent).toContain(m.deeds[i]);
     expect(host.textContent).not.toContain('310');
+  });
+  it('a growing city names the population to reach, and a great deed shows what it counts', async () => {
+    await show(<Deeds words={['Grow the city by 3 population', 'Build the Royal Tomb']} whose="their"
+      deeds={[{ ...deed(1, 3), total: { of: 'population', have: 7, need: 9 } }, { ...deed(0, 1), total: { of: 'goal', have: 5, need: 20 } }]} />);
+    const [grow, tomb] = [...host.querySelectorAll('li')].map((l) => l.textContent);
+    expect(grow).toBe('Grow the city to 9 population3 more than when the mission began7/9');
+    expect(tomb).toBe('Build the Royal Tomb5/20');
   });
   it('How to Play names no faction goal and no Age card', async () => {
     load(view);

@@ -31,19 +31,28 @@ export function deedCount(d: DeedProgress): string | null {
   return [count, now].filter(Boolean).join(' · ') || null;
 }
 
+/** A deed counted from where the mission began, as the figure to reach: "Have 310 Gold in your treasury". */
+function reach(d: DeedProgress, whose: 'your' | 'their'): { rule: string; note: string } | null {
+  if (!d.total || d.total.of === 'goal') return null;
+  const more = `${n(d.need)} more than when the mission began`;
+  return d.total.of === 'gold'
+    ? { rule: `Have ${n(d.total.need)} Gold in ${whose} treasury`, note: `${more}, plus any Gold given to ${whose === 'your' ? 'you' : 'them'}` }
+    : { rule: `Grow the city to ${n(d.total.need)} population`, note: more };
+}
+
 /** The checklist: every deed as an instruction, ticked when done, with its live number. `whose` is set once the mission
- * is under way: a deed that saves Gold then names the treasury total to reach. */
+ * is under way: a deed counted from its start then names the figure to reach. */
 export function Deeds({ words, deeds, scored, whose }: { words: readonly string[]; deeds?: readonly DeedProgress[]; scored?: boolean; whose?: 'your' | 'their' }) {
   return <ul className="ms-deeds">
     {words.map((deed, i) => {
-      const d = deeds?.[i], done = scored || !!d?.done, gold = whose && d?.gold;
-      const [have, need] = gold || [d?.have ?? 0, d?.need ?? 1];
-      const count = !d || done ? null : gold ? `${n(have)}/${n(need)}` : deedCount(d);
+      const d = deeds?.[i], done = scored || !!d?.done, to = d && whose ? reach(d, whose) : null;
+      const at = d?.total && (to || d.total.of === 'goal') ? d.total : d;
+      const count = !d || done ? null : at === d ? deedCount(d) : `${n(at!.have)}/${n(at!.need)}`;
       return <li key={i} className={done ? 'done' : ''}>
         <span className="ms-box" role="img" aria-label={done ? 'Done' : 'Not done'}>{done && <Icon name="ui-check" size={12} />}</span>
-        <span className="ms-deed">{gold ? `Have ${n(need)} Gold in ${whose} treasury` : deed}
-          {gold && !done && <small className="ms-note">{n(d.need)} more than when the mission began, plus any Gold given to {whose === 'your' ? 'you' : 'them'}</small>}
-          {d && !done && need > 1 && <span className="ms-bar" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, (100 * have) / need))}%` }} /></span>}
+        <span className="ms-deed">{to?.rule ?? deed}
+          {to && !done && <small className="ms-note">{to.note}</small>}
+          {at && !done && at.need > 1 && <span className="ms-bar" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, (100 * at.have) / at.need))}%` }} /></span>}
         </span>
         {count && <b className="ms-count">{count}</b>}
       </li>;

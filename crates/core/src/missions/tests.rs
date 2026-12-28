@@ -745,10 +745,43 @@ fn a_gift_received_is_not_a_hoard_and_a_deal_is_not_a_gift() {
     assert_eq!((hoard.have, hoard.done), (30, false));
     // The total to reach is shown, and the gift raised it.
     let start = r.base_gold - 120;
-    assert_eq!(hoard.gold, Some((start + 150, start + 100 + 120)));
+    let total = hoard.total.unwrap();
+    assert_eq!((total.have, total.need), (start + 150, start + 100 + 120));
     s.player_mut(P0).gold = start + 220;
     assert!(progress(&s, P0, &r, 0, m.deeds[0], None).done);
     assert!(progress(&s, P0, &r, 1, m.deeds[1], None).done);
+}
+
+#[test]
+fn a_deed_counted_from_a_start_or_a_goal_shows_its_real_figures() {
+    let (mut s, _, town) = game();
+    let m = Mission {
+        name: "Test",
+        history: "",
+        site: &[Site::Provincial],
+        deeds: &[Deed::Grow(3)],
+    };
+    s.cities.get_mut(&town).unwrap().population = 6;
+    let r = fresh_record(&s, P0, &s.cities[&town], &m);
+    s.cities.get_mut(&town).unwrap().population = 7;
+    let grow = progress(&s, P0, &r, 0, m.deeds[0], None);
+    let total = grow.total.unwrap();
+    assert_eq!((grow.have, grow.need), (1, 3));
+    assert_eq!(
+        (total.of, total.have, total.need),
+        (TotalOf::Population, 7, 9)
+    );
+
+    let mut s = test_game(&[(Faction::Egypt, 0), (Faction::Russia, 1)]);
+    s.setup.rule_experiments.missions = true;
+    let capital = found(&mut s, P0, at(4, 4));
+    let r = fresh_record(&s, P0, &s.cities[&capital], &m);
+    s.player_mut(P0).tomb_turns = 5;
+    let tomb = progress(&s, P0, &r, 0, Deed::GreatDeed, None);
+    let total = tomb.total.unwrap();
+    assert!(!tomb.done);
+    assert_eq!((total.of, total.have), (TotalOf::Goal, 5));
+    assert_eq!(total.need, goals::TOMB_TURNS as i32);
 }
 
 #[test]
