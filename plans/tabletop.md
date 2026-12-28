@@ -78,11 +78,13 @@ the seat's current sight. Something drawn only for the sun or remembered from a 
 The page combines those requests with water on its existing slow idle tick.
 
 Foot soldiers and riders breathe at slightly different rates. The renderer makes two variations of their standing pose
-when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid mounts stay still.
+when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid chariot stay still.
 
 The Spearman, Archer and Rifleman have a standing clip of their own (#3404), which replaces the breath and never adds to
 it. `tools/art/tabletop/idle.py` writes it into a pack from the pack's own joints and a CC0 idle; run it again after
-rebuilding one. A clip named `idle` must loop, hold 3 to 255 rows and be the last in `poses.f32`, where the shader looks
+rebuilding one. The War Elephant and the horses with their riders have clips from the same script, with formulas of our own for the
+animals: ears, trunk, neck, head and tail move, and legs, barrel and stone never do. Without a march, the War Elephant goes on
+standing as it glides along. A clip named `idle` must loop, hold 3 to 255 rows and be the last in `poses.f32`, where the shader looks
 for it. The renderer refuses a pack in which two clips share a row. With either kind, a march (`march::step`) and a
 strike (`idle::kept`) blend with the standing pose at both ends, and a fall (`idle::kept`) only at its start.
 

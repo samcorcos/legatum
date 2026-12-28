@@ -1708,17 +1708,19 @@ impl Board {
                 up * (1. - relief::smooth(4., 12., (a + e - x).hypot(b + s - y)))
             });
             let at = [x, y, land.under(x, y, base).max(over) + on];
-            // pose_units already rejects tiles that are only remembered.
-            let idle = loaded.idle.filter(|_| self.drawn > 0. && p.clip.is_none());
-            let mut blend = [0; 4];
             let march = loaded.clips.get("march");
+            // pose_units already rejects tiles that are only remembered.
+            // The War Elephant has no march, so it stands as it glides along.
+            let clip = p.clip.filter(|&c| c != "march" || march.is_some());
+            let idle = loaded.idle.filter(|_| self.drawn > 0. && clip.is_none());
+            let mut blend = [0; 4];
             let gun = name == "unit-gun";
             // Keep the wheel angle through a strike or fall as well as at rest.
             if let Some(clip) = march.filter(|_| gun) {
                 let ([a, b], part) = clip.at(p.rolled / clip.stride);
                 blend = [0, part, a as u8, b as u8];
             }
-            let (rows, part) = match (p.clip, march) {
+            let (rows, part) = match (clip, march) {
                 (Some("march") | None, Some(clip)) if loaded.idle.is_none() && !gun => {
                     clip.at(p.rolled / clip.stride)
                 }
