@@ -1,0 +1,21 @@
+{
+  "type": "North American P-51D Mustang, 1944",
+  "sources": [
+    "https://commons.wikimedia.org/wiki/File:North_American_P-51D_Mustang_3-view_line_drawing.png (the maker's dimensioned drawing 109-00-109: length 32 ft 3 5/16 in, span 37 ft 5/16 in, propeller 11 ft 2 in, tailplane 13 ft 2 1/8 in, wing up 5 degrees; every other place measured off it)",
+    "https://archive.aoe.vt.edu/mason/Mason_f/P51DMustang.pdf (span 37 ft, length 32.25 ft, wing chord 8.48 ft at the root and 3.87 ft at the tip, tailplane span 13.1 ft)"
+  ],
+  "note": "As in biplane-parts.json. The fairing at the root makes the wing's chord longer there than the drawing's straight taper.",
+  "length": 387.3, "span": 444.3,
+  "parts": {
+    "whole aircraft": {"patches": ["nose", "fin-top"], "front": 0, "back": 387.3, "long": 387.3},
+    "wing": {"patches": ["wing-top", "wing-under"], "half": 222.2, "low": -28, "high": -2, "back": 220},
+    "spinner": {"patches": ["nose"], "half": 14.6, "front": 0, "back": 27},
+    "propeller": {"patches": ["blade"], "half": 61.2, "front": 19.7, "back": 19.7},
+    "body": {"patches": ["body"], "half": 17.9, "high": 24.4, "low": -30, "front": 27},
+    "canopy": {"patches": ["canopy"], "front": 131, "back": 229, "high": 36.5, "half": 13.2, "long": 98},
+    "radiator scoop": {"patches": ["scoop"], "front": 155, "back": 270, "low": -43.8, "half": 16},
+    "tailplane": {"patches": ["tail-top"], "half": 79, "front": 311, "back": 363, "high": 15},
+    "fin and rudder": {"patches": ["fin-top"], "back": 387.3, "high": 68.3, "low": -4.4, "tall": 72.7},
+    "exhausts": {"patches": ["rust"], "front": 43, "back": 82, "low": 2, "high": 7.5}
+  }
+}

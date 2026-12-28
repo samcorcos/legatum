@@ -200,7 +200,7 @@ export function celticSack(view: PlayerView, city: Pick<CityView, 'founder' | 'o
  * The forecast headline for attacking a garrisoned city (core `combat::city_tile_defender`): who
  * takes the damage, and what a win does. Null when the target city has no visible garrison.
  */
-export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: string, ranged: boolean, air = false): string | null {
+export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: string, ranged: boolean, air = false, sacks = false): string | null {
   const g = f.garrison;
   if (!g) return null;
   const name = itemName({ kind: 'Unit', unit: g.kind }, factionIfMet(view, g.owner));
@@ -208,13 +208,13 @@ export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: 
     // The short rule only: how a hit carries over is in the Guide, and the longer form pushed the card's foot off a 1000x600 window (#2539).
     return `${cityName} takes damage first, then its ${name} garrison.`
       // A ranged attacker's card says it can't capture once, in its foot (`cityEntryWarning`); twice also cut the card at 1000x600 (#2539).
-      + (ranged ? '' : ' A melee attacker captures if the garrison falls.');
+      + (ranged ? '' : sacks ? ' A melee attacker sacks the city if the garrison falls.' : ' A melee attacker captures if the garrison falls.');
   }
   if (ranged) {
     const noun = air || f.spill?.destroys ? 'strike' : 'shot';
     return `${cityName} has fallen: this ${noun} hits its ${name} garrison (${g.hp} health).`;
   }
-  return `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it captures the city.`;
+  return `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it ${sacks ? 'sacks' : 'captures'} the city.`;
 }
 
 /** One line of the combined card: a thing that takes damage, its HP before and after (all numbers come from core's `CityAssaultForecast`). */
@@ -252,7 +252,7 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
   let capture: string;
   let captureTone: 'good' | 'bad' | 'plain';
   if (!a.can_capture) {
-    capture = `A shot cannot capture a city.${untouched ? ` ${cityName}'s ${untouched}.` : left ? ` After this turn ${left}.` : ''}`;
+    capture = `A shot cannot ${sacked ? 'sack' : 'capture'} a city.${untouched ? ` ${cityName}'s ${untouched}.` : left ? ` After this turn ${left}.` : ''}`;
     captureTone = 'plain';
   } else if (a.capture_chance >= 100) {
     capture = homecoming ? `${cityName} is captured this turn, with its full population.` : `${cityName} is ${taken} this turn.`;
@@ -559,7 +559,12 @@ export function homecomingLine(city: { name: string; owner: number; founder?: nu
 }
 
 /** `shot`: the forecast is for a shot, which never takes a city even from a unit that can charge (the Keshig). */
-export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false): string {
+export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false, sacks = false): string {
+  if (sacks) {
+    if (shot && attacksInMelee(unit.kind)) return "Charge to sack this city. A shot won't do it.";
+    return attacksInMelee(unit.kind) ? 'To sack this city, your unit must survive and clear every enemy unit in it.'
+      : "Only a melee unit can sack this city.";
+  }
   if (shot && attacksInMelee(unit.kind)) return "A shot can't take a city. Charge it to capture it.";
   return !attacksInMelee(unit.kind) ? "Ranged units can't capture cities; move a melee unit in to take it."
     : 'To capture the city, your unit must survive and clear every enemy unit in it.';

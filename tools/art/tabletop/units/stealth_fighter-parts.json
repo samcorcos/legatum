@@ -1,0 +1,22 @@
+{
+ "type": "Lockheed Martin F-22A Raptor",
+ "feet": {"length": 62.08, "span": 44.5, "height": 16.67, "tailplane span": 29.0},
+ "sources": {
+  "length, span and height": ["https://www.af.mil/About-Us/Fact-Sheets/Display/Article/104506/f-22-raptor/", "https://aerospaceweb.org/aircraft/fighter/f22"],
+  "tailplane span": ["https://www.lockheedmartin.com/content/dam/lockheed-martin/aero/documents/f22/F-22-Product-Card.pdf"],
+  "wing's leading edge, 42 degrees; edges aligned": ["https://www.globalsecurity.org/military/systems/aircraft/f-22-testfly.htm", "https://www.globalsecurity.org/military/systems/aircraft/f-22-stealth.htm"],
+  "places of the parts, and the fins' lean of 28 degrees, measured on the drawing": ["https://en.wikipedia.org/wiki/File:Lockheed_Martin_F-22A_Raptor_3-view_line_drawing.jpg"]
+ },
+ "note": "Shares of the length. from and to run back from the nose, low and high up from the belly. The wheels are up, so height is the belly to the fins' tips.",
+ "ground": 0.563187,
+ "parts": {
+  "body": {"from": 0.0, "low": 0.0},
+  "mouth": {"from": 0.262, "span": 0.200},
+  "wing": {"to": 0.846, "span": 0.717},
+  "stab": {"to": 1.0, "span": 0.476},
+  "fin": {"from": 0.694, "to": 0.911, "high": 0.212},
+  "nozzle": {"to": 0.893},
+  "beam": {"to": 0.942},
+  "canopy": {"from": 0.140, "to": 0.310, "span": 0.053, "high": 0.121}
+ }
+}

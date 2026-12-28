@@ -86,14 +86,17 @@ def main(folder):
         v, faces, hold = pack.level(k)
         p = v["p"].astype(float)
         bone = hold[:, 0][np.arange(len(p)), hold[:, 1].argmax(1)]
-        own = lambda *names: np.isin(bone, [B[n] for n in names])  # noqa: E731
+        own = lambda *names: np.isin(bone, [k for n, k in B.items() if n in names or n.split(".")[0] in names])  # noqa: E731
         x, y, z = p.T
+        # What the bending costs: one look at the poses for each bone that holds a corner, no more than the pack before it.
+        held = int((hold[np.unique(faces), 1] > 0).sum())
+        say("bones held, over all corners", f"{held} (at most {goal['shares'][k]})", held <= goal["shares"][k])
         print(f"level {k}: {len(faces)} triangles, {len(p)} corners")
-        animal = own("body", "feet", "head", "ear.left", "ear.right", "trunk.base", "trunk.middle", "trunk.tip", "tail")
+        animal = own("body", "hind", "fore", "head", "ear", "trunk", "tail")
         solid = ~own("stone")
         within("top of the back", z[own("body") & (y < -8) & (y > -16)].max(), goal["back"])
         within("top of the head", z[own("head")].max(), goal["head"])
-        within("neck rider's head", z[own("mahout")].max(), goal["mahout_head"])
+        within("neck rider's head", z[own("mahout.head")].max(), goal["mahout_head"])
         within("top of the piece", z.max(), goal["top"])
         within("nose to tail", np.ptp(y[animal]), goal["length"])
         within("body width with its cloth", np.ptp(x[own("body")]), goal["width"])
@@ -104,10 +107,17 @@ def main(folder):
         top = PARTS["stone_top"]
         for east in (1, -1):
             for south in (1, -1):
-                foot = own("feet") & (x * east > 0) & ((y > -6) == (south > 0))
+                foot = own(f"{'fore' if south > 0 else 'hind'}.{'left' if east > 0 else 'right'}.foot")
                 gap = z[foot].min() - top
                 edge = np.hypot(x[foot], y[foot])[z[foot] < top + 0.4].max()
                 say(f"foot {'east' if east > 0 else 'west'} {'fore' if south > 0 else 'hind'}", f"{gap:+.3f} off the stone, {edge:.1f} out", abs(gap) <= goal["feet_off_stone"] and edge < 18.7)
+        # An Asian elephant's ears: against its height at the shoulder, as measured on photographs from the side.
+        for side in ("left", "right"):
+            q, tall = p[own(f"ear.{side}")], z[own("body")].max() - top
+            root = np.array(PARTS["joints"][f"ear.{side}"])
+            within(f"{side} ear's height", np.ptp(q[:, 2]) / tall, goal["ear"]["height"])
+            within(f"{side} ear's breadth", np.linalg.norm((q - root)[:, :2], axis=1).max() / tall, goal["ear"]["breadth"])
+            say(f"{side} ear under the top of the head", f"{q[:, 2].max():.1f}", q[:, 2].max() < z[own("head")].max() - 1.5)
         # The painting's own view.
         a, e = np.radians(PARTS["reference"]["turn"]), np.radians(PARTS["reference"]["above"])
         across = y[solid] * np.cos(a) + x[solid] * np.sin(a)
@@ -137,7 +147,8 @@ def main(folder):
         # Each rider or load, and what it rests on: pairs of corners that touch at rest must stay together. Every level moves alike.
         pairs = []
         for rider, seat in (("mahout", ("body", "head")), ("warrior", ("howdah",)), ("howdah", ("body",))):
-            mine, under = np.flatnonzero(own(rider)), np.flatnonzero(own(*seat))
+            # The man himself: his hands may let go of what they rest on.
+            mine, under = np.flatnonzero(own(rider) if rider == "howdah" else bone == B[rider]), np.flatnonzero(own(*seat))
             apart = np.linalg.norm(p[mine][:, None] - p[under][None], axis=2)
             best = np.argsort(apart.min(1))[:12]
             pairs.append((rider, mine[best], under[apart.argmin(1)[best]]))
@@ -147,20 +158,51 @@ def main(folder):
             for rider, a, b in pairs if k == 0 else ():
                 part = max(np.abs(np.linalg.norm(q[a] - q[b], axis=1) - np.linalg.norm(p[a] - p[b], axis=1)).max() for q in (pack.posed(k, r) for r in rows))
                 say(f"{rider} leaves its seat in the {name}", f"{part:.2f}", part < 0.7)
+            if k == 0:
+                # The driver's knees are behind the ears: an ear may lie against a leg, but not go into it.
+                # He sits on the body, so his legs move with it: from knee to ankle to toe, each as thick as crew.py makes it.
+                ears = faces[own("ear")[faces].all(1)]
+                bones = np.array([list(PARTS["crew"]["mahout"]["legs"].values())])[0]
+                line = np.concatenate([a + (b - a) * np.linspace(0, 1, 12)[:, None] for a, b in zip(bones, bones[1:])])
+                line = np.vstack([line, line * [-1, 1, 1]])
+                thick = np.tile(np.r_[np.interp(np.linspace(0, 1, 12), [0, 0.16, 0.3, 0.66, 1], [0.95, 0.9, 0.7, 0.5, 0.4]), np.full(12, 0.5)], 2)
+                clear = 9.0
+                for r in rows:
+                    m = pack.poses[r][B["body"]]
+                    clear = min(clear, (np.linalg.norm(dots(pack.posed(k, r), ears, 0.6)[:, None] - (line @ m[:, :3].T + m[:, 3])[None], axis=2) - thick).min())
+                say(f"ears from the driver's legs in the {name}", f"{clear:.2f}", clear > goal["ear"]["clear_of_leg"])
             last = pack.posed(k, clip["first"] + (clip["count"] - 1 if name == "fall" else round(clip["count"] * clip.get("hit", 0.5))))
             stray = loose(last, faces)
             say(f"loose parts in the {name}", stray or "none", not stray)
-            sole = own("feet") & (z < top + 0.6)
+            if name == "strike" and k == 0:
+                # He must not seem to stab the driver, who sits in front of him.
+                spear, man = np.flatnonzero(own("warrior.right.hand"))[::3], np.flatnonzero(own("mahout"))[::3]
+                gap = min(np.linalg.norm(q[spear][:, None] - q[man][None], axis=2).min() for q in (pack.posed(k, r) for r in rows))
+                say("the soldier's spear from the driver in the strike", f"{gap:.1f}", gap > 5)
+            soles = {f"{a}.{b}": (bone == B[f"{a}.{b}.foot"]) & (z < top + 0.6) for a in ("hind", "fore") for b in ("left", "right")}
             if name != "fall":
-                slip = max(np.linalg.norm(pack.posed(k, r)[sole] - rest[sole], axis=1).max() for r in rows)
-                say(f"feet slip in the {name}", f"{slip:.3f}", slip < 0.35)
-            else:
+                # A foot is on the stone in its own place, or it is in the air. In a walk each goes up once a round, a hind foot and
+                # then the fore foot of the same side, and two or more bear weight; in the blow one forefoot stamps.
+                up = {}
+                for foot, mine in soles.items():
+                    off = np.array([np.linalg.norm(pack.posed(k, r)[mine] - rest[mine], axis=1).max() for r in range(clip["first"], clip["first"] + clip["count"])])
+                    deep = min(pack.posed(k, r)[mine][:, 2].min() for r in rows) - top
+                    say(f"{foot} foot goes into the stone in the {name}", f"{deep:+.2f}", deep > -0.25)
+                    up[foot] = off > 0.05
+                most = sum(up.values()).max()
+                say(f"feet in the air at once in the {name}", most, most <= {"march": 2, "strike": 1, "idle": 0}[name])
+                if name == "march":
+                    starts = {foot: np.flatnonzero(u & ~np.roll(u, 1)) for foot, u in up.items()}
+                    once = all(len(s) == 1 for s in starts.values())
+                    order = sorted(starts, key=lambda foot: starts[foot][0]) if once else []
+                    say("footfalls in the march", " ".join(order), order == ["hind.left", "fore.left", "hind.right", "fore.right"])
+            if name == "fall":
                 low = min(pack.posed(k, r)[solid][:, 2].min() for r in rows)
                 say("lowest in the fall", f"{low:.2f}", low > -2.5)
     size = sum(f.stat().st_size for f in pack.folder.iterdir())
     say("bytes", size, size <= goal["bytes"])
-    say("bones", pack.list["bones"], pack.list["bones"] < 20)
-    say("clips", sorted(pack.list["clips"]), sorted(pack.list["clips"]) == ["fall", "idle", "strike"])
+    say("bones", pack.list["bones"], pack.list["bones"] == len(PARTS["bones"]))
+    say("clips", sorted(pack.list["clips"]), sorted(pack.list["clips"]) == ["fall", "idle", "march", "strike"])
     right = all(hashlib.sha256((pack.folder / f).read_bytes()).hexdigest() == h for f, h in pack.list["sha256"].items())
     say("files match their list", right, right)
     sys.exit(f"{len(bad)} missed: {', '.join(bad)}" if bad else 0)

@@ -1,0 +1,77 @@
+{
+ "type": "M4A1 with the 75 mm gun and the wide gun shield",
+ "about": "Sizes in metres of the real vehicle. tank.py builds the model at 6 map units to a metre and stops if one is off by more than 5%.",
+ "sources": {
+  "AFV": "https://afvdatabase.com/usa/m4sherman.html",
+  "TM": "TM 9-731A, Medium Tanks M4 and M4A1, November 1942: https://archive.org/details/tm9731a00unse",
+  "M4A3": "https://www.scribd.com/document/669914600/M4A3-75w-spec-sheet (same running gear)",
+  "mount": "https://www.theshermantank.com/about/sherman-tank-turrets/",
+  "drawing": "measured off fig. 4 of TM; about 5% either way"
+ },
+ "counts": {
+  "bogies a side": 3,
+  "road wheels a side": 6,
+  "return rollers a side": "3, each behind its bogie's bracket",
+  "shoes a side": "79; the model has 76, two to a bone",
+  "teeth on the drive wheel": 13
+ },
+ "places": "Driver left, ball gun right, a lamp in a guard on each side of the bow, three castings bolted together across the nose, commander's cupola on the right, aerial at the left rear, pistol port on the left. The chest, cans and rolled sheet on the engine's deck are the painting's.",
+ "sizes": {
+  "length": {
+   "metres": 5.84,
+   "from": "AFV; TM has 5.64"
+  },
+  "length with gun": {
+   "metres": 5.84,
+   "from": "AFV: the gun does not pass the nose"
+  },
+  "width": {
+   "metres": 2.62,
+   "from": "AFV, TM"
+  },
+  "height": {
+   "metres": 2.74,
+   "from": "AFV; TM has 2.67"
+  },
+  "ground clearance": {
+   "metres": 0.43,
+   "from": "TM"
+  },
+  "middle to middle of tracks": {
+   "metres": 2.11,
+   "from": "TM"
+  },
+  "track width": {
+   "metres": 0.42,
+   "from": "AFV"
+  },
+  "shoe pitch": {
+   "metres": 0.152,
+   "from": "AFV"
+  },
+  "track contact": {
+   "metres": 3.73,
+   "from": "AFV"
+  },
+  "road wheel": {
+   "metres": 0.508,
+   "from": "M4A3"
+  },
+  "between a bogie's wheels": {
+   "metres": 0.84,
+   "from": "drawing"
+  },
+  "between bogies": {
+   "metres": 1.45,
+   "from": "drawing"
+  },
+  "idler": {
+   "metres": 0.559,
+   "from": "M4A3"
+  },
+  "drive wheel over its teeth": {
+   "metres": 0.67,
+   "from": "drawing"
+  }
+ }
+}

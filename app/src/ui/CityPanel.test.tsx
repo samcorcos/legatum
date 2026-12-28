@@ -1713,6 +1713,12 @@ it('while the Royal Tomb stops the city, build cards do not say "No output" (#26
   show();
   expect(container.querySelector('.cp-choose-title')!.textContent).toBe('Queue for after the Royal Tomb');
   expect(turns()).not.toContain('No output');
+
+  const mine = client.debugState().cities.find((x) => x.id === c.id)!;
+  mine.producing = { kind: 'Building', building: 'Granary' };
+  mine.productionQueue = [{ kind: 'Unit', unit: 'Scout' }];
+  show();
+  expect(container.querySelector('.queue-turns')!.textContent).toBe('waits for the Royal\u00a0Tomb');
 });
 
 it('labels each military unit in the production list with its class, and Scouts and Settlers with none', async () => {

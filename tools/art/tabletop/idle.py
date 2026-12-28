@@ -15,7 +15,12 @@ import numpy as np
 HERE = Path(__file__).parent
 PACKS = HERE / '../../../assets/tabletop'
 ROWS, SECONDS = 24, 7.  # Two slow breaths and one shift of the weight.
-TOSS = 'horseman', 'cataphract', 'rider'  # Their horses also throw up their heads, as fast as this many rows can show.
+# Their horses also throw up their heads once a round: when, and by how many degrees. Each sinks, goes up twice, the second time less, and
+# settles, no faster than the rows can follow.
+EARLY = np.arange(11, 23) / ROWS, (0, -3, -5, 1, 7, 3, -2, 1, 3, 1, -.5, 0)
+LATE = (.31, .42, .55, .66, .77, .86, .94), (0, -7, 11, -4, 5, -1, 0)
+TOSS = dict.fromkeys(('horseman', 'cataphract', 'rider'), EARLY) | dict.fromkeys(('cavalry', 'cuirassier', 'keshig'), LATE)
+BEAST = 16  # Rows for the War Elephant, whose 38 bones make each one dear.
 BONES = ['base', 'pelvis', 'spine_01', 'spine_02', 'spine_03', 'neck_01', 'Head',
          'upperarm_l', 'lowerarm_l', 'hand_l', 'thigh_l', 'calf_l', 'foot_l',
          'upperarm_r', 'lowerarm_r', 'hand_r', 'thigh_r', 'calf_r', 'foot_r']
@@ -36,20 +41,21 @@ UNITS = {
     'archer': ([BOW], []),
     'rifleman': ([('lr', [19, 20], .6, '')], []),
     'legionary': ([('r', [19], .45, 'end'), SHIELD], []),
-    'spartan-hoplite': ([('r', [19], .45, 'end'), SHIELD], []),
+    'spartan-hoplite': ([('r', [19], .45, 'end'), SHIELD], [21, 22]),  # And his cloak.
     'phalangite': ([('lr', [19, 20], .7, 'end')], []),  # His shield hangs on the arm that holds the pike, and keeps clear of it.
     'pikeman': ([('lr', [19], .7, 'end')], []),
-    'reislaufer': ([('r', [19], .4, 'end'), EMPTY], []),
+    'reislaufer': ([('lr', [19], .4, 'end')], []),
     'tagmatic-soldier': ([THROWN, SHIELD], []),
     'peltast': ([THROWN, SHIELD], [21]),  # The loose part of his cloak.
     'gaesatae': ([THROWN, SHIELD], []),
     'eagle-warrior': ([THROWN, SHIELD], []),
     'warakaq': ([('r', [19, 21], .6, ''), SHIELD], [], (), ([22, 23], 'r', 5)),  # Both ends of his sling are in his fist. Its cradle and the stone swing below.
     'composite-archer': ([BOW], []),
+    'barbarian-spearman': ([THROWN, SHIELD], [21, 22]),  # And the pelt on his back.
     'barbarian-archer': ([BOW], []),
-    'crossbowman': ([('r', [19, 20, 21], .4, 'end'), ('l', [22], .2, 'end')], []),
-    'arquebusier': ([('r', [19, 20], .8, ''), EMPTY], []),
-    'musketman': ([('lr', [19, 20], .6, '')], []),
+    'crossbowman': ([('r', [19, 20], .4, 'end'), ('l', [22], .2, 'end')], [], [21]),  # His next bolt is in the case at his belt.
+    'arquebusier': ([('r', [19, 20], .45, 'end'), ('l', [], 1, 'spine_01')], []),  # His left hand is on his hip.
+    'musketman': ([('lr', [19, 20, 21], .5, 'end')], []),  # The foot of the rest under his musket stays where it stands.
     'infantry': ([('l', [19], .4, 'end'), ('r', [20], .8, '')], []),
     'trench-infantry': ([('r', [19, 20], .4, 'end'), EMPTY], []),
     'scout': ([('r', [20], .45, 'end'), ('l', [], 1, 'Head')], [19], [21]),
@@ -221,32 +227,13 @@ def hung(m, turn, joint):
 
 
 def elephant():
-    """The War Elephant at rest: it fans its ears twice and lets them hang, feels about with its trunk, nods a little and swings its
-    tail. The two men look about. Body, legs, howdah and stone stay as they are. A turn about x tips, about y rolls, about z looks aside."""
-    parts = json.loads((HERE / '../war-elephant/parts.json').read_text())
-    names, joint, x, y, z = parts['bones'], parts['joints'], *np.eye(3)
-    out = np.tile(np.eye(3, 4), (ROWS, len(names), 1, 1))
-    for i, t in enumerate(np.arange(ROWS) / ROWS):
-        turns = {  # In degrees.
-            'head': 1.6 * wave(t) * x + 2.2 * wave(t, 1, .2) * z,
-            'ear.left': -13 * beats(t) * z, 'ear.right': 13 * beats(t - .02) * z,
-            'trunk.base': 3 * wave(t, 2, .1) * x + 5 * wave(t, 1, .3) * z,
-            'trunk.middle': 4 * wave(t, 2, .2) * x + 6 * wave(t, 1, .37) * z,
-            'trunk.tip': 7 * wave(t, 2, .3) * x + 6 * wave(t, 1, .44) * z,
-            'tail': (7 * wave(t, 2) + 4 * wave(t, 3, .1)) * y,
-            'mahout': 3 * wave(t, 1, .6) * z, 'warrior': 5 * wave(t, 1, .1) * z,
-        }
-        for name, parent in parts['parents'].items():
-            out[i, names.index(name)] = hung(out[i, names.index(parent)], turns.get(name, 0 * x), np.array(joint[name]))
-    return out
+    """The War Elephant and its two men at rest: all of it is in `war-elephant/moves.py`, with their other movements."""
+    sys.path.insert(0, str(HERE / '../war-elephant'))
+    from moves import idle
+    return idle(BEAST)
 
 
-def toss(t):
-    """One throw of the head late in the clip, in degrees: it sinks, goes up twice, the second time less, and settles."""
-    return np.interp(t, np.arange(11, 23) / ROWS, (0, -3, -5, 1, 7, 3, -2, 1, 3, 1, -.5, 0))
-
-
-def mounted(poses, grip, chin, tail, hips, chest, head, upper, held, throws=False):
+def mounted(poses, grip, chin, tail, hips, chest, head, upper, held, throws=None):
     """A horse and its rider at rest. The horse lets its head sink and looks aside, then lifts it, and flicks its tail twice. The rider's
     upper body takes the library's idle about his waist in one piece, so his far hand keeps the reins and his shield. A long weapon
     leans half as far, about his grip on it. Legs, barrel and stone stay as they are. One that `throws` tosses its
@@ -261,14 +248,14 @@ def mounted(poses, grip, chin, tail, hips, chest, head, upper, held, throws=Fals
         return near + np.linalg.lstsq(d[..., :3].reshape(-1, 3), -(d[..., 3] + d[..., :3] @ near).ravel(), rcond=1e-3)[0]
 
     neck, poll, waist, nape = joint(2, 1), joint(3, 2), joint(chest, hips), joint(head, chest, chin)
-    if throws:  # These have a wrist that both bones know.
+    if throws and held:  # These have a wrist that both bones know.
         grip = joint(held[0], upper[3])
     dock = [joint(b, a) for a, b in zip((1, *tail), tail)]
     for i, t in enumerate(np.arange(ROWS) / ROWS):
         m = out[i]
-        up = toss(t) if throws else 0.
+        up = np.interp(t, *throws) if throws else 0.
         m[2] = hung(m[1], (-3 + 3 * wave(t, 1, .4) + .8 * up) * x + 2.5 * wave(t, 1, .1) * z, neck)
-        m[3] = hung(m[2], (2.5 * wave(t, 2, .3) + 1.3 * up) * x + (4 * wave(t, 1, .15) + .45 * (toss(t - .02) if throws else 0.)) * z, poll)
+        m[3] = hung(m[2], (2.5 * wave(t, 2, .3) + 1.3 * up) * x + (4 * wave(t, 1, .15) + .45 * (np.interp(t - .02, *throws) if throws else 0.)) * z, poll)
         for k, b in enumerate(tail):
             m[b] = hung(m[(1, *tail)[k]], (8 + 4 * k) * (beats(t - .05 * k) - beats(t - .12 - .05 * k)) * y, dock[k])
         lean = sum(turns[b][i] for b in ('spine_01', 'spine_02', 'spine_03')) * SEATED
@@ -335,7 +322,7 @@ def made(folder, unit):
         rows = elephant()
     elif unit in MOUNTED:
         rows = mounted(moving, MOUNTED[unit][-1] and unit not in TOSS and palm(folder, MOUNTED[unit][-1][0]),
-                       lowest(folder, [MOUNTED[unit][3]]), *MOUNTED[unit], throws=unit in TOSS)
+                       lowest(folder, [MOUNTED[unit][3]]), *MOUNTED[unit], throws=TOSS.get(unit))
     else:
         feet = [lowest(folder, bones) if on == 'end' else None for _, bones, _, on in UNITS[unit][0]]
         rows = standing(moving, feet, 0 * SHIFT if unit in KNEELS else SHIFT, *UNITS[unit])

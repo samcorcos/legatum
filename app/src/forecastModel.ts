@@ -295,8 +295,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     ? { walls: throughWalls, health: Math.min(f.defender_hp, Math.max(0, f.expected_damage_to_defender - throughWalls)) }
     : undefined;
   // A Celtic capture burns the city (core `rules/battle.rs`). Only a Celtic melee forecast on a city that can burn carries
-  // `sack_gold`, so a ranged aim whose queued melee attack can take the city asks who is taking it (#2131).
-  const sacked = f.sack_gold != null || (!!city && !!assault?.can_capture && celticSack(view, city, unit.owner));
+  // `sack_gold`, so even a lone shot needs the faction rule to explain what a melee unit would do.
+  const sacked = f.sack_gold != null || (!!city && celticSack(view, city, unit.owner));
   const baseHeadline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,

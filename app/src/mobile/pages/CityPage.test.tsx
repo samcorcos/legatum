@@ -63,6 +63,7 @@ it('says what takes the surplus Food when a city is not growing', async () => {
   expect(row()).toContain('Food builds instead');
   view.actions = { ...view.actions, tomb: { working: true, turns: 1, target: 15, site: city.id, tomb: null, blocker: null } };
   expect(row()).toContain('Paused');
+  expect(container.querySelector('[data-testid="city-page-now"] small')!.textContent).toContain('Waits for the Royal\u00a0Tomb');
   view.actions = { ...view.actions, tomb: undefined };
   // Grow chosen this turn: the row counts the turns from its Food, and the build chosen now decides, not last turn's.
   const grow = city.detail!.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Grow')!;
