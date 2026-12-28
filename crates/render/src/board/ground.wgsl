@@ -1090,7 +1090,8 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
     // Fine unevenness of the paint itself.
     let e = raw_swell(p*.31);
     let g = raw_swell(p*.83);
-    let ease = eased(normalize(lie.xyz*2.-1.),lie.w);
+    let slope_ = normalize(lie.xyz*2.-1.);
+    let ease = eased(slope_,lie.w);
     var n = normalize(ease.xyz+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
     var base = c.rgb;
     var gloss = c.a;
@@ -1134,6 +1135,10 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
             gloss = max(c.a,.8*film)*(1.-.7*surf.x);
         }
     }
+    // The sunny side of a sand hill is painted pale, for warm light. Where the view puts it in the shade it takes on the brown of
+    // the hill's other side, or it looks like grey rock.
+    let sand = smoothstep(.01,.06,base.r-base.g)*smoothstep(.0,.25,dot(slope_.xy,normalize(board.sun.xy)));
+    base *= mix(vec3(1.),vec3(1.06,.985,.89),sand*ease.w/6.);
     var color = lit(base*base,n,vec3(p,v.at.z+ease.w),v.clip.xy,mix(.9,.34,gloss),.03,1.);
     let veil = fog_on(p,own);
     if veil > 0. {
