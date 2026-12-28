@@ -24,7 +24,7 @@ const answer = (id: string, c = cities()) => QUESTIONS.find((q) => q.id === id)!
 it.each([
   ['what units are good for attacking cities?', 'siege'], ['which units break walls', 'siege'], ['how do i capture a city', 'capture'],
   ['how can I improve production', 'production'], ['why is my city starving?', 'food'], ['how do I make more money', 'gold'],
-  ['how do I heal', 'heal'], ['can I upgrade my warrior', 'upgrade'], ['how do I win this game', 'win'], ['where do I put my settlers', 'settle'],
+  ['how do I heal', 'heal'], ['can I upgrade my warrior', 'upgrade'], ['how do I win this game', 'win'], ['how do missions work', 'win'], ['where do I put my settlers', 'settle'],
   ['how do I declare war on rome', 'war'], ['how do I protect my cities', 'defend'], ['where do I find iron', 'iron'], ['what now?', 'next'],
 ])('understands “%s”', (typed, id) => {
   expect(matchQuestions(typed)[0]).toBe(id);

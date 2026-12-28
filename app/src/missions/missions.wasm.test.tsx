@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ageCards } from '../ageCards';
 import { heldMoment, momentsForTurn } from '../celebrate/moments';
-import { ageName, FACTIONS, itemCardText, itemDescription, itemSummary } from '../data';
+import { ageName, FACTIONS, itemCardText, itemDescription, itemSummary, UNIT_STATS } from '../data';
 import { coloniaRingKey } from '../goalCities';
 import { hallCardText } from '../ui/goalText';
 import { contextFromViews, formatEvents, nearRule } from '../format';
@@ -26,6 +26,8 @@ import { advisorSuggestion, howToWin } from '../ui/advisorModel';
 import { DISCOVERY_IDS, discoverySuggestion } from '../ui/advisorDiscovery';
 import { strategyTip } from '../ui/advisorTips';
 import { CityPanel } from '../ui/CityPanel';
+import { QUESTIONS } from '../ui/ask/questions';
+import { productionAdvice } from '../ui/productionAdvice';
 import { GuideContent } from '../ui/GuideContent';
 import { FactionSheetView, MissionsSetup } from '../ui/FactionPicker';
 import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROUTES } from './catalog';
@@ -41,7 +43,7 @@ import { MissionRows } from '../mobile/sheets/MissionRows';
 import { CityLookTray } from '../mobile/trays/CityLookTray';
 import { CityTray } from '../mobile/trays/CityTray';
 import type { CityOrders } from '../mobile/trays/useCityOrders';
-import { cityNow } from '../mobile/trays/cityCards';
+import { cityNow, detailFacts } from '../mobile/trays/cityCards';
 import { useMissionsUi } from './state';
 
 const deed = (have: number, need: number): DeedProgress => ({ have, need, done: have >= need });
@@ -520,6 +522,33 @@ describe('the advisor', () => {
     const log = { missionRest: 25, '#missionRest': 1 };
     expect(strategyTip(base, log)).toMatchObject({ id: `tip:food:${home}`, steps: [{}, { target: { kind: 'control', name: 'build', value: 'p:Food' } }] });
     expect(strategyTip(stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)] }] }, base), log)?.id).not.toBe(`tip:food:${home}`);
+  });
+  it('says a mission’s project stops by itself, and that any other runs on', () => {
+    const food: ProductionItem = { kind: 'Project', project: 'Food' };
+    const making: PlayerView = { ...view, cities: view.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, producing: food } } : c)) };
+    const working = stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)], next: food }] }, making);
+    const name = missionWork(working, home)!.name;
+    const said = (v: PlayerView) => { const city = v.cities.find((c) => c.id === home)!, d = city.detail!;
+      const card = { item: food, name: 'Food project', kind: 'project', cost: null, turns: null, chain: [], option: null } as unknown as Parameters<typeof detailFacts>[0];
+      return [productionAdvice({ view: v, cityId: home, orders: [], surplus: 0, yields: d.yields, idle: d.yields, options: [], queue: [], producing: food, turns: null, warning: null }).keep,
+        detailFacts(card, v, city).classLine]; };
+    expect(said(working)).toEqual([`Food project runs for “${name}” and stops by itself.`, 'Project · for your mission, stops by itself']);
+    expect(said(making)).toEqual(['Food project runs until you switch.', 'Project · runs until you change it']);
+  });
+  it('answers how to win with what scores now', () => {
+    const win = (era: number) => QUESTIONS.find((q) => q.id === 'win')!.answer({ view: { ...view, eras: [{ ...view.eras![0]!, era }] }, orders: [], errors: [] }).text.join(' ');
+    expect(win(1)).toContain('Rival capitals score VP now. Missions open in the Classical Age.');
+    expect(win(2)).toContain('Missions and rival capitals score VP.');
+  });
+  it('says what a mission is saving beside an upgrade it offers for Gold', () => {
+    const [f, m] = FACTIONS.filter((x) => x !== 'Inca').flatMap((x) => missionTree(x)!.missions.filter((y) => y.treasury !== undefined).map((y) => [x, y] as const))[0]!;
+    const to = UNIT_STATS.Spearman.upgradesTo!, at = view.cities.find((c) => c.id === home)!.pos;
+    const v = saving(f, m, 90, 150);
+    const rich: PlayerView = { ...v, economy: { ...v.economy, gold: 900 }, supply: v.supply?.map((s) => ({ ...s, revealed: true, spare: 5 })), research: { ...v.research, known: [...v.research.known, UNIT_STATS[to].requires!] },
+      units: [{ ...view.units.find((u) => u.owner === 0)!, kind: 'Spearman', hp: 100, pos: at, upgrade_to: to, upgrade_cost: 10, upgrade_supply_blocker: null } as never] };
+    const text = QUESTIONS.find((q) => q.id === 'upgrade')!.answer({ view: rich, orders: [], errors: [] }).text;
+    expect(text.join(' ')).toContain('for 10 Gold');
+    expect(text.at(-1)).toBe(savingWarning(rich));
   });
   it('never says to spend the Gold a mission saves, and adds the cost to advice that spends some', () => {
     // Not a people that is never told to spend: Switzerland saves for interest.

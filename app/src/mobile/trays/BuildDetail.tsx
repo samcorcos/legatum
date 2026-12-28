@@ -25,7 +25,7 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
-  const facts = detailFacts(card, view, city);
+  const facts = detailFacts(card, view, city, orders);
   const noGold = isNoGoldPlayer(view);
   const done = view.finished;
   const active = card.state === 'active';

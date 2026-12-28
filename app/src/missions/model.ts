@@ -185,7 +185,7 @@ export function missionAt(view: PlayerView, city: CityId, orders: readonly Order
 /** What a city of yours makes for its mission by itself, and the mission. */
 export function missionWork(view: PlayerView, city: CityId, orders: readonly Order[] = []): { name: string; next: ProductionItem } | null {
   const node = missionsOn(view) ? missionAt(view, city, orders) : null;
-  return node?.view?.player === view.me && node.view.next ? { name: node.text.name, next: node.view.next } : null;
+  return node?.view && node.view.player === view.me && node.view.next ? { name: node.text.name, next: node.view.next } : null;
 }
 /** A project the player picked by hand: it never finishes, so the city's mission waits until they change it. One Automate chose gives way when the turn ends. */
 export function projectHolds(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null): boolean {
