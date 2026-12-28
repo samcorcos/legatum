@@ -1402,6 +1402,38 @@ fn a_wood_shows_the_marks_on_its_ground() {
     let shown = marked(0..425) as f32 / (425. * 1440.);
     assert!(shown > 0.98, "the wood hides its marks: {shown}");
     assert_eq!(marked(460..900), 0, "marks on another's ground");
+    // A faint mark stays on a wood just found while its crowns come out of the fog.
+    let mut old = packet.clone();
+    for t in 0..SIZE[0] * SIZE[1] {
+        if (middle(t)[0] - 380.).hypot(middle(t)[1] - 240.) < 100. {
+            old["tiles"][t as usize] = serde_json::Value::Null;
+        }
+    }
+    let page = image::RgbaImage::from_pixel(1024, 1024, image::Rgba([97, 0, 0, 97]));
+    let send = |to: TexelCopyTextureInfo| gpu.send(to, &page);
+    board
+        .install_page(&gpu.device, &gpu.queue, [1024; 2], corner, whole, send)
+        .unwrap();
+    board.update(&gpu.device, &old.to_string()).unwrap();
+    gpu.picture_at(&mut board, [1440, 900], 4.);
+    board.update(&gpu.device, &packet.to_string()).unwrap();
+    let mut red = |seconds| -> Vec<i32> {
+        let picture = gpu.picture_at(&mut board, [1440, 900], seconds);
+        (picture.pixels())
+            .map(|p| i32::from(p.0[0]) - i32::from(p.0[1]))
+            .collect()
+    };
+    let way = [5., 5.1, 5.15, 5.2, 5.25, 5.3, 5.4].map(&mut red);
+    let rest = red(6.);
+    let mean = rest.iter().sum::<i32>() / rest.len() as i32;
+    assert!(mean > 40, "no mark at rest: {mean}");
+    let faded = |way: Vec<i32>| {
+        let less = |(way, rest): &(&i32, &i32)| **way + 15 < **rest;
+        way.iter().zip(&rest).filter(less).count()
+    };
+    let lost = way.map(faded);
+    println!("marks lost on the way: {lost:?}, {mean} at rest");
+    assert!(lost.iter().all(|&lost| lost < rest.len() / 50), "{lost:?}");
 }
 
 /// Whatever land lies under a hex the seat has not explored, no pixel shows it: no shore, slope, tree, shadow or pick.
