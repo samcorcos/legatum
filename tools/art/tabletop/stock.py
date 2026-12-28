@@ -1,31 +1,24 @@
 """The Pasture and the Ranch: a long byre, and cattle in a closed pen beside it."""
+import io
+from pathlib import Path
 import numpy as np
+from PIL import Image
 
-# Their coats: a paint and a tint.
-COATS = (('pied', 1.), ('plaster', (.62, .36, .2)), ('pied', 1.), ('plaster', (1.35, 1.32, 1.25)), ('plaster', (.4, .24, .15)))
+COW = Path(__file__).resolve().parents[1] / 'cow/herd.npz'
 
 
-def cow(w, at, turn, coat, grazes=True, size=1.25):
-    """A beast standing at a place, with its head to the east unless turned."""
-    paint, tint = COATS[coat % len(COATS)]
-    c, s = np.cos(turn), np.sin(turn)
+def cattle():
+    """The cow of `tools/art/cow` in each of its poses, near and far, and its coats, linear."""
+    data = np.load(COW)
+    coats = np.asarray(Image.open(io.BytesIO(data['coats'].tobytes())).convert('RGB'), float) / 255
+    side = len(coats)
 
-    def put(points):
-        p = np.array(points, float) * size
-        return np.c_[at[0] + c * p[:, 0] - s * p[:, 1], at[1] + s * p[:, 0] + c * p[:, 1], p[:, 2]]
-
-    def ring(x, z, wide, high, n=6):
-        t = np.arange(n) * 2 * np.pi / n + np.pi / 6
-        return [(x, wide * np.cos(a), z + high * np.sin(a)) for a in t]
-    w.hull(put(ring(-1.9, 2.25, .6, .62) + ring(-1.2, 2.2, .98, .95) + ring(.7, 2.15, 1., 1.) + ring(1.6, 2.4, .6, .75)), paint, tint=tint, smooth=True)
-    head = 1.05 if grazes else 3.2
-    w.hull(put(ring(1.2, 2.5, .5, .62, 4) + ring(2.5, head + .3, .34, .36, 4)), paint, tint=tint, smooth=True)
-    dark = np.multiply(tint, .8)
-    w.hull(put([(x, y, z) for x, y0, za, zb in ((2.1, .42, head - .15, head + .65), (3.25, .24, head - .45, head + .1)) for y in (-y0, y0) for z in (za, zb)]), paint, tint=dark)
-    w.hull(put([(2.2, y, head + .62 + abs(y) * .28) for y in (-.95, .95)] + [(2.42, y, head + .5) for y in (-.3, .3)] + [(2.2, 0, head + .72)]), 'plaster', tint=1.3, fine=True)
-    for x in (-1.45, 1.15):
-        for y in (-.55, .55):
-            w.hull(put([(x + a, y + b, z) for a in (-.2, .2) for b in (-.2, .2) for z in (-.4, 1.7)]), paint, tint=dark, fine=True)
+    def shape(pose, level):
+        way = data[f'{pose}-{level}-n'] / 127
+        return (data[f'{pose}-{level}-p'].astype(float), way / np.linalg.norm(way, axis=1, keepdims=True),
+                data[f'{level}-uv'] / 65535, data[f'{level}-tris'].astype(int))
+    poses = {pose: [shape(pose, level) for level in ('near', 'far')] for pose in ('stand', 'graze', 'graze-aside')}
+    return poses, [coats[:, x:x + side] ** 2.2 for x in range(0, coats.shape[1], side)]
 
 
 def pen(w, corners, high=2.7):
@@ -42,6 +35,9 @@ def rick(w, at, r=2.6):
     w.round(at, [(-1, .95 * r), (.5 * r, r), (1.3 * r, .72 * r), (1.95 * r, .12 * r)], 'straw')
 
 
+# Pied, brown, pied, pale and dark, over and over.
+COATS = (0, 1, 0, 2, 3)
+POSES, PAINTS = cattle()
 PEN = [(3.5, -29), (15, -23.5), (27.5, -15), (28.5, -2), (25.5, 9.5), (16, 11.5), (15.8, 2), (13.4, -10.2), (4.6, -15.6)]
 HERD = [((9, -21), 2.7, True), ((17.5, -17.5), .5, True), ((16.5, -9.5), -2.2, False), ((23.5, -9), 1.9, True), ((20.5, -.5), 3.4, True), ((20.5, 7), -.5, True), ((11, -14.5), -.3, True), ((25, 2.5), -1.8, False)]
 
@@ -58,6 +54,4 @@ def pasture(w, ranch):
     pen(w, PEN)
     w.box((24, -14.2, 0), (4.6, 1.6, 1.4), 'timber', .62)
     for k, (at, turn, grazes) in enumerate(HERD[:8 if ranch else 5]):
-        first = len(w.faces)
-        cow(w, at, turn, k, grazes)
-        w.gone |= set(range(first, len(w.faces)))  # driven off
+        w.beast(POSES[('graze-aside' if k % 3 == 1 else 'graze') if grazes else 'stand'], PAINTS[COATS[k % len(COATS)]], at, turn)
