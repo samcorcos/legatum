@@ -604,8 +604,8 @@ def paint(sheet, stone, solid, cell, rivet):
         base = coat(X.shape, rng, TONES[tone][0])
         big = min(np.ptp(ring, axis=0)) * k
         if tone != "black":
-            # Dirt gathers at the foot of a plate and light on top of it.
-            base *= 0.93 + 0.2 * max(way[2], 0)
+            # Plates pale as they turn to the sky, so that the machine stands out from grass at any zoom.
+            base *= 0.92 + 0.6 * max(way[2], 0)
             if extra == "vents":
                 a, b = np.ptp(ring, axis=0)
                 hole = np.minimum(np.minimum(X - a * 0.2, a * 0.8 - X), np.minimum(Y - b * 0.24, b * 0.76 - Y)) * k
