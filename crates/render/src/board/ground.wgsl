@@ -45,6 +45,7 @@ const YARDS = 16u;
 const BUILT = 15u;
 const ULURU = 1u;
 const CANYON = 2u;
+const FUJI = 4u;
 const REEF = 8u;
 
 // ---- where things are
@@ -631,11 +632,16 @@ fn raised(p: vec2f) -> f32 {
     return height_at(p)-round_/16.;
 }
 
+// How much of a place is painted as bare rock. `risen` is the last part of its lie: half of its rock and snow together.
+fn stony(p: vec2f, risen: f32, scale: f32) -> f32 {
+    return smoothstep(.10,.32,risen*2.+(.18*grain(p,.35,scale)+.1*grain(p,.9,scale))*smoothstep(0.,.06,risen));
+}
+
 // Dry land, in the screen's own colours.
 fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
     let here = grounds_at(p,scale);
     let steep = length(lie.xy)/max(lie.z,.05);
-    let rock = smoothstep(.10,.32,lie.w*2.+(.18*grain(p,.35,scale)+.1*grain(p,.9,scale))*smoothstep(0.,.06,lie.w));
+    let rock = stony(p,lie.w,scale);
     // Neighbouring strokes follow each other: one slow bend for the whole country, and straight down any slope.
     let angle = -.75-2.6*(grain(p,.021,scale)+.45*grain(p.yx,.045,scale));
     let dunes = vec2(.40776,.91309);
@@ -936,14 +942,20 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     let own = near(p);
     var mark = marks_at(p);
     let lie = textureSample(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)));
-    // Bare rock keeps its own colours: of the page's marks it takes lines, not the tint of a whole country.
-    mark *= 1.-smoothstep(.1,.4,lie.w)*(1.-smoothstep(.5,.85,mark.a));
     let dx = dpdx(p);
     let dy = dpdy(p);
     let c = stored(p,dx,dy);
     let a = length(dx);
     let b = length(dy);
     let zoom = 1./max(max(a,b),.001);
+    // Bare rock keeps its own colours: of the page's marks it takes lines, not the tint of a whole country, which
+    // gives way just as the stone is painted.
+    // Mount Fuji's meadow runs on up its slope with no line of rock, so there the tint fades by height, from
+    // just over level ground (`OPEN` in land.rs) to a little way up the cone.
+    if mark.a > 0. {
+        let rise = select(0.,smoothstep(5.,13.,v.at.z),own.hex.z>>4u == FUJI);
+        mark *= 1.-max(stony(p,lie.w,zoom),rise)*(1.-smoothstep(.5,.85,mark.a));
+    }
     // A road keeps most of its own pale earth under a country's tint, or it takes on a colour no road has. The border's line
     // still crosses it.
     if mark.a > 0. && (own.hex.w&63u) != 0u {
