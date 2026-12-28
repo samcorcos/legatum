@@ -5,15 +5,14 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use legatum_client::air::{AirPick, air_order_line, air_overlay};
-use legatum_client::campaigns::campaign_arrows;
 use legatum_client::intent::{TapMode, TapOrder};
 use legatum_client::map_tap::{MapTap, map_tap};
 use legatum_client::marks::{Picked, Pointer, TargetTag, own_unit, turn_marks_with};
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, Hex, Order, UnitId};
 use legatum_render::overlay::{
-    AirMarks, AirRingMark, AirTarget, CampaignArrow, HoverMark, ImproveMarks, Pickers, PlaceMarks,
-    PriceMark, SettleMark, YieldTile,
+    AirMarks, AirRingMark, AirTarget, HoverMark, ImproveMarks, Pickers, PlaceMarks, PriceMark,
+    SettleMark, YieldTile,
 };
 use legatum_render::pieces::ink::Face;
 use legatum_render::pieces::{Focus, Seats, SpriteQuad};
@@ -35,11 +34,6 @@ pub const MAX_DPR: f64 = 8.0;
 /// Maximum single surface dimension (device px) and total pixel budget (covers 8K UHD).
 pub const MAX_SURFACE_DIM: u32 = 8192;
 pub const MAX_SURFACE_PIXELS: u64 = 36_000_000;
-/// Maximum pixel area for a single rasterized campaign-arrow overlay pixmap (64 MiB RGBA).
-pub const MAX_CAMPAIGN_ARROW_PIXELS: u64 = 16_000_000;
-/// Maximum aggregate pixel area across all campaign-arrow overlay pixmaps in a single frame
-/// (~96 MiB RGBA, so even 2x live across a zoom transition stays <= 192 MiB).
-pub const MAX_FRAME_CAMPAIGN_ARROW_PIXELS: u64 = 24_000_000;
 
 /// Banner/tag text layout bounds mirroring `crates/render/src/pieces/{layout,banners,units}.rs`.
 const MAX_BANNER_FONT_PX: f64 = 16.0;
@@ -72,14 +66,13 @@ pub const MAX_HEX_COORD: i32 = MAX_MAP_DIM * 2;
 pub const MAX_TAG_CHARS: usize = 64;
 /// Maximum character length for city/unit display names.
 pub const MAX_LABEL_CHARS: usize = 128;
-/// Maximum target tags, path hexes, pending lines, route steps, campaign arrows, and aggregate
+/// Maximum target tags, path hexes, pending lines, route steps, and aggregate
 /// dashed-line hex distance drawn in a single overlay rebuild.
 pub const MAX_TARGET_TAGS: usize = 256;
 pub const MAX_TOTAL_PATH_HEXES: usize = 4_096;
 pub const MAX_PENDING_LINES: usize = 512;
 pub const MAX_OVERLAY_DASH_HEXES: usize = 2_048;
 pub const MAX_ROUTE_STEPS: usize = 256;
-pub const MAX_CAMPAIGN_ARROWS: usize = 64;
 
 /// Maximum UI avoid-rectangles (page panels over the map) and coordinate magnitude.
 pub const MAX_AVOID_RECTS: usize = 256;
@@ -700,141 +693,6 @@ pub fn bound_tag_label(
     out
 }
 
-/// Conservatively compute the `(width, height)` device-pixel pixmap dimensions that
-/// `legatum_render::Overlay` will allocate for `arrow` at `(zoom, dpr)` (mirroring
-/// `crates/render/src/overlay.rs:1331-1396` plus a 2-pixel rounding margin).
-///
-/// Returns `None` when the renderer skips rasterizing the arrow altogether (empty army or army
-/// already within 1.6 tiles of the target city).
-pub fn campaign_arrow_pixmap_size(
-    arrow: &CampaignArrow,
-    face: Option<&Face>,
-    zoom: f32,
-    dpr: f64,
-) -> Option<(u64, u64)> {
-    if arrow.from.is_empty() || !zoom.is_finite() || zoom <= 0.0 || !dpr.is_finite() || dpr <= 0.0 {
-        return None;
-    }
-    let css = f64::from(zoom) / dpr;
-    let n = arrow.from.len() as f32;
-    let army = arrow
-        .from
-        .iter()
-        .map(|h| legatum_render::geom::hex_center(*h))
-        .fold([0.0f32; 2], |t, p| [t[0] + p[0] / n, t[1] + p[1] / n]);
-    let city = legatum_render::geom::hex_center(arrow.to);
-    let hex_px = f64::from(legatum_render::geom::HEX_SIZE) * css;
-    let (dx, dy) = (
-        f64::from(city[0] - army[0]) * css,
-        f64::from(city[1] - army[1]) * css,
-    );
-    let len = dx.hypot(dy);
-    if !len.is_finite() || len < hex_px * 1.6 {
-        return None;
-    }
-    let (ux, uy) = (dx / len, dy / len);
-    let a = (ux * hex_px * 0.45, uy * hex_px * 0.45);
-    let b = (dx - ux * hex_px * 0.7, dy - uy * hex_px * 0.7);
-    let bend = (len * 0.06).min(hex_px * 0.6);
-    let ctl = ((a.0 + b.0) / 2.0 - uy * bend, (a.1 + b.1) / 2.0 + ux * bend);
-    let far = hex_px < legatum_render::pieces::layout::FAR_HEX_PX;
-    let band = (hex_px * 0.34).min(28.0).max(if far { 5.0 } else { 10.0 });
-    let head = band * 1.7;
-    let (tx, ty) = (b.0 - ctl.0, b.1 - ctl.1);
-    let tl = tx.hypot(ty).max(1e-6);
-    let (hx, hy) = (tx / tl, ty / tl);
-    let neck = (b.0 - hx * head * 0.8, b.1 - hy * head * 0.8);
-    let m = (
-        0.25 * a.0 + 0.5 * ctl.0 + 0.25 * neck.0,
-        0.25 * a.1 + 0.5 * ctl.1 + 0.25 * neck.1,
-    );
-    let (nx, ny) = (-uy, ux);
-    let tag_w = face.map_or_else(
-        || arrow.tag.chars().count() as f64 * FALLBACK_TAG_CHAR_CSS,
-        |f| f.width(&arrow.tag, 11.0),
-    ) + 16.0;
-    let off = band / 2.0 + 11.0 + 6.0;
-    let tag_c = (m.0 - nx * off, m.1 - ny * off);
-    let pad = head + 8.0;
-    let xs = [
-        a.0,
-        b.0,
-        ctl.0,
-        tag_c.0 - tag_w / 2.0,
-        tag_c.0 + tag_w / 2.0,
-    ];
-    let ys = [a.1, b.1, ctl.1, tag_c.1 - 12.0, tag_c.1 + 12.0];
-    let x0 = xs.iter().copied().fold(f64::INFINITY, f64::min) - pad;
-    let y0 = ys.iter().copied().fold(f64::INFINITY, f64::min) - pad;
-    let x1 = xs.iter().copied().fold(f64::NEG_INFINITY, f64::max) + pad;
-    let y1 = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max) + pad;
-    let ox = (-x0 * dpr).ceil().max(0.0);
-    let oy = (-y0 * dpr).ceil().max(0.0);
-    let wf = (ox + x1 * dpr).ceil().max(1.0);
-    let hf = (oy + y1 * dpr).ceil().max(1.0);
-    if !wf.is_finite() || !hf.is_finite() || wf > f64::from(u32::MAX) || hf > f64::from(u32::MAX) {
-        return Some((u64::MAX, u64::MAX));
-    }
-    Some(((wf as u64).saturating_add(2), (hf as u64).saturating_add(2)))
-}
-
-/// Whether `arrow`'s projected pixmap fits within `device_max_dim` and [`MAX_CAMPAIGN_ARROW_PIXELS`]
-/// at `(zoom, dpr)`.
-pub fn campaign_arrow_fits(
-    arrow: &CampaignArrow,
-    face: Option<&Face>,
-    zoom: f32,
-    dpr: f64,
-    device_max_dim: u32,
-) -> bool {
-    let cap = u64::from(device_max_dim.clamp(1, MAX_SURFACE_DIM));
-    match campaign_arrow_pixmap_size(arrow, face, zoom, dpr) {
-        None => true,
-        Some((w, h)) => w <= cap && h <= cap && w.saturating_mul(h) <= MAX_CAMPAIGN_ARROW_PIXELS,
-    }
-}
-
-/// Partition `arrows` for a single frame at `(zoom, dpr)` against both the per-arrow limits
-/// (`device_max_dim`, [`MAX_CAMPAIGN_ARROW_PIXELS`]) and the aggregate per-frame pixel budget
-/// ([`MAX_FRAME_CAMPAIGN_ARROW_PIXELS`]).
-///
-/// Arrows that fit within the remaining budget are returned to be rasterized; over-budget arrows
-/// have their target hex appended to `fallback_targets` (deduplicated) so they render as
-/// lightweight vector target rings instead of being dropped silently.
-pub fn filter_campaign_arrows(
-    arrows: Vec<CampaignArrow>,
-    fallback_targets: &mut Vec<Hex>,
-    face: Option<&Face>,
-    zoom: f32,
-    dpr: f64,
-    device_max_dim: u32,
-) -> Vec<CampaignArrow> {
-    let cap = u64::from(device_max_dim.clamp(1, MAX_SURFACE_DIM));
-    let mut remaining_pixels = MAX_FRAME_CAMPAIGN_ARROW_PIXELS;
-    let mut kept = Vec::with_capacity(arrows.len());
-    for arrow in arrows {
-        let fits = match campaign_arrow_pixmap_size(&arrow, face, zoom, dpr) {
-            None => true,
-            Some((w, h)) => {
-                let px = w.saturating_mul(h);
-                if w <= cap && h <= cap && px <= MAX_CAMPAIGN_ARROW_PIXELS && px <= remaining_pixels
-                {
-                    remaining_pixels -= px;
-                    true
-                } else {
-                    false
-                }
-            }
-        };
-        if fits {
-            kept.push(arrow);
-        } else if !fallback_targets.contains(&arrow.to) {
-            fallback_targets.push(arrow.to);
-        }
-    }
-    kept
-}
-
 /// Non-GPU session state of [`crate::RustMap`]: validated view, turn, lens, avoid rects, and overlay.
 pub struct MapSession {
     pub dpr: f64,
@@ -845,10 +703,6 @@ pub struct MapSession {
     pub lens: Lens,
     pub yield_tiles: Option<Vec<YieldTile>>,
     pub overlay: Overlay,
-    /// Unfiltered sanitized marks for the current view/turn/lens, retained so per-frame zoom
-    /// filtering of campaign arrows never discards a campaign when the user zooms back out.
-    base_marks: Marks,
-    overlay_filter_key: Option<(u32, u32)>,
     pub avoid: Vec<(f64, f64, f64, f64)>,
     pub top: Vec<SpriteQuad>,
 }
@@ -874,8 +728,6 @@ impl MapSession {
             lens: Lens::default(),
             yield_tiles: None,
             overlay: Overlay::new(art, dpr),
-            base_marks: Marks::default(),
-            overlay_filter_key: None,
             avoid: Vec::new(),
             top: Vec::new(),
         })
@@ -886,13 +738,6 @@ impl MapSession {
             .as_ref()
             .and_then(|a| a.pieces.faces.as_ref())
             .map(|f| &f.display)
-    }
-
-    fn sans_face(&self) -> Option<&Face> {
-        self.art
-            .as_ref()
-            .and_then(|a| a.pieces.faces.as_ref())
-            .map(|f| &f.sans)
     }
 
     /// Validate and install a new `PlayerView` JSON. Leaves prior state untouched on error.
@@ -924,8 +769,6 @@ impl MapSession {
             self.turn = Turn::default();
             self.lens = Lens::default();
             self.top.clear();
-            self.base_marks = Marks::default();
-            self.overlay_filter_key = None;
             self.overlay.set(Marks::default());
         }
         self.view = Some(view.clone());
@@ -934,36 +777,13 @@ impl MapSession {
         Ok((ViewUpdate { view, reset_land }, piece_update))
     }
 
-    /// Build the overlay for `camera` while filtering out any campaign arrow whose projected
-    /// pixmap would exceed `device_max_dim`, [`MAX_CAMPAIGN_ARROW_PIXELS`], or the aggregate
-    /// per-frame [`MAX_FRAME_CAMPAIGN_ARROW_PIXELS`] budget **before** `Overlay::frame` allocates
-    /// a pixmap. Over-budget arrows fall back to lightweight vector target rings
-    /// (`Marks::campaigns`) for the active zoom without discarding the campaign from session
-    /// state, so zooming back out restores the full campaign arrows automatically.
+    /// Build the overlay for `camera`, dropping any sprite over `device_max_dim`.
     pub fn overlay_frame(
         &mut self,
         camera: &Camera,
         device_max_dim: u32,
     ) -> Option<(Mesh, Vec<SpriteQuad>)> {
         let cap = device_max_dim.clamp(1, MAX_SURFACE_DIM);
-        let key = (camera.zoom.to_bits(), cap);
-        if self.overlay_filter_key != Some(key) {
-            self.overlay_filter_key = Some(key);
-            if !self.base_marks.campaign_arrows.is_empty() {
-                let face = self.sans_face();
-                let mut filtered = self.base_marks.clone();
-                let arrows = std::mem::take(&mut filtered.campaign_arrows);
-                filtered.campaign_arrows = filter_campaign_arrows(
-                    arrows,
-                    &mut filtered.campaigns,
-                    face,
-                    camera.zoom,
-                    self.dpr,
-                    cap,
-                );
-                self.overlay.set(filtered);
-            }
-        }
         self.overlay
             .frame(camera)
             .map(|(mesh, quads)| (mesh, filter_upload_sprites(quads, cap)))
@@ -1105,7 +925,6 @@ impl MapSession {
             air,
             air_targets,
             pickers,
-            campaign_arrows: campaign_arrows(view, &t.orders),
             hover: HoverMark::of(view, &turn),
             ..Marks::of_turn(turn)
         };
@@ -1177,14 +996,6 @@ impl MapSession {
         for tag in &mut marks.tags {
             tag.text = bound_tag_label(&tag.text, sans_face, self.dpr, self.max_tex_dim);
         }
-        marks.campaign_arrows.retain_mut(|c| {
-            if !on_map(c.to) {
-                return false;
-            }
-            c.from.retain(|&h| on_map(h));
-            !c.from.is_empty()
-        });
-        marks.campaign_arrows.truncate(MAX_CAMPAIGN_ARROWS);
         if let Some(pickers) = &mut marks.pickers {
             if let Some(improve) = &mut pickers.improve {
                 improve.candidates.retain(|&h| on_map(h));
@@ -1204,8 +1015,6 @@ impl MapSession {
             pickers.buys.retain(|b| on_map(b.tile));
         }
         let on_units = Focus::of_marks(&marks);
-        self.base_marks = marks.clone();
-        self.overlay_filter_key = None;
         self.overlay.set(marks);
         let focus = Focus {
             selected_unit: match t.selected {

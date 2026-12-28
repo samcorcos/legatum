@@ -293,12 +293,10 @@ pub fn visible_events(
                 | Event::UnitHealed { owner, .. }
                 | Event::HealStopped { owner, .. }
                 | Event::AutomationStopped { owner, .. }
-                | Event::CampaignEnded { owner, .. }
-                | Event::CampaignStalled { owner, .. }
-                | Event::CampaignReinforcement { player: owner, .. }
                 | Event::UnitDisbanded { owner, .. }
                 | Event::UnitUpgraded { owner, .. }
                 | Event::SiegeBought { owner, .. }
+                | Event::SiegeRemoved { owner, .. }
                 | Event::WonderRaceLost { owner, .. }
                 | Event::AttackPursuit { owner, .. }
                 | Event::UnitPromoted { owner, .. }

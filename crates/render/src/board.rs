@@ -1888,7 +1888,18 @@ impl Board {
                 if !known {
                     here.rows[0] = landmarks::PLOT;
                 }
-                stand(pack, model, here, [1.8 * model.high, 0.], 1.);
+                let seen = live(*tile) && landmarks::stirs(near([x, y, z]));
+                let stirs = mark.wet() && seen && self.drawn > 0.;
+                if known && mark.wet() {
+                    here.rows = [landmarks::WATER, u16::from(stirs)];
+                }
+                if let Some(boats) = loaded.pack.round.filter(|_| stirs) {
+                    here.blend = works::moved(boats, *tile, self.drawn);
+                }
+                let visible = stand(pack, model, here, [1.8 * model.high, 0.], 1.);
+                if visible && stirs {
+                    self.ambient = self.ambient.max(landmarks::RATE);
+                }
             }
         }
         if let Some((pack, loaded)) = models.find("bridge") {
@@ -2209,6 +2220,7 @@ mod tests {
     fn no_two_marks_share_a_number() {
         let shader = include_str!("board/models.wgsl");
         let marks = [
+            ("BASIN", landmarks::WATER),
             ("CAMP", campfire::CAMP),
             ("GIFTS", works::fires("ruin", false)),
             ("TREE", scatter::TREE),

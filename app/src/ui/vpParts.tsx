@@ -13,6 +13,7 @@ import { withThe } from '../resources';
 import { useGame } from '../store';
 import { type EraObjective, type Progress, type Source, type VpEmpire, type VpModel } from '../vpModel';
 import type { ObjectiveFamily } from '../types';
+import { Fill } from './settle';
 import './vpParts.css';
 
 const css = (v: Record<string, string | number>) => v as CSSProperties;
@@ -101,7 +102,7 @@ function EraObjectiveRow({ model, o, scored, era }: { model: VpModel; o: EraObje
   return <li className={`vh-obj fam-${o.family.toLowerCase()}${mineDone ? ' mine' : ''}${by.length && !mineDone ? ' theirs' : ''}${idle ? ' idle' : ''}`} data-objective={o.slot} data-status={card?.status}>
     <span className="vh-obj-fam"><Icon name={FAMILY_ICON[o.family]} size={11} />{o.name} · {vpWords(o.vp)}</span>
     <span className="vh-obj-text">{card?.rule ?? cardAsk(o.text, o.kind)}</span>
-    {count && have && card && <Meter p={{ value: card.current, target: card.target, label: count }} color={me?.ink} />}
+    {count && have && card && <Meter p={{ value: card.current, target: card.target, label: count }} color={me?.ink} subject={`${era} ${o.slot}`} />}
     {card && card.status !== 'scored' && card.facts.map((f) => <span key={f} className="vh-obj-note">{f}</span>)}
     {status && <span className="vh-obj-note">{status}</span>}
     {next && <span className="vh-obj-note cost">{next}</span>}
@@ -124,9 +125,9 @@ export function EraObjectives({ model, s }: { model: VpModel; s: Source }) {
 }
 
 /** A goal of one step has nothing to measure: its words stand alone. */
-export function Meter({ p, color }: { p: Progress; color?: string }) {
+export function Meter({ p, color, subject }: { p: Progress; color?: string; subject?: string | number }) {
   return <div className="vh-meter" style={css({ '--oi': color ?? 'var(--ink-2)' })}>
-    {p.target > 1 && <span className="vh-meter-bar" role="progressbar" aria-label={p.label} aria-valuemin={0} aria-valuemax={p.target} aria-valuenow={Math.min(p.value, p.target)}><i style={{ width: `${Math.min(100, (p.value / Math.max(1, p.target)) * 100)}%` }} /></span>}
+    {p.target > 1 && <span className="vh-meter-bar" role="progressbar" aria-label={p.label} aria-valuemin={0} aria-valuemax={p.target} aria-valuenow={Math.min(p.value, p.target)}><Fill as="i" subject={subject} share={Math.min(1, p.value / Math.max(1, p.target))} /></span>}
     <span className="vh-meter-label">{p.label}</span>
   </div>;
 }
