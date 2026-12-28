@@ -136,7 +136,7 @@ class Arm:
                 did = [s["completed"] for s in slots if s.get("completed") is not None]
                 row = self.chapter[chapter]
                 row["seats"] += 1
-                row["begun"] += any(s["begun"] for s in slots)
+                row["begun"] += any(s.get("begun") for s in slots)
                 row["one"] += bool(did)
                 row["two"] += len(did) > 1
                 row["count"] += len(did)
@@ -146,7 +146,7 @@ class Arm:
                 for s in slots:
                     cell = self.slot[(s["faction"], chapter, s["route"])]
                     cell["seats"] += 1
-                    cell["begun"] += bool(s["begun"])
+                    cell["begun"] += bool(s.get("begun"))
                     cell["done"] += s.get("completed") is not None
                     if s.get("turns_taken") is not None:
                         self.took[chapter].append(s["turns_taken"])
