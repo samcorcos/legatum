@@ -221,6 +221,17 @@ interface Meeting { keeps: Member; yields: Member; from: number; to: number; cla
 /** How far one gives way: at each of these times by so much, along `x`, `y`. */
 interface Way { x: number; y: number; needs: { t: number; by: number }[] }
 
+/** Every hex whose ground a unit comes over in a fight. A hop over friends is one straight line from its first hex to its last, so the ground
+ *  under the line counts, on both sides of it, and not only its ends. */
+function groundOf({ unit }: Member, plan: CombatPlan): Set<string> {
+  const steps = plan.moves.get(unit.id), out = new Set<string>(), add = (x: number, y: number) => out.add(hexKey(pixelToHex(x, y, HEX_SIZE)));
+  if (!steps?.length) { const p = world(unit.pos); add(p.x, p.y); }
+  for (const { path } of steps ?? []) for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1]!, x = path[i]!.x - a.x, y = path[i]!.y - a.y, far = Math.hypot(x, y) || 1, count = Math.ceil(far / (HEX_SIZE / 2));
+    for (let k = 0; k <= count; k++) for (const side of [-PASS / 2, PASS / 2]) add(a.x + x * k / count - y / far * side, a.y + y * k / count + x / far * side);
+  }
+  return out;
+}
 const endOf = (s: FxStep, plan: CombatPlan) => waitsOf(plan).get(s)?.end ?? s.t1;
 /** Every such meeting of the fight, in the order they begin. An enemy, or a unit that this seat may not see, is in none. */
 function meetingsOf(everyone: readonly Member[], plan: CombatPlan, allied: Allied): Meeting[] {
@@ -230,7 +241,7 @@ function meetingsOf(everyone: readonly Member[], plan: CombatPlan, allied: Allie
   for (const m of everyone) {
     const steps = plan.moves.get(m.unit.id) ?? [];
     for (const s of steps) act({ by: m, from: s.t0, to: endOf(s, plan), along: { x: s.to.x - s.from.x, y: s.to.y - s.from.y } });
-    for (const p of steps.length ? steps.flatMap(s => s.path) : [world(m.unit.pos)]) { const key = hexKey(pixelToHex(p.x, p.y, HEX_SIZE)), there = hexes.get(key); if (there) there.add(m); else hexes.set(key, new Set([m])); }
+    for (const key of groundOf(m, plan)) { const there = hexes.get(key); if (there) there.add(m); else hexes.set(key, new Set([m])); }
   }
   for (const c of plan.clashes) {
     const by = c.attacker == null ? undefined : units.get(c.attacker), stepMs = c.stepMs ?? plan.stepMs;
@@ -274,8 +285,8 @@ function givingWay(everyone: readonly Member[], plan: CombatPlan, allied: Allied
   const meetings = meetingsOf(everyone, plan, allied), crowd = [...new Set(meetings.flatMap(m => [m.keeps, m.yields]))], of = new Map<Member, number[]>();
   meetings.forEach((m, i) => { const list = of.get(m.yields); if (list) list.push(i); else of.set(m.yields, [i]); });
   // Whoever else is in one of their hexes has a say in the places there.
-  const hexes = new Set(crowd.flatMap(m => (plan.moves.get(m.unit.id)?.flatMap(s => s.path) ?? [world(m.unit.pos)]).map(p => hexKey(pixelToHex(p.x, p.y, HEX_SIZE)))));
-  const there = meetings.length ? everyone.filter(m => (plan.moves.get(m.unit.id)?.flatMap(s => s.path) ?? [world(m.unit.pos)]).some(p => hexes.has(hexKey(pixelToHex(p.x, p.y, HEX_SIZE))))) : [];
+  const hexes = new Set(crowd.flatMap(m => [...groundOf(m, plan)]));
+  const there = meetings.length ? everyone.filter(m => [...groundOf(m, plan)].some(key => hexes.has(key))) : [];
   const slots = new Map<number, Map<number, number>>(), ways = new Map<number, Way[]>();
   let zoom = 0, spacing = (_: number): Pt => ({ x: 0, y: 0 }), drop = (_: UnitView) => 0;
   const slotsNow = (k: number) => { let now = slots.get(k); if (!now) slots.set(k, now = slotsAt(there, plan, k * SAMPLE_MS, allied)); return now; };

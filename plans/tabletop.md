@@ -129,6 +129,10 @@ One wind blows over the board, the way the sea's swell runs. Trees, hedges and t
 with them (`wind.rs` says how far, `wind.wgsl` when). A plant asks for 8 Hz while it is in view, in sight and large enough for
 its top to move about half a device pixel. Anything else the wind carries should drift the same way.
 
+Land just found comes out of the fog of war in under a second (`unveil.rs`). Each new hex counts as partly unknown for a
+moment, so the fog's own soft edge draws back over it. The board asks for full frames meanwhile (`Board::painting`), and for
+none afterwards.
+
 Every improvement but the plain Farm has parts that move while it is in sight and not pillaged: a hoist, an ore cart, a nodding pump, cattle that look up. The works'
 pack lists their poses over one round of 24 seconds, and a corner names its part. `works::moved` picks the poses for a tile, and asks for
 8 Hz while a map unit is at least a device pixel.

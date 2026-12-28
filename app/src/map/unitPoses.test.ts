@@ -518,6 +518,23 @@ it('keeps a partner who is moving off clear of the attacker, whichever way both 
   for (const advance of [false, true]) expect(pair(32, advance, { steps: [glide([33, 34], 1560)], end: 34 }).least, `${advance}`).toBeGreaterThan(15);
 });
 
+/** Hops over 33, each told only by its two ends: straight across it, or round a corner with 33 on one side of the line. */
+const HOPS = [[32, 34], [16, 49], [17, 48], [32, 17], [32, 49], [34, 16], [34, 48], [16, 48], [17, 49]].flatMap(([a, b]) => [[a!, b!], [b!, a!]]);
+
+it('sends one who hops over a friend round him, though only the ends of the hop are told', () => {
+  for (const hop of HOPS) for (const id of [1, 30]) for (const t0 of [1380, 1500, 1640, 1700]) {
+    const seen = played(bare({ moves: new Map([[id, [glide(hop, t0)]]]) }), [settler(id, 0, hop[1]!), settler(9, 0, 33)], 1000, 2300);
+    for (const { t, rows } of seen) expect(apart(rows.get(id)!, rows.get(9)!), `${id} over ${hop} from ${t0}, at ${t}`).toBeGreaterThan(15);
+  }
+});
+
+it('keeps a hop clear of a partner who makes way for an attack, and of the attacker', () => {
+  // The case of the review.
+  const hop = { t0: 1560, t1: 1823.2, path: [pt(49), pt(16)], from: pt(49), to: pt(16) }, clash = { ...plan().clashes[0]!, attacker: 5, defender: null, from: pt(33), to: pt(32), t: 1700, lunge: true };
+  const seen = played(bare({ clashes: [clash], moves: new Map([[1, [hop]]]) }), [settler(1, 0, 16), unit(5, 'Musketman', 0, 33), settler(9, 0, 33)], 1000, 2900);
+  for (const { t, rows } of seen) for (const [a, b] of [[1, 9], [1, 5], [5, 9]] as const) expect(apart(rows.get(a)!, rows.get(b)!), `${a} and ${b} at ${t}`).toBeGreaterThan(15);
+});
+
 it('keeps the two apart whatever the partner does, at every speed', () => {
   const worst: string[] = [];
   const check = (what: string, ...of: Parameters<typeof pair>) => { const r = pair(...of); if (!(r.least > 15)) worst.push(`${what}: ${r.least.toFixed(1)} at ${r.when.toFixed(0)}`); };
@@ -529,6 +546,7 @@ it('keeps the two apart whatever the partner does, at every speed', () => {
       check(`${who}, leaves to ${way} at ${t}`, to, advance, { steps: [glide([33, way], t)], end: way }, how);
       check(`${who}, comes from ${way} at ${t}`, to, advance, { steps: [glide([way, 33], t)] }, how);
     }
+    for (const hop of HOPS) if (!hop.includes(to)) for (const t of [1420, 1560, 1640, 1700, 1780]) check(`${who}, hops ${hop} at ${t}`, to, advance, { steps: [glide(hop, t)], end: hop[1] }, how);
     for (const from of WAYS) for (const t of [1500, 1600, 1700, 1800]) check(`${who}, struck from ${from} at ${t}`, to, advance, { struck: [from, t] }, how);
     for (const t of [1500, 1640, 1700, 1800]) check(`${who}, falls at ${t}`, to, advance, { death: t }, how);
     // A replay has no lead: the blow lands 140 ms into it.
