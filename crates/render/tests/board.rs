@@ -288,8 +288,9 @@ fn film() {
     };
     let rate = std::env::var("LEGATUM_RATE").map_or(60., |r| r.parse().unwrap());
     let still = read("poses.bin").len();
-    for (n, rows) in read("film.bin").chunks(still).enumerate() {
-        board.pose_units(rows);
+    // Without units it holds one number a frame.
+    for (n, rows) in read("film.bin").chunks(still.max(1)).enumerate() {
+        board.pose_units(&rows[..still]);
         gpu.picture_at(&mut board, size, n as f32 / rate)
             .save(folder.join(format!("frame-{n:04}.png")))
             .unwrap();
@@ -1046,6 +1047,52 @@ fn a_ruin_gleams_only_in_sight() {
     assert!(remembered.iter().all(|&n| n == 0), "{remembered:?}");
 }
 
+/// The hoist of a Quarry and the cart of a Mine move while the seat sees them. A pillaged work keeps still, so does a
+/// remembered one, and so does every one while the clock stands at 0, too far off to be seen moving, or out of view.
+#[test]
+fn a_work_is_worked_only_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    for kind in ["Quarry", "Mine"] {
+        for (live, pillaged) in [(true, false), (true, true), (false, false)] {
+            let tiles = vec![("Grassland", live, 0); count as usize];
+            let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+            let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
+            let work = serde_json::json!([0, [{"tile": tile, "kind": kind, "upgraded": true, "pillaged": pillaged}]]);
+            board.update_improvements(&work.to_string()).unwrap();
+            // Without the grass, which sways.
+            gpu.install(&mut board, &["works".into()]);
+            let mut look = |[x, y, zoom]: [f32; 3], seconds| {
+                board.set_view([x, y], zoom, 50., 0., [180., 120.]).unwrap();
+                let picture = gpu.picture_at(&mut board, [360, 240], seconds);
+                (picture, board.ambient())
+            };
+            let near = [x, y - 20., 2.4];
+            let (still, asked) = look(near, 0.);
+            assert_eq!(asked, 0, "a stopped clock");
+            let busy = live && !pillaged;
+            for seconds in [4., 9., 15.] {
+                let (then, asked) = look(near, seconds);
+                assert_eq!(asked, if busy { 8 } else { 0 }, "{kind}");
+                let changed = still.pixels().zip(then.pixels()).filter(|(a, b)| a != b);
+                let changed = changed.count();
+                println!("{kind} {live} {pillaged} {seconds}: {changed}");
+                assert!(if busy { changed > 100 } else { changed == 0 }, "{changed}");
+            }
+            assert_eq!(look(near, 0.), (still, 0), "as it was");
+            assert_eq!(look([x, y, 0.3], 6.).1, 0, "too far off");
+            assert_eq!(look([x + 9000., y, 2.4], 6.).1, 0, "out of view");
+        }
+    }
+}
+
 /// A wood in sight sways and asks for the slow clock. A remembered one keeps still, and so does every one while the clock
 /// stands at 0, too far off to be seen moving, or out of view.
 #[test]
@@ -1138,12 +1185,16 @@ fn the_depth_of_the_sea_never_bends_a_river() {
 }
 
 /// One unit in the middle of a small board, `clip` and `share` as in a pose's row.
-fn figure(gpu: &Gpu, kind: &str) -> impl FnMut(f32, f32, f32) -> image::RgbaImage {
+fn figure(
+    gpu: &Gpu,
+    kind: &str,
+    people: Option<&str>,
+) -> impl FnMut(f32, f32, f32) -> image::RgbaImage {
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
     let mut board = small_board(gpu, &land.to_string(), shore);
-    let units = serde_json::json!([0, [{"id": 1, "kind": kind, "color": [20, 80, 100, 255]}]]);
+    let units = serde_json::json!([0, [{"id": 1, "kind": kind, "faction": people, "color": [20, 80, 100, 255]}]]);
     board.update_units(&units.to_string()).unwrap();
     gpu.packs(&mut board);
     let home = SIZE[0] * 4 + 5;
@@ -1171,8 +1222,8 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
         off.sum::<u64>()
     };
     // The Musketman has no clip of his own, and breathes.
-    for kind in ["Spearman", "Archer", "Rifleman", "Musketman"] {
-        let mut draw = figure(&gpu, kind);
+    for kind in ["Spearman", "Archer", "Rifleman", "Horseman", "Musketman"] {
+        let mut draw = figure(&gpu, kind, None);
         let still = draw(0., 0., 0.);
         // A movement that starts or ends on a stopped clock does so from the same pose.
         for (clip, share) in [(1., 0.), (1., 1.), (2., 0.), (2., 1.), (4., 0.)] {
@@ -1194,6 +1245,22 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
             }
         }
     }
+}
+
+/// The War Elephant has no march of its own. It goes on standing as it glides along, and doesn't freeze.
+#[test]
+fn a_war_elephant_stands_as_it_glides() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut draw = figure(&gpu, "Knight", Some("India"));
+    let standing = [1., 3.].map(|t| draw(t, 0., 0.));
+    assert!(standing[0] != standing[1], "it never moves");
+    for (t, alone) in [1., 3.].into_iter().zip(&standing) {
+        assert!(*alone == draw(t, 1., 0.5), "at {t}");
+    }
+    // A stopped clock still stops it.
+    assert!(draw(0., 0., 0.) == draw(0., 1., 0.5));
 }
 
 /// The Spearman's pack from before he had a clip, listing part of his fall as one: he would drop off his stone, over and over.

@@ -147,20 +147,20 @@ def main(folder):
             for rider, a, b in pairs if k == 0 else ():
                 part = max(np.abs(np.linalg.norm(q[a] - q[b], axis=1) - np.linalg.norm(p[a] - p[b], axis=1)).max() for q in (pack.posed(k, r) for r in rows))
                 say(f"{rider} leaves its seat in the {name}", f"{part:.2f}", part < 0.7)
-            last = pack.posed(k, clip["first"] + (clip["count"] - 1 if name == "fall" else round(clip["count"] * clip["hit"])))
+            last = pack.posed(k, clip["first"] + (clip["count"] - 1 if name == "fall" else round(clip["count"] * clip.get("hit", 0.5))))
             stray = loose(last, faces)
             say(f"loose parts in the {name}", stray or "none", not stray)
             sole = own("feet") & (z < top + 0.6)
-            if name == "strike":
+            if name != "fall":
                 slip = max(np.linalg.norm(pack.posed(k, r)[sole] - rest[sole], axis=1).max() for r in rows)
-                say("feet slip in the blow", f"{slip:.3f}", slip < 0.35)
+                say(f"feet slip in the {name}", f"{slip:.3f}", slip < 0.35)
             else:
                 low = min(pack.posed(k, r)[solid][:, 2].min() for r in rows)
                 say("lowest in the fall", f"{low:.2f}", low > -2.5)
     size = sum(f.stat().st_size for f in pack.folder.iterdir())
     say("bytes", size, size <= goal["bytes"])
     say("bones", pack.list["bones"], pack.list["bones"] < 20)
-    say("clips", sorted(pack.list["clips"]), sorted(pack.list["clips"]) == ["fall", "strike"])
+    say("clips", sorted(pack.list["clips"]), sorted(pack.list["clips"]) == ["fall", "idle", "strike"])
     right = all(hashlib.sha256((pack.folder / f).read_bytes()).hexdigest() == h for f, h in pack.list["sha256"].items())
     say("files match their list", right, right)
     sys.exit(f"{len(bad)} missed: {', '.join(bad)}" if bad else 0)

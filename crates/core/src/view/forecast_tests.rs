@@ -578,3 +578,28 @@ fn switching_to_egyptian_construction_cannot_spend_the_network_harvest() {
     s.cities.get_mut(&town).unwrap().producing = Some(granary);
     assert_eq!(detail(&s, town).shared_food, 0);
 }
+
+#[test]
+fn the_food_breakdown_shows_what_a_city_sends_and_what_comes_back() {
+    let mut s = test_state(24, 16);
+    let a = add_city(&mut s, P0, at(5, 5), 1);
+    let b = add_city(&mut s, P0, at(12, 5), 1);
+    crate::roads::connect(&mut s.map, s.cities[&a].pos, &[s.cities[&b].pos]);
+    for i in 0..s.map.len() {
+        s.player_mut(P0).explored.set(i);
+    }
+    let flows = crate::food::forecast_flows(&s, P0, None);
+    assert!(flows.values().any(|f| f.sent > 0 && f.received > 0));
+    for id in [a, b] {
+        let d = detail(&s, id);
+        let row = |label: &str| {
+            let mut rows = d.yields.sources.iter().filter(|s| s.label == label);
+            rows.next().map_or(0, |s| s.yields.food)
+        };
+        assert_eq!(row("Sent by road"), -flows[&id].sent);
+        assert_eq!(row("Received by road"), flows[&id].received);
+        assert_eq!(d.shared_food, flows[&id].net());
+        let sum: i32 = d.yields.sources.iter().map(|s| s.yields.food).sum();
+        assert_eq!(sum, d.yields.total.food);
+    }
+}

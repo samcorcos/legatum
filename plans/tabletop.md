@@ -65,9 +65,9 @@ was made, and which script made it where that script is here. `tools/art/tableto
 inside the finished pack, and `works.py` beside it builds the whole pack of land works. What shows until a pack has loaded: `plans/map-surface.md`, "Reproduce locally".
 
 Some units have their own figure in 2D but stand as the common one in 3D, with their badge to tell them apart
-(`crates/render/src/board/cast.rs::piece`): the Mongol Keshig (as the Cataphract, though it is a horse archer), the Russian Cossack
-(as the Cavalry), and the barbarian Scout, Pikeman, Crossbowman, Arquebusier, Musketman, Rifleman, Trench Infantry, Infantry,
-Mechanised Infantry, Field Cannon, Howitzer, Artillery and Rocket Artillery.
+(`crates/render/src/board/cast.rs::piece`): the Russian Cossack (as the Cavalry), and the barbarian Scout, Pikeman,
+Crossbowman, Arquebusier, Musketman, Rifleman, Trench Infantry, Infantry, Mechanised Infantry, Field Cannon, Howitzer, Artillery and
+Rocket Artillery.
 
 ## Standing movement on the 3D map
 
@@ -78,11 +78,13 @@ the seat's current sight. Something drawn only for the sun or remembered from a 
 The page combines those requests with water on its existing slow idle tick.
 
 Foot soldiers and riders breathe at slightly different rates. The renderer makes two variations of their standing pose
-when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid mounts stay still.
+when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid chariot stay still.
 
 The Spearman, Archer and Rifleman have a standing clip of their own (#3404), which replaces the breath and never adds to
 it. `tools/art/tabletop/idle.py` writes it into a pack from the pack's own joints and a CC0 idle; run it again after
-rebuilding one. A clip named `idle` must loop, hold 3 to 255 rows and be the last in `poses.f32`, where the shader looks
+rebuilding one. The War Elephant and the horses with their riders have clips from the same script, with formulas of our own for the
+animals: ears, trunk, neck, head and tail move, and legs, barrel and stone never do. Without a march, the War Elephant goes on
+standing as it glides along. A clip named `idle` must loop, hold 3 to 255 rows and be the last in `poses.f32`, where the shader looks
 for it. The renderer refuses a pack in which two clips share a row. With either kind, a march (`march::step`) and a
 strike (`idle::kept`) blend with the standing pose at both ends, and a fall (`idle::kept`) only at its start.
 
@@ -103,6 +105,10 @@ its top to move about half a device pixel. Anything else the wind carries should
 Land just found comes out of the fog of war in under a second (`unveil.rs`). Each new hex counts as partly unknown for a
 moment, so the fog's own soft edge draws back over it. The board asks for full frames meanwhile (`Board::painting`), and for
 none afterwards.
+
+A Quarry and a Mine have parts that move while they are in sight and not pillaged: a hoist, an ore cart, a winding wheel. The works'
+pack lists their poses over one round of 24 seconds, and a corner names its part. `works::moved` picks the poses for a tile, and asks for
+8 Hz while a map unit is at least a device pixel.
 
 ## Walking on the 3D map
 
