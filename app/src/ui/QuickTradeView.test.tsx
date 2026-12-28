@@ -458,3 +458,78 @@ it('blocks selling supply pledged in an open outgoing proposal before quoting, a
   expect(team1BuyRow.textContent).toContain('2 spare Niter');
   expect(suggestTradeGold).toHaveBeenCalledWith(view.me, team1SecondSeat.id, 'Trade', 0, [{ resource: 'Niter', amount: -1 }]);
 });
+
+it('online games price Sell and Buy from the host, in lump Gold and Gold a turn', async () => {
+  const { view } = await start({ gold: 500 });
+  const t1 = view.players.find((p) => p.team === 1)!.id;
+  const t2 = view.players.find((p) => p.team === 2)!.id;
+  // Positive: what that AI pays for 1 Iron, in lump Gold.
+  const pays = { [t1]: 45, [t2]: 200 } as Record<number, number>;
+  let failing = false;
+  const requestDealGold = vi.fn((_from: number, to: number, _kind: TreatyKind, gpt = 0, resources: readonly { amount: number }[] = []) => failing
+    ? Promise.reject(new Error('No answer from the host'))
+    : Promise.resolve({ acceptable: true, gold: ((resources[0]?.amount ?? 1) < 0 ? 60 : -(pays[to] ?? 0)) - 24 * gpt, affordable: true }));
+  const prev = useGame.getState().client!;
+  const patched = {
+    ...view,
+    diplomacy: { ...view.diplomacy, spare_supply: { [view.me]: { Iron: 2 }, [t1]: { Iron: 1 }, [t2]: { Iron: 0 } } },
+  };
+  useGame.setState({
+    client: Object.assign(Object.create(Object.getPrototypeOf(prev)), prev, {
+      suggestDealGold: undefined, suggestTradeGold: undefined, requestDealGold,
+      canQuoteDeals: () => true, canQuoteDealTrade: () => true, canQuoteDealGpt: () => true,
+    }),
+    views: [patched],
+  });
+  render(true);
+  act(() => tabButton('Quick deals')!.click());
+  await act(async () => {});
+  requestDealGold.mockClear();
+  const row = (team: number) => [...container.querySelectorAll<HTMLTableRowElement>('[data-testid=trade-res-row]')].find((r) => Number(r.dataset.team) === team)!;
+  const press = (id: string) => act(async () => { container.querySelector<HTMLButtonElement>(`[data-testid=${id}]`)!.click(); });
+
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid=quick-deals-tab-sell]')!.click());
+  expect(row(1).textContent).toContain('Asking for a price…');
+  expect(container.querySelector('.trade-res-hint')!.textContent).not.toContain('sorted');
+  await act(async () => {});
+  expect(row(1).textContent).toContain('+45 Gold');
+  expect(row(2).textContent).toContain('+200 Gold');
+  expect(container.querySelector('.trade-res-hint')!.textContent).toContain('sorted by highest offer first');
+  expect(row(2).querySelector('[data-testid=trade-res-propose]')).toBeTruthy();
+  expect(requestDealGold.mock.calls[0]).toEqual([view.me, expect.any(Number), 'Trade', 0, [{ resource: 'Iron', amount: 1 }]]);
+  expect(new Set(requestDealGold.mock.calls.map((c) => c[1])).size).toBe(requestDealGold.mock.calls.length);
+
+  // Each answer may ask for the next rate; a good first guess keeps it to a few asks an empire.
+  requestDealGold.mockClear();
+  await press('trade-pay-gpt');
+  for (let i = 0; i < 12; i++) await act(async () => {});
+  expect(row(1).textContent).toContain('+1 Gold/turn');
+  expect(row(2).textContent).toContain('+8 Gold/turn');
+  expect(requestDealGold.mock.calls.filter((c) => c[1] === t2).length).toBeLessThanOrEqual(4);
+
+  // Known prices are not asked again.
+  requestDealGold.mockClear();
+  await press('trade-pay-lump');
+  await press('trade-pay-gpt');
+  expect(requestDealGold).not.toHaveBeenCalled();
+
+  // Buy asks the host the other way round.
+  await press('quick-deals-tab-buy');
+  await press('trade-pay-lump');
+  await act(async () => {});
+  expect(row(1).textContent).toContain('−60 Gold');
+  expect(row(2)).toBeUndefined();
+  expect(requestDealGold.mock.lastCall![4]).toEqual([{ resource: 'Iron', amount: -1 }]);
+  await press('quick-deals-tab-sell');
+  await press('trade-pay-gpt');
+
+  // A failed ask says so, and is tried again when the view changes.
+  failing = true;
+  await act(async () => { useGame.setState({ views: [{ ...patched, turn: patched.turn + 1 }] }); });
+  await act(async () => {});
+  expect(row(2).textContent).toContain('No price yet');
+  failing = false;
+  await act(async () => { useGame.setState({ views: [{ ...patched, turn: patched.turn + 1 }] }); });
+  for (let i = 0; i < 12; i++) await act(async () => {});
+  expect(row(2).textContent).toContain('+8 Gold/turn');
+});

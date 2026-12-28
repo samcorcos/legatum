@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, StrictMode } from 'react';
 import { cleanup, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
@@ -14,6 +14,7 @@ import {
   retryCachedQuote,
   setCachedQuote,
   useDealQuote,
+  useHostResourceQuotes,
   useHostQuotes,
   type DealQuote,
   type QuoteScope,
@@ -389,5 +390,41 @@ describe('useDealQuote', () => {
     const quoteC: DealSuggestion = { acceptable: true, gold: 90, affordable: true };
     await act(async () => { pendingC.shift()!.resolve(quoteC); });
     expect(latestQuote).toEqual({ status: 'done', quote: quoteC });
+  });
+});
+
+describe('useHostResourceQuotes', () => {
+  it('asks again after a client switch dropped the first answer, and never twice at once', async () => {
+    const onlineClient = () => {
+      const pending: Array<{ resolve: (q: DealSuggestion) => void; reject: (e: Error) => void }> = [];
+      const request = vi.fn(() => new Promise<DealSuggestion>((resolve, reject) => { pending.push({ resolve, reject }); }));
+      return { pending, request, client: Object.assign(makeOnlineClient(request), { suggestTradeGold: undefined, canQuoteDealTrade: () => true }) };
+    };
+    const a = onlineClient();
+    const b = onlineClient();
+    const terms = [{ resource: 'Iron' as const, amount: 1 }];
+    useGame.setState({ client: a.client });
+    const { result, rerender } = renderHook(({ ask }: { ask: boolean }) => {
+      const quote = useHostResourceQuotes(view, false);
+      return ask ? quote?.(1, 0, terms) : 'idle';
+    }, { initialProps: { ask: true }, wrapper: StrictMode });
+    expect(a.request).toHaveBeenCalledTimes(1);
+    rerender({ ask: true });
+    expect(a.request).toHaveBeenCalledTimes(1);
+
+    // Switch away with nothing on show, lose A's answer, and come back on the same turn.
+    rerender({ ask: false });
+    act(() => { useGame.setState({ client: b.client }); });
+    await act(async () => { a.pending[0]!.reject(new Error('gone')); });
+    act(() => { useGame.setState({ client: a.client }); });
+    rerender({ ask: true });
+    expect(result.current).toBeUndefined();
+    expect(a.request).toHaveBeenCalledTimes(2);
+    expect(b.request).not.toHaveBeenCalled();
+
+    const quote: DealSuggestion = { acceptable: true, gold: -40, affordable: true };
+    await act(async () => { a.pending[1]!.resolve(quote); });
+    expect(result.current).toEqual(quote);
+    expect(a.request).toHaveBeenCalledTimes(2);
   });
 });

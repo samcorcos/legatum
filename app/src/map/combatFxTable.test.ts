@@ -14,6 +14,7 @@ vi.mock('./combatFxDraw', async (real) => {
 vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} });
 vi.mock('../unitArt', async (real) => ({ ...await real<object>(), airPlanImage: () => ({ naturalWidth: 100, naturalHeight: 60 }) }));
 const { drawTableFx } = await import('./combatFxTable');
+const { rnd } = await import('./combatFx');
 
 const KINDS: ShotKind[] = ['arrows', 'bolts', 'shot', 'stone', 'ball', 'shell', 'rocket', 'drone', 'bombs'];
 const shot = (kind: ShotKind, at: Partial<FxShot> = {}): FxShot => ({ kind, from: { x: 100, y: 200 }, to: { x: 260, y: 200 }, launch: 1000, flight: 700, hit: true, city: false, atCity: false, target: 2, shooter: 1, seed: 7, ...at });
@@ -28,7 +29,7 @@ const everything = () => plan({
 });
 
 /** Every call that `drawTableFx` makes at `t`, with the opacity and the line colour it is made with. */
-function calls(p: CombatPlan, t: number, over: { plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground } = {}) {
+function calls(p: CombatPlan, t: number, over: { plates?: { x: number; y: number; w: number; h: number }[]; far?: boolean; wet?: boolean; hexPx?: number; ground?: (p: Pt) => Ground; muzzle?: Pt & { tail?: boolean } } = {}) {
   const state: Record<string, unknown> = { globalAlpha: 1 }, out: { name: string; args: number[]; alpha: number; stroke: unknown }[] = [];
   const ctx = new Proxy({}, {
     get: (_, name: string) => (...args: number[]) => { out.push({ name, args, alpha: state.globalAlpha as number, stroke: state.strokeStyle }); return { width: 10 }; },
@@ -37,7 +38,7 @@ function calls(p: CombatPlan, t: number, over: { plates?: { x: number; y: number
   const flat = (q: Pt) => ({ x: q.x, y: q.y * 0.77 });
   drawTableFx(ctx as unknown as CanvasRenderingContext2D, p, t, {
     toScreen: flat, up: (q, rise) => ({ x: q.x, y: q.y * 0.77 - rise * 0.64 }), ground: over.ground ?? (() => over.wet ? 'water' : 'earth'), plates: over.plates ?? [],
-    hexPx: over.hexPx ?? (over.far ? 12 : 45), far: over.far ?? false, w: 1440, h: 900, colorOf: () => '#123456', cityGround: () => ({ x: 260, y: 170 }),
+    hexPx: over.hexPx ?? (over.far ? 12 : 45), far: over.far ?? false, w: 1440, h: 900, colorOf: () => '#123456', cityGround: () => ({ x: 260, y: 170 }), muzzle: () => over.muzzle ?? null,
   }, () => ({ x: 260, y: 200 }));
   return out;
 }
@@ -140,4 +141,39 @@ it('keeps dark smoke for what burst or was lost, not for a tank that attacks', (
   const tank = sprites(clash({ armour: true }), 1300, 3000);
   expect(tank.has('air-smoke')).toBe(true);
   expect(tank.has('air-soot')).toBe(false);
+});
+
+/** Both ends of the first arrow, its feathers and its point, and the way it points. */
+function ends(t: number, hexPx: number, tail: boolean, to = 260) {
+  const all = calls(plan({ shots: [shot('arrows', { to: { x: to, y: 200 } })] }), t, { hexPx, muzzle: { x: 120, y: 110, tail } });
+  const i = all.findIndex((c) => c.name === 'drawImage' && keys.get(c.args[0]) === 'table-arrows'), long = all[i]!.args[3]!;
+  const back = (name: string) => all.slice(0, i).reverse().find((c) => c.name === name)!.args;
+  const [x, y] = back('translate') as [number, number], [turn] = back('rotate') as [number];
+  const at = (share: number) => ({ x: x + Math.cos(turn) * long * share, y: y + Math.sin(turn) * long * share });
+  return { feathers: at(-0.5), point: at(0.45), turn };
+}
+
+it('lets an arrow leave a raised bow by its feathers, at every size, and lands it where any other lands', () => {
+  const from = (p: Pt) => Math.hypot(p.x - 120, p.y - 110);
+  // The first of the volley is let go within 40 ms, and is in flight for 658 to 742.
+  for (const hexPx of [30, 45, 86, 122, 173]) {
+    const t = Array.from({ length: 41 }, (_, i) => 1000 + i).find((ms) => calls(plan({ shots: [shot('arrows')] }), ms, { hexPx }).some((c) => keys.get(c.args[0]) === 'table-arrows'))!;
+    expect(from(ends(t + 1, hexPx, true).feathers)).toBeLessThan(hexPx * 0.06);
+    expect(from(ends(t + 1, hexPx, false).point)).toBeLessThan(hexPx * 0.06);
+    const late = [true, false].map((tail) => ends(t + 640, hexPx, tail).point);
+    expect(Math.hypot(late[0]!.x - late[1]!.x, late[0]!.y - late[1]!.y)).toBeLessThan(hexPx * 0.06);
+  }
+});
+
+it('points an arrow along its path at the very moment it leaves a raised bow, to the right and to the left', () => {
+  const launch = 1000 + rnd(7, 10) * 40;
+  for (const hexPx of [30, 86, 173]) for (const side of [1, -1]) {
+    // Two hexes off, at every size.
+    const to = 100 + side * hexPx * 2 * Math.sqrt(3);
+    const now = ends(launch, hexPx, true, to), soon = ends(launch + 0.01, hexPx, true, to);
+    expect(Math.hypot(now.feathers.x - 120, now.feathers.y - 110), `feathers ${side} ${hexPx}`).toBeLessThan(hexPx * 0.03);
+    expect(Math.sign(now.point.x - now.feathers.x), `side ${side} ${hexPx}`).toBe(side);
+    expect(now.point.y, `climbs ${side} ${hexPx}`).toBeLessThan(now.feathers.y);
+    expect(Math.hypot(now.point.x - soon.point.x, now.point.y - soon.point.y), `steady ${side} ${hexPx}`).toBeLessThan(hexPx * 0.01);
+  }
 });

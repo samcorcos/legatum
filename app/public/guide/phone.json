@@ -280,7 +280,7 @@
     },
     {
      "k": "p",
-     "t": "**Sharing Food.** Your cities linked by road automatically share half the Food left after feeding their people. Shared Food gets a 10% bonus. Railways raises it to 20% and Refrigeration to 30%. The hungriest cities get Food first. All connected cities split what remains equally for growth. Each city keeps its own reserves. A city that grows on imports may starve if its supply is cut."
+     "t": "**Sharing Food.** Your cities linked by road automatically share half the Food left after feeding their people. Shared Food gets a 10% bonus. Railways raises it to 20% and Refrigeration to 30%. The hungriest cities get Food first. All connected cities split what remains equally for growth. A city’s Food breakdown lists what it sent by road and what it received. Each city keeps its own reserves. A city that grows on imports may starve if its supply is cut."
     },
     {
      "k": "p",

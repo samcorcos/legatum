@@ -11,6 +11,8 @@ const PILLAGED = 7u;
 const TREE = 6u;
 // `works::GIFTS`: an Ancient Ruin, whose gold and lit door catch the eye until it is claimed.
 const GIFTS = 5u;
+// `campfire::CAMP`: a Barbarian Camp in sight, lit by the fire in its hearth.
+const CAMP = 24u;
 // `wonders::WATER`: a natural wonder, whose falls and rapids move.
 const WATER = 13u;
 // `landmarks::PLOT`: a wonder on its plain plot, on land the seat does not know.
@@ -40,7 +42,7 @@ struct Stand {
     @location(9) owner: vec4f,
     // Multiplies its paint, half for no change. Then 1 in sight, 0 for what is only remembered.
     @location(10) tint: vec4f,
-    // What doesn't bend has the wind here (`wind::give`).
+    // What doesn't bend has the wind here (`wind::give`), or how far a work's parts are (`works::moved`).
     @location(11) blend: vec4u,
 }
 struct Solid {
@@ -111,8 +113,16 @@ fn fog_on_growth(p: vec3f, foot: vec3f) -> f32 {
 }
 // The herd of a pillaged pasture, which `extra.w` marks in the works' own pack: nothing there is painted clear.
 fn driven_off(c: Corner, s: Stand) -> bool { return (s.rows.x&7u) == PILLAGED && c.extra.w > .5; }
+// A place on a land work, or with `w` 0 a direction, gone with the part it belongs to. Everything else stays: of what is
+// drawn here only a work at work has a second row.
+fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
+    let part = u32(c.extra.w*255.+.5);
+    if s.blend.x != 0u || s.blend.w == 0u || part == 0u || part == 255u { return v.xyz; }
+    return v*between(part,s.blend.zw,f32(s.blend.y)/255.);
+}
 @vertex fn still(c: Corner, s: Stand) -> Solid {
-    var v = solid(blown(placed(c.p,s),s.at.xyz,s.blend),c.n.xyz,c,s);
+    let p = worked(vec4(c.p,1.),c,s);
+    var v = solid(blown(placed(p,s),s.at.xyz,s.blend),worked(vec4(c.n.xyz,0.),c,s),c,s);
     v.tint = vec4(v.tint.rgb*ruffled(s.at.xy,s.blend),v.tint.w);
     v.extra.z = max(v.extra.z,s.owner.w);
     v.fires = s.rows.x|(s.rows.y<<16u);
@@ -130,7 +140,7 @@ fn driven_off(c: Corner, s: Stand) -> bool { return (s.rows.x&7u) == PILLAGED &&
 }
 @vertex fn still_sun(c: Corner, s: Stand) -> @builtin(position) vec4f {
     if driven_off(c,s) { return vec4(0.,0.,2.,1.); }
-    return board.sun_view*vec4(blown(placed(c.p,s),s.at.xyz,s.blend),1.);
+    return board.sun_view*vec4(blown(placed(worked(vec4(c.p,1.),c,s),s),s.at.xyz,s.blend),1.);
 }
 @vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
     return board.sun_view*vec4(placed(vec4(c.p,1.)*bent(h,s),s),1.);
@@ -187,7 +197,9 @@ fn firelight(fires: u32, at: vec3f, n: vec3f, paint: vec3f, black: f32) -> vec3f
 // passes over it. The clock stands at 0 when nothing may move, and then the gleam is away.
 fn gilt(shine: f32, at: vec3f, foot: vec3f, paint: vec3f) -> vec3f {
     let own = fract(board.seconds/7.+chance(floor(foot.xy)));
-    let gleam = exp(-pow((at.x+.5*at.z-mix(-40.,220.,own))/9.,2.))*f32(board.seconds > 0.);
+    // Not pow(), which gives no number for a base below 0 on some graphics chips: the ruin was black there.
+    let away = (at.x+.5*at.z-mix(-40.,220.,own))/9.;
+    let gleam = exp(-away*away)*f32(board.seconds > 0.);
     // The door is lit from inside. Bronze and stone only shine by daylight.
     let lamp = smoothstep(.95,.99,shine);
     return smoothstep(.85,.9,shine)*(paint*(.35+.5*lamp)+vec3(1.,.86,.45)*.8*gleam*(1.-lamp));
@@ -221,6 +233,9 @@ fn water_paint(uv: vec2f, falls: bool, live: bool, pixel: f32) -> vec3f {
         c = select(own.rgb,wet,v.extra.x > .25);
     } else if v.fires == GIFTS {
         if v.tint.w > .5 { fire = gilt(v.extra.y,v.p-v.foot,v.foot,c); }
+    } else if (v.fires&0xffffu) == CAMP {
+        let turn = f32((v.fires>>16u)&7u)*1.0471976;
+        fire = camp_light(v.p-v.foot,n,c,turn,camp_luck(v.foot.xy))*f32(v.fires>>19u)/255.;
     } else if v.fires != 0u && v.fires != TREE && v.fires != PLOT && v.fires != PROP {
         let black = charred(v.fires,v.p-v.foot);
         // Soot is grey, whatever it lies on.
