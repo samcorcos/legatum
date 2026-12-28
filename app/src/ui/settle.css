@@ -1,5 +1,7 @@
 /* Figures and bars that settle when a turn opens (settle.tsx). The page's text is always the true figure: the rolling
    one is drawn over it, only where the browser can keep drawn text out of the accessible name. */
+/* The box is the true figure's. The font has no digits of one width (its 1 is narrow), so a figure on its way may reach a
+   few pixels past the box's left edge; the layout never moves. */
 .roll { position: relative; display: inline-block; }
 @supports (content: 'x' / '') {
   .roll[data-roll] { -webkit-text-fill-color: transparent; }

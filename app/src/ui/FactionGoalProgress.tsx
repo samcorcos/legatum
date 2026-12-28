@@ -10,6 +10,7 @@ import { cappedGoalLabel } from './goalText';
 import { RingMedallion } from './ringMedallion';
 import { VpSeal } from './vpParts';
 import { atFullHealth, goalCities, COLONIA_SITE_RULE } from '../goalCities';
+import { Roll } from './settle';
 import { hoardReadout, tombReadout, TOMB_PAUSE, TOMB_RULE } from '../factionReadouts';
 import { Icon } from './bits';
 import { coloniaFounder } from '../goalDecision';
@@ -43,7 +44,7 @@ export function FactionGoalProgressLine({ view }: { view: PlayerView }) {
 export function HoardReadout({ view, gold }: { view: PlayerView; gold?: number }) {
   const r = hoardReadout(view, gold);
   if (!r) return null;
-  return <small className="gold-hoard-readout" data-testid="gold-hoard-readout">{r.label}</small>;
+  return <small className="gold-hoard-readout" data-testid="gold-hoard-readout"><Roll value={r.value} format={(n) => hoardReadout(view, n)?.label ?? r.label} /></small>;
 }
 
 /** Egypt's own tomb work beside the Gold readout while it is on: every city is stopped, so the count stays in sight. */
