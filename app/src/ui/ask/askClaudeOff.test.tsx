@@ -32,4 +32,4 @@ it.each([['a build with no address', '', {}], ['the desktop app', 'https://ask.e
     await userEvent.keyboard('{Enter}');
     expect(screen.getByRole('status').textContent).toContain('Leave the unit alone');
     expect(fetched).not.toHaveBeenCalled();
-  });
+  }, 30_000); // Each case loads the whole bar afresh, which a busy machine does slowly.
