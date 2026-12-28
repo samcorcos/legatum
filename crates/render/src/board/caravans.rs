@@ -266,7 +266,10 @@ impl Caravans {
         for (i, w) in self.out.iter_mut().enumerate() {
             let (_, speed, half) = self.routes[w.route].kind();
             let mut held = false;
-            let mut lane = LANE[0];
+            // By a town it keeps well over, for one that comes out or goes in.
+            let town = w.gone.min(self.ways[w.route].long - w.gone);
+            let wide = LANE[1] - LANE[0];
+            let mut lane = LANE[1] - smooth(20., 45., town) * wide;
             for (j, o) in before.iter().enumerate().filter(|(j, _)| *j != i) {
                 let to = [o.at[0] - w.at[0], o.at[1] - w.at[1]];
                 let far = to[0].hypot(to[1]);
@@ -277,7 +280,7 @@ impl Caravans {
                 held |= same > 0.3 && far < room && leads && far - front.abs() < 4.;
                 if same < -0.3 {
                     let near = 1. - smooth(room, 1.6 * room, far);
-                    lane = lane.max(LANE[0] + near * (LANE[1] - LANE[0]));
+                    lane = lane.max(LANE[0] + near * wide);
                 }
             }
             w.lane += (lane - w.lane).clamp(-4. * passed, 4. * passed);
@@ -333,7 +336,7 @@ impl Walker {
             gone,
             at: [0.; 2],
             ahead: [1., 0.],
-            lane: LANE[0],
+            lane: LANE[1],
         }
     }
 }
