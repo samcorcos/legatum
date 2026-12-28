@@ -2662,7 +2662,7 @@ export function turnLines(events: Event[], before: PlayerView | null, after: Pla
     return formatEvents(events.filter((e) => e.type !== 'OrderFailed'), watcherContext(before ?? after, after)).map((l) => ({ ...l, tone: 'neutral', hp: plain(l.hp) }));
   }
   const ctx = contextFromViews(before ?? after, after);
-  return [...formatEvents(events, ctx), ...releasedGarrisonLines(before, after, ctx), ...settlerSiteLines(before, after, ctx), ...objectiveCloseLines(before, after)];
+  return [...formatEvents(events, ctx), ...releasedGarrisonLines(before, after, ctx), ...settlerSiteLines(before, after, ctx), ...(before ? objectiveCloseLines(before, after) : [])];
 }
 
 export type ReportFilter = 'mine' | 'team' | 'all';
