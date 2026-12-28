@@ -2,12 +2,14 @@
 // The request holds the question and what the bar's own written answers say, never the game itself.
 import { create } from 'zustand';
 import { TECH_NAME, factionName } from '../../data';
+import { inDesktopApp } from '../../platform/app';
 import { localGet, localSet } from '../../platform/storage';
 import type { State } from '../../store';
 import { QUESTIONS, type AskContext } from './questions';
 
-/** scripts/build-web.sh bakes the address in; other builds leave it empty, and typed questions stay on this device. */
-export const ASK_URL: string = String(import.meta.env.VITE_LEGATUM_ASK_URL ?? '').replace(/\/+$/, '');
+/** scripts/build-web.sh bakes the address in; other builds leave it empty, and typed questions stay on this device.
+ *  The desktop app ships the same build, but the Worker does not accept its address (legatum://app), so it has none. */
+export const ASK_URL: string = inDesktopApp() ? '' : String(import.meta.env.VITE_LEGATUM_ASK_URL ?? '').replace(/\/+$/, '');
 const KEY = 'legatum.askClaude';
 export const MAX_QUESTION = 200;
 

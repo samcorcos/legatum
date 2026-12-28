@@ -10,6 +10,7 @@ import { useModalDialog } from './useModalDialog';
 import { askClaude, canAskClaude, MAX_QUESTION, useAskClaude, type Reply } from './ask/askClaude';
 import { ASK_EVENT, show, useAsk } from './ask/askState';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type Answer, type AskContext } from './ask/questions';
+import type { PlayerView } from '../types';
 import './commandBar.css';
 
 const blockers = 'dialog[open]:not([data-dismissible]):not(.command-bar), [data-game-overlay]:not([data-dismissible]):not(.menu):not(.command-bar), .moment-card, .era-takeover, .campaign-launch, .campaign-dispatch';
@@ -62,8 +63,8 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const [asked, setAsked] = useState<string | null>(null);
-  // A question typed for Claude: waiting for the player's yes, for the reply, or answered (null: it couldn't be).
-  const [typedAsk, setTypedAsk] = useState<{ text: string; reply?: Reply | null; consent?: true } | null>(null);
+  // A question typed for Claude: waiting for the player's yes (`consent`: the view it was asked in), for the reply, or answered (null: it couldn't be).
+  const [typedAsk, setTypedAsk] = useState<{ text: string; reply?: Reply | null; consent?: PlayerView } | null>(null);
   const latest = useRef(0);
   const claude = useAskClaude();
   const state = useGame();
@@ -80,7 +81,10 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
   }));
   /** Leaves what is on show; a reply still on its way is then dropped. */
   const restart = (id: string | null = null) => { latest.current++; setAsked(id); setTypedAsk(null); setIndex(0); };
+  /** The game may have changed since the row was drawn: still one played alone, and still this view. */
+  const current = (view: PlayerView) => { const s = useGame.getState(); return canAskClaude(s) && s.views?.[s.seat] === view; };
   const send = async (text: string) => {
+    if (!current(context!.view)) return restart();
     restart(); setQuery(''); setTypedAsk({ text });
     const id = latest.current, { seat, views } = useGame.getState();
     const reply = await askClaude(text, context!);
@@ -106,12 +110,17 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
   const toClaude = context && query.trim() && claude.allowed !== false && canAskClaude(state) && (isQuestion(query) || !found.length)
     ? [row(`Ask “${query.trim()}”`, 'Claude', () => {
       if (claude.allowed) return void send(query);
-      restart(); setQuery(''); setTypedAsk({ text: query, consent: true });
+      restart(); setQuery(''); setTypedAsk({ text: query, consent: context.view });
     })] : [];
   const unanswered = typedAsk ? reply !== undefined && !answer : !!query.trim() && !found.length && !typed.length && !toClaude.length;
+  const stale = !!typedAsk?.consent && (typedAsk.consent !== context?.view || !canAskClaude(state));
+  useEffect(() => { if (stale) restart(); }, [stale]);
   const matches: Destination[] = typedAsk?.consent ? [
-    row('Yes, ask Claude', '', () => { claude.allow(true); void send(typedAsk.text); }),
-    row('No, use the built-in answers', '', () => { claude.allow(false); setTypedAsk({ text: typedAsk.text, reply: null }); setIndex(0); })]
+    row('Yes, turn on and ask', '', () => {
+      if (!current(typedAsk.consent!)) return restart();
+      claude.allow(true); void send(typedAsk.text);
+    }),
+    row('No, keep questions here', '', () => { claude.allow(false); setTypedAsk({ text: typedAsk.text, reply: null }); setIndex(0); })]
     : typedAsk && reply === undefined ? []
     : answer ? [
     ...(answer.show ? [{ label: answer.show.label, detail: '', aliases: '', go: () => show(answer.show!) }] : []), ...questions(answer.next)]
@@ -153,8 +162,9 @@ export function CommandBar({ close, places }: { close(): void; places?: { menu(p
       <button onClick={close} aria-label="Close command bar">{places ? 'Esc' : 'Close'}</button>
     </div>
     <div className="command-answer" role="status">
-      {typedAsk && <h3>{typedAsk.text.trim()}</h3>}
-      {typedAsk?.consent && <p>Claude, an AI made by Anthropic, can answer this. Your question goes to Anthropic with facts from your game, such as your cities, units and Gold. Don’t type anything private. You can turn this off in Settings.</p>}
+      {typedAsk && <h3 className="command-typed">{typedAsk.text.trim()}</h3>}
+      {typedAsk?.consent && <><p>Send this and future typed questions to Claude, an AI made by Anthropic? They include facts from your game, such as city names, units and Gold.</p>
+        <p>Leave out private details. You can change this in Settings.</p></>}
       {typedAsk && !typedAsk.consent && reply === undefined && <p>Thinking…</p>}
       {reply === null && claude.allowed && <p>Claude can’t answer right now.</p>}
       {answer && <>{question && !reply && <h3>{question.ask(context!)}</h3>}{answer.text.map((t) => <p key={t}><Amounts text={t} /></p>)}

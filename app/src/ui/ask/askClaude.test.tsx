@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -10,12 +10,14 @@ import { viewFromFixture } from '../../test/fixtureEngine';
 import { CommandBar } from '../CommandBar';
 import { useAskClaude } from './askClaude';
 
+const openMenu = vi.fn();
+
 const fetched = vi.fn();
 const reply = (body: unknown, status = 200) => fetched.mockImplementation(async () => Response.json(body, { status }));
 const start = (change = {}) => {
   const view = viewFromFixture(citiesFixture(), 0);
   useGame.setState({ ...useGame.getInitialState(), views: [view], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false], ...change });
-  render(<CommandBar close={vi.fn()} places={{ menu: vi.fn(), sidebar: vi.fn() }} />);
+  render(<CommandBar close={vi.fn()} places={{ menu: openMenu, sidebar: vi.fn() }} />);
   return view;
 };
 const type = (text: string) => userEvent.type(screen.getByRole('combobox'), text);
@@ -51,6 +53,61 @@ it('takes no for an answer, then gives the written one and does not ask again', 
   expect(status()).toContain('Leave the unit alone');
   await type('how do my units heal?');
   expect(screen.queryByRole('option', { name: /Claude/ })).toBeNull();
+  expect(fetched).not.toHaveBeenCalled();
+});
+
+it('says before the yes that it covers later questions, then does not ask again', async () => {
+  useAskClaude.setState({ allowed: null });
+  start();
+  await type('why am I poor?{Enter}');
+  expect(status()).toContain('this and future typed questions');
+  expect(status()).toContain('city names');
+  await userEvent.click(screen.getByRole('option', { name: 'Yes, turn on and ask' }));
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  cleanup();
+  start();
+  await type('what is a colonia?{Enter}');
+  await waitFor(() => expect(status()).toContain('Units with Siege.'));
+  expect(fetched).toHaveBeenCalledTimes(2);
+});
+
+it('turns on only through Settings, and off from the bar', async () => {
+  for (const allowed of [null, false]) {
+    openMenu.mockReset();
+    useAskClaude.setState({ allowed });
+    start();
+    await type('claude{Enter}');
+    expect(openMenu).toHaveBeenCalledWith('settings');
+    expect(useAskClaude.getState().allowed).toBe(allowed);
+    cleanup();
+  }
+  useAskClaude.setState({ allowed: true });
+  start();
+  await type('claude');
+  await userEvent.click(screen.getByRole('option', { name: /Turn off Claude/ }));
+  expect(useAskClaude.getState().allowed).toBe(false);
+  expect(fetched).not.toHaveBeenCalled();
+});
+
+it.each([['goes online', { net: {} as never }], ['gets a second player', { humans: [0, 1] }], ['moves to another turn', null]])(
+  'drops the prompt when the game %s, and sends nothing', async (_, change) => {
+    useAskClaude.setState({ allowed: null });
+    const view = start();
+    await type('why am I poor?{Enter}');
+    const yes = screen.getByRole('option', { name: /^Yes/ });
+    // The press lands on the row drawn before the change.
+    act(() => { useGame.setState(change ?? { views: [{ ...view, turn: view.turn + 1 }] }); yes.click(); });
+    await waitFor(() => expect(screen.queryByRole('option', { name: /^Yes/ })).toBeNull());
+    expect(status()).not.toContain('Anthropic');
+    expect(useAskClaude.getState().allowed).toBeNull();
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
+it('does not send from a row drawn before the game went online', async () => {
+  start();
+  await type('why am I poor?');
+  const row = screen.getByRole('option', { name: /Claude/ });
+  act(() => { useGame.setState({ net: {} as never }); row.click(); });
   expect(fetched).not.toHaveBeenCalled();
 });
 

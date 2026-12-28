@@ -2,6 +2,7 @@ name: Typed questions
 
 # The command bar's typed-questions Worker (infra/ask): tests on every change, deploy from master. It shares the daily
 # counter in infra/games and bundles the Guide. The Anthropic key is a Worker secret set by hand (infra/ask/README.md).
+# Nothing deploys until the repository variable LEGATUM_ASK_DEPLOY is `on`, set after the checks in that README.
 on:
   push:
     branches: [master]
@@ -38,7 +39,7 @@ jobs:
 
   deploy:
     # Needs repository secrets CLOUDFLARE_API_TOKEN (Workers Scripts: Edit) and CLOUDFLARE_ACCOUNT_ID.
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request' && vars.LEGATUM_ASK_DEPLOY == 'on'
     needs: test
     runs-on: ubuntu-latest
     defaults:

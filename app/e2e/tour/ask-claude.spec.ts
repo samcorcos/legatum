@@ -31,13 +31,15 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     const shot = (name: string) => page.screenshot({ path: `test-results/claude-${name}-${width}.png` });
     await input.fill('why do my attacks on walls do so little?');
     await shot('typed');
+    // The longest question leaves room for what is sent.
+    await input.fill('why do my attacks on walls do so little when I have more soldiers than they do, better technology, higher ground and a general who says that this should have worked by now, at least twice?');
     await input.press('Enter');
     await expect(bar.getByRole('status')).toContainText('Anthropic');
     expect(await bar.getByRole('status').evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
     await shot('consent');
     await input.press('Enter');
     expect(asked).toBe(0);
-    await bar.getByRole('option', { name: 'Yes, ask Claude' }).click();
+    await bar.getByRole('option', { name: 'Yes, turn on and ask' }).click();
     await expect(bar.getByRole('status')).toContainText('Thinking');
     await shot('thinking');
     await expect(bar.getByRole('status')).toContainText('Answered by Claude');

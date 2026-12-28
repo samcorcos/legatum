@@ -46,6 +46,7 @@ Without the two secrets it passes with a notice and deploys nothing, so forks st
 | `LEGATUM_SITE_URL` | variable, optional | The public address used in the link-preview tags, for a custom domain. Default: `homepage` in `app/package.json`. |
 | `LEGATUM_GAMES_URL` | variable, optional | The game-upload Worker (`infra/games`, deployed separately). Set, every game played on the site is uploaded there and the page may connect to it; unset, nothing is uploaded. A custom domain must also be added to `ALLOWED_ORIGINS` in `infra/games/wrangler.jsonc`, or the Worker refuses its uploads (they stay queued in the browser). |
 | `LEGATUM_ASK_URL` | variable, optional | The typed-questions Worker (`infra/ask`, deployed separately): `https://ask.playlegatum.com`. Set, a player who agrees can have Claude answer questions typed in the command bar, and the page may connect to it; unset, the bar gives only its written answers and sends nothing. Set it only after the steps in `infra/ask/README.md`. |
+| `LEGATUM_ASK_DEPLOY` | variable, optional | `on` lets `.github/workflows/ask.yml` deploy the typed-questions Worker from `master`. Set it only after the free-hosting check in `infra/ask/README.md`. |
 
 ### What the hosted build is
 

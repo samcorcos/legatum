@@ -12,7 +12,7 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Quota"] }],
   "vars": {
     "ALLOWED_ORIGINS": "https://playlegatum.com,https://www.playlegatum.com,https://legatum-game.pages.dev,*.legatum-game.pages.dev,capacitor://localhost",
-    // Questions all players together may ask per UTC day. This is the bound on what the service can cost.
+    // Questions all players together may ask per UTC day. This bounds the calls to the model.
     "MAX_QUESTIONS_PER_DAY": "300"
   },
   // Off on purpose: request logs would hold players' addresses.

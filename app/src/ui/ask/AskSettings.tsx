@@ -6,6 +6,6 @@ export function AskSettings() {
   if (!ASK_URL) return null;
   return <div className="hint-settings" onKeyDown={(e) => e.stopPropagation()}>
     <label><input type="checkbox" checked={!!allowed} onChange={(e) => allow(e.target.checked)} />Let Claude answer typed questions</label>
-    <p className="campaign-note">Sends the question and facts from your game to Anthropic, which makes Claude. Single player only.</p>
+    <p className="campaign-note">Sends every question you type there to Anthropic, which makes Claude, with facts from your game such as city names, units and Gold. Leave out private details. Single player only.</p>
   </div>;
 }

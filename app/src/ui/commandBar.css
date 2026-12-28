@@ -25,6 +25,8 @@
 .command-answer:not(:empty) { padding: 14px 20px; border-bottom: 1px solid var(--rule); max-height: 40dvh; overflow-y: auto; }
 .command-bar .command-answer :is(h3, p) { padding: 0; margin: 0; color: var(--ink); line-height: 1.5; }
 .command-bar .command-answer :is(h3, p) + p { margin-top: 8px; }
+/* A long question gives way to what is said about it. */
+.command-bar .command-typed { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .command-bar .command-answer .command-by { font-size: 13px; color: var(--ink-2); }
 .command-answer:not(:empty) + [role=listbox] { max-height: calc(12px + round(down, 26dvh, 40px)); }
 .ask-city { margin: 8px 14px; align-self: flex-start; }
