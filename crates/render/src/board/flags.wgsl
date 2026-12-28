@@ -25,8 +25,8 @@ fn cloth(u: f32, foot: vec2f, wind: vec2f, live: bool) -> vec3f {
     // A gust lifts it. Between two it sinks.
     let down = mix(.95,.16,smoothstep(.05,.8,strong));
     let own = fract(sin(dot(floor(foot*4.),vec2(12.9898,78.233)))*43758.547);
-    // Waves run out along it, larger toward its end.
-    let wave = sin(6.8*u-2.7*board.seconds+6.28*own);
+    // Waves run out along it, larger toward its end. Remembered cloth keeps its folds.
+    let wave = sin(6.8*u-select(0.,2.7*board.seconds,live)+6.28*own);
     let flap = select(.1,.16+.26*strong,live)*u;
     let out = LONG*u*cos(down);
     return vec3(way*out+vec2(-way.y,way.x)*flap*wave,-LONG*u*sin(down)*(.55+.45*u)+.3*flap*wave);

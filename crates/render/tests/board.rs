@@ -2252,7 +2252,7 @@ fn a_pennant_streams_only_over_a_town_in_sight() {
         return eprintln!("skipped: no graphics here");
     };
     let count = SIZE[0] * SIZE[1];
-    let known = vec![true; count as usize];
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
     let (size, _) = shores(&known, 4., [0; 4]);
     let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
     let tile = 5 * SIZE[0] + 5;

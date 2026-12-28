@@ -141,8 +141,10 @@ fn top((corners, indices): &(Vec<Corner>, Vec<u16>), [x, y]: [f32; 2]) -> Option
         let u = ((b[1] - c[1]) * (x - c[0]) + (c[0] - b[0]) * (y - c[1])) / whole;
         let v = ((c[1] - a[1]) * (x - c[0]) + (a[0] - c[0]) * (y - c[1])) / whole;
         let w = 1. - u - v;
-        // A side that stands upright has nothing over it, and its shares are no numbers.
-        (u.min(v).min(w) >= 0.).then(|| u * a[2] + v * b[2] + w * c[2])
+        // A side that stands upright has nothing over it. The tip of a roof is a corner of all its sides, so a hair outside
+        // them counts.
+        let over = whole.abs() > 1e-6 && u.min(v).min(w) > -0.001;
+        over.then(|| u * a[2] + v * b[2] + w * c[2])
     };
     indices.chunks_exact(3).filter_map(over).reduce(f32::max)
 }
