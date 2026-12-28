@@ -1856,6 +1856,14 @@ impl Board {
             }
         }
         if let Some((pack, loaded)) = models.find(caravans::PACK) {
+            let on_view = |tile: u32| {
+                let w = land.width();
+                let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
+                live(tile) && sees([x, y, land.at(x, y)], 36.)
+            };
+            if self.drawn > 0. && self.caravans.tiles().any(on_view) {
+                self.ambient = self.ambient.max(caravans::WAIT);
+            }
             for c in self.caravans.shown(&room) {
                 let [x, y] = c.at;
                 let (col, row) = geom::tile_at(x, y);

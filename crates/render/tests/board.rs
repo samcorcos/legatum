@@ -2385,6 +2385,28 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         assert!(looks.iter().all(|l| differ(l, &still) > 200), "era {era}");
         looks.push(still);
     }
+    // With nothing else on the map that moves, the board itself asks for the frames that bring the next one, also when
+    // goods come back to a road that had none.
+    let mut board = open(true);
+    let mut now = 0.;
+    for _ in 0..2 {
+        board.update_caravans("[0, []]").unwrap();
+        shot(&mut board, now + 0.1);
+        assert_eq!(board.ambient(), 0);
+        let row = serde_json::json!([0, [{"path": path, "load": 1, "era": 8}]]);
+        board.update_caravans(&row.to_string()).unwrap();
+        gpu.install(&mut board, &["caravans".to_string()]);
+        let (mut waited, mut came) = (false, false);
+        let until = now + 70.;
+        while now < until && !(waited && came) {
+            gpu.picture_at(&mut board, [72, 45], now + 0.2);
+            assert!(board.ambient() > 0, "nobody will ever set off");
+            waited |= board.ambient() == 3;
+            came |= waited && board.ambient() == 12;
+            now += 1. / f32::from(board.ambient());
+        }
+        assert!(waited && came, "{waited} {came}");
+    }
     // On a road it only remembers, the seat sees nobody, and the board asks for no more frames.
     // The same moments without goods, since the fog itself may move.
     let fog = |load: Option<i32>| {

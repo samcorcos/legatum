@@ -6,18 +6,24 @@
 use super::{packets::Sight, relief::smooth, scatter};
 use crate::noise::{hash3, neighbor_index};
 use serde::Deserialize;
+use std::collections::BTreeSet;
 
 pub const PACK: &str = "caravans";
 /// How often a second they ask to be drawn. At the normal zoom that is about a point each time, and twice as often cost
 /// a small graphics card too much for a map nobody touches.
 pub const RATE: u8 = 12;
-/// The seconds between two that carry one Food. Ten Food send one every 12 seconds. More often, and
-/// two busy roads out of one town would hold each other up at its gate.
+/// The same while a road with goods is in view and nobody is on it, so that the next one sets off. Each such frame passes
+/// less than `LEAP`.
+pub const WAIT: u8 = 3;
+/// The seconds between two that carry one Food. Ten Food send one every 12 seconds.
 const OFTEN: f32 = 120.;
 /// Most cities send only 1 to 3 Food, and that has to be seen too.
 const SELDOM: f32 = 30.;
 /// The most on all roads together. With more goods than that every road sends fewer by the same share.
 const MOST: f32 = 60.;
+/// How much of the busiest stretch of road may be taken. Past that every road sends fewer by the same share, or the first
+/// to leave a shared gate would leave no room for the others.
+const FULL: f32 = 0.8;
 /// How far right of the road's middle one keeps, and how far while another comes by.
 const LANE: [f32; 2] = [1.4, 4.2];
 /// Between the middles of two that follow each other, past half the length of both.
@@ -209,7 +215,7 @@ impl Caravans {
             .zip(&self.every)
             .map(on_road)
             .sum();
-        let fewer = (all / MOST).max(1.);
+        let fewer = (all / MOST).max(self.busiest() / FULL).max(1.);
         self.every.iter_mut().for_each(|t| *t *= fewer);
         for k in 0..self.routes.len() {
             if self.next[k] >= 0. {
@@ -234,6 +240,38 @@ impl Caravans {
         self.place();
     }
 
+    /// The share of the time that the busiest stretch of road, or the way out of a town, is taken.
+    fn busiest(&self) -> f32 {
+        let steps =
+            |r: &Route| -> BTreeSet<[u32; 2]> { r.path.windows(2).map(|p| [p[0], p[1]]).collect() };
+        let steps: Vec<_> = self.routes.iter().map(steps).collect();
+        let mut most = 0f32;
+        for (k, r) in self.routes.iter().enumerate() {
+            let (_, speed, half) = r.kind();
+            let ahead = self.ways[k].on(0.).1;
+            let mut gate = 0.;
+            let mut road = vec![0.; r.path.len() - 1];
+            for (j, o) in self.routes.iter().enumerate() {
+                let taken = (half + o.kind().2 + GAP) / speed / self.every[j];
+                if o.path[0] == r.path[0] && along(self.ways[j].on(0.).1, ahead) >= 0. {
+                    gate += taken;
+                }
+                for (p, sum) in r.path.windows(2).zip(&mut road) {
+                    if steps[j].contains(&[p[0], p[1]]) {
+                        *sum += taken;
+                    }
+                }
+            }
+            most = road.into_iter().fold(most.max(gate), f32::max);
+        }
+        most
+    }
+
+    /// The hexes that goods travel over.
+    pub fn tiles(&self) -> impl Iterator<Item = u32> {
+        self.routes.iter().flat_map(|r| r.path.iter().copied())
+    }
+
     fn place(&mut self) {
         for w in &mut self.out {
             (w.at, w.ahead) = self.ways[w.route].on(w.gone);
@@ -247,11 +285,13 @@ impl Caravans {
         if passed == 0. || self.routes.is_empty() {
             return;
         }
-        for k in 0..self.routes.len() {
-            self.next[k] -= passed;
-            if self.next[k] > 0. {
-                continue;
-            }
+        self.next.iter_mut().for_each(|t| *t -= passed);
+        // Whoever has waited longest goes first through a shared gate.
+        let mut due: Vec<usize> = (0..self.routes.len())
+            .filter(|&k| self.next[k] <= 0.)
+            .collect();
+        due.sort_by(|&a, &b| self.next[a].total_cmp(&self.next[b]));
+        for k in due {
             let (_, _, half) = self.routes[k].kind();
             let (at, ahead) = self.ways[k].on(0.);
             let free = |w: &Walker| {
@@ -260,7 +300,8 @@ impl Caravans {
             };
             if self.out.iter().all(free) {
                 self.out.push(Walker::new(k, 0.));
-                self.next[k] = (self.next[k] + self.every[k]).max(0.);
+                // One held up makes good the time, but never more than one round of it.
+                self.next[k] = (self.next[k] + self.every[k]).max(-self.every[k]);
             }
         }
         self.place();
@@ -395,6 +436,48 @@ mod tests {
         let sent = sent(&mut c, 600.);
         assert!((147..=153).contains(&sent[0]), "{sent:?}");
         assert!((49..=51).contains(&sent[1]), "{sent:?}");
+    }
+
+    /// Two branches that leave one town by the same road, whichever is first in the list and whatever travels.
+    #[test]
+    fn a_busy_branch_leaves_room_for_a_quiet_one() {
+        let far = |t: u32| (t % 100) as f32 * 62.;
+        let fork = |t: u32, _: Option<u32>, _: Option<u32>| {
+            let [x, y] = if t < 100 {
+                [far(t), 0.]
+            } else {
+                [186. + 31. * (t / 100) as f32, 54. * (t / 100) as f32]
+            };
+            vec![[x, y], [x + 1., y]]
+        };
+        for era in [0, 3, 5, 7] {
+            for busy in [0, 1] {
+                let load = |k: usize| if k == busy { 30 } else { 10 };
+                let branch = |k: usize, path: Vec<u32>| Route {
+                    path,
+                    load: load(k),
+                    era,
+                };
+                let mut c = Caravans::default();
+                c.set(vec![
+                    branch(0, (0..7).collect()),
+                    branch(1, vec![0, 1, 2, 3, 103, 204, 304]),
+                ]);
+                c.lay(fork);
+                let mut sent = [0f32; 2];
+                for k in 1..=(1200 * RATE as usize) {
+                    c.go(k as f32 / RATE as f32);
+                    // One that has just set off has gone no farther than one step.
+                    for w in &c.out {
+                        let step = c.routes[w.route].kind().1 / RATE as f32;
+                        sent[w.route] += f32::from(w.gone > 0. && w.gone <= step * 1.001);
+                    }
+                }
+                let share = sent[busy] / sent[1 - busy];
+                assert!((2.8..3.2).contains(&share), "era {era}: {sent:?}");
+                assert!(sent[1 - busy] > 30., "era {era}: {sent:?}");
+            }
+        }
     }
 
     #[test]

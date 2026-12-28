@@ -3,7 +3,7 @@
 2026-12-28, user: "3d is stable now so you work on it and get it into the game." This lifts the condition on #3389 that 3D had to become the default map first. The caravans are part of the optional 3D map. The 2D map does not change.
 
 - Only real goods move: Food between your own cities, and Food or leased resources between you and a connected empire. A road without deliveries is empty.
-- Three times the goods send three times the caravans. Up to 4 Food every load sends the same trickle, because most cities send that little and it has to be seen. The number on a road is the message, so a cap on the whole map thins every road by the same share.
+- Three times the goods send three times the caravans. Up to 4 Food every load sends the same trickle, because most cities send that little and it has to be seen. The number on a road is the message, so when there are too many for the map or for one shared road, every road thins by the same share.
 - Food is pooled and no rule says whose Food feeds whom. The picture sends it from the nearest city that gives to each city that gains. That choice lives in the core beside the Food rules, and no rule reads it.
 - A deal names no city. Its caravans go between the nearest pair of connected cities the player knows, one of each empire.
 - They are smaller than any unit and have no badge. Nothing about them can be selected or ordered.
