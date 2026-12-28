@@ -21,7 +21,7 @@ beforeEach(() => {
   useMapDisplay.setState({ enabled: false });
   useSound.getState().update({ muted: false });
   useGame.setState({ ...useGame.getInitialState(), views: [viewFromFixture(citiesFixture(), 0)], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
-  render(<CommandBar close={close} menu={menu} sidebar={vi.fn()} />);
+  render(<CommandBar close={close} places={{ menu, sidebar: vi.fn() }} />);
 });
 afterEach(cleanup);
 const search = async (text: string) => {
@@ -76,4 +76,29 @@ it('selects a clicked setting', async () => {
   await search('settings');
   await userEvent.click(screen.getByText('Turn off sound'));
   expect(screen.getByRole('option', { selected: true }).textContent).toContain('Turn on sound');
+});
+
+it('answers a typed question, then its follow-ups, without giving an order', async () => {
+  await search('what units are good for attacking cities?');
+  expect(first().textContent).toContain('attacking cities');
+  await userEvent.keyboard('{Enter}');
+  expect(screen.getByRole('status').textContent).toContain('half damage');
+  expect((screen.getByRole('combobox') as HTMLInputElement).value).toBe('');
+  await userEvent.click(screen.getByRole('option', { name: /capture a city/ }));
+  expect(screen.getByRole('status').textContent).toContain('health is 0');
+  expect(close).not.toHaveBeenCalled();
+  await userEvent.keyboard('{Backspace}');
+  expect(screen.getByRole('status').textContent).toBe('');
+  expect(useGame.getState().orders).toEqual([[]]);
+});
+
+it('says when it has no answer and offers questions it can answer', async () => {
+  await search('who was napoleon?');
+  expect(screen.getByRole('status').textContent).toContain('don’t know');
+  expect(screen.getAllByRole('option').length).toBeGreaterThan(1);
+  // Enter does not pick one of them for you; the arrows do.
+  await userEvent.keyboard('{Enter}');
+  expect(screen.getByRole('status').textContent).toContain('don’t know');
+  await userEvent.keyboard('{ArrowDown}{Enter}');
+  expect(screen.getByRole('status').textContent).not.toContain('don’t know');
 });
