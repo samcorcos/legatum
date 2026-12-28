@@ -2575,6 +2575,7 @@ pub struct DepositView {
 }
 
 pub fn supply_views(state: &GameState, p: PlayerId) -> Vec<SupplyView> {
+    let state = &*crate::deal_start::DealStart::carried(state, p);
     supply_views_detail(state, p, None, true)
 }
 

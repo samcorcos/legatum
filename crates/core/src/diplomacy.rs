@@ -1781,7 +1781,8 @@ impl PublicDiplomacy {
 /// Like [`view`], skipping `coalition::exploration` (a UI-only sight tally never read by AI
 /// brains) when `full` is false (`view::ViewDetail::Decisions`).
 pub(crate) fn view_detail(state: &GameState, me: PlayerId, full: bool) -> DiplomacyView {
-    view_detail_with_public(state, state, me, full, None, None)
+    let carried = crate::deal_start::DealStart::carried(state, me);
+    view_detail_with_public(state, &carried, me, full, None, None)
 }
 
 /// The partners the known roads reach, and the Food `me` can offer each of them.

@@ -1525,6 +1525,44 @@ mod tests {
             let told = crate::rules::validate_orders(s, P1, &[accept]);
             assert_eq!((refused, told.is_empty()), (!open, open), "{told:?}");
         }
+
+        // The forecasts that can be asked for alone say what the whole view says, cut or not.
+        let mut cut = seen;
+        cut.diplomacy
+            .as_mut()
+            .unwrap()
+            .food_deals
+            .push(crate::diplomacy::ActiveFoodDeal {
+                from: P0,
+                to: P1,
+                food_per_turn: 1,
+                turns_left: 10,
+            });
+        let (a, b) = (cut.team_of(P0), cut.team_of(P2));
+        for r in &mut cut.diplomacy.as_mut().unwrap().relations {
+            if (r.a, r.b) == (a, b) || (r.a, r.b) == (b, a) {
+                r.state = RelationState::War;
+            }
+        }
+        let open = cut.clone();
+        crate::game::spawn_unit(&mut cut, P2, UnitKind::Spearman, at(9, 6));
+        crate::visibility::update_explored(&mut cut);
+        for (s, arrives) in [(&open, 1), (&cut, 0)] {
+            let v = crate::player_view(s, P1);
+            let d = crate::diplomacy::view(s, P1);
+            let json = |d: &crate::diplomacy::DiplomacyView| serde_json::to_value(d).unwrap();
+            assert_eq!(json(&d), json(&v.diplomacy));
+            assert_eq!(d.effective_resource_transfers.len(), arrives);
+            assert_eq!(d.effective_food_transfers.len(), arrives);
+            let supply = crate::resources::supply_views(s, P1);
+            let whole = serde_json::to_value(&v.supply).unwrap();
+            assert_eq!(serde_json::to_value(&supply).unwrap(), whole);
+            let food = crate::food::forecast(s, P1);
+            for c in v.cities.iter().filter(|c| c.owner == P1) {
+                let shared = c.detail.as_ref().unwrap().shared_food;
+                assert_eq!(food.get(&c.id).copied().unwrap_or(0), shared);
+            }
+        }
     }
 
     /// The payer's Gold project loses the Production that a corridor carries to its other city.

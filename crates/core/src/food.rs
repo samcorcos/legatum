@@ -692,6 +692,7 @@ pub fn forecast_flows(
     viewer: PlayerId,
     exports: Option<&BTreeMap<CityId, i32>>,
 ) -> BTreeMap<CityId, Flow> {
+    let state = &*crate::deal_start::DealStart::carried(state, viewer);
     forecast_flows_and_legs(state, viewer, exports).0
 }
 
@@ -810,7 +811,10 @@ pub fn effective_food_transfers(state: &GameState) -> Vec<Transfer> {
     transfers(state, None, None)
 }
 
-pub fn effective_food_transfers_visible(state: &GameState, viewer: PlayerId) -> Vec<Transfer> {
+pub(crate) fn effective_food_transfers_visible(
+    state: &GameState,
+    viewer: PlayerId,
+) -> Vec<Transfer> {
     transfers(state, Some(viewer), None)
 }
 
