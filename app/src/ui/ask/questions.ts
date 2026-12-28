@@ -21,6 +21,7 @@ import { pendingDecisions } from '../../turnFlow';
 import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnitView } from '../../types';
 import { holdOf, holdRule, HOLD_TURNS } from '../../victoryHold';
 import type { AdvisorTarget } from '../advisorModel';
+import { waitingTag } from '../forecastWarnings';
 import { unitLines } from '../productionChoices';
 import { productionAdvice, type ProductionFacts } from '../productionAdvice';
 import { liveResourceBlocker, pendingSpend, pendingSupply } from '../productionPurchases';
@@ -80,7 +81,15 @@ function noBuilds({ view: v, orders }: AskContext, city: CityView): string | nul
 }
 /** What a city builds once this turn's orders apply, then what waits behind it. */
 const queueOf = ({ orders }: AskContext, city: CityView) => productionQueue(orders, city.id, city.detail!.producing, city.detail!.production_queue);
-/** The city's builds that could start now, by this turn's supply. What it builds already has no card to point at. */
+/** What a city works on next: its active build, or else the first in its queue that can start. The rest wait, as in core. */
+function workingOn(c: AskContext, city: CityView, pending: ReturnType<typeof pendingSupply>): ProductionOption | undefined {
+  if (noBuilds(c, city)) return undefined;
+  const queue = queueOf({ ...c, orders: accepted(c) }, city), { producing, options } = city.detail!;
+  const option = (item: ProductionItem) => options.find((o) => sameItem(o.item, item));
+  if (producing && sameItem(producing, queue[0])) return option(producing);
+  return queue.map(option).find((o) => o && !o.no_room && !liveResourceBlocker(c.view, city, o, pending));
+}
+/** The city's builds that could start now, by this turn's supply. The first in its queue has no card to point at. */
 function startable(c: AskContext, city: CityView, pending = pendingSupply(c.view, c.orders, c.errors)): ProductionOption[] {
   if (noBuilds(c, city)) return [];
   const now = queueOf(c, city)[0];
@@ -108,7 +117,10 @@ function siege(c: AskContext): Answer {
   // What a city of yours can train now, by today's technology and supply.
   const pending = pendingSupply(v, orders, errors);
   const soldier = (o: ProductionOption | undefined) => o?.item.kind === 'Unit' && landMilitary(o.item.unit);
-  const training = ownCities(v).filter((x) => !noBuilds(c, x)).flatMap((x) => x.detail!.options.filter((o) => sameItem(o.item, queueOf(c, x)[0]) && soldier(o)).map((o) => ({ city: x, o })));
+  const training = ownCities(v).flatMap((city) => {
+    const o = workingOn(c, city, pending);
+    return o && soldier(o) ? [{ city, o }] : [];
+  });
   const choices = ownCities(v).map((city) => ({ city, options: startable(c, city, pending).filter(soldier) }));
   const trains = [...new Set([...training.map((t) => t.o), ...choices.flatMap((x) => x.options)].map((o) => itemName(o.item, factionOf(v))))];
   if (trains.length) text.push(`You can train these now: ${list(trains)}.`);
@@ -132,7 +144,11 @@ function siege(c: AskContext): Answer {
   if (!offers.length && !ready.length) {
     // No soldier to equip yet: train one first. A line's older units are folded away, so it points at the line's best.
     const start = training[0] ?? choices.flatMap(({ city, options }) => unitLines(options, factionOf(v)!).map((line) => ({ city, o: line.main })))[0];
-    if (!start) return { text: [...text, 'None of your cities can train a soldier now.'], next: ['production', ...next.slice(0, 2)] };
+    if (!start) {
+      const held = ownCities(v).filter((x) => !noBuilds(c, x)).flatMap((x) => x.detail!.options.filter((o) => soldier(o) && sameItem(o.item, queueOf(c, x)[0]))
+        .map((o) => ({ x, o, why: waitingTag({ ...x.detail!, producing: null, production_queue: [o.item], options: [{ ...o, resource_blocker: liveResourceBlocker(v, x, o, pending) }] }) })))[0];
+      return { text: [...text, 'None of your cities can train a soldier now.', ...(held ? [`The ${itemName(held.o.item, factionOf(v))} in ${held.x.name} is ${held.why}.`] : [])], next: [held?.why?.endsWith('Iron') ? 'iron' : 'production', ...next.slice(0, 2)] };
+    }
     const unit = itemName(start.o.item, factionOf(v)), under = start === training[0];
     text.push(under ? `${start.city.name} is training ${a(unit)}.` : `Train ${a(unit)} in ${start.city.name}.`);
     if (start.o.item.kind === 'Unit' && builtInSiege(start.o.item.unit)) text.push('It has Siege built in.');

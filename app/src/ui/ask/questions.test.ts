@@ -337,3 +337,33 @@ it('with no soldier to equip, says to train one, where, and what Siege then take
   one.view.units = [soldier(one, { id: 901 })];
   expect(answer('siege', { ...one, orders: [{ type: 'UpgradeSiege', unit: 901 }] }).text.at(-1)).toContain('equips Siege when the turn ends');
 });
+
+it.each(['Iron', 'room'])('a soldier waiting in the queue for %s is not one in training', (need) => {
+  const pikeman: ProductionItem = { kind: 'Unit', unit: 'Pikeman' }, spearman: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
+  const { c, city } = oneCity(pikeman, spearman);
+  c.view.units = [];
+  const [waits, other] = city.detail!.options;
+  Object.assign(waits, need === 'Iron' ? { resource_blocker: 'No Iron to spare: 1 of 1 used.', supply_need: 'Iron' } : { no_room: true });
+  city.detail!.production_queue = [pikeman];
+  const free = answer('siege', c);
+  expect(free.text.join(' ')).toContain('You can train these now: Spearman.');
+  expect(free.text.join(' ')).toContain(`Train a Spearman in ${city.name}.`);
+  expect(free.text.join(' ')).not.toContain('Reisläufer');
+  expect(free.show?.ring).toEqual({ kind: 'control', name: 'build', value: itemKey(spearman) });
+  // Core starts the next in the queue past the one that waits.
+  city.detail!.production_queue = [pikeman, spearman];
+  expect(answer('siege', c).text.join(' ')).toContain(`${city.name} is training a Spearman.`);
+  // Nothing can start: say what the soldier waits for.
+  city.detail!.production_queue = [pikeman];
+  city.detail!.options = [waits];
+  const stuck = answer('siege', c);
+  expect(stuck.text.join(' ')).toContain('None of your cities can train a soldier now.');
+  expect(stuck.text.join(' ')).toContain(need === 'Iron' ? `The Reisläufer in ${city.name} is waiting for Iron.` : 'is waiting for room to appear.');
+  expect(stuck.show).toBeUndefined();
+  expect(stuck.next[0]).toBe(need === 'Iron' ? 'iron' : 'production');
+  // An active one is in training, whatever a refused order asked for.
+  city.detail!.options = [waits, other];
+  Object.assign(city.detail!, { producing: spearman, production_queue: [] });
+  const refused = answer('siege', { ...c, orders: [{ type: 'SetProduction', city: city.id, item: pikeman }], errors: [{ index: 0, message: 'No' }] as never });
+  expect(refused.text.join(' ')).toContain(`${city.name} is training a Spearman.`);
+});
