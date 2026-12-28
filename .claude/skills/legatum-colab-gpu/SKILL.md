@@ -44,16 +44,38 @@ COLAB="${COLAB:-$HOME/.local/bin/colab}"
 SESSION="legatum-exp-$(date +%Y%m%d-%H%M%S)-$$"
 CFG="/tmp/colab-${SESSION}.json"
 ALLOCATED=0
+ENDPOINT=""
 
 cleanup() {
+  local exit_rc=$?
+  local teardown_ok=1
   if [ "$ALLOCATED" = "1" ]; then
-    "$COLAB" --auth=adc --config "$CFG" stop -s "$SESSION" </dev/null >/dev/null 2>&1 || true
-    # Verify this invocation's session is gone (other agents may have active sessions).
-    if "$COLAB" --auth=adc --config "$CFG" sessions </dev/null 2>/dev/null | grep -Fq "[$SESSION]"; then
-      echo "WARN: session $SESSION still listed after stop" >&2
+    local stop_rc=0 sessions_rc=0 sessions_out=""
+    local target="${ENDPOINT:-$SESSION}"
+    if ! "$COLAB" --auth=adc --config "$CFG" stop -s "$SESSION" </dev/null; then
+      stop_rc=$?
+      if [ -n "$ENDPOINT" ] && [ "$ENDPOINT" != "$SESSION" ]; then
+        stop_rc=0
+        "$COLAB" --auth=adc --config "$CFG" stop -s "$ENDPOINT" </dev/null || stop_rc=$?
+      fi
+    fi
+    sessions_out="$("$COLAB" --auth=adc --config "$CFG" sessions </dev/null 2>&1)" || sessions_rc=$?
+    if [ "$stop_rc" -ne 0 ] || [ "$sessions_rc" -ne 0 ]; then
+      teardown_ok=0
+    elif [ -n "$ENDPOINT" ] && printf '%s\n' "$sessions_out" | grep -Fq "$ENDPOINT"; then
+      teardown_ok=0
+    elif printf '%s\n' "$sessions_out" | grep -Fq "[$SESSION]"; then
+      teardown_ok=0
+    fi
+    if [ "$teardown_ok" -ne 1 ]; then
+      echo "ERROR: could not verify teardown (session=$SESSION endpoint=${ENDPOINT:-unknown} stop_rc=$stop_rc sessions_rc=$sessions_rc)." >&2
+      echo "Config preserved at $CFG. Stop manually with: $COLAB --auth=adc stop -s $target" >&2
+      [ "$exit_rc" -eq 0 ] && exit_rc=1
+      exit "$exit_rc"
     fi
   fi
   rm -f "$CFG" "${CFG}.lock"
+  exit "$exit_rc"
 }
 trap cleanup EXIT
 
@@ -70,6 +92,12 @@ if [ "$ALLOCATED" != "1" ]; then
   echo "ERROR: failed to allocate a Colab runtime for $SESSION" >&2
   exit 1
 fi
+
+ENDPOINT="$(python3 -c 'import json,sys
+try:
+  print(json.load(open(sys.argv[1])).get(sys.argv[2], {}).get("endpoint", ""))
+except Exception:
+  pass' "$CFG" "$SESSION" 2>/dev/null || true)"
 
 "$COLAB" --auth=adc --config "$CFG" upload -s "$SESSION" local_script.py /content/local_script.py </dev/null
 "$COLAB" --auth=adc --config "$CFG" ssh -s "$SESSION" -- 'python3 -u /content/local_script.py' </dev/null
