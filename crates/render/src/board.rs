@@ -955,7 +955,7 @@ impl Board {
         files: &BTreeMap<String, Vec<u8>>,
         pictures: pack::Pictures,
     ) -> Result<(), String> {
-        let pack = pack::Pack::read(files).map_err(|e| format!("{name}: {e}"))?;
+        let pack = pack::Pack::named(name, files).map_err(|e| format!("{name}: {e}"))?;
         if name == "trees" {
             scatter::check(&pack)?;
         }

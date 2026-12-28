@@ -121,6 +121,15 @@ fn within([first, count]: [u32; 2], len: usize) -> Option<Range<u32>> {
 }
 
 impl Pack {
+    /// The pack of this name. Only the land works have parts that come round: nothing that bends may go without its skin.
+    pub fn named(name: &str, files: &BTreeMap<String, Vec<u8>>) -> Result<Self, String> {
+        let pack = Self::read(files)?;
+        match pack.round {
+            Some(_) if name != "works" => Err("Parts that move, outside the land works".into()),
+            _ => Ok(pack),
+        }
+    }
+
     pub fn read(files: &BTreeMap<String, Vec<u8>>) -> Result<Self, String> {
         let list = files.get("manifest.json").ok_or("No manifest.json")?;
         let manifest: serde_json::Value =
@@ -175,7 +184,13 @@ impl Pack {
                 if !corners.iter().all(part) {
                     return Err("A corner names a missing part".into());
                 }
-                Some(Bend::read(files, bones, list.poses, vec![], 0)?)
+                let bend = Bend::read(files, bones, list.poses, vec![], 0)?;
+                let wide = bones as usize * 12;
+                let (first, last) = (&bend.poses[..wide], &bend.poses[bend.poses.len() - wide..]);
+                if first.iter().zip(last).any(|(a, b)| (a - b).abs() >= 1e-4) {
+                    return Err("Parts that jump as they come round".into());
+                }
+                Some(bend)
             }
         };
         let steps = u8::try_from(list.poses.saturating_sub(1)).unwrap_or(0);
@@ -302,6 +317,49 @@ mod tests {
         assert!(pack.bend.is_none());
         let bend = Pack::read(&pyramid(true)).unwrap().bend.unwrap();
         assert_eq!((bend.bones, bend.holds.len(), bend.poses.len()), (2, 7, 72));
+    }
+
+    /// A pack's files, its list changed.
+    fn relisted(name: &str, change: impl Fn(&mut serde_json::Value)) -> Files {
+        let mut own = files(name);
+        let mut list = serde_json::from_slice(&own["manifest.json"]).unwrap();
+        change(&mut list);
+        own.insert("manifest.json".into(), serde_json::to_vec(&list).unwrap());
+        own
+    }
+
+    #[test]
+    fn only_the_works_have_parts_that_come_round() {
+        let read = |name: &str, files: &Files| Pack::named(name, files).map(|_| ());
+        read("works", &files("works")).unwrap();
+        read("unit-panzer", &files("unit-panzer")).unwrap();
+        // A unit can't get by without its skin, whatever its list says.
+        let mut unit = relisted("unit-panzer", |l| l["round"] = 24.into());
+        assert!(read("unit-panzer", &unit).is_err());
+        unit.remove("skin.v");
+        assert!(read("unit-panzer", &unit).is_err());
+        let mut bare = files("unit-panzer");
+        bare.remove("skin.v");
+        assert!(read("unit-panzer", &bare).is_err());
+    }
+
+    #[test]
+    fn parts_that_do_not_come_round_are_refused() {
+        let refused = |files: &Files| Pack::named("works", files).unwrap_err();
+        // The last row's last part, a little to one side.
+        let mut jump = files("works");
+        let poses = jump.get_mut("poses.f32").unwrap();
+        let at = poses.len() - 4;
+        poses[at..].copy_from_slice(&0.01f32.to_le_bytes());
+        assert!(refused(&jump).contains("jump"));
+        for round in [0., -1.] {
+            assert!(refused(&relisted("works", |l| l["round"] = round.into())).contains("round"));
+        }
+        // A part more than there are.
+        let mut astray = files("works");
+        astray.get_mut("mesh.v").unwrap()[23] = 120;
+        assert!(refused(&astray).contains("missing part"));
+        assert!(Pack::named("works", &relisted("works", |l| l["bones"] = 0.into())).is_err());
     }
 
     #[test]
