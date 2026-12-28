@@ -118,12 +118,12 @@
 .ms-later p { max-width: 36ch; text-wrap: balance; margin: 0; font: 500 21px/1.35 var(--display); }
 
 /* The card */
-.ms-card { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--ink); background: var(--tip-bg); }
+.ms-card { container: ms-card / size; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--ink); background: var(--tip-bg); }
 .ms-card-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .ms-art.big { height: clamp(104px, 19vh, 260px); border-bottom: 1px solid var(--ink); }
 @media (min-height: 800px) { .ms-card .ms-art.big { height: auto; aspect-ratio: 3 / 2; } }
-/* A short window: the tree shows the same painting beside it, and what to do comes first. */
-@media (max-height: 700px) { .ms-card .ms-art.big { display: none; } }
+/* A short card leaves the painting to the tree beside it, so what to do comes first. */
+@container ms-card (max-height: 560px) { .ms-art.big { display: none; } }
 .ms-card-text { padding: 10px 18px 14px; font: 500 14px/1.4 var(--sans); }
 .ms-card-text h3 { margin: 0; font: 600 25px/1.05 var(--display); }
 .ms-card-text h4 { margin: 10px 0 2px; font: 600 17px/1.2 var(--display); }
@@ -240,6 +240,6 @@
 .ms-mpage .m-dock > .m-btn { width: 100%; }
 /* At either height a row is cut in half, so the list never looks complete when it is not. */
 .ms-pick.phone { max-height: 58vh; padding: 0; overflow: hidden; }
-@media (min-height: 600px) { .ms-pick.phone { max-height: 54vh; } }
+@media (min-height: 600px) { .ms-pick.phone { max-height: 52vh; } }
 .ms-mpage .ms-why-text { font-size: 18px; }
 .ms-pick.phone .ms-cities { overscroll-behavior: contain; }

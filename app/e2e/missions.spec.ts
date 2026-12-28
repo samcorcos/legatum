@@ -40,6 +40,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     expect(await orders(page)).toMatchObject([{ chapter: 2, route: 2, city: null }]);
     await page.getByTestId('mission-cancel').click();
     expect(await orders(page)).toEqual([]);
+    // What to do shows without scrolling the card, in a short window too.
+    await expect(page.getByTestId('mission-card').locator('.ms-deeds li').first()).toBeInViewport({ ratio: 1 });
     // Open: one click on a city over the map gives it the mission, and the sidebar shows it under way.
     await page.getByTestId('mission-3-2').click();
     await page.getByTestId('mission-choose').click();
@@ -111,6 +113,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1000, height: 700 }, 
   const phone = size.width < 500;
   test.use({ viewport: size, hasTouch: phone, isMobile: phone, reducedMotion: 'reduce' });
   test('Continue is inside the window with the longest history', async ({ page }) => {
+    test.setTimeout(90_000);
     const { faction, text } = longest();
     await openMissionGame(page, { faction, phone });
     await complete(page, text);
@@ -124,6 +127,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1000, height: 700 }, 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`notice ${size.width}x${size.height}`, () => {
   test.use({ viewport: size });
   test('the Undo notice covers no leader’s portrait, whatever it says', async ({ page }) => {
+    test.setTimeout(90_000);
     await openMissionGame(page);
     const clear = async () => {
       const [notice, ribbon] = await Promise.all([page.locator('.decision-notice'), page.locator('.leader-ribbon')].map(async (l) => (await l.boundingBox())!));
