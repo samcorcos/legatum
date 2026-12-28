@@ -1,4 +1,13 @@
-Use case: stylized-concept
-Asset: Legatum unit figure and portrait crop
-Subject: Ancient Greek rider on one complete horse with short upright spear.
-Style/composition/constraints: Refined hand-painted miniature, painterly realism, historically plausible tactile materials, muted parchment-compatible pigments, soft diffuse studio lighting. One complete centered subject with bold silhouette on a small round neutral pale stone base; square transparent background, generous transparent margins. No owner color on the stone base, so the renderer can tint it. No text, watermark, border, scenery or extra figures.
+The basic Horseman as a plain levy (2026-12-28, #3776). Painted with Google Gemini image generation (Nano Banana 3, Antigravity `generate_image`), 1024 px, in five steps, each an edit of the one before. He replaces a crested Greek cavalryman. Cut with `tools/art/unit-art.py --edge-key` and `unit-derivatives.py --mid`; every magenta-leaning pixel was then neutralised.
+
+1. First painting (references: spearman-source.png for style, plain clothes and base; the old horseman-panel.png for the horse, camera and framing only). The style, background and "no helmet..." clauses are those of `archer.prompt.txt`, step 1, followed by:
+
+An ordinary Bronze Age herdsman called up as a mounted scout-warrior, around 1000 BCE: bareheaded, short dark curly hair, short beard, plain undyed coarse wool tunic with short sleeves, narrow brown leather belt, bare legs, simple leather sandals. He rides a sturdy small brown horse with black mane and tail, on a plain folded brown wool blanket held by a simple rope girth: no saddle, no stirrups, no ornament. A plain rope and leather bridle and reins. The whole horse and all four hooves are visible, the horse stepping calmly to the right on the stone base. He holds the reins in his left hand and a plain wooden spear with a small dull bronze head upright in his right hand. No shield.
+
+2. Edit: a shorter, narrower spearhead and a smooth warm cream base.
+
+3. Edit, so that he differs from the Cataphract: the horse is a pale sandy dun (buckskin) with a black mane, black tail and dark lower legs, same build and same walking pose. His right arm is raised and bent, holding the wooden spear level above his shoulder in an overhand grip, ready to throw, the bronze leaf-shaped head pointing forward to the right above the horse's head, one straight unbroken shaft.
+
+4. Edit, so that his outline differs from the Cossack's: add a plain round shield slung on his back by a narrow brown leather strap that crosses his chest, seen in three-quarter view behind his right shoulder and back, partly hidden by his body, reaching from the level of his chin down to his belt and standing clearly out to the left of his back. It is plain undyed brown rawhide stretched over a wooden hoop, stitched at the rim, no metal, no boss, no emblem.
+
+5. Keyframe for the clips: the base removed, the whole subject 58% of the canvas height, lowest hoof at 82%, wide magenta margins.

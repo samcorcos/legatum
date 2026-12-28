@@ -153,12 +153,6 @@
   },
   {
    "set": "units-miniature",
-   "a": "archer",
-   "b": "barbarian-archer",
-   "why": "the same unit: a barbarian Archer is the Archer (same era, role and strength), so reading as one is correct; the barbarian's charred base in a blood-red ring and missing owner roundel say whose it is"
-  },
-  {
-   "set": "units-miniature",
    "a": "barbarian-crossbowman",
    "b": "infantry",
    "why": "only at the gist bar (0.77) with colour far apart (0.53): a hooded outlaw bent over spanning a crossbow at the ground against an upright soldier throwing a grenade, read apart at 45 px on the map; the barbarian also stands on the charred blood-ringed base with no owner roundel"
@@ -210,12 +204,6 @@
    "a": "barbarian-pikeman",
    "b": "phalangite",
    "why": "Quilted gambeson, trousers and boots versus bronze helmet/greaves, linen cuirass, red tunic, sandals and a small left-arm shield. Shared long-polearm composition; distinct people, kit and anatomy. Accepted by the lead 2026-11-16 (different paintings; all figures now share one base, which raises the outline score)."
-  },
-  {
-   "set": "units-miniature",
-   "a": "archer",
-   "b": "rifleman",
-   "why": "Crested bronze helmet, short tunic and drawn bow versus blue coat, kepi and shoulder-held rifle. Gist-only resemblance of arms and occupied frame; different subjects and weapons. Accepted by the lead 2026-11-16 (different paintings; all figures now share one base, which raises the outline score)."
   },
   {
    "set": "units-miniature",
