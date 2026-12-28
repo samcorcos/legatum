@@ -1615,3 +1615,33 @@ fn growth_and_a_great_deed_show_the_figures_the_player_can_count() {
         assert!(elsewhere > 0, "{faction:?}: no city to move to");
     }
 }
+
+#[test]
+fn a_tomb_in_lost_hands_counts_no_building_turns() {
+    let mut s = test_game(&[(Faction::Egypt, 0), (Faction::Russia, 1)]);
+    s.setup.rule_experiments.missions = true;
+    let capital = found(&mut s, P0, at(4, 4));
+    let town = found(&mut s, P0, at(10, 4));
+    let x = Slot::all()
+        .find(|x| x.has_great_deed(Faction::Egypt))
+        .unwrap();
+    begin(&mut s, x, town);
+    let tomb = |s: &GameState| {
+        let r = record(s, P0, x).unwrap();
+        let d = progress(s, P0, r, 0, Deed::GreatDeed, None);
+        (d.done, d.total)
+    };
+    let unbuilt = (false, Some((0, goals::TOMB_TURNS as i32)));
+    assert_eq!(tomb(&s), unbuilt);
+    s.player_mut(P0).tomb_city = Some(capital);
+    assert_eq!(tomb(&s), (true, None));
+    s.cities.get_mut(&capital).unwrap().owner = P1;
+    assert_eq!(tomb(&s), (false, None), "retaken, not built again");
+    let view = crate::view::player_view(&s, P0);
+    let stands = &view.royal_tombs[0];
+    assert_eq!((stands.of, stands.city, stands.holder), (P0, capital, P1));
+    s.cities.get_mut(&capital).unwrap().owner = P0;
+    assert_eq!(tomb(&s), (true, None));
+    s.cities.remove(&capital);
+    assert_eq!(tomb(&s), unbuilt, "gone, so Egypt may build another");
+}

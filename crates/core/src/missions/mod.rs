@@ -869,13 +869,15 @@ fn progress(
 }
 
 /// How far the great deed is, for one that counts something. A Colonia's meter is a veteran's level,
-/// which is not the deed, and the rest are only built or not.
+/// which is not the deed, and the rest are only built or not. A tomb that stands in lost hands is
+/// retaken, not built again, so it has no turns to count (`PlayerView::royal_tombs` names its city).
 fn great_deed_total(state: &GameState, p: PlayerId) -> Option<(i32, i32)> {
     use goals::GoalRule::{Factories, Hoard, ImperialGranaries, Retire, Tomb, Wild};
     if !matches!(
         goals::rule(state, p),
         Hoard | ImperialGranaries | Factories | Wild | Retire | Tomb
-    ) {
+    ) || goals::tomb_city(state, p).is_some()
+    {
         return None;
     }
     goals::view(state, p).map(|v| (v.value, v.target))
