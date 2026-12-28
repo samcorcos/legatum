@@ -108,6 +108,7 @@ it.each(FORMS)('%s shows a failure that came while it was closed', async (_name,
 it.each([
   ['a lost answer', async () => { throw new TypeError('network'); }, true],
   ['a page that is not the server’s', async () => new Response('<html>', { status: 502 }), true],
+  ['a gateway’s own error', async () => Response.json({ error: 'gateway timeout' }, { status: 504 }), true],
   ['an unsure server', async () => Response.json({ error: 'unsure' }, { status: 502 }), true],
   ['a refusal', async () => Response.json({ error: 'failed' }, { status: 502 }), false],
 ] as const)('after %s, says whether it may have been posted', async (_name, answer, check) => {

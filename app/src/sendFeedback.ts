@@ -51,7 +51,7 @@ export function feedbackDetails(s: Pick<State, 'views' | 'seat' | 'client' | 'ne
     out.push(['map', 'Map', size ?? `${view.width} by ${view.height}`]);
     if (id) out.push(['game', 'Game id', id]);
   }
-  out.push(['version', 'Version', `${buildLabel}, rules ${RULES_VERSION}`], ['browser', 'Browser', browserName(navigator)], ['window', 'Window', `${window.innerWidth}x${window.innerHeight}`]);
+  out.push(['version', 'Version', `${buildLabel.replace(/^Version /, '')}, rules ${RULES_VERSION}`], ['browser', 'Browser', browserName(navigator)], ['window', 'Window', `${window.innerWidth}x${window.innerHeight}`]);
   return out;
 }
 
@@ -60,10 +60,12 @@ export const FEEDBACK_ISSUES = 'https://github.com/samcorcos/legatum/issues?q=la
 
 const FAILED: Trouble = { text: 'Your feedback could not be sent. It is still here: try again in a minute.' };
 const UNSURE: Trouble = { text: 'We couldn’t confirm whether your feedback was posted. Your text is still here. Check GitHub before posting again.', check: true };
-const TROUBLE: Record<string, Trouble> = {
+/** The server's own refusals (infra/feedback/src/index.ts). Any other error may come from in between, after it was posted. */
+const REFUSED: Record<string, Trouble> = {
   today: { text: 'No more feedback can be sent today. It is still here: try again tomorrow.' },
   off: { text: 'Feedback is turned off for now.' },
-  unsure: UNSURE,
+  failed: FAILED,
+  'bad feedback': FAILED,
 };
 
 export async function sendFeedback(text: string, details: Detail[]): Promise<{ url: string } | { trouble: Trouble }> {
@@ -75,9 +77,7 @@ export async function sendFeedback(text: string, details: Detail[]): Promise<{ u
     });
     const r = await response.json() as { number?: unknown; error?: unknown };
     if (response.ok && Number.isSafeInteger(r.number)) return { url: `https://github.com/samcorcos/legatum/issues/${r.number as number}` };
-    // Only the server's own refusal means that nothing was posted.
-    if (response.ok || typeof r.error !== 'string') return { trouble: UNSURE };
-    return { trouble: Object.hasOwn(TROUBLE, r.error) ? TROUBLE[r.error]! : FAILED };
+    return { trouble: (Object.hasOwn(REFUSED, String(r.error)) && REFUSED[String(r.error)]) || UNSURE };
   } catch {
     return { trouble: UNSURE };
   }
