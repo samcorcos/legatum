@@ -464,11 +464,15 @@ fn resource_transfers_with_visible(
         }
         let from = state.player(deal.from);
         let to = state.player(deal.to);
-        let connected = match (viewer, visible) {
+        // A party to the deal is told whether its goods arrive (user, 2026-12-28), so its own deals
+        // use the true roads, as resolution does. Other empires' deals stay behind the fog.
+        let connected = match (viewer.filter(|&v| v != deal.from && v != deal.to), visible) {
             (Some(v), Some(vis)) => {
                 crate::roads::commercial_connected_with_visible(state, deal.from, deal.to, v, vis)
             }
-            _ => crate::roads::commercial_connected_inner(state, deal.from, deal.to, viewer),
+            (outsider, _) => {
+                crate::roads::commercial_connected_inner(state, deal.from, deal.to, outsider)
+            }
         };
         if !from.alive
             || !to.alive
@@ -534,6 +538,92 @@ fn resource_transfers_with_visible(
         }
     }
     out
+}
+
+/// Strategic supply a deal promises the viewer this turn that does not arrive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UndeliveredImport {
+    pub from: PlayerId,
+    pub amount: i32,
+    /// No open road reaches the seller. False: the road is open and the seller can't supply it.
+    /// Never says what closed the road, whose it is or where.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub road_blocked: bool,
+}
+
+/// The imports of `resource` that `p`'s live deals promise and that do not arrive, one entry per
+/// seller in deal order.
+pub fn undelivered_imports(
+    state: &GameState,
+    p: PlayerId,
+    resource: Resource,
+) -> Vec<UndeliveredImport> {
+    let mut out: Vec<UndeliveredImport> = Vec::new();
+    if !known_to(resource, &state.player(p).techs) {
+        return out;
+    }
+    for deal in committed_leases(state).filter(|d| d.to == p && d.resource == resource) {
+        match out.iter_mut().find(|u| u.from == deal.from) {
+            Some(u) => u.amount += deal.amount,
+            None => out.push(UndeliveredImport {
+                from: deal.from,
+                amount: deal.amount,
+                road_blocked: false,
+            }),
+        }
+    }
+    if out.is_empty() {
+        return out;
+    }
+    for (from, to, r, delivered, _) in resource_transfers(state, Some(p)) {
+        if to == p
+            && r == resource
+            && let Some(u) = out.iter_mut().find(|u| u.from == from)
+        {
+            u.amount -= delivered;
+        }
+    }
+    out.retain(|u| u.amount > 0);
+    for u in &mut out {
+        u.road_blocked = !crate::roads::commercial_connected(state, u.from, p);
+    }
+    out
+}
+
+/// "4 Coal from Byzantium isn't arriving because the road is blocked", for a shortage's reason.
+pub(crate) fn undelivered_clause(
+    state: &GameState,
+    p: PlayerId,
+    resource: Resource,
+) -> Option<String> {
+    let all = undelivered_imports(state, p, resource);
+    let blocked = all.iter().any(|u| u.road_blocked);
+    let cut: Vec<_> = all.iter().filter(|u| u.road_blocked == blocked).collect();
+    if cut.is_empty() {
+        return None;
+    }
+    let names: Vec<String> = cut
+        .iter()
+        .map(|u| {
+            let n = data::faction_name(state.player(u.from).faction);
+            if crate::diplomacy::plural_people(n) {
+                format!("the {n}")
+            } else {
+                n.to_string()
+            }
+        })
+        .collect();
+    let amount: i32 = cut.iter().map(|u| u.amount).sum();
+    let why = match (blocked, names.len()) {
+        (true, 1) => "because the road is blocked",
+        (true, _) => "because the roads are blocked",
+        (false, _) => "because they can't supply it now",
+    };
+    Some(format!(
+        "{amount} {} from {} isn't arriving {why}",
+        name(resource),
+        names.join(" and ")
+    ))
 }
 
 /// Net strategic supply gained (positive) or exported (negative) by `p` from active resource
@@ -2236,6 +2326,9 @@ fn shortage_text(
         if let Some(text) = levy_text_for(state, p, resource, view_supply) {
             return format!("Needs 1 {r}: {text}");
         }
+        if let Some(text) = undelivered_clause(state, p, resource) {
+            return format!("Needs 1 {r}: {text}.");
+        }
         // Not levied, so deposits that leave no supply are leased out in full.
         let leased = supplied_ignoring_levy(state, p, resource) > 0;
         let why = if leased {
@@ -2254,6 +2347,9 @@ fn shortage_text(
                 )
             )
         );
+    }
+    if let Some(text) = undelivered_clause(state, p, resource) {
+        return format!("No {r} to spare: {text}.");
     }
     let held = reserved(state, p, resource, except);
     let mut text = format!("No {r} to spare: all {supply} of your {r} are in use.");
@@ -2388,6 +2484,9 @@ pub struct SupplyView {
     /// (units) until supply returns.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub idle: Vec<String>,
+    /// Imports the viewer's deals promise that don't arrive this turn, by seller.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub undelivered: Vec<UndeliveredImport>,
     /// Builds in progress holding supply for when they finish ("Forge in Bern").
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held: Vec<String>,
@@ -2527,6 +2626,7 @@ pub(crate) fn supply_views_detail(
                     },
                     idle: vec![String::new(); idle_count],
                     held: Vec::new(),
+                    undelivered: undelivered_imports(state, p, resource),
                 }
             })
             .collect();
@@ -2666,6 +2766,7 @@ pub(crate) fn supply_views_detail(
                 used,
                 idle: idle.iter().map(|x| user_label(state, x.user)).collect(),
                 held,
+                undelivered: undelivered_imports(state, p, resource),
             }
         })
         .collect()

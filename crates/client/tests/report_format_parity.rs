@@ -2975,6 +2975,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_supply() {
         deposits: Vec::new(),
         used: breakdown(2, &[("Factory in Hymnal", 2)]),
         idle: Vec::new(),
+        undelivered: Vec::new(),
         held: Vec::new(),
         spare: 0,
     });

@@ -1248,14 +1248,23 @@ fn resolve_upgrade_plan(
             .filter(|r| !new_needs.contains(r))
             .collect()
     };
+    // No form can be supplied: the core names the next one up (`rules::units::next_upgrade_step`).
+    let blocked = || {
+        let to = full.and(u.upgrade_to).unwrap_or(newest);
+        ResolvedUpgradePlan {
+            to,
+            cost: if full.is_some() {
+                u.upgrade_breakdown.as_ref().map_or(base_cost, |b| b.total)
+            } else {
+                base_cost
+            },
+            added_needs: added_for(to),
+            freed_needs: freed_for(to),
+        }
+    };
     let any_freed = reserved_machines < 0 || reserved.values().any(|&v| v < 0);
     if u.upgrade_supply_blocker.is_some() && !any_freed {
-        return Some(ResolvedUpgradePlan {
-            to: newest,
-            cost: base_cost,
-            added_needs: added_for(newest),
-            freed_needs: freed_for(newest),
-        });
+        return Some(blocked());
     }
     let step_has_supply = |step_kind: UnitKind| -> bool {
         let needs_machine = industry
@@ -1344,12 +1353,7 @@ fn resolve_upgrade_plan(
             }
         }
     }
-    Some(ResolvedUpgradePlan {
-        to: newest,
-        cost: base_cost,
-        added_needs: added_for(newest),
-        freed_needs: freed_for(newest),
-    })
+    Some(blocked())
 }
 
 pub fn pending_supply(view: &PlayerView, orders: &[Order], errors: &[OrderError]) -> PendingSupply {

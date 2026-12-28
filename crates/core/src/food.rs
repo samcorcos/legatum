@@ -205,12 +205,21 @@ impl Plan {
             net.prepare(state.turn, bonus_percent(state, owner));
         }
         if let Some(d) = &state.diplomacy {
+            // A party's own deal uses the true roads, as `resources::resource_transfers` does.
+            // With a viewer, only the viewer's own deals get this far.
+            let mut actual = None;
             for deal in &d.food_deals {
                 if !d.contract_live(state, deal.from, deal.to, deal.turns_left)
                     || viewer.is_some_and(|v| v != deal.from && v != deal.to)
                 {
                     continue;
                 }
+                let sight = match viewer {
+                    Some(_) => {
+                        &*actual.get_or_insert_with(|| roads::CommercialSight::new(state, None))
+                    }
+                    None => sight,
+                };
                 let delivered = plan.ship(state, sight, deal.from, deal.to, deal.food_per_turn);
                 if delivered > 0 {
                     plan.transfers.push((deal.from, deal.to, delivered));

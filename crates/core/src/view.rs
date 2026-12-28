@@ -4447,6 +4447,23 @@ fn unit_view(
             )
         })
         .flatten();
+    // No form can be supplied: the panel names the next one up and what it lacks.
+    let plan = match plan {
+        Some(p)
+            if full
+                && !crate::resources::upgrade_has_supply_with(
+                    state,
+                    u.owner,
+                    u,
+                    p.0,
+                    |_| 0,
+                    unit_supply,
+                ) =>
+        {
+            crate::rules::units::next_upgrade_step(state, u.owner, u.kind)
+        }
+        plan => plan,
+    };
     let upgrade_supply_blocker = plan.as_ref().and_then(|plan| {
         if full {
             crate::resources::upgrade_blocker_with_supply(state, u.owner, u, plan.0, 0, unit_supply)
@@ -4552,6 +4569,10 @@ fn unit_view(
         }),
         upgrade_held_back: (full && own)
             .then(|| {
+                // Held back is about an upgrade that can go ahead; a blocked one has its own reason.
+                if upgrade_supply_blocker.is_some() {
+                    return None;
+                }
                 crate::rules::units::upgrade_held_back_with_supply(
                     state,
                     u.owner,

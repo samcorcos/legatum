@@ -389,6 +389,8 @@ pub(crate) fn machines_shortage<R: Reason>(
         } else if oil_supply == 0 {
             if let Some(text) = resources::levy_text_for(state, player, Resource::Oil, supply) {
                 format!("Needs 1 Machines: {text}")
+            } else if let Some(text) = resources::undelivered_clause(state, player, Resource::Oil) {
+                format!("Needs 1 Machines: {text}.")
             } else {
                 format!(
                     "Needs 1 Machines: you have no Oil yet. {}",
@@ -402,6 +404,8 @@ pub(crate) fn machines_shortage<R: Reason>(
                     )
                 )
             }
+        } else if let Some(text) = resources::undelivered_clause(state, player, Resource::Oil) {
+            format!("No Machines to spare: {text}.")
         } else {
             format!(
                 "No Machines to spare: all {oil_supply} Oil in use. {}",

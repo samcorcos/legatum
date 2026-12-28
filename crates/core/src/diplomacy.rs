@@ -1632,6 +1632,10 @@ pub struct DiplomacyView {
     /// Known road connections. For enemies this only describes trade bundled with a Peace.
     #[serde(default)]
     pub commercial_partners: Vec<PlayerId>,
+    /// Partners in a running deal of the viewer's (goods, Gold a turn or Food) whom no open road
+    /// reaches now, on the true map: the viewer is told that nothing passes, never why or where.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocked_partners: Vec<PlayerId>,
     /// Own uncommitted Food deliverable to each partner.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exportable_food: Vec<(PlayerId, i32)>,
@@ -1698,6 +1702,7 @@ pub(crate) fn tactical_view(state: &GameState) -> DiplomacyView {
         resource_deals: Vec::new(),
         effective_resource_transfers: Vec::new(),
         commercial_partners: Vec::new(),
+        blocked_partners: Vec::new(),
         exportable_food: Vec::new(),
         effective_food_transfers: Vec::new(),
         spare_supply: BTreeMap::new(),
@@ -1800,6 +1805,7 @@ pub(crate) fn view_detail_with_public(
             resource_deals: Vec::new(),
             effective_resource_transfers: Vec::new(),
             commercial_partners: Vec::new(),
+            blocked_partners: Vec::new(),
             exportable_food: Vec::new(),
             effective_food_transfers: Vec::new(),
             spare_supply: BTreeMap::new(),
@@ -2145,6 +2151,7 @@ pub(crate) fn view_detail_with_public(
             .cloned()
             .collect(),
         commercial_partners,
+        blocked_partners: blocked_partners(state, d, me),
         exportable_food,
         effective_food_transfers,
         food_deals: d
@@ -4300,6 +4307,28 @@ pub(crate) fn empire_label_seen(
     } else {
         "an unknown empire".into()
     }
+}
+
+/// `DiplomacyView::blocked_partners`.
+fn blocked_partners(state: &GameState, d: &DiplomacyState, me: PlayerId) -> Vec<PlayerId> {
+    let gold = d.gpt_deals.iter().map(|g| (g.from, g.to, g.turns_left));
+    let goods = d
+        .resource_deals
+        .iter()
+        .map(|r| (r.from, r.to, r.turns_left));
+    let food = d.food_deals.iter().map(|f| (f.from, f.to, f.turns_left));
+    let partners: BTreeSet<PlayerId> = gold
+        .chain(goods)
+        .chain(food)
+        .filter(|&(from, to, left)| {
+            (from == me || to == me) && d.contract_live(state, from, to, left)
+        })
+        .map(|(from, to, _)| if from == me { to } else { from })
+        .collect();
+    partners
+        .into_iter()
+        .filter(|&p| !crate::roads::commercial_connected(state, me, p))
+        .collect()
 }
 
 /// A people that reads as plural ("The Mongols win"): `app/src/plural.ts`.

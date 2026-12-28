@@ -391,6 +391,21 @@ pub(crate) fn supplied_upgrade_plan_with_supply(
     )
 }
 
+/// The next form up and its price. A refusal for want of supply names this one, not the newest
+/// form the plan falls back to: a Cuirassier without Coal is told about the Cavalry and Coal, not
+/// about the Tank and Machines.
+pub(crate) fn next_upgrade_step(
+    state: &GameState,
+    player: PlayerId,
+    from: UnitKind,
+) -> Option<(UnitKind, Vec<UnitKind>, Breakdown)> {
+    let next = *upgrade_plan(state, player, from)?.1.first()?;
+    let p = state.player(player);
+    let rules_off = state.setup.rule_experiments.faction_rules_off;
+    let price = steps_price_for(p.faction, rules_off, &p.techs, from, &[next]);
+    Some((next, vec![next], price))
+}
+
 /// When the upgrade stops short of the newest researched form for want of supply: that form
 /// the resource it needs, and the first sentence of why it can't be supplied (the unit panel's
 /// line under the upgrade, "Musketman needs Niter", and its tooltip).
@@ -443,8 +458,9 @@ fn supply_headline(reason: &str) -> String {
         .unwrap_or(reason)
         .trim_end_matches('.');
     let first = match first.split_once(" to spare:") {
-        Some((head, _)) => format!("{head} to spare"),
-        None => first.to_string(),
+        // Goods a deal promises and that don't arrive are the news: keep that part.
+        Some((head, why)) if !why.contains("isn't arriving") => format!("{head} to spare"),
+        _ => first.to_string(),
     };
     format!("{first}.")
 }
@@ -515,8 +531,12 @@ pub(crate) fn check_upgrade_with(
     if let Some(reason) = upgrade_location_blocker(state, player, u.pos) {
         return Err(reason);
     }
-    let (to, _, price) = supplied_upgrade_plan_with_supply(state, player, u, &earlier, supply)
-        .expect("researched upgrade");
+    let (mut to, _, mut price) =
+        supplied_upgrade_plan_with_supply(state, player, u, &earlier, supply)
+            .expect("researched upgrade");
+    if !crate::resources::upgrade_has_supply_with(state, player, u, to, &earlier, supply) {
+        (to, _, price) = next_upgrade_step(state, player, u.kind).expect("researched upgrade");
+    }
     let cost = price.total;
     if gold < cost {
         return Err(format!("upgrade costs {cost} Gold, you have {gold}"));

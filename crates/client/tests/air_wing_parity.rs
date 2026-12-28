@@ -1036,6 +1036,7 @@ fn air_upgrades_gold_and_supply_blockers_and_strike_outcomes() {
             deposits: Vec::new(),
             used: legatum_core::Breakdown::default(),
             idle: Vec::new(),
+            undelivered: Vec::new(),
             held: Vec::new(),
             spare: 0,
         });

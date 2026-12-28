@@ -2164,6 +2164,7 @@ mod tests {
             deposits: Vec::new(),
             used: Default::default(),
             idle: Vec::new(),
+            undelivered: Vec::new(),
             held: Vec::new(),
             spare: 2,
         });
@@ -2290,6 +2291,7 @@ mod tests {
             deposits: Vec::new(),
             used: Default::default(),
             idle: Vec::new(),
+            undelivered: Vec::new(),
             held: Vec::new(),
             spare: 1,
         });

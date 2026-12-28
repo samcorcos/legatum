@@ -353,6 +353,7 @@ fn second_veteran_founds_when_first_takes_the_last_spare_iron() {
         deposits: Vec::new(),
         used: Default::default(),
         idle: Vec::new(),
+        undelivered: Vec::new(),
         held: Vec::new(),
         spare: 1,
     });

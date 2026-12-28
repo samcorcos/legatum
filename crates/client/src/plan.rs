@@ -1014,6 +1014,8 @@ struct SimSupply {
     lease_partners: BTreeSet<PlayerId>,
     /// Lease counterparties commercially connected at start of turn.
     initial_connected: BTreeSet<PlayerId>,
+    /// Lease counterparties cut off by something the viewer can't see (`blocked_partners`).
+    hidden_block: BTreeSet<PlayerId>,
     /// Lease counterparties currently commercially connected after applied orders.
     connected_partners: BTreeSet<PlayerId>,
     deposit_before_levy: [i32; Resource::ALL.len()],
@@ -1058,6 +1060,7 @@ impl SimSupply {
             deposit_before_levy[idx] = dep_sum;
         }
         let mut initial_connected = BTreeSet::new();
+        let mut hidden_block: BTreeSet<PlayerId> = BTreeSet::new();
         if has_supply && me_player.is_none_or(|p| p.alive) {
             let partner_known = |other: PlayerId, r: Resource| -> bool {
                 if !view.diplomacy.deals || !revealed[r as usize] {
@@ -1177,6 +1180,16 @@ impl SimSupply {
                         }
                     }
                 }
+                // The view's roads look open, yet the core says nothing passes: something out of
+                // sight blocks them, so no order planned here can count on the goods.
+                hidden_block = view
+                    .diplomacy
+                    .blocked_partners
+                    .iter()
+                    .copied()
+                    .filter(|p| initial_connected.contains(p))
+                    .collect();
+                initial_connected.retain(|p| !hidden_block.contains(p));
                 for &(to, r, amount) in &outgoing_leases {
                     if initial_connected.contains(&to) {
                         committed_exports[r as usize] += amount;
@@ -1296,6 +1309,7 @@ impl SimSupply {
             passed_checks: Cell::new(0),
             lease_partners,
             connected_partners: initial_connected.clone(),
+            hidden_block,
             initial_connected,
             deposit_before_levy,
             steel_supply,
@@ -1590,9 +1604,10 @@ impl SimSupply {
     /// `Order::SetCityDisposition` changes which counterparties have a commercial road endpoint.
     fn sync_commercial_partners(
         &mut self,
-        new_connected: BTreeSet<PlayerId>,
+        mut new_connected: BTreeSet<PlayerId>,
         resumed_policy: &ResumedImportPolicy<'_>,
     ) {
+        new_connected.retain(|p| !self.hidden_block.contains(p));
         if !self.has_supply || new_connected == self.connected_partners {
             return;
         }

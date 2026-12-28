@@ -379,6 +379,7 @@ fn adjacent_military_defends_threatened_supply_deposit_over_ruin() {
         }],
         used,
         idle: Vec::new(),
+        undelivered: Vec::new(),
         held: Vec::new(),
         spare: 0,
     });

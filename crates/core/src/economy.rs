@@ -1872,7 +1872,13 @@ fn gpt_transfers(
             || deal.gold_per_turn <= 0
             || !state.player(deal.from).alive
             || !state.player(deal.to).alive
-            || !crate::roads::commercial_connected_inner(state, deal.from, deal.to, viewer)
+            // A party's own deal uses the true roads, as `resources::resource_transfers` does.
+            || !crate::roads::commercial_connected_inner(
+                state,
+                deal.from,
+                deal.to,
+                viewer.filter(|&v| v != deal.from && v != deal.to),
+            )
         {
             out.push(0);
             continue;

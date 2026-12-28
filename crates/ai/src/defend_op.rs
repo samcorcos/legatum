@@ -3146,6 +3146,7 @@ mod tests {
             deposits: vec![],
             used: Default::default(),
             idle: vec![],
+            undelivered: Vec::new(),
             held: vec![],
             spare: 6,
         });
@@ -3612,6 +3613,7 @@ mod tests {
                 deposits: vec![],
                 used: Default::default(),
                 idle: vec![],
+                undelivered: Vec::new(),
                 held: vec![],
                 spare: 4,
             }]
@@ -4776,6 +4778,7 @@ mod tests {
                 deposits: Vec::new(),
                 used: Default::default(),
                 idle: Vec::new(),
+                undelivered: Vec::new(),
                 held: Vec::new(),
                 spare: 2,
             },
@@ -4790,6 +4793,7 @@ mod tests {
                 deposits: Vec::new(),
                 used: Default::default(),
                 idle: Vec::new(),
+                undelivered: Vec::new(),
                 held: Vec::new(),
                 spare: 1,
             },

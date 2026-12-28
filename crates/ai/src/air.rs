@@ -1278,6 +1278,7 @@ mod tests {
             deposits: vec![],
             used: Default::default(),
             idle: vec![],
+            undelivered: Vec::new(),
             held: vec![],
             spare,
         }
@@ -1812,6 +1813,7 @@ mod tests {
                 parts: vec![],
             },
             idle: vec!["Research Lab".into(), "Tank".into()],
+            undelivered: Vec::new(),
             held: vec![],
             spare: 1,
         }]

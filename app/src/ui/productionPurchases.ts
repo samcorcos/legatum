@@ -165,18 +165,24 @@ export function resolveUpgradePlan(
       if (v < 0) { anyFreed = true; break; }
     }
   }
-  if (unit.upgrade_supply_blocker && !anyFreed) {
+  // No form can be supplied: the core names the next one up (`rules::units::next_upgrade_step`), not the newest.
+  const blockedPlan = (blocker: string): ResolvedUpgradePlan => {
+    const to = (full && unit.upgrade_to) || newest;
+    const own = full ? unit.upgrade_breakdown ?? null : breakdown;
     return {
-      to: newest,
-      steps,
-      cost: baseCost,
-      breakdown,
-      addedNeeds: addedFor(newest),
-      freedNeeds: freedFor(newest),
-      need: unit.upgrade_need ?? null,
-      blocker: unit.upgrade_supply_blocker,
+      to,
+      steps: full && unit.upgrade_steps?.length ? unit.upgrade_steps : steps,
+      cost: full ? own?.total ?? unit.upgrade_cost ?? null : baseCost,
+      breakdown: own,
+      addedNeeds: addedFor(to),
+      freedNeeds: freedFor(to),
+      need: primaryUpgradeNeed(to),
+      blocker,
       heldBack: null,
     };
+  };
+  if (unit.upgrade_supply_blocker && !anyFreed) {
+    return blockedPlan(unit.upgrade_supply_blocker);
   }
   const hasViewSupply = Boolean(view.supply?.length);
   const stepSupplyBlocker = (stepKind: UnitKind): { blocker: string; missingNeed: Resource | null } | null => {
@@ -262,17 +268,7 @@ export function resolveUpgradePlan(
       }
     }
   }
-  return {
-    to: newest,
-    steps,
-    cost: baseCost,
-    breakdown,
-    addedNeeds: addedFor(newest),
-    freedNeeds: freedFor(newest),
-    need: primaryUpgradeNeed(newest),
-    blocker: unit.upgrade_supply_blocker ?? targetBlocker.blocker,
-    heldBack: null,
-  };
+  return blockedPlan(unit.upgrade_supply_blocker ?? targetBlocker.blocker);
 }
 
 /** Live upgrade target `unit` can legally upgrade into right now (tech, territory/city, Gold, and live supply/Machines), or null if blocked. */

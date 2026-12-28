@@ -851,7 +851,7 @@ mod tests {
     }
 
     #[test]
-    fn hidden_interdiction_stops_settlement_but_not_the_buyers_forecast() {
+    fn a_hidden_blocker_shows_in_the_buyers_own_deal_and_nowhere_else() {
         let mut s = trade_world();
         connect(&mut s.map, at(3, 6), &[at(15, 6)]);
         transit_war(&mut s);
@@ -866,12 +866,35 @@ mod tests {
         );
         crate::game::spawn_unit(&mut s, P2, UnitKind::Spearman, at(9, 6));
         let fog = crate::player_view(&s, P1);
-        assert_eq!(fog.economy.gold_per_turn, before.economy.gold_per_turn);
+        // The buyer is told that the goods don't arrive and that the Gold stays (user, 2026-12-28).
+        assert!(fog.diplomacy.effective_resource_transfers.is_empty());
+        assert_eq!(fog.diplomacy.blocked_partners, vec![P0]);
         assert_eq!(
-            fog.diplomacy.effective_resource_transfers,
-            before.diplomacy.effective_resource_transfers
+            fog.economy.gold_per_turn,
+            crate::economy::player_income(&s, P1).gold
         );
-        assert_eq!(fog.supply, before.supply);
+        let iron = fog
+            .supply
+            .iter()
+            .find(|v| v.resource == Resource::Iron)
+            .unwrap();
+        assert_eq!(iron.supplied.total, 0);
+        assert_eq!(
+            iron.undelivered,
+            vec![crate::resources::UndeliveredImport {
+                from: P0,
+                amount: 1,
+                road_blocked: true
+            }]
+        );
+        // Never what blocks the road, whose it is or where: the map, the units and the routes open
+        // to new deals read as before.
+        assert_eq!(fog.units, before.units);
+        assert_eq!(fog.tiles, before.tiles);
+        assert_eq!(
+            fog.diplomacy.commercial_partners,
+            before.diplomacy.commercial_partners
+        );
         assert_eq!(crate::economy::effective_gpt_transfers(&s, |_| 20), vec![0]);
         assert!(crate::resources::effective_resource_transfers(&s).is_empty());
         crate::game::spawn_unit(&mut s, P1, UnitKind::Scout, at(10, 6));
@@ -902,14 +925,16 @@ mod tests {
             let errors = validate_orders(state, P1, std::slice::from_ref(order));
             assert!(errors.is_empty(), "open {order:?}: {errors:?}");
         }
-        let before = crate::player_view(state, P1);
         crate::game::spawn_unit(state, P2, UnitKind::Spearman, at(9, 6));
-        let fog = crate::player_view(state, P1);
-        assert_eq!(before.industry, fog.industry);
-        assert_eq!(before.cities, fog.cities);
         for order in orders {
+            // Planning refuses what resolution would, and says the goods aren't arriving.
             let errors = validate_orders(state, P1, std::slice::from_ref(order));
-            assert!(errors.is_empty(), "fog {order:?}: {errors:?}");
+            assert!(
+                errors.iter().any(|e| e
+                    .message
+                    .contains("from Athens isn't arriving because the road is blocked")),
+                "fog {order:?}: {errors:?}"
+            );
             let (_, events) = resolve_turn(
                 state,
                 &std::collections::BTreeMap::from([(P1, vec![order.clone()])]),
@@ -931,7 +956,7 @@ mod tests {
     }
 
     #[test]
-    fn planning_iron_orders_does_not_probe_the_fog() {
+    fn planning_iron_orders_knows_the_deal_is_cut() {
         use crate::{Order, ProductionItem};
         let mut s = trade_world();
         connect(&mut s.map, at(3, 6), &[at(15, 6)]);
@@ -959,6 +984,48 @@ mod tests {
     }
 
     #[test]
+    fn a_blocked_upgrade_names_the_next_form_and_the_cut_deal() {
+        let mut s = trade_world();
+        s.setup.industry = true;
+        s.setup.rule_experiments.industry = true;
+        connect(&mut s.map, at(3, 6), &[at(15, 6)]);
+        transit_war(&mut s);
+        add_iron_sale(&mut s);
+        s.diplomacy.as_mut().unwrap().resource_deals[0].resource = Resource::Coal;
+        s.map.get_mut(at(3, 6)).unwrap().resource = Some(Resource::Coal);
+        for p in [P0, P1] {
+            s.player_mut(p).techs.extend(TechId::ALL);
+        }
+        s.player_mut(P1).gold = 10_000;
+        let unit = crate::game::spawn_unit(&mut s, P1, UnitKind::Cuirassier, at(15, 6));
+        let order = crate::Order::UpgradeUnit { unit };
+        let own = |s: &GameState| {
+            let v = crate::player_view(s, P1);
+            v.units.iter().find(|u| u.id == unit).unwrap().clone()
+        };
+        assert_eq!(own(&s).upgrade_to, Some(UnitKind::Cavalry));
+        assert_eq!(own(&s).upgrade_supply_blocker, None);
+        crate::game::spawn_unit(&mut s, P2, UnitKind::Spearman, at(9, 6));
+        let u = own(&s);
+        assert_eq!(
+            (u.upgrade_to, u.upgrade_need),
+            (Some(UnitKind::Cavalry), Some(Resource::Coal))
+        );
+        assert_eq!(
+            u.upgrade_supply_blocker.as_deref(),
+            Some("Needs 1 Coal: 1 Coal from Athens isn't arriving because the road is blocked.")
+        );
+        assert_eq!(u.upgrade_held_back, None);
+        let errors = crate::rules::validate_orders(&s, P1, &[order]);
+        assert!(
+            errors[0]
+                .message
+                .contains("upgrading to Cavalry: needs 1 Coal"),
+            "{errors:?}"
+        );
+    }
+
+    #[test]
     fn visible_foreign_endpoints_only_disclose_razing() {
         let mut s = trade_world();
         s.setup.rule_experiments.provinces = true;
@@ -981,7 +1048,7 @@ mod tests {
     }
 
     #[test]
-    fn planning_machines_and_aircraft_uses_visible_oil() {
+    fn planning_machines_and_aircraft_knows_the_oil_is_cut() {
         use crate::{BuildingKind, Order, ProductionItem};
         let mut s = trade_world();
         s.setup.industry = true;
@@ -1039,7 +1106,7 @@ mod tests {
             crate::industry::supply_summary(&plants, P1).machines_supply,
             0
         );
-        assert_eq!(before, crate::player_view(&plants, P1));
+        assert_ne!(before.supply, crate::player_view(&plants, P1).supply);
         let item = ProductionItem::Unit {
             unit: UnitKind::Tank,
         };
