@@ -169,7 +169,7 @@ jobs:
         run: npm run e2e:hosted
         working-directory: app
         env:
-          LEGATUM_HOSTED_WORKERS: 4
+          LEGATUM_HOSTED_WORKERS: 2 # faster here than 1 or 4: one long test sets the pace, and more workers slow it
 
       - name: Create the Cloudflare Pages project if it is missing
         if: steps.gate.outputs.deploy == 'true'
