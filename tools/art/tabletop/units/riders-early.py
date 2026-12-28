@@ -1130,8 +1130,9 @@ def likeness(head, box, middle, scale, turn):
 
 def slung(level, box, back, leather):
     """The rawhide shield on his back: a shallow dish with a stitched rim, lying against his tunic on his chest's bone, and the
-    sling's leather from his shoulder and his ribs in behind it. Wider or farther to his right, it would cut his raised arm."""
-    middle, out, small = np.array([-.62, -4.6, 33.4]), norm((-.14, -1, .06)), 3.85 / 4.42
+    sling's leather from his shoulder and his back into it. Wider or farther to his right, it would cut his raised arm, and
+    leather farther round his ribs would cut the left one."""
+    middle, out, small = np.array([-.637, -4.72, 33.407]), norm((-.14, -1, .06)), 3.85 / 4.42
     up = norm(UP - out * (out @ UP))
     side = np.cross(up, out)
     n = (18, 12, 8)[level]
@@ -1158,8 +1159,10 @@ def slung(level, box, back, leather):
         m.held((19, 1))
         m.v['n'][:, 3], m.v['extra'][:, 1] = 127, 10
         out_.append(m)
-    for path in ([(-2.3, -1.7, 37.25), (-2.2, -3.2, 37.0), (-1.9, -4.45, 36.0)], [(3.2, -2.7, 32.7), (2.75, -3.75, 32.8), (1.8, -4.65, 32.9)]):
+    for path in ([(-2.3, -1.7, 37.25), (-2.2, -3.2, 37.0), (-1.9, -4.6, 36.0)], [(1.6, -3.5, 32.3), (1.4, -4.3, 32.4), (.9, -5.17, 32.6)]):
         out_.append(tube([np.array(p) for p in path], [(.4, .14)] * 3, (6, 4, 3)[level], leather, [[(19, 1)]] * 3, UP))
+        if not .12 < (np.array(path[-1]) - middle) @ out < .5 or np.linalg.norm(np.array(path[-1]) - middle) > 4 * small:
+            raise SystemExit('A strap misses the shield on his back')
     return out_
 
 
