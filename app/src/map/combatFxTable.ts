@@ -5,11 +5,10 @@
 import { ARC, INTERCEPT_BURSTS, interceptImpacts, interceptPoses, rnd, type CombatPlan, type FxCapture, type FxClash, type FxDeath, type FxIntercept, type FxLoot, type FxShot, type Pt, type ShotKind } from './combatFx';
 import { AIR_HEIGHT, GUNPOWDER, HEAVY, PER_SHOT, airAt, cachedSprite, drawAircraft, drawInterceptLabel, drawLootAmount, drawPlane, drawRazed, drawTrail, easeOut, playFx, washDab, type AirShade, type FxView } from './combatFxDraw';
 import { airPlanImage } from '../unitArt';
+import { MACHINES } from './unitPoses';
 import type { Rect } from './compass';
 import type { Terrain } from '../types';
 
-/** Units that burn when they are lost: vehicles, and guns with their powder beside them. */
-const MACHINES: ReadonlySet<string> = new Set(['FieldCannon', 'Howitzer', 'Artillery', 'RocketArtillery', 'EarlyTank', 'Tank', 'MainBattleTank', 'MechanisedInfantry', 'CombatDrone', 'HunterKiller', 'AutonomousArmour']);
 /** What goes up in flames where it lands. A stone, a ball and small shot only hit. */
 const BURSTS: ReadonlySet<ShotKind> = new Set(['shell', 'rocket', 'drone', 'bombs']);
 export type Ground = 'earth' | 'sand' | 'snow' | 'stone' | 'water';
@@ -260,8 +259,8 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     thrown(v.ground(at), seed, t0, x, y, 0.16, 2);
     air(v.ground(at), seed, t0, 420, x, y, 2, 0.04, 0.12, 0.05, 0.12, 0.8);
   };
-  /** A heavy thing comes down at the ground point (x, y): what lies there goes up beside the piece and rolls out low over the ground. Powder burns first, and its smoke drifts `away` from the piece and its banner. */
-  const burst = (seed: number, t0: number, on: Ground, x: number, y: number, size: number, powder: boolean, thick: number, along: Pt, away = 1) => {
+  /** A heavy thing comes down at the ground point (x, y): what lies there goes up beside the piece and rolls out low over the ground. Powder burns first, and its `fumes` drift `away` from the piece and its banner. */
+  const burst = (seed: number, t0: number, on: Ground, x: number, y: number, size: number, powder: boolean, thick: number, along: Pt, away = 1, fumes: Air = 'soot') => {
     if (t < t0 || t > t0 + 1700) return;
     const wet = on === 'water';
     air(on, seed + 1, t0, wet ? 640 : 950, x, y + mark * 0.03, 11, 0.1 * size, 0.3 * size, 0.66 * size, 0.07, thick);
@@ -269,7 +268,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     air(on, seed + 2, t0, wet ? 600 : 780, x, y - mark * 0.05, 10, 0.1 * size, 0.23 * size, 0.24 * size, 1.05 * size, thick, along);
     thrown(on, seed, t0, x, y, 0.85 * size, Math.round(13 * size));
     if (!powder) return;
-    if (!wet) air('soot', seed + 3, t0 + 90, 1350, x, y - mark * 0.16, 11, 0.13 * size, 0.34 * size, 0.2 * size, 0.8 * size, 0.72 * thick, { x: away * 0.5, y: -0.05 });
+    if (!wet) air(fumes, seed + 3, t0 + 90, 1350, x, y - mark * 0.16, 11, 0.13 * size, 0.34 * size, 0.2 * size, 0.8 * size, 0.72 * thick, { x: away * 0.5, y: -0.05 });
     air('fire', seed + 4, t0, 260, x, y - mark * 0.12, 5, 0.1 * size, 0.22 * size, 0.17 * size, 0.26 * size, 1);
     glow(t0, x, y - hp * 0.12, hp * 0.52 * Math.min(1, size), 120);
   };
@@ -439,7 +438,8 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     // The approach is over the attacker's own ground, the blow on the ground of what it strikes.
     if (c.mounted && under !== 'water') air(under, c.seed + 3, c.t - stepMs * 0.45, 800, a.x + dx * 0.25, a.y + dy * 0.25 + hp * 0.1, 7, 0.06, 0.2, 0.32, 0.12, 0.7, { x: -ux * 0.3, y: 0 });
     if (c.guns) report(c.seed + 4, c.t - stepMs * 0.3, a.x + dx * 0.2, a.y + dy * 0.2 - hp * 0.45, ux, uy, c.armour ? 1.15 : 0.7);
-    if (c.armour) { burst(c.seed, c.t, on, b.x - ux * hp * 0.4, b.y - uy * hp * 0.32, 0.8, true, thick, STILL, ux > 0 ? -1 : 1); return; }
+    // Its smoke is pale: a dark cloud this near the struck piece would look like a loss.
+    if (c.armour) { burst(c.seed, c.t, on, b.x - ux * hp * 0.4, b.y - uy * hp * 0.32, 0.8, true, thick, STILL, ux > 0 ? -1 : 1, 'smoke'); return; }
     jolt(c.seed, c.t, on, p.x, p.y, hp * 0.32, 1, thick, { x: ux * 0.15, y: 0 });
     // Steel on steel, or on stone: a small glint, gone at once.
     if (c.hit && !c.guns) glint(c.t, p.x, p.y - hp * 0.36);
@@ -448,10 +448,17 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
   /** A loss. A man is seen to fall, and raises the dust as he lands; a machine burns under a dark column; a boat goes down in foam. */
   function death(d: FxDeath, at: Pt) {
     const p = v.toScreen(at), on = v.ground(at), wet = on === 'water', machine = !wet && MACHINES.has(d.unit.kind);
-    if (v.far) { speck(machine ? 'soot' : on, d.seed, d.t, 900, p, 3, 0.38, machine ? 1 : 0.2, 0.95); return; }
+    if (v.far) {
+      // Pale and a little larger than a blow, so that the eye finds it among the pieces.
+      speck(wet ? on : 'smoke', d.seed, d.t, 900, p, 4, 0.5, 0.25, 1);
+      if (machine) speck('soot', d.seed + 3, d.t + 80, 1000, p, 3, 0.38, 1, 0.95);
+      return;
+    }
     if (wet) {
       air(on, d.seed, d.t + 60, 720, p.x, p.y, 9, 0.1, 0.26, 0.22, 0.6, 0.95);
       air(on, d.seed + 2, d.t + 160, 1000, p.x, p.y + hp * 0.06, 16, 0.07, 0.16, 0.85, 0.01, 0.85);
+      // The water closes over its stand (`Pose::sunk` in board.rs), which would else be gone from one frame to the next.
+      air(on, d.seed + 5, d.t + 400, 560, p.x, p.y + hp * 0.06, 12, 0.14, 0.26, 0.42, 0.01, 1);
       thrown(on, d.seed, d.t + 60, p.x, p.y, 0.6, 12);
       thrown('wood', d.seed + 3, d.t + 120, p.x, p.y, 0.45, 5);
       return;
@@ -460,6 +467,8 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     air(on, d.seed + 2, lands, machine ? 900 : 480, p.x, p.y + hp * 0.06, machine ? 9 : 14, 0.09, machine ? 0.23 : 0.27, machine ? 0.6 : 0.8, 0.1, machine ? 0.75 : 1);
     thrown(on, d.seed, lands, p.x, p.y + hp * 0.05, 0.55, machine ? 9 : 5, !machine);
     if (!machine) return;
+    // Its wide stand goes under in a ring of dust.
+    air(on, d.seed + 5, d.t + 310, 640, p.x, p.y + hp * 0.06, 14, 0.12, 0.25, 0.6, 0.03, 0.9);
     glow(d.t, p.x, p.y - hp * 0.2, hp * 0.55, 160);
     air('fire', d.seed + 4, d.t, 620, p.x, p.y - hp * 0.12, 7, 0.08, 0.2, 0.16, 0.4, 0.95);
     air('soot', d.seed, d.t + 60, 1450, p.x, p.y - hp * 0.05, 16, 0.13, 0.38, 0.2, 1.8, 0.75, { x: 0.28, y: -0.1 });

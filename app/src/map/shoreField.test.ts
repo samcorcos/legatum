@@ -144,6 +144,23 @@ it('bends a river round a town the seat knows, and leaves the rest of the map al
   expect(field.update(view, new Set([at(1, 8)]))).toEqual([]);
 });
 
+// A hex at the edge of the map also decides the depth of the sea past it.
+it.each([
+  ['west', [0, 4], [0, 6]], ['east', [11, 5], [11, 7]], ['north', [4, 0], [6, 0]], ['south', [4, 9], [6, 9]],
+])('paints the same sea at the %s edge in whichever order it was explored', (_, a, b) => {
+  const spots = [a, b].map(([c, r]) => at(c, r));
+  const sea = (known: number[]) => ({
+    width: W, height: H,
+    tiles: Array.from({ length: W * H }, (_, i) => spots.includes(i) ? known.includes(i) ? tile('Ocean') : hide(tile('Ocean')) : tile('Coast')),
+  });
+  const fresh = whole(sea(spots)).all;
+  for (const first of spots) {
+    const field = new ShoreField(W, H), c = canvas(field);
+    for (const known of [[], [first], spots]) c.add(field.update(sea(known)));
+    expect(Buffer.compare(c.all, fresh), `${first} first`).toBe(0);
+  }
+});
+
 it('ends with the rivers of a fresh map after any run of towns and rivers that come and go', () => {
   let view = world(), dice = 5;
   const roll = (n: number) => (dice = (dice * 48271) % 2147483647) % n;
@@ -154,6 +171,10 @@ it('ends with the rivers of a fresh map after any run of towns and rivers that c
     view = { ...view, tiles };
     const towns = new Set(Array.from({ length: roll(3) }, (_, k) => at(2 + 4 * k, 1 + roll(H - 2))));
     c.add(field.update(view, towns));
-    expect(Buffer.compare(rivers(c.all), rivers(whole(view, towns).all)), `step ${step}`).toBe(0);
+    const fresh = whole(view, towns).all;
+    expect(Buffer.compare(rivers(c.all), rivers(fresh)), `step ${step}`).toBe(0);
+    // Clear of the sea, the water also runs the same way.
+    const turned = fresh.findIndex((v, i) => i % 4 === 2 && v !== c.all[i] && fresh[i - 1] > 128 - 32 && fresh[i - 2] > 160);
+    expect(turned, `the way a river runs at step ${step}`).toBe(-1);
   }
 });

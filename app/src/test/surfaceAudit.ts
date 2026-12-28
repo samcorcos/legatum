@@ -3,7 +3,10 @@ import type { Event, PlayerView } from '../types';
 /**
  * What a renderer upload shows that `view` does not: the one place the 3D map's privacy rule is checked. The unit tests
  * call it on recorded uploads and mapSurface.spec.ts serializes it into the hosted page, so it uses nothing outside its body.
- *   - Terrain is exactly the view's explored tiles, with unexplored ones sent as null and no extra field but its natural wonders.
+ *   - Terrain is exactly the view's explored tiles, with unexplored ones sent as null and no extra fields except its sorted natural
+ *     `wonders` and optional sorted `resources` list. In `resources`, mineral deposits (`Stone`, `Copper`, `Iron`, `Coal`, `Niter`,
+ *     `Silicon`) need the tile only explored (live or remembered, and already tech-revealed by `view`), while live-only entries (none
+ *     yet; future `Fish`) need the tile explored and in sight now.
  *   - Shores and rivers follow explored tiles only (`shore`).
  *   - A unit stands on a tile in sight now.
  *   - A town is one the view lists on that explored tile, in sight or remembered: its size, its health, its owner's age and whether Walls
@@ -13,6 +16,7 @@ import type { Event, PlayerView } from '../types';
  *     view names for it, and one being built is as far on as that empire's public count.
  *   - A built wonder is the one the view lists on that tile, and one being built is as far on as the view says of its city. Both are public
  *     also on land the seat has not explored, so a row is the tile, the name and the stage and nothing else.
+ *   - Fish swim on a tile in sight now where the view lists Fish.
  *   - Border lines lie on explored tiles the view gives an owner, on the sides toward another's or unexplored land.
  *   - Roads lie on explored tiles only, and leave by the sides the view has there. So do rivers.
  *   - While a turn plays back (`before`, the seat's own view of the turn before), a town, a work, a camp, a ruin, a road
@@ -115,10 +119,10 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     return found;
   }
   if (method === 'update') {
-    const sent = JSON.parse(args[0] as string) as { seat: number; size: number[]; tiles: unknown[]; wonders?: [number, string][] };
+    const sent = JSON.parse(args[0] as string) as { seat: number; size: number[]; tiles: unknown[]; wonders?: [number, string][]; resources?: [number, string][] };
     seat(sent.seat);
     if (sent.size[0] !== width || sent.size[1] !== height || sent.tiles.length !== tiles.length) return [...found, 'terrain of another map'];
-    const extra = Object.keys(sent).filter((k) => !['format', 'seat', 'size', 'tiles', 'wonders'].includes(k));
+    const extra = Object.keys(sent).filter((k) => !['format', 'seat', 'size', 'tiles', 'wonders', 'resources'].includes(k));
     if (extra.length) found.push('terrain fields ' + extra.join());
     tiles.forEach((t, i) => {
       const known = t.explored ? JSON.stringify([t.terrain, t.visible, sides(t.river)]) : 'null';
@@ -126,6 +130,10 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     });
     const known = tiles.flatMap((t, i) => t.explored && t.wonder ? [[i, t.wonder]] : []);
     if (JSON.stringify(sent.wonders ?? []) !== JSON.stringify(known)) found.push(`natural wonders ${JSON.stringify(sent.wonders)}, the view has ${JSON.stringify(known)}`);
+    const drawn = new Set(['Stone', 'Copper', 'Iron', 'Coal', 'Niter', 'Silicon']);
+    const liveOnly = new Set<string>();
+    const knownResources = tiles.flatMap((t, i) => t.explored && t.resource && drawn.has(t.resource) && (!liveOnly.has(t.resource) || t.visible) ? [[i, t.resource]] : []);
+    if (JSON.stringify(sent.resources ?? []) !== JSON.stringify(knownResources)) found.push(`resources ${JSON.stringify(sent.resources)}, the view has ${JSON.stringify(knownResources)}`);
     return found;
   }
   if (method === 'update_roads') {
@@ -169,6 +177,9 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     } else if (method === 'update_sites') {
       const { tile, kind } = row as { tile: number; kind: string }, t = tiles[tile];
       if (!t?.explored || !views.some((v) => kind === 'Ruin' ? v.tiles[tile]!.ruin : kind === 'Camp' ? v.barbarian_camps?.some((c) => at(c.pos) === tile) : tomb(v, tile, kind))) found.push(`${kind} on tile ${tile} is not in the view`);
+    } else if (method === 'update_fish') {
+      seen(row, 'fish');
+      if (tiles[row as number]?.resource !== 'Fish') found.push(`fish on tile ${String(row)} that the view does not have`);
     } else if (method === 'update_landmarks') {
       const [tile, building, stage, ...more] = row as [number, string, number?, ...unknown[]];
       const site = (v: PlayerView) => v.cities.some((c) => {

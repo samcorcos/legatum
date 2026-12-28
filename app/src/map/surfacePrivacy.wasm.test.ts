@@ -33,7 +33,7 @@ afterAll(() => vi.unstubAllGlobals());
 async function recorder() {
   const uploads: Upload[] = [];
   const accept: Record<string, (...args: never[]) => unknown> = {
-    update: () => undefined, update_shores: () => undefined, update_cities: () => undefined, update_improvements: () => undefined, update_sites: () => undefined, update_landmarks: () => undefined, update_roads: () => undefined, update_borders: () => undefined,
+    update: () => undefined, update_shores: () => undefined, update_cities: () => undefined, update_improvements: () => undefined, update_sites: () => undefined, update_landmarks: () => undefined, update_fish: () => undefined, update_roads: () => undefined, update_borders: () => undefined,
     update_units: () => undefined,
     pose_units: (rows: Float32Array) => {
       const units = placed(uploads, 'update_units') as { id: number }[];
@@ -88,7 +88,7 @@ describe.each(['p892-race-panel-t203', 'sidebar-mid-t117', 'p892-fighter-t204-14
       expect(audit(view, uploads), `player ${view.me}`).toEqual([]);
       // A new view must replace every layer: one that is not sent again would still show the last empire's.
       expect([...new Set(uploads.map((u) => u.method))].sort()).toEqual(expect.arrayContaining(
-        ['update', 'update_cities', 'update_improvements', 'update_sites', 'update_landmarks', 'update_roads', 'update_borders', 'update_units', 'pose_units']));
+        ['update', 'update_cities', 'update_improvements', 'update_sites', 'update_landmarks', 'update_fish', 'update_roads', 'update_borders', 'update_units', 'pose_units']));
       for (const tile of input.modeledCities ?? []) {
         expect(view.tiles[tile]!.explored, `player ${view.me}: tile ${tile} counted as drawn`).toBe(true);
       }
@@ -129,6 +129,36 @@ describe.each(['p892-race-panel-t203', 'sidebar-mid-t117', 'p892-fighter-t204-14
       }
     }
     expect(Math.min(named, untold), 'the save has wonders found and not found').toBeGreaterThan(0);
+    map.dispose();
+  });
+
+  it('sends mineral deposits only on explored tiles, never leaking unexplored ores', async () => {
+    const map = await recorder();
+    const minerals = new Set(['Stone', 'Copper', 'Iron', 'Coal', 'Niter', 'Silicon']);
+    // Ground truth across all seats for explored vs unexplored deposit tiles.
+    const allDeposits = new Map<number, string>();
+    for (const v of views) {
+      v.tiles.forEach((t, i) => {
+        if (t.resource && minerals.has(t.resource)) allDeposits.set(i, t.resource);
+      });
+    }
+    let shown = 0, hiddenUnexplored = 0;
+    for (const view of views) {
+      const packet = map.draw(view).uploads.find((u) => u.method === 'update')!.args[0] as string;
+      const sent = JSON.parse(packet) as { tiles: unknown[]; resources?: [number, string][] };
+      const expected = view.tiles.flatMap((t, i) => t.explored && t.resource && minerals.has(t.resource) ? [[i, t.resource] as const] : []);
+      expect(sent.resources ?? [], `player ${view.me}`).toEqual(expected);
+      for (const [i, res] of allDeposits) {
+        const t = view.tiles[i]!;
+        if (t.explored && t.resource === res) { shown++; continue; }
+        if (!t.explored) hiddenUnexplored++;
+        expect(sent.resources ?? [], `player ${view.me} must not see ${res} on tile ${i}`).not.toContainEqual([i, res]);
+        const forged: [number, string][] = [...sent.resources ?? [], [i, res] as [number, string]].sort((a, b) => a[0] - b[0]);
+        expect(leaks(view, 'update', [JSON.stringify({ ...sent, resources: forged })])).toHaveLength(1);
+      }
+    }
+    expect(shown, 'save exercises visible mineral deposits').toBeGreaterThan(0);
+    expect(hiddenUnexplored, 'save exercises unexplored mineral deposits').toBeGreaterThan(0);
     map.dispose();
   });
 
@@ -249,5 +279,176 @@ describe.each(['p892-race-panel-t203', 'sidebar-mid-t117', 'p892-fighter-t204-14
     for (const [kind, t] of [['Ruin', { ruin: false }], ['Ruin', { ruin: true, explored: false }], ['Camp', { ruin: true }]] as const) expect(sites(kind, t)).toHaveLength(1);
     for (const [site, t] of [[{ upgraded: true }, {}], [{ kind: 'Mine' }, {}], [{}, { pillaged: true }], [{ pillaged: true }, {}]]) expect(works(site!, t!)).toHaveLength(1);
     map.dispose();
+  });
+});
+
+// No checked-in save holds Fish, so this one is given some before the engine loads it: the views are the engine's own.
+it('sends each empire the Fish it has in sight, and none that it remembers or has not found', async () => {
+  const save = JSON.parse(text('p892-race-panel-t203')) as { map: { tiles: { terrain: string; resource: string | null }[] } };
+  save.map.tiles.forEach((t) => { if (t.terrain === 'Coast') t.resource = 'Fish'; });
+  const game = Game.load(JSON.stringify(save));
+  const seats = (JSON.parse(game.view(0)) as PlayerView).players.filter((p) => p.alive);
+  const views = seats.map((p) => JSON.parse(game.view(p.id)) as PlayerView);
+  game.free();
+  const map = await recorder(), sent: number[][] = [];
+  let remembered = 0, hidden = 0;
+  for (const view of views) {
+    const { uploads } = map.draw(view), fish = placed(uploads, 'update_fish') as number[];
+    expect(audit(view, uploads), `player ${view.me}`).toEqual([]);
+    const real = save.map.tiles.flatMap((t, i) => t.resource === 'Fish' ? [i] : []);
+    expect(fish, `player ${view.me}`).toEqual(real.filter((i) => view.tiles[i]!.explored && view.tiles[i]!.visible));
+    const slip = (i: number) => leaks(view, 'update_fish', [JSON.stringify([view.me, [i]])]);
+    const past = real.filter((i) => view.tiles[i]!.explored && !view.tiles[i]!.visible), dark = real.filter((i) => !view.tiles[i]!.explored);
+    for (const i of [past[0], dark[0]]) if (i !== undefined) expect(slip(i), `tile ${i} for player ${view.me}`).not.toEqual([]);
+    remembered += past.length; hidden += dark.length;
+    sent.push(fish);
+  }
+  expect(sent.filter((f) => f.length).length, 'empires with Fish in sight').toBeGreaterThan(1);
+  expect(Math.min(remembered, hidden), 'Fish remembered and Fish not found').toBeGreaterThan(0);
+  // The next empire in the same renderer gets its own list, and the last one's would be caught.
+  const [a, b] = sent.flatMap((f, i) => sent.flatMap((g, j) => g.length && f.some((t) => !g.includes(t)) ? [[i, j]] : []))[0] as [number, number];
+  map.draw(views[a]!);
+  const after = map.draw(views[b]!).uploads;
+  expect(placed(after, 'update_fish')).toEqual(sent[b]);
+  expect(leaks(views[b]!, 'update_fish', [JSON.stringify([views[b]!.me, sent[a]])])).not.toEqual([]);
+  // Out of sight, the same tiles send nothing.
+  const dark = { ...views[b]!, tiles: views[b]!.tiles.map((t) => ({ ...t, visible: false })) };
+  expect(placed(map.draw(dark).uploads, 'update_fish')).toEqual([]);
+  map.dispose();
+});
+
+/** Edit specific tile objects and player 0's tech list inside a raw save string without touching 64-bit integer seeds elsewhere. */
+function stageSave(save: string, tileEdits: Map<number, string | null>, p0Techs: string[]): string {
+  // Replace player 0's techs array (first `"techs":[...]` in the save).
+  let out = save.replace(/"techs":\[[^\]]*\]/, `"techs":${JSON.stringify(p0Techs)}`);
+  if (tileEdits.size === 0) return out;
+  const marker = '"tiles":[';
+  const start = out.indexOf(marker);
+  if (start < 0) throw new Error('map.tiles not found');
+  let pos = start + marker.length;
+  let idx = 0;
+  const pieces: string[] = [out.slice(0, pos)];
+  let cursor = pos;
+  while (pos < out.length && out[pos] !== ']') {
+    const objStart = pos;
+    let depth = 0, inStr = false, esc = false;
+    while (pos < out.length) {
+      const ch = out[pos]!;
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === '\\') esc = true;
+        else if (ch === '"') inStr = false;
+      } else if (ch === '"') {
+        inStr = true;
+      } else if (ch === '{') {
+        depth++;
+      } else if (ch === '}') {
+        depth--;
+        if (depth === 0) { pos++; break; }
+      }
+      pos++;
+    }
+    const edit = tileEdits.get(idx);
+    if (edit !== undefined) {
+      const tileObj = JSON.parse(out.slice(objStart, pos)) as Record<string, unknown>;
+      if (edit === null) delete tileObj.resource;
+      else tileObj.resource = edit;
+      pieces.push(out.slice(cursor, objStart), JSON.stringify(tileObj));
+      cursor = pos;
+    }
+    idx++;
+    if (out[pos] === ',') pos++;
+  }
+  pieces.push(out.slice(cursor));
+  return pieces.join('');
+}
+
+describe('staged strategic mineral tech-reveal privacy', () => {
+  it('hides strategic deposits on explored tiles until their revealing tech is researched, matching an empty twin beforehand', async () => {
+    const raw = text('sidebar-mid-t117');
+    const parsed = JSON.parse(raw) as { players: { techs: string[] }[]; map: { tiles: { terrain: string; resource?: string | null; improvement?: unknown; city?: unknown; wonder?: unknown }[] } };
+    const baseGame = Game.load(raw);
+    const baseView = JSON.parse(baseGame.view(0)) as PlayerView;
+    baseGame.free();
+
+    const pickExplored = (terrain: string, used: Set<number>) => {
+      const i = baseView.tiles.findIndex((t, idx) =>
+        !used.has(idx) && t.explored && t.terrain === terrain && !t.resource && !t.wonder && !t.improvement && !parsed.map.tiles[idx]?.resource && !parsed.map.tiles[idx]?.city);
+      expect(i, `explored empty ${terrain} tile`).toBeGreaterThanOrEqual(0);
+      used.add(i);
+      return i;
+    };
+
+    const used = new Set<number>();
+    const staged: { tile: number; resource: string; tech: string; terrain: string }[] = [
+      { tile: pickExplored('Hills', used), resource: 'Iron', tech: 'IronWorking', terrain: 'Hills' },
+      { tile: pickExplored('Forest', used), resource: 'Coal', tech: 'Industrialization', terrain: 'Forest' },
+      { tile: pickExplored('Hills', used), resource: 'Coal', tech: 'Industrialization', terrain: 'Hills' },
+      { tile: pickExplored('Plains', used), resource: 'Niter', tech: 'Gunpowder', terrain: 'Plains' },
+      { tile: pickExplored('Hills', used), resource: 'Silicon', tech: 'AutonomousSystems', terrain: 'Hills' },
+    ];
+    const revealTechs = new Set(staged.map((s) => s.tech));
+    const preTechs = parsed.players[0]!.techs.filter((t) => !revealTechs.has(t));
+    const postTechs = [...preTechs, ...revealTechs];
+
+    const emptyEdits = new Map<number, string | null>(staged.map((s) => [s.tile, null]));
+    const fullEdits = new Map<number, string | null>(staged.map((s) => [s.tile, s.resource]));
+
+    const loadView = (save: string) => {
+      const g = Game.load(save);
+      try { return JSON.parse(g.view(0)) as PlayerView; }
+      finally { g.free(); }
+    };
+
+    const viewEmpty = loadView(stageSave(raw, emptyEdits, preTechs));
+    const viewPreTech = loadView(stageSave(raw, fullEdits, preTechs));
+    const viewPostTech = loadView(stageSave(raw, fullEdits, postTechs));
+
+    // Fresh recorders compare every upload byte-for-byte between the empty twin and the pre-tech staged save.
+    const recEmpty = await recorder();
+    const recPre = await recorder();
+    const recPost = await recorder();
+    try {
+      const upEmpty = recEmpty.draw(viewEmpty).uploads;
+      const upPre = recPre.draw(viewPreTech).uploads;
+      const upPost = recPost.draw(viewPostTech).uploads;
+
+      expect(audit(viewPreTech, upPre)).toEqual([]);
+      expect(audit(viewPostTech, upPost)).toEqual([]);
+
+      // Exact upload parity (method order + bytes) with the empty twin before research.
+      const serialize = (u: Upload) => ({
+        method: u.method,
+        args: u.args.map((a) => ArrayBuffer.isView(a) ? Array.from(new Uint8Array(a.buffer, a.byteOffset, a.byteLength)) : a),
+      });
+      expect(upPre.map(serialize)).toEqual(upEmpty.map(serialize));
+
+      const preUpdate = JSON.parse(upPre.find((u) => u.method === 'update')!.args[0] as string) as { resources?: [number, string][] };
+      const postUpdate = JSON.parse(upPost.find((u) => u.method === 'update')!.args[0] as string) as { resources?: [number, string][] };
+
+      let hiddenBeforeResearch = 0;
+      let revealedAfterResearch = 0;
+      for (const { tile, resource, tech, terrain } of staged) {
+        // Before research: absent from core view AND absent from 3D packet, and leaks() rejects forging it.
+        expect(viewPreTech.tiles[tile]!.explored, `${resource}@${terrain} must be explored`).toBe(true);
+        expect(viewPreTech.tiles[tile]!.resource, `${resource}@${terrain} hidden before ${tech}`).toBeFalsy();
+        expect(preUpdate.resources ?? [], `${resource}@${terrain} omitted before ${tech}`).not.toContainEqual([tile, resource]);
+        const forged: [number, string][] = [...preUpdate.resources ?? [], [tile, resource] as [number, string]].sort((a, b) => a[0] - b[0]);
+        expect(leaks(viewPreTech, 'update', [JSON.stringify({ ...preUpdate, resources: forged })])).toHaveLength(1);
+        hiddenBeforeResearch++;
+
+        // After research: present in core view AND present in 3D resources packet on that exact tile.
+        expect(viewPostTech.tiles[tile]!.resource, `${resource}@${terrain} revealed by ${tech}`).toBe(resource);
+        expect(postUpdate.resources ?? [], `${resource}@${terrain} sent after ${tech}`).toContainEqual([tile, resource]);
+        revealedAfterResearch++;
+      }
+
+      expect(hiddenBeforeResearch).toBe(staged.length);
+      expect(revealedAfterResearch).toBe(staged.length);
+    } finally {
+      recEmpty.dispose();
+      recPre.dispose();
+      recPost.dispose();
+    }
   });
 });

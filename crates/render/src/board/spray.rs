@@ -52,6 +52,27 @@ fn feet(wonder: Wonder) -> &'static [Foot] {
                 puffs: 10,
             },
         ],
+        // On the shelf where the river lands first, below it, and at the horseshoe's end, where it falls all the way.
+        Wonder::IguazuFalls => &[
+            Foot {
+                from: [-16., 0.5, 5.5],
+                to: [-1., -3.5, 5.5],
+                high: 7.,
+                puffs: 10,
+            },
+            Foot {
+                from: [-15., 11.5, -4.],
+                to: [0., 8., -4.],
+                high: 8.,
+                puffs: 8,
+            },
+            Foot {
+                from: [5., -2., -4.],
+                to: [14., 2.5, -4.],
+                high: 18.,
+                puffs: 12,
+            },
+        ],
         _ => &[],
     }
 }
@@ -197,18 +218,20 @@ mod tests {
             x.max(0.5 * x + 0.866 * y) + p.wide
         };
         let (middle, radius) = bound(FALLS.1);
-        let mut last: Vec<_> = puffs(&FALLS, 0.).collect();
-        for step in 1..400 {
-            let now: Vec<_> = puffs(&FALLS, step as f32 / 8.).collect();
-            for (p, q) in last.iter().zip(&now) {
-                assert!(out(q) < crate::geom::HEX_W / 2., "{q:?}");
-                let from = glam::Vec3::from(q.at).distance(middle.into());
-                assert!(from + q.wide < radius, "{q:?}");
-                assert!((p.shown - q.shown).abs() < 0.15, "{p:?} {q:?}");
-                let far = (0..3).map(|i| (p.at[i] - q.at[i]).abs()).fold(0., f32::max);
-                assert!(far < 0.8 || p.shown.max(q.shown) < 0.05, "{p:?} {q:?}");
+        for falls in [FALLS, (Wonder::IguazuFalls, [0.; 3], 2.)] {
+            let mut last: Vec<_> = puffs(&falls, 0.).collect();
+            for step in 1..400 {
+                let now: Vec<_> = puffs(&falls, step as f32 / 8.).collect();
+                for (p, q) in last.iter().zip(&now) {
+                    assert!(out(q) < crate::geom::HEX_W / 2., "{q:?}");
+                    let from = glam::Vec3::from(q.at).distance(middle.into());
+                    assert!(from + q.wide < radius, "{q:?}");
+                    assert!((p.shown - q.shown).abs() < 0.15, "{p:?} {q:?}");
+                    let far = (0..3).map(|i| (p.at[i] - q.at[i]).abs()).fold(0., f32::max);
+                    assert!(far < 0.8 || p.shown.max(q.shown) < 0.05, "{p:?} {q:?}");
+                }
+                last = now;
             }
-            last = now;
         }
     }
 

@@ -247,6 +247,19 @@ pub const COAST_MOVES: i32 = 1;
 
 pub const UNIT_SIGHT: i32 = 2;
 pub const CITY_SIGHT: i32 = 3;
+/// Extra sight for a unit or city on Hills.
+pub const HILLS_SIGHT: i32 = 1;
+/// Extra sight for a unit on a Mountain. Only Swiss units can stand there.
+pub const MOUNTAIN_SIGHT: i32 = 2;
+
+/// How much farther a unit or city sees from `terrain`.
+pub fn sight_bonus(terrain: Option<crate::Terrain>) -> i32 {
+    match terrain {
+        Some(crate::Terrain::Hills) => HILLS_SIGHT,
+        Some(crate::Terrain::Mountains) => MOUNTAIN_SIGHT,
+        _ => 0,
+    }
+}
 /// Flight: every city of an empire that knows it sees this much farther (spotter aircraft).
 pub const FLIGHT_CITY_SIGHT: i32 = 1;
 

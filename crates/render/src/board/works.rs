@@ -67,8 +67,8 @@ const WORN: [(&str, u8); 16] = [
     ("ranch", 120),
     ("quarry", 25),
     ("deep-quarry", 25),
-    ("mine", 185),
-    ("deep-mine", 200),
+    ("mine", 45),
+    ("deep-mine", 55),
     ("lumber-mill", 90),
     ("oil-well", 205),
     ("deep-oil-well", 220),
@@ -81,8 +81,6 @@ const WORN: [(&str, u8); 16] = [
 /// The side of a yard's map, over [`ROUND`] units of ground round the hex's middle.
 pub const YARD: u32 = 48;
 const ROUND: f32 = 72.;
-/// How far south a pasture's own yard goes.
-const SHED: f32 = -11.;
 
 /// How many of the maps are the works'. A town's own come after them.
 pub const YARDS: usize = WORN.len();
@@ -138,22 +136,36 @@ impl Feet {
             .map(move |[x, y]| [cos * x - sin * y, sin * x + cos * y])
     }
 
-    /// The turn for a tile's work, given the edges its roads take, a bit for each from the east clockwise, and how far a
-    /// place from its middle lies from a river's water.
-    pub fn turn(&self, model: &str, tile: usize, road: u8, river: impl Fn([f32; 2]) -> f32) -> f32 {
-        // Every hex differs, but the Royal Tomb is one of a kind and a ruin has a lit door: they show their fronts if they can.
-        let first = match model == "ruin" || model.starts_with("tomb") {
-            true => 0,
-            false => (rnd(tile as i64, 3, 930) * 6.) as usize,
+    /// The turn for a tile's work, given the edges its roads take, a bit for each from the east clockwise, how far they
+    /// stray from its middle, and how far a place from its middle lies from a river's water.
+    pub fn turn(
+        &self,
+        model: &str,
+        tile: usize,
+        (road, strays): (u8, [f32; 2]),
+        river: impl Fn([f32; 2]) -> f32,
+    ) -> f32 {
+        // Every hex differs, but some works have a front, and show it to the normal view if they can: a tomb, a ruin's lit door,
+        // the cut of a quarry and the mouth of a mine. These next try a turn to either side, and their backs last.
+        let front = matches!(
+            model,
+            "ruin" | "quarry" | "deep-quarry" | "mine" | "deep-mine"
+        ) || model.starts_with("tomb");
+        let chance = rnd(tile as i64, 3, 930);
+        let order = |k: usize| match front {
+            true if chance < 0.5 => [0, 1, 5, 2, 4, 3][k],
+            true => [0, 5, 1, 4, 2, 3][k],
+            false => ((chance * 6.) as usize + k) % 6,
         };
         let half = 0.5 * self.step;
         let covered = |turn: f32| {
             let on = |&at: &[f32; 2]| {
-                from_road(at, road) < super::scatter::ROAD + half || river(at) < BANKS + half
+                from_road(at, road, strays) < super::scatter::ROAD + half
+                    || river(at) < BANKS + half
             };
             self.turned(model, turn).filter(on).count()
         };
-        let turns = (0..6).map(|k| ((first + k) % 6) as f32 * FRAC_PI_3);
+        let turns = (0..6).map(|k| order(k) as f32 * FRAC_PI_3);
         // The first of the best, so that equal ones differ from tile to tile.
         turns.min_by_key(|&t| covered(t)).unwrap_or(0.)
     }
@@ -165,8 +177,13 @@ impl Feet {
                 match model {
                     // Trodden all over inside its palisade.
                     "camp" => x.hypot(y) - 21.,
-                    // Round the shed in the north, not along every fence.
-                    "pasture" | "ranch" if y > SHED => f32::MAX,
+                    // Trodden in the pen and round its byre, but hardly past the rails.
+                    "pasture" | "ranch" => self.distance(model, 0., [x, y]) + 1.,
+                    // Before the cut, not over the hill behind it: that keeps the grass of the land.
+                    "quarry" | "deep-quarry" | "mine" | "deep-mine" => {
+                        let own = self.distance(model, 0., [x, y]) + 1.;
+                        own.max(1.4 * (x.hypot(y) - 22.))
+                    }
                     _ => self.distance(model, 0., [x, y]),
                 }
             })
@@ -179,6 +196,16 @@ impl Feet {
         let near = |[a, b]: [f32; 2]| (x - a).hypot(y - b);
         let nearest = self.turned(model, turn).map(near).fold(f32::MAX, f32::min);
         nearest - 0.7 * self.step
+    }
+
+    /// Whether places lie more than `room` from a work. It turns the work once, for many of them.
+    pub fn clear(&self, model: &str, turn: f32, room: f32) -> impl Fn([f32; 2]) -> bool + use<> {
+        let squares: Vec<_> = self.turned(model, turn).collect();
+        let least = (room + 0.7 * self.step).powi(2);
+        move |[x, y]| {
+            let far = |[a, b]: &[f32; 2]| (x - a) * (x - a) + (y - b) * (y - b) > least;
+            squares.iter().all(far)
+        }
     }
 }
 
@@ -199,39 +226,50 @@ mod tests {
         }
     }
 
+    const NONE: (u8, [f32; 2]) = (0, [0.; 2]);
+
     #[test]
     fn a_work_turns_away_from_roads_and_rivers() {
         let feet = yard();
         for tile in 0..40 {
             for road in 0..64u8 {
-                let turn = feet.turn("mine", tile, road, |_| f32::MAX);
+                let way = (road, [0.; 2]);
+                let turn = feet.turn("mine", tile, way, |_| f32::MAX);
                 let on = feet
                     .turned("mine", turn)
-                    .filter(|&p| from_road(p, road) < 4.5);
+                    .filter(|&p| from_road(p, road, [0.; 2]) < 4.5);
                 // Two neighbouring free edges are enough room.
                 let free = (0..6).any(|e| road >> e & 1 == 0 && road >> ((e + 1) % 6) & 1 == 0);
                 assert!(on.count() == 0 || !free, "{tile} {road:06b}");
             }
             // A river over the south of the hex, as one runs that goes round a town.
-            let turn = feet.turn("mine", tile, 0, |[_, y]| 20. - y);
+            let turn = feet.turn("mine", tile, NONE, |[_, y]| 20. - y);
             let far = 0.866 * 27.;
             assert!(feet.turned("mine", turn).all(|[_, y]| y < far), "{tile}");
         }
+        let mut feet = feet;
+        let covers = feet.covers["mine"].clone();
+        feet.covers.insert("oil-well".into(), covers);
         let turns: std::collections::BTreeSet<_> = (0..40)
-            .map(|t| feet.turn("mine", t, 0, |_| f32::MAX).to_bits())
+            .map(|t| feet.turn("oil-well", t, NONE, |_| f32::MAX).to_bits())
             .collect();
         assert_eq!(turns.len(), 6);
     }
 
     #[test]
-    fn a_tomb_and_a_ruin_show_their_fronts_where_they_can() {
+    fn what_has_a_front_shows_it_where_it_can() {
         let mut feet = yard();
         let covers = feet.covers["mine"].clone();
-        for model in ["tomb-1", "ruin"] {
+        for model in ["tomb-1", "ruin", "quarry", "deep-mine"] {
             feet.covers.insert(model.into(), covers.clone());
-            assert!((0..40).all(|t| feet.turn(model, t, 0, |_| f32::MAX) == 0.));
-            assert_ne!(feet.turn(model, 0, 0b110000, |_| f32::MAX), 0.);
+            assert!((0..40).all(|t| feet.turn(model, t, NONE, |_| f32::MAX) == 0.));
+            // Roads to the north-west and the north-east push it aside, but not right round while a turn aside is free.
+            assert_ne!(feet.turn(model, 0, (0b110000, [0.; 2]), |_| f32::MAX), 0.);
         }
+        // With a road to the north-west alone, one turn to the east is enough, and the other way about.
+        let aside = |t, road| feet.turn("quarry", t, (road, [0.; 2]), |_| f32::MAX);
+        assert!((0..40).all(|t| aside(t, 0b010000) == FRAC_PI_3));
+        assert!((0..40).all(|t| aside(t, 0b100000) == 5. * FRAC_PI_3));
     }
 
     #[test]
@@ -240,9 +278,10 @@ mod tests {
         let side = YARD as usize;
         assert_eq!(maps.len(), WORN.len() * side * side);
         let mine = worn("mine", 0.) as usize / 8;
-        // Two texels to three units: the yard lies 18 rows north of the middle.
+        // Two texels to three units: the yard lies 16 rows north of the middle, and not on the hill behind it.
         let at = |k: usize, x: usize, y: usize| maps[(k * side + y) * side + x][0];
-        assert!(at(mine, 24, 6) < 30 && at(mine, 24, 24) == 255);
+        assert!(at(mine, 24, 8) < 70 && at(mine, 24, 24) == 255);
+        assert!(at(mine, 24, 4) > 150);
         // The others have no model in this pack.
         assert_eq!(at(0, 24, 6), 255);
         let turned = |k: u16| worn("mine", k as f32 * FRAC_PI_3) % 8;

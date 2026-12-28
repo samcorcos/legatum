@@ -125,7 +125,7 @@ it('tells a fallen man, a burning machine and a sinking boat apart, near and far
   const lost = (kind: string, over: Parameters<typeof calls>[2]) => sprites(plan({ deaths: [{ unit: { id: 2, kind } as UnitView, t: 1700, seed: 9 }] }), 1700, 2600, over);
   for (const far of [false, true]) {
     for (const kind of ['FieldCannon', 'Tank']) expect(lost(kind, { far }).has('air-soot'), kind).toBe(true);
-    expect([...lost('Spearman', { far })].filter((k) => k.startsWith('air'))).toEqual(['air-earth']);
+    expect([...lost('Spearman', { far })].filter((k) => k.startsWith('air'))).toEqual([far ? 'air-smoke' : 'air-earth']);
     for (const kind of ['Spearman', 'FieldCannon', 'Tank']) expect([...lost(kind, { far, wet: true })].filter((k) => k.startsWith('air')), kind).toEqual(['air-water']);
   }
 });
@@ -134,4 +134,10 @@ it('draws a bounded number of small pictures for one blow, on a unit or on a tow
   const most: Partial<Record<ShotKind, number>> = { bombs: 175, rocket: 100, shell: 72, drone: 55 };
   for (const kind of KINDS) for (const atCity of [false, true]) for (let seed = 0; seed < 6; seed++) for (let t = 1700; t < 1960; t += 25)
     expect(calls(plan({ shots: [shot(kind, { atCity, seed })] }), t).filter((c) => c.name === 'drawImage').length, `${kind}, town ${atCity}`).toBeLessThanOrEqual(most[kind] ?? 50);
+});
+
+it('keeps dark smoke for what burst or was lost, not for a tank that attacks', () => {
+  const tank = sprites(clash({ armour: true }), 1300, 3000);
+  expect(tank.has('air-smoke')).toBe(true);
+  expect(tank.has('air-soot')).toBe(false);
 });

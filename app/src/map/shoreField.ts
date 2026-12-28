@@ -2,8 +2,9 @@
 // same land field, displacement and river network, so a bay or a bend is in the same place on each.
 import type { PlayerView } from '../types';
 import { HEX_SIZE, HEX_W, K, ROW_H, centerX, centerY, nearestTile, neighborIndex } from './grid';
-import { coastGrid, displacementTiles, probit, sampleTile, updateCoastField } from './noise';
-import { RIVER_WARP_PAD, buildRiverNetwork, changedRiverRects, riverCourse, type RiverNetwork } from './riverArt';
+import { blurRadius, coastGrid, displacementTiles, probit, sampleTile, updateCoastField } from './noise';
+import { RIVER_WARP_PAD, buildRiverNetwork, changedRiverRects, riverCourse, type RiverCurve, type RiverNetwork } from './riverArt';
+import { runsBack } from './riverFlow';
 
 type Tiles = PlayerView['tiles'];
 type Rect = [x0: number, y0: number, x1: number, y1: number];
@@ -38,8 +39,10 @@ function majority(tiles: Tiles, i: number, w: number, h: number, is: (t: Tiles[n
 const PITCH = 2;
 const LEFT = -HEX_W / 2;
 const TOP = -HEX_SIZE;
-/** How far a change of one hex reaches: three blurs and the displacement. */
-const REACH = 3 * COAST_SIGMA + COAST_SHIFT + COAST_GRID;
+/** The deep fades out over most of a hex, or the sea would show the outline of its hexes in two shades. */
+const SHELF_SIGMA = 17;
+/** The blur of each field: the shoreline, then the shelf. */
+const SIGMAS = [COAST_SIGMA, SHELF_SIGMA];
 /** Texels settled together where nothing near them is close to a shore. */
 const BLOCK = 8;
 /** Distance from a bank that still matters (world px). */
@@ -50,7 +53,13 @@ const TOWN_CLEAR = 30.8, TOWN_BEND = 42;
 /** The most a bend moves a point of a river, for what has to be painted again. */
 const BEND_PAD = 36;
 
-/** One rectangle of texels: distance inland, distance inside a river's bank, shallow or deep sea, half the river's width. */
+/** A river opens toward its mouth over this distance, to this many times its width (world px), up to the widest a texel can tell. */
+const MOUTH = 20, OPENS = 2, WIDEST = 7.5;
+
+/** Beyond this far inland (in bytes) there is no sea to tell the depth of, and a river's texel says which way it runs instead. */
+const DRY = 128 + 8 * 3;
+
+/** One rectangle of texels: distance inland, distance inside a river's bank, shallow or deep sea, half the river's width. In a river inland the third is its bearing: 0 to 255 for once round, clockwise from the east. */
 export interface ShorePatch { x: number; y: number; w: number; h: number; bytes: Uint8Array }
 
 /** One seat's shores. Unknown land adds nothing: rivers and coast come from explored hexes only. */
@@ -63,6 +72,7 @@ export class ShoreField {
   private readonly samples: ReturnType<typeof coastGrid>;
   private readonly fields: { of: Float32Array; from: Uint8Array | null }[];
   private rivers: RiverNetwork | null = null;
+  private back: ReadonlySet<RiverCurve> = new Set();
   private tiles: Tiles | null = null;
   private towns: ReadonlySet<number> = new Set();
 
@@ -101,17 +111,27 @@ export class ShoreField {
       if (f.from) {
         for (let i = 0; i < next.length; i++) {
           if (next[i] === f.from[i]) continue;
-          const x = centerX(i, w), y = centerY(i, w);
-          rects.push([x - HEX_W / 2 - REACH, y - HEX_SIZE - REACH, x + HEX_W / 2 + REACH, y + HEX_SIZE + REACH]);
+          // All the samples the hex owns (at the map's edge those past it too), then the blur, the step from one sample to
+          // the next and the displacement.
+          const [left, top, right, bottom] = this.samples.bounds.subarray(4 * i, 4 * i + 4);
+          const far = (blurRadius(SIGMAS[k] / COAST_GRID) + 1) * COAST_GRID + COAST_SHIFT / 2;
+          rects.push([
+            this.fx0 + left * COAST_GRID - far, this.fy0 + top * COAST_GRID - far,
+            this.fx0 + (right - 1) * COAST_GRID + far, this.fy0 + (bottom - 1) * COAST_GRID + far,
+          ]);
         }
       }
-      updateCoastField(f.of, null, this.samples, COAST_SIGMA / COAST_GRID, f.from, next);
+      updateCoastField(f.of, null, this.samples, SIGMAS[k] / COAST_GRID, f.from, next);
       f.from = next;
     });
     if ([...near].some((i) => tiles[i].river || old?.[i].river)) {
-      const rivers = buildRiverNetwork(view);
-      rects.push(...changedRiverRects(this.rivers, rivers).map(([x0, y0, x1, y1]): Rect => [x0 - pad, y0 - pad, x1 + pad, y1 + pad]));
-      this.rivers = rivers;
+      // A mouth that comes or goes also widens the river behind it.
+      const rivers = buildRiverNetwork(view), wide = pad + MOUTH + WIDEST;
+      rects.push(...changedRiverRects(this.rivers, rivers).map(([x0, y0, x1, y1]): Rect => [x0 - wide, y0 - wide, x1 + wide, y1 + wide]));
+      // A mouth that comes into view can turn a whole river about without moving it.
+      const back = runsBack(rivers?.curves ?? []), was = new Map(this.rivers?.curves.map((c) => [place(c), this.back.has(c)]));
+      for (const c of rivers?.curves ?? []) if (was.has(place(c)) && was.get(place(c)) !== back.has(c)) rects.push([c.minX - RIVER_WARP_PAD - pad, c.minY - RIVER_WARP_PAD - pad, c.maxX + RIVER_WARP_PAD + pad, c.maxY + RIVER_WARP_PAD + pad]);
+      [this.rivers, this.back] = [rivers, back];
     }
     // A town that comes or goes moves only the rivers beside it.
     for (const i of moved) {
@@ -179,13 +199,16 @@ export class ShoreField {
 
   private carve(bytes: Uint8Array, [x0, y0, x1, y1]: Rect) {
     const [left, top, right, bottom] = [LEFT + x0 * PITCH, TOP + y0 * PITCH, LEFT + x1 * PITCH, TOP + y1 * PITCH];
-    const reach = RIVER_WARP_PAD + BANK_FAR + PITCH + (this.towns.size ? BEND_PAD : 0);
+    const reach = RIVER_WARP_PAD + WIDEST + BANK_FAR + PITCH + (this.towns.size ? BEND_PAD : 0);
     const towns = [...this.towns].map((i) => ({ x: centerX(i, this.w), y: centerY(i, this.w) }));
+    const mouths = (this.rivers?.curves ?? []).filter((c) => c.estuary).map((c) => c.p0);
     for (const c of this.rivers?.curves ?? []) {
       if (c.maxX + reach < left || c.minX - reach > right || c.maxY + reach < top || c.minY - reach > bottom) continue;
-      const course = riverCourse(c).map((p) => bent(p, towns));
+      const course = riverCourse(c).map((p) => bent(opened(p, c.estuary, mouths), towns));
+      const back = this.back.has(c);
       for (let s = 1; s < course.length; s++) {
         const a = course[s - 1], b = course[s];
+        const run = Math.round(Math.atan2(back ? a.y - b.y : b.y - a.y, back ? a.x - b.x : b.x - a.x) / Math.PI * 128) & 255;
         const pad = Math.max(a.half, b.half) + BANK_FAR + PITCH;
         const from = (v: number, o: number, lo: number) => Math.max(lo, Math.floor((v - pad - o) / PITCH));
         const to = (v: number, o: number, hi: number) => Math.min(hi, Math.ceil((v + pad - o) / PITCH));
@@ -200,6 +223,7 @@ export class ShoreField {
             if (inside <= bytes[o + 1]) continue;
             bytes[o + 1] = inside;
             bytes[o + 3] = Math.min(255, Math.round(half * 32));
+            if (bytes[o] >= DRY && inside > 128 - 16 * 3) bytes[o + 2] = run;
           }
         }
       }
@@ -207,7 +231,14 @@ export class ShoreField {
   }
 }
 
+const place = (c: RiverCurve) => [c.p0.x, c.p0.y, c.p1.x, c.p1.y].map((v) => Math.round(v * 8)).join();
 const byte = (v: number, scale: number) => Math.round(128 + scale * Math.min(127 / scale, Math.max(-128 / scale, v)));
+
+/** A point of a river's course, as wide as it is that near the sea. */
+function opened<P extends { x: number; y: number; half: number }>(p: P, estuary: boolean, mouths: readonly { x: number; y: number }[]): P {
+  const near = estuary ? 1 : Math.max(0, ...mouths.map((m) => 1 - Math.hypot(p.x - m.x, p.y - m.y) / MOUTH));
+  return { ...p, half: Math.max(p.half, Math.min(WIDEST, p.half * (1 + (OPENS - 1) * near * near))) };
+}
 
 /** A point of a river's course, moved out from the town it would run under. Beyond `TOWN_BEND` nothing moves, and the bend runs smoothly into it. */
 function bent<P extends { x: number; y: number; half: number }>(p: P, towns: readonly { x: number; y: number }[]): P {
