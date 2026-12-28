@@ -218,6 +218,9 @@ fn packets(gpu: &Gpu, folder: &Path) -> Board {
         board.update_landmarks(&text("landmarks.json")).unwrap();
     }
     board.update_roads(&bytes("roads.bin")).unwrap();
+    if folder.join("caravans.json").exists() {
+        board.update_caravans(&text("caravans.json")).unwrap();
+    }
     if folder.join("borders.bin").exists() {
         board.update_borders(&bytes("borders.bin")).unwrap();
     }
@@ -1068,7 +1071,7 @@ fn a_ruin_gleams_only_in_sight() {
     assert!(remembered.iter().all(|&n| n == 0), "{remembered:?}");
 }
 
-/// The hoist of a Quarry and the cart of a Mine move while the seat sees them. A pillaged work keeps still, so does a
+/// Every improvement but a plain Farm has parts that move while the seat sees it. A pillaged work keeps still, so does a
 /// remembered one, and so does every one while the clock stands at 0, too far off to be seen moving, or out of view.
 #[test]
 fn a_work_is_worked_only_in_sight() {
@@ -1081,12 +1084,26 @@ fn a_work_is_worked_only_in_sight() {
     let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
     let tile = 5 * SIZE[0] + 5;
     let [x, y] = middle(tile);
-    for kind in ["Quarry", "Mine"] {
+    let kinds = [
+        ("Farm", true),
+        ("Pasture", false),
+        ("Pasture", true),
+        ("Quarry", true),
+        ("Mine", true),
+        ("LumberMill", false),
+        ("OilWell", false),
+        ("OilWell", true),
+        ("SaltpetreWorks", false),
+        ("QuartzMine", false),
+        ("FishingBoats", false),
+        ("Aquaculture", false),
+    ];
+    for (kind, upgraded) in kinds {
         for (live, pillaged) in [(true, false), (true, true), (false, false)] {
             let tiles = vec![("Grassland", live, 0); count as usize];
             let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
             let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
-            let work = serde_json::json!([0, [{"tile": tile, "kind": kind, "upgraded": true, "pillaged": pillaged}]]);
+            let work = serde_json::json!([0, [{"tile": tile, "kind": kind, "upgraded": upgraded, "pillaged": pillaged}]]);
             board.update_improvements(&work.to_string()).unwrap();
             // Without the grass, which sways.
             gpu.install(&mut board, &["works".into()]);
@@ -1095,18 +1112,26 @@ fn a_work_is_worked_only_in_sight() {
                 let picture = gpu.picture_at(&mut board, [360, 240], seconds);
                 (picture, board.ambient())
             };
-            let near = [x, y - 20., 2.4];
+            let near = [x, y, 2.];
             let (still, asked) = look(near, 0.);
             assert_eq!(asked, 0, "a stopped clock");
             let busy = live && !pillaged;
-            for seconds in [4., 9., 15.] {
+            let changed = [4., 9., 15.].map(|seconds| {
                 let (then, asked) = look(near, seconds);
                 assert_eq!(asked, if busy { 8 } else { 0 }, "{kind}");
-                let changed = still.pixels().zip(then.pixels()).filter(|(a, b)| a != b);
-                let changed = changed.count();
-                println!("{kind} {live} {pillaged} {seconds}: {changed}");
-                assert!(if busy { changed > 100 } else { changed == 0 }, "{changed}");
-            }
+                still
+                    .pixels()
+                    .zip(then.pixels())
+                    .filter(|(a, b)| a != b)
+                    .count()
+            });
+            println!("{kind} {upgraded} {live} {pillaged}: {changed:?}");
+            // Some of them rest for a while.
+            let most = changed.into_iter().max().unwrap();
+            assert!(
+                if busy { most > 300 } else { most == 0 },
+                "{kind} {changed:?}"
+            );
             assert_eq!(look(near, 0.), (still, 0), "as it was");
             assert_eq!(look([x, y, 0.3], 6.).1, 0, "too far off");
             assert_eq!(look([x + 9000., y, 2.4], 6.).1, 0, "out of view");
@@ -1324,6 +1349,70 @@ fn people_stand_still_on_a_stopped_clock_and_never_jump() {
             }
         }
     }
+}
+
+/// A boat in sight rides the swell and asks for the water's own frames. It holds still while the clock does, too far off to be seen
+/// moving, and on water that the seat only remembers; and it goes into a voyage, a shot and a sinking from where it lies.
+#[test]
+fn a_boat_rides_the_swell_only_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let home = SIZE[0] * 4 + 5;
+    let [x, y] = middle(home);
+    let units = r#"[0, [{"id": 1, "kind": "Spearman", "color": [20, 80, 100, 255]}]]"#;
+    let changed = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        let far = |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| {
+            (0..3).any(|k| a[k].abs_diff(b[k]) > 24)
+        };
+        a.pixels().zip(b.pixels()).filter(far).count()
+    };
+    let mut board = sea(&gpu, [-1, -1], -400.);
+    board.update_units(units).unwrap();
+    gpu.packs(&mut board);
+    let mut draw = |zoom, seconds, clip, share| {
+        board
+            .set_view([x, y - 6.], zoom, 50., 0., [160., 120.])
+            .unwrap();
+        let row = [0., home as f32, x, y, 0., 0., clip, share, 1., 0., 0., x, y];
+        assert_eq!(board.pose_units(&row).len(), 1);
+        (
+            gpu.picture_at(&mut board, [320, 240], seconds),
+            board.ambient(),
+        )
+    };
+    let (still, asked) = draw(2.4, 0., 0., 0.);
+    assert_eq!(asked, 0, "a stopped clock");
+    // A quarter of a swell apart, the masts and the rim have moved against the sky and the sea.
+    let moments = [2., 4.4, 6.8, 9.2].map(|t| (t, draw(2.4, t, 0., 0.)));
+    let moved = moments.windows(2).map(|w| changed(&w[0].1.0, &w[1].1.0));
+    let moved = moved.max().unwrap();
+    assert!(moved > 600, "{moved}");
+    for (t, (alone, asked)) in &moments {
+        assert_eq!(*asked, 8);
+        for (clip, share) in [(1., 0.), (1., 1.), (2., 0.), (2., 1.), (4., 0.)] {
+            let jump = changed(alone, &draw(2.4, *t, clip, share).0);
+            assert!(
+                jump * 20 < moved,
+                "{clip} {share} at {t}: {jump} of {moved}"
+            );
+        }
+    }
+    assert_eq!(draw(2.4, 0., 0., 0.), (still, 0), "as it was");
+    assert_eq!(draw(0.1, 6., 0., 0.).1, 0, "too far off");
+    // The picture's edge is 33 units from its middle. Past it by more than the hull and the foam reach, it asks for nothing.
+    for (aside, asked) in [(68., 0), (-68., 0), (0., 8)] {
+        board
+            .set_view([x + aside, y - 6.], 2.4, 50., 0., [160., 120.])
+            .unwrap();
+        gpu.picture_at(&mut board, [320, 240], 6.);
+        assert_eq!(board.ambient(), asked, "{aside} aside");
+    }
+
+    let mut board = sea(&gpu, [home, -1], -400.);
+    board.update_units(units).unwrap();
+    let row = [0., home as f32, x, y, 0., 0., 0., 0., 1., 0., 0., x, y];
+    assert!(board.pose_units(&row).is_empty(), "only remembered");
 }
 
 /// The War Elephant has no march of its own. It goes on standing as it glides along, and doesn't freeze.
@@ -2597,6 +2686,118 @@ fn sea(gpu: &Gpu, [remembered, hidden]: [i32; 2], shore: f32) -> Board {
 }
 
 #[test]
+fn caravans_go_only_where_the_seat_sees_the_road() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    // A road east through the middle of plain land, in sight or only remembered.
+    let from = 4 * SIZE[0] + 3;
+    let path: Vec<i32> = (from..from + 6).collect();
+    let mut roads = vec![0u8; (SIZE[0] * SIZE[1]) as usize];
+    for &t in &path {
+        roads[t as usize] = u8::from(t < from + 5) | u8::from(t > from) << 3;
+    }
+    let open = |live: bool| {
+        let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+            .map(|t| ("Plains", live || !path.contains(&t), 0))
+            .collect();
+        let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles});
+        let size = [
+            ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+            (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+        ];
+        let texels = [248, 0, 160, 0].repeat((size[0] * size[1]) as usize);
+        let mut board = bare_board(&gpu, &land.to_string(), (size, texels));
+        board.update_roads(&roads).unwrap();
+        let [x, y] = middle(from + 2);
+        board
+            .set_view([x + 30., y], 1.25, 50., 0., [720., 450.])
+            .unwrap();
+        board
+    };
+    let send = |board: &mut Board, load: i32, era: u8| {
+        let row = serde_json::json!([0, [{"path": path, "load": load, "era": era}]]);
+        board.update_caravans(&row.to_string()).unwrap();
+        gpu.packs(board);
+    };
+    let shot = |board: &mut Board, seconds| gpu.picture_at(board, [720, 450], seconds);
+    let mut board = open(true);
+    let empty = shot(&mut board, 1.);
+    assert_eq!(board.ambient(), 0);
+    let mut looks: Vec<image::RgbaImage> = vec![];
+    for era in [0, 4, 6, 8] {
+        let mut board = open(true);
+        assert!(!board.packs_wanted().contains(&"caravans".to_string()));
+        send(&mut board, 40, era);
+        let still = shot(&mut board, 0.);
+        assert_eq!(board.ambient(), 0, "a stopped clock asks for no frames");
+        assert!(shot(&mut board, 0.) == still);
+        let there = shot(&mut board, 0.4);
+        assert_eq!(board.ambient(), 12);
+        let differ = |a: &image::RgbaImage, b: &image::RgbaImage| {
+            a.pixels().zip(b.pixels()).filter(|(a, b)| a != b).count()
+        };
+        assert!(differ(&there, &empty) > 400, "{}", differ(&there, &empty));
+        assert!(differ(&there, &still) > 50, "nobody moves");
+        assert!(looks.iter().all(|l| differ(l, &still) > 200), "era {era}");
+        looks.push(still);
+    }
+    // A town's pennants beside the road ask for fewer frames, and take none from the caravans.
+    let mut board = open(true);
+    let town = serde_json::json!([
+        0,
+        [[from + SIZE[0] + 2, 7, 1, 1, "Rome", 0, 0, 0, [200, 40, 40]]]
+    ]);
+    board.update_cities(&town.to_string()).unwrap();
+    gpu.packs(&mut board);
+    shot(&mut board, 0.4);
+    assert_eq!(board.ambient(), 8, "the pennants alone");
+    send(&mut board, 40, 4);
+    shot(&mut board, 0.4);
+    assert_eq!(board.ambient(), 12, "the pennants slow the caravans");
+    // With nothing else on the map that moves, the board itself asks for the frames that bring the next one, also when
+    // goods come back to a road that had none.
+    let mut board = open(true);
+    let mut now = 0.;
+    for _ in 0..2 {
+        board.update_caravans("[0, []]").unwrap();
+        shot(&mut board, now + 0.1);
+        assert_eq!(board.ambient(), 0);
+        let row = serde_json::json!([0, [{"path": path, "load": 1, "era": 8}]]);
+        board.update_caravans(&row.to_string()).unwrap();
+        gpu.install(&mut board, &["caravans".to_string()]);
+        let (mut waited, mut came) = (false, false);
+        let until = now + 70.;
+        while now < until && !(waited && came) {
+            gpu.picture_at(&mut board, [72, 45], now + 0.2);
+            assert!(board.ambient() > 0, "nobody will ever set off");
+            waited |= board.ambient() == 3;
+            came |= waited && board.ambient() == 12;
+            now += 1. / f32::from(board.ambient());
+        }
+        assert!(waited && came, "{waited} {came}");
+    }
+    // On a road it only remembers, the seat sees nobody, and the board asks for no more frames.
+    // The same moments without goods, since the fog itself may move.
+    let fog = |load: Option<i32>| {
+        let mut board = open(false);
+        gpu.packs(&mut board);
+        shot(&mut board, 1.);
+        if let Some(load) = load {
+            send(&mut board, load, 0);
+        }
+        let seen = shot(&mut board, 1.4);
+        (seen, board.ambient())
+    };
+    let (bare, goods) = (fog(None), fog(Some(40)));
+    let differ = (bare.0.pixels().zip(goods.0.pixels()))
+        .filter(|(a, b)| a != b)
+        .count();
+    assert_eq!(differ, 0, "caravans in the fog");
+    assert_eq!(goods.1, bare.1, "frames for caravans nobody sees");
+}
+
+#[test]
 fn fish_swim_only_where_the_seat_sees_them() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
@@ -2656,6 +2857,70 @@ fn fish_swim_only_where_the_seat_sees_them() {
     look(&mut board, [x, y], 1.25);
     shot(&mut board, 6.);
     assert!(board.ambient() == 0, "the last seat's fish");
+}
+
+/// Pennants fly over a town in its owner's colour. They stream only over a town in sight, and only while the clock runs.
+#[test]
+fn a_pennant_streams_only_over_a_town_in_sight() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let known: Vec<bool> = (0..count).map(|i| i > 0).collect();
+    let (size, _) = shores(&known, 4., [0; 4]);
+    let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
+    let tile = 5 * SIZE[0] + 5;
+    let [x, y] = middle(tile);
+    let differ = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        a.pixels().zip(b.pixels()).filter(|(a, b)| a != b).count()
+    };
+    let [red, blue] = [[200, 40, 40], [40, 80, 200]];
+    for live in [true, false] {
+        let tiles = vec![("Desert", live, 0); count as usize];
+        let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+        let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
+        let own = |board: &mut Board, color: [u8; 3]| {
+            let town = serde_json::json!([0, [[tile, 7, 2, 1, "Rome", 1, 0, 0, color]]]);
+            board.update_cities(&town.to_string()).unwrap();
+        };
+        own(&mut board, red);
+        // Its houses alone: no scrub, which sways too.
+        let own_houses = board
+            .packs_wanted()
+            .into_iter()
+            .filter(|p| p.starts_with("town-"));
+        gpu.install(&mut board, &own_houses.collect::<Vec<_>>());
+        assert_eq!(board.towns(), [tile as u32]);
+        let look = |board: &mut Board, [x, y, zoom]: [f32; 3], seconds| {
+            board.set_view([x, y], zoom, 50., 0., [180., 120.]).unwrap();
+            let picture = gpu.picture_at(board, [360, 240], seconds);
+            (picture, board.ambient())
+        };
+        let near = [x, y, 2.4];
+        let (still, asked) = look(&mut board, near, 0.);
+        assert_eq!(asked, 0, "a stopped clock");
+        for seconds in [3., 6.] {
+            let (then, asked) = look(&mut board, near, seconds);
+            let changed = differ(&still, &then);
+            assert_eq!(asked, if live { 8 } else { 0 });
+            assert!(if live { changed > 40 } else { changed == 0 }, "{changed}");
+        }
+        assert!(look(&mut board, near, 0.).0 == still, "as it was");
+        for far in [[x, y, 0.3], [x + 9000., y, 2.4]] {
+            assert_eq!(look(&mut board, far, 6.).1, 0, "nothing to see at {far:?}");
+        }
+        // Another empire's town differs in its pennants alone, and the board has to be told of nothing else.
+        own(&mut board, blue);
+        let taken = look(&mut board, near, 0.).0;
+        let changed = differ(&still, &taken);
+        assert!(
+            (40..2500).contains(&changed),
+            "{changed} pixels changed hands"
+        );
+        // The town falls to ruins.
+        board.update_cities("[0,[]]").unwrap();
+        assert_eq!(look(&mut board, near, 6.).1, 0, "a pennant over no town");
+    }
 }
 
 #[test]

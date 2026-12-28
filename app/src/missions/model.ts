@@ -69,6 +69,8 @@ export interface MissionNode extends Slot {
   done: number;
   /** Your treasury and the total a saving of Gold must bring it to, while the mission is under way. Never a rival's: it would show its treasury. */
   treasury?: { gold: number; goal: number };
+  /** Each deed as it stands now. A Royal Tomb in lost hands can't be built again: its city must be retaken. */
+  words: { mine: readonly string[]; rival: readonly string[] };
 }
 
 export const percentOf = (deeds: readonly DeedProgress[] | undefined): number => !deeds?.length ? 0
@@ -91,7 +93,9 @@ export function missionNode(view: PlayerView, player: PlayerId, text: MissionTex
   const found = viewOf(view, player, text), order = player === view.me ? missionOrder(orders, text) : undefined;
   const v = found && order ? laid(view, found, order) : found;
   const d = player === view.me && v?.status === 'active' && text.treasury !== undefined ? v.deeds?.[text.treasury] : undefined, gold = view.economy.gold;
-  return { chapter: text.chapter, route: text.route, text, state: v?.status ?? 'unknown', was: found?.status ?? 'unknown', view: v, order,
+  const at = text.great_deed, lost = at !== undefined && v?.status === 'active' && v.deeds?.[at]?.done === false ? view.royal_tombs?.find((t) => t.of === player && t.holder !== player) : undefined;
+  const say = (words: readonly string[]) => (lost ? words.map((w, i) => (i === at ? `Retake ${lost.name} and its Royal Tomb` : w)) : words);
+  return { chapter: text.chapter, route: text.route, text, words: { mine: say(text.deeds), rival: say(text.rival_deeds) }, state: v?.status ?? 'unknown', was: found?.status ?? 'unknown', view: v, order,
     percent: percentOf(v?.deeds), done: v?.deeds?.filter((d) => d.done).length ?? 0,
     // `have` keeps the best, so once some is spent the total comes from what is saved now.
     treasury: d && !d.done ? { gold, goal: gold - (d.saved ?? d.have) + d.need } : undefined };
@@ -295,7 +299,7 @@ export const isYourMove = (view: PlayerView, node: MissionNode, orders: readonly
   || (node.order?.city !== null && (node.state === 'available' || node.state === 'lost') && !cannotBegin(view, node, orders));
 /** What is left of a mission under way: "Build a Bank, and 1 more". */
 export function deedsLeft(node: MissionNode, mine: boolean): string | null {
-  const words = mine ? node.text.deeds : node.text.rival_deeds, left = words.filter((_, i) => node.view?.deeds?.[i] && !node.view.deeds[i]!.done);
+  const words = mine ? node.words.mine : node.words.rival, left = words.filter((_, i) => node.view?.deeds?.[i] && !node.view.deeds[i]!.done);
   return left.length ? `${left[0]}${left.length > 1 ? `, and ${left.length - 1} more` : ''}` : null;
 }
 export const cityOf = (view: PlayerView, m: MissionView | undefined): string | null =>

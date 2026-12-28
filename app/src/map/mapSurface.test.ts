@@ -6,6 +6,7 @@ import { createMapSurface } from './mapSurface';
 import type { RenderInput } from './render';
 import { NORMAL } from './stance';
 import { tableStandIn } from './tableStandIn';
+import { ownerColor } from './unitModel';
 
 function pending() {
   let finish!: () => void;
@@ -33,7 +34,7 @@ function activation(pack: Pack = async () => ({})) {
   const owner = new AbortController(), lost = vi.fn(), redraw = vi.fn();
   const map = {
     ...tableStandIn(6, 1), update: vi.fn(), update_shores: vi.fn(), update_cities: vi.fn(), update_improvements: vi.fn(), update_roads: vi.fn(), update_borders: vi.fn(), update_units: vi.fn(),
-    pose_units: vi.fn((_rows: Float32Array) => new Uint32Array()), install_ground: vi.fn(), packs_wanted: vi.fn((): string[] => []), packs_ahead: vi.fn((): string[] => []), towns: vi.fn(() => new Uint32Array()), works: vi.fn(() => new Uint32Array()), wonders: vi.fn(() => new Uint32Array()), get_ready: vi.fn(() => true), update_sites: vi.fn(), update_landmarks: vi.fn(), update_fish: vi.fn(), landmarks: vi.fn(() => new Uint32Array()), install_pack: vi.fn(), install_page: vi.fn(),
+    pose_units: vi.fn((_rows: Float32Array) => new Uint32Array()), install_ground: vi.fn(), packs_wanted: vi.fn((): string[] => []), packs_ahead: vi.fn((): string[] => []), towns: vi.fn(() => new Uint32Array()), works: vi.fn(() => new Uint32Array()), wonders: vi.fn(() => new Uint32Array()), get_ready: vi.fn(() => true), update_sites: vi.fn(), update_landmarks: vi.fn(), update_fish: vi.fn(), update_caravans: vi.fn(), landmarks: vi.fn(() => new Uint32Array()), install_pack: vi.fn(), install_page: vi.fn(),
     draw_view: vi.fn((_w: number, _h: number, _seconds: number) => true), painting: vi.fn(() => false), ambient: vi.fn(() => 0), busy: vi.fn(() => false), has_pending_frame: vi.fn(() => true), free: vi.fn(),
   };
   const open = vi.fn(async (_canvas: HTMLCanvasElement, _lost: (reason: string) => void) => map);
@@ -167,7 +168,7 @@ it('sends only what this seat knows of the land, once a view, and never reads wh
   expect(surface.draw(frame(surface, view))).toBe(true);
   for (const call of ['update', 'update_cities', 'update_improvements', 'update_roads'] as const) expect(boot.map[call], call).toHaveBeenCalledOnce();
   expect(boot.map.draw_view).toHaveBeenCalledTimes(2);
-  expect(sent(boot.map.update)).toEqual({ format: 5, seat: 0, size: [3, 1], tiles: [['Grassland', true, 17], ['Forest', false, 0], null] });
+  expect(sent(boot.map.update)).toEqual({ format: 6, seat: 0, size: [3, 1], tiles: [['Grassland', true, 17], ['Forest', false, 0], null] });
   expect([...boot.map.update_roads.mock.lastCall![0]]).toEqual([0, 1, 0]);
   surface.draw(frame(surface, land([tiles[0], { ...tiles[1], visible: true }, tiles[2]])));
   expect(sent(boot.map.update).tiles[1]).toEqual(['Forest', true, 0]);
@@ -202,7 +203,8 @@ it('sends the towns in sight and the remembered ones, names the solid ones, and 
   boot.map.towns.mockReturnValue(Uint32Array.of(3));
   const input = frame(surface, view);
   surface.draw(input);
-  expect(sent(boot.map.update_cities)).toEqual([0, [[0, 10, 0, 1, 'Rome', 0, 0, 0], [1, 11, 1, 1, 'Rome', 2, 0, 0], [3, 13, 2, 1, 'Rome', 0, 0, 0]]]);
+  const color = ownerColor(view, 0);
+  expect(sent(boot.map.update_cities)).toEqual([0, [[0, 10, 0, 1, 'Rome', 0, 0, 0, color], [1, 11, 1, 1, 'Rome', 2, 0, 0, color], [3, 13, 2, 1, 'Rome', 0, 0, 0, color]]]);
   expect([...input.modeledCities!]).toEqual([3]);
   surface.dispose();
 });

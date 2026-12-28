@@ -245,7 +245,7 @@ mod wasm {
                 .map_err(JsValue::from_str)
         }
 
-        /// `[seat, [[tile, id, tier, era, faction, walls, approaches], ...]]`, by tile.
+        /// `[seat, [[tile, id, tier, era, faction, walls, approaches, burnt, color], ...]]`, by tile.
         pub fn update_cities(&mut self, json: &str) -> Result<(), JsValue> {
             validate_packet_json(json).map_err(JsValue::from_str)?;
             self.board.update_cities(json).map_err(JsValue::from)
@@ -294,6 +294,12 @@ mod wasm {
         pub fn update_fish(&mut self, json: &str) -> Result<(), JsValue> {
             validate_packet_json(json).map_err(JsValue::from_str)?;
             self.board.update_fish(json).map_err(JsValue::from)
+        }
+
+        /// Where this seat's goods travel this turn: `[seat, [{path, load, era}, ...]]`. Loaded caravans go along each road.
+        pub fn update_caravans(&mut self, json: &str) -> Result<(), JsValue> {
+            validate_packet_json(json).map_err(JsValue::from_str)?;
+            self.board.update_caravans(json).map_err(JsValue::from)
         }
 
         /// The edges each hex's road leaves by, a bit for each, from the east clockwise. One byte a hex, 0 where unknown.

@@ -17,6 +17,7 @@ import type { Event, PlayerView } from '../types';
  *   - A built wonder is the one the view lists on that tile, and one being built is as far on as the view says of its city. Both are public
  *     also on land the seat has not explored, so a row is the tile, the name and the stage and nothing else.
  *   - Fish swim on a tile in sight now where the view lists Fish.
+ *   - A caravan is one the view lists among the seat's own goods, and its road runs over explored tiles by the links the view has there.
  *   - Border lines lie on explored tiles the view gives an owner, on the sides toward another's or unexplored land.
  *   - Roads lie on explored tiles only, and leave by the sides the view has there. So do rivers.
  *   - While a turn plays back (`before`, the seat's own view of the turn before), a town, a work, a camp, a ruin, a road
@@ -64,7 +65,7 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     return !view.finished && team !== view.team && !!met && !met.includes(team!) && !relations!.some((r) =>
       (r.state === 'War' || r.state === 'Alliance' || r.guarantee_until > 0) && [r.a, r.b].includes(team!) && [r.a, r.b].includes(view.team));
   };
-  const city = ([tile, id, tier, era, faction, walls, , burnt]: [number, number, number, number, string | null, number, number, number]) => {
+  const city = ([tile, id, tier, era, faction, walls, , burnt, color]: [number, number, number, number, string | null, number, number, number, number[]]) => {
     const known = tiles[tile]?.explored ? views.flatMap((v) => v.cities.filter((c) => c.id === id && at(c.pos) === tile)) : [];
     if (!known.length) { found.push(`city ${id} is not on tile ${tile}`); return; }
     if (!known.some((c) => tier === [4, 8, 13].filter((from) => c.population >= from).length)) found.push(`city ${id} of size ${tier}`);
@@ -73,6 +74,7 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     const stands = (walls >= 1 && walls <= 4) || walls >= 9;
     if (!known.some((c) => c.walls === stands) || (walls > 5 && known.every((c) => unmet(c.owner)))) found.push(`city ${id} with Walls ${walls}`);
     if (!known.some((c) => (burnt > 0) === (c.hp < c.max_hp * 0.98))) found.push(`city ${id} burnt ${burnt}`);
+    if (known.every((c) => unmet(c.owner)) && color.some((c) => c !== 136)) found.push(`the colour of the unmet empire of city ${id}`);
   };
   // At the middle of every hex the water is the view's own, and an unexplored hex only follows its explored neighbours.
   // A river lies within reach of an explored hex that has one. The scale is shoreField.ts's: two units a texel.
@@ -180,6 +182,14 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     } else if (method === 'update_fish') {
       seen(row, 'fish');
       if (tiles[row as number]?.resource !== 'Fish') found.push(`fish on tile ${String(row)} that the view does not have`);
+    } else if (method === 'update_caravans') {
+      const { path, load, era, ...more } = row as { path: number[]; load: number; era: number };
+      if (!view.caravans?.some((c) => c.load === load && c.era === era && c.path.join() === path.join()) || Object.keys(more).length) found.push(`a caravan the view does not have, from tile ${path[0]}`);
+      path.forEach((tile, k) => {
+        const step = path[k + 1], t = tiles[tile], col = tile % width, row = Math.floor(tile / width), odd = row & 1;
+        const next = [[1, 0], [odd, 1], [odd - 1, 1], [-1, 0], [odd - 1, -1], [odd, -1]].map(([x, y]) => (row + y!) * width + col + x!);
+        if (!t?.explored || step !== undefined && !(sides(t.road) >> next.indexOf(step) & 1)) found.push(`a caravan off the known roads on tile ${tile}`);
+      });
     } else if (method === 'update_landmarks') {
       const [tile, building, stage, ...more] = row as [number, string, number?, ...unknown[]];
       const site = (v: PlayerView) => v.cities.some((c) => {
