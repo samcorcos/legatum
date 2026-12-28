@@ -4,13 +4,13 @@ import { hexToPixel, tileIndex } from '../hex';
 import type { Faction, Hex, PlayerView, UnitView } from '../types';
 import { CITY_TIERS, cityTier } from './cityArt';
 import { HEX_SIZE } from './grid';
-import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, TOWN_SCALE, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceHeight, pieceRise, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, TOWN_SCALE, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
 import { drawUnitStandard, standardBox, symbolInk } from './unitStandard';
 import { FACTION_PALETTE } from '../theme';
 import { mapFactionColor, mapPlayerColor } from './style';
 import { tableStandIn } from './tableStandIn';
 import { drawWonderBadges, WONDER_HIGH, wonderBoxes } from './wonderArt';
-import { Board, LEVEL_GROUND, worldToScreen, type Camera } from './view';
+import { Board, hexUnder, LEVEL_GROUND, worldToScreen, type Camera } from './view';
 
 vi.mock('./unitStandard', async (original) => ({ ...await original<object>(), drawUnitStandard: vi.fn() }));
 const none = {} as CanvasRenderingContext2D;
@@ -431,6 +431,73 @@ describe('the plates of towns', () => {
     // The falls and the Causeway have a crest along the far edge, which may stand up behind the lower half of the label.
     expect(gap).toBeGreaterThan(['VictoriaFalls', 'GiantsCauseway', 'IguazuFalls'].includes(kind) ? -13 : -2);
     expect(gap).toBeLessThan(12);
+  });
+
+  it.each([1, 1.25, 1.9, 2.6].flatMap((zoom) => (['hamlet', 'town', 'city', 'metropolis'] as const).flatMap((size) => [[6, 4], [5, 4]].map(([q, r]) => [zoom, size, q, r] as const))))('the label of Mount Fuji stays over the peak beside a town, at %fx beside a %s on %i,%i', (zoom, size, q, r) => {
+    const at = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), on = new Board(tableStandIn(20, 20, 80, (x, y) => LEVEL_GROUND + Math.max(0, 50 - 2 * Math.hypot(x - at.x, y - at.y))));
+    const c: Camera = { ...at, zoom, table: { lean: 50, turn: 0, board: on } }, v = view([]), pills: Box[] = [], ctx = new Proxy({ measureText: () => ({ width: 27 }), roundRect: (x: number, y: number, w: number, h: number) => pills.push({ x, y, w, h }) }, { get: (o, k) => (o as Record<PropertyKey, unknown>)[k] ?? (() => {}), set: () => true });
+    (v.tiles[tileIndex({ q: 5, r: 5 }, 20, 20)] as { wonder?: string }).wonder = 'MountFuji';
+    const town = townCore(c, W, H, { q, r }, size), peak = worldToScreen(c, W, H, at.x, at.y);
+    drawWonderBadges(ctx as unknown as CanvasRenderingContext2D, v, c, W, H, 1, false, [], [], new Set(), undefined, false, [town])();
+    const [pill] = pills;
+    expect(meet(pill!, town)).toBe(0);
+    expect(pill!.y + pill!.h).toBeLessThan(peak.y + 2);
+    expect(Math.abs(pill!.x + pill!.w / 2 - peak.x)).toBeLessThanOrEqual(pill!.w / 2 + 1e-9);
+  });
+
+  it('a wonder\'s label has a short pin at the foot of its hex where a town sent it there, and only then', () => {
+    const c = cam();
+    const draw = (covers: Box[], towns: Box[], units: Parameters<typeof view>[0] = [], spots = new Map(), moves = false) => {
+      const v = view(units);
+      (v.tiles[tileIndex({ q: 5, r: 5 }, 20, 20)] as { wonder?: string }).wonder = 'Uluru';
+      const pills: Box[] = [], lines: { x: number; y: number }[] = [], ctx = new Proxy({ measureText: () => ({ width: 27 }), roundRect: (x: number, y: number, w: number, h: number) => pills.push({ x, y, w, h }), lineTo: (x: number, y: number) => lines.push({ x, y }), moveTo: (x: number, y: number) => lines.push({ x, y }) }, { get: (o, k) => (o as Record<PropertyKey, unknown>)[k] ?? (() => {}), set: () => true });
+      drawWonderBadges(ctx as unknown as CanvasRenderingContext2D, v, c, W, H, 1, false, covers, [], new Set(), spots, moves, towns)();
+      return { pill: pills[0]!, lines };
+    };
+    const free = draw([], []), wall = [{ x: free.pill.x - 60, y: free.pill.y - 5, w: free.pill.w + 120, h: free.pill.h + 10 }], spots = new Map();
+    expect(free.lines).toHaveLength(0);
+    const { pill, lines: [from, to] } = draw([], wall, [], spots);
+    // From the wonder's own hex to the label, and no further than that hex is deep.
+    expect(hexUnder(c, W, H, from!.x, from!.y)).toEqual({ q: 5, r: 5 });
+    expect(from!.y).toBeLessThan(pill.y); expect(pill.y - from!.y).toBeLessThan(20);
+    expect(to!.y).toBeGreaterThanOrEqual(pill.y);
+    // It keeps the pin while the view moves on, away from the town.
+    expect(draw([], [], [], spots, true).lines).not.toHaveLength(0);
+    // Sent down by a banner or a panel, or for a piece, it has none.
+    const banner = draw(wall, []), piece = draw([], [], [{ pos: { q: 5, r: 5 } }]);
+    for (const { pill: at, lines } of [banner, piece]) { expect(at.y).toBe(pill.y); expect(lines).toHaveLength(0); }
+  });
+
+  it('the pin of a wonder\'s label shows at every lean and zoom, and moves smoothly with the view', () => {
+    const v = view([]), spots = new Map(), base = cam();
+    (v.tiles[tileIndex({ q: 5, r: 5 }, 20, 20)] as { wonder?: string }).wonder = 'Uluru';
+    const middle = hexToPixel({ q: 5, r: 5 }, HEX_SIZE), board = new Board(tableStandIn(20, 20, LEVEL_GROUND, () => LEVEL_GROUND));
+    for (const lean of [20, 25, 35, 50, 70, 90]) for (const zoom of [0.75, 1, 1.25, 2, 2.6]) {
+      let last: { x: number; y: number } | null = null;
+      for (let turn = 25; turn <= 65; turn += 0.5) {
+        const c: Camera = { ...base, ...middle, zoom, table: { lean, turn, board } }, pills: Box[] = [], ends: { x: number; y: number }[] = [];
+        const ctx = new Proxy({ measureText: () => ({ width: 27 }), roundRect: (x: number, y: number, w: number, h: number) => pills.push({ x, y, w, h }), moveTo: (x: number, y: number) => ends.push({ x, y }) }, { get: (o, k) => (o as Record<PropertyKey, unknown>)[k] ?? (() => {}), set: () => true });
+        const wall = turn === 25 ? [{ x: 0, y: 0, w: W, h: worldToScreen(c, W, H, middle.x, middle.y).y - 8 }] : [];
+        drawWonderBadges(ctx as unknown as CanvasRenderingContext2D, v, c, W, H, 1, false, [], [], new Set(), spots, turn !== 25, wall)();
+        const [dot] = ends, [pill] = pills;
+        expect(hexUnder(c, W, H, dot!.x, dot!.y)).toEqual({ q: 5, r: 5 });
+        // Its dot is clear of the label, with some line between them.
+        expect(pill!.y - dot!.y).toBeGreaterThan(8);
+        if (last) expect(Math.hypot(dot!.x - last.x, dot!.y - last.y)).toBeLessThan(1.5);
+        last = dot!;
+      }
+    }
+  });
+
+  it('a wonder\'s label lowered for its pin steps aside from a second town below', () => {
+    const c: Camera = { ...hexToPixel({ q: 5, r: 5 }, HEX_SIZE), zoom: 0.75, table: { lean: 20, turn: 28, board: new Board(tableStandIn(20, 20, LEVEL_GROUND, () => LEVEL_GROUND)) } }, v = view([]), pills: Box[] = [], ends: { x: number; y: number }[] = [];
+    c.y += 280;
+    (v.tiles[tileIndex({ q: 5, r: 5 }, 20, 20)] as { wonder?: string }).wonder = 'Uluru';
+    const ctx = new Proxy({ measureText: () => ({ width: 27 }), roundRect: (x: number, y: number, w: number, h: number) => pills.push({ x, y, w, h }), moveTo: (x: number, y: number) => ends.push({ x, y }) }, { get: (o, k) => (o as Record<PropertyKey, unknown>)[k] ?? (() => {}), set: () => true });
+    const towns = [townCore(c, W, H, { q: 6, r: 4 }, 'hamlet'), townCore(c, W, H, { q: 3, r: 8 }, 'city')];
+    drawWonderBadges(ctx as unknown as CanvasRenderingContext2D, v, c, W, H, 1, false, [], [], new Set(), undefined, false, towns)();
+    expect(ends).not.toHaveLength(0);
+    for (const town of towns) expect(meet(pills[0]!, town)).toBe(0);
   });
 
   it('a wonder\'s label stands clear over its peak, and not far over the wonder\'s own shape', () => {

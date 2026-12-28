@@ -3,7 +3,7 @@ import { tileIndex } from '../hex';
 import { neighborIndex } from './grid';
 import { GROUND_KINDS, openGround, type GroundTextureKind } from './groundTerrain';
 import { ShoreField } from './shoreField';
-import { improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
+import { fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
 import { unitPoser } from './unitPoses';
 import type { RenderInput } from './render';
 import { TablePage, type PageHost } from './tablePage';
@@ -29,6 +29,7 @@ interface WebMap extends TableRenderer, PageHost {
   update_improvements(works: string): void;
   update_sites(sites: string): void;
   update_landmarks(landmarks: string): void;
+  update_fish(tiles: string): void;
   /** The tiles whose built wonder stands solid. */
   landmarks(): Uint32Array;
   /** The tiles whose land work, camp or ruin stands solid. */
@@ -327,7 +328,7 @@ export async function createMapSurface(
     uploaded = undefined;
     sent = { seat, packets: held };
     const changed = (method: string, packet: string) => held.get(method) !== packet && !!held.set(method, packet);
-    const put = (method: 'update' | 'update_cities' | 'update_improvements' | 'update_sites' | 'update_landmarks', packet: string) => { if (changed(method, packet)) map[method](packet); };
+    const put = (method: 'update' | 'update_cities' | 'update_improvements' | 'update_sites' | 'update_landmarks' | 'update_fish', packet: string) => { if (changed(method, packet)) map[method](packet); };
     const land = last?.tiles !== view.tiles || !held.size;
     if (land) put('update', terrainRevision(view));
     // Every town the seat knows bends the rivers beside it, in sight or remembered.
@@ -342,6 +343,7 @@ export async function createMapSurface(
     put('update_improvements', JSON.stringify([view.me, improvementPacket(view)]));
     put('update_sites', JSON.stringify([view.me, sitePacket(view)]));
     put('update_landmarks', JSON.stringify([view.me, landmarkPacket(view)]));
+    if (land) put('update_fish', JSON.stringify([view.me, fishPacket(view)]));
     if (land) {
       const roads = Uint8Array.from(view.tiles, (t) => t.explored ? edges(t.road ?? 0) : 0);
       if (changed('update_roads', String(roads))) map.update_roads(roads);

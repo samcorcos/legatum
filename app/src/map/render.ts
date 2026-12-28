@@ -79,7 +79,7 @@ import { type ConfirmMark, drawConfirmMark } from './confirmMark';
 import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawTileCandidates, type AirOverlay } from './airOverlay';
 import { shownPlane } from './aircraftHud';
 import { standardBox, traceStandard } from './unitStandard';
-import { bySeal, badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { bySeal, badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
 
@@ -892,7 +892,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   drawLandmarkSeals(ctx, view, toScreen, hexPx, w, h, dpr, building.length ? (l) => building.some((b) => b.city === l.city) : undefined, fixedLandmarkBoxes, solidLandmarks, names);
   // A natural wonder's bonus, on its tile: above the lens tint and yield icons, under units and banners (folded or as its pill).
   if (table && wonderSpots.game !== gameOf(view)) wonderSpots = { game: gameOf(view), spots: new Map() };
-  const wonderPillsOverUnits = drawWonderBadges(ctx, view, cam, w, h, dpr, overlays.yields, inp.compass ? [...mapCovers, inp.compass] : mapCovers, tokenCovers, folded, table && wonderSpots.spots, moves);
+  // On the 3D table the towns are smaller than their paintings, and a town beside a wonder is common.
+  const wonderTowns = table ? view.cities.map((c) => townCore(cam, w, h, c.pos, solidTowns?.has(tileIndex(c.pos, view.width, view.height)) ? cityTier(c.population) : null)) : [], wonderCovers = table ? bannerCovers : mapCovers;
+  const wonderPillsOverUnits = drawWonderBadges(ctx, view, cam, w, h, dpr, overlays.yields, inp.compass ? [...wonderCovers, inp.compass] : wonderCovers, tokenCovers, folded, table && wonderSpots.spots, moves, wonderTowns);
 
   // World transform for vector overlays.
   const worldT = () => ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (w / 2 - cam.x * z), dpr * (h / 2 - cam.y * z));

@@ -203,7 +203,7 @@ fn water_paint(uv: vec2f, falls: bool, live: bool, pixel: f32) -> vec3f {
     let threads = rushing(at,7.*run,vec2(1.1,2.9),pixel);
     let foam = rushing(at*vec2(1.,3.4),6.*run,vec2(.7,1.7),pixel);
     let fall = mix(vec3(.27,.40,.45),vec3(.93,.96,.95),smoothstep(.28,.62,threads));
-    return select(mix(vec3(.105,.215,.245),vec3(.84,.90,.88),smoothstep(.42,.66,foam)),fall,falls);
+    return select(mix(vec3(.13,.235,.24),vec3(.60,.70,.68),.75*smoothstep(.44,.84,foam)),fall,falls);
 }
 @fragment fn solid_color(v: Solid) -> @location(0) vec4f {
     var n = normalize(v.n.xyz);

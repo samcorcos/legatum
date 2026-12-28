@@ -295,6 +295,12 @@ export function drawPlateStem(ctx: CanvasRenderingContext2D, { from, to }: NonNu
   }
 }
 
+/** What a town covers for a mark beside it. The corners of its box are bare ground, as the town is round. */
+export function townCore(cam: Camera, w: number, h: number, pos: Hex, size: CityTier | null): Rect {
+  const { x, y, w: wide, h: high } = townBox(cam, w, h, pos, size);
+  return { x: x + wide * 0.1, y, w: wide * 0.8, h: high };
+}
+
 /** The screen box of a town: a solid one of its size, or the standing picture of one that is remembered (null). */
 export function townBox(cam: Camera, w: number, h: number, pos: Hex, size: CityTier | null): Rect {
   const scale = size ? TOWN_SCALE[size] : 1, high = size ? TOWN_HIGH * scale : 34;

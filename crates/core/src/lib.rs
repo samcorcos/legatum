@@ -180,7 +180,8 @@ pub mod rules;
 /// 176: Road-connected trade, automatic Food sharing, Food deals and Refrigeration (#3370, #3377).
 /// 177: Mission trees (#3430, opt-in beta, `RuleExperiments::missions`, off by default and omitted when off): 12 missions for each people, begun in a chosen city (`Order::PursueMission`), replace Age cards and the faction goal as VP sources. `Player` gains `missions`, omitted when empty; games without the switch play as before.
 /// 178: Counter-offers (#3450): `Order::ProposeTreaty` to an empire whose own offer to you is open replaces their offer with yours at the boundary (`Event::ProposalInvalidated`, reason `diplomacy::COUNTERED`, no cooldown). Save shape is unchanged.
-pub const RULES_VERSION: u32 = 178;
+/// 179: A unit on a Mountain sees 4 tiles, over Forest and Hills (#3565); only Swiss units stand there. Lines of fire and the save shape are unchanged.
+pub const RULES_VERSION: u32 = 179;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
