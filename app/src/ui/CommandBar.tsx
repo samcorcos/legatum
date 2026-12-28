@@ -51,9 +51,11 @@ export function CommandBar({ close, menu, sidebar }: { close(): void; menu(page:
     import('./guideIndex').then((m) => { if (shown) setGuide(m.guideTopics()); }, () => {});
     return () => { shown = false; };
   }, []);
+  // The switches' rows are new on each draw, but change only when a label does: moving the highlight searches nothing again.
+  const switches = settings.map((r) => r.label).join();
   const all = useMemo(() => [
     ...rows.map((r) => r.detail === 'Guide' ? { ...guide.find((g) => g.detail === 'Guide' && g.label === r.label), ...r } : r),
-    ...guide.filter((g) => g.detail !== 'Guide'), ...settings], [rows, guide, settings]);
+    ...guide.filter((g) => g.detail !== 'Guide'), ...settings], [rows, guide, switches]);
   const matches = useMemo(() => searchDestinations(all, query), [all, query]);
   const active = Math.min(index, matches.length - 1);
   const text = matches[active]?.text;

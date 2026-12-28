@@ -44,7 +44,8 @@ export function searchDestinations(rows: Destination[], query: string): Destinat
     const words = tokens(q), asked = words.filter((word) => !FILLER.has(word));
     if (asked.length && asked.length < words.length) found = ranked(rows, asked.join(' '));
   }
-  return found.sort((a, b) => a.rank - b.rank).map(({ entry }) => entry);
+  // Of equal matches, a place comes before a thing to look up.
+  return found.sort((a, b) => a.rank - b.rank || Number(!!a.entry.topic) - Number(!!b.entry.topic)).map(({ entry }) => entry);
 }
 
 /** 0 the exact name, then an alias, the start of the name, part of it, any words, and 5 for words in a Guide paragraph. */
@@ -54,7 +55,8 @@ function ranked(rows: Destination[], q: string) {
     const name = normalize(entry.name ?? entry.label);
     const aliases = normalize(entry.aliases);
     const text = name + ' ' + aliases + ' ' + normalize(entry.detail);
-    if (!(entry.topic ? hasWords(text, looked) : words.every((word) => text.includes(word)))) {
+    // The name as shown always matches, even "?".
+    if (name !== q && !(entry.topic ? hasWords(text, looked) : words.every((word) => text.includes(word)))) {
       const found = q.length < 3 ? undefined : entry.body?.find((paragraph) => hasWords(normalize(paragraph), looked));
       return found ? [{ entry: { ...entry, text: [found] }, rank: 5 }] : [];
     }
