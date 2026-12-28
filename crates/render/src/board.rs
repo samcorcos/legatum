@@ -2240,7 +2240,7 @@ mod tests {
     }
 
     #[test]
-    fn another_seat_that_knows_no_land_sees_no_bridge_of_the_last() {
+    fn another_seat_that_knows_no_land_gets_no_bridge_or_paint_of_the_last() {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
             return eprintln!("skipped: no graphics here");
@@ -2261,9 +2261,11 @@ mod tests {
             turn: 0.,
             model: "bridge0",
         });
+        let painted = board.ground.store.clone();
         board.update(d, &land(1, None)).unwrap();
         board.prepare(d, q);
         assert!(board.bridges.is_empty());
+        assert_ne!(board.ground.store, painted, "the last seat's paint is kept");
     }
 
     #[test]

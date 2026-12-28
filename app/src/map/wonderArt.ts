@@ -6,7 +6,7 @@ import { ATLAS } from './style';
 import { centerX, centerY, HEX_SIZE, isFar } from './grid';
 import { hexAt, neighbors, tileIndex } from '../hex';
 import { clusterShift, YIELD_FILL } from './yieldIcons';
-import type { PieceBox } from './tableMarks';
+import { drawPlateStem, type PieceBox } from './tableMarks';
 import { LEVEL_GROUND, worldToScreen, type Camera } from './view';
 
 const images = new Map<Wonder, HTMLImageElement>();
@@ -163,27 +163,31 @@ type Cover = { x: number; y: number; w: number; h: number };
  * and are never given way to while any slot clears them; `soft` covers (resting unit counters) are avoided when possible.
  * `overUnit` says the chosen slot still meets a counter, so the pill is drawn above the units. When every slot touches a
  * hard cover (zoomed out, the pill is wider than its hex), the least covered one: the bonus never vanishes.
- * On the 3D table its places are `table`'s and no others: the middle of the hex lies on the wonder itself.
+ * On the 3D table its places are `table`'s and no others: the middle of the hex lies on the wonder itself. Where one of its `towns` stands in
+ * the way of the place over the top, the badge may slide by half its width, still touching the line over that top; sent to the foot by a town, it gets a `pin`.
  */
-export function wonderBadgeAt(x: number, cy: number, r: number, L: BadgeLayout, yieldsOn: boolean, hard: readonly Cover[], soft: readonly Cover[] = [], table?: TableSlots): { x: number; y: number; overUnit: boolean } | undefined {
+export function wonderBadgeAt(x: number, cy: number, r: number, L: BadgeLayout, yieldsOn: boolean, hard: readonly Cover[], soft: readonly Cover[] = [], table?: TableSlots): { x: number; y: number; overUnit: boolean; pin?: boolean } | undefined {
   const kept = table?.kept;
-  const slots = table ? kept ? [table[kept.place]] : table.manned ? [table.under, table.over] : [table.over, table.under] : (yieldsOn ? [L.dy, L.dy * 1.5, 0] : [L.dy, -L.dy, L.dy * 1.5, 0]);
   // A visible gap from every cover, so a pill under a banner never reads as one of its rows.
   const pad = Math.max(4, r * 0.12);
-  const grow = (c: Cover) => ({ x: c.x - pad, y: c.y - pad, w: c.w + pad * 2, h: c.h + pad * 2 });
-  const H = hard.map(grow), S = soft.map(grow);
+  const grow = (c: Cover, by = pad) => ({ x: c.x - by, y: c.y - by, w: c.w + by * 2, h: c.h + by * 2 });
+  const towns = (table?.towns ?? []).map((c) => grow(c, 5)), H = [...hard.map((c) => grow(c)), ...towns], S = soft.map((c) => grow(c));
   const area = (a: Cover, b: Cover) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const inTheWay = !!table && towns.some((c) => area(c, { x: x - L.width / 2, y: cy + table.over - L.height / 2, w: L.width, h: L.height }) > 0);
+  const pinned = kept ? kept.pin : inTheWay && !table!.manned;
+  const at = table && { over: table.over, under: pinned ? table.pinned : table.under };
+  const slots = at ? kept ? [at[kept.place]] : table!.manned ? [at.under, at.over] : [at.over, at.under] : (yieldsOn ? [L.dy, L.dy * 1.5, 0] : [L.dy, -L.dy, L.dy * 1.5, 0]);
   const options = slots.map((dy) => {
     const y = cy + dy, top = y - L.height / 2;
     // A pill grazing a town or banner beside it slides a little away, staying on its own hex.
-    const bx = x + (kept ? kept.aside : clusterShift(x, top, L.width, L.height, r, H));
+    const bx = x + (kept ? kept.aside : clusterShift(x, top, L.width, L.height, r, H, inTheWay ? L.width / 2 : undefined));
     const box = { x: bx - L.width / 2, y: top, w: L.width, h: L.height };
     return { x: bx, y, hard: H.reduce((sum, c) => sum + area(c, box), 0), soft: S.reduce((sum, c) => sum + area(c, box), 0) };
   });
   const pick = options.find((o) => o.hard === 0 && (o.soft === 0 || table?.manned))
     ?? options.filter((o) => o.hard === 0).sort((a, b) => a.soft - b.soft)[0]
     ?? [...options].sort((a, b) => a.hard - b.hard)[0];
-  return pick && { x: pick.x, y: pick.y, overUnit: pick.soft > 0 };
+  return pick && { x: pick.x, y: pick.y, overUnit: pick.soft > 0, pin: (pinned && pick.y !== cy + table!.over) || undefined };
 }
 
 /** A tile's box on the screen of the 3D table, and the part of it a wonder's picture fills: the corners of the hex are plain ground. */
@@ -216,16 +220,22 @@ export const WONDER_HIGH: Record<Wonder, number> = {
   Uluru: 14, GrandCanyon: 5, VictoriaFalls: 18, MountFuji: 53, GiantsCauseway: 18, IguazuFalls: 18, HaLongBay: 32, GreatBarrierReef: 4,
 };
 
-/** Where the badge may stand on the 3D table, by how far its middle is from the hex's: clear over the wonder's top, or on the near edge of its hex, at its foot. While a piece stands there (`manned`) the foot comes first, whatever units are about. `kept` is the place it had, and how far to the side of its hex's middle. */
-interface TableSlots { over: number; under: number; manned: boolean; kept?: BadgeSpot }
-/** Where a wonder's badge stands on the 3D table: which of its two places, and how many px to the side. */
-export interface BadgeSpot { place: 'over' | 'under'; aside: number }
-function tableBadgeSlots(view: PlayerView, cam: Camera, w: number, h: number, tile: number, cy: number, height: number): TableSlots {
+/** Where the badge may stand on the 3D table, by how far its middle is from the hex's: clear over the wonder's top, or on the near edge of its hex, at its foot. While a piece stands there (`manned`) the foot comes first, whatever units are about. `kept` is the place it had, and how far to the side of its hex's middle. `towns`: what the towns about it cover. `pinned`: `under`, low enough for a pin to show. */
+interface TableSlots { over: number; under: number; pinned: number; manned: boolean; kept?: BadgeSpot; towns?: readonly Cover[] }
+/** Where a wonder's badge stands on the 3D table: which of its two places, how many px to the side, and whether with a pin. */
+export interface BadgeSpot { place: 'over' | 'under'; aside: number; pin?: boolean }
+/** How much of a badge's pin shows, in px. */
+const PIN = 9;
+function tableBadgeSlots(view: PlayerView, cam: Camera, w: number, h: number, tile: number, cy: number, height: number): TableSlots & { foot: { x: number; y: number } } {
   const corners = Array.from({ length: 6 }, (_, k) => worldToScreen(cam, w, h, centerX(tile, view.width) + HEX_SIZE * Math.sin(k * Math.PI / 3), centerY(tile, view.width) + HEX_SIZE * Math.cos(k * Math.PI / 3)).y);
   // From level ground: the ground at the middle of Mount Fuji's hex is its peak.
-  const top = cam.table!.board.at(cam, w, h, centerX(tile, view.width), centerY(tile, view.width), LEVEL_GROUND + WONDER_HIGH[view.tiles[tile].wonder!]).y;
+  const high = (rise: number) => cam.table!.board.at(cam, w, h, centerX(tile, view.width), centerY(tile, view.width), LEVEL_GROUND + rise), middle = high(0);
+  const top = high(WONDER_HIGH[view.tiles[tile].wonder!]).y;
   const over = Math.min(...corners, top) - 2 - height / 2 - cy, under = Math.max(...corners) - cy;
-  return { over, under, manned: view.units.some((u) => tileIndex(u.pos, view.width, view.height) === tile) };
+  // `foot`: where the pin starts, under the wonder's middle and as near its foot as shows some of the pin over the badge.
+  const deep = (cy + under - middle.y) / 2, foot = { x: middle.x, y: Math.max(middle.y - deep, Math.min(middle.y + deep, cy + under - height / 2 - PIN)) };
+  // Seen low and from far the hex is too flat for the pin to show, and a badge with one stands a little lower.
+  return { over, under, pinned: Math.max(under, foot.y + PIN + height / 2 - cy), foot, manned: view.units.some((u) => tileIndex(u.pos, view.width, view.height) === tile) };
 }
 
 /**
@@ -234,9 +244,9 @@ function tableBadgeSlots(view: PlayerView, cam: Camera, w: number, h: number, ti
  * pip in the yield's colour). It draws above the lens tint and the yield icons, under units and banners,
  * and steps to the bottom slot when a banner or a town covers the top (never with the Yields overlay on, where the tile's
  * own yields sit at the bottom), then to the middle. `spots` holds the badges' places on the 3D table: while the view `moves`,
- * each stays at its own, whatever comes over it.
+ * each stays at its own, whatever comes over it. `towns`: what each town covers there.
  */
-export function drawWonderBadges(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, yieldsOn: boolean, covers: readonly Cover[], units: readonly Cover[] = [], folded: ReadonlySet<number> = new Set(), spots?: Map<number, BadgeSpot>, moves = false): () => void {
+export function drawWonderBadges(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, yieldsOn: boolean, covers: readonly Cover[], units: readonly Cover[] = [], folded: ReadonlySet<number> = new Set(), spots?: Map<number, BadgeSpot>, moves = false, towns: readonly Cover[] = []): () => void {
   const hexPx = HEX_SIZE * cam.zoom;
   const far = isFar(hexPx);
   const later: (() => void)[] = [];
@@ -261,9 +271,11 @@ export function drawWonderBadges(ctx: CanvasRenderingContext2D, view: PlayerView
       continue;
     }
     const slots = cam.table ? tableBadgeSlots(view, cam, w, h, i, cy, L.height) : undefined;
-    const at = wonderBadgeAt(x, cy, hexPx, L, yieldsOn, covers, units, slots && { ...slots, kept: moves ? spots?.get(i) : undefined });
+    const at = wonderBadgeAt(x, cy, hexPx, L, yieldsOn, covers, units, slots && { ...slots, towns, kept: moves ? spots?.get(i) : undefined });
     if (!at) continue;
-    if (slots) spots?.set(i, { place: at.y === cy + slots.over ? 'over' : 'under', aside: at.x - x });
+    if (slots) spots?.set(i, { place: at.y === cy + slots.over ? 'over' : 'under', aside: at.x - x, pin: at.pin });
+    // Sent to the foot by a town, it lies half in the next hex: a short pin says which is its own.
+    if (slots && at.pin) drawPlateStem(ctx, { from: slots.foot, to: at }, 'atlas');
     // A pill a resting counter would cover is drawn after the units (still under the banners), so it stays readable.
     if (at.overUnit) later.push(() => drawPill(ctx, at.x, at.y, L, kind, alpha, dpr));
     else drawPill(ctx, at.x, at.y, L, kind, alpha, dpr);

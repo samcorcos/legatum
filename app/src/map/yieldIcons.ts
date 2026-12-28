@@ -156,9 +156,9 @@ export function foldedBonuses(tiles: readonly LensTile[], cam: Camera, width: nu
 
 /**
  * How far a cluster at `x` (its centre) slides sideways to keep clear of a neighbouring town's art (`covers`, screen rects):
- * away from the cover, by the overlap plus a small gap, at most a quarter of the hex radius `r` so it stays on its own tile.
+ * away from the cover, by the overlap plus a small gap, at most a quarter of the hex radius `r` so it stays on its own tile, or `most`.
  */
-export function clusterShift(x: number, top: number, w: number, h: number, r: number, covers: readonly Rect[]): number {
+export function clusterShift(x: number, top: number, w: number, h: number, r: number, covers: readonly Rect[], most = r * 0.25): number {
   const gap = 4;
   let dx = 0;
   for (const t of covers) {
@@ -167,7 +167,7 @@ export function clusterShift(x: number, top: number, w: number, h: number, r: nu
     if (right + gap <= t.x || left - gap >= t.x + t.w) continue;
     dx += x < t.x + t.w / 2 ? t.x - gap - right : t.x + t.w + gap - left;
   }
-  return Math.max(-r * 0.25, Math.min(r * 0.25, dx));
+  return Math.max(-most, Math.min(most, dx));
 }
 
 const HEX_HALF_W = Math.sqrt(3) / 2;
