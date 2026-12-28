@@ -37,8 +37,9 @@ export function AftermathLine({ m }: { m: ReturnType<typeof forecastModel> }) {
   );
 }
 
-/** The width a hover forecast takes when its own would cover the selected unit's card: it fits beside a 1000 px map's unit card (#2539). */
-const NARROW = 300;
+/** The widths a hover forecast tries when its own would cover the selected unit's card: 300 px fits beside a 1000 px map's
+ * unit card, and the tallest whole-fight card needs 320 px to keep its foot (#2539). */
+const NARROW = [300, 320];
 
 /**
  * The whole fight at a city in one place (user, 2026-10-19, T187 Lugano): the city, the garrison under it, whether it is
@@ -52,7 +53,7 @@ function AssaultBlock({ m, view, unit, home }: { m: ReturnType<typeof forecastMo
   // Always shown: nothing in a hover card can be clicked (pointer-events: none), so the list is kept short instead (#2114 review).
   const shares = assaultShareLines(m.assault!, m.city!.name, (x) => shareLabel(view, x, unit.id, m.city!.pos), (k) => itemName({ kind: 'Unit', unit: k }, faction), unit.id, itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, m.city!.owner)), (x) => teammateMayMeetDefence(view, x.unit, m.city!.pos));
   // The headline already says it ("You will capture Berea"): short windows drop the repeat under a list of attacks (#2539).
-  const repeatsHead = m.headline.title === `You will capture ${m.city!.name}` && t.capture === `${m.city!.name} is captured this turn.`;
+  const repeatsHead = m.headline.title === `You will ${m.sacked ? 'sack' : 'capture'} ${m.city!.name}` && t.capture === `${m.city!.name} is ${m.sacked ? 'sacked' : 'captured'} this turn.`;
   return (
     <div className="forecast-assault" data-testid="forecast-assault" data-capture={m.assault!.capture_chance} data-attacks={m.assault!.attacks}>
       <div className="forecast-assault-title">{t.title}</div>

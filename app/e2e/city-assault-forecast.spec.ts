@@ -224,6 +224,40 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
   });
 }
 
+// The whole fight at a city near the unit's card (#2539): when the forecast can't clear that card at its own width, it goes
+// narrow and covers little of it. The camera puts the city at several places; before, the worst covered over half.
+for (const [label, kind, faction] of [['unwalled', 'open', null], ['Swiss walled', 'walled', 'Switzerland']] as const) {
+  test(`the whole fight at a ${label} city covers at most a quarter of the unit's card at 1000x600`, async ({ page }) => {
+    const c = fx[kind];
+    await page.setViewportSize({ width: 1000, height: 600 });
+    await page.evaluate(({ c, faction }) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      if (faction) s.set({ views: s.views!.map((v) => ({ ...v, players: v.players.map((p) => (p.id === v.cities.find((x) => x.id === c.city)?.owner ? { ...p, faction } : p)) })) });
+      s.editOrders((o) => [...o, { type: 'MoveUnit', unit: c.second, to: c.pos }]);
+      s.select({ kind: 'unit', id: c.first }, true);
+    }, { c, faction });
+    for (const x of [600, 660, 720]) {
+      await page.mouse.move(2, 2);
+      const start = await cityPoint(page, c);
+      await page.evaluate(({ dx }) => {
+        const m = (window as unknown as { legatumMap: { camera: { x: number; zoom: number }; redraw(): void } }).legatumMap;
+        m.camera.x += dx / m.camera.zoom;
+        m.redraw();
+      }, { dx: start.x - x });
+      await expect.poll(async () => Math.abs((await cityPoint(page, c)).x - x)).toBeLessThan(3);
+      await hoverAssault(page, c);
+      await expect(page.getByTestId('forecast-assault')).toContainText('2 attacks this turn');
+      await expect.poll(() => page.evaluate(() => {
+        const a = document.querySelector('.forecast')!.getBoundingClientRect(), u = document.querySelector('.unit-panel')!.getBoundingClientRect();
+        return Math.max(0, Math.min(a.right, u.right) - Math.max(a.left, u.left)) * Math.max(0, Math.min(a.bottom, u.bottom) - Math.max(a.top, u.top)) / (u.width * u.height);
+      }), { message: `share of the unit's card covered with the city at x=${x}` }).toBeLessThanOrEqual(0.25);
+      const card = page.locator('.forecast');
+      expect(await card.evaluate((el) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight].every((px) => px <= 1)), 'nothing is cut off').toBe(true);
+      await page.screenshot({ path: path.join(shots, `assault-beside-unit-${kind}-${x}.png`) });
+    }
+  });
+}
+
 // A touch tablet's preview card scrolls under its Confirm button: no line of text shows around the button (#2696).
 test.describe('touch', () => {
   test.use({ hasTouch: true });
