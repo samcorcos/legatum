@@ -3,7 +3,8 @@
 // game histories in the browser's archive like any local game.
 import { setLocalEndpoint } from '../remote';
 import { recordGameHistory } from '../platform/archive';
-import { uploadsGames } from '../platform/gameUpload';
+import { sanitizeLiveFeedback, type LiveFeedbackEntry } from '../liveFeedback';
+import { historyToRecord, uploadsGames } from '../platform/gameUpload';
 import { sessionGet, sessionRemove, sessionSet } from '../platform/storage';
 import { loadWasmPackage } from '../wasmClient';
 import { BrowserHost, type HostEngine, type RelayRefusal, type RoomAnnounce, type RoomKey, type TunnelState } from './browserHost';
@@ -13,6 +14,8 @@ const HOSTING_KEY = 'legatum.online.hosting';
 const SAVE_KEY = 'legatum.online.save';
 /** The join code, kept only in this tab's session next to the room key so a reload keeps the game locked. */
 const CODE_KEY = 'legatum.online.joincode';
+/** The host's Live game feedback for this game, kept like the save so a reload of this tab keeps it. */
+const FEEDBACK_KEY = 'legatum.online.feedback';
 
 export interface HostingRecord {
   relay: string;
@@ -79,6 +82,71 @@ export function hostingRecord(): HostingRecord | null {
   }
 }
 
+interface HostedFeedback {
+  /** The game record's id, which a reload keeps (the online session's own id changes). Null before the first record. */
+  game: string | null;
+  on: boolean;
+  notes: LiveFeedbackEntry[];
+}
+
+const NO_FEEDBACK: HostedFeedback = { game: null, on: false, notes: [] };
+let feedback: HostedFeedback = NO_FEEDBACK;
+/** The host's choice in setup, for the next game this tab starts. */
+let nextGameFeedback = false;
+/** The newest record filed, and the notes it went with. */
+let filed: { json: string; notes: LiveFeedbackEntry[] } | null = null;
+
+function keepFeedback(next: HostedFeedback) {
+  feedback = next;
+  sessionSet(FEEDBACK_KEY, JSON.stringify(next));
+}
+
+function savedFeedback(): HostedFeedback {
+  try {
+    const raw = JSON.parse(sessionGet(FEEDBACK_KEY) ?? 'null') as Partial<HostedFeedback> | null;
+    if (typeof raw?.game !== 'string') return NO_FEEDBACK;
+    return { game: raw.game, on: raw.on === true, notes: sanitizeLiveFeedback(raw.notes) };
+  } catch {
+    return NO_FEEDBACK;
+  }
+}
+
+/** The host's game record with their notes. A record of another game starts that game's notes. */
+function withFeedback(json: string): string {
+  const id = (JSON.parse(json) as { metadata: { game_id: string } }).metadata.game_id;
+  if (id !== feedback.game) {
+    keepFeedback({ game: id, on: nextGameFeedback, notes: [] });
+    nextGameFeedback = false;
+  }
+  filed = { json, notes: feedback.notes };
+  return historyToRecord({ archive: () => json }, feedback.notes);
+}
+
+/** The hosted game is over: file notes changed since its last record, then forget them. */
+function endFeedback() {
+  if (filed && filed.notes !== feedback.notes && uploadsGames()) {
+    const { json } = filed;
+    void recordGameHistory(historyToRecord({ archive: () => json }, feedback.notes)).catch((e) => console.warn('game history', e));
+  }
+  filed = null;
+  feedback = NO_FEEDBACK;
+  sessionRemove(FEEDBACK_KEY);
+}
+
+/** Whether the next game this tab starts has Live game feedback on for the host. */
+export function hostNextGameWithFeedback(on: boolean) {
+  nextGameFeedback = on;
+}
+
+/** The host's Live game feedback for the game this tab hosts. */
+export function hostedFeedback(): Pick<HostedFeedback, 'on' | 'notes'> {
+  return feedback;
+}
+
+export function keepHostedFeedback(on: boolean, notes: LiveFeedbackEntry[]) {
+  keepFeedback({ ...feedback, on, notes });
+}
+
 function remember(record: HostingRecord | null) {
   if (record) {
     sessionSet(HOSTING_KEY, JSON.stringify(record));
@@ -86,6 +154,7 @@ function remember(record: HostingRecord | null) {
     sessionRemove(HOSTING_KEY);
     sessionRemove(SAVE_KEY);
     sessionRemove(CODE_KEY);
+    endFeedback();
   }
 }
 
@@ -134,6 +203,7 @@ export function startHosting(relay: string, announce: RoomAnnounce, resume: Host
   const save = fromSave ?? (resume ? savedGame() : null);
   // Capture the resumed join code before stopping an earlier host clears session storage.
   const resumeCode = resume?.announce.locked ? savedJoinCode() : null;
+  const resumeFeedback = resume ? savedFeedback() : NO_FEEDBACK;
   const prev = hosting;
   const gen = ++nextGen;
   // Retire the previous owner before stopping it so any synchronous close listener
@@ -156,6 +226,7 @@ export function startHosting(relay: string, announce: RoomAnnounce, resume: Host
     promise: undefined as unknown as Promise<BrowserHost>,
   };
   hosting = state;
+  feedback = resumeFeedback;
   const promise = (async (): Promise<BrowserHost> => {
     let engine: HostEngine | null = null;
     let host: BrowserHost | null = null;
@@ -193,12 +264,13 @@ export function startHosting(relay: string, announce: RoomAnnounce, resume: Host
           if (hosting.kind === 'running' && hosting.host === createdHost) events.refused?.(r);
         },
         publicRecordings: uploadsGames(),
-        onRecording: (json) => void recordGameHistory(json).catch((e) => {
-          console.warn('game history', e);
-          if (hosting.kind !== 'idle' && hosting.host === createdHost) {
-            events.error?.('Could not save this game to your history.');
-          }
-        }),
+        onRecording: (json) => {
+          const current = () => hosting.kind !== 'idle' && hosting.host === createdHost;
+          void recordGameHistory(current() ? withFeedback(json) : json).catch((e) => {
+            console.warn('game history', e);
+            if (current()) events.error?.('Could not save this game to your history.');
+          });
+        },
         onTunnel: (tunnelState, room) => {
           if (hosting.kind !== 'running' || hosting.host !== createdHost) return;
           if (tunnelState !== 'closed') remember({ relay, announce, room });

@@ -101,3 +101,21 @@ it('names what the feedback switch will do, so typing its state never turns it o
   unmount();
   vi.unstubAllGlobals();
 });
+
+it.each([true, false])('offers live game feedback in an online game only to its host (host %s)', (isHost) => {
+  vi.stubGlobal('SpeechRecognition', class {});
+  useGame.setState({
+    client: new RemoteClient(isHost ? 0 : 1, 'Ana'), views: [viewFromFixture(citiesFixture(), 0)], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false],
+    net: { status: { mode: 'server', has_game: true, turn: 2, seats: [], is_local: isHost }, mySeat: isHost ? 0 : 1, seats: [], conn: 'open' },
+  });
+  const { unmount } = render(<GameMenu />);
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  const row = screen.queryByTestId('menu-live-feedback');
+  expect(!!row).toBe(isHost);
+  if (row) {
+    fireEvent.click(row);
+    expect(useGame.getState().liveFeedbackEnabled).toBe(true);
+  }
+  unmount();
+  vi.unstubAllGlobals();
+});

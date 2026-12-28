@@ -15,6 +15,9 @@ export const fakeHost: { fromSave: string | null; saves: number; liveSave: strin
 export function fakeHostingModule() {
   return {
     hostedGameSave: () => fakeHost.liveSave,
+    hostedFeedback: () => ({ on: false, notes: [] }),
+    keepHostedFeedback: () => {},
+    hostNextGameWithFeedback: () => {},
     hostedJoinCode: () => null,
     hostedRoomId: () => {
       try {
