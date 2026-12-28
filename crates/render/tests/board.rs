@@ -1949,14 +1949,23 @@ fn land_just_found_comes_softly_out_of_the_fog() {
     still
         .install_page(d, q, [1024; 2], corner, whole, send)
         .unwrap();
-    let marked = shot(&mut still, 5.1);
-    assert!(still.painting());
-    let red = |&[x, y]: &[u32; 2]| {
-        let [r, g, ..] = marked.get_pixel(x, y).0;
-        r.saturating_sub(g) > 60
+    // At rest, stone and the fog of what is still unknown take it from a few places.
+    let mut marked = |seconds| -> Vec<bool> {
+        let picture = shot(&mut still, seconds);
+        let red = |&[x, y]: &[u32; 2]| {
+            let [r, g, ..] = picture.get_pixel(x, y).0;
+            r.saturating_sub(g) > 60
+        };
+        places.iter().map(red).collect()
     };
-    let shown = places.iter().filter(|at| red(at)).count();
-    assert_eq!(shown, places.len(), "the fog hides the page's marks");
+    let (first, rest) = (marked(5.1), marked(6.));
+    assert!(!still.painting());
+    assert!(rest.iter().filter(|&&red| red).count() * 2 > rest.len());
+    assert!(
+        first.iter().zip(&rest).all(|(first, rest)| first >= rest),
+        "the fog hides the page's marks: {first:?}, at rest {rest:?}"
+    );
+    println!("marked {first:?}, at rest {rest:?}");
     // What lies under land that is still unknown changes no pixel on the way.
     for view in [VIEWS[1], VIEWS[2]] {
         let mut boards = [0, 1].map(|k| start(k, view));
