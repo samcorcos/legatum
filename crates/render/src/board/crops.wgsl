@@ -1,11 +1,13 @@
 // The wind over ripe crops, after wind.wgsl: the gust that crosses a wood goes on over the fields (`gust`).
 // How much more light the crops give back at the strongest gust, as a share of the square root that the paint is stored in.
-const STRAW = .07;
+const STRAW = .1;
 // How much paler a place of the ground is for the gust over it, from 0 between two of them. Ploughed plots, hedges, ditches, roads,
 // yards and water (`wet`) take no part. `CROPS` in wind.rs says how far off to ask for frames.
 fn in_the_wind(p: vec2f, n: Near, wet: f32, zoom: f32) -> f32 {
     let clear = smoothstep(.5,1.,zoom)*(1.-smoothstep(.03,.2,wet));
     if board.seconds <= 0. || clear <= 0. || (n.hex.x&3u) != 2u || (n.hex.x&BURNT) != 0u || !tilled(n.hex) { return 0.; }
+    // Rows differ by 20 units at most, which is less than .21 of a gust. Between two gusts there is nothing to work out.
+    if gust(p) < .09 { return 0.; }
     let plot = plot_at(p,zoom);
     let crop = CROPS[u32(plot.own.x*11.)];
     // Ploughed plots have the widest rows. Ripe corn is yellower than it is green, and bends more than what is still green.

@@ -597,8 +597,11 @@ fn plot_at(p: vec2f, scale: f32) -> Plot {
 fn rows_way(own: vec4f) -> vec2f { return vec2(cos(own.y*3.1415927),sin(own.y*3.1415927)); }
 // How much of a place of a farm is field, out to a ragged edge.
 fn farm_cover(p: vec2f, hex: vec2i, scale: f32) -> f32 {
+    let deep = deep_in_farmland(p-middle(hex),hex);
+    // Two noises of at most a half take no more than 5 off.
+    if deep >= 10.5 { return 1.; }
     let ragged = min(7.*grain(p,.075,scale)+3.*grain(p,.26,scale),3.);
-    return smoothstep(3.5,5.5,deep_in_farmland(p-middle(hex),hex)+ragged);
+    return smoothstep(3.5,5.5,deep+ragged);
 }
 struct Farm { color: vec3f, cover: f32, way: vec2f }
 fn farmed(p: vec2f, hex: vec2i, own_water: bool, scale: f32) -> Farm {
