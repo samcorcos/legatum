@@ -31,6 +31,8 @@ const SHOVE_MS = 560, SHOVE_MOST = 9;
 const HEAVY = 0.3, TIGHT = 0.35;
 /** How far apart two pieces keep as one charges past the other, and the most the other makes way, in world units. */
 const PASS = 21, ASIDE_MOST = 14;
+/** How far behind the blow of a lunge the partner stands by then, so that its figure doesn't hide the one that strikes. */
+const BEHIND = 18;
 /** How long before a charge its partner starts to make way, how long after, and how long the way back takes. */
 const YIELD_MS = 160, YIELDED_MS = 50, REJOIN_MS = 300;
 /** How long before the blow a walk gives way to the strike. */
@@ -137,9 +139,11 @@ function madeWay(u: UnitView, everyone: readonly Member[], plan: CombatPlan, t: 
     const along = (b.x - a.x) * wx + (b.y - a.y) * wy, off = (b.y - a.y) * wx - (b.x - a.x) * wy;
     const goes = c.lunge ? far * lungeAmount(0, stepMs, c.mounted) : far;
     if (along <= 0 || along >= goes + PASS) continue;
-    const start = Math.max(0, sets - YIELD_MS), k = smooth((t - start) / (sets + YIELDED_MS - start)) * (1 - smooth((t - clear) / REJOIN_MS));
-    const give = Math.min(ASIDE_MOST, Math.max(0, PASS - Math.abs(off))) * (off < 0 ? -k : k);
-    out.x -= wy * give; out.y += wx * give;
+    const start = Math.max(0, sets - YIELD_MS), share = smooth((t - start) / (sets + YIELDED_MS - start)) * (1 - smooth((t - clear) / REJOIN_MS));
+    const give = Math.min(ASIDE_MOST, Math.max(0, PASS - Math.abs(off))) * (off < 0 ? -share : share);
+    // A lunge ends about where the partner stood, and leaves room where it began.
+    const back = c.lunge ? Math.max(0, along - Math.max(0, goes - BEHIND)) * share : 0;
+    out.x -= wy * give + wx * back; out.y += wx * give - wy * back;
   }
   return out;
 }
