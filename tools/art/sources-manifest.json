@@ -292,11 +292,6 @@
    "sha256": "7b6e3443b6bd90c2c2aacdde4a1c1533a42ac4a3a1daffddfe9fa08e6ce357fd"
   },
   {
-   "path": "app/src/assets/units/spearman-source.png",
-   "bytes": 782562,
-   "sha256": "193d19f8b2b75f0c22e6c7a117b7d1d2f293be50721881fd7d97795b27b8d318"
-  },
-  {
    "path": "app/src/assets/units/stealth-bomber-source.png",
    "bytes": 791873,
    "sha256": "0d730849c657e19ed9a5e31223990607fdfd5b316f10c98007bbf7fb9ae03aa0"

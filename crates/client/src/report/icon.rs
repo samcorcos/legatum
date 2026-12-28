@@ -144,7 +144,7 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::ResourcesRevealed { resource, .. } | E::SupplyShortage { resource, .. } => {
             return Some(format!("resource-{resource:?}").to_lowercase());
         }
-        E::SteelShortage { .. } => "building-factory",
+        E::SteelShortage { .. } => "resource-steel",
         E::WarDeclared { .. }
         | E::WarJoined { .. }
         | E::CallToArms { .. }

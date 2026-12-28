@@ -497,6 +497,60 @@ it('shows the land without the packs that shape it when they do not come', async
   surface.dispose();
 });
 
+it('paints no ruin while its solid piece is still on its way, however late the land showed, but does when that fails or takes too long', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const begin = async () => {
+    const asks: { come: (files: object) => void; fail: (why: Error) => void }[] = [];
+    const boot = activation(() => new Promise((resolve, reject) => { asks.push({ come: resolve as (files: object) => void, fail: reject }); }));
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    boot.map.packs_wanted.mockReturnValue(['works']);
+    boot.map.install_pack.mockImplementation(() => { boot.map.packs_wanted.mockReturnValue([]); boot.map.works.mockReturnValue(Uint32Array.of(3)); });
+    const surface = await boot.start();
+    expect(surface.draw(frame(surface, land()))).toBe('defer');
+    now += 4100;
+    expect(surface.draw(frame(surface, land()))).toBe(true);
+    // The land shows, and only now is a ruin found.
+    const found = frame(surface, land());
+    expect(surface.draw(found)).toBe(true);
+    expect([found.ruinsOnTheirWay, found.modeledImprovements!.size]).toEqual([true, 0]);
+    return { ...boot, surface, found, asks };
+  };
+  const slow = await begin();
+  slow.asks[0].come({});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(slow.surface.draw(slow.found)).toBe(true);
+  expect([slow.found.ruinsOnTheirWay, [...slow.found.modeledImprovements!]]).toEqual([false, [3]]);
+  slow.surface.dispose();
+
+  const broken = await begin();
+  broken.asks[0].fail(new Error('404'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(broken.surface.draw(broken.found)).toBe(true);
+  expect(broken.found.ruinsOnTheirWay).toBe(false);
+  // It is asked for again after two seconds. The painting stays until the piece is in.
+  await vi.advanceTimersByTimeAsync(2100);
+  expect(broken.asks.length).toBe(2);
+  expect(broken.surface.draw(broken.found)).toBe(true);
+  expect([broken.found.ruinsOnTheirWay, broken.found.modeledImprovements!.size]).toEqual([false, 0]);
+  broken.asks[1].come({});
+  await vi.advanceTimersByTimeAsync(0);
+  expect(broken.surface.draw(broken.found)).toBe(true);
+  expect([broken.found.ruinsOnTheirWay, [...broken.found.modeledImprovements!]]).toEqual([false, [3]]);
+  broken.surface.dispose();
+
+  const stuck = await begin();
+  stuck.redraw.mockClear();
+  await vi.advanceTimersByTimeAsync(19_900);
+  expect(stuck.redraw).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(200);
+  expect(stuck.redraw).toHaveBeenCalled();
+  expect(stuck.surface.draw(stuck.found)).toBe(true);
+  expect(stuck.found.ruinsOnTheirWay).toBe(false);
+  stuck.surface.dispose();
+});
+
 it('has the browser hold the packs a seat will probably need, one at a time once the others are in, and installs none of them', async () => {
   const boot = activation(), wait = pending(), later: ReturnType<typeof pending>[] = [], missing = new Set(['trees']);
   const hold = vi.fn((_name: string) => { const w = pending(); later.push(w); return w.wait; });
