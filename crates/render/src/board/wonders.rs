@@ -18,7 +18,7 @@ const SPAN: f32 = 2. * HEX_SIZE;
 /// Stands where a town has its fires (`towns::fires`), for the shader to paint and move the water of a wonder's model.
 pub const WATER: u16 = 13;
 
-/// The wonders that have a shape, as the pack lists them (`ULURU`, `CANYON` and `REEF` in ground.wgsl).
+/// The wonders that have a shape, as the pack lists them (`ULURU`, `CANYON`, `FUJI`, `CAUSEWAY`, `BAY` and `REEF` in ground.wgsl).
 const KINDS: [Wonder; 8] = [
     Wonder::Uluru,
     Wonder::GrandCanyon,

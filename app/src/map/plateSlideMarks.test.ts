@@ -28,7 +28,7 @@ it('while a city plate slides to a new place the marks round it keep theirs, and
   const frame = (time: number, panels: RenderInput['panels']) => {
     vi.mocked(drawWonderBadges).mockClear();
     const { platesSlide, bannerRects } = draw(ctx, { view, cam, width: 1000, height: 600, dpr: 1, time, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(), rangedTiles: null, unitPos: new Map(), seatColor: '#8c3a32', reducedMotion: false, panels } as RenderInput);
-    return { slides: platesSlide, plate: bannerRects[0]!, held: vi.mocked(drawWonderBadges).mock.lastCall!.at(-1) };
+    return { slides: platesSlide, plate: bannerRects[0]!, held: vi.mocked(drawWonderBadges).mock.lastCall![11] };
   };
   const none: RenderInput['panels'] = [];
   frame(1000, none);

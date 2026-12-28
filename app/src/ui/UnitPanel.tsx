@@ -55,7 +55,7 @@ import { useUnitCard } from './unitCardModel';
 export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [unit.id, scroll]);
-  const { quiet, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, onHills, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, campaignCity, campaignName, joinCampaign, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
+  const { quiet, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, campaignCity, campaignName, joinCampaign, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
   const foundOffered = canFound && mine && !over && campaignCity === null && !doomed;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={primaryImprovement}
@@ -145,7 +145,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           </>
         )}
         {mine && unit.sight != null && (
-          <Tip content={onHills ? `${sightSentence(unit.sight, true)} From here it sees over Forest and Hills.` : `Sees ${unit.sight} tiles. On Hills it sees 1 more, and over Forest and Hills.`} className="up-stat">
+          <Tip content={ground === 'Hills' || ground === 'Mountains' ? `${sightSentence(unit.sight, ground)} From here it sees over Forest and Hills.` : `Sees ${unit.sight} tiles. On Hills it sees 1 more, and over Forest and Hills.`} className="up-stat">
             <span className="lbl"><RingMedallion icon="effect-insight" tone="neutral" size={22} />Sight</span>
             <b>{unit.sight}</b>
           </Tip>

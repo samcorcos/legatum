@@ -45,6 +45,7 @@ const YARDS = 16u;
 const BUILT = 15u;
 const ULURU = 1u;
 const CANYON = 2u;
+const FUJI = 4u;
 const CAUSEWAY = 5u;
 const BAY = 7u;
 const REEF = 8u;
@@ -175,7 +176,8 @@ struct River { color: vec3f, water: vec3f, far: f32, wet: f32 }
 fn rivered(ground: vec3f, p: vec2f, here: Shore, road: f32, keep: f32, scale: f32) -> River {
     let pixel = 1./scale;
     let half_ = max(half_river(here),.9*pixel);
-    let far = from_river(here,half_)+.5*grain(p,.31,scale)+.2*grain(p,.93,scale);
+    // Its edge is uneven, but a thin one never breaks up.
+    let far = from_river(here,half_)+(.5*grain(p,.31,scale)+.2*grain(p,.93,scale))*min(1.,.6*half_);
     let east = shore_at(p+vec2(1.,0.)).inside-shore_at(p-vec2(1.,0.)).inside;
     let south = shore_at(p+vec2(0.,1.)).inside-shore_at(p-vec2(0.,1.)).inside;
     let way = half_turn(double(vec2(-south,east)+vec2(1e-4,0.)));
@@ -183,7 +185,11 @@ fn rivered(ground: vec3f, p: vec2f, here: Shore, road: f32, keep: f32, scale: f3
     let over = brushed_on(p,way,vec2(4.3,.62),.12,31u,scale);
     let under = brushed_on(p,way,vec2(4.,.45),.12,37u,scale);
     var c = pow(ground,vec3(1./2.2));
-    let bank = (1.-smoothstep(1.44,2.38,far+.5*over.shade*over.cover))*(1.-road)*keep;
+    // A bar of sand and pebbles lies along one bank and gives way to grass that stands right over the water. Which bank it
+    // is changes on the way down. Toward the sea both are sand.
+    let shore = 1.-smoothstep(5.,17.,here.inland);
+    let bar = max(shore,smoothstep(-.14,.2,grain(p,.043,scale)+.22*dot(normalize(vec2(east,south)+vec2(1e-4,0.)),vec2(.5,.866))*sign(grain(p,.017,scale))));
+    let bank = (1.-smoothstep(mix(.1,2.2,bar),mix(.7,3.6,bar),far+.5*over.shade*over.cover))*(1.-road)*keep;
     // It comes out of the grass with no sand round it.
     let sandy = smoothstep(.55,1.,here.half_width);
     let strip = (1.-smoothstep(.72,1.6*half_+3.6,far))*(1.-road)*keep;
@@ -192,15 +198,17 @@ fn rivered(ground: vec3f, p: vec2f, here: Shore, road: f32, keep: f32, scale: f3
     c = mix(c,growth,strip*dot(kind,vec3(.18,.7,.3))*smoothstep(-.35,.25,grain(p,.28,scale)+strip-.5));
     let sand = mat3x3f(vec3(206.,194.,158.),vec3(186.,160.,114.),vec3(160.,162.,156.))*kind/255.;
     c = mix(c,sand*(1.+.16*over.shade*over.cover-.14*under.cover*step(.2,under.shade)),.94*bank*sandy);
+    let pebble = stones(p*.95,scale/.95);
+    c = mix(c,mix(vec3(120.,116.,106.),vec3(188.,182.,168.),pebble.z)/255.*(1.+.35*pebble.y),pebble.x*bank*sandy*bar);
     let aa = .1+.5*pixel;
-    c = mix(c,vec3(62.,64.,48.)/255.,.55*(1.-smoothstep(.07-aa,.5+aa,far))*keep);
+    c = mix(c,vec3(62.,64.,48.)/255.,mix(.72,.3,bar)*(1.-.8*shore)*(1.-smoothstep(.07-aa,mix(.75,.4,bar)+aa,far))*keep);
     let edge = mat3x3f(vec3(126.,162.,158.),vec3(122.,156.,142.),vec3(146.,180.,190.))*kind/255.;
-    let deep = mat3x3f(vec3(74.,112.,114.),vec3(76.,110.,102.),vec3(88.,126.,140.))*kind/255.;
-    var water = mix(edge,deep,.85*smoothstep(.05*half_,.75*half_,-far));
+    let deep = mat3x3f(vec3(86.,124.,126.),vec3(88.,121.,112.),vec3(98.,135.,147.))*kind/255.;
+    var water = mix(edge,deep,mix(.95,.8,bar)*smoothstep(.05*half_,mix(.5,1.05,bar)*half_,-far));
     // It pales toward the sea.
-    water = mix(vec3(157.,195.,187.)/255.,water,smoothstep(-1.,12.,here.inland+3.*grain(p,.12,scale)));
+    water = mix(vec3(150.,187.,172.)/255.,water,smoothstep(-1.,12.,here.inland+3.*grain(p,.12,scale)));
     water *= 1.+.10*over.cover*over.shade;
-    water *= 1.+.34*under.cover*smoothstep(.45,.8,under.shade)-.13*under.cover*smoothstep(.45,.8,-under.shade);
+    water *= 1.+.16*under.cover*smoothstep(.45,.8,under.shade)-.13*under.cover*smoothstep(.45,.8,-under.shade);
     let wet = 1.-smoothstep(-aa,aa,far);
     c = mix(c,water,wet);
     return River(pow(c,vec3(2.2)),water,far,wet);
@@ -613,11 +621,16 @@ fn raised(p: vec2f) -> f32 {
     return height_at(p)-round_/16.;
 }
 
+// How much of a place is painted as bare rock. `risen` is the last part of its lie: half of its rock and snow together.
+fn stony(p: vec2f, risen: f32, scale: f32) -> f32 {
+    return smoothstep(.10,.32,risen*2.+(.18*grain(p,.35,scale)+.1*grain(p,.9,scale))*smoothstep(0.,.06,risen));
+}
+
 // Dry land, in the screen's own colours.
 fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
     let here = grounds_at(p,scale);
     let steep = length(lie.xy)/max(lie.z,.05);
-    let rock = smoothstep(.10,.32,lie.w*2.+(.18*grain(p,.35,scale)+.1*grain(p,.9,scale))*smoothstep(0.,.06,lie.w));
+    let rock = stony(p,lie.w,scale);
     // Neighbouring strokes follow each other: one slow bend for the whole country, and straight down any slope.
     let angle = -.75-2.6*(grain(p,.021,scale)+.45*grain(p.yx,.045,scale));
     let dunes = vec2(.40776,.91309);
@@ -666,7 +679,13 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
         let frost = smoothstep(.02,.24,grain(q,.066,scale)+.4*grain(q,.14,scale));
         let moss = smoothstep(.03,.24,grain(q.yx,.082,scale))*(1.-frost);
         let cold = toned(q,3,scale,vec3(.785,.809,.777),vec3(182.,189.,180.),1.);
-        c += g.biome.w*mix(mix(cold,vec3(204.,211.,205.)/255.,.40*frost),vec3(158.,164.,142.)/255.,.38*moss);
+        // Low drifts across the wind, here and there: a pale side to the sun, then a short blue one away from it.
+        let phase = fract(dot(q,vec2(.883,-.469))/20.+.8*grain(q,.027,scale)+.28*grain(q,.07,scale));
+        let some = .55*smoothstep(-.08,.20,grain(q.yx,.036,scale)+.4*grain(q,.09,scale));
+        let crest = smoothstep(.25,.66,phase)*(1.-smoothstep(.66,.74,phase));
+        let lee = smoothstep(.66,.78,phase)*(1.-smoothstep(.80,1.,phase));
+        let frozen = mix(mix(cold,vec3(204.,211.,205.)/255.,.40*frost),vec3(158.,164.,142.)/255.,.38*moss);
+        c += g.biome.w*mix(mix(frozen,vec3(224.,228.,222.)/255.,some*crest),vec3(146.,160.,168.)/255.,some*lee);
     }
     let facing = dot(lie.xyz,board.sun);
     // A hill is pale on top and dark round its foot, whichever side it is seen from. With the sun behind the viewer, light
@@ -931,14 +950,20 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     let own = near(p);
     var mark = marks_at(p);
     let lie = textureSample(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)));
-    // Bare rock keeps its own colours: of the page's marks it takes lines, not the tint of a whole country.
-    mark *= 1.-smoothstep(.1,.4,lie.w)*(1.-smoothstep(.5,.85,mark.a));
     let dx = dpdx(p);
     let dy = dpdy(p);
     let c = stored(p,dx,dy);
     let a = length(dx);
     let b = length(dy);
     let zoom = 1./max(max(a,b),.001);
+    // Bare rock keeps its own colours: of the page's marks it takes lines, not the tint of a whole country, which
+    // gives way just as the stone is painted.
+    // Mount Fuji's meadow runs on up its slope with no line of rock, so there the tint fades by height, from
+    // just over level ground (`OPEN` in land.rs) to a little way up the cone.
+    if mark.a > 0. {
+        let rise = select(0.,smoothstep(5.,13.,v.at.z),own.hex.z>>4u == FUJI);
+        mark *= 1.-max(stony(p,lie.w,zoom),rise)*(1.-smoothstep(.5,.85,mark.a));
+    }
     // Fine unevenness of the paint itself.
     let e = raw_swell(p*.31);
     let g = raw_swell(p*.83);
@@ -951,14 +976,26 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
         let live = board.seconds*seen;
         let large = grain(p,.065,zoom);
         let mid = grain(p.yx+vec2(13.,9.),.26,zoom);
-        let swell = swell_at(vec2(dot(p,vec2(.128,.034)),dot(p,vec2(-.095,.357)))+vec2(.06,.43)*live+vec2(large,mid)*.43,zoom*2.65);
-        let ripple = swell_at(vec2(dot(p,vec2(.255,-.046)),dot(p,vec2(.196,1.08)))+vec2(-.11,.68)*live+swell.x*vec2(.38,.89)+vec2(mid,large)*.66,zoom*.86);
+        let swell = swell_at(vec2(dot(p,vec2(.128,.034)),dot(p,vec2(-.095,.357)))+vec2(.04,.26)*live+vec2(large,mid)*.43,zoom*2.65);
+        let ripple = swell_at(vec2(dot(p,vec2(.255,-.046)),dot(p,vec2(.196,1.08)))+vec2(-.07,.40)*live+swell.x*vec2(.38,.89)+vec2(mid,large)*.66,zoom*.86);
         let w = vec2(.4*p.x+.12*p.y,p.y-.16*p.x)+9.*vec2(mid,large);
         let drift = grain(w+vec2(.9,.5)*live,.021,zoom)-grain(w,.021,zoom);
         let slope = .66*swell.y+.49*ripple.y;
-        base *= 1.+c.a*.5*(.42*drift+.005*(swell.x+.54*ripple.x)+.0035*slope);
+        base *= 1.+c.a*(.21*drift+.06*swell.x+.035*ripple.x+.002*slope);
         n = normalize(mix(n,vec3(.1*vec2(.174*slope-.056*ripple.y,.272*slope+.046*ripple.y),1.),c.a));
         let here = shore_at(p);
+        // Clear of the sea a river slides by. Nearer to it the bearing gives way to the depth of the water.
+        if here.half_width > 0. && here.inland > 5. {
+            let run = run_at(p);
+            let flow = stream(p,run,live,zoom)*c.a*smoothstep(5.,7.,here.inland)*dot(run,run);
+            // It breaks up where the river turns, and slides by nearly smooth elsewhere. Where one of the two places tells no
+            // way, as at a mouth, it does not turn.
+            let on = run_at(p+3.5*run);
+            let back = run_at(p-3.5*run);
+            let turn = smoothstep(.03,.3,1.-dot(on,back))*dot(on,on)*dot(back,back);
+            base *= 1.+mix(.45,.9,turn)*flow;
+            base = mix(base,vec3(.80,.88,.86),mix(.04,.32,turn)*smoothstep(.08,.24,flow));
+        }
         // No surf where a river runs out.
         let open = select(1.,smoothstep(1.,5.,from_river(here,half_river(here))),here.half_width > 0.);
         if here.inland < 3.6 && here.inland > -15.9 && open > 0. {
