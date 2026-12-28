@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Fill } from './settle';
 import './ProgressBar.css';
 
 export type ProgressTone = 'good' | 'bad' | 'neutral' | 'paused';
@@ -8,7 +9,7 @@ export type ProgressTone = 'good' | 'bad' | 'neutral' | 'paused';
  * visible bar with turns left"): a label, current/needed and turns left over an ink-ruled track.
  * Callers pass the core's numbers; this component never forecasts. `bad` (starvation) fills red.
  */
-export function ProgressBar({ label, name, icon, value, max, color, amount, turns, foot, tone = 'neutral', testId, className }: {
+export function ProgressBar({ label, name, icon, value, max, color, amount, turns, foot, tone = 'neutral', subject, testId, className }: {
   label: ReactNode;
   /** Accessible name when `label` is not plain text. */
   name?: string;
@@ -27,6 +28,8 @@ export function ProgressBar({ label, name, icon, value, max, color, amount, turn
    */
   foot?: ReactNode;
   tone?: ProgressTone;
+  /** What is measured, where one bar shows several in turn (this city, this item): the fill never slides between them. */
+  subject?: string | number;
   testId?: string;
   className?: string;
 }) {
@@ -41,7 +44,7 @@ export function ProgressBar({ label, name, icon, value, max, color, amount, turn
       </div>
       <div className="pbar-track" role="progressbar" aria-label={name ?? (typeof label === 'string' ? label : undefined)} aria-valuemin={0} aria-valuemax={Math.max(0, max)} aria-valuenow={Math.max(0, Math.min(value, max))}
         aria-valuetext={text || undefined}>
-        <div className="pbar-fill" style={{ width: `${f * 100}%`, ...(tone === 'bad' || tone === 'paused' ? {} : { background: color }) }} />
+        <Fill as="div" className="pbar-fill" share={f} subject={subject} style={tone === 'bad' || tone === 'paused' ? undefined : { background: color }} />
       </div>
       {foot !== undefined && (
         <div className="pbar-foot">
