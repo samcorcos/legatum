@@ -2821,6 +2821,59 @@ mod tests {
         }
     }
 
+    /// A road that turns a ruin moves the clearing before it, on the next hexes too, and so do models that come after the land:
+    /// the wood is the one a fresh board plants.
+    #[test]
+    fn the_wood_follows_a_ruin_that_turns() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        const SIZE: [i32; 2] = [8, 7];
+        const RUIN: usize = 27;
+        let files = pack::files("works");
+        let start = |late: bool| {
+            let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+            let install = |board: &mut Board| {
+                board
+                    .install_pack(d, q, "works", &files, &|_, _, _| Ok(()))
+                    .unwrap();
+            };
+            if !late {
+                install(&mut board);
+            }
+            let tiles = vec![("Forest", true, 0); 56];
+            let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+            board.update(d, &land.to_string()).unwrap();
+            let ruin = serde_json::json!([0, [{"tile": RUIN, "kind": "Ruin"}]]);
+            board.update_sites(&ruin.to_string()).unwrap();
+            if late {
+                board.prepare(d, q);
+                install(&mut board);
+            }
+            board
+        };
+        let road = |board: &mut Board, edges: u8| {
+            let mut roads = [0u8; 56];
+            roads[RUIN] = edges;
+            board.update_roads(&roads).unwrap();
+            board.prepare(d, q);
+            (board.works[&(RUIN as u32)].turn, board.growth.clone())
+        };
+        let mut old = start(true);
+        let mut turns = BTreeSet::new();
+        for edges in [0, 0b010000, 0b110000, 0b111000, 0b100001] {
+            let (turn, wood) = road(&mut old, edges);
+            assert!(wood == road(&mut start(false), edges).1, "{edges:06b}");
+            turns.insert(turn.to_bits());
+        }
+        assert!(
+            turns.len() > 1,
+            "the ruin has to turn for this to show anything"
+        );
+    }
+
     /// The last game's works face the way its own rivers had them. The next game's first frame may come before its rivers.
     #[test]
     fn another_map_sets_out_its_own_works() {
