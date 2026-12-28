@@ -13,10 +13,11 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
   test.use({ viewport: { width, height }, hasTouch: phone, isMobile: phone });
   test('asks first, then answers and points at the place', async ({ page }) => {
     test.setTimeout(150_000);
-    let asked = 0;
+    let asked = 0, reply = () => {};
+    const seen = new Promise<void>((r) => { reply = r; });
     await page.route(url + '/**', async (route) => {
       asked++;
-      await new Promise((r) => setTimeout(r, 800));
+      await seen;
       await route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, json: {
         answer: 'Walls take the hits before a city’s health does, and attacks without Siege do half damage to them. Research Mathematics first, then your land units can equip Siege.',
         show: 'siege', next: ['capture', 'iron'] } });
@@ -42,6 +43,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
     await bar.getByRole('option', { name: 'Yes, turn on and ask' }).click();
     await expect(bar.getByRole('status')).toContainText('Thinking');
     await shot('thinking');
+    reply();
     await expect(bar.getByRole('status')).toContainText('Answered by Claude');
     await shot('answer');
     await bar.getByRole('option', { name: 'Show me in Research' }).click();
