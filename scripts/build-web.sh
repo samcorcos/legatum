@@ -17,9 +17,9 @@
 # LEGATUM_SITE_URL overrides the public address used in the link-preview tags (default: app/package.json homepage).
 # LEGATUM_CARRY_ASSETS_FROM (the production deploy sets it to the live site) keeps the live site's earlier files in
 # the build, so a game left open in a tab keeps its art after the deploy (tools/release/carry-assets.mjs).
-# Every build is also published at v/<id>/ and listed in versions.json, and the earlier builds the site lists stay
-# (tools/release/keep-builds.mjs), so a game always finishes on the version it started on. LEGATUM_BUILD_ID
-# overrides the id (default: the commit).
+# Every build is also published at v/<id>/ and listed in versions.json, and earlier builds stay for a while: each for
+# 3 days, the newest per rules version for 30 (tools/release/keep-builds.mjs), so a game in progress can finish on
+# its own rules. LEGATUM_BUILD_ID overrides the id (default: the commit).
 # LEGATUM_SKIP_LICENSES=1 (CI only; requires a non-empty pre-generated app/public/THIRD_PARTY_LICENSES.txt)
 # reuses an already-generated licence notice file instead of invoking cargo metadata again.
 # LEGATUM_SKIP_VERSION_ARCHIVE=1 (CI map-3d only) skips copying dist/ to v/<id>/ and the teaser mp4; deploy and

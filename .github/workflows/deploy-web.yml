@@ -11,7 +11,7 @@ on:
   push:
     branches: [master]
     # Only deploy when files that can affect app/dist or the hosted smoke check change;
-    # docs, learnings, skills, sim/analysis crates, and non-hosted tests skip deploy.
+    # docs, learnings, skills, sim/analysis crates, and the excluded test paths below skip deploy.
     paths:
       - 'app/**'
       - '!app/**/*.test.ts'
@@ -148,6 +148,7 @@ jobs:
 
       - name: Build the hosted web version and install Chromium for the smoke test
         if: steps.gate.outputs.deploy == 'true'
+        shell: bash # turns on pipefail, so a wasm-opt that prints its version and then fails is not used
         # Keeps the live site's earlier files, so a game open in a tab keeps its art after the deploy.
         env:
           LEGATUM_CARRY_ASSETS_FROM: https://${{ env.PAGES_PROJECT }}.pages.dev

@@ -184,8 +184,7 @@ describe('carry-assets', () => {
       expect(Object.keys(r.history.files)).toContain('assets/a.js');
       expect(Object.keys(r.history.files)).not.toContain('assets/b.js');
       expect(r.stderr).toContain('HTTP 403');
-      expect(r.stderr).toContain('assets/b.js');
-      expect(r.stderr).not.toContain('assets/a.js');
+      expect(r.stderr).toMatch(/1 files referenced by kept builds were missing on .*, e\.g\. assets\/b\.js/);
     });
 
     it('never replaces a file of this build', async () => {
