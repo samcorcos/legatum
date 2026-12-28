@@ -111,9 +111,10 @@ same clock. A page without a visible effect can rest.
 One wind blows over the board, the way the sea's swell runs. Trees, hedges and tufts of grass bend with it, and their shadows
 with them (`wind.rs` says how far, `wind.wgsl` when). A plant asks for 8 Hz while it is in view, in sight and large enough for
 its top to move about half a device pixel. Anything else the wind carries should drift the same way.
-The same gusts pass over ripe crops as light alone (`in_the_wind` in `crops.wgsl`), in streaks. The shader tells a crop by the hue of its stored paint. The fields' paint
-is stored, so the gust is added where a frame lights it. It adds neutral light and no colour. Green crops show it less, and ploughed
-plots, hedges, ditches, roads, yards, burnt farms and remembered land not at all. A farm in sight and in view asks for the same 8 Hz.
+The same gusts pass over ripe crops as light alone (`crops.wgsl`), in streaks. The page's painter knows each plot, so it stores how much
+of a gust the plot shows with the paint, in the low part of the number that tells water. A frame adds the light. It is neutral and brings
+no colour. Green crops show it less, and ploughed plots, hedges, ditches, roads, yards, burnt farms and remembered land not at all. A farm in
+sight and in view asks for the same 8 Hz where a map unit is more than half a device pixel. Farther out the gust has faded and asks for none.
 
 A Quarry and a Mine have parts that move while they are in sight and not pillaged: a hoist, an ore cart, a winding wheel. The works'
 pack lists their poses over one round of 24 seconds, and a corner names its part. `works::moved` picks the poses for a tile, and asks for

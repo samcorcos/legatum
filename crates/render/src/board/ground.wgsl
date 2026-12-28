@@ -573,7 +573,8 @@ fn plot_watered(p: vec2f, own: bool) -> bool {
     }
     return out;
 }
-struct Farm { color: vec3f, cover: f32, way: vec2f }
+// `sways` is how much of a gust it shows (crops.wgsl).
+struct Farm { color: vec3f, cover: f32, way: vec2f, sways: f32 }
 fn farmed(p: vec2f, hex: vec2i, own_water: bool, scale: f32) -> Farm {
     let bent = p+1.1*vec2(grain(p,.08,scale),grain(p.yx,.08,scale));
     let q = vec2(dot(bent,ASKEW),dot(bent,vec2(-ASKEW.y,ASKEW.x)))/OBLONG;
@@ -617,7 +618,9 @@ fn farmed(p: vec2f, hex: vec2i, own_water: bool, scale: f32) -> Farm {
     if watered { c = mix(vec3(96.,138.,142.)/255.,c,smoothstep(.45,1.1+.4/scale,bank)); }
     out.color = c;
     let ragged = min(7.*grain(p,.075,scale)+3.*grain(p,.26,scale),3.);
-    out.cover = smoothstep(3.5,5.5,deep_in_farmland(p-middle(hex),hex)+ragged);
+    let deep = deep_in_farmland(p-middle(hex),hex);
+    out.cover = smoothstep(3.5,5.5,deep+ragged);
+    out.sways = sways(crop)*smoothstep(1.4,3.2,bank)*out.cover*smoothstep(2.,5.,deep);
     return out;
 }
 
@@ -668,7 +671,8 @@ fn stony(p: vec2f, risen: f32, scale: f32) -> f32 {
 }
 
 // Dry land, in the screen's own colours.
-fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
+// Its colour, then how much of a gust its crops show.
+fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
     let here = grounds_at(p,scale);
     let steep = length(lie.xy)/max(lie.z,.05);
     let rock = stony(p,lie.w,scale);
@@ -802,7 +806,7 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec3f {
     c *= 1.-hollow*(1.-vec3(200.,215.,235.)/255.*.35);
     c = mix(c,c*1.25+vec3(26.,24.,16.)/255.,.26*smoothstep(0.,.030,stand)*(1.-rock*.5));
     // The board's light leaves open ground a little darker than the light these colours were mixed in.
-    return c*mix(1.1,1.,rock);
+    return vec4(c*mix(1.1,1.,rock),farm.sways);
 }
 
 // The ground of a natural wonder has a paint of its own. It gives way to the land round it on a ragged line, before its
@@ -820,7 +824,8 @@ fn wondered(ground: vec3f, at: vec2f, wonder: u32, scale: f32) -> vec3f {
     return mix(ground,own.rgb,own.a);
 }
 
-// The board's paint at one place, as the square root of its colour, then how much of it is water.
+// The board's paint at one place, as the square root of its colour, then how much of it is water. On a farm the last number
+// also tells how much of a gust its crops show (`sow` in crops.wgsl).
 fn painted(p: vec2f, scale: f32) -> vec4f {
     let pixel = 1./scale;
     let n = near(p);
@@ -833,7 +838,9 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
     // open ground under it.
     if wonder != 0u { lie.w = 0.; }
     let bare = smoothstep(.06,.2,lie.w);
-    var base = pow(land(p,hex,n.hex,lie,scale),vec3(2.2));
+    let open_land = land(p,hex,n.hex,lie,scale);
+    var base = pow(open_land.rgb,vec3(2.2));
+    let field = base;
     var held = 0.;
     if wonder != 0u && wonder != BAY && wonder != REEF && wonder != BUILT {
         let own = wonder_paint(p-middle(hex),wonder,scale);
@@ -865,6 +872,9 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
             water *= 1.-smoothstep(.85,1.,textureSampleLevel(wonders,clamped,(p-middle(hex))/72.+.5,wonder-1u,0.).a);
         }
     }
+    // No crop stands where a yard, a road, a bank or sand was painted over it.
+    let over = distance(sqrt(base),sqrt(field));
+    let crop = open_land.a*(1.-smoothstep(.01,.05,over));
     // The line round each hex. Plain water shows it more than land does, so it is fainter there.
     base *= 1.-mix(.21,.10,sea)*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
     // Fog changes within a texel, from the nearest hex to the next.
@@ -874,7 +884,8 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
     let live = mix(f32((n.second.x&3u) == 2u),f32((n.hex.x&3u) == 2u),side);
     // The sand the waves reach is marked as barely wet, so that a frame knows to look for them there. None reach a wonder's
     // own ground.
-    return vec4(sqrt(mix(past,known,live)),max(max(water,river.wet),.02*step(here.inland,3.6)*step(held,.5)));
+    let wash = max(max(water,river.wet),.02*step(here.inland,3.6)*step(held,.5));
+    return vec4(sqrt(mix(past,known,live)),max(wash,sow(crop)));
 }
 
 // ---- painted once: a page, its place on the sheet, its left and top on the map, its width there, its texels to a unit
@@ -1057,7 +1068,9 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     let lie = textureSample(lay,clamped,(p+MARGIN)/vec2f(textureDimensions(lay)));
     let dx = dpdx(p);
     let dy = dpdy(p);
-    let c = stored(p,dx,dy);
+    var c = stored(p,dx,dy);
+    var crop = 0.;
+    if tilled(own.hex) { crop = sown(c.a); c.a = wet_of(c.a); }
     let a = length(dx);
     let b = length(dy);
     let zoom = 1./max(max(a,b),.001);
@@ -1081,7 +1094,7 @@ fn stored(p: vec2f, dx: vec2f, dy: vec2f) -> vec4f {
     let e = raw_swell(p*.31);
     let g = raw_swell(p*.83);
     var n = normalize(normalize(lie.xyz*2.-1.)+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
-    var base = c.rgb+in_the_wind(p,own,c,zoom);
+    var base = c.rgb+in_the_wind(p,own.hex,crop,zoom)*dot(c.rgb,vec3(.3,.6,.1));
     var gloss = c.a;
     if c.a > .004 {
         // Water moves only where it is in sight.

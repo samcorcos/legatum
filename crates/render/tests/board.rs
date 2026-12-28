@@ -1230,6 +1230,68 @@ fn a_gust_crosses_the_crops_only_in_sight() {
     }
 }
 
+/// One plot lies across the line between a plain farm and a watered one, and takes the gust as one: a ripe plot on both
+/// sides of the line, and a ploughed one on neither. A ditch keeps still too.
+#[test]
+fn a_plot_takes_the_gust_whole_across_a_shared_edge() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let count = SIZE[0] * SIZE[1];
+    let tiles = vec![("Grassland", true, 0); count as usize];
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let (size, _) = shores(&vec![true; count as usize], 4., [0; 4]);
+    let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    let plain = 6 * SIZE[0] + 4;
+    let [x, y] = middle(plain);
+    // From the middle of the shared edge, in map units: where `CROPS` in ground.wgsl and `toss` put these plots.
+    let (ripe, ploughed) = ([[-4., -12.], [4., -12.]], [[-4., 2.], [4., 2.]]);
+    let ditch = [27., 7.];
+    for watered in [[false, true], [true, false], [true, true], [false, false]] {
+        let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
+        let farms: Vec<_> = (0..2)
+            .map(|k| serde_json::json!({"tile": plain + k, "kind": "Farm", "upgraded": watered[k as usize], "pillaged": false}))
+            .collect();
+        board
+            .update_improvements(&serde_json::json!([0, farms]).to_string())
+            .unwrap();
+        // Straight down, 8 pixels to a unit.
+        board
+            .set_view([x + 31.176_915, y], 4., 90., 0., [360., 240.])
+            .unwrap();
+        let mut look = |seconds| gpu.picture_at(&mut board, [720, 480], seconds);
+        let still = look(0.);
+        let films: Vec<_> = (1..=12).map(|k| look(k as f32)).collect();
+        // The most a small patch there ever changes.
+        let most = |[dx, dy]: [f32; 2]| {
+            let patch = (0..25).map(|k| {
+                [
+                    360. + 8. * dx + (k % 5) as f32,
+                    240. + 8. * dy + (k / 5) as f32,
+                ]
+            });
+            let change = |[x, y]: [f32; 2]| {
+                let of = |p: &image::RgbaImage| p.get_pixel(x as u32, y as u32).0;
+                let changes = films.iter().map(|f| of(f)[1].abs_diff(of(&still)[1]));
+                changes.max().unwrap()
+            };
+            patch.map(change).max().unwrap()
+        };
+        let [a, b] = ripe.map(most);
+        println!(
+            "{watered:?}: ripe {a} {b}, ploughed {:?}, ditch {}",
+            ploughed.map(most),
+            most(ditch)
+        );
+        assert!(
+            a.min(b) >= 8 && a.abs_diff(b) <= 5,
+            "ripe, {watered:?}: {a} {b}"
+        );
+        assert_eq!(ploughed.map(most), [0; 2], "ploughed, {watered:?}");
+        assert_eq!(most(ditch), 0, "a bank or its ditch, {watered:?}");
+    }
+}
+
 /// Near the sea the third number of a river's texels turns from a bearing into the depth of the water. A river that runs
 /// straight looks the same there whatever the depth: a depth read as a bearing would show it breaking up, as at a bend.
 #[test]
