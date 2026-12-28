@@ -356,6 +356,7 @@ const PRIZE_PLURALS: &[(&str, &str)] = &[
     ("Hunter-Killer", "Hunter-Killers"),
     ("Infantry", "Infantry"),
     ("Keshig", "Keshigs"),
+    ("Knight", "Knights"),
     ("Legionary", "Legionaries"),
     ("Mechanised Infantry", "Mechanised Infantry"),
     ("Panzer", "Panzers"),

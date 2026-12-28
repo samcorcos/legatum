@@ -72,7 +72,7 @@ Peasants pulled out front teeth to avoid loading muskets. Mehmed Ali answered th
 
 **Disputed** A regiment made only of maimed men is often mentioned, but was not found in the pages opened.
 
-**Trade-off** Four regiments eat the Food of a small town that could have grown.
+**Trade-off** A small town must grow by three and raise four regiments, and in Egypt it cannot do both at once.
 
 ## Machine Age
 
@@ -82,7 +82,7 @@ More than fifty mummies went to Cairo by steamer after a two day clearance. Many
 
 **Disputed** Mourners on the river bank are a famous part of the story. The only page found with the scene was weak, so the card leaves it out.
 
-**Trade-off** Three units stand guard in a far town while the borders wait.
+**Trade-off** A far town must grow, which stops work on its University, while three units stand guard there and the borders wait.
 
 ### Dig the Suez Canal
 
@@ -100,7 +100,7 @@ Three groups waited to hear “de Lesseps” in Nasser’s speech, then took the
 
 **Disputed** Britain, France and Israel attacked Egypt that autumn and the canal then closed for months. The card stops before the war, and its deeds ask for no conquest.
 
-**Trade-off** Raise three units and keep roads open while the Gold to pay the shareholders sits unspent.
+**Trade-off** A far town must stop raising soldiers to grow by four, for new people have to run the canal, and its roads must stay open.
 
 ### Lift the temples
 

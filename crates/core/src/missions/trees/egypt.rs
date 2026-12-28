@@ -47,7 +47,10 @@ pub(super) const TREE: Tree = Tree {
                 history: "King Ptolemy II gave his finance minister a huge estate in the Fayum, a low green basin west of the Nile. In 257 BC farmers brought in from Heliopolis wrote to him that many mistakes had been made, because nobody there had experience of farming.",
                 site: &[Distant(5)],
                 deeds: &[Road, Build(Mill), Grow(2)],
-                prize: Prize::Gold { amount: 450 },
+                prize: Prize::Units {
+                    unit: UnitKind::Knight,
+                    count: 1,
+                },
             },
         ],
         [
@@ -85,7 +88,10 @@ pub(super) const TREE: Tree = Tree {
                 history: "To bring Alexandria food and fresh water from the Nile, Muhammad Ali conscripted perhaps 300,000 peasants. Estimates of the casualties run from 12,000 to 100,000. Within twenty years sand had almost choked the canal.",
                 site: &[Distant(5), Coastal],
                 deeds: &[Link(2), Build(Bank), Grow(4)],
-                prize: Prize::Gold { amount: 900 },
+                prize: Prize::Units {
+                    unit: UnitKind::FieldCannon,
+                    count: 1,
+                },
             },
             Mission {
                 name: "Drill the farmers",
@@ -93,7 +99,7 @@ pub(super) const TREE: Tree = Tree {
                 history: "Muhammad Ali filled his new army with peasants taken from their fields. Some pulled out their front teeth so they could not load a musket. He ruled that they could use the others.",
                 site: &[Distant(5), Small(7)],
                 deeds: &[
-                    Road,
+                    Grow(3),
                     Muster {
                         class: Melee,
                         units: 4,
@@ -108,7 +114,7 @@ pub(super) const TREE: Tree = Tree {
                 why: "Robbers are emptying the royal tombs. Bring the kings somewhere safe.",
                 history: "Robbers looted many royal tombs near Luxor. Some three thousand years ago priests moved the mummies to one hidden shaft to keep them safe. In 1881 a steamer took more than fifty of them to Cairo.",
                 site: &[Distant(5)],
-                deeds: &[Road, Build(University), Garrison { units: 3, turns: 8 }],
+                deeds: &[Build(University), Grow(3), Garrison { units: 3, turns: 8 }],
                 prize: Prize::Building {
                     building: StockExchange,
                 },
@@ -137,7 +143,7 @@ pub(super) const TREE: Tree = Tree {
                         units: 3,
                     },
                     Link(2),
-                    Treasury(490),
+                    Grow(4),
                 ],
                 prize: Prize::Units {
                     unit: UnitKind::Tank,
@@ -191,7 +197,10 @@ pub(super) const TREE: Tree = Tree {
                 history: "On 37 square kilometres of empty desert near Aswan, Egypt planned a solar park of up to 7.2 million panels. Summer heat there often passes 38 degrees, which is hard on the equipment, and sand settles on the panels.",
                 site: &[Distant(5)],
                 deeds: &[Build(ResearchLab), Link(2), Grow(5)],
-                prize: Prize::Gold { amount: 1200 },
+                prize: Prize::Units {
+                    unit: UnitKind::HunterKiller,
+                    count: 1,
+                },
             },
             Mission {
                 name: "Reunite the treasure",
