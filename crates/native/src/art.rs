@@ -248,6 +248,9 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
     if label.ends_with("free of upkeep") {
         return unlock("project-gold");
     }
+    if starts("Upgrade Gold") {
+        return unlock("effect-militaryengineering");
+    }
     match tech {
         T::Education => return unlock("project-science"),
         T::Banking => return unlock("project-gold"),
@@ -286,7 +289,7 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
         T::Philosophy => building(B::GreatLibrary),
         T::CodeOfLaws => unlock("effect-codeoflaws-claim"),
         // Owed a painting (`OWED` in `app/src/unlockArt.test.ts`).
-        T::ReplaceableParts | T::Flight | T::MassMobilisation => None,
+        T::ReplaceableParts | T::Flight | T::MassMobilisation | T::Penicillin => None,
         other => unlock(format_args!("effect-{}", lower(other))),
     }
 }

@@ -1,4 +1,4 @@
-import { inTree } from '../data';
+import { treeTechs } from '../data';
 import type { TechId, TechOption } from '../types';
 
 export const TREE_CARD_WIDTH = 288;
@@ -41,9 +41,10 @@ export function techTreeLayout(catalog: readonly TechOption[], metrics: TreeMetr
   const positions = new Map<TechId, TreePosition>();
   const bands: { era: number; x: number; width: number; techs: TechId[] }[] = [];
   const byId = new Map(catalog.map(t => [t.tech, t]));
+  const tree = new Set(treeTechs(industry));
   let nextColumn = 0;
   for (const era of [...new Set(catalog.map(t => t.era))].sort((a, b) => a - b)) {
-    const order = (ROWS[era] ?? []).filter((id) => inTree(id, industry));
+    const order = (ROWS[era] ?? []).filter((id) => tree.has(id));
     const rank = (t: TechOption) => { const at = order.indexOf(t.tech); return at < 0 ? 99 : at; };
     const techs = catalog.filter(t => t.era === era).sort((a, b) => rank(a) - rank(b));
     const start = nextColumn;

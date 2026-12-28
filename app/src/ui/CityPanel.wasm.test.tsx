@@ -49,7 +49,7 @@ describe.skipIf(!available)('production controls on the Rust engine', () => {
     const save = withoutArchive(client.save())
       .replace(/"production_stored":\d+/, `"production_stored":${stored}`)
       .replace('"producing":null', `"producing":${JSON.stringify(granary)}`)
-      .replace('"techs":[]', '"techs":["Irrigation","Currency"]')
+      .replace('"techs":["', '"techs":["Irrigation","Currency","')
       .replace(/"gold":\d+/, `"gold":${gold}`)
       .replace('"bought":null', `"bought":${purchased ? JSON.stringify({ item: granary, cost: stored, progress: purchased }) : 'null'}`);
     client.load(withoutArchive(save));

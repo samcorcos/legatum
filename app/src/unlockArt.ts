@@ -129,6 +129,7 @@ export function effectArtSlugOrUnit(tech: TechId, label: string): { slug: string
   if (/^Pastures \+1/.test(label)) return { slug: improvementArtSlug('Pasture') };
   if (/free of upkeep$/.test(label)) return { slug: 'project-gold' };
   if (tech === 'Education') return { slug: 'project-science' };
+  if (/^Upgrade Gold/.test(label)) return { slug: 'effect-militaryengineering' };
   if (tech === 'Banking') return { slug: 'project-gold' };
   if (tech === 'Cannonry') return { slug: 'effect-metallurgy' };
   if (/\bUniversity\b/.test(label)) return { slug: buildingArtSlug('University') };

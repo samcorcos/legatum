@@ -1,6 +1,6 @@
 import {
-  ageName, BUILDING_KINDS, BUILDING_NAME, buildingRequires, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, siegeRule, TECHS, TECH_ERA, TERRAIN_NAME,
-  RULES, UNIT_KINDS, UNIT_NAME, unitRequires, availableToPlayer, defenseBonus, eraName, eraWords, inTree, isGreatWork, itemDescription, itemName, itemSummary, pluralUnit, resourceRevealedBy, techName, terrainYieldsFor, viewerMoveCost,
+  ageName, BUILDING_KINDS, BUILDING_NAME, buildingRequires, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, siegeRule, TECH_ERA, TERRAIN_NAME,
+  RULES, UNIT_KINDS, UNIT_NAME, unitRequires, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, itemDescription, itemName, itemSummary, pluralUnit, resourceRevealedBy, techName, terrainYieldsFor, treeTechs, viewerMoveCost,
 } from '../data';
 import { perkName, perkSummary } from '../promotion';
 import { MACHINES_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint } from '../resources';
@@ -45,8 +45,7 @@ export function topics(s: State): Destination[] {
       ...(isStrategic(r) && !research.known.includes(resourceRevealedBy(r, industry)!) ? [revealHint(r, resourceRevealedBy(r, industry))] : [])],
     guide('cities', 'Resources: strategic supply begins with Iron')));
 
-  for (const id of TECHS) {
-    if (!inTree(id, industry)) continue;
+  for (const id of treeTechs(industry)) {
     const unlocks = techCardUnlocks(research, id, faction, industry).filter((u) => !u.locked);
     const things = unlocks.filter((u) => u.kind !== 'Effect').map((u) => u.label);
     const needs = research.catalog.find((t) => t.tech === id)?.prerequisites ?? [];

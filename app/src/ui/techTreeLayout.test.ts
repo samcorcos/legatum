@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { inTree, RULES, TECHS } from '../data';
+import { RULES, treeTechs } from '../data';
 import type { TechId, TechOption } from '../types';
 import { techTreeLayout, treeMetrics, TREE_CARD_HEIGHT as H, TREE_CARD_WIDTH as W } from './techTreeLayout';
 const option = (tech: TechId, era: number, prerequisites: TechId[] = []): TechOption => ({ tech, era, prerequisites, researchable: false, cost: { total: 1, parts: [] }, turns: 1, known_by: 0 });
@@ -41,8 +41,7 @@ it('fits five rows into any visible height down to a readable floor, without scr
 it.each([false, true])('lays out the whole tree in five rows with no line behind a card (Industry: %s)', (industry) => {
   const standard = RULES.techs as unknown as Record<TechId, { era: number; prerequisites: TechId[] }>;
   const changed = RULES.industry.techs as unknown as Partial<Record<TechId, { prerequisites: TechId[] }>>;
-  const tree = TECHS.filter((t) => inTree(t, industry))
-    .map((t) => option(t, standard[t].era, (industry && changed[t]?.prerequisites) || standard[t].prerequisites));
+  const tree = treeTechs(industry).map((t) => option(t, standard[t].era, (industry && changed[t]?.prerequisites) || standard[t].prerequisites));
   const m = treeMetrics(480);
   const { positions, links, height } = techTreeLayout(tree, m, industry);
   expect(height).toBeLessThanOrEqual(480);

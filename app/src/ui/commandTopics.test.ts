@@ -2,7 +2,7 @@
 import { WONDERS, WONDER_INFO } from '../wonders';
 import { perkName } from '../promotion';
 import { beforeEach, expect, it } from 'vitest';
-import { BUILDING_KINDS, FACTIONS, FACTION_INFO, RULES, IMPROVEMENT_KINDS, TECHS, TECH_NAME, TERRAIN_NAME, UNIT_KINDS, availableToPlayer, inTree, itemName } from '../data';
+import { BUILDING_KINDS, FACTIONS, FACTION_INFO, RULES, IMPROVEMENT_KINDS, TECHS, TECH_NAME, TERRAIN_NAME, UNIT_KINDS, availableToPlayer, itemName, treeTechs } from '../data';
 import { RESOURCES, RESOURCE_INFO } from '../resources';
 import { useGame } from '../store';
 import { citiesFixture } from '../test/citiesFixture';
@@ -34,7 +34,7 @@ it('finds and explains every named thing in the rules', () => {
     ...IMPROVEMENT_KINDS.map((improvement) => ({ kind: 'Improvement', improvement, tile: { q: 0, r: 0 } }) as const),
   ];
   const names = [
-    ...TECHS.filter((t) => inTree(t)).map((t) => TECH_NAME[t]), ...RESOURCES.map((r) => RESOURCE_INFO[r].name), ...Object.values(TERRAIN_NAME),
+    ...TECHS.map((t) => TECH_NAME[t]), ...RESOURCES.map((r) => RESOURCE_INFO[r].name), ...Object.values(TERRAIN_NAME),
     // Every people's own versions too, not only the viewer's.
     ...FACTIONS.flatMap((f) => items.filter((it) => availableToPlayer(f, it, false)).map((it) => itemName(it, f))),
     ...FACTIONS.map((f) => FACTION_INFO[f].name), ...WONDERS.map((w) => WONDER_INFO[w].name),
@@ -46,9 +46,9 @@ it('finds and explains every named thing in the rules', () => {
 it('lists only the technologies of this game’s own tree', () => {
   const listed = () => new Set(rows.filter((r) => r.detail?.startsWith('Technology · ')).map((r) => r.label)).size;
   load();
-  expect(listed()).toBe(TECHS.filter((t) => inTree(t)).length);
+  expect(listed()).toBe(TECHS.length);
   load(true);
-  expect(listed()).toBe(TECHS.filter((t) => inTree(t, true)).length);
+  expect(listed()).toBe(treeTechs(true).length);
 });
 
 it('explains Steel: the technology, and with Industry the supply first', () => {

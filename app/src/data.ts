@@ -103,8 +103,12 @@ export const BUILDING_KINDS: BuildingKind[] = [
   'HaberBoschPlant',
   'MunitionsWorks',
 ];
-/** Every technology in research order: five or six per era, nine eras (core `eras::TECHS`, exported with the rules). */
-export const TECHS: TechId[] = RULES.techOrder as TechId[];
+const ALL_TECHS = RULES.techOrder as TechId[];
+/** Standard's technologies in research order: five or six per era, nine eras (core `eras::TECHS`, exported with the rules). */
+export const TECHS: TechId[] = ALL_TECHS.filter((t) => !(RULES.techsLeftOut as string[]).includes(t));
+/** This game's technologies in research order: Industry (Beta) has a tree of its own. */
+export const treeTechs = (industry: boolean): TechId[] =>
+  industry ? ALL_TECHS.filter((t) => !(RULES.industry.techsLeftOut as string[]).includes(t)) : TECHS;
 export const FACTIONS: Faction[] = ["Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta", "Athens", "Aztecs", "Egypt", "Rome", "Russia", "Inca"];
 export const GREAT_WORK_ICON = 'milestone-great-library';
 export const GREAT_WORK_NAME = 'World wonder';
@@ -309,7 +313,7 @@ export const BUILDING_STATS: Record<
 const TECH_TABLE = RULES.techs as unknown as Record<TechId, { name: string; era: number; cost: number }>;
 
 /** The era (0-based) each technology belongs to. */
-export const TECH_ERA: Record<TechId, number> = Object.fromEntries(TECHS.map((t) => [t, TECH_TABLE[t].era])) as Record<TechId, number>;
+export const TECH_ERA: Record<TechId, number> = Object.fromEntries(ALL_TECHS.map((t) => [t, TECH_TABLE[t].era])) as Record<TechId, number>;
 
 /** A unit that starts its turn on a road gets this many extra moves; with Railways, the second (core `ROAD_MOVES`, `RAILWAY_MOVES`). */
 export const ROAD_MOVES = 1;
@@ -334,17 +338,11 @@ export const eraName = (era: number): string => ERA_NAMES[Math.min(Math.max(0, e
 export const ageName = (era: string): string => (/\bAge$/.test(era) ? era : `${era} Age`);
 /** What Industry (Beta) changes in the technology tree; everything it leaves out is the same as Standard. */
 const INDUSTRY_TREE = RULES.industry as unknown as {
-  techsLeftOut: TechId[];
   requires: Partial<Record<UnitKind | BuildingKind, TechId>>;
   revealedBy: Partial<Record<Resource, TechId>>;
   techCardEffects: Record<Faction, Partial<Record<TechId, string[]>>>;
   techBenefit: Record<Faction, Partial<Record<TechId, boolean>>>;
 };
-const LEFT_OUT: Record<'standard' | 'industry', ReadonlySet<TechId>> = {
-  standard: new Set(RULES.techsLeftOut as unknown as TechId[]), industry: new Set(INDUSTRY_TREE.techsLeftOut),
-};
-/** Whether this game's tree has the technology (core `eras::in_tree`). Every empire starts knowing the ones it leaves out. */
-export const inTree = (tech: TechId, industry = false): boolean => !LEFT_OUT[industry ? 'industry' : 'standard'].has(tech);
 /** The technology a unit or building needs (core `data::unit_requires`, `data::building_requires`). */
 export const unitRequires = (unit: UnitKind, industry = false): TechId | null =>
   (industry && INDUSTRY_TREE.requires[unit]) || UNIT_STATS[unit].requires;
@@ -454,7 +452,7 @@ export const BUILDING_NAME = RULES.buildingNames as Record<BuildingKind, string>
 
 
 
-export const TECH_NAME: Record<TechId, string> = Object.fromEntries(TECHS.map((t) => [t, TECH_TABLE[t].name])) as Record<TechId, string>;
+export const TECH_NAME: Record<TechId, string> = Object.fromEntries(ALL_TECHS.map((t) => [t, TECH_TABLE[t].name])) as Record<TechId, string>;
 
 
 
