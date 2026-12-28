@@ -51,19 +51,19 @@ UNIT_PROMPTS: Dict[str, Dict[str, str]] = {
     "spearman": {
         "idle": (
             "Animate this miniature standing idle in place in a subtle calm breathing loop: "
-            "chest rises and falls slightly, shield and upright spear shift a fraction, cloak hem settles gently. "
+            "chest rises and falls slightly, round wooden shield and upright spear shift a fraction, tunic hem and belt ends settle gently. "
             "Both feet stay firmly planted on the exact same spot."
         ),
         "move": (
-            "Game sprite animation on a treadmill: the ancient bronze-armoured spearman immediately "
+            "Game sprite animation on a treadmill: the bareheaded levy spearman in a plain linen tunic immediately "
             "marches in place and keeps marching steadily for the entire clip without slowing down or stopping. "
-            "Rhythmic heel-to-toe stride in place, bronze shield held steady across the body, upright wooden spear "
-            "bobbing slightly with each step, red cloak swaying naturally."
+            "Rhythmic heel-to-toe stride in place, round plank shield held steady on his left arm, upright wooden spear "
+            "bobbing slightly with each step, tunic hem swaying naturally. No cloak, no helmet, no armour."
         ),
         "attack": (
-            "Perform one crisp forward spear thrust diagonally toward the bottom-right, bracing behind the bronze "
+            "Perform one crisp forward spear thrust diagonally toward the bottom-right, bracing behind the round wooden "
             "shield, then smoothly withdraw back to the exact starting ready pose. "
-            "Snappy anticipation, fast thrust, short controlled recovery."
+            "Snappy anticipation, fast thrust, short controlled recovery. No cloak, no helmet, no armour."
         ),
     },
     "keshig": {

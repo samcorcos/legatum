@@ -24,7 +24,7 @@ The `*-source.png` files are not in the repository. `tools/art/sources-manifest.
 
 | Slug | Subject / class |
 | --- | --- |
-| `spearman` | Ancient Greek foot soldier with upright spear and round shield. |
+| `spearman` | Early Bronze Age levy: a bareheaded, bearded townsman in a plain linen tunic with a knotted belt, a round plank shield and an upright bronze-headed spear (repainted 2026-12-28, #3636; he had been a crested Greek hoplite, nearly a twin of the Spartan Hoplite). |
 | `pikeman` | Medieval Swiss pikeman in bright steel, braced, pike angled back over the shoulder, no shield. |
 | `musketman` | Renaissance musketeer advancing, plug bayonet levelled at the hip, broad plumed hat. |
 | `rifleman` | 19th-century rifle infantry in blue wool tunic and kepi holding rifled musket. |
