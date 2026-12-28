@@ -48,3 +48,9 @@
   lining came out through the pleats as black slits: 6% of the looks at a kilt from all around in the finest copy, about 30% in the coarsest.
   A preview that hides faces seen from behind never showed them; the film did. Draw previews with both sides. The lining is now left
   out of both men (`without_lining`), and `scripts/test_chariot_pack.py` looks at each kilt from all around in every copy.
+- **A borrowed movement brings its faults along, and later repairs don't reach it.** The Archer's draw arm turned over from one row to the next
+  (`27-3d-arm-snaps.md`). The chariot had copied that shot before it was repaired, and `tableStrike.test.ts` leaves out packs with fewer
+  than 20 bones, so nothing said so. `chariot.py` now also stops when a source's `poses.f32` changes, not only its mesh.
+- **Playing every second row doubles every turn.** The repaired Archer turns his arm by 54 degrees a row at most; at double speed that was 76.
+  In three rows the arm now lags a pose or two of his behind the body (`LAGS`), carried on his chest so that the shoulder stays whole. Letting
+  it lag in one row alone, just after the release, only moved the fast turn to the next row. `roll.py`'s own smoothing left 72 or more there.

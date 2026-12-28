@@ -7,9 +7,13 @@ from pathlib import Path
 
 PACK = Path(__file__).resolve().parents[1] / "assets/tabletop/unit-chariot"
 CAR, CHEST, BOW, STRINGS, ARROW, DRIVER = 1, 2, {10, 11, 12}, {13, 14}, 15, 16  # BONES in tools/art/tabletop/chariot.py
+HAND = 9
 PARTS = 4
 # Rows of the shot: the loosed arrow is gone from the first to the last of GONE, and the next one is on the string at NOCKED.
 GONE, NOCKED = (25, 35), 48
+# The draw arm's shoulder, elbow and wrist: the two bones that meet there, and where, as he was built. Then the middle of its hand.
+JOINTS = {(2, 7): (-0.736, -14.964, 23.534), (7, 8): (-2.029, -17.029, 25.425), (8, 9): (-3.469, -14.748, 24.663)}
+PALM = (-3.899, -14.024, 24.674)
 
 # The quiver's tube alone, and with the feathers standing in it, from its foot to the top.
 TUBE, QUIVER = 7.9, 9.2
@@ -85,6 +89,11 @@ class Shot(unittest.TestCase):
                     out[k] += share * p[n] * (self.poses[whole][a + n] * (1 - part) + self.poses[whole + 1][a + n] * part)
         return out
 
+    def carried(self, point, bone, row):
+        """Where a bone takes a point at a whole row."""
+        a = self.poses[row][bone * 12:]
+        return [sum(p * v for p, v in zip((*point, 1), a[k * 4:k * 4 + 4])) for k in range(3)]
+
     def rows(self):
         shot = self.listed["clips"]["strike"]
         return [i / PARTS for i in range((shot["first"] + shot["count"] - 1) * PARTS + 1)]
@@ -130,6 +139,29 @@ class Shot(unittest.TestCase):
                 # Until the string lets go, and from when the next arrow is on it.
                 if row <= looses or row >= NOCKED:
                     self.assertLess(math.dist(self.at(nock, row), self.at(end, row)), 0.15, f"level {n}, row {row}")
+
+    def test_no_arm_or_leg_snaps_round(self):
+        """Taking the next arrow, his forearm once turned over by 149 degrees in a sixtieth of a second. app/src/map/tableStrike.test.ts
+        holds the soldiers and riders to the same 70 degrees, but leaves out a pack with as few bones as this."""
+        for name, clip in self.listed["clips"].items():
+            for row in range(clip["first"], clip["first"] + clip["count"] - 1):
+                for bone in set(range(self.listed["bones"])) - STRINGS - {ARROW}:
+                    a, b = (self.poses[r][bone * 12:] for r in (row, row + 1))
+                    trace = sum(a[k] * b[k] for k in (0, 1, 2, 4, 5, 6, 8, 9, 10))
+                    turn = math.degrees(math.acos(max(-1, min(1, (trace - 1) / 2))))
+                    self.assertLessEqual(turn, 70, f"{name}, bone {bone}, after row {row - clip['first']}")
+
+    def test_the_draw_arm_stays_whole_and_holds_the_arrow(self):
+        arrow = [t for t in self.levels[0] if ARROW in self.holds[t[0]]]
+        for row in range(len(self.poses)):
+            for (one, other), place in JOINTS.items():
+                apart_by = math.dist(self.carried(place, one, row), self.carried(place, other, row))
+                self.assertLess(apart_by, 0.01, f"row {row}: bones {one} and {other} come apart")
+            # From when he takes an arrow until the string lets it go. All of the fall is after that, with one on the string.
+            if row <= 22 or row > GONE[1]:
+                palm = self.carried(PALM, HAND, row)
+                gap = min(apart(palm, [self.at(c, row) for c in t]) for t in arrow)
+                self.assertLess(gap, 0.5, f"row {row}: the arrow is out of his hand")
 
     def quiver(self, level):
         """The tube, and each feather standing in it. Told by the order the builder adds its parts in, never by where they are:

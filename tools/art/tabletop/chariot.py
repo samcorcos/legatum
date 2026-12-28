@@ -26,8 +26,8 @@ HOLD = np.dtype([("bones", "u1", 4), ("shares", "u1", 4)])
 SHEET = 768
 QUALITY = 86
 STONE = 2.772
-# How the SHA-256 of each `mesh.v` begins, so that the piece numbers below still name the same pieces.
-SOURCES = {"horseman": "230bd326", "archer": "76999d92", "elephant": "60b1fb9e"}
+# How the SHA-256 of each `mesh.v` and `poses.f32` begins, so that the piece numbers and the rows below still mean the same.
+SOURCES = {"horseman": ("230bd326", "34b57d73"), "archer": ("76999d92", "531db7ba"), "elephant": ("60b1fb9e", "d65b2081")}
 
 # The bones, fewer than 20: the renderer reads 20 to 25 as a person on foot and 32 as a rider.
 BONES = ("stone team chest head arm forearm hand draw_arm draw_forearm draw_hand bow bow_top bow_foot string_top "
@@ -53,6 +53,9 @@ FEET_AT, WATCHES, SHOOTS = 50, (100, -20), (0, 38)
 ROWS, LOOSES, BACK = 61, 21, 46
 # The pose of the Archer's own shot in which the next arrow is on the string.
 NOCKED = 56
+# Every second pose of the Archer's shot is played. Where his draw arm would turn more than 70 degrees from one to the next, as he
+# has loosed and as he takes the next arrow, the arm and what it holds lag a pose or two of his behind the rest.
+LAGS = {6: 5, 8: 6, 38: 37}
 HORSES = {"left": (-4.9, 6.2), "right": (4.9, 6.2)}
 FLOOR = 8.2
 RADIUS = 4.9
@@ -79,8 +82,9 @@ class Source:
     def __init__(self, name):
         d = PACKS / f"unit-{name}"
         raw = (d / "mesh.v").read_bytes()
-        if not hashlib.sha256(raw).hexdigest().startswith(SOURCES[name]):
-            raise SystemExit(f"unit-{name} has changed: check the piece numbers in this script")
+        for file, known in zip(("mesh.v", "poses.f32"), SOURCES[name]):
+            if not hashlib.sha256((d / file).read_bytes()).hexdigest().startswith(known):
+                raise SystemExit(f"{file} of unit-{name} has changed: check the piece numbers and the rows in this script")
         self.listed = json.loads((d / "manifest.json").read_text())
         corners, holds = np.frombuffer(raw, CORNER), np.fromfile(d / "skin.v", HOLD)
         index = np.fromfile(d / "mesh.i", "<u2")
@@ -1296,6 +1300,10 @@ def movements(archer, elephant, points, holds):
         m = still.copy()
         for name, bone in source.items():
             k = archer.poses[shot["first"] + own, bone]
+            if own in LAGS and (name.startswith("draw_") or name == "arrow" and own >= 2 * taken):
+                # Carried over on his chest, so that the shoulder stays whole.
+                chest, was = (space(archer.poses[shot["first"] + row, source["chest"]]) for row in (own, LAGS[own]))
+                k = (chest @ np.linalg.inv(was) @ space(archer.poses[shot["first"] + LAGS[own], bone]))[:3]
             m[B[name]] = np.c_[k[:, :3], k[:, 3] * CREW + shift - k[:, :3] @ shift]
         hand = space(m[B["hand"]])
         leans = space(about(way, math.radians((WATCHES[1] - SHOOTS[1]) * share), nock))
