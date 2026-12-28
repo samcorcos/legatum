@@ -20,3 +20,6 @@
   the blow, 21 for the fall and 16 for standing look the same, because the renderer blends between rows.
 - **Round the poses, and the file packs to half.** As plain floats their last digits are noise. In steps of 1/4096 for the turns and 1/256
   for the places no corner moves by more than 0.02.
+- **Every bone that holds a corner is another look at the poses.** The drawing skips only shares of nothing, so a soft bend with a faint
+  second or third bone costs as much as a strong one. Taking 0.12 from every share and scaling the rest back up (`build.py`, `FAINT`) took
+  8% off with no visible change. A plain cut-off would leave a step in the bend. `check.py` holds the count to the old pack's.
