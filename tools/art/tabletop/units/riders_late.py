@@ -215,12 +215,12 @@ def shot(pack):
     for i in range(count):
         s, m = i / (count - 1), pack.poses[first + i]
         aim = eased(((0, 0), (.2, 1), (.58, 1), (.95, 0), (1, 0)), s)
-        lift = eased(((0, 0), (.1, 14), (.2, 0), (.35, 0), (.415, 34), (.58, 4), (.76, 16), (.95, 0), (1, 0)), s)
-        rock = eased(((0, 0), (.2, -3), (.35, -3), (.42, 9), (.58, 0), (1, 0)), s)
+        lift = eased(((0, 0), (.1, 14), (.2, 0), (.365, 0), (.43, 34), (.58, 4), (.76, 16), (.95, 0), (1, 0)), s)
+        rock = eased(((0, 0), (.2, -3), (.365, -3), (.435, 9), (.58, 0), (1, 0)), s)
         chest = about(turn(z, -20 * aim) @ turn(x, rock), waist)
         m[CHEST] = chest
         m[HEAD] = about(turn(x, -4 * aim) @ turn(x, rock * .4), nape, at(chest, nape))
-        over = turn(z, round_ * aim) @ turn(np.cross(way, z), level * aim)
+        over = turn(z, round_ * aim) @ turn(np.cross(way, z), -level * aim)
         m[R_UPPER] = about(turn(x, lift * .45) @ over if aim else np.eye(3), shoulder, at(chest, shoulder))
         m[R_FORE] = about(turn(x, lift * .8) @ over if aim else np.eye(3), elbow, at(m[R_UPPER], elbow))
         m[HAND] = m[WEAPON] = about(turn(x, lift) @ over if aim else np.eye(3), wrist, at(m[R_FORE], wrist))

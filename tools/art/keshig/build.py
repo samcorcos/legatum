@@ -875,7 +875,7 @@ def assemble(cavalry, archer, level):
 # The share of its triangles a part keeps on the fine level. The horse carries less detail than the trooper needed.
 LIMITS = {"coat": 0.33, "face": 0.55, "sleeve": 0.7, "hand": 0.75, "quiver": 0.6, "horse": 0.76, "cloth": 0.4}
 REIN_DROP, REIN_WIDE = 2.6, 0.9
-# Where thinning the fine level stops, by its own count, which misses corners that go with a dropped triangle: 6,426 are
+# Where thinning the fine level stops, by its own count, which misses corners that go with a dropped triangle: 6,400 are
 # left. This only tunes the shape. The ceilings are the Cavalry's counts, in parts.json, and `within_limits` holds to them.
 THIN_TO = 6430
 LOOKS = [0, *range(1, 61, 3), *range(61, 140, 3), *range(140, 180, 3)]  # the poses in which a hidden face is looked for
