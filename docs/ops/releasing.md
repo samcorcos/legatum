@@ -11,7 +11,7 @@ touch web-build inputs (`app/**` excluding `*.test.ts(x)` and `app/e2e/tour/**`,
 `crates/ai/**`, `crates/wasm/**`, `crates/render/**`, `crates/map-web/**`, `assets/tabletop/**`, `.cargo/**`, `Cargo.toml`, `Cargo.lock`,
 `rust-toolchain.toml`, `.nvmrc`, `scripts/build-wasm.sh`, `scripts/build-map-web.sh`, `scripts/build-web.sh`,
 `tools/release/**`, `docs/media/legatum-teaser.mp4`, or `.github/workflows/deploy-web.yml`).
-Docs-only, skill, sim/analysis, and non-hosted test pushes to `master` intentionally create no deploy run, so they
+Docs-only, skill and sim/analysis pushes, and pushes limited to the excluded test paths above, intentionally create no deploy run, so they
 do not rebuild an identical bundle. New pushes no longer cancel a running deploy. GitHub keeps only the last run to
 enter the pending slot, so a `cancelled` run usually means a later one carries its commit. When checking deploy health
 against a newer `master` commit that has no run of its own, compare the last green deployed commit against the

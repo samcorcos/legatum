@@ -152,9 +152,15 @@ jobs:
         env:
           LEGATUM_CARRY_ASSETS_FROM: https://${{ env.PAGES_PROJECT }}.pages.dev
           LEGATUM_WEBP_CACHE_DIR: ${{ github.workspace }}/app/.webp-cache
+          WASM_OPT_READY: ${{ steps.wasm-opt.outputs.cache-hit == 'true' || steps.build-wasm-opt.outputs.built == 'true' }}
         run: |
-          if [ -x "$RUNNER_TEMP/wasm-opt/wasm-opt" ]; then export PATH="$RUNNER_TEMP/wasm-opt:$PATH"; fi
-          command -v wasm-opt || echo "wasm-opt: wasm-pack's own"
+          if [ "$WASM_OPT_READY" = true ]; then
+            if "$RUNNER_TEMP/wasm-opt/wasm-opt" --version | grep -w 'version 117'; then
+              export PATH="$RUNNER_TEMP/wasm-opt:$PATH"
+            else
+              echo "::warning title=Slower deploy::The saved wasm-opt is not a working version 117, so wasm-pack uses its own slower copy."
+            fi
+          fi
           scripts/build-web.sh &
           pid_build=$!
           (cd app && npx playwright install --with-deps chromium) &

@@ -188,20 +188,18 @@ async function crawlKeptBuilds(base, prior) {
     enqueueRefs(readFileSync(page, 'utf8'), '.html', '');
   }
 
-  // Scripts and styles come in batches, because one at a time took about two minutes a deploy. Each batch is read in
-  // queue order, so the files found, and the order they are found in, do not depend on which download ends first.
+  // Scripts and styles come from the live site in batches, because one at a time took about two minutes a deploy. Each
+  // batch is read in queue order, so the files found do not depend on which download ends first. The fallback is asked
+  // one file at a time, because its first failure stops all later requests to it.
   while (codeQueue.length) {
     const batch = codeQueue.splice(0, PARALLEL);
-    const bodies = await Promise.all(batch.map(async (ref) => {
-      if (existsSync(join(dist, ref))) return null;
-      return { body: await fetchLive(base, ref) ?? await fetchLost(ref) };
-    }));
+    const live = await Promise.all(batch.map((ref) => existsSync(join(dist, ref)) ? null : fetchLive(base, ref)));
     for (const [i, ref] of batch.entries()) {
       const target = join(dist, ref);
-      const got = bodies[i];
-      if (got) {
-        if (!got.body) { failed.push(ref); continue; }
-        writeFileSync(target, got.body);
+      if (!existsSync(target)) {
+        const body = live[i] ?? await fetchLost(ref);
+        if (!body) { failed.push(ref); continue; }
+        writeFileSync(target, body);
         carried++;
       }
       if (!history.has(ref)) history.set(ref, prior?.[ref] ?? today);

@@ -3,7 +3,7 @@
 # wasm-pack downloads the same version as a static Linux program, which takes 2 to 4 times as long on the engine and
 # gives the same bytes (issue 3623). A wasm-opt on PATH wins over that download.
 # Usage: tools/release/build-wasm-opt.sh DIR
-# When wasm-pack moves to another Binaryen version, change the version and checksum here with it, and compare the
+# When wasm-pack moves to another Binaryen version, change the version and checksum here and the version in deploy-web.yml with it, and compare the
 # output of both programs for the engine and the 3D map again.
 set -euo pipefail
 out="${1:?usage: build-wasm-opt.sh DIR}"
