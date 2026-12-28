@@ -77,11 +77,18 @@ sets `self.ambient` when it needs another frame. The board clears that request b
 the seat's current sight. Something drawn only for the sun or remembered from a previous turn cannot keep it running.
 The page combines those requests with water on its existing slow idle tick.
 
-Foot soldiers and riders breathe at slightly different rates. The renderer makes two variations of their standing pose
-when the pack loads. Both leave the legs and stone untouched. Guns, vehicles, ships and the rigid chariot stay still.
+A person without a standing clip breathes, each at a slightly different rate. The renderer makes two variations of the standing
+pose when the pack loads. Both leave the legs and stone untouched. Guns, vehicles and the rigid chariot stay still.
 
-The Spearman, Archer and Rifleman have a standing clip of their own (#3404), which replaces the breath and never adds to
-it. `tools/art/tabletop/idle.py` writes it into a pack from the pack's own joints and a CC0 idle; run it again after
+Aircraft and drones lean a little on their rods, each in its own time (`flight.rs`). Their packs hold only a base and a body, so
+the renderer finds the blades by their place when a pack arrives, gives each propeller and each drone of the swarm a bone, and
+adds a standing clip after the pack's own poses. Turning blades would jump about on the slow clock. So while they turn they are
+drawn into the hub, and a soft disc (`flight.wgsl`) shows instead, just as much of it as is missing of the blades. The blades
+come back as the aircraft falls, and on a stopped clock. A pack rebuilt with its blades elsewhere needs its hubs moved in
+`flight::FLEET`, and the tests there say so. Zoomed out below 0.6 device pixels to a map unit an aircraft asks for no frames.
+
+Nearly every person has a standing clip of their own (#3404), which replaces the breath and never adds to it. The Barbarian
+Spearman still breathes. `tools/art/tabletop/idle.py` writes it into a pack from the pack's own joints and a CC0 idle; run it again after
 rebuilding one. The War Elephant and the horses with their riders have clips from the same script, with formulas of our own for the
 animals: ears, trunk, neck, head and tail move, and legs, barrel and stone never do. Without a march, the War Elephant goes on
 standing as it glides along. A clip named `idle` must loop, hold 3 to 255 rows and be the last in `poses.f32`, where the shader looks
@@ -95,6 +102,26 @@ the body still snaps.
 A wonder's falling water runs down its model, and its spray (`spray.rs`) hangs over the foot of the falls; both go by the same
 clock, and only where the seat sees the hex now. Far off neither can be seen to move, so neither asks for frames.
 
+Every town flies one or two pennants in its owner's colour (`flags.rs`, #3646), which the page sends in the last column of
+`update_cities`. They stream with the wind that sways the woods (`wind.wgsl`). `ROOFS` names the places a pole can stand on
+each kind of town: picked by eye, because the highest thing on a lot is often a tree or the cross of a church. **A new town pack, or
+new houses in an old one, needs its row there**; a test fails for an open town without a clear roof. Their true size is a
+speck at normal zoom, so farther off the renderer aims for a cloth 10 page pixels long, at most twice its size in the world.
+
+A boat rides the swell, stone and all (`afloat.rs`): it tips and lifts in the beat and the way of the surf, less beside a town, and
+rolls a little in its own time. Where its stone meets the water lies a thin broken line of foam (`afloat.wgsl`), which a still map
+shows too. It lies level under way and as it goes down, and rides on through a shot. The page isn't told, so its badge stays put.
+
+The water at a finished built wonder stirs too (#3652): the Marib Dam, Grand Canal, Suez Canal, Venetian Arsenal,
+Bletchley Park, Great Library and Kennedy Space Center. `tools/art/tabletop/landmark_water.py` marks it in the packs, with
+the way it runs; run it again after rebuilding one. `stirred` in `models.wgsl` moves light over the wonder's own paint, so
+on a stopped clock the picture is the paint alone. The canal's barges and the Arsenal's galley are parts that move, like
+those of a Quarry. A building site, a wonder that is only remembered, and one on land the seat does not know hold still.
+
+A small fire burns in the hearth of a Barbarian Camp (`crates/render/src/board/campfire.rs`, `campfire.wgsl`), only where the seat sees
+the camp now. The renderer draws the flames and their light on the ground, and `models.wgsl` puts the same wavering light on the camp. It asks
+for 8 Hz, fades out where a map unit is under 0.7 to 0.4 of the page's pixels, and then asks for nothing. It never smokes.
+
 Visible water keeps the shared 8 Hz cadence. On a dry board, a breathing figure requests only 4 Hz on that
 same clock. A page without a visible effect can rest.
 
@@ -102,7 +129,7 @@ One wind blows over the board, the way the sea's swell runs. Trees, hedges and t
 with them (`wind.rs` says how far, `wind.wgsl` when). A plant asks for 8 Hz while it is in view, in sight and large enough for
 its top to move about half a device pixel. Anything else the wind carries should drift the same way.
 
-A Quarry and a Mine have parts that move while they are in sight and not pillaged: a hoist, an ore cart, a winding wheel. The works'
+Every improvement but the plain Farm has parts that move while it is in sight and not pillaged: a hoist, an ore cart, a nodding pump, cattle that look up. The works'
 pack lists their poses over one round of 24 seconds, and a corner names its part. `works::moved` picks the poses for a tile, and asks for
 8 Hz while a map unit is at least a device pixel.
 
@@ -114,6 +141,27 @@ a separate step for each half of the last hex.
 The page keeps its usual move and combat times. Legs follow the steps across bends, while the stone eases
 along the path. At either end the figure blends with its current standing pose over a quarter of a footfall.
 The gun crew steps independently of the wheels. See #3390 and the 27 December note on the tabletop march.
+
+## Caravans
+
+Loaded caravans go along the roads where the seat's own goods travel (#3389). The core says which way and how much
+(`crates/core/src/caravans.rs`, `PlayerView::caravans`), for the picture alone: Food is pooled, so it picks the nearest
+giver for each city that gains, and a deal between empires runs between their nearest connected cities (for Food, on the network the forecast uses). The page sends
+the routes after the roads they follow (`caravanPacket`), and `leaks` checks them.
+
+`crates/render/src/board/caravans.rs` keeps everyone on the road from frame to frame. Ten Food send one every 12 seconds and
+thirty send three times as many; 1 to 3 Food, which is what most cities send, all send one every 30 seconds, or nobody would notice them. The most on the whole map is about 60, and the
+sending aims to take no stretch of road or town gate more than four fifths of the time. With more goods than that every road
+sends fewer by the same share, so these times are the shortest. Nobody waits on the road, so nobody can jam: all go at a
+steady pace, and one sets off only at a moment when its whole way will be clear of everyone already on the road or booked to
+leave who goes the same way (`compare`, `clear`). A road between busy ones may so send fewer than its share. They keep to the
+right, make way for one coming towards them and bear out round a piece. They follow the course the ground paints (`bridges::course`). They are drawn only on hexes in sight, and not on a
+natural wonder, whose road has a course of its own. While one is in view it asks for 12 frames a second, and while a
+road with goods is in view with nobody on it, for 3, so that the next one sets off.
+
+One pack holds the four models (`assets/tabletop/caravans`): the packhorse to the Medieval era, the wagon to the Industrial era,
+the lorry through the World War era and the semi after it. `tools/art/caravans/tabletop.py` builds it with Blender. The two horses walk with
+the legs of the Horseman's march, at the stride their speed asks for.
 
 ## Fish
 

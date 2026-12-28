@@ -28,6 +28,7 @@ import { isNormal, useStance } from '../map/stance';
 import type { Stance } from '../map/view';
 import { discoveriesUsed } from './advisorDiscovery';
 import { researchChosen } from '../orders';
+import { WONDER_LIST } from '../missions/model';
 import { useAsk } from './ask/askState';
 import { advisorSuggestion, eraEntryFromReport, isNewGameScope, itemsForTurn, practiceKind, useAdvisor, type AdvisorStep, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
@@ -168,6 +169,12 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'goalAction': return first('[data-goal-action] .goal-action-btn', '[data-testid="goal-row"] button.m-row', '[data-goal-decision] button.m-row', '.m-turn', '[data-testid="point-ready"]');
     // The sidebar's line for a mission that can begin; on the phone shell its row in This turn, else the turn plaque.
     case 'missions': return first('[data-testid="mission-ready"]', '[data-testid="sidebar-missions"]', '[data-testid="turn-missions"]', '.m-turn');
+    // The first lesson names See all, so it rings that, not the line for a mission that can begin.
+    case 'missionTree': return first('[data-testid="open-missions"]', '[data-testid="sidebar-missions"]');
+    // One mission under way: its line beside the map; on the phone shell its row in This turn, else the turn plaque.
+    case 'mission': return first(`[data-testid="side-mission-${target.value}"]`, `[data-testid="turn-mission-${target.value}"]`, '[data-testid="sidebar-missions"]', '.m-turn');
+    // The world wonders a city can build, for the player to choose among (MissionCard.tsx::chooseWonder shows the same place).
+    case 'wonders': return first(...WONDER_LIST);
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod', '[data-advisor-target="egyptGrow"]');
     case 'ranged': return unitAction(/^Ranged attack/i, 'ranged');
     // The phone shell's forecast strip: its one button gives the attack it shows.
@@ -290,6 +297,7 @@ function reachableInstruction(
   if (kind === 'production-card') return 'Tap the highlighted card to see the build options.';
   // The phone shell's city: the build's card or row opens its detail, whose button does it. A sentence after the
   // first ("It appears beside Bern.") still holds.
+  if (kind === 'city-card' && step.target?.kind === 'control' && step.target.name === 'wonders') return 'Tap a world wonder to see it.';
   if (kind === 'city-card') return label ? `Tap ${label} to see it.` : 'Tap the highlighted card to see it.';
   if (kind === 'city-fold') return label ? `Open the highlighted list, then tap ${label}.` : 'Open the highlighted list.';
   if (kind === 'build-back') return 'Tap the back arrow, then the highlighted card.';
@@ -748,7 +756,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
     (s.client?.kind === 'remote' && s.net?.conn !== 'open'));
   const [blockingOverlay, setBlockingOverlay] = useState(false);
   useEffect(() => {
-    const check = () => setBlockingOverlay(!!document.querySelector('[data-game-overlay]:not([data-dismissible]), .campaign-launch, .campaign-dispatch'));
+    const check = () => setBlockingOverlay(!!document.querySelector('[data-game-overlay]:not([data-dismissible])'));
     check();
     const observer = new MutationObserver(check);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-game-overlay', 'data-dismissible'] });

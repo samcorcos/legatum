@@ -21,8 +21,8 @@ pub struct Corner {
     pub normal: [i8; 4],
     pub uv: [u16; 2],
     /// The share of the owner's colour, the gloss, the share of the land's own colour, then whether the land shows through
-    /// the picture where that is clear. In the works' pack the last is 255 for what is gone once a work is pillaged, and else
-    /// the part that moves which the corner goes with (`Pack::round`), 0 for none.
+    /// the picture where that is clear. In the works' pack the last is the part that moves which the corner goes
+    /// with (`Pack::round`), 0 for none, and 128 more on what is gone once a work is pillaged.
     pub extra: [u8; 4],
 }
 
@@ -121,11 +121,14 @@ fn within([first, count]: [u32; 2], len: usize) -> Option<Range<u32>> {
 }
 
 impl Pack {
-    /// The pack of this name. Only the land works have parts that come round: nothing that bends may go without its skin.
+    /// The pack of this name. Only the land works and the built wonders, which stand stiff, have parts that come round: nothing
+    /// that bends may go without its skin.
     pub fn named(name: &str, files: &BTreeMap<String, Vec<u8>>) -> Result<Self, String> {
         let pack = Self::read(files)?;
         match pack.round {
-            Some(_) if name != "works" => Err("Parts that move, outside the land works".into()),
+            Some(_) if name != "works" && !name.starts_with("landmark-") => {
+                Err("Parts that move, outside the land works and built wonders".into())
+            }
             _ => Ok(pack),
         }
     }
@@ -180,7 +183,7 @@ impl Pack {
                 Some(Bend::read(files, bones, list.poses, holds, corners.len())?)
             }
             (bones, Some(_)) => {
-                let part = |c: &Corner| c.extra[3] == 255 || u32::from(c.extra[3]) < bones;
+                let part = |c: &Corner| u32::from(c.extra[3] % 128) < bones;
                 if !corners.iter().all(part) {
                     return Err("A corner names a missing part".into());
                 }
@@ -329,9 +332,11 @@ mod tests {
     }
 
     #[test]
-    fn only_the_works_have_parts_that_come_round() {
+    fn only_what_stands_stiff_has_parts_that_come_round() {
         let read = |name: &str, files: &Files| Pack::named(name, files).map(|_| ());
-        read("works", &files("works")).unwrap();
+        for name in ["works", "landmark-grandcanal", "landmark-venetianarsenal"] {
+            read(name, &files(name)).unwrap();
+        }
         read("unit-panzer", &files("unit-panzer")).unwrap();
         // A unit can't get by without its skin, whatever its list says.
         let mut unit = relisted("unit-panzer", |l| l["round"] = 24.into());

@@ -164,7 +164,9 @@ pub fn army_strength(state: &GameState, p: PlayerId) -> i32 {
 /// Visit each victory point source held by `p` without intermediate allocations.
 fn each_vp(state: &GameState, p: PlayerId, mut add: impl FnMut(VpSource, u32)) {
     let player = state.player(p);
-    if let Some(building) = player.great_work_completed {
+    let missions = crate::missions::enabled(state);
+    // In a missions game a wonder is the work of a mission, which scores by itself.
+    if let Some(building) = player.great_work_completed.filter(|_| !missions) {
         for tile in &state.map.tiles {
             if tile
                 .landmark
@@ -175,7 +177,6 @@ fn each_vp(state: &GameState, p: PlayerId, mut add: impl FnMut(VpSource, u32)) {
             }
         }
     }
-    let missions = crate::missions::enabled(state);
     if missions {
         crate::missions::each_vp(state, p, &mut add);
     }
@@ -438,6 +439,11 @@ fn check_great_work(state: &mut GameState, of: PlayerId, events: &mut Vec<Event>
     };
     let before = state.player(of).great_work_holder;
     let holder = crate::landmarks::find(state, of, building).map(|(_, h)| h);
+    let vp = if crate::missions::enabled(state) {
+        0
+    } else {
+        GREAT_WORK_VP
+    };
     if before == holder {
         return;
     }
@@ -448,7 +454,7 @@ fn check_great_work(state: &mut GameState, of: PlayerId, events: &mut Vec<Event>
             player: old,
             of,
             building,
-            vp: GREAT_WORK_VP,
+            vp,
         });
     }
     if let Some(new) = holder
@@ -458,7 +464,7 @@ fn check_great_work(state: &mut GameState, of: PlayerId, events: &mut Vec<Event>
             player: new,
             of,
             building,
-            vp: GREAT_WORK_VP,
+            vp,
             again: before.is_some(),
         });
     }

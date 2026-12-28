@@ -46,7 +46,7 @@ async function setupView(): Promise<{ view: PlayerView; city: CityView }> {
   await client.newGame(await client.standardSetup('42', 'Germany', 'India', 'Ada', 'Bo'));
   client.endTurn({});
   const view = client.view(0);
-  view.rule_experiments = { ...(view.rule_experiments ?? {}), provinces: true, mobilization: true };
+  view.rule_experiments = { ...(view.rule_experiments ?? {}), provinces: true };
   const city = view.cities.find((c) => c.owner === 0)!;
   const editOrders = vi.fn((fn: (orders: Order[], v: PlayerView) => Order[]) => {
     const s = useGame.getState();
@@ -246,18 +246,6 @@ describe('Provinces & Conquest Disposition UI', () => {
     act(() => { container.querySelector<HTMLButtonElement>('[data-testid="outpost-annex"]')!.click(); });
     render();
     expect(useGame.getState().orders[0]).toEqual([{ type: 'SetCityDisposition', city: city.id, disposition: 'Annex' }]);
-  });
-
-  it('displays subtle campaign reinforcement badge on city currently reinforcing a campaign', async () => {
-    const { view, city } = await setupView();
-    const target = view.cities.find((c) => c.owner !== 0)!;
-    city.detail!.producing = { kind: 'Unit', unit: 'Spearman' };
-    city.detail!.campaign_reinforcement = target.id;
-
-    act(() => root.render(<CityPanel city={city} view={view} />));
-    const badge = container.querySelector('[data-testid="city-campaign-reinforcement"]');
-    expect(badge).not.toBeNull();
-    expect(badge?.textContent).toContain(`Reinforcing ${target.name}`);
   });
 
   it('requires inline Raze loss confirmation with Keep it focus, Escape cancel, and Undo on both Pending and Occupied cards', async () => {

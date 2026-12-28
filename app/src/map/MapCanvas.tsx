@@ -49,8 +49,8 @@ import { shotBlockReason } from '../los';
 import { useMapLens } from './useMapLens';
 import { pickerClick, pickerOpen, useAirPicker, useImproveOverlay, usePlacePicker, useQueuedBuys } from './tilePickers';
 import { pendingTomb } from '../goalCities';
-import { airOrderLines, campaignArrowsFor, cityBuildsFor, cityFocusesFor, cityPlansFor, pendingMarksFor, wingMarksFor } from './orderMarks';
-import { campaignOf } from '../campaigns';
+import { missionsLaid } from '../missions/model';
+import { airOrderLines, cityBuildsFor, cityFocusesFor, cityPlansFor, pendingMarksFor, wingMarksFor } from './orderMarks';
 import { CompassRose } from './CompassRose';
 import { MapStopped } from './MapStopped';
 import { COMPASS_CLIMB, COMPASS_R, compassCovered, placeCompass as compassPlace, type CompassObstacle, type Rect } from './compass';
@@ -208,7 +208,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Anchors and picks must stay on the last frame the player can see.
   const presented = useRef<Camera | null>(null);
   /** What stands in 3D on that frame: a clipped frame repaints the marks round the same pieces. */
-  const standing = useRef<Pick<RenderInput, 'view' | 'modeledCities' | 'modeledImprovements' | 'modeledLandmarks' | 'modeledUnits' | 'paintedUnits' | 'paintedWoods'> | null>(null);
+  const standing = useRef<Pick<RenderInput, 'view' | 'modeledCities' | 'modeledImprovements' | 'modeledLandmarks' | 'modeledUnits' | 'paintedUnits' | 'paintedWoods' | 'ruinsOnTheirWay'> | null>(null);
   const visibleCamera = () => presented.current ?? cam.current;
   // An Option drag on the 3D table: where it began, and how the table stood.
   const leaning = useRef<{ id: number; from: Point; stance: Stance } | null>(null);
@@ -708,13 +708,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const u = view.units.find((x) => x.id === o.unit);
       if (!u || u.id === ownSel?.id) continue;
       seen.add(u.id);
-      // A campaign's members march under its arrow, not on lines of their own.
-      if (campaignOf(u, orders) !== null) continue;
       const to = o.type === 'RangedAttack' ? o.target : o.to;
       lines.push({ from: u.pos, to, attack: o.type === 'RangedAttack' || !!enemyAt(view, to) });
     }
     for (const u of view.units) {
-      if (u.owner !== view.me || !u.goto || seen.has(u.id) || u.id === ownSel?.id || campaignOf(u, orders) !== null) continue;
+      if (u.owner !== view.me || !u.goto || seen.has(u.id) || u.id === ownSel?.id) continue;
       if (orders.some((o) => UNIT_ACTIONS.has(o.type) && orderUnit(o) === u.id)) continue;
       lines.push({ from: u.pos, to: u.goto, attack: u.attack_target !== undefined });
     }
@@ -723,16 +721,15 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const pendingMarks = useMemo(() => pendingMarksFor(view, orders, orderErrors), [orders, orderErrors, view]);
   const wingMarks = useMemo(() => wingMarksFor(view, orders, orderErrors, view ? airHeld[view.me] : undefined), [orders, orderErrors, view, airHeld]);
-  // A rename or War declaration queued this turn shows on the map at once, as on its cards (#2805).
+  // A mission begun or stopped, a rename or War declaration queued this turn shows on the map at once, as on its cards (#2805).
   const drawnView = useMemo(() => {
     if (!view) return view;
-    let next = hideUnmetLandmarks(withDeclaredWars(view, orders, orderErrors));
+    let next = missionsLaid(hideUnmetLandmarks(withDeclaredWars(view, orders, orderErrors)), orders);
     if (orders.some((o) => o.type === 'RenameUnit')) {
       next = { ...next, units: next.units.map((u) => { const r = u.owner === view.me ? pendingRenameOrder(orders, u.id) : undefined; return r ? { ...u, name: r.name } : u; }) };
     }
     return next;
   }, [view, orders, orderErrors]);
-  const campaigns = useMemo(() => campaignArrowsFor(view, orders), [orders, view]);
   const confirmTargets = useMemo(
     () => (view ? queuedConfirmTargets(orders, orderErrors, (h) => !!enemyAt(view, h)) : []),
     [view, orders, orderErrors],
@@ -853,7 +850,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     pendingMarks,
     wingMarks,
     doomedUnits,
-    campaigns,
     stops: [] as Hex[],
     cityFocuses,
     cityBuilds, cityPlans, tombOrder,
@@ -883,7 +879,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
   if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
@@ -1535,7 +1531,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const spriteIdleActive = idleLife && spriteEnabled && spriteCfg.idle && spriteIdleInView;
       const modelRate = onTable ? cam.current.table!.board.ambient : 0;
       const tableIdle = onTable && (idleInView || modelRate > 0);
-      const idleRate = idleInView || spriteIdleActive ? IDLE_FPS : Math.min(modelRate, IDLE_FPS);
+      const idleRate = Math.max(idleInView || spriteIdleActive ? IDLE_FPS : 0, modelRate);
       const idleTick = idleLife && idleRate > 0 && t - lastIdle > 1000 / idleRate;
       if (idleTick) lastIdle = t;
       // Damaged cities smoulder while Map animations are on (about 20 frames a second is enough for smoke).
@@ -1696,7 +1692,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         pendingMarks: f.pendingMarks,
         wingMarks: f.wingMarks,
         doomedUnits: f.doomedUnits,
-        campaigns: f.campaigns,
         routeStops: f.stops,
         cityFocuses: f.cityFocuses,
         cityBuilds: f.cityBuilds,
@@ -1745,8 +1740,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         return;
       }
       if (!pulseOnly) {
-        const { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods } = input;
-        standing.current = underlay ? { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods } : null;
+        const { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods, ruinsOnTheirWay } = input;
+        standing.current = underlay ? { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods, ruinsOnTheirWay } : null;
       } else if (underlay) Object.assign(input, standing.current);
       const { pending, platesSlide, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input);
       if (!pulseOnly) {

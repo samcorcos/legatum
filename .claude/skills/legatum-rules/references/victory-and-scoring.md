@@ -13,6 +13,8 @@ In a game with `score_victory` (every Blitz game, `setup.md`), the turn limit is
 
 ### Victory points (the current rule set)
 
+With mission trees on (beta), VP come from missions and captured original capitals only: `missions.md`.
+
 Code: `core::scoring` (decadence, target, the public `army_strength` / `economy_value` / `advancement` numbers), `core::objectives` (World Ages), `economy`
 (decadence in the yield breakdown), `view` (`eras`, `objective_progress`, `PlayerPublic.army` / `economy` / `advancement`). AI in `ai::objective_pursuit`
 (objective strategy).

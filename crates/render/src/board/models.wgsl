@@ -11,10 +11,14 @@ const PILLAGED = 7u;
 const TREE = 6u;
 // `works::GIFTS`: an Ancient Ruin, whose gold and lit door catch the eye until it is claimed.
 const GIFTS = 5u;
+// `campfire::CAMP`: a Barbarian Camp in sight, lit by the fire in its hearth.
+const CAMP = 24u;
 // `wonders::WATER`: a natural wonder, whose falls and rapids move.
 const WATER = 13u;
 // `landmarks::PLOT`: a wonder on its plain plot, on land the seat does not know.
 const PLOT = 8u;
+// `landmarks::WATER`: a wonder somebody built, whose corners say where it has water. It stirs (`stirred`) where the second row is not 0.
+const BASIN = 14u;
 // `scatter::PROP`: something small that belongs to the ground, and goes into the fog of war as a tree does.
 const PROP = 16u;
 
@@ -42,6 +46,8 @@ struct Stand {
     @location(10) tint: vec4f,
     // What doesn't bend has the wind here (`wind::give`), or how far a work's parts are (`works::moved`).
     @location(11) blend: vec4u,
+    // How a boat tips on the swell (`afloat::ride`).
+    @location(12) tip: vec2f,
 }
 struct Solid {
     @builtin(position) clip: vec4f,
@@ -111,11 +117,11 @@ fn fog_on_growth(p: vec3f, foot: vec3f) -> f32 {
 }
 // The herd of a pillaged pasture, which `extra.w` marks in the works' own pack: nothing there is painted clear.
 fn driven_off(c: Corner, s: Stand) -> bool { return (s.rows.x&7u) == PILLAGED && c.extra.w > .5; }
-// A place on a land work, or with `w` 0 a direction, gone with the part it belongs to. Everything else stays: of what is
-// drawn here only a work at work has a second row.
+// A place on a land work or a built wonder, or with `w` 0 a direction, gone with the part it belongs to. Everything else
+// stays: of what is drawn here only a work at work and a wonder with boats have a second row.
 fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
-    let part = u32(c.extra.w*255.+.5);
-    if s.blend.x != 0u || s.blend.w == 0u || part == 0u || part == 255u { return v.xyz; }
+    let part = u32(c.extra.w*255.+.5)&127u;
+    if s.blend.x != 0u || s.blend.w == 0u || part == 0u { return v.xyz; }
     return v*between(part,s.blend.zw,f32(s.blend.y)/255.);
 }
 @vertex fn still(c: Corner, s: Stand) -> Solid {
@@ -132,16 +138,21 @@ fn worked(v: vec4f, c: Corner, s: Stand) -> vec3f {
     }
     return v;
 }
+// A place or a direction, counted from its foot, as the swell tips it. So small a turn needs no sines.
+fn tipped(p: vec3f, tip: vec2f) -> vec3f { return vec3(p.xy-tip*p.z,p.z+dot(tip,p.xy)); }
+fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+tipped(turned(p*s.at.w,s.turn),s.tip); }
 @vertex fn bending(c: Corner, h: Hold, s: Stand) -> Solid {
     let m = bent(h,s);
-    return solid(placed(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
+    var v = solid(rides(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
+    v.n = vec4(tipped(v.n.xyz,s.tip),v.n.w);
+    return v;
 }
 @vertex fn still_sun(c: Corner, s: Stand) -> @builtin(position) vec4f {
     if driven_off(c,s) { return vec4(0.,0.,2.,1.); }
     return board.sun_view*vec4(blown(placed(worked(vec4(c.p,1.),c,s),s),s.at.xyz,s.blend),1.);
 }
 @vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
-    return board.sun_view*vec4(placed(vec4(c.p,1.)*bent(h,s),s),1.);
+    return board.sun_view*vec4(rides(vec4(c.p,1.)*bent(h,s),s),1.);
 }
 fn speck(p: vec2f) -> f32 {
     let i = floor(p);
@@ -195,7 +206,9 @@ fn firelight(fires: u32, at: vec3f, n: vec3f, paint: vec3f, black: f32) -> vec3f
 // passes over it. The clock stands at 0 when nothing may move, and then the gleam is away.
 fn gilt(shine: f32, at: vec3f, foot: vec3f, paint: vec3f) -> vec3f {
     let own = fract(board.seconds/7.+chance(floor(foot.xy)));
-    let gleam = exp(-pow((at.x+.5*at.z-mix(-40.,220.,own))/9.,2.))*f32(board.seconds > 0.);
+    // Not pow(), which gives no number for a base below 0 on some graphics chips: the ruin was black there.
+    let away = (at.x+.5*at.z-mix(-40.,220.,own))/9.;
+    let gleam = exp(-away*away)*f32(board.seconds > 0.);
     // The door is lit from inside. Bronze and stone only shine by daylight.
     let lamp = smoothstep(.95,.99,shine);
     return smoothstep(.85,.9,shine)*(paint*(.35+.5*lamp)+vec3(1.,.86,.45)*.8*gleam*(1.-lamp));
@@ -217,6 +230,26 @@ fn water_paint(uv: vec2f, falls: bool, live: bool, pixel: f32) -> vec3f {
     let fall = mix(vec3(.27,.40,.45),vec3(.93,.96,.95),smoothstep(.28,.62,threads));
     return select(mix(vec3(.13,.235,.24),vec3(.60,.70,.68),.75*smoothstep(.44,.84,foam)),fall,falls);
 }
+// The paint of a built wonder's water, whose `mark` landmark_water.py gives it: its own, with light that slides along a canal or a
+// basin and threads that run down a spillway. It moves both ways about its own tone, so that far off it is only itself.
+fn stirred(own: vec3f, mark: f32, p: vec3f, pixel: f32) -> vec3f {
+    if mark < .5 { return own; }
+    if mark > 254.5 {
+        return own*(1.+1.1*(rushing(vec2(p.x,-p.z),5.*board.seconds,vec2(1.1,2.9),pixel)-.5));
+    }
+    let painted = mark > 127.5;
+    let bearing = 6.2831853/127.*(mark-select(1.,128.,painted));
+    let way = vec2(cos(bearing),sin(bearing));
+    let at = vec2(dot(p.xy,vec2(-way.y,way.x)),dot(p.xy,way));
+    // Two sets of ripples, one a little across the other, so that the light breaks up instead of sliding by whole.
+    let one = rushing(at*vec2(1.,2.6),1.7*board.seconds,vec2(.62,1.5),pixel);
+    let two = rushing((at+vec2(.22*at.y,31.))*vec2(1.,2.2),-.8*board.seconds,vec2(.5,1.3),pixel);
+    // It dies away before it is too far off to be seen (`landmarks::stirs`).
+    let light = (one+two-1.)*(1.-smoothstep(1.1,1.6,pixel));
+    let wet = select(1.,smoothstep(0.,.012,own.b-own.r),painted);
+    // Pale water catches less of it, or it would flare.
+    return own*(1.+wet*(.4*light+.75*(1.-own.g)*smoothstep(.16,.42,light)));
+}
 @fragment fn solid_color(v: Solid) -> @location(0) vec4f {
     var n = normalize(v.n.xyz);
     let own = textureSample(paint,repeated,v.uv);
@@ -227,8 +260,14 @@ fn water_paint(uv: vec2f, falls: bool, live: bool, pixel: f32) -> vec3f {
     if v.fires == WATER {
         let wet = water_paint(v.uv,v.extra.x > .75,v.tint.w > .5,1./(v.clip.w*board.reach.w));
         c = select(own.rgb,wet,v.extra.x > .25);
+    } else if (v.fires&65535u) == BASIN {
+        c = own.rgb;
+        if v.fires != BASIN { c = stirred(c,v.extra.x*255.,v.p,1./(v.clip.w*board.reach.w)); }
     } else if v.fires == GIFTS {
         if v.tint.w > .5 { fire = gilt(v.extra.y,v.p-v.foot,v.foot,c); }
+    } else if (v.fires&0xffffu) == CAMP {
+        let turn = f32((v.fires>>16u)&7u)*1.0471976;
+        fire = camp_light(v.p-v.foot,n,c,turn,camp_luck(v.foot.xy))*f32(v.fires>>19u)/255.;
     } else if v.fires != 0u && v.fires != TREE && v.fires != PLOT && v.fires != PROP {
         let black = charred(v.fires,v.p-v.foot);
         // Soot is grey, whatever it lies on.

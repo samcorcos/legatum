@@ -57,7 +57,6 @@ pub enum Badge {
 /// `MARK_ICON`: the icon of an order's badge.
 pub fn mark_icon(mark: OrderMark) -> &'static str {
     match mark {
-        OrderMark::Campaign => "mark-campaign",
         OrderMark::Explore => "unit-scout",
         OrderMark::Move => "mark-move",
         OrderMark::Sleep => "mark-sleep",

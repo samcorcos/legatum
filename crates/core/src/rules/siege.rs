@@ -1,4 +1,4 @@
-//! Siege (user decision 2026-10-22; Iron-only rules 75 / #639, 2026-11-30): a permanent upgrade,
+//! Siege (user decision 2026-10-22; Iron-only rules 75 / #639, 2026-11-30): an upgrade,
 //! equipped in the owner's own territory like a unit upgrade (`Order::UpgradeSiege`), that makes
 //! one land military unit ignore enemy Walls when it attacks a city.
 //!
@@ -12,6 +12,8 @@
 //!   upgrade needs 1 spare, and short of supply the newest users go idle and fight 25% weaker
 //!   (`resources::SupplyUser::Siege`).
 //! - **Kept** through unit upgrades; the unit cannot act on the turn it equips Siege.
+//! - **Removable** (user, 2026-12-28, #3692; `Order::RemoveSiege`): in the owner's own territory,
+//!   for the unit's turn and no Gold. The Iron is free for later orders in the same list.
 //! - **Built in from the Industrial era** (designer, 2026-10-28; `data::built_in_siege`): an
 //!   Industrial or later land unit ignores every Walls tier without equipping anything, so it is not
 //!   offered Siege, and a Siege unit that upgrades into one drops the bought flag (and its Iron).
@@ -113,6 +115,27 @@ pub(crate) fn check_with_supply_reason<R: crate::economy::Reason>(
         }));
     }
     Ok(price)
+}
+
+/// Why `u` cannot have its Siege removed now.
+pub(crate) fn check_remove(
+    state: &GameState,
+    player: PlayerId,
+    u: &crate::state::Unit,
+) -> Result<(), String> {
+    if !u.siege {
+        return Err(format!(
+            "{} has no Siege to remove",
+            data::unit_name_for(state.player(player).faction, u.kind)
+        ));
+    }
+    if crate::provinces::in_unannexed_outpost_territory(state, player, u.pos) {
+        return Err("Siege cannot be removed in an occupied outpost".into());
+    }
+    if state.map.get(u.pos).and_then(|t| t.owner) != Some(player) {
+        return Err("Siege is removed only in your own territory".into());
+    }
+    Ok(())
 }
 
 /// Why no Iron can be spared for one more Siege unit (`None` when Siege uses none, or one is

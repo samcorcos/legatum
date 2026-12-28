@@ -3,7 +3,7 @@ import { tileIndex } from '../hex';
 import { neighborIndex } from './grid';
 import { GROUND_KINDS, openGround, type GroundTextureKind } from './groundTerrain';
 import { ShoreField } from './shoreField';
-import { fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
+import { caravanPacket, fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
 import { unitPoser } from './unitPoses';
 import type { RenderInput } from './render';
 import { TablePage, type PageHost } from './tablePage';
@@ -30,6 +30,8 @@ interface WebMap extends TableRenderer, PageHost {
   update_sites(sites: string): void;
   update_landmarks(landmarks: string): void;
   update_fish(tiles: string): void;
+  /** After the roads they follow. */
+  update_caravans(routes: string): void;
   /** The tiles whose built wonder stands solid. */
   landmarks(): Uint32Array;
   /** The tiles whose land work, camp or ruin stands solid. */
@@ -86,9 +88,9 @@ function borders({ view: { tiles, width, height }, moments }: RenderInput) {
 }
 
 /** The form of all the packets: `FORMAT` in crates/render/src/board/packets.rs. Whoever changes what one of them holds raises both together. */
-const FORMAT = 5;
+const FORMAT = 6;
 
-/** Surface resources drawn by the 3D board (format 5 `resources` allow-list). */
+/** Surface resources drawn by the 3D board (the `resources` allow-list). */
 const DRAWN_RESOURCES: ReadonlySet<string> = new Set(['Stone', 'Copper', 'Iron', 'Coal', 'Niter', 'Silicon']);
 /** Drawn resources limited to tiles currently in sight (never remembered fog); ready for live-only kinds like Fish. */
 const LIVE_ONLY_RESOURCES: ReadonlySet<string> = new Set();
@@ -164,6 +166,8 @@ const wasm = Object.values(import.meta.glob<string>('../map-gpu-pkg/legatum_map_
 /** The packs that change the shape of the land. The first picture waits this long for them, so that no ground moves under the player's eyes. */
 const SHAPES: ReadonlySet<string> = new Set(['works', 'wonders']);
 const SHAPES_MS = 4000;
+/** A ruin waits this long for its solid piece with nothing drawn, rather than show a painting that is soon swapped. Then it is painted. */
+const RUINS_MS = 20_000;
 /** How long a frame works on a new map before its first picture. The 2D map shows meanwhile, and stays smooth. */
 const READY_MS = 8;
 /** The same on a board that shows, from the moment the new view comes. */
@@ -262,10 +266,12 @@ export async function createMapSurface(
     gather();
   };
   const onItsWay = (name: string) => { const state = packs.get(name); return state === 'asked' || typeof state === 'object'; };
+  let ruinsWait: ReturnType<typeof setTimeout> | undefined;
   const gather = () => {
     for (const name of map.packs_wanted()) {
       if (packs.has(name)) continue;
       packs.set(name, 'asked');
+      if (name === 'works' && !fails.has(name)) ruinsWait = setTimeout(() => { ruinsWait = undefined; redraw(); }, RUINS_MS);
       pack(name, owner).then((files) => { if (disposed) return letGo(Object.values(files)); packs.set(name, files); redraw(); }, (why) => { if (!disposed && !owner.aborted) missing(name, why); });
     }
   };
@@ -328,7 +334,7 @@ export async function createMapSurface(
     uploaded = undefined;
     sent = { seat, packets: held };
     const changed = (method: string, packet: string) => held.get(method) !== packet && !!held.set(method, packet);
-    const put = (method: 'update' | 'update_cities' | 'update_improvements' | 'update_sites' | 'update_landmarks' | 'update_fish', packet: string) => { if (changed(method, packet)) map[method](packet); };
+    const put = (method: 'update' | 'update_cities' | 'update_improvements' | 'update_sites' | 'update_landmarks' | 'update_fish' | 'update_caravans', packet: string) => { if (changed(method, packet)) map[method](packet); };
     const land = last?.tiles !== view.tiles || !held.size;
     if (land) put('update', terrainRevision(view));
     // Every town the seat knows bends the rivers beside it, in sight or remembered.
@@ -348,6 +354,7 @@ export async function createMapSurface(
       const roads = Uint8Array.from(view.tiles, (t) => t.explored ? edges(t.road ?? 0) : 0);
       if (changed('update_roads', String(roads))) map.update_roads(roads);
     }
+    put('update_caravans', JSON.stringify([view.me, caravanPacket(view)]));
     if (land && view.tiles.some((t) => t.explored && t.terrain === 'Tundra')) needGround('Tundra');
     uploaded = view;
   }
@@ -419,6 +426,8 @@ export async function createMapSurface(
       input.modeledLandmarks = landmarks;
       input.modeledUnits = places;
       input.paintedUnits = painted;
+      // Once painted, a ruin stays painted until its piece is in, also while a pack that failed is asked for again.
+      input.ruinsOnTheirWay = ruinsWait !== undefined && onItsWay('works') && !fails.has('works');
       input.paintedWoods = fails.has('trees') && packs.get('trees') !== 'here';
       return true;
     },
@@ -430,6 +439,7 @@ export async function createMapSurface(
       window.removeEventListener('online', back);
       document.removeEventListener('visibilitychange', back);
       waits.forEach(clearTimeout);
+      clearTimeout(ruinsWait);
       for (const files of packs.values()) if (typeof files !== 'string') letGo(Object.values(files));
       packs.clear();
       marks.dispose();

@@ -3068,10 +3068,12 @@ pub fn great_work_closed<R: Reason>(
     owner: PlayerId,
     building: BuildingKind,
 ) -> Option<R> {
-    if let Some(winner) = state
-        .players
-        .iter()
-        .find(|p| p.great_work_completed == Some(building))
+    // A missions game has no race for wonders: each empire may raise its own.
+    if !crate::missions::enabled(state)
+        && let Some(winner) = state
+            .players
+            .iter()
+            .find(|p| p.great_work_completed == Some(building))
     {
         return Some(R::word(|| {
             let met = state
@@ -3220,6 +3222,11 @@ impl ProductionCheckEnv for CoreProductionEnv<'_> {
     fn great_work_blocker<R: Reason>(&self, building: BuildingKind) -> Option<R> {
         if let Some(closed) = great_work_closed::<R>(self.state, self.city.owner, building) {
             return Some(closed);
+        }
+        if let Some(reason) =
+            crate::missions::wonder_blocker(self.state, self.city.owner, self.city.id, building)
+        {
+            return Some(R::word(|| reason));
         }
         if let Some(other) =
             building_limit_holder(self.state, self.city.owner, self.city.id, building)

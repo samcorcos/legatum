@@ -24,7 +24,7 @@ const answer = (id: string, c = cities()) => QUESTIONS.find((q) => q.id === id)!
 it.each([
   ['what units are good for attacking cities?', 'siege'], ['which units break walls', 'siege'], ['how do i capture a city', 'capture'],
   ['how can I improve production', 'production'], ['why is my city starving?', 'food'], ['how do I make more money', 'gold'],
-  ['how do I heal', 'heal'], ['can I upgrade my warrior', 'upgrade'], ['how do I win this game', 'win'], ['where do I put my settlers', 'settle'],
+  ['how do I heal', 'heal'], ['can I upgrade my warrior', 'upgrade'], ['how do I win this game', 'win'], ['how do missions work', 'win'], ['where do I put my settlers', 'settle'],
   ['how do I declare war on rome', 'war'], ['how do I protect my cities', 'defend'], ['where do I find iron', 'iron'], ['what now?', 'next'],
 ])('understands “%s”', (typed, id) => {
   expect(matchQuestions(typed)[0]).toBe(id);
@@ -144,15 +144,12 @@ it('says how much Iron is left after this turn’s orders', () => {
 it('never points at a unit whose card has no such button', () => {
   const c = withIron();
   const busy = soldier(c, { id: 901, hp: 20 }), free = soldier(c, { id: 902, hp: 60 });
-  const shown = (id: string, ctx = c) => {
+  const shown = (id: string) => {
     const select = vi.fn();
-    answer(id, ctx).show?.go({ ...useGame.getState(), select });
+    answer(id, c).show?.go({ ...useGame.getState(), select });
     return select.mock.calls[0]?.[0].id;
   };
-  const foe = c.view.cities.find((x) => x.owner !== c.view.me)?.id ?? 999;
-  const campaign = { ...c, orders: [{ type: 'SetCampaign' as const, unit: 901, city: foe }] };
   c.view.units = [busy, free];
-  for (const id of ['siege', 'heal']) expect(shown(id, campaign)).toBe(902);
   fire.unit = 901;
   for (const id of ['siege', 'heal']) expect(shown(id)).toBe(902);
   c.view.units = [busy];
@@ -161,10 +158,6 @@ it('never points at a unit whose card has no such button', () => {
     expect(answer(id, c).text.join(' ')).toContain('City fire will destroy your Spearman');
   }
   fire.unit = -1;
-  for (const id of ['siege', 'heal']) {
-    expect(shown(id, campaign)).toBeUndefined();
-    expect(answer(id, campaign).text.join(' ')).toContain('Choose Leave campaign');
-  }
   c.view.units = [soldier(c, { id: 901, hp: 20, automation: 'Explore' })];
   expect(shown('heal')).toBeUndefined();
   expect(answer('heal', c).text.join(' ')).toContain('exploring by itself');
@@ -237,7 +230,7 @@ it('reads the research chosen this turn', () => {
   expect(text([{ type: 'SetResearchQueue', techs: ['Mathematics'] }])).toContain('You are researching Mathematics');
 });
 
-it('still offers an upgrade after a free action, and not after a turn action or while on campaign', () => {
+it('still offers an upgrade after a free action, and not after a turn action', () => {
   const c = cities(), to = UNIT_STATS.Spearman.upgradesTo!;
   c.view.units = [{ ...soldier(c, { id: 901 }), pos: c.city!.pos, upgrade_to: to, upgrade_cost: 10, upgrade_supply_blocker: null } as never];
   c.view.economy.gold = 500;
@@ -247,10 +240,6 @@ it('still offers an upgrade after a free action, and not after a turn action or 
   expect(ask({ type: 'RenameUnit', unit: 901, name: 'First' }).show).toBeDefined();
   expect(ask({ type: 'PromoteUnit', unit: 901, perk: 'Shock' } as never).show).toBeDefined();
   expect(ask({ type: 'UpgradeUnit', unit: 901 }).show).toBeUndefined();
-  expect(ask({ type: 'SetCampaign', unit: 901, city: 999 }).text.join(' ')).toContain('Choose Leave campaign');
-  c.view.units[0].campaign = 999;
-  expect(ask().show).toBeUndefined();
-  expect(ask({ type: 'SetCampaign', unit: 901, city: null }).show).toBeDefined();
 });
 
 it('puts a waiting promotion off, without choosing one, so the unit’s orders show', () => {

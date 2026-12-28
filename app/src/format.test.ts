@@ -355,12 +355,6 @@ describe('split counterattack reports', () => {
     expect(lost('Inca', 2)).toMatch(/ until they make at least 100 surplus Food a turn again$/);
   });
 
-  it('tells an ally whose campaign stalled, and gives only its owner the advice', () => {
-    const stalled = (owner: number) => formatEvents([{ type: 'CampaignStalled', owner, city: 4, city_name: 'Gergovia' } as Event], context)[0].text;
-    expect(stalled(context.me)).toBe('Your campaign on Gergovia has stalled: no damage to the city for 2 turns. Send more units, bring Siege, or give orders yourself.');
-    expect(stalled(2)).toBe("Hollow Crown's campaign on Gergovia has stalled: no damage to the city for 2 turns.");
-  });
-
   it('reports a city that fell with its garrison in one combined line', () => {
     const city = { kind: 'City', city: 1, owner: 2 } as const;
     const events: Event[] = [...assault([7, 8, 10], [5, 5, 5], 0, city),
@@ -974,7 +968,7 @@ it('reads the supply events: found, short and restored', () => {
     text: 'Short of Steel. Build or restore a Factory for +1 Steel.',
     details: ['1 armoured or air unit is idle (no working Factories; need 1).'],
     tone: 'bad',
-    icon: 'building-factory',
+    icon: 'resource-steel',
   });
   expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, ctx)).toMatchObject({ text: 'Steel supply restored', tone: 'good' });
   expect(formatEvent({ type: 'SteelShortage', player: 0, idle: 0, supplied: 1, used: 1 }, { ...ctx, me: -1, team: [], watching: true }).text).toBe("Ana's Steel supply is restored");

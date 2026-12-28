@@ -74,7 +74,7 @@ it('says before the yes that it covers later questions, then does not ask again'
   await waitFor(() => expect(status()).toContain('Units with Siege.'));
   cleanup();
   start();
-  await type('what is a colonia?{Enter}');
+  await type('why is my army weak?{Enter}');
   await waitFor(() => expect(status()).toContain('Units with Siege.'));
   expect(fetched).toHaveBeenCalledTimes(2);
 });
@@ -116,6 +116,21 @@ it('does not send from a row drawn before the game went online', async () => {
   await type('why am I poor?');
   const row = screen.getByRole('option', { name: /Claude/ });
   act(() => { useGame.setState({ net: {} as never }); row.click(); });
+  expect(fetched).not.toHaveBeenCalled();
+});
+
+it('comes after a thing asked for by name, and before the Guide where it only mentions the words', async () => {
+  start();
+  const rows = () => screen.getAllByRole('option').map((o) => o.textContent!);
+  await type('what is a granary?');
+  await waitFor(() => expect(rows()[0]).toMatch(/^Granary/));
+  expect(rows()[1]).toBe('Ask “what is a granary?”Claude');
+  await userEvent.clear(screen.getByRole('combobox'));
+  await type('end turn');
+  expect(rows().join()).not.toContain('Claude');
+  await userEvent.clear(screen.getByRole('combobox'));
+  await type('soldiers hungry');
+  expect(rows()[0]).toBe('Ask “soldiers hungry”Claude');
   expect(fetched).not.toHaveBeenCalled();
 });
 

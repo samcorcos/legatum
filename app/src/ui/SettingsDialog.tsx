@@ -4,7 +4,6 @@ import { HapticsSettings } from './HapticsSettings';
 import { SoundSettings } from './SoundSettings';
 import { CombatFxSettings } from './CombatFxSettings';
 import { DisplaySettings } from './DisplaySettings';
-import { CampaignSettings } from './Campaigns';
 import { AskSettings } from './ask/AskSettings';
 import { useModalDialog } from './useModalDialog';
 
@@ -27,7 +26,6 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       </header>
       <div className="settings-body">
         <AdvisorSettings />
-        <CampaignSettings />
         <AskSettings />
         <HapticsSettings />
         <SoundSettings />

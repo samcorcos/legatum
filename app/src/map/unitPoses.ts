@@ -16,7 +16,7 @@ export interface Walk { path: readonly Hex[]; share: number; elapsed: number }
 /** crates/render/src/board.rs, `Pose::read`. */
 const enum Clip { Rest, Walk, Strike, Hit, Fall }
 /** Share of a strike at which it lands. */
-const CONTACT = 0.35;
+export const CONTACT = 0.35;
 const STRIKE_MS = 1000;
 const HIT_MS = 620;
 /** A fallen body lies still from here on, and fades. */
@@ -29,6 +29,14 @@ const SHOVE: Record<ShotKind, number> = { arrows: 2, bolts: 3, shot: 3, stone: 6
 const SHOVE_MS = 560, SHOVE_MOST = 9;
 /** The share of a shove that a machine gives, and that there is room for before a town's houses or beside a partner. */
 const HEAVY = 0.3, TIGHT = 0.35;
+/** How far apart two of one side keep as one attacks or walks past the other, middle to middle, in world units. */
+const PASS = 21;
+/** How far behind the blow of a lunge the partner stands by then, so that its figure doesn't hide the one that strikes. */
+const BEHIND = 18;
+/** How long before he must be out of the way a partner starts to give way, and how long the way back takes. */
+const YIELD_MS = 200, REJOIN_MS = 300;
+/** How finely the paths of the two are followed. */
+const SAMPLE_MS = 16;
 /** How long before the blow a walk gives way to the strike. */
 const CHARGE_MS = 120;
 /** A body turns to its mark, and later back to rest. Both run on the frame clock. */
@@ -39,6 +47,8 @@ const SLIP_MS = 90;
 
 interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: number; heading: number; shove: number }
 interface Member { unit: UnitView; death?: number }
+/** Whether two players are one side: the same one, or on one permanent team, whose units share hexes too. */
+type Allied = (a: number, b: number) => boolean;
 interface Memory { at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; road?: readonly unknown[]; done: number }
 
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
@@ -92,11 +102,13 @@ function hexOf(u: UnitView, plan: CombatPlan, t: number): Hex {
   const at = stepPos(steps, t);
   return pixelToHex(at.x, at.y, HEX_SIZE);
 }
+/** The same for one in the fight, whose body stays where it fell. */
+const whereabouts = ({ unit, death = Infinity }: Member, plan: CombatPlan, t: number) => hexOf(unit, plan, Math.min(t, death));
 /** How much of a shove there is room for where the blow lands, whatever the unit does afterwards. */
-function roomFor(b: Beat, u: UnitView, everyone: readonly Member[], view: PlayerView, plan: CombatPlan): number {
+function roomFor(b: Beat, u: UnitView, everyone: readonly Member[], view: PlayerView, plan: CombatPlan, allied: Allied): number {
   const here = hexOf(u, plan, b.at), same = (h: Hex) => h.q === here.q && h.r === here.r;
   // An enemy in the hex is the one that struck.
-  return view.cities.some(c => same(c.pos)) || everyone.some(m => m.unit.id !== u.id && m.unit.owner === u.owner && !(m.death! <= b.at) && same(hexOf(m.unit, plan, b.at))) ? TIGHT : 1;
+  return view.cities.some(c => same(c.pos)) || everyone.some(m => m.unit.id !== u.id && allied(m.unit.owner, u.owner) && !(m.death! <= b.at) && same(hexOf(m.unit, plan, b.at))) ? TIGHT : 1;
 }
 /** How far a piece stands from its place at `t` for the blows it took: driven back at once, and slowly up again. */
 function shoved(beats: readonly Beat[], t: number, death: number | undefined, room: (b: Beat) => number): Pt {
@@ -114,6 +126,8 @@ function shoved(beats: readonly Beat[], t: number, death: number | undefined, ro
   return { x: given.x * k, y: given.y * k };
 }
 
+/** The painter's order of the units on one hex. */
+const inOrder = (a: Pick<UnitView, 'id' | 'military'>, b: Pick<UnitView, 'id' | 'military'>) => Number(b.military) - Number(a.military) || a.id - b.id;
 /** When a beat takes over. One that would begin during a walk lets the walk go on, a strike's until just before the blow. */
 function starts(b: Beat, steps: readonly FxStep[] | undefined): number {
   const road = steps?.find(s => s.t0 < b.from && s.t1 > b.from);
@@ -171,19 +185,148 @@ function legOf(path: readonly Pt[], share: number) {
   return { a: path[i], b: path[i + 1], share: e - i, done, across: e };
 }
 
-/** Which tiles hold more than one token, in the painter's order. The selected aircraft takes a place too. */
-function stacks(input: RenderInput): Map<string, { id: number; military: boolean }[]> {
-  const byTile = new Map<string, { id: number; military: boolean }[]>();
-  const add = (h: Hex, u: { id: number; military: boolean }) => {
-    const k = `${h.q},${h.r}`, group = byTile.get(k);
-    if (group) group.push(u);
-    else byTile.set(k, [u]);
+const hexKey = (h: Hex) => `${h.q},${h.r}`;
+/** Who has a place beside another at `t`, and which: 0 on the right, any other on the left. The rest stand in the middle, or are on their way.
+ *  The places belong to those who stay. Whoever only comes through a hex takes none, and moves nobody out of his own.
+ *  Only `everyone` counts, the pieces on the board: a unit that this seat may not see must not show in how the others stand. */
+function slotsAt(everyone: readonly Member[], plan: CombatPlan | undefined, t: number, allied: Allied): Map<number, number> {
+  const waits = plan && waitsOf(plan), staying = new Map<string, { unit: UnitView; came: number }[]>(), passing = new Map<string, UnitView[]>();
+  const put = <T>(to: Map<string, T[]>, key: string, one: T) => { const list = to.get(key); if (list) list.push(one); else to.set(key, [one]); };
+  for (const m of everyone) {
+    const steps = plan?.moves.get(m.unit.id);
+    if (m.death !== undefined && t >= m.death + DEATH_MS) continue;
+    const at = Math.min(t, m.death ?? t), key = hexKey(plan ? whereabouts(m, plan, t) : m.unit.pos), end = (s: FxStep) => waits?.get(s)?.end ?? s.t1;
+    if (steps?.some(s => at >= s.t0 && at <= end(s))) put(passing, key, m.unit);
+    else put(staying, key, { unit: m.unit, came: Math.max(-Infinity, ...(steps ?? []).filter(s => end(s) < at).map(end)) });
+  }
+  const slots = new Map<number, number>();
+  for (const [key, all] of staying) {
+    // One who stops on the way, where another of his kind already stands, has no place of his own yet.
+    const own = all.filter(a => a.came === -Infinity || !all.some(b => b !== a && b.unit.military === a.unit.military && b.came < a.came)).map(a => a.unit);
+    if (own.length > 1) own.sort(inOrder).forEach((u, i) => slots.set(u.id, i));
+    else {
+      const [u] = own, others = [...passing.get(key) ?? [], ...all.map(a => a.unit).filter(o => o !== u)].filter(o => allied(o.owner, u!.owner));
+      if (!others.length) continue;
+      // Beside one who sets off from here or comes to stay, he has the place he has with him. Past anyone else, that of his kind.
+      const mate = others.find(o => { const steps = plan?.moves.get(o.id); return steps && [steps[0]!.path[0]!, steps.at(-1)!.path.at(-1)!].some(p => hexKey(pixelToHex(p.x, p.y, HEX_SIZE)) === key); });
+      slots.set(u!.id, mate ? Number(inOrder(mate, u!) < 0) : Number(!u!.military));
+    }
+  }
+  return slots;
+}
+
+/** Two of one side who share a hex at some time in the fight, for as long as either is on the move there: who keeps to his way, and who gives way.
+ *  Whoever attacks goes first, then whoever stands. */
+interface Meeting { keeps: Member; yields: Member; from: number; to: number; clash?: CombatPlan['clashes'][number]; stands: boolean; heading: Pt }
+/** How far one gives way: at each of these times by so much, along `x`, `y`. */
+interface Way { x: number; y: number; needs: { t: number; by: number }[] }
+
+const endOf = (s: FxStep, plan: CombatPlan) => waitsOf(plan).get(s)?.end ?? s.t1;
+/** Every such meeting of the fight, in the order they begin. An enemy, or a unit that this seat may not see, is in none. */
+function meetingsOf(everyone: readonly Member[], plan: CombatPlan, allied: Allied): Meeting[] {
+  interface Act { by: Member; from: number; to: number; along: Pt; clash?: CombatPlan['clashes'][number] }
+  const acts = new Map<Member, Act[]>(), units = new Map(everyone.map(m => [m.unit.id, m])), hexes = new Map<string, Set<Member>>(), out: Meeting[] = [];
+  const act = (a: Act) => { const list = acts.get(a.by); if (list) list.push(a); else acts.set(a.by, [a]); };
+  for (const m of everyone) {
+    const steps = plan.moves.get(m.unit.id) ?? [];
+    for (const s of steps) act({ by: m, from: s.t0, to: endOf(s, plan), along: { x: s.to.x - s.from.x, y: s.to.y - s.from.y } });
+    for (const p of steps.length ? steps.flatMap(s => s.path) : [world(m.unit.pos)]) { const key = hexKey(pixelToHex(p.x, p.y, HEX_SIZE)), there = hexes.get(key); if (there) there.add(m); else hexes.set(key, new Set([m])); }
+  }
+  for (const c of plan.clashes) {
+    const by = c.attacker == null ? undefined : units.get(c.attacker), stepMs = c.stepMs ?? plan.stepMs;
+    if (by) act({ by, from: c.t - stepMs * (c.lunge ? 0.42 : 0.5), to: c.t + stepMs * (c.lunge ? 0.9 : 0.5), along: { x: c.to.x - c.from.x, y: c.to.y - c.from.y }, clash: c });
+  }
+  const done = new Set<string>();
+  for (const there of hexes.values()) for (const a of there) for (const b of there) {
+    if (a.unit.id >= b.unit.id || !(acts.has(a) || acts.has(b)) || !allied(a.unit.owner, b.unit.owner)) continue;
+    const pair = `${a.unit.id} ${b.unit.id}`;
+    if (done.has(pair)) continue;
+    done.add(pair);
+    // What they do at once, or one right after the other, is one meeting.
+    const all = [...acts.get(a) ?? [], ...acts.get(b) ?? []].sort((p, q) => p.from - q.from), gone = Math.min(a.death ?? Infinity, b.death ?? Infinity);
+    for (let i = 0, j = 0; i < all.length; i = j) {
+      let to = all[i]!.to;
+      for (j = i + 1; j < all.length && all[j]!.from < to + SAMPLE_MS * 2; j++) to = Math.max(to, all[j]!.to);
+      const now = all.slice(i, j), from = Math.max(0, now[0]!.from);
+      if (from >= gone) continue;
+      const first = now.filter(x => x.clash).sort((p, q) => p.clash!.t - q.clash!.t || p.by.unit.id - q.by.unit.id)[0], moves = (m: Member) => now.some(x => x.by === m);
+      const yields = first ? first.by === a ? b : a : moves(a) && !moves(b) ? a : b, along = (first ?? now[0]!).along, far = Math.hypot(along.x, along.y) || 1;
+      out.push({ keeps: yields === a ? b : a, yields, from, to: Math.min(to, gone), clash: first?.clash, stands: !moves(yields), heading: { x: along.x / far, y: along.y / far } });
+    }
+  }
+  return out.sort((p, q) => p.from - q.from);
+}
+/** Where a unit is at `t` by its road and its lunges, before its place in the hex. The blows it takes hardly move it beside a partner (`TIGHT`). */
+function onRoad({ unit: u }: Member, plan: CombatPlan, t: number): Pt {
+  const steps = plan.moves.get(u.id), step = steps?.find(s => t >= s.t0 && t <= (waitsOf(plan).get(s)?.end ?? s.t1)), leg = step && legOf(step.path, shareOf(step, waitsOf(plan).get(step), t));
+  const at = leg ? { x: leg.a.x + (leg.b.x - leg.a.x) * leg.share, y: leg.a.y + (leg.b.y - leg.a.y) * leg.share } : steps?.length ? stepPos(steps, t) : world(u.pos);
+  const out = { ...at };
+  for (const c of plan.clashes) if (c.lunge && c.attacker === u.id) { const k = lungeAmount(t - c.t, c.stepMs ?? plan.stepMs, c.mounted); out.x += (c.to.x - c.from.x) * k; out.y += (c.to.y - c.from.y) * k; }
+  return out;
+}
+/** What a need at one time asks for at another: he gives way over a moment before it, and comes back over a longer one. */
+const eases = (at: number, t: number) => t < at ? smooth((t - Math.max(0, at - YIELD_MS)) / Math.max(1, at - Math.max(0, at - YIELD_MS))) : 1 - smooth((t - at) / REJOIN_MS);
+const most = (needs: Way['needs'], t: number) => needs.reduce((by, n) => n.by > by && t > n.t - YIELD_MS && t < n.t + REJOIN_MS ? Math.max(by, n.by * eases(n.t, t)) : by, 0);
+/** How everyone gives way in a fight. Both paths are followed through each meeting, whatever either of them does, and the one who yields keeps
+ *  `PASS` away. One who stands steps aside, square to an attack, and in a lunge back past it too. One who is on the move bends his way, or
+ *  hurries or lags a little, whichever takes him least off it. A meeting is worked out only as it comes near. */
+function givingWay(everyone: readonly Member[], plan: CombatPlan, allied: Allied) {
+  const meetings = meetingsOf(everyone, plan, allied), crowd = [...new Set(meetings.flatMap(m => [m.keeps, m.yields]))], of = new Map<Member, number[]>();
+  meetings.forEach((m, i) => { const list = of.get(m.yields); if (list) list.push(i); else of.set(m.yields, [i]); });
+  // Whoever else is in one of their hexes has a say in the places there.
+  const hexes = new Set(crowd.flatMap(m => (plan.moves.get(m.unit.id)?.flatMap(s => s.path) ?? [world(m.unit.pos)]).map(p => hexKey(pixelToHex(p.x, p.y, HEX_SIZE)))));
+  const there = meetings.length ? everyone.filter(m => (plan.moves.get(m.unit.id)?.flatMap(s => s.path) ?? [world(m.unit.pos)]).some(p => hexes.has(hexKey(pixelToHex(p.x, p.y, HEX_SIZE))))) : [];
+  const slots = new Map<number, Map<number, number>>(), ways = new Map<number, Way[]>();
+  let zoom = 0, spacing = (_: number): Pt => ({ x: 0, y: 0 }), drop = (_: UnitView) => 0;
+  const slotsNow = (k: number) => { let now = slots.get(k); if (!now) slots.set(k, now = slotsAt(there, plan, k * SAMPLE_MS, allied)); return now; };
+  /** Where one stands at every sample of a meeting. A piece slides from one place in its hex to another, as `pose` lets it. */
+  const follow = (m: Member, first: number, count: number) => {
+    const keep = Math.exp(-SAMPLE_MS / SLIP_MS), out: Pt[] = [];
+    let at: Pt | undefined;
+    for (let k = Math.max(0, first - 8); k < first + count; k++) {
+      const slot = slotsNow(k).get(m.unit.id), to = slot === undefined ? { x: 0, y: 0 } : spacing(slot);
+      at = at ? { x: to.x + (at.x - to.x) * keep, y: to.y + (at.y - to.y) * keep } : to;
+      if (k >= first) { const on = onRoad(m, plan, k * SAMPLE_MS); out.push({ x: on.x + at.x, y: on.y + at.y + drop(m.unit) }); }
+    }
+    return out;
   };
-  for (const u of input.view.units) add(u.pos, u);
-  const plane = shownPlane(input);
-  if (plane) add(plane.pos, plane);
-  for (const group of byTile.values()) if (group.length > 1) group.sort((a, b) => Number(b.military) - Number(a.military) || a.id - b.id);
-  return byTile;
+  const wayOf = (i: number): Way[] => {
+    const known = ways.get(i);
+    if (known) return known;
+    const { keeps, yields, from, to, clash: c, stands, heading: w } = meetings[i]!, first = Math.floor(from / SAMPLE_MS), count = Math.ceil(to / SAMPLE_MS) - first + 1;
+    const a = follow(keeps, first, count), b = follow(yields, first, count);
+    const seen = a.map((p, k) => { const t = (first + k) * SAMPLE_MS, more = before(yields, i, t), less = before(keeps, i, t); return { t, x: b[k]!.x + more.x - p.x - less.x, y: b[k]!.y + more.y - p.y - less.y }; });
+    const back: Way['needs'] = [];
+    if (c?.lunge && stands) {
+      const stepMs = c.stepMs ?? plan.stepMs, along = seen[0]!.x * w.x + seen[0]!.y * w.y, goes = span(c.from, c.to) * lungeAmount(0, stepMs, c.mounted), by = Math.max(0, along - Math.max(0, goes - BEHIND));
+      if (along > 0 && along < goes + PASS) for (const n of seen) if (n.t > c.t - stepMs * 0.25 && n.t < c.t + stepMs * 0.6) back.push({ t: n.t, by });
+    }
+    let best: Way = { x: 0, y: 0, needs: [] }, least = Infinity;
+    // Square to it first, on either side.
+    for (let k = 0; k < (stands ? 2 : 16); k++) {
+      const turn = Math.PI / 2 + (k % 2) * Math.PI + (k >> 1) * Math.PI / 8, x = w.x * Math.cos(turn) - w.y * Math.sin(turn), y = w.x * Math.sin(turn) + w.y * Math.cos(turn);
+      const needs = seen.flatMap(p => {
+        const behind = most(back, p.t), rx = p.x - w.x * behind, ry = p.y - w.y * behind, on = rx * x + ry * y, off = rx * y - ry * x;
+        const by = Math.abs(off) < PASS ? Math.sqrt(PASS * PASS - off * off) - on : 0;
+        return by > 0 ? [{ t: p.t, by }] : [];
+      });
+      const worst = Math.max(0, ...needs.map(n => n.by));
+      if (worst < least - 1e-6) { least = worst; best = { x, y, needs }; }
+    }
+    const way = [best, { x: -w.x, y: -w.y, needs: back }];
+    ways.set(i, way);
+    return way;
+  };
+  /** How far `m` is off his way at `t` for the meetings that began before number `i`. */
+  const before = (m: Member, i: number, t: number): Pt => {
+    const out = { x: 0, y: 0 };
+    for (const j of of.get(m) ?? []) if (j < i && t > meetings[j]!.from - YIELD_MS - SAMPLE_MS && t < meetings[j]!.to + REJOIN_MS + SAMPLE_MS) for (const w of wayOf(j)) { const by = most(w.needs, t); out.x += w.x * by; out.y += w.y * by; }
+    return out;
+  };
+  return {
+    look(z: number, places: typeof spacing, drops: typeof drop) { if (z !== zoom) ways.clear(); zoom = z; spacing = places; drop = drops; },
+    at: (m: Member, t: number) => before(m, Infinity, t),
+  };
 }
 
 export const POSE_WIDTH = 13;
@@ -200,7 +343,10 @@ export function unitPoser() {
   let shown: { view: PlayerView; plan?: CombatPlan; plane?: number; members: Member[]; pieces: UnitPiece[] } | undefined;
   let memory = new Map<number, Memory>();
   let rooms = new Map<Beat, number>();
+  let giving: ReturnType<typeof givingWay> | undefined;
+  let allied: Allied = (a, b) => a === b;
   let last = 0;
+  let played: { plan: CombatPlan; t: number } | undefined;
   return {
     /** The units to name, when they differ from the last call's. */
     cast(input: RenderInput): UnitPiece[] | undefined {
@@ -210,12 +356,16 @@ export function unitPoser() {
       const all = members(view, plan, plane);
       shown = { view, plan, plane: plane?.id, members: all, pieces: all.map(m => unitPiece(view, m.unit)) };
       rooms = new Map();
+      const teams = new Map(view.players.map(p => [p.id, p.team]));
+      allied = (a, b) => a === b || teams.get(a) !== undefined && teams.get(a) === teams.get(b);
+      giving = plan && givingWay(all, plan, allied);
       return shown.pieces;
     },
     pose(input: RenderInput, now: number): Poses {
       const { view, fx, cam } = input;
       const rows: number[] = [], places: Poses['places'] = new Map();
       const hexPx = cam.zoom * HEX_SIZE;
+      const spacing = (i: number) => { const o = stackOffset(i, hexPx, stackSpacing(hexPx)); return { x: o.x / cam.zoom, y: o.y / cam.zoom }; };
       const next = new Map<number, Memory>();
       const dt = Math.max(0, now - last);
       last = now;
@@ -224,10 +374,15 @@ export function unitPoser() {
         memory = next;
         return { rows: new Float32Array(), places, settling };
       }
-      const tiles = stacks(input);
+      const slots = slotsAt(shown.members, fx?.plan, fx?.t ?? 0, allied);
       const towns = new Set(view.cities.map(c => `${c.pos.q},${c.pos.r}`));
+      giving?.look(cam.zoom, spacing, u => towns.has(hexKey(u.pos)) ? HEX_SIZE * CITY_UNIT_DROP : 0);
+      // How far the fight went on since the last frame, on its own clock, which may run faster than the frames.
+      const went = fx && played?.plan === fx.plan ? Math.max(0, fx.t - played.t) : 0;
+      played = fx ? { plan: fx.plan, t: fx.t } : undefined;
       const beats = fx && beatsOf(fx.plan), waits = fx && waitsOf(fx.plan);
-      shown.members.forEach(({ unit: u, death }, index) => {
+      shown.members.forEach((member, index) => {
+        const { unit: u, death } = member;
         const ghost = death === undefined ? undefined : input.ghosts?.find(g => g.unit.id === u.id);
         if (death !== undefined && !ghost) return;
         const t = fx?.t ?? 0, fallen = death !== undefined && t >= death;
@@ -244,12 +399,12 @@ export function unitPoser() {
         const moved = ghost ?? held ?? input.unitPos.get(u.id);
         const at = moved ? { x: moved.x, y: moved.y } : world(u.pos);
         const middle = { ...at };
-        const group = tiles.get(key);
-        const stacked = !moved && !!group && group.length > 1;
+        // One who waits for his step, or has made it, shares a hex like anyone else.
+        const slot = !moved || ghost || steps && !step ? slots.get(u.id) : undefined, stacked = slot !== undefined;
         if (stacked) {
-          const o = stackOffset(group.findIndex(m => m.id === u.id), hexPx, stackSpacing(hexPx));
-          at.x += o.x / cam.zoom;
-          at.y += o.y / cam.zoom;
+          const o = spacing(slot);
+          at.x += o.x;
+          at.y += o.y;
         }
         if (towns.has(key)) at.y += HEX_SIZE * CITY_UNIT_DROP;
         // The tile it stands on, by its own road rather than by a lunge or a place in a stack.
@@ -270,12 +425,12 @@ export function unitPoser() {
         const was = memory.get(u.id);
         const m: Memory = was ? { ...was, slip: { ...was.slip } } : { at: still, state: '', slip: { x: 0, y: 0 }, facing: 0, turn: 0, rolled: 0, done: 0 };
         // Between a stack's two places, the open hex and a town gate the painted token jumps a little. A body steps across.
-        const state = `${!!moved}${stacked}${towns.has(key)}${elephant}`;
+        const state = `${!!moved}${slot}${towns.has(key)}${elephant}`;
         if (was && was.state !== state) {
           const gap = { x: was.at.x - still.x, y: was.at.y - still.y };
           m.slip = input.reducedMotion || Math.hypot(gap.x, gap.y) > HEX_SIZE * 0.95 ? { x: 0, y: 0 } : gap;
         }
-        const keep = Math.exp(-dt / SLIP_MS);
+        const keep = Math.exp(-Math.max(dt, went) / SLIP_MS);
         m.slip = Math.hypot(m.slip.x, m.slip.y) * keep < 0.05 ? { x: 0, y: 0 } : { x: m.slip.x * keep, y: m.slip.y * keep };
         m.state = state;
         m.at = { x: still.x + m.slip.x, y: still.y + m.slip.y };
@@ -319,23 +474,27 @@ export function unitPoser() {
         }
 
         const facing = fighting ? beat.heading : leg ? heading(leg.a, leg.b) : undefined;
+        // Whoever strikes faces his mark by then, however little time he has: his shot leaves along that line.
+        const due = !fighting || beat.clip !== Clip.Strike ? 0 : t >= beat.at ? 1 : went / (beat.at - t + went);
         if (facing !== undefined) {
           const off = Math.atan2(Math.sin(facing - m.facing), Math.cos(facing - m.facing));
-          const near = m.turn === 0 || input.reducedMotion || Math.abs(off) < 0.01;
-          m.facing = near ? facing : m.facing + off * (1 - Math.exp(-dt / CORNER_MS));
+          const near = m.turn === 0 || input.reducedMotion || due === 1 || Math.abs(off) < 0.01;
+          m.facing = near ? facing : m.facing + off * Math.max(due, 1 - Math.exp(-dt / CORNER_MS));
         }
         if (input.reducedMotion) m.turn = facing === undefined ? 0 : 1;
-        else if (facing !== undefined) m.turn = clamp(m.turn + dt / TURN_MS);
+        else if (facing !== undefined) m.turn = clamp(m.turn + Math.max(dt / TURN_MS, (1 - m.turn) * due));
         else if (!fallen) m.turn = clamp(m.turn - dt / RETURN_MS);
         settling ||= facing === undefined && !fallen && m.turn > 0 || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0;
         next.set(u.id, m);
 
         const back = shoved(beats?.get(u.id) ?? [], t, death, b => {
           let room = rooms.get(b);
-          if (room === undefined) rooms.set(b, room = (MACHINES.has(u.kind) ? HEAVY : 1) * roomFor(b, u, shown!.members, view, fx!.plan));
+          if (room === undefined) rooms.set(b, room = (MACHINES.has(u.kind) ? HEAVY : 1) * roomFor(b, u, shown!.members, view, fx!.plan, allied));
           return room;
         });
-        const place = { x: at.x + m.slip.x + back.x, y: at.y + m.slip.y + back.y };
+        // One who falls stays where he was struck.
+        const way = fx && giving?.at(member, fallen ? death : t) || { x: 0, y: 0 };
+        const place = { x: at.x + m.slip.x + back.x + way.x, y: at.y + m.slip.y + back.y + way.y };
         rows.push(index, home, place.x, place.y, m.facing, smooth(m.turn),
           clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y);
         places.set(u.id, { ...place, home });
