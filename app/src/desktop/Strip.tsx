@@ -103,7 +103,7 @@ function Research({ view }: { view: PlayerView }) {
       <Icon name="milestone-six-techs" size={15} />
       <span className="d-research-name">{name}</span>
       {tech && pause && <span className="d-turns" data-testid="research-chip-pause">Treatise first</span>}
-      {tech && !pause && <span className="d-meter" aria-hidden="true"><Fill as="i" share={done} /></span>}
+      {tech && !pause && <span className="d-meter" aria-hidden="true"><Fill as="i" subject={tech} share={done} /></span>}
       {tech && !pause && turns != null && <span className="d-turns">{counted(turns, 'turn')}</span>}
       <Kbd>T</Kbd>
     </button>

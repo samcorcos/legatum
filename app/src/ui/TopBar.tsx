@@ -218,7 +218,7 @@ export function TopBar() {
             {pending !== null && <span className="pending-dot" aria-label="Pending until Ready" />}
             {/* Progress toward the current technology, as the city panel shows production. */}
             {!pause && researching === r.current && r.current && r.cost ? <span className="research-progress" aria-hidden="true">
-              <Fill share={Math.min(1, Math.max(0, researchProgress(forecastView) / r.cost))} />
+              <Fill subject={researching} share={Math.min(1, Math.max(0, researchProgress(forecastView) / r.cost))} />
             </span> : null}
           </button>
         </div>

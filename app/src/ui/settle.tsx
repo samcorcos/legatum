@@ -34,10 +34,33 @@ export function watchTurns(): () => void {
     // Counted from the first frame, so a slow commit doesn't eat the movement.
     frame = requestAnimationFrame(() => { timer = setTimeout(() => settle('still'), SETTLE_MS + 200); });
   });
-  return () => { stop(); settle('still'); delete root.dataset.settle; };
+  // Leaving the page or turning motion off stops the bars where they belong, at once.
+  const halt = () => settle('still');
+  const hidden = () => { if (document.hidden) halt(); };
+  const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const stopFx = useCombatFx.subscribe(halt);
+  document.addEventListener('visibilitychange', hidden);
+  preference.addEventListener('change', halt);
+  return () => {
+    stop(); stopFx(); halt(); delete root.dataset.settle;
+    document.removeEventListener('visibilitychange', hidden);
+    preference.removeEventListener('change', halt);
+  };
 }
 
-/** A figure that rolls to a new value. It never rolls when first shown, or between seats or games. */
+let ruler: CanvasRenderingContext2D | null | undefined;
+/** How much to narrow `text` so it fits the true figure's box: our font's digits differ in width (its 1 is narrow). */
+function fit(text: string, font: string, room: number): number {
+  ruler ??= document.createElement('canvas').getContext('2d');
+  if (!ruler || !room) return 1;
+  ruler.font = font;
+  return Math.min(1, room / ruler.measureText(text).width);
+}
+
+/**
+ * A figure that rolls to a new value. It never rolls when first shown, between seats or games, or to a shorter figure
+ * (1,000 to 915), which has no room for the longer one.
+ */
 export function Roll({ value, format }: { value: number; format: (n: number) => string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const client = useGame((s) => s.client);
@@ -54,25 +77,39 @@ export function Roll({ value, format }: { value: number; format: (n: number) => 
     const same = last.current.client === client && last.current.me === me;
     const now = last.current = { client, me, drawn: value };
     if (!el || still || !same || from === value || document.hidden) return;
-    const paint = (n: number) => { now.drawn = n; el.dataset.roll = draw.current(n); };
+    if (draw.current(from).length > draw.current(value).length) return;
+    // Not the `font` shorthand: it reads as empty where a rule asks for tabular figures.
+    const { fontWeight, fontSize, fontFamily } = getComputedStyle(el), font = `${fontWeight} ${fontSize} ${fontFamily}`;
+    const room = el.getBoundingClientRect().width;
+    const paint = (n: number) => {
+      const text = draw.current(n);
+      now.drawn = n; el.dataset.roll = text;
+      el.style.setProperty('--roll-fit', String(fit(text, font, room)));
+    };
     paint(from);
     let start: number | null = null, frame = 0;
+    const finish = () => { cancelAnimationFrame(frame); now.drawn = value; delete el.dataset.roll; };
     const step = (t: number) => {
       start ??= t;
       const part = Math.min(1, (t - start) / SETTLE_MS);
-      if (part === 1) { now.drawn = value; delete el.dataset.roll; return; }
+      if (part === 1) { finish(); return; }
       paint(Math.round(from + (value - from) * (1 - (1 - part) ** 3)));
       frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
-    return () => { cancelAnimationFrame(frame); delete el.dataset.roll; };
+    const hidden = () => { if (document.hidden) finish(); };
+    document.addEventListener('visibilitychange', hidden);
+    return () => { cancelAnimationFrame(frame); delete el.dataset.roll; document.removeEventListener('visibilitychange', hidden); };
   }, [value, client, me, still]);
   return <span ref={ref} className="roll">{format(value)}</span>;
 }
 
-/** A progress bar's fill. It only ever moves forward: when the share falls (a new item, a city that grew), it starts afresh. */
-export function Fill({ as: Tag = 'span', share, className, style }: { as?: 'span' | 'div' | 'i'; share: number; className?: string; style?: CSSProperties }) {
-  const [seen, setSeen] = useState({ share, run: 0 });
-  if (seen.share !== share) setSeen({ share, run: seen.run + (share < seen.share ? 1 : 0) });
+/**
+ * A progress bar's fill. It only ever moves forward, and only for one `subject` (this city's growth, this technology):
+ * for another subject, or when the share falls (a city that grew), it starts afresh.
+ */
+export function Fill({ as: Tag = 'span', share, subject, className, style }: { as?: 'span' | 'div' | 'i'; share: number; subject?: string | number; className?: string; style?: CSSProperties }) {
+  const [seen, setSeen] = useState({ share, subject, run: 0 });
+  if (seen.share !== share || seen.subject !== subject) setSeen({ share, subject, run: seen.run + (share < seen.share || subject !== seen.subject ? 1 : 0) });
   return <Tag key={seen.run} className={className} style={{ width: `${share * 100}%`, ...style }} />;
 }
