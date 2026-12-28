@@ -1,5 +1,10 @@
 //! Natural wonders: ground with a shape and a paint of its own, one hex each.
-use super::{pack::Pack, packets::Sight, relief::smooth};
+use super::{
+    land::{OPEN, SEA},
+    pack::Pack,
+    packets::Sight,
+    relief::smooth,
+};
 use crate::geom::{self, HEX_SIZE};
 use legatum_core::wonders::Wonder;
 use std::{collections::BTreeMap, f32::consts::FRAC_PI_3};
@@ -13,7 +18,7 @@ const SPAN: f32 = 2. * HEX_SIZE;
 /// Stands where a town has its fires (`towns::fires`), for the shader to paint and move the water of a wonder's model.
 pub const WATER: u16 = 13;
 
-/// The wonders that have a shape, as the pack lists them (`ULURU`, `CANYON` and `REEF` in ground.wgsl).
+/// The wonders that have a shape, as the pack lists them (`ULURU`, `CANYON`, `FUJI`, `CAUSEWAY`, `BAY` and `REEF` in ground.wgsl).
 const KINDS: [Wonder; 8] = [
     Wonder::Uluru,
     Wonder::GrandCanyon,
@@ -31,7 +36,7 @@ pub fn paints() -> [String; KINDS.len()] {
 }
 
 /// How high each wonder's ground lies over open ground, in map units, row by row from the north-west. The reef's is what
-/// stands out of the sea.
+/// stands out of the sea, and so is the bay's.
 #[derive(Default)]
 pub struct Shapes(Vec<(Wonder, Vec<f32>)>);
 
@@ -67,8 +72,8 @@ impl Shapes {
     }
 
     /// Whether a wonder lies in the sea, which covers all of it but its highest parts.
-    pub fn reef(&self, wonder: usize) -> bool {
-        self.0[wonder].0 == Wonder::GreatBarrierReef
+    pub fn wet(&self, wonder: usize) -> bool {
+        foot(self.0[wonder].0) != OPEN
     }
 
     /// How high the ground of one lies at a place from its hex's middle, with these roads. One that goes round by the back
@@ -78,7 +83,7 @@ impl Shapes {
         use Wonder::*;
         let ringed = matches!(
             self.0[wonder].0,
-            VictoriaFalls | GiantsCauseway | IguazuFalls | HaLongBay
+            VictoriaFalls | GiantsCauseway | IguazuFalls
         );
         let round = ringed.then(|| along(at, roads)).flatten();
         let Some(bearing) = round else {
@@ -114,6 +119,11 @@ fn out([x, y]: [f32; 2]) -> f32 {
 /// How much of the height at a place from its hex's middle is the wonder's.
 pub fn share(at: [f32; 2]) -> f32 {
     1. - smooth(0.93, 0.99, out(at))
+}
+
+/// How much of the way to level the open land has come at a place from a wonder's hex's middle, `uneven` further out.
+pub fn level(at: [f32; 2], uneven: f32) -> f32 {
+    1. - smooth(1., 1.18, out(at) + uneven)
 }
 
 /// Whether the wonder's paint covers all of the ground there (`wondered` in ground.wgsl).
@@ -153,7 +163,7 @@ pub fn crossing(wonder: Wonder, roads: u8) -> Option<([f32; 2], f32)> {
 /// How far a piece stands above the ground of one, whose top is a model.
 pub fn sunk(wonder: Wonder) -> f32 {
     match wonder {
-        Wonder::GiantsCauseway | Wonder::HaLongBay => 1.,
+        Wonder::HaLongBay => 1.,
         _ => 0.,
     }
 }
@@ -171,7 +181,58 @@ pub fn stand(wonder: Wonder) -> [f32; 2] {
     }
 }
 
+/// How high open ground or the sea lies where the model of one stands.
+pub fn foot(wonder: Wonder) -> f32 {
+    match wonder {
+        Wonder::GreatBarrierReef | Wonder::HaLongBay | Wonder::GiantsCauseway => SEA,
+        _ => OPEN,
+    }
+}
+
+/// Whether one that is not on the coast has water of its own, which joins any sea beside it.
+pub fn bayed(wonder: Wonder) -> bool {
+    matches!(wonder, Wonder::HaLongBay | Wonder::GiantsCauseway)
+}
+
+/// How far inland of a bay's shore a place lies, from its hex's middle, less than 0 in the water. The bay is open toward each
+/// side where the sea is, in the order of a hex's edges. Elsewhere it has an uneven shore, and it leaves a road its ground.
+pub fn bay(wonder: Wonder, at: [f32; 2], sea: [bool; 6], roads: u8) -> f32 {
+    // Where its shore lies in from the hex's sides, and how fast the land rises from it. The Causeway's cove has no rocks to
+    // hide a bank, so its land slopes down to it.
+    let (shore, steep) = match wonder {
+        Wonder::GiantsCauseway => (10.5, 0.7),
+        _ => (5.2, 1.),
+    };
+    let side = |k: usize| {
+        let (s, c) = (k as f32 * FRAC_PI_3).sin_cos();
+        let (out, along) = (at[0] * c + at[1] * s, at[1] * c - at[0] * s);
+        let own = 1.7 * k as f32;
+        let uneven = 1.9 * (0.19 * along + own).sin() + 1.2 * (0.43 * along + 2.3 * own).sin();
+        let strand = if sea[k] { -5. } else { shore + uneven };
+        out - (geom::HEX_W / 2. - strand)
+    };
+    // The sides run into one another in a curve.
+    let both = |a: f32, b: f32| {
+        let near = (1. - (a - b).abs() / 9.).max(0.);
+        a.max(b) + near * near * 9. / 4.
+    };
+    let shore = steep * (0..6).map(side).fold(f32::MIN, both);
+    let road = along(at, roads).map_or(f32::MIN, |bearing| {
+        let [x, y] = ring(bearing);
+        4.6 - (at[0] - x).hypot(at[1] - y)
+    });
+    // The Causeway's headland stands on land, which ends under its cliff.
+    let head = match wonder {
+        Wonder::GiantsCauseway => {
+            let [x, y] = [at[0] + 3.6, at[1] + 7.];
+            (0.858 * x - 0.513 * y).min(0.632 * x - 0.775 * y) - 0.8
+        }
+        _ => f32::MIN,
+    };
+    shore.max(road).max(head)
+}
+
 /// Whether the model of one has water that never stands still.
 pub fn flows(wonder: Wonder) -> bool {
-    matches!(wonder, Wonder::VictoriaFalls)
+    matches!(wonder, Wonder::VictoriaFalls | Wonder::IguazuFalls)
 }

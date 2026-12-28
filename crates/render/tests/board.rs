@@ -52,7 +52,7 @@ impl Gpu {
         );
     }
 
-    /// The 2D map's own paintings, installed by name.
+    /// The 2D map's own paintings, installed by name (decoded once per process via `sheet`).
     fn grounds(&self, board: &mut Board) {
         for (name, file) in [
             ("Plains", "plains/texture-1024.webp"),
@@ -60,11 +60,11 @@ impl Gpu {
             ("Desert", "desert/texture-variety-1024.webp"),
             ("Tundra", "tundra/texture-1024.webp"),
         ] {
-            let tile = image::open(app().join("terrain/ground").join(file))
-                .unwrap()
-                .to_rgba8();
+            let path = app().join("terrain/ground").join(file);
+            let cached = sheet(path.clone());
+            let tile = cached.get_or_init(|| image::open(&path).unwrap().to_rgba8());
             board
-                .install_ground(&self.device, &self.queue, name, |to| self.send(to, &tile))
+                .install_ground(&self.device, &self.queue, name, |to| self.send(to, tile))
                 .unwrap();
         }
     }
@@ -138,15 +138,12 @@ impl Gpu {
     fn picture_at(&self, board: &mut Board, size: [u32; 2], seconds: f32) -> image::RgbaImage {
         let target = self.target(size);
         let view = target.create_view(&Default::default());
-        let mut frames = 0;
-        loop {
-            board.draw(&self.device, &self.queue, &view, size, seconds);
-            frames += 1;
-            if !board.painting() {
-                break;
-            }
-            assert!(frames < 200, "never painted");
+        let mut batches = 0;
+        while board.paint_ground(&self.device, &self.queue, size, seconds) {
+            batches += 1;
+            assert!(batches < 200, "never painted");
         }
+        board.draw(&self.device, &self.queue, &view, size, seconds);
         self.read(&target)
     }
 
@@ -691,6 +688,56 @@ fn another_player_never_sees_the_ground_of_the_last() {
     }
 }
 
+/// Nor do the last player's Walls stand round a town whose own models have yet to come.
+#[test]
+fn another_player_never_sees_the_walls_of_the_last() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let (first, known) = land(|_| true);
+    let next = first.replace("\"seat\":0", "\"seat\":1");
+    assert_ne!(first, next);
+    let tile = (3 * SIZE[0] + 4..).find(|&t| known[t as usize]).unwrap();
+    let (size, texels) = shores(&known, 4., [128, 0, 0, 0]);
+    let packs = ["town-ancient-hamlet", "town-walls"].map(String::from);
+    let new = || {
+        let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+        gpu.grounds(&mut board);
+        gpu.install(&mut board, &packs);
+        board
+    };
+    let play = |board: &mut Board, packet: &str, seat: u8, tier: u8, walls: u8, road: u8| {
+        board.update(&gpu.device, packet).unwrap();
+        let all = [0, 0, size[0], size[1]];
+        board
+            .update_shores(&gpu.device, &gpu.queue, size, all, &texels)
+            .unwrap();
+        let city = (tile, 10, tier, 1, "Switzerland", walls, road, 0);
+        let cities = serde_json::json!([seat, [city]]).to_string();
+        board.update_cities(&cities).unwrap();
+        let mut roads = vec![0; known.len()];
+        roads[tile as usize] = road;
+        board.update_roads(&roads).unwrap();
+        board
+            .set_view(middle(tile), 3., 50., 0., [240., 150.])
+            .unwrap();
+        gpu.picture(board, [480, 300])
+    };
+    // A small town with the Walls of Constantinople and a road, then a larger one with neither.
+    let mut board = new();
+    let last = play(&mut board, &first, 0, 0, 9, 1);
+    let taken = play(&mut board, &next, 1, 1, 0, 0);
+    assert!(board.packs_wanted().contains(&"town-ancient-town".into()));
+    let fresh = play(&mut new(), &next, 1, 1, 0, 0);
+    let apart = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        let far =
+            |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| (0..3).any(|k| a[k].abs_diff(b[k]) > 1);
+        a.pixels().zip(b.pixels()).filter(far).count()
+    };
+    assert!(apart(&last, &fresh) > 5000, "no Walls to be seen");
+    assert_eq!(apart(&taken, &fresh), 0);
+}
+
 /// The natural wonders with ground of their own.
 const WONDERS: [&str; 8] = [
     "Uluru",
@@ -966,6 +1013,54 @@ fn a_wood_sways_only_in_sight() {
         assert_eq!(look([x, y, 0.05], 6.).1, 0, "too far off");
         assert_eq!(look([x + 9000., y, 2.4], 6.).1, 0, "out of view");
     }
+}
+
+/// Near the sea the third number of a river's texels turns from a bearing into the depth of the water. A river that runs
+/// straight looks the same there whatever the depth: a depth read as a bearing would show it breaking up, as at a bend.
+#[test]
+fn the_depth_of_the_sea_never_bends_a_river() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
+    let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []}).to_string();
+    let [x, y] = middle(5 * SIZE[0] + 5);
+    let (size, _) = shores(&land(|_| true).1, 4., [0; 4]);
+    // East along a row to a shore that crosses it.
+    let texels = |depth: u8| {
+        let texel = |at: u32| {
+            let [east, south] = [at % size[0], at / size[0]].map(|n| n as f32 * 2.);
+            let inland = (128. + 8. * (x + 20. - (east - 30.2))).clamp(0., 255.) as u8;
+            let inside = (128. + 16. * (2.4 - (south - 35. - y).abs()).max(-8.)) as u8;
+            // As `carve` in shoreField.ts writes it: bearing 0 is east.
+            let told = inland >= 152 && inside > 80;
+            [inland, inside, if told { 0 } else { depth }, 77]
+        };
+        (0..size[0] * size[1]).flat_map(texel).collect()
+    };
+    let wide = 640;
+    let look = |depth: u8| {
+        let mut board = bare_board(&gpu, &packet, (size, texels(depth)));
+        board
+            .set_view([x + 13., y], 8., 90., 0., [320., 200.])
+            .unwrap();
+        [2., 4.5, 7.].map(|seconds| gpu.picture_at(&mut board, [wide, 400], seconds))
+    };
+    let (east, west) = (look(0), look(128));
+    // Sixteen pixels a unit, `inland` 5 to 11 of them from the shore, and the middle of the water.
+    let (from, to) = (
+        (wide / 2) as i32 + (16. * -4.) as i32,
+        (wide / 2) as i32 + 32,
+    );
+    for (a, b) in east.iter().zip(&west) {
+        for (px, py) in (from..to).flat_map(|px| (184..216).map(move |py| (px as u32, py))) {
+            let off = apart(a, b, px, py);
+            assert!(off < 2., "{px} {py}: {off}");
+        }
+    }
+    // The river does run: this is not still water, or dry land.
+    let moved = |px| (184..216).any(|py| apart(&east[0], &east[1], px, py) > 2.);
+    assert!((from..to).any(|px| moved(px as u32)));
 }
 
 /// One unit in the middle of a small board, `clip` and `share` as in a pose's row.
@@ -1259,7 +1354,8 @@ fn a_game_that_grew_looks_like_the_same_game_opened_afresh() {
             |i: &i32| tiles[*i as usize].is_some_and(|t| !["Coast", "Mountains"].contains(&t.0));
         let cities: Vec<_> = (0..count)
             .filter(|i| dry(i) && own(*i, 4) < 5 + 2 * turns(step, 2))
-            .map(|i| (i, i, 1, 1, "Sparta", 0, 0))
+            // Every other one has Walls, whose feet go down to whatever land comes to lie under them.
+            .map(|i| (i, i, 1, 1, "Sparta", i % 2, 0))
             .collect();
         board
             .update_cities(&serde_json::json!([0, cities]).to_string())
@@ -1766,8 +1862,8 @@ fn a_wonder_on_unknown_land_stands_in_the_fog() {
     }
 }
 
-/// A square pole on a hex's middle, as the Walls of a town without houses. Returns the files of its pack.
-fn pole(wide: f32, high: f32) -> BTreeMap<String, Vec<u8>> {
+/// A square pole on a hex's middle, as a wonder, with the place a piece stands on it. Returns the files of its pack.
+fn pole(wide: f32, high: f32, place: serde_json::Value) -> BTreeMap<String, Vec<u8>> {
     let (mut corners, mut order) = (Vec::new(), Vec::new());
     for [x, y] in [[1., 0.], [0., 1.], [-1., 0.], [0f32, -1.]] {
         let first = corners.len() as u16 / 24;
@@ -1786,7 +1882,7 @@ fn pole(wide: f32, high: f32) -> BTreeMap<String, Vec<u8>> {
     }
     let level = serde_json::json!({"corners": [0, 16], "indices": [0, 24]});
     let model = serde_json::json!({"radius": wide, "high": high, "levels": [level]});
-    let list = serde_json::json!({"format": 1, "paint": {"size": [4, 4]}, "models": {"wall": model}, "lots": []});
+    let list = serde_json::json!({"format": 1, "paint": {"size": [4, 4]}, "models": {"land": model}, "place": place});
     BTreeMap::from([
         ("mesh.v".into(), corners),
         ("mesh.i".into(), order),
@@ -1809,7 +1905,7 @@ fn a_wonder_pack_without_its_place_stays_wanted() {
     let name = "landmark-fab18";
     let wanted = |board: &Board| board.packs_wanted().iter().any(|n| n == name);
     assert!(wanted(&board));
-    let files = pole(10., 20.);
+    let files = pole(10., 20., serde_json::Value::Null);
     let put = board.install_pack(&gpu.device, &gpu.queue, name, &files, &|_, _, _| Ok(()));
     assert!(put.is_err());
     assert!(wanted(&board));
@@ -1851,17 +1947,12 @@ fn a_thin_shadow_is_one_unbroken_line() {
                 .update_shores(&gpu.device, &gpu.queue, [450, 280], [0, 0, 450, 280], &far)
                 .unwrap();
             board
-                .update_cities(&format!("[0,[[{foot},0,0,1,\"Switzerland\",1,0]]]"))
+                .update_landmarks(&serde_json::json!([0, [[foot, "Fab18", 0]]]).to_string())
                 .unwrap();
-            for name in board
-                .packs_wanted()
-                .iter()
-                .filter(|n| n.starts_with("town-"))
-            {
-                board
-                    .install_pack(&gpu.device, &gpu.queue, name, &pole(wide, HIGH), &grey)
-                    .unwrap();
-            }
+            let files = pole(wide, HIGH, serde_json::json!([[0., 0.], 0.]));
+            board
+                .install_pack(&gpu.device, &gpu.queue, "landmark-fab18", &files, &grey)
+                .unwrap();
             let across = board
                 .set_view([x + 20., y - 10.], zoom, lean, 0., [720., 450.])
                 .unwrap();
@@ -2816,4 +2907,65 @@ fn mineral_deposit_stills() {
     let east = see(&gpu, &mut board, [aim_east[0], aim_east[1], 2.4, 50., 0.]);
     east.save(out_dir.join("close24-tank-coal-niter-silicon.png"))
         .unwrap();
+}
+
+#[test]
+fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let size = [720, 450];
+    let tile_grid = [
+        ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+        (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+    ];
+    let dry = [255, 0, 90, 0].repeat((tile_grid[0] * tile_grid[1]) as usize);
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|i| {
+            let terrain = match i % 4 {
+                0 => "Plains",
+                1 => "Grassland",
+                2 => "Hills",
+                _ => "Desert",
+            };
+            Some((terrain, true, 0u8))
+        })
+        .collect();
+    let packet = serde_json::json!({
+        "format": FORMAT,
+        "seat": 0,
+        "size": SIZE,
+        "tiles": tiles,
+        "wonders": [],
+    })
+    .to_string();
+    let aim = middle(4 * SIZE[0] + 4);
+
+    let mut via_paint_ground = small_board(&gpu, &packet, (tile_grid, dry.clone()));
+    via_paint_ground
+        .set_view(aim, 1.4, 50., 0., [360., 225.])
+        .unwrap();
+    let fast_img = gpu.picture(&mut via_paint_ground, size);
+
+    let mut via_full_draw = small_board(&gpu, &packet, (tile_grid, dry));
+    via_full_draw
+        .set_view(aim, 1.4, 50., 0., [360., 225.])
+        .unwrap();
+    let target = gpu.target(size);
+    let view = target.create_view(&Default::default());
+    let mut frames = 0;
+    loop {
+        via_full_draw.draw(&gpu.device, &gpu.queue, &view, size, 0.);
+        frames += 1;
+        if !via_full_draw.painting() {
+            break;
+        }
+        assert!(frames < 200, "never painted");
+    }
+    let full_img = gpu.read(&target);
+    assert_eq!(
+        fast_img.as_raw(),
+        full_img.as_raw(),
+        "paint_ground + single draw must match multi-frame draw pixel for pixel (frames={frames})"
+    );
 }

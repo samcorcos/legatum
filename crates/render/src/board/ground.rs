@@ -45,7 +45,7 @@ pub struct Ground {
     grounds: Texture,
     wonders: Texture,
     yards: Texture,
-    store: Texture,
+    pub store: Texture,
     ready: Texture,
     sheet: Texture,
     marks: Texture,
@@ -211,7 +211,6 @@ impl Ground {
         let page = unlit("page", Some("paint_page"), &spots, true, Into::Flat(plain));
         let halver = Halver::new(d);
         let small = |label, format| data(d, label, [1, 1], format);
-        let [across, down, deep] = pages::GRID;
         let layers = GROUNDS.len() as u32;
         let sheet = Picture {
             label: "page sheet",
@@ -236,13 +235,8 @@ impl Ground {
                 TextureFormat::Rgba8UnormSrgb,
             ),
             wonders: small("wonders", TextureFormat::Rgba8UnormSrgb),
-            yards: small("yards", TextureFormat::Rg8Unorm),
-            store: paint(
-                "stored ground",
-                [across * PAGE, down * PAGE, deep],
-                PAGE_LEVELS,
-                plain,
-            ),
+            yards: small("yards", TextureFormat::Rgba8Unorm),
+            store: paint("stored ground", [1, 1, 1], 1, plain),
             ready: small("page table", TextureFormat::Rgba8Uint),
             sheet: sheet.make(d),
             marks: paint("page marks", [1, 1, 1], 1, plain),
@@ -261,6 +255,18 @@ impl Ground {
     pub fn resize(&mut self, d: &Device, land: &Land, size: [i32; 2]) {
         // The last player's shores are not this one's to see.
         self.shore = data(d, "shores", [1, 1], TextureFormat::Rgba8Unorm);
+        // Nor is their paint: a steep place's reading can reach just past its own page, into one not painted yet.
+        self.store.destroy();
+        let [across, down, deep] = pages::GRID;
+        let store = Picture {
+            label: "stored ground",
+            size: [across * PAGE, down * PAGE, deep],
+            mips: PAGE_LEVELS,
+            samples: 1,
+            format: TextureFormat::Rgba8Unorm,
+            usage: PAINT,
+        };
+        self.store = store.make(d);
         let [w, h] = land.grid.map(|v| v as u32);
         self.heights = data(d, "heights", [w, h], TextureFormat::R16Float);
         let lay = Picture {
@@ -411,7 +417,7 @@ impl Ground {
     }
 
     /// Take the maps of the ground round each land work, a layer each.
-    pub fn yards(&mut self, d: &Device, q: &Queue, maps: &[[u8; 2]]) {
+    pub fn yards(&mut self, d: &Device, q: &Queue, maps: &[[u8; 4]]) {
         let side = super::works::YARD;
         let size = [side, side, maps.len() as u32 / (side * side)];
         let yards = Picture {
@@ -419,13 +425,13 @@ impl Ground {
             size,
             mips: 1,
             samples: 1,
-            format: TextureFormat::Rg8Unorm,
+            format: TextureFormat::Rgba8Unorm,
             usage: DATA,
         }
         .make(d);
         let rows = wgpu::TexelCopyBufferLayout {
             offset: 0,
-            bytes_per_row: Some(2 * side),
+            bytes_per_row: Some(4 * side),
             rows_per_image: Some(side),
         };
         let bytes = bytemuck::cast_slice(maps);

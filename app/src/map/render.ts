@@ -79,7 +79,7 @@ import { type ConfirmMark, drawConfirmMark } from './confirmMark';
 import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawTileCandidates, type AirOverlay } from './airOverlay';
 import { shownPlane } from './aircraftHud';
 import { standardBox, traceStandard } from './unitStandard';
-import { bySeal, badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, townBox, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
+import { bySeal, badgeRadius, badgeRect, drawPieceBadge, drawPlateStem, leftMark, pieceHeight, pieceRank, pieceSpot, placePlates, plateStem, restingBadges, slidePlate, townBox, townCore, type PieceBox, type PlateSide, type PlateSlide, uncoverPieces } from './tableMarks';
 import { unworkedClaimIndexes } from './unworkedClaims';
 import { cityRing, clearOfTown, TOWN_GAP, wallTierOf } from './cityArt';
 
@@ -208,8 +208,8 @@ export type PendingMark = 'campaign' | 'explore' | 'move' | 'sleep' | 'heal' | '
 export interface RenderInput {
   /** While the host is occupied, leave room for its next view. */
   hostBusy?: boolean;
-  /** Every unit standing in 3D on this presented surface, living or falling, and where, in world pixels. */
-  modeledUnits?: ReadonlyMap<number, { x: number; y: number }>;
+  /** Every unit standing in 3D on this presented surface, living or falling, and where, in world pixels, and on which tile (`home`): on its way that is not yet where it is going. */
+  modeledUnits?: ReadonlyMap<number, { x: number; y: number; home?: number }>;
   /** The same for the units that have no solid piece there: they stand as their paintings. */
   paintedUnits?: ReadonlyMap<number, { x: number; y: number }>;
   /** The 3D board's trees did not come, so its woods are painted. */
@@ -749,7 +749,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const far = isFar(hexPx);
   const tableSpot = (u: UnitView) => {
     const faction = factionOf.get(u.owner);
-    const spot = pieceSpot(cam, w, h, inp.modeledUnits?.get(u.id) ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceHeight(view, u, faction));
+    const solid = inp.modeledUnits?.get(u.id);
+    const spot = pieceSpot(cam, w, h, solid ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceHeight(view, u, faction, solid?.home));
     // Zoomed out a city's own seal fills its hex, so its units sit at the seal's lower right.
     if (far && vc.cityHexes.has(`${u.pos.q},${u.pos.r}`)) spot.badge = bySeal(S2(u.pos), hexPx);
     return { faction, spot };
@@ -892,7 +893,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   drawLandmarkSeals(ctx, view, toScreen, hexPx, w, h, dpr, building.length ? (l) => building.some((b) => b.city === l.city) : undefined, fixedLandmarkBoxes, solidLandmarks, names);
   // A natural wonder's bonus, on its tile: above the lens tint and yield icons, under units and banners (folded or as its pill).
   if (table && wonderSpots.game !== gameOf(view)) wonderSpots = { game: gameOf(view), spots: new Map() };
-  const wonderPillsOverUnits = drawWonderBadges(ctx, view, cam, w, h, dpr, overlays.yields, inp.compass ? [...mapCovers, inp.compass] : mapCovers, tokenCovers, folded, table && wonderSpots.spots, moves);
+  // On the 3D table the towns are smaller than their paintings, and a town beside a wonder is common.
+  const wonderTowns = table ? view.cities.map((c) => townCore(cam, w, h, c.pos, solidTowns?.has(tileIndex(c.pos, view.width, view.height)) ? cityTier(c.population) : null)) : [], wonderCovers = table ? bannerCovers : mapCovers;
+  const wonderPillsOverUnits = drawWonderBadges(ctx, view, cam, w, h, dpr, overlays.yields, inp.compass ? [...wonderCovers, inp.compass] : wonderCovers, tokenCovers, folded, table && wonderSpots.spots, moves, wonderTowns);
 
   // World transform for vector overlays.
   const worldT = () => ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (w / 2 - cam.x * z), dpr * (h / 2 - cam.y * z));
@@ -1384,7 +1387,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (x < -60 || x > w + 60 || y < -60 || y > h + 60 || g.alpha <= 0) continue;
     if (table) {
       // Its body falls in 3D, and its badge fades with it.
-      const faction = factionOf.get(g.unit.owner), { badge } = pieceSpot(cam, w, h, inp.modeledUnits?.get(g.unit.id) ?? g, pieceHeight(view, g.unit, faction));
+      const faction = factionOf.get(g.unit.owner), solid = inp.modeledUnits?.get(g.unit.id), { badge } = pieceSpot(cam, w, h, solid ?? g, pieceHeight(view, g.unit, faction, solid?.home));
       ctx.save();
       ctx.globalAlpha = g.alpha;
       drawPieceBadge(ctx, g.unit, badge, badgeRadius(hexPx), dpr, faction);
@@ -1586,7 +1589,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const posed = s.shooter === null ? undefined : inp.modeledUnits?.get(s.shooter), u = table && posed && view.units.find((x) => x.id === s.shooter);
         // Engines and drones are not in the unit's own hands.
         if (!u || s.kind === 'stone' || s.kind === 'drone' || s.kind === 'bombs') return null;
-        const at = table.board.stand(cam, w, h, posed), high = pieceHeight(view, u, factionOf.get(u.owner)) * 0.6, far = Math.hypot(s.to.x - at.x, s.to.y - at.y) || 1;
+        const at = table.board.stand(cam, w, h, posed), high = pieceHeight(view, u, factionOf.get(u.owner), posed.home) * 0.6, far = Math.hypot(s.to.x - at.x, s.to.y - at.y) || 1;
         return worldToScreen(cam, w, h, at.x + (s.to.x - at.x) / far * MUZZLE_REACH, at.y + (s.to.y - at.y) / far * MUZZLE_REACH, high);
       },
     };

@@ -80,10 +80,6 @@ fn gates(roads: u8) -> u8 {
     }
 }
 
-fn turn(side: usize) -> f32 {
-    side as f32 * std::f32::consts::FRAC_PI_3
-}
-
 /// Whether the town's own Walls stand. `walls` is what the host sends:
 /// 0 no ring; 1 to 4 Walls; 5 Walls being built; 6 to 8 the Walls of Constantinople at stage 1 to 3 of their building, with
 /// no Walls behind them; 9 the Walls of Constantinople; 10 to 12 their three stages again, in front of standing Walls.
@@ -103,23 +99,17 @@ pub fn chosen(lots: &[Lot], age: usize, population: u32) -> Vec<usize> {
         .collect()
 }
 
-/// The models of a town's own Walls, and how far each turns, in radians clockwise from above: one `wall` a side, or `gate`
-/// where a road comes in, made for the east side.
+/// The models of a town's own Walls and the side each stands on, counted from the east clockwise: a `wall`, or a `gate`
+/// where a road comes in.
 ///
 /// `roads` is what `update_roads` was told of the city's hex: a bit for each side, from the east clockwise, and only what the
 /// seat knows. (A city's own `approaches` stay 0 while it has no walls.)
-pub fn ring(walls: u8, roads: u8) -> impl Iterator<Item = (&'static str, f32)> {
+pub fn ring(walls: u8, roads: u8) -> impl Iterator<Item = (&'static str, usize)> {
     let sides = if walled(walls) { 0..6 } else { 0..0 };
     sides.map(move |side| {
         let gate = gates(roads) >> side & 1 == 1;
-        (if gate { "gate" } else { "wall" }, turn(side))
+        (if gate { "gate" } else { "wall" }, side)
     })
-}
-
-/// How far from the middle a town's Walls leave room for it, before [`scale`]. A town that has Walls going up keeps clear of
-/// them too.
-pub fn court(walls: u8) -> Option<f32> {
-    (walls > 0).then_some(19.2)
 }
 
 /// The beaten earth or paving under a town, for ground.wgsl's `worn`: lower is paler, and from 230 it is paved.
@@ -156,9 +146,9 @@ pub fn fires(id: u32, burnt: u8) -> [u16; 2] {
 /// The pack with the rings that no town has as its own.
 pub const WORKS: &str = "town-walls";
 
-/// The models from `WORKS` round a city, turned as the town's own ring is. None unless something is being built, or the
+/// The models from `WORKS` round a city, by side as in [`ring`]. None unless something is being built, or the
 /// Walls of Constantinople stand.
-pub fn works(age: usize, walls: u8, roads: u8) -> impl Iterator<Item = (&'static str, f32)> {
+pub fn works(age: usize, walls: u8, roads: u8) -> impl Iterator<Item = (&'static str, usize)> {
     /// Building starts at the first two and is furthest on at the third, so that no two sides beside each other match.
     const BEGUN: [&str; 4] = ["begun-a", "begun-b", "begun-c", "begun-gate"];
     const POURED: [&str; 4] = ["poured-a", "poured-b", "poured-c", "poured-gate"];
@@ -178,7 +168,7 @@ pub fn works(age: usize, walls: u8, roads: u8) -> impl Iterator<Item = (&'static
                 matches!(walls, 5..=8).then_some(first),
                 outer.map(|o| o[usize::from(gate)]),
             ]
-            .map(|name| name.map(|name| (name, turn(side))))
+            .map(|name| name.map(|name| (name, side)))
         })
         .flatten()
 }
@@ -249,9 +239,9 @@ mod tests {
                 );
                 for side in 0..6 {
                     let road = roads >> side & 1 == 1 || walls > 0 && roads == 0 && side == FRONT;
-                    assert_eq!(all.contains(&("gate", turn(side))), own && road);
-                    assert_eq!(all.contains(&("wall", turn(side))), own && !road);
-                    for (name, _) in round.iter().filter(|(_, t)| *t == turn(side)) {
+                    assert_eq!(all.contains(&("gate", side)), own && road);
+                    assert_eq!(all.contains(&("wall", side)), own && !road);
+                    for (name, _) in round.iter().filter(|(_, s)| *s == side) {
                         assert_eq!(name.ends_with("-gate"), road, "{name}");
                     }
                 }

@@ -272,7 +272,7 @@
     },
     {
      "k": "p",
-     "t": "From the planning turn after capture, open a city you hold but did not found, other than an original capital (original capitals cannot be razed), and tap Raze this city. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed (0 for the Inca), and the city is destroyed at 0 population. Stop razing stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and Gold payout. World wonders and faction goal buildings in the city are destroyed when it reaches 0 population, along with any VP they give. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
+     "t": "From the planning turn after capture, open a city you hold but did not found, other than an original capital (original capitals cannot be razed), and tap Raze this city. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed (0 for the Inca), and the city is destroyed at 0 population, which releases its tiles. Stop razing stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and Gold payout. World wonders and faction goal buildings in the city are destroyed when it reaches 0 population, along with any VP they give. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
     },
     {
      "k": "h",
@@ -1114,7 +1114,7 @@
     },
     {
      "k": "p",
-     "t": "A city without Walls cannot fire at all. Only its city health and its garrison defend it, which is why an early rush works. Walls are the counter. Walls are drawn as a ring around the city on the map. When your unit starts within range of a walled city, the forecast for attacking that city shows the expected shot."
+     "t": "A city without Walls cannot fire at all. Only its city health and its garrison defend it, which is why an early rush works. Walls are the counter. The Walls are drawn around the city on the map. When your unit starts within range of a walled city, the forecast for attacking that city shows the expected shot."
     },
     {
      "k": "p",

@@ -5,7 +5,7 @@
 // upgrade queues after its building). A captured city ends with Raze, which lists what it destroys before it is ordered.
 // The desktop's full city panel is not opened from here: everything it lets you do is on this page or the tray.
 import { cityMissionLines, MISSION_ICON, savingWarning } from '../../missions/model';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { cityAutomationFocus, setCityAutomation, storedCityAutomationFocus } from '../../automation';
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
 import { capitalFallLine, publicCityBuy } from '../../buyCity';
@@ -43,6 +43,7 @@ import {
   withoutCityDisposition,
 } from '../../provinces';
 import { razeOffered, razeStep, withRaze, withoutRaze } from '../../razeOrders';
+import { useFocusBack } from '../../useFocusBack';
 import { useGame } from '../../store';
 import type { CityView, Order, PlayerView } from '../../types';
 import { Icon, Tip, YieldIcon } from '../../ui/index';
@@ -77,12 +78,15 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   // Raze asks first, in place: what it destroys, then Keep or Raze.
   const [razeAsk, setRazeAsk] = useState(false);
   useEffect(() => { setRazeAsk(false); }, [city.id]);
+  const razeButton = useFocusBack();
+  const { back } = razeButton;
+  const keep = useCallback(() => { back(); setRazeAsk(false); }, [back]);
   useEffect(() => {
     if (!razeAsk) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setRazeAsk(false); } };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); keep(); } };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [razeAsk]);
+  }, [razeAsk, keep]);
   // Online, the host's answer about aircraft arrives after the raze confirm opens.
   useGame((s) => (razeAsk ? s.forecastTick : 0));
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
@@ -267,7 +271,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
                 <p className="m-raze-q"><b>Raze {city.name}?</b> {razePop <= 1 ? 'It is destroyed at the end of this turn.' : `It loses 1 population a turn and is destroyed in ${razeLeft}.`}</p>
                 {(razeLoss.length > 0 || !noGold) && <p className="m-raze-loses">{razeLoss.length > 0 && `It also destroys: ${razeLoss.join('; ')}.`}{razeLoss.length > 0 && !noGold && ' '}{!noGold && `+${razePop * goldPerPop} Gold in all.`}</p>}
                 <div className="m-raze-buttons">
-                  <button type="button" className="m-btn grow" data-testid="raze-keep" autoFocus onClick={() => setRazeAsk(false)}>Keep it</button>
+                  <button type="button" className="m-btn grow" data-testid="raze-keep" autoFocus onClick={keep}>Keep it</button>
                   <button type="button" className="m-btn grow danger" data-testid="raze-confirm-go" disabled={done}
                     onClick={() => { editOrders((list) => withCityDisposition(list, city.id, 'Raze'), 'commit'); setRazeAsk(false); feel.commit(); }}>Raze {city.name}</button>
                 </div>
@@ -292,7 +296,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
                 />
               )}
               <li data-testid={disp === 'Pending' ? 'disposition-raze' : 'outpost-raze'}>
-                <button type="button" className="m-row" disabled={done || dispRazeBlocked} onClick={() => { setRazeAsk(true); feel.select(); }}>
+                <button type="button" ref={razeButton.ref} className="m-row" disabled={done || dispRazeBlocked} onClick={() => { setRazeAsk(true); feel.select(); }}>
                   <span className="m-row-art m-emblem"><Icon name="ui-alert" size={18} /></span>
                   <span className="m-row-text">
                     <span className="m-row-line"><b>Raze {city.name}</b></span>
@@ -577,12 +581,12 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
                 <p className="m-raze-q"><b>Raze {city.name}?</b> {razePop <= 1 ? 'It is destroyed at the end of this turn.' : `It loses 1 population a turn and is destroyed in ${razeLeft}.`}</p>
                 {(razeLoss.length > 0 || !noGold) && <p className="m-raze-loses">{razeLoss.length > 0 && `It also destroys: ${razeLoss.join('; ')}.`}{razeLoss.length > 0 && !noGold && ' '}{!noGold && `+${razePop * goldPerPop} Gold in all.`}</p>}
                 <div className="m-raze-buttons">
-                  <button type="button" className="m-btn grow" data-testid="raze-keep" autoFocus onClick={() => setRazeAsk(false)}>Keep it</button>
+                  <button type="button" className="m-btn grow" data-testid="raze-keep" autoFocus onClick={keep}>Keep it</button>
                   <button type="button" className="m-btn grow danger" data-testid="raze-confirm-go" disabled={done}
                     onClick={() => { editOrders((list) => withRaze(list, city.id, true), 'commit'); setRazeAsk(false); feel.commit(); }}>Raze {city.name}</button>
                 </div>
               </div></li>
-              : <li data-testid="city-raze-row"><button type="button" className="m-row" disabled={done || !!d.raze_blocker} onClick={() => { setRazeAsk(true); feel.select(); }}>
+              : <li data-testid="city-raze-row"><button type="button" ref={razeButton.ref} className="m-row" disabled={done || !!d.raze_blocker} onClick={() => { setRazeAsk(true); feel.select(); }}>
                 <span className="m-row-art m-emblem"><Icon name="ui-alert" size={18} /></span>
                 <span className="m-row-text"><span className="m-row-line"><b>Raze {city.name}</b></span>
                   <small>{d.raze_blocker ?? `Gone in ${razeLeft}${noGold ? '' : ` · +${goldPerPop} Gold a turn`}`}</small></span>

@@ -15,17 +15,18 @@ export function wonderLostHeadline(rival: string, building: BuildingKind, city: 
     : `${upperFirst(rival)} completed ${theName(BUILDING_NAME[building])} first, so it was taken out of ${city}'s queue.`;
 }
 
-/** The refund sentence, or '' when nothing had been put into it. `faction` is the city owner's: Egypt builds with Food. */
-export function wonderLostRefund(production: number, gold: number, city: string, faction?: Faction): string {
+/** The refund sentence, or '' when nothing had been put into it. `faction` is the city owner's: Egypt builds with Food.
+ *  `recipient` is who got the Gold: the city's owner, not always the reader (a teammate's report names them). */
+export function wonderLostRefund(production: number, gold: number, city: string, faction?: Faction, recipient = 'You'): string {
   if (production <= 0) return '';
   const spent = `${production.toLocaleString('en-US')} ${faction ? costYield(faction) : 'Production'}`;
-  return gold > 0 ? `You got ${gold.toLocaleString('en-US')} Gold back, half the ${spent} ${city} had put into it.`
+  return gold > 0 ? `${upperFirst(recipient)} got ${gold.toLocaleString('en-US')} Gold back, half the ${spent} ${city} had put into it.`
     : `The ${spent} ${city} had put into it is lost.`;
 }
 
 /** The headline and refund as one line (report, moment card). */
-export function wonderLostLine(rival: string, building: BuildingKind, city: string, production: number, gold: number, active = true, faction?: Faction): string {
-  return [wonderLostHeadline(rival, building, city, active), wonderLostRefund(production, gold, city, faction)].filter(Boolean).join(' ');
+export function wonderLostLine(rival: string, building: BuildingKind, city: string, production: number, gold: number, active = true, faction?: Faction, recipient?: string): string {
+  return [wonderLostHeadline(rival, building, city, active), wonderLostRefund(production, gold, city, faction, recipient)].filter(Boolean).join(' ');
 }
 
 /**

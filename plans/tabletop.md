@@ -62,7 +62,7 @@ and judge the normal view, the unit size and the controls. The full set of looks
 
 The packs are in `assets/tabletop/`, and only a build with 3D copies them into the site. `app/src/assets/PROVENANCE.md` says how each
 was made, and which script made it where that script is here. `tools/art/tabletop/natural_wonders.py` builds a natural wonder anew
-inside the finished pack. What shows until a pack has loaded: `plans/map-surface.md`, "Reproduce locally".
+inside the finished pack, and `works.py` beside it builds the whole pack of land works. What shows until a pack has loaded: `plans/map-surface.md`, "Reproduce locally".
 
 Some units have their own figure in 2D but stand as the common one in 3D, with their badge to tell them apart
 (`crates/render/src/board/cast.rs::piece`): the Mongol Keshig (as the Cataphract, though it is a horse archer), the Russian Cossack

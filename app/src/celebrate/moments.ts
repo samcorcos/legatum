@@ -851,7 +851,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if ((same.find((x) => x.active) ?? same[0]) !== e) break;
         const detail = after.cities.find((c) => c.id === e.city)?.detail;
         const blocked = detail?.wonder_lost ? blockedQueueHead(detail, faction(e.owner)) : '';
-        const refund = wonderLostRefund(e.production, e.gold, cityName(e.city), faction(e.owner));
+        const refund = wonderLostRefund(e.production, e.gold, cityName(e.city), faction(e.owner), e.owner === viewer ? 'You' : empire(e.owner));
         const lead = e.active === false ? [`Taken out of ${cityName(e.city)}'s queue.`, refund].filter(Boolean).join(' ') : refund;
         push(i, e.owner, { tier: 'major', at: cities.get(e.city)?.pos ?? null, title: BUILDING_NAME[e.building], kicker: 'Wonder race lost', place: cityName(e.city), choose: detail?.wonder_lost ? e.city : undefined,
           effect: `${Empire(e.winner)} completed it first`,

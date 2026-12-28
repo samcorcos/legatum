@@ -219,10 +219,10 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     const core = makeCore(); core.load(coreFixture(s));
     const option = core.view(0).cities.find((c) => c.id === a.id)!.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === building)!;
     expect([option.buy_cost, option.buy_quote, option.buy_blocker, option.buy_block]).toEqual([
-      null, null, "Walls must be built with Production; they can't be bought.", 'walls_need_production',
+      null, null, "Walls can't be bought.", 'walls_need_production',
     ]);
     const { reports } = play(s, [{ 0: [{ type: 'BuyItem', city: a.id, item }] }]);
-    expect(failures(reports[0])[0].reason).toBe("Walls must be built with Production; they can't be bought.");
+    expect(failures(reports[0])[0].reason).toBe("Walls can't be bought.");
   });
 
   it('buys the next Walls level at its dynamic price', () => {

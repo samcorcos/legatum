@@ -261,10 +261,14 @@ class Pack:
                     extra=extra, tris=self.tree_i[i0:i0 + n].reshape(-1, 3).astype(np.int64), open=v['open'] / 127.)
 
     def ground(self, name, paint, high):
-        """A wonder's own paint and heights."""
+        """A wonder's own paint, with how much of it covers the sea if it lies there, and its heights."""
         held = io.BytesIO()
         Image.fromarray((paint.clip(0, 1) * 255).round().astype(np.uint8)).save(held, 'WEBP', lossless=True, exact=True, method=4)
         self.files[f'{name}.webp'] = held.getvalue()
+        if high is not None:
+            self.heights(name, high)
+
+    def heights(self, name, high):
         size = HIGH * HIGH * 2
         at = self.list['wonders'].index(name) * size
         rows = ((high / HEX + .5) / 2 * 65535).round().clip(0, 65535).astype('<u2').tobytes()
@@ -281,13 +285,25 @@ class Pack:
             v, i, *_ = corners(name, level)
             self.mesh[name].append((np.frombuffer(v, CORNER), i))
 
+    def wooded(self, name, body, trees, high, ground, seed, clear):
+        """A wonder with its trees, and the same corners again without those that stand closer to a road round its back."""
+        grown = grove(self, trees, high, seed)
+        whole = finish(joined([body, *grown]), ground)
+        self.model(name, whole)
+        kept = [np.full(len(t['tris']), ring(*at[:2]) > clear) for t, at in zip(grown, trees)]
+        self.model(f'{name}-road', {**whole, 'tris': whole['tris'][np.concatenate([np.ones(len(body['tris']), bool), *kept])]})
+
     def save(self):
-        v, i, models = bytearray(), bytearray(), {}
+        v, i, models, starts = bytearray(), bytearray(), {}, {}
         for name in sorted(self.mesh):
             rows, finest = [], self.mesh[name][0][0]['pos']
             for corner, order in self.mesh[name]:
-                rows.append({'corners': [len(v) // 24, len(corner)], 'indices': [len(i) // 2, len(order) // 2]})
-                v += corner.tobytes()
+                # The same corners are kept once.
+                own = corner.tobytes()
+                if own not in starts:
+                    starts[own] = len(v) // 24
+                    v += own
+                rows.append({'corners': [starts[own], len(corner)], 'indices': [len(i) // 2, len(order) // 2]})
                 i += order
             models[name] = {'high': round(float(finest[:, 2].max()), 3), 'levels': rows,
                             'radius': round(float(np.hypot(*finest[:, :2].T).max()), 3)}

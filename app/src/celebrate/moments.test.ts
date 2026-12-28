@@ -790,6 +790,18 @@ describe('goal city moments', () => {
   });
 });
 
+it('a teammate’s lost wonder race says the Gold went to their empire, not to you', () => {
+  const mate = view.players.find((p) => p.team === view.team && p.id !== view.me)!;
+  const lost = { type: 'WonderRaceLost', owner: mate.id, winner: view.players.find((p) => p.team !== view.team)!.id, building: 'MaribDam', city: 99, production: 30, gold: 15, active: true } as Event;
+  const theirs = `${withThe(empireOfPlayer(view, mate.id)!)} got 15 Gold back, half the 30 Production`;
+  const expected = theirs.charAt(0).toUpperCase() + theirs.slice(1);
+  const [card] = momentsForTurn([lost], view.me, view, view);
+  expect(card.details[0]).toContain(expected);
+  const line = formatEvent(lost, contextFromViews(view, view)).text;
+  expect(line).toContain(expected);
+  expect(line).not.toContain('You got');
+});
+
 it('a public card about an empire you have not met calls it "an unknown empire" and wears no crest', () => {
   const rival = view.players.find((p) => p.team !== view.team)!;
   const after = structuredClone(view);

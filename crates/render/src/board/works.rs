@@ -67,8 +67,8 @@ const WORN: [(&str, u8); 16] = [
     ("ranch", 120),
     ("quarry", 25),
     ("deep-quarry", 25),
-    ("mine", 185),
-    ("deep-mine", 200),
+    ("mine", 45),
+    ("deep-mine", 55),
     ("lumber-mill", 90),
     ("oil-well", 205),
     ("deep-oil-well", 220),
@@ -81,19 +81,23 @@ const WORN: [(&str, u8); 16] = [
 /// The side of a yard's map, over [`ROUND`] units of ground round the hex's middle.
 pub const YARD: u32 = 48;
 const ROUND: f32 = 72.;
-/// How far south a pasture's own yard goes.
-const SHED: f32 = -11.;
 
 /// How many of the maps are the works'. A town's own come after them.
 pub const YARDS: usize = WORN.len();
 
-/// The map of one yard: how far off each place lies from what stands there, and how dark its earth is.
-pub fn yard(dark: u8, far: impl Fn([f32; 2]) -> f32) -> Vec<[u8; 2]> {
+/// The map of one yard: how far off each place lies from what stands there, how dark its earth is, and how far off the line of
+/// a town's Walls lies.
+pub fn yard(
+    dark: u8,
+    far: impl Fn([f32; 2]) -> f32,
+    walls: impl Fn([f32; 2]) -> f32,
+) -> Vec<[u8; 4]> {
     let at = |k: u32| ((k as f32 + 0.5) / YARD as f32 - 0.5) * ROUND;
     (0..YARD * YARD)
         .map(|k| {
-            let far = far([at(k % YARD), at(k / YARD)]);
-            [((far + 2.) * 14.).clamp(0., 255.) as u8, dark]
+            let place = [at(k % YARD), at(k / YARD)];
+            let [far, walls] = [(far(place) + 2.) * 14., walls(place).abs() * 25.];
+            [far as u8, dark, walls as u8, 0]
         })
         .collect()
 }
@@ -147,10 +151,17 @@ impl Feet {
         (road, strays): (u8, [f32; 2]),
         river: impl Fn([f32; 2]) -> f32,
     ) -> f32 {
-        // Every hex differs, but the Royal Tomb is one of a kind and a ruin has a lit door: they show their fronts if they can.
-        let first = match model == "ruin" || model.starts_with("tomb") {
-            true => 0,
-            false => (rnd(tile as i64, 3, 930) * 6.) as usize,
+        // Every hex differs, but some works have a front, and show it to the normal view if they can: a tomb, a ruin's lit door,
+        // the cut of a quarry and the mouth of a mine. These next try a turn to either side, and their backs last.
+        let front = matches!(
+            model,
+            "ruin" | "quarry" | "deep-quarry" | "mine" | "deep-mine"
+        ) || model.starts_with("tomb");
+        let chance = rnd(tile as i64, 3, 930);
+        let order = |k: usize| match front {
+            true if chance < 0.5 => [0, 1, 5, 2, 4, 3][k],
+            true => [0, 5, 1, 4, 2, 3][k],
+            false => ((chance * 6.) as usize + k) % 6,
         };
         let half = 0.5 * self.step;
         let covered = |turn: f32| {
@@ -160,23 +171,29 @@ impl Feet {
             };
             self.turned(model, turn).filter(on).count()
         };
-        let turns = (0..6).map(|k| ((first + k) % 6) as f32 * FRAC_PI_3);
+        let turns = (0..6).map(|k| order(k) as f32 * FRAC_PI_3);
         // The first of the best, so that equal ones differ from tile to tile.
         turns.min_by_key(|&t| covered(t)).unwrap_or(0.)
     }
 
     /// A map for each of [`WORN`], facing north: how far off the work stands, and how dark the earth is.
-    pub fn yards(&self) -> Vec<[u8; 2]> {
+    pub fn yards(&self) -> Vec<[u8; 4]> {
         let map = |(model, dark): (&'static str, u8)| {
-            yard(dark, move |[x, y]| {
+            let far = move |[x, y]: [f32; 2]| {
                 match model {
                     // Trodden all over inside its palisade.
                     "camp" => x.hypot(y) - 21.,
-                    // Round the shed in the north, not along every fence.
-                    "pasture" | "ranch" if y > SHED => f32::MAX,
+                    // Trodden in the pen and round its byre, but hardly past the rails.
+                    "pasture" | "ranch" => self.distance(model, 0., [x, y]) + 1.,
+                    // Before the cut, not over the hill behind it: that keeps the grass of the land.
+                    "quarry" | "deep-quarry" | "mine" | "deep-mine" => {
+                        let own = self.distance(model, 0., [x, y]) + 1.;
+                        own.max(1.4 * (x.hypot(y) - 22.))
+                    }
                     _ => self.distance(model, 0., [x, y]),
                 }
-            })
+            };
+            yard(dark, far, |_| f32::MAX)
         };
         WORN.into_iter().flat_map(map).collect()
     }
@@ -237,21 +254,29 @@ mod tests {
             let far = 0.866 * 27.;
             assert!(feet.turned("mine", turn).all(|[_, y]| y < far), "{tile}");
         }
+        let mut feet = feet;
+        let covers = feet.covers["mine"].clone();
+        feet.covers.insert("oil-well".into(), covers);
         let turns: std::collections::BTreeSet<_> = (0..40)
-            .map(|t| feet.turn("mine", t, NONE, |_| f32::MAX).to_bits())
+            .map(|t| feet.turn("oil-well", t, NONE, |_| f32::MAX).to_bits())
             .collect();
         assert_eq!(turns.len(), 6);
     }
 
     #[test]
-    fn a_tomb_and_a_ruin_show_their_fronts_where_they_can() {
+    fn what_has_a_front_shows_it_where_it_can() {
         let mut feet = yard();
         let covers = feet.covers["mine"].clone();
-        for model in ["tomb-1", "ruin"] {
+        for model in ["tomb-1", "ruin", "quarry", "deep-mine"] {
             feet.covers.insert(model.into(), covers.clone());
             assert!((0..40).all(|t| feet.turn(model, t, NONE, |_| f32::MAX) == 0.));
+            // Roads to the north-west and the north-east push it aside, but not right round while a turn aside is free.
             assert_ne!(feet.turn(model, 0, (0b110000, [0.; 2]), |_| f32::MAX), 0.);
         }
+        // With a road to the north-west alone, one turn to the east is enough, and the other way about.
+        let aside = |t, road| feet.turn("quarry", t, (road, [0.; 2]), |_| f32::MAX);
+        assert!((0..40).all(|t| aside(t, 0b010000) == FRAC_PI_3));
+        assert!((0..40).all(|t| aside(t, 0b100000) == 5. * FRAC_PI_3));
     }
 
     #[test]
@@ -260,9 +285,10 @@ mod tests {
         let side = YARD as usize;
         assert_eq!(maps.len(), WORN.len() * side * side);
         let mine = worn("mine", 0.) as usize / 8;
-        // Two texels to three units: the yard lies 18 rows north of the middle.
+        // Two texels to three units: the yard lies 16 rows north of the middle, and not on the hill behind it.
         let at = |k: usize, x: usize, y: usize| maps[(k * side + y) * side + x][0];
-        assert!(at(mine, 24, 6) < 30 && at(mine, 24, 24) == 255);
+        assert!(at(mine, 24, 8) < 70 && at(mine, 24, 24) == 255);
+        assert!(at(mine, 24, 4) > 150);
         // The others have no model in this pack.
         assert_eq!(at(0, 24, 6), 255);
         let turned = |k: u16| worn("mine", k as f32 * FRAC_PI_3) % 8;
