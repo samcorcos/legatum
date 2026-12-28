@@ -114,6 +114,20 @@ def rifle(t, new, on):
     new[on] = mix(ramp((g - .55) / .3 + .25 * blade, STEEL), ramp((g - .42) / .2, WOOD), wood)[on]
 
 
+def thin(pack, share):
+    """The bayonet, much too wide for its length, drawn in to its own middle line."""
+    for level, (first, count) in enumerate(k['indices'] for k in pack.levels):
+        c = pack.corners(level)
+        p = pack.v['p'][c].astype(float)
+        part = pack.parts(p, pack.i[first:first + count].reshape(-1, 3).astype(int))
+        for k in np.unique(part[pack.bone[c] == 19]):
+            mine = np.flatnonzero(part == k)
+            if p[mine, 2].min() > 27:
+                low, tip = (p[mine][on].mean(0) for on in (p[mine, 2] < p[mine, 2].min() + .8, p[mine, 2] > p[mine, 2].max() - .1))
+                line = low + (tip - low) * ((p[mine, 2] - low[2]) / (tip[2] - low[2]))[:, None]
+                pack.v['p'][c.start + mine] = line + (p[mine] - line) * [share, share, 1]
+
+
 def infantry(pack):
     """The Infantry looks up, holds his grenade high and clear of his head, and wears olive drab with pale webbing."""
     J = pack.J
@@ -194,6 +208,7 @@ def infantry(pack):
         return new
 
     pack.paint(rule)
+    thin(pack, .55)
     pack.stand(edit)
 
 
@@ -289,6 +304,7 @@ def trench(pack):
         return new
 
     pack.paint(rule)
+    thin(pack, .6)
     pack.stand(edit)
 
 
