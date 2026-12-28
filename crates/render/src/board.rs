@@ -498,6 +498,10 @@ impl Board {
     pub fn update_cities(&mut self, json: &str) -> Result<(), String> {
         let cities = packets::rows(json, self.sight()?, |c: &City| c.tile)?;
         if cities != self.cities {
+            let one = |c: &City| (c.tile, c.id, c.tier, c.era);
+            let look = |c: &[City]| c.iter().map(one).collect::<Vec<_>>();
+            let other = changed(&look(&self.cities), &look(&cities), |c| c.0);
+            self.settling.end(Kind::Town, other);
             for city in &cities {
                 if let Some(came) = settling::grown(&self.cities, city) {
                     (self.settling).add(&self.land.sight, Kind::Town, city.tile, came);
@@ -766,12 +770,13 @@ impl Board {
     pub fn update_landmarks(&mut self, json: &str) -> Result<(), String> {
         let landmarks = landmarks::read(json, self.sight()?)?;
         if landmarks != self.landmarks {
+            let moved = changed(&self.landmarks, &landmarks, |l| l.0);
+            self.settling.end(Kind::Wonder, moved.iter().copied());
             for mark in &landmarks {
                 if let Some(came) = settling::raised(&self.landmarks, mark) {
                     (self.settling).add(&self.land.sight, Kind::Wonder, mark.0, came);
                 }
             }
-            let moved = changed(&self.landmarks, &landmarks, |l| l.0);
             self.landmarks = landmarks;
             self.found(moved);
         }
@@ -791,6 +796,10 @@ impl Board {
     pub fn update_improvements(&mut self, json: &str) -> Result<(), String> {
         let improvements = packets::rows(json, self.sight()?, |i: &Improvement| i.tile)?;
         if improvements != self.improvements {
+            let one = |i: &Improvement| (i.tile, i.kind);
+            let kinds = |i: &[Improvement]| i.iter().map(one).collect::<Vec<_>>();
+            let other = changed(&kinds(&self.improvements), &kinds(&improvements), |i| i.0);
+            self.settling.end(Kind::Work, other);
             for new in &improvements {
                 if let Some(came) = settling::worked(&self.improvements, &self.sites, new) {
                     (self.settling).add(&self.land.sight, Kind::Work, new.tile, came);
@@ -835,6 +844,8 @@ impl Board {
             for tile in changed(&self.sites, &sites, |s| s.tile) {
                 self.replant(tile, 1);
             }
+            // A tomb hides the work that was there.
+            self.settling.end(Kind::Work, sites.iter().map(|s| s.tile));
             self.sites = sites;
             self.unsettled = true;
         }

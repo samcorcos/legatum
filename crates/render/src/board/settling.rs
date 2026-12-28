@@ -51,11 +51,19 @@ impl Settling {
         *self = Self::default();
     }
 
+    /// What was new on these hexes is gone, or is something else now. Its rise ends with it, also one that has yet to start.
+    pub fn end(&mut self, kind: Kind, tiles: impl IntoIterator<Item = u32>) {
+        for tile in tiles {
+            self.due.retain(|d| d.0 != (kind, tile));
+            self.under_way.remove(&(kind, tile));
+        }
+    }
+
     /// Something new stands on a hex.
     pub fn add(&mut self, sight: &Option<Sight>, kind: Kind, tile: u32, from: Came) {
         let live = (sight.as_ref().and_then(|s| s.tile(tile))).is_some_and(|t| t.1);
+        self.end(kind, [tile]);
         if live && self.seen.get(tile as usize) == Some(&true) {
-            self.due.retain(|d| d.0 != (kind, tile));
             self.due.push(((kind, tile), from, None));
         }
     }
@@ -235,6 +243,26 @@ mod tests {
         assert_eq!(comes(6.1, &light, 8.1), None);
         assert_eq!(comes(6.1, &dark, 6.2), None);
         assert_eq!(comes(0., &light, 6.2), None);
+    }
+
+    #[test]
+    fn a_rise_ends_with_what_it_was_for() {
+        let light = sight([true; 3]);
+        let mut own = Settling::default();
+        own.start(5., light.as_ref(), |_, _| true);
+        // One is on its way, one waits for its pack, and one is on another hex.
+        own.add(&light, Kind::Work, 0, Came::Nothing);
+        own.start(6., light.as_ref(), |_, _| true);
+        own.add(&light, Kind::Town, 1, Came::Other);
+        own.add(&light, Kind::Town, 2, Came::Other);
+        own.start(6.1, light.as_ref(), |kind, _| kind == Kind::Work);
+        own.end(Kind::Work, [0]);
+        own.end(Kind::Town, [1]);
+        assert_eq!(own.town(1), None);
+        own.start(6.2, light.as_ref(), |_, _| true);
+        assert_eq!(own.below(Kind::Work, 0, 6.2, 8.), None);
+        assert_eq!(own.below(Kind::Town, 1, 6.2, 8.), None);
+        assert_eq!(own.below(Kind::Town, 2, 6.2, 8.), Some(2.));
     }
 
     #[test]

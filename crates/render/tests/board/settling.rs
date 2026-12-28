@@ -217,6 +217,89 @@ fn what_comes_with_a_pack_that_is_still_loading_rises_once_it_is_here() {
     }
 }
 
+/// A rise belongs to what it was for. What stands there instead before its pack comes does not take it over.
+#[test]
+fn a_rise_that_waits_for_its_pack_ends_with_what_it_was_for() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let town = |board: &mut Board, tier: usize| {
+        let rows = serde_json::json!([0, [[TOWN, 7, tier, 1, "Sparta", 0, 0]]]);
+        board.update_cities(&rows.to_string()).unwrap();
+    };
+    // Both boards have one history, and one of them is told to let nothing rise.
+    let mut boards = [false, true].map(|still| {
+        let mut board = land(&gpu, true);
+        town(&mut board, 0);
+        let wanted = board.packs_wanted();
+        gpu.install(&mut board, &wanted);
+        (board, still)
+    });
+    let mut both = |tier, load: bool, seconds| {
+        let [a, b] = boards.each_mut().map(|(board, still)| {
+            town(board, tier);
+            if load {
+                let wanted = board.packs_wanted();
+                assert!(!wanted.is_empty());
+                gpu.install(board, &wanted);
+            }
+            if *still {
+                board.look_away();
+            }
+            let picture = look(&gpu, board, 1.25, seconds);
+            assert!(!board.rising(), "at {seconds}");
+            picture
+        });
+        assert_eq!(differ(&a, &b), 0, "at {seconds}");
+    };
+    both(0, false, 5.);
+    both(1, false, 6.);
+    // It loses people again.
+    both(0, false, 6.5);
+    both(0, false, 6.6);
+    // It grows and shrinks between two frames, and then the pack for its larger look comes.
+    boards.iter_mut().for_each(|(board, _)| town(board, 1));
+    let mut late = boards.each_ref().map(|(board, _)| board.packs_wanted());
+    assert!(late[0] == late[1] && !late[0].is_empty());
+    let late = std::mem::take(&mut late[0]);
+    for (board, still) in &mut boards {
+        town(board, 0);
+        gpu.install(board, &late);
+        if *still {
+            board.look_away();
+        }
+    }
+    let [a, b] = boards
+        .each_mut()
+        .map(|(board, _)| look(&gpu, board, 1.25, 6.8));
+    assert!(boards.iter().all(|(board, _)| !board.rising()));
+    assert_eq!(differ(&a, &b), 0);
+
+    // A tomb hides a mine that still waits, whether or not the mine's own row stays.
+    for stays in [false, true] {
+        let mut board = land(&gpu, true);
+        let mut show = |mine: bool, tomb: bool, load: bool, seconds| {
+            let work = serde_json::json!({"tile": MINE, "kind": "Mine", "upgraded": false, "pillaged": false});
+            let works = serde_json::json!([0, vec![work; mine.into()]]);
+            board.update_improvements(&works.to_string()).unwrap();
+            let site = serde_json::json!({"tile": MINE, "kind": "Tomb"});
+            let sites = serde_json::json!([0, vec![site; tomb.into()]]);
+            board.update_sites(&sites.to_string()).unwrap();
+            if load {
+                let wanted = board.packs_wanted();
+                assert!(!wanted.is_empty());
+                gpu.install(&mut board, &wanted);
+            }
+            look(&gpu, &mut board, 1.25, seconds);
+            board.rising()
+        };
+        assert!(!show(false, false, false, 5.));
+        assert!(!show(true, false, false, 6.), "its pack is not here");
+        assert!(!show(stays, true, true, 6.3));
+        assert!(!show(true, false, false, 6.6), "stays: {stays}");
+    }
+}
+
 /// Two boards that differ in their owner's colour alone tell where the pennant is.
 #[test]
 fn a_pennant_goes_up_after_its_roof() {
