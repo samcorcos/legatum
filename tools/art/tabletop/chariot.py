@@ -57,7 +57,7 @@ HORSES = {"left": (5.55, 6.7), "right": (-5.55, 6.7)}
 
 # The clips. The page sends the arrow off 0.35 of the way through a shot (CONTACT in app/src/map/unitPoses.ts): a whole row.
 SHOT, LOOSES, STEPS, FALLS, STANDS = 41, 14, 20, 14, 16
-TAKES, NOCKS = 23, 29  # The hand is at the quiver; the next arrow is on the string.
+TAKES, CLEARS, NOCKS = 21, 26, 31  # The hand is at the quiver; the next arrow is out of it, and on the string.
 
 
 def srgb(*c):
@@ -865,15 +865,17 @@ ARCHER_AT, DRIVER_AT = (-3.0, -12.5), (3.35, -11.7)
 WATCHES, BUILT = 90, 45
 LEAN = -14  # How far the bow leans, in degrees.
 REACH, PULLED, BRACED = 7.55, 8.2, 2.1
+RISE = 1.0  # The arrow lies over his closed hand, this far above the middle of the grip, so that it also clears his forearm.
+ARROW = 10.8
 LIMB = 1.5  # Where a limb begins to bend, from the grip.
 # Half the bow at full draw: along it, and toward the target.
 STAVE = np.array([(0, 0.0), (1.3, 0.10), (3.2, -0.15), (5.4, -0.95), (7.2, -1.95), (8.6, -2.55), (9.5, -2.45)])
 SPRINGS = 15  # Degrees that each limb opens as the string goes home.
 
 
-def archer(aim, chest=None, hips=None, drawn=1.0, hand=None, low=0.0, flip=0.0, sway=(0, 0, 0), arrow=None, head=None, pull=0.0, elbow=None):
+def archer(aim, chest=None, hips=None, drawn=1.0, hand=None, low=0.0, flip=0.0, sway=(0, 0, 0), arrow=None, head=None, pull=0.0, elbow=None, near=0.0):
     """The frames of the archer's bones. `aim` is where the bow points. `hand` is the drawing hand's place, if it is off the string, and
-    `elbow` which way that elbow then points, in the measures of his chest."""
+    `elbow` which way that elbow then points, in the measures of his chest. `near` is how far he brings the bow in."""
     chest = aim + 68 if chest is None else chest
     hips = BUILT + 60 + (aim - BUILT) * 0.45 if hips is None else hips
     f = dict(zip(("hips", "chest", "head"), trunk_frames(ARCHER_AT, hips, chest, aim + 8 if head is None else head, 0, 2, sway, -3)))
@@ -883,7 +885,7 @@ def archer(aim, chest=None, hips=None, drawn=1.0, hand=None, low=0.0, flip=0.0, 
     c, s = math.cos(math.radians(LEAN)), math.sin(math.radians(LEAN))
     side, up = side * c - up * s, up * c + side * s
     left = at(f["chest"], SHOULDER)
-    grip = left + way * REACH + np.array([0, 0, 0.9])
+    grip = left + way * (REACH - near) + np.array([0, 0, 0.1])
     # The bow turns forward in the hand as the string goes home.
     bow = frame(grip, side, way, up) @ turn((1, 0, 0), -flip)
     f["bow"] = bow
@@ -892,7 +894,7 @@ def archer(aim, chest=None, hips=None, drawn=1.0, hand=None, low=0.0, flip=0.0, 
     f["bow_foot"] = bow @ turn((1, 0, 0), opens, (0, 0, -LIMB))
     ends = [at(f["bow_top"], (0, STAVE[-1, 1], STAVE[-1, 0])), at(f["bow_foot"], (0, STAVE[-1, 1], -STAVE[-1, 0]))]
     home = (ends[0] + ends[1]) / 2
-    nock = home * (1 - drawn) + (grip - way * (PULLED + pull)) * drawn
+    nock = home * (1 - drawn) + (grip - way * (PULLED + pull)) * drawn + up * RISE
     for name, end in zip(("string_top", "string_foot"), ends):
         f[name] = frame(end, bow[:3, 0], nock - end, np.cross(bow[:3, 0], unit(nock - end)))
     f["arm"], f["forearm"], f["hand"] = arm_frames(left, grip, up, way * 0.96 - up * 0.10, np.array([0, 0, -1.0]) + side * 0.55)
@@ -907,7 +909,7 @@ def archer(aim, chest=None, hips=None, drawn=1.0, hand=None, low=0.0, flip=0.0, 
     bent = (np.array([0, 0, 1.0]) * math.cos(round_) + np.cross((0, 0, 1), way) * math.sin(round_)) if elbow is None else f["chest"][:3, :3] @ elbow
     f["draw_arm"], f["draw_forearm"], f["draw_hand"] = arm_frames(right, held, up, along, bent)
     if arrow is None:
-        tail, ahead = nock, unit(grip + side * 0.35 - nock)
+        tail, ahead = nock, unit(grip + side * 0.35 + up * RISE - nock)
     else:
         tail, ahead = arrow
     across = unit(np.cross(ahead, (0.1, 0.2, 1.0)))
@@ -919,30 +921,39 @@ QUIVER, QUIVER_WAY = np.array([-CAR["body width"] / 2 - 0.85, -13.5, FLOOR + 0.2
 MOUTH = QUIVER + QUIVER_WAY * 0.62 * M
 
 
+def stance(i):
+    """Where he aims in row `i` of the shot, and how his body and bow go with it."""
+    aim = WATCHES * (1 - smooth(i / 10)) if i < LOOSES else WATCHES * smooth((i - 28) / (SHOT - 1 - 28))
+    open_ = smooth((i - LOOSES) / 7) * (1 - smooth((i - CLEARS) / 9))
+    # To reach the string at rest he brings the bow in and his right shoulder forward.
+    meets = smooth((i - CLEARS) / (NOCKS - CLEARS)) * (1 - smooth((i - NOCKS - 1) / 7))
+    chest = aim + 68 - 2.5 * smooth((i - 9) / 5) * (i <= LOOSES) - 20 * open_ - 34 * meets
+    return {"aim": aim, "chest": chest, "near": 2.4 * meets, "low": math.radians(20) * smooth((i - 16) / 6) * (1 - smooth((i - 28) / 9)),
+            "flip": 16 * smooth((i - LOOSES) / 3) * (1 - smooth((i - 18) / 7)), "sway": np.array([-0.25, 0, -0.55]) * open_}
+
+
 def shot(i):
-    """The archer in row `i` of the shot: he turns to the front, looses, follows through, takes an arrow from the quiver on the car,
-    nocks it, and turns back as he draws."""
-    aim = WATCHES * (1 - smooth(i / 10)) if i < LOOSES else WATCHES * smooth((i - 27) / (SHOT - 1 - 27))
-    open_ = smooth((i - LOOSES) / 7) * (1 - smooth((i - 26) / 9))
-    chest = aim + 68 - 2.5 * smooth((i - 9) / 5) * (i <= LOOSES) - 20 * open_
-    low = math.radians(20) * smooth((i - 16) / 6) * (1 - smooth((i - 28) / 9))
-    flip = 16 * smooth((i - LOOSES) / 3) * (1 - smooth((i - 18) / 7))
-    sway = np.array([-0.25, 0, -0.55]) * open_
-    pull = 0.35 * smooth((i - 8) / 6)
+    """The archer in row `i` of the shot: he turns to the front, looses, follows through, draws an arrow up out of the quiver on the
+    car, nocks it, and turns back as he pulls."""
     if i <= LOOSES:
-        return archer(aim, chest, drawn=1, low=low, sway=sway, pull=pull)
+        return archer(**stance(i), drawn=1, pull=0.35 * smooth((i - 8) / 6))
     if i >= NOCKS:
-        return archer(aim, chest, drawn=smooth((i - NOCKS) / (SHOT - 1 - NOCKS)), low=low, flip=flip, sway=sway)
-    drawn = [0.35, 0][min(i - LOOSES - 1, 1)] if i <= LOOSES + 2 else 0
-    # In the measures of his chest: from his cheek out before his shoulder, down to the quiver, and up to the string.
-    free = archer(aim, chest, drawn=0, low=low, flip=flip, sway=sway)
+        return archer(**stance(i), drawn=smooth((i - NOCKS) / (SHOT - 1 - NOCKS)))
     inside = lambda f, p: at(np.linalg.inv(f["chest"]), p)
-    first, last = shot(LOOSES), shot(NOCKS)
-    dip = inside(archer(0, 48, drawn=0, low=math.radians(20), sway=(-0.25, 0, -0.55)), MOUTH + QUIVER_WAY * 1.5)
-    start, end = inside(first, at(first["draw_hand"], (0, PALM, 0))), inside(last, at(last["draw_hand"], (0, PALM, 0)))
+    free, first, last = archer(**stance(i), drawn=0), shot(LOOSES), shot(NOCKS)
     shoulder = SHOULDER * (-1, 1, 1)
-    place = through(i, (LOOSES, start), (LOOSES + 2, start + (0.3, 2.4, 0.6)), (LOOSES + 5, shoulder + (-1.4, 4.4, -0.8)), (TAKES - 1, dip),
-                    (TAKES + 3, dip * 0.45 + end * 0.55 + (-0.6, 1.2, 0)), (NOCKS, end))
+    # Where his hand is over the mouth of the quiver: with the arrow's point just off the bottom, and with it out in the open.
+    low, high = MOUTH + QUIVER_WAY * (ARROW - 6.4), MOUTH + QUIVER_WAY * (ARROW + 0.6)
+    held = lambda f: inside(f, at(f["draw_hand"], (0, PALM, 0)))
+    if i < TAKES:
+        # In the measures of his chest: from his cheek out before his shoulder and down to the quiver.
+        start = held(first)
+        place = through(i, (LOOSES, start), (LOOSES + 2, start + (0.3, 2.4, 0.6)), (LOOSES + 5, shoulder + (-1.4, 4.6, -1.5)), (TAKES, inside(archer(**stance(TAKES)), low)))
+    elif i <= CLEARS:
+        place = inside(free, low + (high - low) * smooth((i - TAKES) / (CLEARS - TAKES)))
+    else:
+        out, end = inside(archer(**stance(CLEARS)), high), held(last)
+        place = through(i, (CLEARS, out), ((CLEARS + NOCKS) / 2, (out + end) / 2 + (-0.6, 1.6, 0.4)), (NOCKS, end))
     hand = at(free["chest"], place)
 
     def bend(f):
@@ -950,16 +961,13 @@ def shot(i):
         middle, wrist = (inside(f, f[name][:3, 3]) - shoulder for name in ("draw_forearm", "draw_hand"))
         return unit(middle - unit(wrist) * (middle @ unit(wrist)))
 
-    elbow = through(i, (LOOSES, bend(first)), (LOOSES + 4, unit((-0.6, -0.6, 0.8))), (TAKES - 1, unit((-0.45, -1, 0.1))), (NOCKS, bend(last)))
-    if i < TAKES - 1:
-        ahead = -QUIVER_WAY
-    else:
-        k = smooth((i - TAKES + 1) / (NOCKS - TAKES + 1))
-        ahead = unit(-QUIVER_WAY * (1 - k) + last["arrow"][:3, 1] * k + np.array([-0.5, 0.2, 0]) * k * (1 - k))
-    f = archer(aim, chest, drawn=drawn, hand=hand, low=low, flip=flip, sway=sway, arrow=(hand + ahead * 0.3, ahead), elbow=elbow)
-    if i < TAKES - 1:
+    elbow = through(i, (LOOSES, bend(first)), (LOOSES + 3, unit((-0.8, -0.2, 0.6))), (TAKES, unit((-0.45, -1, 0.1))), (CLEARS, unit((-1, -0.3, -0.2))), (NOCKS, bend(last)))
+    k = smooth((i - CLEARS) / (NOCKS - CLEARS))
+    ahead = unit(-QUIVER_WAY * (1 - k) + last["arrow"][:3, 1] * k + np.array([-0.5, 0.2, 0]) * k * (1 - k))
+    f = archer(**stance(i), drawn=0.35 if i == LOOSES + 1 else 0, hand=hand, arrow=(hand + ahead * 0.3, ahead), elbow=elbow)
+    if i < TAKES:
         # The page draws the arrow that flies. His own is gone at the bow in the next row, and comes back in his hand at the quiver.
-        spot = at(f["bow"], (0.35, 0.3, 0)) if i < LOOSES + 5 else MOUTH
+        spot = at(f["bow"], (0.35, 0.3, RISE)) if i < LOOSES + 4 else MOUTH
         f["arrow"] = frame(spot, *(np.eye(3) * 1e-4))
     return f
 
@@ -1307,7 +1315,7 @@ def weapon(model, sheet, f):
         tube(model, sheet, at(f[name], [(0, 0, 0), (0, 1, 0)]), model.sides(0.07, 0.11, 0.17), "string", 3, name, cap=False)
     shaft = model.sides(0.085, 0.14, 0.22)
     # The feathers and the head overlap the shaft, and hang on the same bone.
-    long = 9.6
+    long = ARROW - 1.2
     tube(model, sheet, at(f["arrow"], [(0, 0.0, 0), (0, long, 0)]), shaft, "string", 3, "arrow")
     tube(model, sheet, at(f["arrow"], [(0, long - 0.1, 0), (0, long + 0.25, 0), (0, long + 1.2, 0)]), [shaft, shaft * 2.6, 0.02], "bronze", 3, "arrow", cap=False)
     for q in range(model.sides(3, 2, 0)):

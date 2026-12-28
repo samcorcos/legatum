@@ -15,13 +15,37 @@ STONE = 2.772
 CAR, WHEELS = 1, (2, 3)
 HAND, DRAW_HAND, BOW, STRINGS, ARROW = 45, 48, 49, {52, 53}, 54
 # Rows of the shot. The arrow leaves in row 14; it is gone from the first to the last of GONE, and the next is on the string at NOCKED.
-LOOSES, GONE, NOCKED = 14, (15, 21), 29
+LOOSES, GONE, NOCKED = 14, (15, 20), 31
 PARTS = 4
+# The archer: hips, chest, head and his bow arm down to the hand.
+BODY = {40, 41, 42, 43, 44, 45}
+# The quiver's foot and the way up it, its length, and how wide it is at the foot and at the mouth.
+QUIVER, UP, DEEP, WIDE = (-7.15, -13.5, 9.302), (-0.03977, -0.09942, 0.99425), 7.44, (0.62, 0.98)
+TAKES, CLEARS = 21, 26
+# The middle of the closed drawing hand.
+PALM = (-3.298, -11.509, 26.899)
 # Where two bones of an arm meet, as they were built. The driver's arms are the last four.
-JOINTS = {(41, 43): (-3.764, -10.701, 25.829), (43, 44): (-6.043, -7.993, 25.855), (44, 45): (-8.403, -6.098, 26.832),
-          (41, 46): (-2.097, -14.628, 25.606), (46, 47): (0.156, -13.123, 27.883), (47, 48): (-2.587, -12.189, 26.574),
+JOINTS = {(41, 43): (-3.764, -10.701, 25.829), (43, 44): (-5.943, -7.967, 25.277), (44, 45): (-8.403, -6.098, 26.032),
+          (41, 46): (-2.097, -14.628, 25.606), (46, 47): (0.153, -13.057, 27.842), (47, 48): (-2.734, -12.339, 26.719),
           (58, 59): (6.578, -10.729, 22.341), (59, 60): (5.151, -7.904, 22.642), (61, 62): (0.122, -10.729, 22.341), (62, 63): (1.549, -7.904, 22.642)}
-GRIP = (-9.102, -5.363, 26.729)
+GRIP = (-9.102, -5.363, 25.929)
+
+
+def meets(a, b, triangle):
+    """Whether the line from a to b passes through a triangle."""
+    p, q, r = triangle
+    minus = lambda u, v: [i - j for i, j in zip(u, v)]
+    dot = lambda u, v: sum(i * j for i, j in zip(u, v))
+    cross = lambda u, v: [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    way, one, two = minus(b, a), minus(q, p), minus(r, p)
+    h = cross(way, two)
+    size = dot(one, h)
+    if abs(size) < 1e-9:
+        return False
+    s = minus(a, p)
+    u, side = dot(s, h) / size, cross(s, one)
+    v, far = dot(way, side) / size, dot(two, side) / size
+    return u >= 0 and v >= 0 and u + v <= 1 and 0 <= far <= 1
 
 
 def turned(a, b):
@@ -105,6 +129,53 @@ class Chariot(unittest.TestCase):
                 self.assertAlmostEqual(size(row), 1, delta=0.08, msg=f"copy {n}, row {row}")
             for row in self.shot(*GONE):
                 self.assertLess(long(row), 0.01, f"copy {n}, row {row}: the arrow shows")
+
+    def shaft(self, level, row):
+        """The long edges of the arrow's shaft: the triangles of the arrow with the longest sides."""
+        edges = {}
+        for t in self.levels[level]:
+            if ARROW in self.holds[t[0]]:
+                for k in range(3):
+                    a, b = sorted((t[k], t[k - 1]), key=lambda c: self.places[c])
+                    edges[self.places[a], self.places[b]] = (a, b)
+        long = max(math.dist(*e) for e in edges)
+        return [(self.at(a, row), self.at(b, row)) for e, (a, b) in edges.items() if math.dist(*e) > 0.98 * long]
+
+    def test_the_arrow_goes_through_nobody(self):
+        """It went through his bow forearm, at rest and as it left (#3759)."""
+        first = self.listed["clips"]["strike"]["first"]
+        for n, level in enumerate(self.levels):
+            body = [t for t in level if set(self.holds[t[0]]) <= BODY and set(self.holds[t[1]]) <= BODY]
+            corners = {c for t in body for c in t}
+            for row in range(len(self.poses)):
+                if first + GONE[0] <= row <= first + GONE[1]:
+                    continue
+                now = {c: self.at(c, row) for c in corners}
+                shaft = self.shaft(n, row)
+                self.assertGreaterEqual(len(shaft), 3)
+                for t in body:
+                    self.assertFalse(any(meets(a, b, [now[c] for c in t]) for a, b in shaft), f"copy {n}, row {row}: through what hangs on {self.holds[t[0]]}")
+
+    def test_he_never_lets_go_of_the_arrow(self):
+        """As he set it on the string his arm was too short, and the arrow hung in the air."""
+        first = self.listed["clips"]["strike"]["first"]
+        for n in range(3):
+            for i in [*range(LOOSES + 1), *range(TAKES, self.listed["clips"]["strike"]["count"])]:
+                palm = self.carried(PALM, DRAW_HAND, first + i)
+                gap = min(math.dist(palm, [p + (q - p) * k / 20 for p, q in zip(a, b)]) for a, b in self.shaft(n, first + i) for k in range(21))
+                self.assertLess(gap, 0.6, f"copy {n}, row {i}")
+
+    def test_the_next_arrow_comes_up_out_of_the_quiver(self):
+        first = self.listed["clips"]["strike"]["first"]
+        for n in range(3):
+            for i in range(TAKES, CLEARS + 1):
+                for c in self.corners(n, {ARROW}):
+                    off = [a - b for a, b in zip(self.at(c, first + i), QUIVER)]
+                    up = sum(a * b for a, b in zip(off, UP))
+                    self.assertGreater(up, 0, f"copy {n}, row {i}: out through the bottom")
+                    if up < DEEP:
+                        self.assertLess(math.dist(off, [up * k for k in UP]), WIDE[0] + (WIDE[1] - WIDE[0]) * up / DEEP, f"copy {n}, row {i}: out through the side")
+                        self.assertLess(i, CLEARS, f"copy {n}: he swings it forward with its point still in the quiver")
 
     def test_the_nock_stays_on_the_string_while_it_is_drawn(self):
         for n in range(3):

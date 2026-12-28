@@ -189,7 +189,7 @@ mod tests {
     ];
 
     /// The animals with a clip of their own, and the walking machine, with the bones that carry their weight.
-    const BEASTS: [(&str, std::ops::RangeInclusive<usize>); 9] = [
+    const BEASTS: [(&str, std::ops::RangeInclusive<usize>); 8] = [
         ("elephant", 1..=2),
         ("horseman", 6..=18),
         ("cataphract", 6..=18),
@@ -198,8 +198,6 @@ mod tests {
         ("keshig", 6..=18),
         ("rider", 5..=17),
         ("walker", 4..=15),
-        // The car and its wheels. The hooves are looked at by their corners.
-        ("chariot", 1..=3),
     ];
 
     fn own(piece: &str) -> Option<(pack::Pack, Clip, Idle)> {
@@ -241,14 +239,12 @@ mod tests {
                 }
             }
             let [mut farthest, mut step] = [0_f32; 2];
-            for at in 0..pack.corners.len() {
-                // The chariot's crew are built halfway through their turn, so what counts is pose zero, not the mesh.
-                let stands = place(&pack, 0, at);
+            for (at, corner) in pack.corners.iter().enumerate() {
                 let path: Vec<_> = rows.clone().map(|row| place(&pack, row, at)).collect();
                 for (now, next) in path.iter().zip(path.iter().cycle().skip(1)) {
-                    let off = now.distance(stands);
+                    let off = now.distance(corner.position.into());
                     // Hooves and feet stand on the stone, whose top is at 2.77. The Knight's horse trails its tail to 4.8.
-                    assert!(stands.z > 4.5 || off < 1e-3, "{piece}: {off}");
+                    assert!(corner.position[2] > 4.5 || off < 1e-3, "{piece}: {off}");
                     farthest = farthest.max(off);
                     step = step.max(now.distance(*next));
                 }
