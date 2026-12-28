@@ -329,11 +329,16 @@ impl Halver {
     }
 
     pub fn pipeline(&self, d: &Device, format: TextureFormat) -> RenderPipeline {
+        self.draws(d, "halve", format)
+    }
+
+    /// Another of the shader's fragments, over all of a texture.
+    pub fn draws(&self, d: &Device, fragment: &str, format: TextureFormat) -> RenderPipeline {
         let draw = Draw {
             module: &self.module,
             groups: &[&self.layout],
             vertex: "whole",
-            fragment: Some("halve"),
+            fragment: Some(fragment),
             buffers: &[],
             strip: false,
         };

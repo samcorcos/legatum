@@ -292,6 +292,7 @@ pub struct Land {
     pub wonders: Shapes,
     shores: Shores,
     hills: BTreeMap<u32, Hill>,
+    /// Of every hex that has one, or lies beside one and takes its foot.
     mountains: BTreeMap<u32, Mountain>,
     /// A byte a hex, a bit for each side a road leaves by.
     roads: Vec<u8>,
@@ -813,7 +814,13 @@ impl Land {
                 let across = (x0 - NEAR..x1 + NEAR).contains(&at[0]);
                 let down = (y0 - NEAR..y1 + NEAR).contains(&at[1]);
                 let tile = (r * w + c) as u32;
-                if !across || !down || sight.tile(tile).is_none() {
+                if !across || !down {
+                    continue;
+                }
+                // The foot of a known mountain runs on under unknown land, or its slope would drop where that begins.
+                let mountain = self.mountains.get(&tile);
+                near.mountains.extend(mountain.map(|m| ((c, r), m)));
+                if sight.tile(tile).is_none() {
                     continue;
                 }
                 near.known = true;
@@ -823,8 +830,6 @@ impl Land {
                 let roads = self.roads.get(tile as usize).copied().unwrap_or(0);
                 near.wonders
                     .extend(wonder.map(|k| (at, k, roads, &self.wonders)));
-                let mountain = self.mountains.get(&tile);
-                near.mountains.extend(mountain.map(|m| ((c, r), m)));
             }
         }
         near
@@ -887,6 +892,11 @@ impl Land {
         let (i, j) = ((x + MARGIN) as usize, (y + MARGIN) as usize);
         let rock = self.rock.get(j * self.grid[0] + i);
         inland > 4. && river > 2.8 && rock.is_some_and(|&r| r < 20)
+    }
+
+    /// Whether a mountain stands on this hex or runs out into it.
+    pub fn mountainous(&self, tile: u32) -> bool {
+        self.mountains.contains_key(&tile)
     }
 
     pub fn known(&self, col: i32, row: i32) -> Option<super::packets::Known> {
@@ -957,7 +967,10 @@ fn risen(near: &Near, x: f32, y: f32) -> [f32; 2] {
         return [z, 0.];
     };
     let rise = peak.at([x, y]);
-    [z.max(flat + rise.high), (rise.rock + rise.snow) / 2.]
+    // A hill beside a mountain keeps its own ground.
+    let hill = near.hills.iter().any(|(at, _)| *at == here);
+    let rock = if hill { 0. } else { rise.rock + rise.snow };
+    [z.max(flat + rise.high), rock / 2.]
 }
 
 /// The painted ground a wood, a hill or a mountain stands on: what most of its explored neighbours lie on.

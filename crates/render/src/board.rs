@@ -365,6 +365,8 @@ impl Board {
         if another {
             self.pages.clear();
             self.ground.resize(d, &self.land, size);
+            // The last seat's borders are not this one's to see, and the page lays its own anew.
+            self.marks = [0.; 4];
             (self.cities, self.improvements, self.sites) = Default::default();
             (self.units, self.poses, self.growth) = Default::default();
             self.roads = vec![0; (size[0] * size[1]) as usize];
@@ -880,7 +882,8 @@ impl Board {
         if !sound || texels.iter().any(|t| !(1..=limit).contains(t)) {
             return Err("Invalid page");
         }
-        self.ground.mark(d, q, texels, copy);
+        self.ground
+            .mark(d, q, texels, width / texels[0] as f32, copy);
         self.marks = marks;
         Ok(())
     }
@@ -1628,6 +1631,7 @@ impl Board {
                 Terrain::Mountains => finer(1.9, 0.9),
                 Terrain::Hills => finer(3.6, 1.1),
                 Terrain::Ocean | Terrain::Coast => 2,
+                _ if self.land.mountainous(i as u32) => finer(3.6, 1.1),
                 _ => finer(7., 2.),
             };
             let sides: Vec<_> = (sight.open(i as u32))
