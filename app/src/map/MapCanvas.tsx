@@ -50,6 +50,7 @@ import { useMapLens } from './useMapLens';
 import { pickerClick, pickerOpen, useAirPicker, useImproveOverlay, usePlacePicker, useQueuedBuys } from './tilePickers';
 import { pendingTomb } from '../goalCities';
 import { missionsLaid } from '../missions/model';
+import { useMissionsUi } from '../missions/state';
 import { airOrderLines, campaignArrowsFor, cityBuildsFor, cityFocusesFor, cityPlansFor, pendingMarksFor, wingMarksFor } from './orderMarks';
 import { campaignOf } from '../campaigns';
 import { CompassRose } from './CompassRose';
@@ -2100,6 +2101,12 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     }
     // Placing a wonder or buying a tile, an aircraft's target, a selected city's improvable tile.
     if (pickerClick(h, shell)) return;
+    // Choosing a mission's city: a tap on a city is the choice, whatever stands in it, and any other tile does nothing.
+    if (useMissionsUi.getState().picking) {
+      const city = v.cities.find((c) => hexEq(c.pos, h));
+      if (city) useMissionsUi.setState({ tapped: city.id });
+      return;
+    }
     const here = v.units.filter((u) => hexEq(u.pos, h));
     const lockedOwn = here.find((u) => u.owner === v.me && u.occupation_lock != null);
     // Cycle: selectable own units on the tile, then the city (a foreign city's card before its garrison), then other units.

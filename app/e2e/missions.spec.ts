@@ -8,6 +8,7 @@ import type { Event, Order } from '../src/types';
 import { initSync, mission_trees } from '../src/wasm-pkg/legatum.js';
 import { expect, test } from './fixtures';
 import { openMissionGame } from './missionSave';
+import { hexPoint, posOf } from './tour/helpers';
 
 const orders = (page: Page) => page.evaluate(() => {
   const s = (window as unknown as { legatum: { getState(): { orders: Order[][]; seat: number } } }).legatum.getState();
@@ -53,6 +54,23 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(page.getByTestId('mission-3-2')).toHaveAttribute('data-state', 'active');
     await page.getByTestId('mission-cancel').click();
     expect(await orders(page)).toEqual([]);
+    // The city itself, clicked on the map, takes the mission just as its row does.
+    await page.getByTestId('mission-choose').click();
+    const id = Number(await page.locator('.ms-cities button[aria-disabled="false"]').first().getAttribute('data-city'));
+    const at = await hexPoint(page, await posOf(page, 'city', id));
+    await page.mouse.click(at.x, at.y);
+    await expect(page.getByTestId('mission-picker')).toHaveCount(0);
+    expect(await orders(page)).toMatchObject([{ chapter: 3, route: 2, city: id }]);
+    await page.getByTestId('side-mission-3-2').click();
+    await page.getByTestId('mission-cancel').click();
+    // Going to a city from the search or an answer is not a choice: it opens, and nothing begins.
+    await page.getByTestId('mission-choose').click();
+    await expect(page.getByTestId('mission-picker')).toBeVisible();
+    await page.evaluate((id) => (window as unknown as { legatum: { getState(): { select(s: object, jump: boolean): void } } }).legatum.getState().select({ kind: 'city', id }, true), id);
+    await expect(page.locator('.city-panel')).toBeVisible();
+    await expect(page.getByTestId('mission-picker')).toHaveCount(0);
+    expect(await orders(page)).toEqual([]);
+    await page.getByTestId('open-missions').click();
     // A rival's tree has no button to act with.
     await page.getByTestId('mission-owner-2').click();
     await expect(page.getByTestId('mission-2-1')).toBeVisible();

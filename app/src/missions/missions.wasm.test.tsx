@@ -668,6 +668,22 @@ describe('the screens', () => {
     expect(by('side-mission-1-1')!.textContent).toContain(`1 of ${text(1, 1).deeds.length}`);
     expect(host.textContent).not.toMatch(/turn end|Beginning/i);
   });
+  it('takes a city tapped on the map, and never one opened from the question bar, a search or an alert', async () => {
+    const v = stand({ '1.1': ['available', { cities: [{ city: home, deeds: text(1, 1).deeds.map(() => deed(0, 4)), next: granary }] }] });
+    load(v);
+    useMissionsUi.setState({ picking: one, tapped: null });
+    await show(<MissionPicker view={v} />);
+    await act(async () => QUESTIONS.find((q) => q.id === 'food')!.answer({ view: v, orders: [], errors: [], city: v.cities.find((c) => c.id === home) }).show!.go(useGame.getState()));
+    expect(useGame.getState().orders[0]).toEqual([]);
+    expect(useGame.getState().selection).toEqual({ kind: 'city', id: home });
+    expect(useMissionsUi.getState().picking).toBeNull();
+    useGame.setState({ selection: null });
+    useMissionsUi.setState({ picking: one });
+    await show(<MissionPicker view={v} />);
+    await act(async () => useMissionsUi.setState({ tapped: home }));
+    expect(useGame.getState().orders[0]![0]).toEqual({ type: 'PursueMission', chapter: 1, route: 1, city: home });
+    expect(useMissionsUi.getState()).toMatchObject({ picking: null, tapped: null });
+  });
   it('a mission with everything done begins, and says when it scores', async () => {
     const deeds = text(1, 1).deeds.map(() => deed(1, 1)), v = stand({ '1.1': ['available', { cities: [{ city: home, deeds }] }] });
     load(v);

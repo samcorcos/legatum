@@ -13,7 +13,7 @@ import { allDone, cityChoices, missionNode, type CityChoice } from './model';
 import { openMissions, stopPicking, useMissionsUi } from './state';
 
 export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boolean }) {
-  const { picking, city: pointed, keys, set } = useMissionsUi();
+  const { picking, city: pointed, tapped, keys, set } = useMissionsUi();
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const selection = useGame((s) => s.selection);
   const covered = useGame((s) => s.vpExpanded || s.diplomacyOpen || s.techOpen);
@@ -41,11 +41,13 @@ export function MissionPicker({ view, phone }: { view: PlayerView; phone?: boole
   useEffect(() => { if (open && !phone && keys) list.current?.querySelector<HTMLElement>('button[aria-disabled="false"]')?.focus({ preventScroll: true }); }, [open, phone, keys, picking?.chapter, picking?.route]);
   // A city tapped on the map is the choice, not a panel to open.
   useEffect(() => {
-    if (!open || !selection) return;
-    useGame.getState().select(null);
-    const c = selection.kind === 'city' && cities.find((x) => x.city === selection.id);
+    if (!open || tapped === null) return;
+    set({ tapped: null });
+    const c = cities.find((x) => x.city === tapped);
     if (c) choose(c);
-  }, [open, selection]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [open, tapped]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Anything opened another way (the question bar's Show me, a search, an alert) is not a choice: it opens, and the picker goes away.
+  useEffect(() => { if (open && selection) stopPicking(); }, [open, selection]);
   const back = () => { const slot = picking; stopPicking(); if (slot) openMissions({ slot }); feel.select(); };
   useEffect(() => {
     if (!open) return;
